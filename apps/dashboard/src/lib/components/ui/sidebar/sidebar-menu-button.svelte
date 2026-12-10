@@ -3,14 +3,14 @@
   import { tv } from "#lib/utils.js";
 
   const sidebarMenuButtonVariants = tv({
-    base: "peer/menu-button group/menu-button mark-line focus-fill press-tint flex w-full select-none items-center gap-2 overflow-hidden rounded-sm px-3 py-2 text-left type-label transition-[width,height,padding,color,background-color] duration-(--duration-base) ease-out hover:text-tx active:text-tx disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-active:font-medium data-active:text-accent shows-layer:hover:text-tx [&>span:last-child:not([data-box])]:min-w-0 [&>span:last-child:not([data-box])]:overflow-clip [&>span:last-child:not([data-box])]:text-ellipsis [&>span:last-child:not([data-box])]:whitespace-nowrap [&>svg]:size-icon-md [&>svg]:shrink-0 data-active:[&_svg]:text-accent",
+    base: "peer/menu-button group/menu-button mark-line focus-fill press-tint flex w-full select-none items-center gap-2 overflow-hidden rounded-sm px-3 py-2 text-left type-body transition-[width,height,padding,color,background-color] duration-(--duration-base) ease-out hover:text-tx active:text-tx disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-active:text-tx shows-layer:hover:text-tx [&>span:last-child:not([data-box])]:min-w-0 [&>span:last-child:not([data-box])]:overflow-clip [&>span:last-child:not([data-box])]:text-ellipsis [&>span:last-child:not([data-box])]:whitespace-nowrap [&>svg]:size-icon-16 [&>svg]:shrink-0 [&>svg]:text-tx-2",
     variants: {
       variant: {
         default: "hover:text-tx",
         outline: "bg-bg edge-flat hover:text-tx",
       },
       size: {
-        default: "h-row type-label",
+        default: "h-row type-body",
         sm: "h-space-8 type-meta",
         lg: "h-14 px-3 type-label",
       },
@@ -22,7 +22,7 @@
           on; the touch floor tall under a finger), and the avatar: a 30px square that pads nothing, its touch
           area reaching 44px past its box (The 44 Touch Rule). */
       row: {
-        nav: "gap-2.5 px-2.5 type-body",
+        nav: "gap-space-2 px-space-2 type-body",
         list: "h-row-compact coarse:h-control-lg gap-space-2 py-0 pr-space-2 pl-space-2",
         avatar:
           "hitbox pointer-coarse:hitbox:touch-area size-control-sm justify-center overflow-visible p-0",

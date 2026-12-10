@@ -166,7 +166,7 @@
         {#if !kind.builtIn}
           <IconPen
             aria-label={decidesWords.addedKey}
-            class="size-icon-sm flex-none text-tx-2"
+            class="size-icon-16 flex-none text-tx-2"
             role="img"
           />
         {/if}
@@ -238,7 +238,7 @@
           {@const decider = who.fleetHolder(other.id)}
           <OptionGroupItem value={other.id}>
             <span class="mark-line flex min-w-0 items-center gap-x-space-2">
-              <Mark aria-hidden="true" class="size-icon-sm flex-none" />
+              <Mark aria-hidden="true" class="size-icon-16 flex-none" />
               <Facts class="min-w-0" tone="inherit">
                 <span>{other.name}</span>
                 {#if decider}

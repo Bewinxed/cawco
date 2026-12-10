@@ -875,6 +875,10 @@ export const commentReadWords = (
 export const commentRepliedWords = (replied: CommentReplied): string =>
   `Answered ${replied.link} in its thread, where they read it${replied.entry.files?.length ? `, naming ${listed(replied.entry.files)}` : ""}. Name the pin to the person by that link.${replied.asked ? ` Its question: ${replied.asked}` : ""}`;
 
+/** `artifact_ask`: where the question stands, and how its answer reaches the session. */
+export const artifactAskedWords = (asked: { words: string }): string =>
+  asked.words;
+
 /** `comment_resolve`. */
 export const commentResolvedWords = (resolved: CommentResolved): string =>
   `Resolved ${resolved.link}. The person can reopen it.`;

@@ -4,6 +4,7 @@
  * changes.
  */
 
+import { ASK_MESSAGES } from "@cawco/core/element-asks";
 import {
   PAGE_TOUCHED_MESSAGE,
   PREVIEW_LOCKED_MESSAGE,
@@ -46,6 +47,7 @@ import type { PaneDoc } from "./pane-doc.svelte";
 import type { PaneKeys } from "./pane-keys.svelte";
 import type { PaneMode } from "./pane-mode.svelte";
 import type { PaneNotice } from "./pane-notice.svelte";
+import type { PaneQuestions } from "./pane-questions.svelte";
 import type { PaneSheet } from "./pane-sheet.svelte";
 import type { PaneSubject } from "./pane-subject.svelte";
 import type { PinComposer } from "./pin-composer.svelte";
@@ -88,6 +90,8 @@ export interface PageWireDeps {
   readonly paneKeys: PaneKeys;
   readonly paneMode: PaneMode;
   readonly paneNotice: PaneNotice;
+  /** The questions agents ask on the page's elements: where each stands, its pictures. */
+  readonly paneQuestions: PaneQuestions;
   readonly paneSheet: PaneSheet;
   readonly paneSubject: PaneSubject;
   readonly pinComposer: PinComposer;
@@ -249,6 +253,8 @@ export class PageWire {
           if (!paneMode.pinsShown) {
             paneMode.showPins(false);
           }
+          // A new page follows the questions asked on it again.
+          this.#deps.paneQuestions.loaded();
           pinComposer.restoreDraft();
           if (pinThread.openPin) {
             previewFrame.post({
@@ -342,6 +348,12 @@ export class PageWire {
         break;
       case "cawco:pin-at":
         pinThread.heardPinAt(message);
+        break;
+      case ASK_MESSAGES.at:
+        this.#deps.paneQuestions.heardAt(message);
+        break;
+      case ASK_MESSAGES.pictures:
+        this.#deps.paneQuestions.heardPictures(message);
         break;
       case "cawco:key":
         paneKeys.heardKey(message);

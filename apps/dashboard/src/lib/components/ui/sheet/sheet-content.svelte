@@ -25,9 +25,8 @@
 
 <script lang="ts">
   import { Dialog as SheetPrimitive } from "bits-ui";
-  import type { ComponentProps, Snippet } from "svelte";
+  import type { Snippet } from "svelte";
   import { sheetHeadVariants } from "#lib/components/ui/drawer/sheet-head.js";
-  import { rise } from "#lib/components/ui/elevated/index.js";
   import { LayerClose } from "#lib/components/ui/layer-close/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
@@ -39,7 +38,6 @@
   import { closer } from "./sheet.svelte";
   import SheetFrame from "./sheet-frame.svelte";
   import SheetOverlay from "./sheet-overlay.svelte";
-  import SheetPortal from "./sheet-portal.svelte";
 
   let {
     ref = $bindable(null),
@@ -61,7 +59,6 @@
        tabs in WebKit, began to move about 200ms sooner. */
     preventScroll = false,
     keep = false,
-    portalProps,
     pad,
     narrow,
     title,
@@ -70,7 +67,6 @@
     ...restProps
   }: WithoutChildrenOrChild<SheetPrimitive.ContentProps> &
     SheetContentLooks & {
-      portalProps?: WithoutChildrenOrChild<ComponentProps<typeof SheetPortal>>;
       side?: Side;
       /**
        * The sheet's name. The kit draws the sheets' one header with it
@@ -92,8 +88,8 @@
        * its loops held (SheetFrame `rest`), so opening it only slides it in.
        * Built at each open, the phone's sidebar (every project, session and
        * tree mark) cost the open its first frames: on 29 open tabs at 4x CPU
-       * in Chromium the tap's task fell from 871ms to 208ms kept. Its portal
-       * stays in the page too, before every surface opened since, which
+       * in Chromium the tap's task fell from 871ms to 208ms kept. It stays
+       * in the page and in the top layer too, before every surface opened since, which
        * only a sheet nothing else stands open over may do: the burger's,
        * which opens from under no scrim and closes as anything it opens
        * rises (Shell).
@@ -148,12 +144,13 @@
       );
     }
   });
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const surfaceLevel = rise();
 </script>
 
-<SheetPortal {...portalProps} {keep}>
+<!-- In the page only while it is open or closing (root-presence), or always,
+     for a sheet kept between opens (`keep`). It renders where it opens, its
+     scrim and its sheet in the top layer (ui/top-layer), two steps above
+     the surface it opens in (theme.css `surface`). -->
+{#if root.present || keep}
   <SheetOverlay bind:ref={scrim} />
   <!-- A touch is the browser's to pan only across the axis a sheet leaves by,
        on every element inside it: the browser reads touch-action from the
@@ -162,7 +159,6 @@
        The theme's `sheet-pan` component rule says it, keyed on this
        element's data-slot and data-side. -->
   <SheetPrimitive.Content
-    data-level={surfaceLevel}
     class={cn(
       "fixed side-bottom:inset-x-0 side-top:inset-x-0 side-left:inset-y-0 side-right:inset-y-0 side-top:top-0 side-right:right-0 side-bottom:bottom-0 side-left:left-0 z-(--layer-float) flex side-bottom:h-auto side-left:h-full side-right:h-full side-top:h-auto side-left:w-3/4 side-right:w-3/4 side-left:phone:max-w-96 side-right:phone:max-w-96 flex-col surface bg-clip-padding text-tx type-label timeline-scope-transcript-head",
       /* It travels its whole size from the edge it belongs to (`--sheet-away`),
@@ -241,4 +237,4 @@
       </SheetFrame>
     {/snippet}
   </SheetPrimitive.Content>
-</SheetPortal>
+{/if}

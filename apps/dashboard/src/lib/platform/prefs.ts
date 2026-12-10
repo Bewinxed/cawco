@@ -2,7 +2,8 @@
  * The values the server renders the first paint from: the rail's width and
  * whether it is put away, the workspace's layout and its sessions'
  * addresses, the reader's place in each conversation left away from its
- * tail, and how the sidebar's lists are grouped, folded and pinned
+ * tail, the font set they picked, and how the sidebar's lists are grouped,
+ * folded and pinned
  * ({@link KEPT}): what the person chose, and nothing measured. The page
  * keeps each in its own
  * localStorage, which is its source; the server's copy is a cookie only the
@@ -44,12 +45,23 @@ export const WORKSPACE_CTX_PREF = "cawco-workspace-ctx";
 export const RAIL_HIDDEN_PREF = "cawco-rail-hidden";
 /** The reader's place in each conversation left away from its tail (cawco/transcript/first-screen-fit.ts). */
 export const FIRST_SCREEN_PREF = "cawco-first-screen";
+/**
+ * This browser's presence setup finished or skipped (person.svelte.ts),
+ * the person's own act: the server draws Needs you's onboarding row only
+ * where it is absent, so the row and Ask Caw's count stand from the first
+ * paint.
+ */
+export const PRESENCE_SETTLED_PREF = "cawco-presence-settled";
+/** The font set the person picked (font-set.svelte.ts): its id alone. */
+export const FONT_SET_PREF = "cawco-font-set";
 export const PREFS = [
   RAIL_PREF,
   RAIL_HIDDEN_PREF,
   WORKSPACE_PREF,
   WORKSPACE_CTX_PREF,
   FIRST_SCREEN_PREF,
+  PRESENCE_SETTLED_PREF,
+  FONT_SET_PREF,
   "cawco-recent-groups",
   "cawco-project-groups",
   "cawco-recent-folds",
@@ -77,7 +89,7 @@ export type Pref = (typeof PREFS)[number];
  * `narrow:` and `wide:`, screen-line.svelte.ts), the desk rail's foot
  * height (Sidebar `footReserve`), the delegate tray's fit (its row's
  * container queries, DelegateTray `foldRules`) and the folder tabs' shapes
- * (drawn by the stylesheet, design.css `clip-tab-fold`). A request still carrying
+ * (the folder tabs are gone). A request still carrying
  * one has it deleted (hooks.server.ts), and the page forgets its
  * localStorage copy (hooks.client.ts), so no browser carries them again.
  */

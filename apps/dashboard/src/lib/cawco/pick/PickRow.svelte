@@ -98,7 +98,7 @@
   <span
     data-slot="lead"
     aria-hidden="true"
-    class="col-start-2 grid size-icon-md place-items-center group-aria-disabled:opacity-50"
+    class="col-start-2 grid size-icon-16 place-items-center group-aria-disabled:opacity-50"
     >{@render lead()}</span
   >
   <span
@@ -134,7 +134,7 @@
   </span>
   <span
     data-slot="trail"
-    class="col-start-6 grid size-icon-md place-items-center"
+    class="col-start-6 grid size-icon-16 place-items-center"
     data-box
   >
     {#if checking}
@@ -142,7 +142,7 @@
     {:else}
       <IconCheck
         aria-hidden="true"
-        class="size-icon-md text-accent opacity-0 group-aria-checked:opacity-100 group-aria-selected:opacity-100 motion-safe:transition-[opacity] motion-safe:duration-(--duration-fast) motion-safe:ease-out"
+        class="size-icon-16 text-accent opacity-0 group-aria-checked:opacity-100 group-aria-selected:opacity-100 motion-safe:transition-[opacity] motion-safe:duration-(--duration-fast) motion-safe:ease-out"
       />
     {/if}
   </span>

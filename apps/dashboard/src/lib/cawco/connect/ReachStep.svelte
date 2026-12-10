@@ -436,7 +436,7 @@
                     <span class="num">Port 22</span>
                     <IconChevronDown
                       aria-hidden="true"
-                      class="size-icon-sm text-tx-2"
+                      class="size-icon-16 text-tx-2"
                     />
                   </button>
                 {/if}
@@ -577,7 +577,7 @@
                     <input
                       type="radio"
                       name="connect-address"
-                      class="size-icon-md flex-none accent-accent"
+                      class="size-icon-16 flex-none accent-accent"
                       data-box
                       disabled={!row.address}
                       checked={row.address !== null && row.address === address}

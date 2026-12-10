@@ -1,16 +1,17 @@
 <script lang="ts">
   /**
-   * A pick between things drawn, as one card: the Preview's frame (a panel
-   * one step above what holds it, ui/elevated's `preview`) holding the question and, under it, the options, each
-   * what it shows in its own well over its bare name and line
-   * (OptionShown). The one look of every such pick: a reply's Pick between
+   * A pick between things drawn, as one card: the Preview's frame, a step
+   * up off what holds it (theme.css `lift`, padded as a Preview's frame,
+   * `preview-frame`), holding the question and, under it, the options, each
+   * a card a step up from this one, what it shows in its well over its name
+   * and line (OptionShown). The one look of every such pick: a reply's Pick between
    * designs, a design's directions in a reply's Preview and in the
    * composer's parked pick, the kit's picture tiles. The owner's pick on
    * the preview pick, 2026-12-01 ("Today"), and his pin 31 there: "the card
    * should be a connected card, with the title inside, and the options".
    *
-   * The question and the foot stand on the options' names' text edge: the
-   * frame's padding and a bare option's text edge (theme.css `--tile-bare-text`).
+   * The question and the foot stand on the options' frames' edge, the
+   * edge of what stands under them (DESIGN.md, Alignment).
    *
    * Compact (`compact`, the tracks it then stands on): where the card's
    * room holds no two pictures at the width they are read at
@@ -26,7 +27,6 @@
   import { commonWords } from "@cawco/core/words/common";
   import type { Snippet } from "svelte";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { Elevated } from "#lib/components/ui/elevated/index.js";
   import { cn } from "#lib/utils.js";
   import OptionGroup from "./option-group.svelte";
 
@@ -69,17 +69,16 @@
   const uid = $props.id();
 </script>
 
-<Elevated
+<div
   class={cn(
-    "@container/option-card flex min-w-0 flex-col gap-space-3",
+    "@container/option-card relative flex min-w-0 flex-col gap-space-3 rounded-lg preview-frame lift",
     className
   )}
   data-slot="option-card"
-  look="preview"
 >
   {#if question}
     <p
-      class="m-0 max-w-measure px-(--tile-bare-text) type-label text-balance text-tx wrap-anywhere"
+      class="m-0 max-w-measure type-label text-balance text-tx wrap-anywhere"
       id="{uid}-question"
     >
       {question}
@@ -88,11 +87,7 @@
   <OptionGroup
     {...rest}
     aria-labelledby={question ? `${uid}-question` : labelledby}
-    class={[
-      "w-full [--tiles-cols-phone:var(--tiles-cols)] [--tiles-cols:var(--tiles-wide)]",
-      compact &&
-        "@max-tiles-pair/option-card:[--tiles-cols:var(--tiles-compact)] @max-tiles-pair/option-card:[&_[data-slot=option-line]]:hidden",
-    ]}
+    class={["w-full option-card-tiles", compact && "option-card-compact"]}
     layout="tiles"
     {multiple}
     {readonly}
@@ -106,7 +101,7 @@
        Open to decide stands neutral beside it. -->
   {#if compact && ondecide}
     <div
-      class="hidden px-(--tile-bare-text) @max-tiles-pair/option-card:flex"
+      class="hidden @max-tiles-pair/option-card:flex"
       data-slot="option-decide"
     >
       <Button
@@ -118,8 +113,8 @@
     </div>
   {/if}
   {#if foot}
-    <div class="min-w-0 px-(--tile-bare-text)">
+    <div class="min-w-0">
       {@render foot()}
     </div>
   {/if}
-</Elevated>
+</div>

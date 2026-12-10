@@ -74,27 +74,35 @@ export const FaultCount = {
 export const PlainWithIcon = {
   args: { icon: IconGitRepo, words: "main" },
 };
+/** Quieter meta, with its clock. */
 export const QuietWithIcon = {
   args: { variant: "secondary", icon: IconClock, words: "2 hours ago" },
 };
+/** A session at work, with its glyph. */
 export const LiveWithIcon = {
   args: { variant: "live", icon: IconCpu, words: "Working" },
 };
+/** A session waiting on the person, with its glyph. */
 export const NeedsYouWithIcon = {
   args: { variant: "attn", icon: IconNeedsYou, words: "Needs you" },
 };
+/** A task done, with its check. */
 export const DoneWithIcon = {
   args: { variant: "done", icon: IconSuccess, words: "Landed" },
 };
+/** A run that failed, with its cross. */
 export const FailedWithIcon = {
   args: { variant: "fail", icon: IconError, words: "Checks failed" },
 };
+/** A release note's new section, with its glyph. */
 export const NewWithIcon = {
   args: { variant: "note-new", icon: IconStars, words: "New" },
 };
+/** A release note's improved section, with its glyph. */
 export const ImprovedWithIcon = {
   args: { variant: "note-improved", icon: IconGraphUp, words: "Improved" },
 };
+/** A release note's fixed section, with its glyph. */
 export const FixedWithIcon = {
   args: { variant: "note-fixed", icon: IconBug, words: "Fixed" },
 };
@@ -103,9 +111,11 @@ export const FixedWithIcon = {
 export const OnPanel = {
   args: { variant: "secondary", words: "2 hours ago", onPanel: true },
 };
+/** A session at work, one step above a panel. */
 export const LiveOnPanel = {
   args: { variant: "live", icon: IconCpu, words: "Working", onPanel: true },
 };
+/** A session waiting on the person, one step above a panel. */
 export const NeedsYouOnPanel = {
   args: { variant: "attn", words: "Needs you", onPanel: true },
 };

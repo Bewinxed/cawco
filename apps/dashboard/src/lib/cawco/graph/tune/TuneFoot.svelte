@@ -58,7 +58,7 @@
           <p
             class="mark-line m-0 flex min-w-0 items-center gap-space-1 type-meta text-tx-3"
           >
-            <IconMonitorLinear class="size-icon-sm flex-none" data-box />
+            <IconMonitorLinear class="size-icon-16 flex-none" data-box />
             <span class="truncate num"
               >{tuneFaceWords.covers(covers.from, covers.to)}</span
             >
@@ -100,7 +100,7 @@
         role="status"
       >
         {#if fault}
-          <IconWarningTriangle class="size-icon-sm flex-none" data-box />
+          <IconWarningTriangle class="size-icon-16 flex-none" data-box />
         {/if}
         <span class="min-w-0 wrap-anywhere">{status.words}</span>
       </p>

@@ -11,8 +11,8 @@
       },
       size: {
         default: "h-control-md min-w-control-md mark-h-control-md",
-        xs: "h-control-xs min-w-control-xs mark-h-control-xs [--mark-size:var(--spacing-icon-sm)]",
-        sm: "h-control-sm min-w-control-sm mark-h-control-sm glass-item:h-row-compact glass-item:min-w-row-compact glass-item:mark-h-row-compact glass-item:[--mark-size:--spacing(4.5)]",
+        xs: "h-control-xs min-w-control-xs mark-h-control-xs [--mark-size:var(--spacing-icon-16)]",
+        sm: "h-control-sm min-w-control-sm mark-h-control-sm glass-item:h-row-compact glass-item:min-w-row-compact glass-item:mark-h-row-compact glass-item:[--mark-size:var(--spacing-icon-20)]",
         lg: "h-control-lg min-w-control-lg mark-h-control-lg",
       },
     },

@@ -21,7 +21,7 @@
       "flex items-center gap-space-2 rounded-xs px-space-2 type-label",
     ]}
   >
-    <Icon class="size-icon-md" data-box />
+    <Icon class="size-icon-16" data-box />
     {label}
   </div>
 {/snippet}

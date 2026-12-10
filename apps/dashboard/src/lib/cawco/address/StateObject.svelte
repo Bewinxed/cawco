@@ -104,7 +104,7 @@
     })}
     data-slot="secure-address"
   >
-    <IconLock aria-label="Secure" class="size-icon-md flex-none text-success" />
+    <IconLock aria-label="Secure" class="size-icon-16 flex-none text-success" />
     <code class="min-w-0 type-code whitespace-nowrap text-tx select-all"
       >https://{tray.long}</code
     >
@@ -145,7 +145,7 @@
       {#each stationMarks(tray) as mark (mark.label)}
         {#if mark.done}
           <span class="mark-line inline-flex items-center gap-space-1">
-            <IconSuccess aria-hidden="true" class="size-icon-sm text-success" />
+            <IconSuccess aria-hidden="true" class="size-icon-16 text-success" />
             <span>{mark.label}</span>
           </span>
         {:else}
@@ -156,7 +156,7 @@
             variant="link"
           >
             <span>{mark.label}</span>
-            <IconChevronRight aria-hidden="true" class="size-icon-sm" />
+            <IconChevronRight aria-hidden="true" />
           </Button>
         {/if}
       {/each}

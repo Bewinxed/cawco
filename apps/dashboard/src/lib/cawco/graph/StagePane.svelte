@@ -33,7 +33,6 @@
   import { graphWords as words } from "@cawco/core/words/graph";
   import type { Snippet } from "svelte";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
-  import { rise } from "#lib/components/ui/elevated/index.js";
   import { floatingSurface } from "#lib/components/ui/popover/popover-content.svelte";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
   import { IconChevronDown, IconCloudCross } from "#lib/icons.js";
@@ -100,9 +99,6 @@
     listOpen ?? panel >= (browser ? 150 * numberOf("--spacing-space-1") : 0)
   );
   const uid = $props.id();
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const surfaceLevel = rise();
 </script>
 
 <section
@@ -162,7 +158,7 @@
           >
             <IconCloudCross
               aria-hidden="true"
-              class="size-icon-md flex-none"
+              class="size-icon-16 flex-none"
               data-box
             />
             <span class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
@@ -268,7 +264,6 @@
      the glass, as the map's card rises over it (floatingSurface). -->
 {#snippet differenceCard()}
   <div
-    data-level={surfaceLevel}
     class={[
       floatingSurface({ motion: "pop" }),
       "max-h-80 max-w-measure min-w-0 overflow-y-auto overscroll-contain ps-space-3",
@@ -292,7 +287,7 @@
   <IconChevronDown
     aria-hidden="true"
     class={[
-      "size-icon-sm flex-none text-tx-2 transition-transform duration-(--duration-fast) ease-out",
+      "size-icon-16 flex-none text-tx-2 transition-transform duration-(--duration-fast) ease-out",
       listShown && "rotate-180",
     ]}
     data-box

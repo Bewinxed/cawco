@@ -9,7 +9,7 @@
    * press, a wide one tints (The Press Rule); its fill and ink are the
    * role's, a state is its attribute.
    * - `chip`: a setting chip (New-session dialog: "Setting chips are 30px
-   *   with an 8px radius, a 16px glyph and a 12px chevron"), ui/chip's
+   *   with an 8px radius, a 16px glyph and a 12px chevron", the chevron now 16, the icon scale's least step), ui/chip's
    *   `setting` recipe, its press included.
    * - `state`: a state chip that opens what it reports (a rollout's): the
    *   recess, meta words in the muted ink, `data-fail` taking the fail pair,
@@ -43,9 +43,9 @@
       look: {
         chip: chipVariants({ variant: "setting" }),
         state:
-          "mark-box mark-h-space-6 [--mark-size:var(--spacing-icon-sm)] type-meta inline-flex h-space-6 items-center whitespace-nowrap rounded-sm bg-bg-2 text-tx-2 transition-chip-settle not-data-fail:hover:bg-ui data-fail:bg-bg-2 data-fail:text-danger motion-safe:pressed:scale-(--press-scale)",
+          "mark-box mark-h-space-6 [--mark-size:var(--spacing-icon-16)] type-meta inline-flex h-space-6 items-center whitespace-nowrap rounded-sm bg-bg-2 text-tx-2 transition-chip-settle not-data-fail:hover:bg-ui data-fail:bg-bg-2 data-fail:text-danger motion-safe:pressed:scale-(--press-scale)",
         count:
-          "pressable type-meta num h-icon-md min-w-icon-md overflow-visible px-space-1 text-tx leading-none",
+          "pressable type-meta num h-icon-16 min-w-icon-16 overflow-visible px-space-1 text-tx leading-none",
         strip:
           "press-tint flex h-control-lg items-center rounded-sm px-space-3 text-start text-tx transition-[background-color] duration-(--duration-fast) ease-out hover:bg-ui hover:ring-ground-ui aria-expanded:bg-ui aria-expanded:ring-ground-ui",
         "strip-lines":

@@ -2,8 +2,8 @@
  * `bun run dot-matrix`: writes src/lib/tokens/dot-matrix.css, every piece
  * of the kit's one dot-matrix language (scripts/lib/dot-matrix/language.ts,
  * the live agent avatars' direction A, the owner's pick on artifact
- * 1bca6125): the agent marks (ui/agent-mark), the status glyphs (LiveDot,
- * Spinner) and the progress bar. With
+ * 1bca6125): the agent marks (ui/agent-mark), the reader's mark (Who), the
+ * status glyphs (LiveDot, Spinner) and the progress bar. With
  * `--check` (part of `bun run check`) it writes nothing and fails when the
  * committed file is not what the frames make.
  *
@@ -24,6 +24,7 @@ import {
   AGENTS,
   type AgentState,
   agentFrames,
+  READER,
 } from "./lib/dot-matrix/agents";
 import { Atlas, alphaOf, gridTile } from "./lib/dot-matrix/atlas";
 import {
@@ -244,9 +245,13 @@ const ones = (n: number) => new Array<number>(n).fill(1);
 
 // ───────────────────────────── the agent marks
 
-/** The mark's padding and corner in its tile, per size. */
+/**
+ * The mark's padding and corner in its tile, per size. The dot tile is the
+ * icon scale's 16 step (theme.css `--spacing-icon-16`), the lead column it
+ * stands in beside a list row's words: its 14px mark a pixel in.
+ */
 const TILE = {
-  dot: { pad: 2, radius: 3 },
+  dot: { pad: 1, radius: 3 },
   row: { pad: 3, radius: 3 },
   list: { pad: 4, radius: 5 },
 } as const;
@@ -319,6 +324,21 @@ const agentCss = (["dot", "row", "list"] as const).flatMap((size) =>
   )
 );
 
+/** The reader's mark (Who): one still frame, at a speaker's line's size, on the dot tile. */
+const readerCss = take(
+  "Reader mark, dot",
+  strip({
+    atlas: MARKS_ATLAS,
+    id: "dm-you-dot",
+    cols: 5,
+    rows: 5,
+    geometry: GEOMETRY.dot,
+    frames: [{ l: READER, d: 0 }],
+    shape: READER,
+    rest: READER,
+  })
+);
+
 // ───────────────────────────── the status glyphs
 
 /**
@@ -357,6 +377,11 @@ const glyphCss = GLYPH_GRIDS.flatMap(({ name, n, geometry }) =>
 const BAR = GEOMETRY.row;
 const BAR_H = sideOf(2, BAR);
 const barCss = [
+  "/* A bar as wide as its steps (ui/progress `steps`): one column each, the",
+  "   last ending on a square, its width its content's. */",
+  ".dm-bar-steps {",
+  `  inline-size: calc(var(--dm-steps) * ${BAR.pitch}px - ${BAR.pitch - BAR.dot}px);`,
+  "}",
   "/* The bar: two rows of squares as wide as its box allows whole columns,",
   "   the last ending on a square. Its fill lights whole columns, as many as",
   "   the share done covers (`--dm-share`, 0 to 1). */",
@@ -366,7 +391,7 @@ const barCss = [
   "  top: 0;",
   `  block-size: ${BAR_H}px;`,
   `  inline-size: calc(round(down, 100% + ${BAR.pitch - BAR.dot}px, ${BAR.pitch}px) - ${BAR.pitch - BAR.dot}px);`,
-  `  --dm-lit-w: round(down, calc((100% + ${BAR.pitch - BAR.dot}px) * var(--dm-share, 0)), ${BAR.pitch}px);`,
+  `  --dm-lit-w: round(down, calc((100% + ${BAR.pitch - BAR.dot}px) * var(--dm-share, 0) + 0.5px), ${BAR.pitch}px);`,
   "}",
   ".dm-bar-track,",
   ".dm-bar-lit {",
@@ -547,7 +572,7 @@ const HEAD = [
   "",
 ];
 
-/** The shared rules, the glyphs, the ring and the bar: every page's. */
+/** The shared rules, the reader's mark, the glyphs, the ring and the bar: every page's. */
 const shared = await formatText(
   OUT,
   [
@@ -557,6 +582,7 @@ const shared = await formatText(
     ...SHARED_ATLAS.css(),
     ...tileCss,
     ...fitCss,
+    ...readerCss,
     ...glyphCss,
     ...barCss,
     "}",

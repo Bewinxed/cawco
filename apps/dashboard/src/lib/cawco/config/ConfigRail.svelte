@@ -7,10 +7,7 @@
    */
   import { configureWords as words } from "@cawco/core/words/configure";
   import { Badge } from "#lib/components/ui/badge/index.js";
-  import {
-    above,
-    elevatedVariants,
-  } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { IconTile } from "#lib/components/ui/icon-tile/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
@@ -32,8 +29,6 @@
   }: { current?: SectionSlug; variant?: "rail" | "list" } = $props();
 
   const store = configStore();
-  /** As a rail it is a panel on the page; as the whole screen, the page itself. */
-  const level = above("panel");
 
   /**
    * One ghost follows the pointer down the rail and one pill sits under the
@@ -92,7 +87,6 @@
       cn(elevatedVariants({ look: "panel" }), "w-58 flex-none overflow-y-auto"),
     "px-space-2 pt-0 pb-space-4 variant-list:pb-space-2"
   )}
-  data-level={variant === "rail" ? level : undefined}
   data-variant={variant}
   {@attach highlight({
     rows: '[data-slot="row"]',

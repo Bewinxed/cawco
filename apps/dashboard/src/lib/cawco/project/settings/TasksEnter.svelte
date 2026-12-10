@@ -31,10 +31,7 @@
    */
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import {
-    above,
-    elevatedVariants,
-  } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import projectsTieBoardsBones from "#lib/components/ui/skeleton/bones/projects-tie-boards.bones.json";
   import projectsTieConnectionsBones from "#lib/components/ui/skeleton/bones/projects-tie-connections.bones.json";
   import projectsTieTeamsBones from "#lib/components/ui/skeleton/bones/projects-tie-teams.bones.json";
@@ -362,22 +359,19 @@
       .filter((fact) => fact !== null)
       .join(", ");
   });
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const panelLevel = above("panel");
 </script>
 
 {#snippet directionGlyph(direction: TrackerDirection)}
   {#if direction === "both"}
-    <IconTransfer aria-hidden="true" class="size-icon-md text-tx-2" />
+    <IconTransfer aria-hidden="true" class="size-icon-16 text-tx-2" />
   {:else}
-    <IconDownload aria-hidden="true" class="size-icon-md text-tx-2" />
+    <IconDownload aria-hidden="true" class="size-icon-16 text-tx-2" />
   {/if}
 {/snippet}
 
 {#snippet homeGlyph(home: TaskHome)}
   {#if home === "files"}
-    <IconDocument aria-hidden="true" class="size-icon-md text-tx-2" />
+    <IconDocument aria-hidden="true" class="size-icon-16 text-tx-2" />
   {:else}
     <ProviderLogo provider={home} />
   {/if}
@@ -509,7 +503,6 @@
          form says what it does and the tie it stops before the press. -->
     <div transition:unfold>
       <section
-        data-level={panelLevel}
         class={elevatedVariants({ look: "inset", class: cn(OPENED_FORM) })}
         aria-labelledby="{uid}-leave"
         data-slot="leave-tie"
@@ -559,7 +552,6 @@
          (opened-form.ts), its head the service it ties to. -->
     <div transition:unfold>
       <section
-        data-level={panelLevel}
         class={elevatedVariants({ look: "inset", class: cn(OPENED_FORM) })}
         aria-labelledby="{uid}-setup"
         data-slot="setup-asks"

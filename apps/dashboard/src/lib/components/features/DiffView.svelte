@@ -12,6 +12,7 @@
    * retry.
    */
   import type { FileDiffMetadata } from "@pierre/diffs";
+  import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import pickersDiffBones from "#lib/components/ui/skeleton/bones/pickers-diff.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
@@ -32,6 +33,11 @@
     cap?: string;
     fileDiff?: FileDiffMetadata;
     filePath: string;
+    /**
+     * Its head names its path; false where the words over it already name
+     * the file (an ask's lede), its switch and expand standing alone.
+     */
+    named?: boolean;
     newContent: string;
     oldContent: string;
   }
@@ -42,6 +48,7 @@
     newContent,
     fileDiff,
     cap = "calc(var(--spacing) * 100)",
+    named = true,
   }: Props = $props();
   const { houseDiff, isHighlighterLoaded, parseDiffFromFile } =
     await diffLibrary();
@@ -62,12 +69,28 @@
   // @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows
   const CAP = 400;
 
+  /**
+   * Both sides as drawn. Where both end their last line alike with no
+   * newline (an excerpt cut before the file's end, or a file that never had
+   * one), each gains one: the library marks "No newline at end of file" on
+   * both sides otherwise, a mark about nothing this change does. Where one
+   * side gains or loses it, the mark stands.
+   */
+  const sides = $derived(
+    oldContent !== "" &&
+      newContent !== "" &&
+      !oldContent.endsWith("\n") &&
+      !newContent.endsWith("\n")
+      ? { old: `${oldContent}\n`, new: `${newContent}\n` }
+      : { old: oldContent, new: newContent }
+  );
+
   const files = $derived.by(() => {
     const lang = languageOf(filePath);
     const name = fileName(filePath);
     return {
-      oldFile: { name, contents: oldContent, lang },
-      newFile: { name, contents: newContent, lang },
+      oldFile: { name, contents: sides.old, lang },
+      newFile: { name, contents: sides.new, lang },
     };
   });
 
@@ -124,30 +147,43 @@
 </script>
 
 <div
-  class={wellVariants({ look: "code", flush: true, class: "overflow-hidden" })}
+  class={wellVariants({
+    look: "code",
+    flush: true,
+    class: "group/diff relative overflow-hidden",
+  })}
 >
-  <!-- The well's head, on the well's own ground: its path in the code
-       role, then the layout's switch and the expand button at its end. A
-       head too narrow for the path beside them (a phone's card) puts them
-       on a line of their own under it, the path kept whole on its line. -->
-  <div
-    class="flex flex-wrap items-center justify-end gap-x-space-2 gap-y-space-1 px-space-3 py-space-2 type-code text-tx-2"
-  >
-    <span class="min-w-0 flex-1 basis-40 break-all">{filePath}</span>
-    <DiffLayoutSwitch class="shrink-0" />
-    <Button
-      class="shrink-0"
-      disabled={!drawn || failure !== null}
-      fit="square-24"
-      onclick={() => {
-        showModal = true;
-      }}
-      size="icon-sm"
-      title="Expand diff (full view)"
-      variant="ghost"
+  <!-- Its acts, the layout's switch and Expand, in one capsule of glass
+       floating at the diff's top trailing corner over its lines, as a
+       block's acts float (The Title Bars Follow Liquid Glass Rule): no row
+       of their own pushes the change down. On a desk they show while the
+       pointer or the keyboard is on the diff, always under a finger; a
+       phone draws no layout switch (DiffLayoutSwitch). Its path, where it
+       is named, heads the well on its own line, in the code role, short of
+       the glass. -->
+  {#if named}
+    <div
+      data-slot="path"
+      class="px-space-3 py-space-2 pe-24 type-code break-all text-tx-2"
     >
-      <IconMaximize class="size-icon-md" />
-    </Button>
+      {filePath}
+    </div>
+  {/if}
+  <div
+    data-slot="acts"
+    class="absolute end-space-2 top-space-2 z-1 can-hover:opacity-0 can-hover:transition-opacity can-hover:duration-(--duration-fast) can-hover:group-hover/diff:opacity-100 can-hover:focus-within:opacity-100"
+  >
+    <BarGlass form="group">
+      <DiffLayoutSwitch />
+      <BarItem
+        icon={IconMaximize}
+        label="Expand diff"
+        onclick={() => {
+          showModal = true;
+        }}
+        props={{ disabled: !drawn || failure !== null }}
+      />
+    </BarGlass>
   </div>
 
   <!-- The rows lay out unseen under the skeleton, at the height they will
@@ -160,7 +196,7 @@
         in:crossIn
         out:crossOut
       >
-        <IconAlert class="size-icon-lg shrink-0" />
+        <IconAlert class="size-icon-20 shrink-0" />
         <span>The diff did not draw: {failure}</span>
         <Button data-box onclick={retry} size="sm" variant="primary"
           >{commonWords.tryAgain}</Button
@@ -196,8 +232,8 @@
   <DiffModal
     {fileDiff}
     {filePath}
-    {newContent}
-    {oldContent}
+    newContent={sides.new}
+    oldContent={sides.old}
     onClose={() => {
       showModal = false;
     }}

@@ -25,7 +25,6 @@
   import {
     IconCloseTab as Clear,
     IconTerminal as Code,
-    IconCpuBolt as Cpu,
     IconKey,
     IconSearch as Search,
   } from "#lib/icons.js";
@@ -366,7 +365,7 @@
 
 <section data-slot="model" class="grid gap-space-2">
   {#if !runtime}
-    <SectionHeader hue="var(--color-cyan)" icon={Cpu} {label}>
+    <SectionHeader hue="var(--color-cyan)" {label}>
       {#snippet right()}
         {#if account}
           <span class="flex min-w-0 justify-end">
@@ -457,7 +456,7 @@
         >
           <Search
             data-model-section-lead
-            class="size-icon-md flex-none text-tx-2"
+            class="size-icon-16 flex-none text-tx-2"
           />
           <input
             aria-controls={`${uid}-models`}
@@ -535,7 +534,7 @@
                 picked={false}
               >
                 {#snippet lead()}
-                  <Code class="size-icon-md text-tx-2" />
+                  <Code class="size-icon-16 text-tx-2" />
                 {/snippet}
               </PickRow>
             </div>
@@ -550,6 +549,8 @@
                 {unread}
               {:else if q}
                 {spawnWords.model.noMatch(harnessName(listHarness), query)}
+              {:else if machineIds.length === 0}
+                {spawnWords.model.chooseMachine(harnessName(listHarness))}
               {:else}
                 {spawnWords.model.noneReported(harnessName(listHarness))}
               {/if}

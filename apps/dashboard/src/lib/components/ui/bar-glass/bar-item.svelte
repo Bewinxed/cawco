@@ -5,7 +5,7 @@
   /**
    * A bar item's recipe, every state on its own box so hover, pressed,
    * selected and focus share one contour: the bar's item tall
-   * (`--spacing-row-compact`), at least as wide, its corners the glass's by where it
+   * (`--spacing-glass-item`), at least as wide, its corners the glass's by where it
    * stands (`concentric-at`, BarGlass: the ends' 18 less the 4px pad, 5px
    * toward a neighbour), a capsule where no glass holds it. Bare until the
    * pointer rests on it (the hover only where a fine pointer can rest),
@@ -26,7 +26,7 @@
    * buttons, MediaPlayer) takes this recipe on that element.
    */
   export const barItemVariants = tv({
-    base: "group/bar-item relative inline-flex group-data-joined/tools:shows-layer:after:absolute group-data-joined/tools:shows-layer:after:inset-x-0 group-data-joined/tools:shows-layer:after:top-full group-data-joined/tools:shows-layer:after:h-glass-pad group-data-joined/tools:shows-layer:after:bg-inherit group-data-joined/tools:shows-layer:after:pointer-events-none h-row-compact min-w-row-compact flex-none select-none items-center justify-center rounded-pill glass-item:concentric-at border-0 bg-transparent text-tx transition-control hitbox pointer-coarse:hitbox:touch-area press-tint hover:not-data-lit:not-shows-layer:bg-ui shows-layer:not-data-lit:unhovered:bg-ui shows-layer:not-data-lit:hover:bg-ui-2 shows-layer:[--press-fill:var(--color-ui-3)] data-lit:bg-ui data-lit:text-accent [--mark-size:--spacing(4.5)] [&>[data-slot=bar-symbol]]:size-4.5 [&>[data-slot=bar-symbol]]:flex-none",
+    base: "group/bar-item relative inline-flex group-data-joined/tools:shows-layer:after:absolute group-data-joined/tools:shows-layer:after:inset-x-0 group-data-joined/tools:shows-layer:after:top-full group-data-joined/tools:shows-layer:after:h-glass-pad group-data-joined/tools:shows-layer:after:bg-inherit group-data-joined/tools:shows-layer:after:pointer-events-none h-glass-item min-w-glass-item flex-none select-none items-center justify-center rounded-pill glass-item:concentric-at border-0 bg-transparent text-tx transition-control hitbox pointer-coarse:hitbox:touch-area press-tint hover:not-data-lit:not-shows-layer:bg-ui shows-layer:not-data-lit:unhovered:bg-ui shows-layer:not-data-lit:hover:bg-ui-2 shows-layer:[--press-fill:var(--color-ui-3)] data-lit:bg-ui data-lit:text-accent [--mark-size:var(--spacing-icon-20)] [&>[data-slot=bar-symbol]]:size-icon-20 [&>[data-slot=bar-symbol]]:flex-none",
     variants: {
       /** What it holds: a symbol, a title's words and chevron (a bar's title as a control), an action's words, or Caw's head. */
       form: {
@@ -37,22 +37,22 @@
            neighbours, its words cut at their end, where its glass stands
            short of room (a design graph's folded tools at 390: the
            stepper's name, so the row holds to one line). */
-        title: "mark-box mark-h-row-compact min-w-0 max-w-full shrink",
+        title: "mark-box mark-h-glass-item min-w-0 max-w-full shrink",
         /* A word action (Cancel, a count said in words): its words at the
            label's size, an even inset either side, cut at their end. */
         words:
-          "mark-box mark-h-row-compact min-w-0 max-w-full type-label text-tx num",
+          "mark-box mark-h-glass-item min-w-0 max-w-full type-label text-tx num",
         /* His head in one cell, a circle a symbol's box wide whatever the
            strips' boxes (the beat's reach past it); on the phone's glass his
            ring over his own box, as the sidebar toggle's is, and a finger's
            44px area from the glass's leading edge across the bar's margin to
            the screen's edge, as the toggle's starts at the other. */
-        head: "grid w-row-compact place-items-center p-0 tap-highlight-none @max-desk/shell:focus-inset @max-desk/shell:coarse:after:start-0 @max-desk/shell:coarse:after:end-auto @max-desk/shell:coarse:after:top-(--caw-hit-top) @max-desk/shell:coarse:after:bottom-auto @max-desk/shell:coarse:after:size-control-lg",
+        head: "grid w-glass-item place-items-center p-0 tap-highlight-none @max-desk/shell:focus-inset @max-desk/shell:coarse:after:start-0 @max-desk/shell:coarse:after:end-auto @max-desk/shell:coarse:after:top-(--caw-hit-top) @max-desk/shell:coarse:after:bottom-auto @max-desk/shell:coarse:after:size-control-lg",
       },
       /** A title's lines: one, the bar item's height, or two (`two`, the title over its description), its box growing with them and its corners a card's, never a tall capsule. */
       lines: {
         one: "",
-        two: "h-auto min-h-row-compact py-space-1 not-glass-item:rounded-lg",
+        two: "h-auto min-h-glass-item py-space-1 not-glass-item:rounded-lg",
       },
       /** Its symbol's ink, said of what it stands for. */
       tone: {
@@ -195,7 +195,7 @@
    * With no room said, the lift is the corner form's.
    */
   const COUNT_FOOT =
-    "max(calc(-1 * var(--spacing-glass-pad) / 2), calc(var(--spacing-icon-md) / 2 - var(--spacing-glass-pad) - var(--bar-room, var(--spacing-icon-md))))";
+    "max(calc(-1 * var(--spacing-glass-pad) / 2), calc(var(--spacing-icon-16) / 2 - var(--spacing-glass-pad) - var(--bar-room, var(--spacing-icon-16))))";
 
   /** Caw's head on the phone's glass: its finger's area centred on the glass's height. */
   const CAW_HIT_TOP =
@@ -248,7 +248,7 @@
     class={look}
     {href}
     style:--count-foot={COUNT_FOOT}
-    style:--count-glyph="calc(var(--spacing) * 4.5)"
+    style:--count-glyph="var(--spacing-icon-20)"
     style:--caw-hit-top={form === "head" ? CAW_HIT_TOP : undefined}
     type={href ? undefined : "button"}
     bind:this={ref}

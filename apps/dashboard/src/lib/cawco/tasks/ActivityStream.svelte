@@ -106,10 +106,10 @@
       data-bones-row={row || undefined}
       data-slot="change"
       class="grid grid-cols-(--cols) items-box-start gap-space-2 type-meta text-tx-2"
-      style:--cols="var(--spacing-icon-sm) minmax(0, 1fr) auto"
+      style:--cols="var(--spacing-icon-16) minmax(0, 1fr) auto"
     >
       <span class="mark-cell"
-        ><IconHistory aria-hidden="true" class="size-icon-sm text-tx-2" /></span
+        ><IconHistory aria-hidden="true" class="size-icon-16 text-tx-2" /></span
       >
       <span data-slot="what" class="min-w-0 wrap-anywhere"
         >{@render asker(each.who)}
@@ -135,7 +135,7 @@
               <IconChevronRight
                 data-chev
                 aria-hidden="true"
-                class="size-icon-sm flex-none transition-[transform] duration-(--duration-fast) ease-out group-state-open:transform-(--chev-turn)"
+                class="size-icon-16 flex-none transition-[transform] duration-(--duration-fast) ease-out group-state-open:transform-(--chev-turn)"
                 style="--chev-turn: rotate(90deg)"
               />
               <span>{piece.lines.length} changes</span>

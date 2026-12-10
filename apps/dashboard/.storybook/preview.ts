@@ -17,6 +17,11 @@
  * scroller in a story wears its fade, edge-fade.css drawing none on one it
  * isn't told runs past its box.
  *
+ * The font set's sheet, as app.html links it from the server's pick: the
+ * stage's page is app.html with no server to fill its link in, so the set in
+ * use (the house set, or the page's own pick) is linked here, and every
+ * story draws in its faces (`linkFaceSheet`).
+ *
  * The page's own answers, as the Shell lets go of the server's first paint
  * once it mounts (Shell.svelte `firstRender.release()`): a story has no
  * server paint and no Shell, so held, every store that draws through
@@ -26,9 +31,11 @@
  */
 import { TooltipProvider } from "#lib/components/ui/tooltip/index.js";
 import { firstRender } from "#lib/platform/first-render.svelte.js";
+import { linkFaceSheet } from "#lib/platform/font-set.svelte.js";
 import { watchEdgeFades } from "#lib/platform/motion/fade-runs.svelte.js";
 
 watchEdgeFades();
+linkFaceSheet();
 firstRender.release();
 
 export default {

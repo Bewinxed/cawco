@@ -225,7 +225,7 @@
         <span class="mark-line inline-flex items-center gap-space-1 text-tx">
           <IconCheck
             aria-label="Current"
-            class="size-icon-md shrink-0 text-green"
+            class="size-icon-16 shrink-0 text-green"
           />
         </span>
         {#if !kept}
@@ -418,7 +418,7 @@
               target="_blank"
               title={spec.homepage}
             >
-              <IconExternal class="size-icon-sm" />
+              <IconExternal class="size-icon-16" />
             </a>
             <span data-slot="num" class="num type-meta text-tx-2"
               >{installedOn(spec)}/{machines.length} installed{#if cantRunOn(spec) > 0}<span

@@ -23,8 +23,8 @@
   import type { Activity } from "@cawco/core/activity";
   import { bringIntoStrip } from "@cawco/core/bring-into-view";
   import { commonWords } from "@cawco/core/words/common";
+  import { spawnWords } from "@cawco/core/words/spawn";
   import { transcriptWords } from "@cawco/core/words/transcript";
-  import { Popover } from "bits-ui";
   /**
    * One group's tabs: a segmented control (the Fluid Functionalism tabs,
    * `#lib/components/ui/fluid-tabs/index.js`) with one segment per open conversation.
@@ -48,20 +48,16 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import * as ContextMenu from "#lib/components/ui/context-menu/index.js";
   import {
-    moveBox,
-    restRank,
     TabItem,
     Tabs,
     TabsList,
     type TabsTravel,
   } from "#lib/components/ui/fluid-tabs/index.js";
-  import { hangLayer } from "#lib/components/ui/hang-card/hang-layer.js";
-  import { HangCard } from "#lib/components/ui/hang-card/index.js";
+  import * as Popover from "#lib/components/ui/popover/index.js";
   import * as Tooltip from "#lib/components/ui/tooltip/index.js";
   import {
     IconAddLine,
     IconArrowRight,
-    IconChevronDown,
     IconClose,
     IconCloseOthers,
     IconCloseTab,
@@ -80,14 +76,7 @@
     motionOk,
     pinned as pinnedOut,
   } from "#lib/platform/motion/curves.svelte.js";
-  import { growTo } from "#lib/platform/motion/hang.js";
   import { land } from "#lib/platform/motion/share.svelte.js";
-  import {
-    integrate,
-    Release,
-    type Sample,
-    sampleAt,
-  } from "#lib/platform/motion/spring.js";
   import { plainClick } from "#lib/platform/plain-click.js";
   import { page } from "$app/state";
   import AccountSubmenu from "../accounts/AccountSubmenu.svelte";
@@ -95,8 +84,6 @@
 
   import { continueInNewSession, continueSourceOf } from "../continue.svelte";
   import { conversationHref } from "../links";
-  import { markColour, markHue } from "../mark";
-  import { folderOf } from "../projects";
   import { sessionName } from "../session-name";
   import { newSession } from "../spawn/new-session.svelte";
   import { asksStore } from "../stores/asks.svelte";
@@ -105,17 +92,11 @@
   import TreeMark from "../TreeMark.svelte";
   import { workingSet } from "../working-set.svelte";
   import { dropHint, tabDropTarget } from "./dnd.svelte";
-  import { cardWidthIn, placeUnder } from "./hang-place";
   import { layoutPolicy } from "./layout-policy.svelte";
   import SessionDetails from "./SessionDetails.svelte";
   import SessionStatus from "./SessionStatus.svelte";
   import { rebuildScheduler } from "./scheduler.svelte";
-  import {
-    RIM_INK,
-    RIM_STRENGTH,
-    type StatusTone,
-    sessionStatusOf,
-  } from "./session-status";
+  import { RIM_INK, type StatusTone, sessionStatusOf } from "./session-status";
   import { noNativeDrag, pressTab, swallowClick } from "./tab-drag.svelte";
   import { projectHref, projectOfTab } from "./tabs";
   import { warm } from "./warm.svelte";
@@ -275,17 +256,6 @@
     });
   });
 
-  /** Where the chosen tab stands, -1 with the board showing. */
-  const chosenAt = $derived(tabs.findIndex((tab) => tab.id === leaf.active));
-  /**
-   * A tab's place in the track's stack at rest, until the track ranks it
-   * (TabItem's own): read as the tab mounts, the server's render included.
-   * The track ranks every tab (`--z`) in the flush that mounts it, so a
-   * rest rank kept up to date was written again on every tab at every
-   * choice, never read.
-   */
-  const restAt = (i: number) => restRank(tabs.length, chosenAt, i);
-
   /**
    * A split is offered where it can be seen: a deck shows one group at a
    * time, so a split there drew nothing (cold review 60401c37), and a
@@ -379,8 +349,6 @@
       detailId = id;
       shownId = id;
       detailAnchor = anchor;
-      cardPlace = placeOf(anchor, cardWidth());
-      cardFlush = cardPlace.flush;
       detailsOpen = true;
       return;
     }
@@ -400,8 +368,6 @@
             : -1;
         detailId = id;
         detailAnchor = anchor;
-        cardPlace = placeOf(anchor, cardWidth());
-        cardFlush = cardPlace.flush;
         // What it shows, the frame after it moved (`shownId`).
         showFrame = requestAnimationFrame(() => {
           showTask = setTimeout(() => {
@@ -412,51 +378,12 @@
     });
   }
 
-  /* ── The card and the menu hang from their tab ───────────────────
-     Both hang from the tab's whole box (`.tab`), however they were opened,
-     as one silhouette with it (HangCard `tab`, motion/hang-shape): the
-     tab's outline runs down its flank, round its foot's flare and on as
-     their edge all the way round, one stroke, and they grow out of the
-     tab's foot and fold back into it (owner: "this is just a cheap
-     workaround, and in both of these the rim doesn't smoothly connect
-     between these"; "why aren't these the blended/merged menu that morphs
-     out of the tab?").
-
-     Where they stand is the shape's own rule (`placeHang` through
-     hang-place's `placeUnder`, the same for both, owner: "the curve of the
-     foot doesn't match the curve of the tab, and it needs to be wider to
-     fit and connect well"): their top edge runs out of each foot's tip,
-     level, to a corner (`radius-lg`) a short run past it, so the foot's
-     curve goes on into their
-     edge and they are always wider than the tab's foot-to-foot span. Where
-     that would cross the pane's leading edge (the sidebar's border, a
-     split's seam: the strip's box, measured) or the screen's margin, they
-     stand flush with the tab's flank on that side instead (owner: "when
-     the popover overlays the sidebar it should sit flush with the left
-     border of the tab instead of overlapping the sidebar"), its foot
-     square, the flank running straight on into their side; past the
-     screen's trailing margin they shift toward the start, or stand flush
-     with the trailing flank. The card is 416px wide, the screen less its
-     margins at most (a phone's runs margin to margin); the menu is as wide
-     as its rows, at least as wide as the shape needs. The screen is the
-     hang layer the card stands in (hang-layer), never the window. */
-  /** The layer the card stands in, portaled from here: its screen (hang-layer). */
-  const layer = hangLayer();
-  /** Where a hang `width` wide stands under `anchor`, in the layer's room (hang-place). */
-  const placeOf = (anchor: HTMLElement, width: number) =>
-    placeUnder(anchor, width, layer.room(), touch.current);
-  /** The card's width: 416px, within the layer less its margins. */
-  const cardWidth = () => cardWidthIn(layer.room());
-  /** Where the card stands under its tab, as it was last placed. */
-  let cardPlace = $state<ReturnType<typeof placeOf> | null>(null);
-  /** The card stands drawn out of its tab (HangCard `joined`). */
-  let cardJoined = $state(false);
-  /**
-   * The side the card stands flush with its tab on, as HangCard measures it
-   * where the card stands (and as `placeOf` says before it is placed): the
-   * tab's sheet is square at its foot on that side.
-   */
-  let cardFlush = $state<"start" | "end" | null>(null);
+  /* ── The card and the menu stand under their tab ─────────────────
+     Both are the kit's floating surfaces, detached a step under the tab's
+     whole box (`.tab`), however they were opened: the card is the
+     popover's, the menu the context menu's. The card renders where it opens,
+     in the top layer, and takes its form from the `shell` container round
+     it (the Shell's, `--shell-h` its height). */
   /** The tab's box, the card's anchor, by the tab's id. */
   function anchorOf(id: string): HTMLElement | null {
     return (
@@ -464,14 +391,6 @@
         .querySelector(`[data-session-tab="${CSS.escape(id)}"]`)
         ?.closest<HTMLElement>('[data-slot="tab"]') ?? null
     );
-  }
-  /** Set by the finger that folded the card into its tab: nothing left to play. */
-  let folded = false;
-  /** A card the finger folded into its tab (`swipeCardShut`) is already shut and leaves at once. */
-  function takeFolded() {
-    const was = folded;
-    folded = false;
-    return was;
   }
   /**
    * A finger dragged outside the open card closes it and carries on as the
@@ -556,7 +475,7 @@
   // The morph mark changes as the surface retargets. It is set on the
   // element: as a prop of the popover's content the change re-mounts
   // bits-ui's focus scope, which runs its close auto-focus on a surface
-  // that is still open. The card's layer's box (HangCard draws it) is
+  // that is still open. The card's layer's box (the kit's layer) is
   // marked the card's, and while the card glides it says so too: the box
   // moves to the new tab from where it was drawn (`data-anchor-glide`, kit
   // anchored.svelte.ts).
@@ -675,6 +594,24 @@
       closeDetails();
     }
   });
+
+  /** A press on a session tab's mark: its card, the tab brought in front first. */
+  function markPress(id: string, chosen: boolean, event: MouseEvent) {
+    event.preventDefault();
+    event.stopPropagation();
+    const anchor = anchorOf(id);
+    if (!anchor) {
+      return;
+    }
+    if (!chosen) {
+      workspace.activate(id, leaf.id);
+    }
+    if (detailsOpen && pinned && detailId === id) {
+      closeDetails();
+    } else {
+      showDetails(id, anchor, true);
+    }
+  }
 
   /**
    * A middle click on a tab (its link, which spans it, or its close)
@@ -920,12 +857,9 @@
       el,
       dx: was - el.getBoundingClientRect().left,
     }));
-    // Kept as started (`moveBox`): the track's fold watch reads from there
-    // whether a tab's box moves, asking no tab for its runs.
     for (const { el, dx } of moves) {
       if (Math.abs(dx) > 0.5) {
-        moveBox(
-          el,
+        el.animate(
           [{ transform: `translateX(${dx}px)` }, { transform: "none" }],
           { id: SLIDE, duration, easing }
         );
@@ -1020,10 +954,10 @@
       return { duration: 0 };
     }
     const narrow = motionOk.current;
-    // Taken out of the flow, it keeps its place in the stack as it fades.
+    // Taken out of the flow, it stands over its neighbours as it fades.
     return lifting(
       node,
-      pinnedOut(node, () => ({ "z-index": "var(--z, 1)" })),
+      pinnedOut(node, () => ({ "z-index": "1" })),
       {
         duration: dur("--duration-base"),
         easing: easeOut,
@@ -1039,145 +973,28 @@
      One menu per tab, its context menu, with Close in it: on a phone the
      only way to close a tab. A long press opens it (utils/longpress), and
      so does a finger dragged down off the tab: mostly vertical past
-     PULL_SLOP takes hold, and the menu hangs from the tab's foot and comes
-     down under the finger 1:1. Let go past PULL_OPEN (carried along its
-     speed) and it settles open on the house spring (motion/spring), the
-     one the Caw drawer lands on; short of it, it goes back up and closes.
-     A sideways drag is the strip's scroll (`touch-action: pan-x`). With
-     less motion the menu simply opens once the drag passes PULL_OPEN. */
+     PULL_SLOP takes hold, and the menu opens once the drag passes
+     PULL_OPEN. A sideways drag is the strip's scroll (`touch-action:
+     pan-x`). However it is opened (the chevron, a right click, a long
+     press, a pull, the keyboard), it stands under the tab's box, never at
+     the pointer (`customAnchor`). */
   /** Past a held finger's slop (utils/longpress, 10px), so a pull is never also a hold. */
   const PULL_SLOP = 12;
   const PULL_OPEN = 24;
-  /** How far a release is carried along its speed, ms (as the Caw drawer's). */
-  const PULL_PROJECT = 99;
 
-  /** The menu openings this strip made itself, already at the tab's foot. */
-  const anchored = new WeakSet<Event>();
-
-  /* ── The menu hangs from its tab ──────────────────────────────────
-     As the session card does, by the same shape (HangCard `tab`,
-     `placeOf`): one silhouette with its tab, on the tab's own surface, so
-     tab and menu are one sheet (owner: "it should have the same continuous
-     styling like the tab"). However it is opened, the chevron, a right
-     click, a long press, it hangs from the tab's foot under the row, never
-     over the row at the pointer. Pulled down, the finger draws it out of
-     the foot 1:1 (`drawPull`, the shape `at` of the way out), which is its
-     open; held, or from the chevron or a click, it grows out of the foot
-     on its own (`hang`). */
-  /** The tab whose menu hangs from it, while it stands open. */
-  let menuHung = $state<string | null>(null);
-  /** The side the hanging menu stands flush with its tab on (HangCard). */
-  let menuFlush = $state<"start" | "end" | null>(null);
-  /** The least width the shape needs past the tab's span (`placeOf`). */
-  let menuMin = $state(0);
-  /** A finger is drawing the menu out: the pull is its open. */
-  let menuHeld = false;
-  /** A finger put the menu back into its tab: it is already shut. */
-  let menuFolded = false;
-  function takeMenuFolded() {
-    const was = menuFolded;
-    menuFolded = false;
-    return was;
-  }
-
-  /** The side a tab's hanging card or menu stands flush with it on, if one hangs. */
-  function hungFlush(card: boolean, menu: boolean) {
-    if (card) {
-      return cardFlush ?? undefined;
-    }
-    return menu ? (menuFlush ?? undefined) : undefined;
-  }
-
-  /** Opens tab's menu hanging from its foot, under the row. */
+  /** Opens tab's menu under its box. */
   function openMenu(tabNode: HTMLElement) {
     const hit = tabNode.querySelector("[data-session-tab]") ?? tabNode;
     const box = tabNode.getBoundingClientRect();
-    const place = placeOf(tabNode, 0);
-    menuFlush = place.flush;
-    menuMin = place.width;
-    const event = new MouseEvent("contextmenu", {
-      bubbles: true,
-      cancelable: true,
-      clientX: box.left + place.offset,
-      clientY: box.bottom,
-    });
-    anchored.add(event);
-    hit.dispatchEvent(event);
-  }
-
-  /**
-   * The menu has one place, whatever opened it: hanging from the tab's foot
-   * under the row, where a pull brings it, never over the row at the
-   * pointer. A long press's and a right click's menu are moved there.
-   */
-  function anchorMenu(event: MouseEvent & { currentTarget: HTMLElement }) {
-    if (anchored.has(event)) {
-      return;
-    }
-    event.preventDefault();
-    event.stopPropagation();
-    openMenu(event.currentTarget);
-  }
-
-  /** The open menu's surface, once bits-ui has mounted it. */
-  const openMenuEl = () =>
-    document.querySelector<HTMLElement>(
-      '[data-slot="context-menu-content"][data-state="open"]'
+    hit.dispatchEvent(
+      new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        clientX: box.left,
+        clientY: box.bottom,
+      })
     );
-
-  /**
-   * Draws a tab's hang `at` of the way out of the tab's foot, the one shape
-   * (motion/hang `growTo`): 0 the tab alone, 1 out. Past fully out it
-   * stands out: the shape is the hang's own size at most.
-   */
-  const drawPull = (el: HTMLElement, at: number) => growTo(el, at);
-
-  /** The hang stands fully out where the finger left it. */
-  const releasePull = (el: HTMLElement) => growTo(el, 1);
-
-  let pullFrame = 0;
-  onMount(() => () => cancelAnimationFrame(pullFrame));
-
-  /**
-   * Settles a surface hanging from a tab's foot (the tab's menu, its card)
-   * from `from` of the way out to open (1) or shut (0) on the house spring,
-   * leaving at `speed` px/ms; `done` hears where it came to rest.
-   */
-  function settlePull(
-    el: HTMLElement,
-    from: number,
-    target: 0 | 1,
-    speed: number,
-    done: (target: 0 | 1) => void
-  ) {
-    cancelAnimationFrame(pullFrame);
-    const h = el.offsetHeight || 1;
-    const path: Sample[] = integrate((from - target) * h, speed * 1000);
-    const start = performance.now();
-    // biome-ignore lint/style/useAtIndex: integrate() always returns at least two points
-    const end = path[path.length - 1].t;
-    const step = (now: number) => {
-      const seconds = (now - start) / 1000;
-      drawPull(el, target + sampleAt(path, seconds).x / h);
-      if (seconds < end) {
-        pullFrame = requestAnimationFrame(step);
-        return;
-      }
-      done(target);
-    };
-    pullFrame = requestAnimationFrame(step);
   }
-  /** Where a tab's menu comes to rest: back to its own rules open, or closed. */
-  const menuRest = (id: string, el: HTMLElement) => (target: 0 | 1) => {
-    menuHeld = false;
-    if (target === 1) {
-      releasePull(el);
-    } else {
-      // Back in its tab: it leaves from there, with nothing left to play.
-      menuFolded = true;
-      setMenu(id, false);
-    }
-  };
 
   /** A press's travel so far: too short to say, a pull down, or not one. */
   function pullVerdict(dx: number, dy: number): "wait" | "pull" | "not" {
@@ -1187,10 +1004,7 @@
     return dy > 0 && dy > Math.abs(dx) ? "pull" : "not";
   }
 
-  function pullMenu(
-    id: string,
-    event: PointerEvent & { currentTarget: HTMLElement }
-  ) {
+  function pullMenu(event: PointerEvent & { currentTarget: HTMLElement }) {
     if (event.pointerType === "mouse" || !event.isPrimary) {
       return;
     }
@@ -1198,11 +1012,8 @@
     const x0 = event.clientX;
     const y0 = event.clientY;
     let pulling = false;
-    let el: HTMLElement | null = null;
-    let dy = 0;
-    const hand = new Release();
     const move = (e: PointerEvent) => {
-      dy = e.clientY - y0;
+      const dy = e.clientY - y0;
       if (!pulling) {
         const verdict = pullVerdict(e.clientX - x0, dy);
         if (verdict === "wait") {
@@ -1215,70 +1026,25 @@
         pulling = true;
         node.setPointerCapture(e.pointerId);
         swallowClick(node);
-        if (motionOk.current) {
-          menuHeld = true;
-          openMenu(node);
-        }
       }
-      if (!motionOk.current) {
-        if (dy >= PULL_OPEN) {
-          stop();
-          openMenu(node);
-        }
-        return;
-      }
-      cancelAnimationFrame(pullFrame);
-      hand.push(dy, e.timeStamp);
-      el ??= openMenuEl();
-      if (el) {
-        drawPull(el, dy / (el.offsetHeight || 1));
-      }
-    };
-    const up = () => {
-      stop();
-      if (!(pulling && motionOk.current)) {
-        return;
-      }
-      const shown = el ?? openMenuEl();
-      if (!shown) {
-        menuHeld = false;
-        return;
-      }
-      const speed = hand.velocity();
-      const h = shown.offsetHeight || 1;
-      settlePull(
-        shown,
-        dy / h,
-        dy + speed * PULL_PROJECT >= PULL_OPEN ? 1 : 0,
-        speed,
-        menuRest(id, shown)
-      );
-    };
-    /** The press was taken away mid-pull: the menu goes back up. */
-    const cancel = () => {
-      stop();
-      if (pulling && el) {
-        settlePull(el, dy / (el.offsetHeight || 1), 0, 0, menuRest(id, el));
-      } else {
-        menuHeld = false;
+      if (dy >= PULL_OPEN) {
+        stop();
+        openMenu(node);
       }
     };
     const stop = () => {
       node.removeEventListener("pointermove", move);
-      node.removeEventListener("pointerup", up);
-      node.removeEventListener("pointercancel", cancel);
+      node.removeEventListener("pointerup", stop);
+      node.removeEventListener("pointercancel", stop);
     };
     node.addEventListener("pointermove", move);
-    node.addEventListener("pointerup", up);
-    node.addEventListener("pointercancel", cancel);
+    node.addEventListener("pointerup", stop);
+    node.addEventListener("pointercancel", stop);
   }
 
   /**
-   * A finger swiping up on the open card's head folds it back into its tab,
-   * 1:1 under the finger, and lets go on the house spring: past PULL_OPEN
-   * (carried along its speed) it goes back into the tab and closes; short
-   * of it, it comes back down. The pull of the tab's menu, the other way.
-   * With less motion a swipe past PULL_OPEN closes it.
+   * A finger swiping up on the open card's head past PULL_OPEN closes it:
+   * the pull of the tab's menu, the other way.
    */
   function swipeCardShut(el: HTMLElement, event: PointerEvent) {
     if (
@@ -1294,11 +1060,8 @@
     const x0 = event.clientX;
     const y0 = event.clientY;
     let swiping = false;
-    let dy = 0;
-    const hand = new Release();
-    const h = () => el.offsetHeight || 1;
     const move = (e: PointerEvent) => {
-      dy = e.clientY - y0;
+      const dy = e.clientY - y0;
       if (!swiping) {
         const verdict = pullVerdict(e.clientX - x0, -dy);
         if (verdict === "wait") {
@@ -1311,54 +1074,19 @@
         swiping = true;
         el.setPointerCapture(e.pointerId);
       }
-      if (!motionOk.current) {
-        if (-dy >= PULL_OPEN) {
-          stop();
-          closeDetails();
-        }
-        return;
-      }
-      cancelAnimationFrame(pullFrame);
-      hand.push(dy, e.timeStamp);
-      drawPull(el, 1 + Math.min(dy, 0) / h());
-    };
-    const up = () => {
-      stop();
-      if (!(swiping && motionOk.current)) {
-        return;
-      }
-      const speed = hand.velocity();
-      settlePull(
-        el,
-        1 + Math.min(dy, 0) / h(),
-        -(dy + speed * PULL_PROJECT) >= PULL_OPEN ? 0 : 1,
-        speed,
-        (target) => {
-          if (target === 0) {
-            // Folded into the tab: it leaves from there, with nothing left
-            // to play.
-            folded = true;
-            closeDetails();
-          } else {
-            releasePull(el);
-          }
-        }
-      );
-    };
-    const cancel = () => {
-      stop();
-      if (swiping && motionOk.current) {
-        settlePull(el, 1 + Math.min(dy, 0) / h(), 1, 0, () => releasePull(el));
+      if (-dy >= PULL_OPEN) {
+        stop();
+        closeDetails();
       }
     };
     const stop = () => {
       el.removeEventListener("pointermove", move);
-      el.removeEventListener("pointerup", up);
-      el.removeEventListener("pointercancel", cancel);
+      el.removeEventListener("pointerup", stop);
+      el.removeEventListener("pointercancel", stop);
     };
     el.addEventListener("pointermove", move);
-    el.addEventListener("pointerup", up);
-    el.addEventListener("pointercancel", cancel);
+    el.addEventListener("pointerup", stop);
+    el.addEventListener("pointercancel", stop);
   }
 </script>
 
@@ -1372,7 +1100,7 @@
   {travel}
   value={leaf.active ?? ""}
   values={leaf.tabs}
-  variant="folder"
+  variant="flat"
 >
   <TabsList
     aria-label={transcriptWords.openTabs(groupNumber, workspace.leaves.length)}
@@ -1381,9 +1109,6 @@
   >
     {#each tabs as tab, i (tab.key)}
       {@const chosen = leaf.active === tab.id}
-      {@const cardHere = cardJoined && detailId === tab.id}
-      {@const menuHere = menuHung === tab.id}
-      {@const restZ = untrack(() => restAt(i))}
       <!-- The caret marks where a drop would land, drawn on the side the
            pointer is nearest. Graphite, like every structural mark here:
            the one loud colour belongs to a session asking for something. -->
@@ -1405,19 +1130,15 @@
         data-drop-after={(dropHint.tabIndexIn(leaf.id) === i + 1 &&
           i === tabs.length - 1) ||
           undefined}
-        class="group/tab pane-tab-pads pane-tab-rims pane-tab-needs relative flex max-w-60 min-w-0 flex-none touch-pan-x data-drop-after:z-(--drop-z) data-drop-before:z-(--drop-z) motion-safe:reordering:not-data-following:transition-[translate] motion-safe:reordering:not-data-following:duration-(--duration-slow) motion-safe:reordering:not-data-following:ease-drawer data-drop-before:before:absolute data-drop-before:before:inset-y-space-1 data-drop-before:before:-start-space-1 data-drop-before:before:z-4 data-drop-before:before:w-space-1 data-drop-before:before:rounded-pill data-drop-before:before:bg-tx data-drop-after:after:absolute data-drop-after:after:inset-y-space-1 data-drop-after:after:-end-space-1 data-drop-after:after:z-4 data-drop-after:after:w-space-1 data-drop-after:after:rounded-pill data-drop-after:after:bg-tx"
-        style:--drop-z="calc(var(--stack-top) + 1)"
+        class="group/tab pane-tab-pads pane-tab-needs relative flex max-w-60 min-w-0 flex-none touch-pan-x data-drop-after:z-5 data-drop-before:z-5 motion-safe:reordering:not-data-following:transition-[translate] motion-safe:reordering:not-data-following:duration-(--duration-slow) motion-safe:reordering:not-data-following:ease-drawer data-drop-before:before:absolute data-drop-before:before:inset-y-space-1 data-drop-before:before:-start-space-1 data-drop-before:before:z-4 data-drop-before:before:w-space-1 data-drop-before:before:rounded-pill data-drop-before:before:bg-tx data-drop-after:after:absolute data-drop-after:after:inset-y-space-1 data-drop-after:after:-end-space-1 data-drop-after:after:z-4 data-drop-after:after:w-space-1 data-drop-after:after:rounded-pill data-drop-after:after:bg-tx"
         data-chosen={chosen ? "" : undefined}
-        data-flush={hungFlush(cardHere, menuHere)}
-        data-hung={cardHere || menuHere ? "" : undefined}
         data-tone={tab.tone}
-        oncontextmenucapture={anchorMenu}
         onpointerdown={(event) => {
           pressedTab(chosen);
           if (!chosen) {
             warm.reach(leaf.id, tab.id);
           }
-          pullMenu(tab.id, event);
+          pullMenu(event);
           pressTab(event, {
             leafId: leaf.id,
             sessionId: tab.id,
@@ -1446,63 +1167,13 @@
           warm.leave(leaf.id, tab.id);
           leaveDetails();
         }}
-        style:--lone-end={Number(i === tabs.length - 1)}
-        style:--lone-start={Number(i === 0)}
-        style:--rim-full={RIM_STRENGTH[tab.tone].full}
-        style:--rim-ink="var(--tone)"
-        style:--rim-rest={RIM_STRENGTH[tab.tone].rest}
-        style:--sheet={cardHere || menuHere ? "var(--color-bg-2)" : undefined}
-        style:--tab-fill={cardHere || menuHere
-          ? "var(--color-bg-2)"
-          : undefined}
-        style:--tab-hover={cardHere || menuHere
-          ? "var(--color-bg-2)"
-          : undefined}
         style:--tone={RIM_INK[tab.tone]}
-        style:--z-rest={restZ}
         use:tabDropTarget={{ leafId: leaf.id, index: i, sessionId: tab.id }}
         out:leavingTab={tab.id}
         {@attach attachmentsOf(tab.id).enter}
         {@attach attachmentsOf(tab.id).land}
         {@attach noNativeDrag}
       >
-        <!-- Its shadow on the tab behind it, first so its own card covers
-             what casts it. Where two tabs overlap, the one in front casts
-             its edge on the one behind (`shadow-tab-start`,
-             `shadow-tab-end`, in `tab-shade`), so each reads as its own
-             folder, rimmed or not. Only sideways: not from the strip's first
-             tab's leading side or its last tab's trailing side
-             (`--lone-start`/`--lone-end`) unless it is lifted
-             (`data-lifted`), standing over the strip, and nothing above a
-             tab's top or below the shelf's line. The chosen tab's cast (`data-chosen`)
-             comes and goes with the choice, on its clock. The edge is cast
-             by boxes of their own under the tab's shape, in its stack: the
-             tab's box less its 1px slope, square sides and rounded
-             shoulders at the tab radius, filled opaque in the tab's own
-             fill (the recess unchosen, the sheet chosen), one casting each
-             side's `box-shadow`; painted, never filtered (a `drop-shadow()`
-             on the shape was drawn again offscreen every frame of a switch
-             in WebKit). The cast fades out over the flare above the foot (a
-             mask, so the shade's box is the box the tab's shape is drawn on,
-             one flare wider each side, the casting boxes set back in by the
-             flare). -->
-        <span
-          data-slot="shade"
-          aria-hidden="true"
-          class="pointer-events-none absolute inset-x-(--shade-x) inset-y-0 z-0 mask-(--shade-mask)"
-          style:--shade-mask={"linear-gradient(to bottom, var(--color-tx) calc(100% - 2 * var(--flare)), transparent calc(100% - var(--flare)))"}
-          style:--shade-x="calc(-1 * var(--flare))"
-          style:--cast-start="calc(var(--flare) + var(--slope-start))"
-          style:--cast-end="calc(var(--flare) + var(--slope-end))"
-          style:--cast-r="var(--radius) var(--radius) 0 0"
-          ><span
-            class="absolute inset-y-0 start-(--cast-start) end-(--cast-end) rounded-(--cast-r) bg-(--tab-fill) group-data-chosen/tab:bg-(--sheet) opacity-(--cast-op) shadow-tab-start group-data-chosen/tab:shadow-tab-start-chosen group-data-lifted/tab:opacity-100 motion-safe:transition-[box-shadow] motion-safe:duration-(--choose-dur) motion-safe:ease-(--choose-ease)"
-            style:--cast-op="calc(1 - var(--lone-start, 0))"
-          ></span><span
-            class="absolute inset-y-0 start-(--cast-start) end-(--cast-end) rounded-(--cast-r) bg-(--tab-fill) group-data-chosen/tab:bg-(--sheet) opacity-(--cast-op) shadow-tab-end group-data-chosen/tab:shadow-tab-end-chosen group-data-lifted/tab:opacity-100 motion-safe:transition-[box-shadow] motion-safe:duration-(--choose-dur) motion-safe:ease-(--choose-ease)"
-            style:--cast-op="calc(1 - var(--lone-end, 0))"
-          ></span></span
-        >
         <!-- The tab's options: a finger's hanging menu and a mouse's both. -->
         {#snippet options()}
           <!-- A conversation's own; a project's tab moves, splits and
@@ -1524,7 +1195,7 @@
                 continueInNewSession(continueSourceOf(tab.id, tab.label))}
             >
               <IconArrowRight />
-              <span>Continue in new session…</span>
+              <span>{transcriptWords.continueInNew}</span>
             </ContextMenu.Item>
           {/if}
           {@const row = boardStore.rowOf(tab.id)}
@@ -1604,8 +1275,6 @@
                 ? `${tab.label}, ${tab.statusLabel}`
                 : `${tab.label}, ${tab.statusLabel}${chosen ? ", open session details" : ""}`}
               data-session-tab={tab.id}
-              flush={hungFlush(cardHere, menuHere)}
-              hung={cardHere || menuHere}
               href={tab.href}
               label={tab.label}
               onauxclick={(event) => middleClose(tab.id, event)}
@@ -1654,79 +1323,38 @@
               value={tab.id}
             >
               {#snippet lead()}
-                <!-- The status glyph, on the desk beside the rim: the
-                     phone's row draws none (owner: "why does it still have
-                     the icon if the rim is there"; "desktop has icons
-                     mobile not"); the tab's label says the status in words
-                     either way. -->
+                <!-- The status glyph, at every width: the flat tab draws no
+                     rim, so the glyph is the one place its status shows
+                     (the phone hid it only while the rim said it: owner,
+                     "why does it still have the icon if the rim is
+                     there"); the tab's label says it in words too. -->
                 {#if tab.projectId}
                   <!-- A project's tab leads with its mark as the rail draws
-                       it, on every width: it has no status rim to say it. -->
-                  {@const project = projectsStore.project(tab.projectId)}
-                  <TreeMark
-                    faceAlways
-                    fill={markColour(
-                      markHue(project ? folderOf(project) : tab.projectId)
-                    )}
-                  >
+                       it, bare, on every width. -->
+                  <TreeMark faceAlways>
                     {#snippet face()}
-                      <IconFolder aria-hidden="true" class="size-icon-sm" />
+                      <IconFolder aria-hidden="true" class="size-icon-16" />
                     {/snippet}
                   </TreeMark>
                 {:else}
-                  <span class="max-desk:hidden">
+                  <!-- The session's mark is its details' switch: a press
+                       on it brings the tab in front and opens its card,
+                       and a press on the open card's tab's mark shuts it
+                       (owner: "make it clicking on the avatar of the
+                       session"). A pointer's alone, as the close is: the
+                       keyboard opens the card from the tab (ArrowDown). -->
+                  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions: the keyboard reaches the card from the tab itself (ArrowDown), and a button cannot nest in the tab's link -->
+                  <span
+                    aria-hidden="true"
+                    class="flex flex-none cursor-pointer"
+                    data-slot="tmark"
+                    onclick={(event) => markPress(tab.id, chosen, event)}
+                  >
                     <SessionStatus compact sessionId={tab.id} />
                   </span>
                 {/if}
               {/snippet}
-              {#snippet trail()}
-                <!-- Every tab keeps the details slot, so choosing one never
-                     changes its width; the chevron shows on the chosen tab
-                     only. The empty slot on another tab is part of that
-                     tab, and a click there chooses it. A phone draws no
-                     slot at all: the tab's menu is its long press. It is a
-                     pointer's alone, as the close is: a tablist holds tabs
-                     (axe, aria-required-children), and the tab itself opens
-                     its details (ArrowDown or Space, and its name says so). -->
-                <!-- The trailing controls sit 4px after the title and 4px
-                       apart, on every pointer (owner: "a lot of wasted space
-                       until the x button"); where the chevron stands beside
-                       the close, their hit areas meet between them. Its 12px
-                       glyph 4px clear of the title's end, as the close's is.
-                       Another tab's slot: kept, empty, and part of that tab;
-                       it comes and goes with the choice. A phone's tabs have
-                       no chevron: a long press opens the tab's menu (Session
-                       details first), and a tap on the chosen tab its
-                       details. -->
-                {#if !tab.projectId}
-                  <span
-                    class="group/tdetails flex flex-none data-idle:scale-(--pop-scale) data-idle:opacity-0 max-desk:hidden motion-safe:transition-[opacity,scale] motion-safe:duration-(--choose-dur) motion-safe:ease-(--choose-ease) motion-safe:in-data-ride:transition-off motion-reduce:in-data-ride:transition-off"
-                    data-idle={!chosen || undefined}
-                    data-open={chosen && detailsOpen && detailId === tab.id
-                      ? ""
-                      : undefined}
-                  >
-                    <Button
-                      data-slot="tdetails"
-                      aria-hidden="true"
-                      onclick={(event) => {
-                        if (chosen) {
-                          clickTab(tab.id, event);
-                        } else {
-                          workspace.activate(tab.id, leaf.id);
-                        }
-                      }}
-                      size="icon-xs"
-                      tabindex={-1}
-                      tone="muted"
-                      variant="ghost"
-                    >
-                      <IconChevronDown
-                        class="group-data-open/tdetails:rotate-180 motion-safe:transition-[rotate] motion-safe:duration-(--duration-fast) motion-safe:ease-out"
-                      />
-                    </Button>
-                  </span>
-                {/if}
+              {#snippet over()}
                 <!-- A mouse's close. A finger's is in the tab's options,
                      held or pulled down from the tab, and the phone's row
                      draws none. The keyboard's and a screen reader's is the
@@ -1736,78 +1364,52 @@
                      end; at 24px it is the fine pointer's floor itself (The
                      24 Pointer Rule). A finger closes a tab from its options
                      (owner: "remove the x make it close on hold menu then
-                     close"). -->
-                <span
-                  class="ms-space-1 flex flex-none max-desk:hidden coarse:hidden"
+                     close"). It shows only while the pointer rests on its
+                     tab or the focus is in it (owner, on the reference
+                     layout: "make this only appear on hover"), and takes no
+                     room of its own (owner: "this part shouldn't be
+                     reserving space when not hovered"): the tab's `over`,
+                     the title fading out under it. -->
+                <Button
+                  data-slot="tclose"
+                  aria-hidden="true"
+                  onauxclick={(event) => middleClose(tab.id, event)}
+                  onclick={() => {
+                    closeDetails();
+                    workspace.close(tab.id);
+                  }}
+                  onmousedown={middleDown}
+                  size="icon-xs"
+                  tabindex={-1}
+                  tone="quiet"
+                  variant="ghost"
                 >
-                  <Button
-                    data-slot="tclose"
-                    aria-hidden="true"
-                    onauxclick={(event) => middleClose(tab.id, event)}
-                    onclick={() => {
-                      closeDetails();
-                      workspace.close(tab.id);
-                    }}
-                    onmousedown={middleDown}
-                    size="icon-xs"
-                    tabindex={-1}
-                    tone="quiet"
-                    variant="ghost"
-                  >
-                    <IconClose />
-                  </Button>
-                </span>
+                  <IconClose />
+                </Button>
               {/snippet}
             </TabItem>
           </ContextMenu.Trigger>
-          <!-- It hangs from the tab as one shape with it (HangCard `tab`,
-               motion/hang-shape), however it was opened (the chevron, a
-               right click, a long press, a pull), at every width: grown
-               out of the tab's foot and folded back into it (owner: "why
-               aren't these the blended/merged menu that morphs out of the
-               tab?"). -->
-          <HangCard
+          <ContextMenu.Content
             align="start"
-            anchor={menuFor === tab.id ? anchorOf(tab.id) : null}
-            as={ContextMenu.Content}
             collisionPadding={12}
-            data-tab-menu
-            folded={takeMenuFolded}
-            held={() => menuHeld}
-            onneck={(neck) => {
-              menuFlush = neck.flush;
-            }}
+            customAnchor={menuFor === tab.id ? anchorOf(tab.id) : undefined}
+            fixedSide
             side="bottom"
-            sideOffset={0}
-            class="min-w-(--menu-min)"
-            style="--menu-min: max(calc(var(--spacing) * 48), {menuMin}px)"
-            surface="recess"
-            tab
-            bind:joined={
-              () => menuHung === tab.id,
-              (shown) => {
-                if (shown) {
-                  menuHung = tab.id;
-                } else if (menuHung === tab.id) {
-                  menuHung = null;
-                }
-              }
-            }
+            sideOffset={4}
           >
             {@render options()}
-          </HangCard>
+          </ContextMenu.Content>
         </ContextMenu.Root>
       </div>
     {/each}
   </TabsList>
   <!-- The New Session form in the front tab's place: after the tabs,
        outside the tablist (`startHere`). -->
-  <!-- The "+": a tab's inner pad after the last tab's edge (the track keeps
-       its flared foot's room at its end), centred on the tabs' row. -->
+  <!-- The "+": a tab's inner pad after the last tab's edge, centred on
+       the tabs' row. -->
   <div
     data-slot="strip-new"
-    class="ms-(--new-ms) flex h-(--strip-item) flex-none items-center self-end"
-    style:--new-ms="calc(var(--strip-px) - var(--strip-flare))"
+    class="ms-(--strip-px) flex h-(--strip-item) flex-none items-center"
   >
     <Tooltip.Root>
       <Tooltip.Trigger>
@@ -1815,7 +1417,7 @@
           <Button
             {...props}
             aria-haspopup="dialog"
-            aria-label={commonWords.newSession}
+            aria-label={spawnWords.startSession}
             data-tnew
             onclick={(event) => startHere(event.currentTarget)}
             size="icon-xs"
@@ -1828,7 +1430,7 @@
       </Tooltip.Trigger>
       <!-- 8px clear of the viewport's edges, as every tooltip (Tip). -->
       <Tooltip.Content collisionPadding={8} side="bottom">
-        {commonWords.newSession}
+        {spawnWords.startSession}
       </Tooltip.Content>
     </Tooltip.Root>
   </div>
@@ -1842,82 +1444,78 @@
   }}
   open={detailsOpen}
 >
-  <!-- Into the hang layer (hang-layer): its `shell` container is the
-       card's screen, as the glass's card's is. -->
-  <Popover.Portal to={layer.to}>
-    <HangCard
-      data-session-details-popover
-      align="start"
-      alignOffset={cardPlace ? cardPlace.offset : 0}
-      anchor={detailAnchor}
-      aria-label={transcriptWords.sessionDetails}
-      as={Popover.ContentStatic}
-      collisionPadding={12}
-      customAnchor={detailAnchor}
-      folded={takeFolded}
-      frame="details"
-      class="z-(--layer-float) w-(--hang-width)"
-      style={cardPlace ? `--hang-width: ${cardPlace.width}px` : undefined}
-      tab
-      onCloseAutoFocus={(event) => {
+  <!-- Where it opens (ui/top-layer), its screen the `shell` container round
+       it (the Shell's, or a frame's hang layer). 416px wide, the screen less its margins on a phone;
+       never taller than its cap, and its layer caps it where it would run
+       past the screen's foot. -->
+  <Popover.Content
+    data-session-details-popover
+    align="start"
+    aria-label={transcriptWords.sessionDetails}
+    collisionPadding={12}
+    customAnchor={detailAnchor}
+    fixedSide
+    gap="none"
+    overflow="clip"
+    pad="none"
+    side="bottom"
+    sideOffset={4}
+    class="z-(--layer-float)"
+    height="room"
+    style="--pop-w: calc(var(--spacing) * 104); --pop-max-h: min(calc(var(--spacing) * 190), 85vh)"
+    width="room"
+    onCloseAutoFocus={(event) => {
+      event.preventDefault();
+      if (restoreFocus) {
+        detailAnchor?.focus();
+      }
+    }}
+    onfocusin={() => {
+      clearTimeout(timer);
+      pinned = true;
+    }}
+    onInteractOutside={(event) => {
+      if (
+        event.target instanceof Element &&
+        event.target.closest("[data-session-tab]")
+      ) {
         event.preventDefault();
-        if (restoreFocus) {
-          detailAnchor?.focus();
-        }
-      }}
-      onfocusin={() => {
-        clearTimeout(timer);
-        pinned = true;
-      }}
-      onInteractOutside={(event) => {
-        if (
-          event.target instanceof Element &&
-          event.target.closest("[data-session-tab]")
-        ) {
-          event.preventDefault();
-        }
-      }}
-      onneck={(neck) => {
-        cardFlush = neck.flush;
-      }}
-      onOpenAutoFocus={(event) => {
-        if (!pinned) {
-          event.preventDefault();
-        }
-      }}
-      onpointerdowncapture={() => {
-        clearTimeout(timer);
-        pinned = true;
-      }}
-      onpointerenter={() => clearTimeout(timer)}
-      onpointerleave={leaveDetails}
-      side="bottom"
-      sideOffset={0}
-      trapFocus={pinned}
-      bind:joined={cardJoined}
-      bind:ref={cardEl}
+      }
+    }}
+    onOpenAutoFocus={(event) => {
+      if (!pinned) {
+        event.preventDefault();
+      }
+    }}
+    onpointerdowncapture={() => {
+      clearTimeout(timer);
+      pinned = true;
+    }}
+    onpointerenter={() => clearTimeout(timer)}
+    onpointerleave={leaveDetails}
+    trapFocus={pinned}
+    bind:ref={cardEl}
+  >
+    <div
+      data-slot="details-morph"
+      class="max-h-inherit w-full overflow-hidden motion-safe:details-gliding:transition-[height] motion-safe:details-gliding:duration-(--duration-slow) motion-safe:details-gliding:ease-drawer"
+      style:height={detailsHeight ? `${detailsHeight}px` : undefined}
     >
       <div
-        data-slot="details-morph"
-        class="max-h-inherit w-full overflow-hidden motion-safe:details-gliding:transition-[height] motion-safe:details-gliding:duration-(--duration-slow) motion-safe:details-gliding:ease-drawer"
-        style:height={detailsHeight ? `${detailsHeight}px` : undefined}
+        data-slot="details-measure"
+        class="flex max-h-inherit w-full flex-col"
+        {@attach measureDetails}
       >
-        <div
-          data-slot="details-measure"
-          class="flex max-h-inherit w-full flex-col"
-          {@attach measureDetails}
-        >
-          {#if detailTab}
-            <SessionDetails
-              dir={detailDir}
-              href={detailTab.href}
-              onclose={closeDetails}
-              sessionId={detailTab.id}
-              title={detailTab.label}
-            />
-          {/if}
-        </div>
+        {#if detailTab}
+          <SessionDetails
+            dir={detailDir}
+            href={detailTab.href}
+            onclose={closeDetails}
+            sessionId={detailTab.id}
+            title={detailTab.label}
+          />
+        {/if}
       </div>
-    </HangCard>
-  </Popover.Portal>
+    </div>
+  </Popover.Content>
 </Popover.Root>

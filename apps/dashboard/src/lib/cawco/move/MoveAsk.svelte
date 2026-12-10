@@ -37,7 +37,7 @@
             aria-hidden="true"
             class="inline-grid motion-safe:transition-[rotate] motion-safe:duration-(--duration-fast) motion-safe:ease-out data-open:rotate-90"
             data-open={open || undefined}
-            data-box><IconChevronRight class="size-icon-sm" /></span
+            data-box><IconChevronRight class="size-icon-16" /></span
           >
         </Button>
       {/snippet}

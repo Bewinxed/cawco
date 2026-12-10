@@ -59,9 +59,8 @@
       value?: string;
       /**
        * The items' values in the order they stand, when the host knows them:
-       * the chosen item and a folder track's stack are drawn from the first
-       * render, the server's included, before the track has measured its
-       * items. The track's own order replaces it once it has.
+       * the chosen item is drawn from the first render, the server's
+       * included, before the track has measured its items. The track's own order replaces it once it has.
        */
       values?: readonly string[];
       onValueChange?: (value: string) => void;
@@ -70,7 +69,7 @@
       defaultValue?: string;
       /** One step of the size ladder: 36px outer by default, 28px compact. */
       size?: TabsSize;
-      /** A segmented control in a well (default), or folder tabs on a shelf. */
+      /** A segmented control in a well (default), or flat tabs on a bar. */
       variant?: TabsVariant;
       /** The host strip the tabs stand in, its own classes (cawco/tab-strips.ts). */
       strip?: TabsStrip;

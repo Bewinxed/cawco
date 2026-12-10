@@ -32,10 +32,7 @@
     AlertTitle,
   } from "#lib/components/ui/alert/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import {
-    above,
-    elevatedVariants,
-  } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { Facts } from "#lib/components/ui/facts/index.js";
   import { Progress } from "#lib/components/ui/progress/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
@@ -443,9 +440,6 @@
 
   /** A Cancel the hub can still act on: not once the session is starting. */
   const cancellable = $derived(waiting && job.stage !== "start");
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const panelLevel = above("panel");
 </script>
 
 <div
@@ -560,7 +554,6 @@
                      gap on touch"). -->
                 <div class="mbs-space-1" in:unfold out:unfold>
                   <div
-                    data-level={panelLevel}
                     class={elevatedVariants({
                       look: "panel",
                       class: "grid gap-space-3 coarse:gap-space-4",

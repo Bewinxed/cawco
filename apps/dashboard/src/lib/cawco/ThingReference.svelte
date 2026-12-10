@@ -15,15 +15,17 @@
    * lives: its page, its project at the task or to-do, the session's plan
    * at the step, the machines (reference-open.svelte.ts `openThing`).
    */
-  import { Portal } from "bits-ui";
   import { tipBubbleVariants } from "#lib/components/ui/tooltip/index.js";
+  import { topLayer } from "#lib/components/ui/top-layer.js";
+  import { IconFolder } from "#lib/icons.js";
   import { numberOf } from "#lib/platform/motion/curves.svelte.js";
   import { chipPeek } from "./chip-peek.svelte";
   import type { ElementProps } from "./markdown-fleet";
-  import ReferenceFace, { referenceChipClass } from "./ReferenceFace.svelte";
-  import { markLook, REFERENCE_LOOKS } from "./reference-looks";
+  import ReferenceFace from "./ReferenceFace.svelte";
+  import { type MarkLook, markLook, REFERENCE_LOOKS } from "./reference-looks";
   import { openThing } from "./reference-open.svelte";
   import { isThingKind, thingNamed } from "./reference-things.svelte";
+  import { projectsStore } from "./stores/projects.svelte";
   import { besideHere } from "./tasks/beside-here";
 
   let { id, kind, label = "" }: ElementProps = $props();
@@ -31,14 +33,28 @@
   // The registry draws this element for a thing's kind alone (references.ts `thing`).
   const thing = $derived(isThingKind(kind) ? thingNamed(kind, id) : null);
   const look = $derived(isThingKind(kind) ? REFERENCE_LOOKS[kind] : null);
-  const mark = $derived(look?.mark ? markLook(look.mark) : null);
+  /**
+   * A project's chip wears its folder (the owner's pin on a project's
+   * chip: "project icon").
+   */
+  const projectRow = $derived(
+    kind === "project" ? projectsStore.project(id) : null
+  );
+  /** The mark its kind wears: a project's folder, else its kind's look. */
+  const markOf = (): MarkLook | null => {
+    if (projectRow) {
+      return { glyph: IconFolder };
+    }
+    return look?.mark ? markLook(look.mark) : null;
+  };
+  const mark = $derived(markOf());
   const words = $derived(thing?.label || label);
   const name = $derived(thing?.state ? `${words}, ${thing.state}` : words);
 
   /** The conversation it stands in, which a task or a to-do stands beside. */
   const beside = besideHere();
 
-  let chip = $state<HTMLButtonElement>();
+  let chip = $state<HTMLElement>();
   // Inside the viewport: a chip near its end side peeks back from it.
   const peek = chipPeek(
     () => chip,
@@ -54,11 +70,12 @@
   );
 </script>
 
-{#if look}<button
+{#if look}<ReferenceFace
+    agent={mark?.agent}
     aria-label={name}
-    class={referenceChipClass(!!look.mark)}
     data-reference-chip={kind}
     data-reference-id={id}
+    glyph={mark?.glyph}
     onblur={peek.leave}
     onclick={() => {
       peek.leave();
@@ -68,46 +85,42 @@
     }}
     onpointerenter={peek.rest}
     onpointerleave={peek.leave}
+    progress={thing?.progress}
+    state={thing?.state}
+    status={thing?.status}
+    stateClass={look.state}
     type="button"
-    bind:this={chip}
+    {words}
+    bind:ref={chip}
+  />{/if}{#if peek.at && thing}
+  <!-- The viewport is its room: a transcript's rows clip what stands
+         inside them, so it stands where it opens, in the top layer
+         (ui/top-layer). -->
+  <div
+    class="pointer-events-none fixed inset-0 z-(--layer-float)"
+    data-slot="reference-peek"
+    {@attach topLayer}
   >
-    <ReferenceFace
-      agent={mark?.agent}
-      glyph={mark?.glyph}
-      state={thing?.state}
-      stateClass={look.state}
-      tone={mark?.tone}
-      {words}
-    />
-  </button>{/if}<Portal>
-  {#if peek.at && thing}
-    <!-- The viewport is its room: a transcript's rows clip what stands inside them. -->
     <div
-      class="pointer-events-none fixed inset-0 z-(--layer-float)"
-      data-slot="reference-peek"
+      aria-hidden="true"
+      class={tipBubbleVariants({
+        class:
+          "absolute start-(--peek-x) top-(--peek-y) flex flex-col gap-space-1 max-w-70 mt-space-1 px-space-2 py-space-1 motion-safe:animate-fade-in motion-safe:anim-dur-fast",
+      })}
+      style:--peek-x="{peek.at.x}px"
+      style:--peek-y="{peek.at.y}px"
     >
-      <div
-        aria-hidden="true"
-        class={tipBubbleVariants({
-          class:
-            "absolute start-(--peek-x) top-(--peek-y) flex flex-col gap-space-1 max-w-70 mt-space-1 px-space-2 py-space-1 motion-safe:animate-fade-in motion-safe:anim-dur-fast",
-        })}
-        style:--peek-x="{peek.at.x}px"
-        style:--peek-y="{peek.at.y}px"
+      <span class="type-label text-tx text-pretty wrap-anywhere"
+        >{thing.label}</span
       >
-        <span class="type-label text-tx text-pretty wrap-anywhere"
-          >{thing.label}</span
+      {#if thing.state}
+        <span class="type-meta text-tx-2">{thing.state}</span>
+      {/if}
+      {#each thing.peek as line, at (at)}
+        <span class="type-meta text-tx-2 line-clamp-2 text-pretty wrap-anywhere"
+          >{line}</span
         >
-        {#if thing.state}
-          <span class="type-meta text-tx-2">{thing.state}</span>
-        {/if}
-        {#each thing.peek as line, at (at)}
-          <span
-            class="type-meta text-tx-2 line-clamp-2 text-pretty wrap-anywhere"
-            >{line}</span
-          >
-        {/each}
-      </div>
+      {/each}
     </div>
-  {/if}
-</Portal>
+  </div>
+{/if}

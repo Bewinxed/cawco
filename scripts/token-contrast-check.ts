@@ -20,12 +20,17 @@
  *   bun scripts/token-contrast-check.ts           failing pairs only
  *   bun scripts/token-contrast-check.ts --table   every pair, both themes
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import Color from "colorjs.io";
+import { groundAt, liftInkCss } from "../apps/dashboard/scripts/lib/ladder";
 import {
   ACCOUNT_HUES,
   type AccountHue,
 } from "../packages/core/src/accounts/kinds";
-import { themeEvaluator } from "./lib/theme-tokens";
+import { THEME_PATH, themeEvaluator } from "./lib/theme-tokens";
+
+const ev = themeEvaluator();
 
 const TEXT = 4.5;
 const UI = 3;
@@ -109,6 +114,7 @@ const S = {
   subtle: "token tx-2 (theme.css)",
   identity: "DESIGN.md, Colour: identity hues; utility identity-ink",
   rim: "session tabs' status rim (design.css pane-tab-rims)",
+  tabs: "a pane's session tabs and their shelf (tab-strips; theme.css shelf)",
   recall: "the recall wheel's rows (Composer), text 4.5:1 (WCAG 2.2 SC 1.4.3)",
   hairline:
     "Caw's panel section rule; token accent (non-text 3:1, WCAG 2.2 SC 1.4.11)",
@@ -119,9 +125,12 @@ const S = {
   glyphs: "status roles (theme.css)",
   breath: "DESIGN.md, Motion: live marks breathe; token breath-floor",
   nest: "token nest ('about 2.3:1 to 2.5:1')",
+  textRoles:
+    "a text role's words on the ground of the level they stand at (tokens.css, each rung's --color-<role>)",
   tip: "a tooltip's words: tx on its ground, a level above the page (theme.css tip)",
   toast:
     "a toast's words: a float two steps up the ladder, its title tx and its line tx-2 in both schemes (app.css, sonner's toasts)",
+  tint: "a change's lines on a label's tint of the ground they stand on (ChangeGlimpse; theme.css --color-label-<hue>-tint, which reads --ground)",
   statusTile:
     "a status's icon tile: its white glyph on the status's solid fill (icon-tile.svelte, theme.css lift-solid; a glyph is non-text 3:1, WCAG 2.2 SC 1.4.11)",
 };
@@ -130,33 +139,85 @@ const S = {
 const groundOf = (name: string): string[] =>
   name.startsWith("ui") ? ["bg", name] : [name];
 
+/** An unchosen session tab's fill: the pane's ground a step down (tab-strips `--tab-fill`). */
+/**
+ * The session tabs' steps on the ladder (tab-strips): the chosen tab at the
+ * pane's ground (level 1), an unchosen tab a step below it at the shell's
+ * (level 0), and the shelf under them a step below that (level -1).
+ */
+const tabChosen = () => groundAt(1);
+const tabFill = () => groundAt(0);
+const tabShelf = () => groundAt(-1);
+
 /** The inks that carry a status: fail, needs you, done, live. */
 const STATUS_INKS = ["danger", "caution", "needs", "success", "live"];
 
-/** The surface ladder's ground at each level a badge takes (theme.css `surface-ground`). */
-const LIFT_GROUNDS: [number, string][] = [
-  // A recessed well (`recess`): in the session pane level -2 (by day; by
-  // night the pane's recess is level 0), on the page level -1, in a panel
-  // level 0.
-  [-2, "light-dark({neutral-89}, {base-black})"],
-  [-1, "light-dark({neutral-92}, {base-black})"],
-  [0, "light-dark({neutral-95}, {base-black})"],
-  [1, "light-dark({neutral-98}, {base-950})"],
-  [2, "light-dark({neutral-100}, {base-900})"],
-  [3, "light-dark({neutral-100}, {base-850})"],
-  [4, "light-dark({neutral-100}, {base-800})"],
-  [5, "light-dark({neutral-100}, {base-750})"],
-];
-/** A badge's ink at `level`, as `lift-ink` draws it: by night 0.05 lighter and 12% less chroma for each level above the first. */
-const liftInk = (ink: string, level: number) =>
-  `light-dark({color.${ink}}, oklch(from {color.${ink}} calc(l + ${(Math.max(0, level - 1) * 0.05).toFixed(2)}) calc(c * ${(1 - Math.max(0, level - 1) * 0.12).toFixed(2)}) h))`;
+/**
+ * The surface ladder's ground at each level a badge takes (theme.css
+ * `surface-ground`, scripts/lib/ladder.ts): from a well cut into a recess of
+ * the shell's bar (level -2) to a popover in a dialog (level 5).
+ */
+const liftGrounds = (): [number, string][] =>
+  [-2, -1, 0, 1, 2, 3, 4, 5].map((level) => [level, groundAt(level)]);
+/**
+ * A text role's words by night on the lighter grounds, measured under the
+ * floor (the night ladder is Flexoki's as it ships, its roles unchanged):
+ * `${role} ${level}` to its ratio.
+ */
+const TEXT_ROLE_KNOWN_DARK: Record<string, number> = {
+  // tx-2 on the night's lightest ground (750) under 4.30:1 already, washed
+  // red over it.
+  "tx-2 on red tint 5": 3.94,
+  "danger 3": 4.07,
+  "caution 3": 4.49,
+  "accent 3": 4.45,
+  "danger 4": 3.43,
+  "caution 4": 3.79,
+  "needs 4": 4.26,
+  "success 4": 4.41,
+  "live 4": 4.17,
+  "accent 4": 3.75,
+  "danger 5": 2.84,
+  "caution 5": 3.14,
+  "needs 5": 3.53,
+  "success 5": 3.66,
+  "live 5": 3.46,
+  "accent 5": 3.11,
+  "tx-2 5": 4.3,
+};
 
-const PAIRS: Pair[] = [
+/** theme.css's text, for the declarations the evaluator cannot resolve on their own. */
+const THEME_TEXT = readFileSync(
+  join(import.meta.dir, "..", THEME_PATH),
+  "utf8"
+);
+
+/**
+ * A label's tint of `ground` (theme.css `--color-label-<hue>-tint`, which
+ * mixes its hue into the ground a piece stands on, `--ground`).
+ */
+const tintOver = (hue: string, under: string) => {
+  const found = new RegExp(`--color-label-${hue}-tint:([^;]+);`, "u").exec(
+    THEME_TEXT
+  )?.[1];
+  if (!found) {
+    throw new Error(`theme.css declares no --color-label-${hue}-tint`);
+  }
+  return found
+    .replace(/var\(--([\w-]+)\)/gu, "{$1}")
+    .replaceAll("{ground}", under);
+};
+
+/** A badge's ink at `level`, as `lift-ink` draws it (tokens.css, scripts/lib/ladder.ts). */
+const liftInk = (ink: string, level: number) => liftInkCss(ink, level);
+
+/** Every pair. */
+const pairsFor = (): Pair[] => [
   // A badge: one step above the surface it stands in (badge.svelte, theme.css
   // `lift`), at each level a badge can take, 1 on the page to 5 in a
   // popover in a dialog. Neutral and status badges both sit on that level's
   // clean lifted ground; status badges carry their hue in ink and ring (`lift-tint`).
-  ...LIFT_GROUNDS.flatMap(([level, under]) => [
+  ...liftGrounds().flatMap(([level, under]) => [
     ...["tx", "tx-2"].map((ink) => ({
       label: `${ink} on a badge at level ${level}`,
       fg: ink === "tx" ? ink : liftInk(ink, level),
@@ -172,6 +233,44 @@ const PAIRS: Pair[] = [
       source: S.badges,
     })),
   ]),
+  // Words in a text role on the ground of each level they stand at: each
+  // rung's `--color-<role>` (tokens.css), from a well cut under the page to
+  // a popover in a dialog. By night a role is as it ships at every level,
+  // and its words on the lighter grounds from level 3 up stand under the
+  // floor as measured (TEXT_ROLE_KNOWN_DARK).
+  ...liftGrounds().flatMap(([level, under]) =>
+    [...STATUS_INKS, "accent", "tx-2"].map((ink) => {
+      const known = TEXT_ROLE_KNOWN_DARK[`${ink} ${level}`];
+      return {
+        label: `${ink} as text at level ${level}`,
+        fg: ink,
+        bg: [under],
+        floor: TEXT,
+        ...(known === undefined ? {} : { known: { dark: known } }),
+        source: S.textRoles,
+      };
+    })
+  ),
+  // A change's added and removed lines on their label's tint of the ground
+  // they stand on, at every level (ChangeGlimpse: tx on green, tx-2 on red).
+  ...liftGrounds().flatMap(([level, under]) =>
+    (
+      [
+        ["tx", "green"],
+        ["tx-2", "red"],
+      ] as const
+    ).map(([ink, hue]) => {
+      const known = TEXT_ROLE_KNOWN_DARK[`${ink} on ${hue} tint ${level}`];
+      return {
+        label: `${ink} on a ${hue} tint at level ${level}`,
+        fg: ink,
+        bg: [tintOver(hue, under)],
+        floor: TEXT,
+        ...(known === undefined ? {} : { known: { dark: known } }),
+        source: S.tint,
+      };
+    })
+  ),
   // A status's icon tile: its white glyph on the status's solid fill, in
   // both schemes (theme.css `lift-solid`).
   ...STATUS_INKS.map((ink) => ({
@@ -186,7 +285,7 @@ const PAIRS: Pair[] = [
   {
     label: "tx on a tooltip (level 1)",
     fg: "tx",
-    bg: ["light-dark({neutral-98}, {base-950})"],
+    bg: [groundAt(1)],
     floor: TEXT,
     source: S.tip,
   },
@@ -195,7 +294,7 @@ const PAIRS: Pair[] = [
   ...["tx", "tx-2"].map((ink) => ({
     label: `${ink} on a toast (level 2)`,
     fg: ink,
-    bg: ["light-dark({neutral-100}, {base-900})"],
+    bg: [groundAt(2)],
     floor: TEXT,
     source: S.toast,
   })),
@@ -203,7 +302,7 @@ const PAIRS: Pair[] = [
   {
     label: "tx on ui over bg",
     fg: "tx",
-    bg: ["bg", "ui"],
+    bg: groundOf("ui"),
     floor: TEXT,
     source: S.inks,
   },
@@ -312,9 +411,9 @@ const PAIRS: Pair[] = [
     ] as const
   ).map(([level, step]) => ({
     label: `float edge at level ${level} against its fill`,
-    fg: `light-dark({color.ui-2}, oklch(from {color.ui-2} l c h / calc(alpha + ${step})))`,
+    fg: `light-dark({float-edge-ink}, oklch(from {float-edge-ink} l c h / calc(alpha + ${step})))`,
     bg: ["bg"],
-    against: [LIFT_GROUNDS.find(([l]) => l === level)?.[1] ?? ""],
+    against: [liftGrounds().find(([l]) => l === level)?.[1] ?? ""],
     floor: { light: 1.35, dark: 1.35 },
     source: "the surface ladder's float edge (theme.css surface)",
   })),
@@ -381,6 +480,55 @@ const PAIRS: Pair[] = [
       source: S.rim,
     }))
   ),
+  // A pane's session tabs (tab-strips): the chosen tab at the pane's ground
+  // (level 1), an unchosen tab a step below it, the shelf under them a step
+  // below that. The chosen rim meets an unchosen tab and the shelf at its
+  // edge; an unchosen tab's name and status mark stand on its fill; the "+"
+  // stands on the shelf.
+  ...(
+    [
+      ["live", { light: 0.97, dark: 0.78 }],
+      ["caution", { light: 0.97, dark: 0.78 }],
+      ["danger", { light: 0.97, dark: 0.78 }],
+      ["tx-2", { light: 0.86, dark: 0.62 }],
+    ] as const
+  ).flatMap(([ink, mix]) =>
+    (
+      [
+        ["against an unchosen tab", tabFill()],
+        ["against the shelf", tabShelf()],
+      ] as const
+    ).map(([where, against]) => ({
+      label: `${ink} rim: ${where}`,
+      fg: ink,
+      fgOpacity: mix,
+      bg: [tabChosen()],
+      against: [against],
+      floor: UI,
+      source: S.rim,
+    }))
+  ),
+  {
+    label: "tx-2 (an unchosen tab's name) on its fill",
+    fg: "tx-2",
+    bg: [tabFill()],
+    floor: TEXT,
+    source: S.tabs,
+  },
+  ...STATUS_INKS.map((ink) => ({
+    label: `${ink} glyph on an unchosen tab`,
+    fg: ink,
+    bg: [tabFill()],
+    floor: UI,
+    source: S.tabs,
+  })),
+  {
+    label: 'tx-2 (the "+" glyph) on the shelf',
+    fg: "tx-2",
+    bg: [tabShelf()],
+    floor: UI,
+    source: S.tabs,
+  },
   // The recall wheel's rows on the grown shape (bg, grown.ts).
   ...(
     [
@@ -451,10 +599,10 @@ const PAIRS: Pair[] = [
   },
 ];
 
-const ev = themeEvaluator();
 const MODE: Record<Theme, string> = { light: "base", dark: "dark" };
 
-const isCss = (s: string) => s.includes("(") || s.startsWith("#");
+const isCss = (s: string) =>
+  s.includes("(") || s.startsWith("#") || s.startsWith("{");
 const tokenPath = (s: string) => (s.includes(".") ? s : `color.${s}`);
 
 /** `{motion.x}` inside a raw form is a number token: its value under `mode`. */
@@ -567,42 +715,60 @@ const floorOf = (floor: Floor, theme: Theme) =>
 const SLACK = 0.005;
 
 const table = process.argv.includes("--table");
-const failures: string[] = [];
-const knownRows: string[] = [];
-const healed: string[] = [];
-for (const pair of PAIRS) {
-  const cells: string[] = [];
-  for (const theme of ["light", "dark"] as const) {
-    const m = measure(pair, theme);
-    const floor = floorOf(pair.floor, theme);
-    const known = pair.known?.[theme];
-    const detail = `${pair.label} [${theme}]: ${hex(m.fg)} on ${hex(m.bg)} = ${m.ratio.toFixed(2)}:1, floor ${floor}:1 (${pair.source})`;
-    cells.push(m.ratio.toFixed(2));
-    if (m.ratio >= floor) {
-      if (known !== undefined) {
-        healed.push(`${detail}; marked known at ${known}, take the mark off`);
-      }
-    } else if (known !== undefined && m.ratio >= known - SLACK) {
-      knownRows.push(`${detail}; known`);
-    } else {
-      failures.push(
-        known === undefined
-          ? detail
-          : `${detail}; fell under its known ${known}`
+
+/** Where one pair's measure in one theme is filed: under its floor, known under it, or holding again. */
+interface Rows {
+  failures: string[];
+  healed: string[];
+  knownRows: string[];
+}
+
+/** Measures `pair` in `theme`, files it in `rows`, and answers its ratio. */
+const judge = (pair: Pair, theme: Theme, rows: Rows) => {
+  const m = measure(pair, theme);
+  const floor = floorOf(pair.floor, theme);
+  const known = pair.known?.[theme];
+  const detail = `${pair.label} [${theme}]: ${hex(m.fg)} on ${hex(m.bg)} = ${m.ratio.toFixed(2)}:1, floor ${floor}:1 (${pair.source})`;
+  if (m.ratio >= floor) {
+    if (known !== undefined) {
+      rows.healed.push(
+        `${detail}; marked known at ${known}, take the mark off`
+      );
+    }
+  } else if (known !== undefined && m.ratio >= known - SLACK) {
+    rows.knownRows.push(`${detail}; known`);
+  } else {
+    rows.failures.push(
+      known === undefined ? detail : `${detail}; fell under its known ${known}`
+    );
+  }
+  return m.ratio.toFixed(2);
+};
+
+/** Measures every pair: its failures, the pairs known under their floor and those that now hold. */
+const measureAll = () => {
+  const pairs = pairsFor();
+  const failures: string[] = [];
+  const knownRows: string[] = [];
+  const healed: string[] = [];
+  for (const pair of pairs) {
+    const cells = (["light", "dark"] as const).map((theme) =>
+      judge(pair, theme, { failures, healed, knownRows })
+    );
+    if (table) {
+      const floor =
+        typeof pair.floor === "number"
+          ? `${pair.floor}`
+          : `${pair.floor.light} / ${pair.floor.dark}`;
+      console.log(
+        `| ${pair.label} | ${floor} | ${pair.source} | ${cells[0]} | ${cells[1]} |`
       );
     }
   }
-  if (table) {
-    const floor =
-      typeof pair.floor === "number"
-        ? `${pair.floor}`
-        : `${pair.floor.light} / ${pair.floor.dark}`;
-    console.log(
-      `| ${pair.label} | ${floor} | ${pair.source} | ${cells[0]} | ${cells[1]} |`
-    );
-  }
-}
+  return { count: pairs.length * 2, failures, healed, knownRows };
+};
 
+const { count, failures, healed, knownRows } = measureAll();
 for (const line of knownRows) {
   console.log(`token-contrast: ${line}`);
 }
@@ -614,10 +780,10 @@ if (failures.length > 0) {
     console.error(`token-contrast: FAIL ${line}`);
   }
   console.error(
-    `token-contrast: ${failures.length} of ${PAIRS.length * 2} promised pairs fall under their floor`
+    `token-contrast: ${failures.length} of ${count} promised pairs fall under their floor`
   );
   process.exit(1);
 }
 console.log(
-  `token-contrast: ${PAIRS.length * 2 - knownRows.length} of ${PAIRS.length * 2} promised pairs hold their floor in both themes${knownRows.length > 0 ? `, ${knownRows.length} known under it` : ""}`
+  `token-contrast: ${count - knownRows.length} of ${count} promised pairs hold their floor in both themes${knownRows.length > 0 ? `, ${knownRows.length} known under it` : ""}`
 );

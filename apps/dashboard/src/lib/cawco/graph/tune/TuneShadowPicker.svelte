@@ -240,7 +240,7 @@
           <span class="flex min-w-0 items-center gap-space-2">
             <span
               aria-hidden="true"
-              class="block size-icon-md flex-none rounded-xs border border-ui bg-bg shadow-(--shadow-swatch) transition duration-(--duration-slow) ease-out"
+              class="block size-icon-16 flex-none rounded-xs border border-ui bg-bg shadow-(--shadow-swatch) transition duration-(--duration-slow) ease-out"
               style:--shadow-swatch={previewShadow}
             ></span>
             <span class={["min-w-0 truncate type-label", labelTone]}
@@ -249,7 +249,7 @@
           </span>
           <IconChevronDown
             class={[
-              "size-icon-sm flex-none text-tx-3 transition duration-(--duration-slow) ease-out",
+              "size-icon-16 flex-none text-tx-3 transition duration-(--duration-slow) ease-out",
               open && "rotate-180 text-tx",
             ]}
           />
@@ -278,7 +278,7 @@
           autocomplete="off"
           bind:value={draft}
           class={[
-            "focus-inset h-control-xs min-w-0 flex-1 rounded-sm border bg-bg-2 px-space-2 font-mono type-meta text-tx transition duration-(--duration-slow) ease-out",
+            "focus-inset h-control-xs min-w-0 flex-1 rounded-sm border bg-(--ground-down) shadow-(--sunk) px-space-2 font-mono type-meta text-tx transition duration-(--duration-slow) ease-out",
             draft.trim() && draftValid === null
               ? "border-caution"
               : "border-ui-2 focus:border-accent",
@@ -330,7 +330,7 @@
           <span class="flex min-w-0 items-center gap-space-2">
             <span
               aria-hidden="true"
-              class="block h-icon-md w-control-xs flex-none rounded-xs border border-dashed border-ui-2 bg-bg"
+              class="block h-icon-16 w-control-xs flex-none rounded-xs border border-dashed border-ui-2 bg-bg"
             ></span>
             <span
               class={["truncate type-label", optionTone(noneSelected, true)]}
@@ -338,7 +338,7 @@
             >
           </span>
           {#if noneSelected}
-            <IconTick class="size-icon-sm flex-none text-accent" />
+            <IconTick class="size-icon-16 flex-none text-accent" />
           {/if}
         </button>
 
@@ -374,7 +374,7 @@
             <span class="flex min-w-0 items-center gap-space-2">
               <span
                 aria-hidden="true"
-                class="block h-icon-md w-control-xs flex-none rounded-xs border border-ui bg-bg shadow-(--shadow-swatch)"
+                class="block h-icon-16 w-control-xs flex-none rounded-xs border border-ui bg-bg shadow-(--shadow-swatch)"
                 style:--shadow-swatch={one.css}
               ></span>
               <span class={["truncate type-label", optionTone(selected)]}
@@ -382,7 +382,7 @@
               >
             </span>
             {#if selected}
-              <IconTick class="size-icon-sm flex-none text-accent" />
+              <IconTick class="size-icon-16 flex-none text-accent" />
             {/if}
           </button>
         {/each}

@@ -292,7 +292,8 @@ export const spawnWords = {
   /** A move's approval's no (MoveWait, the hub's parked ask). */
   dontMove: "Don't move",
   /** The prompt's label, and a continuation's. */
-  firstPrompt: "First prompt",
+  /** The New Session form's prompt field's heading. */
+  prompt: "Prompt",
   nextStep: "Next step (optional)",
   /** A continuation's size: what the session holds now, before what it carries. */
   currentContext: "Current context",
@@ -442,7 +443,7 @@ export const spawnWords = {
   /** The machines chip and its rows. */
   machines: {
     chip: (machines: string) => `Machines: ${machines}`,
-    select: "Select machine",
+    select: "Choose machine",
     count: (count: number) => `${count} machines`,
     offline: "Offline",
     idle: "Idle",
@@ -542,6 +543,9 @@ export const spawnWords = {
     noMatch: (harness: string, query: string) =>
       `No ${harness} models match "${query}"`,
     noneReported: (harness: string) => `No ${harness} models reported yet`,
+    /** The empty list before a machine is chosen: a model is a machine's. */
+    chooseMachine: (harness: string) =>
+      `Choose a machine to see its ${harness} models`,
   },
 
   /** The rows of starts the form left running (spawn/parked). */

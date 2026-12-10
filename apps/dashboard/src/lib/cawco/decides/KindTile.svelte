@@ -129,7 +129,7 @@
           >{kind.name}</span
         >
         {#if project !== null}
-          <Scope aria-hidden="true" class="size-icon-sm flex-none text-tx-2" />
+          <Scope aria-hidden="true" class="size-icon-16 flex-none text-tx-2" />
         {/if}
       </span>
       {#if !brief}
@@ -163,11 +163,11 @@
         </Tip>
       </span>
     {/if}
-    <span class="lead-mark size-icon-sm flex-none">
+    <span class="lead-mark size-icon-16 flex-none">
       {#if asking}
         <LiveDot />
       {:else}
-        <IconTransfer aria-hidden="true" class="size-icon-sm text-tx-2" />
+        <IconTransfer aria-hidden="true" class="size-icon-16 text-tx-2" />
       {/if}
     </span>
     {#if asking}

@@ -5,7 +5,6 @@
    * the surface ladder from where it opens.
    */
   import type { Snippet } from "svelte";
-  import { rise } from "#lib/components/ui/elevated/index.js";
   import { floatingSurface } from "#lib/components/ui/popover/index.js";
   import { placeUnder } from "./in-place";
 
@@ -27,12 +26,9 @@
     width: string;
     children: Snippet;
   } = $props();
-
-  const surfaceLevel = rise();
 </script>
 
 <section
-  data-level={surfaceLevel}
   style:--pop-w="min({width}, 100%)"
   aria-labelledby={labelledby}
   class={[

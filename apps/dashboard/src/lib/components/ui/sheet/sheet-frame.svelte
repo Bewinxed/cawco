@@ -42,9 +42,10 @@
    * with the sidebar built ahead, the slide begins a frame later. A page
    * whose frames stay long does not hold it past `WAIT_MS`.
    */
-  import type { Snippet } from "svelte";
+  import { type Snippet, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import { pressable } from "#lib/components/ui/floating-presence.js";
+  import { ownPresses, raise, topLayer } from "#lib/components/ui/top-layer.js";
 
   /** A frame drawn in time, ms: two frames at 60Hz. */
   const IN_TIME_MS = 34;
@@ -70,6 +71,17 @@
     rest?: boolean;
     children: Snippet;
   } = $props();
+
+  let sheet = $state<HTMLElement | null>(null);
+  // Kept in the page while shut, it opens over every float shown since it
+  // mounted (top-layer.ts); one that mounts open stands where it was shown.
+  let wasOpen = untrack(() => open);
+  $effect(() => {
+    if (open && !wasOpen && sheet) {
+      raise(sheet);
+    }
+    wasOpen = open;
+  });
 
   /** The frame its entrance runs from has come (`data-entrance-waits`). */
   let begun = $state(false);
@@ -129,6 +141,7 @@
 
 <div
   {...props}
+  bind:this={sheet}
   aria-hidden={rest || undefined}
   data-coming-in={comingIn || undefined}
   data-entrance-waits={(open && !begun) || undefined}
@@ -138,6 +151,8 @@
   style:--sheet-away={away}
   style:--sheet-room={room === undefined ? undefined : `${room}px`}
   style:--surface-will-change={rest || comingIn ? "auto" : undefined}
+  {@attach topLayer}
+  {@attach ownPresses}
   {@attach entrance}
 >
   {@render children()}

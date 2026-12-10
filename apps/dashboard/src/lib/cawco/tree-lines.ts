@@ -91,3 +91,31 @@ export const lineAttrs = (line: Line) => ({
   "aria-posinset": line.pos,
   "aria-setsize": line.size,
 });
+
+/**
+ * A tree whose roots are its list's headings (a sidebar list's first
+ * level, its days or its areas: SidebarHead): each root is marked `head`,
+ * and every other row stands a level up, so the heads take no level of
+ * their own and their rows start on the list's own edge. A level's rail
+ * comes up with it; the heads' own (level 1, from one head's rows to the
+ * next) is not drawn.
+ */
+export function headedTree<T>(
+  rows: readonly FlatRow<T>[]
+): (FlatRow<T> & { head: boolean })[] {
+  return rows.map((row) =>
+    row.line.depth === 0
+      ? { ...row, head: true }
+      : {
+          ...row,
+          head: false,
+          line: {
+            ...row.line,
+            depth: row.line.depth - 1,
+            rails: row.line.rails
+              .filter((level) => level > 1)
+              .map((level) => level - 1),
+          },
+        }
+  );
+}

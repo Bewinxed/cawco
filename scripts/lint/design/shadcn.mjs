@@ -422,7 +422,58 @@ export function rawSvgColors(model) {
 }
 
 /** Each inline style that sets a property, or a custom property to a raw colour. */
-export function inlineStyles(model, { allow = [] } = {}) {
+/**
+ * A math function in a style's value: a length or a colour worked out in
+ * the component (`calc(var(--spacing) * 90)`, `clamp(…)`, `color-mix(…)`)
+ * where the theme should name it (house/no-style-sums).
+ */
+const STYLE_MATH = /\b(?:calc|min|max|clamp|color-mix)\(/iu;
+
+/** What a const's string, or a template's static text, says, as far as it can be read. */
+function carriedText(model, node, seen = new Set()) {
+  const n = unwrap(node);
+  if (!n) {
+    return null;
+  }
+  switch (n.type) {
+    case "Literal":
+      return typeof n.value === "string" ? n.value : null;
+    case "TemplateLiteral":
+      return n.quasis.map((q) => q.value.cooked ?? "").join(" ");
+    case "ConditionalExpression":
+      return [n.consequent, n.alternate]
+        .map((one) => carriedText(model, one, seen) ?? "")
+        .join(" ");
+    case "LogicalExpression":
+      return [n.left, n.right]
+        .map((one) => carriedText(model, one, seen) ?? "")
+        .join(" ");
+    case "Identifier": {
+      const b = bindingAt(model, n.name, n.start);
+      if (!b || seen.has(b) || b.kind !== "const" || !b.init) {
+        return null;
+      }
+      return carriedText(model, b.init, new Set([...seen, b]));
+    }
+    default:
+      return null;
+  }
+}
+
+/**
+ * house/no-style-sums: each `style` value (attribute, `style:` directive or
+ * a spread's `style`) that works a length or a colour out where it is
+ * written: a math function in its own text, or in the const or template it
+ * reads. A value bound from script state, interpolated into the text
+ * (`--x: {place.x}px`) or given as an expression the rule cannot read as
+ * text (a measured box, a prop), is a fact of the layout and stands; a bare
+ * `var(--token)` names the theme and stands.
+ */
+export function styleSums(model) {
+  return inlineStyles(model, { sums: true });
+}
+
+export function inlineStyles(model, { allow = [], sums = false } = {}) {
   if (model.kind !== "svelte") {
     return [];
   }
@@ -480,6 +531,16 @@ export function inlineStyles(model, { allow = [] } = {}) {
   };
 
   const judge = (property, at, value, text) => {
+    if (sums) {
+      const said = text === undefined ? carriedText(model, value) : text;
+      if (said && STYLE_MATH.test(said)) {
+        report(
+          at,
+          `${property} works a value out in the component (${STYLE_MATH.exec(said)?.[0]}…). Name it: a token in apps/dashboard/src/lib/tokens/theme.css, or a utility named for what it is, and use that.`
+        );
+      }
+      return;
+    }
     if (!(exempt(property) || property.startsWith("--"))) {
       report(
         at,
@@ -497,6 +558,7 @@ export function inlineStyles(model, { allow = [] } = {}) {
   };
 
   const dynamic = (at) =>
+    sums ||
     report(
       at,
       "Dynamic style object cannot be checked. Build it from CSS custom properties only."

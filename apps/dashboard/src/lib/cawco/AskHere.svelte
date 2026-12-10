@@ -2,10 +2,7 @@
   import { bringIntoView } from "@cawco/core/bring-into-view";
   import type { Snippet } from "svelte";
   import { Button } from "#lib/components/ui/button/index.js";
-  import {
-    above,
-    elevatedVariants,
-  } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { lastInput } from "#lib/components/ui/fluid-tabs/last-input.js";
   import { IconShield } from "#lib/icons.js";
   /**
@@ -121,9 +118,6 @@
       node.removeEventListener("keydown", onEscape);
     };
   }
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const panelLevel = above("panel");
 </script>
 
 {#if asked}
@@ -141,7 +135,6 @@
     {@attach arrive}
   >
     <div
-      data-level={panelLevel}
       class={elevatedVariants({
         look: "inset",
         class: "grid grid-cols-1 gap-space-2",

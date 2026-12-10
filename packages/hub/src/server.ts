@@ -17,6 +17,7 @@ import type { HeartbeatReads } from "@cawco/core/agent-reads";
 import type { ArchiveView } from "@cawco/core/archive";
 import { unparked } from "@cawco/core/artifact-needs";
 import {
+  ARTIFACT_ANSWER,
   ARTIFACT_SESSION_PATH,
   ARTIFACT_SESSION_REFUSED,
 } from "@cawco/core/artifact-session";
@@ -65,6 +66,7 @@ import {
 import { type StartingSet, typeDenials } from "@cawco/core/delegate-types";
 import { detach } from "@cawco/core/detach";
 import { docMeta } from "@cawco/core/doc-meta";
+import { askedOn } from "@cawco/core/element-asks";
 import type {
   ClientEnvelope,
   ClientVerb,
@@ -268,6 +270,7 @@ import { artifactToolWords } from "@cawco/core/words/artifact-tools";
 import { connectWords } from "@cawco/core/words/connect";
 import { turnCutWords } from "@cawco/core/words/cuts";
 import { decidesWords } from "@cawco/core/words/decides";
+import { elementAskWords } from "@cawco/core/words/element-asks";
 import { harnessRefusedWords, harnessWords } from "@cawco/core/words/harness";
 import { hubFailureWords } from "@cawco/core/words/hub-failure";
 import { pauseClock } from "@cawco/core/words/machine-pause";
@@ -591,6 +594,7 @@ import { watchPairingRequests } from "./pairing-requests";
 import { createPasskeyRelay } from "./passkey-relay";
 import {
   type AnswerFrom,
+  answerPermission,
   onPermissionAnswer,
   outlivesSession,
   Pending,
@@ -2270,7 +2274,7 @@ export const createServer = (
     summariserRun,
     unlocatedWords,
   } = createContextReads(ctx);
-  const { browseAt, keepPicture, openDiagramAsCanvas, pictureOf } =
+  const { browseAt, findOn, keepPicture, openDiagramAsCanvas, pictureOf } =
     createPreviewBrowse(ctx);
   const {
     endLeak,
@@ -2590,7 +2594,7 @@ export const createServer = (
     // nothing meanwhile, so asks are not routed to it.
     parentOf: (asker) => delegateAskParent(asker, { unknown: true }),
     instance: (id) => db.getInstancesByIds([id])[0],
-    owned: (requestId) => db.asks.get(requestId)?.asked.kind,
+    owned: (requestId) => db.asks.get(requestId)?.asked,
     handed: (requestId) => db.delegateAsk(requestId) !== undefined,
     hand: (asker, parent, ask) =>
       deliverDelegateAsk(asker, parent, parkedCard(ask.requestId)),
@@ -2626,6 +2630,10 @@ export const createServer = (
       () => pending.remember(requestId, envelope, outlivesHub),
       () => {
         registry.broadcast(parkedCard(requestId));
+        // A question on an artifact's elements is read by that artifact's tabs.
+        if (askedOn(envelope.payload.input.on)) {
+          artifactSessions.moved({ kind: "shown" });
+        }
         // A browser ask is read by its session's artifact tabs too.
         if (envelope.payload.browserAsk) {
           artifactSessions.moved({
@@ -3233,14 +3241,20 @@ export const createServer = (
   );
   // The routines (routines.ts), likewise: a send record moves before they are made.
   const leadRunsPort = portOf<Routines | undefined>("leadRuns", undefined);
+  /** A settled ask its artifact tabs read leaves them: a question on an artifact's elements, every tab of it; a browser ask, its session's. */
+  const tabsLetGo = (parked: ArrivingAsk, instanceId: string): void => {
+    if (askedOn(parked.payload.input.on)) {
+      artifactSessions.moved({ kind: "shown" });
+    }
+    if (parked.payload.browserAsk) {
+      artifactSessions.moved({ kind: "shown", instanceId });
+    }
+  };
   pending.onSettled((parked, outcome, said) => {
     if (!(parked.requestId && parked.instanceId)) {
       return;
     }
-    // A browser ask leaves its session's artifact tabs too.
-    if (parked.payload.browserAsk) {
-      artifactSessions.moved({ kind: "shown", instanceId: parked.instanceId });
-    }
+    tabsLetGo(parked, parked.instanceId);
     const answering = answeringPermissions.get(parked.requestId);
     if (answering) {
       answering.outcome = outcome;
@@ -5223,6 +5237,8 @@ export const createServer = (
       }),
     // A reply on a pin that needs his choice is its session's question.
     pinQuestion: (asker, asked) => hubAsks.pinQuestion(asker, asked),
+    // A question on elements of an artifact's screen is the person's alone.
+    elementQuestion: (asker, asked) => hubAsks.elementQuestion(asker, asked),
     pinAnswered: (askId, by) => hubAsks.pinAnswered(askId, by),
     // A look at the artifact takes its push down.
     looked: (id) => {
@@ -5310,6 +5326,8 @@ export const createServer = (
     browse: (instance, row) => browseAt(instance, row),
     picture: (instance, row, drawn, signal) =>
       pictureOf(instance, row, drawn, signal),
+    findOn: (instance, row, elements, signal) =>
+      findOn(instance, row, elements, signal),
     keepPicture: (instance, path, png) => keepPicture(instance, path, png),
     // A Linux workspace dials out through srt, which refuses the owner's own
     // network and its machine's own addresses (core boundary-reach.ts),
@@ -7248,7 +7266,12 @@ export const createServer = (
    */
   const artifactDevices = new Map<
     string,
-    { device: string | null; socket: AuthSocket<ClientSocket> }
+    {
+      /** The tab's artifact, by id: the questions on its elements are the ones it answers. */
+      artifact: string;
+      device: string | null;
+      socket: AuthSocket<ClientSocket>;
+    }
   >();
   /**
    * Closes an artifact tab's socket for it to open again as what its device
@@ -7278,6 +7301,80 @@ export const createServer = (
     });
   };
   /** Where the person answered from: their dashboard `socket`; undefined for a socket that is not the person's (an agent's browser's). */
+  /** The open questions agents ask on artifact `artifactId`'s elements (`artifact_ask`), as their asks park: what its tabs draw. */
+  const questionsOn = (artifactId: string) =>
+    pending.list().flatMap((envelope) => {
+      const { input } = envelope.payload;
+      const on = askedOn(input?.on);
+      return on?.artifact === artifactId &&
+        envelope.requestId &&
+        envelope.instanceId &&
+        input
+        ? [
+            {
+              requestId: envelope.requestId,
+              instanceId: envelope.instanceId,
+              input,
+              ...(envelope.payload.raisedAt === undefined
+                ? {}
+                : { raisedAt: envelope.payload.raisedAt }),
+            },
+          ]
+        : [];
+    });
+
+  /**
+   * The person's answer, from an artifact's own tab, to a question on that
+   * artifact's elements (core artifact-session.ts `ARTIFACT_ANSWER`): his
+   * picks by each question's text, taken as his answer from a page, as the
+   * dashboard's socket takes one. Anything else is refused on the socket.
+   */
+  const answerFromTab = (
+    ws: ClientSocket,
+    artifact: string | undefined,
+    message: Record<string, unknown>
+  ): void => {
+    const { requestId, answers } = message;
+    const parked =
+      typeof requestId === "string" ? pending.get(requestId) : undefined;
+    const input = parked?.payload.input;
+    const picks = z.record(z.string(), z.string()).safeParse(answers);
+    if (!(
+      typeof requestId === "string" &&
+      parked?.instanceId &&
+      input &&
+      askedOn(input.on)?.artifact === artifact &&
+      picks.success
+    )) {
+      sendToClient(ws, refusalFrame(message, elementAskWords.tabRefused));
+      return;
+    }
+    answerPermission(
+      pending,
+      parked.instanceId,
+      requestId,
+      {
+        behavior: "allow",
+        updatedInput: { ...input, answers: picks.data },
+      },
+      { via: "page" }
+    ).then(
+      (refused) => {
+        if (refused) {
+          sendToClient(ws, refusalFrame(message, refused.response.detail));
+        }
+      },
+      (error: unknown) =>
+        sendToClient(
+          ws,
+          refusalFrame(
+            message,
+            error instanceof Error ? error.message : String(error)
+          )
+        )
+    );
+  };
+
   const answeredFrom = (socket: ClientSocket): AnswerFrom | undefined =>
     dashboardClients.get(socket.id);
 
@@ -7878,6 +7975,7 @@ export const createServer = (
                 ) ?? null)
             : null,
         preview: target ? shownFrame(instanceId, target, true) : null,
+        questions: questionsOn(artifactId),
       };
     },
     session: (instanceId) => {
@@ -14841,6 +14939,7 @@ export const createServer = (
             return;
           }
           artifactDevices.set(ws.id, {
+            artifact,
             socket: ws,
             device:
               caller.kind === "owner" ? (caller.device?.id ?? null) : null,
@@ -14878,6 +14977,15 @@ export const createServer = (
             : undefined;
           if (refused) {
             sendToClient(ws, refusalFrame(message, refused));
+            return;
+          }
+          // The person's pick on a question on the tab's artifact's elements.
+          if (
+            isRecord(message) &&
+            message.type === ARTIFACT_ANSWER &&
+            !browserSockets.has(ws.id)
+          ) {
+            answerFromTab(ws, artifactDevices.get(ws.id)?.artifact, message);
             return;
           }
           const addressed = addressedOf(message);

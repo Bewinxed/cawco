@@ -267,6 +267,99 @@ export function namedNow(this: Element) {
   return window.__cawcoCanvas?.named?.(this) ?? null;
 }
 
+/**
+ * Each asked element looked for on the page (core element-asks.ts
+ * `ARTIFACT_FIND`) by its selector, as it is asked now: its text finds it
+ * again only once the page is rebuilt (the overlay's anchor). One found answers where it
+ * stands (`near`: the element before it, the one after it, the last
+ * heading before it, then the box round it, each by a selector and its
+ * opening words, for the overlay to find again once the page no longer has
+ * it); one not found answers the elements whose words hold its text
+ * (`like`), by selector, for the agent to ask again with.
+ */
+export const findElements = (
+  elements: readonly { selector: string; text?: string }[]
+): ({ near: { selector: string; text?: string }[] } | { like: string[] })[] => {
+  /** Words cut to what names an element again, as a pin's anchor reads them. */
+  const OPENING = 80;
+  const wordsOf = (el: Element) =>
+    (el.textContent ?? "").replace(/\s+/gu, " ").trim();
+  /** An element named by its id where it has one, else by its place under the nearest ancestor that has. */
+  const selectorOf = (el: Element): string => {
+    const path: string[] = [];
+    for (
+      let at: Element | null = el;
+      at && at !== document.documentElement;
+      at = at.parentElement
+    ) {
+      if (at.id) {
+        path.unshift(`#${CSS.escape(at.id)}`);
+        return path.join(" > ");
+      }
+      const same = at.parentElement
+        ? [...at.parentElement.children].filter(
+            (one) => one.localName === at?.localName
+          )
+        : [at];
+      path.unshift(
+        same.length > 1
+          ? `${at.localName}:nth-of-type(${same.indexOf(at) + 1})`
+          : at.localName
+      );
+    }
+    return path.join(" > ");
+  };
+  const named = (el: Element) => {
+    const words = wordsOf(el).slice(0, OPENING);
+    return { selector: selectorOf(el), ...(words ? { text: words } : {}) };
+  };
+  const bySelector = (selector: string): Element | null => {
+    try {
+      return document.querySelector(selector);
+    } catch {
+      return null;
+    }
+  };
+  /** The deepest elements whose words hold `text`. */
+  const reading = (text: string): Element[] => {
+    const wanted = text.replace(/\s+/gu, " ").trim().toLowerCase();
+    if (!wanted) {
+      return [];
+    }
+    const hits = [...document.body.querySelectorAll("*")].filter((el) =>
+      wordsOf(el).toLowerCase().includes(wanted)
+    );
+    return hits.filter(
+      (el) => !hits.some((one) => one !== el && el.contains(one))
+    );
+  };
+  const nearOf = (el: Element) => {
+    const worded = (one: Element | null | undefined): one is Element =>
+      !!one && wordsOf(one) !== "";
+    const before = el.previousElementSibling;
+    const after = el.nextElementSibling;
+    const order = [...document.body.querySelectorAll("*")];
+    const headings = ["h1", "h2", "h3", "h4", "h5", "h6"];
+    const heading = order
+      .slice(0, order.indexOf(el))
+      .filter((one) => headings.includes(one.localName) && !one.contains(el))
+      .at(-1);
+    return [before, after, heading, el.parentElement]
+      .filter(worded)
+      .filter((one, at, all) => all.indexOf(one) === at)
+      .map(named);
+  };
+  return elements.map(({ selector, text }) => {
+    const found = bySelector(selector);
+    if (found) {
+      return { near: nearOf(found) };
+    }
+    return {
+      like: text ? reading(text).slice(0, 3).map(selectorOf) : [],
+    };
+  });
+};
+
 /** What a build's measured page said of its shape (agent stage-render.ts `measureBuilt`), and when. */
 interface ShapeHeard {
   at: number;

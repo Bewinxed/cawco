@@ -35,11 +35,11 @@
         success: "text-success",
         danger: "text-danger",
       },
-      /** `dot` and `row`, 12px beside a line of words; `md` 16px; `lg` the row grid's own 19px, its ink its box (dot-matrix.css `dm-fit-row`). */
+      /** `dot`, `row` and `md`, the icon scale's 16 beside a line of words (12px before the scale); `lg` the row grid's own 19px, its ink its box (dot-matrix.css `dm-fit-row`). */
       size: {
-        dot: "size-icon-sm",
-        row: "size-icon-sm",
-        md: "size-icon-md",
+        dot: "size-icon-16",
+        row: "size-icon-16",
+        md: "size-icon-16",
         lg: "dm-fit-row",
       },
     },

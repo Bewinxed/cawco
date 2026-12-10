@@ -31,7 +31,6 @@
 
 <script lang="ts">
   import { DropdownMenu as DropdownMenuPrimitive } from "bits-ui";
-  import { type ComponentProps, untrack } from "svelte";
   import type { LayerPlacement } from "#lib/components/ui/anchored.svelte.js";
   import FloatingBody from "#lib/components/ui/floating-body.svelte";
   import { menuSurface } from "#lib/components/ui/menu-surface.svelte.js";
@@ -40,9 +39,8 @@
     floatingSurface,
   } from "#lib/components/ui/popover/popover-content.svelte";
   import { numberOf } from "#lib/platform/motion/curves.svelte.js";
-  import { cn, type WithoutChildrenOrChild } from "#lib/utils.js";
+  import { cn } from "#lib/utils.js";
   import { browser } from "$app/env";
-  import DropdownMenuPortal from "./dropdown-menu-portal.svelte";
 
   let {
     ref = $bindable(null),
@@ -53,7 +51,6 @@
     collisionPadding,
     customAnchor,
     fixedSide = false,
-    portalProps,
     class: className,
     forceMount = false,
     preventScroll = false,
@@ -70,11 +67,7 @@
   }: Omit<DropdownMenuPrimitive.ContentStaticProps, keyof LayerPlacement> &
     LayerPlacement &
     DropdownMenuContentLooks &
-    FloatingSurfaceLooks & {
-      portalProps?: WithoutChildrenOrChild<
-        ComponentProps<typeof DropdownMenuPortal>
-      >;
-    } = $props();
+    FloatingSurfaceLooks & {} = $props();
 
   // Never flush with the screen's edge, as the popover: it keeps the pages'
   // gutter from it, pushed back in when its place would run it off a phone.
@@ -105,38 +98,38 @@
       collisionPadding: inset,
       customAnchor,
       fixedSide,
-    }),
-    untrack(() => motion) === "hang"
+    })
   );
 </script>
 
 <!-- Mounted and drawn as the popover is (floating-body). -->
-<DropdownMenuPortal {...portalProps}>
-  <DropdownMenuPrimitive.ContentStatic
-    data-level={surface.level}
-    {preventOverflowTextSelection}
-    class={cn(
-      floatingSurface({ motion, inset: "rows" }),
-      "relative w-(--kit-anchor-width) min-w-48 origin-(--kit-origin) overflow-y-auto overflow-x-hidden outline-none",
-      dropdownMenuContentVariants({ width, min }),
-      className
-    )}
-    data-slot="dropdown-menu-content"
-    forceMount
-    onCloseAutoFocus={surface.onCloseAutoFocus}
-    onInteractOutside={surface.onInteractOutside}
-    {preventScroll}
-    bind:ref
-    {...restProps}
-  >
-    {#snippet child(snippet)}
-      <FloatingBody
-        {callerChild}
-        {children}
-        {forceMount}
-        {snippet}
-        wrapper={surface.layer}
-      />
-    {/snippet}
-  </DropdownMenuPrimitive.ContentStatic>
-</DropdownMenuPortal>
+<DropdownMenuPrimitive.ContentStatic
+  {preventOverflowTextSelection}
+  class={cn(
+    floatingSurface({
+      motion,
+      inset: "rows",
+      stands: motion === "hang" ? "card" : "float",
+    }),
+    "relative w-(--kit-anchor-width) min-w-48 origin-(--kit-origin) overflow-y-auto overflow-x-hidden outline-none",
+    dropdownMenuContentVariants({ width, min }),
+    className
+  )}
+  data-slot="dropdown-menu-content"
+  forceMount
+  onCloseAutoFocus={surface.onCloseAutoFocus}
+  onInteractOutside={surface.onInteractOutside}
+  {preventScroll}
+  bind:ref
+  {...restProps}
+>
+  {#snippet child(snippet)}
+    <FloatingBody
+      {callerChild}
+      {children}
+      {forceMount}
+      {snippet}
+      wrapper={surface.layer}
+    />
+  {/snippet}
+</DropdownMenuPrimitive.ContentStatic>

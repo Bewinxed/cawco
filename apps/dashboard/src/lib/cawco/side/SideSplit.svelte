@@ -6,7 +6,7 @@
    * preview, a task (a task or to-do chip pressed in its transcript, or a
    * task's review opening it: tasks/beside.svelte.ts), or both under a
    * switch. On a desk and at an iPad's regular width it is the split. On a
-   * phone, or in a desk's pane under 900px (layoutPolicy.sideDrawer), the
+   * phone, or in a pane under the phone breakpoint (layoutPolicy.sideDrawer), the
    * same surface rises as a sheet (SideSheet), the switch in its head while
    * both are open: on a phone over the composer, which it covers while it
    * is up; in the desk's narrow pane standing on it, so the mouse can write
@@ -63,8 +63,8 @@
     visible: boolean;
     /**
      * The surface is a sheet, not a split (layoutPolicy.sideDrawer): a phone,
-     * or a fine pointer's pane under 900px; an iPad's regular width splits a
-     * pane 640px or wider. `null` until the pane is measured: neither the
+     * or a pane under the phone breakpoint (640px); a desk and an iPad's
+     * regular width split a pane 640px or wider. `null` until the pane is measured: neither the
      * split nor a sheet opens before it is known which one the pane asks for.
      */
     phone: boolean | null;
@@ -81,7 +81,7 @@
   let root = $state<HTMLDivElement>();
   /**
    * The surface itself, built once: it moves between the split's side and
-   * the sheet as the pane crosses 900px (`phone`), never built again. Built
+   * the sheet as the pane crosses the line (`phone`), never built again. Built
    * in each, a desk window narrowed past the line (DevTools opened beside
    * it) tore the preview down and made it anew, its page with it: a design
    * graph's whole stage page, every module of its component, loaded again

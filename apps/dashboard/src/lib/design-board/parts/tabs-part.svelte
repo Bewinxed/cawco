@@ -9,22 +9,21 @@
   /**
    * A conversation group's tab strip on the parts page: the real strip
    * (PaneTabs) over the fleet (fleet.ts), standing on the group's own row
-   * over the transcript's ground as the group lays it out (PaneLeaf), light
-   * over dark, so a desk gives the strip a desk's room. Four tabs: the conversation in front, working; one the
+   * over the transcript's ground as the group lays it out (PaneLeaf), the
+   * frame's whole width, so a desk gives the strip a desk's room. Four tabs: the conversation in front, working; one the
    * pointer rests on; one waiting on me; and the longest title. The
    * pointer's rest is a real one, sent to the strip as the browser sends
    * it, so its own hover draws.
    */
   import PaneTabs from "#lib/cawco/workspace/PaneTabs.svelte";
   import type { LeafNode } from "#lib/cawco/workspace/workspace.svelte.js";
-  import { standOnPane } from "#lib/components/ui/elevated/index.js";
-  import { provideHangLayer } from "#lib/components/ui/hang-card/hang-layer.js";
+  import { hangLayer } from "#lib/components/ui/hang-card/hang-layer.js";
   import { SESSIONS } from "./fleet";
-  import SchemePair from "./SchemePair.svelte";
+  import PartFrame from "./PartFrame.svelte";
 
   // The layer a tab's session card hangs in, as the shell provides it.
   const uid = $props.id();
-  const layer = provideHangLayer(uid);
+  const layer = hangLayer(uid);
 
   const leaf: LeafNode = {
     id: "parts-tabs",
@@ -56,22 +55,17 @@
     });
     return () => cancelAnimationFrame(frame);
   };
-
-  // The pane the part stands in is the session pane (PaneLeaf).
-  standOnPane();
 </script>
 
-<SchemePair stacked>
-  {#snippet children()}
-    <div
-      class="@container/leaf level-pane relative flex min-w-0 flex-col bg-(--ground)"
-      data-hang-layer={layer.id}
-      data-slot="leaf"
-      {@attach restOnSecond}
-    >
-      <PaneTabs {leaf} />
-      <!-- The top of the transcript under the strip, on the pane's own ground. -->
-      <div aria-hidden="true" class="h-space-8 bg-(--ground)"></div>
-    </div>
-  {/snippet}
-</SchemePair>
+<PartFrame>
+  <div
+    class="@container/leaf level-pane relative flex min-w-0 flex-col bg-(--ground)"
+    data-hang-layer={layer.id}
+    data-slot="leaf"
+    {@attach restOnSecond}
+  >
+    <PaneTabs {leaf} />
+    <!-- The top of the transcript under the strip, on the pane's own ground. -->
+    <div aria-hidden="true" class="h-space-8 bg-(--ground)"></div>
+  </div>
+</PartFrame>

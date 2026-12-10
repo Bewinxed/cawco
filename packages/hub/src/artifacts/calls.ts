@@ -38,7 +38,7 @@ import type {
   SheetChange,
   SkeletonElement,
 } from "./shapes";
-import { isStateStory, measureAsk } from "./tools";
+import { type ElementAskInput, isStateStory, measureAsk } from "./tools";
 
 /** A read's frame, from its JSON; refused with the shape when it is none. */
 const STATE_ASK = z.object({
@@ -462,6 +462,8 @@ export const artifactTools = (
             })
       );
     },
+    elementAsk: (asked: ElementAskInput) =>
+      Promise.resolve(artifacts.elementAsk(instanceId, asked)),
     commentReply: (pin: string, reply: unknown) => {
       const body = shaped(replyBody, SHAPES.update, reply);
       return Promise.resolve(

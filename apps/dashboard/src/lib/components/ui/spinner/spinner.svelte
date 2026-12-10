@@ -11,7 +11,7 @@
    * Reduced Motion Rule: an indeterminate spinner keeps turning).
    */
   const spinnerVariants = tv({
-    base: "size-icon-md",
+    base: "size-icon-16",
     variants: {
       /** The muted ink; or the live glyph while its run is running. */
       tone: {
@@ -21,7 +21,7 @@
       /** Its box by where it stands (DESIGN.md Icons, Sizes): 16px in a
           control or a row by default; `small`, 12px beside meta text and
           in a badge; `large`, 24px, a page's own wait. */
-      box: { small: "size-icon-sm", large: "size-6" },
+      box: { small: "size-icon-16", large: "size-icon-24" },
       /** In a glyph cell that shows it only while busy (`glyph-busy`),
           fading in and out; held still while hidden. */
       reveal: {

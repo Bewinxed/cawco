@@ -33,6 +33,7 @@
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { pageDirection } from "#lib/platform/page-direction.js";
   import { theme } from "#lib/theme.svelte.js";
+  import { raise, topLayer } from "../top-layer.js";
 
   let { ...restProps }: SonnerProps = $props();
 
@@ -77,6 +78,11 @@
       );
     };
     const enter = (toast: HTMLElement) => {
+      // Over every float open as it arrives, unless the burger's sheet holds
+      // it under its scrim.
+      if (layer && !navSheet.open) {
+        raise(layer);
+      }
       fade(toast, 0, 1, "--duration-slow");
       toast.dataset.entering = "";
       const timer = setTimeout(() => {
@@ -152,7 +158,9 @@
      under it showed through, and its text and buttons read as painted over
      the toast even though the toast was on top and taking the taps. -->
 <!-- A sheet over the viewport, above the app chrome and every floating
-     surface (--layer-top), that takes no taps itself; the toasts take
+     surface: in the top layer (ui/top-layer), shown again over every float
+     open as a toast arrives (`raise`), and on --layer-top for what stands
+     on the page. It takes no taps itself; the toasts take
      their own (`pointer-events-auto` through sonner's `toastOptions.class`).
      Navigation stays above a toast. While the burger's sheet is open (its
      scrim and panel on --layer-float), the layer goes under the scrim
@@ -164,6 +172,7 @@
   style:--z-held="calc(var(--layer-float) - 10)"
   bind:this={layer}
   data-slot="toast-layer"
+  {@attach topLayer}
   data-under-nav={navSheet.open || undefined}
 >
   <!-- Sonner nudges an icon's svg 1px toward the start (its
@@ -182,9 +191,10 @@
       : pageDirection()}
     toastOptions={{
       ...restProps.toastOptions,
-      /* A toast floats two steps up the ladder, as a float over the page
-         does (`level-2`, tokens.css; app.css draws it as `surface`). */
-      class: cn("pointer-events-auto level-2", restProps.toastOptions?.class),
+      /* A toast floats two steps up the ladder from the page its layer
+         stands on, as a float over the page does (app.css draws it as
+         `surface`). */
+      class: cn("pointer-events-auto", restProps.toastOptions?.class),
       /* A toast's action and cancel are the kit Button (TOAST_BUTTON,
          dressed on each toast as it is made, platform/toasts.ts): its
          sizes, its 44 under a finger, its press, a step above the toast on
@@ -201,7 +211,7 @@
          the status's glyph (toast-lead.svelte). One given an icon leads with
          the same tile holding it (platform/toasts.ts). -->
     {#snippet loadingIcon()}
-      <Spinner class="size-icon-md" />
+      <Spinner class="size-icon-16" />
     {/snippet}
     {#snippet successIcon()}
       <ToastLead kind="success" />

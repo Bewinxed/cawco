@@ -13,10 +13,14 @@
  * scrolls the page, and a swipe anywhere else is the page's.
  */
 
+import { FLOAT } from "#lib/components/ui/top-layer.js";
 import { felt } from "#lib/platform/feel.svelte.js";
 import { dur } from "#lib/platform/motion/curves.svelte.js";
 import type { ComposerDraft } from "./composer-draft.svelte";
 import type { ComposerFleet } from "./composer-fleet";
+
+/** What answers a press on the pill itself: its own controls, and a float opened over it. */
+const ANSWERS_ITSELF = `button, a, input, ${FLOAT}`;
 
 const SLOP = 8;
 
@@ -213,7 +217,7 @@ export class PressHold {
           parts.askOpen() ||
           parts.canvasUp()
         ) &&
-        !(target instanceof Element && target.closest("button, a, input"))
+        !(target instanceof Element && target.closest(ANSWERS_ITSELF))
           ? { id: event.pointerId, x: event.clientX, y: event.clientY }
           : null;
       return;
@@ -228,8 +232,9 @@ export class PressHold {
     ) {
       return;
     }
-    // Its own controls answer a press themselves.
-    if (target instanceof Element && target.closest("button, a, input")) {
+    // Its own controls, and a float opened over it (a menu renders where it
+    // opens, inside the composer), answer a press themselves.
+    if (target instanceof Element && target.closest(ANSWERS_ITSELF)) {
       return;
     }
     const press = {

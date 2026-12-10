@@ -84,7 +84,7 @@
     <p
       class="mark-line m-0 flex min-w-0 items-start gap-space-1 pt-space-1 type-meta text-tx-3 text-pretty"
     >
-      <IconLayersLinear class="size-icon-sm flex-none" data-box />
+      <IconLayersLinear class="size-icon-16 flex-none" data-box />
       <span class="min-w-0 truncate">{beyond}</span>
     </p>
   {/if}

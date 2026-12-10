@@ -8,6 +8,7 @@
    * old over --duration-fast instead of redrawing in place.
    */
   import type { FileDiffMetadata } from "@pierre/diffs";
+  import { BarGlass } from "#lib/components/ui/bar-glass/index.js";
   import { CopyButton } from "#lib/components/ui/copy-button/index.js";
   import * as Dialog from "#lib/components/ui/dialog/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
@@ -101,7 +102,9 @@
           <span class="text-red">-{stats.deletions}</span>
         </div>
       </div>
-      <DiffLayoutSwitch />
+      <BarGlass form="group">
+        <DiffLayoutSwitch />
+      </BarGlass>
     </header>
 
     <div

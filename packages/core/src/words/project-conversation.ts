@@ -8,15 +8,6 @@ export const conversationWords = {
   /** A project's suggestions, as a list a screen reader names. */
   suggestionsLabel: "Suggestions",
   /**
-   * His composer's hint, in the panel's hero and on his conversation: it
-   * names him, never "the agent".
-   */
-  placeholder: {
-    // golar-ignore-next-line house/no-separator-glyph -- the slash is the key to type, named as itself
-    full: "Message Caw… Type / for commands, @ to mention",
-    short: "Message Caw…",
-  },
-  /**
    * The new conversation's way back, leading the panel's bar: the
    * conversation it took the place of, by its title (`backTo`), or by this
    * where the board has no row for it yet.

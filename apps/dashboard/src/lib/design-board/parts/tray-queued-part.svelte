@@ -89,40 +89,38 @@
 <script lang="ts">
   /**
    * A delegate tray (above) whose first chip is queued behind another
-   * delegate's files, on its row over the real composer, light beside dark.
+   * delegate's files, on its row over the real composer.
    */
   import Composer from "#lib/cawco/transcript/Composer.svelte";
   import { ComposerDraft } from "#lib/cawco/transcript/composer-draft.svelte.js";
   import { composerFleet } from "#lib/cawco/transcript/composer-fleet.js";
-  import SchemePair from "./SchemePair.svelte";
+  import PartFrame from "./PartFrame.svelte";
 
   const frame = $props.id();
-  /** Each pane's own draft, empty. */
-  const drafts = { light: new ComposerDraft(), dark: new ComposerDraft() };
+  /** The composer's draft, empty. */
+  const draft = new ComposerDraft();
 
   /** A press the fixture answers with nothing: sending is the conversation's. */
   const nothing = () => undefined;
 </script>
 
-<SchemePair>
-  {#snippet children(scheme)}
-    <div class="relative h-56 min-w-0 overflow-clip bg-bg contain-layout">
-      <div class="pointer-events-none absolute inset-0 z-1">
-        <Composer
-          agentName="Claude Code"
-          draft={drafts[scheme]}
-          fleet={composerFleet}
-          onstop={nothing}
-          onsubmit={nothing}
-          showing={`parts-tray-queued-${frame}-${scheme}`}
-          trayRows={[
-            {
-              delegatesOf: asker,
-              id: `parts-tray-queued-${frame}-${scheme}`,
-            },
-          ]}
-        />
-      </div>
+<PartFrame>
+  <div class="relative h-56 min-w-0 overflow-clip bg-bg contain-layout">
+    <div class="pointer-events-none absolute inset-0 z-1">
+      <Composer
+        agentName="Claude Code"
+        {draft}
+        fleet={composerFleet}
+        onstop={nothing}
+        onsubmit={nothing}
+        showing={`parts-tray-queued-${frame}`}
+        trayRows={[
+          {
+            delegatesOf: asker,
+            id: `parts-tray-queued-${frame}`,
+          },
+        ]}
+      />
     </div>
-  {/snippet}
-</SchemePair>
+  </div>
+</PartFrame>

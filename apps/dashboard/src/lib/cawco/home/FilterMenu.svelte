@@ -10,7 +10,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
-  import { IconFilter } from "#lib/icons.js";
+  import { IconFilterLinear } from "#lib/icons.js";
   import { type SessionFilter, sessionFilter } from "./session-filter.svelte";
 
   const SWITCHES: { key: keyof SessionFilter; label: string }[] = [
@@ -30,10 +30,10 @@
             {...props}
             aria-label={label}
             data-filter-menu
-            size="icon-sm"
+            size="icon-xs"
             variant="ghost"
           >
-            <IconFilter />
+            <IconFilterLinear />
           </Button>
         {/snippet}
       </DropdownMenu.Trigger>

@@ -14,7 +14,7 @@
    * (a move's steps: done, running, failed, waiting on the person, stopped).
    */
   const thinkingStepIcon = tv({
-    base: "grid h-lh min-h-icon-md w-icon-md place-items-center status-ahead:text-tx-2",
+    base: "grid h-lh min-h-icon-16 w-icon-16 place-items-center status-ahead:text-tx-2",
     variants: {
       ink: {
         done: "text-success",
@@ -156,7 +156,7 @@
   >
     <div
       aria-hidden="true"
-      class="flex shrink-0 grow-0 basis-icon-md flex-col items-center"
+      class="flex shrink-0 grow-0 basis-icon-16 flex-col items-center"
     >
       <span
         data-slot="thinking-step-icon"
@@ -170,7 +170,7 @@
             out:glyphFade
             >{#if glyph}
               {@const Glyph = glyph}
-              <Glyph class="size-icon-md" />
+              <Glyph class="size-icon-16" />
             {:else}
               <span data-slot="dot" class="size-space-1 rounded-pill bg-current"
               ></span>

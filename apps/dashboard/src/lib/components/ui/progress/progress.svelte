@@ -9,6 +9,10 @@
    * blinks like an idle mark's cursor, a 2s beat in step with every other
    * live mark (motion/in-step), held offscreen (motion/rest.ts) and dark
    * under reduced motion.
+   *
+   * With `steps` it is as wide as its steps, one column each (a plan's
+   * steps in a chip's trail), its width its content's rather than its
+   * row's (`dm-bar-steps`, tokens/dot-matrix.css).
    */
   import { Progress as ProgressPrimitive } from "bits-ui";
   import { inStep } from "#lib/platform/motion/in-step.svelte.js";
@@ -20,8 +24,12 @@
     // @limit external: a percentage runs from 0 to 100
     max = 100,
     value,
+    steps,
     ...restProps
-  }: WithoutChildrenOrChild<ProgressPrimitive.RootProps> = $props();
+  }: WithoutChildrenOrChild<ProgressPrimitive.RootProps> & {
+    /** Its width in whole columns, one per step; none: its row's width. */
+    steps?: number;
+  } = $props();
 
   const share = $derived(Math.min(1, Math.max(0, (value ?? 0) / (max || 1))));
   const running = $derived(share > 0 && share < 1);
@@ -29,8 +37,13 @@
 </script>
 
 <ProgressPrimitive.Root
-  class={cn("relative block h-1.75 w-full text-accent", className)}
+  class={cn(
+    "relative block h-1.75 text-accent",
+    steps ? "dm-bar-steps" : "w-full",
+    className
+  )}
   data-slot="progress"
+  style={steps ? `--dm-steps: ${steps}` : undefined}
   {max}
   {value}
   bind:ref

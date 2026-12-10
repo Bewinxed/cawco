@@ -18,10 +18,7 @@
     withFirstParagraph,
   } from "@cawco/core/deliverables";
   import { madeWords as words } from "@cawco/core/words/made";
-  import {
-    above,
-    elevatedVariants,
-  } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import {
     TabItem,
     Tabs,
@@ -54,9 +51,6 @@
   const parts = $derived(compact ? [first] : [first, ...(post.thread ?? [])]);
   const handle = $derived(post.account.replace(/^@/u, ""));
   const media = $derived(post.media?.files ?? []);
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const panelLevel = above("panel");
 </script>
 
 <div
@@ -89,7 +83,6 @@
     {#each parts as text, index (index)}
       {@const length = postLength(text)}
       <li
-        data-level={panelLevel}
         class={elevatedVariants({
           look: "inset",
           class:

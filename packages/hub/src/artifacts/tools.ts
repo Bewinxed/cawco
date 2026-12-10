@@ -14,6 +14,7 @@ import {
 import { PICTURE_LIMITS } from "@cawco/core/artifact-picture";
 import { SKELETON_TYPES } from "@cawco/core/canvas";
 import { COMMENT_LIMITS } from "@cawco/core/comments/model";
+import { ASKED_ELEMENT, OPTION_SET } from "@cawco/core/element-asks";
 import { PREVIEW_START_PATH } from "@cawco/core/preview/protocol";
 import {
   DESIGN_MARKS,
@@ -32,7 +33,7 @@ import {
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
 import { reachWords } from "@cawco/core/words/reach";
 import { z } from "zod";
-import { QUESTION_SHAPE } from "../ask-fields";
+import { QUESTION_FIELDS, QUESTION_SHAPE, QUESTIONS_MAX } from "../ask-fields";
 import { PAGE_LIMIT } from "../decision-page";
 import { PROGRAM_MAX } from "../decision-program";
 
@@ -45,6 +46,7 @@ export const ARTIFACT_TOOLS = [
   "artifact_browse",
   "artifact_promote",
   "artifact_delete",
+  "artifact_ask",
   "comment_read",
   "comment_reply",
   "comment_resolve",
@@ -545,6 +547,64 @@ export const artifactPromote = {
     "Keeps an artifact with your project, committed to artifacts/<name>/ in the project's folder, which outlives this session. Use it for an artifact the project's later sessions need.",
   input: { id },
 };
+
+/** One question `artifact_ask` puts on an artifact's screen. */
+const elementQuestion = z.object({
+  question: z
+    .string()
+    .min(1)
+    .describe(
+      'One line, read beside the element: "Which colour should the Studio badge be?"'
+    ),
+  header: z
+    .string()
+    .min(1)
+    .describe(
+      'The element as the person names it, said if the page no longer has it: "the Studio badge".'
+    ),
+  element: ASKED_ELEMENT.optional().describe(
+    "The element, as a pin is anchored: its CSS selector in the page, and the text it reads, which finds it again after a rebuild. None: the whole layout."
+  ),
+  options: z
+    .array(
+      z.object({
+        label: z.string().min(1).describe("Its name, a few words."),
+        description: z
+          .string()
+          .min(1)
+          .optional()
+          .describe("What picking it does, when its name and look don't say."),
+        set: OPTION_SET.optional().describe(
+          `What the element takes when it is picked: its whole \`text\`, and \`attrs\` (null removes one), like {"attrs":{"class":"badge badge-coral"}}. Give every option a set or none: with sets he compares them on the element itself, as pictures where each fits at the element's size, else switched in place; with none, as words.`
+        ),
+      })
+    )
+    .min(2),
+});
+
+export const artifactAsk = {
+  name: "artifact_ask" as const,
+  description:
+    "Asks the person about the look of an element on an artifact's screen, or its whole layout, on its live preview: the element lit, the question beside it, laid out by itself from its options. " +
+    "Use it for a choice he judges by seeing it on the screen; his pick arrives as a message.",
+  input: {
+    artifact: id,
+    questions: z
+      .array(elementQuestion)
+      .min(1)
+      .max(QUESTIONS_MAX)
+      .describe(
+        "Each on its own element; several, with your other open ones on this artifact, are walked in order."
+      ),
+    blocks: QUESTION_FIELDS.blocks,
+    waiting: QUESTION_FIELDS.waiting,
+    meanwhile: QUESTION_FIELDS.meanwhile,
+    task: QUESTION_FIELDS.task,
+  },
+};
+
+/** What `artifact_ask` is called with. */
+export type ElementAskInput = z.infer<z.ZodObject<typeof artifactAsk.input>>;
 
 export const artifactDelete = {
   name: "artifact_delete" as const,

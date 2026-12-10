@@ -7,6 +7,7 @@ design-previews/
 packages/jsonl-parser/
 packages/hub/drizzle/meta/
 vendor/anatomy/
+packages/distortion-waves/src/
 apps/dashboard/src/lib/components/ui/empty/figures/*.svg
 apps/dashboard/src/lib/components/ui/skeleton/bones/
 packages/core/src/views-spec.json

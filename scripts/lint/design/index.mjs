@@ -2,10 +2,13 @@
 // the dashboard ran them under ESLint (its ESLint config at the
 // move): which rules a file gets, and each one's allow lists. A file is named
 // by its path from apps/dashboard, as the ESLint config named it.
+import fs from "node:fs";
 import path from "node:path";
 import { defineRule } from "golar/unstable";
 import { clipWithMove } from "./clip-move.mjs";
 import { groupNotNeedsAncestor } from "./group-not.mjs";
+import { arbitraryLengths, colorShares, levelsByHand } from "./hand-rolled.mjs";
+import { iconSizes } from "./icon-size.mjs";
 import { DASHBOARD, ignored, modelOf, reportAt } from "./model.mjs";
 import { monoInCodeRole } from "./mono-face.mjs";
 import { rawMotion } from "./raw-motion.mjs";
@@ -23,12 +26,28 @@ import {
   rawSvgColors,
   restyle,
   staticClasses,
+  styleSums,
   unknownClasses,
 } from "./shadcn.mjs";
 import { tooltipProviderAtRoot } from "./tooltip-provider.mjs";
 import { typedPropertyReads } from "./typed-property-read.mjs";
 
 const KIT = "src/lib/components/ui/";
+/** The dashboard's own components, which the hand-rolled value rules hold with the kit. */
+const COMPONENTS = "src/lib/cawco/";
+/** The hand-rolled value rules' planted mistakes, read as the strictest place (the kit). */
+const FIXTURES = "../../scripts/lint/fixtures/design/planted-hand-rolled";
+
+/**
+ * The hand-rolled value rules (hand-rolled.mjs, shadcn.mjs `styleSums`) hold
+ * new and changed code: a file that held some when a rule came is held to
+ * its count (held.json, by rule, by file), so it fails once it holds one
+ * more, and once it holds fewer it asks for its count to come down, until
+ * none is left. A file not listed holds none.
+ */
+const HELD = JSON.parse(
+  fs.readFileSync(new URL("./held.json", import.meta.url), "utf8")
+);
 /** The motion helpers that write the curves out (house/no-raw-motion). */
 const MOTION_HELPERS = new Set([
   "src/lib/platform/motion/curves.svelte.ts",
@@ -233,6 +252,24 @@ const INLINE_STYLES = {
 };
 
 /**
+ * The hand-rolled value rules' options for a file (hand-rolled.mjs,
+ * shadcn.mjs `styleSums`): the kit's parts and the dashboard's components,
+ * and their planted mistakes. A level is CSS alone, so the level rule holds
+ * the kit as it holds the components: no surface says its level in script.
+ */
+function handRolledOptions(rule, file) {
+  const inKit = file.startsWith(KIT) || file.startsWith(FIXTURES);
+  const inComponents = file.startsWith(COMPONENTS);
+  if (rule === "house/no-arbitrary-length") {
+    if (inKit) {
+      return { kit: true };
+    }
+    return inComponents ? { kit: false } : null;
+  }
+  return inKit || inComponents ? {} : null;
+}
+
+/**
  * Each rule's options for a file, or null where the file does not get it.
  * The kit's own parts (src/lib/components/ui) get no restyle, arbitrary
  * value or static-class rule: "Turn `no-restyle` off inside your component
@@ -265,6 +302,11 @@ function optionsFor(rule, file) {
       // "Adding the `nopan` class prevents this behavior"
       // (https://svelteflow.dev/learn/customization/utility-classes).
       return { allow: ["nodrag", "nopan"] };
+    case "house/no-arbitrary-length":
+    case "house/no-color-share":
+    case "house/no-style-sums":
+    case "house/no-level-by-hand":
+      return handRolledOptions(rule, file);
     case "house/mono-in-code-role":
       return { file };
     case "house/no-raw-duration-read":
@@ -307,6 +349,7 @@ const PLACEMENT_CLASSES = PLACEMENT.filter(
 
 const FIND = {
   "house/group-not-needs-ancestor": groupNotNeedsAncestor,
+  "house/icon-size": iconSizes,
   "house/no-raw-duration-read": rawDurationReads,
   "house/no-dimension-binding": dimensionBindings,
   "house/no-scroll-into-view": scrollIntoViews,
@@ -317,6 +360,10 @@ const FIND = {
   "house/no-raw-motion": rawMotion,
   "house/tooltip-provider-at-root": tooltipProviderAtRoot,
   "house/typed-property-read": typedPropertyReads,
+  "house/no-arbitrary-length": arbitraryLengths,
+  "house/no-color-share": colorShares,
+  "house/no-level-by-hand": levelsByHand,
+  "house/no-style-sums": styleSums,
   "design/no-unknown-classes": unknownClasses,
   "design/no-arbitrary-values": arbitraryValues,
   "design/no-restyle": restyle,
@@ -338,14 +385,79 @@ export const designRules = Object.entries(FIND).map(([name, find]) =>
         return;
       }
       const model = modelOf(file);
-      for (const finding of find(model, options)) {
-        if (!ignored(model, name, finding.start)) {
-          reportAt(context, finding.start, finding.end, finding.message);
-        }
+      const findings = find(model, options).filter(
+        (finding) => !ignored(model, name, finding.start)
+      );
+      for (const finding of heldTo(name, named(file), findings)) {
+        reportAt(context, finding.start, finding.end, finding.message);
       }
     },
   })
 );
+
+/** The rules held.json holds to each file's count from before them. */
+export const HELD_RULES = [
+  "house/no-arbitrary-length",
+  "house/no-color-share",
+  "house/no-level-by-hand",
+  "house/no-style-sums",
+];
+
+/**
+ * Each held rule's findings in each file (absolute paths) as the rule finds
+ * them, before held.json: by rule, then by file from apps/dashboard, the
+ * files with none left out (held.mjs writes them).
+ */
+export function heldCounts(files) {
+  const counts = {};
+  for (const rule of HELD_RULES) {
+    counts[rule] = {};
+    for (const file of files) {
+      const options = optionsFor(rule, named(file));
+      if (!options) {
+        continue;
+      }
+      const model = modelOf(file);
+      const found = FIND[rule](model, options).filter(
+        (finding) => !ignored(model, rule, finding.start)
+      ).length;
+      if (found > 0) {
+        counts[rule][named(file)] = found;
+      }
+    }
+  }
+  return counts;
+}
+
+/**
+ * A rule's findings in a file as its count in held.json holds them: none
+ * while the file holds as many as it did, every one (with the count said)
+ * once it holds more, and one at its head asking for the count to come down
+ * once it holds fewer. A rule held.json does not name reports every one.
+ */
+function heldTo(rule, file, findings) {
+  const counts = HELD[rule];
+  if (!counts) {
+    return findings;
+  }
+  const held = counts[file] ?? 0;
+  if (findings.length === held) {
+    return [];
+  }
+  if (findings.length > held) {
+    return findings.map((finding) => ({
+      ...finding,
+      message: `${finding.message} (This file holds ${findings.length}; ${held} stand from before ${rule}, scripts/lint/design/held.json.)`,
+    }));
+  }
+  return [
+    {
+      start: 0,
+      end: 1,
+      message: `This file holds ${findings.length} of ${rule}'s findings, fewer than the ${held} scripts/lint/design/held.json holds it to: lower its count there to ${findings.length}.`,
+    },
+  ];
+}
 
 /**
  * A module of the product's words (packages/core/src/words), or its

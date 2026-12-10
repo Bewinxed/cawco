@@ -281,7 +281,7 @@ const PART = {
   label: `${AT} flex items-center gap-space-2 h-space-4 ${META} font-medium text-tx`,
   dot: "flex-none size-space-2 rounded-pill bg-(--c)",
   name: "min-w-0 overflow-hidden text-ellipsis",
-  pin: "size-icon-sm text-tx-2",
+  pin: "size-icon-16 text-tx-2",
   clock: `${AT} px-space-1 rounded-xs ${META} tabular-nums text-right text-tx-2`,
   /**
    * The soonest clock's emphasis (Soonest reset): the selection tint, as a

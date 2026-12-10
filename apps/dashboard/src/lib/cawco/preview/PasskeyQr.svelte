@@ -16,7 +16,6 @@
   import { passkeyWords } from "@cawco/core/words/browser";
   import { Button } from "#lib/components/ui/button/index.js";
   import {
-    above,
     edgeVariants,
     elevatedVariants,
   } from "#lib/components/ui/elevated/index.js";
@@ -113,9 +112,6 @@
   function dismiss() {
     dismissPasskeyQr(browserKey);
   }
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const panelLevel = above("panel");
 </script>
 
 {#if !expired}
@@ -127,7 +123,6 @@
   >
     <!-- mark-line: the icon is in the title row, not beside the card's body -->
     <div
-      data-level={panelLevel}
       class={elevatedVariants({
         look: "panel",
         class: "flex w-full max-w-95 flex-col items-center gap-space-4",
@@ -137,7 +132,7 @@
       <!-- Title with key icon. -->
       <div class="mark-line flex items-center gap-space-2">
         <span class="mark-cell">
-          <IconKey class="size-icon-md text-accent" />
+          <IconKey class="size-icon-16 text-accent" />
         </span>
         <span class="mark-text">
           <h3 class="m-0 type-title text-tx">

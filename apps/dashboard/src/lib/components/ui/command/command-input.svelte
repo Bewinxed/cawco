@@ -28,7 +28,7 @@
       {/snippet}
     </CommandPrimitive.Input>
     <InputGroup.Addon>
-      <IconSearch class="size-icon-md shrink-0 opacity-50" />
+      <IconSearch class="size-icon-16 shrink-0 opacity-50" />
     </InputGroup.Addon>
   </InputGroup.Root>
 </div>

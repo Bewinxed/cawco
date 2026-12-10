@@ -20,11 +20,7 @@
     chipsVariants,
     chipVariants,
   } from "#lib/components/ui/chip/index.js";
-  import {
-    above,
-    elevatedVariants,
-  } from "#lib/components/ui/elevated/index.js";
-  import { Kbd } from "#lib/components/ui/kbd/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { crossIn } from "#lib/platform/motion/curves.svelte.js";
   import { parkedHere } from "../parked/parked-queue.svelte";
@@ -65,7 +61,7 @@
   const dismissedOf = (item: ParkedItem): boolean =>
     item.state !== "withdrawn" && item.dismissed !== null;
 
-  /** What was picked, each with its place among the options (its keycap). */
+  /** What was picked, each with its place among the options (its key in the list). */
   const pickedOf = (item: ParkedItem): { at: number; label: string }[] => {
     if (item.state === "withdrawn" || dismissedOf(item)) {
       return [];
@@ -108,9 +104,6 @@
     const text = item.kind === "card" ? (item.answer?.note ?? "") : "";
     return text ? { label: words.yourNote, text } : null;
   };
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const panelLevel = above("panel");
 </script>
 
 <ToolGroup messages={[message]} />
@@ -123,7 +116,6 @@
       ? words.pickFrom(asker)
       : words.decisionFrom(asker)}
   <section
-    data-level={panelLevel}
     class={elevatedVariants({
       look: "panel",
       class: "ms-(--x-rail) mt-space-4 py-space-3 ps-(--hitl-start) pe-space-3",
@@ -166,9 +158,7 @@
       >
         {#each picked as one (one.at)}
           <span class={chipVariants()} data-chosen data-slot="sel">
-            <Kbd data-box look="keycap">{one.at + 1}</Kbd><span
-              >{one.label}</span
-            >
+            <span>{one.label}</span>
           </span>
         {/each}
       </div>

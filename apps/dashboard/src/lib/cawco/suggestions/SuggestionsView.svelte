@@ -9,10 +9,7 @@
     chipsVariants,
     chipVariants,
   } from "#lib/components/ui/chip/index.js";
-  import {
-    above,
-    elevatedVariants,
-  } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { cn } from "#lib/utils.js";
   import type {
     Suggestion,
@@ -44,9 +41,6 @@
       Glyph: glyphed && suggestion.glyph ? GLYPHS[suggestion.glyph] : null,
     }))
   );
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const panelLevel = above("panel");
 </script>
 
 {#if look === "list"}
@@ -79,7 +73,7 @@
               >{#if Glyph}<Glyph
                   aria-hidden="true"
                   data-suggestion-glyph
-                  class="size-icon-md text-tx-2 transition-[color] duration-(--duration-fast) ease-out group-hover/item:text-tx"
+                  class="size-icon-16 text-tx-2 transition-[color] duration-(--duration-fast) ease-out group-hover/item:text-tx"
                 />{/if}</span
             >
           {/if}
@@ -96,7 +90,6 @@
     {#each items as { key, suggestion, Glyph } (key)}
       <li data-bones-row>
         <button
-          data-level={panelLevel}
           class={elevatedVariants({
             look: "panel",
             press: true,
@@ -109,7 +102,7 @@
           onclick={() => onpick(suggestion)}
           type="button"
           style="--row-cols: {glyphed
-            ? 'var(--spacing-icon-md) minmax(0, 1fr)'
+            ? 'var(--spacing-icon-16) minmax(0, 1fr)'
             : undefined}"
         >
           {#if glyphed}
@@ -117,7 +110,7 @@
               >{#if Glyph}<Glyph
                   aria-hidden="true"
                   data-suggestion-glyph
-                  class="size-icon-md text-tx"
+                  class="size-icon-16 text-tx"
                 />{/if}</span
             >
           {/if}
@@ -173,7 +166,7 @@
               ><Glyph
                 aria-hidden="true"
                 data-suggestion-glyph
-                class="size-icon-md text-tx-2"
+                class="size-icon-16 text-tx-2"
               /></span
             >
           {/if}

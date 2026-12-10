@@ -230,7 +230,11 @@
         return record.pending.map((ask) => ({
           key: String(ask.id),
           status: ask.status ?? "pending",
-          short: askShortOf(ask.toolName, ask.payload.input ?? {}),
+          short: askShortOf(
+            ask.toolName,
+            ask.payload.input ?? {},
+            sessionTitle
+          ),
           detail: askDetailOf(ask.toolName, ask.payload.input ?? {}),
           reach: ask.toolName === REACH_ASK_TOOL ? ask.requestId : null,
         }));
@@ -502,8 +506,8 @@
         <span
           data-slot="chev"
           aria-hidden="true"
-          class="size-icon-sm flex-none grid place-items-center text-tx-2 motion-safe:transition-[rotate] motion-safe:duration-(--duration-fast) motion-safe:ease-out group-state-open/bhead:rotate-90"
-          data-box><IconChevronRight class="size-icon-sm block" /></span
+          class="size-icon-16 flex-none grid place-items-center text-tx-2 motion-safe:transition-[rotate] motion-safe:duration-(--duration-fast) motion-safe:ease-out group-state-open/bhead:rotate-90"
+          data-box><IconChevronRight class="size-icon-16 block" /></span
         >
         <!-- Its words on their x-height in the box (.mark-text): the trim's
              room given back as padding, so the box keeps its row-mark line. -->

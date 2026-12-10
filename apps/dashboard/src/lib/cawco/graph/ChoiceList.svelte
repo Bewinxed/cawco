@@ -84,13 +84,13 @@
     >
       {#if glyphs}
         <span
-          class="grid size-icon-md flex-none place-items-center text-tx-2"
+          class="grid size-icon-16 flex-none place-items-center text-tx-2"
           data-box
         >
           {#if one.glyph}
             <svg
               aria-hidden="true"
-              class="size-icon-md"
+              class="size-icon-16"
               fill="none"
               stroke="currentColor"
               stroke-linecap="round"
@@ -107,9 +107,9 @@
         <span class="type-meta whitespace-nowrap text-tx-2 num">{one.meta}</span
         >
       {/if}
-      <span class="grid size-icon-md flex-none place-items-center" data-box>
+      <span class="grid size-icon-16 flex-none place-items-center" data-box>
         {#if one.value === value}
-          <IconCheck class="size-icon-md" />
+          <IconCheck class="size-icon-16" />
         {/if}
       </span>
     </button>

@@ -14,10 +14,7 @@
   import Field from "#lib/cawco/config/Field.svelte";
   import RowFault from "#lib/cawco/RowFault.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
-  import {
-    above,
-    elevatedVariants,
-  } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { cn } from "#lib/utils.js";
@@ -70,14 +67,10 @@
       onflow({ kind: "run" });
     }
   }
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const panelLevel = above("panel");
 </script>
 
 <div transition:unfold>
   <form
-    data-level={panelLevel}
     class={elevatedVariants({ look: "inset", class: cn(OPENED_FORM) })}
     aria-label={title}
     data-slot="place-step"

@@ -5,7 +5,6 @@
   import { commonWords } from "@cawco/core/words/common";
   import type { EndWords } from "@cawco/core/words/project-ends";
   import { projectEndWords } from "@cawco/core/words/project-ends";
-  import { untrack } from "svelte";
   import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
   /**
    * Every turn-off's tray (a forget, a delete for good, Caw turned off):
@@ -78,7 +77,7 @@
    */
   import { Button } from "#lib/components/ui/button/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
-  import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { IconArchive, IconDeleteForGood, IconMoonSleep } from "#lib/icons.js";
   import { cn } from "#lib/utils.js";
   import {
@@ -195,9 +194,6 @@
   /** The press that armed it is still settling: no press carries through. */
   let inert = false;
   let tile = $state<HTMLElement | null>(null);
-  /** Drawn as a section, its tile is an inset panel on the ladder (ui/elevated). */
-  const sectionLevel =
-    untrack(() => look) === "section" ? rise("panel") : undefined;
 
   const timers = new Set<ReturnType<typeof setTimeout>>();
   const after = (ms: number, run: () => void) => {
@@ -885,7 +881,6 @@
         "flex flex-col gap-space-3",
         look === "section" && elevatedVariants({ look: "inset" }),
       ]}
-      data-level={sectionLevel}
       {@attach land(() => share)}
       {@attach morph()}
     >
@@ -953,7 +948,7 @@
               >
               <span
                 data-box
-                class="grid size-icon-md flex-none place-items-center"
+                class="grid size-icon-16 flex-none place-items-center"
               >
                 <Checkbox
                   id="{uid}-all"

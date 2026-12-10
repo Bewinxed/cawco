@@ -43,7 +43,7 @@
     "data-[variant=destructive]:text-danger",
     "data-disabled:opacity-50",
     "data-[variant=destructive]:focus:text-danger",
-    "[&_svg:not([class*='size-'])]:size-icon-md",
+    "[&_svg:not([class*='size-'])]:size-icon-16",
     "[&_svg]:pointer-events-none [&_svg]:shrink-0",
     "data-[variant=destructive]:[&>svg]:text-danger",
     dropdownMenuItemVariants({ row }),

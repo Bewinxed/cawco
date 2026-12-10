@@ -21,14 +21,14 @@ export const CONNECT_WAYS: readonly ConnectWay[] = [
   {
     route: "ssh",
     name: connectWords.overSsh,
-    meta: "The hub signs in and installs",
+    meta: connectWords.overSshMeta,
     icon: IconKey,
     hue: "var(--color-cyan)",
   },
   {
     route: "command",
     name: connectWords.byCommand,
-    meta: "Run one line in a terminal on it",
+    meta: connectWords.byCommandMeta,
     icon: IconTerminal,
     hue: "var(--color-orange)",
   },

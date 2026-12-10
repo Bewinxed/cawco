@@ -7,10 +7,17 @@
 import { commonWords } from "./common";
 
 export const askWords = {
+  /** A browser ask's consequence, before the person hands it over. */
+  browserHeld: "No agent can see or use this browser until you hand it back.",
   /** The card's title, as a screen reader names it. */
   permissionFrom: (who: string) => `Permission request from ${who}`,
   questionFrom: (who: string) => `Question from ${who}`,
-  browserAskFrom: (who: string) => `Browser ask from ${who}`,
+  browserAskFrom: (who: string) => `${who} needs your help in the browser`,
+  /** A browser ask's field: the person's words for the agent, sent with their answer. */
+  noteFor: (who: string) => `Note for ${who}…`,
+  /** A plan's yes: the agent leaves plan mode and starts on it, and while it goes. */
+  goAhead: "Go ahead",
+  goingAhead: "Going ahead…",
   /** A browser ask, as Needs you names its kind. */
   browserAsk: "Browser ask",
   /** A browser ask's yes, and while it goes. */
@@ -40,7 +47,7 @@ export const askWords = {
   readWrite: "Read & write",
   /** Who keeps the sign-in, and for how long. */
   connectReach: (server: string) =>
-    `The hub keeps the sign-in for the fleet: every session with ${server} gets it until you remove it on the MCP page. No agent sees a password.`,
+    `The hub keeps the sign-in for the fleet: every session with ${server} gets it until you remove it on the MCP page.`,
   /** Its yes, first asked and asked again, and its no, and while each goes. */
   connect: (server: string) => `Connect ${server}`,
   reconnect: (server: string) => `Reconnect ${server}`,

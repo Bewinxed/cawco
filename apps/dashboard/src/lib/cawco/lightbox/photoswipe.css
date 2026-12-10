@@ -29,8 +29,8 @@
       overflow: visible;
 
       & svg {
-        inline-size: var(--spacing-icon-lg);
-        block-size: var(--spacing-icon-lg);
+        inline-size: var(--spacing-icon-20);
+        block-size: var(--spacing-icon-20);
       }
       @media (hover: hover) and (pointer: fine) {
         &:hover {

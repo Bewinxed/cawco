@@ -3,8 +3,8 @@
    * One pick among equal tiles (build spec §3.3): the house's radio group,
    * its roles and keys (arrows move, Space picks, a digit picks), each
    * option its name over its note. A disabled tile is dashed and its note
-   * says why. The chosen tile wears the option chip's pick, the coral edge
-   * on the recessed fill, never the focus ring.
+   * says why. The chosen tile wears the option chip's pick, the coral ring
+   * on its own raised ground, never the focus ring.
    *
    * `cols` across, `colsPhone` under the phone line (one a row by default:
    * stacked). With `wraps`, `cols` across where `cols` tiles hold the

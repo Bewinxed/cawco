@@ -196,7 +196,7 @@
                 aria-label="None"
                 aria-pressed={clearActive}
                 class={[
-                  "focus-inset flex size-icon-md flex-none cursor-pointer items-center justify-center overflow-hidden rounded-pill border border-ui-2 bg-bg transition duration-(--duration-slow) ease-out",
+                  "focus-inset flex size-icon-16 flex-none cursor-pointer items-center justify-center overflow-hidden rounded-pill border border-ui-2 bg-bg transition duration-(--duration-slow) ease-out",
                   swatchRing(clearActive, "well"),
                 ]}
                 {disabled}
@@ -234,7 +234,7 @@
                 aria-label={one.name}
                 aria-pressed={selected}
                 class={[
-                  "focus-inset block size-icon-md flex-none cursor-pointer rounded-pill border border-ui-2 bg-(--paint) transition duration-(--duration-slow) ease-out",
+                  "focus-inset block size-icon-16 flex-none cursor-pointer rounded-pill border border-ui-2 bg-(--paint) transition duration-(--duration-slow) ease-out",
                   swatchRing(selected, "well"),
                 ]}
                 data-token={one.token}
@@ -281,7 +281,7 @@
                     {...props}
                     aria-label="Custom colour"
                     class={[
-                      "focus-inset flex size-icon-md flex-none cursor-pointer items-center justify-center rounded-pill border border-ui-2 transition duration-(--duration-slow) ease-out",
+                      "focus-inset flex size-icon-16 flex-none cursor-pointer items-center justify-center rounded-pill border border-ui-2 transition duration-(--duration-slow) ease-out",
                       view.manual && !isTransparent(view.manual)
                         ? "bg-(--paint) ring-2 ring-accent ring-offset-1 ring-offset-bg-2"
                         : "bg-bg text-tx-2 can-hover:hover:text-tx",
@@ -293,7 +293,7 @@
                     type="button"
                   >
                     {#if !(view.manual && !isTransparent(view.manual))}
-                      <IconPlus class="size-icon-sm" />
+                      <IconPlus class="size-icon-16" />
                     {/if}
                   </button>
                 {/snippet}
@@ -325,7 +325,7 @@
                 autocomplete="off"
                 bind:value={draft}
                 class={[
-                  "focus-inset h-control-xs min-w-0 flex-1 rounded-sm border bg-bg-2 px-space-2 font-mono type-meta text-tx transition duration-(--duration-slow) ease-out",
+                  "focus-inset h-control-xs min-w-0 flex-1 rounded-sm border bg-(--ground-down) shadow-(--sunk) px-space-2 font-mono type-meta text-tx transition duration-(--duration-slow) ease-out",
                   draft.trim() && draftValid === null
                     ? "border-caution"
                     : "border-ui-2 focus:border-accent",
@@ -407,7 +407,7 @@
             <span class="flex min-w-0 items-center gap-space-2">
               <span
                 aria-hidden="true"
-                class="block size-icon-md flex-none rounded-pill border border-ui-2 bg-(--paint)"
+                class="block size-icon-16 flex-none rounded-pill border border-ui-2 bg-(--paint)"
                 style:--paint={shown?.value ?? view.value}
               ></span>
               <span class={["min-w-0 truncate type-label", triggerInk]}
@@ -416,7 +416,7 @@
             </span>
             <IconChevronDown
               class={[
-                "size-icon-sm flex-none text-tx-3 transition duration-(--duration-slow) ease-out",
+                "size-icon-16 flex-none text-tx-3 transition duration-(--duration-slow) ease-out",
                 open && "rotate-180 text-tx",
               ]}
             />
@@ -455,7 +455,7 @@
             autocomplete="off"
             bind:value={draft}
             class={[
-              "focus-inset h-control-xs min-w-0 flex-1 rounded-sm border bg-bg-2 px-space-2 font-mono type-meta text-tx transition duration-(--duration-slow) ease-out",
+              "focus-inset h-control-xs min-w-0 flex-1 rounded-sm border bg-(--ground-down) shadow-(--sunk) px-space-2 font-mono type-meta text-tx transition duration-(--duration-slow) ease-out",
               draft.trim() && draftValid === null
                 ? "border-caution"
                 : "border-ui-2 focus:border-accent",

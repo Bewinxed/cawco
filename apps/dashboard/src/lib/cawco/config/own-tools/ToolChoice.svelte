@@ -116,9 +116,9 @@
                   role="img"
                 >
                   {#if line.state === "allowed"}
-                    <IconTick class="size-icon-md text-success" data-box />
+                    <IconTick class="size-icon-16 text-success" data-box />
                   {:else if line.state === "denied"}
-                    <IconMinus class="size-icon-md text-tx-2" data-box />
+                    <IconMinus class="size-icon-16 text-tx-2" data-box />
                   {:else}
                     <span class="type-meta text-tx-2">{words.states.none}</span>
                   {/if}

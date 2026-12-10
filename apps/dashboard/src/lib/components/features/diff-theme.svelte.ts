@@ -37,12 +37,25 @@ const THEMES = { light: CODE_THEME, dark: CODE_THEME };
  * (dist/style.js reads --diffs-font-family, --diffs-font-size and
  * --diffs-line-height off the host). Custom properties inherit into the
  * shadow root, so the host rule carries them; the library's own sheet leaves
- * them unset.
+ * them unset. A wrapped line breaks at its spaces and, where one token is
+ * longer than the column (a URL, a hash), anywhere in it (`overflow-wrap:
+ * anywhere`, in place of the library's deprecated `word-break:
+ * break-word`); its rows hang in the code column, beside the gutter. A
+ * wrapped diff never runs wider than its column, so its code clips where
+ * the library keeps a sideways scroller (`overflow-x: scroll`), whose empty
+ * track a classic scrollbar drew under the last line.
  */
 const CODE_FACE = `:host {
   --diffs-font-family: var(--font-mono);
   --diffs-font-size: var(--text-sm);
   --diffs-line-height: var(--leading-base);
+}
+[data-overflow=wrap] [data-line] {
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+[data-overflow=wrap] [data-code] {
+  overflow-x: clip;
 }`;
 
 const SPACES = /\s+/u;

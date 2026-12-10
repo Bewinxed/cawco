@@ -130,7 +130,7 @@
         }}
         role="button"
         tabindex="0"
-        title={spawnWords.project.clear}><Clear class="size-icon-sm" /></span
+        title={spawnWords.project.clear}><Clear class="size-icon-16" /></span
       >
     {:else}
       <Down data-slot="chevron" />
@@ -142,7 +142,7 @@
         data-slot="project-chip-field"
         class="control control-field flex h-control-md max-phone:h-control-lg items-center gap-space-2 rounded-sm px-space-3"
       >
-        <Files class="size-icon-md flex-none text-tx-2" />
+        <Files class="size-icon-16 flex-none text-tx-2" />
         <input
           aria-label={spawnWords.project.name}
           autocapitalize="off"
@@ -157,7 +157,7 @@
         data-slot="project-chip-field"
         class="control control-field flex h-control-md max-phone:h-control-lg items-center gap-space-2 rounded-sm px-space-3"
       >
-        <Folder class="size-icon-md flex-none text-tx-2" />
+        <Folder class="size-icon-16 flex-none text-tx-2" />
         <input
           aria-label={spawnWords.project.path}
           autocapitalize="off"
@@ -223,7 +223,7 @@
         type="button"
       >
         <span data-slot="tile" class={iconTileVariants()} style:color={row.hue}
-          ><Files class="size-icon-md" /></span
+          ><Files class="size-icon-16" /></span
         >
         <span data-slot="text" class="min-w-0 flex-1">
           <span data-slot="name" class="type-label block">{row.name}</span>
@@ -232,7 +232,7 @@
           >
         </span>
         {#if on}
-          <Check class="ns-check size-icon-md flex-none text-accent" />
+          <Check class="ns-check size-icon-16 flex-none text-accent" />
         {/if}
       </button>
     {/each}
@@ -260,7 +260,7 @@
       type="button"
     >
       <span data-slot="tile" class={iconTileVariants({ empty: true })}
-        ><Add class="size-icon-md" /></span
+        ><Add class="size-icon-16" /></span
       >
       <span data-slot="name" class="type-label block"
         >{spawnWords.project.new}</span

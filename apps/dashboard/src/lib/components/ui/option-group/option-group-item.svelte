@@ -19,11 +19,13 @@
    * `digit` is the keycap it wears, which picks it while focus is in its
    * group. In a `tiles` group it is a tile (`tile`): its words, on the
    * chip's own radius (one radius for every form of the option: chip, row
-   * and tile), its words bare under a picture of its own (`bare`, OptionShown),
-   * or a picture on a square. A click runs the option's own `onclick` first; one that prevents
+   * and tile), the words of an option that shows its answer (`shown`,
+   * OptionShown, whose card is its frame), or a picture on a square. A click runs the option's own `onclick` first; one that prevents
    * the default (an "Other" that opens its field instead) is not a pick.
    *
-   * In a `chips` or `list` group it leads with the mark of its kind, so the
+   * In a `grid` group it fills its column, its words wrapping inside it.
+   *
+   * In a `chips`, `grid` or `list` group it leads with the mark of its kind, so the
    * set reads as a choice before anything is picked (fuck-dropdowns' peer
    * options, "a mark each"; HIG, Toggles: radio buttons and checkboxes): a
    * circle for one pick, a square for several, empty at rest, filled in
@@ -46,8 +48,8 @@
   > & {
     value: string;
     digit?: number;
-    /** In a `tiles` group: its name over its note, the same with no card of its own until picked or pointed at (`bare`, under a drawing that is its picture), or a picture filling a square tile. */
-    tile?: "words" | "bare" | "picture";
+    /** In a `tiles` group: its name over its note, the same in the card of an option that shows its answer (`shown`, OptionShown), or a picture filling a square tile. */
+    tile?: "words" | "shown" | "picture";
   } = $props();
 
   const group = useOptionGroup();
@@ -59,14 +61,20 @@
 <button
   class={cn(
     "select-none",
-    chipVariants({ variant: "option" }),
-    "focus-inset",
+    // A shown option is its card's words and press, not a chip of its own
+    // (OptionShown); every other option is the kit's option chip.
+    tile === "shown" && group.layout === "tiles"
+      ? "group/option control hitbox pointer-coarse:hitbox:touch-area text-start type-label text-tx"
+      : [chipVariants({ variant: "option" }), "focus-inset"],
     // Gliding, the group's pill is the pick (look "card": the picked edge
     // over the recess); the option stands over it, clear while chosen.
-    group.glide && "relative z-2 control-glide",
+    // A shown option's frame (OptionShown) stands over the pill itself.
+    group.glide && tile !== "shown" && "relative z-2",
+    group.glide && "control-glide",
     // A record of a pick made: at rest under the pointer and the press;
-    // else an unpicked option's hover is its ring alone.
-    group.readonly ? "control-record" : "control-hint",
+    // else an unpicked option's hover is its ring alone (a shown option's,
+    // its frame's: `option-frame`).
+    group.readonly ? "control-record" : tile !== "shown" && "control-hint",
     group.layout === "list" &&
       "grid min-w-0 grid-cols-auto-fluid auto-cols-auto content-center items-box-start [&>[data-slot=option-end]]:col-start-3 [&>[data-slot=option-end]]:row-start-1",
     group.layout === "tiles" &&
@@ -74,14 +82,15 @@
         ? "size-16 min-h-0 place-items-center justify-center rounded-lg p-space-1"
         : [
             // Its name over its note, every tile's rows one height (the
-            // group's rows, shared by subgrid).
-            "row-span-2 grid h-full min-w-0 grid-rows-subgrid items-box-start justify-items-start gap-y-tile-gap control-dashed-off text-start disabled:bg-transparent disabled:text-tx-2",
-            // Bare: no fill and no edge at rest; the pick's pill and the
-            // pointer's ring still mark it, on the picture's own edges
-            // across (`tile-bleed`).
-            tile === "bare"
-              ? "control-quiet mark-py-0 tile-bleed"
-              : "mark-py-tile-py mark-px-tile-px",
+            // group's rows, shared by subgrid), a step up off the card it
+            // stands in as every option is (ui/chip `option`).
+            "row-span-2 grid h-full min-w-0 grid-rows-subgrid items-box-start justify-items-start gap-y-tile-gap text-start",
+            // Shown: the words in its frame's two rows under the picture,
+            // the frame its card (OptionShown, `option-cover`); else its
+            // own tile, padded alike on every side.
+            tile === "shown"
+              ? "option-cover"
+              : "control-dashed-off disabled:[--control-fill:transparent] disabled:text-tx-2 mark-py-tile-py mark-px-tile-px",
           ]),
     className
   )}
@@ -113,9 +122,14 @@
     <span
       aria-hidden="true"
       class={[
-        "mark-icon grid size-icon-md place-items-center border border-transparent edge-field transition-[background-color] duration-(--duration-fast) ease-out",
+        "mark-icon grid size-icon-16 place-items-center border border-transparent transition-[background-color] duration-(--duration-fast) ease-out",
         group.multiple ? "rounded-xs" : "rounded-pill",
-        chosen ? ["bg-accent", group.multiple && "text-on-accent"] : "bg-bg",
+        // Unchosen, cut into the option it stands on: the ladder's recess, a
+        // step down (theme.css `recess`); chosen, the accent on the field's
+        // own edge.
+        chosen
+          ? ["bg-accent edge-field", group.multiple && "text-on-accent"]
+          : "recess",
       ]}
       data-slot="option-mark"
     >
@@ -123,7 +137,7 @@
         <!-- The kit's one tick (checkbox `tickVariants`): it draws itself in
              as its option is chosen and runs back out, on the checkbox's
              clock, where it popped in and out whole. -->
-        <IconTick class={[tickVariants(), "size-icon-sm"]} data-on={chosen} />
+        <IconTick class={[tickVariants(), "size-icon-16"]} data-on={chosen} />
       {:else}
         <!-- A radio's dot, drawn in its ring: it scales in on a spring as its
              option is chosen and out as another is, so the pick never

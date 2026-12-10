@@ -31,7 +31,7 @@
   import DelegateTail, {
     type TailNote,
   } from "./transcript/DelegateTail.svelte";
-  import { askDetailOf } from "./transcript/present";
+  import { askDetailOf, askQuestionsOf } from "./transcript/present";
 
   let { id, open }: { id: string; open?: string } = $props();
 
@@ -100,7 +100,9 @@
           (each) => !each.routedTo
         ) ?? asksStore.asksUnder(of)[0]?.request;
       if (asking) {
-        const text = askDetailOf(asking.toolName, asking.input);
+        const text =
+          askQuestionsOf(asking.input) ??
+          askDetailOf(asking.toolName, asking.input);
         return { key: `ask:${text}`, kind: "ask", text };
       }
     }
@@ -151,7 +153,7 @@
     {#if tone === "stopping"}
       <!-- Asked to end: the mark rests, and the spinner says it is on its way. -->
       <span
-        class="grid size-icon-md flex-none place-items-center text-tx-2"
+        class="grid size-icon-16 flex-none place-items-center text-tx-2"
         data-box><Spinner aria-hidden="true" role="presentation" /></span
       >
     {/if}

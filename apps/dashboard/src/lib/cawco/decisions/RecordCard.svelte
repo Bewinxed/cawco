@@ -16,7 +16,7 @@
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
-  import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { Facts } from "#lib/components/ui/facts/index.js";
   import { Kbd } from "#lib/components/ui/kbd/index.js";
   import { IconChevronDown, IconUser } from "#lib/icons.js";
@@ -58,13 +58,9 @@
     }
     return kind === "dropped" ? ("fail" as const) : ("default" as const);
   };
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const ownLevel = rise("panel");
 </script>
 
 <article
-  data-level={ownLevel}
   class={elevatedVariants({
     look: "panel",
     flush: true,
@@ -126,8 +122,8 @@
         <span aria-hidden="true" class="mark-cell"
           ><span
             data-slot="mark"
-            class="flex size-4.25 flex-none items-center justify-center rounded-xs bg-accent-surface leading-0 text-on-accent"
-            data-box><IconUser class="size-2.75" /></span
+            class="flex size-icon-20 flex-none items-center justify-center rounded-xs bg-accent-surface leading-0 text-on-accent"
+            data-box><IconUser class="size-icon-16" /></span
           ></span
         >
         <span

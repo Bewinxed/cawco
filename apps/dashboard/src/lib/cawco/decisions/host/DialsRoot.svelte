@@ -6,8 +6,8 @@
   dark as the dashboard's root is (`data-theme`, the `dark` class), with the
   type and ink the dashboard's body carries; in it each panel the page's script
   called for, in the page's own dock, else in a column at the page's
-  bottom-right; and the layer the kit's selects, menus and tips open in,
-  inside the same root, so none of them lands on the page.
+  bottom-right. The kit's selects, menus and tips open where they open,
+  inside the same root (ui/top-layer), so none of them lands on the page.
 -->
 <script lang="ts" module>
   import type { DialValues } from "../../graph/dials";
@@ -28,7 +28,6 @@
 
 <script lang="ts">
   import { DIALS_ROOT } from "@cawco/core/dials-root";
-  import { BitsConfig } from "bits-ui";
   import { TooltipProvider } from "#lib/components/ui/tooltip/index.js";
   import Dials from "./Dials.svelte";
   import { scheme } from "./scheme.svelte.js";
@@ -39,8 +38,6 @@
     /** The page has a dock of its own (`[data-cawco-dials]`): the panels stand in its flow. */
     docked: boolean;
   } = $props();
-
-  let layer = $state<HTMLElement>();
 </script>
 
 <!-- This mount's one tooltip provider, at its root: a dial's segments and
@@ -51,33 +48,30 @@
     data-theme={scheme.now}
     class={["type-body text-tx antialiased", scheme.now === "dark" && "dark"]}
   >
-    <BitsConfig defaultPortalTo={layer}>
-      <!-- Undocked, a box over the page inset by --spacing-space-4 that takes no
+    <!-- Undocked, a box over the page inset by --spacing-space-4 that takes no
            pointer, the column at its bottom-right: the room's width at most,
            scrolling inside the box past the window's height. -->
+    <div
+      class={[
+        !docked &&
+          "pointer-events-none fixed inset-space-4 flex flex-col items-end justify-end",
+      ]}
+    >
       <div
         class={[
+          "flex flex-col gap-space-3",
           !docked &&
-            "pointer-events-none fixed inset-space-4 flex flex-col items-end justify-end",
+            "pointer-events-auto max-h-full w-100 max-w-full min-h-0 overflow-y-auto",
         ]}
+        data-slot="dials-column"
       >
-        <div
-          class={[
-            "flex flex-col gap-space-3",
-            !docked &&
-              "pointer-events-auto max-h-full w-100 max-w-full min-h-0 overflow-y-auto",
-          ]}
-          data-slot="dials-column"
-        >
-          {#each shown.list as panel (panel)}
-            <Dials
-              onvalues={panel.onvalues}
-              props={{ name: panel.name, config: panel.config }}
-            />
-          {/each}
-        </div>
+        {#each shown.list as panel (panel)}
+          <Dials
+            onvalues={panel.onvalues}
+            props={{ name: panel.name, config: panel.config }}
+          />
+        {/each}
       </div>
-    </BitsConfig>
-    <div bind:this={layer} data-slot="dials-layer"></div>
+    </div>
   </div>
 </TooltipProvider>

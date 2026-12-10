@@ -1,9 +1,6 @@
 <script lang="ts">
   import { findInWords } from "@cawco/core/words/find-in";
-  import {
-    above,
-    elevatedVariants,
-  } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { IconArrowDownDuotone as IconArrowDown } from "#lib/icons.js";
   /**
    * The way back to the newest row, while the reader is scrolled away from it.
@@ -24,14 +21,10 @@
      */
     back?: boolean;
   } = $props();
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const floatLevel = above("float");
 </script>
 
 <!-- The small button's height: where it rests is measured from it. -->
 <button
-  data-level={floatLevel}
   class={elevatedVariants({
     look: "note",
     class:
@@ -42,7 +35,7 @@
   in:rise={"--duration-slow"}
   out:rise={"--duration-base"}
 >
-  <IconArrowDown class="size-icon-md" /><span
+  <IconArrowDown class="size-icon-16" /><span
     >{back ? findInWords.back : "Jump to latest"}</span
   >
 </button>

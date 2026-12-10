@@ -6,13 +6,10 @@
   import { Drawer as Vaul } from "vaul-svelte";
   import { holdStyle } from "#lib/components/ui/drawer/hold-style.js";
   import * as Drawer from "#lib/components/ui/drawer/index.js";
-  import {
-    above,
-    elevatedVariants,
-  } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   /**
    * What stands beside a conversation on a phone, and in a desk's pane
-   * under 900px (SideSplit): its preview, a task stood beside it (a task or
+   * under the phone breakpoint (SideSplit): its preview, a task stood beside it (a task or
    * to-do chip pressed in its transcript: tasks/beside.svelte.ts), or both
    * under the switch in the card's head. A sheet over the transcript and
    * the composer, down to the screen's foot, so the page has the composer's
@@ -139,7 +136,7 @@
    *   while the person read it (decision-pages (q)). Read once, as the sheet
    *   first stands open, and kept while it is (`pillFixed`): a late change
    *   in the pill itself moves no open sheet either.
-   * - `lower`, where it opens in a desk's pane under 900px, and while an
+   * - `lower`, where it opens in a desk's pane under the phone breakpoint, and while an
    *   ask is up: its floor the composer's drawn top, 60% of the visible
    *   height or all the room above the composer. The composer's room under
    *   it is clipped off the host, so the sheet stands on the composer and
@@ -154,7 +151,7 @@
   type Stop = "tab" | "lower" | "open" | "full";
   /**
    * The sheet covers the composer on a phone only (DESIGN.md's phone
-   * breakpoint, 640px): in a desk's pane under 900px a mouse writes in the
+   * breakpoint, 640px): in a desk's pane under the phone breakpoint a mouse writes in the
    * composer at any moment, and every stop stands on it there, opening on
    * `lower`.
    */
@@ -788,9 +785,6 @@
       window.removeEventListener("blur", remeasure);
     };
   });
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const floatLevel = above("float");
 </script>
 
 <!-- Held by its top, as tall as the room down to the screen's foot (its
@@ -875,7 +869,6 @@
            card in a card). The card fills it from its top, under the
            grabber, which stands over it. -->
       <div
-        data-level={floatLevel}
         class={elevatedVariants({
           look: "pane-sheet",
           class: "relative flex flex-1 flex-col min-h-0",

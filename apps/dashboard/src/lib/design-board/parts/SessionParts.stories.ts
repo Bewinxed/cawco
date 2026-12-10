@@ -2,11 +2,11 @@
  * CawCo's session parts as the design system builds them (Component Story
  * Format 3, live components): a conversation group's tab strip, the
  * conversation, the composer and the delegate tray, each the real
- * component mounted whole, light beside dark (SchemePair), over one
+ * component mounted whole and drawn once, over one
  * product-shaped fleet (fleet.ts). The conversation is the fleet's session
  * that is waiting on me: "Why does the hub's migration check refuse a
- * nightly branch". The design graph's View draws each at a desk's width
- * and a phone's.
+ * nightly branch". The design graph's width selector draws each on a desk
+ * or a phone, and its scheme selector light or dark.
  */
 import ComposerPart from "./composer-part.svelte";
 import ComposerRecallPart from "./composer-recall-part.svelte";
@@ -22,6 +22,8 @@ import TrayQueuedPart from "./tray-queued-part.svelte";
 export default {
   title: "Parts/Session",
   component: TabsPart,
+  // Each part is drawn as the pane holds it, at a desk's width.
+  parameters: { viewport: 1440 },
 };
 
 /** My open conversations as tabs: one in front, one under my pointer, one waiting on me, and a long title. */
@@ -36,7 +38,7 @@ export const Composer = { component: ComposerPart };
 /** The composer with the recall wheel up over what I sent: its buttons folded under Send, one glyph in the send slot. */
 export const ComposerRecall = { component: ComposerRecallPart };
 
-/** The delegates' chips over the composer: one working, one needing me, one done. */
+/** The delegates' chips over the composer: two at work and one done. */
 export const DelegateTray = { component: TrayPart };
 
 /** Task attempts' chips while the project's Advisor checks them: one being checked, one fixing an unmet criterion, one at work. */
@@ -52,7 +54,4 @@ export const DelegateTrayQueued = { component: TrayQueuedPart };
 export const DelegateTrayPulls = { component: TrayPullsPart };
 
 /** Every inline chip a conversation draws, one kind to a line: sessions, machines, a project, a file, a task and its to-do, a plan and its step, artifacts, a pin, a change, a decision, a routine, a workspace and a commit. */
-export const InlineChips = {
-  component: InlineChipsPart,
-  parameters: { viewport: 1440 },
-};
+export const InlineChips = { component: InlineChipsPart };

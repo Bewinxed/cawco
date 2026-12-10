@@ -1,9 +1,9 @@
 <script lang="ts">
   /**
    * The kit's Sheet in a frame of its own (its states file's): open from
-   * its side over its scrim, drawn in place (the portal off) in a box that
+   * its side over its scrim, drawn in place, out of the top layer (`data-layer-frame`), in a box that
    * holds it (`contain: layout`, so its fixed surface and scrim stand in the
-   * frame), its floating header and a body of rows as the kit's Buttons. It
+   * frame) and has a width of its own, never past the screen's, its floating header and a body of rows as the kit's Buttons. It
    * stays open: a press outside or Esc leaves it.
    */
   import { cn } from "#lib/utils.js";
@@ -28,7 +28,8 @@
 </script>
 
 <div
-  class="relative h-(--frame-h) w-full overflow-clip contain-layout"
+  data-layer-frame
+  class="relative h-(--frame-h) w-phone max-w-full overflow-clip contain-layout"
   style:--frame-h={`${height}px`}
 >
   <Sheet.Root open>
@@ -36,7 +37,6 @@
       escapeKeydownBehavior="ignore"
       interactOutsideBehavior="ignore"
       onOpenAutoFocus={(event) => event.preventDefault()}
-      portalProps={{ disabled: true }}
       {side}
       {title}
       trapFocus={false}

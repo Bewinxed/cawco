@@ -26,13 +26,7 @@
   /**
    * One segment. The item draws nothing of its own state — the track's
    * overlays do — it only places its content over them and changes weight
-   * when chosen. The label is stacked over an invisible copy set at the
-   * strong weight, so choosing it changes nothing but the weight: the box
-   * the indicator was aimed at is the box it lands on.
-   *
-   * A folder tab draws its own shape (fold-path.ts's outline, drawn by the
-   * stylesheet: design.css `clip-tab-fold`): its sheet and its rim, at any
-   * width from the server's HTML on, nothing measured.
+   * when chosen.
    *
    * `href` makes the item a link — the row keeps a real address for
    * middle-click and copy — with a plain click still choosing in place.
@@ -40,10 +34,8 @@
   import type { Component, Snippet } from "svelte";
   import { untrack } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
-  import { type FoldPose, restPose } from "#lib/platform/motion/fold-path.js";
-  import { HALF } from "#lib/platform/motion/hang-shape.js";
   import { cn } from "#lib/utils.js";
-  import { restRank, useList, useTabs } from "./context.svelte";
+  import { useList, useTabs } from "./context.svelte";
 
   let {
     value,
@@ -54,9 +46,8 @@
     lead,
     after,
     trail,
+    over,
     onclick,
-    flush,
-    hung = false,
     glyphOnly = false,
     ...rest
   }: Omit<HTMLAttributes<HTMLElement>, "onclick"> & {
@@ -71,18 +62,13 @@
     after?: Snippet;
     /** Content after the label: a close control, a count. */
     trail?: Snippet;
+    /**
+     * A control over the box's end that takes no room of its own (a close),
+     * shown while a desk's pointer rests on the tab or the focus is in it,
+     * the title fading out under it.
+     */
+    over?: Snippet;
     onclick?: (event: MouseEvent) => void;
-    /**
-     * A folder tab's side that stands square at its foot, with no flare: a
-     * card hanging from it there runs straight on down its side (PaneTabs).
-     */
-    flush?: "start" | "end";
-    /**
-     * A hang (a card, a menu) stands drawn out of it as one silhouette with
-     * it (motion/hang-shape): it draws no rim, and its sheet stops at the
-     * one outline's centre (PaneTabs).
-     */
-    hung?: boolean;
     /**
      * The segment draws its glyph alone: the name stays its accessible
      * name, never drawn (a host's title says it under the pointer).
@@ -110,21 +96,6 @@
     if (node) {
       return list.rects.register(node, registeredAs);
     }
-  });
-  // What the strip keeps by this tab's element (its folds, its pose in a
-  // come-forward) goes with the element: kept, every tab that left a strip
-  // (closed, moved to another group, its strip rebuilt) stayed in the
-  // list's maps with its whole subtree, its menu, focus scope and
-  // listeners, 1,062 nodes and 2.2 MB a split, move and join.
-  $effect(() => {
-    const item = node;
-    if (!item) {
-      return;
-    }
-    return () => {
-      list.folds.delete(item);
-      list.poses.delete(item);
-    };
   });
   /** Where this item stands now, not where it stood when it mounted. */
   const index = $derived(node ? list.rects.items.indexOf(node) : -1);
@@ -155,91 +126,6 @@
       clearTimeout(task);
     };
   });
-  /**
-   * Where a folder tab stands in the stack at rest, from the order and the
-   * value alone (`restRank`): what the first render draws, the server's
-   * included, until the track ranks the tabs itself (TabsList `--z`), which
-   * it does in the flush the tab mounts in. Read once, as it mounts: kept up
-   * to date, it was written again on every tab at every choice, never read.
-   */
-  const restAt = untrack(() => {
-    const at = tabs.order.indexOf(value);
-    return at < 0
-      ? undefined
-      : restRank(
-          tabs.order.length,
-          tabs.value === undefined ? -1 : tabs.order.indexOf(tabs.value),
-          at
-        );
-  });
-  /**
-   * How chosen the tab is, 0 to 1: a folder tab's sheet, its rim's
-   * strength and its title's strong ink all follow it. At rest it is 1 on
-   * the chosen tab and 0 on the rest; a choice carries it over the choice's
-   * own length and curve (`--pick`, a typed number, so it is one value
-   * interpolated, not several). Under a gesture (the root's `travel`) the
-   * chosen tab gives up the fraction the gesture has travelled and the tab
-   * it is heading to takes as much, so the choice crosses between the two
-   * with the finger and lands with the pane on the same frame; the track's
-   * `data-ride` holds its transition off while it does.
-   */
-  const pick = $derived.by(() => {
-    const { travel } = tabs;
-    const at = selected ? 1 : 0;
-    if (!travel || travel.toward === tabs.value) {
-      return at;
-    }
-    const f = Math.min(1, Math.max(0, travel.fraction));
-    return at + ((value === travel.toward ? 1 : 0) - at) * f;
-  });
-
-  /* ── A folder tab's shape ─────────────────────────────────────────
-     Drawn by the stylesheet from the tokens where it stands (the phone's
-     row rounds them up) and its pose (`pose`), at whatever width its label
-     lays it out at: nothing is measured or kept. */
-  const folder = $derived(tabs.variant === "folder");
-  /**
-   * Which of its sides a tab above it covers, as the track reads them where
-   * they are drawn (TabsList `fold`); until it has, the neighbour above it
-   * at rest, from the order and the value alone. A side the host stands
-   * flush (`flush`) is square too.
-   */
-  const fold = $derived.by((): readonly [boolean, boolean] => {
-    const ranked = node ? list.folds.get(node) : undefined;
-    let start = ranked?.[0];
-    let end = ranked?.[1];
-    if (ranked === undefined) {
-      const at = tabs.order.indexOf(value);
-      const chosen =
-        tabs.value === undefined ? -1 : tabs.order.indexOf(tabs.value);
-      const n = tabs.order.length;
-      const rank = (i: number) => restRank(n, chosen, i);
-      start = at > 0 && rank(at - 1) > rank(at);
-      end = at >= 0 && at < n - 1 && rank(at + 1) > rank(at);
-    }
-    return [
-      Boolean(start) || flush === "start",
-      Boolean(end) || flush === "end",
-    ];
-  });
-  /**
-   * How it stands: the pose a come-forward has it in (TabsList, `list.poses`)
-   * while one moves the stack, else at rest on its folds. A side the host
-   * stands flush is square in either.
-   */
-  const pose = $derived.by((): FoldPose => {
-    const moving = node ? list.poses.get(node) : undefined;
-    if (!moving) {
-      return restPose(fold);
-    }
-    return {
-      ...moving,
-      spread: [
-        flush === "start" ? 0 : moving.spread[0],
-        flush === "end" ? 0 : moving.spread[1],
-      ],
-    };
-  });
   // The list's props land on the hit, not the box; `class` is the box's.
 
   function choose(event: MouseEvent): void {
@@ -263,127 +149,72 @@
 <!-- The measured box: the hit and whatever trails it. The overlays are aimed
      at this, so a trailing control sits inside the segment. The tab box
      makes no stacking context of its own: its contents rise above the
-     overlays (the sheet is z-index 2, a segmented list's hover ghost 1),
-     while anything the box paints behind them stays under both. A folder
-     tab, or the box a host wraps round it, is one stack of its own
-     instead, at its rank (TabsList). Only a tab with something after its
-     hit carries end padding; a folder tab's trailing pad is the full pad:
-     an edge under a neighbour by the overlap still leaves the close control
-     clear of it. Chosen, or under the list's hover ghost (the kit highlight
-     marks the row it stands under), its ink is strong; a tap leaves no
-     ghost behind to ink. A folder tab's chosen name is its strong ink layer
-     (the label's `data-text` span): the muted one under it stays as it
-     was. Under a swipe a folder tab takes no transition: the list
-     (TabsList) carries `data-ride` inside the folder root, and the variant
-     says them in that order, so it holds whether or not a tool lowers the
-     nesting (folder-ride spec), and outranks the folder's own transition
-     by its two attributes. Every other child of the box (the trailing
-     control a host renders) rises over the overlays at the hit's level;
-     the fold stands behind and the hit is not positioned. The box is
-     `group/ff-tab`, the group its sheet reads its ghost and press from. -->
+     overlays (a segmented list's hover ghost is z-index 1, the segment 1),
+     while anything the box paints behind them stays under both. Only a tab
+     with something after its hit carries end padding. Chosen, or under the
+     list's hover ghost (the kit highlight marks the row it stands under),
+     its ink is strong; a tap leaves no ghost behind to ink. Every other
+     child of the box (the trailing control a host renders) rises over the
+     overlays at the hit's level; the hit is not positioned. A control over
+     the box's end (`over`) stands before the hit, so the hit stays last
+     and keeps its end padding. -->
 <span
   data-tab-item-selected={selected || undefined}
   data-slot="ff-tab"
   data-ff-tab
   class={cn(
     "group/ff-tab relative flex h-(--item) min-w-0 flex-initial items-center rounded-(--shape) text-tx-2",
-    "[&>:where(:not([data-slot=fold],[data-slot=hit]))]:relative [&>:where(:not([data-slot=fold],[data-slot=hit]))]:z-3",
+    "[&>:where(:not([data-slot=hit],[data-slot=over]))]:relative [&>:where(:not([data-slot=hit]))]:z-3",
     "data-trailed:pe-(--end-pad)",
-    "in-variant-folder:data-trailed:pe-(--fold-end-pad)",
     "data-tab-item-selected:text-tx hover-hover:data-ghosted:not-data-tab-item-selected:text-tx",
-    "in-variant-folder:data-tab-item-selected:text-tx-2",
-    "motion-safe:transition-[color] motion-safe:duration-(--duration-fast) motion-safe:ease-out",
-    "in-variant-folder:motion-safe:[transition:color_calc(var(--duration-fast)/2)_var(--ease-out),--pick_var(--choose-dur)_var(--choose-ease)]",
-    "[[data-variant=folder]_[data-ride]_&]:transition-off",
-    "hit-pressed:bg-ui-2 in-variant-folder:hit-pressed:bg-transparent light:hit-pressed:text-tx hit-pressed:[--sheet-press:var(--color-ui-2)]",
+    "in-variant-flat:hover-hover:data-ghosted:not-data-tab-item-selected:bg-ui",
+    "motion-safe:transition-[color,background-color] motion-safe:duration-(--duration-fast) motion-safe:ease-out",
+    "hit-pressed:bg-ui-2 light:hit-pressed:text-tx",
     // A glyph alone is narrower than a finger: under one it takes the touch
     // floor across, its glyph centred (The 44 Touch Rule), since its
     // neighbours' edges bound its hit area.
     glyphOnly && "coarse:min-w-control-lg coarse:[&>[data-hit]]:justify-center",
     className
   )}
-  data-flush={flush}
   data-tab-index={index}
+  data-tab-last={(index >= 0 && index === list.rects.items.length - 1) ||
+    undefined}
   data-trailed={trail ? "" : undefined}
   bind:this={node}
   {@attach trailed}
-  style:--pick={pick}
-  style:--z-rest={restAt}
   style:--end-pad="calc(var(--px) - var(--spacing-space-2))"
-  style:--fold-end-pad="var(--px-end, var(--px))"
 >
-  {#if folder}
-    <!-- The tab's shape (design.css `clip-tab-fold`), its sheet filled and
-         its rim the band inside its edge (`clip-tab-rim`), the rim's ink
-         tapering up from each foot's tip (`mask-tab-taper`), on a box one
-         flare wider than the tab each side. Its pose is its sides' spread
-         and tuck; while a hang stands drawn out of it (`hung`), in by half
-         the hang's stroke all round (motion/hang-shape `HALF`): the sheet
-         stops where the one outline over tab and hang is centred, and the
-         tab draws no rim of its own (the outline is the rim). The rim's
-         glow stops at the shelf's line, and draws as far as
-         `--spacing-space-6` past the tab's top and sides. -->
-    <div
-      data-slot="fold"
-      aria-hidden="true"
-      class="tab-fold-geometry pick-inherit pointer-events-none absolute inset-y-0 start-(--fold-start) z-1 h-full w-(--fold-box) clip-path-(--fold-clip)"
-      style:--fold-start="calc(-1 * var(--flare))"
-      style:--fold-box="calc(100% + 2 * var(--flare))"
-      style:--fold-clip={"inset(calc(-1 * var(--spacing-space-6)) calc(-1 * var(--spacing-space-6)) 0)"}
-      style:--spread-start={pose.spread[0]}
-      style:--spread-end={pose.spread[1]}
-      style:--tuck-start="{pose.tuck[0]}px"
-      style:--tuck-end="{pose.tuck[1]}px"
-      style:--fold-in={hung ? `${HALF}px` : undefined}
-    >
-      <!-- The sheet: a host's rim and fill (PaneTabs: `--sheet`, `--tab-fill`)
-           at the strength the tab is chosen at now. Under the pointer an
-           unchosen tab lights its own shape in the hover tint (the track's
-           ghost cannot glide between overlapping tabs); pressed, the press
-           fill, which the tab hands its sheet from its own `hit-pressed`
-           (`--sheet-press`): asked of the tab from the sheet
-           (`group-hit-pressed`), the `:has()` stood outside the rule's
-           subject (apps/dashboard/scripts/has-subject-check.ts). The sheet and the hit are named by their own attributes
-           (`data-ff-sheet`, `data-hit`): Chrome keys an attribute selector's
-           invalidation to the attribute's name alone, so a `data-slot` there
-           restyled every `data-slot` in the tab under each state change. -->
-      <div
-        data-ff-sheet
-        class="pick-inherit absolute inset-0 clip-tab-fold bg-tab-sheet hover-hover:group-data-ghosted/ff-tab:not-group-data-tab-item-selected/ff-tab:bg-tab-hover"
-      ></div>
-      {#if !hung}
-        <!-- The rim (PaneTabs: `--rim-ink`, its strength unchosen
-             `--rim-rest` and chosen `--rim-full`), none where the host draws
-             none; its glow drawn round the band, past its clip. -->
-        <div
-          data-slot="rim"
-          class="pick-inherit absolute inset-0 rim-strength rim-glow contrast-more:filter-none reduced-transparency:filter-none"
-        >
-          <div
-            data-slot="stroke"
-            class="absolute inset-0 clip-tab-rim mask-tab-taper bg-rim-ink"
-          ></div>
-        </div>
-      {/if}
-    </div>
-  {/if}
   <!-- The whole segment chooses, not only the label: the hit's area spans
        the box, end padding included. Not positioned, so the box is the
        containing block of the area below; as a flex item its z-index still
-       lifts it over the sheet. A host may set a tab's two ends apart
+       lifts it over the overlays. A host may set a tab's two ends apart
        (PaneTabs' phone row). Last in the box: the hit's own end padding.
        When a trailing control follows, the box's end padding keeps it off
        the segment's edge. Its area (`before:`) sits under the hit's
        content, and a trailing control, later in the box, stands over it and
-       takes its own presses. The chosen folder sheet's flared foot is the
-       tab's too: the area takes the sheet's outline, square-shouldered, so
-       the foot reaches past the box on each side. -->
+       takes its own presses. -->
+  {#if over}
+    <!-- Over the box's end, at the hit's level, taking no room: shown on a
+         desk while the pointer rests on the tab or the focus is in it, as
+         the hit's end fades out under it (`fade-under-end`). A finger's
+         tab has none: it reaches the same act from the tab's options. -->
+    <span
+      data-slot="over"
+      class="pointer-events-none absolute inset-y-0 end-0 flex items-center pe-space-1 opacity-0 group-hover/ff-tab:pointer-events-auto group-hover/ff-tab:opacity-100 group-focus-within/ff-tab:pointer-events-auto group-focus-within/ff-tab:opacity-100 max-desk:hidden coarse:hidden motion-safe:transition-[opacity] motion-safe:duration-(--duration-fast) motion-safe:ease-out"
+    >
+      {@render over()}
+    </span>
+  {/if}
   <svelte:element
     this={href ? "a" : "button"}
     data-slot="hit"
     data-hit
     aria-selected={selected}
-    class="hitbox pointer-coarse:hitbox:touch-area pick-inherit static z-3 flex min-w-0 flex-auto items-center gap-(--hit-gap) self-stretch rounded-inherit border-none border-current background-transparent py-0 ps-(--hit-ps) text-(length:--text) leading-none whitespace-nowrap text-inherit no-underline outline-off last:pe-(--px-end,var(--px)) before:absolute before:inset-0 before:-z-1 in-variant-folder:aria-selected:before:-inset-x-(--flare) in-variant-folder:aria-selected:before:clip-tab-foot"
+    class={[
+      "hitbox pointer-coarse:hitbox:touch-area static z-3 flex min-w-0 flex-auto items-center gap-(--hit-gap) self-stretch rounded-inherit border-none border-current background-transparent py-0 ps-(--hit-ps) text-(length:--text) leading-none whitespace-nowrap text-inherit no-underline outline-off last:pe-(--px-end,var(--px)) before:absolute before:inset-0 before:-z-1",
+      over &&
+        "desk:fine:group-hover/ff-tab:fade-under-end desk:fine:group-focus-within/ff-tab:fade-under-end",
+    ]}
     style:--hit-gap="calc(var(--gap) + var(--spacing-space-1))"
     style:--hit-ps="var(--px-start, var(--px))"
     draggable={href ? "false" : undefined}
@@ -397,38 +228,21 @@
     {#if lead}
       {@render lead()}
     {:else if Icon}
-      <Icon class="size-(--icon) flex-none" />
+      <Icon class="size-icon-16 flex-none" />
     {/if}
-    <!-- The name, and over it the same name in the strong ink: a folder tab
-         fades the strong one in as it is chosen and the muted one out
-         (`pick-out`; transitions.dev, text swap soft), so its ink travels
-         with the choice. -->
     <!-- A tab's name is in the label role whatever its state; the colour and
-         the sheet say which one is chosen. Each layer is clipped for the
-         ellipsis, so the line box is left whole — a trimmed one would lose
-         its descenders to the clip. -->
+         the pill say which one is chosen. Clipped for the ellipsis, so the
+         line box is left whole — a trimmed one would lose its descenders to
+         the clip. -->
     <span
       data-slot="tab-item-label"
-      class={cn("pick-inherit grid min-w-0", glyphOnly && "sr-only")}
+      class={cn("grid min-w-0", glyphOnly && "sr-only")}
     >
       <span
         data-slot="text"
-        class="pick-inherit col-start-1 row-start-1 min-w-0 truncate leading-(--item) font-medium in-variant-folder:pick-out"
+        class="col-start-1 row-start-1 min-w-0 truncate leading-(--item) font-medium"
         >{label}</span
       >
-      <!-- Its words drawn, not written (`::before`): as a second copy of
-           the name in the link's text, the tab's visible text was the name
-           twice, which its accessible name does not hold (axe,
-           label-content-name-mismatch). The strong ink layer is a folder
-           tab's: a segmented one changes colour under its sliding thumb. It
-           is as strong as the tab is chosen, on the choice's clock
-           (`--pick`). -->
-      <span
-        data-slot="text"
-        aria-hidden="true"
-        class="pick-inherit col-start-1 row-start-1 hidden min-w-0 truncate leading-(--item) font-medium in-variant-folder:block in-variant-folder:text-tx in-variant-folder:opacity-(--pick) before:content-[attr(data-text)]"
-        data-text={label}
-      ></span>
     </span>
     {#if after}
       {@render after()}

@@ -6,10 +6,7 @@
    */
   import { regionFaultWords } from "@cawco/core/words/region-fault";
   import CopyButton from "#lib/components/ui/copy-button/copy-button.svelte";
-  import {
-    above,
-    elevatedVariants,
-  } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
 
@@ -23,16 +20,12 @@
     /** It stands over what lies under it: a tab strip's, over the pane. */
     floating?: boolean;
   } = $props();
-
-  /** Floating, its step on the surface ladder (ui/elevated). */
-  const floatLevel = above("float");
 </script>
 
 <div
   data-slot="fault-details"
   {id}
   data-floating={floating || undefined}
-  data-level={floating ? floatLevel : undefined}
   class={floating
     ? elevatedVariants({
         look: "note",

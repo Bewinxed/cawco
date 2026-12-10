@@ -304,6 +304,18 @@ const PreviewFrameShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export type PreviewFrameOutput = z.output<typeof PreviewFrameShape>;
 
+const ArtifactQuestionFrameShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    input: z.record(z.string(), z.unknown()),
+    instanceId: z.string(),
+    raisedAt: z.number().optional(),
+    requestId: z.string(),
+  })
+);
+export type ArtifactQuestionFrameOutput = z.output<
+  typeof ArtifactQuestionFrameShape
+>;
+
 const ArtifactSessionFrameShape = /* @__PURE__ */ builtOnUse(() =>
   z.object({
     ask: z
@@ -323,6 +335,7 @@ const ArtifactSessionFrameShape = /* @__PURE__ */ builtOnUse(() =>
       })
     ),
     preview: PreviewFrameShape.unwrap().nullable(),
+    questions: z.array(ArtifactQuestionFrameShape.unwrap()),
     session: z
       .object({
         cwd: z.string(),

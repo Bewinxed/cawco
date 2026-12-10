@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * The kit's Popover in a frame of its own (its states file's): open under
-   * its trigger, drawn in place (the portal off) in a box with room for it
+   * its trigger, drawn in place, out of the top layer (`data-layer-frame`), in a box with room for it
    * (`contain: layout`: its fixed layer stands in the frame and takes its side by the frame's room, not the page's),
    * standing on its trigger as anywhere (anchored.svelte.ts), under the
    * kit's Button as its trigger and holding the kit's Command list, as the
@@ -24,6 +24,7 @@
 </script>
 
 <div
+  data-layer-frame
   class="relative min-h-(--frame-h) w-sm max-w-full p-space-4 contain-layout"
   style:--frame-h={`${height}px`}
 >
@@ -38,7 +39,6 @@
       forceMount
       onOpenAutoFocus={(event) => event.preventDefault()}
       pad="none"
-      portalProps={{ disabled: true }}
       side="bottom"
       trapFocus={false}
     >

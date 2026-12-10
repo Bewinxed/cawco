@@ -164,7 +164,7 @@
           <button
             {...tip}
             aria-label={graphWords.dials.resetSaid(name, was)}
-            class="focus-inset group/reset flex size-icon-sm flex-none cursor-pointer items-center justify-center rounded-xs text-accent transition duration-(--duration-slow) ease-out"
+            class="focus-inset group/reset flex size-icon-16 flex-none cursor-pointer items-center justify-center rounded-xs text-accent transition duration-(--duration-slow) ease-out"
             onclick={onreset}
             type="button"
           >
@@ -173,7 +173,7 @@
               class="size-space-1 rounded-pill bg-accent group-focus-visible/reset:hidden group-hover/row:hidden"
             ></span>
             <IconReset
-              class="hidden size-icon-sm group-focus-visible/reset:block group-hover/row:block"
+              class="hidden size-icon-16 group-focus-visible/reset:block group-hover/row:block"
             />
           </button>
         {/snippet}
@@ -318,7 +318,7 @@
               {#if editValue}
                 <span class="truncate opacity-80">{editValue}</span>
               {/if}
-              <IconClose class="size-icon-sm flex-none opacity-75" />
+              <IconClose class="size-icon-16 flex-none opacity-75" />
             </button>
           {/snippet}
         </Tip>

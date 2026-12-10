@@ -13,10 +13,7 @@
   import { Virtualizer } from "virtua/svelte";
   import { describeTool } from "#lib/components/features/tool-cards/descriptors.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import {
-    above,
-    elevatedVariants,
-  } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import HighlightRoot from "#lib/components/ui/highlight/highlight-root.svelte";
@@ -569,9 +566,6 @@
       replayHeld();
     }
   });
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const floatLevel = above("float");
 </script>
 
 <!-- The room before the rows while a page before them is unread
@@ -689,7 +683,7 @@
       class="min-h-row-compact coarse:min-h-control-lg type-label text-tx rail-row rail-line"
     >
       <span data-slot="rail-cell" class="rail-cell {d.color}"
-        ><LiveIcon class="size-icon-md" /></span
+        ><LiveIcon class="size-icon-16" /></span
       >
       <!-- The same anatomy the settled ToolGroup row has: the
            descriptor's verb, then the mono argument, the verb
@@ -721,7 +715,7 @@
   {region.announcement}
 </p>
 <p aria-atomic="true" aria-live="assertive" class="sr-only">
-  {region.blockedNote || region.trayAlert}
+  {region.blockedNote}
 </p>
 
 <!-- Asymmetric content padding is the DESIGN.md ledger signature: inline
@@ -729,7 +723,12 @@
      (`.foot`), which what floats over it stands on, is --foot-room. What
      scrolls here is its own stacking context, so nothing in it (a row's
      raised mark, a card's z-index) rises over the pane's fades (FootFade,
-     HeadFade): every child but the dock is isolated. The view is kept in
+     HeadFade): every child but the dock is isolated. What covers its foot
+     (`--foot-cover`: the composer's clearance, the dock's lines and the ask
+     risen past the composer, the room the foot and the parked room keep
+     at the end) is its scroll padding, so whatever is brought into view
+     here (`scrollIntoView`, `bringIntoView`) stops above the composer,
+     never under it. The view is kept in
      place by this component alone (`keepPlace`, and virtua inside its
      list): a browser that anchors scrolling moved it a second time for the
      strip before the list. Its scroll drives the pane's head blur
@@ -739,7 +738,8 @@
   data-slot="tr"
   aria-label={transcriptWords.transcript}
   style:--foot-room={FOOT_ROOM}
-  class="flex-auto overflow-y-auto anchor-none scroll-timeline-transcript-head py-0 ps-space-6 pe-space-6 max-desk:ps-space-4 max-desk:pe-space-4 min-h-0 relative tx-columns"
+  style:--foot-cover="calc(var(--foot-room) + {dockRoom + pin.roomHeight}px)"
+  class="flex-auto overflow-y-auto anchor-none scroll-timeline-transcript-head scroll-foot-cover py-0 ps-space-6 pe-space-6 max-desk:ps-space-4 max-desk:pe-space-4 min-h-0 relative tx-columns"
   role="log"
   bind:this={pin.scroller}
   {@attach pin.measureView}
@@ -1032,8 +1032,10 @@
       class="self-stretch flex flex-col items-center gap-space-2"
       {@attach measureDockRoom}
     >
-      <!-- The line over the pills, as on iOS: a phone gives it the whole width. -->
-      {#if region.behind}
+      <!-- The line over the pills, as on iOS: a phone gives it the whole width.
+           A machine away is said by the connection wave and the slot over
+           the composer (pane-said.svelte.ts); a read that failed is said here. -->
+      {#if region.behind && region.behind.reason !== "offline"}
         <Behind
           fault={region.behind}
           floating
@@ -1046,7 +1048,6 @@
       {#if seek.unfound}
         <!-- The dock's raised line, as the not-caught-up line floats (Behind). -->
         <p
-          data-level={floatLevel}
           class={elevatedVariants({
             look: "note",
             class: "max-w-full type-meta text-tx-2 text-center text-balance",

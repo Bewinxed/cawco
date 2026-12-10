@@ -107,7 +107,7 @@ export const ASK_TOOLS: ReadonlySet<string> = new Set(["ask"]);
 /** The words the model reads for `ask`. */
 const ASK_DESCRIPTION =
   "Questions put to the person, whose answer arrives later as a message while you carry on. " +
-  "Use it when your work turns on a go-ahead or a fact only the person knows. The person answers in the question's card, which covers the transcript: everything they need to answer goes in the card (each question's `context`, each option's description), and your reply around the ask repeats none of it. A choice whose options are seen (a picture, a diagram, a design) is a Pick in a block of your reply, drawn where the options are, and a design to judge opens on the design graph, as the `show` skill says.";
+  "Use it when your work turns on a go-ahead or a fact only the person knows. The person answers in the question's card, which covers the transcript: everything they need to answer goes in the card (each question's `context`, each option's description), and your reply around the ask repeats none of it. A choice whose options are seen (a picture, a diagram, a design) is a Pick in a block of your reply, drawn where the options are, a design to judge opens on the design graph, as the `show` skill says, and a look of an element on a screen is artifact_ask.";
 
 /** An approve ask's own: the CawCo call it runs on yes. */
 type Approve = Extract<AskRecord["asked"], { kind: "approve" }>;
@@ -516,7 +516,9 @@ export const createAsks = (deps: AsksDeps) => {
       ...(asked.task === undefined && at.task ? { task: at.task } : {}),
       ...(at.step ? { step: at.step } : {}),
     };
-    const parent = deps.parentFor(actor);
+    // A question on an artifact's screen is the person's alone: it is
+    // drawn on the screen it asks about, and only his press answers it.
+    const parent = stamped.on ? undefined : deps.parentFor(actor);
     const ask: AskRecord = {
       id: newAskId(),
       instanceId: actor.id,
@@ -868,6 +870,19 @@ export const createAsks = (deps: AsksDeps) => {
      * words its session reads.
      */
     pinQuestion(
+      actor: InstanceRow,
+      asked: AskedQuestion
+    ): { id: string; words: string } {
+      return question(actor, asked);
+    },
+
+    /**
+     * The questions `actor` asks on elements of an artifact's screen
+     * (`artifact_ask`, its `on`), asked as `actor`'s ({@link question}) of
+     * the person alone, never its parent: its id, and the words its
+     * session reads.
+     */
+    elementQuestion(
       actor: InstanceRow,
       asked: AskedQuestion
     ): { id: string; words: string } {

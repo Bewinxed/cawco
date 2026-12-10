@@ -7,16 +7,10 @@
    * acts; its preview hands it the hub's records as they were read.
    */
   import type { ComponentProps } from "svelte";
-  import {
-    above,
-    elevatedVariants,
-  } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import ForgottenProjects from "./ForgottenProjects.svelte";
 
   let props: ComponentProps<typeof ForgottenProjects> = $props();
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const panelLevel = above("panel");
 </script>
 
 <!-- The pages' one gutter (as Usage stands on it). -->
@@ -28,7 +22,6 @@
       {projectEndWords.forgottenTitle}
     </h1>
     <div
-      data-level={panelLevel}
       class={elevatedVariants({
         look: "panel",
         class: "px-space-4 py-space-2",

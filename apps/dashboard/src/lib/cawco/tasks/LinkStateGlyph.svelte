@@ -36,7 +36,7 @@
 
 <svg
   aria-hidden="true"
-  class="flex-none {size === 'md' ? 'size-icon-md' : 'size-icon-lg'} {TONE[
+  class="flex-none {size === 'md' ? 'size-icon-16' : 'size-icon-20'} {TONE[
     glyph
   ]}"
   data-glyph={glyph}

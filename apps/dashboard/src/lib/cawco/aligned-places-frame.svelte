@@ -94,7 +94,6 @@
             onstop={() => undefined}
             onsubmit={() => undefined}
             paneVisible
-            placeholder="Message Caw…"
             sendError=""
             sending={false}
           />

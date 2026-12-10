@@ -19,7 +19,8 @@
           rule, a hook's command, a sample to test against), on top of
           growing a line at a time. */
       resize: { block: "resize-y" },
-      fill: { page: "bg-bg" },
+      /** Cut into the surface it stands on: the recess, a step down (theme.css `control-sunk`). */
+      fill: { page: "control-sunk" },
       look: {
         /** A paragraph edited where it stands (a setup's description): text
             at rest, its edge only while it has focus. Its hover fill and

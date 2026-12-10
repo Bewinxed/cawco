@@ -105,25 +105,24 @@
 
 <script lang="ts">
   import { Dialog as DialogPrimitive } from "bits-ui";
-  import type { ComponentProps, Snippet } from "svelte";
+  import type { Snippet } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { grabberVariants } from "#lib/components/ui/drawer/drawer-content.svelte";
-  import { rise } from "#lib/components/ui/elevated/index.js";
   import { pressable } from "#lib/components/ui/floating-presence.js";
   import { LayerClose } from "#lib/components/ui/layer-close/index.js";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
+  import { ownPresses, topLayer } from "#lib/components/ui/top-layer.js";
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import { dragToDismiss } from "#lib/platform/motion/drag.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { cn, type WithoutChildrenOrChild } from "#lib/utils.js";
   import DialogOverlay from "./dialog-overlay.svelte";
-  import DialogPortal from "./dialog-portal.svelte";
+  import DialogPresence from "./dialog-presence.svelte";
   import { HeadRoom, provideHeadRoom } from "./head-room.svelte.js";
 
   let {
     ref = $bindable(null),
     class: className,
-    portalProps,
     children,
     showCloseButton = true,
     size,
@@ -138,7 +137,6 @@
     ...restProps
   }: WithoutChildrenOrChild<DialogPrimitive.ContentProps> &
     DialogContentLooks & {
-      portalProps?: WithoutChildrenOrChild<ComponentProps<typeof DialogPortal>>;
       children: Snippet;
       showCloseButton?: boolean;
       /**
@@ -198,12 +196,12 @@
       })(ref);
     }
   });
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const surfaceLevel = rise();
 </script>
 
-<DialogPortal {...portalProps}>
+<!-- It renders where it opens, its scrim and its card in the top layer
+     (ui/top-layer), two steps above the surface it opens in (its tray's
+     `surface`). -->
+<DialogPresence>
   {#if modal}
     <DialogOverlay bind:ref={scrim} />
   {/if}
@@ -211,7 +209,6 @@
        is open, and clears it at once (floating-presence). The sheet's slide
        travels its own height (`--sheet-away`, the kit sheet's). -->
   <DialogPrimitive.Content
-    data-level={surfaceLevel}
     {preventOverflowTextSelection}
     class={cn(tray.tray(), dialogContentVariants({ size, width }), className)}
     data-slot="dialog-content"
@@ -232,6 +229,8 @@
         {...{ role, "aria-modal": modal ? "true" : "false" }}
         style:pointer-events={pressable(open)}
         style:--sheet-away="translate3d(0, 100%, 0)"
+        {@attach topLayer}
+        {@attach ownPresses}
       >
         <div
           data-headed={headed || undefined}
@@ -287,4 +286,4 @@
       </div>
     {/snippet}
   </DialogPrimitive.Content>
-</DialogPortal>
+</DialogPresence>

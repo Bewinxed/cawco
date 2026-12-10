@@ -202,6 +202,8 @@ export { default as IconEyeClosed } from "~icons/solar/eye-closed-bold-duotone";
 export { default as IconDocument } from "~icons/solar/file-text-bold-duotone";
 /** What narrows a project's tasks (TaskFilterPopover). */
 export { default as IconFilter } from "~icons/solar/filter-bold-duotone";
+/** The rail's filter, in Solar's linear cut beside the sort glyph. */
+export { default as IconFilterLinear } from "~icons/solar/filter-linear";
 export { default as IconFire } from "~icons/solar/fire-bold-duotone";
 export { default as IconFiles } from "~icons/solar/folder-2-bold-duotone";
 export { default as IconFolder } from "~icons/solar/folder-bold-duotone";
@@ -246,6 +248,8 @@ export {
 /** A person is asked for: the Needs-you glyph (DESIGN.md, Session status). */
 export { default as IconNeedsYou } from "~icons/solar/hand-shake-bold-duotone";
 export { default as IconHistory } from "~icons/solar/history-bold-duotone";
+/** Home, the place a list of places starts from. */
+export { default as IconHome } from "~icons/solar/home-2-bold-duotone";
 /** A routine turning itself off soon unless kept. */
 export { default as IconHourglass } from "~icons/solar/hourglass-bold-duotone";
 export { default as IconHandoff } from "~icons/solar/inbox-in-bold-duotone";

@@ -1,10 +1,12 @@
 <script lang="ts">
   /**
-   * The modal's popover shell: a portaled bits-ui Popover standing on its
+   * The modal's popover shell: a bits-ui Popover, rendered where it opens
+   * in the top layer (kit top-layer.ts), standing on its
    * trigger (or the element its site names) by CSS anchor positioning (kit
    * anchored.svelte.ts), turned where it would not fit, scaled from the trigger side,
    * and capped rather than full-screen on small screens. Decision §8.6: the design's
-   * `fixedOrigin` maths is unnecessary here because the content is portaled.
+   * `fixedOrigin` maths is unnecessary here because the content stands in
+   * the top layer.
    *
    * Out of a group, its surface is kept as NsPopoverGroup keeps a member's:
    * built the first time it opens, or while the page is idle before any
@@ -27,10 +29,7 @@
     own,
     pressable,
   } from "#lib/components/ui/floating-presence.js";
-  import {
-    glideLevel,
-    glidePopoverVariants,
-  } from "#lib/components/ui/glide-popover/index.js";
+  import { glidePopoverVariants } from "#lib/components/ui/glide-popover/index.js";
   import PopoverRoot from "#lib/components/ui/popover/popover.svelte";
   import { whenIdle } from "#lib/platform/idle-build.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
@@ -212,9 +211,6 @@
     }
     onchange(!open);
   }
-
-  /** A float on the ladder: two steps above what it opens from. */
-  const surfaceLevel = glideLevel();
 </script>
 
 {#if group}
@@ -252,67 +248,64 @@
         {/snippet}
       </PopoverPrimitive.Trigger>
     {/if}
-    <PopoverPrimitive.Portal>
-      {#if built || open}
-        <PopoverPrimitive.ContentStatic
-          forceMount
-          preventOverflowTextSelection={false}
-          data-ns-pop
-          data-fit={fit || undefined}
-          aria-label={rest["aria-label"]}
-          class={cn(
-            "ns-theme",
-            glidePopoverVariants({ pad, height: tall ? "room" : "cap" })
-          )}
-          id={`${id}-popover`}
-          onCloseAutoFocus={(event) => {
-            if (onclosefocus?.()) {
-              event.preventDefault();
-            }
-          }}
-          onInteractOutside={(event) => {
-            // A press on the element it stands on keeps it, as on its trigger.
-            if (
-              anchor instanceof HTMLElement &&
-              event.target instanceof Node &&
-              anchor.contains(event.target)
-            ) {
-              event.preventDefault();
-            }
-          }}
-          onOpenAutoFocus={(event) => {
-            if (!trapFocus) {
-              event.preventDefault();
-            }
-          }}
-          style={`--ns-pop-width:${popoverWidth(width)};--ns-pop-gap:${gap}px`}
-          data-level={surfaceLevel}
-          {trapFocus}
-        >
-          {#snippet child({ props, open })}
-            {@const seen = open || drawn(props)}
-            <!-- Closing, it lets presses through to the page (floating-presence).
+    {#if built || open}
+      <PopoverPrimitive.ContentStatic
+        forceMount
+        preventOverflowTextSelection={false}
+        data-ns-pop
+        data-fit={fit || undefined}
+        aria-label={rest["aria-label"]}
+        class={cn(
+          "ns-theme",
+          glidePopoverVariants({ pad, height: tall ? "room" : "cap" })
+        )}
+        id={`${id}-popover`}
+        onCloseAutoFocus={(event) => {
+          if (onclosefocus?.()) {
+            event.preventDefault();
+          }
+        }}
+        onInteractOutside={(event) => {
+          // A press on the element it stands on keeps it, as on its trigger.
+          if (
+            anchor instanceof HTMLElement &&
+            event.target instanceof Node &&
+            anchor.contains(event.target)
+          ) {
+            event.preventDefault();
+          }
+        }}
+        onOpenAutoFocus={(event) => {
+          if (!trapFocus) {
+            event.preventDefault();
+          }
+        }}
+        style={`--ns-pop-width:${popoverWidth(width)};--ns-pop-gap:${gap}px`}
+        {trapFocus}
+      >
+        {#snippet child({ props, open })}
+          {@const seen = open || drawn(props)}
+          <!-- Closing, it lets presses through to the page (floating-presence).
                Shut and kept, it stands unseen and out of reach. -->
+          <div
+            {...layer}
+            class={seen ? undefined : "invisible"}
+            inert={!seen}
+            style:pointer-events={pressable(open)}
+          >
             <div
-              {...layer}
-              class={seen ? undefined : "invisible"}
-              inert={!seen}
+              {...own(props)}
+              id={`${id}-popover`}
+              role="presentation"
               style:pointer-events={pressable(open)}
+              {@attach popoverRows(rows, { hovered, selected })}
+              {@attach morph({ followUnfolds: true })}
             >
-              <div
-                {...own(props)}
-                id={`${id}-popover`}
-                role="presentation"
-                style:pointer-events={pressable(open)}
-                {@attach popoverRows(rows, { hovered, selected })}
-                {@attach morph({ followUnfolds: true })}
-              >
-                {@render children()}
-              </div>
+              {@render children()}
             </div>
-          {/snippet}
-        </PopoverPrimitive.ContentStatic>
-      {/if}
-    </PopoverPrimitive.Portal>
+          </div>
+        {/snippet}
+      </PopoverPrimitive.ContentStatic>
+    {/if}
   </PopoverRoot>
 {/if}

@@ -31,10 +31,7 @@
   import ToolOptions from "#lib/cawco/config/own-tools/ToolOptions.svelte";
   import type { OwnToolPick } from "#lib/cawco/stores/own-tools.svelte.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import {
-    above,
-    elevatedVariants,
-  } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { IconFolder } from "#lib/icons.js";
   import Caw from "./Caw.svelte";
   import StepRow from "./StepRow.svelte";
@@ -224,9 +221,6 @@
   const doneCount = $derived(list.filter((step) => step.done).length);
   /** The one step to do next: its control takes the coral. */
   const next = $derived(list.find((step) => !step.done && step.act)?.id);
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const panelLevel = above("panel");
 </script>
 
 {#snippet helpersPick()}
@@ -282,7 +276,6 @@
 
   <!-- mark-line: the folder glyph heads the title and its meta as a pair in the lead column; the steps below are rows of their own. -->
   <div
-    data-level={panelLevel}
     class={elevatedVariants({
       look: "panel",
       class: "grid grid-cols-(--row-cols) gap-x-space-3",
@@ -291,7 +284,7 @@
     style="--row-cols: var(--spacing-row-compact) minmax(0, 1fr)"
   >
     <span class="row-span-2 mark-cell"
-      ><IconFolder aria-hidden="true" class="size-icon-md text-tx-2" /></span
+      ><IconFolder aria-hidden="true" class="size-icon-16 text-tx-2" /></span
     >
     <h2 class="m-0 text-tx type-label">{firstRunWords.title}</h2>
     <span class="text-tx-2 type-meta num"

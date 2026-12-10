@@ -4,7 +4,7 @@
    * a single ToggleGroup of owners whose last segment, "+N", opens the rest
    * in a popover, as the repository picker composes it. Open, the "+N"
    * segment stands under the lens in place, beside the group's own lens on
-   * the picked owner (ui/segmented). It is drawn in place (the portal off)
+   * the picked owner (ui/segmented). It is drawn in place, out of the top layer (`data-layer-frame`),
    * in a box with room for it (`contain: layout`: its fixed layer stands in the frame and takes its side by the frame's room, not the page's).
    */
   import * as Command from "#lib/components/ui/command/index.js";
@@ -37,6 +37,7 @@
 </script>
 
 <div
+  data-layer-frame
   class="relative flex min-h-(--frame-h) w-sm max-w-full items-start justify-end p-space-4 contain-layout"
   style:--frame-h={`${height}px`}
 >
@@ -55,7 +56,6 @@
         align="end"
         onOpenAutoFocus={(event) => event.preventDefault()}
         pad="none"
-        portalProps={{ disabled: true }}
         side="bottom"
         trapFocus={false}
         width="narrow"

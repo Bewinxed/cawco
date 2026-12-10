@@ -32,7 +32,7 @@
   import { USAGE_HARNESSES } from "@cawco/core/usage/types";
   import { waitWords } from "@cawco/core/words/waits";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import {
     TabItem,
     Tabs,
@@ -335,13 +335,9 @@
       body: [head.map(cell).join(","), ...lines].join("\n"),
     };
   }
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const ownLevel = rise("panel");
 </script>
 
 <section
-  data-level={ownLevel}
   class={elevatedVariants({
     look: "panel",
     class: "flex flex-col gap-space-4",
@@ -435,7 +431,7 @@
                   style:animation={headAnim(entry.kind, id)}
                   style:opacity={headUnseen(entry.kind, id) ? "0" : undefined}
                 >
-                  <OsMark class="size-icon-md shrink-0" os={entry.group.os} />
+                  <OsMark class="size-icon-16 shrink-0" os={entry.group.os} />
                   <span>{entry.group.name}</span>
                 </h3>
               {/if}

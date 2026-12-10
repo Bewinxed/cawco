@@ -75,7 +75,6 @@
   } from "#lib/components/ui/bar-glass/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
-  import { rise as riseSurface } from "#lib/components/ui/elevated/index.js";
   import { floatingSurface } from "#lib/components/ui/popover/popover-content.svelte";
   import {
     IconAdaptLinear,
@@ -1637,9 +1636,6 @@
       ? words.fitToPanelAt(wholePercent)
       : words.fitToPanel;
   });
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const surfaceLevel = riseSurface();
 </script>
 
 <!-- What rises over the drawing: the map, the move, or the dials. -->
@@ -1825,7 +1821,7 @@
           {#if directionKey(one) === pickedKey}
             <IconTick
               aria-label={words.pickedMark}
-              class="size-icon-sm flex-none text-tx-2"
+              class="size-icon-16 flex-none text-tx-2"
               data-slot="direction-picked"
             />
           {/if}
@@ -1866,10 +1862,7 @@
             class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap text-tx type-title"
             >{name}</span
           >
-          <IconChevronDown
-            aria-hidden="true"
-            class="size-icon-sm flex-none text-tx-2"
-          />
+          <IconChevronDown aria-hidden="true" class="flex-none text-tx-2" />
         </BarItem>
       {/snippet}
     </DropdownMenu.Trigger>
@@ -1961,10 +1954,7 @@
                   >
                 {/key}
               </span>
-              <IconChevronDown
-                aria-hidden="true"
-                class="size-icon-sm flex-none text-tx-2"
-              />
+              <IconChevronDown aria-hidden="true" class="flex-none text-tx-2" />
             </BarItem>
           {/snippet}
         </DropdownMenu.Trigger>
@@ -2286,7 +2276,6 @@
                  transport and timeline, or the dials. Under the phone
                  line it is a bottom sheet instead (below). -->
         <div
-          data-level={surfaceLevel}
           class={[
             floatingSurface({ motion: "pop" }),
             tuneUp && rising === "dials"

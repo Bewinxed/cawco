@@ -60,15 +60,15 @@
         class="mark-line me-(--hang) ms-auto inline-flex items-center gap-space-1 rounded-xs type-meta text-accent no-underline whitespace-nowrap transition-[opacity] duration-(--duration-fast) ease-out hover:text-accent active:opacity-72"
         href="/config/accounts/{one.account.id}"
         onclick={onchoose}
-        style:--hang="calc(-1 * var(--spacing-icon-sm) * 8.25 / 24)"
+        style:--hang="calc(-1 * var(--spacing-icon-16) * 8.25 / 24)"
         ><span>Sign in on {plural(one.missing, "machine")}</span>
-        <IconChevronRight aria-hidden="true" class="size-icon-sm" /></a
+        <IconChevronRight aria-hidden="true" class="size-icon-16" /></a
       >
     {:else}
       <span
         data-slot="done"
         class="mark-line ms-auto inline-flex items-center gap-space-1 type-meta text-tx-2 whitespace-nowrap"
-        ><IconSuccess aria-hidden="true" class="size-icon-sm" /><span
+        ><IconSuccess aria-hidden="true" class="size-icon-16" /><span
           >Signed in everywhere</span
         ></span
       >

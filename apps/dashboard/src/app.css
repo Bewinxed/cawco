@@ -16,10 +16,12 @@
    house makes (scripts/preflight.ts writes it). */
 @import "./lib/tokens/preflight.css" layer(base);
 @import "tailwindcss/utilities.css" layer(utilities) source(".");
-/* The house faces, Geist, Geist Mono and Nunito, as every CawCo web
-   surface serves them: woff2 pieces cut from the repository's own files (core
-   house-faces.ts), written here by vite.config.ts's `houseFaces`. */
-@import "./house-faces/faces.css";
+/* The wordmark's face, Nunito, as every CawCo web surface serves it: woff2
+   pieces cut from the repository's own file (core house-faces.ts), written
+   here by vite.config.ts's `houseFaces`. The words' and the code's faces are
+   the font set's, a sheet of its own the page links while the set is in use
+   (lib/fonts/font-set.svelte.ts). */
+@import "./house-faces/wordmark.css";
 /* The house design layer (tokens, theme, variants, element defaults,
    behaviours and utilities), one source with the decision host's sheet
    (lib/cawco/decisions/host/host.css). */
@@ -364,8 +366,8 @@
   /* A pane's own face (a snippet Who does not render) in the mark's box. */
   [data-slot="dot"][data-face] svg {
     display: block;
-    inline-size: var(--spacing-icon-sm);
-    block-size: var(--spacing-icon-sm);
+    inline-size: var(--spacing-icon-16);
+    block-size: var(--spacing-icon-16);
   }
   /* A peer's label opens its turn: the whole label is the hit, its ring the
      house's. MessageRow's speaker line (Who) dims for a ghost and eases for
@@ -720,7 +722,7 @@
 @layer components {
   /* A toast is a float on the surface ladder (theme.css `surface`, as a
      popover's card and a dialog are): two steps above the page it opens
-     over (ui/elevated's float; sonner.svelte names it `level-2`), its
+     over (its layer stands on the page), its
      ground, ring, night rim and layered shadow that level's, in place of sonner's own fill, edge and shadow;
      its buttons stand a step above it (sonner.svelte). It is a box on the
      lead grid (design.css `lead-grid`), one inset step round its ink: its

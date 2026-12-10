@@ -44,7 +44,6 @@
       floatingSurface({ motion: "pop" }),
       "flex max-h-full w-72 min-h-0 max-w-full flex-col overflow-hidden p-space-3",
     ]}
-    data-level={2}
     data-slot="graph-rising"
   >
     {#key seed}

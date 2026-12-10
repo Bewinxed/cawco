@@ -16,7 +16,6 @@
   import { findInWords } from "@cawco/core/words/find-in";
   import type { Attachment } from "svelte/attachments";
   import { dockShellVariants } from "#lib/components/ui/dock-shell/index.js";
-  import { above } from "#lib/components/ui/elevated/index.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { holdComposerLayer } from "../transcript/composer-layer.svelte";
@@ -71,9 +70,6 @@
       find.listOpen = false;
     }
   );
-
-  /** The dock shell's step on the surface ladder (ui/dock-shell). */
-  const shellLevel = above("panel");
 </script>
 
 <!-- It unfolds up out of the pill's top and folds back into it (`unfold`):
@@ -82,7 +78,6 @@
      between them. -->
 <section
   data-slot="find-layer"
-  data-level={shellLevel}
   aria-label={findInWords.places}
   class={dockShellVariants({
     class:

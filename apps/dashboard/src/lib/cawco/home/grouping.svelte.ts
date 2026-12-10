@@ -122,3 +122,10 @@ export const grouping = {
     writeJson(FOLDS_KEY, state.folds);
   },
 };
+
+/** A rail section's fold, by its path among the folds (SectionHead). */
+export const sectionPath = (section: RailSection): string =>
+  `section:${section}`;
+
+/** The rail's sections, each folded on its head. */
+type RailSection = "recent" | "projects" | "machines";

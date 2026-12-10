@@ -2,7 +2,7 @@
   /**
    * The kit's ContextMenu in a frame of its own (its states file's): open
    * on its trigger, standing at the row's foot where a secondary click there
-   * puts it, drawn in place (the portal off) in a box with room for it
+   * puts it, drawn in place, out of the top layer (`data-layer-frame`), in a box with room for it
    * (`contain: layout`: its fixed layer stands in the frame and takes its side by the frame's room, not the page's), its
    * items, a separator and a destructive item, as
    * a session's menu composes it.
@@ -26,6 +26,7 @@
 </script>
 
 <div
+  data-layer-frame
   class="relative min-h-(--frame-h) w-sm max-w-full contain-layout"
   style:--frame-h={`${height}px`}
 >
@@ -43,7 +44,6 @@
       customAnchor={row}
       forceMount
       onOpenAutoFocus={(event) => event.preventDefault()}
-      portalProps={{ disabled: true }}
       side="bottom"
       trapFocus={false}
     >

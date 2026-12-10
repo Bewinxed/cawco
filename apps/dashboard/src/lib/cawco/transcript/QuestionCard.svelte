@@ -1,13 +1,13 @@
 <script lang="ts">
   import { QUESTION_UNSHOWN } from "@cawco/core/ask-tools";
-  import { questionsOf } from "@cawco/core/question";
+  import { optionName, questionsOf } from "@cawco/core/question";
   import type { UserAnswers, UserQuestion } from "@cawco/core/session-messages";
   import { untrack } from "svelte";
   import {
     chipsVariants,
     chipVariants,
   } from "#lib/components/ui/chip/index.js";
-  import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { Kbd } from "#lib/components/ui/kbd/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import {
@@ -257,9 +257,6 @@
     const other = picks.find((p) => !labels.has(p));
     return other ?? null;
   };
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const ownLevel = rise("panel");
 </script>
 
 <!-- `data-frame`: the card's surface is its frame, opened before what is
@@ -267,7 +264,6 @@
      it, the content starts on the glyph column, so the head and everything
      under it sit on the same columns as every rail row around the card. -->
 <section
-  data-level={ownLevel}
   class={elevatedVariants({
     look: "panel",
     class: "mt-space-4 ms-(--x-rail) py-space-3 pe-space-3 ps-(--hitl-start)",
@@ -315,8 +311,9 @@
       {q.question}
     </p>
     <!-- The settled record is the live card's anatomy, inert: the same kit
-         option chips (ui/chip, the Kbd keycap), so a pick looks picked, not
-         flagged, and the card settles without a jump. -->
+         option chips (ui/chip), so a pick looks picked, not flagged, and the
+         card settles without a jump; the chosen chip drops its keycap, a key
+         nothing answers any more. -->
 
     <div
       data-slot="qopts"
@@ -326,7 +323,9 @@
     >
       {#each settled ? [] : q.options as opt, i (i)}
         <span class={chipVariants()} data-key={shareKey(index, i)} out:leave>
-          <Kbd data-box look="keycap">{i + 1}</Kbd><span>{opt.label}</span>
+          <Kbd data-box look="keycap">{i + 1}</Kbd><span
+            >{optionName(opt.label)}</span
+          >
         </span>
       {/each}
       {#if answered}
@@ -339,7 +338,7 @@
               ms: dur("--duration-slow"),
             })}
           >
-            <Kbd data-box look="keycap">{at + 1}</Kbd><span>{opt.label}</span>
+            <span>{optionName(opt.label)}</span>
           </span>
         {/each}
       {/if}

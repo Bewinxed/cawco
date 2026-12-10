@@ -10,7 +10,6 @@
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import * as Collapsible from "#lib/components/ui/collapsible/index.js";
   import {
-    above,
     Elevated,
     elevatedVariants,
   } from "#lib/components/ui/elevated/index.js";
@@ -104,9 +103,6 @@
     range = SEGMENTS[(SEGMENTS.indexOf(range) + 1) % SEGMENTS.length] ?? "Day";
     send();
   };
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const panelLevel = above("panel");
 </script>
 
 <div class="flex flex-col gap-space-3" {@attach read}>
@@ -116,7 +112,6 @@
   <ul class="grid gap-space-3 @phone:grid-cols-2">
     {#each SPECIMENS as specimen (specimen.id)}
       <li
-        data-level={panelLevel}
         class={elevatedVariants({
           look: "panel",
           class: "flex min-w-0 flex-col gap-space-3",
@@ -145,7 +140,7 @@
               <Collapsible.Trigger class="group" look="fold">
                 <IconChevronRight
                   aria-hidden="true"
-                  class="size-icon-sm flex-none transition-[transform] duration-(--duration-fast) ease-out group-state-open:transform-(--chev-turn)"
+                  class="size-icon-16 flex-none transition-[transform] duration-(--duration-fast) ease-out group-state-open:transform-(--chev-turn)"
                   style="--chev-turn: rotate(90deg)"
                 />
                 <span>3 checks</span>

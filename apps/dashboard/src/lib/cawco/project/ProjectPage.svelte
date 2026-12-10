@@ -163,10 +163,7 @@
   } from "#lib/components/ui/alert/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
-  import {
-    above,
-    elevatedVariants,
-  } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import projectsBoardColumnBones from "#lib/components/ui/skeleton/bones/projects-board-column.bones.json";
@@ -1589,9 +1586,6 @@
     depart(node);
     return { duration: 0 };
   }
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const panelLevel = above("panel");
 </script>
 
 <!-- The view strip: the views, then what acts on them, the page's own row
@@ -1741,10 +1735,7 @@
 {#snippet tableBody(_block: string)}
   <div class="flex flex-col gap-space-3">
     {#if adding}
-      <div
-        data-level={panelLevel}
-        class={elevatedVariants({ look: "panel", class: "max-w-144" })}
-      >
+      <div class={elevatedVariants({ look: "panel", class: "max-w-144" })}>
         <NewTaskForm
           oncreate={(title, stage) => board.create(title, stage)}
           stage={newIn ?? ""}
@@ -1853,7 +1844,7 @@
                 <span
                   aria-hidden="true"
                   class="grid flex-none place-items-center text-tx-2"
-                  data-box><IconArtifactSheet class="size-icon-md" /></span
+                  data-box><IconArtifactSheet class="size-icon-16" /></span
                 >
                 <h2
                   class="type-label m-0 min-w-0 flex-auto overflow-clip text-ellipsis whitespace-nowrap text-tx"

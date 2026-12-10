@@ -38,10 +38,7 @@
   import { transcriptWords } from "@cawco/core/words/transcript";
   import { waitWords } from "@cawco/core/words/waits";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
-  import {
-    above,
-    elevatedVariants,
-  } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import pageBones from "#lib/components/ui/skeleton/bones/files-page.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { wellVariants } from "#lib/components/ui/well/index.js";
@@ -249,9 +246,6 @@
     window.addEventListener("message", heard);
     return () => window.removeEventListener("message", heard);
   });
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const panelLevel = above("panel");
 </script>
 
 {#snippet openAct()}
@@ -380,7 +374,6 @@
 {:else}
   <!-- mark-line: the drawing stands over its caption, in a column -->
   <figure
-    data-level={panelLevel}
     class={elevatedVariants({
       look: "preview",
       class: cn(

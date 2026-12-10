@@ -3,7 +3,7 @@
   import type { HarnessKind } from "@cawco/core/harness/kinds";
   import type { PermissionMode } from "@cawco/core/harness/modes";
   import { spawnWords } from "@cawco/core/words/spawn";
-  import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { iconTileVariants } from "#lib/components/ui/icon-tile/index.js";
   import { menuItemVariants } from "#lib/components/ui/menu-item/index.js";
@@ -76,8 +76,6 @@
       "ask"
     );
   }
-  /** Its step on the surface ladder (ui/elevated). */
-  const ownLevel = rise("panel");
 </script>
 
 <!-- Its rows' corners are concentric with what holds them (The Concentric
@@ -85,7 +83,6 @@
      `radius-xs`; embedded it is no surface at all, and its rows stand at the
      glide popover's inset, `glide-row-r`. -->
 <div
-  data-level={embedded ? undefined : ownLevel}
   class={embedded
     ? "relative grid gap-space-1"
     : elevatedVariants({ look: "inset", class: "grid gap-space-1 p-space-1" })}
@@ -120,7 +117,7 @@
       type="button"
     >
       <span data-slot="tile" class={iconTileVariants()} style:color={row.hue}
-        ><Icon class="size-icon-md" /></span
+        ><Icon class="size-icon-16" /></span
       >
       <span data-slot="text" class="min-w-0 flex-1">
         <span data-slot="name" class="type-label block">{row.name}</span>
@@ -128,9 +125,9 @@
       </span>
       <!-- Every row keeps the check's slot, so the rows share one width
            whichever mode is chosen. -->
-      <span aria-hidden="true" class="grid size-icon-md flex-none">
+      <span aria-hidden="true" class="grid size-icon-16 flex-none">
         {#if on}
-          <Check class="ns-check size-icon-md text-accent" />
+          <Check class="ns-check size-icon-16 text-accent" />
         {/if}
       </span>
       {#if row.reason}

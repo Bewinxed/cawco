@@ -42,10 +42,7 @@
   import { asksStore } from "#lib/cawco/stores/asks.svelte.js";
   import TaskRing from "#lib/cawco/TaskRing.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
-  import {
-    above,
-    elevatedVariants,
-  } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import {
@@ -164,9 +161,6 @@
     event.preventDefault();
     onopen(name);
   }
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const panelLevel = above("panel");
 </script>
 
 {#snippet hl(text: string)}
@@ -252,7 +246,7 @@
       data-slot="mark"
     >
       {#if isDecided(page) && page.state === "decided"}
-        <IconSuccess aria-hidden="true" class="size-icon-md text-success" />
+        <IconSuccess aria-hidden="true" class="size-icon-16 text-success" />
       {:else}
         <span
           class="grid place-items-center group-data-[standing=picking]/row:text-tx text-tx-2"
@@ -365,7 +359,6 @@
   />
 {:else}
   <div
-    data-level={panelLevel}
     class={elevatedVariants({
       look: "panel",
       class:
@@ -395,11 +388,11 @@
                 <LiveDot aria-hidden="true" status="needs" />
               {/if}
             {:else if group.key === "sent"}
-              <IconSend aria-hidden="true" class="size-icon-md text-tx-2" />
+              <IconSend aria-hidden="true" class="size-icon-16 text-tx-2" />
             {:else}
               <IconSuccess
                 aria-hidden="true"
-                class="size-icon-md text-success"
+                class="size-icon-16 text-success"
               />
             {/if}
           </span>

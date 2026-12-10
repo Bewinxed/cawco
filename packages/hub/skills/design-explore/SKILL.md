@@ -16,7 +16,7 @@ A design graph exists for one of two things:
 - **Variants:** two or more real directions for one piece, and the person picks.
 - **States:** a stateful component the person must judge in use.
 
-A change with one right answer is built, proved by its check, and said in words. A choice that is no design goes on a decision page (`decision-page`).
+A change with one right answer is built, proved by its check, and said in words. A choice between values one element of a screen takes (its words, its colour, its class), on a screen with an artifact, is `artifact_ask` on that artifact: asked on the element in its live preview, no directions. A choice that is no design goes on a decision page (`decision-page`).
 
 ## Variants
 

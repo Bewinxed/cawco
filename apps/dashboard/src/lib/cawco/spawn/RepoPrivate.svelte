@@ -17,7 +17,7 @@
       data-box
       data-slot="private"
       role="img"
-      tabindex="-1"><Lock class="size-icon-md" /></span
+      tabindex="-1"><Lock class="size-icon-16" /></span
     >
   {/snippet}
 </Tip>

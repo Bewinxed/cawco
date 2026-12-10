@@ -1,9 +1,12 @@
 <script lang="ts">
   import { spawnWords } from "@cawco/core/words/spawn";
   /**
-   * Footer (§1.9): Cancel and Start, and why Start is held when it is,
+   * Footer (§1.9): Start, and why Start is held when it is,
    * beside it at the row's start (PRODUCT.md: a control that can't act is
-   * disabled with the reason stated). Lifetime lives in the composer's chips.
+   * disabled with the reason stated). The form closes from its head's
+   * Close; Cancel stands here only while work it can stop runs (a
+   * continue's job, a press being sent). Lifetime lives in the composer's
+   * chips.
    */
   import { Button } from "#lib/components/ui/button/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
@@ -26,7 +29,7 @@
     busyLabel?: string;
     disabled: boolean;
     busy: boolean;
-    /** The running work can be cancelled: Cancel stays live while busy. */
+    /** The running work can be cancelled: Cancel stands while it runs. */
     cancellable?: boolean;
     /** The start that just ended failed (the dialog says why): no check. */
     failed: boolean;
@@ -50,9 +53,11 @@
   >
     <MorphText text={held} wrap />
   </p>
-  <Button inert={busy && !cancellable} onclick={oncancel} variant="neutral">
-    {spawnWords.form.cancel}
-  </Button>
+  {#if busy && cancellable}
+    <Button onclick={oncancel} variant="neutral">
+      {spawnWords.form.cancel}
+    </Button>
+  {/if}
   <!-- Pending, it takes no press and says so (the kit Button's own
        `pending`, `aria-busy` and idle guard). -->
   <Button

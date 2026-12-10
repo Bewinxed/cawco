@@ -14,11 +14,10 @@
    * made. A flip the person has just made is `asked`, made through the
    * switch's own path (`flipCaw`) as the frame opens: off asks through the
    * Caw-off confirm hung from the switch's glass while what he started
-   * runs. Every layer the kit portals opens inside the frame (bits-ui's
-   * `defaultPortalTo`), so the frame and its moves hold it.
+   * runs. Every layer the kit opens stands inside the frame, out of the
+   * top layer (`data-layer-frame`), so the frame and its moves hold it.
    */
   import { commonWords } from "@cawco/core/words/common";
-  import { BitsConfig } from "bits-ui";
   import { untrack } from "svelte";
   import { flipCaw } from "#lib/cawco/project/CawLeadSwitch.svelte";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
@@ -130,45 +129,44 @@
 </script>
 
 <div
+  data-layer-frame
   class="relative flex min-h-(--frame-h) flex-col items-end bg-bg p-space-4 contain-layout"
   style:--frame-h={`${height}px`}
   bind:this={layer}
 >
-  <BitsConfig defaultPortalTo={layer ?? undefined}>
-    <BarGlass form="group">
-      <BarItem
-        icon={IconMore}
-        label={commonWords.moreFor(projectName)}
-        onclick={() => {
-          open = !open;
-        }}
-        bind:ref={more}
-      />
-    </BarGlass>
-    {#if layer}
-      <CawSettingsLayer anchor={more} frame={layer} {projectName} bind:open>
-        {#snippet panel(sheet)}
-          <CawSettings
-            changesSettings={allowed}
-            {chat}
-            hubAway={hub === "away"}
-            installed={INSTALLED}
-            lead={caw}
-            machine={MACHINE}
-            onchanges={(next) => {
-              allowed = next;
-            }}
-            onchat={pickChat}
-            onkind={pickKind}
-            projectId={project}
-            {projectName}
-            refusedKind={refused}
-            {sheet}
-            triggers={view}
-            unread={triggers === "unread" ? REFUSED : null}
-          />
-        {/snippet}
-      </CawSettingsLayer>
-    {/if}
-  </BitsConfig>
+  <BarGlass form="group">
+    <BarItem
+      icon={IconMore}
+      label={commonWords.moreFor(projectName)}
+      onclick={() => {
+        open = !open;
+      }}
+      bind:ref={more}
+    />
+  </BarGlass>
+  {#if layer}
+    <CawSettingsLayer anchor={more} frame={layer} {projectName} bind:open>
+      {#snippet panel(sheet)}
+        <CawSettings
+          changesSettings={allowed}
+          {chat}
+          hubAway={hub === "away"}
+          installed={INSTALLED}
+          lead={caw}
+          machine={MACHINE}
+          onchanges={(next) => {
+            allowed = next;
+          }}
+          onchat={pickChat}
+          onkind={pickKind}
+          projectId={project}
+          {projectName}
+          refusedKind={refused}
+          {sheet}
+          triggers={view}
+          unread={triggers === "unread" ? REFUSED : null}
+        />
+      {/snippet}
+    </CawSettingsLayer>
+  {/if}
 </div>

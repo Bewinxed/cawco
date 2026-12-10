@@ -4,8 +4,8 @@
   } from "#lib/components/ui/sheet/sheet-rows.svelte";
   /**
    * The kit's Drawer in a frame of its own (its states file's): a bottom
-   * sheet open at its head, contained in a layer the frame's size (the
-   * portal off), its grabber, its header and a body of the kit's Buttons,
+   * sheet open at its head, contained in a layer the frame's size (out of
+   * the top layer, `data-layer-frame`), its grabber, its header and a body of the kit's Buttons,
    * as the phone's sheets compose it.
    */
   import { cn } from "#lib/utils.js";
@@ -28,6 +28,7 @@
 </script>
 
 <div
+  data-layer-frame
   class="relative h-(--frame-h) w-full overflow-clip bg-bg"
   style:--frame-h={`${height}px`}
   bind:this={layer}
@@ -44,7 +45,6 @@
         contained
         modal={false}
         onOpenAutoFocus={(event: Event) => event.preventDefault()}
-        portalProps={{ disabled: true }}
         {title}
         trapFocus={false}
       >

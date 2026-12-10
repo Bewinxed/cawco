@@ -1,18 +1,13 @@
 <script lang="ts">
   /**
-   * The role label leading every turn — a mark (the reader's 17px in the
-   * action material, the agent's 18px in solid brand), the speaker's name at
-   * the body step, and the turn's clock time held back until the reader asks
-   * for it.
-   *
-   * The mark is 18/12 rather than the mock's 14/9 for one arithmetic reason:
-   * 14 − 9 = 5 cannot split evenly, so the glyph landed 2px from one edge and
-   * 3px from the other and read visibly off-centre. 18 − 12 = 6 splits 3/3.
+   * The role label leading every turn — a mark (the agent's live mark, the
+   * reader's person drawn in the same dot matrix on the same 16px tile), the
+   * speaker's name at the body step, and the turn's clock time held back
+   * until the reader asks for it.
    */
   import type { Snippet } from "svelte";
   import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
-  import { IconUser } from "#lib/icons.js";
   import { formatAgeShort } from "#lib/utils/time.js";
   import { speakerAgent } from "../transcript/speaker";
   import { TURN_CLOCK } from "./clock";
@@ -28,17 +23,9 @@
     working = false,
     noteLive = false,
     shown = false,
-    youMark = "tile",
     actions,
     end,
   }: {
-    /**
-     * The reader's mark, while the owner picks between its looks on the
-     * parts page's calls (design-board/parts/PartsCalls.stories.ts): the
-     * coral tile it stands as today, the kit's person mark at an agent
-     * mark's size, or none, the name alone.
-     */
-    youMark?: "tile" | "person" | "none";
     /**
      * Controls on the speaker line, before its clock: the reader's message's
      * own actions (MessageRow's strip). They take their room whether shown or
@@ -144,7 +131,7 @@
       <span
         data-slot="dot"
         aria-hidden="true"
-        class="lead-mark size-4.5 rounded-xs flex-none overflow-visible"
+        class="lead-mark size-icon-16 rounded-xs flex-none overflow-visible"
         data-face
         data-box>{@render voice.face(live)}</span
       >
@@ -159,30 +146,19 @@
         size="dot"
         state={working ? "working" : "idle"}
       />
-    {:else if youMark === "person"}
-      <!-- The reader's mark as the kit draws a speaker's: an agent mark's
-           tile at its dot size (ui/agent-mark `dot`), lifted, its ring and
-           glyph in the accent's ink. -->
+    {:else}
+      <!-- The reader's mark: a person in the agent marks' dot matrix, on
+           their tile at its dot size (ui/agent-mark `dot`), lifted, its
+           ring and squares in the accent's ink; still, as the reader's
+           turns are said, never at work. -->
       <span
         data-u
         data-slot="dot"
         aria-hidden="true"
-        class="lead-mark lift-ink dm-tile dm-tile-dot lift lift-tint ink-accent mx-(--well-x) grid place-items-center"
+        class="lead-mark lift-ink dm-tile dm-tile-dot lift lift-tint ink-accent mx-(--well-x)"
         data-box
       >
-        <IconUser class="block size-icon-sm" />
-      </span>
-    {:else if youMark === "tile"}
-      <!-- The reader's mark, on the pane above their well, in the action
-           material: 17×17 with the top-highlight gradient and the pale glyph. -->
-      <span
-        data-u
-        data-slot="dot"
-        aria-hidden="true"
-        class="lead-mark relative mx-(--well-x) size-4.25 flex-none rounded-xs bg-accent-surface text-on-accent"
-        data-box
-      >
-        <IconUser class="block size-2.75" />
+        <span class="dm-win dm-you-dot"><span class="dm-strip"></span></span>
       </span>
     {/if}
     <span data-slot="role" class="lead-words type-label text-tx">{name}</span>

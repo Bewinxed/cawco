@@ -185,7 +185,7 @@
         ><IconTransfer
           data-account-move-divider-glyph
           aria-hidden="true"
-          class="flex-none size-space-4"
+          class="flex-none size-icon-16"
         />
         <span
           data-slot="dot"
@@ -200,7 +200,7 @@
         <span data-slot="chev" class="inline-flex flex-none" data-box
           ><IconChevron
             aria-hidden="true"
-            class="size-icon-sm group-data-open/move:rotate-90 motion-safe:transition-[rotate] motion-safe:duration-(--duration-base) motion-safe:ease-in-out"
+            class="size-icon-16 group-data-open/move:rotate-90 motion-safe:transition-[rotate] motion-safe:duration-(--duration-base) motion-safe:ease-in-out"
           /></span
         >
       {/if}</span

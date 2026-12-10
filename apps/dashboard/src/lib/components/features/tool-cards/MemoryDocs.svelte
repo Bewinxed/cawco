@@ -48,7 +48,7 @@
         <span
           data-slot="chev"
           class="flex-none grid place-items-center text-tx-2 transition-[rotate] duration-(--duration-fast) ease-out motion-reduce:transition-off group-state-open:rotate-90"
-          data-box><IconChevronRight class="size-icon-sm block" /></span
+          data-box><IconChevronRight class="size-icon-16 block" /></span
         >
       </Collapsible.Trigger>
       <!-- Folds like the row that holds it: grows open and folds shut

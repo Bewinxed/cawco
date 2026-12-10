@@ -15,3 +15,6 @@ export default {
 
 /** Two options, each its picture over its name and line, the larger recommended. */
 export const TwoPictures = {};
+
+/** The same pick, each picture opening large from the glass over its corner. */
+export const OpensLarge = { args: { opens: true } };

@@ -24,22 +24,11 @@
    *
    * The shell is one to a page (its hang layer, its bar's tab columns and
    * the workspace it lays out are the page's), so it is drawn once, in the
-   * scheme the graph's View sets, never light beside dark as the other
-   * parts are.
+   * scheme the graph sets.
    */
-  import Shell from "#lib/cawco/Shell.svelte";
+  import ShellScreen from "#lib/cawco/shell-screen.svelte";
 </script>
 
-<!-- The screen's top band: the shell a screen tall in a box that shows its
-     first rows. It is the shell's own height here, never the window's
-     (`h-dvh`, or its floor's inline height). -->
-<div
-  class="relative h-(--band) w-full overflow-clip bg-bg-2 contain-strict"
-  style:--band="calc(var(--spacing-top-bar) * 2 + var(--spacing-space-6))"
->
-  <div class="absolute inset-x-0 top-0 h-190 [&_[data-slot=shell]]:h-full!">
-    <Shell>
-      {#snippet children()}{/snippet}
-    </Shell>
-  </div>
-</div>
+<!-- The screen's top band: the shell a screen tall, the frame showing its
+     first rows. -->
+<ShellScreen band="calc(var(--spacing-top-bar) * 2 + var(--spacing-space-6))" />

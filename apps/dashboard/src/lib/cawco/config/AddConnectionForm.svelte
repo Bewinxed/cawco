@@ -14,10 +14,7 @@
   import Field from "#lib/cawco/config/Field.svelte";
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
-  import {
-    above,
-    elevatedVariants,
-  } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { cn } from "#lib/utils.js";
@@ -71,14 +68,10 @@
   const focusOnOpen = (node: HTMLElement) => {
     node.focus({ preventScroll: true });
   };
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const panelLevel = above("panel");
 </script>
 
 <div class="mb-space-4" transition:unfold>
   <form
-    data-level={panelLevel}
     class={elevatedVariants({
       look: "inset",
       class: cn(cn("flex max-w-measure flex-col gap-space-3", className)),

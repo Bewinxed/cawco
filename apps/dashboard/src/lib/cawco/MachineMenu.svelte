@@ -165,7 +165,7 @@
     <ContextMenu.Sub>
       <!-- The kit's sub-trigger is the one menu row without the item's gap. -->
       <ContextMenu.SubTrigger gap="item">
-        <IconPause class="size-icon-md" />
+        <IconPause class="size-icon-16" />
         <span>{machineWords.pauseUntil}</span>
       </ContextMenu.SubTrigger>
       <!-- Each end says its clock beside it: no sums before choosing. -->

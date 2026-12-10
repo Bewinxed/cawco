@@ -32,6 +32,7 @@ import {
   type LimitWindow,
 } from "@cawco/core/usage/types";
 import { bearing, headroom, windowNoun } from "@cawco/core/usage/windows";
+import { usageStripWords } from "@cawco/core/words/usage-strip";
 import { accountMark, markColour } from "../mark";
 import { dayTime, readMeter } from "../usage";
 
@@ -727,7 +728,7 @@ export function stopFigure(
     const tip = "Nothing can start a session in the next 5 hours";
     return {
       back: true,
-      figure: "5h+",
+      figure: usageStripWords.beyondWindow,
       of: "until an account is back",
       said: tip,
       tip,
@@ -735,7 +736,7 @@ export function stopFigure(
   }
   const figure =
     c.stopAt === null || c.stopAt - now >= HORIZON_MS
-      ? "5h+"
+      ? usageStripWords.beyondWindow
       : guess(c.stale !== null, fmt(c.stopAt - now));
   const of = "until no account can start a session";
   return {
@@ -758,7 +759,7 @@ export function caption(
   nameOf: (r: RingAccount) => string
 ): Part[] {
   if (c.next) {
-    return ["then ", named(c.next, nameOf(c.next))];
+    return [usageStripWords.nextAccount, named(c.next, nameOf(c.next))];
   }
   if (c.stopAt !== null && c.backAt !== null) {
     return ["back in ", { figure: fmt(c.backAt - now) }];
@@ -851,7 +852,7 @@ export function cellTime(
   const out = stopOf(r, c, now);
   return {
     kind: "stop",
-    figure: out === null ? "5h+" : fmt(out - now),
+    figure: out === null ? usageStripWords.beyondWindow : fmt(out - now),
     guess: r.state === "stale",
   };
 }
@@ -873,7 +874,7 @@ export function dialTip(
   const time = cellTime(r, c, now);
   let pace = "";
   if (time.kind === "stop") {
-    if (time.figure === "5h+") {
+    if (time.figure === usageStripWords.beyondWindow) {
       pace = ", lasts past the next 5 hours";
     } else {
       pace = `, runs out in ${time.figure}${isIdle(r, c) ? " if it takes over now" : ""}`;
@@ -1188,11 +1189,16 @@ export function tileFigure(
   }
   const carrying = r.id === c.carry?.id;
   if (r.neverBackup && !carrying) {
-    return { back: false, figure: "5h+", label: "never a backup" };
+    return {
+      back: false,
+      figure: usageStripWords.beyondWindow,
+      label: "never a backup",
+    };
   }
   // The same stop the popover's cell says, naming the limit it runs out on.
   const stop = stopFor(r, c, now);
-  const figure = stop === null ? "5h+" : fmt(stop.at - now);
+  const figure =
+    stop === null ? usageStripWords.beyondWindow : fmt(stop.at - now);
   // An idle account's stop is as if it took over now, as its dial's tip says.
   let label = "lasts past the next 5 hours";
   if (stop !== null) {

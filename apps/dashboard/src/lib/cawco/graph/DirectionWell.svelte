@@ -79,7 +79,7 @@
       <p class="m-0 flex items-start gap-space-2 mark-line text-tx type-meta">
         <IconAlert
           aria-hidden="true"
-          class="size-icon-md flex-none text-danger"
+          class="size-icon-16 flex-none text-danger"
         /><span class="min-w-0 text-pretty wrap-anywhere">{drawing.why}</span>
       </p>
       {#if onretry}

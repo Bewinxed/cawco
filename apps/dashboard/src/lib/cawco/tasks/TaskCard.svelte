@@ -25,7 +25,7 @@
    */
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
-  import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import {
     IconError,
@@ -82,13 +82,9 @@
     event.preventDefault();
     onopen(task.id);
   }
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const ownLevel = rise("panel");
 </script>
 
 <a
-  data-level={ownLevel}
   class={elevatedVariants({
     look: "inset",
     press: true,
@@ -108,7 +104,7 @@
 >
   <span
     data-task-head
-    class="flex min-h-icon-lg items-center gap-space-1 group-data-pickable/task:pe-space-6"
+    class="flex min-h-icon-20 items-center gap-space-1 group-data-pickable/task:pe-space-6"
   >
     <span
       data-slot="id"
@@ -120,7 +116,7 @@
         class="inline-flex text-tx-2 group-data-picked/task:text-accent"
         title={task.problem}
       >
-        <IconWarningTriangle aria-hidden="true" class="size-icon-sm" />
+        <IconWarningTriangle aria-hidden="true" class="size-icon-16" />
         <span class="sr-only">{task.problem}</span>
       </span>
     {/if}
@@ -153,7 +149,7 @@
         <!-- Waiting on you outranks working: the attempt is stopped on you. -->
         <IconNeedsYou
           aria-hidden="true"
-          class="size-icon-sm flex-none text-caution"
+          class="size-icon-16 flex-none text-caution"
         />
         <span>{asks ? "its session asks you" : "an action waits on you"}</span>
       {:else if flags.live}
@@ -167,7 +163,7 @@
         <!-- The design's ◆: the house's needs-you glyph, still. -->
         <IconNeedsYou
           aria-hidden="true"
-          class="size-icon-sm flex-none text-caution"
+          class="size-icon-16 flex-none text-caution"
         />
         <span>waiting on you</span>
       {:else if date}
@@ -195,7 +191,7 @@
             )
             .join(", ")}
         >
-          <IconLock aria-hidden="true" class="size-icon-sm flex-none" />
+          <IconLock aria-hidden="true" class="size-icon-16 flex-none" />
           <span class="flex-none"
             >{waitsOn[0]?.flag ? "blocked" : "waits on"}</span
           >
@@ -233,7 +229,7 @@
              descenders whole. -->
         <Badge class="max-w-full" title={label} variant="secondary"
           ><span
-            class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap leading-icon-lg"
+            class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap leading-icon-20"
             >{label}</span
           ></Badge
         >

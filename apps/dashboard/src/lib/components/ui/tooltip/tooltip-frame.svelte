@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * The kit's Tooltip in a frame of its own (its states file's): open over
-   * the kit Button it names, drawn in place (the portal off) in a box with
+   * the kit Button it names, drawn in place, out of the top layer (`data-layer-frame`), in a box with
    * room for it (`contain: layout`: its fixed layer stands in the frame and takes its side by the frame's room, not the page's),
    * its words and the keys that do the same, on the side it
    * opens to, centred on its trigger or aligned to its start (its arrow
@@ -55,6 +55,7 @@
 </script>
 
 <div
+  data-layer-frame
   class={[
     "relative flex w-sm max-w-full contain-layout",
     side === "top" && "justify-center pt-(--frame-room)",
@@ -78,12 +79,7 @@
           />
         {/snippet}
       </Tooltip.Trigger>
-      <Tooltip.Content
-        {align}
-        forceMount
-        portalProps={{ disabled: true }}
-        {side}
-      >
+      <Tooltip.Content {align} forceMount {side}>
         <span>{label}</span>
         {#if keys}
           <KbdGroup {keys} />

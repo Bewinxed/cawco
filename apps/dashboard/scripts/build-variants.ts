@@ -78,6 +78,9 @@ const ARIA_STATIC = [
  */
 const DATA_STATIC: { attr: string; value: string }[] = [
   { attr: "kind", value: "tailnet" },
+  // Flat tabs on a bar (fluid-tabs Tabs `data-variant`, read as
+  // `in-variant-flat:`): their chosen segment a soft fill, no lift.
+  { attr: "variant", value: "flat" },
   // A fleet watch notice's row says its why whole (NeedsRow `data-kind`,
   // read as `group-kind-watch/row:`).
   { attr: "kind", value: "watch" },

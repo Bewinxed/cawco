@@ -81,7 +81,7 @@
     "[&>[data-slot=select-value]]:flex",
     "[&>[data-slot=select-value]]:items-center",
     "[&>[data-slot=select-value]]:gap-1.5",
-    "[&_svg:not([class*='size-'])]:size-icon-md",
+    "[&_svg:not([class*='size-'])]:size-icon-16",
     "[&_svg]:pointer-events-none [&_svg]:shrink-0",
     selectTriggerVariants({ size, measure, tone, look, chosen, align }),
     className
@@ -103,10 +103,10 @@
   >
   {#if mark === "chevron"}
     <IconChevronDown
-      class="size-icon-md text-tx-2 pointer-events-none motion-safe:transition-[rotate] motion-safe:duration-(--duration-fast) motion-safe:ease-out in-data-[state=open]:rotate-180"
+      class="size-icon-16 text-tx-2 pointer-events-none motion-safe:transition-[rotate] motion-safe:duration-(--duration-fast) motion-safe:ease-out in-data-[state=open]:rotate-180"
       data-mark="chevron"
     />
   {:else}
-    <IconUnfold class="size-icon-md text-tx-2 pointer-events-none" />
+    <IconUnfold class="size-icon-16 text-tx-2 pointer-events-none" />
   {/if}
 </SelectPrimitive.Trigger>

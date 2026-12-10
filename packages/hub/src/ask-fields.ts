@@ -10,7 +10,7 @@ import { z } from "zod";
 
 /** The most questions one ask carries, answered one at a time in a row. */
 // @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows
-const QUESTIONS_MAX = 4;
+export const QUESTIONS_MAX = 4;
 
 /** A task's handle, as a project numbers its tasks. */
 const TASK_HANDLE = /^tsk-\d+$/u;

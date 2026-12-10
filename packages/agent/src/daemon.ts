@@ -58,6 +58,7 @@ import {
 import { detach } from "@cawco/core/detach";
 import { boundedRead, boundedWhileLive } from "@cawco/core/effect/bounded";
 import { lookUntil } from "@cawco/core/effect/poll";
+import { ARTIFACT_FIND } from "@cawco/core/element-asks";
 import type {
   DaemonFrame,
   MachineIdentity,
@@ -237,7 +238,7 @@ import { type Activity, desktopReadable, watchActivity } from "./activity";
 import { AgentLayer } from "./agent-layer";
 import type { AgentPorts } from "./agent-ports";
 import { recordAgentState } from "./agent-state";
-import { drawArtifact } from "./artifact-picture";
+import { drawArtifact, findInArtifact } from "./artifact-picture";
 import { unlockKeychain } from "./auth";
 import { keepAwakeWhileWorking } from "./awake";
 import {
@@ -3841,6 +3842,13 @@ const startDaemon = (rediscover = false) =>
       fenced()
         ? Promise.reject(new Error(AGENT_RESTARTING))
         : drawArtifact(options, signal)
+    );
+    // The elements an agent asks about, looked for on the page as the panel
+    // draws it (artifact-picture.ts); let go once the hub lets it go.
+    supervisor.declareRead(ARTIFACT_FIND, (signal, ask) =>
+      fenced()
+        ? Promise.reject(new Error(AGENT_RESTARTING))
+        : findInArtifact(ask, signal)
     );
     // A design folder's tree whose artifact is gone, let go.
     supervisor.declareControl(STAGE_UNPIN, unpin);

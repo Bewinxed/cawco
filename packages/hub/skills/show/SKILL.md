@@ -27,7 +27,7 @@ A CSS value on an element (a padding, a gap, a corner, a type size) is the perso
    - `ask`: one line, second person, the act and its object in their words: "Judge the three row directions, pick one, and pin what reads wrong"; "Try pairing this browser from the QR to the approved state".
    - `title`: a few plain words, sentence case, naming the thing as the person calls it ("Task row directions"). `name` is the slug for tools and URLs.
 
-   A go-ahead, a yes or no, or a fact only they know goes through `ask`, with no artifact. A quick choice whose options are seen (a picture, a diagram, a small design) is a Pick in a block of your reply (`inline-block`). Proof of a change, a plan, or a screen they already picked is said in chat, with no artifact. Done when a stranger reading the ask knows what to do.
+   A go-ahead, a yes or no, or a fact only they know goes through `ask`, with no artifact. A choice about how one element of a screen they can already open looks or reads (its words, its colour, its class), or about that screen's whole layout, is `artifact_ask` on that screen's artifact: the question stands on the element in its live preview, lit, and he picks there. It lays itself out from its options; build no page or graph for it. A quick choice whose options are seen (a picture, a diagram, a small design) is a Pick in a block of your reply (`inline-block`). Proof of a change, a plan, or a screen they already picked is said in chat, with no artifact. Done when a stranger reading the ask knows what to do.
 2. **Pick the primitive from `does`.**
 
    | `does` | Build | Skill |

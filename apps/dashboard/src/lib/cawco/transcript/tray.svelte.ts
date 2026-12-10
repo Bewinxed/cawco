@@ -218,10 +218,9 @@ export function trayCard(instanceId: () => string | null) {
 export const trayReveal = new SvelteMap<string, string>();
 
 /**
- * What the tray says out loud, for the transcript's live regions to read:
- * one polite and one assertive line per parent, each replaced by the next.
+ * What the tray says out loud, for the transcript's polite live region to
+ * read: one line per parent, each replaced by the next. A delegate never
+ * waits on the reader (its asks go to its parent), so the tray has nothing
+ * to say urgently.
  */
-export const trayNews = new SvelteMap<
-  string,
-  { polite: string; assertive: string; at: number }
->();
+export const trayNews = new SvelteMap<string, { polite: string; at: number }>();

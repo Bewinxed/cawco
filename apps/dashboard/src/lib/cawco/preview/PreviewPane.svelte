@@ -16,7 +16,6 @@
   import { shellWords } from "@cawco/core/words/shell";
   import { sideWords } from "@cawco/core/words/side";
   import { waitWords } from "@cawco/core/words/waits";
-  import { Portal } from "bits-ui";
   import { type Snippet, untrack } from "svelte";
   import {
     Alert,
@@ -33,6 +32,7 @@
   import { floatingSurface } from "#lib/components/ui/popover/popover-content.svelte";
   import pageBones from "#lib/components/ui/skeleton/bones/files-page.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
+  import { topLayer } from "#lib/components/ui/top-layer.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import {
     IconChat,
@@ -54,13 +54,12 @@
   import { appear, revealOn } from "#lib/platform/motion/curves.svelte.js";
   import { theme } from "#lib/theme.svelte.js";
   import AskHere from "../AskHere.svelte";
-
   import { keepTune, tellTune } from "../artifact-api";
-
   import DesignGraph from "../graph/DesignGraph.svelte";
   import { directionItems } from "../graph/graph-head";
   import TuneFace from "../graph/tune/TuneFace.svelte";
   import { TuneSession } from "../graph/tune/tune-session.svelte";
+  import QuestionsOnPage from "../question/QuestionsOnPage.svelte";
   import { sideExpand } from "../side/expand";
   import { HEAD_PRIORITY, type HeadItem } from "../side/head";
   import SideSurface from "../side/SideSurface.svelte";
@@ -93,6 +92,7 @@
   import { PaneLayout } from "./pane-layout.svelte";
   import { PaneMode } from "./pane-mode.svelte";
   import { PaneNotice } from "./pane-notice.svelte";
+  import { PaneQuestions } from "./pane-questions.svelte";
   import { PaneSend } from "./pane-send.svelte";
   import { PaneSheet } from "./pane-sheet.svelte";
   import { PaneSubject } from "./pane-subject.svelte";
@@ -339,7 +339,32 @@
     paneSubject,
     paneLayout,
   });
+  /**
+   * What the preview's tool pill stands over of the frame's foot, while it
+   * stands there (PreviewTools: `bottom-space-3`, lifted by `lift`, its own
+   * height): a question's float keeps out of it. The pill stands only once
+   * the page has said its own foot bar (`pageFoot`).
+   */
+  const questionFoot = $derived(
+    paneSubject.isCanvas ||
+      paneSubject.isBrowser ||
+      paneSheet.inGraph ||
+      changeTour.pageFoot === null
+      ? "0px"
+      : `calc(var(--spacing-space-3) + ${changeTour.pageFoot + changeTour.toolsHeight}px)`
+  );
+  /** The questions agents ask on the page's elements (tsk-699), drawn over its frame. */
+  const paneQuestions = new PaneQuestions({
+    artifactId: () =>
+      paneSubject.isCanvas || paneSubject.isBrowser
+        ? null
+        : (paneSubject.artifact?.id ?? null),
+    paneId,
+    post: (message) => previewFrame.post(message),
+    fleet: paneSubject.fleet,
+  });
   const pageWire = new PageWire({
+    paneQuestions,
     instanceId: () => instanceId,
     onScreen: () => onScreen,
     paneSubject,
@@ -1344,7 +1369,6 @@
               ? "inset-x-space-3 bottom-space-3 max-h-1/2"
               : "end-space-3 top-(--face-top) bottom-space-3 w-72",
           ]}
-          data-level={2}
           style:--face-top="calc(var(--side-room, 0px) + var(--spacing-space-3))"
           data-slot="tune-beside"
         >
@@ -1672,6 +1696,10 @@
       : undefined}
     {@attach pinThread.measureRoom}
   >
+    {#if !(paneSubject.isCanvas || paneSubject.isBrowser) && previewFrame.frame}
+      <!-- An agent's questions on the page's elements, standing on them. -->
+      <QuestionsOnPage footRoom={questionFoot} questions={paneQuestions} />
+    {/if}
     {#if !(pinThread.pageHung || paneSubject.isCanvas)}
       {@render composerCard(pinThread.roomW, pinThread.roomH)}
     {/if}
@@ -1742,18 +1770,17 @@
          the composer of a Comment on its ink stands in a room over that
          layer, in the canvas's box, so a place the canvas says is a place
          on it. -->
-    <Portal>
-      <div
-        data-slot="canvas-pin-room"
-        class="@container fixed z-(--layer-float) pointer-events-none left-(--frame-x) top-(--frame-y) w-(--frame-w) h-(--frame-h)"
-        style:--frame-x={`${paneCanvas.canvasBox.x}px`}
-        style:--frame-y={`${paneCanvas.canvasBox.y}px`}
-        style:--frame-w={`${paneCanvas.canvasBox.w}px`}
-        style:--frame-h={`${paneCanvas.canvasBox.h}px`}
-      >
-        {@render composerCard(paneCanvas.canvasBox.w, paneCanvas.canvasBox.h)}
-      </div>
-    </Portal>
+    <div
+      data-slot="canvas-pin-room"
+      class="@container fixed z-(--layer-float) pointer-events-none left-(--frame-x) top-(--frame-y) w-(--frame-w) h-(--frame-h)"
+      style:--frame-x={`${paneCanvas.canvasBox.x}px`}
+      style:--frame-y={`${paneCanvas.canvasBox.y}px`}
+      style:--frame-w={`${paneCanvas.canvasBox.w}px`}
+      style:--frame-h={`${paneCanvas.canvasBox.h}px`}
+      {@attach topLayer}
+    >
+      {@render composerCard(paneCanvas.canvasBox.w, paneCanvas.canvasBox.h)}
+    </div>
   {/if}
   {#if paneNotice.failure || paneNotice.paneRefused}
     <!-- The pane's own line: a frame's failure, or an act of the pane's the
@@ -1799,8 +1826,10 @@
       </Alert>
     </div>
   {/if}
-  <!-- Drawn once the page said its own foot bar, where it stands from its first paint. -->
-  {#if !(paneSubject.isCanvas || paneSubject.isBrowser || paneSheet.inGraph) && changeTour.pageFoot !== null}
+  <!-- Drawn once the page said its own foot bar, where it stands from its
+       first paint. A question docked at the page's foot stands where the
+       tools do: they step aside until it is answered. -->
+  {#if !(paneSubject.isCanvas || paneSubject.isBrowser || paneSheet.inGraph || (paneQuestions.walk.docked && paneQuestions.walk.open)) && changeTour.pageFoot !== null}
     <PreviewTools
       lift={changeTour.pageFoot}
       bind:height={changeTour.toolsHeight}

@@ -154,7 +154,7 @@
       {#if kind === "you"}
         <IconNeedsYou
           aria-hidden="true"
-          class="-me-space-1 size-icon-md flex-none text-caution"
+          class="-me-space-1 size-icon-16 flex-none text-caution"
         />
       {:else if kind}
         {@const mark = markOf({ kind, icon, color })}
@@ -163,7 +163,7 @@
           class="-me-space-1 grid flex-none place-items-center text-(--stage-hue)"
           data-box
           data-slot="stage-mark"
-          style:--stage-hue={mark.hue}><mark.glyph class="size-icon-md" /></span
+          style:--stage-hue={mark.hue}><mark.glyph class="size-icon-16" /></span
         >
       {/if}
       <h3
@@ -215,19 +215,25 @@
           {task}
         />
         {#if onpick}
-          <!-- The tick stands beside the card, not in it: the card is a link. -->
-          <Checkbox
-            data-task-column-pick
-            aria-label="Pick {task.id} {task.title}"
-            checked={on}
-            class="absolute end-space-3 top-(--pick-top)"
-            onclick={(event: MouseEvent) => {
-              event.preventDefault();
-              onpick(task.id, !on, event.shiftKey);
-            }}
-            reveal="card-pick"
-            style="--pick-top: calc(var(--spacing-space-2) + (var(--spacing-icon-lg) - var(--spacing-icon-md)) / 2)"
-          />
+          <!-- The tick stands beside the card, not in it: the card is a link.
+               It stands over the card, so it stands on the card's step
+               (`steps-up`, as the card's own `surface-flow` steps): its
+               recess is cut into the card, never into the column under it. -->
+          <span
+            class="absolute end-space-3 top-(--pick-top) flex steps-up"
+            style="--pick-top: calc(var(--spacing-space-2) + (var(--spacing-icon-20) - var(--spacing-icon-16)) / 2)"
+          >
+            <Checkbox
+              data-task-column-pick
+              aria-label="Pick {task.id} {task.title}"
+              checked={on}
+              onclick={(event: MouseEvent) => {
+                event.preventDefault();
+                onpick(task.id, !on, event.shiftKey);
+              }}
+              reveal="card-pick"
+            />
+          </span>
         {/if}
         {#if moving?.(task.id)}
           <span

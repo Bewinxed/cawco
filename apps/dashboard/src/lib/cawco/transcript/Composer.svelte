@@ -2,6 +2,7 @@
   import { detach } from "@cawco/core/detach";
   import type { AvailableCommand } from "@cawco/core/fleet";
   import { commonWords } from "@cawco/core/words/common";
+  import { paneSaidWords } from "@cawco/core/words/pane-said";
   import { parkedWords } from "@cawco/core/words/parked";
   import { transcriptWords } from "@cawco/core/words/transcript";
   /**
@@ -32,9 +33,10 @@
   import { whileIdle } from "#lib/components/ui/button/pending-content.svelte";
   import * as Command from "#lib/components/ui/command/index.js";
   import { dockShellVariants } from "#lib/components/ui/dock-shell/index.js";
-  import { above } from "#lib/components/ui/elevated/index.js";
   import { GlyphSwap } from "#lib/components/ui/glyph-swap/index.js";
   import { Kbd } from "#lib/components/ui/kbd/index.js";
+  import { LiveDot } from "#lib/components/ui/live-dot/index.js";
+  import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import { NARROW_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import {
@@ -59,6 +61,7 @@
   import FindLine from "../find/FindLine.svelte";
   import MentionField from "../find/MentionField.svelte";
   import { carriesFiles } from "../internal-drag";
+  import { type PaneSaid, paneSaid } from "../pane-said.svelte";
   import { measureRoom } from "../presence";
   import type { SendExtras } from "../send-store";
   import { skillsOf } from "../skill-chips";
@@ -325,10 +328,19 @@
   /** A phone's @ menu: its rows wrap, and it drags down to go. */
   const phone = new MediaQuery(NARROW_QUERY);
 
+  /**
+   * What the conversation says of its connection (pane-said.svelte.ts):
+   * the pill's connection row says the state (`saidRow`), and while what is
+   * sent waits for it, the field's hint says so, in the room the hint
+   * already has.
+   */
+  const said = $derived(
+    paneSaid(fleet?.sessionsStore.session(showing) ?? undefined)
+  );
   /** The field's hint: the full words where its own width holds them, else their first part. */
   const fieldHint = new FieldHint({
     label: () => label,
-    placeholder: () => placeholder,
+    placeholder: () => (said?.lost ? paneSaidWords.waits : placeholder),
   });
   /** The suggestion row, for Tab and Shift+Tab. */
   let chips = $state<ReturnType<ComposerFleet["SuggestionChips"]>>();
@@ -784,6 +796,19 @@
   const askedBar = $derived(
     !!(fleet && grown.minimized && ask && grown.askParks)
   );
+  /**
+   * A conversation's connection, the pill's own first row while it is lost
+   * and for the beat it is back. A composer with no conversation's tray row
+   * (a task's, a project's) leaves it to the connection band (HubBand).
+   */
+  const saidRow = $derived(fleet && trayRows.length > 0 ? said : null);
+  /** The row's last state, held while it folds away. */
+  let saidHeld = $state<PaneSaid | null>(null);
+  $effect.pre(() => {
+    if (saidRow) {
+      saidHeld = saidRow;
+    }
+  });
 
   /**
    * Files and a long paste join the draft as attachments; other text lands
@@ -817,7 +842,7 @@
 
   /**
    * The ground under an open layer (the dock's `layer-ground`): the
-   * transcript's recess, solid up to the layer's foot, then dissolving over
+   * ground the transcript stands on (`--ground`, the pane's), solid up to the layer's foot, then dissolving over
    * the rest of its height (`space-8`) under the layer.
    */
   /** It reaches down to the pane's foot, under the dock's own. */
@@ -826,15 +851,13 @@
   const GROUND_H =
     "calc(var(--dock-foot, 0px) + var(--layer-foot) + var(--spacing-space-8))";
   const LAYER_GROUND =
-    "linear-gradient(to top, var(--color-bg-2) calc(var(--dock-foot, 0px) + var(--layer-foot)), color-mix(in oklch, var(--color-bg-2) 0%, transparent))";
+    "linear-gradient(to top, var(--ground) calc(var(--dock-foot, 0px) + var(--layer-foot)), color-mix(in oklch, var(--ground) 0%, transparent))";
   /** The offers standing on the tray row: each conversation's, built, the one written to seen. */
   const offerStack = new OfferStack({
     showing: () => showing,
     trayRows: () => trayRows,
   });
 
-  /** The shell's step on the surface ladder, a panel's over the pane (ui/dock-shell). */
-  const shellLevel = above("panel");
   /** The `/` and @ menus, grown out of the pill as the composer. */
   const grownMenu = new GrownMenu({
     field: () => field,
@@ -1288,8 +1311,7 @@
              the grown shape's ground. -->
         <div
           data-slot="ask"
-          data-level={shellLevel}
-          class="absolute inset-x-0 bottom-(--ask-base) z-3"
+          class="absolute inset-x-0 bottom-(--ask-base) z-3 steps-up"
           inert={!grown.askShown}
           bind:this={grown.askPanel}
           style:--ask-base="{grown.askBox.base}px"
@@ -1316,6 +1338,7 @@
             {:else}
               <fleet.Prompt
                 asker={drawn.asker}
+                pane={showing}
                 onanswer={drawn.onanswer}
                 onminimize={grown.askParks
                   ? () => grown.minimizeAsk()
@@ -1364,6 +1387,7 @@
           !!also ||
           findDock.finding ||
           askedBar ||
+          !!saidRow ||
           undefined}
         data-places={(findDock.finding && find?.listOpen) || undefined}
         data-recalling={!!recalling.recall || undefined}
@@ -1373,7 +1397,6 @@
           ? "Meta+Shift+D Control+Shift+D"
           : undefined}
         aria-label={fieldHint.label}
-        data-level={shellLevel}
         class={dockShellVariants({
           class:
             "group/cin relative z-2 data-places:rounded-t-none p-(--cin-pad) pl-space-3 flex items-end gap-space-2 data-lead:flex-wrap data-recalling:bg-transparent data-recalling:border-transparent data-recalling:shadow-none data-recalling:backdrop-filter-none data-grown:bg-transparent data-grown:border-transparent data-grown:shadow-none data-grown:backdrop-filter-none not-focus-within:touch-none not-focus-within:touch-callout-none",
@@ -1406,7 +1429,6 @@
                the highlighted row standing on the kit's ghost. -->
           <!-- biome-ignore lint/a11y/noStaticElementInteractions: role="presentation" is deliberate — this wrapper is never meant to be announced; the mousedown handler only preventDefaults so focus stays on the field, it is not a user interaction target. -->
           <div
-            data-level={shellLevel}
             data-slot="menu"
             class={[
               "absolute inset-x-0 bottom-full z-3 max-h-80 overflow-hidden p-0 [&_[data-slot=command]]:bg-transparent [&_[data-slot=command-list]]:max-h-80 [&_[data-slot=command-list]]:overflow-y-auto [&_[data-slot=command-list]]:overscroll-contain [&_[data-slot=command-list]]:p-space-1 [&_[data-slot=command-group]]:py-space-1 [&_[data-slot=command-group]]:px-0 [&_[data-slot=command-group]+[data-slot=command-group]]:border-t [&_[data-slot=command-group]+[data-slot=command-group]]:border-t-ui [&_[data-slot=command-item]]:flex [&_[data-slot=command-item]]:items-baseline [&_[data-slot=command-item]]:gap-space-2 [&_[data-slot=command-item]]:min-h-control-sm [&_[data-slot=command-item]]:py-space-1 [&_[data-slot=command-item]]:px-space-2 [&_[data-slot=command-item]]:rounded-sm [&_[data-slot=command-item]]:text-tx coarse:[&_[data-slot=command-item]]:min-h-control-lg",
@@ -1470,6 +1492,31 @@
             <FindLine {find} />
           </div>
         {/if}
+        {#if saidRow && saidHeld}
+          <!-- The conversation's connection, the pill's own first row over
+               the field, across its whole width, as a minimized question's
+               bar is: the dot grid's glyph for the state (hands meeting
+               while it reconnects) and its words. It unfolds as the
+               composer's other rows grow (`unfold`) and folds away once the
+               hub is back; with less motion it fades in place, and the
+               glyph holds its rest frame. A live region, so the state is
+               heard. -->
+          <div
+            data-slot="connection"
+            class="flex min-w-0 basis-full"
+            transition:unfold
+          >
+            <p
+              class="m-0 flex min-h-row-compact w-full min-w-0 items-center gap-space-2 type-label text-tx-2"
+              role="status"
+            >
+              <LiveDot size="md" status={saidHeld.status} />
+              <span class="min-w-0 flex-auto truncate"
+                ><MorphText text={saidHeld.words} /></span
+              >
+            </p>
+          </div>
+        {/if}
         {#if askedBar && ask && fleet}
           <!-- The minimized question, the pill's own first row over the
                field: Caw's needs-you face, what it asks, and the chevron it
@@ -1517,7 +1564,7 @@
               {/if}
               <IconChevronUp
                 aria-hidden="true"
-                class="size-icon-md flex-none"
+                class="size-icon-16 flex-none"
               />
             </button>
           </div>

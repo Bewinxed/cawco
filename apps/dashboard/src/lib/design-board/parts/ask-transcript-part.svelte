@@ -11,7 +11,7 @@
 <script lang="ts">
   /**
    * The asks a conversation draws in its turns, on the parts page, each the
-   * real component at the transcript's column, light beside dark:
+   * real component at the transcript's column:
    * - `reach`: a delegate's card (Delegate) with its ask to see another
    *   session's work waiting, which the person allows or denies there as
    *   its parent would;
@@ -37,7 +37,6 @@
     DECISION_CARD,
   } from "#lib/cawco/transcript/parked-fixtures.js";
   import QuestionCard from "#lib/cawco/transcript/QuestionCard.svelte";
-  import { standOnPane } from "#lib/components/ui/elevated/index.js";
   import { hubThrough } from "#lib/platform/hub.js";
   import {
     AGENT,
@@ -46,7 +45,7 @@
     CONNECTING,
     DELEGATE_CALL,
   } from "./asks";
-  import SchemePair from "./SchemePair.svelte";
+  import PartFrame from "./PartFrame.svelte";
 
   let { kind }: { kind: AskTranscriptKind } = $props();
 
@@ -71,61 +70,56 @@
 copy = Pick("copy", "Where should the copy of the hub's database go?", [tmp, beside])
 tmp = Option("/tmp on build-box", null, "Gone at the next reboot. Nothing else reads it.", true)
 beside = Option("Beside the live file", null, "~/.cawco/hub-copy.db: kept, but one typo away from the live one.")`;
-
-  // The pane the part stands in is the session pane (PaneLeaf).
-  standOnPane();
 </script>
 
-<SchemePair>
-  {#snippet children()}
-    {#if kind === "pick"}
-      <div class="level-pane min-w-0 bg-(--ground)">
-        <InlineBlockReply
-          asked="Run the check on a copy, not the live file."
-          before="The copy can stand in one of two places on build-box. Pick one and I'll make it and run the check there:"
-          name={PICK_BLOCK}
-          picks={{
-            [pickKey(PICK_BLOCK, "copy")]: {
-              open: true,
-              record: pickRecord(PICK_BLOCK, "copy", {}),
-            },
-          }}
-          source={PICK_SOURCE}
+<PartFrame>
+  {#if kind === "pick"}
+    <div class="level-pane min-w-0 bg-(--ground)">
+      <InlineBlockReply
+        asked="Run the check on a copy, not the live file."
+        before="The copy can stand in one of two places on build-box. Pick one and I'll make it and run the check there:"
+        name={PICK_BLOCK}
+        picks={{
+          [pickKey(PICK_BLOCK, "copy")]: {
+            open: true,
+            record: pickRecord(PICK_BLOCK, "copy", {}),
+          },
+        }}
+        source={PICK_SOURCE}
+      />
+    </div>
+  {:else}
+    <div
+      class="level-pane tx-columns flex min-w-0 flex-col gap-space-4 bg-(--ground) py-space-4 ps-space-6 pe-space-6 max-desk:ps-space-4 max-desk:pe-space-4"
+    >
+      {#if kind === "reach"}
+        <Delegate message={DELEGATE_CALL} />
+      {:else if kind === "connect"}
+        <ConnectCard
+          answer={null}
+          asker={AGENT}
+          instanceId={CONNECTING}
+          message={CONNECT_CALL}
         />
-      </div>
-    {:else}
-      <div
-        class="level-pane tx-columns flex min-w-0 flex-col gap-space-4 bg-(--ground) py-space-4 ps-space-6 pe-space-6 max-desk:ps-space-4 max-desk:pe-space-4"
-      >
-        {#if kind === "reach"}
-          <Delegate message={DELEGATE_CALL} />
-        {:else if kind === "connect"}
-          <ConnectCard
-            answer={null}
-            asker={AGENT}
-            instanceId={CONNECTING}
-            message={CONNECT_CALL}
-          />
-        {:else}
-          <QuestionCard asker={AGENT} message={ANSWERED_QUESTION} />
-          <ParkedRecord
-            asker={AGENT}
-            items={[DECIDED]}
-            message={createCall(DECIDED)}
-          />
-          <ConnectCard
-            answer={{
-              outcome: "connected",
-              server: "Linear",
-              as: "platform-bot@northwind.example",
-              access: "write",
-            }}
-            asker={AGENT}
-            instanceId={CONNECTING}
-            message={CONNECT_CALL}
-          />
-        {/if}
-      </div>
-    {/if}
-  {/snippet}
-</SchemePair>
+      {:else}
+        <QuestionCard asker={AGENT} message={ANSWERED_QUESTION} />
+        <ParkedRecord
+          asker={AGENT}
+          items={[DECIDED]}
+          message={createCall(DECIDED)}
+        />
+        <ConnectCard
+          answer={{
+            outcome: "connected",
+            server: "Linear",
+            as: "platform-bot@northwind.example",
+            access: "write",
+          }}
+          asker={AGENT}
+          instanceId={CONNECTING}
+          message={CONNECT_CALL}
+        />
+      {/if}
+    </div>
+  {/if}
+</PartFrame>

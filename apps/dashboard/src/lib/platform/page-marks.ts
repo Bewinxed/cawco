@@ -69,9 +69,9 @@ export function hold(target: Target, name: string, word: string): () => void {
  * What `node` says, as words held in `name` on `target` for as long as it is
  * mounted: `read(node)` the words it holds now, read again whenever one of
  * `attributes` changes on it (a primitive's `data-state`, written by the
- * primitive). A node that is not one of the body's own children holds
- * nothing: each rule this replaced asked for one there (`> body > …`), where
- * every kit layer is portalled.
+ * primitive). A node that is not in the top layer holds nothing: every kit
+ * layer stands there over the page (ui/top-layer), and one a states frame
+ * holds in its box stands over no page of its own.
  */
 export function mirror(
   node: HTMLElement,
@@ -82,7 +82,7 @@ export function mirror(
 ): () => void {
   let held = new Map<string, () => void>();
   const update = () => {
-    const words = node.parentElement === document.body ? read(node) : [];
+    const words = node.matches(":popover-open") ? read(node) : [];
     const next = new Map<string, () => void>();
     for (const word of words) {
       next.set(word, held.get(word) ?? hold(target, name, word));

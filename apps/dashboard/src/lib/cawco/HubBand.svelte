@@ -55,6 +55,13 @@
    * or the grace has run out, and on a page that has never had the hub it
    * holds through every try after; merely connecting on a page that has
    * had the hub, once the grace has run out.
+   *
+   * Where a conversation's tab is in front, the hub's drop, its retries,
+   * its update and its return are said by the conversation itself (its
+   * connection wave and the connection row on its composer,
+   * pane-said.svelte.ts),
+   * so the band opens for none of them there: it says a page that has never
+   * reached the hub and a page on an older wire, on every screen.
    */
   import { connectionWords } from "@cawco/core/words/connection";
   import { shellWords } from "@cawco/core/words/shell";
@@ -72,6 +79,13 @@
   } from "./hub/socket.svelte";
   import { reloadedFor } from "./reload.svelte";
   import { newerBuild } from "./served-build.svelte";
+
+  let {
+    conversation,
+  }: {
+    /** A conversation's tab is in front: it says the hub's drops itself. */
+    conversation: boolean;
+  } = $props();
 
   /** Whether this tab has ever had the hub: a drop retries, a first miss is a wrong address. */
   let everConnected = $state(false);
@@ -157,6 +171,13 @@
         kind: "older",
         offered: build !== null && !reloadedFor(build),
       };
+    }
+    if (fault === "refused") {
+      return { kind: fault };
+    }
+    // The conversation in front says the rest (pane-said.svelte.ts).
+    if (conversation) {
+      return null;
     }
     const { restart } = connectionStore;
     if (restart) {

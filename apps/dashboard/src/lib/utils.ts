@@ -123,7 +123,6 @@ const twMergeConfig = {
       "scroll-timeline": ["scroll-timeline-transcript-head"],
       // Recipes: each sets its own custom properties.
       "pane-tab-pads": ["pane-tab-pads"],
-      "pane-tab-rims": ["pane-tab-rims"],
       "divider-chevron": ["divider-chevron"],
       "turn-pad": ["turn-pad"],
       // tailwind-merge's `break` group holds `break-words`, which Tailwind 4
@@ -141,7 +140,6 @@ const twMergeConfig = {
         { "clip-path": arbitrary },
         "clip-block-start",
         "clip-block-end",
-        "clip-tab-foot",
       ],
       "grid-areas": [{ "grid-areas": arbitrary }],
       "line-clamp-std": [{ "line-clamp-std": [validators.isInteger] }],
@@ -158,6 +156,10 @@ const twMergeConfig = {
       "mark-py": [
         { "mark-py": [validators.isAny], "mark-h": [validators.isAny] },
       ],
+      // A mark box's glyph size, a step of the icon scale (design.css
+      // `mark-size-*`): a later step replaces an earlier one (a 24px
+      // square's 16 over its glyph-only size's 20, ui/button).
+      "mark-size": [{ "mark-size": [validators.isAny] }],
     },
     // A `font` shorthand class (a type role, `font-inherit`) resets every
     // font longhand, so it replaces an earlier class that set one, as a
@@ -199,7 +201,6 @@ const twMerge = extendTailwindMerge<
   | "overflow-anchor"
   | "scroll-timeline"
   | "pane-tab-pads"
-  | "pane-tab-rims"
   | "divider-chevron"
   | "turn-pad"
   | "word-break-word"
@@ -223,6 +224,7 @@ const twMerge = extendTailwindMerge<
   | "prompt-fs"
   | "fade-inset-end"
   | "mark-py"
+  | "mark-size"
 >(twMergeConfig, withSuperCorners);
 
 /**

@@ -43,10 +43,18 @@ async function read(): Promise<void> {
   }
 }
 
-/** The project's area, read off its row (the hub sends `areaId` on it). */
+/**
+ * The project's area, read off its row (the hub sends `areaId` on it), when
+ * the areas read name it. An id no area names (one deleted, or before the
+ * areas are read) is no area: each such id would otherwise stand as a group
+ * of its own, every one headed "No area".
+ */
 export const areaIdOf = (
   project: ProjectRow | null | undefined
-): string | null => project?.areaId ?? null;
+): string | null => {
+  const id = project?.areaId ?? null;
+  return id !== null && areas.nameOf(id) !== null ? id : null;
+};
 
 export const areas = {
   /** Every area, in the person's order; read again as the projects change. */

@@ -29,6 +29,7 @@ import { reachWords } from "@cawco/core/words/reach";
 import { ElysiaStatus, problem } from "elysia";
 import { z } from "zod";
 import {
+  artifactAsk,
   artifactBrowse,
   artifactCreate,
   artifactDelete,
@@ -55,6 +56,7 @@ import { decodeCursor } from "./find";
 import { handedInputsListed } from "./handed-input";
 import { type Presenter, sentence, toolOn } from "./mcp-tool";
 import {
+  artifactAskedWords,
   artifactBrowsedWords,
   artifactCreatedDetailed,
   artifactCreatedWords,
@@ -1469,6 +1471,13 @@ export function handoffTools(view: ToolView) {
         }),
       commentReadWords,
       { annotations: READ_ONLY }
+    ),
+    handoffTool(
+      artifactAsk.name,
+      artifactAsk.description,
+      artifactAsk.input,
+      (asked, _format, bound) => bound.actions.artifacts.elementAsk(asked),
+      artifactAskedWords
     ),
     handoffTool(
       commentReply.name,

@@ -41,7 +41,20 @@ export interface PaneMachine {
   os: string;
 }
 
+/** An open question an agent asks on an artifact's elements (core element-asks.ts), as its ask parks. */
+export interface PaneQuestion {
+  input: Record<string, unknown>;
+  instanceId: string;
+  raisedAt?: number;
+  requestId: string;
+}
+
 export interface PaneFleet {
+  /** His picks on question `question`, by each of its questions' text, sent as his answer. */
+  answerQuestion: (
+    question: PaneQuestion,
+    answers: Record<string, string>
+  ) => void;
   /**
    * The browser the session's panel shows (its browser artifact's key, on
    * the session's machine), as the hub lists it; null while the panel shows
@@ -65,6 +78,8 @@ export interface PaneFleet {
   readonly machines: readonly PaneMachine[];
   /** The session's panel; the pane writes the page's title and capture onto it. */
   preview: (instanceId: string) => PanePreview | undefined;
+  /** The open questions agents ask on artifact `artifactId`'s elements (`artifact_ask`). */
+  questions: (artifactId: string) => readonly PaneQuestion[];
   session: (instanceId: string) => PaneSession | undefined;
   /** The session's conversation, where a page that can't come back is asked for by hand. */
   sessionHref: (instanceId: string) => string;

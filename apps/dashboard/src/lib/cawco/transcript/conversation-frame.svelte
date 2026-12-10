@@ -7,7 +7,6 @@
    * messages, and every `cawco:` link in either is the dashboard's inline
    * chip, read from records held in the page (reference-stand-in).
    */
-  import { standOnPane } from "#lib/components/ui/elevated/index.js";
   import MessageBody from "../MessageBody.svelte";
   import { standInReferences } from "../reference-stand-in";
   import Turn from "../turn/Turn.svelte";
@@ -22,7 +21,6 @@
   } = $props();
 
   standInReferences();
-  standOnPane();
 
   const uid = $props.id();
   const shown = $derived(

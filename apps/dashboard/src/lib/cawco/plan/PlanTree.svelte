@@ -82,13 +82,13 @@
 
 {#snippet mark(status: PlanNode["status"])}
   <span
-    class="flex-none grid place-items-center w-icon-md h-lh"
+    class="flex-none grid place-items-center w-icon-16 h-lh"
     data-slot="plan-mark"
     data-status={status}
   >
     {#if status === "completed"}
       <IconTick
-        class="size-icon-md text-green motion-safe:animate-check-draw motion-safe:dash-unit"
+        class="size-icon-16 text-green motion-safe:animate-check-draw motion-safe:dash-unit"
       />
     {:else if status === "in_progress"}
       <LiveDot data-plan-pane-live data-slot="dot" />

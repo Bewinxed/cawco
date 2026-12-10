@@ -19,10 +19,7 @@
     own,
     pressable,
   } from "#lib/components/ui/floating-presence.js";
-  import {
-    glideLevel,
-    glidePopoverVariants,
-  } from "#lib/components/ui/glide-popover/index.js";
+  import { glidePopoverVariants } from "#lib/components/ui/glide-popover/index.js";
   import PopoverRoot from "#lib/components/ui/popover/popover.svelte";
   import { whenIdle } from "#lib/platform/idle-build.svelte.js";
   import { dur, ease } from "#lib/platform/motion/curves.svelte.js";
@@ -176,8 +173,6 @@
    */
   const shownOnly = (selector: string | undefined) =>
     selector && `[data-ns-member][data-active] :is(${selector})`;
-  /** A float on the ladder: two steps above what it opens from. */
-  const surfaceLevel = glideLevel();
 </script>
 
 {@render children()}
@@ -193,84 +188,82 @@
     }}
     {open}
   >
-    <Popover.Portal>
-      {#if surface}
-        <Popover.ContentStatic
-          data-ns-pop
-          forceMount
-          preventOverflowTextSelection={false}
-          class={cn(
-            "ns-theme",
-            glidePopoverVariants({ height: surface?.tall ? "room" : "cap" })
-          )}
-          onCloseAutoFocus={(event) => {
+    {#if surface}
+      <Popover.ContentStatic
+        data-ns-pop
+        forceMount
+        preventOverflowTextSelection={false}
+        class={cn(
+          "ns-theme",
+          glidePopoverVariants({ height: surface?.tall ? "room" : "cap" })
+        )}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (surface?.onclosefocus?.()) {
+            return;
+          }
+          const focused = document.activeElement;
+          if (
+            !focused ||
+            focused === document.body ||
+            focused.closest("[data-ns-pop]")
+          ) {
+            surface?.trigger?.focus();
+          }
+        }}
+        onInteractOutside={(event) => {
+          const { target } = event;
+          if (
+            target instanceof Node &&
+            group.members.some((member) => member.trigger?.contains(target))
+          ) {
             event.preventDefault();
-            if (surface?.onclosefocus?.()) {
-              return;
-            }
-            const focused = document.activeElement;
-            if (
-              !focused ||
-              focused === document.body ||
-              focused.closest("[data-ns-pop]")
-            ) {
-              surface?.trigger?.focus();
-            }
-          }}
-          onInteractOutside={(event) => {
-            const { target } = event;
-            if (
-              target instanceof Node &&
-              group.members.some((member) => member.trigger?.contains(target))
-            ) {
-              event.preventDefault();
-            }
-          }}
-          onOpenAutoFocus={(event) => {
-            if (!surface?.trapFocus) {
-              event.preventDefault();
-            }
-          }}
-          style={`--ns-pop-width:${popoverWidth(surface.width)}`}
-          data-level={surfaceLevel}
-          trapFocus={surface.trapFocus}
-        >
-          {#snippet child({ props, open })}
-            {@const seen = drawn(props)}
-            <!-- Closing, it lets presses through to the page (floating-presence).
+          }
+        }}
+        onOpenAutoFocus={(event) => {
+          if (!surface?.trapFocus) {
+            event.preventDefault();
+          }
+        }}
+        style={`--ns-pop-width:${popoverWidth(surface.width)}`}
+        trapFocus={surface.trapFocus}
+      >
+        {#snippet child({ props, open })}
+          {@const seen = drawn(props)}
+          <!-- Closing, it lets presses through to the page (floating-presence).
                  It glides to each new placement while the surface morphs.
                  Closed and gone, it stands kept (bits-ui's forceMount), its
                  content built, unseen, unrendered and out of reach: the next
                  press draws it as it was left, nothing mounted. -->
-            <div
-              {...layer}
-              class={seen ? undefined : "invisible content-visibility-hidden"}
-              data-anchor-glide={morphing || undefined}
-              inert={!seen}
-              style:pointer-events={pressable(open)}
-            >
-              <!-- The label names what the trigger holds, so it changes as the
+          <div
+            {...layer}
+            class={seen ? undefined : "invisible content-visibility-hidden"}
+            data-anchor-glide={morphing || undefined}
+            inert={!seen}
+            style:pointer-events={pressable(open)}
+          >
+            <!-- The label names what the trigger holds, so it changes as the
                  reader types or picks inside the surface. It is set here, on
                  the element: as a prop of Popover.Content each change
                  re-mounts bits-ui's focus scope, and focus leaves the field
                  for the trigger. -->
-              <div
-                {...own(props)}
-                aria-label={surface?.label}
-                id={`${surface?.id}-popover`}
-                role="presentation"
-                style:pointer-events={pressable(open)}
-                {@attach popoverRows(shownOnly(surface?.rows), {
-                  selected: shownOnly(surface?.selected),
-                })}
-                {@attach morph({
-                  ms: dur("--duration-slow"),
-                  followUnfolds: true,
-                  placed: true,
-                  width: true,
-                })}
-              >
-                <!-- The surface tweens to its content's next size (motion/
+            <div
+              {...own(props)}
+              aria-label={surface?.label}
+              id={`${surface?.id}-popover`}
+              role="presentation"
+              style:pointer-events={pressable(open)}
+              {@attach popoverRows(shownOnly(surface?.rows), {
+                selected: shownOnly(surface?.selected),
+              })}
+              {@attach morph({
+                ms: dur("--duration-slow"),
+                followUnfolds: true,
+                placed: true,
+                width: true,
+              })}
+            >
+              <!-- The surface tweens to its content's next size (motion/
                      morph), width and height, as it glides to a sibling or
                      its own list filters. The size it tweens to is read at
                      the new trigger's width, and its layer's box is held at
@@ -279,36 +272,35 @@
                      unfolding in it (Full Send's) is the one motion, the
                      surface laid out at its size frame by frame. A fresh
                      open is drawn at its own content's size. -->
-                {#each keptNow as member (member.id)}
-                  {@const on = member === shown}
-                  <!-- As the surface: a row with a long path shrinks and
+              {#each keptNow as member (member.id)}
+                {@const on = member === shown}
+                <!-- As the surface: a row with a long path shrinks and
                        ellipsises it, never widening the set past it. One
                        not shown stands out of the flow at its own width,
                        unseen and unrendered, its layout kept. -->
-                  <!-- The one shown clips at the surface's inset (`clip-margin`,
+                <!-- The one shown clips at the surface's inset (`clip-margin`,
                        the surface's own padding): its rows enter rising from
                        below (`ns-in`, --spacing-space-2), and the last row's lift
                        reached past the inset into the surface's scrollable
                        overflow, a scrollbar standing for the entry and going
                        as it landed, the rows shifting with it. -->
-                  <div
-                    data-active={on || undefined}
-                    data-ns-member
-                    class={on
-                      ? "grid grid-cols-1 content-start gap-(--ns-pop-gap,0px) overflow-clip clip-margin-space-2"
-                      : "invisible absolute start-0 top-0 grid w-(--kept-w) grid-cols-1 content-start gap-(--ns-pop-gap,0px) content-visibility-hidden"}
-                    inert={!on}
-                    style={`--ns-pop-gap:${member.gap}px;--kept-w:${popoverWidth(member.width)}`}
-                    {@attach showing(member)}
-                  >
-                    {@render member.children()}
-                  </div>
-                {/each}
-              </div>
+                <div
+                  data-active={on || undefined}
+                  data-ns-member
+                  class={on
+                    ? "grid grid-cols-1 content-start gap-(--ns-pop-gap,0px) overflow-clip clip-margin-space-2"
+                    : "invisible absolute start-0 top-0 grid w-(--kept-w) grid-cols-1 content-start gap-(--ns-pop-gap,0px) content-visibility-hidden"}
+                  inert={!on}
+                  style={`--ns-pop-gap:${member.gap}px;--kept-w:${popoverWidth(member.width)}`}
+                  {@attach showing(member)}
+                >
+                  {@render member.children()}
+                </div>
+              {/each}
             </div>
-          {/snippet}
-        </Popover.ContentStatic>
-      {/if}
-    </Popover.Portal>
+          </div>
+        {/snippet}
+      </Popover.ContentStatic>
+    {/if}
   </PopoverRoot>
 {/if}

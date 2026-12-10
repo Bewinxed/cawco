@@ -225,8 +225,7 @@
       data-focus={focused || undefined}
       data-ready={ready || undefined}
       class={[
-        "group touch-hit hit-edge-hair relative h-control-sm max-phone:h-9.5 cursor-ew-resize touch-none rounded-sm bg-bg transition-control-ring select-none not-data-ready:transition-none data-focus:outline-solid data-focus:outline-2 data-focus:outline-accent data-focus:-outline-offset-2",
-        edgeVariants({ rise: "flat" }),
+        "group touch-hit hit-edge-hair relative h-control-sm max-phone:h-9.5 cursor-ew-resize touch-none rounded-sm recess transition-control-ring select-none not-data-ready:transition-none data-focus:outline-solid data-focus:outline-2 data-focus:outline-accent data-focus:-outline-offset-2",
       ]}
       onpointercancel={() => {
         draft = null;
@@ -247,13 +246,13 @@
       >
         <div
           data-slot="fill"
-          class="pointer-events-none absolute top-0 bottom-0 left-0 flex items-center justify-end rounded-sm bg-bg-2 p-space-1 motion-safe:transition-[width] motion-safe:duration-(--ns-fill-ms) motion-safe:ease-in-out group-not-data-ready:transition-none"
+          class="pointer-events-none absolute top-0 bottom-0 left-0 flex items-center justify-end rounded-sm bg-(--ground-down) p-space-1 motion-safe:transition-[width] motion-safe:duration-(--ns-fill-ms) motion-safe:ease-in-out group-not-data-ready:transition-none"
           style:width={`calc(var(--kw) + ${p} * (100% - var(--kw)))`}
         >
           <div
             data-slot="knob"
             class={[
-              "grid h-full shrink-0 place-items-center rounded-sm bg-bg px-space-2 type-label leading-none text-tx-2 capitalize num transition-[color,opacity] pointer-events-none duration-(--duration-fast) ease-out whitespace-nowrap group-not-data-ready:transition-none data-active:text-tx",
+              "grid h-full shrink-0 place-items-center rounded-sm bg-(--ground-up) px-space-2 type-label leading-none text-tx-2 capitalize num transition-[color,opacity] pointer-events-none duration-(--duration-fast) ease-out whitespace-nowrap group-not-data-ready:transition-none data-active:text-tx",
               edgeVariants({ rise: "flow" }),
             ]}
             data-active={active || undefined}

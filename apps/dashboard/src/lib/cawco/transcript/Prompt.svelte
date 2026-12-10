@@ -31,12 +31,15 @@
     }
     return fresh;
   }
-  /** Claude Code's mark of the option it recommends, at the end of its label. */
-  const RECOMMENDED = /\s*\(recommended\)\s*$/iu;
 </script>
 
 <script lang="ts">
-  import { questionsOf } from "@cawco/core/question";
+  import { askedOn } from "@cawco/core/element-asks";
+  import {
+    optionName,
+    questionsOf,
+    RECOMMENDED_MARK,
+  } from "@cawco/core/question";
   import type {
     PermissionResult,
     UserAnswers,
@@ -44,6 +47,7 @@
   } from "@cawco/core/session-messages";
   import { askWords } from "@cawco/core/words/asks";
   import { decisionsWords } from "@cawco/core/words/decisions";
+  import { elementAskWords } from "@cawco/core/words/element-asks";
   import { askerLine } from "@cawco/core/words/permission-lines";
   /**
    * The one human-in-the-loop surface, held in the composer's grown shape
@@ -80,21 +84,32 @@
   } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { dur } from "#lib/platform/motion/curves.svelte.js";
+  import { sessionProjectName } from "../home/home-state.svelte";
   import { hubSeam } from "../hub-live";
+  import Markdown from "../Markdown.svelte";
   import MessageBody from "../MessageBody.svelte";
   import OriginText from "../OriginText.svelte";
+  import PaneSaidOver from "../PaneSaidOver.svelte";
+  import { paneSaid } from "../pane-said.svelte";
   import { suggestedRule } from "../permission-summary";
+  import { putAway } from "../question/put-away.svelte";
+  import { openArtifactIn } from "../reference-open.svelte";
   import { sessionAgentMark } from "../session-status";
   import { permissionAnswer } from "../stores/asks.svelte";
   import { boardStore, isStale } from "../stores/board.svelte";
   import { takeOverBrowser } from "../stores/browsers.svelte";
   import { commandRecord } from "../stores/ledger.svelte";
-  import type { PendingPermission } from "../stores/sessions.svelte";
+  import {
+    type PendingPermission,
+    sessionsStore,
+  } from "../stores/sessions.svelte";
   import AskSubject from "./AskSubject.svelte";
+  import { trimLeadingBlank } from "./present";
   import SetChangeTable from "./SetChangeTable.svelte";
 
   let {
     request,
+    pane = "",
     onanswer,
     asker = "the agent",
     place = null,
@@ -103,6 +118,8 @@
     ontaken,
     seated = null,
   }: {
+    /** The conversation whose composer it grew in: what it says of its connection stands in the title (pane-said.svelte.ts). */
+    pane?: string;
     /**
      * The card stands under the reply that asks it, in a pin's thread
      * (shaping tsk-521), which already says who asks: no title and no
@@ -188,6 +205,22 @@
   const input = $derived(request.input);
   const questions = $derived(questionsOf(request.toolName, input));
   /**
+   * A question an agent asked on elements of an artifact's screen
+   * (`artifact_ask`): answered on that screen alone, where its element is
+   * lit, so the card opens it there instead of offering its options.
+   */
+  const onScreen = $derived(askedOn(input.on));
+  let opening = $state(false);
+  async function openScreen(artifact: string) {
+    opening = true;
+    putAway.delete(artifact);
+    try {
+      await openArtifactIn(request.instanceId, artifact, { top: true });
+    } finally {
+      opening = false;
+    }
+  }
+  /**
    * The questions an own-words field answers: a question card's, or a
    * browser ask's one, its reason, which Deny sends the field's words with.
    */
@@ -205,10 +238,22 @@
         : null)
   );
   const presentation = $derived(request.presentation);
+  /** The field a plan's approval carries its plan in (ExitPlanMode's input). */
+  const PLAN_FIELD = "plan";
+  /** A plan put to the person before the work starts: its yes is to go ahead. */
+  const planAsk = $derived(request.toolName === "ExitPlanMode");
+  /**
+   * Its changes are to one file, which the lede names: their diffs' heads
+   * name none. Changes to several files each name their own.
+   */
+  const oneFile = $derived(
+    new Set(presentation.changes.map((change) => change.path)).size === 1
+  );
   /** The asking session's mark: its agent, playing what it is doing. */
   const askingMark = $derived(sessionAgentMark(request.instanceId));
   /** Who asks and where: "Caw · cockpit". */
-  const who = $derived(askerLine(presentation));
+  /** Who asks, its project named only where it is not the conversation's own. */
+  const who = $derived(askerLine(presentation, sessionProjectName(pane)));
 
   /**
    * The command under the reason: one line until opened, so the sentence
@@ -569,10 +614,12 @@
     taking || (pressed !== null && record !== null && record.stage !== "failed")
   );
   const answerable = $derived(!out && reachable);
-  /** The wait line under the answer stands (`wait`): a refusal, or an answer that cannot reach the machine yet. */
-  const waiting = $derived(
-    (takeRefused ?? refused) !== null || !(out || reachable)
-  );
+  /**
+   * The wait line under the answer stands (`wait`): a refusal. An answer
+   * that cannot reach the machine yet waits with its buttons, the
+   * connection said in the title (pane-said.svelte.ts).
+   */
+  const waiting = $derived((takeRefused ?? refused) !== null);
 
   function answer(kind: "allow" | "deny" | "always"): void {
     if (!answerable) {
@@ -731,10 +778,8 @@
   }
 </script>
 
-<!-- Under the buttons, one line when there is something the buttons cannot
-     say: the session's machine or the socket cannot carry an answer yet, or
-     the hub refused the one sent and said why. A live region, so the
-     refusal is heard. -->
+<!-- Under the buttons, one line when the hub refused the answer sent and
+     said why. A live region, so the refusal is heard. -->
 {#snippet wait()}
   {#if takeRefused ?? refused}
     <p
@@ -744,14 +789,6 @@
       role="status"
     >
       {takeRefused ?? refused}
-    </p>
-  {:else if !out && offline}
-    <p data-slot="wait" class="basis-full type-meta text-tx-2" role="status">
-      Machine offline, can't answer yet.
-    </p>
-  {:else if !(out || reachable)}
-    <p data-slot="wait" class="basis-full type-meta text-tx-2" role="status">
-      Reconnecting, can't answer yet.
     </p>
   {/if}
 {/snippet}
@@ -778,18 +815,29 @@
   >
     <!-- The asking session's own mark, as every session is drawn: the
          title's words say what kind of ask it is. -->
-    <AgentMark
-      agent={askingMark.agent ?? ""}
-      class="flex-none"
-      data-slot="glyph"
-      size="dot"
-      state={askingMark.state}
-    />
-    <span
-      data-slot="title"
-      class="min-w-0 shrink-100 overflow-clip text-ellipsis whitespace-nowrap"
-      >{text}</span
-    >
+    {#snippet head()}
+      <AgentMark
+        agent={askingMark.agent ?? ""}
+        class="flex-none"
+        data-slot="glyph"
+        size="dot"
+        state={askingMark.state}
+      />
+      <span
+        data-slot="title"
+        class="min-w-0 shrink-100 overflow-clip text-ellipsis whitespace-nowrap"
+        >{text}</span
+      >
+    {/snippet}
+    <!-- What the conversation says of its connection stands in the ask's
+         title, where the reader acts (pane-said.svelte.ts). -->
+    <span class="min-w-0 shrink-100">
+      <PaneSaidOver said={paneSaid(sessionsStore.session(pane) ?? undefined)}>
+        <span class="flex min-w-0 items-center gap-space-2">
+          {@render head()}
+        </span>
+      </PaneSaidOver>
+    </span>
     {#if place && place.of > 1}
       <Badge
         data-num
@@ -880,13 +928,13 @@
         disabled={!answerable}
         oninput={(event) => writeOther(asked?.[0], event.currentTarget.value)}
         onkeydown={ownEnter}
-        placeholder={askWords.yourAnswer}
+        placeholder={askWords.noteFor(asker)}
         value={others[browserAsk.reason] ?? ""}
       />
       <!-- What the answer reaches, before the person commits to it: the
            permission card's own line for that. -->
       <p data-slot="detail" class="mt-space-2 type-body text-tx-2">
-        No agent can see or use this browser until you hand it back.
+        {askWords.browserHeld}
       </p>
     </div>
     <div
@@ -983,16 +1031,15 @@
           <!-- What the person needs to answer, over the question it is for,
                in the transcript's own words (MessageBody): the card covers
                the transcript, so the background is read here. Long, it
-               scrolls in half the card's room (`--ask-max`), the question
+               scrolls in half the card's room (`max-h-ask-context`), the question
                and its options under it staying where they are answered;
                seated in a thread, nothing is capped. -->
           <div
             data-slot="context"
             class={[
-              "min-w-0 max-h-(--context-max) overflow-y-auto overscroll-contain kit-edge-fade-block group-data-railed/body:ps-space-2",
+              "min-w-0 max-h-ask-context overflow-y-auto overscroll-contain kit-edge-fade-block group-data-railed/body:ps-space-2",
               qi > 0 && "mt-space-2",
             ]}
-            style:--context-max="calc(var(--ask-max) / 2)"
           >
             <MessageBody source={q.context} />
           </div>
@@ -1026,8 +1073,8 @@
                convention, in the label it answers with) shows the kit's
                Recommended badge after its name instead; its answer is the
                label as it came. -->
-          {@const recommended = RECOMMENDED.test(label)}
-          {@const name = label.replace(RECOMMENDED, "")}
+          {@const recommended = RECOMMENDED_MARK.test(label)}
+          {@const name = optionName(label)}
           {#if list}
             <span class="block min-w-0"
               ><span
@@ -1056,7 +1103,9 @@
             >
           {/if}
         {/snippet}
-        {#if own === 0}
+        {#if onScreen}
+          <!-- Answered on the screen it asks about (below). -->
+        {:else if own === 0}
           <!-- A question with no options: its answer is the reader's own
                words, so the field "Other" opens stands open in the
                options' place, the question's one tab stop. -->
@@ -1142,6 +1191,16 @@
           {/if}
         {/if}
       {/each}
+      {#if onScreen}
+        <Button
+          class="mt-space-2"
+          label={elementAskWords.answerOnScreen}
+          onclick={() => openScreen(onScreen.artifact)}
+          pending={opening}
+          size="sm"
+          variant="primary"
+        />
+      {/if}
       <!-- Whether work waits on the answer: what is paused until it, or
            what the agent went ahead with meanwhile (core
            permission-presentation.ts `stanceOf`, the words the push
@@ -1171,7 +1230,7 @@
         style:--part="2"
         style:--part-delay="calc(var(--part) * calc(var(--duration-fast) / 2))"
       >
-        {#if !pressAnswers}
+        {#if !(pressAnswers || onScreen)}
           <!-- Several questions or picks: the one act sends them. -->
           <Button
             variant="primary"
@@ -1279,11 +1338,13 @@
       {#if presentation.changes.length > 0}
         <div class="mt-space-2 flex flex-col gap-space-2">
           {#each presentation.changes as change, i (i)}
+            {@const sides = trimLeadingBlank(change.before, change.after)}
             <DiffView
               cap="calc(0.4 * 100dvh)"
               filePath={change.path}
-              newContent={change.after}
-              oldContent={change.before}
+              named={!oneFile}
+              newContent={sides.after}
+              oldContent={sides.before}
             />
           {/each}
         </div>
@@ -1293,7 +1354,10 @@
       {#if presentation.setTables && presentation.setTables.length > 0}
         <div class="mt-space-3 flex flex-col gap-space-3">
           {#each presentation.setTables as table (table.change)}
-            <SetChangeTable {table} />
+            <SetChangeTable
+              alone={presentation.setTables.length === 1}
+              {table}
+            />
           {/each}
         </div>
       {/if}
@@ -1306,23 +1370,36 @@
           })}
         >
           {#each presentation.fields as field, i (`${i}:${field.key}`)}
+            {@const plan = field.key === PLAN_FIELD}
             <div
               data-slot="prompt-field"
               class="flex flex-col gap-space-1 min-w-0"
             >
-              <dt class="type-label text-tx-2">
+              <!-- A plan's key is the lede's "the plan": said to a screen
+                   reader alone. -->
+              <dt class={["type-label text-tx-2", plan && "sr-only"]}>
                 {field.key}
               </dt>
-              <!-- A sentence reads in the body's face; only code is mono. -->
-              <dd
-                class={[
-                  "kit-edge-fade-block max-h-50 overflow-auto text-tx whitespace-pre-wrap break-words",
-                  field.kind === "words" ? "type-body" : "type-code",
-                ]}
-                data-kind={field.kind}
-              >
-                {field.value}
-              </dd>
+              <!-- A sentence reads in the body's face; only code is mono. A
+                   plan is the agent's markdown, drawn as its replies are. -->
+              {#if plan}
+                <dd
+                  class="kit-edge-fade-block max-h-50 overflow-auto text-tx"
+                  data-kind="markdown"
+                >
+                  <Markdown source={field.value} />
+                </dd>
+              {:else}
+                <dd
+                  class={[
+                    "kit-edge-fade-block max-h-50 overflow-auto text-tx whitespace-pre-wrap break-words",
+                    field.kind === "words" ? "type-body" : "type-code",
+                  ]}
+                  data-kind={field.kind}
+                >
+                  {field.value}
+                </dd>
+              {/if}
             </div>
           {/each}
         </dl>
@@ -1358,10 +1435,10 @@
         disabled={disabledOf("allow")}
         failed={failedOf("allow")}
         icon={IconTick}
-        label="Approve"
+        label={planAsk ? askWords.goAhead : "Approve"}
         onclick={() => answer("allow")}
         pending={pendingOf("allow")}
-        pendingLabel="Approving…"
+        pendingLabel={planAsk ? askWords.goingAhead : "Approving…"}
         size="sm"
         variant="primary"
       />

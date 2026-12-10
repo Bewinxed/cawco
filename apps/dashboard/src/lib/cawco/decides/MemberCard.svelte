@@ -9,7 +9,7 @@
   import type { Member } from "@cawco/core/decides";
   import { decidesWords } from "@cawco/core/words/decides";
   import type { Snippet } from "svelte";
-  import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import { Facts as FactLine } from "#lib/components/ui/facts/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
@@ -55,9 +55,6 @@
     /** Its name alone, its job in the house tooltip on its head (Roster `brief`). */
     brief?: boolean;
   } = $props();
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const ownLevel = rise("panel");
 </script>
 
 {#snippet head(props: Record<string, unknown> = {})}
@@ -89,7 +86,6 @@
 {/snippet}
 
 <article
-  data-level={ownLevel}
   class={elevatedVariants({
     look: "panel",
     class: cn([

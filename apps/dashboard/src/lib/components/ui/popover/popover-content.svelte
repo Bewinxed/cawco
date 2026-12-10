@@ -35,8 +35,23 @@
     "transition-opacity duration-(--duration-slow) ease-drawer [--kit-rise:0_calc(-1*var(--spacing-space-2))] side-left:[--kit-rise:var(--spacing-space-2)_0] side-right:[--kit-rise:calc(-1*var(--spacing-space-2))_0] side-top:[--kit-rise:0_var(--spacing-space-2)] data-closed:opacity-0 starting:data-open:opacity-0 data-closed:duration-(--duration-base) motion-safe:data-closed:scale-(--pop-scale) motion-safe:starting:data-open:scale-(--pop-scale) motion-safe:[transition-property:opacity,translate,scale] motion-safe:data-closed:[translate:var(--kit-rise)] motion-safe:starting:data-open:[translate:var(--kit-rise)] in-data-placing:opacity-0 motion-safe:in-data-placing:scale-(--pop-scale) motion-safe:in-data-placing:[translate:var(--kit-rise)]";
 
   export const floatingSurface = tv({
-    base: "surface rounded-lg p-space-2 text-tx",
+    base: "rounded-lg p-space-2 text-tx",
     variants: {
+      /** Where it stands on the ladder, from where it opens (it renders
+          there, ui/top-layer): a float two steps up (theme.css `surface`);
+          a step up with a float's edge (`surface-step`: a card that hangs
+          from its anchor, the anchor's own fill, HangCard; the side panel
+          beside the page, SideSurface); or a hanging card's kit surface,
+          which the card draws (`card`). */
+      stands: {
+        float: "surface",
+        step: "surface-step",
+        card: "",
+        /* A float that points at what it stands on with its arrow
+           (ui/layer-arrow): its look drawn so the arrow is one shape with
+           it (theme.css `surface-arrowed`). */
+        arrowed: "relative surface-arrowed",
+      },
       /** A surface of rows (a menu, its submenus, a select): its rows stand
           space-1 in from its edge, their end corners concentric with its
           own (menu-item), the same in a menu and in the submenu it opens. */
@@ -46,13 +61,13 @@
         hang: "motion-reduce:transition-opacity motion-reduce:duration-(--duration-slow) motion-reduce:ease-drawer motion-reduce:data-closed:opacity-0 motion-reduce:starting:data-open:opacity-0 motion-reduce:data-closed:duration-(--duration-base)",
       },
     },
-    defaultVariants: { motion: "pop" },
+    defaultVariants: { motion: "pop", stands: "float" },
   });
 
-  /** Its callers' motion; the inset is the kit surface's own. */
+  /** Its callers' motion; the inset and where it stands are the kit surface's own. */
   export type FloatingSurfaceLooks = Omit<
     VariantProps<typeof floatingSurface>,
-    "inset"
+    "inset" | "stands"
   >;
 
   /** Its callers' looks, each as they drew it: its width (the kit's, or the
@@ -104,22 +119,24 @@
 
 <script lang="ts">
   import { Popover as PopoverPrimitive } from "bits-ui";
-  import { type ComponentProps, untrack } from "svelte";
+  import { untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import {
     type LayerPlacement,
     layerProps,
   } from "#lib/components/ui/anchored.svelte.js";
-  import { kitSurfaceLevel } from "#lib/components/ui/elevated/index.js";
   import FloatingBody from "#lib/components/ui/floating-body.svelte";
   import { pressedAway } from "#lib/components/ui/floating-presence.js";
+  import {
+    arrowDepth,
+    LayerArrow,
+  } from "#lib/components/ui/layer-arrow/index.js";
   import { markMenuEnds } from "#lib/components/ui/menu-item/index.js";
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import { numberOf } from "#lib/platform/motion/curves.svelte.js";
   import { type Morph, morph } from "#lib/platform/motion/morph.svelte.js";
-  import { cn, type WithoutChildrenOrChild } from "#lib/utils.js";
+  import { cn } from "#lib/utils.js";
   import { browser } from "$app/env";
-  import PopoverPortal from "./popover-portal.svelte";
 
   let {
     ref = $bindable(null),
@@ -131,9 +148,12 @@
     collisionPadding,
     customAnchor,
     fixedSide = false,
-    portalProps,
+    pointsAt,
+    beside = false,
     morphs,
     bare = false,
+    arrow = false,
+    glides = false,
     ownWidth = false,
     width,
     height,
@@ -159,13 +179,24 @@
     LayerPlacement &
     PopoverContentLooks &
     FloatingSurfaceLooks & {
-      portalProps?: WithoutChildrenOrChild<
-        ComponentProps<typeof PopoverPortal>
-      >;
       /** How it tweens to a new size (motion/morph): across too, or held still. */
       morphs?: Morph;
       /** It draws no surface (padding, edge, fill, shadow): what it holds is the surface. */
       bare?: boolean;
+      /**
+       * It points at what it stands on with its arrow (ui/layer-arrow), as
+       * a tour's step points at the element it is about: the arrow stands
+       * out of the side facing its anchor, at the anchor's centre, and the
+       * float stands the arrow's depth further off. Its rows never run to
+       * its edge (`pad` none would clip the arrow).
+       */
+      arrow?: boolean;
+      /**
+       * It glides to a new anchor its site names while it stands open (a
+       * question's walk), from where it was drawn, on the compositor
+       * (anchored.svelte.ts `data-anchor-glide`), its arrow with it.
+       */
+      glides?: boolean;
       /**
        * Its site sizes it to a room narrower than the screen, under the
        * phone line too, where the viewport's width would be wrong: the
@@ -218,15 +249,26 @@
     onCloseAutoFocus: () => onCloseAutoFocus,
   });
 
+  /** Where it stands on the ladder: a hanging card's, an arrowed float's, or the kit float's. */
+  const stands = $derived.by(() => {
+    if (motion === "hang") {
+      return "card";
+    }
+    return arrow ? "arrowed" : "float";
+  });
+
   /** Its layer's box: on its trigger, or the element its site names (anchored.svelte.ts). */
   const layer = layerProps(() => ({
     side,
     align,
-    sideOffset,
+    sideOffset: arrow ? sideOffset + arrowDepth("float") : sideOffset,
     alignOffset,
+    arrow,
     collisionPadding: inset,
     customAnchor,
     fixedSide,
+    pointsAt,
+    beside,
     spans: phoneWide && phone.current,
   }));
 
@@ -263,12 +305,6 @@
     }
   });
 
-  /**
-   * One step above the surface it opens in (theme.css `surface`), or the
-   * level its hanging card rose to (`kitSurfaceLevel`).
-   */
-  const surfaceLevel = kitSurfaceLevel(untrack(() => motion) === "hang");
-
   /* Its end rows follow its curve, the rows between join (menu-item/ends.ts). */
   $effect(() => {
     if (ref) {
@@ -277,47 +313,54 @@
   });
 </script>
 
+{#snippet pointed()}
+  {@render children?.()}
+  <LayerArrow size="float" slot="popover-arrow" />
+{/snippet}
+
 <!-- Mounted by bits-ui's forceMount and drawn while its presence says so:
-     the page has its pointer back at the dismissal (floating-presence). -->
-<PopoverPortal {...portalProps}>
-  <PopoverPrimitive.ContentStatic
-    data-level={surfaceLevel}
-    {preventOverflowTextSelection}
-    class={cn(
-      floatingSurface({ motion }),
-      "flex w-72 origin-(--kit-origin) flex-col gap-4 type-label outline-hidden",
-      bare &&
-        "border-current border-none bg-none bg-transparent p-0 shadow-none",
-      popoverContentVariants({
-        width,
-        height,
-        overflow,
-        pad,
-        gap,
-        look,
-      }),
-      /* Under the phone line its layer spans its room (`spans`), and it
+     the page has its pointer back at the dismissal (floating-presence). It
+     renders where it opens, in the top layer (its layer's box), two steps
+     above the surface it opens in, or, hanging (`hang`), as the card that
+     hangs it draws it (HangCard). -->
+<PopoverPrimitive.ContentStatic
+  {preventOverflowTextSelection}
+  class={cn(
+    floatingSurface({
+      motion,
+      stands,
+    }),
+    "flex w-72 origin-(--kit-origin) flex-col gap-4 type-label outline-hidden",
+    bare && "border-current border-none bg-none bg-transparent p-0 shadow-none",
+    popoverContentVariants({
+      width,
+      height,
+      overflow,
+      pad,
+      gap,
+      look,
+    }),
+    /* Under the phone line its layer spans its room (`spans`), and it
          fills its layer, whatever width its site gives. */
-      phoneWide && "max-phone:w-full max-phone:max-w-none",
-      className
-    )}
-    data-slot="popover-content"
-    forceMount
-    onCloseAutoFocus={away.onCloseAutoFocus}
-    onInteractOutside={away.onInteractOutside}
-    {trapFocus}
-    bind:ref
-    {...restProps}
-  >
-    {#snippet child(snippet)}
-      <FloatingBody
-        attach={comesIn}
-        {callerChild}
-        {children}
-        {forceMount}
-        {snippet}
-        wrapper={layer}
-      />
-    {/snippet}
-  </PopoverPrimitive.ContentStatic>
-</PopoverPortal>
+    phoneWide && "max-phone:w-full max-phone:max-w-none",
+    className
+  )}
+  data-slot="popover-content"
+  forceMount
+  onCloseAutoFocus={away.onCloseAutoFocus}
+  onInteractOutside={away.onInteractOutside}
+  {trapFocus}
+  bind:ref
+  {...restProps}
+>
+  {#snippet child(snippet)}
+    <FloatingBody
+      attach={comesIn}
+      {callerChild}
+      children={arrow ? pointed : children}
+      {forceMount}
+      {snippet}
+      wrapper={glides ? { ...layer, "data-anchor-glide": "" } : layer}
+    />
+  {/snippet}
+</PopoverPrimitive.ContentStatic>

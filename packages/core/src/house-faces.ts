@@ -1,18 +1,21 @@
 /**
- * The house faces every CawCo web surface draws in: Geist for the product
- * and Geist Mono for code, paths and IDs (the owner's pick on the design
- * system board, 2026-11-30, moving the house off Atkinson Hyperlegible), and
- * Nunito for the wordmark: the dashboard, the canvas's chrome and every
- * decision page, each from the same files and the same rules. Each is one
- * variable file, so a page draws every character the font holds, not only a
- * web subset's. The Geist files are `Geist/variable/Geist[wght].ttf` and
- * `GeistMono/variable/GeistMono[wght].ttf` from Vercel's geist-font v1.9.2
- * release (`geist-font-v1.9.2.zip`, SHA-256
- * 15f066d58dcb99fb10014a49913009fdaf41e464cfb8851a44b44e593c95d3d8), kept
- * with their licence (its `OFL.txt`) in the repository's `assets/fonts/`;
- * the Nunito file is Nunito 3.602's latin cut (Fontsource's latin subset, as
- * a TTF), the one the Apple app ships (CawCoDesign's Resources/Fonts). None
- * is patched.
+ * The house faces every CawCo web surface draws in: a font set's sans for
+ * the product's words and titles and its mono for code, paths and IDs, and
+ * Nunito for the wordmark. The person picks the set ({@link FONT_SETS}):
+ * Source Sans 3 with Source Code Pro, the house's, drawn with no pick; IBM
+ * Plex Sans with IBM Plex Mono; or Atkinson Hyperlegible Next with its Mono
+ * (the owner's picks on the font-set board, 2026-12-06). A surface with no pick (a decision page,
+ * the canvas's chrome) draws in the house set.
+ * - Each set's files are Google Fonts' own (github.com/google/fonts, commit
+ *   4662aa00aa3c, `ofl/<family>/`), the variable one where the family has
+ *   one, upright only (an italic is the browser's slant), each with its
+ *   `OFL.txt` in `assets/fonts/<family>/`. IBM Plex Mono has no variable
+ *   file, so its Regular, Medium and Bold stand for the code's weights.
+ * - Nunito is Nunito 3.602's latin cut (Fontsource's latin subset, as a
+ *   TTF), the one the Apple app ships (CawCoDesign's Resources/Fonts).
+ * None is patched. Every face keeps its hinting, in Google's files `prep`
+ * and `gasp` alone (symmetric smoothing at every size), so Windows and
+ * FreeType render small text as they render the rest.
  *
  * - Each face is served as woff2 pieces cut from its file when a surface is
  *   built ({@link houseFaceSheet}): Google Fonts' latin range, its latin-ext
@@ -21,7 +24,7 @@
  *   together they hold every character of the file and every glyph text
  *   reaches through the layout features the face keeps (all of the sans
  *   face's that a browser can apply; {@link HouseFace.leaves}). The cut is
- *   HarfBuzz's subsetter (subset-font 2.9.0, which keeps the `wght` axis
+ *   HarfBuzz's subsetter (subset-font 2.9.0, which keeps a face's axes
  *   and each face's hinting), the compression Google's woff2
  *   encoder (woff2-encoder 2.0.0), both WebAssembly.
  * - The decision host serves them on every preview origin (decision-host.ts),
@@ -47,12 +50,17 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { type FontSet, HOUSE_SET, SET_FAMILY } from "@cawco/core/font-sets";
 import type { Font, FontCollection } from "fontkit";
 import { z } from "zod";
 import coverage from "./house-faces.json" with { type: "json" };
 
 /** Which role a face plays: words, code, paths and IDs, or the wordmark. */
-export type FaceRole = "sans" | "mono" | "wordmark";
+export type ProductRole = "sans" | "mono" | "wordmark";
+
+/** The family a served face's rules name: a set's face its role's ({@link SET_FAMILY}), the wordmark its own. */
+const servedFamily = (face: { family: string; role: ProductRole }): string =>
+  face.role === "wordmark" ? face.family : SET_FAMILY[face.role];
 
 /**
  * The local face a house face falls back to: Capsize's metrics for it
@@ -67,8 +75,12 @@ interface LocalFallback {
 
 /** A house face: its family as a page's CSS names it, its file and its weight axis. */
 interface HouseFace {
-  /** Its file's own `wght` axis as `font-weight` takes it, `300 900`; the faces script holds it to the file's. */
-  axis: string;
+  /**
+   * Its file's own `wght` axis as `font-weight` takes it, `300 900`, or
+   * null for a file of one weight (no axis); the faces script holds it to
+   * the file's.
+   */
+  axis: string | null;
   /** Where its file is kept: the repository's `assets/fonts/`, or the Apple app's fonts. */
   dir: "assets" | "apple";
   fallback: LocalFallback;
@@ -86,7 +98,9 @@ interface HouseFace {
    * they reach (the faces script counts them; the sans face may leave none).
    */
   leaves: readonly string[];
-  role: FaceRole;
+  role: ProductRole;
+  /** The font set it stands in; null for the wordmark, which every set shares. */
+  set: FontSet | null;
   /**
    * The `wght` range its pieces keep and its `@font-face` rules declare:
    * {@link axis}, or a narrower range HarfBuzz instances the axis to
@@ -110,41 +124,108 @@ const ARIAL: LocalFallback = {
   alike: ["Liberation Sans", "Arimo"],
 };
 
-/** The faces, upright, each one variable file. */
+const COURIER: LocalFallback = {
+  metrics: "courierNew",
+  alike: ["Liberation Mono", "Cousine"],
+};
+
+/**
+ * Every weight a house surface sets code in: 400 and 500 from the weight
+ * tokens, and 700 where a `strong` holds code (Tailwind's preflight sets it
+ * `bolder`). No stylesheet sets anything under 400 or over 700.
+ */
+const CODE_WEIGHTS = "400 700";
+
+/**
+ * Source Code Pro's `ccmp` composes a letter of the latin piece with a mark
+ * only the latin-ext piece holds (G with a combining tilde), which no piece
+ * can draw whole, so its pieces leave `ccmp` out.
+ */
+const SOURCE_CODE_LEAVES = [...PICKER_ONLY, "ccmp"] as const;
+
+/** A set's face: its role, family, file, the weights it serves and its file's axis (null for a static file). */
+const setFace = (
+  set: FontSet,
+  role: "sans" | "mono",
+  family: string,
+  file: string,
+  axis: string | null,
+  weight: string,
+  leaves: readonly string[] = role === "sans" ? [] : PICKER_ONLY
+): HouseFace => ({
+  set,
+  role,
+  family,
+  file,
+  dir: "assets",
+  hinting: true,
+  axis,
+  weight,
+  leaves,
+  fallback: role === "sans" ? ARIAL : COURIER,
+});
+
+/** The faces: each font set's, then the wordmark. */
 const HOUSE_FACES: readonly HouseFace[] = [
+  setFace(
+    "source",
+    "sans",
+    "Source Sans 3",
+    "source-sans-3/SourceSans3VF.ttf",
+    "200 900",
+    "200 900"
+  ),
+  setFace(
+    "source",
+    "mono",
+    "Source Code Pro",
+    "source-code-pro/SourceCodeProVF.ttf",
+    "200 900",
+    CODE_WEIGHTS,
+    SOURCE_CODE_LEAVES
+  ),
+  setFace(
+    "plex",
+    "sans",
+    "IBM Plex Sans",
+    "ibm-plex-sans/IBMPlexSansVF.ttf",
+    "100 700",
+    "100 700"
+  ),
+  ...(
+    [
+      ["IBMPlexMono-Regular.ttf", "400"],
+      ["IBMPlexMono-Medium.ttf", "500"],
+      ["IBMPlexMono-Bold.ttf", "700"],
+    ] as const
+  ).map(([file, weight]) =>
+    setFace(
+      "plex",
+      "mono",
+      "IBM Plex Mono",
+      `ibm-plex-mono/${file}`,
+      null,
+      weight
+    )
+  ),
+  setFace(
+    "atkinson",
+    "sans",
+    "Atkinson Hyperlegible Next",
+    "atkinson-hyperlegible-next/AtkinsonHyperlegibleNextVF.ttf",
+    "200 800",
+    "200 800"
+  ),
+  setFace(
+    "atkinson",
+    "mono",
+    "Atkinson Hyperlegible Mono",
+    "atkinson-hyperlegible-mono/AtkinsonHyperlegibleMonoVF.ttf",
+    "200 800",
+    CODE_WEIGHTS
+  ),
   {
-    role: "sans",
-    family: "Geist Variable",
-    file: "Geist.ttf",
-    dir: "assets",
-    hinting: true,
-    axis: "100 900",
-    weight: "100 900",
-    // Geist's aalt alone reaches its four white-bracket alternates
-    // (braceleft.alt.white and its kin), 0.7 KB of the latin piece.
-    leaves: [],
-    fallback: ARIAL,
-  },
-  {
-    role: "mono",
-    family: "Geist Mono Variable",
-    file: "GeistMono.ttf",
-    dir: "assets",
-    // Geist Mono carries no glyph instructions, only `prep` and `gasp`
-    // (symmetric smoothing at every size), as Geist does: kept, so Windows
-    // and FreeType render its small code as they render the words.
-    hinting: true,
-    axis: "100 900",
-    fallback: { metrics: "courierNew", alike: ["Liberation Mono", "Cousine"] },
-    // Every weight a house surface sets code in: 400 and 500 from the
-    // weight tokens ("Nothing in product UI goes above 500"), and 700 where
-    // a `strong` holds code (Tailwind's preflight sets it `bolder`, 400 to
-    // 700, as a 500 heading's is). No stylesheet sets anything under 400
-    // or over 700.
-    weight: "400 700",
-    leaves: PICKER_ONLY,
-  },
-  {
+    set: null,
     role: "wordmark",
     family: "Nunito Variable",
     file: "Nunito.ttf",
@@ -278,11 +359,34 @@ const MARK = /^\p{M}$/u;
  * piece, as Google's latin and latin-ext ranges both hold U+0304, U+0308
  * and U+0329: a browser shapes a letter and its marks in the first piece
  * that holds them all, so a mark in a piece apart from its letter would
- * lose what the two make together (JetBrains Mono's IJ with an acute is
+ * lose what the two make together (a face whose IJ with an acute is
  * one glyph, reached only from both in one font).
  */
 export const isMark = (point: number): boolean =>
   MARK.test(String.fromCodePoint(point));
+
+/**
+ * A face's line box centred on its capitals, as shares of the em: the room
+ * above the cap height made the room below the baseline, out of the face's
+ * own ascent and descent together. The house's mark box stands its words by
+ * that (design.css `mark-box`: a line box's middle is its capitals'
+ * middle), so every face but the wordmark is drawn so by its rules'
+ * `ascent-override` and `descent-override` (Source Sans 3's capitals stood
+ * 18 units of 1000 high in its own box, IBM Plex's 26 low, Source Code
+ * Pro's 25 low; Atkinson Hyperlegible's already stand centred).
+ */
+export const centredLines = (font: {
+  ascent: number;
+  capHeight: number;
+  descent: number;
+  unitsPerEm: number;
+}): { ascent: number; descent: number } => {
+  const below = (font.ascent - font.descent - font.capHeight) / 2;
+  return {
+    ascent: (font.capHeight + below) / font.unitsPerEm,
+    descent: below / font.unitsPerEm,
+  };
+};
 
 /** One piece of a house face as a surface serves it. */
 export interface FacePiece extends HouseFace {
@@ -290,6 +394,8 @@ export interface FacePiece extends HouseFace {
   bytes: Uint8Array<ArrayBuffer>;
   /** The cut it is: `latin`, `latin-ext` or `more`; split for a first paint, `first` and `latin`. */
   cut: string;
+  /** Its line box centred on its capitals ({@link centredLines}); none for the wordmark, which keeps its own. */
+  lines: { ascent: number; descent: number } | null;
   /** Its file's name, its content's hash: `face-<hash>.woff2`, kept for good. */
   name: string;
   /** The code points it holds, its `unicode-range`. */
@@ -318,6 +424,7 @@ export async function cutHouseFaces(
     const file = Buffer.from(face.bytes);
     const font = faceOf(create(file), face.file);
     const held = heldBy(font);
+    const lines = face.role === "wordmark" ? null : centredLines(font);
     const keep = featuresOf(font).filter((tag) => !face.leaves.includes(tag));
     const marks = held.filter(isMark);
     const placed = new Set<number>();
@@ -336,7 +443,7 @@ export async function cutHouseFaces(
         ...marks.filter((point) => allMarks || holds(range, point)),
       ];
       pieces.push(
-        await cutPiece(face, cut, points, {
+        await cutPiece(face, cut, points, lines, {
           subsetFont,
           compress,
           options: subsetOptions(face, keep, options.glyphNames ?? false),
@@ -352,6 +459,7 @@ async function cutPiece(
   face: FaceFile,
   cut: string,
   points: number[],
+  lines: FacePiece["lines"],
   tools: {
     compress: (sfnt: Uint8Array) => Promise<Uint8Array>;
     options: { targetFormat: "sfnt" };
@@ -374,6 +482,7 @@ async function cutPiece(
   return {
     ...face,
     cut,
+    lines,
     range: pairsOf(points),
     bytes,
     // @limit measured: 16 hex characters are 64 bits of SHA-256; one name per font file the dashboard ships, so two collide after about 2^32 names
@@ -382,7 +491,7 @@ async function cutPiece(
 }
 
 /** What a surface's first paint draws in each face, as text: every character of it, each once or more. */
-export type FirstPaintText = Record<FaceRole, string>;
+export type FirstPaintText = Record<ProductRole, string>;
 
 /**
  * The house pieces with each face's latin piece split in two for a surface
@@ -434,8 +543,12 @@ export async function firstPaintPieces(
         false
       ),
     };
-    pieces.push(await cutPiece(face, "first", [...first, ...marks], tools));
-    pieces.push(await cutPiece(face, "latin", [...rest, ...marks], tools));
+    pieces.push(
+      await cutPiece(face, "first", [...first, ...marks], piece.lines, tools)
+    );
+    pieces.push(
+      await cutPiece(face, "latin", [...rest, ...marks], piece.lines, tools)
+    );
   }
   return pieces;
 }
@@ -493,10 +606,10 @@ export const subsetOptions = (
     glyphNames,
     keepFeatures: [...keep],
     noHinting: !face.hinting,
-    ...(face.weight === face.axis
-      ? {}
-      : { variationAxes: { wght: { min, max } } }),
   };
+  if (face.axis !== null && face.weight !== face.axis) {
+    options.variationAxes = { wght: { min, max } };
+  }
   return options;
 };
 
@@ -520,21 +633,32 @@ const unicodeRange = (ranges: [number, number][]): string =>
     })
     .join(", ");
 
-/** A piece's `@font-face` rule, its file at `url`. */
+/** A piece's `@font-face` rule, its file at `url`, under the family it is served as ({@link servedFamily}). */
 const faceRule = (piece: FacePiece, url: string): string =>
   `@font-face {
-  font-family: '${piece.family}';
-  font-style: normal;
+  font-family: '${servedFamily(piece)}';
   font-display: swap;
   font-weight: ${piece.weight};
   src: url(${url}) format('woff2');
-  unicode-range: ${unicodeRange(piece.range)};
+  unicode-range: ${unicodeRange(piece.range)};${
+    piece.lines
+      ? `
+  ascent-override: ${percent(piece.lines.ascent)};
+  descent-override: ${percent(piece.lines.descent)};
+  line-gap-override: 0%;`
+      : ""
+  }
 }`;
 
-/** A face's fallback rule ({@link FaceFallback}): its local faces, sized to the face. */
-const fallbackRule = (fallback: FaceFallback): string =>
+/** A share of the em as a descriptor's percentage, to a hundredth of a unit of 1000. */
+function percent(share: number): string {
+  return `${Number((share * 100).toFixed(3))}%`;
+}
+
+/** A face's fallback rule ({@link FaceFallback}) under `family`: its local faces, sized to the face. */
+const fallbackRule = (fallback: FaceFallback, family: string): string =>
   `@font-face {
-  font-family: '${fallback.family}';
+  font-family: '${family}';
 ${Object.entries(fallback.descriptors)
   .map(([name, value]) => `  ${name}: ${value};`)
   .join("\n")}
@@ -547,16 +671,32 @@ ${Object.entries(fallback.descriptors)
  */
 export async function houseFaceSheet(
   at: string,
-  pieces?: FacePiece[]
+  options: {
+    pieces?: FacePiece[];
+    sets?: readonly (FontSet | null)[];
+  } = {}
 ): Promise<{
   css: string;
   files: [name: string, bytes: Uint8Array<ArrayBuffer>][];
 }> {
-  const sheet = pieces ?? (await houseFacePieces());
+  const sets = options.sets ?? [HOUSE_SET, null];
+  const sheet = (options.pieces ?? (await houseFacePieces())).filter((piece) =>
+    sets.includes(piece.set)
+  );
+  // Each face's fallback once, named after the family its face is served as.
+  const fallbackAs = new Map(
+    sheet.map((piece) => [
+      `${piece.family} Fallback`,
+      `${servedFamily(piece)} Fallback`,
+    ])
+  );
   return {
     css: `${[
       ...sheet.map((piece) => faceRule(piece, `${at}${piece.name}`)),
-      ...Object.values(COVERAGE.fallbacks).map(fallbackRule),
+      ...COVERAGE.fallbacks.flatMap((fallback) => {
+        const family = fallbackAs.get(fallback.family);
+        return family ? [fallbackRule(fallback, family)] : [];
+      }),
     ].join("\n")}\n`,
     files: sheet.map((piece) => [piece.name, piece.bytes]),
   };
@@ -580,20 +720,23 @@ export interface FaceFallback {
 }
 
 /**
- * The data file's shape: each face's coverage and fallback by role, each
- * file's own version string, and the pieces a decision page preloads: the
- * latin pieces of the faces its first paint sets (the sans face's and the
- * mono face's, as a decision page loads them).
+ * The data file's shape: the house set's and the wordmark's coverage by
+ * role, each family's fallback, each file's own version string, and the
+ * pieces a decision page preloads: the latin pieces of the faces its first
+ * paint sets (the house set's sans and mono, as a decision page loads
+ * them).
  */
 export interface HouseCoverage {
-  faces: Record<FaceRole, FaceCoverage>;
-  fallbacks: Record<FaceRole, FaceFallback>;
+  /** The house set's and the wordmark's coverage by role: what a decision page, which has no pick, may say. */
+  faces: Record<ProductRole, FaceCoverage>;
+  /** Each family's fallback, one a family. */
+  fallbacks: FaceFallback[];
   from: Record<string, string>;
   preload: string[];
 }
 
 /** The faces whose latin pieces a decision page's first paint sets. */
-export const FIRST_PAINT_ROLES: readonly FaceRole[] = ["sans", "mono"];
+export const FIRST_PAINT_ROLES: readonly ProductRole[] = ["sans", "mono"];
 
 const COVERAGE: HouseCoverage = coverage;
 

@@ -443,7 +443,7 @@
     <!-- 16px and flush in a strip's room. -->
     <Mark
       aria-hidden="true"
-      class="size-icon-md flex-none text-tx-2"
+      class="size-icon-16 flex-none text-tx-2"
       data-slot="empty-mark"
     />
     <!-- One line: what is missing. -->
@@ -470,7 +470,7 @@
     <span class="lead-mark type-title">
       <Mark
         aria-hidden="true"
-        class="size-icon-lg text-tx-2"
+        class="size-icon-20 text-tx-2"
         data-slot="empty-mark"
       />
     </span>

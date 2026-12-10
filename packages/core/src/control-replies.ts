@@ -107,6 +107,11 @@ import {
   isStoredRun,
 } from "./control-args";
 import type { ControlName, ControlResult } from "./control-table";
+import {
+  ARTIFACT_FIND,
+  ELEMENTS_FOUND,
+  type ElementsFound,
+} from "./element-asks";
 import type {
   TranscriptAnswer,
   TranscriptLogAnswer,
@@ -713,6 +718,7 @@ const CONTROLS = {
   // Pictures, previews, canvases and stages.
   [GENERATE_IMAGE]: reply<GeneratedImage>(GeneratedImageSchema),
   [ARTIFACT_PICTURE]: reply<PictureTaken>(PictureTakenSchema),
+  [ARTIFACT_FIND]: reply<ElementsFound>(ELEMENTS_FOUND),
   [PREVIEW_START]: reply<PreviewStarted>(PreviewStartedSchema),
   [PREVIEW_STOP]: UNREAD,
   [CANVAS_SCREEN_OPEN]: UNREAD,

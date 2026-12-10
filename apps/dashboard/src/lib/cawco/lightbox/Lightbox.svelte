@@ -8,7 +8,7 @@
   import DialogRoot from "#lib/components/ui/dialog/dialog.svelte";
   import { dialogTrayVariants } from "#lib/components/ui/dialog/dialog-content.svelte";
   import DialogOverlay from "#lib/components/ui/dialog/dialog-overlay.svelte";
-  import DialogPortal from "#lib/components/ui/dialog/dialog-portal.svelte";
+  import DialogPresence from "#lib/components/ui/dialog/dialog-presence.svelte";
   import { pressable } from "#lib/components/ui/floating-presence.js";
   /**
    * What a thumbnail opens into, one entry point (lightbox-state) for both
@@ -27,6 +27,7 @@
    * well.
    */
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
+  import { topLayer } from "#lib/components/ui/top-layer.js";
   import { IconClose } from "#lib/icons.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { closeInto, land } from "#lib/platform/motion/share.svelte.js";
@@ -150,7 +151,7 @@
   }}
   open={doc !== null}
 >
-  <DialogPortal>
+  <DialogPresence>
     <DialogOverlay {leaving} />
     <!-- Drawn through `child`: bits-ui then holds the body's lock only while
          it is open, and clears it at once (floating-presence). -->
@@ -168,12 +169,16 @@
       restoreScrollDelay={0}
     >
       {#snippet child({ props, open })}
-        <div {...props} style:pointer-events={pressable(open)}>
+        <div
+          {...props}
+          style:pointer-events={pressable(open)}
+          {@attach topLayer}
+        >
           {@render docView()}
         </div>
       {/snippet}
     </DialogPrimitive.Content>
-  </DialogPortal>
+  </DialogPresence>
 </DialogRoot>
 
 {#snippet docView()}

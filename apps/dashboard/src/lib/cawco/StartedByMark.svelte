@@ -25,7 +25,7 @@
   data-slot="started-by"
 >
   <span aria-hidden="true" class="contents">
-    <look.glyph class="size-icon-sm" />
+    <look.glyph class="size-icon-16" />
   </span>
   <span class="sr-only">{WORD[by]}</span>
 </span>
