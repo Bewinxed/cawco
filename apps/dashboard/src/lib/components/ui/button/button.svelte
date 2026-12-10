@@ -74,6 +74,10 @@
            header's Start session, beside the sheet's Close). */
         "icon-row": "size-row mark-size-icon-20",
         "icon-composer": "size-control-md mark-size-icon-20",
+        /* Laid over a piece it presses for whole (a tile's cover), as big
+           as its caller places it (`absolute inset-0`): it holds no words,
+           its layer the piece's hover and press. */
+        cover: "size-full",
       },
       /* The looks its callers draw over a variant, each as they drew it. */
       /** The ink: muted, muted until the pointer is on it, or destructive. */
@@ -136,6 +140,27 @@
       look: {
         "in-bar":
           "group-data-bar:h-control-md group-data-bar:w-auto group-data-bar:min-w-control-md group-data-bar:flex-none group-data-bar:sc-concentric-xs",
+        /* The top bar's burger, under a desk only: on a phone it stands on
+           the bar's floor in a touch area that starts at the screen's edge,
+           its glyph padded in from that edge and down to the tabs' centre
+           line (its box never moved), in the bar's muted ink, and takes the
+           pointer through a floating or underlaid bar. */
+        burger:
+          "desk:hidden max-desk:justify-start max-desk:ps-space-3 max-desk:pt-space-2 max-desk:text-tx-2 max-desk:focus-inset max-desk:group-data-floating/top:pointer-events-auto group-data-under/top:pointer-events-auto",
+        /* A lane's own add (a setup's Add stage): the lane's well, a step
+           down, as tall as a stage's column, its words muted. */
+        lane: "control-sunk w-full rounded-lg min-h-22 max-phone:min-h-control-md gap-space-2 text-tx-2",
+        /* A card that adds one to its set (a roster's Add member): the
+           set's dashed outline at the card's corner and room, its words in
+           a column. */
+        "add-card":
+          "control-outline control-dashed h-auto min-h-control-lg flex-col gap-space-2 whitespace-normal rounded-lg p-space-4 text-center",
+        /* A document's tile in a message: the message's well, a step down,
+           its glyph and name from the start. */
+        doc: "control-sunk h-12 w-full max-w-64 justify-start gap-space-2 overflow-clip ps-space-2 pe-space-3 text-start",
+        /* A value he changed, put back with a press (a design graph's
+           edits): a capsule in the edit's highlight and ink. */
+        edit: "control-highlight rounded-pill [--mark-r:var(--mark-pill)] max-w-full gap-space-1 text-accent type-meta",
       },
       /** It may shrink below its words, or up to a field's cap. */
       width: { shrink: "min-w-0", capped: "min-w-0 max-w-112" },
@@ -170,6 +195,13 @@
            holds the focus anywhere in it, not only on the button itself
            (Files' Show in conversation, Files' surface brief, Files: "shown on the
            row's hover and focus and always under a finger"). */
+        /* A session row's end action (Peek, Archive): under a fine
+           pointer it stands over the row's end, out of the flow, shown
+           while the row is under the pointer or holds the focus, its hover
+           the hover fill by day and the plain fill at night; it slides
+           with the row under a swipe and back at the exit's pace. */
+        "session-row":
+          "me-space-2 can-hover:absolute can-hover:inset-y-0 can-hover:end-session-action-end can-hover:my-auto can-hover:me-0 can-hover:opacity-0 group-hover/session-row:opacity-100 can-hover:group-focus-within/session-row:opacity-100 transition-control-slide group-data-swiping/session-row:translate-x-(--swipe-x) group-data-swiping/session-row:transition-none light:[--control-hover:var(--color-ui-2)]",
         "row-reach":
           "can-hover:opacity-0 can-hover:transition-[opacity] can-hover:duration-(--duration-fast) can-hover:ease-out can-hover:group-focus-within/row:not-disabled:opacity-100 can-hover:group-hover/row:not-disabled:opacity-100",
       },
@@ -183,7 +215,13 @@
       /** Drawn only in the wide layout: under the phone breakpoint (DESIGN.md,
           Layout, Breakpoints: 640px) the phone reaches the same action
           elsewhere. */
-      layout: { wide: "max-phone:hidden" },
+      layout: {
+        wide: "max-phone:hidden",
+        /* Drawn only on a desk: a narrower screen has no room for it. */
+        desk: "max-desk:hidden",
+        /* Drawn only where a pointer hovers: a finger swipes instead. */
+        hover: "no-hover:hidden",
+      },
       /** Open, it draws no fill while the pointer is off it (its words and
           chevron say it is open), or the pressed step (`surface-pressed`, the
           kit Toggle's on step) while what it opens stands. */

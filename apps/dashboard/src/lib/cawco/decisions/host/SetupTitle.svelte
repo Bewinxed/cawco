@@ -1,13 +1,14 @@
 <!--
   A setup page's title: the project's name, renamed where it stands, as a
-  document's title is (the project head's name, `ProjectHead.svelte`). Text
-  at rest in the title role, with no box and no label; a pointer over it
-  tints it, focus puts the caret on that tint (DESIGN.md, The Caret Rule),
+  document's title is (the project head's name, `ProjectHead.svelte`): the
+  kit Input in its heading look, in the title role its heading gives it; a
+  pointer over it tints it, focus puts the caret in it (DESIGN.md, The Caret Rule),
   Enter or a press away keeps it, Escape puts back what it said. Its field
   is named "Project name" for a screen reader.
 -->
 <script lang="ts">
   import { setupPageWords as words } from "@cawco/core/words/onboarding";
+  import { Input } from "#lib/components/ui/input/index.js";
   import { picks } from "./page.svelte.js";
   import { renameTo, setupName } from "./setup-name.svelte.js";
 
@@ -24,11 +25,12 @@
   let before = "";
 </script>
 
-<input
+<Input
   aria-label={words.name}
-  class="-mx-space-2 min-w-0 flex-auto rounded-sm border-none bg-transparent px-space-2 type-title text-tx caret-accent outline-hidden transition-[background-color] duration-(--duration-fast) ease-out hover:bg-ui"
+  class="-mx-space-1 min-w-0 grow"
   data-cawco-keeps="name"
   data-slot="setup-name"
+  look="heading"
   onblur={() => {
     editing = false;
   }}

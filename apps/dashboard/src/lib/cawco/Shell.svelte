@@ -1684,18 +1684,20 @@
            its drop from the box's own centre), never the box moved, so the
            box stays inside its bar. Tactile press: it dips under the finger, with
            less motion not at all. -->
-      <button
+      <Button
+        variant="ghost"
+        size="icon-lg"
+        look="burger"
         data-slot="burger"
         aria-label={sidebarWords.openNavigation}
-        class="select-none desk:hidden size-control-lg -ms-space-2 grid place-items-center border-none border-current bg-transparent rounded-sm text-tx transition-[background] duration-(--duration-fast) ease-in-out hover:bg-ui motion-safe:active:scale-(--press-scale) max-desk:self-start max-desk:ms-0 max-desk:ps-space-3 max-desk:justify-items-start max-desk:focus-inset max-desk:pt-space-2 max-desk:text-tx-2 max-desk:group-data-floating/top:pointer-events-auto group-data-under/top:pointer-events-auto"
+        class="max-desk:self-start"
         onclick={() => {
           railOpen = true;
         }}
-        type="button"
-        bind:this={burger}
+        bind:ref={burger}
       >
         <IconSidebar class="size-icon-20" />
-      </button>
+      </Button>
       {#if railed !== false}
         <!-- On a desk the bar keeps the room
              its toggle stands over at the page's leading edge, in the

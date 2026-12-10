@@ -4,10 +4,6 @@
     frameObserver,
   } from "#lib/platform/frame-observer.js";
 
-  /** Peek and Archive: the row's end actions, one recipe. */
-  const ROW_ACTION =
-    "hitbox pointer-coarse:hitbox:touch-area focus-inset inline-grid flex-none place-items-center size-control-xs me-space-2 border-none border-current rounded-xs bg-transparent text-tx-2 transition-control can-hover:absolute can-hover:inset-y-0 can-hover:end-session-action-end can-hover:my-auto can-hover:me-0 can-hover:bg-ui can-hover:opacity-0 can-hover:group-data-current/session-row:bg-ui group-hover/session-row:opacity-100 can-hover:group-focus-within/session-row:opacity-100 hover:not-group-data-current/session-row:text-tx group-data-swiping/session-row:translate-x-(--swipe-x) light:hover:not-group-data-current/session-row:bg-ui-2 dark:hover:not-group-data-current/session-row:bg-ui group-not-data-swiping/session-row:transition-control-slide";
-
   /**
    * The selection pill for a list of these rows (highlight): it sits under
    * the open session's row. Hover is the rail's one ghost, not the list's.
@@ -135,6 +131,7 @@
   import { startedByOf } from "@cawco/core/triggers";
   import type { Attachment } from "svelte/attachments";
   import RenameField from "#lib/cawco/RenameField.svelte";
+  import { Button } from "#lib/components/ui/button/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { IconArchive, IconMaximize } from "#lib/icons.js";
@@ -631,20 +628,21 @@
            buttons slide back at the exit's pace once the finger lets go. -->
       <Tip label="Archive" lazy>
         {#snippet children(tip)}
-          <button
+          <Button
             data-archive
             {...tip}
             aria-label="Archive {title}"
-            class={cn(
-              "select-none",
-              ROW_ACTION,
-              "no-hover:hidden can-hover:group-data-peek/session-row:end-session-archive-end"
-            )}
+            class="can-hover:group-data-peek/session-row:end-session-archive-end"
+            layout="hover"
             onclick={onarchive}
-            type="button"
+            reveal="session-row"
+            ring="inset"
+            size="icon-xs"
+            tone="quiet"
+            variant="ghost"
           >
             <IconArchive aria-hidden="true" class="size-icon-16" />
-          </button>
+          </Button>
         {/snippet}
       </Tip>
     {/if}
@@ -661,19 +659,23 @@
                duotone read faint at arm's length. A phone has no peek: the
                button is never drawn there (peek.svelte.ts), and the narrow
                query holds before the page is live. -->
-          <button
+          <Button
             data-session-row-peek
             {...tip}
             aria-label="Peek {title}"
-            class={cn("select-none", ROW_ACTION, "max-desk:hidden")}
+            layout="desk"
             onclick={() => openPeek({ viewId: live.id, href, title })}
-            type="button"
+            reveal="session-row"
+            ring="inset"
+            size="icon-xs"
+            tone="quiet"
+            variant="ghost"
           >
             <IconMaximize
               aria-hidden="true"
               class="size-icon-16 coarse:size-icon-20"
             />
-          </button>
+          </Button>
         {/snippet}
       </Tip>
     {/if}
