@@ -1622,7 +1622,7 @@
     data-under-wide={underSides?.wide || undefined}
     data-under-drawer={underSides?.drawer || undefined}
     data-under-upright={underSides?.upright || undefined}
-    class="@container/shell hang-layer-screen relative top-(--shell-top) flex flex-col h-dvh w-full bg-(--ground) overflow-hidden under:timeline-scope-transcript-head"
+    class="@container/shell hang-layer-screen relative top-(--shell-top) flex flex-col h-dvh w-full ground-here overflow-hidden under:timeline-scope-transcript-head"
     style:height={visibleArea.height > 0
       ? `min(${visibleArea.height}px, 100dvh)`
       : null}
@@ -2121,7 +2121,7 @@
           <!-- The scroll edge effect under the bar floating over the page:
              what scrolls beneath it blurs and fades into the shell's ground,
              from the first scroll (HeadFade, as BarFloat draws it). -->
-          <HeadFade band="var(--spacing-top-bar)" tint="bg-(--ground)" />
+          <HeadFade band="var(--spacing-top-bar)" tint="ground-here" />
         {/if}
         <HubBand
           conversation={onSession && workspace.activeSessionId !== null}

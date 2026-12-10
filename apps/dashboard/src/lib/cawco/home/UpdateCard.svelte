@@ -283,7 +283,7 @@
            trailing edge. -->
       <div
         data-slot="actions"
-        class="sticky bottom-0 z-1 mt-space-1 flex flex-wrap items-center justify-end gap-space-1 bg-bg before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-fade-len before:bg-linear-to-b/srgb before:from-transparent before:to-bg before:opacity-0 before:transition-[opacity] before:duration-(--duration-fast) before:ease-out data-stuck:before:opacity-100"
+        class="sticky bottom-0 z-1 mt-space-1 flex flex-wrap items-center justify-end gap-space-1 ground-here before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-fade-len before:bg-linear-to-b/srgb before:from-transparent before:to-bg before:opacity-0 before:transition-[opacity] before:duration-(--duration-fast) before:ease-out data-stuck:before:opacity-100"
         {@attach held}
       >
         {#if showConfigure}

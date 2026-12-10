@@ -301,7 +301,7 @@
 <!-- The conversation he is in. -->
 {#snippet chat()}
   <div
-    class="absolute inset-x-0 top-top-bar bottom-0 isolate flex flex-col overflow-clip bg-bg text-tx"
+    class="absolute inset-x-0 top-top-bar bottom-0 isolate flex flex-col overflow-clip ground-here text-tx"
     data-slot="chat"
   >
     <div

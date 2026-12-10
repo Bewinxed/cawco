@@ -19,6 +19,7 @@
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { Facts } from "#lib/components/ui/facts/index.js";
   import { Kbd } from "#lib/components/ui/kbd/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconChevronDown, IconUser } from "#lib/icons.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
 
@@ -72,7 +73,10 @@
   {#if card.still}
     <img
       alt={chosen[0]?.label ?? ""}
-      class="block aspect-16/10 w-full bg-bg-2 object-cover"
+      class={wellVariants({
+        flush: true,
+        class: "block aspect-16/10 w-full object-cover",
+      })}
       src={card.still}
     />
   {/if}

@@ -750,8 +750,11 @@
                                 <p class="flex flex-wrap gap-space-1 m-0">
                                   {#each said.files as file, i (i)}
                                     <code
-                                      class="min-w-0 wrap-anywhere px-space-1 py-0 rounded-xs bg-bg-2 type-code"
-                                      >{file}</code
+                                      class={wellVariants({
+                                        look: "code",
+                                        class:
+                                          "min-w-0 wrap-anywhere px-space-1 py-0 rounded-xs type-code",
+                                      })}>{file}</code
                                     >
                                   {/each}
                                 </p>

@@ -73,7 +73,7 @@
 <div
   bind:this={shell}
   data-layer-frame
-  class="@container/shell contain-layout relative w-(--frame-w) h-(--frame-h) bg-(--ground)"
+  class="@container/shell contain-layout relative w-(--frame-w) h-(--frame-h) ground-here"
   data-hang-layer={layer.id}
   style:--frame-h={`${height}px`}
   style:--frame-w={`${width}px`}

@@ -220,7 +220,7 @@
           {...props}
           aria-label="{label}: {shownName}"
           class={[
-            "focus-inset group/well flex h-row-compact w-full min-w-0 items-center justify-between gap-space-2 rounded-sm border border-transparent bg-bg-2 px-space-2 text-start transition duration-(--duration-slow) ease-out",
+            "focus-inset group/well flex h-row-compact w-full min-w-0 items-center justify-between gap-space-2 rounded-sm border border-transparent control control-field px-space-2 text-start transition duration-(--duration-slow) ease-out",
             disabled
               ? "pointer-events-none opacity-45"
               : "cursor-pointer can-hover:hover:border-ui-2",
@@ -241,7 +241,7 @@
           <span class="flex min-w-0 items-center gap-space-2">
             <span
               aria-hidden="true"
-              class="block size-icon-16 flex-none rounded-xs inset-ring inset-ring-ui bg-bg shadow-(--shadow-swatch) transition duration-(--duration-slow) ease-out"
+              class="block size-icon-16 flex-none rounded-xs inset-ring inset-ring-ui shadow-(--shadow-swatch) transition duration-(--duration-slow) ease-out"
               style:--shadow-swatch={previewShadow}
             ></span>
             <span class={["min-w-0 truncate type-label", labelTone]}
@@ -331,7 +331,7 @@
           <span class="flex min-w-0 items-center gap-space-2">
             <span
               aria-hidden="true"
-              class="block h-icon-16 w-control-xs flex-none rounded-xs border border-dashed border-ui-2 bg-bg"
+              class="block h-icon-16 w-control-xs flex-none rounded-xs border border-dashed border-ui-2"
             ></span>
             <span
               class={["truncate type-label", optionTone(noneSelected, true)]}
@@ -375,7 +375,7 @@
             <span class="flex min-w-0 items-center gap-space-2">
               <span
                 aria-hidden="true"
-                class="block h-icon-16 w-control-xs flex-none rounded-xs inset-ring inset-ring-ui bg-bg shadow-(--shadow-swatch)"
+                class="block h-icon-16 w-control-xs flex-none rounded-xs inset-ring inset-ring-ui shadow-(--shadow-swatch)"
                 style:--shadow-swatch={one.css}
               ></span>
               <span class={["truncate type-label", optionTone(selected)]}
