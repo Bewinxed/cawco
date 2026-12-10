@@ -7,8 +7,10 @@
    * ladder is custom properties every tab reads (TabItem): the pad and the
    * item add up to the control height, 36px by default and 28px compact, so
    * the control lines up with the buttons, selects and inputs beside it; a
-   * finger takes one step up the ladder, its shape unchanged. `--shape` is
-   * the corner the overlays and items share.
+   * finger takes one step up the ladder, its shape unchanged. The overlays
+   * and items share one corner: on the segmented track the one
+   * tailwind-super-corners leaves inside its `rounded-pill p-space-1`
+   * (`sc-concentric`); flat, with no track drawn round them, `rounded-sm`.
    *
    * - `flat`: no well and no shelf. The items stand on the bar's own
    *   ground as words in the muted ink, the chosen one in the strong ink on
@@ -36,7 +38,7 @@
            glass the switch is BarSegments); the chosen segment lifted
            (theme.css `lift`). */
         segmented: SEGMENTED_TRACK,
-        flat: "rounded-none bg-transparent [--flare:0px] [--item:var(--spacing-control-sm)] [--overlap:0px] [--pad:0px] [--radius:var(--radius-sm)] [--shape:var(--radius)]",
+        flat: "rounded-none bg-transparent [--flare:0px] [--item:var(--spacing-control-sm)] [--overlap:0px] [--pad:0px]",
       },
       fill: {
         true: "flex w-full min-w-0 [&>[data-slot=ff-tab]]:min-w-0 [&>[data-slot=ff-tab]]:flex-1 [&_[data-slot=hit]]:justify-center",
@@ -606,7 +608,7 @@
         list.optimisticIndex === rects.items.length - 1) ||
         undefined}
       aria-hidden="true"
-      class="pointer-events-none absolute start-0 top-0 z-1 rounded-tabs-list-shape lift in-variant-flat:bg-ui in-variant-flat:shadow-none hover-hover:beside-ghost:opacity-85 data-travelling:transition-off motion-safe:transition-segment motion-safe:data-travelling:transition-off"
+      class="pointer-events-none absolute start-0 top-0 z-1 sc-concentric in-variant-flat:rounded-sm lift in-variant-flat:bg-ui in-variant-flat:shadow-none hover-hover:beside-ghost:opacity-85 data-travelling:transition-off motion-safe:transition-segment motion-safe:data-travelling:transition-off"
       style:transform="translate({at.left}px,{at.top}px)"
       style:width="{at.width}px"
       style:height="{at.height}px"
@@ -622,7 +624,7 @@
       data-first={list.focusedIndex === 0 || undefined}
       data-last={list.focusedIndex === rects.items.length - 1 || undefined}
       aria-hidden="true"
-      class="pointer-events-none absolute start-0 top-0 z-4 rounded-tabs-list-shape border-2 border-accent motion-safe:transition-[transform,width,height] motion-safe:duration-(--duration-fast) motion-safe:ease-out"
+      class="pointer-events-none absolute start-0 top-0 z-4 sc-concentric in-variant-flat:rounded-sm border-2 border-accent motion-safe:transition-[transform,width,height] motion-safe:duration-(--duration-fast) motion-safe:ease-out"
       style:transform="translate({focusRect.left}px,{focusRect.top}px)"
       style:width="{focusRect.width}px"
       style:height="{focusRect.height}px"
