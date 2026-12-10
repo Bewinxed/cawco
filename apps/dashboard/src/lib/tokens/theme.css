@@ -587,9 +587,7 @@
   /* The house sans's cap height, of the em, from its file (OS/2 sCapHeight
      over unitsPerEm: Source Sans 3's 660 of 1000), which a menu's text inset
      reads (`--menu-text`); IBM Plex's 0.698 and Atkinson's 0.668 stand that
-     inset within a third of a pixel of it. Each set's mono draws its
-     capitals at its sans's height, so a `mono-figure` stands at the line's
-     whole pixel size. */
+     inset within a third of a pixel of it. */
   --cap-height-sans: 0.66;
 
   --font-weight-normal: 400;
