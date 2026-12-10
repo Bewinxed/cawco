@@ -34,15 +34,11 @@
           >{doc.path}</span
         >
         {#if doc.updatedAt}
-          <span
-            data-slot="meta"
-            class="flex-none text-sm font-normal text-tx-2 num"
+          <span data-slot="meta" class="flex-none type-meta text-tx-2 num"
             >{day(doc.updatedAt)}</span
           >
         {/if}
-        <span
-          data-slot="meta"
-          class="flex-none text-sm font-normal text-tx-2 num"
+        <span data-slot="meta" class="flex-none type-meta text-tx-2 num"
           >{lines(doc.content)} lines</span
         >
         <span

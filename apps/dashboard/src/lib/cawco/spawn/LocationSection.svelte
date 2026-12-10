@@ -683,7 +683,7 @@
               >
                 <span
                   data-slot="path"
-                  class="min-w-0 truncate text-tx-2 type-code leading-sm max-phone:basis-full"
+                  class="min-w-0 truncate text-tx-2 type-code max-phone:basis-full"
                   title={path}>{path}</span
                 >
                 <Button
