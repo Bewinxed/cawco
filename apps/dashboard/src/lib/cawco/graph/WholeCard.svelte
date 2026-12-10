@@ -36,7 +36,7 @@
   class={elevatedVariants({
     look: "inset",
     class: [
-      "flex min-w-0 flex-col gap-space-1 px-space-3 py-space-2 transition-control",
+      "flex min-w-0 flex-col gap-space-1 px-space-3 py-space-2 transition-control focus-halo-within",
       wide ? "w-auto" : "w-52",
       card.kept ? "edge-ink-accent" : "can-hover:has-[button:hover]:bg-ui",
       card.against && "outline-solid outline-2 outline-green",
@@ -56,7 +56,7 @@
       aria-current={card.kept ? "true" : undefined}
       aria-describedby={card.marks.length > 0 ? `${uid}-marks` : undefined}
       class={[
-        "min-w-0 flex-1 text-start type-label wrap-anywhere outline-none before:absolute before:inset-0 focus-visible:before:outline-2 focus-visible:before:outline-solid focus-visible:before:outline-accent focus-visible:before:-outline-offset-2",
+        "min-w-0 flex-1 text-start type-label wrap-anywhere outline-none before:absolute before:inset-0",
         "text-tx before:rounded-sm",
       ]}
       onclick={() => card.onpress(card.id)}
