@@ -122,20 +122,25 @@ const ms = (iso: string | null | undefined): number => {
 };
 
 /**
- * Whether `row` is put to the person: a page to pick on or a design graph to
- * judge, its ask line set, its session's to put to the person (not a draft,
- * not handed up or held, not an option's media, its folder not gone).
+ * Whether `row` asks the person, as its row alone says: a page to pick on or
+ * a design graph to judge, its ask line set, not held. What its facts say
+ * ({@link putToPerson}) is read only of a row that does.
  */
-const putToPerson = (row: ArtifactRow, facts: ArtifactFacts): boolean =>
+export const asksPerson = (
+  row: Pick<ArtifactRow, "ask" | "does" | "heldFor">
+): boolean =>
   (row.does === "pick" || row.does === "judge") &&
   row.ask.trim() !== "" &&
-  !(
-    facts.draft ||
-    facts.handed ||
-    facts.media ||
-    facts.gone !== null ||
-    row.heldFor !== null
-  );
+  row.heldFor === null;
+
+/**
+ * Whether `row` is put to the person: it asks them ({@link asksPerson}), and
+ * its session's to put to the person (not a draft, not handed up, not an
+ * option's media, its folder not gone).
+ */
+const putToPerson = (row: ArtifactRow, facts: ArtifactFacts): boolean =>
+  asksPerson(row) &&
+  !(facts.draft || facts.handed || facts.media || facts.gone !== null);
 
 /**
  * Whether `row` carries an ask: it is put to the person and puts a pick to

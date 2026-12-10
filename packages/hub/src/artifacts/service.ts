@@ -181,6 +181,7 @@ import {
 } from "../decision-program";
 import { HANDLE_MIN } from "../handles";
 import { sessionLabel } from "../labels";
+import { nextTurn } from "../lifetime";
 import { type OpenStop, openProblem, stopProblem } from "../preview-stops";
 import {
   changeFolderFiles,
@@ -226,6 +227,7 @@ import {
   type ArtifactFacts,
   answeredWhole,
   answersUnheard,
+  asksPerson,
   heardSeq,
   mayWait,
   movedOn,
@@ -1061,18 +1063,20 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
   const pagesShowing = (): Map<string, ArtifactRow[]> => {
     const shown = new Map<string, ArtifactRow[]>();
     for (const page of db.asking()) {
-      if (page.kind !== "page") {
-        continue;
-      }
-      const held = db.heldOf(page.id);
-      for (const id of new Set([
-        ...mediaOf(page),
-        ...(held ? mediaOf(held) : []),
-      ])) {
+      for (const id of piecesShown(page)) {
         shown.set(id, [...(shown.get(id) ?? []), page]);
       }
     }
     return shown;
+  };
+
+  /** The artifacts decision page `page` shows as Canvas and Preview pieces, its held next version's among them ({@link pagesShowing}); none for any other row. */
+  const piecesShown = (page: ArtifactRow): Set<string> => {
+    if (page.kind !== "page") {
+      return new Set();
+    }
+    const held = db.heldOf(page.id);
+    return new Set([...mediaOf(page), ...(held ? mediaOf(held) : [])]);
   };
   const {
     keptUpAt,
@@ -3681,9 +3685,13 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     }
   };
 
-  /** Whether what the person wrote on `row` goes to its session by itself (needs.ts `sendsItself`). */
+  /**
+   * Whether what the person wrote on `row` goes to its session by itself
+   * (needs.ts `answeredWhole`): its facts read only of a row that asks him
+   * (needs.ts `asksPerson`), as no other row can.
+   */
   const sendsItself = (row: ArtifactRow): boolean =>
-    answeredWhole(row, withMedia(row, factsOf(row)));
+    asksPerson(row) && answeredWhole(row, withMedia(row, factsOf(row)));
 
   /**
    * The hub's own Send of `row` once the person's changes stand quiet
@@ -5054,10 +5062,17 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
      */
     builtShown: (): string[] => {
       const shown: string[] = [];
-      for (const [id, pages] of pagesShowing()) {
-        for (const page of pages) {
-          const row =
-            docs.viewers(page.id) > 0 ? mediaSeen(page, id) : undefined;
+      // From the docs open on a screen, never every artifact: each look
+      // (every 2 s) read and decoded every row the hub ever kept, the
+      // hub's longest work in most minutes (2,231 rows, 6.4 s of 30 s on a
+      // copy of the live database, 2026-12-10).
+      for (const pageId of docs.viewed()) {
+        const page = db.get(pageId);
+        if (!page || page.heldFor !== null) {
+          continue;
+        }
+        for (const id of piecesShown(page)) {
+          const row = mediaSeen(page, id);
           if (row?.kind === "component") {
             shown.push(row.id);
           }
@@ -7604,15 +7619,21 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
      * a person who has moved on. Every page answered whole and not sent
      * goes too ({@link sendIfWhole}), to whoever holds it now.
      */
-    resumeMarks: (): void => {
+    resumeMarks: async (): Promise<void> => {
       for (const row of db.touchedSince(new Date(Date.now() - DAY_MS))) {
         marked(row.id);
       }
       // A page answered whole goes, however long ago: one whose writer had
       // ended waited for a holder before (sendAnswered). Read, it settles.
+      // Only a row that asks the person can be, and each is read on a turn
+      // of its own: every row's facts read in one piece held the loop 7.4 s
+      // on a copy of the live database (2,231 rows, 2026-12-10).
       for (const row of db.asking()) {
-        // The hub's own act, as docs.ts names the hub's writes.
-        sendIfWhole(row, "agent");
+        if (asksPerson(row)) {
+          await nextTurn();
+          // The hub's own act, as docs.ts names the hub's writes.
+          sendIfWhole(row, "agent");
+        }
       }
     },
 

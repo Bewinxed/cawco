@@ -98,7 +98,7 @@ const installed = (
     listed.set(key, item);
   };
   for (const listing of db.capabilityCalls.listings(since)) {
-    const skills = listing.commands?.skills ?? [];
+    const { skills } = listing;
     if (skills.length === 0 && listing.servers.length === 0) {
       continue;
     }

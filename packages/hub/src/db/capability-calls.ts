@@ -1,5 +1,5 @@
 import type { HarnessKind } from "@cawco/core/harness/kinds";
-import type { SessionCommands, SessionOrigin } from "@cawco/core/protocol";
+import type { SessionOrigin } from "@cawco/core/protocol";
 import type { CapabilityKind } from "@cawco/core/suggest";
 import { and, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
@@ -11,6 +11,14 @@ import {
   instanceTooling,
   mcpServers,
 } from "./schema";
+
+/** The names in a JSON array SQLite took out of a stored listing; none when it held none. */
+const namesIn = (json: string | null): string[] => {
+  const read: unknown = json === null ? [] : JSON.parse(json);
+  return Array.isArray(read)
+    ? read.filter((name): name is string => typeof name === "string")
+    : [];
+};
 
 /** One session's calls of one name on one day, as the counter folds them. */
 export interface CapabilityCallsIn {
@@ -34,11 +42,11 @@ export interface SessionCall {
   projectId: string | null;
 }
 
-/** What a session last listed: its skills behind `/` and its MCP servers. */
+/** What a session last listed: the skills behind its `/`, and its MCP servers by name. */
 export interface SessionListing {
-  commands: SessionCommands | null;
   machine: string;
   servers: string[];
+  skills: string[];
 }
 
 export interface CapabilityCallsDb {
@@ -133,12 +141,20 @@ export const capabilityCallsDb = (
       .from(capabilityCalls)
       .limit(1)
       .get() === undefined,
+  // Only the names, taken out by SQLite: each row's whole listing decoded
+  // (every server's tools, every command) took 756 ms of a 1 s count over
+  // the 9,989 sessions of a copy of the live database, before its hub could
+  // listen (2026-12-10), against 286 ms for the names alone.
   listings: (since) =>
     db
       .select({
-        commands: instanceTooling.commands,
-        tooling: instanceTooling.tooling,
         machine: agents.hostname,
+        servers: sql<
+          string | null
+        >`(SELECT json_group_array(json_extract(s.value, '$.name')) FROM json_each(${instanceTooling.tooling}, '$.servers') s)`,
+        skills: sql<
+          string | null
+        >`json_extract(${instanceTooling.commands}, '$.skills')`,
       })
       .from(instances)
       .leftJoin(instanceTooling, eq(instanceTooling.instanceId, instances.id))
@@ -146,9 +162,9 @@ export const capabilityCallsDb = (
       .where(gte(instances.updatedAt, since))
       .all()
       .map((row) => ({
-        commands: row.commands,
         machine: row.machine,
-        servers: (row.tooling?.servers ?? []).map((server) => server.name),
+        servers: namesIn(row.servers),
+        skills: namesIn(row.skills),
       })),
   prune: (day) => {
     db.delete(capabilityCalls).where(lt(capabilityCalls.day, day)).run();
