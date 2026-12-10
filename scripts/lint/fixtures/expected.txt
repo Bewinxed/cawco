@@ -156,6 +156,9 @@ scripts/lint/fixtures/design/planted-house-classes.svelte:17:27 design/no-unknow
 scripts/lint/fixtures/design/planted-house-classes.svelte:18:16 design/no-unknown-classes
 scripts/lint/fixtures/design/planted-house-elements.svelte:6:1 house/kbd-from-kit
 scripts/lint/fixtures/design/planted-house-elements.svelte:8:1 house/no-native-pick
+scripts/lint/fixtures/design/PlantedChip.svelte:7:1 house/one-chip
+scripts/lint/fixtures/design/planted-one-chip.svelte:6:14 house/one-chip
+scripts/lint/fixtures/design/planted-one-chip.svelte:7:7 house/one-chip
 scripts/lint/fixtures/design/planted-house-classes.svelte:23:14 house/status-role
 scripts/lint/fixtures/design/planted-house-classes.svelte:23:14 design/no-unknown-classes
 scripts/lint/fixtures/design/planted-house-classes.svelte:25:19 house/z-layer

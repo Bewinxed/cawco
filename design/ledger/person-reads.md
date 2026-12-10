@@ -404,15 +404,15 @@ One primary per surface (860cc033af; DESIGN.md Colour). Many are branches where 
 - `src/lib/design-board/parts/glass-controls-part.svelte × 5`
 - `src/routes/(app)/config/updates/+page.svelte × 2`
 
-## Chips drawn outside the kit's one chip (5)
+## Chips drawn outside the kit's one chip (5 listed, 3 found, read 2026-12-10)
 
-The kit's one chip (the design line, e48b1928f8). Each becomes ui/chip or says why it is no chip.
+The kit's one chip (the design line, e48b1928f8). Each becomes ui/chip or says why it is no chip. `house/one-chip` holds it: a component named a chip draws the kit's chip, read from its imports (followed through its own components) and its markup (a kit trigger's chip look), and no feature file writes the chip's pieces (`chip-lead`, `chip-trail`, `chip-inline-room`, `rounded-chip-inline`, `data-chip`). Read through it, two of the five were already on the kit chip; the rule found 3, drained to 0 (scripts/codemods/one-chip.ts, the kit's `state` chip by hand).
 
-- `src/lib/cawco/config/PickerChip.svelte (Button)`
-- `src/lib/cawco/config/RolloutChip.svelte (Button)`
-- `src/lib/cawco/project/NeedsYouChip.svelte (Button)`
-- `src/lib/cawco/ReferenceChip.svelte (own markup)`
-- `src/lib/cawco/usage/SessionsChip.svelte (own markup)`
+- `src/lib/cawco/config/PickerChip.svelte`: already the kit chip. Its trigger is `Popover.Trigger look="chip"`, which is ui/chip's `setting` recipe (popover-trigger.svelte `chip: chipVariants({ variant: "setting" })`); the Button the first list read is its `field` form, the Select trigger's look in a form (DESIGN.md, Inputs and fields), which is no chip. What the file adds is behaviour, the listbox of options in its popover, used by eleven call sites in Config, so it stays.
+- `src/lib/cawco/config/RolloutChip.svelte`: a state chip ("2/2 machines") whose recipe stood in the kit's popover trigger (`look="state"`), outside ui/chip. The kit chip lacked a state look, so ui/chip gains `state` (variants.ts), written once there, and the trigger's `state` look is now `chipVariants({ variant: "state" })`. Its classes moved unchanged, so it draws as before.
+- `src/lib/cawco/project/NeedsYouChip.svelte`: no chip. It is the project page's Needs you filter, a ghost toggle in the view bar (`look="in-bar"`, `aria-pressed`), and DESIGN.md says Needs you is "a mark, never a surface … with no card, row, chip or well filled in its hue". Renamed `NeedsYouFilter.svelte`; nothing drawn changes.
+- `src/lib/cawco/ReferenceChip.svelte`: already the kit chip. It renders ReferenceFace, which is ui/chip's `Chip` (`variant="inline"`); the "own markup" read stopped one import short. What it adds is behaviour: opening the artifact at its place and keeping a refused press with Try again.
+- `src/lib/cawco/usage/SessionsChip.svelte`: no chip. It is an account's session count on its dial's corner, drawn on the kit's Badge (`badge`, `look="count"`, The Earned Count Rule), which opens its sessions' list. Renamed `SessionsCount.svelte`, its marks with it (`data-sessions-count`, `sessions-count-card`); nothing drawn changes.
 
 ## Keys and picks drawn without the kit (2)
 

@@ -188,7 +188,7 @@ export const MEASURED = {
   "src/lib/cawco/transcript/parked-prompt-live.svelte": ["--fixture-h"],
   "src/lib/cawco/usage/ContextMeter.svelte": ["--fill-w"],
   "src/lib/cawco/usage/HistoryPlot.svelte": ["--bar-h"],
-  "src/lib/cawco/usage/SessionsChip.svelte": ["--kit-anchor-width"],
+  "src/lib/cawco/usage/SessionsCount.svelte": ["--kit-anchor-width"],
   "src/lib/cawco/usage/WhereItGoesRow.svelte": ["--fill-w"],
   "src/lib/cawco/waiting/preview/SessionWaitingFixture.svelte": ["--fixture-h"],
   "src/lib/cawco/workspace/DockComposer.svelte": ["--transcript-share"],
