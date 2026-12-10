@@ -163,7 +163,7 @@ const twMergeConfig = {
     conflictingClassGroups: {
       // A glass row says its own corner and pad to tailwind-super-corners
       // (design.css `glass-row`), so it replaces a recipe's corner and pad.
-      "glass-row": ["rounded", "p"],
+      "glass-row": ["rounded", "p"] as const,
       "type-role": [...fontResets],
       "font-shorthand": [...fontResets],
     },

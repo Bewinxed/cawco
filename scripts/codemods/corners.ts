@@ -1,3 +1,4 @@
+// biome-ignore-all lint/performance/useTopLevelRegex: a codemod run by hand, never on a hot path.
 /**
  * `bun scripts/codemods/corners.ts [--dry]`: every nested radius is
  * tailwind-super-corners' (house/one-corner-system; the owner's pick
