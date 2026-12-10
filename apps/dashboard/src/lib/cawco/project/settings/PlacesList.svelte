@@ -17,7 +17,7 @@
   import SectionRow from "#lib/cawco/config/SectionRow.svelte";
   import RowFault from "#lib/cawco/RowFault.svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { machineIcon } from "#lib/components/ui/machine-row/index.js";
@@ -38,6 +38,7 @@
   import { FORM_FIELD, FORM_LABEL, OPENED_FORM } from "./opened-form";
   import PlaceStep from "./PlaceStep.svelte";
   import type { ProjectPlace } from "./records";
+  const primary = claimPrimary();
 
   let {
     record,
@@ -346,7 +347,7 @@
             variant="ghost"
           />
           <Button
-            variant="primary"
+            seat={primary}
             disabled={disabled ||
               !activeMachineId ||
               pathDraft.trim().length === 0}

@@ -11,7 +11,7 @@
    * the last word: a session is never offered again.
    */
   import { offerWords } from "@cawco/core/words/offers";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { IconClose, IconFolder } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
@@ -22,6 +22,7 @@
     answerProjectOffer,
     dismissProjectJoin,
   } from "../stores/offers.svelte";
+  const primary = claimPrimary();
 
   let {
     instanceId,
@@ -88,7 +89,7 @@
         fit="prompt"
         href="/project/{encodeURIComponent(joined.project.id)}"
         size="sm"
-        variant="primary">{offerWords.openProject(joined.project.name)}</Button
+        seat={primary}>{offerWords.openProject(joined.project.name)}</Button
       >
       <Button
         aria-label={offerWords.putAway}
@@ -130,7 +131,7 @@
         variant="ghost"
       />
       <Button
-        variant="primary"
+        seat={primary}
         fit="prompt"
         disabled={pending !== null}
         failed={!!refused}

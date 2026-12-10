@@ -1,9 +1,10 @@
 <script lang="ts">
   import type { AuthState } from "@cawco/core/session-messages";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import { IconSuccess, IconWarningTriangle } from "#lib/icons.js";
   import { crossIn, crossOut } from "#lib/platform/motion/curves.svelte.js";
+  const primary = claimPrimary();
 
   /**
    * What a machine's unlock shows under its row once the reader has sent
@@ -107,7 +108,7 @@
         </div>
         <div class="mt-auto flex justify-end">
           <Button
-            variant="primary"
+            seat={primary}
             onclick={onclose}
             size="sm"
             type="button"

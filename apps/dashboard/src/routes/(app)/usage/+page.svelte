@@ -21,7 +21,7 @@
   import ProjectSpend from "#lib/cawco/usage/ProjectSpend.svelte";
   import WhereItGoes from "#lib/cawco/usage/WhereItGoes.svelte";
   import { hubMidnight, speakingReading } from "#lib/cawco/usage.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import {
     TabItem,
     Tabs,
@@ -31,6 +31,7 @@
   import { IconDownload, IconRefresh } from "#lib/icons.js";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
+  const primary = claimPrimary();
 
   /** The project the page is filtered to, by `?project=`; null: the fleet. */
   const filtered = $derived(
@@ -250,7 +251,7 @@
           pending={rereading}
           pendingLabel="Retrying…"
           size="sm"
-          variant="primary"
+          seat={primary}
         />
       </div>
     {/if}

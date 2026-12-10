@@ -27,7 +27,7 @@
   import { elementAskWords } from "@cawco/core/words/element-asks";
   import { untrack } from "svelte";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import * as Drawer from "#lib/components/ui/drawer/index.js";
   import { Kbd } from "#lib/components/ui/kbd/index.js";
   import {
@@ -46,6 +46,7 @@
   import AskedRing from "./AskedRing.svelte";
   import { fadeAcross } from "./fade-across";
   import type { Question, QuestionWalk } from "./questions.svelte";
+  const primary = claimPrimary();
 
   let {
     walk,
@@ -359,7 +360,7 @@
     label={elementAskWords.pick}
     onclick={() => walk.pick()}
     size="sm"
-    variant="primary"
+    seat={primary}
   />
 {/snippet}
 

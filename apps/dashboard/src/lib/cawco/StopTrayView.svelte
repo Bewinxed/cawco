@@ -75,7 +75,7 @@
    * shorter armed, a row shorter per landing, the short "Stopped 3
    * sessions." at the end, a line taller for a failure.
    */
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { IconArchive, IconDeleteForGood, IconMoonSleep } from "#lib/icons.js";
@@ -101,6 +101,7 @@
   import TreeLine from "./TreeLine.svelte";
   import type { MarkStatus } from "./TreeMark.svelte";
   import { flatTree, lineAttrs } from "./tree-lines";
+  const primary = claimPrimary();
 
   let {
     class: className,
@@ -553,6 +554,10 @@
     }
     return job.kind === "delete" ? "destructive" : "primary";
   });
+  /** It holds the tray's claim on the primary where its role is the primary. */
+  const confirmVariant = $derived(
+    confirmLook === "primary" ? "neutral" : confirmLook
+  );
 
   /** Still listed: not folded shut; Caw off's, once pressed, only what he stops. */
   const shown = (row: StopRow) =>
@@ -1017,7 +1022,8 @@
           {pendingLabel}
           {progress}
           size="sm"
-          variant={confirmLook}
+          seat={confirmLook === "primary" ? primary : undefined}
+          variant={confirmVariant}
           words={confirmWords}
         />
       </div>

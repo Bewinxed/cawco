@@ -67,7 +67,7 @@
   import DiffView from "#lib/components/features/DiffView.svelte";
   import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Kbd } from "#lib/components/ui/kbd/index.js";
   import {
@@ -106,6 +106,7 @@
   import AskSubject from "./AskSubject.svelte";
   import { trimLeadingBlank } from "./present";
   import SetChangeTable from "./SetChangeTable.svelte";
+  const primary = claimPrimary();
 
   let {
     request,
@@ -963,7 +964,7 @@
         pending={pendingOf("allow")}
         pendingLabel="Taking over…"
         size="sm"
-        variant="primary"
+        seat={primary}
       />
       <Button
         hit="always"
@@ -1193,7 +1194,7 @@
           onclick={() => openScreen(onScreen.artifact)}
           pending={opening}
           size="sm"
-          variant="primary"
+          seat={primary}
         />
       {/if}
       <!-- Whether work waits on the answer: what is paused until it, or
@@ -1227,7 +1228,7 @@
         {#if !(pressAnswers || onScreen)}
           <!-- Several questions or picks: the one act sends them. -->
           <Button
-            variant="primary"
+            seat={primary}
             fit="prompt-wide"
             disabled={disabledOf("answer") || !(out || allAnswered)}
             failed={failedOf("answer")}
@@ -1432,7 +1433,7 @@
         pending={pendingOf("allow")}
         pendingLabel={planAsk ? askWords.goingAhead : "Approving…"}
         size="sm"
-        variant="primary"
+        seat={primary}
       />
       <Button
         hit="always"
