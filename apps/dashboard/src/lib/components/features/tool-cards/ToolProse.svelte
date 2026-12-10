@@ -4,8 +4,8 @@
    * transcript's small scale. Settled text, so it renders static: no stream,
    * no word reveal. Its look is Typography's own modifiers (`prose-p:`,
    * `prose-ul:`, …) and the theme's `prose-*` variants on this element, which
-   * reach the `.prose` root Markdown renders below it: prose-sm restates its
-   * own size and leading on that root.
+   * reach the `.prose` root Markdown renders below it, set in the body's
+   * size and leading as every markdown root is (typography.config.ts).
    */
   import Markdown from "#lib/cawco/Markdown.svelte";
 
@@ -14,7 +14,7 @@
 
 <div
   data-slot="tprose"
-  class="type-body text-tx prose-root:text-base prose-root:font-normal prose-root:leading-base prose-root:text-tx prose-p:my-0 prose-ul:my-0 prose-ol:my-0 prose-blockquote:my-0 prose-ul:ps-space-4 prose-ol:ps-space-4 prose-li:my-0 prose-item:mt-space-1 prose-block:mt-space-2 prose-block:first:mt-0 prose-block:last:mb-0 prose-heading:text-base prose-heading:leading-lg prose-heading:font-medium prose-heading:text-tx prose-block-heading:mt-space-4"
+  class="type-body text-tx prose-root:font-normal prose-root:text-tx prose-p:my-0 prose-ul:my-0 prose-ol:my-0 prose-blockquote:my-0 prose-ul:ps-space-4 prose-ol:ps-space-4 prose-li:my-0 prose-item:mt-space-1 prose-block:mt-space-2 prose-block:first:mt-0 prose-block:last:mb-0 prose-heading:text-base prose-heading:leading-lg prose-heading:font-medium prose-heading:text-tx prose-block-heading:mt-space-4"
 >
   <Markdown {source} />
 </div>
