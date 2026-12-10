@@ -28,7 +28,7 @@
   /** Its callers' looks: inline in a line that pads it, its mark and words
       the line's gap apart (`--indicator-gap`). */
   const thinkingIndicatorVariants = tv({
-    variants: { fit: { inline: "gap-(--indicator-gap) p-0" } },
+    variants: { fit: { inline: "gap-indicator-gap p-0" } },
   });
 
   type ThinkingIndicatorLooks = VariantProps<typeof thinkingIndicatorVariants>;
@@ -84,7 +84,9 @@
       {#each motion.current ? MORPHING : STILL as mark (mark.name)}
         <svg
           aria-hidden="true"
-          class="loops col-start-1 row-start-1 size-(--box) motion-safe:mark-circle:animate-thinking-circle motion-safe:mark-lemniscate:animate-thinking-lemniscate"
+          class="loops col-start-1 row-start-1 {compact
+            ? 'size-thinking-icon-compact'
+            : 'size-thinking-icon'} motion-safe:mark-circle:animate-thinking-circle motion-safe:mark-lemniscate:animate-thinking-lemniscate"
           data-mark={mark.name}
           fill="none"
           height={compact ? 18 : 20}
@@ -92,7 +94,6 @@
           stroke-linecap="round"
           stroke-linejoin="round"
           stroke-width="1.5"
-          style:--box={`var(--thinking-icon-size, var(${compact ? "--spacing-icon-16" : "--spacing-icon-20"}))`}
           viewBox="0 0 24 24"
           width={compact ? 18 : 20}
         >

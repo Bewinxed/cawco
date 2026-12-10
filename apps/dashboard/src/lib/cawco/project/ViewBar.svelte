@@ -144,9 +144,8 @@
      Floating groups of bare symbols): the view and what filters it leading,
      Ask Caw trailing. Its list rises from the bar's whole width. -->
 <div
-  class="absolute inset-x-space-3 bottom-(--off-bottom) z-40 phone:hidden"
+  class="absolute inset-x-space-3 bottom-off-bottom z-40 phone:hidden"
   data-safe-bottom
-  style:--off-bottom="var(--float-foot)"
 >
   <div
     data-slot="view-bar"
@@ -187,8 +186,7 @@
         <Select.Content
           data-view-list
           align="start"
-          class="max-w-(--list-max)"
-          style="--list-max: calc(100vw - 2 * var(--spacing-space-3))"
+          class="max-w-view-bar-list-max"
           collisionPadding={8}
           customAnchor={shell}
           side="top"

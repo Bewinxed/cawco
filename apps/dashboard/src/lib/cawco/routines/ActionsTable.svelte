@@ -92,7 +92,6 @@
 <div
   data-slot="actions-ledger"
   style:--card-cols="var(--spacing-row-compact) minmax(0, 1fr) auto"
-  style:--lead-w="var(--spacing-row-text)"
 >
   <Table.Root
     data-actions
@@ -103,20 +102,18 @@
   >
     <Table.Header>
       <Table.Row variant="band">
-        <Table.Head class="w-(--lead-w)" variant="band"
+        <Table.Head class="w-row-text" variant="band"
           ><span class="sr-only">{words.columnService}</span></Table.Head
         >
         <Table.Head variant="band">{words.columnAction}</Table.Head>
         <Table.Head
           data-slot="actions-table-col-status"
-          class="w-(--w)"
-          style="--w: calc(var(--spacing) * 36)"
+          class="w-36"
           variant="band">{words.columnStatus}</Table.Head
         >
         <Table.Head
           data-slot="actions-table-col-when"
-          class="w-(--w)"
-          style="--w: calc(var(--spacing) * 24)"
+          class="w-24"
           variant="band">{words.columnWhen}</Table.Head
         >
       </Table.Row>

@@ -90,7 +90,6 @@
   import { type PopSide, popOut } from "#lib/platform/motion/pop.svelte.js";
   import {
     type Box,
-    FLOAT_W,
     FloatPlace,
     type Plan,
     travelTo,
@@ -625,8 +624,8 @@
   class={[
     "group/pour pointer-events-auto absolute z-2 flex flex-col max-h-(--float-max)",
     sheet
-      ? "inset-x-0 bottom-(--keyboard-lift,0px) w-full max-h-over-keyboard-70"
-      : "left-0 top-0 w-(--float-w) will-change-transform",
+      ? "inset-x-0 bottom-keyboard-lift w-full max-h-over-keyboard-70"
+      : "left-0 top-0 w-float-w will-change-transform",
     !(sheet || card) && popMotion,
   ]}
   data-bare={bare || undefined}
@@ -645,11 +644,10 @@
     ? `translate(${place.left}px, ${place.top}px)`
     : undefined}
   style:transform-origin={popOrigin}
-  style:--float-w={FLOAT_W}
   style:--float-max={place
     ? `${place.max}px`
     : "calc(100% - 2 * var(--spacing-space-2))"}
-  style:--sheet-pb={"calc(var(--spacing-space-3) + env(safe-area-inset-bottom, 0px))"}
+  style:--sheet-pb={"var(--spacing-pin-float-sheet-pb)"}
   in:arrive
   out:leave
 >

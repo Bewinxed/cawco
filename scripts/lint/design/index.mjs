@@ -2,13 +2,13 @@
 // the dashboard ran them under ESLint (its ESLint config at the
 // move): which rules a file gets, and each one's allow lists. A file is named
 // by its path from apps/dashboard, as the ESLint config named it.
-import fs from "node:fs";
 import path from "node:path";
 import { defineRule } from "golar/unstable";
 import { clipWithMove } from "./clip-move.mjs";
 import { groupNotNeedsAncestor } from "./group-not.mjs";
 import { arbitraryLengths, colorShares, levelsByHand } from "./hand-rolled.mjs";
 import { iconSizes } from "./icon-size.mjs";
+import { MEASURED } from "./measured.mjs";
 import { DASHBOARD, ignored, modelOf, reportAt } from "./model.mjs";
 import { monoInCodeRole } from "./mono-face.mjs";
 import { rawMotion } from "./raw-motion.mjs";
@@ -41,16 +41,6 @@ const TOKENS = "src/lib/tokens/";
 /** The hand-rolled value rules' planted mistakes, read as the strictest place (the kit). */
 const FIXTURES = "../../scripts/lint/fixtures/design/planted-hand-rolled";
 
-/**
- * The hand-rolled value rules (hand-rolled.mjs, shadcn.mjs `styleSums`) hold
- * new and changed code: a file that held some when a rule came is held to
- * its count (held.json, by rule, by file), so it fails once it holds one
- * more, and once it holds fewer it asks for its count to come down, until
- * none is left. A file not listed holds none.
- */
-const HELD = JSON.parse(
-  fs.readFileSync(new URL("./held.json", import.meta.url), "utf8")
-);
 /**
  * Where house/no-deferred-load (restricted.mjs) lets a module be imported
  * later, each because no static import can stand there.
@@ -293,13 +283,14 @@ function handRolledOptions(rule, file) {
       ? { paneRoot: file.startsWith(`${KIT}ladder-root/`) }
       : null;
   }
+  const measured = MEASURED[file] ?? [];
   if (rule === "house/no-arbitrary-length") {
     if (inKit) {
-      return { kit: true };
+      return { kit: true, measured };
     }
-    return inComponents ? { kit: false } : null;
+    return inComponents ? { kit: false, measured } : null;
   }
-  return inKit || inComponents ? {} : null;
+  return inKit || inComponents ? { measured } : null;
 }
 
 /**
@@ -424,71 +415,12 @@ export const designRules = Object.entries(FIND).map(([name, find]) =>
       const findings = find(model, options).filter(
         (finding) => !ignored(model, name, finding.start)
       );
-      for (const finding of heldTo(name, named(file), findings)) {
+      for (const finding of findings) {
         reportAt(context, finding.start, finding.end, finding.message);
       }
     },
   })
 );
-
-/** The rules held.json holds to each file's count from before them. */
-export const HELD_RULES = ["house/no-arbitrary-length", "house/no-style-sums"];
-
-/**
- * Each held rule's findings in each file (absolute paths) as the rule finds
- * them, before held.json: by rule, then by file from apps/dashboard, the
- * files with none left out (held.mjs writes them).
- */
-export function heldCounts(files) {
-  const counts = {};
-  for (const rule of HELD_RULES) {
-    counts[rule] = {};
-    for (const file of files) {
-      const options = optionsFor(rule, named(file));
-      if (!options) {
-        continue;
-      }
-      const model = modelOf(file);
-      const found = FIND[rule](model, options).filter(
-        (finding) => !ignored(model, rule, finding.start)
-      ).length;
-      if (found > 0) {
-        counts[rule][named(file)] = found;
-      }
-    }
-  }
-  return counts;
-}
-
-/**
- * A rule's findings in a file as its count in held.json holds them: none
- * while the file holds as many as it did, every one (with the count said)
- * once it holds more, and one at its head asking for the count to come down
- * once it holds fewer. A rule held.json does not name reports every one.
- */
-function heldTo(rule, file, findings) {
-  const counts = HELD[rule];
-  if (!counts) {
-    return findings;
-  }
-  const held = counts[file] ?? 0;
-  if (findings.length === held) {
-    return [];
-  }
-  if (findings.length > held) {
-    return findings.map((finding) => ({
-      ...finding,
-      message: `${finding.message} (This file holds ${findings.length}; ${held} stand from before ${rule}, scripts/lint/design/held.json.)`,
-    }));
-  }
-  return [
-    {
-      start: 0,
-      end: 1,
-      message: `This file holds ${findings.length} of ${rule}'s findings, fewer than the ${held} scripts/lint/design/held.json holds it to: lower its count there to ${findings.length}.`,
-    },
-  ];
-}
 
 /**
  * A module of the product's words (packages/core/src/words), or its

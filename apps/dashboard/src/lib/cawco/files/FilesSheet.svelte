@@ -69,7 +69,7 @@
          control stand still over the lists, so it starts under the kit's
          floating head (`--sheet-room`) rather than beneath it. -->
     <div
-      class="flex min-h-0 flex-auto flex-col pt-(--sheet-room) pb-(--snap-drop)"
+      class="flex min-h-0 flex-auto flex-col pt-sheet-room pb-(--snap-drop)"
       style:--snap-drop="calc((1 - {typeof snap === 'number' ? snap : 1}) *
       100dvh)"
     >
