@@ -5,7 +5,7 @@
   /** The room under it before the content: the grid's gap, or a report's
       wider one (ErrorDialog, its text set apart from its title). */
   const dialogHeaderVariants = tv({
-    base: "absolute inset-x-0 top-0 z-2 flex lead-axis lead-hang gap-space-3 pb-6 phone:px-space-4 phone:pt-space-4 max-phone:px-4 max-phone:pt-dialog-head-top-phone",
+    base: "absolute inset-x-0 top-0 z-2 flex lead-axis lead-hang gap-space-3 pb-space-6 phone:px-space-4 phone:pt-space-4 max-phone:px-space-4 max-phone:pt-dialog-head-top-phone",
     variants: {
       foot: { report: "pb-space-6" },
       /** Its line ended by the dialog's Close (ui/layer-close): its words
@@ -99,7 +99,7 @@
        out of the page restyle its parent's whole subtree, the body's
        included: 31ms of a session page's load at 1x). -->
   <div
-    class="lead-words min-w-0 flex-1 [&>:not(:first-child)]:mt-2"
+    class="lead-words min-w-0 flex-1 [&>:not(:first-child)]:mt-space-2"
     data-slot="dialog-words"
   >
     {@render children?.()}
