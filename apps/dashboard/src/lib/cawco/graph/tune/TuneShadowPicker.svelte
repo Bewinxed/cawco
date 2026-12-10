@@ -218,16 +218,14 @@
   >
     <Popover.Trigger {disabled}>
       {#snippet child({ props })}
-        <button
+        <Button
+          align="trigger"
+          gap="loose"
+          size="compact"
+          variant="field"
           {...props}
           aria-label="{label}: {shownName}"
-          class={[
-            "focus-inset group/well flex h-row-compact w-full min-w-0 items-center justify-between gap-space-2 rounded-sm border border-transparent control control-field px-space-2 text-start transition duration-(--duration-slow) ease-out",
-            disabled
-              ? "pointer-events-none opacity-45"
-              : "cursor-pointer can-hover:hover:border-ui-2",
-            open && "border-ui-2",
-          ]}
+          class="w-full min-w-0"
           {disabled}
           onkeydown={(event) => {
             if (open) {
@@ -238,7 +236,6 @@
               stepAt(event.key === "ArrowUp" ? -1 : 1);
             }
           }}
-          type="button"
         >
           <span class="flex min-w-0 items-center gap-space-2">
             <span
@@ -256,7 +253,7 @@
               open && "rotate-180 text-tx",
             ]}
           />
-        </button>
+        </Button>
       {/snippet}
     </Popover.Trigger>
 
