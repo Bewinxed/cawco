@@ -1,0 +1,27 @@
+/* Planted: an elevation shadow written out, a drop-shadow filter, a
+   shadow variable of its own and a retired token; then what the rule
+   allows. */
+.planted {
+  box-shadow: 0 2px 4px var(--color-shadow-ink);
+  filter: drop-shadow(0 1px 1px var(--color-shadow-drop));
+  --card-shadow: var(--edge), 0 4px 8px -1px var(--color-shadow-ink);
+  box-shadow: var(--edge), var(--edge-contact);
+}
+
+.allowed {
+  box-shadow: var(--edge), var(--lift-shadow);
+  box-shadow:
+    var(--edge), var(--control-halo), var(--control-lift, var(--lift-shadow));
+  box-shadow:
+    var(--edge, 0 0 #0000),
+    0 0 0 3px var(--color-accent-halo);
+  box-shadow: var(--edge), var(--sunk-even);
+  --seam-line: -1px 0 0 var(--color-ui);
+  --tw-ring-shadow: var(--tw-ring-inset,) 0 0 0 calc(var(--spacing) * 0.375)
+    var(--tw-ring-color, currentcolor);
+  --edge-ring-ink: light-dark(oklch(0% 0 0 / 0.1), oklch(0% 0 0 / 0.5));
+  filter: var(--float-drop);
+  filter: blur(2px);
+  box-shadow: none;
+  padding: 2px 4px 6px;
+}

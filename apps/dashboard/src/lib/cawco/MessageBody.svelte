@@ -4,13 +4,11 @@
    * so a fenced block or a list reads as one, and the `.msg` frame carries the
    * mock's inline-code and measure.
    *
-   * The type and rhythm rules (the `msg-prose` component in the theme) reach
-   * into the Markdown's own DOM on purpose. The markdown puts
-   * the `prose prose-sm …` class (see `#lib/components/ui/markdown/prose.js`) on its own root div, and
-   * `prose-sm` declares its own font-size, line-height and per-element em
-   * margins there — so anything set on `.msg` alone is inherited into that root
-   * and then immediately overridden. The scale lives on the token sheet, not in
-   * the typography plugin, so the root is restated here.
+   * The type and rhythm rules (`[data-slot="msg"]` in app.css) reach into
+   * the Markdown's own DOM on purpose. The markdown puts the `prose prose-sm
+   * …` class (`#lib/components/ui/markdown/prose.js`) on its own root div,
+   * whose size and leading are the body role's (typography.config.ts), and
+   * whose rules stand in the utilities layer, over the kit's.
    */
   import { untrack } from "svelte";
   import Markdown from "#lib/cawco/Markdown.svelte";

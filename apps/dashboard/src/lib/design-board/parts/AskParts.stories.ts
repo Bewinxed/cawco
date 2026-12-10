@@ -16,6 +16,8 @@
  * it parks stand on no other part's page. The design graph's width and
  * scheme selectors draw each on a desk or a phone, light or dark.
  */
+
+import { withTypeDial } from "../type-dial";
 import AskPart from "./ask-part.svelte";
 import AskTranscriptPart from "./ask-transcript-part.svelte";
 
@@ -23,6 +25,10 @@ export default {
   title: "Parts/Asks",
   component: AskPart,
   // Each part is drawn as the pane holds it, at a desk's width.
+  // The body-size dial (type-dial.ts): the desk's body, 16 as the
+  // product sets it, every role and row following its turn.
+  args: { bodySize: 16 },
+  decorators: [withTypeDial],
   parameters: { viewport: 1440 },
   async beforeEach() {
     const { seedAsks } = await import("./asks");
