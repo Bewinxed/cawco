@@ -156,20 +156,17 @@
   >
     <Popover.Trigger {disabled}>
       {#snippet child({ props })}
-        <button
+        <Button
+          align="trigger"
+          gap="loose"
+          size="compact"
+          variant="field"
+          intent={offWarn ? "caution" : undefined}
           {...props}
           aria-label="{label}: {said}"
-          class={[
-            "focus-inset group/well flex h-row-compact w-full min-w-0 items-center justify-between gap-space-2 rounded-sm border border-transparent control control-field px-space-2 text-start transition duration-(--duration-slow) ease-out",
-            disabled
-              ? "pointer-events-none opacity-45"
-              : "cursor-pointer can-hover:hover:border-ui-2",
-            open && "border-ui-2",
-            offWarn && "border-caution",
-          ]}
+          class="w-full min-w-0"
           {disabled}
           onkeydown={triggerKey}
-          type="button"
         >
           <span class="flex min-w-0 items-center gap-space-1">
             <IconTypeSize
@@ -177,7 +174,7 @@
                 "size-icon-16 flex-none transition duration-(--duration-slow) ease-out",
                 hovered || view.changed
                   ? "text-accent"
-                  : "text-tx-3 group-hover/well:text-tx-2",
+                  : "text-tx-3 group-hover/button:text-tx-2",
               ]}
             />
             {#if offWarn && !hovered}
@@ -216,7 +213,7 @@
               ]}
             />
           </span>
-        </button>
+        </Button>
       {/snippet}
     </Popover.Trigger>
 

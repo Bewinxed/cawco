@@ -36,6 +36,7 @@
    */
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import {
     OptionGroup,
     OptionGroupItem,
@@ -126,7 +127,10 @@
     >
       {#each PLANS as plan (plan.name)}
         <article
-          class="flex min-w-0 flex-col gap-space-3 rounded-lg p-space-4 surface-flow"
+          class={elevatedVariants({
+            look: "panel",
+            class: "flex min-w-0 flex-col gap-space-3",
+          })}
         >
           <div class="flex min-w-0 items-baseline justify-between gap-space-2">
             <h3 class="m-0 type-title">{plan.name}</h3>
@@ -172,7 +176,10 @@
   </section>
 
   <section
-    class="mx-auto flex w-full max-w-desk flex-col gap-space-3 rounded-lg p-space-4 surface-flow"
+    class={elevatedVariants({
+      look: "panel",
+      class: "mx-auto flex w-full max-w-desk flex-col gap-space-3",
+    })}
     data-ask-place="billing"
   >
     <h2 class="m-0 type-title">Your plan</h2>

@@ -33,6 +33,7 @@
   import { whileIdle } from "#lib/components/ui/button/pending-content.svelte";
   import * as Command from "#lib/components/ui/command/index.js";
   import { dockShellVariants } from "#lib/components/ui/dock-shell/index.js";
+  import { stepVariants } from "#lib/components/ui/elevated/index.js";
   import { GlyphSwap } from "#lib/components/ui/glyph-swap/index.js";
   import { Kbd } from "#lib/components/ui/kbd/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
@@ -1303,7 +1304,10 @@
              the grown shape's ground. -->
         <div
           data-slot="ask"
-          class="absolute inset-x-0 bottom-(--ask-base) z-3 steps-up"
+          class={stepVariants({
+            step: "up",
+            class: "absolute inset-x-0 bottom-(--ask-base) z-3",
+          })}
           inert={!grown.askShown}
           bind:this={grown.askPanel}
           style:--ask-base="{grown.askBox.base}px"

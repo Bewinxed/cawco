@@ -15,6 +15,7 @@
   import DiffView from "#lib/components/features/DiffView.svelte";
   import MarkdownEditor from "#lib/components/features/MarkdownEditor.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
+  import * as InputGroup from "#lib/components/ui/input-group/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { IconDocument, IconHistory, IconLaptop } from "#lib/icons.js";
   import { failureWords as message } from "#lib/platform/hub-read.js";
@@ -522,22 +523,21 @@
          the input's raised surface, control edge and extra-small shadow,
          and its border steps to the strong control edge while the text
          inside has focus (theme.css `control-field`). -->
-    <div
-      data-slot="field"
-      class="control control-field min-h-80 rounded-sm px-space-2 py-space-1"
-    >
-      <!-- Crepe reads its text once, when it is made: it waits for a draft
+    <InputGroup.Root data-slot="field" look="frame">
+      <div class="min-h-80 px-space-2 py-space-1">
+        <!-- Crepe reads its text once, when it is made: it waits for a draft
            kept for this file to be back. -->
-      {#if kept.restored}
-        <MarkdownEditor
-          {label}
-          onready={() => {
-            drawn = true;
-          }}
-          bind:value={text}
-        />
-      {/if}
-    </div>
+        {#if kept.restored}
+          <MarkdownEditor
+            {label}
+            onready={() => {
+              drawn = true;
+            }}
+            bind:value={text}
+          />
+        {/if}
+      </div>
+    </InputGroup.Root>
   </EditorSection>
 
   <EditorSection hue={HUE} icon={IconHistory} label={words.history}>
