@@ -16,7 +16,7 @@
    * - `tools`, the page's: the tasks' filter as its glyph and count while
    *   one stands on a view of the tasks (TaskFilterPopover `compact`; the
    *   head's `⋯` opens it);
-   * - Needs you, the page's filter (NeedsYouChip), while something needs you;
+   * - Needs you, the page's filter (NeedsYouFilter), while something needs you;
    * - Ask Caw (the head's own, which a phone's head has no room for), a
    *   bare "+" in a capsule of its own at the trailing end, off the coral (no
    *   view of a project is for asking him: DESIGN.md, The Title Bars Follow Liquid
@@ -34,7 +34,7 @@
   import { IconPlus } from "#lib/icons.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { cn } from "#lib/utils.js";
-  import NeedsYouChip from "./NeedsYouChip.svelte";
+  import NeedsYouFilter from "./NeedsYouFilter.svelte";
 
   export interface BarView {
     /** Decision pages waiting on picks: the Decisions view's number. */
@@ -209,7 +209,7 @@
       </Select.Root>
       {@render tools?.()}
       {#if needs > 0}
-        <NeedsYouChip count={needs} on={needsOn} ontoggle={ontoggleneeds} />
+        <NeedsYouFilter count={needs} on={needsOn} ontoggle={ontoggleneeds} />
       {/if}
     </div>
     <span class="flex-auto"></span>

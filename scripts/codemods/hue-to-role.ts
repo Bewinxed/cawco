@@ -46,7 +46,7 @@ const ORANGE: Record<string, string> = {
   "src/lib/cawco/find/FindRow.svelte": "needs",
   "src/lib/cawco/project/CawAtWork.svelte": "needs",
   "src/lib/cawco/project/DraftColumn.svelte": "needs",
-  "src/lib/cawco/project/NeedsYouChip.svelte": "needs",
+  "src/lib/cawco/project/NeedsYouFilter.svelte": "needs",
   "src/lib/cawco/project/SetupDraft.svelte": "needs",
   "src/lib/cawco/tasks/TaskFacts.svelte": "needs",
   "src/lib/cawco/tasks/TaskTable.svelte": "needs",
