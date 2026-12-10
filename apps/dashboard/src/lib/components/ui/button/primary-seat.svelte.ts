@@ -43,7 +43,8 @@ export interface Holder {
 
 /** Who holds a surface's one primary. */
 class PrimarySeat {
-  readonly #holders = $state<Holder[]>([]);
+  /** Raw, so each holder stands as itself (a deep `$state` would proxy it, and `draws` compares by identity); replaced whole as one comes or goes. */
+  #holders = $state.raw<Holder[]>([]);
 
   /** A claim that does not yield stands here. */
   get #held(): boolean {
@@ -70,7 +71,7 @@ class PrimarySeat {
   }
 
   #stand(holder: Holder): () => void {
-    this.#holders.push(holder);
+    this.#holders = [...this.#holders, holder];
     if (import.meta.env.DEV) {
       const drawn = this.#holders.filter((one) => this.draws(one));
       if (drawn.length > 1) {
@@ -81,10 +82,7 @@ class PrimarySeat {
       }
     }
     return () => {
-      const at = this.#holders.indexOf(holder);
-      if (at >= 0) {
-        this.#holders.splice(at, 1);
-      }
+      this.#holders = this.#holders.filter((one) => one !== holder);
     };
   }
 }
