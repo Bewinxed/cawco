@@ -20,6 +20,15 @@
     /** A name's end kept whole as it truncates (a file's extension). */
     keep: "flex-none whitespace-nowrap",
     trail: "flex flex-none items-center gap-space-1",
+    /**
+     * An end control the chip carries (an attachment's remove, a setting's
+     * clear): the control surface's quiet look (theme.css `control`,
+     * `control-quiet`), its glyph in the muted ink turning to the text's
+     * under the pointer, its press the control's layer. Its box and its
+     * tap area are its caller's, sized to where it stands.
+     */
+    remove:
+      "control control-quiet select-none rounded-xs text-tx-2 hover:text-tx",
   } as const;
 
   /**
