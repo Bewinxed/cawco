@@ -17,7 +17,7 @@
   import { humanSize } from "@cawco/core/attachments";
   import type { Component } from "svelte";
   import { pressVariants } from "#lib/components/ui/button/index.js";
-  import { Chip as KitChip } from "#lib/components/ui/chip/index.js";
+  import { chipParts, Chip as KitChip } from "#lib/components/ui/chip/index.js";
   import { IconArtifactCanvas, IconClose } from "#lib/icons.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
@@ -134,8 +134,7 @@
      stands, centred on the pill's middle. */
   const REMOVE = pressVariants({
     press: "scale",
-    class:
-      "select-none grid place-items-center size-icon-20 rounded-xs text-tx-2 flex-none hover:bg-bg-2 hover:text-tx hitbox pointer-coarse:hitbox:touch-area pointer-fine:hitbox:pointer-area",
+    class: `${chipParts.remove} grid place-items-center size-icon-20 flex-none hitbox pointer-coarse:hitbox:touch-area pointer-fine:hitbox:pointer-area`,
   });
 </script>
 

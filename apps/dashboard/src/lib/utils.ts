@@ -109,7 +109,7 @@ const twMergeConfig = {
       "justify-content": ["justify-box-end"],
       "justify-self": ["justify-self-box-start"],
       "align-content": ["content-unsafe-end"],
-      "bg-color": ["bg-suggest-tint", "bg-suggest-tint-hover"],
+      "bg-color": ["bg-suggest-tint"],
       "font-shorthand": ["font-inherit"],
       "line-clamp-undo": ["line-clamp-undo"],
       "translate-raw": [{ "translate-raw": arbitrary }],

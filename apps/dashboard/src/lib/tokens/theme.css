@@ -3360,19 +3360,13 @@
 /* Colours at a share that a sheet laid by hand, declared here as roles
    (the decisions ledger, C2; scripts/codemods/mixes-to-roles.ts). */
 /* A suggestion chip's tint, a mix per chip (`--tint`), mixed in sRGB so the
-   accent reads as if laid over the surface. */
+   accent reads as if laid over the surface. A colour, so the tray chip's
+   own wash (ui/chip `--tray-chip-wash`, an image) lays its hover and press
+   over it. */
 @utility bg-suggest-tint {
-  background: color-mix(
+  background-color: color-mix(
     in srgb,
     var(--color-accent) var(--tint),
-    var(--color-bg)
-  );
-}
-
-@utility bg-suggest-tint-hover {
-  background: color-mix(
-    in srgb,
-    var(--color-accent) calc(var(--tint) + 6%),
     var(--color-bg)
   );
 }
