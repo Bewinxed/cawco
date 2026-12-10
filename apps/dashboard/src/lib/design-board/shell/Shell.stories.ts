@@ -4,6 +4,8 @@
  * bar, sidebar, pane and Caw's column, at a desk's width. The graph's View
  * draws it at each width and in either scheme.
  */
+
+import { withTypeDial } from "../type-dial";
 import ShellLive from "./shell-live.svelte";
 
 export default {
@@ -11,6 +13,10 @@ export default {
   component: ShellLive,
   // Every dial's value is the screen's prop default (shell-live.svelte):
   // the tokens' own sidebar room and the product's faces.
+  // The body-size dial (type-dial.ts): the desk's body, 16 as the
+  // product sets it, every role and row following its turn.
+  args: { bodySize: 16 },
+  decorators: [withTypeDial],
   parameters: { viewport: 1440 },
 };
 

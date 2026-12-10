@@ -1,0 +1,4 @@
+/* Outside the dashboard, the kit and the agent's pages: the rule does not read it. */
+.outside {
+  box-shadow: 0 8px 24px black;
+}
