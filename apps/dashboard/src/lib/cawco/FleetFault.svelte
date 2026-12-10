@@ -262,8 +262,7 @@
         data-slot="top"
         class="mark-line flex flex-wrap items-center gap-space-2"
       >
-        <span data-slot="title" class="text-base font-medium">{copy.title}</span
-        >
+        <span data-slot="title" class="type-label">{copy.title}</span>
         <!-- Where, never left implicit: the whole point of the investigation this
          came out of was that a badge named no machine. The machine sits beside
          the title, not pushed to the far edge: "what broke" and "where" read
@@ -272,13 +271,13 @@
           {#if group.origin === "hub"}
             <span
               data-slot="tag"
-              class="inline-flex items-center gap-space-1 rounded-pill bg-bg px-space-2 py-px text-sm font-normal whitespace-nowrap text-tx-2"
+              class="inline-flex items-center gap-space-1 rounded-pill bg-bg px-space-2 py-px type-meta whitespace-nowrap text-tx-2"
               >at the hub</span
             >
           {:else if machine}
             <span
               data-slot="tag"
-              class="mark-line inline-flex items-center gap-space-1 rounded-pill bg-bg px-space-2 py-px text-sm font-normal whitespace-nowrap text-tx-2"
+              class="mark-line inline-flex items-center gap-space-1 rounded-pill bg-bg px-space-2 py-px type-meta whitespace-nowrap text-tx-2"
             >
               <OsMark class="size-icon-16 shrink-0" os={machine.os} />
               <Facts
@@ -293,7 +292,7 @@
           {:else}
             <span
               data-slot="tag"
-              class="inline-flex items-center gap-space-1 rounded-pill bg-bg px-space-2 py-px text-sm font-normal whitespace-nowrap text-tx-2"
+              class="inline-flex items-center gap-space-1 rounded-pill bg-bg px-space-2 py-px type-meta whitespace-nowrap text-tx-2"
               >{group.machineId}</span
             >
           {/if}
@@ -303,7 +302,7 @@
            minimum; measured at 14.6px. -->
           <button
             aria-expanded={expanded}
-            class="select-none group/disclose mark-line hitbox pointer-coarse:hitbox:touch-area inline-flex min-h-space-6 items-center gap-space-1 self-start rounded-sm px-space-2 text-sm font-normal opacity-80 ms-auto hover:opacity-100"
+            class="select-none group/disclose mark-line hitbox pointer-coarse:hitbox:touch-area inline-flex min-h-space-6 items-center gap-space-1 self-start rounded-sm px-space-2 type-meta opacity-80 ms-auto hover:opacity-100"
             data-box
             onclick={() => {
               expanded = !expanded;
@@ -326,7 +325,7 @@
         <p
           class="flex min-w-0 flex-wrap items-baseline gap-x-space-2 gap-y-space-1"
         >
-          <span class="text-sm font-normal opacity-80"
+          <span class="type-meta opacity-80"
             >{fleetFaultWords.noun[group.scope]}
             {group.faults.length === 1 ? "" : "s"}:</span
           >
@@ -334,13 +333,13 @@
             <code class="type-code wrap-anywhere">{faultLabel(fault)}</code>
           {/each}
           {#if extra > 0}
-            <span data-slot="more" class="text-sm font-normal opacity-80"
+            <span data-slot="more" class="type-meta opacity-80"
               >and {extra} more</span
             >
           {/if}
         </p>
 
-        <p data-slot="why" class="max-w-measure text-base font-normal">
+        <p data-slot="why" class="max-w-measure type-body">
           {copy.why}
         </p>
 
@@ -354,19 +353,17 @@
             })}
             data-slot="tool"
           >
-            <span class="text-sm font-normal text-tx-2"
-              >claude on this machine</span
-            >
+            <span class="type-meta text-tx-2">claude on this machine</span>
             {#if toolchain.used}
               <span class="flex flex-wrap items-baseline gap-space-2">
                 <code class="type-code font-medium wrap-anywhere text-tx"
                   >{toolchain.used.path}</code
                 >
-                <span class="num text-sm font-normal text-tx-2"
+                <span class="num type-meta text-tx-2"
                   >{toolchain.used.version ?? "version unknown"}</span
                 >
                 <span
-                  class="rounded-pill bg-bg px-space-2 py-0 text-sm font-normal text-tx-2"
+                  class="rounded-pill bg-bg px-space-2 py-0 type-meta text-tx-2"
                   >ran this sync</span
                 >
               </span>
@@ -375,13 +372,13 @@
               <span class="flex flex-wrap items-baseline gap-space-2">
                 <code class="type-code wrap-anywhere text-tx">{other.path}</code
                 >
-                <span class="num text-sm font-normal text-tx-2"
+                <span class="num type-meta text-tx-2"
                   >{other.version ?? "version unknown"}</span
                 >
               </span>
             {/each}
             {#if toolchain.shadowed}
-              <p class="pt-space-1 text-sm font-normal text-tx">
+              <p class="pt-space-1 type-meta text-tx">
                 A newer claude is installed on this machine and is not the one
                 PATH resolves first. Until that changes, updating again will not
                 help.
@@ -401,7 +398,7 @@
           {:else}
             <button
               aria-expanded={disclosureOpen}
-              class="select-none group/disclose mark-line hitbox pointer-coarse:hitbox:touch-area -ms-space-2 inline-flex min-h-space-6 items-center gap-space-1 self-start rounded-sm px-space-2 text-sm font-normal opacity-80 hover:opacity-100"
+              class="select-none group/disclose mark-line hitbox pointer-coarse:hitbox:touch-area -ms-space-2 inline-flex min-h-space-6 items-center gap-space-1 self-start rounded-sm px-space-2 type-meta opacity-80 hover:opacity-100"
               onclick={() => {
                 disclosureOpen = !disclosureOpen;
               }}
@@ -432,7 +429,7 @@
           {/if}
         {/if}
 
-        <p class="max-w-measure text-base font-normal">
+        <p class="max-w-measure type-body">
           {copy.fix}
         </p>
 
@@ -449,7 +446,7 @@
               size="xs"
               variant="neutral"
             />
-            <span class="text-sm font-normal opacity-80"
+            <span class="type-meta opacity-80"
               >{online
                 ? actionHint
                 : "It syncs on its own the moment it comes back."}</span
@@ -467,7 +464,7 @@
               size="xs"
               variant="neutral"
             />
-            <span class="text-sm font-normal opacity-80">{actionHint}</span>
+            <span class="type-meta opacity-80">{actionHint}</span>
           {:else if copy.action === "settle" && group.scope === "skills"}
             {#each shown as fault (fault.key)}
               {#if group.faults.length > 1}
@@ -495,7 +492,7 @@
                 variant="neutral"
               />
             {/each}
-            <span class="text-sm font-normal opacity-80"
+            <span class="type-meta opacity-80"
               >Adopt this machine’s copy into the fleet, or overwrite it with
               the fleet’s.</span
             >
@@ -503,7 +500,7 @@
             <Button {href} size="xs" variant="neutral"
               >Compare the two copies</Button
             >
-            <span class="text-sm font-normal opacity-80"
+            <span class="type-meta opacity-80"
               >Adopt this machine’s copy into the fleet, or overwrite it with
               the fleet’s.</span
             >
@@ -515,7 +512,7 @@
         {#if result}
           <p
             data-slot="result"
-            class="text-sm font-normal wrap-anywhere tone-fail:text-red"
+            class="type-meta wrap-anywhere tone-fail:text-red"
             data-flip
             data-tone={result.tone}
             role={result.tone === "fail" ? "alert" : "status"}

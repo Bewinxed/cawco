@@ -301,7 +301,7 @@ const PART = {
   tag: `${AT} px-space-1 rounded-xs bg-ui type-meta font-medium tracking-caps uppercase leading-space-4 tabular-nums text-tx whitespace-nowrap`,
   /** A caption wraps where the stage is narrow; the stage grows to hold it. */
   caption:
-    "absolute inset-x-space-3 bottom-space-2 type-meta leading-sm text-tx text-pretty",
+    "absolute inset-x-space-3 bottom-space-2 type-meta text-tx text-pretty",
 };
 
 /**

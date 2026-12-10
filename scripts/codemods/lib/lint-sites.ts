@@ -21,8 +21,8 @@ export const handRolled = await load("hand-rolled.mjs");
 export const shadcn = await load("shadcn.mjs");
 export const rawValues = await load("raw-values.mjs");
 /** The house class rules' finders (house-classes.mjs). */
-export const { focusByHand, hitAreas, iconScales, rhythmOffSteps } =
-  await load("house-classes.mjs");
+export const house = await load("house-classes.mjs");
+export const { focusByHand, hitAreas, iconScales, rhythmOffSteps } = house;
 
 export const DASHBOARD = join(ROOT, "apps/dashboard");
 
@@ -171,6 +171,23 @@ export class Tally {
     console.log(`\n${this.left} unmapped.`);
   }
 }
+
+/**
+ * The edit that takes one class out of its list, with the space that parted
+ * it from its neighbour: the one before it, else the one after it.
+ */
+export const dropOf = (
+  text: string,
+  e: { start: number; end: number }
+): Edit => {
+  if (/\s/u.test(text[e.start - 1] ?? "")) {
+    return { start: e.start - 1, end: e.end, text: "" };
+  }
+  if (/\s/u.test(text[e.end] ?? "")) {
+    return { start: e.start, end: e.end + 1, text: "" };
+  }
+  return { start: e.start, end: e.end, text: "" };
+};
 
 /** Whether `--dry` was passed. */
 export const dry = process.argv.includes("--dry");

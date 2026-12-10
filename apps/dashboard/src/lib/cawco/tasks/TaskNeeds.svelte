@@ -369,7 +369,7 @@
             <li class="flex flex-col gap-space-1 min-w-0">
               <div class="flex items-center gap-space-2 min-w-0">
                 {#if wait.kind === "task"}
-                  <span class="flex-none type-code leading-sm text-tx-2"
+                  <span class="flex-none type-code text-tx-2"
                     >{wait.target}</span
                   >
                   <span class="flex-auto min-w-0 type-label text-tx truncate"

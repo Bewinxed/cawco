@@ -206,9 +206,7 @@
       >
         <span>{todo.text}</span>
         {#if todo.promoted}
-          <span class="flex-none type-code leading-sm text-tx-2"
-            >→ {todo.promoted}</span
-          >
+          <span class="flex-none type-code text-tx-2">→ {todo.promoted}</span>
         {/if}
       </EditTrigger>
       <Button
