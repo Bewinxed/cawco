@@ -63,9 +63,9 @@
         {#if state === "busy"}
           <LiveDot />
         {:else if state === "away"}
-          <IconWarningTriangle class="size-icon-16 text-orange" />
+          <IconWarningTriangle class="size-icon-16 text-caution" />
         {:else}
-          <IconError class="size-icon-16 text-red" />
+          <IconError class="size-icon-16 text-danger" />
         {/if}
       </span>
     {/if}

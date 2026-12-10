@@ -316,7 +316,7 @@
                 (one.id === "helpers" && steps.ownToolsFaults.helpers) ||
                 (one.id === "step-lists" && steps.ownToolsFaults.stepLists) ||
                 (one.id === "feedback" && steps.feedback.fault)
-                  ? "text-red"
+                  ? "text-danger"
                   : "text-tx-2",
               ]}>{one.note}</span
             >

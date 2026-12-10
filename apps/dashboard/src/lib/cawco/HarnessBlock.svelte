@@ -149,7 +149,7 @@
       <span class="mark-cell"
         ><IconWarningTriangle
           aria-hidden="true"
-          class="size-icon-16 flex-none text-orange"
+          class="size-icon-16 flex-none text-caution"
         /></span
       >
       <span class="min-w-0">{block.why}</span>
@@ -178,7 +178,7 @@
   {#if refused}
     <p
       data-slot="error"
-      class="type-meta text-red whitespace-pre-line wrap-anywhere"
+      class="type-meta text-danger whitespace-pre-line wrap-anywhere"
       role="alert"
       in:appear
     >
@@ -187,7 +187,7 @@
   {:else if block.fix.phase === "failed"}
     <p
       data-slot="error"
-      class="type-meta text-red whitespace-pre-line wrap-anywhere"
+      class="type-meta text-danger whitespace-pre-line wrap-anywhere"
       role="alert"
       in:appear
     >
