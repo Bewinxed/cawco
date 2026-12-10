@@ -11,6 +11,7 @@
     validManualValue,
   } from "@cawco/core/stage-tune";
   import { tuneFaceWords } from "@cawco/core/words/tune";
+  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
@@ -162,7 +163,7 @@
             disabled
               ? "pointer-events-none opacity-45"
               : "cursor-pointer can-hover:hover:border-ui-2",
-            open && "border-ui-2 bg-bg",
+            open && "border-ui-2",
             offWarn && "border-caution",
           ]}
           {disabled}
@@ -276,14 +277,21 @@
           Set
         </button>
       </form>
-      <div aria-label={label} class="flex flex-col" role="listbox">
+      <div
+        aria-label={label}
+        class="flex flex-col"
+        role="listbox"
+        {@attach highlight({
+          rows: "button",
+          selected: "[aria-selected='true']",
+        })}
+      >
         {#each view.steps as one (one.token)}
           {@const selected = view.committed?.token === one.token}
           <button
             aria-selected={selected}
             class={[
-              "focus-inset flex w-full min-w-0 cursor-pointer items-center justify-between gap-space-2 rounded-sm px-space-2 py-space-1 text-start transition duration-(--duration-slow) ease-out can-hover:hover:bg-ui",
-              selected && "bg-bg-2",
+              "press-tint focus-inset flex w-full min-w-0 cursor-pointer items-center justify-between gap-space-2 rounded-sm px-space-2 py-space-1 text-start transition duration-(--duration-slow) ease-out",
             ]}
             data-token={one.token}
             onclick={() => {

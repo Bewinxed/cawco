@@ -980,6 +980,18 @@
 @utility ground-here {
   background-color: var(--ground);
 }
+/* The same ground, see-through: the ladder's glass at the level it stands
+   on (`--glass`, tokens.css), for a backing that lets what lies under it
+   show while it dims it (a fade's backing beside a page in a frame). */
+@utility glass-here {
+  background-color: var(--glass);
+}
+/* The ground one step down from where it stands, opaque: a well's ground
+   (`--ground-down`, what `recess` paints), for what must match a well it
+   stands beside rather than in (a head's fade over its card's well). */
+@utility ground-below {
+  background-color: var(--ground-down);
+}
 
 /* A float on the ladder: a popover, a menu, a dialog, a sheet, a drawer, a
    toast, two steps above the surface it opens in (`--ground-float`, the
