@@ -7,7 +7,7 @@
   const sidebarGroupVariants = tv({
     variants: {
       pad: {
-        rail: "px-2 py-space-1",
+        rail: "px-space-2 py-space-1",
         /* A sidebar part's (SidebarPart): the rail's room, its tokens, once
            between the rail's edge and its rows and once between one part
            and the next (above each part, and under the last). */
@@ -34,7 +34,7 @@
 
 <div
   class={cn(
-    "relative flex w-full min-w-0 flex-col p-2",
+    "relative flex w-full min-w-0 flex-col p-space-2",
     sidebarGroupVariants({ pad }),
     className
   )}

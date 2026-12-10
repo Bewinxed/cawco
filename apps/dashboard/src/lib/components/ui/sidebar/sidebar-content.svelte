@@ -34,7 +34,7 @@
      (iOS 27.2 Simulator, 2026-12-05). It scrolls once the sheet stands. -->
 <div
   class={cn(
-    "no-scrollbar flex min-h-0 flex-1 flex-col gap-2 overflow-auto in-data-coming-in:overflow-hidden in-data-rest:overflow-hidden",
+    "no-scrollbar flex min-h-0 flex-1 flex-col gap-space-2 overflow-auto in-data-coming-in:overflow-hidden in-data-rest:overflow-hidden",
     sidebarContentVariants({ pad }),
     className
   )}
