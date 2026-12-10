@@ -133,7 +133,7 @@
           <IconChevronDown
             data-chev
             aria-hidden="true"
-            class="[&>*]:vector-non-scaling transition-[scale] duration-(--duration-slow) ease-out group-aria-expanded/button:-scale-y-100 motion-reduce:transition-off"
+            class="transition-[rotate] duration-(--duration-slow) ease-out group-aria-expanded/button:rotate-180 motion-reduce:transition-off"
             data-icon="inline-end"
           />
         </Button>
