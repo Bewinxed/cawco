@@ -241,7 +241,7 @@
           <span class="flex min-w-0 items-center gap-space-2">
             <span
               aria-hidden="true"
-              class="block size-icon-16 flex-none rounded-xs border border-ui bg-bg shadow-(--shadow-swatch) transition duration-(--duration-slow) ease-out"
+              class="block size-icon-16 flex-none rounded-xs inset-ring inset-ring-ui bg-bg shadow-(--shadow-swatch) transition duration-(--duration-slow) ease-out"
               style:--shadow-swatch={previewShadow}
             ></span>
             <span class={["min-w-0 truncate type-label", labelTone]}
@@ -375,7 +375,7 @@
             <span class="flex min-w-0 items-center gap-space-2">
               <span
                 aria-hidden="true"
-                class="block h-icon-16 w-control-xs flex-none rounded-xs border border-ui bg-bg shadow-(--shadow-swatch)"
+                class="block h-icon-16 w-control-xs flex-none rounded-xs inset-ring inset-ring-ui bg-bg shadow-(--shadow-swatch)"
                 style:--shadow-swatch={one.css}
               ></span>
               <span class={["truncate type-label", optionTone(selected)]}
