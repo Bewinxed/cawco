@@ -71,7 +71,7 @@
   import CawSeat from "#lib/cawco/project/CawSeat.svelte";
   import { CawLead } from "#lib/cawco/project/caw-lead.svelte.js";
   import FolderFile from "#lib/cawco/project/FolderFile.svelte";
-  import NeedsYouChip from "#lib/cawco/project/NeedsYouChip.svelte";
+  import NeedsYouFilter from "#lib/cawco/project/NeedsYouFilter.svelte";
   import ProjectDock from "#lib/cawco/project/ProjectDock.svelte";
   import ProjectHead from "#lib/cawco/project/ProjectHead.svelte";
   import {
@@ -1647,7 +1647,7 @@
         </div>
       {/if}
       {#if needsYou.length > 0}
-        <NeedsYouChip
+        <NeedsYouFilter
           count={needsYou.length}
           on={filtering}
           ontoggle={() => {
