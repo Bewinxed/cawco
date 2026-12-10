@@ -2398,9 +2398,8 @@
   >
     <div class="flex min-w-0 items-center gap-space-3">
       {#if moveStep}
-        <!-- Step 2's way back to the form leads the head, where the form's
-           mark stands; Esc goes back too. Close keeps the trailing edge
-           (DESIGN.md, Dialog and Drawer: the title, then Close). -->
+        <!-- Step 2's way back to the form leads the head; Esc goes back too.
+           A second view, so Close stands at the trailing edge. -->
         <BarGlass form="group">
           <BarItem
             data-vaul-no-drag
@@ -2410,6 +2409,11 @@
             onclick={back}
           />
         </BarGlass>
+      {:else}
+        <!-- A single view: Close leads the head, before the title (the
+             owner's title-bars-close pick, 2026-12-10, after Apple's Sheets
+             page: a single-view sheet's Cancel on the leading edge). -->
+        {@render closeGlass()}
       {/if}
       <!-- Step 2's title is the move's question, "Move ~/code/chip to
          build-box?": it wraps whole, so its destination is never the part an
@@ -2424,17 +2428,22 @@
         <MorphText text={headTitle} wrap={moveStep} />
       </h2>
     </div>
-    <BarGlass form="group">
-      <BarItem
-        data-vaul-no-drag
-        icon={X}
-        keys={moveStep ? undefined : "Esc"}
-        label={spawnWords.form.close}
-        onclick={() => close()}
-      />
-    </BarGlass>
+    {#if moveStep}
+      {@render closeGlass()}
+    {/if}
   </div>
 {/if}
+{#snippet closeGlass()}
+  <BarGlass form="group">
+    <BarItem
+      data-vaul-no-drag
+      icon={X}
+      keys={moveStep ? undefined : "Esc"}
+      label={spawnWords.form.close}
+      onclick={() => close()}
+    />
+  </BarGlass>
+{/snippet}
 <!-- Step 2 (the owner's revision of C) is the same form with only what a
        move asks left in it: the chips that say where it runs, and what
        moving does. Everything else is kept as it was, out of sight, for
