@@ -127,11 +127,10 @@
             {@const on = folderPrefs.hue(cwd) === hue}
             <button
               aria-pressed={on}
-              class="select-none focus-inset flex size-space-8 items-center justify-center rounded-full transition-colors
+              class="select-none focus-halo flex size-space-8 items-center justify-center rounded-full transition-colors
                      duration-(--duration-fast)
                      aria-pressed:outline-solid aria-pressed:outline-2
-                     aria-pressed:-outline-offset-2 aria-pressed:outline-tx
-                     aria-pressed:focus-visible:outline-accent"
+                     aria-pressed:-outline-offset-2 aria-pressed:outline-tx"
               onclick={() => folderPrefs.setHue(cwd, hue)}
               title="Hue {hue}{pickedHue === undefined && on
                 ? ' (automatic)'

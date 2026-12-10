@@ -188,7 +188,7 @@
                   ]
                     .filter(Boolean)
                     .join(". ")}
-                  class="absolute inset-0 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent focus-visible:outline-solid can-hover:hover:bg-ui"
+                  class="absolute inset-0 rounded-sm focus-halo can-hover:hover:bg-ui"
                   aria-disabled={asking !== null || undefined}
                   data-kind-press={kind.id}
                   type="button"

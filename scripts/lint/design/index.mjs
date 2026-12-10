@@ -7,7 +7,7 @@ import { defineRule } from "golar/unstable";
 import { clipWithMove } from "./clip-move.mjs";
 import { groupNotNeedsAncestor } from "./group-not.mjs";
 import { arbitraryLengths, colorShares, levelsByHand } from "./hand-rolled.mjs";
-import { hitAreas } from "./house-classes.mjs";
+import { focusByHand, hitAreas } from "./house-classes.mjs";
 import { iconSizes } from "./icon-size.mjs";
 import { MEASURED } from "./measured.mjs";
 import { DASHBOARD, ignored, modelOf, reportAt } from "./model.mjs";
@@ -333,6 +333,7 @@ function optionsFor(rule, file) {
     case "house/no-level-by-hand":
       return handRolledOptions(rule, file);
     case "house/mono-in-code-role":
+    case "house/focus-by-recipe":
       return { file };
     case "house/no-raw-duration-read":
       return file === "src/lib/platform/motion/curves.svelte.ts" ? null : {};
@@ -393,6 +394,7 @@ const FIND = {
   "house/no-level-by-hand": levelsByHand,
   "house/no-style-sums": styleSums,
   "house/hit-area": hitAreas,
+  "house/focus-by-recipe": focusByHand,
   "design/no-unknown-classes": unknownClasses,
   "design/no-arbitrary-values": arbitraryValues,
   "design/no-restyle": restyle,

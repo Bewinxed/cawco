@@ -172,7 +172,7 @@
     <span class="text-tx-2">{label}</span>
     {#each to as link, index (link.name)}
       <a
-        class="relative z-1 rounded-xs text-tx underline decoration-ui-2 underline-offset-3 wrap-anywhere hover:decoration-tx-2 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent"
+        class="relative z-1 rounded-xs text-tx underline decoration-ui-2 underline-offset-3 wrap-anywhere hover:decoration-tx-2 focus-halo"
         data-link-to={link.name}
         href={hrefOf(link.name)}
         onclick={(event) => opening(event, link.name)}>{link.title}</a
@@ -236,7 +236,7 @@
   <div
     data-bones-row
     data-slot="decision-row"
-    class="group/row relative isolate col-span-full grid min-h-control-lg grid-cols-subgrid items-center gap-y-space-1 px-space-2 py-space-2 before:absolute before:inset-y-px before:inset-x-0 before:-z-1 before:rounded-sm before:transition-[background-color] before:duration-(--duration-fast) before:ease-in-out hover:not-active:before:bg-ui active:before:bg-ui-2 [&+&]:border-t [&+&]:border-ui @max-phone/decisions:items-start"
+    class="group/row relative isolate col-span-full grid min-h-control-lg focus-fill-within grid-cols-subgrid items-center gap-y-space-1 px-space-2 py-space-2 before:absolute before:inset-y-px before:inset-x-0 before:-z-1 before:rounded-sm before:transition-[background-color] before:duration-(--duration-fast) before:ease-in-out hover:not-active:before:bg-ui active:before:bg-ui-2 [&+&]:border-t [&+&]:border-ui @max-phone/decisions:items-start"
     data-flip
     data-page={page.name}
     data-standing={page.state}
@@ -260,7 +260,7 @@
       {/if}
     </span>
     <a
-      class="col-start-2 row-start-1 min-w-0 type-label text-pretty wrap-anywhere text-tx no-underline after:absolute after:inset-0 after:rounded-sm focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-solid focus-visible:after:outline-accent focus-visible:after:-outline-offset-2"
+      class="col-start-2 row-start-1 min-w-0 type-label text-pretty wrap-anywhere text-tx no-underline after:absolute after:inset-0 after:rounded-sm outline-off"
       data-slot="title"
       href={hrefOf(page.name)}
       onclick={(event) => opening(event, page.name)}>{@render hl(page.title)}</a
