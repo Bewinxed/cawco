@@ -298,7 +298,7 @@
       title={row.artifact.title}
     >
       <div
-        class="size-full overflow-y-auto overscroll-contain pt-(--side-room) scroll-timeline-transcript-head no-scrollbar"
+        class="size-full overflow-y-auto overscroll-contain pt-side-room scroll-timeline-transcript-head no-scrollbar"
       >
         {#if row.artifact.id === "a-bars"}
           <img

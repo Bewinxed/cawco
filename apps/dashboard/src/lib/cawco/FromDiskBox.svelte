@@ -66,11 +66,7 @@
 
 <!-- What the box decides stands under its words, from where they start
      (`--box-indent`: the box and its gap). -->
-<div
-  data-from-disk
-  class="grid min-w-0 grid-cols-1 gap-space-2"
-  style:--box-indent="var(--spacing-icon-text)"
->
+<div data-from-disk class="grid min-w-0 grid-cols-1 gap-space-2">
   <label
     class="mark-line flex min-w-0 items-center gap-space-2 type-label text-tx data-disabled:text-tx-2"
     data-disabled={disabled || undefined}
@@ -91,10 +87,7 @@
     >
   </label>
   {#key checked}
-    <div
-      class="grid min-w-0 grid-cols-1 gap-space-2 ps-(--box-indent)"
-      in:unfold
-    >
+    <div class="grid min-w-0 grid-cols-1 gap-space-2 ps-icon-text" in:unfold>
       {#if checked && removed.length > 0}
         {@render listed(removed)}
       {/if}

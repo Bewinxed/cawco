@@ -233,11 +233,8 @@
     <span
       data-slot="drop"
       aria-hidden="true"
-      class="pointer-events-none absolute z-2 rounded-xs bg-accent before:absolute before:size-1.5 before:rounded-pill before:bg-accent edge-bottom:inset-x-0 edge-bottom:bottom-(--drop-off) edge-bottom:h-0.5 edge-bottom:before:start-(--dot-out) edge-bottom:before:top-(--dot-mid) edge-left:inset-y-0 edge-left:start-(--drop-off) edge-left:w-0.5 edge-left:before:start-(--dot-mid) edge-left:before:top-(--dot-out) edge-right:inset-y-0 edge-right:end-(--drop-off) edge-right:w-0.5 edge-right:before:start-(--dot-mid) edge-right:before:top-(--dot-out) edge-top:inset-x-0 edge-top:top-(--drop-off) edge-top:h-0.5 edge-top:before:start-(--dot-out) edge-top:before:top-(--dot-mid)"
+      class="pointer-events-none absolute z-2 rounded-xs bg-accent before:absolute before:size-1.5 before:rounded-pill before:bg-accent edge-bottom:inset-x-0 edge-bottom:-bottom-2.25 edge-bottom:h-0.5 edge-bottom:before:-start-0.75 edge-bottom:before:-top-0.5 edge-left:inset-y-0 edge-left:-start-2.25 edge-left:w-0.5 edge-left:before:-start-0.5 edge-left:before:-top-0.75 edge-right:inset-y-0 edge-right:-end-2.25 edge-right:w-0.5 edge-right:before:-start-0.5 edge-right:before:-top-0.75 edge-top:inset-x-0 edge-top:-top-2.25 edge-top:h-0.5 edge-top:before:-start-0.75 edge-top:before:-top-0.5"
       data-edge={over}
-      style:--drop-off={"calc(var(--spacing-space-4) / -2 - calc(var(--spacing) * 0.5) / 2)"}
-      style:--dot-mid={"calc((calc(var(--spacing) * 0.5) - calc(var(--spacing) * 1.5)) / 2)"}
-      style:--dot-out={"calc(calc(var(--spacing) * 1.5) / -2)"}
     ></span>
   {/if}
 </section>

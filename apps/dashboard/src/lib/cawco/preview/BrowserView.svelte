@@ -1323,7 +1323,7 @@
 
 <section
   aria-label={browserWords.view}
-  class="absolute inset-x-0 top-0 bottom-(--keyboard-lift,0px) flex flex-col min-h-0 pt-(--side-room,0px) bg-bg-2"
+  class="absolute inset-x-0 top-0 bottom-keyboard-lift flex flex-col min-h-0 pt-side-room bg-bg-2"
   data-browser-host={host ?? undefined}
   data-browser-mine={mine || undefined}
   data-slot="browser-view"
@@ -1624,7 +1624,7 @@
          under it, Show details last. It runs to the card's top under the
          head and takes its room on its own scroller. -->
     <div
-      class="absolute inset-0 z-1 grid place-items-center overflow-y-auto overscroll-contain px-space-4 pt-(--side-room,0px) pb-space-4 bg-bg-2 max-phone:px-space-3"
+      class="absolute inset-0 z-1 grid place-items-center overflow-y-auto overscroll-contain px-space-4 pt-side-room pb-space-4 bg-bg-2 max-phone:px-space-3"
       data-slot="browser-down"
       role="alert"
       transition:appear

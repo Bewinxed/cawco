@@ -1059,7 +1059,7 @@
     role="tooltip"
     style:left={`${tip.x}px`}
     style:top={`${tip.y}px`}
-    style:--tip-shift-y="calc(-100% - var(--spacing-space-2))"
+    style:--tip-shift-y="var(--spacing-mention-field-tip-shift-y)"
   >
     <span>{tip.text}</span>
     <span class="type-code opacity-80">{tip.handle}</span>

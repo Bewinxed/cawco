@@ -84,7 +84,7 @@
         wide: "w-80",
         widest: "w-96",
         panel: "w-95 max-w-layer-room",
-        room: "w-(--pop-w)",
+        room: "w-pop-w",
       },
       /* `available`: as tall as the room on its side of the trigger,
          scrolling past it (the design graph's lists: a cap of 320px cut
@@ -93,7 +93,7 @@
          its own. */
       height: {
         capped: "max-h-80",
-        room: "max-h-(--pop-max-h)",
+        room: "max-h-pop-max-h",
         available: "max-h-none",
       },
       overflow: {

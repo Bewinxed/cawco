@@ -178,7 +178,7 @@
   onclick={() => disclosed.set(!open)}
   type="button"
   style:--lead={lead === null ? undefined : `${lead}ms`}
-  style:--room="calc((var(--spacing-icon-16) + var(--spacing-space-1)) / 2)"
+  style:--room="var(--spacing-compaction-divider-room)"
   data-arriving={(lead !== null && !watched) || undefined}
   data-failed={failed || undefined}
   data-live={live || undefined}
@@ -202,8 +202,6 @@
     <svg aria-hidden="true" class="block h-1.5 w-full -scale-x-100"
       ><path
         d={WAVE}
-        style:--run="calc((100cqi - 2px) * 1.08)"
-        style:--wave-stroke="max(var(--dpx, 1px), round(1px, var(--dpx, 1px)))"
         class={[
           "fill-none stroke-(--line) stroke-(length:--wave-stroke) transition-[stroke] duration-(--duration-fast) ease-out wave-dash motion-safe:group-data-arriving/divider:animate-wave-arrive motion-safe:group-data-live/divider:animate-wave-breathe motion-safe:group-data-settled/divider:animate-wave-draw",
           live && "loops",
@@ -291,8 +289,6 @@
     <svg aria-hidden="true" class="block h-1.5 w-full"
       ><path
         d={WAVE}
-        style:--run="calc((100cqi - 2px) * 1.08)"
-        style:--wave-stroke="max(var(--dpx, 1px), round(1px, var(--dpx, 1px)))"
         class={[
           "fill-none stroke-(--line) stroke-(length:--wave-stroke) transition-[stroke] duration-(--duration-fast) ease-out wave-dash motion-safe:group-data-arriving/divider:animate-wave-arrive motion-safe:group-data-live/divider:animate-wave-breathe motion-safe:group-data-settled/divider:animate-wave-draw",
           live && "loops",
@@ -307,8 +303,7 @@
          is the transcript's failure look (SystemLine): its glyph on the
          glyph column, its words in the fail ink, no band down its side. -->
     <span
-      style:--fail-pad="calc(var(--x-glyph) - var(--x-rail))"
-      class="ms-(--x-rail) block ps-(--fail-pad) type-label text-red"
+      class="ms-x-rail block ps-space-3 type-label text-red"
       in:fade={{ duration: dur("--duration-base"), easing: easeOut }}
     >
       <span class="rail-line"
@@ -329,7 +324,7 @@
   <!-- The brief, at the text column, where a note's body opens. -->
   <div
     data-slot="transcript-brief"
-    class="ms-(--x-text) pt-space-1"
+    class="ms-x-text pt-space-1"
     data-state="open"
     onintrostart={opening}
     transition:unfold

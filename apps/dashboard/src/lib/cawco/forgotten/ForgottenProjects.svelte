@@ -561,8 +561,7 @@
                         {@attach takeFocus}
                         data-box
                         aria-label={projectEndWords.nameLabel(one.id)}
-                        class="max-w-(--max-w)"
-                        style="--max-w: calc(var(--spacing) * 136)"
+                        class="max-w-136"
                         disabled={busy}
                         maxlength={PROJECT_NAME_LENGTH}
                         oninput={(event) => {

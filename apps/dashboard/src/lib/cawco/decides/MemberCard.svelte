@@ -98,7 +98,6 @@
   data-editing={editing || undefined}
   data-member={member.id}
   data-over={over || undefined}
-  style="--stand-in: calc(calc(var(--spacing) * 12) + var(--spacing-space-3))"
 >
   {#if brief}
     <Tip label={member.job} tap>
@@ -111,7 +110,7 @@
   {/if}
   <p
     class={[
-      "ps-(--stand-in) text-pretty wrap-anywhere type-meta",
+      "ps-stand-in text-pretty wrap-anywhere type-meta",
       facts?.attention ? "text-caution" : "text-tx-2",
     ]}
   >

@@ -18,7 +18,7 @@
 <DropdownMenuPrimitive.SubTrigger
   class={cn(
     menuItemVariants(),
-    "cursor-default select-none type-label outline-hidden shows-layer:bg-ui data-inset:ps-[calc(var(--mark-px)+1cap+var(--mark-gap))] [&_svg:not([class*='size-'])]:size-icon-16 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+    "cursor-default select-none type-label outline-hidden shows-layer:bg-ui data-inset:ps-menu-inset [&_svg:not([class*='size-'])]:size-icon-16 [&_svg]:pointer-events-none [&_svg]:shrink-0",
     className
   )}
   data-inset={inset}

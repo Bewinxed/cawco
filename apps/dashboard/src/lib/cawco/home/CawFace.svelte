@@ -139,9 +139,7 @@
        scheme (`servedFace`): the server's page draws him, where the canvas
        stood empty until the runtime had drawn him after takeover. -->
   <canvas
-    class="absolute inset-(--canvas-inset) size-(--canvas-side) bg-contain bg-no-repeat bg-(image:--face-light) dark:bg-(image:--face-dark) data-painted:bg-none"
-    style:--canvas-inset="calc(var(--bleed) * -1)"
-    style:--canvas-side="calc(var(--side) + 2 * var(--bleed))"
+    class="absolute inset-canvas-inset size-canvas-side bg-contain bg-no-repeat bg-(image:--face-light) dark:bg-(image:--face-dark) data-painted:bg-none"
     style:--face-light={servedFace(status, size, "light")}
     style:--face-dark={servedFace(status, size, "dark")}
     {@attach paint}

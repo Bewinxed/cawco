@@ -68,24 +68,22 @@
   const dark = $derived(theme.resolved === "dark");
   const index = $derived(chosen === "stable" ? 0 : 1);
   /** Half a card plus half the gap: where the other card starts and ends. */
-  const HALF = "calc(50% + var(--spacing-space-3) / 2)";
 
   const release = (channel: Channel) => channels?.channels[channel];
 </script>
 
 <!-- Room above the cards for Caw's box, so nothing overlaps the header. -->
 <div
-  class="pt-(--caw-peek-rise)"
-  style:--caw-peek="calc(var(--spacing) * 40)"
-  style:--caw-peek-rise="calc(var(--spacing) * 22.75)"
-  style:--channel-card-max="calc(var(--spacing) * 70)"
-  style:--cards-w={"min(100%, calc(var(--channel-card-max) * 2 + var(--spacing-space-3)))"}
+  class="pt-caw-peek-rise"
+  style:--caw-peek="var(--spacing-channel-cards-caw-peek)"
+  style:--caw-peek-rise="var(--spacing-channel-cards-caw-peek-rise)"
+  style:--channel-card-max="var(--spacing-channel-cards-channel-card-max)"
   style:--cols="repeat(2, minmax(0, var(--channel-card-max)))"
 >
   <RadioGroup.Root
     data-cards
     aria-label="Channel"
-    class="relative grid w-(--cards-w) grid-cols-(--cols) gap-space-3"
+    class="relative grid w-cards-w grid-cols-(--cols) gap-space-3"
     onValueChange={(next) => {
       chosen = CARDS.find((card) => card.channel === next)?.channel ?? chosen;
     }}
@@ -98,11 +96,10 @@
         aria-hidden="true"
         class={[
           "pointer-events-none absolute inset-y-0 z-1 rounded-sm bg-bg-2 edge-ink-accent motion-safe:dir-end:transition-frame-end-first motion-safe:dir-start:transition-frame-start-first",
+          index === 0 ? "start-0 end-channel-half" : "start-channel-half end-0",
           edgeVariants({ rise: "flat" }),
         ]}
         data-dir={index === 1 ? "end" : "start"}
-        style:inset-inline-end={index === 0 ? HALF : "0"}
-        style:inset-inline-start={index === 0 ? "0" : HALF}
       ></span>
     {:else}
       {#key chosen}
@@ -111,10 +108,11 @@
           aria-hidden="true"
           class={[
             "pointer-events-none absolute inset-y-0 z-1 rounded-sm bg-bg-2 edge-ink-accent",
+            index === 0
+              ? "start-0 end-channel-half"
+              : "start-channel-half end-0",
             edgeVariants({ rise: "flat" }),
           ]}
-          style:inset-inline-end={index === 0 ? HALF : "0"}
-          style:inset-inline-start={index === 0 ? "0" : HALF}
           in:fade={{
             duration: dur("--duration-base"),
             delay: dur("--duration-base"),
@@ -191,17 +189,16 @@
       <!-- Caw: his box stands on the chosen card, painted over it. -->
       <span
         aria-hidden="true"
-        class="pointer-events-none absolute top-(--caw-top) z-3 size-(--caw-peek)"
+        class={[
+          "pointer-events-none absolute -top-22.75 z-3 size-40",
+          index === 0 ? "start-channel-caw-first" : "start-channel-caw-second",
+        ]}
         in:fade={{
           duration: dur("--duration-base"),
           delay: dur("--duration-base"),
           easing: easeOut,
         }}
         out:fade={{ duration: dur("--duration-base"), easing: easeOut }}
-        style:--caw-top="calc(var(--caw-peek-rise) * -1)"
-        style:inset-inline-start={index === 0
-          ? "calc((100% - var(--spacing-space-3)) / 4 - var(--caw-peek) / 2)"
-          : "calc(100% - (100% - var(--spacing-space-3)) / 4 - var(--caw-peek) / 2)"}
       >
         <img
           alt=""

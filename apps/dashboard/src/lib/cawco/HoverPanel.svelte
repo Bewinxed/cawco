@@ -326,14 +326,13 @@
          watches this box) does not resize what it is watching. -->
     <div
       class={[
-        "relative grid w-max max-w-(--cell-max) max-h-(--cell-room) py-space-3",
+        "relative grid w-max max-w-(--cell-max) max-h-hover-room py-space-3",
         fit
           ? "grid-rows-1 overflow-clip"
           : "overflow-y-auto overscroll-contain",
         !flush && "px-space-3",
       ]}
-      style:--cell-max={"calc(min(calc(var(--spacing) * 110), var(--span, calc(var(--spacing) * 110))) - 2px)"}
-      style:--cell-room="var(--room, var(--container-xs))"
+      style:--cell-max={"calc(min(calc(var(--spacing) * 110), var(--span, calc(var(--spacing) * 110))) - 2 * var(--border-w))"}
     >
       {#key key}
         <div

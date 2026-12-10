@@ -74,8 +74,7 @@
         <Table.Row data-view-table-row class="relative">
           {#each row.getAllCells() as cell, i (cell.id)}
             <Table.Cell
-              class={i === 0 ? "min-w-(--min-w)" : undefined}
-              style={i === 0 ? "--min-w: calc(var(--spacing) * 36)" : undefined}
+              class={i === 0 ? "min-w-36" : undefined}
               variant={i === 0 ? "view-lead" : "view"}
             >
               {#if i === 0}

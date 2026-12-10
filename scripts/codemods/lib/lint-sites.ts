@@ -19,11 +19,12 @@ export const classes = await load("classes.mjs");
 export const tailwind = await load("tailwind.mjs");
 export const handRolled = await load("hand-rolled.mjs");
 export const shadcn = await load("shadcn.mjs");
+export const rawValues = await load("raw-values.mjs");
 
 export const DASHBOARD = join(ROOT, "apps/dashboard");
 
 /** A class in a class list, at its place in its file. */
-export interface Entry {
+interface Entry {
   end: number;
   name: string;
   start: number;
@@ -33,13 +34,6 @@ export interface Site {
   entries: Entry[];
   tag: { name?: string; start: number; end: number } | null;
 }
-/** A finding as a rule reports it. */
-export interface Finding {
-  end: number;
-  message: string;
-  start: number;
-}
-
 /** The dashboard's `.svelte` and `.ts` sources under `src/`, from apps/dashboard. */
 export const dashboardFiles = (): string[] =>
   repoFiles(["apps/dashboard/src"])
@@ -97,6 +91,22 @@ export class Edits {
       list.push(edit);
     }
     this.#byFile.set(file, list);
+  }
+
+  /** The ranges a file's edits replace. */
+  ranges(file: string): [number, number][] {
+    return (this.#byFile.get(file) ?? []).map((e) => [e.start, e.end]);
+  }
+
+  /** A file's text with its edits made, in memory. */
+  preview(file: string, text: string): string {
+    let out = text;
+    for (const e of [...(this.#byFile.get(file) ?? [])].sort(
+      (a, b) => b.start - a.start
+    )) {
+      out = out.slice(0, e.start) + e.text + out.slice(e.end);
+    }
+    return out;
   }
 
   get files(): string[] {
