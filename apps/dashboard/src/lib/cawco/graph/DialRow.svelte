@@ -13,6 +13,7 @@
   import { bringIntoView } from "@cawco/core/bring-into-view";
   import { graphWords } from "@cawco/core/words/graph";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { edgeVariants } from "#lib/components/ui/elevated/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Switch } from "#lib/components/ui/switch/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
@@ -229,7 +230,11 @@
         {#if dial.kind === "color"}
           <span
             data-box
-            class="checker block size-space-3 flex-none overflow-clip rounded-xs edge-flat"
+            class={edgeVariants({
+              rise: "flat",
+              class:
+                "checker block size-space-3 flex-none overflow-clip rounded-xs",
+            })}
             ><span
               class="block size-full bg-(--was)"
               style:--was={paint(String(was ?? ""))}
