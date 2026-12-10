@@ -1738,9 +1738,7 @@
               src={cawcoIcon}
               width="18"
             />
-            <span class="wordmark text-base whitespace-nowrap text-tx"
-              >Caw&amp;Co</span
-            >
+            <span class="wordmark whitespace-nowrap text-tx">Caw&amp;Co</span>
           </a>
           <Tip keys="⇧⌘N" label="Start session">
             {#snippet children(tip)}

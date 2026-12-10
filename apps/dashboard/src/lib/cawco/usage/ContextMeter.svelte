@@ -43,7 +43,7 @@
   );
 </script>
 
-<div data-slot="context" class="min-h-lh type-meta leading-base">
+<div data-slot="context" class="min-h-lh type-meta">
   {#if reading.kind === "read"}
     {@const said = words.context(reading.used)}
     <Tip label={reading.detail}>

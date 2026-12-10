@@ -128,7 +128,7 @@
               {...tip}
               aria-pressed={active}
               class={[
-                "focus-inset cursor-pointer rounded-xs px-space-2 py-space-1 type-code leading-sm transition duration-(--duration-slow) ease-out",
+                "focus-inset cursor-pointer rounded-xs px-space-2 py-space-1 type-code transition duration-(--duration-slow) ease-out",
                 active
                   ? "bg-bg text-tx ring-1 ring-ui-2"
                   : "bg-bg-2 text-tx-2 can-hover:hover:text-tx",

@@ -600,7 +600,7 @@
         {#key status.kind}
           <p
             data-slot="now"
-            class="rail-line col-start-1 row-start-1 mt-space-1 mb-0 items-box-start type-meta text-tx data-err:text-danger leading-base max-w-measure"
+            class="rail-line col-start-1 row-start-1 mt-space-1 mb-0 items-box-start type-meta text-tx data-err:text-danger max-w-measure"
             data-err={status.err || undefined}
             in:lineSwap
             out:lineSwap
