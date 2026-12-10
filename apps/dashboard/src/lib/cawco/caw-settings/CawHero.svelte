@@ -33,6 +33,7 @@
   } from "#lib/cawco/project/CawLeadSwitch.svelte";
   import { BarGlass } from "#lib/components/ui/bar-glass/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { stopWork } from "../stop-work.svelte";
 
@@ -135,7 +136,10 @@
        the desk's legs cropped away. -->
   <div
     aria-hidden="true"
-    class="relative aspect-5/2 w-full overflow-clip recess"
+    class={wellVariants({
+      flush: true,
+      class: "relative aspect-5/2 w-full rounded-none",
+    })}
     data-slot="scene"
   >
     {#each SCENES as one (one.scene)}

@@ -7,6 +7,9 @@
     class: className,
     share,
     look = "field",
+    height = "md",
+    locked = false,
+    intent,
     children,
     ...props
   }: WithElementRef<HTMLAttributes<HTMLDivElement>> & {
@@ -24,8 +27,19 @@
      * a capsule as tall as the glass beside it, on the glass's material
      * and hairline, so it reads as one of the bar's capsules.
      */
-    /** A field, or a capsule on a bar's glass. */
-    look?: "field" | "bar";
+    /**
+     * A field, or a capsule on a bar's glass; or a frame round what is
+     * typed into it as a whole (a rich text editor, a prompt's composer, a
+     * picker with its own search), laid out by what it holds: `frame` at
+     * the field's corner, `frame-lg` at a card's.
+     */
+    look?: "field" | "bar" | "frame" | "frame-lg";
+    /** Its height: the field's (`md`), a row's of the compact list (`compact`), the large control's (`lg`), or the large one on a phone alone (`phone-lg`). */
+    height?: "md" | "compact" | "lg" | "phone-lg";
+    /** What it holds cannot change where it stands: sunk and steady (theme.css `control-static`). */
+    locked?: boolean;
+    /** Its value is off what the house holds: its edge in the caution ink. */
+    intent?: "caution";
   } = $props();
 
   /**
@@ -82,6 +96,13 @@
     // steps up under the pointer and through a drag (`control-drag-edge`).
     share !== undefined &&
       "isolate cursor-ew-resize touch-pan-y control-drag-edge not-focus-within:[&_*]:cursor-ew-resize",
+    height === "compact" && "h-row-compact",
+    height === "lg" && "h-control-lg",
+    height === "phone-lg" && "max-phone:h-control-lg",
+    (look === "frame" || look === "frame-lg") && "block h-auto",
+    look === "frame-lg" && "rounded-lg",
+    locked && "control-static",
+    intent === "caution" && "control-caution",
     look === "bar" &&
       "contrast-more:backdrop-filter-none reduced-transparency:backdrop-filter-none h-control-md rounded-pill glass-backdrop control-glass",
     // The group's own Clear stands for the engine's: its search cancel glyph is not drawn.
