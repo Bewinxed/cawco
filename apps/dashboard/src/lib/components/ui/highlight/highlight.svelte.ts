@@ -47,6 +47,7 @@ import { untrack } from "svelte";
 import { frameObserver } from "#lib/platform/frame-observer.js";
 import { dur, ease } from "#lib/platform/motion/curves.svelte.js";
 import { watchRendered } from "#lib/platform/rendered.js";
+import ladderHost from "../../../tokens/ladder-host.css?raw";
 
 /**
  * The layers' recipe, the sheet every container's shadow root adopts (one
@@ -105,6 +106,10 @@ import { watchRendered } from "#lib/platform/rendered.js";
  *   (theme.css `control-glide`). Never a recess: picked is marked by the
  *   ring, not by sinking (the owner, 2026-12-09: "the frame around it
  *   supposed to be level up but it's level down").
+ *
+ * The layers and the rows the root slots stand on the rung the host stands
+ * on where the host steps (a menu that hosts its own highlight): the
+ * tokens' rule for a host that steps (tokens/ladder-host.css), last.
  */
 const LAYERS = `
 [data-slot^="highlight-"] {
@@ -178,7 +183,7 @@ const LAYERS = `
   box-shadow: 0 0 0 var(--ring-w) var(--color-accent);
   background-color: var(--ground-up);
 }
-`;
+${ladderHost}`;
 
 /** The layers' one sheet, made the first time a list asks for it. */
 let layersSheet: CSSStyleSheet | null = null;
@@ -1850,13 +1855,19 @@ export function highlight(options: HighlightOptions) {
     // ghost glides to the row under the pointer now (or its own row, or
     // away if its row has gone), and the pill onto the selected row. Read
     // here, in the update that moved them, so the layers move in the frame
-    // the rows do: the list measured them on that frame's layout.
+    // the rows do: the list measured them on that frame's layout. A ghost
+    // not shown has nothing to move: the pointer's own aim places it, read
+    // on the delivery's layout (`onMove`), and a row the move brings under
+    // a pointer standing still is the browser's next `pointerover`
+    // (`settle`). Hit-tested here instead, a list mounting under a resting
+    // pointer laid the whole page out in the middle of its first render
+    // (twice on the session screen, 145ms at 4x CPU).
     if (laidOut) {
       $effect(() => {
         laidOut();
         untrack(() => {
           forgetScroll();
-          if (pointer && !hovered) {
+          if (ghostRow && pointer && !hovered) {
             waits += 1;
             showGhost(nearest(pointer.x, pointer.y));
           } else if (ghostRow) {
