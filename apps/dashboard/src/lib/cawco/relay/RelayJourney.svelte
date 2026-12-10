@@ -364,7 +364,7 @@
 
   /** A step's note: meta, muted; a failure's in the fail ink. */
   const NOTE = "min-w-0 type-meta text-tx-2 text-pretty wrap-anywhere";
-  const FAIL = "min-w-0 type-meta text-red text-pretty wrap-anywhere";
+  const FAIL = "min-w-0 type-meta text-danger text-pretty wrap-anywhere";
   /** Needs you's meta line (NeedsCard's `.meta`): meta, muted, one line, at every width. */
   const META = "min-w-0 max-w-full truncate type-meta text-tx-2";
   /** A step's controls: side by side, each the column's width in a narrow card (one grid column), `space-2` apart. */

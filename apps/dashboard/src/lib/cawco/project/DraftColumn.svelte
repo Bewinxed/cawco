@@ -118,7 +118,7 @@
       {#if stage.kind === "you"}
         <IconNeedsYou
           aria-hidden="true"
-          class="size-icon-16 flex-none text-orange"
+          class="size-icon-16 flex-none text-needs"
         />
       {:else}
         {@const mark = markOf(stage)}
@@ -261,7 +261,7 @@
     </span>
     {#if showsKind}
       <span
-        class="type-meta whitespace-nowrap text-tx-2 group-kind-you/col:text-orange"
+        class="type-meta whitespace-nowrap text-tx-2 group-kind-you/col:text-needs"
         >{kindWord}</span
       >
     {/if}

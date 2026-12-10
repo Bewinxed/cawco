@@ -27,7 +27,7 @@
 </script>
 
 {#snippet tick()}
-  <IconSuccess aria-hidden="true" class="size-icon-16 text-green" />
+  <IconSuccess aria-hidden="true" class="size-icon-16 text-success" />
 {/snippet}
 
 <p

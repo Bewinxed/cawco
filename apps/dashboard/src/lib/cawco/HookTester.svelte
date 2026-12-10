@@ -108,7 +108,7 @@
       out:unfold
     >
       {#key hit}
-        <span class={hit ? "text-green" : "text-tx-2"} in:crossIn out:crossOut
+        <span class={hit ? "text-success" : "text-tx-2"} in:crossIn out:crossOut
           >{hit
             ? "Matches, so this hook would fire."
             : "No match, so this hook would stay quiet for this value."}</span

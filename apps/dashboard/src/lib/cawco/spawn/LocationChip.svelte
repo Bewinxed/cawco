@@ -81,9 +81,9 @@
     {#if mode === "repo" && onGithub}
       <ProviderLogo provider="github" />
     {:else if mode === "repo"}
-      <FolderGit class="text-orange" />
+      <FolderGit class="text-label-orange" />
     {:else}
-      <FolderOpen class="text-orange" />
+      <FolderOpen class="text-label-orange" />
     {/if}
     <!-- A folder is a path, set in the mono face; a repository is a name. -->
     <span

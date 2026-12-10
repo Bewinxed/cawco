@@ -285,7 +285,7 @@
     {/if}
   </h3>
   {#if problem}
-    <p class="type-meta text-red" role="alert">{problem}</p>
+    <p class="type-meta text-danger" role="alert">{problem}</p>
   {/if}
   {#if groups.agreed.length > 0}
     <ul class="flex flex-col m-0 p-0 list-none">

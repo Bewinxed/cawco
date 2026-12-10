@@ -25,7 +25,7 @@
     <li class="mark-line flex min-w-0 items-start gap-space-2 type-body">
       <span class={["mark-cell", cell]}>
         {#if fact.mark === "yes"}
-          <IconSuccess aria-label="Yes" class="size-icon-16 text-green" />
+          <IconSuccess aria-label="Yes" class="size-icon-16 text-success" />
         {:else if fact.mark === "no"}
           <IconNeutral aria-label="No" class="size-icon-16 text-tx-2" />
         {:else if fact.mark === "wait"}

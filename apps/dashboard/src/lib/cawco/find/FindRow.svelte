@@ -121,7 +121,7 @@
   >
     <span
       data-slot="glyph"
-      class="col-start-1 row-start-1 grid h-icon-20 w-icon-16 place-items-center text-tx-2 loops group-data-phone/row:self-box-start data-breathes:breathe tone-attn:text-orange tone-fail:text-red tone-live:text-cyan"
+      class="col-start-1 row-start-1 grid h-icon-20 w-icon-16 place-items-center text-tx-2 loops group-data-phone/row:self-box-start data-breathes:breathe tone-attn:text-needs tone-fail:text-danger tone-live:text-live"
       data-breathes={row.breathes ? "" : undefined}
       {@attach loopInStep}
       data-tone={row.state.tone}
