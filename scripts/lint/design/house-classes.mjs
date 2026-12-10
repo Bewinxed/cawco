@@ -137,10 +137,41 @@ const FULL = /^rounded(?:-[a-z]{1,2})?-full$/u;
 const HAND_RADIUS =
   /^rounded(?:-[a-z]{1,2})?-(?:\[([^\]]*)\]|\((--[\w-]+)\))$/u;
 
+const THEME = path.join(DASHBOARD, "src/lib/tokens/theme.css");
+const RADIUS_TOKEN = /^\s*--radius-([\w-]+)\s*:\s*([^;]+);/gmu;
+/**
+ * A radius worked out by hand: a pad taken off a radius (the inner-corner
+ * maths tailwind-super-corners does), or a component's own slot read as
+ * one (`var(--shape)`, a one-word custom property a part sets on itself).
+ * The same test as scripts/lint/concentric-by-library.grit, which holds
+ * every stylesheet Biome reads; theme.css is none of them.
+ */
+const HAND_RADIUS_VALUE =
+  /var\(\s*--radius-[\w-]+\s*\)\s*-\s|var\(\s*--[a-z]+\s*\)/u;
+const TOKEN_RADIUS = /^rounded(?:-[a-z]{1,2})?-([\w-]+)$/u;
+let handTokens;
+/** The theme's radius tokens worked out by hand, by name. */
+const handRadiusTokens = () => {
+  if (!handTokens) {
+    handTokens = new Set();
+    const text = fs.readFileSync(THEME, "utf8");
+    for (const [, name, value] of text.matchAll(RADIUS_TOKEN)) {
+      if (HAND_RADIUS_VALUE.test(value)) {
+        handTokens.add(name);
+      }
+    }
+  }
+  return handTokens;
+};
+
 /** house/one-corner-system: a corner helper of the house's, or a radius by hand. */
 export const cornersOffSystem = (model, { file = "" } = {}) => {
   const measured = new Set(MEASURED[file] ?? []);
   return classesWhere((base) => {
+    const token = TOKEN_RADIUS.exec(base)?.[1];
+    if (token && handRadiusTokens().has(token)) {
+      return `"${base}" reads --radius-${token}, a radius theme.css works out by hand. A nested corner is tailwind-super-corners': the container says its corner and pad (\`rounded-*\`, \`p-*\`), and what it holds takes \`sc-concentric\`.`;
+    }
     if (HELPER.test(base)) {
       return `"${base}" is the house's own corner helper. Every nested radius is tailwind-super-corners': a container says its corner and pad as \`rounded-*\` and \`p-*\` say them, what it holds takes \`sc-concentric-<radius>\` (\`sc-t-\`, \`sc-l-\` for a side), and an item in a glass row takes \`glass-at\`.`;
     }

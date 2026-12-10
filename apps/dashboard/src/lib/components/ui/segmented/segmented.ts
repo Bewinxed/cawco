@@ -10,10 +10,11 @@ import { tv } from "#lib/utils.js";
  * `lift` at `--lift-offset: 0`: ring, rim and tight shadow, level with the
  * surface round the control), and the segments, every corner concentric
  * with the track (the owner's pin 100 and his recessed/base pick of
- * 2026-11-30; the decision page's "Segmented on the shared segment"). Its geometry is custom properties every part reads: `--radius`
- * the track's corner (a pill), `--pad` its inset, `--item` a segment's
- * height, `--shape` the lens's and the segments' corner (the track's less
- * the pad). It stands on a surface's ground: in a bar's glass a segmented
+ * 2026-11-30; the decision page's "Segmented on the shared segment"). The
+ * track says its corner and inset as `rounded-pill p-space-1`, and the lens
+ * and the segments take the corner tailwind-super-corners leaves inside it
+ * (`sc-concentric`, the owner's "use this for all", 2026-11-24); `--pad` is
+ * its inset and `--item` a segment's height, which the parts read. It stands on a surface's ground: in a bar's glass a segmented
  * control is BarSegments (ui/bar-glass), the glass its list and each segment
  * a bar item. The single ToggleGroup and the kit's Tabs draw it from the
  * slots below; the fluid Tabs' segmented track (fluid-tabs/TabsList) takes
@@ -23,7 +24,7 @@ import { tv } from "#lib/utils.js";
  * ghost (components/ui/highlight) reads, by the fluid track's ghost.
  */
 export const SEGMENTED_TRACK =
-  "rounded-pill recess p-space-1 [--ghost:var(--color-ui-2)] [--item:var(--spacing-control-sm)] [--pad:var(--spacing-segmented-pad)] [--radius:var(--radius-pill)] [--shape:var(--spacing-segmented-shape)]";
+  "rounded-pill recess p-space-1 [--ghost:var(--color-ui-2)] [--item:var(--spacing-control-sm)] [--pad:var(--spacing-segmented-pad)]";
 
 /**
  * The kit's segmented parts: the track (its recipe above), the lens that
@@ -43,9 +44,9 @@ export const SEGMENTED_TRACK =
 export const segmentedVariants = tv({
   slots: {
     group: `group/segmented relative inline-flex items-center gap-space-1 ${SEGMENTED_TRACK}`,
-    lens: "pointer-events-none absolute top-0 left-0 rounded-segmented-shape lift opacity-0 loops group-data-pending/segmented:breathe motion-safe:transition-[scale] motion-safe:duration-(--duration-base) motion-safe:ease-spring motion-safe:data-pressed:scale-[1.08_1.24]",
+    lens: "sc-concentric pointer-events-none absolute top-0 left-0 lift opacity-0 loops group-data-pending/segmented:breathe motion-safe:transition-[scale] motion-safe:duration-(--duration-base) motion-safe:ease-spring motion-safe:data-pressed:scale-[1.08_1.24]",
     segment:
-      "relative mark-box inline-flex h-control-sm items-center justify-center rounded-segmented-shape font-sans text-base leading-none font-medium whitespace-nowrap text-tx-2 [--press-fill:var(--color-ui-3)] mark-h-(--item) transition-control not-data-[state=active]:not-data-[state=on]:press-tint hover:not-data-[state=active]:not-data-[state=on]:not-aria-expanded:bg-ui-2 data-[state=active]:touch-pan-y data-[state=active]:text-tx data-[state=on]:touch-pan-y data-[state=on]:text-tx",
+      "sc-concentric relative mark-box inline-flex h-control-sm items-center justify-center font-sans text-base leading-none font-medium whitespace-nowrap text-tx-2 [--press-fill:var(--color-ui-3)] mark-h-(--item) transition-control not-data-[state=active]:not-data-[state=on]:press-tint hover:not-data-[state=active]:not-data-[state=on]:not-aria-expanded:bg-ui-2 data-[state=active]:touch-pan-y data-[state=active]:text-tx data-[state=on]:touch-pan-y data-[state=on]:text-tx",
   },
   variants: {
     /**

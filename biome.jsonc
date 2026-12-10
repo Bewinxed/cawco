@@ -46,6 +46,10 @@
     // ring, a hairline or a recess's inner shade; the markup and script half
     // is Golar's (scripts/lint/design/shadows.mjs).
     "./scripts/lint/shadow-from-ladder.grit",
+    // A nested corner is tailwind-super-corners', never a radius token
+    // worked out by hand; the markup half is Golar's
+    // (scripts/lint/design/house-classes.mjs house/one-corner-system).
+    "./scripts/lint/concentric-by-library.grit",
     // A Bun spawn names its env: with none it gets the environment its
     // process started with (oven-sh/bun#40846).
     "./scripts/lint/spawn-names-env.grit",
