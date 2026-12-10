@@ -288,8 +288,9 @@
 /* Inline code in the rendered markdown, on the `.prose` root that names it
    (ui/markdown `PROSE`): a code span outside a fence, as the plugin's own
    `prose-code` reaches every code element and leaves a `.not-prose`
-   subtree alone. */
-@custom-variant prose-chip (& :is(:where(:not(pre) > code):not(:where([class~="not-prose"], [class~="not-prose"] *))));
+   subtree alone. Its subject names `code` itself, so the surface ladder
+   keys `prose-chip:recess` to it (core ladder-steps.ts `keyed`). */
+@custom-variant prose-chip (& :where(code:not(pre > code)):not(:where([class~="not-prose"], [class~="not-prose"] *)));
 
 /* One per attribute state a component styles: [data-tone="fail"] is
    tone-fail:, [aria-expanded="false"] is aria-expanded-false:. */

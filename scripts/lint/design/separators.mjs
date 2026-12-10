@@ -29,7 +29,8 @@
 // is a dash alone (a value not known), a list's bullet that opens a line
 // before a space (after a line feed, or after the line's indent written as
 // an interpolation: `${indent}• ${item}`), and a mark alone as a property's
-// value, a glyph named in a table (`{ disc: "\u2022" }`).
+// value, a glyph named in a table (`{ disc: "\u2022" }`), and a slash or pipe
+// named as a key by what it is for (`Type / for commands`).
 import { eachNode, parentOf } from "./model.mjs";
 
 /** Marks that only ever mean a seam between two pieces. */
@@ -250,8 +251,11 @@ function pastBullets(model, node, text) {
   const past = text.replace(BULLET, "\n");
   return opensLine(model, node) ? past.replace(BULLET_OPENING, "") : past;
 }
-/** Whether `text` holds a spaced dash, slash or pipe outside its code spans. */
-const hasSpaced = (text) => SPACED.test(text.replace(CODE_SPAN, ""));
+/** A slash or pipe named as a key by what it is for (`Type / for commands`), which joins nothing. */
+const KEY_NAMED = /(?<=\s)[/|](?=\sfor\s)/gu;
+/** Whether `text` holds a spaced dash, slash or pipe outside its code spans and the keys it names. */
+const hasSpaced = (text) =>
+  SPACED.test(text.replace(CODE_SPAN, "").replace(KEY_NAMED, ""));
 
 /** What a markup text says wrong, or null. */
 function textFinding(model, node) {

@@ -82,9 +82,7 @@ export const transcriptWords = {
    * names no one: the conversation he is in already says who he talks to.
    */
   composerPlaceholder: {
-    // golar-ignore-next-line house/no-separator-glyph -- the slash is the key to type, named as itself
     full: "Type / for commands, @ to mention",
-    // golar-ignore-next-line house/no-separator-glyph -- the slash is the key to type, named as itself
     short: "Type / for commands",
   },
   /** The composer's field, read out where its host names it nothing else. */

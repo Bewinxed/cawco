@@ -388,7 +388,6 @@ export const spawnWords = {
     noMatches: "No matches",
     /** The prompt's placeholder, and its keys beside it. */
     promptPlaceholder: "What should the agent do first?",
-    // golar-ignore-next-line house/no-separator-glyph -- the slash is the key to type, named as itself
     promptKeys: "Type @ for a machine or project, / for skills and plugins",
   },
 
