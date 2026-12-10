@@ -86,7 +86,7 @@
     <a
       data-slot="name"
       data-artifact-notice={notice.artifactId}
-      class="select-none pe-(--x-room) min-w-0 rounded-xs type-label wrap-anywhere text-tx no-underline focus-inset hover:text-tx"
+      class="select-none pe-x-room min-w-0 rounded-xs type-label wrap-anywhere text-tx no-underline focus-inset hover:text-tx"
       href={needLinkOf(notice.href)}
       onclick={opened}>{words}</a
     >
@@ -94,8 +94,7 @@
     <span
       data-slot="name"
       data-artifact-notice={notice.artifactId}
-      class="pe-(--x-room) min-w-0 type-label wrap-anywhere text-tx"
-      >{words}</span
+      class="pe-x-room min-w-0 type-label wrap-anywhere text-tx">{words}</span
     >
   {/if}
   <RowFault

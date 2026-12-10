@@ -81,13 +81,12 @@
       handle === "top-left" && "rounded-ss-(--grip-r)",
       handle === "top-right" && "rounded-se-(--grip-r)",
     ]}
-    style:--grip-box="calc(2 * calc(var(--spacing) * 3))"
     style:--grip-r={"max(0px, calc(var(--corner-r) - calc(var(--spacing) * 1.5)))"}
   >
     {#if handle !== "top"}
       <span
         class={[
-          "absolute top-0 size-(--grip-box) rounded-(--grip-r) inset-ring-1.5 inset-ring-ui-2",
+          "absolute top-0 size-6 rounded-(--grip-r) inset-ring-1.5 inset-ring-ui-2",
           handle === "top-left" ? "start-0" : "end-0",
         ]}
       ></span>

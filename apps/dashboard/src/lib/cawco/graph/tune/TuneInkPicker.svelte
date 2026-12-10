@@ -306,7 +306,7 @@
             ownWidth
             pad="inset"
             side="bottom"
-            style="--pop-w: calc(var(--spacing) * 56)"
+            style="--pop-w: var(--spacing-tune-ink-picker-pop-w)"
             width="room"
           >
             <form class="flex items-center gap-space-1" onsubmit={commitDraft}>
@@ -433,7 +433,7 @@
         ownWidth
         pad="inset"
         side="bottom"
-        style="--pop-w: calc(var(--spacing) * 56)"
+        style="--pop-w: var(--spacing-tune-ink-picker-pop-w)"
         width="room"
       >
         <form

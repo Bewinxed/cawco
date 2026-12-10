@@ -286,8 +286,7 @@
 
 <div
   data-slot="detail"
-  class="flex flex-col gap-space-4 px-space-3 pb-space-4 @sm/table:ps-(--detail-lead)"
-  style:--detail-lead="var(--spacing-card-text)"
+  class="flex flex-col gap-space-4 px-space-3 pb-space-4 @sm/table:ps-card-text"
 >
   {#if condition}
     <section
@@ -449,11 +448,10 @@
     <div
       data-slot="instruction"
       bind:this={body}
-      class="type-body text-tx data-clamped:max-h-(--clamp-h) data-clamped:overflow-hidden data-clamped:mask-(--fade-mask)"
+      class="type-body text-tx data-clamped:max-h-clamp-h data-clamped:overflow-hidden data-clamped:mask-(--fade-mask)"
       data-clamped={whole ? undefined : ""}
       id="instruction-{routine.id}"
-      style:--clamp-h="calc(var(--lines) * 1lh)"
-      style:--fade-from="calc(100% - 1lh)"
+      style:--fade-from="var(--spacing-routine-detail-fade-from)"
       style:--fade-mask={"linear-gradient(to bottom, var(--color-tx) var(--fade-from), transparent)"}
       style:--lines="4"
     >
@@ -499,20 +497,14 @@
             <Table.Row variant="band">
               <Table.Head
                 data-slot="routine-detail-col-when"
-                class="w-(--w) @max-phone/table:w-(--w-narrow)"
-                style="--w: calc(var(--spacing) * 24); --w-narrow: calc(var(--spacing) * 18)"
+                class="w-24 @max-phone/table:w-18"
                 variant="band">{words.columnWhen}</Table.Head
               >
-              <Table.Head
-                class="w-(--w) @max-phone/table:w-(--w-narrow)"
-                style="--w: calc(var(--spacing) * 44); --w-narrow: calc(var(--spacing) * 32)"
-                variant="band">{words.columnOutcome}</Table.Head
+              <Table.Head class="w-44 @max-phone/table:w-32" variant="band"
+                >{words.columnOutcome}</Table.Head
               >
-              <Table.Head
-                class="w-(--w)"
-                style="--w: calc(var(--spacing) * 20)"
-                fold="runs-took"
-                variant="band">{words.columnTook}</Table.Head
+              <Table.Head class="w-20" fold="runs-took" variant="band"
+                >{words.columnTook}</Table.Head
               >
               <Table.Head variant="band">{words.columnResult}</Table.Head>
             </Table.Row>
@@ -529,8 +521,7 @@
                 variant="stacks"
               >
                 <Table.Cell
-                  class="w-(--w) @max-phone/table:w-(--w-narrow)"
-                  style="--w: calc(var(--spacing) * 24); --w-narrow: calc(var(--spacing) * 18)"
+                  class="w-24 @max-phone/table:w-18"
                   data-cell="when"
                   rule="top"
                   variant="ledger"
@@ -543,8 +534,7 @@
                   >
                 </Table.Cell>
                 <Table.Cell
-                  class="w-(--w) @max-phone/table:w-(--w-narrow)"
-                  style="--w: calc(var(--spacing) * 44); --w-narrow: calc(var(--spacing) * 32)"
+                  class="w-44 @max-phone/table:w-32"
                   data-cell="outcome"
                   rule="top"
                   variant="ledger"
@@ -552,8 +542,7 @@
                   <RunStatus status={outcome.status} text={outcome.word} />
                 </Table.Cell>
                 <Table.Cell
-                  class="w-(--w)"
-                  style="--w: calc(var(--spacing) * 20)"
+                  class="w-20"
                   data-cell="took"
                   fold="runs-took"
                   rule="top"

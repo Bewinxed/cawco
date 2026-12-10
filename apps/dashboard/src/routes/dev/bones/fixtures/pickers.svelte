@@ -17,7 +17,7 @@
   import RepoFields from "#lib/cawco/spawn/RepoFields.svelte";
   import RepoImage from "#lib/cawco/spawn/RepoImage.svelte";
   import RepoRow from "#lib/cawco/spawn/RepoRow.svelte";
-  import { REPO_COLS, REPO_END } from "#lib/cawco/spawn/repo-columns.js";
+  import { REPO_COLS } from "#lib/cawco/spawn/repo-columns.js";
   import DirectoryRows from "#lib/components/features/DirectoryRows.svelte";
   import MemoryDocs from "#lib/components/features/tool-cards/MemoryDocs.svelte";
   import * as Sidebar from "#lib/components/ui/sidebar/index.js";
@@ -251,7 +251,6 @@
   <div
     class="@container/repos relative grid auto-rows-max grid-cols-(--repo-cols) content-start"
     style:--repo-cols={REPO_COLS}
-    style:--repo-end={REPO_END}
     style:--gutter={LIST_VARS.gutter}
     style:--lead-share={LIST_VARS.lead}
     style:--owner-ink={LIST_VARS.ink}

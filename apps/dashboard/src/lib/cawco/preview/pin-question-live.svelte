@@ -107,6 +107,7 @@
     onresolve: () => undefined,
     onretry: () => undefined,
   };
+  /** Where its mark stands, px: the span's `top-18 start-6`. */
   const MARK = { x: 24, y: 72, w: 20, h: 20 };
   /** The page the pin stands on, as it lays out: the room the card is placed in. */
   let room = $state({ w: 0, h: 0 });
@@ -123,11 +124,7 @@
   data-slot="pin-room"
   {@attach measure}
 >
-  <span
-    class="absolute top-(--mark-y) start-(--mark-x)"
-    style:--mark-y="{MARK.y}px"
-    style:--mark-x="{MARK.x}px"
-  >
+  <span class="absolute top-18 start-6">
     <PinMark state={markState(pin)} number={pin.number} tail="bottom-start" />
   </span>
   {#if room.w > 0}
