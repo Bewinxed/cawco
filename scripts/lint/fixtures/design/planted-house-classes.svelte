@@ -3,3 +3,5 @@
 <button class="hitbox pointer-coarse:hitbox:touch-area" type="button">x</button>
 <a class="focus-visible:outline-2 focus-visible:outline-accent" href="/">x</a>
 <a class="focus-halo" href="/">x</a>
+<div class="flex gap-2 px-3"></div>
+<div class="flex gap-space-2 px-space-3"></div>

@@ -166,7 +166,7 @@
   {#if named}
     <div
       data-slot="path"
-      class="px-space-3 py-space-2 pe-24 type-code break-all text-tx-2"
+      class="px-space-3 py-space-2 pe-diff-acts-room type-code break-all text-tx-2"
     >
       {filePath}
     </div>
