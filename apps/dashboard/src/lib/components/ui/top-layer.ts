@@ -88,17 +88,45 @@ function stand(node: HTMLElement): void {
   }
 }
 
+/** A kept float at rest (shut, its exit played) says so on its own box (motion/rest). */
+const RESTS = "data-offscreen";
+
+/** Out of the top layer and back where it renders, no longer a popover: the platform's `[popover]:not(:popover-open)` is `display: none`, which would take a kept float out of the layout. */
+function leave(node: HTMLElement): void {
+  if (node.matches(":popover-open")) {
+    node.hidePopover();
+  }
+  node.removeAttribute("popover");
+}
+
+/**
+ * In the top layer while it is drawn. A float kept in the page while shut
+ * (the phone's sidebar, the glass's hanging card, New Session's popovers)
+ * stands there from the open that ends its rest until its exit has played
+ * and it rests again (`data-offscreen` on its own box), and at rest is
+ * back where it renders, unseen: shown as it mounted shut, it stood in the
+ * top layer unseen for the page's life, and its show laid out the page
+ * being hydrated (71ms of a conversation's load at a phone's width,
+ * Chromium at 4x CPU).
+ */
 export const topLayer: Attachment<HTMLElement> = (node) => {
   if (held(node)) {
     return;
   }
-  node.popover = "manual";
-  stand(node);
-  return () => {
-    if (node.matches(":popover-open")) {
-      node.hidePopover();
+  const place = () => {
+    if (node.hasAttribute(RESTS)) {
+      leave(node);
+    } else if (!node.matches(":popover-open")) {
+      node.popover = "manual";
+      stand(node);
     }
-    node.removeAttribute("popover");
+  };
+  place();
+  const rests = new MutationObserver(place);
+  rests.observe(node, { attributes: true, attributeFilter: [RESTS] });
+  return () => {
+    rests.disconnect();
+    leave(node);
   };
 };
 
