@@ -22,7 +22,7 @@ Read at `origin/cawco/design-line` 74c28725a2 (2026-12-10). Counts are from `app
 | L3 A piece takes its ground from where it stands | `house/no-hand-ground` (resting grounds; `ground-here` its one exception) | 0 (175 sorted in person-reads.md, applied by `grounds-to-ladder.ts`) |
 | L4 Feature code names no surface recipe | `house/no-recipe-outside-kit` | 49 (37, plus the 6 hand pickers' fields the grounds sweep put on `control control-field`) |
 | L5 A recess is the level below, with its sunk shadow | `recess`, `code-well`, `control-sunk` recipes | 6 hand `shadow-(--sunk)` (shadow sweep) |
-| L6 Edge: a ring over a contact shadow, never a border over a shadow | none | 9 elements |
+| L6 Edge: a ring over a contact shadow, never a border over a shadow | `house/no-border-over-lift` | 0 (found 2) |
 | L7 Shadows on the agreed ladder | none yet | in progress: [Every shadow on the agreed ladder](cawco:session/c10248cc-2fa8-4580-b89a-e00d52c6aeeb) |
 | L8 Floats stand two steps up, in the top layer | `surface` recipe, ui/top-layer | 8 `z-10`+ and 3 `--z` sums |
 | L9 to L14 Glass, badge, tooltip, segmented, scrim, dark tones | kit recipes, `flexoki-dark-check` | 0 found |
@@ -30,24 +30,24 @@ Read at `origin/cawco/design-line` 74c28725a2 (2026-12-10). Counts are from `app
 | C1 Two colour layers | palette outside `@theme` | 0 |
 | C2 A colour at a share is a role | `house/no-color-share` (held, classes only) | 30 classes, 12 `color-mix()` in component code |
 | C3 Status hues mean state, labels mean identity | none | 131 legacy hue classes in 74 files, 46 `var(--color-<hue>)` |
-| C5 One primary per surface | kit `primary-seat` (empty vs head only) | 19 files draw two or more |
+| C5 One primary per surface | Button's type (`seat={claimPrimary()}`), the seat's dev throw | 0 `variant="primary"` (was 114 in 81 files) |
 | C6 Focus is the coral edge and halo; a field shows its caret | kit `focus-halo`, `focus-fill`, field recipe | 97 focus classes by hand in 25 files |
 | T1 House faces and font sets | `house-faces --check` | 0 |
 | T2 Two weights, never above 500 | `tailwind-draws-check` | 0 |
 | T3 Text takes a role, four sizes | `tailwind-draws-check` (no fifth size draws) | 37 bare `text-*`, 78 bare `leading-*` |
-| T4 Mono comes with the code role | `house/mono-in-code-role` (classes) | 0 classes; 5 stylesheet rules set the face alone |
+| T4 Mono comes with the code role | `house/mono-in-code-role`, `mono-in-code-role.grit` | 0 (found 5) |
 | T6 Key symbols through the kit's key | none | 6 raw `<kbd>` |
 | I1 Icons on 16 / 20 / 24 | `house/icon-size` | 0 |
 | I2 Icons never scale | none | 0 found; one decision page contradicts it |
-| I3 Duotone when small, linear in a bar | `icon-imports-check` (import path only) | 4 linear icons outside a bar |
+| I3 Duotone when small, linear in a bar | `house/icon-cut` | 0 (found 6) |
 | I4 State is a dot-matrix glyph | none | 0 spinners |
 | S1 Lengths are tokens, rhythm on the steps | `no-raw-class-values`, `no-raw-css-values.grit`, `no-arbitrary-length` (held), `no-style-sums` (held) | 810 + 360 held, 106 rhythm off the steps |
 | S5 Tap areas: the package, sized by our rule | none | 62 old `touch-hit` / `pointer-hit` |
-| R1 Five radii, concentric by super-corners | `tailwind-draws-check` | 16 old corner helpers, 15 radius by hand, 6 `rounded-full` |
+| R1 Five radii, concentric by super-corners | `tailwind-draws-check`, `house/one-corner-system`, `concentric-by-library.grit` | 0 (the last 8, in theme.css) |
 | M1 Motion on the tokens | `house/no-raw-motion`, `no-raw-motion.grit` | 0 |
 | M3 A one-file animation lives in its component | none | 15 global `animate-*` used once or never |
 | M4 Hover and press are the control's layer | `house/no-hand-control-layer` (with grounds a state scopes) | 89 |
-| P1 The kit's one chip | none | 5 chips outside it |
+| P1 The kit's one chip | `house/one-chip` | 0 (found 3) |
 | P2 Close in dialogs, sheets and drawers | kit `LayerClose` | DESIGN.md disagrees with the 2026-12-10 pick |
 | W1 No separator glyphs | `house/no-separator-glyph` | 0 |
 
