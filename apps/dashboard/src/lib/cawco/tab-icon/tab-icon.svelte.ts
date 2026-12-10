@@ -44,6 +44,9 @@ import workingStill from "#lib/assets/brand/tab-icon-working.png";
 import { motionOk } from "#lib/platform/motion/curves.svelte.js";
 import { home } from "../home/home-state.svelte";
 import { pageVisible } from "../page-visible.svelte";
+// The clock's script is in the page (a blob made from it), never fetched as
+// Caw starts to wave (house/no-deferred-load).
+import Ticker from "./ticker.ts?worker&inline";
 
 /** Drawings a second: Caw's loops are held on twos of 24. */
 const PACE = 12;
@@ -142,9 +145,7 @@ export function tabIcon(link: HTMLLinkElement) {
     }
     const began = performance.now();
     let beat = -1;
-    clock = new Worker(new URL("./ticker.ts", import.meta.url), {
-      type: "module",
-    });
+    clock = new Ticker();
     clock.addEventListener("message", () => {
       const now =
         Math.floor(((performance.now() - began) / 1000) * PACE) %

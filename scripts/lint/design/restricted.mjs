@@ -22,7 +22,8 @@
 //   lazy `import.meta.glob`) is fetched from the hub, which serves the
 //   page's files: when the hub has dropped, or an update has changed the
 //   chunks' hashes under an open page, the fetch fails and what it carried
-//   never draws (the lost-connection wave, 575b75d567). index.mjs
+//   never draws (the lost-connection wave, 575b75d567). A worker started
+//   from a URL is such a fetch too. index.mjs
 //   `DEFERRED_LOADS` names the files where no static import can stand.
 import { eachNode } from "./model.mjs";
 
@@ -118,6 +119,10 @@ const eager = (options) =>
       property.value.value === true
   );
 
+/** A worker's script fetched as it starts: `?worker` or `?sharedworker` without `inline`. */
+const FETCHED_WORKER = /[?&](?:shared)?worker(?![^?]*inline)/u;
+const WORKERS = new Set(["Worker", "SharedWorker"]);
+
 export function deferredLoads(model) {
   const findings = [];
   eachNode(model, (node) => {
@@ -125,12 +130,26 @@ export function deferredLoads(model) {
       node.type === "CallExpression" &&
       isMetaGlob(node.callee) &&
       !eager(node.arguments?.[1]);
-    if (node.type === "ImportExpression" || lazyGlob) {
+    // A worker made from a URL fetches its script as it starts; Vite's
+    // `?worker&inline` import makes it from a blob of the page's own.
+    const workerByUrl =
+      node.type === "NewExpression" &&
+      node.callee.type === "Identifier" &&
+      WORKERS.has(node.callee.name);
+    const fetchedWorker =
+      node.type === "ImportDeclaration" &&
+      FETCHED_WORKER.test(String(node.source.value));
+    if (
+      node.type === "ImportExpression" ||
+      lazyGlob ||
+      workerByUrl ||
+      fetchedWorker
+    ) {
       findings.push({
         start: node.start,
         end: node.end,
         message:
-          "Import it statically, at the top of the module: a module fetched later is fetched from the hub, and fails when the hub has dropped or an update changed its chunk under the page. A library that touches the browser at import is imported in a .svelte file or a client-only module, or through its server-safe entry.",
+          "Import it statically, at the top of the module (a worker as `?worker&inline`): a module fetched later is fetched from the hub, and fails when the hub has dropped or an update changed its chunk under the page. A library that touches the browser at import is imported in a .svelte file or a client-only module, or through its server-safe entry.",
       });
     }
   });

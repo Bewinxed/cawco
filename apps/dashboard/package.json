@@ -38,7 +38,7 @@
     "@event-calendar/core": "5.16.0",
     "@milkdown/crepe": "^7.22.2",
     "@openuidev/lang-core": "1.0.1",
-    "@pierre/diffs": "1.6.4",
+    "@pierre/diffs": "1.7.3",
     "@pierre/highlights": "0.4.0",
     "@pierre/words": "0.3.0",
     "@rive-app/canvas": "2.44.0",
