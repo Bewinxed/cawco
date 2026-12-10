@@ -9,11 +9,7 @@
   import { slide } from "svelte/transition";
   import { Button } from "#lib/components/ui/button/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
-  import {
-    IconMonitorLinear,
-    IconReset,
-    IconWarningTriangle,
-  } from "#lib/icons.js";
+  import { IconMonitor, IconReset, IconWarningTriangle } from "#lib/icons.js";
   import { dur, easeOut } from "#lib/platform/motion/curves.svelte.js";
   import type { TuneStatus } from "./tune-session.svelte";
 
@@ -58,7 +54,7 @@
           <p
             class="mark-line m-0 flex min-w-0 items-center gap-space-1 type-meta text-tx-3"
           >
-            <IconMonitorLinear class="size-icon-16 flex-none" data-box />
+            <IconMonitor class="size-icon-16 flex-none" data-box />
             <span class="truncate num"
               >{tuneFaceWords.covers(covers.from, covers.to)}</span
             >
