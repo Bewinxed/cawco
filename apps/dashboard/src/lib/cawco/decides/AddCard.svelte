@@ -6,6 +6,7 @@
    * card is the press that opens it.
    */
   import { decidesWords } from "@cawco/core/words/decides";
+  import { Button } from "#lib/components/ui/button/index.js";
   import { IconTile } from "#lib/components/ui/icon-tile/index.js";
   import { IconPlus } from "#lib/icons.js";
 
@@ -26,17 +27,13 @@
 </script>
 
 <!-- mark-line: the plus stands over its words, a column, not beside them -->
-<button
+<Button
+  look="add-card"
   {...props}
-  bind:this={card}
-  class={[
-    "row-span-3 flex min-h-control-lg min-w-0 flex-col items-center justify-center gap-space-2 rounded-lg border-2 p-space-4 text-center transition-control focus-halo",
-    open
-      ? "border-accent bg-bg"
-      : "border-dashed border-ui-2 can-hover:hover:bg-ui",
-  ]}
+  aria-expanded={open}
+  bind:ref={card}
+  class="row-span-3 min-w-0"
   data-add-member
-  type="button"
 >
   <IconTile elevation="recess" icon={IconPlus} size="lg" tone="muted" />
   <span class="type-body font-medium text-tx wrap-anywhere">
@@ -45,4 +42,4 @@
   <span class="max-w-measure type-meta text-tx-2 text-pretty">
     {decidesWords.addMemberNote}
   </span>
-</button>
+</Button>

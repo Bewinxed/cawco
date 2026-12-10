@@ -24,13 +24,28 @@
  *   when      a state's ground by hand goes and the kit recipe draws that
  *             state, scoped by the condition the component already holds
  *             (`when=<expression>`, `recipe=<call>`)
- *   left      nothing: named, with why (td-6's chips; what no decided
- *             recipe fits)
+ *   mount     a control drawn by hand becomes the kit part that draws it
+ *             (`as=Button`, `as=Input`): the tag is renamed, its own class
+ *             list goes but for what only places it (`keep=`), its look
+ *             is the part's props (`props=`), `bind:this` becomes the
+ *             part's `bind:ref`, and the part is imported
+ *   hand      nothing: a markup change this list names and makes by hand
+ *             (a pick become the kit ToggleGroup, the channel cards the
+ *             kit OptionGroup, a clone made in script, Rail into the kit)
+ *   left      nothing: named, with why (what no decided recipe fits)
+ *
+ * A `row` may say what else of its hand layer goes (`drop=`, the `::before`
+ * a layer was drawn on) and what it takes (`add=`). Its list is `host=` (a
+ * box in the row's file, or `<file>:<line>` in its caller's (several,
+ * parted by commas, for a row its callers list in several places), whose
+ * highlight's rows it sets once more if it has one), or `wrap=<file>:<line>`
+ * (`<from>-<to>`), the tags there wrapped in a box of the caller's own that
+ * hosts it, for a list a `ul` alone holds; `axis=xy` for a grid.
  *
  * A line whose class is no longer where it names was applied already and
  * is passed over. Safe to run twice.
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ROOT } from "../lib/repo-files";
@@ -246,10 +261,109 @@ function importEdit(text: string, name: string, from: string): Edit | null {
 const tally = new Tally();
 const edits = new Edits();
 const imports = new Map<string, Set<string>>();
-const hosts = new Map<
-  string,
-  Map<number, { rows: string; selected?: string }>
->();
+interface Host {
+  axis?: string;
+  rows: string;
+  selected?: string;
+  /** The last line of what a wrapped host holds (`wrap=`), else none. */
+  to?: number;
+  wrap: boolean;
+}
+const hosts = new Map<string, Map<number, Host>>();
+/** Each tag mounted as a kit part already, by file and offset. */
+const mounted = new Map<string, Set<number>>();
+
+/** A selector as a string literal, in single quotes where it holds a double one. */
+const quoted = (value: string) =>
+  value.includes('"') && !value.includes("'")
+    ? `'${value}'`
+    : JSON.stringify(value);
+
+/** Where a host stands: `<line>` in the row's file, or `<file>:<line>`. */
+function placeOf(
+  value: string,
+  file: string
+): { file: string; line: number; to?: number } {
+  const [where, lines] = value.includes(":")
+    ? [`src/${value.split(":")[0]}`, value.split(":")[1] as string]
+    : [file, value];
+  const [from, to] = lines.split("-").map(Number);
+  return { file: where, line: from as number, to };
+}
+
+/** The edits that take each class of `words` out of a tag's class attribute. */
+function dropWords(text: string, tag: Node, words: string[]): Edit[] {
+  const attr = classOf(tag);
+  if (!attr) {
+    return [];
+  }
+  const out: Edit[] = [];
+  for (const word of words) {
+    const re = new RegExp(
+      `(?<=^|[\\s"'\`])${word.replace(/[.*+?^${}()|[\]\\/]/gu, "\\$&")}(?=$|[\\s"'\`])`,
+      "gu"
+    );
+    const raw = text.slice(attr.start, attr.end);
+    for (const m of raw.matchAll(re)) {
+      const start = attr.start + (m.index ?? 0);
+      out.push(dropOf(text, { start, end: start + word.length }));
+    }
+  }
+  return out;
+}
+
+const KIT: Record<string, string> = {
+  Button: "#lib/components/ui/button/index.js",
+  Input: "#lib/components/ui/input/index.js",
+};
+
+/**
+ * The edits that mount a tag as a kit part: renamed (its closing tag too),
+ * its class list kept only for what places it, its look the part's props,
+ * `bind:this` the part's `bind:ref`, a button's own `type="button"` gone
+ * (the part's default).
+ */
+function mountEdits(
+  text: string,
+  tag: Node,
+  as: string,
+  props: string,
+  keep: string[]
+): Edit[] {
+  const out: Edit[] = [];
+  const name = tag.name as string;
+  out.push({
+    start: tag.start + 1,
+    end: tag.start + 1 + name.length,
+    text: props ? `${as} ${props}` : as,
+  });
+  for (const a of tag.attributes as Node[]) {
+    if (a.type === "Attribute" && a.name === "class") {
+      out.push(
+        keep.length
+          ? { start: a.start, end: a.end, text: `class="${keep.join(" ")}"` }
+          : dropOf(text, a)
+      );
+    } else if (a.type === "BindDirective" && a.name === "this") {
+      out.push({
+        start: a.start,
+        end: a.start + "bind:this".length,
+        text: "bind:ref",
+      });
+    } else if (
+      a.type === "Attribute" &&
+      a.name === "type" &&
+      text.slice(a.start, a.end) === 'type="button"'
+    ) {
+      out.push(dropOf(text, a));
+    }
+  }
+  const close = `</${name}>`;
+  if (text.slice(tag.end - close.length, tag.end) === close) {
+    out.push({ start: tag.end - close.length + 2, end: tag.end - 1, text: as });
+  }
+  return out;
+}
 
 const byFile = new Map<string, Sorted[]>();
 for (const site of sortedSites()) {
@@ -257,6 +371,12 @@ for (const site of sortedSites()) {
 }
 
 for (const [file, sites] of byFile) {
+  if (!existsSync(join(DASHBOARD, file))) {
+    for (const site of sites) {
+      tally.leave(`${file}:${site.line} ${site.cls}`, "its file is gone");
+    }
+    continue;
+  }
   const m = modelOf(file);
   const text = read(file);
   const found = (
@@ -270,6 +390,10 @@ for (const [file, sites] of byFile) {
     const place = `${file}:${site.line} ${site.cls}`;
     if (site.kind === "left") {
       tally.leave(place, "left, as the list says");
+      continue;
+    }
+    if (site.kind === "hand") {
+      tally.leave(place, "by hand, as the list says");
       continue;
     }
     const at = found.filter((f) => f.line === site.line && f.name === site.cls);
@@ -321,24 +445,58 @@ for (const [file, sites] of byFile) {
         case "row": {
           edits.add(file, dropOf(text, f));
           const tag = tagAt(m, f.start);
-          const word = addWord(text, m, tag, "press-tint");
-          if (word) {
-            edits.add(file, word);
+          for (const e of dropWords(
+            text,
+            tag,
+            (site.args.drop ?? "").split(/\s+/u).filter(Boolean)
+          )) {
+            edits.add(file, e);
           }
-          if (site.args.host) {
-            const [hostFile, hostLine] = site.args.host.includes(":")
-              ? [
-                  `src/${site.args.host.split(":")[0]}`,
-                  Number(site.args.host.split(":")[1]),
-                ]
-              : [file, Number(site.args.host)];
-            const map = hosts.get(hostFile) ?? new Map();
-            map.set(hostLine, {
+          for (const word of [
+            "press-tint",
+            ...(site.args.add ?? "").split(/\s+/u),
+          ]
+            .filter(Boolean)
+            .reverse()) {
+            const e = addWord(text, m, tag, word);
+            if (e) {
+              edits.add(file, { ...e, text: e.text });
+            }
+          }
+          const where = site.args.host ?? site.args.wrap;
+          for (const one of where ? where.split(",") : []) {
+            const spot = placeOf(one, file);
+            const map = hosts.get(spot.file) ?? new Map();
+            map.set(spot.line, {
               rows: site.args.rows ?? "",
               selected: site.args.selected,
+              axis: site.args.axis,
+              wrap: site.args.wrap !== undefined,
+              to: spot.to,
             });
-            hosts.set(hostFile, map);
+            hosts.set(spot.file, map);
           }
+          break;
+        }
+        case "mount": {
+          const tag = tagAt(m, f.start);
+          const done = mounted.get(file) ?? new Set();
+          if (done.has(tag.start)) {
+            break;
+          }
+          done.add(tag.start);
+          mounted.set(file, done);
+          const as = site.args.as ?? "Button";
+          for (const e of mountEdits(
+            text,
+            tag,
+            as,
+            site.args.props ?? "",
+            (site.args.keep ?? "").split(/\s+/u).filter(Boolean)
+          )) {
+            edits.add(file, e);
+          }
+          imports.set(file, (imports.get(file) ?? new Set()).add(as));
           break;
         }
         case "when": {
@@ -393,19 +551,50 @@ for (const [file, sites] of byFile) {
 for (const [file, map] of hosts) {
   const m = modelOf(file);
   const text = read(file);
-  for (const [line, { rows, selected }] of map) {
+  for (const [line, { rows, selected, axis, wrap, to }] of map) {
     const tag = tagOnLine(m, text, line);
-    if (/highlight\(/u.test(text.slice(tag.start, openEnd(text, tag)))) {
+    const options = `{ ${[
+      axis && `axis: ${quoted(axis)}`,
+      `rows: ${quoted(rows)}`,
+      selected && `selected: ${quoted(selected)}`,
+    ]
+      .filter(Boolean)
+      .join(", ")} }`;
+    if (wrap) {
+      // A list a `ul` alone holds: a box of the caller's own round it hosts.
+      const last = to ? tagOnLine(m, text, to) : tag;
+      const indent = /[ \t]*$/u.exec(text.slice(0, tag.start))?.[0] ?? "";
+      edits.add(file, {
+        start: tag.start,
+        end: tag.start,
+        text: `<div {@attach highlight(${options})}>\n${indent}`,
+      });
+      edits.add(file, {
+        start: last.end,
+        end: last.end,
+        text: `\n${indent}</div>`,
+      });
+      imports.set(file, (imports.get(file) ?? new Set()).add("highlight"));
+      continue;
+    }
+    const head = text.slice(tag.start, openEnd(text, tag));
+    const had = /highlight\(\{[^}]*\}\)/u.exec(head);
+    if (had) {
+      // Its list hosts one already: its rows are these rows.
+      if (!had[0].includes(rows)) {
+        edits.add(file, {
+          start: tag.start + had.index,
+          end: tag.start + had.index + had[0].length,
+          text: `highlight(${options})`,
+        });
+      }
       continue;
     }
     if (/^(?:ul|ol|li|button|a)$/u.test(tag.name ?? "")) {
       throw new Error(
-        `${file}:${line} <${tag.name}> cannot host a shadow root`
+        `${file}:${line} <${tag.name}> cannot host a shadow root: wrap it (\`wrap=\`)`
       );
     }
-    const options = selected
-      ? `{ rows: ${JSON.stringify(rows)}, selected: ${JSON.stringify(selected)} }`
-      : `{ rows: ${JSON.stringify(rows)} }`;
     const at = openEnd(text, tag);
     edits.add(file, {
       start: at,
@@ -417,6 +606,7 @@ for (const [file, map] of hosts) {
 }
 
 const FROM: Record<string, string> = {
+  ...KIT,
   highlight: HIGHLIGHT,
   wellVariants: "#lib/components/ui/well/index.js",
   elevatedVariants: "#lib/components/ui/elevated/index.js",

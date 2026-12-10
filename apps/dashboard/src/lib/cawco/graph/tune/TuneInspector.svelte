@@ -8,6 +8,8 @@
    * six tight rows, plus compact revert chips for on-canvas spatial edits.
    */
   import { slide } from "svelte/transition";
+  import { Button } from "#lib/components/ui/button/index.js";
+  import * as ToggleGroup from "#lib/components/ui/toggle-group/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { IconClose, IconReset } from "#lib/icons.js";
   import { dur, easeOut } from "#lib/platform/motion/curves.svelte.js";
@@ -114,39 +116,38 @@
 {#snippet sourcePick(view: TuneFieldView, label: string)}
   <div class="flex min-w-0 flex-wrap items-center gap-space-1 pt-space-1">
     <span class="type-meta text-tx-3">{words.setIn}</span>
-    <!-- biome-ignore lint/a11y/useSemanticElements: <fieldset> carries browser-default chrome inside a compact inline picker -->
-    <div
-      aria-label="{label}: {words.setIn}"
-      class="flex min-w-0 flex-wrap items-center gap-space-1"
-      role="group"
-    >
-      {#each view.choices as choice (choice.index)}
-        {@const active = choice.index === view.chosen}
-        <Tip label={choice.at}>
-          {#snippet children(tip)}
-            <button
-              {...tip}
-              aria-pressed={active}
-              class={[
-                "focus-inset cursor-pointer rounded-xs px-space-2 py-space-1 type-code transition duration-(--duration-slow) ease-out",
-                active
-                  ? "bg-bg text-tx ring-1 ring-ui-2"
-                  : "bg-bg-2 text-tx-2 can-hover:hover:text-tx",
-              ]}
-              onclick={() => {
-                if (!active) {
-                  session.setSource(view.key, choice.index);
-                }
-              }}
-              type="button"
-            >
-              <span class="block max-w-full truncate"
-                >{choice.at.replace(FILE_DIR, "")}</span
+    <!-- One source of several: the kit's segmented pick, its track in a
+         scroller of its own where the paths outrun the row. -->
+    <div class="min-w-0 max-w-full overflow-x-auto">
+      <ToggleGroup.Root
+        aria-label="{label}: {words.setIn}"
+        bind:value={
+          () => String(view.chosen),
+          (next) => {
+            // A press on the chosen source keeps it chosen.
+            if (next && Number(next) !== view.chosen) {
+              session.setSource(view.key, Number(next));
+            }
+          }
+        }
+        type="single"
+      >
+        {#each view.choices as choice (choice.index)}
+          <Tip label={choice.at}>
+            {#snippet children(tip)}
+              <ToggleGroup.Item
+                {...tip}
+                class="max-w-full"
+                value={String(choice.index)}
               >
-            </button>
-          {/snippet}
-        </Tip>
-      {/each}
+                <span class="block max-w-full truncate type-code"
+                  >{choice.at.replace(FILE_DIR, "")}</span
+                >
+              </ToggleGroup.Item>
+            {/snippet}
+          </Tip>
+        {/each}
+      </ToggleGroup.Root>
     </div>
   </div>
 {/snippet}
@@ -307,19 +308,19 @@
         {@const editValue = item.view.committed?.name ?? item.view.manual}
         <Tip label={graphWords.dials.resetTo(item.view.was)}>
           {#snippet children(tip)}
-            <button
+            <Button
+              size="xs"
+              look="edit"
               {...tip}
               aria-label={graphWords.dials.resetSaid(item.name, item.view.was)}
-              class="focus-inset inline-flex max-w-full cursor-pointer items-center gap-space-1 rounded-pill bg-highlight px-space-2 py-space-1 type-meta text-accent transition duration-(--duration-slow) ease-out can-hover:hover:bg-ui"
               onclick={() => session.reset(item.key)}
-              type="button"
             >
               <span class="truncate font-medium">{item.name}</span>
               {#if editValue}
                 <span class="truncate opacity-80">{editValue}</span>
               {/if}
               <IconClose class="size-icon-16 flex-none opacity-75" />
-            </button>
+            </Button>
           {/snippet}
         </Tip>
       {/each}

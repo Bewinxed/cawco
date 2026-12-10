@@ -45,7 +45,7 @@
   <button
     data-box
     aria-label="Open {title}"
-    class="press-tint focus-inset absolute inset-0 rounded-inherit hover:bg-ui"
+    class="press-tint focus-inset absolute inset-0 rounded-inherit"
     data-slot="cover"
     onclick={onopen}
     type="button"
