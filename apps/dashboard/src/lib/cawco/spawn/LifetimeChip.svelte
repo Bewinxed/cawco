@@ -25,14 +25,14 @@
       name: spawnWords.lifetime.persistent,
       desc: spawnWords.lifetime.persistentDesc,
       icon: Database,
-      hue: "var(--color-cyan)",
+      hue: "var(--color-label-cyan)",
     },
     {
       value: true,
       name: spawnWords.lifetime.ephemeral,
       desc: spawnWords.lifetime.ephemeralDesc,
       icon: Fire,
-      hue: "var(--color-orange)",
+      hue: "var(--color-label-orange)",
     },
   ];
 </script>
