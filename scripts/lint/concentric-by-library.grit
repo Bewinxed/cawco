@@ -1,0 +1,21 @@
+language css
+
+// A nested corner is tailwind-super-corners' (the owner's pick 2026-11-24,
+// "use this for all"; the decisions ledger, R1, and the design-system-audit
+// page's "super-corners, ends marked": "Our corner helpers deleted"): a
+// container says its corner and pad (`rounded-*`, `p-*`) and what it holds
+// takes `sc-concentric`. So a radius token is never worked out by hand in a
+// stylesheet: a `--radius-*` declaration that takes a pad off a radius
+// (`var(--radius-pill) - var(--pad)`, the inner-corner maths the library
+// does) or reads a component's own slot (`var(--shape)`, a one-word custom
+// property a part sets on itself) is refused, in every stylesheet and every
+// Svelte `<style>` of the dashboard and the decision-page kit. A radius a
+// token names (`--radius-sm: 8px`) or works from lengths that are no corner
+// of a container (`--radius-pane`, half a control and the bar's inset)
+// stands. The markup half is Golar's house/one-corner-system
+// (scripts/lint/design/house-classes.mjs).
+CssGenericProperty() as $hit where {
+  $filename <: or { includes "apps/dashboard/src/", includes "packages/hub/skills/decision-page/kit/" },
+  $hit <: r"(?is)^--radius-[\w-]+\s*:.*(?:var\(\s*--radius-[\w-]+\s*\)\s*-\s|var\(\s*--[a-z]+\s*\)).*$",
+  register_diagnostic(span=$hit, message="A radius worked out by hand: a nested corner is tailwind-super-corners'. The container says its corner and pad (`rounded-*`, `p-*`), and what it holds takes `sc-concentric` (`sc-concentric-<radius>` where nothing round it says one); delete the token.")
+}
