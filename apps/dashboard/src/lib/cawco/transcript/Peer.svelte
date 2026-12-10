@@ -149,7 +149,7 @@
           {#if senderId}
             <a
               data-slot="name"
-              class="text-tx relative z-1 py-space-1 underline decoration-current/35 underline-offset-2 hover:text-accent can-hover:motion-safe:transition-[color] can-hover:motion-safe:duration-(--duration-fast) can-hover:motion-safe:ease-out"
+              class="text-tx relative z-1 py-space-1 underline decoration-line underline-offset-2 hover:text-accent can-hover:motion-safe:transition-[color] can-hover:motion-safe:duration-(--duration-fast) can-hover:motion-safe:ease-out"
               href={conversationHref(senderId, boardStore.instanceIndex)}
               >{row.name}</a
             >

@@ -109,7 +109,7 @@
     {#if file.picture}
       <img
         alt=""
-        class="size-row-compact max-w-none rounded-sm bg-bg-2 object-cover -outline-offset-1 outline-1 outline-tx/10"
+        class="size-row-compact max-w-none rounded-sm bg-bg-2 object-cover -outline-offset-1 outline-1 outline-image-edge"
         decoding="async"
         loading="lazy"
         src={file.picture}
