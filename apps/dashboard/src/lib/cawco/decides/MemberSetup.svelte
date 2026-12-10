@@ -432,13 +432,13 @@
     <p class="m-0 flex min-w-0 flex-col gap-space-1 type-label">
       {#if who.projectId !== null && project !== null}
         <a
-          class="text-accent underline-offset-2 wrap-anywhere can-hover:hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent focus-visible:outline-solid rounded-xs"
+          class="text-accent underline-offset-2 wrap-anywhere can-hover:hover:underline focus-halo rounded-xs"
           href={folderFileHref(who.projectId, "AGENTS.md")}
           >{decidesWords.cawInstructions(project)}</a
         >
       {/if}
       <a
-        class="text-accent underline-offset-2 can-hover:hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent focus-visible:outline-solid rounded-xs"
+        class="text-accent underline-offset-2 can-hover:hover:underline focus-halo rounded-xs"
         href="/config/skills">{decidesWords.cawSkills}</a
       >
     </p>
@@ -575,7 +575,7 @@
   <p class="m-0 type-meta text-tx-2">{decidesWords.hearHint}</p>
   {#if who.projectId !== null}
     <a
-      class="self-start type-label text-accent underline-offset-2 can-hover:hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent focus-visible:outline-solid rounded-xs"
+      class="self-start type-label text-accent underline-offset-2 can-hover:hover:underline focus-halo rounded-xs"
       href="/project/{encodeURIComponent(who.projectId)}?view=decisions"
       >{decidesWords.answersIn}</a
     >
@@ -615,7 +615,7 @@
       <button
         aria-expanded={setup.picking}
         aria-label={decidesWords.changePicture(face.name)}
-        class="relative flex-none rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent focus-visible:outline-solid"
+        class="relative flex-none rounded-lg focus-halo"
         onclick={() => {
           setup.picking = !setup.picking;
         }}
