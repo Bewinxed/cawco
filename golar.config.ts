@@ -15,7 +15,9 @@
  * files, every script's (scripts/, each package's and the dashboard's
  * scripts/), cawrier's and the site's, the design rules (scripts/lint/design) over the dashboard's
  * `src`, and the separator rule (scripts/lint/design/separators.mjs) over the
- * dashboard's `src` and the product's words (packages/core/src/words), each with the fixtures that prove it (scripts/lint/fixtures). The
+ * dashboard's `src` and the product's words (packages/core/src/words), the
+ * script-CSS shadow rule (scripts/lint/design/shadows.mjs) over
+ * packages/preview's and packages/agent's source, each with the fixtures that prove it (scripts/lint/fixtures). The
  * files are those git tracks or would track, narrowed to the list
  * `CAWCO_CHECK_FILES` names (one repository path a line) when it is set.
  *
@@ -47,6 +49,8 @@ const EDEN_ANSWERS_FIXTURES = `${LINT_FIXTURES}eden-answers.ts`;
 const CLOSED_TEXT_FIXTURES = `${LINT_FIXTURES}closed-text-column.ts`;
 /** The seams the separator rule must refuse in markup, code and words. */
 const SEPARATOR_FIXTURES = `${LINT_FIXTURES}separators/**/*.{svelte,ts}`;
+/** The shadows written in a script's CSS that the ladder rule must refuse. */
+const SCRIPT_CSS_FIXTURES = `${LINT_FIXTURES}shadow-css/*.ts`;
 /** The bindings of `fetch` to another sender the alias rule must refuse. */
 const FETCH_ALIAS_FIXTURES = `${LINT_FIXTURES}fetch-alias*.ts`;
 
@@ -114,6 +118,15 @@ const schema = within(tracked("packages/hub/src/db/schema.ts"));
 const designed = within(
   tracked("apps/dashboard/src/**/*.ts", "apps/dashboard/src/**/*.svelte")
 );
+// The preview overlay's and the agent's pages' source, whose sheets are CSS
+// written in TS (scripts/lint/design/shadows.mjs `shadowsInScriptCss`).
+const scriptSheets = within(
+  tracked(
+    "packages/preview/src/**/*.ts",
+    "packages/agent/src/**/*.ts",
+    "packages/agent/src/**/*.tsx"
+  )
+);
 // The product's words, every string of which a person reads
 // (scripts/lint/design/separators.mjs).
 const words = within(tracked("packages/core/src/words/**/*.ts"));
@@ -130,6 +143,7 @@ const designModule = linting
   : null;
 const design = designModule?.designRules ?? [];
 const separators = designModule ? [designModule.separatorRule] : [];
+const scriptCss = designModule ? [designModule.scriptCssShadowRule] : [];
 
 export default defineConfig({
   lint: {
@@ -149,6 +163,10 @@ export default defineConfig({
           SEPARATOR_FIXTURES,
         ],
         rules: separators,
+      },
+      {
+        files: [...scriptSheets.map(literal), SCRIPT_CSS_FIXTURES],
+        rules: scriptCss,
       },
       {
         files: [...hubCallers.map(literal), HUB_PATH_FIXTURES],

@@ -32,10 +32,10 @@
        round a 24px one under a finger, and 20 by 32 round a 16px one small.
        Off, a groove sunk a step (the interface grey inside the edge rule's
        sunk ring, theme.css `edge-sunk`), deeper under the pointer and the
-       press; on, the accent inside the neutral ring over its contact shadow
-       (`edge-field`), lighter under the pointer. */
+       press; on, the accent inside the neutral ring over the ladder's lift
+       (`edge-flow`), lighter under the pointer. */
     "data-[size=default]:h-6 data-[size=default]:w-10 coarse:data-[size=default]:h-7 coarse:data-[size=default]:w-12 data-[size=sm]:h-5 data-[size=sm]:w-8",
-    "edge-sunk data-unchecked:bg-ui-2 data-checked:edge-field",
+    "edge-sunk data-unchecked:bg-ui-2 data-checked:edge-flow",
     "hover:not-data-disabled:data-unchecked:bg-ui-3 active:not-data-disabled:data-unchecked:bg-ui-3",
     "data-checked:bg-accent hover:not-data-disabled:data-checked:bg-accent-surface-hover",
     "data-disabled:cursor-not-allowed data-disabled:opacity-50",
