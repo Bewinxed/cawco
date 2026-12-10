@@ -966,7 +966,7 @@
                 role="status"
               >
                 <span>{words.deviceEnter}</span>
-                <code class="type-code text-base text-tx select-all"
+                <code class="type-code text-tx select-all"
                   >{row.device.userCode}</code
                 >
                 <Button
