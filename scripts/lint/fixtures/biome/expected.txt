@@ -19,7 +19,9 @@ no-raw-css-values/apps/dashboard/src/planted.css:6:15 no-raw-css-values
 no-raw-css-values/apps/dashboard/src/planted.css:7:17 no-raw-css-values
 no-raw-css-values/apps/dashboard/src/planted.css:9:17 no-raw-css-values
 no-raw-css-values/apps/dashboard/src/planted.css:11:13 no-raw-css-values
+no-raw-css-values/apps/dashboard/src/planted.css:23:15 no-raw-css-values
 no-raw-css-values/apps/dashboard/src/planted.css:37:18 no-raw-css-values
+no-raw-css-values/apps/dashboard/src/planted.css:41:15 no-raw-css-values
 no-raw-css-values/packages/hub/skills/decision-page/kit/page.css:3:11 no-raw-css-values
 no-raw-motion/apps/dashboard/src/Planted.svelte:6:23 no-raw-motion
 no-raw-motion/apps/dashboard/src/planted.css:4:23 no-raw-motion

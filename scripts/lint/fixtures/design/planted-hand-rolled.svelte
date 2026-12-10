@@ -36,3 +36,5 @@
 <div
   class="[--pop-w:calc(var(--spacing)*80)] grid-cols-[minmax(0,1fr)_auto]"
 ></div>
+<div style:--x={"color-mix(in oklch, var(--color-tx) 40%, transparent)"}></div>
+<div style:--x={"var(--ground-clear)"}></div>

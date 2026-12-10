@@ -15,6 +15,9 @@ language css
 // - a share of the viewport or the container (`100dvh`, `50cqi`), which is
 //   no fixed size, as a percentage is none.
 //
+// A colour at a share, a `color-mix()`, is a role (the decisions ledger,
+// C2): only the token sheets mix one.
+//
 // A colour is a hex, a colour function on literal channels (a relative
 // `oklch(from var(--x) …)` reads its token) or a named colour. A media or
 // container query reads a breakpoint through Tailwind's `--theme()`
@@ -43,6 +46,13 @@ or {
     $hit <: r"(?is)^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(.*",
     $hit <: not r"(?is)^\w+\(\s*from\s.*",
     register_diagnostic(span=$hit, message="A colour is a token: write var(--…), and add it to apps/dashboard/src/lib/tokens/theme.css first.")
+  },
+  CssFunction() as $hit where {
+    $filename <: or { includes "apps/dashboard/src/", includes "packages/hub/skills/decision-page/kit/" },
+    $filename <: not includes "apps/dashboard/src/lib/tokens/",
+    $filename <: not includes "packages/hub/skills/decision-page/kit/tokens.css",
+    $hit <: r"(?is)^color-mix\(.*",
+    register_diagnostic(span=$hit, message="A colour at a share is a role (the decisions ledger, C2): declare the mix once in apps/dashboard/src/lib/tokens/theme.css and read it with var(--…).")
   },
   CssIdentifier() as $hit where {
     $filename <: or { includes "apps/dashboard/src/", includes "packages/hub/skills/decision-page/kit/" },

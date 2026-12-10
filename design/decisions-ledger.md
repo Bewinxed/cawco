@@ -28,7 +28,7 @@ Read at `origin/cawco/design-line` 74c28725a2 (2026-12-10). Counts are from `app
 | L9 to L14 Glass, badge, tooltip, segmented, scrim, dark tones | kit recipes, `flexoki-dark-check` | 0 found |
 | K1 Every on/off pick is a key | kit `pick-key` | 1 native radio |
 | C1 Two colour layers | palette outside `@theme` | 0 |
-| C2 A colour at a share is a role | `house/no-color-share` (held, classes only) | 30 classes, 12 `color-mix()` in component code |
+| C2 A colour at a share is a role | `house/no-color-share` (classes and `color-mix()`), no-raw-css-values.grit (`color-mix()` in sheets) | 30 classes, 0 `color-mix()` |
 | C3 Status hues mean state, labels mean identity | none | 131 legacy hue classes in 74 files, 46 `var(--color-<hue>)` |
 | C5 One primary per surface | kit `primary-seat` (empty vs head only) | 19 files draw two or more |
 | C6 Focus is the coral edge and halo; a field shows its caret | kit `focus-halo`, `focus-fill`, field recipe | 97 focus classes by hand in 25 files |
