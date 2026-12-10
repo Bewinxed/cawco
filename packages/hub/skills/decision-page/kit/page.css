@@ -138,7 +138,7 @@ a {
 .dp-card {
   background: var(--color-bg);
   border-radius: var(--radius-xl);
-  box-shadow: var(--edge-flow-shadow);
+  box-shadow: var(--edge-flat-shadow), var(--lift-shadow);
   padding: var(--spacing-space-4);
   display: flex;
   flex-direction: column;
@@ -302,7 +302,7 @@ a {
   background: var(--color-bg);
   color: var(--color-tx);
   border: 1px solid transparent;
-  box-shadow: var(--edge-flow-shadow);
+  box-shadow: var(--edge-flat-shadow), var(--lift-shadow);
   border-radius: var(--radius-sm);
   min-block-size: var(--spacing-control-sm);
   padding: var(--spacing-space-2) var(--spacing-space-3);
@@ -392,14 +392,13 @@ a {
 .dp-opt[data-cawco-picked] .dp-tag {
   background: var(--color-bg);
 }
-/* A picked option (DESIGN.md, option chips): the coral ring over its
-   contact shadow (the edge rule's), a recessed fill and the keycap filled
-   vermilion with a white digit; its words keep their ink. */
+/* A picked option (DESIGN.md, option chips): the coral ring over the
+   ladder's lift, a recessed fill and the keycap filled vermilion with a
+   white digit; its words keep their ink. */
 .dp-opt[data-cawco-picked] {
   box-shadow:
     0 0 0 1px var(--color-accent),
-    var(--edge-contact),
-    var(--edge-step);
+    var(--lift-shadow);
   background: var(--color-bg-2);
 }
 .dp-opt[data-cawco-picked] .dp-kc {
@@ -430,7 +429,7 @@ a {
   color: var(--color-tx);
   background: var(--color-bg);
   border: 1px solid transparent;
-  box-shadow: var(--edge-flat-shadow), var(--edge-contact);
+  box-shadow: var(--edge-flat-shadow), var(--lift-shadow);
   border-radius: var(--radius-sm);
   padding: var(--spacing-space-2) var(--spacing-space-3);
   resize: vertical;

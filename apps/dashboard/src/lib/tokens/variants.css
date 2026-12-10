@@ -277,13 +277,19 @@
 /* The rendered markdown under a wrapper that cannot pass Markdown's `.prose`
    root a class (ToolProse): the root, its blocks, its headings, a heading
    after the first block and a list item after the first. Each carries the
-   wrapper and `.prose`, so it outranks app.css's `.prose` rules in the same
-   layer by weight. */
+   wrapper and `.prose`, so it outranks the plugin's own rules
+   (typography.config.ts) in the same layer by weight. */
 @custom-variant prose-root (& .prose);
 @custom-variant prose-block (& .prose > *);
 @custom-variant prose-heading (& .prose :is(h1, h2, h3, h4, h5, h6):not(:where([class~="not-prose"], [class~="not-prose"] *)));
 @custom-variant prose-block-heading (& .prose > :is(h1, h2, h3, h4):where(:not(:first-child)));
 @custom-variant prose-item (& .prose li:where(:not(:first-child)));
+
+/* Inline code in the rendered markdown, on the `.prose` root that names it
+   (ui/markdown `PROSE`): a code span outside a fence, as the plugin's own
+   `prose-code` reaches every code element and leaves a `.not-prose`
+   subtree alone. */
+@custom-variant prose-chip (& :is(:where(:not(pre) > code):not(:where([class~="not-prose"], [class~="not-prose"] *))));
 
 /* One per attribute state a component styles: [data-tone="fail"] is
    tone-fail:, [aria-expanded="false"] is aria-expanded-false:. */
