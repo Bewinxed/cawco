@@ -2462,7 +2462,7 @@
       >
         <span class="flex-none whitespace-nowrap">{CONTINUED_IN}</span>
         <a
-          class="touch-hit pointer-hit min-w-0 text-accent underline-offset-2 hover:underline"
+          class="hitbox pointer-coarse:hitbox:touch-area pointer-fine:hitbox:pointer-area min-w-0 text-accent underline-offset-2 hover:underline"
           href={rowHref(continuedTo.id)}
           ><span class="block truncate">{continuedTo.title}</span></a
         >

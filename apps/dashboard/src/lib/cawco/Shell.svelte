@@ -2003,7 +2003,7 @@
           aria-valuemax={RAIL_MAX}
           aria-valuemin={RAIL_MIN}
           aria-valuenow={railWidth}
-          class="pointer-hit hit-gap-x-space-1 absolute inset-y-0 end-0 w-1.5 translate-x-1/2 cursor-col-resize touch-none select-none z-5 outline-off"
+          class="hitbox pointer-fine:hitbox:pointer-area hit-gap-x-space-1 absolute inset-y-0 end-0 w-1.5 translate-x-1/2 cursor-col-resize touch-none select-none z-5 outline-off"
           onblur={() => {
             gripFocus = false;
           }}
