@@ -1137,10 +1137,10 @@
       align-items: center;
       min-inline-size: 0;
     }
+    /* The event's time: a figure in the chip's label line, in its tabular
+       figures (text that is no code stays in the sans). */
     & .ec-event-time {
-      font-family: var(--font-mono);
       font-variant-numeric: tabular-nums;
-      font-variant-ligatures: none;
       margin-inline-end: var(--spacing-space-2);
     }
     /* In the week's grid the chip's place is its time: the title has the
