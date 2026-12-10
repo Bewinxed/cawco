@@ -1,7 +1,7 @@
 <script lang="ts">
   import { spawnWords } from "@cawco/core/words/spawn";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { chipVariants } from "#lib/components/ui/chip/index.js";
+  import { chipParts, chipVariants } from "#lib/components/ui/chip/index.js";
   import { iconTileVariants } from "#lib/components/ui/icon-tile/index.js";
   import { menuItemVariants } from "#lib/components/ui/menu-item/index.js";
   /** Project chip + popover (§1.4, §2.7): pick, clear, or create a project. */
@@ -116,7 +116,10 @@
       <!-- biome-ignore lint/a11y/useSemanticElements: the clear control sits inside the chip trigger, which is already a button; buttons cannot nest -->
       <span
         data-slot="clear"
-        class="ns-check hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area select-none relative z-1 -mr-space-1 inline-flex size-space-4 items-center justify-center rounded-xs text-tx-2 transition-[background-color,color] duration-(--duration-fast) ease-out hover:bg-ui hover:text-tx"
+        class={[
+          chipParts.remove,
+          "ns-check hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area z-1 -mr-space-1 inline-flex size-space-4 items-center justify-center",
+        ]}
         onclick={(event) => {
           event.stopPropagation();
           onclear();
