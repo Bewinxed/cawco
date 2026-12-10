@@ -10,6 +10,7 @@ import { tick, untrack } from "svelte";
 import { frameObserver } from "#lib/platform/frame-observer.js";
 import { dur, ease, numberOf } from "#lib/platform/motion/curves.svelte.js";
 import type { PopSide } from "#lib/platform/motion/pop.svelte.js";
+import { browser } from "$app/env";
 
 export interface Box {
   h: number;
@@ -234,8 +235,7 @@ export class FloatPlace {
   /** Its height with nothing capping it ({@link FloatSize}). */
   natural = $state(0);
   /** Its distance from the well's edges: `--spacing-space-2`. */
-  // golar-ignore-next-line house/no-render-dom-read -- a pin's card opens only on a person's act (composing, opening or resting on a pin); a server render draws none
-  readonly gap = $derived(numberOf("--spacing-space-2") || 7);
+  readonly gap = $derived((browser ? numberOf("--spacing-space-2") : 0) || 7);
   readonly #over: () => Over;
   /**
    * Its distance from the pill's box: `--spacing-space-2` from the pill as drawn,
