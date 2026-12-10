@@ -44,7 +44,6 @@
 </script>
 
 <script lang="ts">
-  import type { PrimaryClaim } from "#lib/components/ui/button/index.js";
   import {
     fleetClaudeLabel,
     projectClaudeRelative,
@@ -63,6 +62,7 @@
   import type { FleetSkillMeta } from "@cawco/core/fleet";
   import { skillsWords as words } from "@cawco/core/words/skills";
   import Coded from "#lib/cawco/Coded.svelte";
+  import type { PrimaryClaim } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { menuItemVariants } from "#lib/components/ui/menu-item/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";

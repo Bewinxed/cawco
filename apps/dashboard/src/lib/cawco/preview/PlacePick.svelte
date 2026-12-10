@@ -16,6 +16,7 @@
   import { failureWords } from "#lib/platform/hub-read.js";
   import { appear } from "#lib/platform/motion/curves.svelte.js";
   import { paneFleet } from "./pane-fleet";
+
   const primary = claimPrimary();
 
   let {

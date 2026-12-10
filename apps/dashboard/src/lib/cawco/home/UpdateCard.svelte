@@ -54,6 +54,7 @@
   import ReleaseNotes from "../updates/ReleaseNotes.svelte";
   import CawMark from "./CawMark.svelte";
   import NoticeRow from "./NoticeRow.svelte";
+
   const primary = claimPrimary();
 
   let {

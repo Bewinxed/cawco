@@ -47,6 +47,7 @@
     BarItem,
     BarMenu,
   } from "#lib/components/ui/bar-glass/index.js";
+  import { provideSeat } from "#lib/components/ui/button/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { floatingSurface } from "#lib/components/ui/popover/popover-content.svelte";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
@@ -68,7 +69,6 @@
     standing,
     WORDS_FROM,
   } from "./head";
-  import { provideSeat } from "#lib/components/ui/button/index.js";
 
   let {
     label,
