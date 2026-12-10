@@ -83,7 +83,8 @@
       aria-labelledby="{uid}-head"
       customAnchor={anchor}
       gap="none"
-      height="room"
+      class="w-setup-popover-pop-w"
+      height="available"
       onOpenAutoFocus={(event) => {
         if (!pressed) {
           event.preventDefault();
@@ -93,8 +94,6 @@
       overflow="clip"
       pad="none"
       side="bottom"
-      style="--pop-w: min(calc(var(--spacing) * 208), calc(100vw - 2 * var(--kit-gutter))); --pop-max-h: none"
-      width="room"
     >
       {#if who.setup && open}
         <MemberSetup headId="{uid}-head" {project} setup={who.setup} {who} />

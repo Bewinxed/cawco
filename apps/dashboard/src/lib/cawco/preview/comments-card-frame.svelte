@@ -38,7 +38,7 @@
     })}
   >
     <div
-      class="flex h-(--side-room) items-center justify-end gap-space-1 px-bar-inset"
+      class="flex h-bar-band items-center justify-end gap-space-1 px-bar-inset"
       data-slot="side-head"
     >
       <BarGlass form="group">

@@ -243,7 +243,7 @@
       ownWidth
       pad="inset"
       side="bottom"
-      style="--pop-w: calc(var(--spacing) * 56)"
+      style="--pop-w: var(--spacing-tune-type-picker-pop-w)"
       width="room"
     >
       <form

@@ -3,7 +3,7 @@
   import { tv } from "#lib/utils.js";
 
   const dropdownMenuLabelVariants = tv({
-    base: "px-(--menu-text) coarse:px-(--menu-text-coarse) py-2.5 text-tx-2 type-meta",
+    base: "px-menu-text coarse:px-menu-text-coarse py-2.5 text-tx-2 type-meta",
     variants: {
       /** A line of words standing as the menu's first row, never an item:
           the meta role, wrapping anywhere and evenly (an artifact menu's

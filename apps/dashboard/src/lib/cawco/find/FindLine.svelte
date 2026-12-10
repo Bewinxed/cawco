@@ -76,9 +76,9 @@
      the steps and Close at its end. -->
 <div
   data-slot="find-line"
-  class="@container min-w-0 pb-(--cin-pad) mb-(--cin-pad) border-b border-b-ui"
+  class="@container min-w-0 pb-cin-pad mb-cin-pad border-b border-b-ui"
 >
-  <div class="flex flex-wrap items-center gap-x-space-1 gap-y-(--cin-pad)">
+  <div class="flex flex-wrap items-center gap-x-space-1 gap-y-cin-pad">
     <!-- mark-line: the glyph leads a field, not words; the field sets its own line. -->
     <div class="flex flex-auto basis-full min-w-0 items-center @sm:basis-0">
       <IconSearch

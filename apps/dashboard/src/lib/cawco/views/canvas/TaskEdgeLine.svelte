@@ -69,7 +69,7 @@
     markerEnd={`url(#${data.marker})`}
     path={route[0]}
     style={data.landed
-      ? "stroke: var(--color-ui-2); stroke-width: calc(var(--spacing) * 0.375)"
-      : "stroke: var(--color-tx-2); stroke-width: calc(var(--spacing) * 0.375)"}
+      ? "stroke: var(--color-ui-2); stroke-width: var(--spacing-edge-stroke)"
+      : "stroke: var(--color-tx-2); stroke-width: var(--spacing-edge-stroke)"}
   />
 {/if}

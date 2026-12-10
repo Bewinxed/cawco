@@ -235,7 +235,7 @@
             ><ThinkingIndicator
               aria-live={announce ? "polite" : "off"}
               fit="inline"
-              style="--indicator-gap: calc(var(--x-text) - var(--x-glyph) - var(--w-glyph)); --thinking-icon-size: var(--w-glyph)"
+              style="--indicator-gap: var(--x-gap); --thinking-icon-size: var(--w-glyph)"
             /></span
           >
         {:else}

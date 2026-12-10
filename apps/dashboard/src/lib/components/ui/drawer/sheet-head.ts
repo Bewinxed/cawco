@@ -20,7 +20,7 @@ export const sheetHeadVariants = tv({
        Close does: a title that wraps runs on below Close instead of
        pushing it down to its middle line. */
     title:
-      "mt-[calc((var(--spacing-control-md)-var(--leading-lg))/2)] min-w-0 self-start type-title text-balance text-tx",
+      "mt-head-title-drop min-w-0 self-start type-title text-balance text-tx",
     trail: "flex flex-none items-center gap-space-2 self-start",
   },
 });

@@ -54,9 +54,6 @@
     },
   ];
 
-  /** The panel's room under the hero for its composer (ProjectConversation `reserved`, before the composer has measured its foot). */
-  const RESERVED = "calc(var(--composer-top) + var(--spacing-space-2))";
-
   const draft = new ComposerDraft();
   /** A send that waits: the story never leaves the page. */
   const waits = () => new Promise<never>(() => undefined);
@@ -72,10 +69,9 @@
     <div class="flex h-160 w-95 flex-col max-desk:rounded-none">
       <div
         data-slot="pane"
-        class="@container relative flex min-h-0 min-w-0 flex-auto flex-col bg-bg-2 pb-(--reserved)"
+        class="@container relative flex min-h-0 min-w-0 flex-auto flex-col bg-bg-2 pb-reserved"
         data-safe-bottom
         style:--composer-clearance="var(--spacing-space-4)"
-        style:--reserved={RESERVED}
       >
         <ConversationHero
           off={false}
@@ -103,8 +99,7 @@
   </Elevated>
 {:else if place === "machines"}
   <div
-    class="flex min-h-dvh items-start justify-center bg-bg-2 px-space-6 pt-(--pad-top) pb-space-8"
-    style:--pad-top="calc(var(--spacing-page-top) + var(--stage-room, 0px))"
+    class="flex min-h-dvh items-start justify-center bg-bg-2 px-space-6 pt-pad-top pb-space-8"
   >
     <MachinesEmpty fleet="none" />
   </div>

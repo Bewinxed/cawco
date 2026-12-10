@@ -311,7 +311,7 @@
 
 <!-- Drawn as a whole screen on the design graph's stage, its cards stand
      below the stage's head (`--stage-room`, its top inset there). -->
-<div class="flex h-dvh min-h-0 w-full pt-(--stage-room,0px)" {@attach measure}>
+<div class="flex h-dvh min-h-0 w-full pt-stage-room" {@attach measure}>
   <SideSplit
     active
     phone={layoutPolicy.sideDrawer(width)}
