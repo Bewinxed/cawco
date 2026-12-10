@@ -14,4 +14,4 @@
  * hyphen, and only one longer than a whole line wraps inside it.
  */
 export const PROSE =
-  "prose prose-sm max-w-none wrap-break-word prose-pre:overflow-x-auto prose-pre:rounded-sm prose-pre:code-well prose-pre:text-tx prose-code:type-code prose-code:text-tx prose-code:before:content-none prose-code:after:content-none prose-chip:inline-block prose-chip:max-w-full prose-chip:rounded-xs prose-chip:recess prose-chip:px-c-code-chip-pad-x prose-chip:wrap-anywhere";
+  "prose prose-sm max-w-none wrap-break-word prose-pre:overflow-x-auto prose-pre:rounded-sm prose-pre:code-well prose-pre:text-tx prose-code:type-code prose-code:text-tx prose-code:before:content-none prose-code:after:content-none prose-chip:inline-block prose-chip:max-w-full prose-chip:rounded-xs prose-chip:recess prose-chip:px-space-1 prose-chip:wrap-anywhere";

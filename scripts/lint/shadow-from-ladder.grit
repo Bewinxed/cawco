@@ -1,0 +1,46 @@
+language css
+
+// Every shadow the product draws is the surface ladder's (the owner's pick,
+// Rebuilt v2, 2026-12-09: Fluid Functionalism's drops, one more a level),
+// in every stylesheet and every Svelte `<style>` of the dashboard, the
+// decision-page kit and the agent's pages. Only the token build's output
+// (apps/dashboard/src/lib/tokens/tokens.css) writes a drop. What a sheet
+// may lay as a shadow:
+//
+// - the ladder's, read where the piece stands: `var(--lift-shadow)`,
+//   `var(--float-shadow)`, and as a filter `var(--lift-drop)`,
+//   `var(--float-drop)`;
+// - what is no elevation: a ring or a hairline (no blur, an offset of a
+//   pixel at most: the edge rule's `--edge`, `--edge-flat-shadow`, a focus
+//   halo), and the recess's inner shades (`--sunk`, and theme.css's
+//   `--sunk-top`, `--sunk-even`, the two declarations this rule names).
+//
+// So it refuses, in a `box-shadow`, a `text-shadow`, or a custom property
+// named for a shadow (a word of its name is shadow, drop, lift, sunk, halo,
+// glow or cast), a layer with a blur or an offset past a pixel (a variable
+// says nothing of what it holds: its own declaration is judged where it is
+// made); a `drop-shadow()` anywhere (a filter's one shadow); and the names
+// of the retired recipe
+// (`--edge-contact`, `--edge-step`, `--edge-tier`, `--edge-flow-shadow`,
+// `--edge-float-shadow`, `--edge-float-drop`). The markup and script half
+// is Golar's (scripts/lint/design/shadows.mjs).
+or {
+  CssGenericProperty() as $hit where {
+    $filename <: or { includes "apps/dashboard/src/", includes "packages/hub/skills/decision-page/kit/", includes "packages/agent/src/" },
+    $filename <: not includes "apps/dashboard/src/lib/tokens/tokens.css",
+    $hit <: r"(?is)^(?:box-shadow|text-shadow|--(?:[a-z\d]+-)*(?:shadow|drop|lift|sunk|halo|glow|cast)(?:-[\w-]*)?)\s*:(?:.*[,:])?\s*(?:inset\s+)?(?:(?:-?(?:[2-9]|[1-9]\d+)(?:\.\d+)?(?:px)?|-?1\.\d*[1-9]\d*(?:px)?|-?[\d.]*[1-9][\d.]*(?:r?em|ch|ex|lh)|(?:calc|min|max|clamp)\()[^\s,]*\s+[^\s,]+\s+[^\s,]+|(?:[^\s,(]+|(?:calc|min|max|clamp|var)\([^\s,]*)\s+(?:-?(?:[2-9]|[1-9]\d+)(?:\.\d+)?(?:px)?|-?1\.\d*[1-9]\d*(?:px)?|-?[\d.]*[1-9][\d.]*(?:r?em|ch|ex|lh)|(?:calc|min|max|clamp)\()[^\s,]*\s+[^\s,]+|(?:[^\s,(]+|(?:calc|min|max|clamp|var)\([^\s,]*)\s+[^\s,]+\s+(?:-?[\d.]*[1-9][\d.]*[a-z%]*|(?:calc|min|max|clamp)\())(?:[\s,].*)?$",
+    $hit <: not r"(?is)^--sunk-(?:top|even)\s*:.*",
+    register_diagnostic(span=$hit, message="A shadow that lifts a piece is the surface ladder's: var(--lift-shadow) a step up, var(--float-shadow) a float (as a filter, var(--lift-drop), var(--float-drop)); a piece cut in takes var(--sunk), var(--sunk-top) or var(--sunk-even). A ring or a hairline (no blur) stands.")
+  },
+  CssFunction() as $hit where {
+    $filename <: or { includes "apps/dashboard/src/", includes "packages/hub/skills/decision-page/kit/", includes "packages/agent/src/" },
+    $filename <: not includes "apps/dashboard/src/lib/tokens/tokens.css",
+    $hit <: r"(?is)^drop-shadow\(.*",
+    register_diagnostic(span=$hit, message="A shape's shadow is the surface ladder's as a filter: filter: var(--lift-drop) a step up, var(--float-drop) a float (tokens.css).")
+  },
+  CssDashedIdentifier() as $hit where {
+    $filename <: or { includes "apps/dashboard/src/", includes "packages/hub/skills/decision-page/kit/", includes "packages/agent/src/" },
+    $hit <: r"^--edge-(?:contact|step|tier|flow-shadow|float-shadow|float-drop)(?:-[\w-]*)?$",
+    register_diagnostic(span=$hit, message="The edge rule's old shadows are retired: a piece lifted takes var(--lift-shadow), a float var(--float-shadow), a recess var(--sunk-top) or var(--sunk-even) (theme.css, tokens.css).")
+  }
+}
