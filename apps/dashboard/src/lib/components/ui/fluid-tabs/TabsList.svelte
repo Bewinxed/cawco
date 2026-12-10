@@ -38,7 +38,7 @@
            glass the switch is BarSegments); the chosen segment lifted
            (theme.css `lift`). */
         segmented: SEGMENTED_TRACK,
-        flat: "rounded-none bg-transparent [--flare:0px] [--item:var(--spacing-control-sm)] [--overlap:0px] [--pad:0px]",
+        flat: "rounded-none bg-transparent [--flare:0px] [--item:var(--spacing-control-sm)] [--overlap:0px] [--pad:0px] [--radius:var(--radius-sm)]",
       },
       fill: {
         true: "flex w-full min-w-0 [&>[data-slot=ff-tab]]:min-w-0 [&>[data-slot=ff-tab]]:flex-1 [&_[data-slot=hit]]:justify-center",
