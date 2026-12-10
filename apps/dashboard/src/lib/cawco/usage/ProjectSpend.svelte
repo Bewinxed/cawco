@@ -26,6 +26,7 @@
   import { failureWords } from "#lib/platform/hub-read.js";
   import { appear } from "#lib/platform/motion/curves.svelte.js";
   import ProjectSpendView from "./ProjectSpendView.svelte";
+
   const primary = claimPrimary();
 
   /**

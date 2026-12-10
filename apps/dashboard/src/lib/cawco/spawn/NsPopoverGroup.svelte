@@ -1,4 +1,8 @@
 <script lang="ts">
+  import { Popover } from "bits-ui";
+  import { type Snippet, untrack } from "svelte";
+  import { MediaQuery } from "svelte/reactivity";
+  import { layerProps } from "#lib/components/ui/anchored.svelte.js";
   /**
    * One popover surface for a row of triggers. Opening a sibling while one is
    * open glides the surface to the new trigger — position, width and height —
@@ -11,10 +15,6 @@
    * opening a second surface beside theirs.
    */
   import { PrimarySurface } from "#lib/components/ui/button/index.js";
-  import { Popover } from "bits-ui";
-  import { type Snippet, untrack } from "svelte";
-  import { MediaQuery } from "svelte/reactivity";
-  import { layerProps } from "#lib/components/ui/anchored.svelte.js";
   import {
     drawn,
     own,

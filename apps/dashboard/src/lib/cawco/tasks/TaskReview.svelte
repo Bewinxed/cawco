@@ -76,6 +76,7 @@
   import { boardStore } from "../stores/board.svelte";
   import { openBeside } from "./beside.svelte";
   import Presented, { isPresented } from "./stage/Presented.svelte";
+
   const primary = claimPrimary();
 
   let {

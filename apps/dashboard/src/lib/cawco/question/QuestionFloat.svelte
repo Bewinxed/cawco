@@ -46,6 +46,7 @@
   import AskedRing from "./AskedRing.svelte";
   import { fadeAcross } from "./fade-across";
   import type { Question, QuestionWalk } from "./questions.svelte";
+
   const primary = claimPrimary();
 
   let {

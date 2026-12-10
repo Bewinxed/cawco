@@ -62,6 +62,7 @@
   const down = $derived(hubDown());
   /** The section's one primary: its head's prominent action, or its empty's way on while that stands. */
   provideSeat();
+
   const headPrimary = claimPrimary({ yields: true });
   /** The section this page is: `/config/<section>`, its list or an editor under it. */
   const sectionOf = (path: string) => `/config/${path.split("/")[2] ?? ""}`;
