@@ -1,7 +1,7 @@
 /**
  * Where each item of a bar's glass stands (BarGlass): leading, middle,
  * trailing, or the only one, written on the item as `data-glass-at`, so its
- * corners follow (design.css `concentric-row`). An item is the outermost
+ * corners follow (design.css `glass-at`). An item is the outermost
  * control or control group the glass holds: a BarItem (a BarSegments'
  * segment among them, its glass the list), a kit Button, Toggle or menu
  * trigger. What hangs from the glass in
