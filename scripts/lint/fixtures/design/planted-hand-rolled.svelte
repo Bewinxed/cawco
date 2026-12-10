@@ -5,7 +5,10 @@
   component picks, a style that works a length out, and a ladder level
   named by hand or decided in script (a deleted level helper imported and
   called, `data-level` bound from script and written as a literal); beside
-  each, the shape each rule must leave alone.
+  each, the shape each rule must leave alone. A custom property set to one
+  token passes it on and stands; one set to a length worked out does not;
+  a grid's tracks are no design value (the owner's call, 2026-12-10: the
+  rule narrows to lengths and colours).
 -->
 <script lang="ts">
   import { liftHere, rise } from "#lib/components/ui/elevated/index.js";
@@ -29,3 +32,4 @@
 <div class="level-pane"></div>
 <div class="lift"><div class="recess"></div></div>
 <div class="surface steps-up"></div>
+<div class="[--pop-w:calc(var(--spacing)*80)] grid-cols-[minmax(0,1fr)_auto]"></div>
