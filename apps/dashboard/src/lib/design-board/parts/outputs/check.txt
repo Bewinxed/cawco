@@ -1,0 +1,5 @@
+── biome check (1729 files) · 7.5s · ok
+── golar lint (2419 files) · 23.1s · ok
+── golar tsc -b (13 projects) · 8.0s · ok
+── knip · 4.9s · ok
+check: 34 checks passed in 27.3s

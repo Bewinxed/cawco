@@ -602,7 +602,6 @@ function pseudoBox(
 
 /** Each marker glyph a list draws for its type; a counted list's is its numeral. */
 const MARKERS: Record<string, string> = {
-  // golar-ignore-next-line house/no-separator-glyph -- the glyph a disc list draws, measured as Chrome draws it
   disc: "\u2022",
   circle: "\u25E6",
   square: "\u25AA",

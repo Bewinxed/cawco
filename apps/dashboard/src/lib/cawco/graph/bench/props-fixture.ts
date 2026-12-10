@@ -22,10 +22,10 @@ const prop = (
   description: null,
   ...more,
 });
-const oneOf = (name: string, options: string[], fallback?: string) =>
-  // golar-ignore-next-line house/no-separator-glyph -- a TypeScript union, the prop's type as code
-  prop(name, "enum", options.map((one) => `"${one}"`).join(" | "), {
-    options,
+/** An enum prop, its type as the checker writes it and its options read off it, as docgen does. */
+const oneOf = (name: string, raw: string, fallback?: string) =>
+  prop(name, "enum", raw, {
+    options: raw.split(" | ").map((one) => one.slice(1, -1)),
     ...(fallback ? { defaultValue: `"${fallback}"` } : {}),
   });
 const INK_NAMES = [
@@ -41,8 +41,8 @@ const INK_NAMES = [
 /** A delegate's row in the session list. */
 export const DELEGATE_ROW: PropMeta[] = [
   prop("title", "string", "string", { required: true }),
-  oneOf("state", ["working", "waiting", "landed", "failed"]),
-  oneOf("harness", ["claude", "opencode", "pi"], "claude"),
+  oneOf("state", '"working" | "waiting" | "landed" | "failed"'),
+  oneOf("harness", '"claude" | "opencode" | "pi"', "claude"),
   prop("turns", "number", "number", { defaultValue: "0" }),
   prop("cost", "number", "number"),
   prop("branch", "string", "string"),
@@ -112,9 +112,9 @@ export const DELEGATE_WRITTEN: DialValues = {
 export const SPEND_TILE: PropMeta[] = [
   prop("label", "string", "string", { required: true }),
   prop("amount", "number", "number", { required: true }),
-  oneOf("currency", ["USD", "EUR", "GBP"], "USD"),
-  oneOf("period", ["today", "this week", "this month", "this quarter"]),
-  oneOf("tone", ["neutral", "good", "warn", "bad"], "neutral"),
+  oneOf("currency", '"USD" | "EUR" | "GBP"', "USD"),
+  oneOf("period", '"today" | "this week" | "this month" | "this quarter"'),
+  oneOf("tone", '"neutral" | "good" | "warn" | "bad"', "neutral"),
   prop("trend", "number", "number"),
   prop("showTrend", "boolean", "boolean", { defaultValue: "true" }),
   prop("footer", "slot", "Snippet<[]>"),
@@ -142,8 +142,8 @@ export const TASK_LONGEST: DialValues = {
 export const TASK_CARD: PropMeta[] = [
   prop("title", "string", "string", { required: true }),
   prop("summary", "string", "string"),
-  oneOf("column", ["inbox", "next", "doing", "review", "done"]),
-  oneOf("priority", ["low", "normal", "high", "urgent"], "normal"),
+  oneOf("column", '"inbox" | "next" | "doing" | "review" | "done"'),
+  oneOf("priority", '"low" | "normal" | "high" | "urgent"', "normal"),
   prop("assignee", "string", "string"),
   prop("project", "string", "string"),
   prop("due", "string", "string"),
@@ -156,7 +156,7 @@ export const TASK_CARD: PropMeta[] = [
   prop("blocked", "boolean", "boolean", { defaultValue: "false" }),
   prop("showProject", "boolean", "boolean", { defaultValue: "true" }),
   prop("showDue", "boolean", "boolean", { defaultValue: "true" }),
-  oneOf("density", ["roomy", "regular", "tight"], "regular"),
+  oneOf("density", '"roomy" | "regular" | "tight"', "regular"),
   prop("accent", "token-color", "TokenColor", { options: INK_NAMES }),
   prop("radius", "token-size", "TokenSize", {
     options: ["radius-sm", "radius-md", "radius-lg"],
