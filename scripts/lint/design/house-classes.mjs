@@ -40,10 +40,20 @@
 //   a number or an arbitrary value) are refused. A line box sized to a box a
 //   token names (`leading-icon-20`, `leading-control-sm`) is layout, not a
 //   type step, and passes, as do `leading-none` and `leading-0`.
+// - house/one-corner-system: one library for every nested radius,
+//   tailwind-super-corners (the owner's pick 2026-11-24, "use this for
+//   all", design.css; the design-system-audit page's "super-corners, ends
+//   marked": "Our corner helpers deleted"). The house's own corner helpers
+//   (`concentric-*`, `r-outer-*`, `r-inset-*`, `r-join-*`) are refused, and
+//   so is a radius worked out by hand (`rounded-(--x)`, `rounded-[…]`) but
+//   for a radius the component measures at run time (measured.mjs) and
+//   `rounded-inherit`'s own word. `rounded-full` is the house's fifth
+//   radius, `rounded-pill`.
 import fs from "node:fs";
 import path from "node:path";
 import { sitesOf } from "./classes.mjs";
 import { iconImports, isIcon } from "./icon-size.mjs";
+import { MEASURED } from "./measured.mjs";
 import { DASHBOARD } from "./model.mjs";
 import { declarationsOf, splitVariants } from "./tailwind.mjs";
 
@@ -102,6 +112,32 @@ const offRole = (base) => {
 /** house/type-role: a bare text size or a line off a role, in feature code. */
 export const typeOffRole = (model, { file = "" } = {}) =>
   isFeature(file) ? classesWhere(offRole)(model) : [];
+
+const HELPER = /^(?:concentric(?:-.+)?|r-(?:outer|inset|join)-.+)$/u;
+const FULL = /^rounded(?:-[a-z]{1,2})?-full$/u;
+const HAND_RADIUS =
+  /^rounded(?:-[a-z]{1,2})?-(?:\[([^\]]*)\]|\((--[\w-]+)\))$/u;
+
+/** house/one-corner-system: a corner helper of the house's, or a radius by hand. */
+export const cornersOffSystem = (model, { file = "" } = {}) => {
+  const measured = new Set(MEASURED[file] ?? []);
+  return classesWhere((base) => {
+    if (HELPER.test(base)) {
+      return `"${base}" is the house's own corner helper. Every nested radius is tailwind-super-corners': a container says its corner and pad as \`rounded-*\` and \`p-*\` say them, what it holds takes \`sc-concentric-<radius>\` (\`sc-t-\`, \`sc-l-\` for a side), and an item in a glass row takes \`glass-at\`.`;
+    }
+    if (FULL.test(base)) {
+      return `"${base}" is no radius of the house's. A round end is \`rounded-pill\`.`;
+    }
+    const hand = HAND_RADIUS.exec(base);
+    if (hand && !measured.has(hand[2]) && hand[1] !== "inherit") {
+      return `"${base}" works a radius out by hand. A radius is one of the house's five (\`rounded-xs\` … \`rounded-pill\`), concentric through tailwind-super-corners (\`sc-concentric-<radius>\`); a radius measured at run time is named in measured.mjs.`;
+    }
+    if (hand && hand[1] === "inherit") {
+      return `"${base}": the house writes it \`rounded-inherit\`.`;
+    }
+    return null;
+  })(model);
+};
 
 /** house/focus-by-recipe: a focus drawn by hand in feature code. */
 export const focusByHand = (model, { file = "" } = {}) =>
