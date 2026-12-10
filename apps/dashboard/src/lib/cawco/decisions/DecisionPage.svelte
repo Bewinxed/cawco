@@ -383,7 +383,7 @@
   <form
     data-slot="dock"
     data-safe-bottom
-    class="absolute inset-x-0 bottom-dock-bottom z-40 mx-auto flex w-composer-w max-w-full flex-col gap-space-2 max-desk:w-full"
+    class="absolute inset-x-0 bottom-dock-bottom z-(--layer-dock) mx-auto flex w-composer-w max-w-full flex-col gap-space-2 max-desk:w-full"
     onsubmit={(event) => {
       event.preventDefault();
       sendNote();

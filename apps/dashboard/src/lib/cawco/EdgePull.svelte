@@ -46,8 +46,7 @@
 <div
   data-slot="edge-pull"
   aria-hidden="true"
-  class="absolute start-0 end-auto top-control-lg bottom-0 z-(--z) w-4 touch-pan-y side-right:start-auto side-right:end-0"
-  style:--z="calc(20 + 10)"
+  class="absolute start-0 end-auto top-control-lg bottom-0 z-(--layer-stage) w-4 touch-pan-y side-right:start-auto side-right:end-0"
   data-side={side}
   onpointerdown={press}
 ></div>
