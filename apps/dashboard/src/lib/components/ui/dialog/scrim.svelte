@@ -5,7 +5,9 @@
    * presses through to the page (floating-presence); open or closing, it is
    * said on the root for the screen's edges (page-marks), and it is the one
    * scrim only while none stands under it (scrim-stack). It renders where
-   * its surface opens, in the top layer under it (ui/top-layer).
+   * its surface opens, in the top layer under it (ui/top-layer): shown or
+   * raised, it stands its surface over it again (`data-kit-scrim`, top-layer
+   * `stand`).
    */
   import { untrack } from "svelte";
   import { pressable } from "#lib/components/ui/floating-presence.js";
@@ -32,6 +34,7 @@
 <div
   {...props}
   bind:this={node}
+  data-kit-scrim
   style:pointer-events={pressable(open)}
   {@attach topLayer}
   {@attach scrimMark}
