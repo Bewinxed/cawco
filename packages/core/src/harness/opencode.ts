@@ -65,7 +65,12 @@ export const OPENCODE = {
   // not be called", 2.0.29's V2 migration; no `todoread` at all); its plan
   // mode is an agent, `plan`, which the adapter turns off on every server it
   // launches.
-  nativeTools: { subagents: ["subagent"], todos: [], questions: ["question"] },
+  nativeTools: {
+    subagents: ["subagent"],
+    todos: [],
+    questions: ["question"],
+    schedules: [],
+  },
   // In Claude Code's names, which its denied-tool list maps: its `Agent` is
   // its `subagent`.
   boardOnlyDenied: ["Agent", "Bash", "Edit", "Write"],

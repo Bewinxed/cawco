@@ -92,7 +92,7 @@ class PiRemoteSession
     "A pi session is never carried between accounts: it keeps no account dir."
   );
 
-  /** It holds no work for later outside a turn: no background task and no one-time wake-up. */
+  /** It holds no work for later outside a turn: no background task. */
   heldForLater(): RestartHold[] {
     return [];
   }
@@ -167,9 +167,9 @@ class PiRemoteSession
     }
     // What will wake it as the turn ends: the shell commands its host moved
     // to the background, each of whose ends starts a turn (pi-runtime
-    // `#shellEnded`). pi schedules no wake-up of its own.
+    // `#shellEnded`).
     if (message.type === "result") {
-      message.wakes = { background: this.#background.size, scheduled: 0 };
+      message.wakes = { background: this.#background.size };
     }
   }
 

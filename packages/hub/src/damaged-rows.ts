@@ -86,8 +86,8 @@ const damagedRecordsOf = (
         if (!damaged) {
           return row;
         }
-        // A session's own damaged record (its wake-ups) does not stop it: its
-        // next turn writes the record whole again. A workspace's does.
+        // A session's own damaged record (the sends it took) does not stop a
+        // running one. A workspace's does.
         const running = row.status === "running" || row.status === "starting";
         if (damaged.remedy === "end" || running) {
           return { ...row, damaged };

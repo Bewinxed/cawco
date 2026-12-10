@@ -13,7 +13,6 @@ import { CAWCO_ENV, readEnv } from "@cawco/core/cawco-env";
 import { CONTROL_REPLIES } from "@cawco/core/control-replies";
 import { inStartingSet } from "@cawco/core/delegate-types";
 import { SESSION_STOPPED } from "@cawco/core/harness";
-import { AGY_TOOLS } from "@cawco/core/harness/agy";
 import {
   type AgyHostCommand,
   type AgyHostEvent,
@@ -202,9 +201,9 @@ class AgyRemoteSession
 
   /**
    * Each tool call agy began, from its tool use until its result: once a
-   * turn is over, a running one is a command agy moved to the background
-   * or a wake-up it set, which wakes the session when it ends and ends with
-   * agy's process ({@link holding}).
+   * turn is over, a running one is a command agy moved to the background,
+   * which wakes the session when it ends and ends with agy's process
+   * ({@link holding}).
    */
   protected override beforeFrame(message: NeutralMessage): void {
     if (message.type === "assistant") {
@@ -225,27 +224,22 @@ class AgyRemoteSession
     } else if (
       message.type === "result" &&
       message.wakes &&
-      message.wakes.background + message.wakes.scheduled === 0
+      message.wakes.background === 0
     ) {
       // A turn that ends with nothing pending leaves no call running.
       this.#pending.clear();
     }
   }
 
-  /** The calls still running once no turn runs, as commands and wake-ups. */
-  #held(): { commands: string[]; wakeUps: string[] } {
-    const commands: string[] = [];
-    const wakeUps: string[] = [];
-    for (const [id, call] of this.#pending) {
-      (AGY_TOOLS[call.name] === "schedule" ? wakeUps : commands).push(id);
-    }
-    return { commands, wakeUps };
+  /** The calls still running once no turn runs: commands it moved to the background. */
+  #held(): string[] {
+    return [...this.#pending.keys()];
   }
 
   /**
    * What stopping agy now would lose beyond its turn: the sends it holds
-   * unread, then the commands it moved to the background and the wake-ups
-   * it set, which agy's process ends with it (`assets/b5b3ca96/REPORT.md`
+   * unread, then the commands it moved to the background, which agy's
+   * process ends with it (`assets/b5b3ca96/REPORT.md`
    * §2: a restart stops every one). A move never comes: an Antigravity
    * session stays on its account.
    */
@@ -257,12 +251,9 @@ class AgyRemoteSession
     if (this.busyNow) {
       return undefined;
     }
-    const { commands, wakeUps } = this.#held();
-    if (commands.length > 0) {
-      return `${commands.length} background command(s) it started are still running`;
-    }
-    return wakeUps.length > 0
-      ? `it has scheduled itself ${wakeUps.length} wake-up(s)`
+    const commands = this.#held();
+    return commands.length > 0
+      ? `${commands.length} background command(s) it started are still running`
       : undefined;
   }
 
@@ -345,20 +336,13 @@ class AgyRemoteSession
   };
 
   /** agy's background commands come back with a resume on the same account, the only one it runs on. */
-  /** Its background commands and wake-ups, which end with agy's process. */
+  /** Its background commands, which end with agy's process. */
   heldForLater(): RestartHold[] {
     if (this.busyNow) {
       return [];
     }
-    const { commands, wakeUps } = this.#held();
-    return [
-      ...(commands.length > 0
-        ? [{ reason: "command" as const, ids: commands }]
-        : []),
-      ...(wakeUps.length > 0
-        ? [{ reason: "wake-up" as const, ids: wakeUps }]
-        : []),
-    ];
+    const commands = this.#held();
+    return commands.length > 0 ? [{ reason: "command", ids: commands }] : [];
   }
 
   /** When its oldest background command began, as the host saw it. */
@@ -366,7 +350,7 @@ class AgyRemoteSession
     if (this.busyNow) {
       return undefined;
     }
-    const { commands } = this.#held();
+    const commands = this.#held();
     const starts = commands.flatMap((id) => {
       const call = this.#pending.get(id);
       return call ? [call.since] : [];

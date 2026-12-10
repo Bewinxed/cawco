@@ -304,15 +304,6 @@ export interface SpawnPayload {
    */
   role?: import("./delegate-types").SessionRole;
   /**
-   * A schedule this session makes that would outlive it goes to its parent:
-   * it is refused a routine (`task_create` with a trigger; hub roles.ts `makesRoutines`), so Claude
-   * Code's durable CronCreate, which writes `<cwd>/.claude/scheduled_tasks.json`
-   * and fires in whichever session next runs in that folder, is refused too,
-   * with words that send it to its parent (agent claude.ts). Set by the hub
-   * alone, from the session's row, on every spawn of it.
-   */
-  schedulesToParent?: true;
-  /**
    * A spin-off (NEW.md §1): throwaway work. `worktree` runs the session in a
    * detached git worktree of `baseCwd` (the spawn's `cwd` when absent) so the
    * experiment cannot touch the checkout the mainline session is using.
@@ -1469,8 +1460,9 @@ export interface InstanceRow {
   updatedAt?: string | number | Date | null;
   /**
    * Its latest turn ended with work of its own that will start it again
-   * (harness.ts `waitsOnItself`: a background command, a monitor, a wake-up
-   * it set itself). The sidebar counts it as still working.
+   * (harness.ts `waitsOnItself`: a background command or a monitor), or
+   * with a wait open on a step of its plan (hub step-waits.ts). The sidebar
+   * counts it as still working.
    */
   wakesItself?: boolean;
   /**
@@ -1576,9 +1568,6 @@ export interface WorkItemSummary {
   // Indexed off the owner: the apps' schema names this field's enum by the hub's `WorkItemState`.
   state: (typeof WORK_ITEM_STATES)[number];
   title: string;
-  waitReason: string | null;
-  /** A declared wait's deadline in epoch ms. */
-  waitUntil: number | null;
 }
 
 /** An ask's life: parked on the parent, then allowed or refused by it. */

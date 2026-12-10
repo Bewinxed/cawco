@@ -23,11 +23,13 @@
  * it no more ({@link Plans.needsMoved}).
  * The person's comments stay on the step naming the same record, wherever
  * it stands, else on the plan as orphaned comments ({@link keepComments}).
- * A step's wait is a task's wait (wait-targets.ts): the hub's one
- * resolver settles it (task-waits.ts `settled`), and a settled wait is
- * dropped; and a write of the session's steps that would undo a change it
- * has not written over since is refused once, naming the change
- * ({@link Plans.write}).
+ * A step's wait is a task's wait (wait-targets.ts), read by the hub's one
+ * resolver (task-waits.ts `settled`); its end (settled, flagged, or its
+ * deadline passed) wakes the session and takes it off the step, which is
+ * step-waits.ts's to do for every session, whoever reads its plan. A write
+ * of the session's steps that would undo a change it has not written over
+ * since is refused once, naming the change ({@link Plans.write}), and one
+ * that takes a wait off a step says so.
  *
  * Live, a session's followers (stream.ts) hear the plan as AG-UI state
  * events: a `plan.snapshot` when they subscribe or ask, or when a change
@@ -38,6 +40,7 @@
 import type { ArtifactNeed } from "@cawco/core/artifact-needs";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import {
+  isNoteStep,
   type KeptStep,
   type OrphanedComments,
   type PlanChange,
@@ -56,12 +59,12 @@ import type { InstanceRow } from "@cawco/core/protocol";
 import { artifactLink, stepLink } from "@cawco/core/references";
 import { shortId } from "@cawco/core/short-id";
 import { unhandled } from "@cawco/core/unhandled";
-import { waitArtifact, waitTarget } from "@cawco/core/wait-targets";
+import { waitTarget } from "@cawco/core/wait-targets";
 import { planWords } from "@cawco/core/words/plan";
+import { stepWaitWords } from "@cawco/core/words/step-waits";
 import { Elysia, ElysiaStatus, problem } from "elysia";
 import { createPatch } from "rfc6902";
 import type { DbShape } from "./db";
-import type { WorkItemRow } from "./db/project-work";
 import type { PlanChangeRow } from "./db/session-plans";
 import { recordsProjectOf } from "./records-project";
 import {
@@ -78,10 +81,8 @@ export interface PlansDeps {
     DbShape,
     | "artifacts"
     | "copySessionSteps"
-    | "dropPlanWaits"
     | "getInstancesByIds"
     | "planChangesOf"
-    | "planWaits"
     | "putPlanChange"
     | "putSessionSteps"
     | "sessionPlan"
@@ -93,7 +94,9 @@ export interface PlansDeps {
   needs: () => readonly ArtifactNeed[];
   /** Fans a plan frame out to the session's followers (stream.ts). */
   publish: (instanceId: string, message: PlanSnapshot | PlanDelta) => void;
-  tasks: Pick<Tasks, "get" | "todos" | "update" | "waitStates">;
+  tasks: Pick<Tasks, "get" | "todos" | "update">;
+  /** A session's steps were written whole: step-waits.ts reads their waits again. */
+  waitsWritten: (instanceId: string) => void;
 }
 
 interface Held {
@@ -160,7 +163,8 @@ const readTasks = async (
   handles: readonly string[]
 ) => {
   const read = new Map<string, TaskRead>();
-  for (const task of new Set(handles.map((one) => stepRecord(one).task))) {
+  const named = handles.filter((one) => !isNoteStep(one));
+  for (const task of new Set(named.map((one) => stepRecord(one).task))) {
     const view = await tasks.get(projectId, task);
     if (view instanceof ElysiaStatus) {
       if (view.status !== 404) {
@@ -178,13 +182,17 @@ const readTasks = async (
  * A kept step read whole from its record (`tasks`, {@link readTasks}): a
  * to-do's text and tick, a task's title and stage (done or dropped is
  * done); else the session's word, in progress or not. A record gone from
- * the board says so, the session's word kept.
+ * the board says so, the session's word kept. A note is its own words and
+ * the session's word ({@link isNoteStep}).
  */
 const readStep = (
   tasks: ReadonlyMap<string, TaskRead>,
   step: KeptStep
 ): PlanStep => {
   const record = stepRecord(step.id);
+  if (isNoteStep(step.id)) {
+    return { ...step, ...record, content: step.words ?? step.id };
+  }
   const said = step.status === "in_progress" ? "in_progress" : "pending";
   const task = tasks.get(record.task) ?? null;
   const todo = record.todo
@@ -340,7 +348,10 @@ const pageNamed = (db: Pick<DbShape, "artifacts">, id: string): string => {
 };
 
 /** What a step waits on, in a message's words: a card or pin by its page's link, any other target as kept. */
-const waitWords = (db: Pick<DbShape, "artifacts">, handle: string): string => {
+export const waitWords = (
+  db: Pick<DbShape, "artifacts">,
+  handle: string
+): string => {
   const target = waitTarget(handle);
   switch (target?.kind) {
     case "card":
@@ -462,6 +473,18 @@ const reword = (
       detail: "The step reads the same as before.",
     });
   }
+  // A note's words are its own: reworded on the step, no record changed.
+  if (isNoteStep(step.id)) {
+    const noted: Applied = {
+      steps: steps.map((one) =>
+        one.id === step.id ? { ...one, words, content: words } : one
+      ),
+      step: step.id,
+      was: step.content,
+      words,
+    };
+    return noted;
+  }
   const applied: Applied = {
     steps,
     step: step.id,
@@ -570,6 +593,20 @@ const tick = (steps: PlanStep[], edit: Extract<PlanEdit, { kind: "tick" }>) => {
   const { step } = placed;
   if (step.gone) {
     return goneProblem(step);
+  }
+  // A note is ticked on the step itself: it names no to-do.
+  if (isNoteStep(step.id) && (step.status === "completed") !== edit.done) {
+    const noted: Applied = {
+      steps: steps.map((one) =>
+        one.id === step.id
+          ? { ...one, status: edit.done ? "completed" : "pending" }
+          : one
+      ),
+      step: step.id,
+      was: step.content,
+      words: edit.done ? "done" : "not done",
+    };
+    return noted;
   }
   if (!step.todo) {
     return problem(409, {
@@ -705,6 +742,28 @@ export const planSessionOf = (
   }
   return row;
 };
+
+/**
+ * The waits a write of `written` takes off the steps `before` held: each
+ * step whose wait the write leaves out or names otherwise, by its words
+ * (`read`, the written steps as read) and what it waited on.
+ */
+const droppedOf = (
+  before: readonly KeptStep[],
+  written: readonly WrittenStep[],
+  read: readonly PlanStep[]
+): string[] =>
+  before.flatMap((old) => {
+    if (old.waitsOn === undefined || old.status === "completed") {
+      return [];
+    }
+    const now = written.find((step) => step.id === old.id);
+    if (now?.waitsOn === old.waitsOn) {
+      return [];
+    }
+    const words = read.find((step) => step.id === old.id)?.content ?? old.id;
+    return [stepWaitWords.named(words, old.waitsOn)];
+  });
 
 export const createPlans = (deps: PlansDeps) => {
   const { db } = deps;
@@ -870,35 +929,11 @@ export const createPlans = (deps: PlansDeps) => {
    * Reads the plan and tells the followers what changed: nothing, a delta
    * from the last revision, or a snapshot when the change is most of it.
    */
-  /**
-   * A step's wait the resolver settles now is dropped from it (task-waits.ts
-   * `settled`, read in the session's project): what stopped a step waiting
-   * on a card once its page's Send carried a pick, for every kind of wait.
-   */
-  const dropSettled = async (row: InstanceRow) => {
-    const handles = db.planWaits(row.id);
-    const states = await deps.tasks.waitStates(
-      recordsProjectOf(db, row),
-      handles
-    );
-    if (states instanceof ElysiaStatus) {
-      return states;
-    }
-    db.dropPlanWaits(
-      row.id,
-      handles.filter((_, at) => states[at]?.settled)
-    );
-  };
-
   const settle = (instanceId: string) =>
     turns.run(instanceId, async () => {
       const row = rowOf(instanceId);
       if (row instanceof ElysiaStatus) {
         return row;
-      }
-      const dropped = await dropSettled(row);
-      if (dropped) {
-        return dropped;
       }
       const plan = await compute(row);
       if (plan instanceof ElysiaStatus) {
@@ -1046,8 +1081,15 @@ export const createPlans = (deps: PlansDeps) => {
       }
       const kept = keepComments(before, plan?.orphanedComments ?? [], steps);
       db.putSessionSteps(row.id, kept.steps, kept.orphaned);
+      deps.waitsWritten(row.id);
       const settled = await settle(row.id);
-      return settled instanceof ElysiaStatus ? settled : settled.plan;
+      if (settled instanceof ElysiaStatus) {
+        return settled;
+      }
+      const droppedWaits = droppedOf(before, steps, read);
+      return droppedWaits.length > 0
+        ? { ...settled.plan, droppedWaits }
+        : settled.plan;
     },
 
     /**
@@ -1110,48 +1152,9 @@ export const createPlans = (deps: PlansDeps) => {
       };
       db.putSessionSteps(row.id, steps.map(keptOf));
       db.putPlanChange(change);
+      deps.waitsWritten(row.id);
       const now = await settle(row.id);
       return now instanceof ElysiaStatus ? now : change;
-    },
-
-    /** A wait of the session's steps may have settled (a page's picks moved): the plan is read again, settled waits dropped. */
-    waitsMoved(instanceId: string): void {
-      settleQuietly(instanceId);
-    },
-
-    /**
-     * The clock passed from `from` to `to` (waits.ts's minute): each
-     * followed plan with a step waiting on a date in between is read again,
-     * since a date's passing is no task event.
-     */
-    clockMoved(from: number, to: number): void {
-      for (const [instanceId, { plan }] of held) {
-        if (
-          plan.steps.some((step) => {
-            const target = step.waitsOn ? waitTarget(step.waitsOn) : undefined;
-            return (
-              target?.kind === "time" && from < target.at && target.at <= to
-            );
-          })
-        ) {
-          settleQuietly(instanceId);
-        }
-      }
-    },
-
-    /** Page `artifactId`'s picks or pins moved: each followed plan with a step waiting on a card or pin of it is read again. */
-    pageMoved(artifactId: string): void {
-      for (const [instanceId, { plan }] of held) {
-        if (
-          plan.steps.some(
-            (step) =>
-              step.waitsOn !== undefined &&
-              waitArtifact(step.waitsOn) === artifactId
-          )
-        ) {
-          settleQuietly(instanceId);
-        }
-      }
     },
 
     /**
@@ -1192,12 +1195,15 @@ export const createPlans = (deps: PlansDeps) => {
 
     /**
      * A session's steps start another's plan: the new session that goes on
-     * from an ended one, steps that did not read kept with them (db
-     * `copySessionSteps`). What of the ended one's waits on the person stays
-     * its own: each artifact was asked by it (needs.ts `ArtifactAsked.by`).
+     * from an ended one, steps that did not read kept with them, and their
+     * waits moved, so the one that goes on is woken by them and the ended one
+     * holds none (db `copySessionSteps`). What of the ended one's waits on
+     * the person stays its own: each artifact was asked by it (needs.ts
+     * `ArtifactAsked.by`).
      */
     copySteps(from: string, to: string): void {
       db.copySessionSteps(from, to);
+      deps.waitsWritten(to);
     },
 
     /**
@@ -1222,28 +1228,22 @@ export const createPlans = (deps: PlansDeps) => {
     },
 
     /**
-     * A project's tasks changed, or what they wait on moved (tasks.ts
-     * `waitsMoved` emits it for a task, a card, a pull request, a run or a
-     * condition): an attempt's to-dos may have ticked, a task or to-do a
-     * step names may have moved, been reworded or ticked, and any step of a
-     * session in the project that waits on something may have settled. Each
-     * such followed plan is read again.
+     * A project's tasks changed: an attempt's to-dos may have ticked, and a
+     * task or to-do a step names may have moved, been reworded or ticked.
+     * Each such followed plan is read again. What its steps wait on is
+     * step-waits.ts's: a wait it takes off a step reads the plan again
+     * ({@link Plans.changed}).
      */
     taskChanged(event: TaskEvent): void {
       for (const [instanceId, { plan }] of held) {
-        const waits = plan.steps.some((step) => step.waitsOn !== undefined);
         const names = plan.steps.some(
           (step) => event.id === undefined || step.task === event.id
         );
-        if (!(plan.taskId || waits || names)) {
+        if (!(plan.taskId || names)) {
           continue;
         }
         const [row] = db.getInstancesByIds([instanceId]);
-        if (
-          (waits || names) &&
-          row &&
-          recordsProjectOf(db, row) === event.projectId
-        ) {
+        if (names && row && recordsProjectOf(db, row) === event.projectId) {
           settleQuietly(instanceId);
           continue;
         }
@@ -1253,28 +1253,6 @@ export const createPlans = (deps: PlansDeps) => {
           plan.taskId &&
           item?.projectId === event.projectId &&
           (task === undefined || task === item.taskId)
-        ) {
-          settleQuietly(instanceId);
-        }
-      }
-    },
-
-    /**
-     * A work item ended: each followed plan with a step waiting on its
-     * session (`<dir>#<session id>`, core wait-targets.ts) is read again,
-     * so the step settles, or is flagged, as the item ends.
-     */
-    itemEnded(item: Pick<WorkItemRow, "instanceId">): void {
-      for (const [instanceId, { plan }] of held) {
-        if (
-          plan.steps.some((step) => {
-            const target =
-              step.waitsOn === undefined ? undefined : waitTarget(step.waitsOn);
-            return (
-              target?.kind === "session" &&
-              target.instanceId === item.instanceId
-            );
-          })
         ) {
           settleQuietly(instanceId);
         }

@@ -55,6 +55,7 @@ import {
   moves,
   parkedAsks,
   planChanges,
+  planWakes,
   presenceClients,
   presenceDevices,
   projectLinks,
@@ -169,6 +170,9 @@ export const OWNED_ROWS = [
   { column: lineAnchors.instanceId, fold: "move" },
   { column: completedTurns.instanceId, fold: "once", drop: "delete" },
   { column: sessionPlans.instanceId, fold: "once", drop: "delete" },
+  // The wakes its plan's ended waits owe it (step-waits.ts): sent to the
+  // session that goes on as this one, gone with a deleted one.
+  { column: planWakes.instanceId, fold: "move", drop: "delete" },
   // The requests it opened: the session going on owns them; a session that
   // goes takes its ownership with it.
   { column: sessionPulls.instanceId, fold: "move", drop: "delete" },

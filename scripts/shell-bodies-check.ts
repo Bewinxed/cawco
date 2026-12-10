@@ -726,10 +726,10 @@ const toolFailures = toolSends.flatMap((send) => {
 failures.push(...toolFailures);
 
 /** A planted `cawco tool` call with an argument its tool doesn't take, nested as e2e-test.sh nests one: this must find it, or it reads nothing. */
-const PLANTED_TOOL = `ws_exec "cawco tool wait_item --record '{\\"minutes\\":$M,\\"reason\\":\\"x\\",\\"seconds\\":1}'"`;
+const PLANTED_TOOL = `ws_exec "cawco tool set_title --record '{\\"title\\":\\"$M\\",\\"seconds\\":1}'"`;
 const [planted] = toolSendsOf("planted.sh", PLANTED_TOOL);
 const plantedFields = planted?.text
-  ? fieldsNotTaken(tools.get("wait_item"), bodyOf(planted.text))
+  ? fieldsNotTaken(tools.get("set_title"), bodyOf(planted.text))
   : [];
 if (plantedFields.join() !== "seconds") {
   failures.push(

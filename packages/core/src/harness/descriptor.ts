@@ -318,11 +318,14 @@ interface HarnessDescriptorFacts<K extends string> {
   /**
    * Its own tools for what CawCo keeps itself, denied to every session:
    * subagents (work goes to CawCo's delegates), the to-do list and plan mode
-   * (a session's plan is CawCo's list), and the question tool (a question
-   * is CawCo's `ask`). An empty list: it has none.
+   * (a session's plan is CawCo's list), the question tool (a question is
+   * CawCo's `ask`), and its schedules (a wake a session sets for itself is a
+   * wait on a step of its plan, hub step-waits.ts). An empty list: it has
+   * none.
    */
   readonly nativeTools: {
     readonly questions: readonly string[];
+    readonly schedules: readonly string[];
     readonly subagents: readonly string[];
     readonly todos: readonly string[];
   };

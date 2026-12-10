@@ -101,6 +101,3 @@ export const LIVE: ReadonlySet<WorkItemRow["state"]> = new Set([
 
 /** Whether an item in `state` is live work: starting or running. */
 export const isLive = (state: WorkItemRow["state"]): boolean => LIVE.has(state);
-
-export const WAIT_ITEM_LIMIT =
-  "Wait not set. Use a whole number of minutes (at least 1) and a non-empty reason saying what you wait for.";

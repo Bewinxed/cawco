@@ -86,11 +86,11 @@ export type ArtifactEventsContext = Pick<
   | "lifetime"
   | "ownMachineIdRead"
   | "pending"
-  | "plans"
   | "publishSend"
   | "registry"
   | "sentFrame"
   | "sessionName"
+  | "stepWaits"
   | "tasks"
   | "withdrawPending"
   | "workItems"
@@ -637,7 +637,7 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
       artifactId,
       ctx.lifetime.after("wait page told", WAIT_PAGE_MS, () => {
         waitPagesTelling.delete(artifactId);
-        ctx.plans.pageMoved(artifactId);
+        ctx.stepWaits.pageMoved(artifactId);
         for (const project of ctx.db.listProjects()) {
           if (
             ctx.db

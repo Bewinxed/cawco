@@ -110,9 +110,7 @@ export type RestartHoldReason =
   | "hub-tool-call"
   | "write"
   | "opencode"
-  | "opencode-send"
-  | "wake-up"
-  | "wake-ups-unknown";
+  | "opencode-send";
 
 /** One kind of work a restart would cut now, and what each piece is (a session, a call). */
 export interface RestartHold {
@@ -172,8 +170,7 @@ export const UPDATE_DRAIN_MS = 45_000;
  * How long a restart waits on the work in flight it would cut before it cuts
  * it: auto-update's restart of the machine's services, and a person's own
  * move of a running session, whose Claude Code process holds background
- * commands no resume brings back, or a self-paced loop's wake-up (hub
- * account-carry.ts `waitForLater`). The hub's own moves never cut that work:
+ * commands no resume brings back (hub account-carry.ts `waitForLater`). The hub's own moves never cut that work:
  * a session stopped at its limit with nobody waiting moves once it ends.
  * Ours: past the long work a restart would cut (an image generation is given
  * 10 minutes, a delegate's workspace and a continuation's summary take
@@ -389,9 +386,6 @@ const HOLD_WORDS: Record<RestartHoldReason, (n: number) => string> = {
       "session with messages not yet handed to OpenCode",
       "sessions with messages not yet handed to OpenCode"
     ),
-  "wake-up": (n) =>
-    counted(n, "one-time wake-up scheduled", "one-time wake-ups scheduled"),
-  "wake-ups-unknown": () => "wake-ups not known until its next turn ends",
 };
 
 /** Each hold in words, in order: `2 tool calls`, `1 image generation`. A kind a newer build names is still counted. */

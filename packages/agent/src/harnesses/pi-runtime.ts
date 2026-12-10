@@ -1176,7 +1176,7 @@ class PiSession implements HarnessSession {
     "A pi session is never carried between accounts: it keeps no account dir."
   );
 
-  /** It holds no work for later outside a turn: no background task and no one-time wake-up. */
+  /** It holds no work for later outside a turn: no background task. */
   heldForLater(): RestartHold[] {
     return [];
   }

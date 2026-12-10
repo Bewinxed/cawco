@@ -54,6 +54,22 @@ export interface StepRecord {
   todo?: string;
 }
 
+/**
+ * A note step's handle: `note-3f2a1b9c`. A note is a step that names no
+ * record of the board, its words its own ({@link KeptStep.words}): what
+ * `todo_write`'s `add` files for a session that has no task to put a to-do
+ * on, so a session with no task can still say what it waits on (hub
+ * step-waits.ts).
+ */
+const NOTE = /^note-[0-9a-f]{8}$/u;
+
+/** Whether a step handle names a note ({@link NOTE}): no task or to-do of the board. */
+export const isNoteStep = (handle: string): boolean => NOTE.test(handle);
+
+/** A new note step's handle. */
+export const noteHandle = (): string =>
+  `note-${crypto.randomUUID().slice(0, 8)}`;
+
 /** A to-do step's handle between its task and its to-do: `tsk-12:td-3`. */
 const RECORD_JOIN = ":";
 
@@ -90,12 +106,23 @@ export interface KeptStep {
   /** As the session wrote it; a done record reads `completed` whatever it says. */
   status: PlanStepStatus;
   /**
-   * What it waits on, set by the session (`todo_write`'s `waitsOn`): a
-   * task, a card, a pin, a pull request, a run or a session, as a task's
-   * `waits_on` keeps it (wait-targets.ts), settled by the hub's one resolver
-   * (hub task-waits.ts). The hub drops it once it settles.
+   * What it waits on, set by the session (`todo_write`'s `waitsOn`, or its
+   * `within` alone, a time): a task, a card, a pin, a pull request, a run,
+   * a session or a date, as a task's `waits_on` keeps it
+   * (wait-targets.ts), read by the hub's one resolver (hub task-waits.ts).
+   * Its end (settled, flagged, or {@link waitsUntil} passed) wakes the
+   * session and takes it off the step (hub step-waits.ts).
    */
   waitsOn?: string;
+  /**
+   * The deadline beside {@link waitsOn}, as a time target's handle keeps an
+   * instant (`2026-12-01T06:00:00Z`): whichever comes first ends the wait
+   * (`todo_write`'s `within` with a `waitsOn`). None on a step that waits on
+   * nothing, or on a date alone.
+   */
+  waitsUntil?: string;
+  /** A note step's own words ({@link isNoteStep}); none on a step that names a task or a to-do, whose words are its record's. */
+  words?: string;
 }
 
 /** One step of a session's plan as it reads: its record's words and state with it. */

@@ -1023,7 +1023,7 @@ export class OpencodeSession implements HarnessSession {
     "An OpenCode session is never carried between accounts: its conversation stays in its account's server."
   );
 
-  /** It holds no work for later outside a turn: no background task and no one-time wake-up. */
+  /** It holds no work for later outside a turn: no background task. */
   heldForLater(): RestartHold[] {
     return [];
   }
@@ -2283,7 +2283,7 @@ export class OpencodeSession implements HarnessSession {
       ...(this.#compactsAt === undefined
         ? {}
         : { compactsAt: this.#compactsAt }),
-      wakes: { background: this.#background.size, scheduled: 0 },
+      wakes: { background: this.#background.size },
     });
     this.#costBase += turnCost;
     this.#steps.clear();

@@ -347,8 +347,6 @@ const item = (
   stalled: null,
   queued: null,
   checkQueue: null,
-  waitReason: null,
-  waitUntil: null,
 });
 
 const WORK: WorkItemSummary[] = [

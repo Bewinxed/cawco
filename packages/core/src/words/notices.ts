@@ -85,11 +85,14 @@ export const noticeWords = {
     limit: "Told to carry on: the usage limit no longer applies",
     signin: "Told to carry on: the sign-in is fixed",
   },
+  /** Waits the session set on the steps of its plan ended, waking it (hub step-waits.ts). */
+  planWaitsEnded: (count: number) =>
+    count === 1
+      ? "A wait on its plan ended"
+      : `${count} waits on its plan ended`,
   /** A move to another account ended the background work its old process ran. */
   movedEnded: (tasks: number) =>
-    tasks === 0
-      ? "Told the account move ended its scheduled wake-ups"
-      : `Told the account move ended ${tasks === 1 ? "1 background task" : `${tasks} background tasks`}`,
+    `Told the account move ended ${tasks === 1 ? "1 background task" : `${tasks} background tasks`}`,
   /** A session reaches a container runtime with no door of CawCo's. */
   containersUntracked: "Containers it starts won't stop with it",
   /**

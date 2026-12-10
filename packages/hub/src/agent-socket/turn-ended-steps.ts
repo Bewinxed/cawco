@@ -31,6 +31,7 @@ export type TurnEndedContext = Pick<
   | "reportToParent"
   | "ruleEngine"
   | "sleepFinished"
+  | "stepWaits"
   | "turnInFlight"
   | "watch"
   | "workItems"
@@ -166,9 +167,15 @@ export const turnEndedStepsOf = (ctx: TurnEndedContext) => {
         turnId,
         endedAt,
         silent,
-        // A cut turn is handed back: nothing of its own waits.
-        !cut && waitsOnItself(neutral.wakes)
+        // A cut turn is handed back: nothing of its own waits. Else its own
+        // background work wakes it, or the end of a wait it set on a step
+        // of its plan (step-waits.ts).
+        !cut &&
+          (waitsOnItself(neutral.wakes) || ctx.db.planWaitsOpen(row.id) > 0)
       );
+      // A session that came back (resumed, revived) has its waits read and
+      // its timer armed again.
+      ctx.stepWaits.turnEnded(row.id);
       // Its closing words answer what it read, and the person's
       // stop settles it; a server's stop is handed back to go on.
       if (

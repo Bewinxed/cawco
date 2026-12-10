@@ -38915,19 +38915,15 @@
                     ]
                   },
                   "ended": {
-                    "description": "What the move ended with its old process: work it held for later (its\nbackground tasks, its one-time wake-ups), which no resume on another\naccount brings back. The session is told on arrival what ended.",
+                    "description": "What the move ended with its old process: work it held for later\n(its background tasks), which no resume on another account brings\nback. The session is told on arrival what ended.",
                     "type": "object",
                     "properties": {
                       "tasks": {
                         "type": "number"
-                      },
-                      "wakeups": {
-                        "type": "number"
                       }
                     },
                     "required": [
-                      "tasks",
-                      "wakeups"
+                      "tasks"
                     ]
                   },
                   "from": {
@@ -51370,7 +51366,7 @@
             ]
           },
           "wakesItself": {
-            "description": "Its latest turn ended with work of its own that will start it again\n(harness.ts `waitsOnItself`: a background command, a monitor, a wake-up\nit set itself). The sidebar counts it as still working.",
+            "description": "Its latest turn ended with work of its own that will start it again\n(harness.ts `waitsOnItself`: a background command or a monitor), or\nwith a wait open on a step of its plan (hub step-waits.ts). The sidebar\ncounts it as still working.",
             "type": "boolean"
           },
           "workItemId": {
@@ -55378,19 +55374,15 @@
                     ]
                   },
                   "ended": {
-                    "description": "What the move ended with its old process: work it held for later (its\nbackground tasks, its one-time wake-ups), which no resume on another\naccount brings back. The session is told on arrival what ended.",
+                    "description": "What the move ended with its old process: work it held for later\n(its background tasks), which no resume on another account brings\nback. The session is told on arrival what ended.",
                     "type": "object",
                     "properties": {
                       "tasks": {
                         "type": "number"
-                      },
-                      "wakeups": {
-                        "type": "number"
                       }
                     },
                     "required": [
-                      "tasks",
-                      "wakeups"
+                      "tasks"
                     ]
                   },
                   "from": {
@@ -58700,7 +58692,15 @@
             "type": "string"
           },
           "waitsOn": {
-            "description": "What it waits on, set by the session (`todo_write`'s `waitsOn`): a\ntask, a card, a pin, a pull request, a run or a session, as a task's\n`waits_on` keeps it (wait-targets.ts), settled by the hub's one resolver\n(hub task-waits.ts). The hub drops it once it settles.",
+            "description": "What it waits on, set by the session (`todo_write`'s `waitsOn`, or its\n`within` alone, a time): a task, a card, a pin, a pull request, a run,\na session or a date, as a task's `waits_on` keeps it\n(wait-targets.ts), read by the hub's one resolver (hub task-waits.ts).\nIts end (settled, flagged, or {@link waitsUntil} passed) wakes the\nsession and takes it off the step (hub step-waits.ts).",
+            "type": "string"
+          },
+          "waitsUntil": {
+            "description": "The deadline beside {@link waitsOn}, as a time target's handle keeps an\ninstant (`2026-12-01T06:00:00Z`): whichever comes first ends the wait\n(`todo_write`'s `within` with a `waitsOn`). None on a step that waits on\nnothing, or on a date alone.",
+            "type": "string"
+          },
+          "words": {
+            "description": "A note step's own words ({@link isNoteStep}); none on a step that names a task or a to-do, whose words are its record's.",
             "type": "string"
           }
         },
@@ -61847,8 +61847,6 @@
           "opencode-send",
           "starting",
           "tool-call",
-          "wake-up",
-          "wake-ups-unknown",
           "workspace",
           "write"
         ]
@@ -64824,11 +64822,6 @@
               "worker"
             ],
             "type": "string"
-          },
-          "schedulesToParent": {
-            "description": "A schedule this session makes that would outlive it goes to its parent:\nit is refused a routine (`task_create` with a trigger; hub roles.ts `makesRoutines`), so Claude\nCode's durable CronCreate, which writes `<cwd>/.claude/scheduled_tasks.json`\nand fires in whichever session next runs in that folder, is refused too,\nwith words that send it to its parent (agent claude.ts). Set by the hub\nalone, from the session's row, on every spawn of it.",
-            "const": true,
-            "type": "boolean"
           },
           "scratch": {
             "description": "A spin-off (NEW.md §1): throwaway work. `worktree` runs the session in a\ndetached git worktree of `baseCwd` (the spawn's `cwd` when absent) so the\nexperiment cannot touch the checkout the mainline session is using.",
@@ -69567,19 +69560,15 @@
         ]
       },
       "TurnWakes": {
-        "description": "The work a session started that will wake it later, counted as a turn\nends: `background`, its own work still running in the background (a shell\ncommand or a monitor, a subagent moved to the background), whose end\nstarts a turn of its own; `scheduled`, the wake-ups it set itself (Claude\nCode's ScheduleWakeup, CronCreate and `/loop`). Every harness says both:\npi and OpenCode schedule nothing, so theirs is 0.",
+        "description": "The work a session started that will wake it later, counted as a turn\nends: `background`, its own work still running in the background (a shell\ncommand or a monitor, a subagent moved to the background), whose end\nstarts a turn of its own. A wake a session sets for a later time or event\nis never its harness's: it is a wait on a step of its plan, which the hub\nkeeps (hub step-waits.ts), and every harness's own schedule tools are\ndenied (core delegate-types.ts `SCHEDULES_DENIED`).",
         "type": "object",
         "properties": {
           "background": {
             "type": "number"
-          },
-          "scheduled": {
-            "type": "number"
           }
         },
         "required": [
-          "background",
-          "scheduled"
+          "background"
         ]
       },
       "TypeFileProblem": {
@@ -71066,13 +71055,6 @@
           },
           "title": {
             "type": "string"
-          },
-          "waitReason": {
-            "type": "string"
-          },
-          "waitUntil": {
-            "description": "A declared wait's deadline in epoch ms.",
-            "type": "number"
           }
         },
         "required": [
@@ -121802,34 +121784,6 @@
           "unmetAt": {
             "type": "string"
           },
-          "waitHistory": {
-            "type": "object",
-            "properties": {
-              "count": {
-                "type": "number"
-              },
-              "reason": {
-                "type": "string"
-              },
-              "until": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "count",
-              "reason",
-              "until"
-            ]
-          },
-          "waitHistoryUnread": {
-            "type": "string"
-          },
-          "waitReason": {
-            "type": "string"
-          },
-          "waitUntil": {
-            "type": "string"
-          },
           "waitedOn": {
             "type": "array",
             "items": {
@@ -122437,34 +122391,6 @@
                     "type": "string"
                   },
                   "unmetAt": {
-                    "type": "string"
-                  },
-                  "waitHistory": {
-                    "type": "object",
-                    "properties": {
-                      "count": {
-                        "type": "number"
-                      },
-                      "reason": {
-                        "type": "string"
-                      },
-                      "until": {
-                        "type": "number"
-                      }
-                    },
-                    "required": [
-                      "count",
-                      "reason",
-                      "until"
-                    ]
-                  },
-                  "waitHistoryUnread": {
-                    "type": "string"
-                  },
-                  "waitReason": {
-                    "type": "string"
-                  },
-                  "waitUntil": {
                     "type": "string"
                   },
                   "waitedOn": {

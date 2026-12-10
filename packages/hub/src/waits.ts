@@ -3,7 +3,8 @@
  * until what its file's field names settles, `after: <n>m|h|d|w` holds it
  * that long from when it entered the stage; then a routine moves it on.
  * This is that routine, `waits`. It also tells a project when a date its
- * tasks or plans wait on passes, since nothing else moves then.
+ * tasks wait on passes, since nothing else moves then. A date a plan's step
+ * waits on is step-waits.ts's: an exact timer of its own, not this minute.
  *
  * - **When.** Every minute, and a second after any change to a project's
  *   tasks (a task moved into such a stage with its hold already over moves
@@ -20,8 +21,7 @@
  *   its tasks waits on passed since the last look (an inherited wait is its
  *   whole's own, so the whole's file names it);
  *   if one did, the project's waits moved (tasks.ts `waitsMoved`), so
- *   dispatch looks and the board redraws. Each minute, followed plans with
- *   a step on a date that passed hear it too (plans.ts `clockMoved`).
+ *   dispatch looks and the board redraws.
  * - **Where to.** The stage the project's moves let a `routine` take it to
  *   from there: the only one, or, where several are open, the only one that
  *   names `routine` alone (outreach's `contacted → lost  routine` beside
@@ -36,7 +36,6 @@ import type { Stage, WaitState } from "@cawco/core/task-views";
 import { timeTarget } from "@cawco/core/wait-targets";
 import { ElysiaStatus } from "elysia";
 import type { HubLifetimeShape } from "./lifetime";
-import type { Plans } from "./plans";
 import { hasProjectFolder } from "./project-folder";
 import { createProjectLooks } from "./project-looks";
 import { movesFrom, type Stages } from "./stages";
@@ -50,7 +49,6 @@ const SETTLE_MS = 1000;
 
 export interface WaitsDeps {
   readonly lifetime: HubLifetimeShape;
-  readonly plans: Pick<Plans, "clockMoved">;
   /** Every project the hub keeps. */
   readonly projectIds: () => string[];
   readonly tasks: Tasks;
@@ -98,18 +96,11 @@ const datePassed = (
     return at !== undefined && from < at && at <= to;
   });
 
-export const createWaits = ({
-  lifetime,
-  plans,
-  projectIds,
-  tasks,
-}: WaitsDeps) => {
+export const createWaits = ({ lifetime, projectIds, tasks }: WaitsDeps) => {
   /** Problems already said, by project and stage: said once each. */
   const said = new Set<string>();
   /** When each project was last looked at whole: a date between then and now has passed since. */
   const lookedAt = new Map<string, number>();
-  /** When the minute last ticked, for the plans' dates. */
-  let tickedAt = 0;
 
   const warnOnce = (projectId: string, key: string, text: string): void => {
     const id = `${projectId}\0${key}`;
@@ -284,9 +275,6 @@ export const createWaits = ({
     /** Starts the minute's tick, with a first look at every project now. */
     start(): void {
       const all = () => {
-        const now = Date.now();
-        plans.clockMoved(tickedAt, now);
-        tickedAt = now;
         for (const projectId of projectIds()) {
           look(projectId);
         }

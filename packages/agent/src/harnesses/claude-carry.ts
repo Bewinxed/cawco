@@ -69,7 +69,7 @@ const liveBecause = (of: {
 const carryWords = (outcome: CarrySessionOutcome | undefined): string => {
   switch (outcome?.state) {
     case "carried":
-      return `carried, ${outcome.entries} entr${outcome.entries === 1 ? "y" : "ies"} moved${outcome.ended ? `, ending ${outcome.ended.tasks.length} background task(s) and ${outcome.ended.wakeups} one-time wake-up(s)` : ""}`;
+      return `carried, ${outcome.entries} entr${outcome.entries === 1 ? "y" : "ies"} moved${outcome.ended ? `, ending ${outcome.ended.tasks.length} background task(s)` : ""}`;
     case "live":
       return `left running: ${outcome.why}`;
     case "failed":
@@ -94,8 +94,7 @@ export class ClaudeCarry implements SessionCarry {
    * ({@link CONTROL_CARRY_SESSIONS}). A session whose process runs is left
    * where it is, `live`, unless the request says `stop` and it is between
    * turns (no turn running, no ask parked, no send unread, and nothing it
-   * would lose: a background task, a wake-up its resume does not bring back,
-   * unless the request says `endLater`, when what ends is answered as
+   * would lose: a background task, unless the request says `endLater`, when what ends is answered as
    * `ended`): then its process ends first, the way a relaunch ends it, and
    * the hub starts it again on the account it moved to. A process sessiond
    * still holds that no session here has taken back is live too.
@@ -299,7 +298,7 @@ export class ClaudeCarry implements SessionCarry {
       ended.set(instanceId, work);
       endsTasks = work.tasks.length > 0;
       console.info(
-        `[carry] ${instanceId}: the move waited its bound for ${awake.why}; its process ends with ${work.tasks.length} background task(s) and ${work.wakeups} one-time wake-up(s), which the session is told of on the new account`
+        `[carry] ${instanceId}: the move waited its bound for ${awake.why}; its process ends with ${work.tasks.length} background task(s), which the session is told of on the new account`
       );
     }
     if (this.#host.queued(instanceId)) {

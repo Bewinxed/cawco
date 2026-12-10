@@ -11,7 +11,6 @@ import { isBlocked, type WorkItemRow } from "./db/project-work";
  * - `stopping`: a stop asked for it is under way (`stoppingAt`).
  * - `blocked`: its delegate type, machine or account is missing
  *   (`blocked`).
- * - `waiting`: it declared a wait (`waitUntil`, wait_item).
  * - `landing`: its landing runs (`landingSince`, any
  *   phase but `completing`).
  * - `completing`: its submission waits on its own delegates (`landingSince`
@@ -21,6 +20,8 @@ import { isBlocked, type WorkItemRow } from "./db/project-work";
  * - `paused`: the machine under its workspace is paused.
  * - `custody`: its machine's reconnect has not decided whether its
  *   session's process is still there.
+ * - `waiting`: a step of its session's plan waits on something
+ *   (step-waits.ts): that wait's end wakes it.
  * - `verifying`: a design check's verifier judges its result.
  * - `finishing`: this hub runs its landing, or a stop's landing is still
  *   ending.
@@ -62,6 +63,7 @@ type FactHold = Extract<
   | "paused"
   | "sendComing"
   | "verifying"
+  | "waiting"
 >;
 
 /**
@@ -81,7 +83,6 @@ type HoldColumns = Pick<
   | "landingPhase"
   | "landingSince"
   | "stoppingAt"
-  | "waitUntil"
 >;
 
 /** Each hold read from the item's row. */
@@ -92,7 +93,6 @@ const ROW_HOLDS: Record<
   held: (item) => item.heldAt !== null,
   stopping: (item) => item.stoppingAt !== null,
   blocked: isBlocked,
-  waiting: (item) => !!item.waitUntil,
   landing: (item) => !!item.landingSince && item.landingPhase !== "completing",
   completing: (item) =>
     !!item.landingSince && item.landingPhase === "completing",

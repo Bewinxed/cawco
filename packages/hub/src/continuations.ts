@@ -503,7 +503,7 @@ export const createContinuations = (ctx: ContinuationsContext) => {
 
   /**
    * The `waiting` step: the source's process holds work in flight that
-   * ending it would lose (a background command, a one-time wake-up), so the
+   * ending it would lose (a background command), so the
    * job waits, as an account move does (`waitForLater`), until that work
    * ends and the turn its end starts is over, or until the restart bound
    * (core `waitedOut`) from when it began to wait, when the work ends with
@@ -1391,8 +1391,7 @@ export const createContinuations = (ctx: ContinuationsContext) => {
    * with its line between ({@link noteContinued}). Here, once that has
    * committed: its at-limit hold, the resume at its reset, a move owed at
    * its turn's end and its compaction (`plan`, read before the commit) are
-   * forgotten, and its process is ended, the wake-ups it scheduled inside it
-   * with it.
+   * forgotten, and its process is ended.
    */
   const foldContinued = (
     job: ContinuationRow,
@@ -1463,8 +1462,7 @@ export const createContinuations = (ctx: ContinuationsContext) => {
    * wake of it (a send's, a revive's, a relaunch on another account) and
    * every send to it goes to `to` (`toContinuation`); its at-limit
    * hold and the resume at its reset go, and a move owed at its turn's end;
-   * and its process is stopped, the wake-ups it scheduled inside it with
-   * it. What it was owed goes to `to` once the opening has gone
+   * and its process is stopped. What it was owed goes to `to` once the opening has gone
    * ({@link releaseOne}). Idempotent: a job resumed after a restart does it
    * again to the same end.
    */

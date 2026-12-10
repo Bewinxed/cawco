@@ -9,8 +9,8 @@
  * plan mode (core `OWN_LIST_DENIED`) while the fleet's step lists are
  * CawCo's, its own subagents (core `SUBAGENTS_DENIED`) while its helpers are
  * CawCo's delegates (core own-tools.ts, the `policy` item's `ownTools`), and
- * its own question tool (core `QUESTION_TOOL_DENIED`) always, at spawn
- * alone. Those names are never stored in the baseline; they are added here.
+ * its own question tool (core `QUESTION_TOOL_DENIED`) and its own schedule
+ * tools (core `SCHEDULES_DENIED`) always, at spawn alone. Those names are never stored in the baseline; they are added here.
  *
  * A machine that has not heard the list, or cannot read the sidecar, spawns
  * nothing: no compiled list stands in for the fleet's.
@@ -37,6 +37,7 @@
 import {
   OWN_LIST_DENIED,
   QUESTION_TOOL_DENIED,
+  SCHEDULES_DENIED,
   SUBAGENTS_DENIED,
 } from "@cawco/core/delegate-types";
 import { makeLock } from "@cawco/core/keyed-lock";
@@ -304,6 +305,7 @@ export const sessionFleetDenials = async (): Promise<string[]> => {
       ...(ownTools.stepLists === "cawco" ? OWN_LIST_DENIED : []),
       ...(ownTools.helpers === "delegates" ? SUBAGENTS_DENIED : []),
       ...QUESTION_TOOL_DENIED,
+      ...SCHEDULES_DENIED,
     ]),
   ];
 };

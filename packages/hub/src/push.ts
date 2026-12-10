@@ -1530,8 +1530,9 @@ export const createPush = ({
    * What the session's turn leaves it waiting on that is its own, in words,
    * or undefined when it waits on the person alone: the work items it
    * delegated still starting or running (a declared wait is a running
-   * item's) or queued for a machine, and what its harness said will wake it
-   * (`wakes`: its background work still running, the wake-ups it set).
+   * item's) or queued for a machine, what its harness said will wake it
+   * (`wakes`: its background work still running), and the open waits on
+   * the steps of its plan, whose end wakes it (step-waits.ts).
    */
   const ownWork = (
     instanceId: string,
@@ -1550,7 +1551,7 @@ export const createPush = ({
     const parts = [
       [delegates, "delegate(s) at work"],
       [wakes?.background ?? 0, "background task(s) running"],
-      [wakes?.scheduled ?? 0, "wake-up(s) scheduled"],
+      [db.planWaitsOpen(instanceId), "wait(s) on its plan"],
     ] as const;
     const said = parts
       .filter(([count]) => count > 0)

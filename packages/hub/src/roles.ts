@@ -165,7 +165,6 @@ const DELEGATE_SESSION = [
   "git_post",
   "list_delegate_types",
   "list_sessions",
-  "wait_item",
   "finish_item",
   "show_image",
   // Every tool that starts, steers or ends another session but pausing a
@@ -225,7 +224,6 @@ const TOOLS: Record<Exclude<SessionRole, "worker">, ReadonlySet<string>> = {
     ...CONNECT,
     ...TASK_READ,
     "finish_item",
-    "wait_item",
     "generate_image",
     "show_image",
   ]),
@@ -299,9 +297,10 @@ export const allows = (row: InstanceRow, name: string): boolean => {
 /**
  * Whether the session makes the schedules that outlive it itself: a task
  * with a trigger (`task_create` with `on` or `target`, §5.5), as a worker
- * does. One that does not hands each to its parent, its `task_create` is
- * refused a trigger, and its harness's own durable schedule is refused it
- * too (core protocol.ts `SpawnPayload.schedulesToParent`).
+ * does. One that does not hands each to its parent, and its `task_create`
+ * is refused a trigger. No session makes a schedule in its harness: those
+ * tools are denied to every one (core delegate-types.ts
+ * `SCHEDULES_DENIED`).
  */
 export const makesRoutines = (row: InstanceRow): boolean =>
   roleOf(row) === "worker";

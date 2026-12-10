@@ -845,14 +845,9 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
   const endedWords = (state: FolderMoveState, machine: string): string[] =>
     state.sessions.flatMap((one) =>
       one.ended
-        ? [
-            ...one.ended.tasks.map((task) =>
-              folderMoveWords.endedTask(machine, task.description)
-            ),
-            ...(one.ended.wakeups > 0
-              ? [folderMoveWords.endedWakeups(one.name, one.ended.wakeups)]
-              : []),
-          ]
+        ? one.ended.tasks.map((task) =>
+            folderMoveWords.endedTask(machine, task.description)
+          )
         : []
     );
 

@@ -76,6 +76,8 @@ export const ARTIFACT_HANDED_ORIGIN = "artifact-handed";
 export const FLEET_WATCH_ORIGIN = "fleet-watch";
 /** Fleet watch's word to a stuck session about its own loop (fleet-watch.ts rung 1). */
 export const FLEET_WATCH_SELF_ORIGIN = "fleet-watch-self";
+/** The hub's word to a session that waits on its plan's steps ended (step-waits.ts). */
+export const STEP_WAIT_ORIGIN = "step-wait";
 /** The hub's word to a live attempt that a wait of its task moved (server.ts, tasks.ts `tell`). */
 export const TASK_WAITS_ORIGIN = "task-waits";
 /** The hub's word to a sender that its message did not arrive (sends.ts). */
@@ -113,8 +115,8 @@ const HUB_WORDS: Readonly<Record<string, HubWord>> = {
   [RESTORE_ORIGIN]: FINISH,
   // The turn its machine's pause cut, carried on as the pause ends.
   [PAUSE_ORIGIN]: FINISH,
-  // Its open work item: the sweep's "still open", a declared wait's end, a
-  // landing or a queued delegate that could not go, a design check's verdict.
+  // Its open work item: the sweep's "still open", a landing or a queued
+  // delegate that could not go, a design check's verdict.
   [WORK_ITEM_ORIGIN]: FINISH,
   // A trigger on its own project's thing, as the router gives it to the
   // thing's own session, even idle past its cache (triggers.ts).
@@ -155,6 +157,11 @@ const HUB_WORDS: Readonly<Record<string, HubWord>> = {
   // runs when the session was waiting on that work, and rides in the turn a
   // carry-on or a cut turn's hand-back starts.
   [MOVE_ENDED_ORIGIN]: OWN_WORK,
+  // A wait it set on a step of its plan ended: the end of work it set going
+  // itself. It runs while the session waits on its own work (an open step
+  // wait sets `wakesItself` at its turn's end, turn-ended-steps.ts), cold or
+  // not, and waits as a note once the person has stopped it.
+  [STEP_WAIT_ORIGIN]: OWN_WORK,
   [TASKS_CUT_ORIGIN]: OWN_WORK,
   [KEEPALIVE_ORIGIN]: WARM,
 };

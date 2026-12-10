@@ -797,6 +797,7 @@ import { templateOf } from "./stages";
 import { createStartHolds } from "./start-holds";
 import { createStartModelMoves } from "./start-model-moves";
 import { sessionStartingSet } from "./starting-set";
+import { createStepWaits, type StepWaits } from "./step-waits";
 import { isStoredShapeError, keptAs } from "./stored-json";
 import { createStoredRecent } from "./stored-recent";
 import { createStreamHub } from "./stream";
@@ -1577,6 +1578,7 @@ export const createServer = (
     placeWhere: () => placeWhere,
     places: () => places,
     plans: () => plans,
+    stepWaits: () => stepWaits,
     push: () => push,
     sayCompaction: () => sayCompaction,
     sendToClient: () => sendToClient,
@@ -5261,9 +5263,10 @@ export const createServer = (
     keepPage,
     dropPage,
     sending: async (to, artifact, page) => {
-      // A step of the session's plan that waited on a card picked here stops waiting.
+      // A step of the session's plan that waited on a card of this page
+      // ends with its Send, which carries the news (step-waits.ts).
       if ("session" in to) {
-        plans.waitsMoved(to.session.id);
+        stepWaitsPort.now()?.pageSent(to.session.id, artifact.id);
       }
       const { projectId } = artifact;
       if (!projectId) {
@@ -8831,6 +8834,8 @@ export const createServer = (
     }
     return { asks: own?.asks ?? [], cards: [...(own?.cards ?? []), ...made] };
   };
+  /** The waits sessions set on their plans' steps (step-waits.ts): set once plans exist. */
+  const stepWaitsPort = portOf<StepWaits | undefined>("stepWaits", undefined);
   const workItems = createWorkItems({
     workPlace: workPlaceOf,
     // A hub-started session's conclusion, its transcript's last line.
@@ -8981,8 +8986,9 @@ export const createServer = (
         dispatcher.itemEnded(item);
         push.itemEnded(item);
         routines.itemEnded(item);
-        // A plan step waiting on its session settles now.
-        plans.itemEnded(item);
+        // A plan step waiting on its session ends now; its own plan's
+        // waits end with it.
+        stepWaitsPort.now()?.itemEnded(item);
         designVerify.itemEnded(item);
         acceptanceCheck.itemEnded(item);
         // Its own readings go with its work (artifact_create's `reading`).
@@ -9070,8 +9076,9 @@ export const createServer = (
       );
       return issued instanceof ElysiaStatus ? issued : undefined;
     },
-    // A send's answer, waited on while its machine holds it: its read.
-    untilRead: (machineId, uuid) => machineCalls.untilAnswered(machineId, uuid),
+    // A finishing session's plan waits end with its item, unwoken.
+    waitsEndWith: (instanceId) =>
+      stepWaitsPort.now()?.endWith(instanceId) ?? [],
     // A send's record: what became of the words.
     send: (envelope) => {
       const sent = deliverSend(envelope);
@@ -10551,7 +10558,34 @@ export const createServer = (
       // the steps the lane read, and moves it no more.
       artifactLane.sessionsMoved([instanceId]);
     },
+    waitsWritten: (instanceId) => stepWaitsPort.now()?.written(instanceId),
   });
+  // The waits each session sets on its plan's steps, and the wake at their
+  // end (step-waits.ts), for every session, read from the database.
+  const stepWaits = createStepWaits({
+    db,
+    lifetime,
+    waitStates: (projectId, handles) => tasks.waitStates(projectId, handles),
+    stepsNow: (instanceId) => plans.stepsNow(instanceId),
+    planChanged: (instanceId) => plans.changed(instanceId),
+    deliver: (envelope) => deliverSend(envelope),
+    overCap: sessionOverCap,
+    // Over its cap, a session goes on from a summary, its wake riding its
+    // continuation's opening, as a trigger does.
+    continueWith: (owner, said) =>
+      continueOwner(
+        owner,
+        {
+          note: said.note,
+          attachments: [
+            { kind: "text" as const, name: said.name, content: said.text },
+          ],
+        },
+        { kind: "event", id: said.name }
+      ),
+  });
+  stepWaitsPort.fill(stepWaits);
+  tasks.listen(stepWaits.taskChanged);
   // What a plan waits on the person on is Needs you's (core `planWaitsOf`): a change there is read again.
   artifactLane.listen((read) => plans.needsMoved(read.needs));
   tasks.listen(plans.taskChanged);
@@ -10651,10 +10685,9 @@ export const createServer = (
   });
   planChangesPort.fill(changesOfPlans);
   changesOfPlans.resume();
-  // A routine moves a task on once its stage's hold is over, and tells a project and its plans a date passed (waits.ts).
+  // A routine moves a task on once its stage's hold is over, and tells a project a date passed (waits.ts).
   const waits = createWaits({
     lifetime,
-    plans,
     tasks,
     projectIds: () => db.listProjects().map((project) => project.id),
   });
@@ -12809,7 +12842,9 @@ export const createServer = (
   // The board was laid before the controller existed: its stalls now.
   board.stallsMoved();
 
-  workItems.resumeWaits();
+  // Every wake owed since before the hub stopped is sent, and every
+  // session's plan waits read and armed (step-waits.ts).
+  stepWaits.start();
   // Every stored pause armed again; one whose time came while the hub was
   // down ends now, and what it kept goes as its machine registers.
   machinePause.start();

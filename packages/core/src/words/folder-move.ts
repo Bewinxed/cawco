@@ -212,8 +212,6 @@ export const folderMoveWords = {
   },
   endedTask: (machine: string, description: string) =>
     `A background command on ${machine}: ${description}`,
-  endedWakeups: (agent: string, n: number) =>
-    `${count(n, "wake-up", "wake-ups")} set by ${agent}`,
   /** What the session reads first, in its new folder. */
   movedLine: (from: string, to: string) =>
     `This project's folder moved from ${from} to ${to}. Paths in this conversation that start with ${from} are now under ${to}.`,

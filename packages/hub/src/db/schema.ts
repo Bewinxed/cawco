@@ -2106,9 +2106,6 @@ export const workItems = sqliteTable(
      * missing now and blocks it on that (`blockIfMissing`).
      */
     blockedUnread: text("blocked_unread"),
-    /** A declared wait on work the delegate started; the hub wakes it at this time. */
-    waitUntil: timestamp("wait_until"),
-    waitReason: text("wait_reason"),
     /**
      * When an interrupt stopped its turn, or the sweep found its session
      * asleep past its limit, while that holds it: nothing the hub sends on
@@ -2141,28 +2138,6 @@ export const workItems = sqliteTable(
     background: integer("background", { mode: "boolean" })
       .notNull()
       .default(false),
-    /**
-     * How many waits it declared since the last message handed to its parent
-     * (work-items.ts `waitSummary`, `delivered`); 0: none.
-     */
-    waitCount: integer("wait_count").notNull().default(0),
-    /**
-     * The last of those waits once it is over: until when, and why. A live
-     * wait is {@link waitUntil} and {@link waitReason}, which this takes as
-     * the wait clears (project-work.ts `updateWorkItem`); null while a wait
-     * is live, and while none was counted.
-     */
-    waitLastUntil: timestamp("wait_last_until"),
-    waitLastReason: text("wait_last_reason"),
-    /**
-     * Its waits since the last delivered message as they were stored, when
-     * they were there and did not read whole as they became
-     * {@link waitCount}, {@link waitLastUntil} and {@link waitLastReason}
-     * (migration 0426): none of it is placed, and its parent's next message
-     * says its waits do not read (core work.ts `waitsUnread`). Cleared with
-     * the count as a message is delivered.
-     */
-    waitHistoryUnread: text("wait_history_unread"),
     /** The `finish_item` the running landing answers, kept while it runs. */
     submission: storedJson(WorkItemSubmissionSchema)("submission"),
     /**
@@ -5686,6 +5661,10 @@ export const sessionPlanSteps = sqliteTable(
     priority: storedEnum(z.enum(PLAN_STEP_PRIORITIES))("priority"),
     /** What it waits on (core wait-targets.ts), as a task's `waits_on` keeps it; null: nothing. */
     waitsOn: text("waits_on"),
+    /** The deadline beside {@link waitsOn}, an instant as a time target's handle keeps it (core plan.ts `KeptStep.waitsUntil`); null: none. */
+    waitsUntil: text("waits_until"),
+    /** A note step's own words (core plan.ts `isNoteStep`); null on a step that names a task or a to-do. */
+    words: text("words"),
   },
   (table) => [
     primaryKey({ columns: [table.instanceId, table.position] }),
@@ -5790,6 +5769,31 @@ export const planChanges = sqliteTable(
     index("plan_changes_instance").on(table.instanceId, table.at),
     index("plan_changes_receiver").on(table.receiver, table.toldAt),
   ]
+);
+
+/**
+ * A wake the hub owes a session whose waits on its plan's steps ended
+ * (step-waits.ts), one row per send: written in the same transaction that
+ * takes the ended waits off their steps, before anything is sent, so a
+ * crash between the two loses no wake, and deleted once the send path has
+ * its record. Its id is the send's uuid: a send the hub already holds a
+ * record of is never handed over again (sends.ts `deliverToSession`), so a
+ * row sent again after a restart goes once.
+ */
+export const planWakes = sqliteTable(
+  "plan_wakes",
+  {
+    /** The send's uuid. */
+    id: text("id").primaryKey(),
+    /** The session it wakes, as the wait was written in. */
+    instanceId: sessionColumn("instance_id").notNull(),
+    /** The message, whole: each ended wait by its step and how it ended. */
+    words: text("words").notNull(),
+    /** How many waits it tells of: what the person's transcript says of it in a line. */
+    ends: integer("ends").notNull(),
+    endedAt: timestamp("ended_at").notNull(),
+  },
+  (table) => [index("plan_wakes_instance").on(table.instanceId)]
 );
 
 /**

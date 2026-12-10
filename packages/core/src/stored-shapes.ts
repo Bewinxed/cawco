@@ -340,7 +340,7 @@ const AccountMoveShape = /* @__PURE__ */ builtOnUse(() =>
         because: MoveBecauseShape.unwrap().optional(),
         cost: z.object({ pct: z.number(), window: z.string() }).optional(),
         price: MovePriceShape.unwrap().optional(),
-        ended: z.object({ tasks: z.number(), wakeups: z.number() }).optional(),
+        ended: z.object({ tasks: z.number() }).optional(),
       }),
       z.object({
         kind: z.literal("moving"),
@@ -700,8 +700,6 @@ const RestartHoldReasonShape = /* @__PURE__ */ builtOnUse(() =>
       "write",
       "opencode",
       "opencode-send",
-      "wake-up",
-      "wake-ups-unknown",
     ]),
     "RestartHoldReason",
     "packages/core/src/binary-updates.ts"
@@ -1095,7 +1093,7 @@ export type EndedTaskOutput = z.output<typeof EndedTaskShape>;
 
 export const MoveEndedShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
-    z.object({ tasks: z.array(EndedTaskShape.unwrap()), wakeups: z.number() }),
+    z.object({ tasks: z.array(EndedTaskShape.unwrap()) }),
     "MoveEnded",
     "packages/core/src/session/controls.ts"
   )
@@ -4189,7 +4187,6 @@ const SpawnPayloadShape = /* @__PURE__ */ builtOnUse(() =>
         })
         .optional(),
       role: SessionRoleShape.unwrap().optional(),
-      schedulesToParent: z.literal(true).optional(),
       scratch: z
         .object({
           worktree: z.boolean().optional(),

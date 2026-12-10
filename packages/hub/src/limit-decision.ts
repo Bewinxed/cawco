@@ -83,7 +83,7 @@ export interface Handed {
  * `running`: its Claude Code process still runs there and keeps something
  * a stop would lose, so a move waits for its next turn's end rather than
  * failing. `later`: what it keeps is only work it holds for later (a
- * background task, a one-time wake-up). A stopped session a person waits on
+ * background task). A stopped session a person waits on
  * never meets it, as its move ends that work; any other stopped session's
  * move waits for it, never ending it (decided 2026-11-19). That work, in its
  * machine's words ("waiting for work in flight to end: 1 command
@@ -319,7 +319,7 @@ export interface AtLimitPorts {
    * Relaunches `row` on `accountId`, its conversation with it, and, when
    * its limit or a sign-in failure stopped it (`carryOn` says which), has it
    * carry on there, told what its move ended. What it holds for later (a
-   * background task, a wake-up) ends with the move, unless `keepWork`: then
+   * background task) ends with the move, unless `keepWork`: then
    * the move waits for that work and never ends it. A session moved between
    * turns before any limit waits for its next message, and its move waits
    * for what it holds for later. `how`

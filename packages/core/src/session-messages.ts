@@ -1077,18 +1077,18 @@ export interface NeutralResultMessage {
  * The work a session started that will wake it later, counted as a turn
  * ends: `background`, its own work still running in the background (a shell
  * command or a monitor, a subagent moved to the background), whose end
- * starts a turn of its own; `scheduled`, the wake-ups it set itself (Claude
- * Code's ScheduleWakeup, CronCreate and `/loop`). Every harness says both:
- * pi and OpenCode schedule nothing, so theirs is 0.
+ * starts a turn of its own. A wake a session sets for a later time or event
+ * is never its harness's: it is a wait on a step of its plan, which the hub
+ * keeps (hub step-waits.ts), and every harness's own schedule tools are
+ * denied (core delegate-types.ts `SCHEDULES_DENIED`).
  */
 export interface TurnWakes {
   background: number;
-  scheduled: number;
 }
 
-/** Whether a session whose turn just ended has work of its own that will wake it. */
+/** Whether a session whose turn just ended has background work of its own that will wake it. */
 export const waitsOnItself = (wakes: TurnWakes | undefined): boolean =>
-  (wakes?.background ?? 0) + (wakes?.scheduled ?? 0) > 0;
+  (wakes?.background ?? 0) > 0;
 
 /** Claude reports uncached input separately from cache reads and writes. */
 export const promptCacheUsage = (result: NeutralResultMessage) => {

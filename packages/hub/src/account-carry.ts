@@ -93,13 +93,13 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
    * once the machine answers that it all is: a reader with the row reads
    * that one dir. `stop` ends a session's process first when it is between
    * turns (no turn running, no ask parked, no send unread, no background
-   * task, no wake-up its resume would not bring back), for a move that
+   * task), for a move that
    * relaunches it with its conversation; one that holds any of those is
    * kept `running`, and its move waits for its next turn's end. Without
    * `stop`, a session whose process runs stays where it is. A session
    * `stopped` at its limit or on its refused sign-in runs no turn, so with
    * `stop` nothing its process holds for later (a background command, a
-   * monitor, a wake-up) keeps it: the move ends that work, and the session
+   * monitor) keeps it: the move ends that work, and the session
    * is told on its new account what ended ({@link tellEndedByMove}). That is
    * the one rule for every move of a stopped session, whoever started it
    * (`stoppedNow`): a person's pick (`moveByHand`), a person's or the
@@ -201,7 +201,7 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
 
   /**
    * The moves held only by work a session's process holds for later (a
-   * background task, a one-time wake-up: {@link Kept.later}), by instance id:
+   * background task: {@link Kept.later}), by instance id:
    * since when each was first held, and its wait. Once it has waited out the
    * restart bound (core `waitedOut`, the rule auto-update waits by) it is
    * tried again with `endLater` ({@link endLaterNow}), which ends that work
@@ -269,7 +269,7 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
    * Tells `row`, launched on its new account, what its move ended with its
    * old process (db `move_endings`, kept from the machine's answer across a
    * hub restart, taken here once): each background task, by its id,
-   * description and the last of its output, and the one-time wake-ups. Its
+   * description and the last of its output. Its
    * first turn there reads it, so the session starts again what it still
    * needs: a quiet note, unless its cache is warm or it was waiting on that
    * work or holds a live work item (hub-words.ts, `move-ended`), and the
@@ -279,7 +279,7 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
    */
   const tellEndedByMove = (row: { id: string; machineId: string }): void => {
     const ended = ctx.db.moveEndings.take(row.id);
-    if (!ended || (ended.tasks.length === 0 && ended.wakeups === 0)) {
+    if (!ended || ended.tasks.length === 0) {
       return;
     }
     const sent = ctx.deliverSend(
@@ -328,8 +328,7 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
   /**
    * The words a session reads on its new account about what its move ended
    * ({@link tellEndedByMove}): each background task by its id, kind and
-   * description with its output line ({@link endedTaskOutputWords}), and the
-   * one-time wake-ups.
+   * description with its output line ({@link endedTaskOutputWords}).
    */
   const endedByMoveWords = (ended: MoveEnded): string =>
     [
@@ -340,16 +339,6 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
           endedTaskOutputWords(task),
         ].join("\n")
       ),
-      // code.claude.com/docs/en/scheduled-tasks: a resume restores "the tasks
-      // scheduled with CronCreate, except … one-shot tasks whose scheduled
-      // time has passed", but "A self-paced `/loop` isn't restored"; the
-      // Stop hook's list doesn't say which a wake-up is, so neither is
-      // promised lost.
-      ...(ended.wakeups > 0
-        ? [
-            `- ${ended.wakeups} one-time wake-up(s) you had scheduled. One you set with CronCreate comes back if its time hasn't passed; a self-paced loop's next wake-up (ScheduleWakeup) doesn't. Check with CronList.`,
-          ]
-        : []),
       "Start again whatever you still need, then carry on.",
     ].join("\n");
 

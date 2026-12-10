@@ -76,6 +76,11 @@ interface Rewrite {
 
 const REWRITES: readonly Rewrite[] = [
   {
+    column: "agents.binary_update",
+    migration: "0524_step_waits",
+    why: "a restart hold of the reasons `wake-up` or `wake-ups-unknown` (Claude's and agy's own wake-ups, which no session sets any more) is taken out of its update's `waitingOn` and `cut`, the rest of each kept; no row is deleted",
+  },
+  {
     column: "session_pulls.via",
     migration: "0521_session_pulls_via_git_post",
     why: "a request recorded as opened by `forge_post` is recorded as opened by `git_post`, the tool's new name; no row is deleted",

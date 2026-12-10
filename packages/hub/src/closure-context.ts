@@ -226,6 +226,7 @@ import type { SettingPick } from "./setting-pick-shapes";
 import type { SshTunnels } from "./ssh-tunnels";
 import type { createStartModelMoves } from "./start-model-moves";
 import type { OwnDefault } from "./start-models";
+import type { StepWaits } from "./step-waits";
 import type { createStoredRecent } from "./stored-recent";
 import type { createStreamRelay } from "./stream-relay";
 import type { StreamHubShape } from "./stream-shape";
@@ -1375,6 +1376,8 @@ export interface ClosureContext {
   ) => boolean;
   stepping: Set<string>;
   stepUuids: (plan: LimitCompaction) => string[];
+  /** The waits sessions set on their plans' steps, and their wakes (step-waits.ts). */
+  stepWaits: StepWaits;
   stepWords: (stage: LimitCompactionStage) => string;
   stopCompaction: (instanceId: string) => void;
   stopDispatches: Map<

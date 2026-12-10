@@ -62,7 +62,7 @@ export const PI = {
   // Neither a list nor plan mode, a question tool nor subagents (1.3.0's
   // built-ins are `read`, `bash`, `powershell`, `edit`, `write`, `grep`,
   // `find` and `ls`).
-  nativeTools: { subagents: [], todos: [], questions: [] },
+  nativeTools: { subagents: [], todos: [], questions: [], schedules: [] },
   // It has no subagent, monitor or worktree tool.
   boardOnlyDenied: [...POWERSHELL, ...SHELL, ...EDIT],
   // It has no web tool of its own, and a fenced pi session has none from

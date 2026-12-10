@@ -745,7 +745,7 @@ class CodexSession implements HarnessSession {
       ...(failed && info === "modelNotFound" ? { modelRefused: true } : {}),
       ...(last ? { contextTokens: last.inputTokens } : {}),
       ...(turn.status === "interrupted" ? { stop_reason: "interrupted" } : {}),
-      wakes: { background: 0, scheduled: 0 },
+      wakes: { background: 0 },
       ...(this.sessionId ? { session_id: this.sessionId } : {}),
     });
     this.#turnError = undefined;
@@ -1058,7 +1058,7 @@ class CodexSession implements HarnessSession {
    * only once a move of a Codex session exists.
    */
   endedForMove(): Promise<MoveEnded> {
-    return Promise.resolve({ tasks: [], wakeups: 0 });
+    return Promise.resolve({ tasks: [] });
   }
 
   /** The note goes into the model's history; Codex keeps no read-back of it (C-c). */

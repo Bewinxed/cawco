@@ -1621,7 +1621,7 @@ const LIMIT_LINES: string[] = [
       window: "5-hour limit",
       resetsAt: RESETS,
       compact: "compacted",
-      ended: { tasks: 1, wakeups: 0 },
+      ended: { tasks: 1 },
     },
     { kind: "moving", from: WORK, to: HOME, at: RESETS, tokens: 240_000 },
     {

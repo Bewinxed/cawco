@@ -27,7 +27,6 @@ import { dirname, join } from "node:path";
 import {
   deleteSession,
   getSessionInfo,
-  type HookInput,
   listSessions,
   type McpServerConfig,
   type McpServerStatus,
@@ -78,7 +77,7 @@ import {
   readWithin,
 } from "@cawco/core/bounded";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
-import { PROJECT_SKILLS, projectClaudeRelative } from "@cawco/core/claude-dirs";
+import { PROJECT_SKILLS } from "@cawco/core/claude-dirs";
 import {
   type CommandLifecycle,
   claudeLineOf,
@@ -203,10 +202,8 @@ import {
   withoutSkillMarkers,
   withSkillMarkers,
 } from "@cawco/core/skill-words";
-import { isDamagedRecord } from "@cawco/core/state-file";
 import { TaskOutputSchema } from "@cawco/core/stored-shapes";
 import { resumeCursor } from "@cawco/core/stream";
-import { HOUR_MS } from "@cawco/core/time";
 import { withPastedText } from "@cawco/core/transcript-rules";
 import type { TranscriptWindow, WindowAsk } from "@cawco/core/transcript-types";
 import { unhandled } from "@cawco/core/unhandled";
@@ -254,7 +251,6 @@ import {
   versionRefusal,
 } from "../claude-version";
 import { letGo, runPromise } from "../daemon-runtime";
-import { reportDamaged } from "../damaged-records";
 import { delegationMcp, MCP_SERVER_NAME, openItemsText } from "../delegation";
 import { sessionFleetDenials } from "../denied-tools";
 import { claudeLaunchSpill } from "../first-session";
@@ -342,13 +338,6 @@ import {
 } from "../sessiond-custody";
 import { storeWork } from "../stores/client";
 import { sawTool } from "../tools";
-import {
-  forgetWakeups,
-  keepWakeups,
-  keptWakeups,
-  type Wakeups,
-  writtenAt,
-} from "../wakeups";
 import { FULL_CAPABILITIES } from "./capabilities";
 import { ClaudeCarry } from "./claude-carry";
 import { claudeFolderCarry } from "./claude-folder";
@@ -1448,9 +1437,6 @@ type CawcoSlot =
 const CREDENTIAL_REFUSED_WORDS =
   "CawCo stopped this session: the hub no longer knows the credential its Claude Code was started with, so its CawCo tools (reports, handoffs, finishing its work) could not reach the hub. Its conversation is kept. Send it a message to start it again on a fresh credential.";
 
-/** How long the CLI waits on the `Stop` hook this adapter registers, in seconds. */
-const STOP_HOOK_TIMEOUT_S = 5;
-
 /**
  * How long the CLI waits on the `SessionStart` hook on `compact` this
  * adapter registers ({@link ClaudeSession}'s `#openItemsAfterCompaction`),
@@ -1461,140 +1447,8 @@ const OPEN_ITEMS_HOOK_TIMEOUT_S = 15;
 /** How long the hook waits on the hub's read: the CLI's limit less 3 s, so its answer is in before the CLI stops waiting ({@link OPEN_ITEMS_HOOK_TIMEOUT_S}). */
 const OPEN_ITEMS_READ_MS = (OPEN_ITEMS_HOOK_TIMEOUT_S - 3) * 1000;
 
-/** How long the CLI waits on the `PreToolUse` hook on CronCreate ({@link refuseDurableSchedule}), in seconds: it answers from the call alone. */
-const SCHEDULE_HOOK_TIMEOUT_S = 5;
-
-/** What a session that hands its schedules to its parent hears when it asks for a durable CronCreate. */
-const DURABLE_SCHEDULE_REFUSED = `CronCreate with durable: true is refused in this session. A durable job is written to this folder's ${projectClaudeRelative("scheduled_tasks.json")} and outlives you: once you end, it fires in whichever session next runs in this folder. A check that must run after you finish is a routine: ask the session that started you, with mcp__cawco__handoff, to make it a routine (task_create with on, a schedule), naming the schedule and what each run does. A CronCreate without durable still wakes this session while it runs.`;
-
-/**
- * Refuses a durable CronCreate to a session whose spawn says its schedules go
- * to its parent (`SpawnPayload.schedulesToParent`). "Pass durable: true to
- * write to .claude/scheduled_tasks.json so the job survives restarts" (the
- * CronCreate tool's description, CLI 2.1.318), and once the session that
- * made a job ends, the CLI runs it in whichever session holds that folder's
- * `scheduled_tasks.lock` (report 99cf3549: a leaf's job ran in its
- * orchestrator). A session-only one wakes this session alone, which the
- * `Stop` hook counts ({@link scheduledWakeups}), so it runs as asked.
- */
-// biome-ignore lint/suspicious/useAwait: the SDK's HookCallback returns a promise
-const refuseDurableSchedule = async (
-  input: HookInput
-): Promise<SyncHookJSONOutput> => {
-  const durable =
-    input.hook_event_name === "PreToolUse" &&
-    isRecord(input.tool_input) &&
-    input.tool_input.durable === true;
-  return durable
-    ? {
-        hookSpecificOutput: {
-          hookEventName: "PreToolUse",
-          permissionDecision: "deny",
-          permissionDecisionReason: DURABLE_SCHEDULE_REFUSED,
-        },
-      }
-    : {};
-};
-
-/** The `PreToolUse` hook a session whose schedules go to its parent runs ({@link refuseDurableSchedule}); none for any other. */
-const scheduleHooks = (toParent: boolean) =>
-  toParent
-    ? {
-        PreToolUse: [
-          {
-            matcher: "CronCreate",
-            timeout: SCHEDULE_HOOK_TIMEOUT_S,
-            hooks: [refuseDurableSchedule],
-          },
-        ],
-      }
-    : {};
-
-/**
- * How long an attached session whose scheduled wake-ups are not known must
- * have been at rest before it counts as having none: a day and an hour. A
- * self-paced wake-up fires within an hour (`ScheduleWakeup` clamps its delay
- * to 3600s), and a recurring task at an interval of a day or less fires
- * within the day; one scheduled further out is kept by the conversation
- * ("Resuming with `--resume` or `--continue` brings back any task that
- * hasn't expired", code.claude.com/docs/en/scheduled-tasks), so a session
- * put to sleep runs it once it is woken.
- */
-const WAKEUPS_DECIDED_MS = 25 * HOUR_MS;
-
 /** How long a move's stop waits for the CLI to read one background task's output before it ends the process ({@link ClaudeSession.endedForMove}). */
 const TASK_OUTPUT_READ_MS = 3000;
-
-/**
- * When an attached session whose wake-ups neither the ring nor the record
- * kept says last wrote its conversation: since then no turn of it has ended
- * to say them. Undefined when its conversation is not found.
- */
-const restingSince = async (
-  sessionId: string | null,
-  cwd: string
-): Promise<number | undefined> => {
-  const transcript = sessionId ? await claudeSessionFile(sessionId, cwd) : null;
-  return transcript ? await writtenAt(transcript) : undefined;
-};
-
-/**
- * An attached session's wake-ups: the ring's, else its kept record's, else
- * none known since its conversation last moved ({@link restingSince}). A
- * damaged record is not none: it is reported, and its wake-ups are not
- * known until its next turn ends (which writes the record whole again);
- * nothing reads them from elsewhere meanwhile.
- */
-const adoptKeptWakeups = async (
-  session: ClaudeSession,
-  ring: Wakeups | undefined,
-  sessionId: string | null,
-  cwd: string
-): Promise<void> => {
-  if (ring) {
-    session.adoptWakeups(ring);
-    return;
-  }
-  let kept: Wakeups | undefined;
-  try {
-    kept = await keptWakeups(session.instanceId);
-  } catch (error) {
-    if (!isDamagedRecord(error)) {
-      throw error;
-    }
-    await reportDamaged(error);
-    session.adoptWakeups(undefined);
-    return;
-  }
-  session.adoptWakeups(
-    kept,
-    kept === undefined ? await restingSince(sessionId, cwd) : undefined
-  );
-};
-
-/**
- * The wake-ups a `Stop` hook's input says the session has scheduled
- * (`session_crons`: "Session-scoped cron tasks (CronCreate, ScheduleWakeup,
- * /loop) that will wake this session later. Empty array when none are
- * scheduled", sdk.d.ts), and how many of them fire once (`recurring`: "False
- * for one-shot wakeups"); an entry that does not say counts as one-shot.
- * `undefined` when the input is not a `Stop` hook's or carries no list.
- */
-const scheduledWakeups = (input: unknown): Wakeups | undefined => {
-  if (!isRecord(input)) {
-    return undefined;
-  }
-  const { hook_event_name, session_crons } = input;
-  if (!(hook_event_name === "Stop" && Array.isArray(session_crons))) {
-    return undefined;
-  }
-  return {
-    all: session_crons.length,
-    once: session_crons.filter(
-      (cron: unknown) => !(isRecord(cron) && cron.recurring === true)
-    ).length,
-  };
-};
 
 /**
  * The CLI child's environment: the agent's own as a session gets it (core
@@ -2019,14 +1873,26 @@ const compactionHooks = (
       };
 
 /**
- * Every session's environment: no auto memory, so a project's memory is its
- * rules file alone (AGENTS.md, which CawCo loads at launch). The env var outranks every settings layer ("Set to
- * `1` to disable auto memory. Set to `0` to force auto memory on even when
- * `--bare` mode or `autoMemoryEnabled: false` would otherwise disable it",
- * code.claude.com/docs/en/env-vars), so it is set last, over the caller's.
+ * Every session's environment, set last, over the caller's:
+ *
+ * - No auto memory, so a project's memory is its rules file alone
+ *   (AGENTS.md, which CawCo loads at launch). The env var outranks every
+ *   settings layer ("Set to `1` to disable auto memory. Set to `0` to force
+ *   auto memory on even when `--bare` mode or `autoMemoryEnabled: false`
+ *   would otherwise disable it", code.claude.com/docs/en/env-vars).
+ * - No scheduler: a wake a session sets for itself is CawCo's, a wait on a
+ *   step of its plan (hub step-waits.ts). "Set to `1` to disable
+ *   session-scoped scheduled tasks. The `/loop` skill and `CronCreate`
+ *   become unavailable and any already-scheduled tasks stop firing"
+ *   (code.claude.com/docs/en/env-vars), so a job an earlier session left in
+ *   a folder's `.claude/scheduled_tasks.json` fires in none of CawCo's.
+ *   It leaves `ScheduleWakeup` listed (CLI 2.1.341, measured 2026-12-10), so
+ *   the three schedule tools are denied by name as well (core
+ *   delegate-types.ts `SCHEDULES_DENIED`).
  */
 const SESSION_ENV = {
   CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
+  CLAUDE_CODE_DISABLE_CRON: "1",
 } as const;
 
 /**
@@ -2428,8 +2294,6 @@ interface SessionSpec {
   permissionMode: OfferedMode | undefined;
   persistSession: boolean | undefined;
   resume: SpawnPayload["resume"];
-  /** A durable CronCreate is refused it ({@link SpawnPayload.schedulesToParent}). */
-  schedulesToParent: boolean;
   skills: string[] | undefined;
   /** The only skills and servers it starts with ({@link SpawnPayload.startingSet}). */
   startingSet: StartingSet | undefined;
@@ -2466,7 +2330,6 @@ const sessionSpecOf = (
     permissionMode: offeredMode(spec.permissionMode, "claude"),
     persistSession: spec.persistSession,
     resume: spec.resume,
-    schedulesToParent: spec.schedulesToParent === true,
     skills: spec.skills,
     startingSet: spec.startingSet,
   };
@@ -2804,21 +2667,6 @@ class ClaudeSession implements HarnessSession {
   readonly #pluginDirs: readonly string[];
   /** Each skill's file as a send named it ({@link #skillFile}), until the CLI's skills change. */
   readonly #skillFileOf = new Map<string, SkillPlace | undefined>();
-  /**
-   * The wake-ups the session has scheduled for itself (a cron, a loop's next
-   * tick), as the CLI listed them when its last turn ended: its `Stop` hook
-   * carries them (`session_crons`). Their timers live in the CLI process.
-   * None for a child this host started; `undefined` for one it attached to
-   * whose ring no longer holds a turn's end ({@link adoptWakeups}): not known
-   * until its next turn ends.
-   */
-  #crons: Wakeups | undefined = { all: 0, once: 0 };
-  /**
-   * When an attached session whose wake-ups are not known last wrote its
-   * conversation: its turns' ends since then would have said them. Undefined
-   * while they are known, or when the conversation was not found.
-   */
-  #restingSince: number | undefined;
   /** Whether the CLI writes this conversation down (`persistSession`). */
   readonly #stored: boolean;
   /** How its CLI ended, as sessiond reaped it ({@link launchUnderSessiond}); undefined while it runs, or when no end was reaped. */
@@ -2936,7 +2784,6 @@ class ClaudeSession implements HarnessSession {
       fence,
       clean,
       instructions,
-      schedulesToParent,
       startingSet,
     } = session;
     // Before the `Query` below exists: an attach replays the asks the previous
@@ -3000,31 +2847,11 @@ class ClaudeSession implements HarnessSession {
         mcpServersDelivery: sessiond.attach ? "argv" : "initialize",
         // Set after the caller's options so none of them undoes it.
         ...isolation(fence, clean, startingSet),
-        // What the CLI holds for later, said at each turn's end: the SDK's
-        // `Stop` hook input lists the wake-ups the session has scheduled
-        // ("Lets hooks distinguish 'session is done' from 'session is paused
-        // waiting for background work to wake it'", sdk.d.ts). The CLI waits
-        // for the answer before it ends the turn, so the wait is bounded: a
-        // turn that ends while no agent is attached ends five seconds late,
-        // and the agent that attaches reads the list off the ring.
         hooks: {
-          Stop: [
-            {
-              timeout: STOP_HOOK_TIMEOUT_S,
-              hooks: [
-                // biome-ignore lint/suspicious/useAwait: the SDK's HookCallback returns a promise
-                async (stopping: unknown) => {
-                  this.#wakeupsKnown(scheduledWakeups(stopping));
-                  return {};
-                },
-              ],
-            },
-          ],
           ...compactionHooks(
             clean,
             async () => await this.#openItemsAfterCompaction()
           ),
-          ...scheduleHooks(schedulesToParent),
         },
         // Fleet baseline (from supervisor_config.denied_tools, cached in the
         // sidecar) + delegate-type denials + any the caller itself carried.
@@ -3533,13 +3360,9 @@ class ClaudeSession implements HarnessSession {
             neutral.compactsAt = compactsAt;
           }
           // What will wake it as the turn ends: the CLI's background tasks
-          // (its `background_tasks_changed` list, ambient ones left out) and
-          // the wake-ups its `Stop` hook listed just before this result.
+          // (its `background_tasks_changed` list, ambient ones left out).
           if (neutral.type === "result") {
-            neutral.wakes = {
-              background: this.#background.size,
-              scheduled: this.#crons?.all ?? 0,
-            };
+            neutral.wakes = { background: this.#background.size };
           }
           // The turn its boundary hook failed in ends failed, in the hook's
           // words: the hub fails the work item on it and tells the parent.
@@ -3980,17 +3803,6 @@ class ClaudeSession implements HarnessSession {
   }
 
   /**
-   * What an attach read off the child's ring: how many wake-ups the session
-   * had scheduled as its last turn there ended, or `undefined` when the ring
-   * holds no turn's end.
-   */
-  adoptWakeups(wakeups: Wakeups | undefined, since?: number): void {
-    this.#crons = wakeups;
-    this.#restingSince = since;
-    this.#wakeupsKnown(wakeups);
-  }
-
-  /**
    * The SessionStart hook on `compact`: the session's open items, word for
    * word (the `open_items` tool, hub open-items.ts), added to its compacted
    * context, as pi's and OpenCode's are listed after theirs. When the hub's
@@ -4028,19 +3840,6 @@ class ClaudeSession implements HarnessSession {
     }
   }
 
-  /** A turn's end said which wake-ups it scheduled: kept, so an agent that attaches later knows too. */
-  #wakeupsKnown(wakeups: Wakeups | undefined): void {
-    if (wakeups === undefined) {
-      return;
-    }
-    this.#crons = wakeups;
-    keepWakeups(this.instanceId, wakeups).catch((error: unknown) =>
-      console.warn(
-        `[claude] ${this.instanceId}: keeping its wake-ups failed: ${error instanceof Error ? error.message : String(error)}`
-      )
-    );
-  }
-
   tables(): Record<string, number> {
     return {
       claudeSeqs: this.#seqs.size,
@@ -4064,33 +3863,9 @@ class ClaudeSession implements HarnessSession {
     }
     // A background task's completion is what wakes the session for it, and
     // a sleep would end it: a sleep waits for it, as for a running turn.
-    if (this.#background.size > 0) {
-      return `${this.#background.size} background task(s) it started are still running`;
-    }
-    const unknown = this.#wakeupsUnknown();
-    if (unknown) {
-      return unknown;
-    }
-    // A sleep fires none of its wake-ups until it is woken.
-    return (this.#crons?.all ?? 0) > 0
-      ? `it has scheduled itself ${this.#crons?.all} wake-up(s)`
+    return this.#background.size > 0
+      ? `${this.#background.size} background task(s) it started are still running`
       : undefined;
-  }
-
-  /**
-   * Its wake-ups not known yet: none of its turns has ended since it
-   * started, and it has not been at rest past {@link WAKEUPS_DECIDED_MS}
-   * (past it, nothing it scheduled at an interval that short is pending, and
-   * what it scheduled further out comes back when it is resumed).
-   */
-  #wakeupsUnknown(): string | undefined {
-    if (this.#crons !== undefined) {
-      return undefined;
-    }
-    return this.#restingSince !== undefined &&
-      Date.now() - this.#restingSince >= WAKEUPS_DECIDED_MS
-      ? undefined
-      : "its scheduled wake-ups are not known until its next turn ends";
   }
 
   heldSince(): number | undefined {
@@ -4103,25 +3878,8 @@ class ClaudeSession implements HarnessSession {
     // no resume brings the task back ("Background Bash and monitor tasks are
     // never restored on resume", code.claude.com/docs/en/scheduled-tasks).
     // Its completion starts the turn whose end the move then takes.
-    if (this.#background.size > 0) {
-      return [{ reason: "command", ids: [...this.#background.keys()] }];
-    }
-    if (this.#wakeupsUnknown()) {
-      return [
-        { reason: "wake-ups-unknown", ids: [this.sessionId ?? "session"] },
-      ];
-    }
-    // A move resumes the conversation at once on another account, which
-    // brings back the recurring wake-ups and not every one-shot
-    // ({@link Wakeups}).
-    const once = this.#crons?.once ?? 0;
-    return once > 0
-      ? [
-          {
-            reason: "wake-up",
-            ids: Array.from({ length: once }, (_, at) => `wake-up ${at + 1}`),
-          },
-        ]
+    return this.#background.size > 0
+      ? [{ reason: "command", ids: [...this.#background.keys()] }]
       : [];
   }
 
@@ -4161,7 +3919,7 @@ class ClaudeSession implements HarnessSession {
         }
       })
     );
-    return { tasks, wakeups: this.#crons?.once ?? 0 };
+    return { tasks };
   }
 
   send(message: SentMessage, extras: TurnExtras): void {
@@ -5228,7 +4986,6 @@ class ClaudeSession implements HarnessSession {
     this.#handle.close();
     // biome-ignore lint/suspicious/noEmptyBlockStatements: best effort — stop() already tore everything down; only a pump that was still mid-await needs waiting for
     await this.#pump.catch(() => {});
-    await forgetWakeups(this.instanceId);
   }
 
   /**
@@ -5617,11 +5374,6 @@ class ClaudeHarness implements Harness<"claude"> {
       procIdFor("claude", ctx.instanceId),
       client
     );
-    // A fresh process schedules its own wake-ups: what an earlier one kept
-    // (a crash ended it, so its stop never took the record away) goes now,
-    // before this one can keep any, so no later attach reads its counts.
-    // An attach to a process still running keeps the record (`adopt`).
-    await forgetWakeups(ctx.instanceId);
     const account = await launchAccountOf(spec);
     // No account: the machine's own login, moving into one now.
     const place = { accountId: account ?? null };
@@ -5675,13 +5427,6 @@ class ClaudeHarness implements Harness<"claude"> {
       account_id: place.accountId,
     });
     const fleetDenyList = await sessionFleetDenials();
-    // What this process has scheduled is known from its start: nothing until
-    // a turn of it ends and says otherwise. Kept, so an agent that attaches
-    // to it later knows too, though no turn of it has ended since (one its
-    // account's limit refused ends with no `Stop`, which alone says them),
-    // and does not hold a move for a turn's end that a session held at its
-    // limit never reaches.
-    await keepWakeups(ctx.instanceId, { all: 0, once: 0 });
     const session = sessionSpecOf(spec, account);
     const launch = await launchFleet(session, ctx);
     return new ClaudeSession(
@@ -5833,9 +5578,6 @@ class ClaudeHarness implements Harness<"claude"> {
     // Every send the CLI has been handed: each command it names in a
     // lifecycle line, queued or begun.
     const handed = new Set<string>();
-    // The wake-ups the session had scheduled as its last turn in the ring
-    // ended: what its `Stop` hook was told ({@link scheduledWakeups}).
-    let wakeups: Wakeups | undefined;
     let sessionId = spec.resume?.sessionKey ?? null;
     // `head` is the listing's, taken before every earlier row was adopted; a
     // ring that has since dropped past it ends the read rather than stalling
@@ -5848,12 +5590,6 @@ class ClaudeHarness implements Harness<"claude"> {
         typeof parsed.command_uuid === "string"
       ) {
         handed.add(parsed.command_uuid);
-      }
-      if (
-        parsed?.type === "control_request" &&
-        parsed.request?.subtype === "hook_callback"
-      ) {
-        wakeups = scheduledWakeups(parsed.request.input) ?? wakeups;
       }
       if (typeof parsed?.session_id === "string") {
         sessionId = parsed.session_id;
@@ -5932,7 +5668,6 @@ class ClaudeHarness implements Harness<"claude"> {
     if (turnRunning) {
       session.adoptTurn();
     }
-    await adoptKeptWakeups(session, wakeups, sessionId, ctx.cwd);
     return session;
   }
 
