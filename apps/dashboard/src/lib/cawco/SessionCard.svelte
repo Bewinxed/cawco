@@ -13,7 +13,7 @@
    * (SessionReference) both draw this. `open`, when given, is where the
    * card's "Open session" action goes.
    */
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import { STOPPING_LABEL } from "./activity";
   import { cawState } from "./session-mark";
@@ -32,6 +32,7 @@
     type TailNote,
   } from "./transcript/DelegateTail.svelte";
   import { askDetailOf, askQuestionsOf } from "./transcript/present";
+  const primary = claimPrimary();
 
   let { id, open }: { id: string; open?: string } = $props();
 
@@ -161,7 +162,7 @@
   <DelegateTail instanceId={id} note={noteOf(id, tone)} />
   {#if open}
     <div data-slot="acts" class="mt-space-3 flex gap-space-2">
-      <Button href={open} size="sm" variant="primary"
+      <Button href={open} size="sm" seat={primary}
         >{commonWords.openSession}</Button
       >
     </div>

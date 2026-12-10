@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   /**
    * A write popover's foot: why the hub refused the ask, when it did, over
    * the submit, which runs while the ask is under way (`pending`) and is
@@ -7,6 +7,7 @@
    * (`down`) or the form is not ready.
    */
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
+  const primary = claimPrimary();
 
   let {
     failed,
@@ -36,7 +37,7 @@
   </p>
 {/if}
 <Button
-  variant="primary"
+  seat={primary}
   class="self-end"
   disabled={down !== null || !ready}
   failed={failed !== null}

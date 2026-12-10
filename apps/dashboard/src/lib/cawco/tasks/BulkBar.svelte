@@ -30,7 +30,7 @@
     type TaskSummary,
   } from "#lib/cawco/project-tasks.js";
   import TaskRing from "#lib/cawco/TaskRing.svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
@@ -42,6 +42,7 @@
     IconClose,
     IconTrash,
   } from "#lib/icons.js";
+  const primary = claimPrimary();
 
   let {
     picked,
@@ -202,7 +203,7 @@
             bind:value={typed}
           />
           <Button
-            variant="primary"
+            seat={primary}
             disabled={!labelOf(typed)}
             size="sm"
             type="submit">Label {picked.length}</Button

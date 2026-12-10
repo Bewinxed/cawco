@@ -33,7 +33,7 @@
   import { conditionWords as conditions } from "@cawco/core/words/conditions";
   import { routinesWords as words } from "@cawco/core/words/routines";
   import Field from "#lib/cawco/config/Field.svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import {
@@ -62,6 +62,7 @@
     WEEK_DAYS,
     type When,
   } from "./when";
+  const primary = claimPrimary();
 
   let {
     projectId,
@@ -635,7 +636,7 @@
         variant="neutral">{words.cancel}</Button
       >
       <Button
-        variant="primary"
+        seat={primary}
         failed={failure !== null}
         label={words.createRoutine}
         pending={saving}

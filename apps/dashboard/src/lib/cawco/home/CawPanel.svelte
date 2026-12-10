@@ -25,7 +25,7 @@
    */
   import { commonWords } from "@cawco/core/words/common";
   import { damagedHubRecordWords } from "@cawco/core/words/damaged";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, provideSeat } from "#lib/components/ui/button/index.js";
   import { IconNeedsYou, IconNotices } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
@@ -68,6 +68,8 @@
      */
     needsShown?: boolean;
   } = $props();
+  /** Caw's panel is a surface of its own: it holds one primary (ui/button primary-seat). */
+  provideSeat();
 
   /**
    * The list runs past what the panel holds: only then does it wear the

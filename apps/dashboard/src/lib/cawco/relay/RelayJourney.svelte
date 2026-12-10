@@ -34,7 +34,7 @@
   import CopyBox from "#lib/cawco/CopyBox.svelte";
   import Field from "#lib/cawco/config/Field.svelte";
   import { Badge, type BadgeVariant } from "#lib/components/ui/badge/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import type { GlyphStatus } from "#lib/components/ui/live-dot/glyph.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
@@ -43,6 +43,7 @@
   import { IconMonitor } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
+  const primary = claimPrimary();
 
   let {
     view = "journey",
@@ -546,7 +547,7 @@
     </Field>
     <div class={CONTROLS}>
       <Button
-        variant="primary"
+        seat={primary}
         disabled={typed.trim() === "" || pending !== null}
         label={words.useName}
         onclick={() => run({ act: "name", name: typed.trim() })}
@@ -596,7 +597,7 @@
         {@render tokenField(zone, step.tokenWhy)}
         <div class={CONTROLS}>
           <Button
-            variant="primary"
+            seat={primary}
             disabled={token.trim() === "" || pending !== null}
             label={words.addRecord}
             onclick={() => run({ act: "add-record", token: token.trim() })}
@@ -663,7 +664,7 @@
       {@render tokenField(zone ?? relayName, step.tokenWhy)}
       <div class={CONTROLS}>
         <Button
-          variant="primary"
+          seat={primary}
           disabled={token.trim() === "" || pending !== null}
           label={words.useToken}
           onclick={() => run({ act: "token", token: token.trim() })}
@@ -682,7 +683,7 @@
           onclick={() => act("retry")}
           pending={pending === "retry"}
           size="sm"
-          variant="primary"
+          seat={primary}
         />
       </div>
     {:else}
@@ -707,7 +708,7 @@
           onclick={() => act("start-again")}
           pending={pending === "start-again"}
           size="sm"
-          variant="primary"
+          seat={primary}
         />
       </div>
     {:else}
@@ -763,7 +764,7 @@
             onclick={() => act("start-again")}
             pending={pending === "start-again"}
             size="sm"
-            variant="primary"
+            seat={primary}
           />
         {/if}
         <Button
@@ -882,7 +883,7 @@
       {words.entryShort(domain)}
     </p>
     <Button
-      variant="primary"
+      seat={primary}
       class="@max-sm:w-full"
       label={words.setUp}
       onclick={() => {
@@ -906,7 +907,7 @@
         {domain ? words.leadDomain(domain) : words.leadPlain}
       </p>
       <Button
-        variant="primary"
+        seat={primary}
         class="@max-sm:w-full"
         data-relay-set-up
         label={words.setUp}

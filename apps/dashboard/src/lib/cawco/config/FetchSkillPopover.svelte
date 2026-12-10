@@ -44,6 +44,7 @@
 </script>
 
 <script lang="ts">
+  import type { PrimaryClaim } from "#lib/components/ui/button/index.js";
   import {
     fleetClaudeLabel,
     projectClaudeRelative,
@@ -88,10 +89,10 @@
     where = "head",
     onasking,
     onsaved,
-    variant = "neutral",
+    primary,
   }: {
-    /** Its trigger's role: the section's prominent action, or another. */
-    variant?: "primary" | "neutral";
+    /** Its section's claim on the primary, where its trigger is the section's prominent action. */
+    primary?: PrimaryClaim;
     /** The fleet's skill rows (null until read): the one this popover asked for says how its fetch goes. */
     skills: FleetSkillMeta[] | null;
     /** Why the hub cannot take a write, or null: the trigger and the submit
@@ -195,7 +196,12 @@
 </script>
 
 <Popover.Root bind:open={() => seat.open, seat.setOpen}>
-  <WriteTrigger {down} icon={IconPlus} label={words.fetchSkill} {variant} />
+  <WriteTrigger
+    {down}
+    icon={IconPlus}
+    label={words.fetchSkill}
+    seat={primary}
+  />
   <Popover.Content
     align="end"
     customAnchor={parked.fromRow}

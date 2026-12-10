@@ -148,7 +148,7 @@
   import { spawnWords } from "@cawco/core/words/spawn";
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import {
     TabItem,
     Tabs,
@@ -175,6 +175,7 @@
   import { TRY_AGAIN } from "../unanswered";
   import { LOCATION_SETTLE_MS } from "./new-session.svelte";
   import RepoPicker from "./RepoPicker.svelte";
+  const primary = claimPrimary();
 
   let {
     mode,
@@ -687,7 +688,7 @@
                   title={path}>{path}</span
                 >
                 <Button
-                  variant="primary"
+                  seat={primary}
                   class="flex-none max-phone:w-full"
                   onclick={useFolder}
                   size="sm"

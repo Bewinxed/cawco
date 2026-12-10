@@ -7,8 +7,9 @@
 -->
 <script lang="ts">
   import { commonWords } from "@cawco/core/words/common";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { TooltipProvider } from "#lib/components/ui/tooltip/index.js";
+  const primary = claimPrimary();
 
   let { onpick }: { onpick: () => void } = $props();
 </script>
@@ -18,6 +19,6 @@
     label={commonWords.pickThis}
     onclick={onpick}
     size="sm"
-    variant="primary"
+    seat={primary}
   />
 </TooltipProvider>

@@ -12,7 +12,7 @@
   import Field from "#lib/cawco/config/Field.svelte";
   import SectionFrame from "#lib/cawco/config/SectionFrame.svelte";
   import { sectionOf } from "#lib/cawco/config/sections.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import {
     NativeSelect,
@@ -20,6 +20,7 @@
   } from "#lib/components/ui/native-select/index.js";
   import { hub } from "#lib/platform/hub.js";
   import { hubAsk, hubData, hubRefusal } from "#lib/platform/hub-read.js";
+  const primary = claimPrimary();
 
   const section = sectionOf("previews");
 
@@ -243,7 +244,7 @@
     {/if}
     <div>
       <Button
-        variant="primary"
+        seat={primary}
         disabled={!changed || saving}
         label="Save"
         onclick={save}

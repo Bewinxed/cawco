@@ -26,7 +26,7 @@
     AlertAction,
     AlertTitle,
   } from "#lib/components/ui/alert/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { theme } from "#lib/theme.svelte.js";
   import FrameDown from "../preview/FrameDown.svelte";
   import { downIn } from "../preview/frame-down";
@@ -35,6 +35,7 @@
   import { runShellShortcut } from "../shell-shortcut";
   import CanvasGrip from "./CanvasGrip.svelte";
   import { type Handle, slotSizes, stages, startStages } from "./stage.svelte";
+  const listPrimary = claimPrimary({ yields: true });
 
   // The page moving under a stage keeps placing it, while this layer stands.
   onMount(startStages);
@@ -203,7 +204,7 @@
                 label={commonWords.tryAgain}
                 onclick={() => stage.again()}
                 size="sm"
-                variant="primary"
+                seat={listPrimary}
               />
             </AlertAction>
           </Alert>

@@ -64,7 +64,7 @@
   import { MediaQuery } from "svelte/reactivity";
   import { Alert, AlertTitle } from "#lib/components/ui/alert/index.js";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { screenFrameVariants } from "#lib/components/ui/screen-frame/index.js";
   import pageBones from "#lib/components/ui/skeleton/bones/files-page.bones.json";
@@ -96,6 +96,7 @@
   import CoverState from "./CoverState.svelte";
   import { SINK_PAD, sinkKeyRole, typedBetween } from "./keyboard-sink";
   import PasskeyQr from "./PasskeyQr.svelte";
+  const primary = claimPrimary();
 
   /** The layout a take-over's page is in: a phone's or the desktop's. */
   type Form = TakeoverLayout["form"];
@@ -1645,7 +1646,7 @@
         <div class="mt-space-4 flex flex-col items-center gap-space-2">
           {#if failed.again}
             <Button
-              variant="primary"
+              seat={primary}
               data-lead
               icon={IconRefresh}
               label={commonWords.tryAgain}
@@ -1659,7 +1660,8 @@
               href="/config/browsers"
               label={browserWords.relaySettings}
               pad="none"
-              variant={failed.again ? "link" : "primary"}
+              seat={failed.again ? undefined : primary}
+              variant={failed.again ? "link" : "neutral"}
             />
           {/if}
           {#if failed.details}

@@ -25,7 +25,11 @@
   import { commonWords } from "@cawco/core/words/common";
   import { connectWords } from "@cawco/core/words/connect";
   import { flushSync } from "svelte";
-  import { Button, buttonVariants } from "#lib/components/ui/button/index.js";
+  import {
+    Button,
+    buttonVariants,
+    claimPrimary,
+  } from "#lib/components/ui/button/index.js";
   import { Facts } from "#lib/components/ui/facts/index.js";
   import {
     TabItem,
@@ -54,6 +58,7 @@
   import MonoWell from "./MonoWell.svelte";
   import PasswordField from "./PasswordField.svelte";
   import { CONNECT_WAYS } from "./ways";
+  const primary = claimPrimary();
 
   const route = $derived(connect.tab);
   const join = $derived(connect.join);
@@ -536,7 +541,7 @@
               onclick={addOverSsh}
               {pending}
               pendingLabel="Adding…"
-              variant="primary"
+              seat={primary}
             />
           </div>
         {:else}
@@ -688,7 +693,7 @@
               data-copied={copied || undefined}
               disabled={!line || copied}
               onclick={copyCommand}
-              variant="primary"
+              seat={primary}
             >
               <span class="grid" data-box>
                 <span
