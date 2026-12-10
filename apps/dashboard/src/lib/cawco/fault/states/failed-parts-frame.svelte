@@ -58,7 +58,7 @@
       the same key.
     </p>
     {#if pill}
-      <Elevated class="max-w-(--composer-w)" flush look="panel">
+      <Elevated class="max-w-composer-w" flush look="panel">
         <div
           class="flex h-control-md items-center px-space-3 text-tx-2 type-body"
         >

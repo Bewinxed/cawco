@@ -215,12 +215,7 @@
         >
       {/snippet}
     </Popover.Trigger>
-    <Popover.Content
-      align="start"
-      class="max-w-(--cap-max-w)"
-      style="--cap-max-w: calc(100vw - 2 * var(--spacing-space-4))"
-      width="wide"
-    >
+    <Popover.Content align="start" class="max-w-cap-max-w" width="wide">
       <form
         class="flex flex-col gap-space-3"
         onsubmit={(event) => {

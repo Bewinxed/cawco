@@ -1234,14 +1234,13 @@
       data-ready={(!covered &&
         (previewFrame.loaded || previewFrame.standing !== null)) ||
         undefined}
-      class="absolute start-0 top-(--page-top) block h-(--page-h) w-(--page-w) scheme-light scheme-dark:scheme-dark bg-system-canvas opacity-0 transition-[opacity] duration-(--duration-fast) ease-out data-ready:opacity-100"
-      style:--page-top={paneSubject.underHead || paneSheet.inGraph
-        ? "0px"
-        : "var(--side-room, 0px)"}
-      style:--page-h="calc(100% - var(--page-top))"
-      style:--page-w={tuneBeside && !paneLayout.railSheet
-        ? "calc(100% - var(--spacing) * 72 - 2 * var(--spacing-space-3))"
-        : "100%"}
+      class={[
+        "absolute start-0 block scheme-light scheme-dark:scheme-dark bg-system-canvas opacity-0 transition-[opacity] duration-(--duration-fast) ease-out data-ready:opacity-100",
+        paneSubject.underHead || paneSheet.inGraph
+          ? "top-0 h-full"
+          : "top-side-room h-page-under-head",
+        tuneBeside && !paneLayout.railSheet ? "w-page-beside-tune" : "w-full",
+      ]}
       allow="clipboard-write"
       onerror={() => previewFrame.loadedFrame(key)}
       onload={() => {
@@ -1272,8 +1271,10 @@
     <div
       data-slot="canvas-slot"
       aria-hidden="true"
-      class="absolute inset-x-0 bottom-0 top-(--slot-top) pointer-events-none"
-      style:--slot-top={inset ? "0px" : "var(--side-room, 0px)"}
+      class={[
+        "absolute inset-x-0 bottom-0 pointer-events-none",
+        inset ? "top-0" : "top-side-room",
+      ]}
       bind:this={paneCanvas.canvasSlot}
     ></div>
   {:else if paneSubject.isBrowser && paneSubject.artifact}
@@ -1362,9 +1363,8 @@
             "absolute z-2 flex min-h-0 flex-col overflow-hidden p-space-3",
             paneLayout.railSheet
               ? "inset-x-space-3 bottom-space-3 max-h-1/2"
-              : "end-space-3 top-(--face-top) bottom-space-3 w-72",
+              : "end-space-3 top-face-top bottom-space-3 w-72 preview-face-top",
           ]}
-          style:--face-top="calc(var(--side-room, 0px) + var(--spacing-space-3))"
           data-slot="tune-beside"
         >
           {@render tuneFace()}
@@ -1375,7 +1375,7 @@
       data-ready={well.kind !== "loading" || undefined}
       data-slot="cover"
       aria-hidden={waiting ? undefined : "true"}
-      class="group/cover absolute inset-0 pt-(--side-room,0px) bg-bg-2 pointer-events-none transition-[opacity] duration-(--duration-fast) ease-out data-ready:opacity-0"
+      class="group/cover absolute inset-0 pt-side-room bg-bg-2 pointer-events-none transition-[opacity] duration-(--duration-fast) ease-out data-ready:opacity-0"
       role={waiting ? "status" : undefined}
       {@attach (node) => {
         // Ready, the cover and its skeleton go in the skeleton's reveal and
@@ -1421,7 +1421,7 @@
     <div
       data-slot="down"
       data-unopened
-      class="absolute inset-0 overflow-auto pt-(--side-room,0px) bg-bg-2"
+      class="absolute inset-0 overflow-auto pt-side-room bg-bg-2"
       role="alert"
       transition:appear
     >
@@ -1445,7 +1445,7 @@
          own cause, its fix, and where to switch how previews are reached. -->
     <div
       data-slot="down"
-      class="absolute inset-0 overflow-auto pt-(--side-room,0px) bg-bg-2"
+      class="absolute inset-0 overflow-auto pt-side-room bg-bg-2"
       role="alert"
       transition:appear
     >
@@ -1474,7 +1474,7 @@
     <!-- The stage or the server didn't start, or failed its restarts: where the page would be. -->
     <div
       data-slot="down"
-      class="absolute inset-0 overflow-auto pt-(--side-room,0px) bg-bg-2"
+      class="absolute inset-0 overflow-auto pt-side-room bg-bg-2"
       role="alert"
       transition:appear
     >
@@ -1508,7 +1508,7 @@
     <!-- On its way past the time its stage is given: never an endless cover. -->
     <div
       data-slot="down"
-      class="absolute inset-0 overflow-auto pt-(--side-room,0px) bg-bg-2"
+      class="absolute inset-0 overflow-auto pt-side-room bg-bg-2"
       data-never-drawn
       role="alert"
       transition:appear
@@ -1549,7 +1549,7 @@
     <div
       data-slot="down"
       data-down="unrecorded"
-      class="absolute inset-0 overflow-auto pt-(--side-room,0px) bg-bg-2"
+      class="absolute inset-0 overflow-auto pt-side-room bg-bg-2"
       role="alert"
       transition:appear
     >
@@ -1573,7 +1573,7 @@
     <FrameDown
       actionSize="sm"
       {...downWays}
-      class="absolute inset-0 pt-(--side-room,0px)"
+      class="absolute inset-0 pt-side-room"
       down={well.down}
       names={{
         machine: downMachine,
@@ -1588,7 +1588,7 @@
     <!-- The browser's own error page stands in the frame: said in words, with the way back. -->
     <div
       data-slot="down"
-      class="absolute inset-0 overflow-auto pt-(--side-room,0px) bg-bg-2"
+      class="absolute inset-0 overflow-auto pt-side-room bg-bg-2"
       data-not-loaded
       role="alert"
       transition:appear

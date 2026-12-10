@@ -730,7 +730,7 @@
              under it for the frame the clip lands. -->
     <span
       data-needs-caw-covered={covering || undefined}
-      class="group/face relative col-start-1 row-start-1 start-(--face-x) top-(--face-y) grid size-(--side) caw-head-side data-needs-caw-covered:invisible"
+      class="group/face relative col-start-1 row-start-1 start-(--face-x) top-(--face-y) grid size-needs-caw-side caw-head-side data-needs-caw-covered:invisible"
       data-caw-phase={phase}
       {@attach faceSide}
       style:--bleed="{CAW_STILL_BLEED}px"
@@ -751,9 +751,7 @@
                clips it holds the last one's. -->
       <canvas
         aria-hidden="true"
-        class="invisible absolute inset-(--clip-inset) size-(--clip-side) group-data-needs-caw-covered/face:visible"
-        style:--clip-inset="calc(var(--bleed) * -1)"
-        style:--clip-side="calc(var(--side) + 2 * var(--bleed))"
+        class="invisible absolute inset-clip-inset size-clip-side group-data-needs-caw-covered/face:visible"
         bind:this={clipCanvas}
       ></canvas>
     </span>

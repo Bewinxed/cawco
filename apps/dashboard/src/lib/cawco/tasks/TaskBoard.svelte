@@ -245,8 +245,7 @@
     {#if railOpen}
       <div
         data-slot="rail-open"
-        class="mb-space-3 flex min-h-0 w-(--w) flex-none flex-col gap-space-1 max-phone:w-full"
-        style:--w="min(calc(var(--spacing) * 88), 80%)"
+        class="mb-space-3 flex min-h-0 w-task-board-w flex-none flex-col gap-space-1 max-phone:w-full"
       >
         <TaskColumn
           archived

@@ -2099,7 +2099,7 @@
           data-slot="project-page"
           data-project-page
           data-safe-bottom
-          class="flex h-full min-h-0 flex-1 flex-col overflow-hidden max-phone:@container-size max-phone:overflow-x-hidden max-phone:overflow-y-auto max-phone:overscroll-y-contain max-phone:pb-(--safe-bottom)"
+          class="flex h-full min-h-0 flex-1 flex-col overflow-hidden max-phone:@container-size max-phone:overflow-x-hidden max-phone:overflow-y-auto max-phone:overscroll-y-contain max-phone:pb-safe-bottom"
         >
           {#key openFile}
             <FolderFile
@@ -2116,7 +2116,7 @@
           data-slot="project-page"
           data-project-page
           data-safe-bottom
-          class="flex h-full min-h-0 flex-1 flex-col overflow-hidden max-phone:@container-size max-phone:overflow-x-hidden max-phone:overflow-y-auto max-phone:overscroll-y-contain max-phone:pb-(--safe-bottom)"
+          class="flex h-full min-h-0 flex-1 flex-col overflow-hidden max-phone:@container-size max-phone:overflow-x-hidden max-phone:overflow-y-auto max-phone:overscroll-y-contain max-phone:pb-safe-bottom"
         >
           <TaskPane
             {allowedFrom}
@@ -2150,12 +2150,10 @@
             data-project-page
             data-safe-bottom
             class={[
-              "flex h-full min-h-0 flex-1 flex-col overflow-hidden max-phone:@container-size max-phone:overflow-x-hidden max-phone:overflow-y-auto max-phone:overscroll-y-contain max-phone:pb-(--bar-reach) max-phone:scroll-pb-(--reveal-foot) max-phone:fade-inset-end-(--bar-fade-inset)",
+              "flex h-full min-h-0 flex-1 flex-col overflow-hidden max-phone:@container-size max-phone:overflow-x-hidden max-phone:overflow-y-auto max-phone:overscroll-y-contain max-phone:pb-bar-reach project-page-reach max-phone:scroll-pb-(--reveal-foot) max-phone:fade-inset-end-(--bar-fade-inset)",
               fadeOn === "page" && "kit-edge-fade-block",
             ]}
             style:--reveal-foot={`max(${docked ? "85vh" : "var(--bar-reach)"}, var(--fade-foot))`}
-            style:--bar-reach={"calc(var(--composer-top) + var(--spacing-space-3))"}
-            style:--bar-fade-inset={"calc(var(--bar-reach) - var(--spacing-space-3))"}
           >
             <ProjectHead
               {lead}
@@ -2352,9 +2350,12 @@
       awaiting ||
       reading.current}
     class={[
-      "group flex min-h-0 max-w-full flex-auto flex-col overflow-y-auto pt-0 view-board:overflow-hidden view-canvas:overflow-hidden view-decisions-page:overflow-hidden max-phone:shrink-0 max-phone:overflow-visible max-phone:view-board:overflow-visible max-phone:view-canvas:basis-0 max-phone:view-canvas:min-h-(--pane-min) max-phone:view-canvas:overflow-visible max-phone:view-decisions-page:basis-0 max-phone:view-decisions-page:min-h-(--pane-min) max-phone:view-decisions-page:overflow-visible",
+      "group flex min-h-0 max-w-full flex-auto flex-col overflow-y-auto pt-0 view-board:overflow-hidden view-canvas:overflow-hidden view-decisions-page:overflow-hidden max-phone:shrink-0 max-phone:overflow-visible max-phone:view-board:overflow-visible max-phone:view-canvas:basis-0 max-phone:view-canvas:overflow-visible max-phone:view-decisions-page:basis-0 max-phone:view-decisions-page:overflow-visible",
       PANE_INSET,
       PANE_INSET_OFF,
+      docked
+        ? "max-phone:view-canvas:min-h-project-pane-min-docked max-phone:view-decisions-page:min-h-project-pane-min-docked"
+        : "max-phone:view-canvas:min-h-project-pane-min max-phone:view-decisions-page:min-h-project-pane-min",
       fadeOn === "pane" && "kit-edge-fade-block",
       paneFoot,
     ]}
@@ -2365,7 +2366,6 @@
     style:--draft-bleed-start={sheetQuery.current
       ? "var(--spacing-space-4)"
       : "var(--spacing-space-6)"}
-    style:--pane-min={docked ? "calc(50cqb + 85vh)" : "50cqb"}
   >
     {#if reading.current}
       <!-- The board at its real layout, its columns standing empty: the
@@ -2438,10 +2438,9 @@
     <Popover.Content
       align="end"
       bare
-      class="w-(--ask-w)"
+      class="w-ask-w"
       customAnchor={askAnchor}
       side="bottom"
-      style="--ask-w: min(calc(var(--spacing) * 95), calc(100vw - 2 * var(--spacing-space-3)))"
     >
       <div
         class="relative w-full"

@@ -237,11 +237,10 @@
         </RadioGroup.Item>
         {#if acted}
           <Button
-            class="absolute start-(--action-off) bottom-(--action-off) z-4"
+            class="absolute start-template-action-off bottom-template-action-off z-4"
             label={acted.label}
             onclick={acted.onclick}
             size="sm"
-            style="--action-off: calc(var(--spacing-space-4) + 1px)"
             variant="neutral"
           />
         {/if}

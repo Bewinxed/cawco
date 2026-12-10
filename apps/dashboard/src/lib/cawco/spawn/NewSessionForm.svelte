@@ -2379,7 +2379,7 @@
   {#if moveStep}
     <div
       data-slot="back"
-      class="flex flex-none pt-(--sheet-room) pb-space-2"
+      class="flex flex-none pt-sheet-room pb-space-2"
       inert={busy}
     >
       <Button data-vaul-no-drag onclick={back} size="sm" variant="ghost">
@@ -2450,12 +2450,9 @@
   class={[
     "fai-scroll kit-edge-fade-block group min-h-0 flex-initial overflow-auto rounded-lg bg-bg px-space-4 pt-space-4 pb-space-6 max-phone:-mx-space-1 max-phone:touch-pan-y max-phone:overscroll-contain max-phone:rounded-none max-phone:bg-transparent max-phone:px-space-1 max-phone:pb-space-4",
     sheet && !moveStep
-      ? "max-phone:pt-(--body-top) max-phone:scroll-pt-(--body-top) max-phone:scroll-timeline-transcript-head"
+      ? "max-phone:pt-ns-body-top max-phone:scroll-pt-ns-body-top max-phone:scroll-timeline-transcript-head"
       : "max-phone:pt-space-3",
   ]}
-  style:--body-top={sheet && !moveStep
-    ? "calc(var(--sheet-room) + var(--spacing-space-3))"
-    : undefined}
   data-stepped={moveStep || undefined}
   data-vaul-no-drag
   inert={busy}

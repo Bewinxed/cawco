@@ -381,7 +381,7 @@
    * where a reader who outruns the reads finds the turns still coming,
    * never a line laid over a row.
    *
-   * On iOS WebKit it stands `OLDER_SCREENS` of the largest viewport tall
+   * On iOS WebKit it stands twenty of the largest viewport tall
    * (`lvh`, which neither iOS's bars nor its keyboard change), the skeleton
    * at its foot. There virtua writes no scroll while a touch scroll moves,
    * and holds every row put in front or measured above the view as rows
@@ -394,10 +394,8 @@
    * the held rows over it and over the scroller's top. Elsewhere virtua
    * writes as it goes, and the room is the skeleton's own height.
    */
-  const OLDER_SCREENS = 20;
   /** Rows the first screen at the reader's place draws from the one at the view's top: a desk's screen of short rows, those past the view skipped (ServedRows). */
   const PLACE_ROWS = 24;
-  const OLDER_ROOM = `${OLDER_SCREENS * 100}lvh`;
   /** Turns of the skeleton in the room, from its foot up. */
   const OLDER_TURNS = 3;
   /**
@@ -569,7 +567,7 @@
 </script>
 
 <!-- The room before the rows while a page before them is unread
-     (`OLDER_ROOM`): the transcript's own turns, as its skeleton draws them,
+     (`h-older-room`): the transcript's own turns, as its skeleton draws them,
      in the part of the room the rows virtua holds in front of the list do
      not take (`held`, px, from the room's foot), standing on them, so they
      end where the first row drawn begins. Held to the view's foot while the
@@ -587,8 +585,7 @@
 {#snippet olderRoom(held: number)}
   <div
     data-slot="older-room"
-    class="flex flex-col overflow-clip supports-[-webkit-touch-callout:none]:h-(--older-room)"
-    style:--older-room={OLDER_ROOM}
+    class="flex flex-col overflow-clip supports-[-webkit-touch-callout:none]:h-older-room"
     style:--older-held="{held}px"
   >
     <div class="flex min-h-0 flex-auto flex-col justify-end">
@@ -1011,10 +1008,9 @@
        at the bottom and the not-caught-up line over them. -->
   <div
     data-slot="dock"
-    class="sticky z-2 bottom-(--dock-bottom) h-0 flex flex-col justify-box-end items-center pointer-events-none"
+    class="sticky z-2 bottom-transcript-dock-bottom h-0 flex flex-col justify-box-end items-center pointer-events-none"
     style:--latest-inset={latestInset}
     style:--parked-room="{parkedHeight}px"
-    style:--dock-bottom={"var(--latest-inset, calc(var(--foot-room) - var(--spacing-space-4) + var(--spacing-space-2) + var(--parked-room, 0px)))"}
   >
     <!-- The lines that stand until something lands, measured for the room
          the foot keeps them (`dockRoom`). The pills under them reserve none:
@@ -1061,9 +1057,7 @@
       {/if}
     </div>
     {#if rowBuild.catching || finder.showLatest || finder.showBack}
-      <div
-        class="flex justify-center items-box-end gap-space-2 mt-(--pills-step)"
-      >
+      <div class="flex justify-center items-box-end gap-space-2 mt-pills-step">
         {#if rowBuild.catching}
           <CatchUp />
         {/if}
@@ -1104,7 +1098,6 @@
   <div
     {@attach served.read}
     data-slot="first-screen"
-    style:--foot-room={FOOT_ROOM}
     class="absolute inset-0 isolate flex flex-col-reverse overflow-y-auto anchor-none ps-space-6 pe-space-6 reading-visual max-desk:ps-space-4 max-desk:pe-space-4 tx-columns"
   >
     <!-- The foot's auto margin takes the room a short conversation leaves
@@ -1113,10 +1106,7 @@
          its foot as the list's tail does. Held to the foot, a short one's
          rows stood 148px lower than the list's on a phone, and moved there
          as the list took their place. -->
-    <div
-      aria-hidden="true"
-      class="isolate mb-auto h-(--foot-room) shrink-0"
-    ></div>
+    <div aria-hidden="true" class="isolate mb-auto h-foot-room shrink-0"></div>
     <!-- No room before these rows: the turns before them are the list's
          to bring, once it is drawn. The server's copy of the room drew a
          skeleton of turns above rows it had already drawn, every layer of

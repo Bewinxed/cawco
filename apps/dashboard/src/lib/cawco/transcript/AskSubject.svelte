@@ -93,7 +93,7 @@
 >
   <span
     aria-hidden="true"
-    class="grid size-(--chip-mark) flex-none place-items-center {row.color}"
+    class="grid size-chip-mark flex-none place-items-center {row.color}"
     data-box
     data-slot="mark"
   >
