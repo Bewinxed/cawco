@@ -22,3 +22,6 @@
 </div>
 <span class="text-red">Failed</span>
 <span class="text-danger">Failed</span>
+<div class="fixed z-40"></div>
+<div class="fixed z-(--layer-dock)"></div>
+<div class="fixed z-(--z)" style:--z="calc(var(--layer-top) + 10)"></div>
