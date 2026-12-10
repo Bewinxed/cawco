@@ -1,0 +1,5 @@
+/* The roles are declared here: the rule leaves the token sheets alone. */
+.type-code {
+  font: var(--font-weight-normal) var(--text-sm) / var(--leading-code)
+    var(--font-mono);
+}
