@@ -304,14 +304,14 @@
              them for a frame of the glide cuts them evenly; MorphText's
              letters stand centred too. -->
         <span
-          class="flex min-w-0 flex-auto items-center justify-center gap-1.5 overflow-clip [&_[data-slot=letters]]:text-center"
+          class="flex min-w-0 flex-auto items-center justify-center gap-space-2 overflow-clip [&_[data-slot=letters]]:text-center"
           >{@render said(payload)}</span
         >
         <!-- The same words laid out unseen at their own size: the size the
              tooltip goes to. -->
         <span
           aria-hidden="true"
-          class="pointer-events-none invisible absolute start-0 top-0 inline-flex w-max max-w-80 items-center gap-1.5 px-2.5 py-1.5"
+          class="pointer-events-none invisible absolute start-0 top-0 inline-flex w-max max-w-80 items-center gap-space-2 px-space-3 py-space-2"
           {@attach measure}
         >
           {@render said(payload, true)}

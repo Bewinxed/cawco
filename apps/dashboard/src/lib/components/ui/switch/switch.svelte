@@ -16,7 +16,7 @@
 <SwitchPrimitive.Root
   class={cn(
     "peer group/switch relative inline-flex shrink-0 items-center",
-    "rounded-pill p-0.5 focus-halo",
+    "rounded-pill p-switch-inset focus-halo",
     /* Its track's colour turns over --duration-base, and it takes the press
        every compact control takes (DESIGN.md, The Press Rule) where motion
        is welcome, shrinking over --duration-fast as every press does. Its hit area (`hitbox`) is `pointer-area`'s 24px on a pointer device
