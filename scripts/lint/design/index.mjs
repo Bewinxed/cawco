@@ -300,8 +300,12 @@ function optionsFor(rule, file) {
       // element (`closest`), not styles: "Adding the class `nodrag` to an
       // element ensures that interacting with it doesn't trigger a drag" and
       // "Adding the `nopan` class prevents this behavior"
-      // (https://svelteflow.dev/learn/customization/utility-classes).
-      return { allow: ["nodrag", "nopan"] };
+      // (https://svelteflow.dev/learn/customization/utility-classes). And
+      // @tailwindcss/typography's boundary, which its rules read as
+      // `[class~="not-prose"]`, never as a class: "Use the not-prose class
+      // to undo typography styles" (github.com/tailwindlabs/tailwindcss-
+      // typography, "Undoing typography styles").
+      return { allow: ["nodrag", "nopan", "not-prose"] };
     case "house/no-arbitrary-length":
     case "house/no-color-share":
     case "house/no-style-sums":
