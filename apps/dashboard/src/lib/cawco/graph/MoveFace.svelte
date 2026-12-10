@@ -727,7 +727,7 @@
     fade: "bg-label-orange-tint border-label-orange",
     tint: "bg-label-purple-tint border-label-purple",
     effect: "bg-label-green-tint border-label-green",
-    other: "bg-tx-2/22 border-tx-2",
+    other: "bg-label-neutral-tint border-tx-2",
   };
   /** The drawer's head line while the move has no rows to play. */
   const peekLine = $derived.by(() => {

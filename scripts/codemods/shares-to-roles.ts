@@ -24,6 +24,9 @@
  *                          other field's placeholder
  *   bg-green/10, bg-red/10 a change's added and removed line, the label's
  *                          tint on its own ground (theme.css `-tint`)
+ *   bg-(--c)/42, /22       an account lane's headroom and ghost bar,
+ *                          `lane-headroom` and `lane-ghost` (theme.css)
+ *   bg-tx-2/22             a clip kind with no label, `label-neutral-tint`
  *
  * And the one notice that drew its caution with a share (TuneFace's
  * refusal) becomes the kit's warning Alert, the notice recipe (ui/alert).
@@ -62,6 +65,12 @@ const MAP: Record<string, string> = {
   "text-current/50": "text-tx-2",
   "bg-green/10": "bg-label-green-tint",
   "bg-red/10": "bg-label-red-tint",
+  // The class reader's second reach (2026-12-10): a lane's own colour at
+  // its headroom's and its ghost's share, and a clip kind with no label of
+  // its own on the neutral label's tint, as every other kind is on its own.
+  "bg-(--c)/42": "bg-lane-headroom",
+  "bg-(--c)/22": "bg-lane-ghost",
+  "bg-tx-2/22": "bg-label-neutral-tint",
 };
 
 /** Whole-text rewrites no class map can make: a notice becomes the kit's. */
