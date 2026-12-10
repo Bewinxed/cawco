@@ -58,7 +58,7 @@
   const thumb = edgeVariants({
     rise: "flow",
     class:
-      "block size-space-4 rounded-pill border-2 border-bg outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-1",
+      "block size-space-4 rounded-pill border-2 border-bg outline-none focus-halo",
   });
 </script>
 
