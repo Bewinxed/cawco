@@ -957,7 +957,7 @@
       "flex min-h-0 flex-col",
       sheet && "max-h-none flex-auto pt-sheet-room",
     ]}
-    style:--ring-ground="var(--color-bg)"
+    style:--ring-ground="var(--ground)"
     {@attach morph()}
   >
     {#if !(shown || gap) && notes.length === 0}
@@ -1206,10 +1206,9 @@
 {#snippet strip()}
   <div
     data-slot="strip"
-    class="group/strip relative w-full min-w-0 rounded-sm bg-(--ring-ground) variant-home:rounded-sm"
+    class="group/strip relative w-full min-w-0 rounded-sm ground-here variant-home:rounded-sm"
     data-variant={variant}
-    style:--ring-ground="var(--strip-ground, var(--color-bg))"
-    style:--strip-ground={variant === "home" ? "var(--color-bg)" : undefined}
+    style:--ring-ground="var(--ground)"
   >
     {#if touch.current}
       <!-- On touch every account rises in the house sheet, as a tab's details

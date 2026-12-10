@@ -42,7 +42,7 @@
 <div
   bind:this={shell}
   class={[
-    "@container/shell contain-layout min-h-(--frame-h) bg-bg-2 pbe-space-8",
+    "@container/shell contain-layout min-h-(--frame-h) pbe-space-8",
     width === undefined ? "w-full" : "w-(--frame-w)",
   ]}
   style:--frame-h={height === undefined ? undefined : `${height}px`}

@@ -19,7 +19,7 @@ Read at `origin/cawco/design-line` 74c28725a2 (2026-12-10). Counts are from `app
 | --- | --- | --- |
 | L1 Surface ladder is Rebuilt v2 | tokens.ts output, token-contrast-check, flexoki-dark-check | see L3 |
 | L2 A level is CSS alone | `house/no-level-by-hand` (held) | 5 |
-| L3 A piece takes its ground from where it stands | `house/no-hand-ground` (resting grounds; `ground-here` its one exception) | 0 (175 sorted in person-reads.md, applied by `grounds-to-ladder.ts`) |
+| L3 A piece takes its ground from where it stands | `house/no-hand-ground` and `no-hand-ground.grit`, in every file but the token sheets (the ladder's `ground-here`, `ground-below`, `ground-above` and its colour tokens the ways) | 0 (175 in feature code by `grounds-to-ladder.ts`; 156 in the kit, the board, the sheets and the strings by `grounds-everywhere.ts`; both sorted in person-reads.md) |
 | L4 Feature code names no surface recipe | `house/no-recipe-outside-kit` | 49 (37, plus the 6 hand pickers' fields the grounds sweep put on `control control-field`) |
 | L5 A recess is the level below, with its sunk shadow | `recess`, `code-well`, `control-sunk` recipes | 6 hand `shadow-(--sunk)` (shadow sweep) |
 | L6 Edge: a ring over a contact shadow, never a border over a shadow | `house/no-border-over-lift` | 0 (found 2) |

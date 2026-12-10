@@ -35,7 +35,7 @@
 </script>
 
 {#if scene}
-  <div class="h-120 w-271 max-w-full bg-bg-2">
+  <div class="h-120 w-271 max-w-full">
     <EmptyState {line} pad="pane" {primary} {scene} {title} />
   </div>
 {:else if icon}

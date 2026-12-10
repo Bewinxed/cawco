@@ -65,17 +65,20 @@ const INK: TuneStep[] = [
   token: `--color-${name}`,
   value: value ?? "",
 }));
+/** A fill's steps: the ladder's grounds where the piece stands, then the interface greys and the accent. */
 const FILL: TuneStep[] = [
-  ["bg", "var(--color-bg)"],
-  ["bg-2", "var(--color-bg-2)"],
-  ["ui", "var(--color-ui)"],
-  ["ui-2", "var(--color-ui-2)"],
-  ["accent", "var(--color-accent)"],
-].map(([name, value]) => ({
-  name: name ?? "",
-  token: `--color-${name}`,
-  value: value ?? "",
-}));
+  { name: "ground", token: "--ground", value: "var(--ground)" },
+  { name: "ground-down", token: "--ground-down", value: "var(--ground-down)" },
+  ...[
+    ["ui", "var(--color-ui)"],
+    ["ui-2", "var(--color-ui-2)"],
+    ["accent", "var(--color-accent)"],
+  ].map(([name, value]) => ({
+    name: name ?? "",
+    token: `--color-${name}`,
+    value: value ?? "",
+  })),
+];
 const STROKE_COLOR: TuneStep[] = [
   ["ui", "var(--color-ui)"],
   ["ui-2", "var(--color-ui-2)"],

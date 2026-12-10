@@ -156,8 +156,8 @@
 
   const swatchRing = (selected: boolean) =>
     selected
-      ? `ring-2 ${colorView.changed ? "ring-accent" : "ring-tx"} ring-offset-1 ring-offset-bg`
-      : "can-hover:hover:ring-2 can-hover:hover:ring-ui-3 ring-offset-1 ring-offset-bg";
+      ? `ring-2 ${colorView.changed ? "ring-accent" : "ring-tx"} ring-offset-1 ring-offset-ground-here`
+      : "can-hover:hover:ring-2 can-hover:hover:ring-ui-3 ring-offset-1 ring-offset-ground-here";
 </script>
 
 <div

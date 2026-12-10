@@ -44,7 +44,7 @@
      screen's centre, which in a states file's frame is the frame's. -->
 <section
   class={[
-    "flex w-full flex-col bg-(--ground) p-space-6",
+    "flex w-full flex-col ground-here p-space-6",
     float === "dialog" ? "relative min-h-120 contain-layout" : "min-h-90",
   ]}
   data-layer-frame={float === "dialog" ? "" : undefined}

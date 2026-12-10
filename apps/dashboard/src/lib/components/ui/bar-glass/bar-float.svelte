@@ -20,6 +20,7 @@
    * The surface it heads is its positioning box (`relative`).
    */
   import type { Snippet } from "svelte";
+  import type { HeadFadeTint } from "#lib/components/ui/scroll-edge/head-fade.svelte";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
 
   let {
@@ -34,8 +35,8 @@
     center?: Snippet;
     /** What acts on the view, then More, the prominent action and Close. */
     trailing?: Snippet;
-    /** The ground the content stands on, a background class, for the scroll edge (HeadFade's `tint`). */
-    tint?: string;
+    /** The ground the content stands on, for the scroll edge (HeadFade's `tint`). */
+    tint?: HeadFadeTint;
   } = $props();
 </script>
 

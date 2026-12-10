@@ -6,11 +6,11 @@
      house's default clock; its rule and its ink stand still (a scheme's
      change recolours every row at once, with no tween row by row). */
   const tableRowVariants = tv({
-    base: "border-b transition-[background-color] data-[state=selected]:bg-bg-2",
+    base: "border-b transition-[background-color] data-[state=selected]:ground-below",
     variants: {
       variant: {
         /** The header's band: no rule, on the band surface. */
-        band: "border-0 bg-bg-2",
+        band: "border-0 ground-below",
         /*
          * A body's last row: TableBody's `[&_tr:last-child]:border-0` (0,2,1)
          * writes every side's width and style there. Where a row's own bottom
@@ -43,7 +43,7 @@
          * the card's raised one, an open slot at the card's end.
          */
         offered:
-          "border-b-none bg-bg [&:is(tbody>tr):last-child]:border-b-none",
+          "border-b-none ground-below [&:is(tbody>tr):last-child]:border-b-none",
       },
       /** A row whose subject is away (an offline machine). */
       inactive: { true: "opacity-50" },

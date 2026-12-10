@@ -74,7 +74,7 @@
 <footer
   data-slot={slot}
   data-on-padding={onPadding || undefined}
-  class="sticky -bottom-space-2 z-1 mt-auto flex flex-none flex-col gap-space-3 ground-here pt-space-3 pb-foot-pb data-on-padding:-mb-space-6 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-10 before:bg-linear-to-b/srgb before:from-transparent before:to-(--surface-ground) before:opacity-0 before:transition-[opacity] before:duration-(--duration-fast) before:ease-out data-stuck:before:opacity-100 max-phone:before:h-space-4"
+  class="sticky -bottom-space-2 z-1 mt-auto flex flex-none flex-col gap-space-3 ground-here pt-space-3 pb-foot-pb data-on-padding:-mb-space-6 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-10 before:bg-linear-to-b/srgb before:from-ground-clear before:to-ground-here before:opacity-0 before:transition-[opacity] before:duration-(--duration-fast) before:ease-out data-stuck:before:opacity-100 max-phone:before:h-space-4"
   data-safe-bottom
   {@attach aboveKeyboard()}
   {@attach stuck}

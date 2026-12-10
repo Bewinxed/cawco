@@ -40,7 +40,7 @@
   ];
 </script>
 
-<div class="w-desk max-w-full bg-bg p-space-4">
+<div class="w-desk max-w-full ground-here p-space-4">
   <Bento>
     {#each CARDS as card, at (card.title)}
       {#if wide && at === 1}

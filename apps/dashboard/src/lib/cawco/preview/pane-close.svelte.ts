@@ -68,7 +68,7 @@ export class PaneClose {
       width: `${rect.width}px`,
       height: `${rect.height}px`,
       borderRadius: "var(--radius-lg)",
-      background: "var(--color-bg)",
+      background: "var(--ground-float)",
       pointerEvents: "none",
       zIndex: "var(--layer-flight)",
     });

@@ -23,7 +23,7 @@ import { tv } from "#lib/utils.js";
  * a baseline it stands centred on their first line.
  */
 export const iconTileVariants = tv({
-  base: "lead-mark flex-none rounded-sm transition-[background-color,color] duration-(--duration-slow) ease-out data-ink:bg-tx data-ink:text-bg data-ink:shadow-none [&_svg]:flex-none",
+  base: "lead-mark flex-none rounded-sm transition-[background-color,color] duration-(--duration-slow) ease-out data-ink:bg-tx data-ink:text-ground-here data-ink:shadow-none [&_svg]:flex-none",
   variants: {
     elevation: { lift: "", recess: "" },
     empty: {

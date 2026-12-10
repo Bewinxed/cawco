@@ -42,7 +42,7 @@
 
 <PartFrame>
   <div
-    class="@container/leaf level-pane relative flex h-200 max-h-dvh min-w-0 flex-col overflow-hidden bg-(--ground) contain-layout"
+    class="@container/leaf level-pane relative flex h-200 max-h-dvh min-w-0 flex-col overflow-hidden ground-here contain-layout"
     data-hang-layer={layer.id}
     data-slot="leaf"
   >

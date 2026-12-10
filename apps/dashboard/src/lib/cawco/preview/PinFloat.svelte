@@ -673,7 +673,7 @@
         <g class="stroke-ui-2" stroke-width="1">
           <path
             bind:this={shapePath}
-            class="fill-bg"
+            class="fill-ground-float"
             data-slot="pin-shape"
             id="{uid}-shape"
           />

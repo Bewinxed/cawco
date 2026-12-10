@@ -19,7 +19,7 @@
 </script>
 
 <div
-  class="relative h-220 w-full bg-bg-2 p-space-4 contain-layout"
+  class="relative h-220 w-full p-space-4 contain-layout"
   data-layer-frame
   data-slot="shell"
 >

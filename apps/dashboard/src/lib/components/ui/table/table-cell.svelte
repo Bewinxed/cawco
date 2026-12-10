@@ -18,13 +18,13 @@
         list: "type-meta num h-control-lg px-space-3 py-space-2 text-tx-2",
         /** A list cell that wells while its group (`group`) is open. */
         "list-opens":
-          "type-meta num h-control-lg px-space-3 py-space-2 text-tx-2 group-state-open:bg-bg-2",
+          "type-meta num h-control-lg px-space-3 py-space-2 text-tx-2 group-state-open:ground-below",
         /**
          * A row's detail across the table under it (`colspan`): what it
          * holds pads itself and wraps, and it wells with its row while its
          * group (`group`) is open, as `list-opens` does.
          */
-        detail: "p-0 whitespace-normal group-state-open:bg-bg-2",
+        detail: "p-0 whitespace-normal group-state-open:ground-below",
         /** A ledger's cell: the row's height holds it, no block padding. */
         ledger: "type-meta num h-control-lg px-space-3 py-0 text-tx-2",
         /**

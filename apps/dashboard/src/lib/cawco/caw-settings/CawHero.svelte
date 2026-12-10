@@ -160,7 +160,7 @@
     <!-- The scrim: the scene's lower part fades into the panel's surface,
          solid by its foot; the line stands below it, clear of the scene. -->
     <span
-      class="bg-linear-to-b/srgb absolute inset-x-0 bottom-0 z-2 h-1/4 from-transparent to-(--surface-ground) to-70%"
+      class="bg-linear-to-b/srgb absolute inset-x-0 bottom-0 z-2 h-1/4 from-transparent to-ground-above to-70%"
     ></span>
   </div>
 

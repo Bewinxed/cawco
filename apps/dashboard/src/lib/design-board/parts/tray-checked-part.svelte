@@ -28,7 +28,7 @@
 </script>
 
 <PartFrame>
-  <div class="relative h-56 min-w-0 overflow-clip bg-bg contain-layout">
+  <div class="relative h-56 min-w-0 overflow-clip ground-here contain-layout">
     <div class="pointer-events-none absolute inset-0 z-1">
       <Composer
         agentName="Claude Code"
