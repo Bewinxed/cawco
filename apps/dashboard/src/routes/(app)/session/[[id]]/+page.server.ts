@@ -1,10 +1,11 @@
+import { readWithin } from "@cawco/core/bounded";
 import type { ServerTail } from "#lib/cawco/stores/transcript-reads.svelte.js";
 import type { ServedTray } from "#lib/cawco/stores/work-items.svelte.js";
 import { placeOf } from "#lib/cawco/transcript/first-screen-fit.js";
 import type { ServedWaits } from "#lib/cawco/waiting/served-waits.js";
 import { isSessionTab } from "#lib/cawco/workspace/tabs.js";
 import { focusedIn, type WorkspaceV1 } from "#lib/cawco/workspace/tree.js";
-import { FIRST_SCREEN_PAGE } from "#lib/config.js";
+import { FIRST_SCREEN_PAGE, FIRST_SCREEN_WAIT_MS } from "#lib/config.js";
 import { hubThrough } from "#lib/platform/hub.js";
 import {
   hubAsk,
@@ -49,7 +50,9 @@ const landedOn = async (
  *
  * A read the hub refused is carried to the pane rather than dropped: the pane
  * paints that failure — the machine offline, the session not found, the read
- * failed — until its own read of the transcript answers.
+ * failed — until its own read of the transcript answers. A read still
+ * unanswered at `FIRST_SCREEN_WAIT_MS` is let go and serves no page: the
+ * page is answered without its rows, which the pane reads once it runs.
  *
  * The tray's work items are read with it: a delegate already running is
  * drawn in the tray by the server (work-items.svelte.ts `ServedTray`), not
@@ -66,13 +69,16 @@ const readPane = async (
   waits: ServedWaits | null;
 }> => {
   const hub = hubThrough(fetch);
-  const [asked, items, questions, parked] = await Promise.all([
-    hubAsk(
-      hub.api.instances({ id: viewId }).transcript.get({
-        query: through
-          ? { limit: String(FIRST_SCREEN_PAGE), through }
-          : { limit: String(FIRST_SCREEN_PAGE) },
-      })
+  const [read, items, questions, parked] = await Promise.all([
+    readWithin(FIRST_SCREEN_WAIT_MS, (signal) =>
+      hubAsk(
+        hub.api.instances({ id: viewId }).transcript.get({
+          query: through
+            ? { limit: String(FIRST_SCREEN_PAGE), through }
+            : { limit: String(FIRST_SCREEN_PAGE) },
+          fetch: { signal },
+        })
+      )
     ),
     hubRead(hub.api["work-items"].get({ query: { parent: viewId } })),
     hubRead(hub.api.instances({ id: viewId }).questions.get()),
@@ -89,6 +95,10 @@ const readPane = async (
           parked: parked.value.items,
         }
       : null;
+  if (read.kind === "unanswered") {
+    return { tail: null, tray, waits };
+  }
+  const asked = read.value;
   if (asked.ok) {
     return { tail: { ok: true, viewId, page: asked.value }, tray, waits };
   }

@@ -35,3 +35,14 @@ export const TRANSCRIPT_OLDER_PAGE = 250;
  * live-perf, its nav leg's `rowsAbovePx`).
  */
 export const FIRST_SCREEN_PAGE = 32;
+
+/**
+ * How long a cold load of `/session/<id>` waits for its first screen
+ * (+page.server.ts `readPane`): the hub's own line between a transcript read
+ * and a slow one (hub transcripts.ts `SLOW_LOAD_MS`, history.ts
+ * `SLOW_HISTORY_MS`). A read past it is let go here: the server sends the
+ * page with no rows, and the pane reads its transcript once the page runs,
+ * joining the read the hub still holds (transcripts.ts `load`). A machine
+ * that is away is answered at once and never waits it out.
+ */
+export const FIRST_SCREEN_WAIT_MS = 1000;
