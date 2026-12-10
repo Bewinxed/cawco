@@ -14,6 +14,7 @@
    */
   import { graphWords as words } from "@cawco/core/words/graph";
   import { untrack } from "svelte";
+  import { Button } from "#lib/components/ui/button/index.js";
   import { placeOpen } from "./list-place";
   import type { Review } from "./model";
   import type { StateCard } from "./state-card";
@@ -74,18 +75,22 @@
                 {#each outOf(id) as move (move.to)}
                   <!-- A move is a press of its own over the card's: it
                        opens on the Animation face, as the map's arrow does. -->
-                  <button
-                    type="button"
-                    class="hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area relative -mx-space-1 flex min-w-0 flex-wrap gap-x-space-2 rounded-xs px-space-1 text-start type-meta transition-control can-hover:hover:bg-ui"
+                  <Button
+                    align="row"
+                    class="-mx-mark-gap w-full"
+                    gap="loose"
                     onclick={() => onmove(move.from, move.to)}
+                    size="xs"
+                    variant="ghost"
+                    width="shrink"
                   >
                     {#if move.label}
                       <span class="text-tx">{move.label}</span>
                     {/if}
-                    <span class="min-w-0 text-tx-2 wrap-anywhere"
+                    <span class="min-w-0 truncate text-tx-2"
                       >{words.move(nameOf(move.from), nameOf(move.to))}</span
                     >
-                  </button>
+                  </Button>
                 {/each}
               </WholeCard>
             </li>
