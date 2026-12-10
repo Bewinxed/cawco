@@ -44,7 +44,6 @@
   import { MediaQuery } from "svelte/reactivity";
   import type { TransitionConfig } from "svelte/transition";
   import ContextMenuCopyItem from "#lib/cawco/ContextMenuCopyItem.svelte";
-  import { HOSTED_STRIP, SESSION_STRIP } from "#lib/cawco/tab-strips.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as ContextMenu from "#lib/components/ui/context-menu/index.js";
   import {
@@ -53,6 +52,10 @@
     TabsList,
     type TabsTravel,
   } from "#lib/components/ui/fluid-tabs/index.js";
+  import {
+    HOSTED_STRIP,
+    SESSION_STRIP,
+  } from "#lib/components/ui/fluid-tabs/strips.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import * as Tooltip from "#lib/components/ui/tooltip/index.js";
   import {

@@ -16,7 +16,7 @@ export type TabsSize = "default" | "compact";
 export type TabsVariant = "segmented" | "flat";
 /**
  * A host strip the track stands in, its tuning said by the host as classes
- * (cawco/tab-strips.ts): the root's, the track's, and the track's when it
+ * (strips.ts): the root's, the track's, and the track's when it
  * scrolls.
  */
 export interface TabsStrip {

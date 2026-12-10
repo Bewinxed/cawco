@@ -2,6 +2,12 @@
   import { transcriptWords } from "@cawco/core/words/transcript";
   import { Popover } from "bits-ui";
   import type { Snippet } from "svelte";
+  import { cardWidthIn, placeUnder } from "#lib/cawco/workspace/hang-place.js";
+  import {
+    TabItem,
+    Tabs,
+    TabsList,
+  } from "#lib/components/ui/fluid-tabs/index.js";
   /**
    * The session card (HangCard `details`, `tab`) in a frame of its own (its
    * states file's): hung open from the chosen tab of a session strip,
@@ -16,13 +22,7 @@
    * under the phone's screen.
    */
   // bits-ui's own popover, as PaneTabs hangs it: its bare content, in place.
-  import { SESSION_STRIP } from "#lib/cawco/tab-strips.js";
-  import { cardWidthIn, placeUnder } from "#lib/cawco/workspace/hang-place.js";
-  import {
-    TabItem,
-    Tabs,
-    TabsList,
-  } from "#lib/components/ui/fluid-tabs/index.js";
+  import { SESSION_STRIP } from "#lib/components/ui/fluid-tabs/strips.js";
   import HangCard from "#lib/components/ui/hang-card/hang-card.svelte";
   import { hangLayer } from "#lib/components/ui/hang-card/hang-layer.js";
 
