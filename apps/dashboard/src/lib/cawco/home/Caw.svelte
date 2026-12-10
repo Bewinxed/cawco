@@ -1,12 +1,15 @@
 <script lang="ts" module>
   import type { CawStatus } from "@cawco/core/project-conversation";
-  import {
-    Alignment,
-    Fit,
-    Layout,
-    Rive,
-    RuntimeLoader,
-  } from "@rive-app/canvas";
+  // Rive ships one build, a webpack UMD (rive.js, `main` alone), read off
+  // its default import: on the server, under `vite dev` and the built server
+  // alike, node loads it as CommonJS, whose `module.exports` is the default
+  // and whose named exports node's ESM loader cannot find; the client's
+  // bundler hands the same object over. Compiled into the server instead
+  // (`ssr.noExternal`), its wrapper runs as ESM, with no `module` and
+  // `this` undefined, and dev's render threw "Cannot set properties of
+  // undefined (setting 'rive')".
+  import type { Rive } from "@rive-app/canvas";
+  import riveCanvas from "@rive-app/canvas";
   import riveWasm from "@rive-app/canvas/rive.wasm?url";
   import rests from "../../../../../../assets/mascot/loops/rests.json";
   import {
@@ -88,8 +91,8 @@
   // Rive's web runtime takes its WASM from this app (the version the
   // package pins) and no CDN: the runtime's default URL and its jsdelivr
   // fallback are both off.
-  RuntimeLoader.setWasmUrl(riveWasm);
-  RuntimeLoader.setWasmFallbackUrl(null);
+  riveCanvas.RuntimeLoader.setWasmUrl(riveWasm);
+  riveCanvas.RuntimeLoader.setWasmFallbackUrl(null);
 
   /**
    * What the page's head prefetches: Rive's WASM and the file of the Caw a
@@ -176,7 +179,7 @@
     box: CawBox,
     dark: boolean
   ): Promise<CawStage> {
-    const rive = await RuntimeLoader.awaitInstance();
+    const rive = await riveCanvas.RuntimeLoader.awaitInstance();
     const file = await parsedFile(rive, status);
     const artboard = file.artboardByName("Caw");
     const machine = new rive.StateMachineInstance(
@@ -598,15 +601,15 @@
           if (gone) {
             return;
           }
-          rive = new Rive({
+          rive = new riveCanvas.Rive({
             canvas,
             buffer,
             stateMachine: "CawStates",
             autoBind: true,
             autoplay: true,
-            layout: new Layout({
-              fit: Fit.Contain,
-              alignment: Alignment.Center,
+            layout: new riveCanvas.Layout({
+              fit: riveCanvas.Fit.Contain,
+              alignment: riveCanvas.Alignment.Center,
             }),
             onLoadError: () => failed(),
             onLoad: () => {

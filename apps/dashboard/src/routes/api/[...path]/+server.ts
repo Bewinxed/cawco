@@ -99,6 +99,22 @@ const unreachedWords = (error: unknown): string => {
 };
 
 /**
+ * How a request goes on to the hub by its method. A read (GET, HEAD) carries
+ * its asker's signal, so it lets go of the hub once its asker is gone: the
+ * browser's tab closed, or a server render's own request dropped (kit's node
+ * `getRequest` aborts on a disconnect, never on a finished answer). A write
+ * carries its body, streamed through as bytes (an attached file is up to
+ * 100 MB and not text), and no signal: it runs to its end, so the hub is
+ * never left half a body.
+ */
+const hopOf = (
+  request: Request
+): { signal: AbortSignal } | { body: Request["body"]; duplex: "half" } =>
+  request.method === "GET" || request.method === "HEAD"
+    ? { signal: request.signal }
+    : { body: request.body, duplex: "half" };
+
+/**
  * Proxy all API requests to the hub server
  */
 async function proxyToHub(
@@ -128,7 +144,6 @@ async function proxyToHub(
   // A video element reads a machine's clip in ranges, and Safari plays none
   // whose server answers a range with the whole file (hub `rangedResponse`).
   const range = request.headers.get("range");
-  const hasBody = request.method !== "GET" && request.method !== "HEAD";
   // The body's own type as the browser said it (JSON for the API's calls,
   // the file's for a file the reader attached, `POST /api/files`), and none
   // when it said none. A type is never supplied here: the hub parses a
@@ -170,14 +185,12 @@ async function proxyToHub(
         ...(fileName && { "X-File-Name": fileName }),
         ...(range && { Range: range }),
       },
-      // Streamed through as bytes: an attached file is up to 100 MB and not text.
-      body: hasBody ? request.body : undefined,
       // A hub redirect is the browser's to follow, never this server's: a
       // GitHub App's sign-in sends the person on to GitHub's installation
       // page (hub connections.ts `appCreated`), where only their browser is
       // signed in.
       redirect: "manual",
-      ...(hasBody && { duplex: "half" as const }),
+      ...hopOf(request),
     });
 
     // Forward the response. Node's fetch (undici) cancels a body once the
@@ -240,6 +253,11 @@ async function proxyToHub(
       },
     });
   } catch (error) {
+    // Its asker left and the read was let go: no one reads this answer, and
+    // the hub was never at fault.
+    if (request.signal.aborted) {
+      return new Response(null, { status: 499 });
+    }
     console.warn(
       `[Proxy] ${request.method} ${targetUrl} did not reach the hub: ${unreachedWords(error)}`
     );
