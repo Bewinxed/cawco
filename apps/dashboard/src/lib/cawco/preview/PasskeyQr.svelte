@@ -15,14 +15,11 @@
   import { isRecord } from "@cawco/core/is-record";
   import { passkeyWords } from "@cawco/core/words/browser";
   import { Button } from "#lib/components/ui/button/index.js";
-  import {
-    edgeVariants,
-    elevatedVariants,
-  } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
+  import { QrCode } from "#lib/components/ui/qr-code/index.js";
   import { IconKey } from "#lib/icons.js";
   import { appear } from "#lib/platform/motion/curves.svelte.js";
   import { sendIfOpen } from "../hub/socket.svelte";
-  import { qrPath } from "../qr-path";
   import { dismissPasskeyQr } from "../stores/passkey-qr.svelte";
   import { passkeyStatus } from "../stores/passkey-relay.svelte";
 
@@ -92,8 +89,6 @@
     return () => window.removeEventListener("message", onMessage);
   });
 
-  const code = $derived(qrPath(frame.fidoUri));
-
   const rpDisplay = $derived(
     frame.rpOrigin ? frame.rpOrigin.replace(/^https?:\/\//u, "") : null
   );
@@ -143,17 +138,7 @@
 
       <!-- Inline QR code: the raised surface behind it, the modules in
              ink-strong, as the house's PhoneQr draws its own. -->
-      <svg
-        class={[
-          "block size-48 flex-none rounded-sm bg-bg text-tx",
-          edgeVariants({ rise: "flow" }),
-        ]}
-        aria-label={passkeyWords.qrCode}
-        role="img"
-        viewBox="0 0 {code.size} {code.size}"
-      >
-        <path d={code.path} fill="currentColor" shape-rendering="crispEdges" />
-      </svg>
+      <QrCode label={passkeyWords.qrCode} size="lg" value={frame.fidoUri} />
 
       <!-- Scan instructions. -->
       <p class="m-0 type-body text-center text-pretty text-tx-2">

@@ -37,7 +37,7 @@ import type { TabsStrip } from "#lib/components/ui/fluid-tabs/index.js";
  * rounded, a lone tab both.
  */
 const FLAT_LIST =
-  "[--item:var(--strip-item)] [--px:var(--strip-px)] coarse:[--item:var(--strip-item)] gap-0 [&_[data-slot=ff-tab]]:rounded-none [&>[data-slot=segment]]:rounded-none [&>[data-slot=ring]]:rounded-none [&_[data-slot=ff-tab][data-tab-index='0']]:rounded-ss-sm [&_[data-slot=ff-tab][data-tab-last]]:rounded-se-sm [&>[data-slot=segment][data-first]]:rounded-ss-sm [&>[data-slot=segment][data-last]]:rounded-se-sm [&>[data-slot=ring][data-first]]:rounded-ss-sm [&>[data-slot=ring][data-last]]:rounded-se-sm [&>[data-slot=segment]]:bg-(--ground) [&_[data-slot=ff-tab]]:bg-(--ground-down)";
+  "[--item:var(--strip-item)] [--px:var(--strip-px)] coarse:[--item:var(--strip-item)] gap-0 [&_[data-slot=ff-tab]]:rounded-none [&>[data-slot=segment]]:rounded-none [&>[data-slot=ring]]:rounded-none [&_[data-slot=ff-tab][data-tab-index='0']]:rounded-ss-sm [&_[data-slot=ff-tab][data-tab-last]]:rounded-se-sm [&>[data-slot=segment][data-first]]:rounded-ss-sm [&>[data-slot=segment][data-last]]:rounded-se-sm [&>[data-slot=ring][data-first]]:rounded-ss-sm [&>[data-slot=ring][data-last]]:rounded-se-sm [&>[data-slot=segment]]:ground-here [&_[data-slot=ff-tab]]:bg-(--ground-down)";
 
 /**
  * A pane's session tabs (PaneTabs) on their own shelf; only its own shelf

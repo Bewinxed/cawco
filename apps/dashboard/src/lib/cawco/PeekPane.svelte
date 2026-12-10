@@ -470,7 +470,10 @@
     <!-- The house alert (DESIGN.md, Alert: "a compact tinted row, never a
          slab"), in the needs-you pair, inset on the peek's own margins. -->
     <div
-      class="mx-space-4 mb-space-3 flex flex-col gap-space-2 rounded-sm bg-bg-2 px-space-3 py-space-3 text-needs"
+      class={wellVariants({
+        class:
+          "mx-space-4 mb-space-3 flex flex-col gap-space-2 rounded-sm px-space-3 py-space-3 text-needs",
+      })}
     >
       <p class="type-body">{summary}</p>
       {#if !question && request.presentation.command}
@@ -538,7 +541,10 @@
   {#if failed}
     <!-- The failure as the house alert, in the failed pair. -->
     <p
-      class="mx-space-4 mb-space-3 rounded-sm bg-bg-2 px-space-3 py-space-3 type-body text-danger"
+      class={wellVariants({
+        class:
+          "mx-space-4 mb-space-3 rounded-sm px-space-3 py-space-3 type-body text-danger",
+      })}
     >
       {row?.lastError || "Failed without saying why."}
     </p>
@@ -546,7 +552,10 @@
     <!-- A damaged record that does not stop the session (its wake-ups), or
          one whose process still runs: said where its failure would be. -->
     <p
-      class="mx-space-4 mb-space-3 rounded-sm bg-bg-2 px-space-3 py-space-3 type-body text-danger"
+      class={wellVariants({
+        class:
+          "mx-space-4 mb-space-3 rounded-sm px-space-3 py-space-3 type-body text-danger",
+      })}
     >
       {damagedWords(row.damaged)}
     </p>

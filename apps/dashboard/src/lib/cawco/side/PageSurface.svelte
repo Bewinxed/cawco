@@ -48,7 +48,7 @@
   class="relative flex min-h-0 flex-1 flex-col timeline-scope-transcript-head"
   style:--side-room="var(--spacing-top-bar)"
 >
-  <HeadFade band="var(--side-room)" tint="bg-bg-2" />
+  <HeadFade band="var(--side-room)" tint="ground-here" />
   <header
     data-slot="page-head"
     class="absolute inset-x-0 top-0 z-2 flex h-top-bar items-center gap-space-2 pe-space-4 ps-space-3"

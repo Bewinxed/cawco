@@ -141,7 +141,7 @@
      beneath it, clearing it at rest by its top padding (`--output-head`,
      the stack's height) and blurring and fading under it as it scrolls
      (HeadFade; DESIGN.md, The Title Bars Follow Liquid Glass Rule). -->
-  <HeadFade band="var(--output-head)" tint="bg-bg-2" />
+  <HeadFade band="var(--output-head)" tint="ground-here" />
   <div
     class="absolute inset-x-0 top-0 z-2 flex flex-col"
     data-slot="output-head"
@@ -199,7 +199,7 @@
   </div>
   <div
     bind:this={scroller}
-    class="kit-edge-fade-block min-h-0 flex-1 overflow-y-auto bg-bg-2 px-space-4 pt-(--output-head) pb-space-3 scroll-timeline-transcript-head"
+    class="kit-edge-fade-block min-h-0 flex-1 overflow-y-auto px-space-4 pt-(--output-head) pb-space-3 scroll-timeline-transcript-head"
   >
     {#if failed}
       <p class="m-0 type-meta text-danger">

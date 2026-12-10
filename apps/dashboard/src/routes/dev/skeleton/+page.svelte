@@ -146,7 +146,7 @@
   </div>
 {/snippet}
 
-<div class="bg-bg p-space-4 text-tx">
+<div class="ground-here p-space-4 text-tx">
   {#if layout === "sidebar"}
     <div class="flex gap-space-6">
       <aside>{@render stack()}</aside>
