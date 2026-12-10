@@ -15,6 +15,7 @@ import {
   rhythmOffSteps,
   typeOffRole,
 } from "./house-classes.mjs";
+import { kbdByHand } from "./house-elements.mjs";
 import { iconSizes } from "./icon-size.mjs";
 import { MEASURED } from "./measured.mjs";
 import { DASHBOARD, ignored, modelOf, reportAt } from "./model.mjs";
@@ -411,6 +412,7 @@ const FIND = {
   "house/icon-no-scale": iconScales,
   "house/type-role": typeOffRole,
   "house/one-corner-system": cornersOffSystem,
+  "house/kbd-from-kit": kbdByHand,
   "house/shadow-from-ladder": shadowsFromLadder,
   "design/no-unknown-classes": unknownClasses,
   "design/no-arbitrary-values": arbitraryValues,
