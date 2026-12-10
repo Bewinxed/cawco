@@ -31,7 +31,10 @@
 
   let {
     homeInFront = false,
+    floating = false,
   }: {
+    /** In a floating panel over the screen, not a column beside the pane. */
+    floating?: boolean;
     /**
      * Home is in front (Shell): it leads with what needs him, so the column
      * holds Caw and the notices and lists none of it a second time.
@@ -99,7 +102,9 @@
 {#if speaks}
   <aside
     aria-label="Caw"
-    class="flex h-full w-xs min-w-0 flex-none flex-col border-s border-line"
+    class={floating
+      ? "flex max-h-160 min-h-0 w-full flex-col"
+      : "flex h-full w-xs min-w-0 flex-none flex-col border-s border-line"}
     data-slot="caw-column"
   >
     <!-- What needs you and the notices: the column's list, scrolling in it. -->
