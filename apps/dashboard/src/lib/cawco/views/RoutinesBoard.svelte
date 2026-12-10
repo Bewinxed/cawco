@@ -707,7 +707,7 @@
      screen reader alone, and the column that names each row. -->
 {#snippet leadHeads(state: string, name: string)}
   <!-- biome-ignore-start lint/a11y/noHeaderScope: Table.Head renders a real <th>; biome only sees the component tag -->
-  <Table.Head class="z-2 w-(--col-state)" scope="col" variant="band"
+  <Table.Head class="z-2 w-row-text" scope="col" variant="band"
     ><span class="sr-only">{state}</span></Table.Head
   >
   <Table.Head class="z-2" scope="col" variant="band">{name}</Table.Head>
@@ -716,7 +716,7 @@
 
 <!-- A source's lead cell: its service's logo in the state column. -->
 {#snippet sourceLead(service: string, rule: "top" | undefined)}
-  <Table.Cell class="w-(--col-state)" {rule} variant="list"
+  <Table.Cell class="w-row-text" {rule} variant="list"
     ><span
       data-slot="lead"
       class="grid w-row-compact place-items-center text-tx-2"
@@ -823,7 +823,7 @@
         data-zone={routine.timeZone}
       >
         <Table.Row data-view-routines-row class="relative" variant="unruled">
-          <Table.Cell class="w-(--col-state)" {rule} variant="list-opens">
+          <Table.Cell class="w-row-text" {rule} variant="list-opens">
             <span
               data-slot="lead"
               aria-label={rowLead.said}
@@ -1002,7 +1002,7 @@
   {@const busy = answering !== null}
   <Table.Body data-view-routines-suggestion>
     <Table.Row class="relative" variant="offered">
-      <Table.Cell class="w-(--col-state)" variant="list">
+      <Table.Cell class="w-row-text" variant="list">
         <!-- The edge, an element of the row's first cell standing over the
              whole row (the row is its containing block): a pseudo-element
              of the row itself would be laid out as one more cell. -->
@@ -1195,13 +1195,7 @@
       <!-- Create routine: the form stands over the ledger it will land in. -->
       <div class="p-space-3">{@render routineForm()}</div>
     {/if}
-    <div
-      data-slot="ledger"
-      style:--col-state={"var(--spacing-row-text)"}
-      style:--col-menu={"calc(var(--spacing-control-sm) + var(--spacing-space-3) * 2)"}
-      style:--col-run="calc(var(--spacing) * 36)"
-      {@attach countColumns}
-    >
+    <div data-slot="ledger" {@attach countColumns}>
       <Table.Root
         data-routines
         aria-label={words.tab}
@@ -1215,18 +1209,18 @@
             <!-- biome-ignore-start lint/a11y/noHeaderScope: Table.Head renders a real <th>; biome only sees the component tag -->
             <Table.Head
               data-col-last
-              class="z-2 w-(--col-run)"
+              class="z-2 w-36"
               fold="measure"
               scope="col"
               variant="band">{words.columnLastRun}</Table.Head
             >
             <Table.Head
-              class="z-2 w-(--col-run)"
+              class="z-2 w-36"
               fold="measure"
               scope="col"
               variant="band">{words.columnNextRun}</Table.Head
             >
-            <Table.Head class="z-2 w-(--col-menu)" scope="col" variant="band"
+            <Table.Head class="z-2 w-14" scope="col" variant="band"
               ><span class="sr-only">{words.columnActions}</span></Table.Head
             >
             <!-- biome-ignore-end lint/a11y/noHeaderScope: the heads above -->
@@ -1279,11 +1273,7 @@
       />
     </div>
   {:else}
-    <div
-      data-slot="ledger"
-      style:--col-state={"var(--spacing-row-text)"}
-      style:--col-run="calc(var(--spacing) * 36)"
-    >
+    <div data-slot="ledger">
       <Table.Root aria-label={words.sources} layout="ledger" stickyBand>
         <Table.Header>
           <Table.Row variant="band">
@@ -1291,7 +1281,7 @@
             <!-- biome-ignore-start lint/a11y/noHeaderScope: Table.Head renders a real <th>; biome only sees the component tag -->
             <Table.Head
               data-col-last
-              class="z-2 w-(--col-run)"
+              class="z-2 w-36"
               scope="col"
               variant="band">{words.columnLastRead}</Table.Head
             >

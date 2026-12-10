@@ -3,7 +3,7 @@
   import { tv } from "#lib/utils.js";
 
   const toggleVariants = tv({
-    base: "control control-toggle group/toggle mark-box hitbox pointer-coarse:hitbox:touch-area inline-flex items-center justify-center whitespace-nowrap rounded-sm glass-item:concentric-at text-tx type-label [&_svg:not([class*='size-'])]:size-(--mark-size) [&_svg]:pointer-events-none [&_svg]:shrink-0",
+    base: "control control-toggle group/toggle mark-box hitbox pointer-coarse:hitbox:touch-area inline-flex items-center justify-center whitespace-nowrap rounded-sm glass-item:concentric-at text-tx type-label [&_svg:not([class*='size-'])]:size-mark-size [&_svg]:pointer-events-none [&_svg]:shrink-0",
     variants: {
       variant: {
         default: "control-quiet",

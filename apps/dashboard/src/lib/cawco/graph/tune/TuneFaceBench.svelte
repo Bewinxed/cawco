@@ -36,8 +36,7 @@
 </script>
 
 <div
-  class="flex h-dvh items-start justify-end bg-bg px-space-3 pt-(--top) pb-space-3"
-  style:--top="calc(var(--spacing-space-3) + var(--stage-room, 0px))"
+  class="flex h-dvh items-start justify-end bg-bg px-space-3 pt-tune-face-bench-top pb-space-3"
 >
   <div
     class={[

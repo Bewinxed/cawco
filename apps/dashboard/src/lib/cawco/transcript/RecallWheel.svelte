@@ -928,7 +928,7 @@
     <div
       data-slot="ghost"
       aria-selected={k === pick}
-      class="group/ghost absolute bottom-0 h-control-md py-(--ghost-pad) grid grid-cols-(--ghost-cols) gap-x-space-3 items-baseline font-sans text-(length:--ghost-size) leading-lg text-tx origin-bottom invisible will-change-(--ghost-moves) transition-[color] duration-(--duration-fast) ease-out data-own:text-transparent aria-selected:not-data-draft:not-data-none:text-accent"
+      class="group/ghost absolute bottom-0 h-control-md py-ghost-pad grid grid-cols-(--ghost-cols) gap-x-space-3 items-baseline font-sans text-(length:--ghost-size) leading-lg text-tx origin-bottom invisible will-change-(--ghost-moves) transition-[color] duration-(--duration-fast) ease-out data-own:text-transparent aria-selected:not-data-draft:not-data-none:text-accent"
       data-k={k}
       id="{id}-{k}"
       onclick={() => pickRow(k)}
@@ -937,9 +937,7 @@
       data-draft={entry.kind === "draft" || undefined}
       data-none={entry.kind === "none" || undefined}
       data-own={(entry.kind === "draft" && ownText) || undefined}
-      style:--ghost-pad="calc((var(--spacing-control-md) - 1lh) / 2)"
       style:--ghost-cols="minmax(0, 1fr) auto"
-      style:--ghost-size="calc(var(--spacing) * 4)"
       style:--ghost-moves="translate, rotate, scale, opacity"
     >
       <span class="min-w-0 truncate group-data-none/ghost:text-tx-2">

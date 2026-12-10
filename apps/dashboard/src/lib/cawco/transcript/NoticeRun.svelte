@@ -87,7 +87,7 @@
          line with its text under it. -->
     <div
       data-slot="transcript-brief"
-      class="ms-(--x-text) pt-space-1"
+      class="ms-x-text pt-space-1"
       data-state="open"
       onintrostart={opening}
       transition:unfold

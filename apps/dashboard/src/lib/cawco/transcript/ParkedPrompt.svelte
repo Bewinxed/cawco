@@ -49,6 +49,7 @@
     OptionGroupItem,
   } from "#lib/components/ui/option-group/index.js";
   import { IconCheck, IconChevronDown } from "#lib/icons.js";
+  import { staggered } from "#lib/platform/motion/curves.svelte.js";
   import { cardProps, isOptionNode } from "../decisions/host/card-props";
   import Decision from "../decisions/host/Decision.svelte";
   import Option from "../decisions/host/Option.svelte";
@@ -340,7 +341,7 @@
      whole inside that padding. -->
 <section
   aria-label={title}
-  class="group/hitl @container/parked flex max-h-(--ask-max) flex-col pt-space-3 pb-space-2"
+  class="group/hitl @container/parked flex max-h-ask-max flex-col pt-space-3 pb-space-2"
   data-prompt-shown={shown || undefined}
   data-slot="hitl"
   data-parked={item.kind}
@@ -351,8 +352,7 @@
       "flex items-center gap-space-2 px-space-3 mark-line type-label text-tx",
       PART,
     ]}
-    style:--part="0"
-    style:--part-delay="calc(var(--part) * calc(var(--duration-fast) / 2))"
+    style:--part-delay={staggered(0)}
   >
     <!-- The asking session's own mark, as every ask is headed (Prompt):
          the title's words say what kind of pick it is. -->
@@ -399,8 +399,7 @@
     ]}
     data-slot="body"
     bind:this={body}
-    style:--part="1"
-    style:--part-delay="calc(var(--part) * calc(var(--duration-fast) / 2))"
+    style:--part-delay={staggered(1)}
   >
     {#if item.kind === "directions"}
       <!-- The kit's option card: its ask heading it, each direction side by
@@ -464,8 +463,7 @@
   <div
     class={["flex-none px-space-3", PART]}
     data-slot="foot"
-    style:--part="2"
-    style:--part-delay="calc(var(--part) * calc(var(--duration-fast) / 2))"
+    style:--part-delay={staggered(2)}
   >
     {#if elsewhere}
       <p

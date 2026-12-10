@@ -47,17 +47,14 @@
     {:else if item.lead.kind === "machine"}
       <span
         data-slot="lead"
-        class="inline-grid size-(--lead-size) flex-none place-items-center text-tx-2"
-        data-box
-        style:--lead-size="var(--mark-size, var(--spacing-space-4))"
-        ><OsMark class="size-icon-16" os={item.lead.os} /></span
+        class="inline-grid size-lead-size flex-none place-items-center text-tx-2"
+        data-box><OsMark class="size-icon-16" os={item.lead.os} /></span
       >
     {:else}
       <span
         data-slot="lead"
-        class="inline-grid size-(--lead-size) flex-none place-items-center text-tx-2"
+        class="inline-grid size-lead-size flex-none place-items-center text-tx-2"
         data-box
-        style:--lead-size="var(--mark-size, var(--spacing-space-4))"
         ><item.lead.icon aria-hidden="true" class="size-icon-16" /></span
       >
     {/if}
@@ -78,9 +75,8 @@
 <ul
   data-slot="reach"
   aria-label={label}
-  class="kit-tree flex flex-col -mx-space-2 my-0 max-h-(--reach-max) justify-self-stretch overflow-y-auto overflow-x-clip overscroll-contain px-space-2 py-space-1"
+  class="kit-tree flex flex-col -mx-space-2 my-0 max-h-56 justify-self-stretch overflow-y-auto overflow-x-clip overscroll-contain px-space-2 py-space-1"
   data-roots="touch"
-  style:--reach-max="calc(var(--spacing-row-compact) * 8)"
 >
   {#each rows as { key, line, node } (key)}
     <li

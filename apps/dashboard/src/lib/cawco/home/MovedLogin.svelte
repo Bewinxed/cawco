@@ -39,7 +39,7 @@
   <!-- An entry under the group's head: body type in row ink, a step under the
        head's label, so the head reads as the heading and the entries as its
        list. The name gives way first (The Truncate Inside Rule). -->
-  <span data-slot="name" class="pe-(--x-room) type-body text-tx truncate"
+  <span data-slot="name" class="pe-x-room type-body text-tx truncate"
     >{one.name}</span
   >
   <!-- Where it was found, and the to-do at the line's trailing edge; the
@@ -57,10 +57,9 @@
            of 24). -->
       <a
         data-slot="todo"
-        class="mark-line me-(--hang) ms-auto inline-flex items-center gap-space-1 rounded-xs type-meta text-accent no-underline whitespace-nowrap transition-[opacity] duration-(--duration-fast) ease-out hover:text-accent active:opacity-72"
+        class="mark-line me-moved-login-hang ms-auto inline-flex items-center gap-space-1 rounded-xs type-meta text-accent no-underline whitespace-nowrap transition-[opacity] duration-(--duration-fast) ease-out hover:text-accent active:opacity-72"
         href="/config/accounts/{one.account.id}"
         onclick={onchoose}
-        style:--hang="calc(-1 * var(--spacing-icon-16) * 8.25 / 24)"
         ><span>Sign in on {plural(one.missing, "machine")}</span>
         <IconChevronRight aria-hidden="true" class="size-icon-16" /></a
       >

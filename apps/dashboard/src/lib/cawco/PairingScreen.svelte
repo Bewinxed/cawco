@@ -43,11 +43,7 @@
   data-slot="pairing"
   class="flex min-h-dvh flex-col items-center justify-center gap-space-4 bg-bg px-space-4 py-space-8"
 >
-  <div
-    data-slot="caw-80"
-    class="grid min-h-(--caw-size) place-items-center"
-    style:--caw-size="{CAW_SIZE}px"
-  >
+  <div data-slot="caw-80" class="grid min-h-20 place-items-center">
     <Caw next={["ready", "idle"]} size={CAW_SIZE} status="idle" />
   </div>
   <div data-slot="body" class="relative w-full max-w-136">

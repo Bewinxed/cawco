@@ -186,7 +186,7 @@
 >
   <div
     aria-label="Next 5 hours: {label}"
-    class="flex h-space-2 gap-(--relay-gap) overflow-hidden rounded-xs bg-ui-2 hover-none:h-space-3 coarse:h-space-3 max-phone:h-space-3"
+    class="flex h-space-2 gap-space-1 overflow-hidden rounded-xs bg-ui-2 hover-none:h-space-3 coarse:h-space-3 max-phone:h-space-3"
     data-relay-bar
     role="img"
   >
@@ -242,11 +242,7 @@
       {/if}
     {/each}
   </div>
-  <div
-    aria-hidden="true"
-    class="relative h-(--ticks-h) type-meta num text-tx-2"
-    style:--ticks-h={"calc(var(--spacing-space-1) + var(--leading-sm))"}
-  >
+  <div aria-hidden="true" class="relative h-ticks-h type-meta num text-tx-2">
     {#each ticks as tick (tick.hour)}
       <!-- mark-line: the tick stands above its hour, not beside it -->
       <span
