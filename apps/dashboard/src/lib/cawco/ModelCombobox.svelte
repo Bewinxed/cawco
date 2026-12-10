@@ -193,7 +193,7 @@
               >
                 <ProviderLogo model={id} />
                 <span
-                  class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap type-code leading-sm"
+                  class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap type-code"
                   >{id}</span
                 >
               </Command.Item>
