@@ -630,7 +630,7 @@
        in a frame, which names no timeline here. -->
   <HeadFade
     band="var(--side-room)"
-    tint={recessed ? "bg-bg-2" : "ground-here"}
+    tint={recessed ? "ground-below" : "ground-here"}
   />
   <header
     data-slot="side-head"

@@ -14,6 +14,7 @@
   import { LEDGE_LINE } from "#lib/cawco/home/Caw.svelte";
   import RowFault from "#lib/cawco/RowFault.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import {
@@ -244,7 +245,11 @@
     <TrayCaw ledge pose={tray.pose.pose} size={CAW} />
   </div>
   <TraySurface class="gap-space-3" deskPad="p-space-4" {form}>
-    <div class="grid min-w-0 gap-space-3" data-tray-content>
+    <div
+      class="grid min-w-0 gap-space-3"
+      data-tray-content
+      {@attach highlight({ rows: "li > button" })}
+    >
       <!-- The live station's title, ×. -->
       <div
         class="grid grid-cols-(--head-cols) items-start gap-x-space-3"
@@ -313,7 +318,7 @@
                    optional station not done. -->
                 <button
                   aria-expanded={open || shown === station}
-                  class="mark-line press-tint focus-inset group/station grid min-h-control-lg grid-cols-(--station-cols) items-center gap-x-space-2 rounded-sm px-space-2 text-start enabled:hover:bg-ui disabled:cursor-default"
+                  class="mark-line press-tint focus-inset group/station grid min-h-control-lg grid-cols-(--station-cols) items-center gap-x-space-2 rounded-sm px-space-2 text-start disabled:cursor-default"
                   disabled={open}
                   onclick={() => press(station, state)}
                   style:--station-cols={STATION_COLS}
