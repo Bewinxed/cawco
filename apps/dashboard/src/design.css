@@ -997,31 +997,6 @@
   }
 }
 
-/* The Concentric Rule for an app screen's own container (the kit's lists
-   use tailwind-super-corners, menu-item/ends.ts). A rounded container a highlight
-   stands in declares its outer radius and the inset to the rows, controls or
-   parts it holds (`concentric-in r-outer-lg r-inset-(--inset-floating)`), and
-   works out the inner radius once: outer less inset, never under 0. Its
-   rows take it (`concentric-<own radius>`), corner by corner, and keep their
-   own radius token where no rounded container holds them. A nested
-   container declares its own and its rows take that one. The hover ghost and
-   the selection pill measure a row's four corners (highlight.svelte.ts), and
-   the focus ring follows the row's own radius, so all three take its
-   contour; a row opened at an edge (a run's part, Well) squares those
-   corners itself. */
-@utility concentric-in {
-  --r-inner: max(0px, calc(var(--r-outer) - var(--r-inset)));
-}
-@utility r-outer-* {
-  --r-outer: --value(--radius-*);
-}
-@utility r-inset-* {
-  --r-inset: --value(--spacing-*, [*]);
-}
-@utility concentric-* {
-  border-radius: var(--r-inner, --value(--radius-*));
-}
-
 /* Caw's head's side in the bar (NeedsCaw): the icon a wide bar's group
    pairs with its labels, and on the phone's glass his own glass less its
    margin, as the glass's form follows the shell container (BarGlass
@@ -1035,30 +1010,24 @@
   }
 }
 
-/* The Concentric Rule along a row of items in one capsule (a bar's glass
-   group, BarGlass): position decides the corners. The row declares its
-   outer radius as a length (`--r-outer`, never the pill's 999px, which a
-   box with a small corner beside it scales to nothing), its inset and the
-   one small radius its items show each other (`concentric-row
-   r-inset-space-1 r-join-xs`). BarGlass marks each item it shows
-   with where it stands (`data-glass-at`: leading, middle, trailing, only);
-   the corners facing the row's ends take the outer radius less the inset,
-   the corners facing a neighbour the join. An item takes them on its own
-   box (`concentric-at`), so its hover, pressed, selected fill and its focus
-   ring share one contour; unplaced, it is concentric all round. */
-@utility concentric-row {
-  --r-inner: max(0px, calc(var(--r-outer) - var(--r-inset)));
-  & [data-glass-at] {
-    --r-start: var(--r-join);
-    --r-end: var(--r-join);
-  }
-  & [data-glass-at="leading"],
-  & [data-glass-at="only"] {
-    --r-start: var(--r-inner);
-  }
-  & [data-glass-at="trailing"],
-  & [data-glass-at="only"] {
-    --r-end: var(--r-inner);
+/* A row of items in one capsule of glass (BarGlass's, a player's row of
+   controls, MediaPlayer): its items `glass-pad` apart and inset, under a
+   finger space-4 apart. Its corners are tailwind-super-corners' (the
+   owner's pick 2026-11-24, "use this for all"; the design-system-audit
+   page's "super-corners, ends marked"): the capsule tells the library its
+   corner and its pad as a `rounded-*` and a `p-*` tell it, the corner as
+   a length (theme.css `--glass-round`), never the pill's 999px, which a
+   box with a small corner beside it scales to nothing; it draws a pill.
+   Each item takes its corners by where it stands (`glass-at`). */
+@utility glass-row {
+  @apply rounded-(--glass-round) p-glass-pad hit-gap-x-glass-pad;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-glass-pad);
+  border-radius: var(--radius-pill);
+  @variant coarse {
+    gap: var(--spacing-space-4);
+    --hit-gap-x: var(--spacing-space-4);
   }
   /* A glass holding one item is that item: no inset, the item the glass's
      whole box, so its hover, press and focus fill the glass as a glass
@@ -1067,7 +1036,7 @@
      pin 33 on the sheet's Close, 2026-12-03). */
   &:has(> [data-glass-at="only"]) {
     padding: 0;
-    --r-inset: 0px;
+    --sc-gap: 0px;
   }
   & > [data-glass-at="only"] {
     block-size: 100%;
@@ -1089,34 +1058,38 @@
       [aria-expanded="true"],
       [data-open]:not([data-open="false"])
     ) {
-    --r-foot: 0px;
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
   }
 }
-/* A row of items in one capsule of glass (BarGlass's, a player's row of
-   controls, MediaPlayer): its items `glass-pad` apart and inset, concentric
-   in its end's radius (theme.css `--glass-round`) by where each stands, the join
-   between neighbours `radius-xs`; under a finger they stand space-4 apart. */
-@utility glass-row {
-  @apply concentric-row r-inset-glass-pad r-join-xs hit-gap-x-glass-pad;
-  --r-outer: var(--glass-round);
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-glass-pad);
-  padding: var(--spacing-glass-pad);
-  border-radius: var(--radius-pill);
-  @variant coarse {
-    gap: var(--spacing-space-4);
-    --hit-gap-x: var(--spacing-space-4);
+/* An item's corners in a glass row (`glass-row`), by where BarGlass marks
+   it standing (`data-glass-at`: leading, middle, trailing, only), so its
+   hover, pressed and selected fill and its focus ring share one contour:
+   the corners facing the row's ends concentric with the capsule
+   (tailwind-super-corners' `sc-*-concentric`: its corner less its pad),
+   those facing a neighbour `radius-xs`. Unplaced, or the only one, it is
+   concentric all round. The library names a side by its physical edge, so
+   the leading side is the left under a left-to-right page and the right
+   under a right-to-left one. An item is no corner of reference itself:
+   the corner its own `rounded-*` tells the library outside a glass gives
+   way to the glass's, read from the glass. */
+@utility glass-at {
+  --sc-radius: inherit;
+  --sc-odd: inherit;
+  --sc-even: inherit;
+  --_sc-parity: inherit;
+  @apply sc-concentric;
+  &[data-glass-at="leading"],
+  &[data-glass-at="middle"],
+  &[data-glass-at="trailing"] {
+    @apply rounded-s-xs rounded-e-xs;
   }
-}
-@utility r-join-* {
-  --r-join: --value(--radius-*);
-}
-@utility concentric-at {
-  border-start-start-radius: var(--r-start, var(--r-inner));
-  border-end-start-radius: var(--r-foot, var(--r-start, var(--r-inner)));
-  border-start-end-radius: var(--r-end, var(--r-inner));
-  border-end-end-radius: var(--r-foot, var(--r-end, var(--r-inner)));
+  &[data-glass-at="leading"] {
+    @apply ltr:sc-l-concentric rtl:sc-r-concentric;
+  }
+  &[data-glass-at="trailing"] {
+    @apply ltr:sc-r-concentric rtl:sc-l-concentric;
+  }
 }
 
 /* One side's border taken away whole, as `border-bottom: 0` takes it: no

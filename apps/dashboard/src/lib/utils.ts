@@ -98,13 +98,8 @@ const twMergeConfig = {
       // app.css's utilities for declarations Tailwind writes none for. Those
       // that set a property tailwind-merge has a group for join it, so they
       // replace a rival as it would; the rest are a group each.
-      // design.css's Concentric Rule (`concentric-in`): a row's
-      // `concentric-<own radius>` sets its radius as `rounded-*` does; a
-      // container's outer radius and inset each set a property of their own.
-      rounded: ["rounded-inherit", { concentric: keys("radius") }],
-      "concentric-in": ["concentric-in"],
-      "r-outer": [{ "r-outer": keys("radius") }],
-      "r-inset": [{ "r-inset": keys("spacing") }],
+      rounded: ["rounded-inherit"],
+      "glass-row": ["glass-row"],
       "font-family": ["font-family-inherit"],
       gap: ["gap-inherit"],
       pe: ["pe-to-measure"],
@@ -166,6 +161,9 @@ const twMergeConfig = {
     // `type-label leading-none`). A longhand class after it is kept: it
     // sorts after the shorthand and wins (scripts/role-order.ts).
     conflictingClassGroups: {
+      // A glass row says its own corner and pad to tailwind-super-corners
+      // (design.css `glass-row`), so it replaces a recipe's corner and pad.
+      "glass-row": ["rounded", "p"],
       "type-role": [...fontResets],
       "font-shorthand": [...fontResets],
     },
@@ -179,9 +177,7 @@ const twMergeConfig = {
  * after `sc-concentric-xs`, `sc-t-concentric-xs` after `rounded-t-sm`).
  */
 const twMerge = extendTailwindMerge<
-  | "concentric-in"
-  | "r-outer"
-  | "r-inset"
+  | "glass-row"
   | "animation-duration"
   | "animation-delay"
   | "type-role"
