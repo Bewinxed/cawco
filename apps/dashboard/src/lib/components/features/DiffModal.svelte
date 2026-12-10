@@ -100,8 +100,8 @@
           data-slot="num"
           class="num flex items-center gap-space-2 type-meta"
         >
-          <span class="text-green">+{stats.additions}</span>
-          <span class="text-red">-{stats.deletions}</span>
+          <span class="text-label-green">+{stats.additions}</span>
+          <span class="text-label-red">-{stats.deletions}</span>
         </div>
       </div>
       <BarGlass form="group">

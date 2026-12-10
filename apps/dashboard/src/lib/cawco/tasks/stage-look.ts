@@ -69,10 +69,10 @@ export const STAGE_GLYPHS: Record<StageIcon, Component> = {
 
 /** Each colour's section hue token; a stage with none takes the muted ink. */
 export const STAGE_HUES: Record<StageColor, string> = {
-  cyan: "var(--color-cyan)",
-  amber: "var(--color-orange)",
-  orange: "var(--color-orange)",
-  green: "var(--color-yellow)",
+  cyan: "var(--color-label-cyan)",
+  amber: "var(--color-label-orange)",
+  orange: "var(--color-label-orange)",
+  green: "var(--color-label-yellow)",
 };
 
 /**

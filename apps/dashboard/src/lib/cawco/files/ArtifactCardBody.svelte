@@ -73,14 +73,14 @@
   <span
     data-slot="needs-dot"
     aria-hidden="true"
-    class="pointer-events-none absolute z-5 top-dot-at right-dot-at size-1.5 rounded-pill bg-orange"
+    class="pointer-events-none absolute z-5 top-dot-at right-dot-at size-1.5 rounded-pill bg-needs"
   ></span>
   <span
     data-ping
     data-echo
     data-slot="needs-dot"
     aria-hidden="true"
-    class="pointer-events-none absolute z-5 top-dot-at right-dot-at size-1.5 rounded-pill bg-orange opacity-0"
+    class="pointer-events-none absolute z-5 top-dot-at right-dot-at size-1.5 rounded-pill bg-needs opacity-0"
   ></span>
 {/snippet}
 

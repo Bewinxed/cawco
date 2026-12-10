@@ -40,7 +40,7 @@ html.cawco-canvas-page[data-theme="dark"] { color-scheme: dark; }
 .cawco-section-failed, .cawco-stage-failed { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--spacing-space-2); inline-size: 0;
   min-inline-size: max(100%, calc(var(--spacing) * 60)); box-sizing: border-box; padding: var(--spacing-space-3); background: var(--color-bg);
   box-shadow: var(--edge-flat-shadow); border-radius: var(--radius-sm); font: var(--font-weight-normal) var(--text-base) / var(--leading-base) var(--font-sans); color: var(--color-tx); }
-.cawco-section-failed-line { margin: 0; font: var(--font-weight-normal) var(--text-base) / var(--leading-base) var(--font-sans); color: var(--color-red); text-wrap: pretty; }
+.cawco-section-failed-line { margin: 0; font: var(--font-weight-normal) var(--text-base) / var(--leading-base) var(--font-sans); color: var(--color-danger); text-wrap: pretty; }
 /* Who is on it, under what failed: the muted ink, a calm line beside the red one. */
 .cawco-failed-fixing { margin: 0; font: var(--font-weight-normal) var(--text-base) / var(--leading-base) var(--font-sans); color: var(--color-tx-2); text-wrap: pretty; }
 /* Show details: the sm ghost, its words standing on the line's start (its own inset pulled back), no disclosure triangle. */
@@ -136,14 +136,14 @@ html.cawco-stage-page:not(.cawco-stage-screen) .cawco-stage-frame { --stage-room
 .cawco-change-ring { --ring-out: calc(var(--spacing-space-1) + 2px); position: absolute; box-sizing: border-box;
   left: calc(var(--ring-x) - var(--ring-out)); top: calc(var(--ring-y) - var(--ring-out));
   inline-size: calc(var(--ring-w) + 2 * var(--ring-out)); block-size: calc(var(--ring-h) + 2 * var(--ring-out));
-  border: 2px solid var(--color-green); border-radius: calc(var(--ring-r) + var(--spacing-space-1)); }
+  border: 2px solid var(--color-label-green); border-radius: calc(var(--ring-r) + var(--spacing-space-1)); }
 .cawco-change-ring[data-kind="went"] { border-style: dashed; }
 /* The ring on what a row of the design graph's Animation face rests on: the change ring's stroke round the thing as it
    stands at the playhead's moment, in the same layer, taking no press. */
 .cawco-lit-ring { --ring-out: calc(var(--spacing-space-1) + 2px); position: absolute; box-sizing: border-box;
   pointer-events: none; left: calc(var(--ring-x) - var(--ring-out)); top: calc(var(--ring-y) - var(--ring-out));
   inline-size: calc(var(--ring-w) + 2 * var(--ring-out)); block-size: calc(var(--ring-h) + 2 * var(--ring-out));
-  border: 2px solid var(--color-green); border-radius: var(--radius-sm); }
+  border: 2px solid var(--color-label-green); border-radius: var(--radius-sm); }
 .cawco-lit-ring[hidden] { display: none; }
 /* The alignment guides (guides.ts): a layer of the stage's own over the drawing, at its px, taking no press. One hue per kind of
    edge, a near-miss and an off-token spacing in red with its px, an on-token spacing washed green (theme.css --color-c-guide-*). */
@@ -151,22 +151,22 @@ html.cawco-stage-page:not(.cawco-stage-screen) .cawco-stage-frame { --stage-room
   overflow: visible; pointer-events: none; z-index: 1; }
 .cawco-guides[hidden] { display: none; }
 .cawco-guides line { stroke-width: 1px; shape-rendering: crispEdges; }
-.cawco-guides [data-kind="start"] { stroke: var(--color-cyan); }
-.cawco-guides [data-kind="end"] { stroke: var(--color-purple); }
-.cawco-guides [data-kind="centre"] { stroke: var(--color-blue); }
-.cawco-guides [data-kind="baseline"] { stroke: var(--color-green); stroke-dasharray: 2 2; }
-.cawco-guides rect[data-kind="surface"] { fill: none; stroke: var(--color-orange); stroke-width: 1px; }
-.cawco-guides rect[data-kind="on-token"] { fill: color-mix(in oklab, var(--color-green) 14%, transparent); }
-.cawco-guides rect[data-kind="off-token"] { fill: color-mix(in oklab, var(--color-red) 30%, transparent); }
+.cawco-guides [data-kind="start"] { stroke: var(--color-label-cyan); }
+.cawco-guides [data-kind="end"] { stroke: var(--color-label-purple); }
+.cawco-guides [data-kind="centre"] { stroke: var(--color-label-blue); }
+.cawco-guides [data-kind="baseline"] { stroke: var(--color-label-green); stroke-dasharray: 2 2; }
+.cawco-guides rect[data-kind="surface"] { fill: none; stroke: var(--color-label-orange); stroke-width: 1px; }
+.cawco-guides rect[data-kind="on-token"] { fill: color-mix(in oklab, var(--color-success) 14%, transparent); }
+.cawco-guides rect[data-kind="off-token"] { fill: color-mix(in oklab, var(--color-danger) 30%, transparent); }
 /* A gap handed out of free room (an auto margin, space-between): off every token too, drawn as its outline alone, dashed, so a
    wide stretch of it never floods the drawing red. */
-.cawco-guides rect[data-kind="free"] { fill: none; stroke: var(--color-red); stroke-width: 1px;
+.cawco-guides rect[data-kind="free"] { fill: none; stroke: var(--color-danger); stroke-width: 1px;
   stroke-dasharray: 4 3; }
-.cawco-guides line[data-kind="miss"] { stroke: var(--color-red); stroke-width: var(--spacing-space-1); }
+.cawco-guides line[data-kind="miss"] { stroke: var(--color-danger); stroke-width: var(--spacing-space-1); }
 /* An element whose ring, shadow or outline a clip cuts (guides.ts \`clippedEdges\`): its box outlined in the miss red, dashed. */
-.cawco-guides rect[data-kind="clipped"] { fill: none; stroke: var(--color-red); stroke-width: 2px; stroke-dasharray: 2 2; }
+.cawco-guides rect[data-kind="clipped"] { fill: none; stroke: var(--color-danger); stroke-width: 2px; stroke-dasharray: 2 2; }
 /* A px said over the drawing: the miss red, haloed in the page's ground so it reads over any line or word under it. */
-.cawco-guides text { font: var(--font-weight-normal) var(--text-sm) / var(--leading-sm) var(--font-sans); font-variant-numeric: tabular-nums; fill: var(--color-red); text-anchor: middle;
+.cawco-guides text { font: var(--font-weight-normal) var(--text-sm) / var(--leading-sm) var(--font-sans); font-variant-numeric: tabular-nums; fill: var(--color-danger); text-anchor: middle;
   dominant-baseline: central; paint-order: stroke; stroke: var(--color-bg); stroke-width: 3px; stroke-linejoin: round; }
 /* A decision page's Preview (by=embed) and a map's card (by=map), drawn by the stage (stage.ts bootColumn): each story it
    names a drawing, one under another, each at its own width, 1 CSS px per px. A drawing of no width of its own answers
@@ -187,7 +187,7 @@ html.cawco-map .cawco-column { position: absolute; inset-block-start: 0; inset-i
 .cawco-stage-waiting { display: grid; gap: var(--spacing-space-2); }
 .cawco-stage-waiting > .cawco-stand-in-body { inline-size: min(var(--frame-w), 100%); }
 .cawco-stage-failed { justify-items: start; }
-.cawco-stage-failed-head { display: flex; align-items: center; gap: var(--spacing-space-2); margin: 0; font: var(--font-weight-medium) var(--text-base) / var(--leading-base) var(--font-sans); color: var(--color-red); }
+.cawco-stage-failed-head { display: flex; align-items: center; gap: var(--spacing-space-2); margin: 0; font: var(--font-weight-medium) var(--text-base) / var(--leading-base) var(--font-sans); color: var(--color-danger); }
 .cawco-stage-failed-head svg { inline-size: var(--spacing-icon-16); block-size: var(--spacing-icon-16); flex: none; }
 .cawco-stage-failed-message { margin: 0; max-inline-size: var(--spacing-measure); font: var(--font-weight-normal) var(--text-base) / var(--leading-base) var(--font-sans); color: var(--color-tx); overflow-wrap: anywhere; }
 /* Try again: the kit's sm outline button. */

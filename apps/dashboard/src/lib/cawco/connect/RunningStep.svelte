@@ -117,7 +117,7 @@
               data-slot="time"
               class={[
                 "num flex-none whitespace-nowrap type-meta",
-                time.past ? "text-orange" : "text-tx-2",
+                time.past ? "text-caution" : "text-tx-2",
               ]}>{time.text}</span
             >
           {/if}
@@ -138,7 +138,7 @@
                 <span
                   class={[
                     "type-meta",
-                    check.state === "failed" ? "text-red" : "text-tx-2",
+                    check.state === "failed" ? "text-danger" : "text-tx-2",
                   ]}>{check.words}</span
                 >
               </li>

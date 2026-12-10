@@ -218,7 +218,10 @@
       class="mark-line m-0 flex items-center gap-space-2 pe-x-room type-label wrap-anywhere text-tx"
     >
       {#if notice.failed}
-        <IconError aria-hidden="true" class="size-icon-16 shrink-0 text-red" />
+        <IconError
+          aria-hidden="true"
+          class="size-icon-16 shrink-0 text-danger"
+        />
       {/if}
       <span>{notice.title}</span>
     </h2>

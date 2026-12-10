@@ -49,6 +49,12 @@
 //   for a radius the component measures at run time (measured.mjs) and
 //   `rounded-inherit`'s own word. `rounded-full` is the house's fifth
 //   radius, `rounded-pill`.
+// - house/status-role: status hues mean state, label hues mean identity
+//   (theme.css: the status roles `danger`, `caution`, `needs`, `success`,
+//   `live`; the labels `label-<hue>`). A colour named by its legacy hue
+//   (`text-red`, `bg-green`, `var(--color-orange)`) says neither, so it is
+//   refused: a state takes its role, an identity (a stage, a project, a
+//   chip's kind, a change's added and removed lines) its label.
 import fs from "node:fs";
 import path from "node:path";
 import { sitesOf } from "./classes.mjs";
@@ -138,6 +144,34 @@ export const cornersOffSystem = (model, { file = "" } = {}) => {
     return null;
   })(model);
 };
+
+const HUE = "(?:red|orange|yellow|green|cyan|blue|purple)";
+const HUE_CLASS = new RegExp(
+  `(?<=^|[\\s"'\`:{(])-?(?:text|bg|border(?:-[a-z]{1,2})?|ring|inset-ring|fill|stroke|outline|decoration|from|to|via|caret|accent|shadow)-${HUE}(?:/\\d+)?(?=$|[\\s"'\`}),])`,
+  "gu"
+);
+const HUE_VAR = new RegExp(`var\\(--color-${HUE}\\)`, "gu");
+const HUE_MESSAGE =
+  "names a colour by its old hue, which says neither a state nor an identity. A state takes its role (`danger`, `caution`, `needs`, `success`, `live`); an identity (a stage, a project, a chip's kind, a change's lines) its label (`label-<hue>`, its wash `label-<hue>-tint`).";
+
+/**
+ * house/status-role: a colour named by its legacy hue, as a class wherever
+ * the file writes one (a class list, a recipe's string, a map of classes)
+ * or as a variable.
+ */
+export function statusHues(model) {
+  const findings = [];
+  for (const re of [HUE_CLASS, HUE_VAR]) {
+    for (const m of model.text.matchAll(re)) {
+      findings.push({
+        start: m.index,
+        end: m.index + m[0].length,
+        message: `"${m[0]}" ${HUE_MESSAGE}`,
+      });
+    }
+  }
+  return findings;
+}
 
 /** house/focus-by-recipe: a focus drawn by hand in feature code. */
 export const focusByHand = (model, { file = "" } = {}) =>
