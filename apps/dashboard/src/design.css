@@ -1446,12 +1446,6 @@
 @utility dash-unit {
   stroke-dasharray: 1;
 }
-/* A stroke that keeps its width whatever transform the svg is under (a
-   chevron flipping through scale-y 0). On the path itself: vector-effect
-   does not inherit (`*:vector-non-scaling` from the svg). */
-@utility vector-non-scaling {
-  vector-effect: non-scaling-stroke;
-}
 /* Caw's attention rim: round-capped arcs of the ring's width, each a dash of
    its own path (pathLength="1"). */
 @utility rim-arc {
