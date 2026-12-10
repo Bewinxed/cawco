@@ -44,7 +44,7 @@
         ><IconAccounts aria-hidden="true" class="size-icon-16" /></span
       >
     {/snippet}
-    <h3 data-slot="head" class="type-label m-0 pe-(--x-room) text-tx">
+    <h3 data-slot="head" class="type-label m-0 pe-x-room text-tx">
       Sessions rebalanced <span
         data-slot="count"
         class="type-meta num text-tx-2">{notices.length}</span
@@ -75,9 +75,8 @@
               <AccountTile hue={first.hue} {provider} />
             {/if}
           {/snippet}
-          <span
-            data-slot="title"
-            class="type-body truncate pe-(--x-room) text-tx">{words.title}</span
+          <span data-slot="title" class="type-body truncate pe-x-room text-tx"
+            >{words.title}</span
           >
           {#each words.lines as line, n (n)}
             <span class="type-meta wrap-anywhere text-tx-2">{line}</span>

@@ -37,7 +37,7 @@
 
 <svg
   aria-hidden="true"
-  class="pointer-events-none absolute -inset-px m-0 size-[calc(100%+2px)] opacity-0 transition-[opacity] duration-(--duration-fast) ease-out [--rim-r:var(--rim-radius,var(--radius-sm))] [clip-path:inset(0_round_var(--rim-r))] data-armed:opacity-100"
+  class="pointer-events-none absolute -inset-px m-0 size-rim-box opacity-0 transition-[opacity] duration-(--duration-fast) ease-out [--rim-r:var(--rim-radius,var(--radius-sm))] [clip-path:inset(0_round_var(--rim-r))] data-armed:opacity-100"
   data-armed={armed || undefined}
   data-box
   data-slot="rim-countdown"

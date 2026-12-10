@@ -2,8 +2,7 @@
 // the theme names it (the owner, 2026-12-09: "you're still handrolling
 // tokens, unacceptable"; "we literally had just tokens that know whether
 // it's above or below something"). Each holds the kit (src/lib/components/ui)
-// and the dashboard's components (src/lib/cawco); a file that held some
-// before the rule holds them to its count (index.mjs, held.json).
+// and the dashboard's components (src/lib/cawco).
 //
 // - house/no-arbitrary-length: a class whose value is written in it, not
 //   named: an arbitrary value or property (`p-[13px]`, `w-[calc(…)]`,
@@ -36,23 +35,26 @@ import {
   splitVariants,
 } from "./tailwind.mjs";
 
-/** A utility that sets a length, reading a variable for it: `w-(--x)`, `-mt-(--x)`, `translate-x-(--x)`. */
+/** A utility that sets a length, reading a variable for it: `w-(--x)`, `-mt-(--x)`; a translate is a transform, no design value. */
 const LENGTH_FROM_VARIABLE =
-  /^-?(?:w|h|size|min-w|max-w|min-h|max-h|inline|block|min-inline|max-inline|min-block|max-block|p[xytrblse]?|ps|pe|pbs|pbe|m[xytrblse]?|ms|me|mbs|mbe|gap(?:-[xy])?|space-[xy]|inset(?:-[xy])?|inset-bs|inset-be|top|right|bottom|left|start|end|translate(?:-[xyz])?|basis|indent|scroll-[mp][xytrblse]?|rounded(?:-[a-z]+)?|leading|outline-offset|underline-offset)-\(--[\w-]+\)$/u;
+  /^-?(?:w|h|size|min-w|max-w|min-h|max-h|inline|block|min-inline|max-inline|min-block|max-block|p[xytrblse]?|ps|pe|pbs|pbe|m[xytrblse]?|ms|me|mbs|mbe|gap(?:-[xy])?|space-[xy]|inset(?:-[xy])?|inset-bs|inset-be|top|right|bottom|left|start|end|basis|indent|scroll-[mp][xytrblse]?|rounded(?:-[a-z]+)?|leading|outline-offset|underline-offset)-\(--[\w-]+(?:,.*)?\)$/u;
 
 /**
  * The properties whose value is a design value: a length (a size, a room, a
  * place, a radius, a line), a colour, or a motion's time and curve. A grid's
- * areas and tracks, a clip path, a transform, a keyword are no design value,
+ * areas and tracks, a clip path, a transform or a translate, a keyword (a
+ * forced-colours system colour among them) are no design value,
  * and an arbitrary value of them stands (the owner's call, 2026-12-10: the
  * rule narrows to lengths and colours; durations, easings and radii come
  * from tokens). A shadow is the ladder's (theme.css, the edge rule).
  */
 const DESIGN_PROPERTY =
-  /^(?:(?:min-|max-)?(?:width|height|inline-size|block-size)|padding(?:-[a-z-]+)?|margin(?:-[a-z-]+)?|(?:row-|column-)?gap|inset(?:-[a-z-]+)?|top|right|bottom|left|translate|(?:border-(?:[a-z]+-)*)?radius|border-(?:[a-z]+-)*width|outline-(?:width|offset)|text-underline-offset|font-size|line-height|letter-spacing|text-indent|flex-basis|scroll-(?:margin|padding)(?:-[a-z-]+)?|contain-intrinsic-(?:[a-z-]+)|--tw-translate-[xyz]|--tw-space-[xy]|color|background-color|(?:border|outline|text-decoration|caret|accent)(?:-[a-z]+)*-color|fill|stroke|--tw-ring-color|transition-(?:duration|delay|timing-function)|animation-(?:duration|delay|timing-function)|--tw-(?:duration|ease))$/u;
+  /^(?:(?:min-|max-)?(?:width|height|inline-size|block-size)|padding(?:-[a-z-]+)?|margin(?:-[a-z-]+)?|(?:row-|column-)?gap|inset(?:-[a-z-]+)?|top|right|bottom|left|(?:border-(?:[a-z]+-)*)?radius|border-(?:[a-z]+-)*width|outline-(?:width|offset)|text-underline-offset|font-size|line-height|letter-spacing|text-indent|flex-basis|scroll-(?:margin|padding)(?:-[a-z-]+)?|contain-intrinsic-(?:[a-z-]+)|--tw-space-[xy]|color|background-color|(?:border|outline|text-decoration|caret|accent)(?:-[a-z]+)*-color|fill|stroke|--tw-ring-color|transition-(?:duration|delay|timing-function)|animation-(?:duration|delay|timing-function)|--tw-(?:duration|ease))$/u;
 /** A value that names one thing: a variable (with its fallback), a keyword, a share of the box or the screen, a number. */
 const NAMES_ONE =
-  /^(?:var\(--[\w-]+(?:,[^()]*(?:\([^()]*\)[^()]*)*)?\)|auto|none|inherit|initial|unset|revert|currentcolor|transparent|fit-content|max-content|min-content|-?(?:\d+\.?\d*|\.\d+)(?:%|vw|vh|vi|vb|dvh|dvw|svh|svw|lvh|lvw|cqi|cqb|cqw|cqh|fr)?|0[a-z]*)$/iu;
+  /^(?:var\(--[\w-]+(?:,[^()]*(?:\([^()]*\)[^()]*)*)?\)|auto|none|inherit|initial|unset|revert|currentcolor|transparent|canvas|canvastext|linktext|visitedtext|activetext|buttonface|buttontext|buttonborder|field|fieldtext|highlight|highlighttext|selecteditem|selecteditemtext|mark|marktext|graytext|accentcolor|accentcolortext|fit-content|max-content|min-content|-?(?:\d+\.?\d*|\.\d+)(?:%|vw|vh|vi|vb|dvh|dvw|svh|svw|lvh|lvw|cqi|cqb|cqw|cqh|fr)?|0[a-z]*)$/iu;
+/** The variable a length utility reads: `w-(--x)`. */
+const VARIABLE_READ = /\((--[\w-]+)(?:,.*)?\)$/u;
 /** A math function: the value worked out where it stands. */
 const WORKS_OUT = /\b(?:calc|min|max|clamp)\(|--spacing\(/iu;
 
@@ -92,10 +94,16 @@ function writesDesignValue(token) {
   return declarationsOf(token).some(({ property, value }) => {
     const text = String(value ?? "");
     if (property.startsWith("--") && !property.startsWith("--tw-")) {
+      // One length or colour worked out or written out; a pair of places
+      // (a translate's) or a list is no design value.
+      const items = splitTopLevel(text.replaceAll(" ", ","))
+        .map((item) => item.trim())
+        .filter(Boolean);
       return (
-        WORKS_OUT.test(text) ||
-        rawLengths(text).length > 0 ||
-        hasRawColor(text)
+        items.length === 1 &&
+        (WORKS_OUT.test(text) ||
+          rawLengths(text).length > 0 ||
+          hasRawColor(text))
       );
     }
     return DESIGN_PROPERTY.test(property) && !namesOne(text);
@@ -103,13 +111,18 @@ function writesDesignValue(token) {
 }
 
 /** Each class in the file's class lists that writes a length or a colour where it stands. */
-export function arbitraryLengths(model, { kit = false } = {}) {
+export function arbitraryLengths(model, { kit = false, measured = [] } = {}) {
   const findings = [];
   for (const site of sitesOf(model, { follow: false })) {
     for (const entry of site.entries) {
       const { base } = splitVariants(entry.name);
       const written =
         kit && isArbitraryValue(entry.name) && writesDesignValue(entry.name);
+      // A length the file measures at run time (measured.mjs) has no token.
+      const read = VARIABLE_READ.exec(base)?.[1];
+      if (!written && read && measured.includes(read)) {
+        continue;
+      }
       if (written || LENGTH_FROM_VARIABLE.test(base)) {
         findings.push({
           start: entry.start,

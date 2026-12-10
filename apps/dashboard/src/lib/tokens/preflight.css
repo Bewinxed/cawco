@@ -113,12 +113,6 @@
 :where(.before\:-top-px)::before,
 :where(.before\:-z-1)::before,
 :where(
-  .before\:\[--gap-from\:calc\(var\(--neck-start\)-var\(--neck-flare-start\,0px\)\)\]
-)::before,
-:where(
-  .before\:\[--gap-to\:calc\(var\(--neck-end\)\+var\(--neck-flare-end\,0px\)\)\]
-)::before,
-:where(
   .before\:\[background-image\:linear-gradient\(var\(--tray-chip-wash\)\,var\(--tray-chip-wash\)\)\]
 )::before,
 :where(.before\:\[clip-path\:var\(--neck-cut\,none\)\])::before,
@@ -146,10 +140,10 @@
 :where(.before\:from-transparent)::before,
 :where(.before\:glass-backdrop)::before,
 :where(.before\:glass-ground)::before,
-:where(.before\:h-\(--cast-h\))::before,
-:where(.before\:h-\(--fade-len\))::before,
 :where(.before\:h-0\.5)::before,
 :where(.before\:h-10)::before,
+:where(.before\:h-cast-h)::before,
+:where(.before\:h-fade-len)::before,
 :where(.before\:h-px)::before,
 :where(.before\:hidden)::before,
 :where(.before\:inset-0)::before,
@@ -158,7 +152,7 @@
 :where(.before\:inset-x-space-4)::before,
 :where(.before\:inset-y-0)::before,
 :where(.before\:inset-y-px)::before,
-:where(.before\:left-\(--gap-from\))::before,
+:where(.before\:left-neck-from)::before,
 :where(.before\:lift)::before,
 :where(.before\:opacity-0)::before,
 :where(.before\:pointer-events-none)::before,
@@ -167,7 +161,7 @@
 :where(.before\:rounded-pill)::before,
 :where(.before\:rounded-sm)::before,
 :where(.before\:size-1\.5)::before,
-:where(.before\:start-\(--band-start\))::before,
+:where(.before\:start-plan-tree-band-start)::before,
 :where(.before\:surface)::before,
 :where(.before\:to-\(--surface-ground\))::before,
 :where(.before\:to-bg)::before,
@@ -178,7 +172,7 @@
 :where(.before\:transition-\[opacity\])::before,
 :where(.before\:transition-opacity)::before,
 :where(.before\:translate-y-\(--cast-y\))::before,
-:where(.before\:w-\[calc\(var\(--gap-to\)-var\(--gap-from\)\)\])::before,
+:where(.before\:w-neck-width)::before,
 :where(.before\:will-change-opacity)::before,
 :where(.before\:z-1)::before,
 :where(.before\:z-2)::before,
@@ -189,20 +183,21 @@
   .data-\[band-at\=first\]\:before\:rounded-t-sm[data-band-at="first"]
 )::before,
 :where(
-  .data-\[band-at\=inside\]\:before\:-top-\(--line-gap\)[data-band-at="inside"]
+  .data-\[band-at\=inside\]\:before\:-top-space-1[data-band-at="inside"]
 )::before,
 :where(
-  .data-\[band-at\=last\]\:before\:-top-\(--line-gap\)[data-band-at="last"]
+  .data-\[band-at\=last\]\:before\:-top-space-1[data-band-at="last"]
 )::before,
 :where(
   .data-\[band-at\=last\]\:before\:rounded-b-sm[data-band-at="last"]
 )::before,
 :where(.data-\[band-at\=one\]\:before\:rounded-sm[data-band-at="one"])::before,
 :where(
-  .data-\[flush\=end\]\:before\:\[--gap-to\:calc\(var\(--neck-end\)-1px\)\][data-flush="end"]
+  .data-\[flush\=end\]\:before\:w-neck-width-end-flush[data-flush="end"]
 )::before,
+:where(.data-\[flush\=start\]\:before\:left-px[data-flush="start"])::before,
 :where(
-  .data-\[flush\=start\]\:before\:\[--gap-from\:1px\][data-flush="start"]
+  .data-\[flush\=start\]\:before\:w-neck-width-start-flush[data-flush="start"]
 )::before,
 :where(
   .data-\[vaul-drawer-direction\=bottom\]\:before\:bottom-0[data-vaul-drawer-direction="bottom"]
@@ -262,14 +257,14 @@
 :where(.dm-bar .dm-strip)::before,
 :where(.dm-strip)::before,
 :where(.dp-send)::before,
-:where(.edge-bottom\:before\:start-\(--dot-out\)[data-edge="bottom"])::before,
-:where(.edge-bottom\:before\:top-\(--dot-mid\)[data-edge="bottom"])::before,
-:where(.edge-left\:before\:start-\(--dot-mid\)[data-edge="left"])::before,
-:where(.edge-left\:before\:top-\(--dot-out\)[data-edge="left"])::before,
-:where(.edge-right\:before\:start-\(--dot-mid\)[data-edge="right"])::before,
-:where(.edge-right\:before\:top-\(--dot-out\)[data-edge="right"])::before,
-:where(.edge-top\:before\:start-\(--dot-out\)[data-edge="top"])::before,
-:where(.edge-top\:before\:top-\(--dot-mid\)[data-edge="top"])::before,
+:where(.edge-bottom\:before\:-start-0\.75[data-edge="bottom"])::before,
+:where(.edge-bottom\:before\:-top-0\.5[data-edge="bottom"])::before,
+:where(.edge-left\:before\:-start-0\.5[data-edge="left"])::before,
+:where(.edge-left\:before\:-top-0\.75[data-edge="left"])::before,
+:where(.edge-right\:before\:-start-0\.5[data-edge="right"])::before,
+:where(.edge-right\:before\:-top-0\.75[data-edge="right"])::before,
+:where(.edge-top\:before\:-start-0\.75[data-edge="top"])::before,
+:where(.edge-top\:before\:-top-0\.5[data-edge="top"])::before,
 :where(.file-meta span + span)::before,
 :where(.focus-visible\:before\:-outline-offset-2:focus-visible)::before,
 :where(.focus-visible\:before\:outline-2:focus-visible)::before,
@@ -325,8 +320,8 @@
 :where(.not-first\:before\:absolute:not(:first-child))::before,
 :where(.not-first\:before\:bg-ui-2:not(:first-child))::before,
 :where(.not-first\:before\:bottom-full:not(:first-child))::before,
-:where(.not-first\:before\:h-\(--joint-reach\):not(:first-child))::before,
-:where(.not-first\:before\:start-\(--joint-x\):not(:first-child))::before,
+:where(.not-first\:before\:h-post-joint-reach:not(:first-child))::before,
+:where(.not-first\:before\:start-post-joint-x:not(:first-child))::before,
 :where(.not-first\:before\:w-space-1:not(:first-child))::before,
 :where(
   .prose-code\:before\:content-none
@@ -410,7 +405,7 @@
 :where(.\@max-desk\/shell\:coarse\:after\:end-auto)::after,
 :where(.\@max-desk\/shell\:coarse\:after\:size-control-lg)::after,
 :where(.\@max-desk\/shell\:coarse\:after\:start-0)::after,
-:where(.\@max-desk\/shell\:coarse\:after\:top-\(--caw-hit-top\))::after,
+:where(.\@max-desk\/shell\:coarse\:after\:top-caw-hit-top)::after,
 :where(.after\:-inset-bs-px)::after,
 :where(.after\:-translate-x-1\/2)::after,
 :where(.after\:absolute)::after,
@@ -422,10 +417,10 @@
 :where(.after\:content-rest)::after,
 :where(.after\:h-px)::after,
 :where(.after\:inset-0)::after,
-:where(.after\:inset-x-\(--pad\))::after,
+:where(.after\:inset-x-elevated-pad)::after,
 :where(.after\:inset-y-0)::after,
-:where(.after\:left-\[calc\(50\%\+var\(--spacing-space-4\)\)\])::after,
 :where(.after\:left-1\/2)::after,
+:where(.after\:left-split-grip-at)::after,
 :where(.after\:opacity-\(--shade-seen\))::after,
 :where(.after\:opacity-0)::after,
 :where(.after\:pointer-events-none)::after,

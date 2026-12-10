@@ -10,7 +10,7 @@
   import { cn, tv, type WithElementRef } from "#lib/utils.js";
 
   export const buttonVariants = tv({
-    base: "group/button mark-box [--mark-r:var(--radius-sm)] [--btn-icon:var(--mark-size)] [--btn-gap:var(--mark-gap)] hitbox pointer-coarse:hitbox:touch-area inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap rounded-sm control control-toggle glass-item:concentric-at font-medium type-body text-tx leading-none tracking-tight hit-edge-hair [&_svg:not([class*='size-'])]:size-(--mark-size) [&_svg]:pointer-events-none [&_svg]:shrink-0",
+    base: "group/button mark-box [--mark-r:var(--radius-sm)] [--btn-icon:var(--mark-size)] [--btn-gap:var(--mark-gap)] hitbox pointer-coarse:hitbox:touch-area inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap rounded-sm control control-toggle glass-item:concentric-at font-medium type-body text-tx leading-none tracking-tight hit-edge-hair [&_svg:not([class*='size-'])]:size-mark-size [&_svg]:pointer-events-none [&_svg]:shrink-0",
     variants: {
       /* Its look on the control surface (theme.css `control`): every
          edge, fill and state is the surface's, set by these names. */
@@ -117,7 +117,7 @@
            of words; unset, its padding is the mark box's even room and it
            is as wide as its words. */
         capsule:
-          "rounded-pill [--mark-r:var(--mark-pill)] [--rim-radius:var(--radius-pill)] not-data-box:[--box-px:var(--capsule-px)] not-data-box:min-w-(--capsule-min-w)",
+          "rounded-pill [--mark-r:var(--mark-pill)] [--rim-radius:var(--radius-pill)] not-data-box:[--box-px:var(--capsule-px)] not-data-box:min-w-capsule-min-w",
         /* An item standing on the top bar's floor beside the session tabs
            (TopBarItem): a tab's own shape, its top corners round and its
            foot square on the bar's line, so its fill never runs past the
@@ -140,7 +140,7 @@
         /* Hung past its row's trailing edge by its own side padding and
            edge (mark-box's `--mark-gap` is the two), so its words end on
            that edge and its box and hover fill keep their size. */
-        "hang-end": "-me-(--mark-gap)",
+        "hang-end": "-me-mark-gap",
       },
       /** Its words and mark spread apart. */
       gap: { loose: "gap-space-2" },
@@ -151,7 +151,7 @@
           is its row's last (`inset-last`: the update notice's footer). */
       ring: { inset: "focus-inset", "inset-last": "last:focus-inset" },
       /** Its inline padding: none (a link reading as text), or the caller's `--more-px`. */
-      pad: { none: "px-0", more: "px-(--more-px)" },
+      pad: { none: "px-0", more: "px-more-px" },
       /** Shown only when its row is in reach: under the pointer, focused, or
           under a finger. Disabled too, as the callers' own rules drew it
           over the kit's dimming: the halves keep the states apart. */
@@ -190,7 +190,7 @@
       /** The last of a row of actions: its end padding moved to its start
           (`--toggle-start`, `--end`), over the size's icon-side pads. */
       toggle: {
-        last: "last:not-has-data-[icon=inline-start]:ps-(--toggle-start) last:not-has-data-[icon=inline-end]:pe-(--end) last:has-data-[icon=inline-start]:ps-(--toggle-start) last:has-data-[icon=inline-end]:pe-(--end)",
+        last: "last:not-has-data-[icon=inline-start]:ps-button-toggle-start last:not-has-data-[icon=inline-end]:pe-button-end last:has-data-[icon=inline-start]:ps-button-toggle-start last:has-data-[icon=inline-end]:pe-button-end",
       },
       /** Its figures in tabular widths. */
       figures: { tabular: "tabular-nums" },

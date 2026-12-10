@@ -49,7 +49,7 @@
    * out unseen.
    */
   const hangCardVariants = tv({
-    base: "relative border-0 bg-(--hang-surface) [--hang-neck:var(--hang-surface)] [--hang-surface:var(--surface-ground)] before:pointer-events-none before:absolute before:left-(--gap-from) before:z-2 before:h-0.5 before:w-[calc(var(--gap-to)-var(--gap-from))] before:bg-(--hang-neck) before:[--gap-from:calc(var(--neck-start)-var(--neck-flare-start,0px))] before:[--gap-to:calc(var(--neck-end)+var(--neck-flare-end,0px))] before:[clip-path:var(--neck-cut,none)] data-[flush=end]:before:[--gap-to:calc(var(--neck-end)-1px)] data-[flush=start]:before:[--gap-from:1px] data-[rehearsing]:invisible",
+    base: "relative border-0 bg-(--hang-surface) [--hang-neck:var(--hang-surface)] [--hang-surface:var(--surface-ground)] before:pointer-events-none before:absolute before:left-neck-from before:z-2 before:h-0.5 before:w-neck-width before:bg-(--hang-neck) before:[clip-path:var(--neck-cut,none)] data-[flush=end]:before:w-neck-width-end-flush data-[flush=start]:before:left-px data-[flush=start]:before:w-neck-width-start-flush data-[rehearsing]:invisible",
     variants: {
       /**
        * Which edge meets the anchor: its top (it hangs) or its foot (it
@@ -74,7 +74,7 @@
          stands hangs with its shadow, and shut, stands behind the cut past
          the float's reach (4px down, 8px blur, -1px spread). */
       glass: {
-        true: "data-glass-card:[box-shadow:var(--edge),var(--edge-float-drop)] data-glass-card:[--hang-reach:--spacing(3)]",
+        true: "data-glass-card:[box-shadow:var(--edge),var(--edge-float-drop)] data-glass-card:[--hang-reach:var(--spacing-space-3)]",
       },
       /** The tab's menu hangs on the tab's own surface, as the session card's head is. */
       surface: { recess: "[--hang-surface:var(--color-bg-2)]" },

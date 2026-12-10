@@ -26,13 +26,13 @@
   export const dialogTrayVariants = tv({
     slots: {
       tray: "surface fixed phone:top-1/2 phone:left-1/2 z-(--layer-float) flex phone:max-h-dvh-85 w-full phone:max-w-112 phone:-translate-x-1/2 phone:-translate-y-1/2 flex-col phone:rounded-xl outline-none phone:transition-opacity phone:duration-(--duration-slow) phone:ease-out phone:data-closed:opacity-0 phone:starting:data-open:opacity-0 phone:data-closed:duration-(--duration-base) phone:motion-safe:[transition-property:opacity,transform] phone:motion-safe:data-closed:[transform:translateY(var(--spacing-space-2))] phone:motion-safe:starting:data-open:[transform:translateY(var(--spacing-space-2))] max-phone:inset-x-0 max-phone:bottom-0 max-phone:max-h-vh-85 max-phone:w-full max-phone:rounded-t-lg max-phone:motion-reduce:data-closed:animate-fade-out max-phone:motion-reduce:data-closed:anim-dur-fast max-phone:motion-reduce:data-open:animate-fade-in max-phone:motion-reduce:data-open:anim-dur-fast max-phone:motion-safe:data-closed:animate-sheet-out max-phone:motion-safe:data-open:animate-sheet-in",
-      body: "phone:p-space-4 max-phone:px-4 max-phone:pb-[calc(--spacing(4)+var(--safe-bottom))]",
+      body: "phone:p-space-4 max-phone:px-4 max-phone:pb-safe-space-4",
       /** The sheet's grabber, the drawer's own (ui/drawer), under the phone line only. */
       grabber: "phone:hidden",
       /** Close (ui/layer-close): the kit's one layer Close, ending the
           title's line, centred on it; on the sheet, under the grabber. */
       close:
-        "absolute z-3 end-space-4 top-[calc(var(--spacing-space-4)+(var(--leading-lg)-var(--spacing-control-md))/2)] max-phone:end-4 max-phone:top-[calc(var(--spacing-space-2)*2+--spacing(1.5)+(var(--leading-lg)-var(--spacing-control-md))/2)]",
+        "absolute z-3 end-space-4 top-dialog-close-top max-phone:end-4 max-phone:top-dialog-close-top-phone",
     },
   });
 
@@ -82,18 +82,18 @@
          edge wraps inside it rather than widening the column past the
          scroller, whose `overflow-y` scrolls the x axis too (pin 1 on the
          edge sheet: a footer's buttons drew a scrollbar under it). */
-      grid: "grid min-h-0 flex-1 grid-cols-1 gap-6 overflow-y-auto overscroll-contain [&:has(>[data-slot=dialog-header]_[data-slot=icon-tile])]:[--dialog-text-edge:calc(var(--spacing-lead)+var(--spacing-space-3))] [&>:not([data-slot=dialog-header])]:ms-(--dialog-text-edge,0px)",
+      grid: "grid min-h-0 flex-1 grid-cols-1 gap-6 overflow-y-auto overscroll-contain [&:has(>[data-slot=dialog-header]_[data-slot=icon-tile])]:[--dialog-text-edge:var(--spacing-dialog-text-edge-tile)] [&>:not([data-slot=dialog-header])]:ms-dialog-text-edge",
     },
     variants: {
       bodyPad: {
         flush: {
-          grid: "gap-0 p-0 phone:p-0 max-phone:px-0 max-phone:pb-(--safe-bottom)",
+          grid: "gap-0 p-0 phone:p-0 max-phone:px-0 max-phone:pb-safe-bottom",
         },
       },
       body: { document: { grid: "flex flex-col overflow-hidden" } },
       closed: {
         true: {
-          grid: "[&>*:first-child]:pe-[calc(var(--spacing-control-md)+var(--spacing-space-3))]",
+          grid: "[&>*:first-child]:pe-dialog-close-room",
         },
       },
     },

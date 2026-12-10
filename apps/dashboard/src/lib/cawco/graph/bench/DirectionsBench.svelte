@@ -337,7 +337,7 @@
       }
     )}
   >
-    <div aria-hidden="true" class="h-(--stage-room,0px)"></div>
+    <div aria-hidden="true" class="h-stage-room"></div>
     {#if kept && keptTray}
       <div
         bind:this={drawing}
@@ -374,8 +374,7 @@
 <div
   data-loaded={loaded.join(" ")}
   data-slot="directions-bench"
-  class="flex h-dvh min-h-0 bg-bg p-space-2 pt-(--top) [&>*]:flex-1 max-phone:p-0 max-phone:pt-(--stage-room,0px) in-data-cawco-headed:p-0"
-  style:--top="calc(var(--spacing-space-2) + var(--stage-room, 0px))"
+  class="flex h-dvh min-h-0 bg-bg p-space-2 pt-directions-bench-top [&>*]:flex-1 max-phone:p-0 max-phone:pt-stage-room in-data-cawco-headed:p-0"
 >
   <SideSurface
     items={directionItems(head)}

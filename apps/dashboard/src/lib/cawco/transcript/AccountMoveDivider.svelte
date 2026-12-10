@@ -236,7 +236,7 @@
   {#if open && row.brief !== null}
     <div
       data-slot="transcript-brief"
-      class="ms-(--x-text) pt-space-1"
+      class="ms-x-text pt-space-1"
       data-state="open"
       onintrostart={opening}
       transition:unfold
@@ -249,7 +249,7 @@
          second line under it. -->
     <div
       data-slot="transcript-brief"
-      class="ms-(--x-text) pt-space-1"
+      class="ms-x-text pt-space-1"
       data-state="open"
       onintrostart={opening}
       transition:unfold

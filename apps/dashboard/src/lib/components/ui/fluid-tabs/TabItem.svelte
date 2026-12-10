@@ -163,9 +163,9 @@
   data-slot="ff-tab"
   data-ff-tab
   class={cn(
-    "group/ff-tab relative flex h-(--item) min-w-0 flex-initial items-center rounded-(--shape) text-tx-2",
+    "group/ff-tab relative flex h-tab-item-item min-w-0 flex-initial items-center rounded-tab-item-shape text-tx-2",
     "[&>:where(:not([data-slot=hit],[data-slot=over]))]:relative [&>:where(:not([data-slot=hit]))]:z-3",
-    "data-trailed:pe-(--end-pad)",
+    "data-trailed:pe-tab-end-pad",
     "data-tab-item-selected:text-tx hover-hover:data-ghosted:not-data-tab-item-selected:text-tx",
     "in-variant-flat:hover-hover:data-ghosted:not-data-tab-item-selected:bg-ui",
     "motion-safe:transition-[color,background-color] motion-safe:duration-(--duration-fast) motion-safe:ease-out",
@@ -182,7 +182,6 @@
   data-trailed={trail ? "" : undefined}
   bind:this={node}
   {@attach trailed}
-  style:--end-pad="calc(var(--px) - var(--spacing-space-2))"
 >
   <!-- The whole segment chooses, not only the label: the hit's area spans
        the box, end padding included. Not positioned, so the box is the
@@ -211,12 +210,10 @@
     data-hit
     aria-selected={selected}
     class={[
-      "hitbox pointer-coarse:hitbox:touch-area static z-3 flex min-w-0 flex-auto items-center gap-(--hit-gap) self-stretch rounded-inherit border-none border-current background-transparent py-0 ps-(--hit-ps) text-(length:--text) leading-none whitespace-nowrap text-inherit no-underline outline-off last:pe-(--px-end,var(--px)) before:absolute before:inset-0 before:-z-1",
+      "hitbox pointer-coarse:hitbox:touch-area static z-3 flex min-w-0 flex-auto items-center gap-tab-hit-gap self-stretch rounded-inherit border-none border-current background-transparent py-0 ps-tab-hit-ps text-(length:--text) leading-none whitespace-nowrap text-inherit no-underline outline-off last:pe-tab-px-end before:absolute before:inset-0 before:-z-1",
       over &&
         "desk:fine:group-hover/ff-tab:fade-under-end desk:fine:group-focus-within/ff-tab:fade-under-end",
     ]}
-    style:--hit-gap="calc(var(--gap) + var(--spacing-space-1))"
-    style:--hit-ps="var(--px-start, var(--px))"
     draggable={href ? "false" : undefined}
     {href}
     onclick={choose}
@@ -240,7 +237,7 @@
     >
       <span
         data-slot="text"
-        class="col-start-1 row-start-1 min-w-0 truncate leading-(--item) font-medium"
+        class="col-start-1 row-start-1 min-w-0 truncate leading-tab-item font-medium"
         >{label}</span
       >
     </span>

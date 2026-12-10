@@ -384,16 +384,15 @@
   {/if}
   <div
     data-slot="picker"
-    class="control control-field relative grid rounded-sm rail-step-(--rail-step-fine) coarse:rail-step-(--spacing-control-lg) data-railed:grid-cols-(--cols)"
+    class="control control-field model-rail-gap relative grid rounded-sm rail-step-(--rail-step-fine) coarse:rail-step-(--spacing-control-lg) data-railed:grid-cols-(--cols)"
     data-railed={!runtime || undefined}
     style:--cols="auto minmax(0, 1fr)"
-    style:--rail-gap="calc(var(--rail-step) - var(--spacing-control-md))"
-    style:--rail-step-fine={"calc(var(--spacing-control-md) + var(--spacing-space-1))"}
+    style:--rail-step-fine={"var(--spacing-model-section-rail-step-fine)"}
   >
     {#if !runtime}
       <Rail
         axis="y"
-        class="grid content-box-start gap-(--rail-gap) hit-gap-x-(--rail-gap) hit-gap-y-(--rail-gap) sc-l-concentric-sm concentric-in r-outer-sm r-inset-space-2 border-e border-e-ui bg-bg-2 p-space-2"
+        class="grid content-box-start gap-rail-gap hit-gap-x-(--rail-gap) hit-gap-y-(--rail-gap) sc-l-concentric-sm concentric-in r-outer-sm r-inset-space-2 border-e border-e-ui bg-bg-2 p-space-2"
         itemClass="ns-in touch-hit press-tint grid size-control-md place-items-center"
         stagger
         items={railItems}

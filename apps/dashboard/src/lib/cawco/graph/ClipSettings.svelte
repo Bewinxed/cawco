@@ -369,7 +369,7 @@
     <Popover.Root bind:open={delayOpen.open}>
       {@render chip(words.delay, words.ms(figure(delay)), "start", null)}
       <Popover.Content align="start" pad="inset">
-        <InputGroup.Root class="w-(--w)" style="--w: calc(var(--spacing) * 42)">
+        <InputGroup.Root class="w-42">
           <InputGroup.Addon>
             <InputGroup.Button
               aria-label={words.earlier}
@@ -443,10 +443,7 @@
           <span class="min-w-0 flex-1 type-label text-tx-2"
             >{words.ownLength}</span
           >
-          <InputGroup.Root
-            class="w-(--w)"
-            style="--w: calc(var(--spacing) * 42)"
-          >
+          <InputGroup.Root class="w-42">
             <InputGroup.Input
               field="number"
               max={LONGEST}
