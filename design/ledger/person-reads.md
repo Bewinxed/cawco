@@ -278,6 +278,100 @@ A ground a state scopes (a state variant, a branch a condition picks): a control
 - `src/lib/cawco/side/SideSurface.svelte:630` `bg-bg-2` **state**: the head fade over the card's well, drawn outside the well: it must read the well's ground, a step below where it stands, which no kit utility reads
 - `src/lib/cawco/transcript/AttachmentChips.svelte:138` `hover:bg-bg-2` **state**: a control drawn by hand: a hover fill, the control's layer (M4)
 
+## Control layers, sorted onto the kit (house/no-hand-control-layer)
+
+The decisions ledger, M4: a hover, a press, an open or a chosen fill is the control surface's layer (theme.css `control`: "A control writes none of these itself"). A row takes `press-tint` and its list the kit's highlight; a button the kit Button; a field the kit Input; a hollow mark the ground it stands on (cockpit#1fea7e24's calls, 2026-12-10). Line numbers as they stood before `scripts/codemods/layers-to-kit.ts` applied this list; **left** lines are named, with why, and stay findings.
+
+- `src/lib/cawco/MachineInventory.svelte:129` `hover:enabled:bg-ui` **row** (host=104 rows="li > button"): a machine's row in its list
+- `src/lib/cawco/MachinesList.svelte:236` `hover:bg-ui` **left**: its list stands in another file or is a `ul` with no box in this file to host the kit's highlight; its host is the follow-up's to name
+- `src/lib/cawco/MachinesList.svelte:307` `hover:bg-ui` **left**: its list stands in another file or is a `ul` with no box in this file to host the kit's highlight; its host is the follow-up's to name
+- `src/lib/cawco/MachinesList.svelte:354` `hover:bg-ui` **left**: its list stands in another file or is a `ul` with no box in this file to host the kit's highlight; its host is the follow-up's to name
+- `src/lib/cawco/MachinesList.svelte:404` `hover:bg-ui` **left**: the list's add row, no list of its own: its list stands in another file or is a `ul` with no box in this file to host the kit's highlight; its host is the follow-up's to name
+- `src/lib/cawco/PresenceMenu.svelte:135` `bg-bg` **here**: the away dot is hollow: its centre shows the ground it stands on
+- `src/lib/cawco/PresenceMenu.svelte:136` `bg-bg` **here**: the appearing dot is hollow: its centre shows the ground it stands on
+- `src/lib/cawco/SessionRow.svelte:9` `can-hover:bg-ui` **left**: Peek and Archive, a row's end actions in one recipe string: the kit Button, a markup change at each use
+- `src/lib/cawco/SessionRow.svelte:9` `can-hover:group-data-current/session-row:bg-ui` **left**: Peek and Archive, a row's end actions in one recipe string: the kit Button, a markup change at each use
+- `src/lib/cawco/SessionRow.svelte:9` `light:hover:not-group-data-current/session-row:bg-ui-2` **left**: Peek and Archive, a row's end actions in one recipe string: the kit Button, a markup change at each use
+- `src/lib/cawco/SessionRow.svelte:9` `dark:hover:not-group-data-current/session-row:bg-ui` **left**: Peek and Archive, a row's end actions in one recipe string: the kit Button, a markup change at each use
+- `src/lib/cawco/Shell.svelte:1690` `hover:bg-ui` **left**: a hand button: the kit Button mounts in its place (cockpit#1fea7e24), a per-site markup change this codemod does not make (the burger; its responsive placement needs Button's own look)
+- `src/lib/cawco/Shell.svelte:1690` `motion-safe:active:scale-(--press-scale)` **left**: a hand button: the kit Button mounts in its place (cockpit#1fea7e24), a per-site markup change this codemod does not make (the burger; its responsive placement needs Button's own look)
+- `src/lib/cawco/StopTrayView.svelte:737` `hover:bg-ui` **left**: its list stands in another file or is a `ul` with no box in this file to host the kit's highlight; its host is the follow-up's to name
+- `src/lib/cawco/StopTrayView.svelte:939` `hover:bg-ui` **left**: its list stands in another file or is a `ul` with no box in this file to host the kit's highlight; its host is the follow-up's to name
+- `src/lib/cawco/accounts/AccountListRow.svelte:111` `active:bg-ui` **left**: its list stands in another file or is a `ul` with no box in this file to host the kit's highlight; its host is the follow-up's to name
+- `src/lib/cawco/accounts/AccountSetup.svelte:909` `active:not-aria-disabled:bg-ui` **row** (host=893 rows="[data-choice]"): a choice row: its list already glides the highlight; its press is the tint
+- `src/lib/cawco/accounts/OrderList.svelte:152` `group-data-held:bg-bg` **left**: a held row's float: the held state is `group-data-held` CSS, and the float's recipe needs its JS condition (`held === account.id`) to carry the ground; next pass
+- `src/lib/cawco/accounts/Swatches.svelte:25` `motion-safe:active:scale-(--press-scale)` **pressable**: a swatch, a compact standalone control: the house's press scale
+- `src/lib/cawco/address/StationsTray.svelte:316` `enabled:hover:bg-ui` **row** (host=247 rows="li > button"): a station's row
+- `src/lib/cawco/address/preview/AddressRow.svelte:48` `hover:bg-ui` **left**: its list stands in another file or is a `ul` with no box in this file to host the kit's highlight; its host is the follow-up's to name
+- `src/lib/cawco/blocks/Block.svelte:113` `data-dragging:bg-bg-2` **when** (when="drag.dragging === id" recipe="wellVariants({ flush: true })"): the dragged block's slot: a hole in the surface, the Well recess while it is dragged
+- `src/lib/cawco/blocks/Block.svelte:130` `data-block-preview:bg-bg` **left**: the drag ghost's head is a clone made in script (`data-block-preview`); the float's recipe goes on it there
+- `src/lib/cawco/connect/InstallRow.svelte:135` `hover:bg-ui` **left**: its list stands in another file or is a `ul` with no box in this file to host the kit's highlight; its host is the follow-up's to name
+- `src/lib/cawco/decides/AddCard.svelte:35` `bg-bg` **left**: a hand button: the kit Button mounts in its place (cockpit#1fea7e24), a per-site markup change this codemod does not make
+- `src/lib/cawco/decides/AddCard.svelte:36` `can-hover:hover:bg-ui` **left**: a hand button: the kit Button mounts in its place (cockpit#1fea7e24), a per-site markup change this codemod does not make
+- `src/lib/cawco/decides/HandOver.svelte:67` `can-hover:hover:bg-ui` **row** (host=49 rows="li > button"): a kind's hand-over row
+- `src/lib/cawco/decides/KindTile.svelte:93` `bg-bg` **left**: KindTile's handing ground: the tile raised (paper, accent ring) while its list hands the kind over, an open state the kit's popover trigger should draw
+- `src/lib/cawco/decides/KindTile.svelte:95` `bg-bg-2` **left**: KindTile's own ground: recessed (base-50) when the fleet decides, the holder's wash when this project set it; an identity, not a layer
+- `src/lib/cawco/decides/KindTile.svelte:191` `can-hover:hover:bg-ui` **left**: a hand button: the kit Button mounts in its place (cockpit#1fea7e24), a per-site markup change this codemod does not make
+- `src/lib/cawco/decides/MemberFace.svelte:35` `bg-bg-2` **left**: a member with no hue: the face paints base-50 / base-950 with muted ink; theme.css's label set has no neutral
+- `src/lib/cawco/decisions/host/SetupTitle.svelte:29` `hover:bg-ui` **left**: a title renamed in place: the kit Input's `heading` look mounts in its place
+- `src/lib/cawco/decisions/views/DecisionGroups.svelte:239` `hover:not-active:before:bg-ui` **left**: its list stands in another file or is a `ul` with no box in this file to host the kit's highlight; its host is the follow-up's to name (its rows draw the layer on ::before)
+- `src/lib/cawco/decisions/views/DecisionGroups.svelte:239` `active:before:bg-ui-2` **left**: its list stands in another file or is a `ul` with no box in this file to host the kit's highlight; its host is the follow-up's to name (its rows draw the layer on ::before)
+- `src/lib/cawco/graph/MoveFace.svelte:1204` `can-hover:hover:bg-ui` **left**: the lanes' rows are no distinct set yet (no data mark) for a highlight's `rows`
+- `src/lib/cawco/graph/MoveFace.svelte:1255` `can-hover:not-data-chosen:hover:bg-ui` **left**: the lanes' rows are no distinct set yet (no data mark) for a highlight's `rows`
+- `src/lib/cawco/graph/StagePane.svelte:237` `can-hover:hover:bg-ui` **left**: its list stands in another file or is a `ul` with no box in this file to host the kit's highlight; its host is the follow-up's to name
+- `src/lib/cawco/graph/WholeCard.svelte:41` `can-hover:has-[button:hover]:bg-ui` **left**: the card tints while a button in it is hovered: which part is the control is the follow-up's
+- `src/lib/cawco/graph/WholeList.svelte:79` `can-hover:hover:bg-ui` **left**: a move inside a state's card: its rows share the card's buttons, no distinct set
+- `src/lib/cawco/graph/tune/TuneInkPicker.svelte:288` `bg-bg` **here**: the no-paint swatch is hollow: the ground it stands on
+- `src/lib/cawco/graph/tune/TuneInkPicker.svelte:345` `can-hover:hover:bg-ui` **left**: a hand button: the kit Button mounts in its place (cockpit#1fea7e24), a per-site markup change this codemod does not make
+- `src/lib/cawco/graph/tune/TuneInkPicker.svelte:402` `bg-bg` **drop**: the trigger is the control field: its open layer is the control's (Popover.Trigger's `data-state`)
+- `src/lib/cawco/graph/tune/TuneInkPicker.svelte:475` `can-hover:hover:bg-ui` **left**: a hand button: the kit Button mounts in its place (cockpit#1fea7e24), a per-site markup change this codemod does not make
+- `src/lib/cawco/graph/tune/TuneInspector.svelte:133` `bg-bg` **left**: a pick of one source: the kit's ToggleGroup (segmented) mounts in its place
+- `src/lib/cawco/graph/tune/TuneInspector.svelte:134` `bg-bg-2` **left**: a pick of one source: the kit's ToggleGroup (segmented) mounts in its place
+- `src/lib/cawco/graph/tune/TuneInspector.svelte:313` `can-hover:hover:bg-ui` **left**: a hand button: the kit Button mounts in its place (cockpit#1fea7e24), a per-site markup change this codemod does not make
+- `src/lib/cawco/graph/tune/TuneShadowPicker.svelte:227` `bg-bg` **drop**: the trigger is the control field: its open layer is the control's
+- `src/lib/cawco/graph/tune/TuneShadowPicker.svelte:298` `can-hover:hover:bg-ui` **left**: a hand button: the kit Button mounts in its place (cockpit#1fea7e24), a per-site markup change this codemod does not make
+- `src/lib/cawco/graph/tune/TuneShadowPicker.svelte:310` `can-hover:hover:bg-ui` **row** (host=306 rows="button" selected="[aria-selected='true']"): an option in the shadow list
+- `src/lib/cawco/graph/tune/TuneShadowPicker.svelte:311` `bg-bg-2` **row** (host=306 rows="button" selected="[aria-selected='true']"): the chosen option's fill: the highlight's pill
+- `src/lib/cawco/graph/tune/TuneShadowPicker.svelte:351` `can-hover:hover:bg-ui` **row** (host=306 rows="button" selected="[aria-selected='true']"): an option in the shadow list
+- `src/lib/cawco/graph/tune/TuneShadowPicker.svelte:352` `bg-bg-2` **row** (host=306 rows="button" selected="[aria-selected='true']"): the chosen option's fill: the highlight's pill
+- `src/lib/cawco/graph/tune/TuneStrokePicker.svelte:165` `bg-bg` **left**: a width pick: the kit's ToggleGroup (segmented) mounts in its place
+- `src/lib/cawco/graph/tune/TuneStrokePicker.svelte:166` `bg-bg` **left**: a width pick: the kit's ToggleGroup (segmented) mounts in its place
+- `src/lib/cawco/graph/tune/TuneStrokePicker.svelte:233` `bg-bg` **drop**: the trigger is the control field: its open layer is the control's
+- `src/lib/cawco/graph/tune/TuneStrokePicker.svelte:299` `can-hover:hover:bg-ui` **left**: a hand button: the kit Button mounts in its place (cockpit#1fea7e24), a per-site markup change this codemod does not make
+- `src/lib/cawco/graph/tune/TuneStrokePicker.svelte:355` `can-hover:hover:bg-ui` **left**: a hand button: the kit Button mounts in its place (cockpit#1fea7e24), a per-site markup change this codemod does not make
+- `src/lib/cawco/graph/tune/TuneTypePicker.svelte:165` `bg-bg` **drop**: the trigger is the control field: its open layer is the control's
+- `src/lib/cawco/graph/tune/TuneTypePicker.svelte:272` `can-hover:hover:bg-ui` **left**: a hand button: the kit Button mounts in its place (cockpit#1fea7e24), a per-site markup change this codemod does not make
+- `src/lib/cawco/graph/tune/TuneTypePicker.svelte:285` `can-hover:hover:bg-ui` **row** (host=279 rows="button" selected="[aria-selected='true']"): a step in the type list
+- `src/lib/cawco/graph/tune/TuneTypePicker.svelte:286` `bg-bg-2` **row** (host=279 rows="button" selected="[aria-selected='true']"): the chosen step's fill: the highlight's pill
+- `src/lib/cawco/home/NeedsRow.svelte:94` `hover:bg-ui` **left**: its list stands in another file or is a `ul` with no box in this file to host the kit's highlight; its host is the follow-up's to name
+- `src/lib/cawco/home/NeedsRow.svelte:104` `hover:bg-ui` **left**: its list stands in another file or is a `ul` with no box in this file to host the kit's highlight; its host is the follow-up's to name
+- `src/lib/cawco/home/shapes/HomeRow.svelte:98` `hover:bg-ui` **left**: its list stands in another file or is a `ul` with no box in this file to host the kit's highlight; its host is the follow-up's to name
+- `src/lib/cawco/preview/ChangeLines.svelte:150` `can-hover:hover:bg-ui` **row** (host=133 rows="li > button"): a change's line
+- `src/lib/cawco/preview/CommentRail.svelte:592` `bg-bg/72` **glass**: the rail's head fade beside a page in a frame: the ground it stands on, see-through
+- `src/lib/cawco/preview/PinMark.svelte:62` `data-[state=provisional]:bg-bg` **here**: a provisional or unsent pin is hollow: the ground it stands on
+- `src/lib/cawco/preview/PinMark.svelte:62` `data-[state=unsent]:bg-bg` **here**: a provisional or unsent pin is hollow: the ground it stands on
+- `src/lib/cawco/preview/PinRow.svelte:98` `active:not-aria-current:bg-ui-2` **left**: its list stands in another file or is a `ul` with no box in this file to host the kit's highlight; its host is the follow-up's to name
+- `src/lib/cawco/project/DraftStages.svelte:153` `hover:bg-ui` **left**: a hand button: the kit Button mounts in its place (cockpit#1fea7e24), a per-site markup change this codemod does not make
+- `src/lib/cawco/side/SideSurface.svelte:633` `bg-bg-2` **below**: the head's fade over the card's well, drawn beside the well: the well's ground
+- `src/lib/cawco/spawn/ProjectChip.svelte:119` `hover:bg-ui` **left**: a td-6 chip's own file: the kit chip draws it once td-6 moves it there (cockpit#1fea7e24, 2026-12-10)
+- `src/lib/cawco/suggestions/SuggestionsView.svelte:65` `hover:bg-ui` **left**: its list stands in another file or is a `ul` with no box in this file to host the kit's highlight; its host is the follow-up's to name
+- `src/lib/cawco/suggestions/SuggestionsView.svelte:159` `motion-safe:enabled:active:scale-(--press-scale)` **drop**: a kit chip (`chipVariants`): the chip presses itself
+- `src/lib/cawco/tasks/TaskCard.svelte:92` `not-group-data-picked/task:hover:bg-ui` **drop**: Elevated's `press` draws the card's hover
+- `src/lib/cawco/tasks/TaskExternalLinks.svelte:239` `hover:not-active:before:bg-ui` **left**: its list stands in another file or is a `ul` with no box in this file to host the kit's highlight; its host is the follow-up's to name (its rows draw the layer on ::before)
+- `src/lib/cawco/tasks/TaskExternalLinks.svelte:239` `active:before:bg-ui-2` **left**: its list stands in another file or is a `ul` with no box in this file to host the kit's highlight; its host is the follow-up's to name (its rows draw the layer on ::before)
+- `src/lib/cawco/transcript/AttachmentChips.svelte:138` `hover:bg-bg-2` **left**: a td-6 chip's own file: the kit chip draws it once td-6 moves it there (cockpit#1fea7e24, 2026-12-10)
+- `src/lib/cawco/transcript/DocThumb.svelte:98` `hover:bg-ui` **left**: a document's tile: a card that presses, whose list stands in its callers
+- `src/lib/cawco/transcript/DocThumb.svelte:111` `hover:bg-ui` **left**: a document's tile: a card that presses, whose list stands in its callers
+- `src/lib/cawco/transcript/DocThumb.svelte:122` `hover:bg-ui` **left**: a document's tile: a card that presses, whose list stands in its callers
+- `src/lib/cawco/transcript/Latest.svelte:31` `hover:bg-ui` **press**: the jump-to-latest note presses as one control: Elevated's `press`
+- `src/lib/cawco/transcript/SuggestionChipRow.svelte:88` `can-hover:hover:before:bg-suggest-tint-hover` **left**: a td-6 chip's own file: the kit chip draws it once td-6 moves it there (cockpit#1fea7e24, 2026-12-10)
+- `src/lib/cawco/updates/ChannelCards.svelte:141` `hover:bg-ui` **left**: the channel cards: the kit highlight's `card` look on the RadioGroup, the hand frames going with it
+- `src/lib/cawco/updates/ChannelCards.svelte:141` `no-hover:active:bg-ui` **left**: the channel cards: the kit highlight's `card` look on the RadioGroup, the hand frames going with it
+- `src/lib/cawco/updates/ChannelCards.svelte:141` `unhovered:active:bg-ui` **left**: the channel cards: the kit highlight's `card` look on the RadioGroup, the hand frames going with it
+- `src/lib/cawco/usage/SessionsChip.svelte:218` `hover:bg-ui` **left**: a td-6 chip's own file: the kit chip draws it once td-6 moves it there (cockpit#1fea7e24, 2026-12-10)
+- `src/lib/cawco/views/ViewMade.svelte:55` `hover:bg-ui` **left**: its list stands in another file or is a `ul` with no box in this file to host the kit's highlight; its host is the follow-up's to name
+- `src/lib/platform/motion/Rail.svelte:237` `hover:enabled:aria-checked-false:bg-ui` **left**: under the kit (lib/platform imports none of it): the rail's hover needs the kit's highlight; Rail belongs in the kit
+
 ## Ladder or control recipes named in feature code (37)
 
 Every card, well, float and frame a feature shows is drawn by the kit (e3f4a9f604); feature code names no surface utility. Each becomes the kit part that draws it.
