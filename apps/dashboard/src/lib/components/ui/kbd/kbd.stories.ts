@@ -19,3 +19,8 @@ export const Single = { args: { keys: ["Esc"] } };
 
 /** A three-key chord. */
 export const ThreeKeys = { args: { keys: ["⇧", "⌘", "N"] } };
+
+/** In a primary button, after its label: send the answers. */
+export const InAPrimaryButton = {
+  args: { keys: ["⌘", "↵"], button: "Send" },
+};
