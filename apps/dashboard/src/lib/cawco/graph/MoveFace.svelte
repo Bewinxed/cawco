@@ -88,6 +88,7 @@
     edgeVariants,
     elevatedVariants,
   } from "#lib/components/ui/elevated/index.js";
+  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import { Toggle } from "#lib/components/ui/toggle/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
@@ -1091,6 +1092,10 @@
             // Not passive: a pinch or a Ctrl-wheel zooms the lanes, never the page.
             return on(node, "wheel", wheel, { passive: false });
           }}
+          {@attach highlight({
+            rows: "[data-move-row]",
+            selected: "[data-chosen]",
+          })}
         >
           <div
             class="sticky top-0 z-2 col-span-full grid min-h-control-md grid-cols-subgrid ground-here"
@@ -1203,7 +1208,8 @@
                 <button
                   aria-expanded={open}
                   aria-label={words.groupFold(entry.group, open)}
-                  class="mark-line hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area flex h-control-sm min-w-0 items-center rounded-sm pe-space-2 type-meta text-tx-2 transition-control can-hover:hover:bg-ui"
+                  class="mark-line hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area flex h-control-sm min-w-0 items-center rounded-sm pe-space-2 type-meta text-tx-2 transition-control press-tint"
+                  data-move-row
                   onclick={() => foldGroup(entry.group)}
                   type="button"
                 >
@@ -1254,8 +1260,9 @@
                     type="button"
                     aria-expanded={open}
                     aria-label={name}
-                    class="hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area flex h-control-sm min-w-0 flex-1 items-center rounded-sm pe-space-1 text-start type-label transition-control data-chosen:bg-ui can-hover:not-data-chosen:hover:bg-ui"
+                    class="hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area flex h-control-sm min-w-0 flex-1 items-center rounded-sm pe-space-1 text-start type-label transition-control press-tint"
                     data-chosen={chosen || undefined}
+                    data-move-row
                     onclick={() => press(line)}
                     title={name}
                   >

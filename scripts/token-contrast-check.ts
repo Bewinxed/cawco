@@ -133,6 +133,10 @@ const S = {
   toast:
     "a toast's words: a float two steps up the ladder, its title tx and its line tx-2 in both schemes (app.css, sonner's toasts)",
   tint: "a change's lines on a label's tint of the ground they stand on (ChangeGlimpse; theme.css --color-label-<hue>-tint, which reads --ground)",
+  neutralLabel:
+    "a face no hue was picked for: muted ink on the neutral label (MemberFace; theme.css --color-label-neutral)",
+  neutralTint:
+    "muted words on the neutral label's tint of the ground they stand on (theme.css --color-label-neutral-tint, which reads --ground)",
   statusTile:
     "a status's icon tile: its white glyph on the status's solid fill (icon-tile.svelte, theme.css lift-solid; a glyph is non-text 3:1, WCAG 2.2 SC 1.4.11)",
 };
@@ -273,6 +277,24 @@ const pairsFor = (): Pair[] => [
       };
     })
   ),
+  // A face no hue was picked for: its initials or glyph in muted ink on the
+  // neutral label (MemberFace; theme.css --color-label-neutral).
+  {
+    label: "tx-2 on the neutral label",
+    fg: "tx-2",
+    bg: ["label-neutral"],
+    floor: TEXT,
+    source: S.neutralLabel,
+  },
+  // Words on the neutral label's tint of the ground they stand on, at every
+  // level, as on any label's tint.
+  ...liftGrounds().map(([level, under]) => ({
+    label: `tx-2 on the neutral tint at level ${level}`,
+    fg: "tx-2",
+    bg: [tintOver("neutral", under)],
+    floor: TEXT,
+    source: S.neutralTint,
+  })),
   // A status's icon tile: its white glyph on the status's solid fill, in
   // both schemes (theme.css `lift-solid`).
   ...STATUS_INKS.map((ink) => ({
