@@ -758,6 +758,21 @@
 }
 
 @theme inline {
+  /* The surface ladder's grounds as colours, for what paints a ground in a
+     ring, a stroke, a glyph or a gradient's stop rather than as its fill: a
+     dot's cut (`ring-ground-here`), a fade into the ground
+     (`from-ground-clear to-ground-here`), a glyph cut through its tile to
+     the ground under it (`text-ground-here`), a knob's rim
+     (`border-ground-above`), a float's drawn silhouette
+     (`fill-ground-float`). Inline, so each reads the ladder where it is
+     painted (tokens.css, each level's rule), as the ground utilities below
+     do; a fill is `ground-here`, `ground-below` or `ground-above`
+     (house/no-hand-ground refuses `bg-ground-*`). */
+  --color-ground-here: var(--ground);
+  --color-ground-above: var(--ground-up);
+  --color-ground-float: var(--ground-float);
+  --color-ground-clear: var(--ground-clear);
+
   --default-font-family: var(--font-sans);
   --default-mono-font-family: var(--font-mono);
   --default-transition-duration: var(--duration-fast);
@@ -1001,6 +1016,13 @@
    stands beside rather than in (a head's fade over its card's well). */
 @utility ground-below {
   background-color: var(--ground-down);
+}
+/* The ground one step up from where it stands, opaque: what a lifted piece
+   in it stands on (`--ground-up`, what `lift` paints), for a part that
+   must read as the lifted piece it rides on without its edge or shadow (a
+   pick's face over its track). */
+@utility ground-above {
+  background-color: var(--ground-up);
 }
 
 /* A float on the ladder: a popover, a menu, a dialog, a sheet, a drawer, a
@@ -1752,7 +1774,7 @@
 
 /* A tinted ground and no edge (an answer's), an intent still edged. */
 @utility control-soft {
-  --control-fill: var(--color-bg-2);
+  --control-fill: var(--ground-down);
   --control-default-edge: transparent;
   --control-lift: 0 0 #0000;
 }
@@ -2091,7 +2113,7 @@
    colour, and dropped the hue beside it. */
 @utility bg-mark-overlay {
   background-image: linear-gradient(
-    oklch(from var(--color-bg) l c h / 0.22),
+    oklch(from var(--ground) l c h / 0.22),
     oklch(from var(--color-tx) l c h / 0.06)
   );
 }
@@ -3439,7 +3461,7 @@
   background-color: color-mix(
     in srgb,
     var(--color-accent) var(--tint),
-    var(--color-bg)
+    var(--ground)
   );
 }
 
@@ -3471,12 +3493,12 @@
 @utility edge-under-scrim {
   --edge-top-background: color-mix(
     in srgb,
-    var(--color-bg) 72%,
+    var(--screen-raised) 72%,
     var(--edge-top-under)
   );
   --edge-bottom-background: color-mix(
     in srgb,
-    var(--color-bg) 72%,
+    var(--screen-raised) 72%,
     var(--edge-bottom-under)
   );
 }

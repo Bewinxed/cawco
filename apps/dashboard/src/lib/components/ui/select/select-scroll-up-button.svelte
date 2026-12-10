@@ -12,7 +12,7 @@
 
 <SelectPrimitive.ScrollUpButton
   class={cn(
-    "top-0 z-1 flex w-full cursor-default items-center justify-center bg-bg py-space-1 [&_svg:not([class*='size-'])]:size-icon-16",
+    "top-0 z-1 flex w-full cursor-default items-center justify-center ground-here py-space-1 [&_svg:not([class*='size-'])]:size-icon-16",
     className
   )}
   data-slot="select-scroll-up-button"

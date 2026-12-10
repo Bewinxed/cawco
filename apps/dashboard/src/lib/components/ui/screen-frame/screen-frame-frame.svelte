@@ -26,9 +26,9 @@
   } = $props();
 </script>
 
-<div class="grid place-items-center bg-bg-2 p-space-6">
+<div class="grid place-items-center p-space-6">
   <ScreenFrame class="h-120 w-62" {float} {look}>
-    <BarFloat tint="bg-bg">
+    <BarFloat tint="ground-here">
       {#snippet leading()}
         <BarGlass form="title">
           <BarItem form="title" label="Usage" tip={false}>

@@ -654,12 +654,12 @@
     &::-webkit-slider-runnable-track {
       block-size: var(--spacing-space-1);
       border-radius: var(--radius-pill);
-      background: var(--color-bg-2);
+      background: var(--ground-down);
     }
     &::-moz-range-track {
       block-size: var(--spacing-space-1);
       border-radius: var(--radius-pill);
-      background: var(--color-bg-2);
+      background: var(--ground-down);
     }
     &::-moz-range-progress {
       block-size: var(--spacing-space-1);
@@ -1797,12 +1797,12 @@
   background-image: repeating-linear-gradient(
     -45deg,
     var(--color-ui-2) 0 1px,
-    var(--ring-ground, var(--color-bg)) 1px var(--spacing-space-1)
+    var(--ring-ground, var(--ground)) 1px var(--spacing-space-1)
   );
 }
 
 @utility arc-ground {
-  stroke: var(--ring-ground, var(--color-bg));
+  stroke: var(--ring-ground, var(--ground));
 }
 /* ---- The transcript's columns. Every row kind lays out on these four
    edges, measured from the row's own inline start: the rail, the glyph cell
@@ -2719,7 +2719,7 @@
 }
 @keyframes finish {
   35% {
-    background-color: var(--color-bg-2);
+    background-color: var(--ground-down);
   }
 }
 /* Hidden at rest (the layer's own `invisible`), not only clear: a clear
@@ -3544,8 +3544,8 @@
    and the raised surface, a step a tile (a colour control's swatch). */
 @utility checker {
   background: repeating-conic-gradient(
-      var(--color-bg-2) 0 25%,
-      var(--color-bg) 0 50%
+      var(--ground-down) 0 25%,
+      var(--ground-up) 0 50%
     )
     0 0 / var(--spacing-space-2) var(--spacing-space-2);
 }

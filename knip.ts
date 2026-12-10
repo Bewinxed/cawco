@@ -138,6 +138,7 @@ export default {
         "scripts/codemods/focus-to-recipe.ts",
         "scripts/codemods/rhythm-steps.ts",
         "scripts/codemods/grounds-to-ladder.ts",
+        "scripts/codemods/grounds-everywhere.ts",
         "scripts/codemods/mixes-to-roles.ts",
         "scripts/codemods/layers-to-kit.ts",
         "scripts/codemods/recipes-to-kit.ts",

@@ -66,12 +66,12 @@
 {/snippet}
 
 <div
-  class="@container/shell relative min-h-(--frame-h) w-full contain-layout bg-bg-2 p-space-3"
+  class="@container/shell relative min-h-(--frame-h) w-full contain-layout p-space-3"
   style:--frame-h={`${height}px`}
 >
   <div
     aria-hidden="true"
-    class="absolute inset-space-3 rounded-lg bg-bg edge-flat"
+    class="absolute inset-space-3 rounded-lg ground-here edge-flat"
   ></div>
   <div
     class={[

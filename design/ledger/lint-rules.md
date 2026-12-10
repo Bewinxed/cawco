@@ -8,15 +8,15 @@ A rule that lands with breaks still in the code seeds them in `held.json` (`bun 
 
 "Feature code" below is every file under `src/` outside the kit (`src/lib/components/ui/`), `src/lib/tokens/` and the board's foundation sections (`src/lib/design-board/`), which draw the system itself.
 
-## house/no-hand-ground (L3: 175 → 0)
+## house/no-hand-ground (L3: 175 → 0 in feature code, then 156 → 0 everywhere)
 
-**Matches:** in feature code, a resting ground painted by hand: `bg-bg` or `bg-bg-2` (with or without a share) and the ladder's ground read by hand (`bg-(--ground)`, `bg-(--surface-ground)`), read from every string the file writes (a class list, a fade's `tint`, a helper's returned string, a map of classes). A ground a state scopes (a state variant, a branch a condition picks, a class directive) is `house/no-hand-control-layer`'s.
+**Matches:** in every file but the token sheets, a ground painted by hand: the page's ground roles in any utility that paints (`bg-bg`, `ring-bg-2`, `to-bg`, `text-bg`, with or without a share), the ladder's grounds read through an arbitrary value (`bg-(--ground)`, `to-(--surface-ground)`, `bg-[var(--ground-up)]`), the ladder's colour tokens as a fill (`bg-ground-here`), read from every string the file writes (a class list, a fade's `tint`, a helper's returned string, a map of classes); and `--color-bg` / `--color-bg-2` in any string (an inline style, a style directive, a script's style object). In feature code a ground a state scopes (a state variant, a branch a condition picks, a class directive) is `house/no-hand-control-layer`'s; a pseudo-element (`before:`) is no state. Its stylesheet twin, `scripts/lint/no-hand-ground.grit`, refuses `var(--color-bg)`, `var(--color-bg-2)` and an `@apply` of a hand ground in every stylesheet and `<style>` of the dashboard (its fixtures under `scripts/lint/fixtures/biome/no-hand-ground/`).
 
 **Message:** "A piece takes its ground from where it stands: a recess is the kit's Well, a card its Elevated, a ground its surface already paints takes no class, and what must hide what lies under it on its own level is `ground-here`."
 
-**Fixture:** `planted-house-classes.svelte`: `rounded-sm bg-bg-2 p-space-3` fails; `sticky top-0 ground-here` passes.
+**Fixture:** `planted-house-classes.svelte`: `rounded-sm bg-bg-2 p-space-3`, a dot's `ring-bg-2`, a fade's `to-bg` and `before:to-(--surface-ground)`, `bg-(--ground-up)`, `bg-ground-here` and `var(--color-bg…)` in style directives fail; `ground-here`, `ring-ground-here`, `from-ground-clear to-ground-here`, `ground-above` and `var(--ground)` pass.
 
-**Drain:** person-reads.md, "Grounds painted by hand, sorted onto the ladder", applied by `scripts/codemods/grounds-to-ladder.ts`.
+**Drain:** person-reads.md, "Grounds painted by hand, sorted onto the ladder" (`scripts/codemods/grounds-to-ladder.ts`) and "Grounds the kit, the board, the sheets and the strings painted by hand" (`scripts/codemods/grounds-everywhere.ts`).
 
 ## house/no-hand-control-layer (M4: 66, written with 89)
 

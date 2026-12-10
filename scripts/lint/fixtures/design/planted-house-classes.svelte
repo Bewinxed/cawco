@@ -35,3 +35,16 @@
 {/each}
 <button class="hover:bg-ui" type="button">x</button>
 <span class="lift-tint">x</span>
+<span class="size-2 rounded-pill ring-2 ring-bg-2"></span>
+<span class="size-2 rounded-pill ring-2 ring-ground-here"></span>
+<div
+  class="bg-linear-to-b from-transparent to-bg before:to-(--surface-ground)"
+></div>
+<div class="bg-linear-to-b from-ground-clear to-ground-here"></div>
+<div class="rounded-sm bg-(--ground-up) bg-ground-here">x</div>
+<div class="rounded-sm ground-above">x</div>
+<div
+  style:--wash="var(--color-bg-2)"
+  style:--fade={"linear-gradient(var(--color-bg), transparent)"}
+></div>
+<div style:--fade={"linear-gradient(var(--ground), var(--ground-clear))"}></div>

@@ -151,7 +151,7 @@
 </script>
 
 {#if piece === "rows"}
-  <div class="w-full rounded-lg bg-bg px-space-3 py-space-2 edge-flat">
+  <div class="w-full rounded-lg ground-here px-space-3 py-space-2 edge-flat">
     {#if machines.length}
       <RowList aria-label="Machines">
         {#each machines as machine, k (k)}
@@ -187,7 +187,7 @@
   </div>
 {:else if piece === "card"}
   <div
-    class="flex w-full flex-col gap-space-2 rounded-lg bg-bg p-space-4 edge-flat"
+    class="flex w-full flex-col gap-space-2 rounded-lg ground-here p-space-4 edge-flat"
   >
     <div class="flex items-baseline-last justify-between gap-space-2">
       <span class="min-w-0 truncate type-label">{session.title}</span>
@@ -210,7 +210,7 @@
 {:else if piece === "frame"}
   <!-- mark-line: the page's picture stands above its address, in a column -->
   <div
-    class="flex h-full w-full flex-col gap-space-3 rounded-lg bg-bg p-space-3 edge-flat"
+    class="flex h-full w-full flex-col gap-space-3 rounded-lg ground-here p-space-3 edge-flat"
   >
     <div class="mark-line flex items-center justify-between gap-space-2">
       <span
@@ -236,7 +236,7 @@
   </div>
 {:else}
   <div
-    class="flex w-full flex-col gap-space-4 rounded-lg bg-bg p-space-4 edge-flat"
+    class="flex w-full flex-col gap-space-4 rounded-lg ground-here p-space-4 edge-flat"
   >
     <img
       class="aspect-16/10 w-full rounded-sm object-cover"

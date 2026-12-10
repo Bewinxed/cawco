@@ -5268,6 +5268,7 @@
       color-mix(in oklab, oklch(from var(--base-50) l 0 h) 8%, var(--ground)),
       color-mix(in oklab, var(--base-950) 8%, var(--ground))
     );
+    --color-ground-here: var(--ground);
     --edge-ink: var(--color-ui);
     --edge-ink-hover: var(--color-ui-2);
     --edge-ink-press: var(--color-ui-3);

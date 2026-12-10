@@ -188,7 +188,7 @@
     data-slot="join"
     aria-hidden="true"
     class={[
-      "absolute pointer-events-none opacity-0 bg-ui-2 clip-path-(--join-edge) transition-[opacity] duration-(--duration-base) ease-out [--r:var(--glass-round)] group-data-joined/tools:opacity-100 group-data-joined/tools:duration-(--duration-slow) before:absolute before:inset-0 before:bg-(--ground-up) before:clip-join",
+      "absolute pointer-events-none opacity-0 bg-ui-2 clip-path-(--join-edge) transition-[opacity] duration-(--duration-base) ease-out [--r:var(--glass-round)] group-data-joined/tools:opacity-100 group-data-joined/tools:duration-(--duration-slow) before:absolute before:inset-0 before:ground-above before:clip-join",
       flare === "start" ? "-start-3 end-0" : "start-0 -end-3 -scale-x-100",
       joinRises
         ? "-inset-bs-px inset-be-0 -scale-y-100"

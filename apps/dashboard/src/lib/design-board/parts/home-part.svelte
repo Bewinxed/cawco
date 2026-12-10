@@ -22,7 +22,7 @@
   <!-- The shell's content: its ground, a screen's height, the page
          scrolling inside it as the shell's main does. -->
   <div
-    class="flex h-190 max-h-dvh min-w-0 flex-col overflow-y-auto overscroll-contain bg-(--ground) contain-layout"
+    class="flex h-190 max-h-dvh min-w-0 flex-col overflow-y-auto overscroll-contain ground-here contain-layout"
     data-slot="shell-content"
   >
     <!-- Wide past the app's narrow line, as the session surface draws it
