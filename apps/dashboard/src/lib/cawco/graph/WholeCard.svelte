@@ -38,7 +38,7 @@
     class: [
       "flex min-w-0 flex-col gap-space-1 px-space-3 py-space-2 transition-control focus-halo-within",
       wide ? "w-auto" : "w-52",
-      card.kept ? "edge-ink-accent" : "can-hover:has-[button:hover]:bg-ui",
+      card.kept && "edge-ink-accent",
       card.against && "outline-solid outline-2 outline-label-green",
     ],
   })}
