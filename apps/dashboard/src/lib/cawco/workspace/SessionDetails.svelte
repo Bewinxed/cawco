@@ -911,7 +911,7 @@
          finger's vertical drag on the head is the card's own (a swipe up
          closes it, PaneTabs `swipeCardShut`), never the body's scroll,
          which would take the touch away from it. -->
-    <div data-slot="head" class="touch-pan-x bg-bg-2">
+    <div data-slot="head" class="touch-pan-x">
       <div
         class="flex items-start gap-space-3 px-space-4 pt-space-4 pb-space-1"
       >

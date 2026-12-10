@@ -153,7 +153,7 @@
   <!-- Configure's section, its cards straight on the recessed ground: the
        section template's raised body would hold them card in card. -->
   <div
-    class="flex min-h-0 min-w-0 flex-auto flex-col overflow-y-auto bg-bg-2 px-space-4 py-space-2"
+    class="flex min-h-0 min-w-0 flex-auto flex-col overflow-y-auto px-space-4 py-space-2"
   >
     <!-- The roster's columns, which its skeleton's grid reads too. -->
     <div

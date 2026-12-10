@@ -1,7 +1,6 @@
 /**
- * Encode a URI as QR modules and return an SVG path of unit squares.
- * Used by PhoneQr and PasskeyQr to draw the same kind of crisp,
- * ink-coloured QR on a raised surface.
+ * Encode a URI as QR modules and return an SVG path of unit squares, with
+ * a quiet zone of two modules round them: what the kit's QrCode draws.
  */
 import { encode } from "uqr";
 

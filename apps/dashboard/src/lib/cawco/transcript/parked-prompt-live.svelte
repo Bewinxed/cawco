@@ -301,7 +301,7 @@
 {/snippet}
 
 <div
-  class="relative isolate flex h-(--fixture-h) flex-col overflow-clip bg-bg text-tx"
+  class="relative isolate flex h-(--fixture-h) flex-col overflow-clip ground-here text-tx"
   data-slot="parked-fixture"
   style:--fixture-h="{height}px"
 >

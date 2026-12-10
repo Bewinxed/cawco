@@ -71,7 +71,7 @@
 <svelte:window {onkeydown} />
 
 <div
-  class="grid content-start gap-space-3 bg-bg"
+  class="grid content-start gap-space-3 ground-here"
   data-address-phone={direction}
 >
   <div class="h-195">
