@@ -12,6 +12,7 @@ import {
   hitAreas,
   iconScales,
   rhythmOffSteps,
+  typeOffRole,
 } from "./house-classes.mjs";
 import { iconSizes } from "./icon-size.mjs";
 import { MEASURED } from "./measured.mjs";
@@ -407,6 +408,7 @@ const FIND = {
   "house/focus-by-recipe": focusByHand,
   "house/rhythm-steps": rhythmOffSteps,
   "house/icon-no-scale": iconScales,
+  "house/type-role": typeOffRole,
   "house/shadow-from-ladder": shadowsFromLadder,
   "design/no-unknown-classes": unknownClasses,
   "design/no-arbitrary-values": arbitraryValues,
