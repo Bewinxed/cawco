@@ -21,6 +21,23 @@
     /** The float open from the card's control, or a dialog with a menu open in it. */
     float: "popover" | "menu" | "tooltip" | "dialog";
   } = $props();
+
+  /**
+   * The tooltip opens once its trigger stands, as a resting pointer opens
+   * it (ui/tooltip tooltip-frame does the same): open from the first frame,
+   * it was placed before its trigger was there to place it against, and
+   * stood at the frame's corner, cut by its top edge. It stays open while
+   * the frame does: a close bits-ui asks for is not taken.
+   */
+  let rested = $state(false);
+  $effect(() => {
+    const frame = requestAnimationFrame(() => {
+      rested = true;
+    });
+    return () => cancelAnimationFrame(frame);
+  });
+  const tipOpen = () => rested;
+  const kept = () => undefined;
 </script>
 
 <!-- A dialog's frame holds it (`data-layer-frame`): a dialog stands at the
@@ -103,7 +120,7 @@
         </Dialog.Root>
       {:else}
         <Tooltip.TooltipProvider>
-          <Tooltip.Root open>
+          <Tooltip.Root bind:open={tipOpen, kept}>
             <Tooltip.Trigger>
               {#snippet child({ props })}
                 <Button {...props} label="Run again" variant="neutral" />

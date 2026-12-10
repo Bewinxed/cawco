@@ -14,7 +14,7 @@
     variants: {
       reveal: {
         "card-pick":
-          "coarse:not-disabled:not-group-data-[disabled=true]/field:opacity-100 opacity-0 transition-[opacity,background-color,border-color,scale] duration-(--duration-fast) ease-out coarse:disabled:not-group-data-[disabled=true]/field:opacity-100 disabled:opacity-0 group-focus-within/card:not-disabled:not-group-data-[disabled=true]/field:opacity-100 group-focus-within/card:disabled:not-group-data-[disabled=true]/field:opacity-100 group-hover/card:not-disabled:not-group-data-[disabled=true]/field:opacity-100 group-hover/card:disabled:not-group-data-[disabled=true]/field:opacity-100 group-data-picked/card:not-disabled:group-data-[disabled=true]/field:opacity-100 group-data-picking/col:not-disabled:group-data-[disabled=true]/field:opacity-100 coarse:not-disabled:group-data-[disabled=true]/field:opacity-100 group-data-[disabled=true]/field:opacity-0 group-data-picked/card:not-disabled:not-group-data-[disabled=true]/field:opacity-100 group-data-picking/col:not-disabled:not-group-data-[disabled=true]/field:opacity-100 group-hover/card:not-disabled:group-data-[disabled=true]/field:opacity-100 group-focus-within/card:not-disabled:group-data-[disabled=true]/field:opacity-100 group-data-picked/card:disabled:group-data-[disabled=true]/field:opacity-100 group-data-picking/col:disabled:group-data-[disabled=true]/field:opacity-100 coarse:disabled:group-data-[disabled=true]/field:opacity-100 group-data-picked/card:disabled:not-group-data-[disabled=true]/field:opacity-100 group-data-picking/col:disabled:not-group-data-[disabled=true]/field:opacity-100 group-hover/card:disabled:group-data-[disabled=true]/field:opacity-100 group-focus-within/card:disabled:group-data-[disabled=true]/field:opacity-100",
+          "coarse:not-disabled:not-group-data-[disabled=true]/field:opacity-100 opacity-0 transition-[opacity,background-color,border-color,box-shadow,scale] duration-(--duration-fast) ease-out coarse:disabled:not-group-data-[disabled=true]/field:opacity-100 disabled:opacity-0 group-focus-within/card:not-disabled:not-group-data-[disabled=true]/field:opacity-100 group-focus-within/card:disabled:not-group-data-[disabled=true]/field:opacity-100 group-hover/card:not-disabled:not-group-data-[disabled=true]/field:opacity-100 group-hover/card:disabled:not-group-data-[disabled=true]/field:opacity-100 group-data-picked/card:not-disabled:group-data-[disabled=true]/field:opacity-100 group-data-picking/col:not-disabled:group-data-[disabled=true]/field:opacity-100 coarse:not-disabled:group-data-[disabled=true]/field:opacity-100 group-data-[disabled=true]/field:opacity-0 group-data-picked/card:not-disabled:not-group-data-[disabled=true]/field:opacity-100 group-data-picking/col:not-disabled:not-group-data-[disabled=true]/field:opacity-100 group-hover/card:not-disabled:group-data-[disabled=true]/field:opacity-100 group-focus-within/card:not-disabled:group-data-[disabled=true]/field:opacity-100 group-data-picked/card:disabled:group-data-[disabled=true]/field:opacity-100 group-data-picking/col:disabled:group-data-[disabled=true]/field:opacity-100 coarse:disabled:group-data-[disabled=true]/field:opacity-100 group-data-picked/card:disabled:not-group-data-[disabled=true]/field:opacity-100 group-data-picking/col:disabled:not-group-data-[disabled=true]/field:opacity-100 group-hover/card:disabled:group-data-[disabled=true]/field:opacity-100 group-focus-within/card:disabled:group-data-[disabled=true]/field:opacity-100",
       },
     },
   });
@@ -76,16 +76,15 @@
        area reaches 44px under a finger and 24px under a fine pointer
        (DESIGN.md, The 44 Touch Rule, The 24 Pointer Rule). */
     "hitbox pointer-coarse:hitbox:touch-area pointer-fine:hitbox:pointer-area hit-edge-hair",
-    /* A box that takes a tick: cut into the surface it stands on, the
-       ladder's recess one step down from it, its ring over the sunk shadow
-       (theme.css `recess`; the owner's ruling, 2026-12-09: "it should always
-       be the current level - 1"); ticked or part ticked it fills with the
-       accent inside the same neutral ring. Under the pointer the box tints, under a press it tints
+    /* A box that takes a tick is a key (theme.css `pick-key`; the owner's
+       pick, ask_e614e7f6): clear, it stands a step above the surface it is
+       on; ticked or part ticked, it is pressed in a step below it, filled
+       with the accent inside the same neutral ring, and it sinks as the
+       tick draws. Under the pointer the box tints, under a press it tints
        further and shrinks (DESIGN.md, Motion: a compact control shrinks);
        a filled box lightens under the pointer. Its transparent border is
        what forced colours draw. */
-    "recess",
-    "transition-[background-color,scale] duration-(--duration-fast) ease-out",
+    "pick-key",
     "hover:not-disabled:data-unchecked:bg-ui",
     "active:not-disabled:data-unchecked:bg-ui-2",
     "hover:not-disabled:not-data-unchecked:bg-accent-surface-hover",
@@ -93,11 +92,10 @@
     "disabled:cursor-not-allowed disabled:opacity-50",
     "group-data-[disabled=true]/field:opacity-50",
     "aria-invalid:data-unchecked:not-data-[state=indeterminate]:edge-ink-danger",
-    "data-checked:bg-accent data-checked:text-on-accent",
-    "data-[state=indeterminate]:bg-accent data-[state=indeterminate]:text-on-accent",
     checkboxVariants({ reveal }),
     className
   )}
+  data-on={checked || indeterminate}
   data-slot="checkbox"
   bind:checked
   bind:indeterminate
