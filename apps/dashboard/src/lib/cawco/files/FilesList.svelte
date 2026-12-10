@@ -166,7 +166,7 @@
   });
   const artifactsRead = $derived(artifactsOf(instanceId));
   const attachmentsRead = $derived(attachmentsOf(instanceId));
-  /** The session's artifacts its needs-you mark is raised for (core `waitingOnYou`). */
+  /** The session's artifacts in Needs you, which hold it on the person (core `heldOnPerson`). */
   const waiting = $derived(
     new Set(
       needsStore.artifactNeedsOpen

@@ -605,8 +605,8 @@ interface FindBase {
 }
 
 export interface FindConversation extends FindBase {
-  /** The delegates and attempts it started, and how many of them wait on you now. */
-  children: { count: number; needsYou: number };
+  /** How many delegates and attempts it started: what they wait on the person for is its own (core activity.ts `shownNeedingYou`). */
+  children: { count: number };
   /**
    * Where it works, whole, as its board row has it (`instances.cwd`): what
    * its mark's hue is seeded from (with its machine's id when empty), so it

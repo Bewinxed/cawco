@@ -1,6 +1,8 @@
+import { sessionChain } from "@cawco/core/activity";
 import { harnessNamed } from "@cawco/core/harness/kinds";
 import type { InstanceRow, SessionPulse } from "@cawco/core/protocol";
 import { resolveSessionTitle } from "@cawco/core/title";
+import { isHubParent } from "@cawco/core/triggers";
 import { servedBoardOf } from "#lib/cawco/first-paint.js";
 import { askOpens, landingOf, type Wait } from "#lib/cawco/landing.js";
 import type { ProjectRow } from "#lib/cawco/projects.js";
@@ -102,8 +104,21 @@ function landOnDesk(
     return landed;
   }
   const listed = new Set(read.rows.map((row) => row.id));
+  // A wait opens in the conversation at the top of its chain, as the page's
+  // Needs you gathers it (asks `conversationOf`): a delegate's never lands.
+  const parents = new Map(
+    read.rows.map((row) => [row.id, row.parentInstanceId])
+  );
+  const conversationOf = (id: string): string =>
+    sessionChain(id, (one) => {
+      const parent = parents.get(one);
+      return parent && !isHubParent(parent) ? parent : null;
+    }).at(-1) ?? id;
   const landing = landingOf({
-    waits: read.waits,
+    waits: read.waits.map((wait) => ({
+      ...wait,
+      opens: conversationOf(wait.opens),
+    })),
     rows: read.rows,
     pulseAt: (id) => read.pulses[id]?.at,
     listed: (id) => listed.has(id),

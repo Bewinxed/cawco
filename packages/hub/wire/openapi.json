@@ -45471,19 +45471,15 @@
         "type": "object",
         "properties": {
           "children": {
-            "description": "The delegates and attempts it started, and how many of them wait on you now.",
+            "description": "How many delegates and attempts it started: what they wait on the person for is its own (core activity.ts `shownNeedingYou`).",
             "type": "object",
             "properties": {
               "count": {
                 "type": "number"
-              },
-              "needsYou": {
-                "type": "number"
               }
             },
             "required": [
-              "count",
-              "needsYou"
+              "count"
             ]
           },
           "cwd": {

@@ -29,7 +29,7 @@ const conversation = (id: string, title: string, cwd: string) => ({
   harness: "claude",
   machine: { id: "build-box", name: "build-box" },
   project: null,
-  children: { count: 0, needsYou: 0 },
+  children: { count: 0 },
   lastReport: null,
   moments: [],
   parent: null,

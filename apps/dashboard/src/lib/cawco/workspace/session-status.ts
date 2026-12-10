@@ -82,6 +82,12 @@ function statusOf(sessionId: string): Status {
   if (row && isStale(row)) {
     return { label: "Unreachable", mark: "away", tone: "quiet" };
   }
+  // Something of its conversation waits on you: a top at rest still holds
+  // what its delegates put to you (core `shownNeedingYou`).
+  const activity = asksStore.activityOf(sessionId);
+  if (activity === "blocked") {
+    return { label: "Needs you", mark: "needs", tone: "attention" };
+  }
   if (row?.status === "sleeping") {
     return { label: "Sleeping", mark: "idle", tone: "quiet" };
   }
@@ -92,10 +98,6 @@ function statusOf(sessionId: string): Status {
   }
   if (row?.status === "stopped") {
     return { label: STOPPED_LABEL, mark: "done", tone: "quiet" };
-  }
-  const activity = asksStore.activityOf(sessionId);
-  if (activity === "blocked") {
-    return { label: "Needs you", mark: "needs", tone: "attention" };
   }
   if (activity === "working") {
     return { label: "Working", mark: "working", tone: "working" };

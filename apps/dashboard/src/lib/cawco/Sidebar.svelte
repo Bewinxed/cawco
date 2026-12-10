@@ -702,7 +702,7 @@
   const PROJECT_TREE: BranchOptions = { glyph: "[data-tree-mark]" };
 
   /**
-   * The sessions waiting on you (core `waitingOnYou`), in the attention
+   * The conversations needing you (core `shownNeedingYou`), in the attention
    * tone; else the ones running, never their delegates.
    */
   const heldFleetCount = railHeld(

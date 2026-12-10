@@ -634,12 +634,16 @@ import type { TailnetServing } from "./tailnet-https";
  * 127: a story no longer carries `judgeAt`: the design graph switches to
  *    every story's own width as he steps to it. A page built for 126
  *    reads it, so it reloads first.
+ * 129: a found conversation's `children` drops `needsYou`: what a
+ *    delegate puts to the person marks the conversation at the top of its
+ *    chain alone (core activity.ts `shownNeedingYou`). A page built for
+ *    128 reads the count, so it reloads first.
  *
  * Two things hold across every version, because an older page finds its way
  * out through them: the snapshot is `kind: "instances"`, and it carries
  * `protocol`.
  */
-export const WIRE_PROTOCOL = 128;
+export const WIRE_PROTOCOL = 129;
 
 /**
  * The dashboard socket's address parameter a page names the board it holds

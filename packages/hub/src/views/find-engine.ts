@@ -218,7 +218,7 @@ export type HeldMoment = FindMoment & { context?: string };
 
 /** What the hub's thread knows now and the views thread does not: which machines it holds a socket of, and which sessions wait on the person. */
 export interface Live {
-  /** The sessions waiting on the person (core `waitingOnYou`): an ask parked for them, or an artifact of it in Needs you. */
+  /** The sessions the person sees as needing him (core `shownNeedingYou`): each chain top an ask parked for him, or an artifact in Needs you, holds under it. */
   needsYou: ReadonlySet<string>;
   /** The machines whose socket the hub holds now. */
   online: ReadonlySet<string>;
@@ -322,11 +322,15 @@ const stateOf = (
   online: boolean,
   needsYou: ReadonlySet<string>
 ): FindLiveState => {
-  if (row.status === "sleeping") {
-    return online ? "sleeping" : "unknown";
-  }
   if (row.status === "unknown") {
     return "unknown";
+  }
+  // A top at rest still holds what its delegates put to the person.
+  if (online && needsYou.has(row.id)) {
+    return "needs-you";
+  }
+  if (row.status === "sleeping") {
+    return online ? "sleeping" : "unknown";
   }
   const live =
     row.status === "running" ||
@@ -337,9 +341,6 @@ const stateOf = (
   }
   if (!online) {
     return "unknown";
-  }
-  if (needsYou.has(row.id)) {
-    return "needs-you";
   }
   return row.turnOpenAt !== null || row.status !== "running"
     ? "working"
@@ -375,7 +376,7 @@ const storedConversation = (
     title: dir ?? shortId(hit.sessionId),
     purpose: null,
     lastReport: null,
-    children: { count: 0, needsYou: 0 },
+    children: { count: 0 },
     task: null,
     project: null,
     machine,
@@ -568,11 +569,7 @@ export const createFindEngine = (deps: EngineDeps) => {
         now.online.has(conversation.row.machineId),
         now.needsYou
       ),
-      children: {
-        count: conversation.children.length,
-        needsYou: conversation.children.filter((id) => now.needsYou.has(id))
-          .length,
-      },
+      children: { count: conversation.children.length },
     };
   };
 

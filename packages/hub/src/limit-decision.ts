@@ -385,7 +385,7 @@ export interface AtLimitPorts {
   /**
    * Whether a person waits on `row` (decided 2026-11-19): their last
    * message to it is unanswered, or something of it waits on them (core
-   * `waitingOnYou`: an ask parked, a card or canvas in Needs you).
+   * `heldOnPerson`: an ask parked, a card or canvas in Needs you).
    * Admission takes these first.
    */
   waitedOn: (row: LimitRow) => boolean;

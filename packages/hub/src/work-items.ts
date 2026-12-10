@@ -254,7 +254,7 @@ export const mayStartRefusal = (
 };
 
 /**
- * What a session waits on the person for (core `waitsOnYou`, read by the
+ * What a session waits on the person for (core `heldOnPerson`, read by the
  * hub's server.ts `personWaitOf`): what each of its asks for the person
  * asks, and each artifact of it in Needs you, at its first open card when
  * it is a decision page.
