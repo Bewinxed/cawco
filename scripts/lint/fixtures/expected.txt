@@ -173,3 +173,5 @@ scripts/lint/fixtures/design/planted-shadow.svelte:26:13 house/no-recipe-outside
 scripts/lint/fixtures/design/planted-house-classes.svelte:34:33 house/no-hand-control-layer
 scripts/lint/fixtures/design/planted-house-classes.svelte:36:16 house/no-hand-control-layer
 scripts/lint/fixtures/design/planted-house-classes.svelte:37:14 house/no-recipe-outside-kit
+scripts/lint/fixtures/design/planted-hand-rolled.svelte:39:18 house/no-color-share
+scripts/lint/fixtures/design/planted-hand-rolled.svelte:39:6 house/no-style-sums
