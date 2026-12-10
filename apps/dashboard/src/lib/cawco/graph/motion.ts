@@ -607,7 +607,6 @@ export const redelay = (track: Track, delay: number): Clip[] => {
 
 /** Four numbers as CSS: a curve he drew. */
 export const cubic = (at: readonly number[]): string =>
-  // golar-ignore-next-line house/no-raw-motion -- a curve for the component under review, never the dashboard's own motion
   `cubic-bezier(${at.map((one) => Number(one.toFixed(3))).join(", ")})`;
 
 /** CSS's keywords as their four numbers (CSS Easing Functions Level 1). */

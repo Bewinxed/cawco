@@ -30,10 +30,11 @@
 //   helper and stands.
 //
 // The motion helpers that hold the curves as functions of t (curves, rows,
-// hang) are the one place a `cubic-bezier` is written (index.mjs). A literal
-// that is no motion of the design says why in a
-// `golar-ignore-next-line house/no-raw-motion -- <reason>` comment.
-import { bindingAt, eachNode, parentOf } from "./model.mjs";
+// hang) are the one place a `cubic-bezier` is written (index.mjs). A
+// `cubic-bezier(…)` a template fills with values handed in through a
+// function's parameters (a curve a person drew for the component under
+// review) is data, and stands.
+import { bindingAt, eachNode, parentOf, walk } from "./model.mjs";
 import { rawLengths } from "./raw-values.mjs";
 
 const TIME = /(?<![\w.#-])(?:\d+\.?\d*|\.\d+)m?s(?![\w-])/gu;
@@ -297,6 +298,75 @@ function transitionDefaults(name, expression) {
   }
 }
 
+const OPENS_BEZIER = /cubic-bezier\(\s*$/u;
+const BETWEEN_NUMBERS = /^[\s,]*$/u;
+const CLOSES_BEZIER = /^[\s,]*\)/u;
+
+/**
+ * Whether `value` is handed in, not written: it reads a parameter of a
+ * function around it (a curve a person drew, passed to the helper that
+ * writes it as CSS), and no `const` of a literal or an array the code wrote.
+ */
+function handedIn(model, value) {
+  let handed = false;
+  let written = false;
+  walk(value, (node, parent, key) => {
+    if (
+      node.type !== "Identifier" ||
+      (key === "property" &&
+        parent?.type === "MemberExpression" &&
+        !parent.computed) ||
+      (key === "key" && parent?.type === "Property" && !parent.computed)
+    ) {
+      return;
+    }
+    const binding = bindingAt(model, node.name, node.start);
+    const owner = binding?.param?.owner;
+    if (owner && (owner.start < value.start || owner.end > value.end)) {
+      handed = true;
+    }
+    if (
+      binding?.kind === "const" &&
+      (binding.init?.type === "Literal" ||
+        binding.init?.type === "ArrayExpression")
+    ) {
+      written = true;
+    }
+  });
+  return handed && !written;
+}
+
+/**
+ * A template's pieces, each `cubic-bezier(` whose numbers are all values
+ * handed in (a curve a person drew, `cubic-bezier(${at.join(", ")})` with
+ * `at` a parameter) left out: it carries data, as a measured value does, and
+ * no motion of the design. A curve whose numbers the code writes, in the
+ * template or in a `const`, stays in.
+ */
+function pastDrawnCurves(model, node) {
+  const pieces = node.quasis.map((q) => q.value.cooked ?? "");
+  pieces.forEach((piece, i) => {
+    if (!OPENS_BEZIER.test(piece)) {
+      return;
+    }
+    let end = i + 1;
+    while (end < pieces.length && !CLOSES_BEZIER.test(pieces[end])) {
+      if (!BETWEEN_NUMBERS.test(pieces[end])) {
+        return;
+      }
+      end += 1;
+    }
+    const values = node.expressions.slice(i, end);
+    if (
+      end < pieces.length &&
+      values.every((value) => handedIn(model, value))
+    ) {
+      pieces[i] = piece.replace(OPENS_BEZIER, "");
+    }
+  });
+  return pieces;
+}
+
 /**
  * What each kind of node writes that the rule refuses: where to say it,
  * and what; undefined where it writes nothing refused.
@@ -320,8 +390,8 @@ const READERS = {
       }),
     };
   },
-  TemplateLiteral(_model, node, { curves }) {
-    const text = node.quasis.map((q) => q.value.cooked ?? "").join(" ");
+  TemplateLiteral(model, node, { curves }) {
+    const text = pastDrawnCurves(model, node).join(" ");
     return {
       at: node,
       said: refused(text, { css: CSS_TEXT.test(text), curves }),
