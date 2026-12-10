@@ -247,13 +247,6 @@
     "src/lib/components/ui/tooltip/tooltip-content.svelte": 2,
     "src/lib/components/ui/tooltip/tooltip-frame.svelte": 2
   },
-  "house/no-level-by-hand": {
-    "src/lib/cawco/transcript/connection-wave-frame.svelte": 1,
-    "src/lib/cawco/transcript/conversation-frame.svelte": 1,
-    "src/lib/cawco/workspace/PaneLeaf.svelte": 1,
-    "src/lib/cawco/workspace/fixtures/SessionTabsFrame.svelte": 1,
-    "src/lib/cawco/workspace/fixtures/WorkingAreaFrame.svelte": 1
-  },
   "house/no-style-sums": {
     "src/lib/cawco/AskItems.svelte": 1,
     "src/lib/cawco/CommentChip.svelte": 1,
