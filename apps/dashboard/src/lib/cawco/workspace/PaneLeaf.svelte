@@ -45,6 +45,7 @@
   import { browser } from "$app/env";
   import { page } from "$app/state";
   import RegionBoundary from "../RegionBoundary.svelte";
+  import { delegatesHere } from "../session-side/delegates-here.svelte";
   import type { TrayRow } from "../transcript/offer-stack.svelte";
   import {
     type ComposerBinding,
@@ -146,7 +147,11 @@
     })
   );
   function trayRowOf(id: string, binding: ComposerBinding): TrayRow {
-    return { id, prompts: binding.prompts, delegatesOf: binding.delegatesOf };
+    return {
+      id,
+      prompts: binding.prompts,
+      delegatesOf: delegatesHere.inPane ? "" : binding.delegatesOf,
+    };
   }
 
   /**
