@@ -297,7 +297,7 @@ const PART = {
   pulse: STRIP,
   chip: `${AT} size-2.5 rounded-xs bg-(--c) ring-2 ring-bg-2`,
   /** A fork is its parent's chip drawn hollow: the same lane, no extra mark. */
-  fork: `${AT} size-2.5 rounded-xs bg-bg-2 inset-ring-2 inset-ring-(--c) ring-2 ring-bg-2`,
+  fork: `${AT} size-2.5 rounded-xs ground-here inset-ring-2 inset-ring-(--c) ring-2 ring-bg-2`,
   tag: `${AT} px-space-1 rounded-xs bg-ui type-meta font-medium tracking-caps uppercase leading-space-4 tabular-nums text-tx whitespace-nowrap`,
   /** A caption wraps where the stage is narrow; the stage grows to hold it. */
   caption:

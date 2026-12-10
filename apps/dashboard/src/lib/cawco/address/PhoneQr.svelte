@@ -1,12 +1,12 @@
 <script lang="ts">
   import { edgeVariants } from "#lib/components/ui/elevated/index.js";
+  import { QrCode } from "#lib/components/ui/qr-code/index.js";
   /**
    * The phone step's object on a desk: a QR of the address the phone opens
    * once (the given name, slash and all), and beside it the three things in
    * order, numbered as they are done. The QR is drawn from its modules in
    * the ink of the page, on the raised surface, with its quiet zone.
    */
-  import { qrPath } from "../qr-path";
   import Words from "./Words.svelte";
 
   let {
@@ -25,8 +25,6 @@
     network: string;
   } = $props();
 
-  const code = $derived(qrPath(address));
-
   const steps = $derived([
     `${network} on, signed in to ${domain}`,
     `Scan this, or type ${typed}`,
@@ -41,17 +39,7 @@
   data-slot="phone-qr"
   style:--qr-cols="var(--address-qr, calc(var(--spacing) * 28)) minmax(0, 1fr)"
 >
-  <svg
-    class={[
-      "block size-28 flex-none rounded-sm bg-bg text-tx",
-      edgeVariants({ rise: "flow" }),
-    ]}
-    aria-label="QR code for {address}"
-    role="img"
-    viewBox="0 0 {code.size} {code.size}"
-  >
-    <path d={code.path} fill="currentColor" shape-rendering="crispEdges" />
-  </svg>
+  <QrCode label="QR code for {address}" size="md" value={address} />
   <!-- biome-ignore-start lint/a11y/noRedundantRoles : WebKit drops a list's semantics once its markers are styled away (VoiceOver reads no list). -->
   <ol class="m-0 grid min-w-0 list-none gap-space-2 p-0" role="list">
     <!-- biome-ignore-end lint/a11y/noRedundantRoles: the list above -->

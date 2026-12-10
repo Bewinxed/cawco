@@ -120,7 +120,7 @@
 </script>
 
 <div
-  class="@container relative h-160 w-full bg-bg"
+  class="@container relative h-160 w-full ground-here"
   data-slot="pin-room"
   {@attach measure}
 >

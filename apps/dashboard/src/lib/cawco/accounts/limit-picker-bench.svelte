@@ -490,7 +490,7 @@
 </script>
 
 <div
-  class="w-full bg-bg-2"
+  class="w-full"
   {@attach frameSize(
     (node) => node.clientWidth,
     (next) => {

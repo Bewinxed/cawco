@@ -50,6 +50,7 @@
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { floatingSurface } from "#lib/components/ui/popover/popover-content.svelte";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import {
     IconClose,
     IconMaximize,
@@ -627,7 +628,10 @@
        it): what scrolls beneath the head blurs and fades into the ground
        it stands on, from the first scroll; clear at rest and over a page
        in a frame, which names no timeline here. -->
-  <HeadFade band="var(--side-room)" tint={recessed ? "bg-bg-2" : "bg-bg"} />
+  <HeadFade
+    band="var(--side-room)"
+    tint={recessed ? "bg-bg-2" : "ground-here"}
+  />
   <header
     data-slot="side-head"
     data-fitted={all.length > 0 || undefined}
@@ -748,12 +752,18 @@
          mode: it only says the page hears nothing; the cue is the cursor and
          the pressed segment), the edge easing in and out except while the
          split slides, and points a crosshair. -->
-    <div class="relative flex min-h-0 flex-1 bg-bg-2" data-slot="well-row">
+    <div
+      class={wellVariants({
+        flush: true,
+        class: "relative flex min-h-0 flex-1",
+      })}
+      data-slot="well-row"
+    >
       <div
         data-side-well
         data-mode={mode && mode !== "interact" ? mode : undefined}
         data-ringed={mode ? "" : undefined}
-        class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-bg-2 data-ringed:outline-1 data-ringed:outline-solid data-ringed:not-data-mode:outline-transparent data-ringed:-outline-offset-1 data-ringed:not-in-data-split-sliding:transition-[outline-color] data-ringed:not-in-data-split-sliding:duration-(--duration-fast) data-ringed:not-in-data-split-sliding:ease-in-out data-mode:cursor-crosshair data-mode:outline-accent-halo"
+        class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden data-ringed:outline-1 data-ringed:outline-solid data-ringed:not-data-mode:outline-transparent data-ringed:-outline-offset-1 data-ringed:not-in-data-split-sliding:transition-[outline-color] data-ringed:not-in-data-split-sliding:duration-(--duration-fast) data-ringed:not-in-data-split-sliding:ease-in-out data-mode:cursor-crosshair data-mode:outline-accent-halo"
         bind:this={well}
       >
         {@render children()}

@@ -70,7 +70,7 @@
 {#if drawer}
   <div
     data-layer-frame
-    class="relative h-37 w-(--frame-w) overflow-clip bg-bg"
+    class="relative h-37 w-(--frame-w) overflow-clip ground-here"
     style:--frame-w={`${width}px`}
     bind:this={layer}
   >
@@ -104,7 +104,7 @@
     {/if}
   </div>
 {:else}
-  <div class="bg-bg p-space-4">
+  <div class="ground-here p-space-4">
     <Elevated
       look="panel"
       flush

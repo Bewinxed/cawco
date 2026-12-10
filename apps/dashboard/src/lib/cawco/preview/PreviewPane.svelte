@@ -1375,7 +1375,7 @@
       data-ready={well.kind !== "loading" || undefined}
       data-slot="cover"
       aria-hidden={waiting ? undefined : "true"}
-      class="group/cover absolute inset-0 pt-side-room bg-bg-2 pointer-events-none transition-[opacity] duration-(--duration-fast) ease-out data-ready:opacity-0"
+      class="group/cover absolute inset-0 pt-side-room ground-here pointer-events-none transition-[opacity] duration-(--duration-fast) ease-out data-ready:opacity-0"
       role={waiting ? "status" : undefined}
       {@attach (node) => {
         // Ready, the cover and its skeleton go in the skeleton's reveal and
@@ -1421,7 +1421,7 @@
     <div
       data-slot="down"
       data-unopened
-      class="absolute inset-0 overflow-auto pt-side-room bg-bg-2"
+      class="absolute inset-0 overflow-auto pt-side-room"
       role="alert"
       transition:appear
     >
@@ -1445,7 +1445,7 @@
          own cause, its fix, and where to switch how previews are reached. -->
     <div
       data-slot="down"
-      class="absolute inset-0 overflow-auto pt-side-room bg-bg-2"
+      class="absolute inset-0 overflow-auto pt-side-room"
       role="alert"
       transition:appear
     >
@@ -1474,7 +1474,7 @@
     <!-- The stage or the server didn't start, or failed its restarts: where the page would be. -->
     <div
       data-slot="down"
-      class="absolute inset-0 overflow-auto pt-side-room bg-bg-2"
+      class="absolute inset-0 overflow-auto pt-side-room"
       role="alert"
       transition:appear
     >
@@ -1508,7 +1508,7 @@
     <!-- On its way past the time its stage is given: never an endless cover. -->
     <div
       data-slot="down"
-      class="absolute inset-0 overflow-auto pt-side-room bg-bg-2"
+      class="absolute inset-0 overflow-auto pt-side-room"
       data-never-drawn
       role="alert"
       transition:appear
@@ -1549,7 +1549,7 @@
     <div
       data-slot="down"
       data-down="unrecorded"
-      class="absolute inset-0 overflow-auto pt-side-room bg-bg-2"
+      class="absolute inset-0 overflow-auto pt-side-room"
       role="alert"
       transition:appear
     >
@@ -1588,7 +1588,7 @@
     <!-- The browser's own error page stands in the frame: said in words, with the way back. -->
     <div
       data-slot="down"
-      class="absolute inset-0 overflow-auto pt-side-room bg-bg-2"
+      class="absolute inset-0 overflow-auto pt-side-room"
       data-not-loaded
       role="alert"
       transition:appear

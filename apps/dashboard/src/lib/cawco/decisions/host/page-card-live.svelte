@@ -66,7 +66,7 @@
 {/snippet}
 
 <!-- The page's column on its recessed ground, at the page's inset (fault/states DecisionColumn's). -->
-<div class="bg-bg-2">
+<div>
   <div
     class="mx-auto flex w-full max-w-136 min-w-0 flex-col p-space-4"
     data-slot="page-card"

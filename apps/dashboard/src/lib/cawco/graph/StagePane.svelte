@@ -104,13 +104,13 @@
 <section
   data-slot="stage"
   aria-label={name}
-  class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-clip bg-bg timeline-scope-transcript-head"
+  class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-clip timeline-scope-transcript-head"
 >
   <!-- The field: the frame holding the stage page fills it; the page is
        its own scroller, its own page and gutter round the drawing. -->
   <div
     data-slot="stage-field"
-    class="relative min-h-0 min-w-0 flex-1 bg-bg"
+    class="relative min-h-0 min-w-0 flex-1"
     style:--stage-room="{room}px"
     {@attach frameSize(
       (node: HTMLElement) =>
@@ -125,7 +125,7 @@
   <!-- The scroll edge effect under the panel's head for a drawing this
        document scrolls (a bench's stand-in names the timeline); the stage
        page in its frame is another document and draws its own (STAGE_ROOM). -->
-  <HeadFade band="{room}px" tint="bg-bg" />
+  <HeadFade band="{room}px" tint="ground-here" />
   <!-- The room the panel's head floats over, which the page pads its top
        by: the head's alone, so it never changes. -->
   <div

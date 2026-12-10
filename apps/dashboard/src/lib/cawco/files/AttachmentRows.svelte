@@ -10,6 +10,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { Facts } from "#lib/components/ui/facts/index.js";
   import { menuItemVariants } from "#lib/components/ui/menu-item/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconChevronRight, IconDocument } from "#lib/icons.js";
   import { formatAgeShort } from "#lib/utils/time.js";
   import type { AttachmentRow } from "./files.svelte";
@@ -109,7 +110,11 @@
     {#if file.picture}
       <img
         alt=""
-        class="size-row-compact max-w-none rounded-sm bg-bg-2 object-cover -outline-offset-1 outline-1 outline-image-edge"
+        class={wellVariants({
+          flush: true,
+          class:
+            "size-row-compact max-w-none rounded-sm object-cover -outline-offset-1 outline-1 outline-image-edge",
+        })}
         decoding="async"
         loading="lazy"
         src={file.picture}

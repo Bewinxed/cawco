@@ -196,7 +196,7 @@
 <!-- Kinds of choice draws in place under its button, and the page grows
      to hold it whole: a frame is as tall as its page. -->
 <div
-  class="relative flex flex-col gap-space-4 bg-bg p-space-4 max-desk:p-space-4"
+  class="relative flex flex-col gap-space-4 ground-here p-space-4 max-desk:p-space-4"
   {@attach holdsPanels}
 >
   <div
