@@ -45,7 +45,7 @@ const MESSAGE =
   "is off the icon scale. Draw the icon at a step: `size-icon-16` in dense rows, lists, chips and beside text, `size-icon-20` in a glyph-only control, a bar or beside a title, `size-icon-24` for a large mark; or give it no size, and its words' step (`--type-icon`) or its kit part's `--mark-size` draws it.";
 
 /** The names the file imports from the house's icon modules. */
-function iconImports(model) {
+export function iconImports(model) {
   const names = new Set();
   const programs =
     model.kind === "svelte"
@@ -66,7 +66,8 @@ function iconImports(model) {
   return names;
 }
 
-const isIcon = (tag, imported) =>
+/** Whether a tag is an icon component: imported from the house's icon modules, or named as one. */
+export const isIcon = (tag, imported) =>
   tag?.type === "Component" &&
   (imported.has(tag.name) || ICON_NAME.test(tag.name));
 
