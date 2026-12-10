@@ -26,6 +26,7 @@
 <script lang="ts">
   import { Dialog as SheetPrimitive } from "bits-ui";
   import type { Snippet } from "svelte";
+  import { provideSeat } from "#lib/components/ui/button/index.js";
   import { sheetHeadVariants } from "#lib/components/ui/drawer/sheet-head.js";
   import { LayerClose } from "#lib/components/ui/layer-close/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
@@ -38,7 +39,6 @@
   import { closer } from "./sheet.svelte";
   import SheetFrame from "./sheet-frame.svelte";
   import SheetOverlay from "./sheet-overlay.svelte";
-  import { provideSeat } from "#lib/components/ui/button/index.js";
 
   let {
     ref = $bindable(null),

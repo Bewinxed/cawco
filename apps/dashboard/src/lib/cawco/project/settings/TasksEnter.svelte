@@ -56,6 +56,7 @@
   import PickTiles from "./PickTiles.svelte";
   import type { SettingsRecord, TaskHome } from "./records";
   import TieOptions from "./TieOptions.svelte";
+
   const primary = claimPrimary();
 
   let {

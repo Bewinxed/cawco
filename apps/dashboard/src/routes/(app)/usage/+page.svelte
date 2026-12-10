@@ -31,6 +31,7 @@
   import { IconDownload, IconRefresh } from "#lib/icons.js";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
+
   const primary = claimPrimary();
 
   /** The project the page is filtered to, by `?project=`; null: the fleet. */

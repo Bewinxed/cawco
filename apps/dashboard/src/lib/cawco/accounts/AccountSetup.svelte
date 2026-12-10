@@ -132,6 +132,7 @@
   import StrategyPicker from "./StrategyPicker.svelte";
   import Swatches from "./Swatches.svelte";
   import { SigninFlow } from "./signin.svelte";
+
   const primary = claimPrimary();
 
   const words = accountsWords.setup;

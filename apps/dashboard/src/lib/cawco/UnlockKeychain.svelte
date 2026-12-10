@@ -33,6 +33,7 @@
   import type { Machine } from "./stores/board.svelte";
   import { machineControl } from "./stores/machines";
   import { TRY_AGAIN } from "./unanswered";
+
   const primary = claimPrimary();
 
   let {
