@@ -170,7 +170,7 @@
   <button
     aria-expanded={open}
     data-account-run={moves.length > 1 ? moves.length : undefined}
-    class="select-none peer/line flex items-center gap-space-3 w-full min-h-control-sm p-0 rounded-xs type-meta text-tx-2 group-data-stopped/move:text-red focus-inset touch-hit"
+    class="select-none peer/line flex items-center gap-space-3 w-full min-h-control-sm p-0 rounded-xs type-meta text-tx-2 group-data-stopped/move:text-red focus-inset hitbox pointer-coarse:hitbox:touch-area"
     onclick={() => disclosed.set(!open)}
     type="button"
     style:--account={hue ? markColour(accountMark(hue)) : "var(--color-tx-2)"}
