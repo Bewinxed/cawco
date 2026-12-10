@@ -135,6 +135,7 @@ export default {
         "scripts/codemods/shares-to-roles.ts",
         "scripts/codemods/lengths-to-tokens.ts",
         "scripts/codemods/hit-area.ts",
+        "scripts/codemods/focus-to-recipe.ts",
         // scripts/check.ts
         "scripts/shell-bodies-check.ts",
         // scripts/check.ts
