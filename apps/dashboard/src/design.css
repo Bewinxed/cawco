@@ -601,15 +601,13 @@
     }
   }
 
-  /* The mono face never ligates: here for code, and in the `font-mono`
-     utility (the behaviours, below) for everything else set in it. Its
-     features are the code role's (theme.css `--type-code-features`: a
-     slashed zero where the mono draws one). */
+  /* Code is set in the code role (theme.css `type-code`: the mono face at
+     the small print's size on the code line, ligatures off, the set's code
+     features); the mono face comes with it, never alone (the decisions
+     ledger, T4). A class on the element sets another role over it. */
   code,
   pre {
-    font-family: var(--font-mono);
-    font-variant-ligatures: none;
-    font-feature-settings: var(--type-code-features);
+    @apply type-code;
   }
 
   /* Headings balance their lines, a heading drawn as a div by its
@@ -1405,7 +1403,7 @@
     color: var(--color-tx);
   }
   & code {
-    font-family: var(--font-mono);
+    @apply type-code;
   }
 }
 
@@ -2151,20 +2149,6 @@
   }
 }
 /* biome-ignore-end lint/plugin/no-raw-css-values: Tailwind's default container widths end here. */
-
-/* A measured figure among the sans face's words (a time, a share left, a
-   count, an hour tick): the mono face at its line's size, ligatures off,
-   tabular. Each font set's mono draws its capitals and figures at its
-   sans's cap height (their files' OS/2: Source 0.66, IBM Plex 0.698,
-   Atkinson Hyperlegible 0.668), so the figure stands as tall as the words
-   beside it at the line's whole pixel size, with no size adjusted to a cap
-   height. Put it on the figure's own span: a role's `font`
-   shorthand on the same element would reset the face. */
-@utility mono-figure {
-  font-family: var(--font-mono);
-  font-variant-ligatures: none;
-  font-variant-numeric: tabular-nums;
-}
 
 /* The shared sheet, utilities under the names its consumers write: the
    new-session dialog's (it says how it keeps its cascade). Tailwind inlines

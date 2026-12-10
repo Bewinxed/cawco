@@ -83,7 +83,9 @@
     {#if ring.sessions.length > 0}
       <span class="type-meta font-medium text-tx-2"
         >Running
-        <span data-slot="count" class="mono-figure ms-space-1"
+        <span
+          data-slot="count"
+          class="type-code num leading-none font-medium ms-space-1"
           >{ring.sessions.length}</span
         ></span
       >
@@ -100,7 +102,9 @@
               {/if}
               {titleOf(row)}</span
             >
-            <span class="mono-figure flex-none text-tx-2">{tokens(row)}</span>
+            <span class="type-code num leading-none flex-none text-tx-2"
+              >{tokens(row)}</span
+            >
           </div>
         {/each}
       </div>
@@ -276,10 +280,10 @@
         <span data-slot="limits-block-label" class="type-label text-tx"
           >Spend</span
         ><span
-          ><span class="mono-figure">{money(spend.today)}</span>
-          today, <span class="mono-figure">{money(spend.week)}</span>
+          ><span class="num">{money(spend.today)}</span>
+          today, <span class="num">{money(spend.week)}</span>
           this week,
-          <span class="mono-figure">{money(spend.all)}</span>
+          <span class="num">{money(spend.all)}</span>
           all time</span
         >
       </p>

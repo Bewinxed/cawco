@@ -4,8 +4,8 @@
    * An account's key: one line per window, the 5-hour (the disc) first,
    * then the week (the rim), then opencode's month: glyph | label | value |
    * reset. The label and value columns are fixed, so values line up down a
-   * tile and across the tiles in a row; their figures are in the mono
-   * figure face.
+   * tile and across the tiles in a row; their figures are in the code
+   * role, the mono at the line's 13, at the column's weight.
    */
   import { type KeyRow, keyRows, type Part, type RingAccount } from "./rings";
   import WeekMark from "./WeekMark.svelte";
@@ -15,12 +15,14 @@
   const rows: KeyRow[] = $derived(keyRows(ring, usage.now));
 </script>
 
-{#snippet said(parts: Part[])}
+{#snippet said(parts: Part[], medium = false)}
   {#each parts as part, i (i)}
     {#if typeof part === "string"}
       {part}
     {:else if "figure" in part}
-      <span class="mono-figure">{part.figure}</span>
+      <span class={["type-code num leading-none", medium && "font-medium"]}
+        >{part.figure}</span
+      >
     {/if}
   {/each}
 {/snippet}
@@ -61,7 +63,7 @@
     <span
       data-slot="value"
       class="mark-text font-medium whitespace-nowrap text-tx"
-      data-key-value>{@render said(row.value)}</span
+      data-key-value>{@render said(row.value, true)}</span
     >
     <span class="mark-text min-w-0 justify-self-box-end text-end text-tx-2"
       >{@render said(row.reset)}</span
