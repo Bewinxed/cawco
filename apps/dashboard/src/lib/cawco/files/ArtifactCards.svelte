@@ -301,6 +301,7 @@
     data-files-view={view}
     {onkeydown}
     role="listbox"
+    style:--card-min="var(--spacing-artifact-card-min)"
     style:--lane-tracks="repeat({count}, minmax(0, 1fr))"
     {@attach highlight({
       rows: "[data-files-card]",
