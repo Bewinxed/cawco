@@ -25,3 +25,6 @@
 <div class="fixed z-40"></div>
 <div class="fixed z-(--layer-dock)"></div>
 <div class="fixed z-(--z)" style:--z="calc(var(--layer-top) + 10)"></div>
+<div class="border border-ui lift">x</div>
+<div class="inset-ring inset-ring-ui lift">x</div>
+<div class="border border-dashed border-tx-2 shadow-none">x</div>
