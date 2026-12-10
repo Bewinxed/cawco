@@ -874,7 +874,7 @@
             <!-- Its surface, over the shadow picture it wears as its border-image (motion/hung-shadow). -->
             <span
               aria-hidden="true"
-              class="pointer-events-none absolute inset-0 -z-1 rounded-[inherit] bg-(--hang-surface)"
+              class="pointer-events-none absolute inset-0 -z-1 rounded-inherit bg-(--hang-surface)"
               data-slot="hung-surface"
             ></span>
           {/if}
