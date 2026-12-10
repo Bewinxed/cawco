@@ -157,7 +157,7 @@
       </p>
     {:else}
       <div class="px-space-3 py-space-3">
-        <div class="flex h-1.5 w-full overflow-hidden rounded-full bg-bg-2">
+        <div class="flex h-1.5 w-full overflow-hidden rounded-pill bg-bg-2">
           {#each usage.categories as category, index (category.name)}
             <span
               class="h-full"

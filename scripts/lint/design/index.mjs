@@ -8,6 +8,7 @@ import { clipWithMove } from "./clip-move.mjs";
 import { groupNotNeedsAncestor } from "./group-not.mjs";
 import { arbitraryLengths, colorShares, levelsByHand } from "./hand-rolled.mjs";
 import {
+  cornersOffSystem,
   focusByHand,
   hitAreas,
   iconScales,
@@ -409,6 +410,7 @@ const FIND = {
   "house/rhythm-steps": rhythmOffSteps,
   "house/icon-no-scale": iconScales,
   "house/type-role": typeOffRole,
+  "house/one-corner-system": cornersOffSystem,
   "house/shadow-from-ladder": shadowsFromLadder,
   "design/no-unknown-classes": unknownClasses,
   "design/no-arbitrary-values": arbitraryValues,

@@ -84,7 +84,7 @@
 >
   {#if bare}
     <div
-      class="flex min-h-0 flex-col overflow-hidden rounded-[inherit]"
+      class="flex min-h-0 flex-col overflow-hidden rounded-inherit"
       data-slot="bar-card-body"
     >
       {@render children?.()}

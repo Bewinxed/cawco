@@ -139,6 +139,7 @@ export default {
         "scripts/codemods/rhythm-steps.ts",
         "scripts/codemods/icon-no-scale.ts",
         "scripts/codemods/text-to-role.ts",
+        "scripts/codemods/corners.ts",
         // scripts/check.ts
         "scripts/shell-bodies-check.ts",
         // scripts/check.ts

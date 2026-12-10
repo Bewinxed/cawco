@@ -14,3 +14,9 @@
 <p class="text-sm leading-sm">x</p>
 <p class="type-meta">x</p>
 <code class="type-title font-mono">x</code>
+<div class="concentric-in r-outer-sm">
+  <span class="concentric-sm rounded-full"></span>
+</div>
+<div class="rounded-sm p-space-1">
+  <span class="sc-concentric-sm rounded-pill"></span>
+</div>
