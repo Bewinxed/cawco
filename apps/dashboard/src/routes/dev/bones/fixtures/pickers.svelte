@@ -234,8 +234,8 @@
       <div
         class={[
           "flex h-5 items-center gap-space-3 whitespace-pre",
-          sign === "+" && "bg-green/10",
-          sign === "-" && "bg-red/10",
+          sign === "+" && "bg-label-green-tint",
+          sign === "-" && "bg-label-red-tint",
         ]}
       >
         <span class="w-8 flex-none text-end text-tx-2 num">{line}</span>
