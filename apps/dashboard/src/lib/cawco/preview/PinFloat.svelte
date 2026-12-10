@@ -670,7 +670,7 @@
       </defs>
       <g clip-path="url(#{uid}-pill)">
         <use
-          class="drop-shadow-near transition-opacity duration-(--duration-base) ease-out group-data-run/pour:opacity-0 group-data-run/pour:duration-(--duration-fast) motion-reduce:transition-none"
+          class="drop-lift transition-opacity duration-(--duration-base) ease-out group-data-run/pour:opacity-0 group-data-run/pour:duration-(--duration-fast) motion-reduce:transition-none"
           href="#{uid}-shape"
         />
         <g class="stroke-ui-2" stroke-width="1">

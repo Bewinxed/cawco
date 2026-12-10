@@ -29,6 +29,7 @@ import {
   styleSums,
   unknownClasses,
 } from "./shadcn.mjs";
+import { shadowsFromLadder } from "./shadows.mjs";
 import { tooltipProviderAtRoot } from "./tooltip-provider.mjs";
 import { typedPropertyReads } from "./typed-property-read.mjs";
 
@@ -368,6 +369,7 @@ const FIND = {
   "house/no-color-share": colorShares,
   "house/no-level-by-hand": levelsByHand,
   "house/no-style-sums": styleSums,
+  "house/shadow-from-ladder": shadowsFromLadder,
   "design/no-unknown-classes": unknownClasses,
   "design/no-arbitrary-values": arbitraryValues,
   "design/no-restyle": restyle,

@@ -93,7 +93,7 @@ body {
   border-radius: var(--radius-lg);
   background: oklch(from var(--color-bg) l c h / 0.72);
   backdrop-filter: blur(calc(var(--blur-glass) * 1.4)) saturate(1.6);
-  box-shadow: var(--edge-flow-shadow);
+  box-shadow: var(--edge-flat-shadow), var(--lift-shadow);
 
   @media (prefers-reduced-transparency: reduce) {
     background: var(--color-bg);
@@ -291,7 +291,7 @@ body {
   padding: 6px;
   border-radius: var(--radius-lg);
   background: var(--color-bg);
-  box-shadow: var(--edge-float-shadow);
+  box-shadow: var(--edge-flat-shadow), var(--float-shadow);
   color: var(--color-tx);
   transform-origin: top left;
 
@@ -401,7 +401,7 @@ body {
   padding: var(--spacing-space-2) var(--spacing-space-3);
   border-radius: var(--radius-sm);
   background: var(--color-bg);
-  box-shadow: var(--edge-flow-shadow);
+  box-shadow: var(--edge-flat-shadow), var(--lift-shadow);
   color: var(--color-tx);
   font: var(--font-weight-normal) var(--text-base) / var(--leading-base)
     var(--font-sans);
@@ -627,7 +627,7 @@ body {
   align-items: stretch;
   border-radius: var(--radius-sm);
   background: var(--color-bg);
-  box-shadow: var(--edge-float-shadow);
+  box-shadow: var(--edge-flat-shadow), var(--float-shadow);
   color: var(--color-tx);
   font: var(--font-weight-medium) var(--text-base) / var(--leading-base)
     var(--font-sans);

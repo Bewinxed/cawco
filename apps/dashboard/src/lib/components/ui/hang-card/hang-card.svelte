@@ -72,9 +72,10 @@
          (motion/hung-shadow), which takes its box-shadow down to the ring
          and its reach to the picture's: a card opened before the picture
          stands hangs with its shadow, and shut, stands behind the cut past
-         the float's reach (4px down, 8px blur, -1px spread). */
+         the float's reach (the ladder's float, `--float-shadow`: at a
+         level-2 float its deepest drop 3px down, 3px blur, -1.5px spread). */
       glass: {
-        true: "data-glass-card:[box-shadow:var(--edge),var(--edge-float-drop)] data-glass-card:[--hang-reach:--spacing(3)]",
+        true: "data-glass-card:[box-shadow:var(--edge),var(--float-shadow)] data-glass-card:[--hang-reach:--spacing(3)]",
       },
       /** The tab's menu hangs on the tab's own surface, as the session card's head is. */
       surface: { recess: "[--hang-surface:var(--color-bg-2)]" },
@@ -136,7 +137,7 @@
    * (`joined`): Caw's glass its `.join`, a tab its `.neck`.
    *
    * A card on the bar's glass (`glass`) wears the hung shadow, the picture
-   * of `--edge-float-drop` the Shell draws once (motion/hung-shadow), its
+   * of the ladder's `--float-shadow` the Shell draws once (motion/hung-shadow), its
    * ring still its own box-shadow,
    * over its own surface (`hung-surface`). It is drawn where it is
    * mounted, as every float is (ui/top-layer), so it stands in the `shell` container its site

@@ -112,3 +112,16 @@ scripts/lint/fixtures/design/planted-hand-rolled.svelte:25:6 house/no-style-sums
 scripts/lint/fixtures/design/planted-hand-rolled.svelte:27:6 house/no-level-by-hand
 scripts/lint/fixtures/design/planted-hand-rolled.svelte:28:6 house/no-level-by-hand
 scripts/lint/fixtures/design/planted-hand-rolled.svelte:29:13 house/no-level-by-hand
+scripts/lint/fixtures/design/planted-shadow.svelte:20:30 house/no-raw-class-values
+scripts/lint/fixtures/design/planted-shadow.svelte:20:30 house/shadow-from-ladder
+scripts/lint/fixtures/design/planted-shadow.svelte:5:18 house/shadow-from-ladder
+scripts/lint/fixtures/design/planted-shadow.svelte:6:17 house/shadow-from-ladder
+scripts/lint/fixtures/design/planted-shadow.svelte:7:15 house/shadow-from-ladder
+scripts/lint/fixtures/design/planted-shadow.svelte:10:7 house/shadow-from-ladder
+scripts/lint/fixtures/design/planted-shadow.svelte:11:7 house/shadow-from-ladder
+scripts/lint/fixtures/design/planted-shadow.svelte:21:6 house/shadow-from-ladder
+scripts/lint/fixtures/design/planted-shadow.svelte:22:6 house/shadow-from-ladder
+scripts/lint/fixtures/design/planted-shadow.svelte:23:6 house/shadow-from-ladder
+scripts/lint/fixtures/design/planted-shadow.svelte:20:30 design/no-arbitrary-values
+scripts/lint/fixtures/design/planted-shadow.svelte:21:6 design/no-inline-styles
+scripts/lint/fixtures/design/planted-shadow.svelte:22:6 design/no-inline-styles
