@@ -849,24 +849,29 @@
 /* The edge rule: every edge, ring and shadow in the kit, keyed by where a
    piece stands (its level, and whether it sits in the page's flow or floats
    over it). Its base is ac52ddb91a's, the owner's: a translucent 1px ring
-   laid over a contact shadow, so the edge darkens where the shadow falls
-   under it and fades on top, one line and never a border over a shadow
-   (the owner, 2026-11-30: "the way we did it originally was with a ring
-   that blended with the shadow"). No line is drawn inside a piece's top.
+   laid over the shadow of where the piece stands, so the edge darkens
+   where the shadow falls under it and fades on top, one line and never a
+   border over a shadow (the owner, 2026-11-30: "the way we did it
+   originally was with a ring that blended with the shadow"). No line is
+   drawn inside a piece's top. Every shadow that lifts a piece is the
+   surface ladder's (the owner's pick, Rebuilt v2, 2026-12-09: Fluid
+   Functionalism's drops, tokens.css `--lift-shadow`, `--float-shadow`, and
+   as a filter `--lift-drop`, `--float-drop`), one more drop a level; a
+   piece cut in takes the recess's inner shades (`--sunk`, `--sunk-top`,
+   `--sunk-even`). scripts/lint/shadow-from-ladder.grit and
+   house/shadow-from-ladder hold every shadow to that set.
 
    The ring is `--ring`'s ink (each recipe names it; the edge ink when none
    does), drawn outside the box: one layer, no blur. Each placement adds
-   only what the rule names, so a piece paints at most four layers in flow
-   and a float its tiers besides; no layer patches another (the owner's
-   pin on the board, 2026-11-30: "did you pile on many fixes… this can nuke
-   the performance").
+   only what the rule names; no layer patches another (the owner's pin on
+   the board, 2026-11-30: "did you pile on many fixes… this can nuke the
+   performance").
 
-     -1  in flow    `edge-sunk`   ring, the contact inside its top
+     -1  in flow    `edge-sunk`   ring, the shade inside its top
       0  in flow    `edge-flat`   ring
-     +1  in flow    `edge-flow`   ring, contact, one 2/4 step
-     +1  a field    `edge-field`  ring, contact
-      2+ floating   `edge-float`  ring (by night stepped per level), contact,
-                                  step, then the ladder's tiers by level
+     +1  in flow    `edge-flow`   ring, the ladder's lift
+      2+ floating   `edge-float`  ring (by night stepped per level), the
+                                  ladder's float
 
    The ground is the ladder's (`surface`, `surface-flow`, `lift`,
    `recess`); these carry the edge alone, for what draws its own ground. */
@@ -887,11 +892,7 @@
 }
 @utility edge-sunk {
   @apply edge-ring;
-  box-shadow: var(--edge), var(--edge-contact-in);
-}
-@utility edge-field {
-  @apply edge-ring;
-  box-shadow: var(--edge), var(--edge-contact);
+  box-shadow: var(--edge), var(--sunk-top);
 }
 @utility edge-flow {
   @apply edge-ring;
@@ -919,7 +920,7 @@
    ring and inner shade stop flush on that side, so the run reads as one. */
 @utility edge-open-top {
   --edge-cut-top: 0px;
-  --edge-contact-in: 0 0 #0000;
+  --sunk-top: 0 0 #0000;
   clip-path: inset(
     var(--edge-cut-top, -4px) -4px var(--edge-cut-bottom, -4px) -4px
   );
@@ -1055,14 +1056,13 @@
    edge, its own stroke on its two outer edges only, so the edge runs
    unbroken round the tip and the float's ring is hidden under the arrow's
    base. The edge is the float's ring alone (`--edge`, the edge rule's ink
-   by level); its contact, step and tier fall as one `drop-shadow` filter on
-   the whole float, which follows the arrow where a box-shadow could only
-   follow the box. */
+   by level); its shadow is the ladder's float as a filter on the whole
+   float (`--float-drop`), which follows the arrow where a box-shadow could
+   only follow the box. */
 @utility edge-float-arrowed {
   @apply edge-float;
   box-shadow: var(--edge);
-  filter: drop-shadow(var(--edge-contact)) drop-shadow(var(--edge-step))
-    drop-shadow(0 4px 8px var(--edge-tier-ink));
+  filter: var(--float-drop);
   /* Its ring's ink and its ground, for its arrow: `--ring` does not
      inherit, and the arrow's own level is not the float's. */
   --arrow-ring: var(--ring);
@@ -1173,7 +1173,7 @@
    it stands on, by day as by night (WCAG 2.2 SC 1.4.11;
    token-contrast-check's pick-key pairs); on
    (`data-on="true"`), it is pressed in a step below it, filled with the
-   accent, its inner shade even all round (`--edge-contact-press`, where a
+   accent, its inner shade even all round (`--sunk-even`, where a
    well's `--sunk` is lit from above). Its shadow lists keep one inset
    layer in the same place in both states, so the press animates between
    them; the fill turns on the hover's clock. */
@@ -1199,7 +1199,7 @@
     /* The accent fill carries its boundary; its ring is the neutral edge
        round it, never a halo of its own colour (pins 112, 113). */
     --ring: var(--edge-ink);
-    box-shadow: var(--edge), var(--edge-contact-press);
+    box-shadow: var(--edge), var(--sunk-even);
   }
 }
 
@@ -1233,7 +1233,7 @@
    The fill is one colour, and every state is a translucent layer over it
    (`--control-layer`), so a hover or a press never changes the fill's own
    colour and never paints twice. The edge is the edge rule's ring outside
-   the box, over the contact shadow (`edge-flow`), never a border over a
+   the box, over the ladder's lift (`edge-flow`), never a border over a
    shadow (the owner, 2026-11-30). A transparent 1px border keeps the box's
    layout (a mark box takes it off its height) and is what forced colours
    draw; the fill runs under it to the box's outer curve.
@@ -1261,7 +1261,7 @@
    --control-intent        an intent's ink (danger...)   none
    --control-default-edge  the edge with no intent       the edge ink
    --control-rest-edge     the edge, over any intent     (intent, else default)
-   --control-lift          the shadow outside it         the edge rule's step
+   --control-lift          the shadow outside it         the ladder's lift
    --control-hover         the layer under the pointer   ui
    --control-press         the layer while pressed       ui-2
    --control-open          the layer while it is open    (press)
@@ -1491,7 +1491,7 @@
    - off under the pointer: the ring alone, in the edge ink: a box you can
      press, no ground of its own, so it never looks on;
    - pressed: the press wash inside that ring, the control's own step down;
-   - on: the lifted ground, the ring and the contact and step shadow. From
+   - on: the lifted ground, the ring and the ladder's lift. From
      the pointer's ring it is one rise (ground and shadow arrive, the ring
      stays); turned off, one settle back to the ring;
    - on under the pointer: on as it stands, no wash over the ground, so
@@ -1675,9 +1675,9 @@
    hover fill. */
 @utility control-field {
   /* It takes typing, not a press: it stands on its lifted ground with the
-     contact shadow alone (the edge rule's field), so it never reads as a
-     button. */
-  --control-lift: var(--edge-contact);
+     ladder's lift, set here so a quiet or flat control round it, whose
+     `--control-lift` it would inherit, never takes it off. */
+  --control-lift: var(--lift-shadow);
   --control-hover: var(--control-field-hover, transparent);
   --control-press: var(--control-field-hover, transparent);
   --control-focus-halo: 0 0 #0000;
@@ -2148,10 +2148,9 @@
 @layer theme {
   /* The edge rule's values (its utilities: `edge-ring` and the roles after
      it). The edge ink is the interface grey ui, Flexoki's border, counted
-     from the ground the edge is drawn on. The contact is ac52ddb91a's own,
-     black at .10 by day and .50 by night under the ring; the step is one
-     2/4 layer of the ladder's ink (`--edge-step-ink`, and the tiers'
-     `--edge-tier-ink`, tokens.css). */
+     from the ground the edge is drawn on. Its shadows are the ladder's
+     (tokens.css); the inner shades a recess takes are here, in ac52ddb91a's
+     own ink, black at .10 by day and .50 by night. */
   :root {
     /* Flexoki's border, and the hovered and active border an edge drawn
        only under the pointer or a press takes, each counted from the
@@ -2167,27 +2166,18 @@
       oklch(from var(--neutral-17) l c h / 0.15),
       oklch(from var(--base-200) l c h / 0.189)
     );
-    --edge-contact-ink: light-dark(oklch(0% 0 0 / 0.1), oklch(0% 0 0 / 0.5));
-    --edge-contact: 0 1px 2px var(--edge-contact-ink);
-    --edge-contact-in: inset 0 1px 2px var(--edge-contact-ink);
-    /* A small control pressed in (`pick-key`): the contact's shade inside
-       its edge, even on every side. */
-    --edge-contact-press: inset 0 0 2px var(--edge-contact-ink);
-    --edge-step: 0 2px 4px var(--edge-step-ink);
-    /* The rule's stacks in the edge ink, whole, for a sheet that draws a
-       box the kit's classes cannot reach (a vendor's editor or calendar,
-       app.css): flat (the ring), a step in flow, and a level-2 float. */
+    --sunk-ink: light-dark(oklch(0% 0 0 / 0.1), oklch(0% 0 0 / 0.5));
+    /* A recess's shade inside its top, lit from above (`edge-sunk`, and the
+       first layer of every well's `--sunk`). */
+    --sunk-top: inset 0 1px 2px var(--sunk-ink);
+    /* A small control pressed in (`pick-key`): the shade inside its edge,
+       even on every side. */
+    --sunk-even: inset 0 0 2px var(--sunk-ink);
+    /* The ring in the edge ink, whole, for a sheet that draws a box the
+       kit's classes cannot reach (a vendor's editor, a page outside the
+       dashboard): laid with the ladder's `--lift-shadow` or `--float-shadow`
+       where the box stands above its page. */
     --edge-flat-shadow: 0 0 0 var(--ring-w) var(--edge-ink);
-    --edge-flow-shadow:
-      var(--edge-flat-shadow), var(--edge-contact), var(--edge-step);
-    --edge-float-shadow:
-      var(--edge-flat-shadow), var(--edge-contact), var(--edge-step),
-      0 4px 8px -1px var(--edge-tier-ink);
-    /* A level-2 float's shadow alone, for what draws it outside a
-       box-shadow (a hung card's picture, motion/hung-shadow): its contact,
-       step and first tier; the card's ring stays its box-shadow. */
-    --edge-float-drop:
-      var(--edge-contact), var(--edge-step), 0 4px 8px -1px var(--edge-tier-ink);
     /* The ring's width: one CSS pixel where that is a whole number of device
        pixels (1x, 2x, 3x); at a fractional scale, the whole number of device
        pixels nearest it, so it lands on whole pixel rows and columns on all

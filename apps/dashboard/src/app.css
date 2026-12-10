@@ -418,8 +418,10 @@
     --crepe-font-default: var(--font-sans);
     --crepe-font-code: var(--font-mono);
 
-    --crepe-shadow-1: var(--edge-flow-shadow);
-    --crepe-shadow-2: var(--edge-float-shadow);
+    /* Its raised parts and its menus: the ring over the ladder's lift and
+       float, read where the editor stands. */
+    --crepe-shadow-1: var(--edge-flat-shadow), var(--lift-shadow);
+    --crepe-shadow-2: var(--edge-flat-shadow), var(--float-shadow);
 
     /* Its host field draws the frame (the field frame's raised surface and
        control edge, MemoryEditor); the editor draws none of its own, so it
@@ -553,11 +555,7 @@
   }
   [data-slot="crepe-host"] .milkdown :is(button, [role="button"]):active {
     background: var(--color-ui);
-    box-shadow: inset 0 1px 1px
-      light-dark(
-        oklch(from var(--color-tx) l c h / 0.09),
-        oklch(from var(--color-bg) l c h / 0.55)
-      );
+    box-shadow: var(--sunk-top);
   }
   /* The block handle's open item: by day a step past its hover, with its glyph
      in the strong ink. Not through --crepe-color-selected, which is also the

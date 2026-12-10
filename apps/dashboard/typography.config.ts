@@ -102,6 +102,16 @@ const HOUSE = {
   },
 };
 
+/**
+ * A key (`kbd`) in every size: a step up off the words, its edge the edge
+ * rule's ring and its shadow the surface ladder's lift (tokens.css
+ * `--lift-shadow`), in place of the plugin's own keycap, a hard 3px drop
+ * (its DEFAULT size, which every size stands on).
+ */
+const KEY = {
+  kbd: { boxShadow: "var(--edge-flat-shadow), var(--lift-shadow)" },
+};
+
 export default {
   theme: {
     extend: {
@@ -111,6 +121,7 @@ export default {
           {
             css: {
               ...(size === "sm" ? HOUSE : { [FOLLOWS]: { marginTop: "0" } }),
+              ...(size === "DEFAULT" ? KEY : {}),
               "hr + *": null,
               "h2 + *": null,
               "h3 + *": null,

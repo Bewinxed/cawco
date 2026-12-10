@@ -1548,15 +1548,20 @@
      the ground of the level it stands at (two steps up from the chip's
      surface: the chip and the slot each lift) as the other scheme draws it, its own `color-scheme` flipped so the token's light-dark()
      takes the other side (the kit's `dark` variant, which reads a frame's
-     `data-scheme` as well as the root's class), with the lift's contact and
-     step shadows under it. */
+     `data-scheme` as well as the root's class), with the ladder's lift
+     under it as a filter on its shape (`--lift-drop`). The scheme flips on
+     the glyph's parts alone, so its shadow keeps the page's scheme: a
+     light-dark() ink resolves in the scheme of the element it is drawn on,
+     and on the svg itself it would cast the night's ink by day. */
   & > svg[data-lead-glyph] {
-    color-scheme: dark;
-    @variant dark {
-      color-scheme: light;
+    filter: var(--lift-drop);
+    & * {
+      color-scheme: dark;
+      @variant dark {
+        color-scheme: light;
+      }
+      color: var(--ground);
     }
-    color: var(--ground);
-    filter: drop-shadow(var(--edge-contact)) drop-shadow(var(--edge-step));
   }
 }
 @utility chip-trail {
@@ -2249,11 +2254,10 @@
   /* Its stops (tokens.css `--head-tint-mask`): a mask reads alpha alone. */
   mask-image: var(--head-tint-mask);
 }
-/* A drawn shape's step shadow (an svg pill's), as a filter: the edge rule's
-   contact and step. */
-@utility drop-shadow-near {
-  filter: drop-shadow(0 1px 1px var(--edge-contact-ink))
-    drop-shadow(0 2px 2px var(--edge-step-ink));
+/* A drawn shape lifted a step (an svg pill's), its shadow cast from its
+   shape: the ladder's lift as a filter (tokens.css `--lift-drop`). */
+@utility drop-lift {
+  filter: var(--lift-drop);
 }
 
 /* Component transitions composed from the seven durations and four curves. */

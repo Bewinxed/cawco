@@ -1059,7 +1059,8 @@
   /**
    * The shadow of every card hanging from the glass (HangCard `glass`),
    * drawn ahead of any press (motion/hung-shadow): a picture of
-   * a level-2 float's shadow (theme.css `--edge-float-drop`) round its
+   * the ladder's float shadow where the page stands (tokens.css
+   * `--float-shadow`, a level-2 float's) round its
    * corners, the glass's trailing flank
    * square (HangCard's `glass` recipe), drawn again for a new scheme or
    * device ratio.
@@ -1070,7 +1071,7 @@
     const corner = Number.parseFloat(
       getComputedStyle(document.documentElement).getPropertyValue("--radius-lg")
     );
-    hangShadow("[data-glass-card]", "--edge-float-drop", [
+    hangShadow("[data-glass-card]", "--float-shadow", [
       corner,
       0,
       corner,
