@@ -134,6 +134,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconArchive, IconMaximize } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { cn } from "#lib/utils.js";
@@ -566,7 +567,11 @@
            stood as a sliver at the row's end, and its words past it. -->
       <span
         aria-hidden="true"
-        class="mark-line absolute inset-y-0 end-0 hidden group-data-swiping/session-row:flex items-center justify-center gap-space-1 w-(--reveal-w) overflow-hidden rounded-se-sm rounded-ee-sm recess text-accent type-meta whitespace-nowrap pointer-events-none"
+        class={wellVariants({
+          flush: true,
+          class:
+            "mark-line absolute inset-y-0 end-0 hidden group-data-swiping/session-row:flex items-center justify-center gap-space-1 w-(--reveal-w) overflow-hidden rounded-none rounded-se-sm rounded-ee-sm text-accent type-meta whitespace-nowrap pointer-events-none",
+        })}
         style:--reveal-w="var(--swipe, 0px)"
         ><IconArchive class="flex-none size-icon-16" /><span>Archive</span
         ></span

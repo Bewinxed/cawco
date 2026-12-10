@@ -7,6 +7,7 @@
   import type { TaskSummary } from "#lib/cawco/project-tasks.js";
   import RowFault from "#lib/cawco/RowFault.svelte";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
+  import { stepVariants } from "#lib/components/ui/elevated/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
@@ -219,7 +220,12 @@
                It stands over the card, so it stands on the card's step
                (`steps-up`, as the card's own `surface-flow` steps): its
                recess is cut into the card, never into the column under it. -->
-          <span class="absolute end-space-3 top-2.5 flex steps-up">
+          <span
+            class={stepVariants({
+              step: "up",
+              class: "absolute end-space-3 top-2.5 flex",
+            })}
+          >
             <Checkbox
               data-task-column-pick
               aria-label="Pick {task.id} {task.title}"
