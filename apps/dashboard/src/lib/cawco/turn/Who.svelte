@@ -82,8 +82,6 @@
   /** A transcript may arrive with its timestamp already serialised to a string. */
   const at = $derived(timestamp ? new Date(timestamp) : null);
   const validAt = $derived(at && !Number.isNaN(at.getTime()) ? at : null);
-  /** A grouped clock's line: the body's size at the words' leading (`--who-lead`, set where a host floats it beside rendered prose), else the body's. */
-  const LINE_H = "calc(var(--who-lead, var(--leading-base)))";
   const clock = $derived.by(() => {
     if (!validAt) {
       return "";
@@ -113,16 +111,15 @@
   data-turn-who
   data-grouped={grouped || undefined}
   class={[
-    "flex gap-space-2 type-label text-tx-2 mb-space-2 data-grouped:float-end data-grouped:items-baseline data-grouped:justify-end data-grouped:type-meta data-grouped:min-w-ch-9 data-grouped:min-h-(--who-line-h) data-grouped:mb-0 data-grouped:ms-space-3",
+    "flex gap-space-2 type-label text-tx-2 mb-space-2 data-grouped:float-end data-grouped:items-baseline data-grouped:justify-end data-grouped:type-meta data-grouped:min-w-ch-9 data-grouped:min-h-who-line-h data-grouped:mb-0 data-grouped:ms-space-3",
     !grouped && "lead-axis",
   ]}
-  style:--who-line-h={LINE_H}
 >
   {#if grouped}
     <span class="sr-only">{name}</span>
     <span
       aria-hidden="true"
-      class="w-0 overflow-clip type-body leading-(--who-lead,var(--leading-base))"
+      class="w-0 overflow-clip type-body leading-who-line"
       data-slot="strut">&#8203;</span
     >
   {:else}
@@ -155,7 +152,7 @@
         data-u
         data-slot="dot"
         aria-hidden="true"
-        class="lead-mark lift-ink dm-tile dm-tile-dot lift lift-tint ink-accent mx-(--well-x)"
+        class="lead-mark lift-ink dm-tile dm-tile-dot lift lift-tint ink-accent mx-well-x"
         data-box
       >
         <span class="dm-win dm-you-dot"><span class="dm-strip"></span></span>

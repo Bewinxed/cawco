@@ -95,16 +95,7 @@
     todos: "tasks-todos",
     id: "tasks-id",
   };
-  /** Each column's width, its head's and its cells' alike; the title takes the rest. */
-  const COL_W: Record<string, string> = {
-    pick: "calc(var(--spacing-icon-16) + 2 * var(--spacing-space-3))",
-    id: "calc(var(--spacing) * 26)",
-    stage: "calc(var(--spacing) * 48)",
-    labels: "calc(var(--spacing) * 56)",
-    todos: "calc(var(--spacing) * 24)",
-    created: "calc(var(--spacing) * 28)",
-    updated: "calc(var(--spacing) * 28)",
-  };
+
   /** A column the ledger holds in its own order. */
   const fixed = { enableSorting: false } as const;
   /** A time column: sorted by its ms epoch, newest first on the first pick. */
@@ -236,12 +227,18 @@
                 ? "end"
                 : undefined}
               aria-sort={sort}
-              class="w-(--col-w)"
+              class={[
+                column.id === "pick" && "w-task-pick-col",
+                column.id === "id" && "w-26",
+                column.id === "stage" && "w-48",
+                column.id === "labels" && "w-56",
+                column.id === "todos" && "w-24",
+                (column.id === "created" || column.id === "updated") && "w-28",
+              ]}
               data-task-table-col={column.id}
               fold={FOLD[column.id]}
               scope="col"
               variant="band"
-              style="--col-w: {COL_W[column.id] ?? ''}"
             >
               <!-- biome-ignore-end lint/a11y/noHeaderScope: the tag above -->
               {#if column.id === "pick"}
@@ -305,7 +302,14 @@
                 ? "end"
                 : undefined}
               class={[
-                "w-(--col-w)",
+                cell.column.id === "pick" && "w-task-pick-col",
+                cell.column.id === "id" && "w-26",
+                cell.column.id === "stage" && "w-48",
+                cell.column.id === "labels" && "w-56",
+                cell.column.id === "todos" && "w-24",
+                (cell.column.id === "created" ||
+                  cell.column.id === "updated") &&
+                  "w-28",
                 cell.column.id === "pick" &&
                   "@max-phone/table:row-start-1 @max-phone/table:row-span-2 @max-phone/table:col-start-1",
                 cell.column.id === "title" &&
@@ -315,7 +319,6 @@
               ]}
               data-task-table-col={cell.column.id}
               fold={FOLD[cell.column.id]}
-              style="--col-w: {COL_W[cell.column.id] ?? ''}"
               variant="ledger-picks-stacks"
             >
               {#if cell.column.id === "pick"}

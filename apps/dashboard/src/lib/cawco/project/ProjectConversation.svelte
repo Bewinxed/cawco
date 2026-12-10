@@ -787,9 +787,8 @@
                true, and the one thing that changes it, the machines, where
                the composer stands when there is one. -->
             <div
-              class="absolute inset-x-0 bottom-(--off-bottom) z-40 mx-auto w-(--composer-w)"
+              class="absolute inset-x-0 bottom-off-bottom z-40 mx-auto w-composer-w"
               data-safe-bottom
-              style:--off-bottom={"var(--float-foot)"}
               in:crossIn
             >
               <Alert role="status" surface="card">
@@ -855,11 +854,11 @@
       data-caw-lead-card
       align="start"
       aria-label="Caw’s session"
-      class="w-(--lead-w)"
+      class="w-lead-w"
       height="room"
       overflow="clip"
       pad="none"
-      style="--lead-w: min(calc(var(--spacing) * 104), calc(100vw - var(--spacing-space-6))); --pop-max-h: min(calc(var(--spacing) * 190), 85vh)"
+      style=" --pop-max-h: var(--spacing-project-conversation-pop-max-h)"
       collisionPadding={12}
       customAnchor={cardAnchor}
       onfocusin={() => {

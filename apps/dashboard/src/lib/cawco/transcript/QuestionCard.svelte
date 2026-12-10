@@ -266,13 +266,12 @@
 <section
   class={elevatedVariants({
     look: "panel",
-    class: "mt-space-4 ms-(--x-rail) py-space-3 pe-space-3 ps-(--hitl-start)",
+    class: "mt-space-4 ms-x-rail py-space-3 pe-space-3 ps-hitl-start",
   })}
   data-slot="hitl"
   aria-label="Question from {asker}"
   data-frame
   bind:this={section}
-  style="--hitl-start: calc(var(--x-glyph) - var(--x-rail) - 1px)"
 >
   <!-- The card's head is a rail line: its state's live glyph in the glyph
        cell, the title at the text column, the state's word said to a screen

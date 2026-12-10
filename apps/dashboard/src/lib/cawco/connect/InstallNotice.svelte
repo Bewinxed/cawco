@@ -30,7 +30,7 @@
   <button
     type="button"
     data-slot="name"
-    class="select-none pe-(--x-room) min-w-0 overflow-clip text-start text-ellipsis whitespace-nowrap rounded-xs type-label text-tx focus-inset"
+    class="select-none pe-x-room min-w-0 overflow-clip text-start text-ellipsis whitespace-nowrap rounded-xs type-label text-tx focus-inset"
     onclick={() => {
       onchoose();
       connect.openInstall(install.id, null);

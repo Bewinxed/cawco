@@ -63,15 +63,9 @@
   let { tray, form, ref = $bindable(null) }: TrayProps = $props();
 
   const CAW = 64;
-  /** Caw's box starts where the title does on a desk: the tray's padding and the body's. */
-  const CAW_START =
-    "calc(var(--radius-xl) - var(--radius-lg) + var(--spacing-space-4))";
   /** A station's line: its mark, its name, where it stands, its chevron. */
   const STATION_COLS =
     "var(--spacing-icon-16) auto minmax(0, 1fr) var(--spacing-icon-16)";
-  /** An open station's words start where its name does: past the mark and the line's padding. */
-  const STATION_INDENT =
-    "calc(var(--spacing-icon-16) + var(--spacing-space-2) * 2)";
   const ORDER: Station[] = ["join", "address", "secure", "keep", "phone"];
   const NAMES: Record<Station, string> = {
     join: "Join",
@@ -242,11 +236,10 @@
   <div
     class={[
       "flex h-(--caw-room) justify-start",
-      form === "desk" ? "ps-(--caw-start)" : "ps-space-4",
+      form === "desk" ? "ps-caw-start" : "ps-space-4",
     ]}
     data-tray-rise
     style:--caw-room="{CAW * LEDGE_LINE}px"
-    style:--caw-start={CAW_START}
   >
     <TrayCaw ledge pose={tray.pose.pose} size={CAW} />
   </div>
@@ -376,8 +369,7 @@
                 {#if state === "failed"}
                   {@const said = failureWords(tray, tray.cause)}
                   <div
-                    class="grid gap-space-2 ps-(--station-indent) pe-space-2 pb-space-3"
-                    style:--station-indent={STATION_INDENT}
+                    class="grid gap-space-2 ps-space-8 pe-space-2 pb-space-3"
                     transition:unfold
                   >
                     <RowFault
@@ -390,8 +382,7 @@
                   </div>
                 {:else if state === "open"}
                   <div
-                    class="grid min-w-0 gap-space-3 ps-(--station-indent) pe-space-2 pb-space-3"
-                    style:--station-indent={STATION_INDENT}
+                    class="grid min-w-0 gap-space-3 ps-space-8 pe-space-2 pb-space-3"
                     transition:unfold
                   >
                     <TrayState
@@ -417,9 +408,8 @@
                 {:else if shown === station}
                   <!-- biome-ignore-start lint/a11y/noRedundantRoles : WebKit drops a list's semantics once its markers are styled away (VoiceOver reads no list). -->
                   <ul
-                    class="m-0 grid list-none gap-space-2 ps-(--station-indent) pe-space-2 pb-space-3"
+                    class="m-0 grid list-none gap-space-2 ps-space-8 pe-space-2 pb-space-3"
                     role="list"
-                    style:--station-indent={STATION_INDENT}
                     transition:unfold
                   >
                     <!-- biome-ignore-end lint/a11y/noRedundantRoles: the list above -->

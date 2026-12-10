@@ -14,13 +14,6 @@ export const REPO_COLS =
 /** A row's lead cell: its mark on the lead's own width, clipped as the lead folds, fading with it. */
 export const LEAD =
   "col-start-1 mark-cell min-w-0 justify-start overflow-clip opacity-(--lead-share) motion-safe:transition-opacity motion-safe:duration-(--duration-slow) motion-safe:ease-in-out";
-/**
- * Where a row's trailing ink ends: the path field's edge and Browse's
- * (1px each), the field's inset and Browse's own, less the scrollbar's
- * gutter the row already stands inside (`--gutter`).
- */
-export const REPO_END =
-  "calc(var(--spacing-space-2) + var(--spacing-space-3) + 2 * var(--border-w) - var(--gutter))";
 /** A row: its lead, name and description, lock and time on the list's columns (a subgrid). */
 export const ROW =
-  "group mark-line col-span-full grid grid-cols-subgrid items-center gap-y-space-1 rounded-sm py-space-2 pe-(--repo-end) ps-0 text-start select-none";
+  "group mark-line col-span-full grid grid-cols-subgrid items-center gap-y-space-1 rounded-sm py-space-2 pe-repo-end ps-0 text-start select-none";
