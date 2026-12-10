@@ -37,14 +37,14 @@
       id: "cockpit",
       name: "cockpit",
       path: "~/code/cockpit",
-      hue: "var(--color-orange)",
+      hue: "var(--color-label-orange)",
       machineId: "studio",
     },
     {
       id: "site",
       name: "site",
       path: "~/code/site",
-      hue: "var(--color-cyan)",
+      hue: "var(--color-label-cyan)",
       machineId: "studio",
     },
   ];
@@ -59,7 +59,7 @@
     load,
     online: true,
     icon: Server,
-    hue: "var(--color-cyan)",
+    hue: "var(--color-label-cyan)",
   });
   const MACHINES: MachineItem[] = [
     machine("studio", "macOS"),

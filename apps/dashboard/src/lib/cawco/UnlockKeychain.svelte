@@ -205,7 +205,7 @@
                 class="mark-line m-0 flex items-center gap-space-2 type-label text-tx"
                 id="{id}-title"
               >
-                <IconKey class="size-icon-16 text-orange" />
+                <IconKey class="size-icon-16 text-needs" />
                 <span>Unlock {machine.hostname}</span>
               </p>
               <p data-slot="body" class="m-0 type-meta text-pretty text-tx-2">
@@ -232,7 +232,11 @@
               />
 
               {#if phase.kind === "error"}
-                <p class="m-0 type-meta text-red" id="{id}-error" role="alert">
+                <p
+                  class="m-0 type-meta text-danger"
+                  id="{id}-error"
+                  role="alert"
+                >
                   {phase.message}
                 </p>
               {:else}

@@ -119,7 +119,7 @@
         <span
           data-rail-cell
           data-slot="glyph"
-          class="text-accent group-data-err/peer:text-red rail-cell"
+          class="text-accent group-data-err/peer:text-danger rail-cell"
         >
           {#if row.kind === "rule"}
             <IconRules class="size-icon-16" />
@@ -155,9 +155,9 @@
           {/if}
         </span>
         {#if message.state === "failed"}
-          <span class="flex-none text-red">not sent</span>
+          <span class="flex-none text-danger">not sent</span>
         {:else if row.kind === "report" && row.failed}
-          <span class="flex-none text-red">failed</span>
+          <span class="flex-none text-danger">failed</span>
         {:else if message.state === "pending"}
           <span class="flex-none">queued</span>
         {/if}
@@ -201,7 +201,7 @@
       <!-- Why it did not go, in MessageRow's own reason line. -->
       <p
         data-slot="reason"
-        class="mt-space-1 mb-0 type-meta text-red rail-hang"
+        class="mt-space-1 mb-0 type-meta text-danger rail-hang"
       >
         {meta.sendFailed}
       </p>

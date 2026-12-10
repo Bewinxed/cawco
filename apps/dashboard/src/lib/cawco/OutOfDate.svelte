@@ -113,7 +113,7 @@
   data-slot="group"
 >
   <SectionHeader
-    hue="var(--color-yellow)"
+    hue="var(--color-label-yellow)"
     icon={rows.length > 0 ? IconRefresh : IconCheck}
     label={rows.length > 0 ? words.behindHead(rows.length) : words.quietHead}
     level={2}

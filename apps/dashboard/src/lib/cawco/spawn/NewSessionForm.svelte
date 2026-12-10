@@ -950,10 +950,10 @@
       : undefined
   );
   const HUES = [
-    "var(--color-orange)",
-    "var(--color-yellow)",
-    "var(--color-cyan)",
-    "var(--color-orange)",
+    "var(--color-label-orange)",
+    "var(--color-label-yellow)",
+    "var(--color-label-cyan)",
+    "var(--color-label-orange)",
   ];
   const loadLabel = (online: boolean, running: number) => {
     if (!online) {
@@ -2471,7 +2471,7 @@
     >
       <div class="group-data-stepped:hidden">
         <SectionHeader
-          hue="var(--color-cyan)"
+          hue="var(--color-label-cyan)"
           label={continueFrom ? spawnWords.nextStep : spawnWords.prompt}
         />
       </div>
@@ -2512,7 +2512,7 @@
               class={chipVariants({ variant: "setting" })}
               title={spawnWords.form.startsInWhy(sourceProject.name)}
             >
-              <Files class="text-orange" />
+              <Files class="text-label-orange" />
               <span data-slot="chip-label"
                 >{spawnWords.form.startsIn(sourceProject.name)}</span
               >

@@ -114,7 +114,7 @@
     class="mark-line flex min-w-0 items-center gap-space-2"
     data-slot="secure-address"
   >
-    <IconLock aria-label="Secure" class="size-icon-16 flex-none text-green" />
+    <IconLock aria-label="Secure" class="size-icon-16 flex-none text-success" />
     <p
       class={wellVariants({
         look: "code",
@@ -179,12 +179,12 @@
                   {#if mark.lock}
                     <IconLock
                       aria-label="Secure"
-                      class="size-icon-16 text-green"
+                      class="size-icon-16 text-success"
                     />
                   {:else}
                     <IconSuccess
                       aria-label="Done"
-                      class="size-icon-16 text-green"
+                      class="size-icon-16 text-success"
                     />
                   {/if}
                 </span>

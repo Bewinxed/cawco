@@ -20,3 +20,5 @@
 <div class="rounded-sm p-space-1">
   <span class="sc-concentric-sm rounded-pill"></span>
 </div>
+<span class="text-red">Failed</span>
+<span class="text-danger">Failed</span>
