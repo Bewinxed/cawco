@@ -492,7 +492,7 @@ One primary per surface (860cc033af; DESIGN.md Colour). Every `variant="primary"
 - `src/lib/design-board/parts/glass-controls-part.svelte × 5`: specimens, each its own surface (`PrimarySurface`; the two panel heads are SideSurfaces, which give their own).
 - `src/routes/(app)/config/updates/+page.svelte × 2`: Reset is the section head's action (the section's yielding claim) and steps down while the policy's own switch stands.
 
-Found beyond the 19 by the stage's dev throw, and read: the kit board's skeleton card (each card of a grid holds its Open, a `PrimarySurface`), the button on a panel (the page and the panel each a surface), New Session's location popover (NsPopover gives its seat, so Use this folder and Start session stand apart), Home on a phone (Start session yields to first run's next step).
+Found beyond the 19 by the stage's dev throw, and read: the kit board's skeleton card (each card of a grid holds its Open, a `PrimarySurface`), the button on a panel (the page and the panel each a surface), New Session's location popover (each chip popover's content is a `PrimarySurface`, in NsPopover and in NsPopoverGroup's shared surface, so Use this folder and Start session stand apart), Home on a phone (Start session yields to first run's next step).
 
 Left for a person: ConnectionsSection's two row forms and TasksEnter's two opened forms can each stand open together. Which one is the act then is a look decision; the dev throw names it when it happens.
 
