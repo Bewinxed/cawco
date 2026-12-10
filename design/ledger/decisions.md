@@ -45,11 +45,10 @@ When a later pick replaced an earlier one, the later one stands and the earlier 
   - "we literally had just tokens that know whether it's above or below something" (2026-12-09, hand-rolled.mjs);
   - "you're still handrolling tokens, unacceptable" (2026-12-09, `037bc2f2#3229ef87`).
 - **Rule:** a piece stands on the ladder's ground for its place: `lift` a step up, `recess` a step down, `surface` two up for a float, and `--ground-up` / `--ground-down`. It never paints the page's own ground roles, which are the same at every level.
-- **Enforced:** nothing.
-- **Breaks:**
-  - 175 `bg-bg` / `bg-bg-2` in 152 feature files: graph 43 (19 files), preview 20, the board's fixtures 19. Examples: `ContextMeter.svelte:160 bg-bg-2`, `FleetFault.svelte:275 bg-bg`, `graph/tune/TuneShadowPicker.svelte` (10).
+- **Enforced:** `house/no-hand-ground` (scripts/lint/design/house-classes.mjs): in feature code a resting ground painted by hand (`bg-bg`, `bg-bg-2`, `bg-(--ground)`, `bg-(--surface-ground)`, read from every string the file writes) is refused. What must hide what lies under it on its own level (a page's or a frame's root over the body, a sticky head, a fade's backing) takes the kit utility `ground-here` (theme.css), its one exception. A ground a state scopes is `house/no-hand-control-layer`'s (M4).
+- **Breaks:** 0 in feature code. The 175 (and the 8 hand `bg-(--ground)`) are sorted in person-reads.md and applied by `scripts/codemods/grounds-to-ladder.ts`; 26 that a state scopes are M4's.
   - Inside the kit, 75 more uses of the ground and interface roles, which the kit's recipes own and the audit of the kit should read.
-- **Plan:** lint-rules.md `house/no-hand-ground`; person-reads.md lists the 175.
+- **Plan:** done; the kit's own 75 stay with the audit of the kit.
 
 ### L4 Feature code draws its surfaces through the kit
 

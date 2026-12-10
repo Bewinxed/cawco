@@ -125,7 +125,7 @@
 <svelte:document {onpointerdown} />
 
 <div
-  class="grid min-h-195 content-start gap-space-4 bg-bg p-space-4"
+  class="grid min-h-195 content-start gap-space-4 ground-here p-space-4"
   data-address-desk={direction}
 >
   <!-- The floating tray stands over the page, not in its flow: the page

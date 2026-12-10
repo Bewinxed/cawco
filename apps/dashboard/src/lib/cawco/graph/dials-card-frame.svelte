@@ -76,7 +76,7 @@
    */
 </script>
 
-<div class="flex justify-center bg-bg px-space-3 pt-space-4 pb-space-6">
+<div class="flex justify-center ground-here px-space-3 pt-space-4 pb-space-6">
   <div
     class={floatingSurface({
       class:

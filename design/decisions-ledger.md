@@ -19,8 +19,8 @@ Read at `origin/cawco/design-line` 74c28725a2 (2026-12-10). Counts are from `app
 | --- | --- | --- |
 | L1 Surface ladder is Rebuilt v2 | tokens.ts output, token-contrast-check, flexoki-dark-check | see L3 |
 | L2 A level is CSS alone | `house/no-level-by-hand` (held) | 5 |
-| L3 A piece takes its ground from where it stands | none | 175 grounds (`bg-bg`, `bg-bg-2`) in feature code |
-| L4 Feature code names no surface recipe | `design/no-restyle` (kit parts only) | 37 in 21 files |
+| L3 A piece takes its ground from where it stands | `house/no-hand-ground` (resting grounds; `ground-here` its one exception) | 0 (175 sorted in person-reads.md, applied by `grounds-to-ladder.ts`) |
+| L4 Feature code names no surface recipe | `house/no-recipe-outside-kit` | 49 (37, plus the 6 hand pickers' fields the grounds sweep put on `control control-field`) |
 | L5 A recess is the level below, with its sunk shadow | `recess`, `code-well`, `control-sunk` recipes | 6 hand `shadow-(--sunk)` (shadow sweep) |
 | L6 Edge: a ring over a contact shadow, never a border over a shadow | none | 9 elements |
 | L7 Shadows on the agreed ladder | none yet | in progress: [Every shadow on the agreed ladder](cawco:session/c10248cc-2fa8-4580-b89a-e00d52c6aeeb) |
@@ -46,7 +46,7 @@ Read at `origin/cawco/design-line` 74c28725a2 (2026-12-10). Counts are from `app
 | R1 Five radii, concentric by super-corners | `tailwind-draws-check` | 16 old corner helpers, 15 radius by hand, 6 `rounded-full` |
 | M1 Motion on the tokens | `house/no-raw-motion`, `no-raw-motion.grit` | 0 |
 | M3 A one-file animation lives in its component | none | 15 global `animate-*` used once or never |
-| M4 Hover and press are the control's layer | none | 66 hover or press fills in 39 files |
+| M4 Hover and press are the control's layer | `house/no-hand-control-layer` (with grounds a state scopes) | 89 |
 | P1 The kit's one chip | none | 5 chips outside it |
 | P2 Close in dialogs, sheets and drawers | kit `LayerClose` | DESIGN.md disagrees with the 2026-12-10 pick |
 | W1 No separator glyphs | `house/no-separator-glyph` | 0 |

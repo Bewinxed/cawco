@@ -327,7 +327,7 @@
        hidden beside it, as the page draws it, read for what differs. -->
   <div
     class={[
-      "relative h-full min-h-0 overflow-auto bg-bg p-space-4",
+      "relative h-full min-h-0 overflow-auto ground-here p-space-4",
       dark ? "scheme-dark dark" : "scheme-light",
     ]}
     {@attach frameSize(
@@ -374,7 +374,7 @@
 <div
   data-loaded={loaded.join(" ")}
   data-slot="directions-bench"
-  class="flex h-dvh min-h-0 bg-bg p-space-2 pt-directions-bench-top [&>*]:flex-1 max-phone:p-0 max-phone:pt-stage-room in-data-cawco-headed:p-0"
+  class="flex h-dvh min-h-0 ground-here p-space-2 pt-directions-bench-top [&>*]:flex-1 max-phone:p-0 max-phone:pt-stage-room in-data-cawco-headed:p-0"
 >
   <SideSurface
     items={directionItems(head)}

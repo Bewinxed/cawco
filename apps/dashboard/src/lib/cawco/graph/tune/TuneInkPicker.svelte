@@ -175,7 +175,7 @@
   {#if inline}
     <div
       class={[
-        "flex h-row-compact w-full min-w-0 items-center justify-between gap-space-2 rounded-sm border border-transparent bg-bg-2 px-space-2 transition duration-(--duration-slow) ease-out",
+        "flex h-row-compact w-full min-w-0 items-center justify-between gap-space-2 rounded-sm border border-transparent control control-field px-space-2 transition duration-(--duration-slow) ease-out",
         disabled
           ? "pointer-events-none opacity-45"
           : "can-hover:hover:border-ui-2",
@@ -197,7 +197,7 @@
                 aria-label="None"
                 aria-pressed={clearActive}
                 class={[
-                  "focus-inset flex size-icon-16 flex-none cursor-pointer items-center justify-center overflow-hidden rounded-pill border border-ui-2 bg-bg transition duration-(--duration-slow) ease-out",
+                  "focus-inset flex size-icon-16 flex-none cursor-pointer items-center justify-center overflow-hidden rounded-pill border border-ui-2 transition duration-(--duration-slow) ease-out",
                   swatchRing(clearActive, "well"),
                 ]}
                 {disabled}
@@ -395,7 +395,7 @@
             {...props}
             aria-label="{label}: {said}"
             class={[
-              "focus-inset flex h-row-compact w-full min-w-0 cursor-pointer items-center justify-between gap-space-2 rounded-sm border border-transparent bg-bg-2 px-space-2 text-start transition duration-(--duration-slow) ease-out",
+              "focus-inset flex h-row-compact w-full min-w-0 cursor-pointer items-center justify-between gap-space-2 rounded-sm border border-transparent control control-field px-space-2 text-start transition duration-(--duration-slow) ease-out",
               disabled
                 ? "pointer-events-none opacity-45"
                 : "can-hover:hover:border-ui-2",

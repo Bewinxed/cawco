@@ -496,7 +496,7 @@
 </script>
 
 <div
-  class="@container/shell contain-layout relative flex aspect-16/10 w-full flex-col bg-bg-2 text-tx"
+  class="@container/shell contain-layout relative flex aspect-16/10 w-full flex-col text-tx"
   data-hang-layer={layer.id}
   data-working-area
   style:--shell-h={`${shellHeight}px`}

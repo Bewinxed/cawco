@@ -161,7 +161,7 @@
   aria-label="Home"
   class={[
     "flex min-h-0 min-w-0 flex-col",
-    variant === "page" && "flex-auto overflow-y-auto bg-bg-2",
+    variant === "page" && "flex-auto overflow-y-auto",
     variant === "rail" && "flex-none",
   ]}
   data-home-variant={variant}

@@ -161,7 +161,7 @@
        floats over the parts, which run to the card's top beneath it and
        blur and fade under it as they scroll (HeadFade), clearing it at
        rest by the body's top padding. -->
-  <HeadFade band="var(--spacing-control-lg)" tint="bg-bg" />
+  <HeadFade band="var(--spacing-control-lg)" tint="ground-here" />
   <header
     data-slot="plan-head"
     class="absolute inset-x-0 top-0 z-2 flex h-control-lg items-center gap-space-2 pe-space-2 ps-space-4"
