@@ -95,7 +95,7 @@
   {/snippet}
   <a
     data-slot="cover"
-    class="press-tint focus-inset absolute -inset-x-space-2 inset-y-0 rounded-sm hover:bg-ui"
+    class="press-tint focus-inset absolute -inset-x-space-2 inset-y-0 rounded-sm"
     {href}
     ><span class="sr-only"
       >{WORD[state]}: {title}. {doing}{brief && where ? ` ${where}` : ""}</span

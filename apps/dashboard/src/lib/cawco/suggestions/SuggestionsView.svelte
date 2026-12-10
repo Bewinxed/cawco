@@ -10,6 +10,7 @@
     chipVariants,
   } from "#lib/components/ui/chip/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
+  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { cn } from "#lib/utils.js";
   import type {
     Suggestion,
@@ -44,47 +45,52 @@
 </script>
 
 {#if look === "list"}
-  <ul
-    aria-label={label}
-    class={[
-      "m-0 list-none p-0",
-      glyphed ? "rows-grid gap-x-space-1" : "flex flex-col",
-    ]}
-    style:--row-cols={glyphed
-      ? "var(--spacing-row-compact) minmax(0, 1fr)"
-      : undefined}
-  >
-    {#each items as { key, suggestion, Glyph } (key)}
-      <li
-        class={["not-last:border-b not-last:border-ui", glyphed && "row-cells"]}
-        data-bones-row
-      >
-        <button
-          data-slot="suggestion"
+  <div {@attach highlight({ rows: '[data-slot="suggestion"]' })}>
+    <ul
+      aria-label={label}
+      class={[
+        "m-0 list-none p-0",
+        glyphed ? "rows-grid gap-x-space-1" : "flex flex-col",
+      ]}
+      style:--row-cols={glyphed
+        ? "var(--spacing-row-compact) minmax(0, 1fr)"
+        : undefined}
+    >
+      {#each items as { key, suggestion, Glyph } (key)}
+        <li
           class={[
-            "group/item mark-line press-tint focus-inset w-full min-h-control-lg content-center items-start rounded-sm py-space-3 text-start type-body text-tx select-none transition-[background-color] duration-(--duration-fast) ease-out hover:bg-ui",
-            glyphed ? "row-cells pe-space-3" : "grid grid-cols-1 px-space-3",
+            "not-last:border-b not-last:border-ui",
+            glyphed && "row-cells",
           ]}
-          onclick={() => onpick(suggestion)}
-          type="button"
+          data-bones-row
         >
-          {#if glyphed}
-            <span class="mark-cell"
-              >{#if Glyph}<Glyph
-                  aria-hidden="true"
-                  data-suggestion-glyph
-                  class="size-icon-16 text-tx-2 transition-[color] duration-(--duration-fast) ease-out group-hover/item:text-tx"
-                />{/if}</span
-            >
-          {/if}
-          <span
-            data-slot="suggestion-text"
-            class="min-w-0 text-pretty wrap-anywhere">{suggestion.text}</span
+          <button
+            data-slot="suggestion"
+            class={[
+              "group/item mark-line press-tint focus-inset w-full min-h-control-lg content-center items-start rounded-sm py-space-3 text-start type-body text-tx select-none transition-[background-color] duration-(--duration-fast) ease-out",
+              glyphed ? "row-cells pe-space-3" : "grid grid-cols-1 px-space-3",
+            ]}
+            onclick={() => onpick(suggestion)}
+            type="button"
           >
-        </button>
-      </li>
-    {/each}
-  </ul>
+            {#if glyphed}
+              <span class="mark-cell"
+                >{#if Glyph}<Glyph
+                    aria-hidden="true"
+                    data-suggestion-glyph
+                    class="size-icon-16 text-tx-2 transition-[color] duration-(--duration-fast) ease-out group-hover/item:text-tx"
+                  />{/if}</span
+              >
+            {/if}
+            <span
+              data-slot="suggestion-text"
+              class="min-w-0 text-pretty wrap-anywhere">{suggestion.text}</span
+            >
+          </button>
+        </li>
+      {/each}
+    </ul>
+  </div>
 {:else if look === "rows"}
   <ul aria-label={label} class="m-0 flex list-none flex-col gap-space-2 p-0">
     {#each items as { key, suggestion, Glyph } (key)}

@@ -89,7 +89,10 @@
           </header>
           <!-- Flat rows on the section's own surface, as the live list draws
                them: the rows' hairlines are the only rule. -->
-          <div class="min-w-0" {@attach highlight({ rows: ".link" })}>
+          <div
+            class="min-w-0"
+            {@attach highlight({ rows: '[data-slot="account-list-row-link"]' })}
+          >
             <ul
               aria-labelledby="provider-{group.provider}"
               class="m-0 flex min-w-0 list-none flex-col p-0"

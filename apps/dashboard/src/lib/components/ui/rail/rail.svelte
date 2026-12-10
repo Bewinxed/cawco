@@ -1,4 +1,31 @@
 <script lang="ts" module>
+  import { tv } from "#lib/utils.js";
+
+  /**
+   * Its looks: `well`, a switch across a well a step down (Files' list and
+   * cards views), its items small squares; `harness`, the new-session
+   * dialog's harness rail down the model picker's leading edge, parted from
+   * the models by a hairline, its items the control's own square.
+   */
+  const railVariants = tv({
+    slots: {
+      root: "group/rail relative",
+      item: "press-tint relative grid select-none place-items-center sc-concentric-sm border-none border-current bg-transparent p-0 text-tx-2 hitbox pointer-coarse:hitbox:touch-area disabled:cursor-not-allowed disabled:opacity-50 aria-checked:text-tx",
+    },
+    variants: {
+      look: {
+        well: {
+          root: "recess flex min-w-0 flex-none gap-space-1 rounded-sm p-space-1",
+          item: "size-space-6",
+        },
+        harness: {
+          root: "grid content-box-start gap-rail-gap hit-gap-x-rail-gap hit-gap-y-rail-gap sc-l-concentric-sm border-e border-e-ui p-space-2",
+          item: "ns-in size-control-md",
+        },
+      },
+    },
+  });
+
   export interface RailItem {
     disabled?: boolean;
     id: string;
@@ -9,9 +36,9 @@
 
 <script generics="Item extends RailItem" lang="ts">
   import type { Snippet } from "svelte";
+  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { frameObserver, frameSize } from "#lib/platform/frame-observer.js";
   import { staggered } from "#lib/platform/motion/curves.svelte.js";
-  import { cn } from "#lib/utils.js";
   /**
    * A designed radio group: a thumb that slides under the chosen item, and
    * one label that travels to whichever item is under the pointer or the
@@ -20,11 +47,15 @@
    * It lies along either axis: down the new-session dialog's harness rail,
    * across the home's Working/Finished switch.
    *
+   * The kit's highlight is its hover: one ghost gliding from item to item,
+   * under the thumb on the chosen one, so it shows on the others alone.
+   *
    * The thumb and the label are placed from the items' own boxes, so items
    * of any size work; both glide over --duration-base on --ease-in-out (with
    * less motion they move at once and only the label's fade runs).
    */
-  import { arrowStep } from "../roving";
+  import { arrowStep } from "#lib/platform/roving.js";
+  import { cn } from "#lib/utils.js";
 
   let {
     items,
@@ -33,7 +64,7 @@
     axis,
     label,
     class: className = "",
-    itemClass = "",
+    look,
     stagger,
     item,
     tipExtra,
@@ -45,8 +76,10 @@
     axis: "x" | "y";
     /** The group's accessible name. */
     label: string;
+    /** Its place where it stands: margins, a grid or flex item's share. */
     class?: string;
-    itemClass?: string;
+    /** Its look (`railVariants`). */
+    look: "well" | "harness";
     /** Each item comes in a place later than the one before (`--delay`, read by `ns-in`). */
     stagger?: boolean;
     /** What an item draws: its mark, and whatever else it carries. */
@@ -56,6 +89,8 @@
     /** The items show their names already: no travelling label to repeat them. */
     labelled?: boolean;
   } = $props();
+
+  const looks = $derived(railVariants({ look }));
 
   interface Box {
     h: number;
@@ -201,10 +236,9 @@
 </script>
 
 <div
-  data-rail-class={className}
   data-slot="rail"
   aria-label={label}
-  class={cn("group/rail relative", className)}
+  class={cn(looks.root(), className)}
   data-axis={axis}
   onfocusout={() => {
     tip = -1;
@@ -217,6 +251,7 @@
   role="radiogroup"
   tabindex="-1"
   bind:this={root}
+  {@attach highlight({ rows: "[data-rail-item]:enabled" })}
 >
   <span
     data-slot="thumb"
@@ -233,11 +268,7 @@
     <button
       aria-checked={entry.id === value}
       aria-label={entry.label}
-      class={cn(
-        "press-tint relative select-none sc-concentric-sm border-none border-current bg-transparent p-0 text-tx-2 transition-[background-color] duration-(--duration-fast) ease-out hover:enabled:aria-checked-false:bg-ui disabled:cursor-not-allowed disabled:opacity-50 aria-checked:text-tx",
-        itemClass
-      )}
-      data-rail-item-class={itemClass}
+      class={looks.item()}
       data-rail-item={entry.id}
       disabled={entry.disabled}
       onclick={() => onpick(entry.id)}
@@ -260,8 +291,7 @@
     <span
       data-slot="tip"
       aria-hidden="true"
-      class="pointer-events-none absolute top-0 left-0 z-5 flex items-center overflow-hidden rounded-sm tip transition-[opacity] duration-(--duration-fast) ease-out motion-safe:transition-rail-tip group-axis-x/rail:top-(--tip-off) group-axis-y/rail:left-(--tip-off)"
-      style:--tip-off="calc(100% + var(--spacing-space-2))"
+      class="pointer-events-none absolute top-0 left-0 z-5 flex items-center overflow-hidden rounded-sm tip transition-[opacity] duration-(--duration-fast) ease-out motion-safe:transition-rail-tip group-axis-x/rail:top-full group-axis-x/rail:mt-space-2 group-axis-y/rail:left-full group-axis-y/rail:ml-space-2"
       style:height={tipBox ? `${tipBox.h}px` : undefined}
       style:opacity={tip >= 0 ? 1 : 0}
       style:transform={translate(tipBox, axis)}
