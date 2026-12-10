@@ -316,7 +316,7 @@
   inherits: true;
   initial-value: 1.45;
 }
-/* A tab track's shape (fluid-tabs TabsList, tab-strips), read by the
+/* A tab track's shape (fluid-tabs TabsList, fluid-tabs strips), read by the
    cards that hang from its tabs; a bar glass's join sets its own --flare.
    Unset, each reads 0px, as each read's fallback was. */
 @property --flare {
@@ -1867,7 +1867,7 @@
    background layer over it: a step under the page the bar stands on
    (`--ground-down`; what stands in the hosting bar stands there too, Shell
    `steps-down`), one step under the unchosen tabs, which stand a step
-   under the chosen tab at the pane's ground (tab-strips). */
+   under the chosen tab at the pane's ground (fluid-tabs strips). */
 @utility shelf-hairline {
   background:
     linear-gradient(var(--color-ui), var(--color-ui)) bottom / 100% 1px
@@ -3636,7 +3636,7 @@
    invalidation set restyles a whole subtree under every anchor on the page
    (scripts/has-subject-check.ts). */
 @custom-variant pane-keyed (:where([data-pane-group]) > &:where(:has(~ [data-pane-resizer][data-active="keyboard"]), [data-pane-resizer][data-active="keyboard"] ~ *));
-/* The phone's session strip (ui/fluid-tabs TabsList, cawco/tab-strips `SESSION_STRIP`):
+/* The phone's session strip (ui/fluid-tabs TabsList, fluid-tabs strips `SESSION_STRIP`):
    its ends fade over a short run, each cut short at a tab drawn chosen
    (TabsList's `--fade-cap-start`/`--fade-cap-end`), so a tab slides under
    the toggle and Caw rather than being cut. Five stops a side, an eased
@@ -4278,4 +4278,22 @@
     opacity: 0;
     transform: translateY(var(--spacing-space-2));
   }
+}
+
+/* As many columns as the region holds at its least card width (`--card-min`, set
+   where the cards stand, which the script reads too), each card going to a track. */
+@utility grid-cols-fill-card-min {
+  grid-template-columns: repeat(auto-fill, minmax(var(--card-min), 1fr));
+}
+
+/* A reply's words held at the measure (app.css `--words-measure`) while
+   the frame stands wider for a block that needs the room. */
+@utility words-at-measure {
+  --words-measure: var(--spacing-measure);
+}
+
+/* A toast's second act standing flush beside its first: sonner gives
+   each button a leading margin of its own (`--toast-button-margin-start`). */
+@utility toast-act-flush {
+  --toast-button-margin-start: 0;
 }
