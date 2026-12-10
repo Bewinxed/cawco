@@ -26,13 +26,14 @@
   import * as Popover from "#lib/components/ui/popover/index.js";
   import * as Tooltip from "#lib/components/ui/tooltip/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import {
     IconFolder,
     IconGlobe,
     IconReset,
     IconTransfer,
   } from "#lib/icons.js";
-  import { markOfNumber, markTint } from "../mark";
+  import { MARK_TINT, markOfNumber } from "../mark";
   import type { Fault } from "./decides.svelte";
   import { kindGlyph } from "./kind-glyph";
   import { ROSTER_WORDS, type RosterWords } from "./roster-words";
@@ -87,13 +88,16 @@
 
   const Glyph = $derived(kindGlyph(kind.id));
   const Scope = $derived(own ? IconFolder : IconGlobe);
-  /** Its surface: raised while its list is open, deeper when this project set it. */
-  const surface = $derived.by(() => {
-    if (handing) {
-      return "bg-bg inset-ring-2 inset-ring-accent";
-    }
-    return own ? "bg-(--wash,var(--color-bg-2))" : "bg-bg-2";
-  });
+  /**
+   * Its ground, which says who set it: washed in its holder's label tint
+   * where this project set it, a well where it follows the fleet. Its list
+   * standing open is the cover press's own (its `aria-expanded`).
+   */
+  const surface = $derived(
+    own && holder.hue !== null
+      ? MARK_TINT[markOfNumber(holder.hue)]
+      : wellVariants({ pad: "tile" })
+  );
   const scopeTip = $derived.by(() => {
     if (project === null) {
       return null;
@@ -116,11 +120,7 @@
       "relative flex lead-axis min-w-0 gap-x-space-2 rounded-sm p-space-2 transition-control",
       surface,
     ]}
-    data-handing={handing || undefined}
     data-slot="kind-tile"
-    style:--wash={own && !handing && holder.hue !== null
-      ? markTint(markOfNumber(holder.hue))
-      : undefined}
   >
     <IconTile icon={Glyph} />
     <div class="lead-words min-w-0 flex-auto">
