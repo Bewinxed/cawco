@@ -77,7 +77,7 @@
     >
       {#if glyph}
         <span
-          class="row-span-2 grid w-full min-w-0 grid-cols-auto-fluid items-start gap-x-(--mark-gap)"
+          class="row-span-2 grid w-full min-w-0 grid-cols-auto-fluid items-start gap-x-mark-gap"
         >
           <span class="mark-icon grid place-items-center type-label"
             >{@render glyph(option.id)}</span

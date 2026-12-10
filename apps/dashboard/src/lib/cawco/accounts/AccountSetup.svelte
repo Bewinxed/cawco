@@ -1283,8 +1283,7 @@
       </label>
       <Input
         autocomplete="off"
-        class="max-w-(--max-w)"
-        style="--max-w: calc(var(--spacing) * 70)"
+        class="max-w-70"
         id="setup-nickname"
         placeholder={words.nicknamePlaceholder}
         bind:value={nickname}

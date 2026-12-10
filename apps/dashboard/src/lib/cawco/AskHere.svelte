@@ -124,10 +124,7 @@
   <section
     {...rest}
     aria-labelledby="{id}-title"
-    class={cn(
-      "min-w-0 py-space-1 ps-(--ask-indent-in) pe-(--ask-end-in)",
-      className
-    )}
+    class={cn("min-w-0 py-space-1 ps-ask-indent-in pe-ask-end-in", className)}
     data-ask={at}
     style:--ask-end-in={end}
     style:--ask-indent-in={indent}

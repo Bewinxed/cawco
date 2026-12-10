@@ -143,7 +143,7 @@
       {@render children()}
     {:else}
       <div
-        class="flex min-w-0 flex-wrap items-baseline gap-x-space-2 gap-y-space-1 ps-(--fault-indent) pe-(--fault-end) py-space-1"
+        class="flex min-w-0 flex-wrap items-baseline gap-x-space-2 gap-y-space-1 ps-fault-indent pe-fault-end py-space-1"
       >
         <p
           data-slot="reason"
@@ -220,7 +220,7 @@
         <p
           id={detailsId}
           data-slot="details"
-          class="m-0 ps-(--fault-indent) pe-(--fault-end) pb-space-1 type-code leading-sm whitespace-pre-wrap wrap-anywhere text-tx-2"
+          class="m-0 ps-fault-indent pe-fault-end pb-space-1 type-code leading-sm whitespace-pre-wrap wrap-anywhere text-tx-2"
           transition:unfold
         >
           {details}

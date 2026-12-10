@@ -170,12 +170,11 @@
     <!-- Add field's glyph on the heading's edge: the button gives back its
          padding (`xs`: px-2) and its border (--hit-edge, its width). -->
     <Button
-      class="self-start ms-(--add-edge)"
+      class="self-start ms-add-edge"
       onclick={() => {
         adding = true;
       }}
       size="xs"
-      style="--add-edge: calc((var(--spacing) * 2 + var(--hit-edge)) * -1)"
       tone="muted"
       variant="ghost"><IconPlus /><span>Add field</span></Button
     >

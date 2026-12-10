@@ -74,19 +74,16 @@
    * pad and edge), never past the reading measure, so no strip of the card
    * stands empty beside the undo glyphs.
    */
-  const CARD_W =
-    "min(var(--spacing-measure), calc(calc(var(--spacing) * 48) + calc(var(--spacing) * 64) + var(--spacing-space-6) + 4 * var(--spacing-space-3) + 2px))";
 </script>
 
 <div class="flex justify-center bg-bg px-space-3 pt-space-4 pb-space-6">
   <div
     class={floatingSurface({
       class:
-        "flex max-h-(--card-max) w-full max-w-(--card-w) flex-col p-space-3",
+        "flex max-h-(--card-max) w-full max-w-dials-card-w flex-col p-space-3",
     })}
     data-slot="dials-card"
     style:--card-max={`${stage / 2}px`}
-    style:--card-w={CARD_W}
   >
     <Dials
       {dials}

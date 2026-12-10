@@ -134,12 +134,10 @@
          spinner at its start. -->
     <p
       class={cn(
-        "mark-line type-meta m-0 flex items-center gap-space-1 py-space-1 ps-(--ask-indent-in) pe-(--ask-end-in) text-tx-2",
+        "mark-line type-meta m-0 flex items-center gap-space-1 py-space-1 ps-ask-indent pe-ask-end text-tx-2",
         className
       )}
       role="status"
-      style:--ask-end-in="var(--ask-end, 0)"
-      style:--ask-indent-in="var(--ask-indent, 0)"
     >
       <Spinner aria-hidden="true" box="small" />
       <span>{projectEndWords.reading}</span>

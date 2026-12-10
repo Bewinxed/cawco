@@ -128,7 +128,7 @@
         form?.focusPrompt();
       }}
       side="bottom"
-      style="--pop-w: min(calc(var(--spacing) * 142.25), 100vw - var(--spacing-space-8) * 1.5); --pop-max-h: none"
+      style="--pop-w: var(--spacing-new-session-popover-pop-w); --pop-max-h: none"
       width="room"
       bind:ref={card}
     >
