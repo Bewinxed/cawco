@@ -85,7 +85,7 @@
           <span
             data-slot="mark"
             data-enter
-            class="grid size-control-md place-items-center tone-caution:text-orange tone-ok:text-green motion-safe:animate-mark-in"
+            class="grid size-control-md place-items-center tone-caution:text-caution tone-ok:text-success motion-safe:animate-mark-in"
             data-tone={ok ? "ok" : "caution"}
           >
             {#if ok}

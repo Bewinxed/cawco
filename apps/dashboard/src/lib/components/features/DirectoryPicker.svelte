@@ -208,7 +208,7 @@
             {#if errorMessage && !loading}
               <span
                 data-slot="block"
-                class="block px-space-2 py-space-1 type-meta text-red"
+                class="block px-space-2 py-space-1 type-meta text-danger"
                 >{errorMessage}</span
               >
             {:else}

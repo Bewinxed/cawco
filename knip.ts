@@ -141,6 +141,7 @@ export default {
         "scripts/codemods/text-to-role.ts",
         "scripts/codemods/corners.ts",
         "scripts/codemods/kbd-from-kit.ts",
+        "scripts/codemods/hue-to-role.ts",
         // scripts/check.ts
         "scripts/shell-bodies-check.ts",
         // scripts/check.ts

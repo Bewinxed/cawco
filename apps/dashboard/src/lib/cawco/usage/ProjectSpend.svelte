@@ -279,7 +279,7 @@
         {#if capRefused}
           <p
             data-slot="refused"
-            class="type-meta text-red"
+            class="type-meta text-danger"
             role="alert"
             in:appear
           >
@@ -369,7 +369,7 @@
         {#if budgetRefused}
           <p
             data-slot="refused"
-            class="type-meta text-red"
+            class="type-meta text-danger"
             role="alert"
             in:appear
           >

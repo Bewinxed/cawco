@@ -56,7 +56,7 @@
     data-slot="lead"
   >
     {#if done}
-      <IconSuccess aria-hidden="true" class="size-icon-16 text-green" />
+      <IconSuccess aria-hidden="true" class="size-icon-16 text-success" />
     {:else}
       <IconLink aria-hidden="true" class="size-icon-16" />
     {/if}

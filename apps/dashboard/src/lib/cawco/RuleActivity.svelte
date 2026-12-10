@@ -68,14 +68,14 @@
       <LiveDot /><span>Loading…</span>
     </p>
   {:else if failed}
-    <p class="type-meta text-orange" role="alert">{failed}</p>
+    <p class="type-meta text-caution" role="alert">{failed}</p>
   {:else if rows.length === 0}
     <p data-slot="note" class="max-w-measure type-meta text-tx-2">
       It has not caught anything yet. Nothing to see is the good outcome.
     </p>
   {:else}
     {#if waiting > 0}
-      <p data-slot="num" class="num type-meta text-orange" data-flip>
+      <p data-slot="num" class="num type-meta text-caution" data-flip>
         {waiting}
         {waiting === 1 ? "session is" : "sessions are"}
         still pending. It clears when their next turn ends without matching.
@@ -111,7 +111,7 @@
           </div>
 
           {#if row.status === "pending"}
-            <p class="type-meta text-orange">
+            <p class="type-meta text-caution">
               Fired {times(row.fireCount)} in a row.
             </p>
           {/if}

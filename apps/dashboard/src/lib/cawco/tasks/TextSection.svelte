@@ -81,7 +81,7 @@
         bind:value={draft}
       />
       {#if problem}
-        <p class="type-meta text-red" role="alert">{problem}</p>
+        <p class="type-meta text-danger" role="alert">{problem}</p>
       {/if}
       <div data-slot="actions" class="flex justify-end gap-space-1">
         <Button

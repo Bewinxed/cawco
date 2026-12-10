@@ -173,7 +173,7 @@
   aria-label={row.brief === null || failed
     ? undefined
     : `Compacted, ${open ? "hide" : "show"} the summary`}
-  class="group/divider hitbox pointer-coarse:hitbox:touch-area mt-space-2 flex min-h-control-sm w-full items-center gap-space-2 p-0 text-accent focus-inset transition-[color] duration-(--duration-fast) ease-out divider-chevron select-none type-meta hover:enabled:text-accent data-failed:block data-failed:text-start data-failed:text-red"
+  class="group/divider hitbox pointer-coarse:hitbox:touch-area mt-space-2 flex min-h-control-sm w-full items-center gap-space-2 p-0 text-accent focus-inset transition-[color] duration-(--duration-fast) ease-out divider-chevron select-none type-meta hover:enabled:text-accent data-failed:block data-failed:text-start data-failed:text-danger"
   disabled={row.brief === null || failed}
   onclick={() => disclosed.set(!open)}
   type="button"
@@ -303,7 +303,7 @@
          is the transcript's failure look (SystemLine): its glyph on the
          glyph column, its words in the fail ink, no band down its side. -->
     <span
-      class="ms-x-rail block ps-space-3 type-label text-red"
+      class="ms-x-rail block ps-space-3 type-label text-danger"
       in:fade={{ duration: dur("--duration-base"), easing: easeOut }}
     >
       <span class="rail-line"
