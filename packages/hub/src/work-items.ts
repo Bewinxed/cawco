@@ -896,6 +896,12 @@ interface WorkItemDeps extends Pick<
    */
   readonly startHeld: (instanceId: string) => string | undefined;
   /**
+   * Looks at the standing stops (tree-stops.ts `look`): a held item whose
+   * stop's end a new start took back is stopped again, so its machine's
+   * confirmation settles it. From the sweep, and as a held item's turn ends.
+   */
+  readonly stopsLook: () => void;
+  /**
    * A notice about the session in Needs you (fleet-watch.ts `tellYou`), and
    * its end once the hold it told of is over (`untellYou`).
    */
@@ -1484,6 +1490,7 @@ export const createWorkItems = ({
   online,
   personWait,
   stalled,
+  stopsLook,
   send,
   spawn,
   startHeld,
@@ -2560,6 +2567,9 @@ export const createWorkItems = ({
     followSessions();
     unblockReady();
     wakeAsleep();
+    // A held item is the stops' to settle: one whose end was taken back
+    // is stopped again (tree-stops.ts `look`).
+    stopsLook();
   });
 
   // --- groups ---------------------------------------------------------------------
@@ -5909,8 +5919,14 @@ export const createWorkItems = ({
       });
       switch (hold) {
         case "held":
+          quiet.delete(item.id);
+          return undefined;
+        // Its stop settles it once its machine confirms the end; a turn
+        // that ended under a stop whose end was taken back has nothing left
+        // to confirm it, so the stops are looked at now.
         case "stopping":
           quiet.delete(item.id);
+          stopsLook();
           return undefined;
         case "waiting":
           waitsOnPlan(row, item);

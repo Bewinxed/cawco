@@ -3484,6 +3484,8 @@ export const createServer = (
     "startSent",
     (_instanceId: string): void => undefined
   );
+  /** The stops' look (tree-stops.ts `look`), for the work items' sweep. Bound once the stops exist below. */
+  const stopsLookPort = portOf<() => void>("stopsLook", (): void => undefined);
 
   /**
    * Standing instructions, enforced on the frame stream this server already
@@ -9116,6 +9118,9 @@ export const createServer = (
           )
         : undefined,
     stalled: (instanceId) => stallOfPort.now()(instanceId)?.words,
+    // The stops, made below: a held item's stop whose end was taken back
+    // is asked again (tree-stops.ts `look`).
+    stopsLook: () => stopsLookPort.now()(),
     // The sweep's wake of work asleep asks the same gate every sender does,
     // and leaves a session to the send already on its way to it.
     inputRefusal,
@@ -9249,7 +9254,10 @@ export const createServer = (
       workItems.stopping(row, null);
     }
   }
-  treeStops.resume();
+  stopsLookPort.fill(() => treeStops.look());
+  // The standing stops carry on once the hub serves (its boot step "tree
+  // stops"): a stop that settles reports to its root's parent, whose send
+  // path reads parts made further down this function.
   // A work item's session in its provider's retry past its deadline for
   // that: the item fails, its parent told, and its turn is halted, which
   // stops the harness retrying too (provider-retries.ts).
@@ -13284,6 +13292,13 @@ export const createServer = (
     ? {
         before: warmFleetHashes,
         steps: [
+          // Before anything else: an end confirmed while the hub was down
+          // settles its item and reports, which read every part made here.
+          // Resumed during construction, a stop's report reached
+          // `followupState` before it was made, and the hub did not start
+          // (a copy of the live database, 2026-12-10: "Cannot access
+          // 'followupState' before initialization").
+          { name: "tree stops", run: () => treeStops.resume() },
           {
             name: "ssh tunnels",
             run: () => {

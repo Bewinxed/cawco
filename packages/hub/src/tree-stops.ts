@@ -25,6 +25,18 @@
  *
  * The root's report lists how each delegate under it ended, nested as the
  * tree was; it goes to the root's parent as any report does.
+ *
+ * THE END TAKEN BACK. A stop's end is stored on its session's row
+ * (`endIntent`) until its machine confirms it; a new start of that row
+ * clears it (db `openInstance`), and with it the only thing that would
+ * ever confirm the stop. A held item then stood live for good: its turns'
+ * ends, the sweep and finish_item all wait on the stop (work-items.ts
+ * `stopping`), and a second stop found its row's end already asked.
+ * So each look ({@link look}, from the work items' sweep and from a held
+ * item's turn's end) asks again the end of a session whose live item a
+ * stop holds and whose end is no longer on record; a row of the walk with
+ * no such item was carried on by the word that started it again, and
+ * leaves the walk.
  */
 
 import type { EndedBy } from "@cawco/core/accounts";
@@ -35,6 +47,7 @@ import { workWords } from "@cawco/core/words/work";
 import type { DbShape } from "./db";
 import type { WorkItemRow } from "./db/project-work";
 import type { TreeStopRow } from "./db/tree-stops";
+import { reportLine } from "./landing-run";
 import { isLive } from "./work-item-state";
 import type { WorkItems } from "./work-items";
 
@@ -177,7 +190,8 @@ export const createTreeStops = ({ db, end, workItems }: TreeStopDeps) => {
         ...(lines.length > 0
           ? [`${workWords.stoppedDelegates}\n${lines.join("\n")}`]
           : []),
-        `[Work item ${shortId(item.id)} is ${item.state} in workspace ${shortId(item.workspaceId)}.]`,
+        // Its way on: a handoff to it continues the same session.
+        reportLine(item).trimStart(),
       ].join("\n\n"),
       headline
     );
@@ -215,15 +229,20 @@ export const createTreeStops = ({ db, end, workItems }: TreeStopDeps) => {
         moved = true;
         continue;
       }
-      if (!row.endedAt) {
-        db.treeStops.ended(row.instanceId, new Date());
-        console.log(
-          `[tree-stops] ${row.instanceId}: nothing under it is left; its end is asked of its machine`
-        );
-        end(row.instanceId, row.by, receipts.get(row.instanceId));
-        receipts.delete(row.instanceId);
-        moved = true;
+      if (row.endedAt) {
+        if (!endOnRecord(row.instanceId)) {
+          takenBack(row);
+          moved = true;
+        }
+        continue;
       }
+      db.treeStops.ended(row.instanceId, new Date());
+      console.log(
+        `[tree-stops] ${row.instanceId}: nothing under it is left; its end is asked of its machine`
+      );
+      end(row.instanceId, row.by, receipts.get(row.instanceId));
+      receipts.delete(row.instanceId);
+      moved = true;
     }
     return moved;
   };
@@ -234,6 +253,97 @@ export const createTreeStops = ({ db, end, workItems }: TreeStopDeps) => {
     }
   };
 
+  /** Whether `id`'s session's end is stored on its row, waiting on its machine or confirmed. */
+  const endOnRecord = (id: string): boolean =>
+    !!db.ownedInstance(id)?.endIntent;
+
+  /** Whether `id`'s session runs a live item a stop holds (work-items.ts `stopping`). */
+  const holdsItem = (id: string): boolean => {
+    const [session] = db.getInstancesByIds([id]);
+    const item = session?.workItemId
+      ? db.workItem(session.workItemId)
+      : undefined;
+    return !!item?.stoppingAt && isLive(item.state);
+  };
+
+  /**
+   * `row`'s end was asked and is no longer on record: a start took it back
+   * ({@link look}). Its held item's end is asked again; a session with none
+   * leaves the walk, which may free the session above it.
+   */
+  const takenBack = (row: TreeStopRow): void => {
+    if (holdsItem(row.instanceId)) {
+      db.treeStops.ended(row.instanceId, new Date());
+      console.log(
+        `[tree-stops] ${row.instanceId}: its end was taken back while its item is held; its end is asked of its machine again`
+      );
+      end(row.instanceId, row.by);
+      return;
+    }
+    db.treeStops.drop(row.instanceId);
+    console.log(
+      `[tree-stops] ${row.instanceId}: its end was taken back by a new start, which carries it on; it leaves the stop`
+    );
+  };
+
+  /**
+   * A live item a stop asked outside any walk (a discard, a project's, the
+   * hub's start reading an end it stored) whose session's end is no longer
+   * on record: stopped again as a walk of its own, so its machine's
+   * confirmation settles it and its parent hears how it ended.
+   */
+  const heldAlone = (): WorkItemRow[] =>
+    db
+      .liveWorkItems()
+      .filter(
+        (item) =>
+          item.stoppingAt &&
+          !db.treeStops.get(item.instanceId) &&
+          !endOnRecord(item.instanceId)
+      );
+
+  /**
+   * Stops `rootId` and its tree for `by`. Answers how many sessions under
+   * it the stop reached.
+   */
+  const stop = (
+    rootId: string,
+    by: EndedBy,
+    requestId?: string
+  ): { under: number } => {
+    if (requestId && !db.ownedInstance(rootId)) {
+      throw new Error(
+        "This session is no longer recorded. Refresh, then retry."
+      );
+    }
+    const reached = walk(rootId);
+    if (requestId && reached.length === 1) {
+      receipts.set(rootId, requestId);
+    }
+    const askedAt = new Date();
+    db.treeStops.put(
+      reached.map(({ id, parentId }) => ({
+        instanceId: id,
+        rootId,
+        parentId,
+        by,
+        askedAt,
+      }))
+    );
+    for (const { id } of reached) {
+      const [row] = db.getInstancesByIds([id]);
+      if (row) {
+        workItems.stopping(row, by);
+      }
+    }
+    console.log(
+      `[tree-stops] ${rootId}: stop asked by ${askerWords(by)}; ${reached.length - 1} session(s) under it end first`
+    );
+    advance();
+    receipts.delete(rootId);
+    return { under: reached.length - 1 };
+  };
+
   return {
     /**
      * Stops `rootId` and its tree for `by`. Answers how many sessions under
@@ -241,39 +351,7 @@ export const createTreeStops = ({ db, end, workItems }: TreeStopDeps) => {
      * place in it. `requestId`: a person's Stop waiting on the machine's
      * receipt, which the root's end carries when nothing is under it.
      */
-    stop(rootId: string, by: EndedBy, requestId?: string): { under: number } {
-      if (requestId && !db.ownedInstance(rootId)) {
-        throw new Error(
-          "This session is no longer recorded. Refresh, then retry."
-        );
-      }
-      const reached = walk(rootId);
-      if (requestId && reached.length === 1) {
-        receipts.set(rootId, requestId);
-      }
-      const askedAt = new Date();
-      db.treeStops.put(
-        reached.map(({ id, parentId }) => ({
-          instanceId: id,
-          rootId,
-          parentId,
-          by,
-          askedAt,
-        }))
-      );
-      for (const { id } of reached) {
-        const [row] = db.getInstancesByIds([id]);
-        if (row) {
-          workItems.stopping(row, by);
-        }
-      }
-      console.log(
-        `[tree-stops] ${rootId}: stop asked by ${askerWords(by)}; ${reached.length - 1} session(s) under it end first`
-      );
-      advance();
-      receipts.delete(rootId);
-      return { under: reached.length - 1 };
-    },
+    stop,
 
     /**
      * The machine confirmed `row`'s session ended: its live item takes its
@@ -286,6 +364,25 @@ export const createTreeStops = ({ db, end, workItems }: TreeStopDeps) => {
       if (held) {
         advance();
       }
+    },
+
+    /**
+     * THE END TAKEN BACK's look: each held item stopped outside a walk
+     * whose end is no longer on record is stopped again, then every row
+     * moves on ({@link takenBack}). From the work items' sweep, and as a
+     * held item's turn ends.
+     */
+    look(): void {
+      for (const item of heldAlone()) {
+        console.log(
+          `[tree-stops] ${item.instanceId}: its item ${item.id} is held by a stop whose end is no longer on record; stopped again`
+        );
+        stop(
+          item.instanceId,
+          item.stoppedBy ?? { kind: "hub", why: workWords.stopTakenBack }
+        );
+      }
+      advance();
     },
 
     /**
