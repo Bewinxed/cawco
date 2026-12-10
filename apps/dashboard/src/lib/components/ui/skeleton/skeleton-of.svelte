@@ -96,6 +96,7 @@
   import type { Snippet } from "svelte";
   import { untrack } from "svelte";
   import { frameObserver } from "#lib/platform/frame-observer.js";
+  import { drawsServed } from "#lib/platform/served-root/served-root.js";
   import { cn } from "#lib/utils.js";
   import {
     draw,
@@ -189,10 +190,14 @@
    * it (`fitLayer`): until then, once the page has hydrated, the one it
    * fitted last in this browser (a skeleton mounted later, which its first
    * frame's delivery corrects before that frame paints); every layer while
-   * the page hydrates the server's HTML, which drew them all.
+   * it draws the server's HTML, which drew them all: the page's own
+   * hydration, and a served region's (served-root `drawsServed`), which
+   * hydrates after the page's has run its skeletons' effects.
    */
   let fits = $state<string | null>(
-    untrack(() => (hydrated ? (fittedLayer(place) ?? null) : null))
+    untrack(() =>
+      hydrated && !drawsServed() ? (fittedLayer(place) ?? null) : null
+    )
   );
   $effect(() => {
     hydrated = true;

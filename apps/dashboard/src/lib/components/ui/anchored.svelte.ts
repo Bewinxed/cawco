@@ -214,13 +214,20 @@ function setPoint(point: HTMLElement): void {
  * A 0×0 box at the pointer's point, for a context menu to stand on: just
  * before the layer, so it is laid out before it (a fixed anchor of a fixed
  * box comes first in tree order).
+ *
+ * It and the boxes a spot or a pair stands (`makeSpot`, `makeProxy`) draw
+ * nothing of their own, and stay visible: a layer is hidden while its anchor
+ * is not visible (`position-visibility`'s initial `anchors-visible`, design.css
+ * `[data-kit-layer]`), and an anchor box with `visibility: hidden` counts as
+ * not visible. Hidden, every context menu opened and stood open, unseen and
+ * taking no press (measured on Chrome 159: the menu's item read
+ * `elementFromPoint` as the row under it until the point was made visible).
  */
 function makePoint(layer: HTMLElement): HTMLElement {
   hearPointer();
   const point = document.createElement("div");
   point.dataset.kitPoint = "";
-  point.style.cssText =
-    "position:fixed;width:0;height:0;pointer-events:none;visibility:hidden";
+  point.style.cssText = "position:fixed;width:0;height:0;pointer-events:none";
   setPoint(point);
   layer.before(point);
   points.add(point);
@@ -247,7 +254,7 @@ function makeSpot(
     move: (spot) => {
       const at = spot.rect();
       const of = within.getBoundingClientRect();
-      box.style.cssText = `position:fixed;pointer-events:none;visibility:hidden;margin:0;left:calc(anchor(${name} left) + ${at.left - of.left}px);top:calc(anchor(${name} top) + ${at.top - of.top}px);width:${at.width}px;height:${at.height}px`;
+      box.style.cssText = `position:fixed;pointer-events:none;margin:0;left:calc(anchor(${name} left) + ${at.left - of.left}px);top:calc(anchor(${name} top) + ${at.top - of.top}px);width:${at.width}px;height:${at.height}px`;
     },
     drop: () => {
       box.remove();
@@ -272,7 +279,7 @@ function makeProxy(
   nameOn(y, along);
   const box = document.createElement("div");
   box.dataset.kitPoint = "";
-  box.style.cssText = `position:fixed;pointer-events:none;visibility:hidden;margin:0;left:anchor(${across} left);right:anchor(${across} right);top:anchor(${along} top);bottom:anchor(${along} bottom)`;
+  box.style.cssText = `position:fixed;pointer-events:none;margin:0;left:anchor(${across} left);right:anchor(${across} right);top:anchor(${along} top);bottom:anchor(${along} bottom)`;
   layer.before(box);
   return {
     box,
