@@ -15,7 +15,7 @@
   import { untrack } from "svelte";
   import { SvelteMap, SvelteSet } from "svelte/reactivity";
   import { sendAccountKey } from "#lib/cawco/stores/accounts.svelte.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import * as InputGroup from "#lib/components/ui/input-group/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
@@ -26,6 +26,7 @@
     machineName,
     machineOnline,
   } from "./model.svelte";
+  const claim = claimPrimary();
 
   let {
     account,
@@ -258,7 +259,7 @@
       pendingLabel={sendWords.pending}
       size="sm"
       type="submit"
-      variant={primary ? "primary" : "neutral"}
+      seat={primary ? claim : undefined}
     />
     {#if one && machines[0]}
       <span

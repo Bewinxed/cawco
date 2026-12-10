@@ -13,7 +13,7 @@
   import { settingsViewWords as words } from "@cawco/core/words/settings-view";
   import Field from "#lib/cawco/config/Field.svelte";
   import RowFault from "#lib/cawco/RowFault.svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
@@ -22,6 +22,7 @@
   import MachinePick from "./MachinePick.svelte";
   import { FORM_FIELD, FORM_LABEL, OPENED_FORM } from "./opened-form";
   import type { FleetMachine } from "./records";
+  const primary = claimPrimary();
 
   let {
     flow,
@@ -220,7 +221,7 @@
           variant="ghost"
         />
         <Button
-          variant="primary"
+          seat={primary}
           disabled={disabled || !ready}
           label={title}
           pending={flow.sending}
@@ -240,7 +241,7 @@
         {/if}
       {:else}
         <Button
-          variant="primary"
+          seat={primary}
           label={stepWords.done}
           onclick={() => onflow({ kind: "close" })}
           size="sm"

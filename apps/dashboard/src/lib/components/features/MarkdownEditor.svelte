@@ -21,11 +21,12 @@
   import { detach } from "@cawco/core/detach";
   import { Crepe } from "@milkdown/crepe";
   import { onMount } from "svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { crossIn } from "#lib/platform/motion/curves.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
+  const primary = claimPrimary();
 
   let {
     value = $bindable(),
@@ -112,7 +113,7 @@
     in:crossIn
   >
     <p>The editor did not load: {failed}</p>
-    <Button onclick={load} size="sm" variant="primary"
+    <Button onclick={load} size="sm" seat={primary}
       >{commonWords.tryAgain}</Button
     >
   </div>

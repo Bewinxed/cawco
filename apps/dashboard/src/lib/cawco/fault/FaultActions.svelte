@@ -8,9 +8,10 @@
    */
   import { commonWords } from "@cawco/core/words/common";
   import { regionFaultWords } from "@cawco/core/words/region-fault";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import FaultDetails from "./FaultDetails.svelte";
   import ShowDetails from "./ShowDetails.svelte";
+  const primary = claimPrimary();
 
   let {
     again = false,
@@ -42,7 +43,7 @@
       data-lead
       label={again ? regionFaultWords.reloadPage : commonWords.tryAgain}
       onclick={again ? onreload : onretry}
-      variant={outline ? "neutral" : "primary"}
+      seat={outline ? undefined : primary}
     />
     <ShowDetails controls={detailsId} bind:shown />
   </div>

@@ -59,7 +59,7 @@
   import { setContext } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import PendingContent from "#lib/components/ui/button/pending-content.svelte";
   import { Kbd, KbdGroup } from "#lib/components/ui/kbd/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
@@ -82,6 +82,7 @@
   import SetupTitle from "./SetupTitle.svelte";
   import { scheme } from "./scheme.svelte.js";
   import { setupName } from "./setup-name.svelte.js";
+  const primary = claimPrimary();
 
   let {
     props,
@@ -332,7 +333,7 @@
         </span>
       </p>
       <Button
-        variant="primary"
+        seat={primary}
         aria-keyshortcuts="Meta+Enter Control+Enter"
         data-cawco-send
         data-send

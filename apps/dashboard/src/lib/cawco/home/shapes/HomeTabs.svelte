@@ -14,7 +14,7 @@
    */
   import type { ParkedDirection, ParkedPick } from "@cawco/core/parked";
   import type { Snippet } from "svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { RowList } from "#lib/components/ui/row/index.js";
   import * as Tabs from "#lib/components/ui/tabs/index.js";
@@ -22,6 +22,7 @@
   import HomeRow from "./HomeRow.svelte";
   import type { ShapeFleet, ShapeVerdict } from "./home-shape";
   import NeedGrid from "./NeedGrid.svelte";
+  const primary = claimPrimary();
 
   let {
     fleet,
@@ -113,7 +114,7 @@
       class="w-full"
       onclick={onstart}
       size="lg"
-      variant={fleet.needs.length > 0 ? "neutral" : "primary"}
+      seat={fleet.needs.length > 0 ? undefined : primary}
     >
       <IconPlus />
       <span>Start session</span>

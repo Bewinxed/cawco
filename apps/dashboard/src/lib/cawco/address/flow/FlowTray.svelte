@@ -204,7 +204,7 @@
                   press={primary}
                   primary
                   size={primarySize}
-                  variant={primary.quiet ? "neutral" : "primary"}
+                  variant={primary.quiet ? "neutral" : undefined}
                 />
               {/if}
             </span>

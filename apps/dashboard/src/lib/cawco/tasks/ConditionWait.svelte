@@ -18,7 +18,7 @@
    * waiting on it, so it first says so beside the condition (ceremony
    * matches consequence). A refusal stays under the row in the hub's words.
    */
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { failureWords as message } from "#lib/platform/hub-read.js";
   import { formatDistanceToNow } from "#lib/utils/time.js";
@@ -35,6 +35,7 @@
     updateRoutine,
   } from "../routines/routines-api";
   import { whenOf } from "../routines/schedule";
+  const primary = claimPrimary();
 
   let {
     projectId,
@@ -225,7 +226,7 @@
         onclick={markMet}
         pending={acting === "met"}
         size="xs"
-        variant="primary"
+        seat={primary}
       />
       <Button
         disabled={acting !== null}

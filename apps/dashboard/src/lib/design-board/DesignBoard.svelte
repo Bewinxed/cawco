@@ -8,6 +8,7 @@
    * via the stage's `cawco-<state>` classes.
    */
   import type { Snippet } from "svelte";
+  import { PrimarySurface } from "#lib/components/ui/button/index.js";
   import conversation from "#lib/cawco/transcript/Conversation.stories.js";
   import ConversationFrame from "#lib/cawco/transcript/conversation-frame.svelte";
   import { Switch } from "#lib/components/ui/switch/index.js";
@@ -174,7 +175,7 @@
         ]}
       >
         <div class={["max-w-full min-w-0", one.family.fill && "self-stretch"]}>
-          {@render mount(frame)}
+          <PrimarySurface>{@render mount(frame)}</PrimarySurface>
         </div>
         <figcaption class="text-tx-2 type-meta">
           {frame.label}
@@ -188,7 +189,7 @@
           class="flex max-w-full min-w-0 flex-col items-start gap-space-2"
         >
           <div class="max-w-full min-w-0" {@attach forced(force.state)}>
-            {@render mount(first)}
+            <PrimarySurface>{@render mount(first)}</PrimarySurface>
           </div>
           <figcaption class="text-tx-2 type-meta">
             {first.label}, {force.label}

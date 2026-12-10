@@ -83,7 +83,7 @@
    * - Escape closes the open row first; the room's own Escape is next.
    */
   import { on } from "svelte/events";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import {
     edgeVariants,
     elevatedVariants,
@@ -124,6 +124,7 @@
     tracksOf,
     untune,
   } from "./motion";
+  const primary = claimPrimary();
 
   let {
     move,
@@ -1060,7 +1061,7 @@
         <p class="m-0 type-body text-danger wrap-anywhere">
           {words.moveFailed(move.why)}
         </p>
-        <Button onclick={onretry} size="sm" variant="primary"
+        <Button onclick={onretry} size="sm" seat={primary}
           >{words.tryAgain}</Button
         >
       </div>

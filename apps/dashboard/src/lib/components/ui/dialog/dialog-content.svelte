@@ -119,6 +119,7 @@
   import DialogOverlay from "./dialog-overlay.svelte";
   import DialogPresence from "./dialog-presence.svelte";
   import { HeadRoom, provideHeadRoom } from "./head-room.svelte.js";
+  import { provideSeat } from "#lib/components/ui/button/index.js";
 
   let {
     ref = $bindable(null),
@@ -149,6 +150,8 @@
       /** `"alertdialog"` for confirmations that require an explicit choice (stays open on outside press). */
       role?: "dialog" | "alertdialog";
     } = $props();
+  /** A dialog is a surface of its own: it holds one primary (ui/button primary-seat). */
+  provideSeat();
 
   // A dialog whose body changes (a step, an error, a result) tweens to its
   // new height; it is centred, so it grows from the middle.
