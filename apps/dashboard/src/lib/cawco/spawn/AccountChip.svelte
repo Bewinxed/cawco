@@ -108,7 +108,7 @@
     aria-label={spawnWords.account.name}
     class="flex flex-col p-space-2"
     role="listbox"
-    style:--ring-ground="var(--color-bg)"
+    style:--ring-ground="var(--ground)"
   >
     <button
       data-slot="option"

@@ -316,16 +316,34 @@ export function bordersOverLift(model) {
   return findings;
 }
 
-const HAND_GROUND =
-  /^(?:bg-bg(?:-2)?(?:\/\S+)?|bg-\((?:--ground|--surface-ground)\))$/u;
+/** A utility that paints a colour: a ground, a ring, a fade's stop, an ink. */
+const PAINTS =
+  "(?:bg|ring|inset-ring|ring-offset|outline|border(?:-[xytrblse]|-[bi][se])?|divide|from|via|to|fill|stroke|text|shadow|inset-shadow|caret|accent|decoration|placeholder)";
+/** The ladder's grounds by their custom properties (tokens.css, each level's rule). */
+const LADDER_GROUNDS =
+  "--(?:ground(?:-(?:up|down|float|clear))?|surface-ground|glass(?:-up)?)";
+/**
+ * A ground painted by hand: the page's ground roles in any utility that
+ * paints (`bg-bg`, `ring-bg-2`, `to-bg/72`), the ladder's grounds read
+ * through an arbitrary value (`bg-(--ground)`, `to-(--surface-ground)`,
+ * `bg-[var(--ground-up)]`), and the ladder's colour tokens as a fill, which
+ * the ground utilities paint (`bg-ground-here`).
+ */
+const HAND_GROUND = new RegExp(
+  `^(?:${PAINTS}-bg(?:-2)?|${PAINTS}-(?:\\((?:color:)?${LADDER_GROUNDS}\\)|\\[(?:color:)?var\\(${LADDER_GROUNDS}\\)\\])|bg-ground-[a-z]+)(?:\\/\\S+)?$`,
+  "u"
+);
+/** The page's ground roles read in a style or a script: `var(--color-bg)`, `"--color-bg-2"`. */
+const GROUND_ROLE_READ = /--color-bg(?:-2)?(?![\w-])/gu;
 const STRINGS = new Set(["Literal", "TemplateElement", "Text"]);
 
 /**
  * Variants that say where a page is drawn (its width, its scheme, its
- * pointer, its motion, its direction), never what state a piece is in.
+ * pointer, its motion, its direction) or which of its boxes is painted (a
+ * pseudo-element: a fade's `before:`), never what state a piece is in.
  */
 const CONTEXT_VARIANT =
-  /^(?:(?:max-|min-)?(?:sm|md|lg|xl|2xl|desk|phone|narrow|wide|tablet)|@.*|\[.*\]|dark|light|print|motion-safe|motion-reduce|rtl|ltr|coarse|fine|(?:any-)?pointer-(?:coarse|fine|none)|portrait|landscape|contrast-(?:more|less)|(?:not-)?forced-colors|theme-flip)$/u;
+  /^(?:before|after|backdrop|marker|placeholder|file|selection|first-letter|first-line|(?:max-|min-)?(?:sm|md|lg|xl|2xl|desk|phone|narrow|wide|tablet)|@.*|\[.*\]|dark|light|print|motion-safe|motion-reduce|rtl|ltr|coarse|fine|(?:any-)?pointer-(?:coarse|fine|none)|portrait|landscape|contrast-(?:more|less)|(?:not-)?forced-colors|theme-flip)$/u;
 
 /** Whether a string node stands in a branch a condition picks (`a ? b : c`, `a && b`, an `if`). */
 function chosenByCondition(model, node) {
@@ -367,15 +385,22 @@ function stringAt(model, at) {
   return found;
 }
 
+/** The token sheets, which declare the ladder and the roles it is worked from. */
+const TOKENS = /^src\/lib\/tokens\//u;
+
 /**
- * Every ground a feature file paints by hand, as the class reader reads its
- * classes (classes.mjs `sitesOf`: a class list, a fade's `tint`, a helper's
+ * Every ground a file paints by hand, as the class reader reads its classes
+ * (classes.mjs `sitesOf`: a class list, a fade's `tint`, a helper's
  * returned string, a map of classes, a snippet's argument), each marked by
  * whether a state scopes it: a state variant (`hover:`, `data-[…]:`,
- * `group-state-open:`), a branch a condition picks, a class directive.
+ * `group-state-open:`), a branch a condition picks, a class directive; and
+ * the page's ground roles read in any string the file writes (an inline
+ * style, a style directive, a script's style object). Every file but the
+ * token sheets: the kit and the board's specimens take their grounds from
+ * the ladder as feature code does.
  */
 function groundsOf(model, { file = "" } = {}) {
-  if (!isFeature(file)) {
+  if (TOKENS.test(file)) {
     return [];
   }
   const found = new Map();
@@ -398,22 +423,41 @@ function groundsOf(model, { file = "" } = {}) {
       });
     }
   }
+  stringAt(model, 0);
+  for (const node of model.strings) {
+    const text = model.text.slice(node.start, node.end);
+    for (const m of text.matchAll(GROUND_ROLE_READ)) {
+      const start = node.start + m.index;
+      if (!found.has(start)) {
+        found.set(start, {
+          start,
+          end: start + m[0].length,
+          name: m[0],
+          state: false,
+        });
+      }
+    }
+  }
   return [...found.values()].sort((a, b) => a.start - b.start);
 }
 
 /**
- * house/no-hand-ground: a resting ground painted by hand, in feature code:
- * the page's ground roles (`bg-bg`, `bg-bg-2`) and the ladder's ground
- * read by hand (`bg-(--ground)`, `bg-(--surface-ground)`). A ground a state
- * scopes is a control's layer, house/no-hand-control-layer's.
+ * house/no-hand-ground: a ground painted by hand, anywhere but the token
+ * sheets: the page's ground roles (`bg-bg`, `ring-bg-2`, `to-bg`,
+ * `var(--color-bg)`) and the ladder's grounds read by hand
+ * (`bg-(--ground)`, `to-(--surface-ground)`). In feature code a ground a
+ * state scopes is a control's layer, house/no-hand-control-layer's; in the
+ * kit and the board it is this rule's.
  */
 export const handGrounds = (model, options) =>
   groundsOf(model, options)
-    .filter((g) => !g.state)
+    .filter((g) => !(g.state && isFeature(options?.file ?? "")))
     .map(({ start, end, name }) => ({
       start,
       end,
-      message: `"${name}" paints a ground by hand. A piece takes its ground from where it stands (the decisions ledger, L3): a recess is the kit's Well, a card its Elevated, a ground its surface already paints takes no class, and what must hide what lies under it on its own level (a page's root, a sticky head, a fade's backing) is \`ground-here\`.`,
+      message: name.startsWith("--")
+        ? `"${name}" reads the page's ground role by hand. A ground is the surface ladder's where it stands (the decisions ledger, L3): \`var(--ground)\` here, \`var(--ground-down)\` a step down, \`var(--ground-up)\` a step up, \`var(--ground-clear)\` a fade's clear end; a library's sheet takes them through its own theming variables.`
+        : `"${name}" paints a ground by hand. A piece takes its ground from where it stands (the decisions ledger, L3): a recess is the kit's Well, a card its Elevated, a ground its surface already paints takes no class; what must hide what lies under it on its own level is \`ground-here\` (\`ground-below\` a well's beside it, \`ground-above\` a lifted piece's), a ring or a fade's stop \`ring-ground-here\`, \`from-ground-clear to-ground-here\`.`,
     }));
 
 const LAYER_VARIANT = /^(?:hover|active|can-hover|pressed)$/u;

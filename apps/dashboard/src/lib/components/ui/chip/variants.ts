@@ -110,7 +110,7 @@ export const chipVariants = tv({
       inline:
         "-my-chip-pad max-w-full gap-space-1 rounded-chip-inline lift [background-image:linear-gradient(var(--chip-wash),var(--chip-wash))] px-space-1 py-chip-pad align-baseline whitespace-nowrap chip-inline-room [--chip-lead:var(--chip-mark)] [--chip-mark:var(--spacing-icon-16)] [--chip-wash:transparent] has-[>[data-slot=trail]]:pe-chip-pad has-[[data-slot=lead]]:ps-chip-pad motion-safe:transition-[background-color,transform] motion-safe:duration-(--duration-fast) motion-safe:ease-out motion-safe:enabled:active:[transform:scale(var(--press-scale))] can-hover:enabled:hover:[--chip-wash:var(--color-ui)] can-hover:has-[[data-slot=body]:hover]:[--chip-wash:var(--color-ui)]",
       state:
-        "mark-box h-space-6 bg-bg-2 type-meta whitespace-nowrap text-tx-2 [--mark-size:var(--spacing-icon-16)] mark-h-space-6 transition-chip-settle not-data-fail:hover:bg-ui data-fail:bg-bg-2 data-fail:text-danger motion-safe:pressed:scale-(--press-scale)",
+        "mark-box h-space-6 ground-below type-meta whitespace-nowrap text-tx-2 [--mark-size:var(--spacing-icon-16)] mark-h-space-6 transition-chip-settle not-data-fail:hover:bg-ui data-fail:text-danger motion-safe:pressed:scale-(--press-scale)",
       setting:
         "control hitbox mark-box h-control-sm max-w-full leading-none whitespace-nowrap hit-edge-hair mark-h-control-sm not-has-[[data-slot=lead]]:ps-space-2 aria-disabled:opacity-50 variant-static:control-static pointer-coarse:hitbox:touch-area [&_[data-slot=chip-label]]:min-w-0 [&_[data-slot=chip-label]]:overflow-hidden [&_[data-slot=chip-label]]:text-ellipsis [&>[data-slot=chevron]]:text-tx-2 [&>[data-slot=chevron]]:[--mark-size:var(--spacing-icon-16)]",
     },

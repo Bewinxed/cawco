@@ -51,7 +51,7 @@
    * raised surface, on a mark's corner too small for a glyph (a pin's pill).
    */
   const cutDotVariants = tv({
-    base: "breathe loops inline-block size-1.5 flex-none rounded-pill bg-current ring-dot-cut ring-bg [animation-delay:var(--loop-at)]",
+    base: "breathe loops inline-block size-1.5 flex-none rounded-pill bg-current ring-dot-cut ring-ground-here [animation-delay:var(--loop-at)]",
   });
 
   type LiveDotLooks = VariantProps<typeof liveDotVariants>;

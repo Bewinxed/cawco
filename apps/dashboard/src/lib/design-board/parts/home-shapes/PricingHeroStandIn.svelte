@@ -41,7 +41,7 @@
 </script>
 
 <DirectionWell drawing={{ state: "drawn" }} name={direction.name}>
-  <div class="flex flex-col gap-space-3 bg-bg p-space-4">
+  <div class="flex flex-col gap-space-3 ground-above p-space-4">
     {#if layout === "seat"}
       <p class="m-0 type-title text-balance text-tx">
         One price a seat, every agent included

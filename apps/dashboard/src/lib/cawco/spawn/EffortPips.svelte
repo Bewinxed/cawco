@@ -250,13 +250,13 @@
       >
         <div
           data-slot="fill"
-          class="pointer-events-none absolute top-0 bottom-0 left-0 flex items-center justify-end rounded-sm bg-(--ground-down) p-space-1 motion-safe:transition-[width] motion-safe:duration-(--ns-fill-ms) motion-safe:ease-in-out group-not-data-ready:transition-none"
+          class="pointer-events-none absolute top-0 bottom-0 left-0 flex items-center justify-end rounded-sm ground-below p-space-1 motion-safe:transition-[width] motion-safe:duration-(--ns-fill-ms) motion-safe:ease-in-out group-not-data-ready:transition-none"
           style:width={`calc(var(--kw) + ${p} * (100% - var(--kw)))`}
         >
           <div
             data-slot="knob"
             class={[
-              "grid h-full shrink-0 place-items-center rounded-sm bg-(--ground-up) px-space-2 type-label leading-none text-tx-2 capitalize num transition-[color,opacity] pointer-events-none duration-(--duration-fast) ease-out whitespace-nowrap group-not-data-ready:transition-none data-active:text-tx",
+              "grid h-full shrink-0 place-items-center rounded-sm ground-above px-space-2 type-label leading-none text-tx-2 capitalize num transition-[color,opacity] pointer-events-none duration-(--duration-fast) ease-out whitespace-nowrap group-not-data-ready:transition-none data-active:text-tx",
               edgeVariants({ rise: "flow" }),
             ]}
             data-active={active || undefined}

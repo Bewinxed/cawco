@@ -1,0 +1,4 @@
+/* The token build's own output is left alone. */
+:root {
+  --ground: var(--color-bg);
+}

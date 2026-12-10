@@ -139,7 +139,7 @@
     >
       <div
         class={[
-          "flex min-w-0 flex-col gap-space-3 bg-bg p-space-4 text-tx",
+          "flex min-w-0 flex-col gap-space-3 p-space-4 text-tx",
           major && "@container",
         ]}
       >
@@ -241,7 +241,7 @@
 {/snippet}
 
 <div
-  class="flex h-dvh bg-bg text-tx"
+  class="flex h-dvh ground-here text-tx"
   data-board
   data-guides={guides || undefined}
 >
@@ -256,7 +256,7 @@
   >
     <div class="flex flex-col gap-space-8 p-space-6 max-phone:p-space-3">
       <details
-        class="sticky top-(--stage-room,0px) z-1 -mx-space-6 -mt-space-6 border-b border-ui bg-bg px-space-6 py-space-2 desk:hidden max-phone:-mx-space-3 max-phone:-mt-space-3 max-phone:px-space-3"
+        class="sticky top-(--stage-room,0px) z-1 -mx-space-6 -mt-space-6 border-b border-ui ground-here px-space-6 py-space-2 desk:hidden max-phone:-mx-space-3 max-phone:-mt-space-3 max-phone:px-space-3"
       >
         <summary class="type-label">Sections</summary>
         <div class="max-h-96 overflow-y-auto overscroll-contain pt-space-2">

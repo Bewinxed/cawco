@@ -1,0 +1,5 @@
+/* The roles are declared here, and a declaration is no read. */
+:root {
+  --color-bg: light-dark(white, black);
+  --color-bg-2: light-dark(whitesmoke, black);
+}

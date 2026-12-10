@@ -30,7 +30,7 @@
   this={as}
   bind:this={ref}
   class={cn(
-    `@container/leaf ${PANE_LEVEL} relative flex min-h-0 min-w-0 flex-auto flex-col overflow-hidden bg-(--ground)`,
+    `@container/leaf ${PANE_LEVEL} relative flex min-h-0 min-w-0 flex-auto flex-col overflow-hidden ground-here`,
     className
   )}
   {...rest}>{@render children?.()}</svelte:element

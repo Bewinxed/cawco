@@ -395,10 +395,10 @@
      there rather than on the host. Every value is an app token, so the editor
      follows light and dark with everything else. */
   [data-slot="crepe-host"] .milkdown {
-    --crepe-color-background: var(--color-bg-2);
+    --crepe-color-background: transparent;
     --crepe-color-on-background: var(--color-tx);
-    --crepe-color-surface: var(--color-bg);
-    --crepe-color-surface-low: var(--color-bg-2);
+    --crepe-color-surface: var(--ground-float);
+    --crepe-color-surface-low: var(--ground-down);
     --crepe-color-on-surface: var(--color-tx);
     --crepe-color-on-surface-variant: var(--color-tx-2);
     --crepe-color-outline: var(--color-tx-2);
@@ -406,9 +406,9 @@
     --crepe-color-secondary: var(--color-ui);
     --crepe-color-on-secondary: var(--color-tx);
     --crepe-color-inverse: var(--color-tx);
-    --crepe-color-on-inverse: var(--color-bg);
+    --crepe-color-on-inverse: var(--ground);
     --crepe-color-inline-code: var(--color-tx);
-    --crepe-color-inline-area: var(--color-bg-2);
+    --crepe-color-inline-area: var(--ground-down);
     --crepe-color-error: var(--color-tx);
     --crepe-color-hover: var(--color-ui);
     --crepe-color-selected: var(--color-ui);
@@ -520,7 +520,7 @@
   }
   [data-slot="crepe-host"] .milkdown .cm-editor,
   [data-slot="crepe-host"] .milkdown .cm-gutters {
-    background: var(--color-bg-2);
+    background: var(--ground);
   }
   [data-slot="crepe-host"] .milkdown :is(button, input, [role="button"]) {
     border-radius: var(--radius-sm);
@@ -703,7 +703,7 @@
   [data-sonner-toaster]
     [data-sonner-toast][data-styled="true"]
     [data-close-button] {
-    @apply border-ui-2 bg-(--surface-ground) text-tx-2 hover:bg-ui hover:text-tx;
+    @apply border-ui-2 bg-(--normal-bg) text-tx-2 hover:bg-ui hover:text-tx;
   }
   /* Motion on the kit's scale. Sonner has no timing options, so its
      transitions are restated here.
@@ -832,8 +832,8 @@
 }
 @layer components {
   [data-screen-edge] {
-    --edge-top-under: var(--color-bg);
-    --edge-bottom-under: var(--color-bg-2);
+    --edge-top-under: var(--screen-raised);
+    --edge-bottom-under: var(--screen-recess);
     --edge-top-background: var(--edge-top-under);
     --edge-bottom-background: var(--edge-bottom-under);
     /* biome-ignore lint/plugin/no-raw-motion: a step a millisecond long is no beat: it ends in transitionend, where ScreenEdges reads the colour, and a 0s change fires none. */
@@ -845,12 +845,12 @@
   }
   :root[data-bar~="floating"] [data-screen-edge],
   :root[data-bar~="hosting"] [data-screen-edge] {
-    --edge-top-under: var(--color-bg-2);
+    --edge-top-under: var(--screen-recess);
   }
   @media (width < --theme(--breakpoint-desk)),
     (pointer: coarse) and (orientation: portrait) {
     :root[data-bar~="hosting"] [data-screen-edge] {
-      --edge-top-under: var(--color-bg);
+      --edge-top-under: var(--screen-raised);
     }
   }
   :root[data-scrim~="open"] [data-screen-edge],
@@ -864,19 +864,19 @@
     --edge-bottom-fade: var(--duration-base);
   }
   :root[data-kit-sheet~="bottom"] [data-screen-edge] {
-    --edge-bottom-background: var(--color-bg);
+    --edge-bottom-background: var(--screen-raised);
     /* biome-ignore lint/plugin/no-raw-motion: a step a millisecond long is no beat: it ends in transitionend, where ScreenEdges reads the colour, and a 0s change fires none. */
     --edge-bottom-fade: 1ms;
   }
   :root[data-kit-sheet~="side"] [data-screen-edge] {
-    --edge-top-background: var(--color-bg);
-    --edge-bottom-background: var(--color-bg);
+    --edge-top-background: var(--screen-raised);
+    --edge-bottom-background: var(--screen-raised);
     --edge-shown: 0;
     --edge-show-fade: 0s;
   }
   :root[data-kit-sheet~="rail"] [data-screen-edge] {
-    --edge-top-background: var(--color-bg);
-    --edge-bottom-background: var(--color-bg);
+    --edge-top-background: var(--screen-raised);
+    --edge-bottom-background: var(--screen-raised);
   }
 }
 
@@ -999,7 +999,7 @@
     --tw-prose-kbd: var(--color-tx);
     --tw-prose-code: var(--color-tx);
     --tw-prose-pre-code: var(--color-tx);
-    --tw-prose-pre-bg: var(--color-bg-2);
+    --tw-prose-pre-bg: var(--ground-down);
     --tw-prose-th-borders: var(--color-ui-2);
     --tw-prose-td-borders: var(--color-ui-2);
 
@@ -1037,29 +1037,29 @@
        night: the calendar takes the page's scheme instead. */
     & .ec {
       color-scheme: inherit;
-      --ec-bg-color: var(--color-bg);
+      --ec-bg-color: var(--ground-up);
       --ec-text-color: var(--color-tx);
       --ec-border-color: var(--color-ui);
       --ec-color-400: var(--color-ui-2);
       --ec-color-300: var(--color-ui);
       --ec-color-200: var(--color-ui);
-      --ec-color-100: var(--color-bg-2);
-      --ec-color-50: var(--color-bg-2);
-      --ec-button-bg-color: var(--color-bg);
+      --ec-color-100: var(--ground-down);
+      --ec-color-50: var(--ground-down);
+      --ec-button-bg-color: var(--ground-up);
       --ec-button-border-color: var(--edge-ink);
       --ec-button-text-color: var(--color-tx);
       --ec-button-active-bg-color: var(--color-ui);
       --ec-button-active-border-color: var(--edge-ink);
       --ec-button-active-text-color: var(--color-tx);
-      --ec-today-bg-color: var(--color-bg-2);
+      --ec-today-bg-color: var(--ground-down);
       --ec-highlight-color: var(--color-ui);
-      --ec-event-bg-color: var(--color-bg);
+      --ec-event-bg-color: var(--ground-float);
       --ec-event-text-color: var(--color-tx);
-      --ec-bg-event-color: var(--color-bg-2);
+      --ec-bg-event-color: var(--ground-down);
       --ec-bg-event-opacity: 1;
       --ec-event-col-gap: var(--spacing-space-1);
       --ec-now-indicator-color: var(--color-accent);
-      --ec-popup-bg-color: var(--color-bg);
+      --ec-popup-bg-color: var(--ground-float);
       color: var(--color-tx);
       font: var(--font-weight-normal) var(--text-sm) / var(--leading-sm)
         var(--font-sans);
@@ -1089,7 +1089,7 @@
     }
     & .ec-main {
       border-radius: var(--radius-lg);
-      background: var(--color-bg);
+      background: var(--ground-up);
       @apply edge-flow;
     }
     & .ec-day-head,
@@ -1134,16 +1134,16 @@
       white-space: nowrap;
     }
     & .ec-event.chip-set {
-      background: var(--color-bg);
+      background: var(--ground-up);
       color: var(--color-tx);
       @apply edge-flat;
     }
     & .ec-event.chip-done {
-      background: var(--color-bg-2);
+      background: var(--ground-down);
       color: var(--color-success);
     }
     & .ec-event.chip-attn {
-      background: var(--color-bg-2);
+      background: var(--ground-down);
       color: var(--color-needs);
     }
     /* In the phone's list a chip is inset on both sides of its day: the

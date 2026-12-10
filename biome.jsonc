@@ -53,6 +53,10 @@
     // The mono face comes with the code role, never set alone; the markup
     // half is Golar's (scripts/lint/design/mono-face.mjs).
     "./scripts/lint/mono-in-code-role.grit",
+    // A ground is the surface ladder's where it stands, never the page's
+    // ground role read by hand; the markup and script half is Golar's
+    // (scripts/lint/design/house-classes.mjs house/no-hand-ground).
+    "./scripts/lint/no-hand-ground.grit",
     // A Bun spawn names its env: with none it gets the environment its
     // process started with (oven-sh/bun#40846).
     "./scripts/lint/spawn-names-env.grit",
