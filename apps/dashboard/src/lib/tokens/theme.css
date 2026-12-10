@@ -2407,12 +2407,6 @@
 
 /* Component lengths (scripts/codemods/lengths-to-tokens.ts): each a length a component reads that varies where it stands (a share of its box or the screen, a font's unit, a token declared again under a query, a safe area) or a slot a part sets for what stands in it, named once so a utility reads it. Inline, so each resolves where it is read, as the variable did. */
 @theme inline {
-  /* components/ui/segmented/segmented.ts */
-  --radius-segmented-shape: max(0px, calc(var(--radius-pill) - var(--pad)));
-  /* components/ui/fluid-tabs/TabItem.svelte */
-  --radius-tab-item-shape: var(--shape);
-  /* components/ui/fluid-tabs/TabsList.svelte */
-  --radius-tabs-list-shape: var(--shape);
   /* components/ui/bar-glass/bar-glass.svelte */
   --radius-tools-round: calc(var(--spacing-control-sm) / 2);
   /* cawco/tasks/TaskFields.svelte */
@@ -3203,11 +3197,6 @@
   );
   /* components/ui/bar-glass/bar-glass.svelte: where the glass's join edge meets its foot, its ring's width up */
   --spacing-join-h: calc(100% - var(--ring-w));
-  /* components/ui/segmented/segmented.ts */
-  --spacing-segmented-shape: max(
-    0px,
-    calc(var(--radius-pill) - var(--spacing-space-1))
-  );
   /* cawco/TreeMark.svelte, cawco/files/ArtifactCardBody.svelte: the hole a status dot cuts at a mark's corner, the dot's radius and its ring */
   --spacing-dot-hole: calc(var(--spacing) * 1.5 / 2 + var(--spacing) * 0.375);
   /* cawco/files/ArtifactCards.svelte: the narrowest an artifact card stands, as many columns as hold it */
