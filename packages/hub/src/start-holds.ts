@@ -8,6 +8,7 @@ import type { createLaunches } from "./launches";
 import type { HubTimer } from "./lifetime";
 import { UNREAD } from "./sends";
 import { speaksContract } from "./speaks-contract";
+import { isLive } from "./work-item-state";
 import { blockWords } from "./work-items";
 
 /**
@@ -343,6 +344,13 @@ export const createStartHolds = (
    * out first, and the machine runs one instance's envelopes in order, so the
    * message that follows lands in the process this starts. It comes back on
    * the settings it last ran with, as a revive always has.
+   *
+   * Never a session whose live work item a stop holds (work-items.ts
+   * `stopping`, tree-stops.ts): its start would take back the end the stop
+   * waits on, and the item would stand held with nothing to confirm it. The
+   * send waits, and the stop settles it with the session. On 2026-12-08 a
+   * delegate's brief went 119 ms after the stop of its cut `delegate` call,
+   * woke it, and its item stood running for two days, finish_item refused.
    */
   const wakeForSend = (
     agent: NonNullable<ReturnType<typeof ctx.registry.agent>>,
@@ -351,6 +359,13 @@ export const createStartHolds = (
   ): void => {
     const [row] = ctx.db.getInstancesByIds([instanceId]);
     if (!(row && ctx.wakesForSend(row))) {
+      return;
+    }
+    const item = row.workItemId ? ctx.db.workItem(row.workItemId) : undefined;
+    if (item?.stoppingAt && isLive(item.state)) {
+      console.info(
+        `[hub] not waking ${instanceId} for a send: a stop holds its item ${item.id} until its end is confirmed`
+      );
       return;
     }
     // Moving a session whose cache is cold is free: it is re-placed first.

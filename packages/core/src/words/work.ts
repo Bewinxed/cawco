@@ -417,6 +417,9 @@ export const workWords = {
   /** What a session a stop is walking hears when it calls finish_item or starts more work (hub tree-stops.ts). */
   stoppingRefused:
     "This session is being stopped: every delegate under it ends first, then it does. Nothing new starts and nothing is finished or landed meanwhile. End your turn.",
+  /** Who stopped an item again whose stop's end a new start took back, when its first stopper was not kept (hub tree-stops.ts `look`). */
+  stopTakenBack:
+    "its stop's end was taken back by a new start while its item was held",
   /** `stop_delegate`'s answer: the stop walks `label`'s tree, `under` sessions below it (hub tree-stops.ts). */
   stopAsked: (label: string, under: number) =>
     under === 0
