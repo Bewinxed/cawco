@@ -83,7 +83,7 @@ export const hitAreas = classesWhere((base) =>
 /** The kit, the token sheets and the board's foundations, which draw the system itself. */
 const SYSTEM = /^src\/lib\/(?:components\/ui|tokens|design-board)\//u;
 /** Whether a file is feature code: under src/, outside what draws the system. */
-const isFeature = (file) => !SYSTEM.test(file);
+export const isFeature = (file) => !SYSTEM.test(file);
 
 const FOCUS_VARIANT = /^(?:focus|focus-visible|focus-within)$/u;
 const FOCUS_DRAWS = /^-?(?:outline|ring|border|shadow|bg)(?:-|$)/u;
