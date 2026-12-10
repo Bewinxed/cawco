@@ -26,7 +26,6 @@ import {
   type ViteDevServer,
 } from "vite";
 import { z } from "zod";
-import { firstPaintChunks } from "./first-paint-chunks.ts";
 import { groupNegationsKeyed } from "./group-selectors.ts";
 import { precompressAll } from "./precompress-adapter.ts";
 import { publicOrigin } from "./public-origin.ts";
@@ -520,6 +519,13 @@ export default defineConfig(({ command }) => {
         adapter: precompressAll(adapter({ out: BUILD_OUT })),
         experimental: { remoteFunctions: true },
         version: { name: BUILD_VERSION },
+        // The whole client is one script and one stylesheet: no route's code
+        // is fetched as it is navigated to. A module fetched later is fetched
+        // from the hub, which serves the page's files, so a navigation after
+        // the hub dropped, or after an update changed the chunks' hashes
+        // under an open page, could not draw its route
+        // (house/no-deferred-load holds the app's own imports to the same).
+        output: { bundleStrategy: "single" },
         // The dashboard's one CSRF rule is its own gate (hooks.server.ts,
         // core `browser-gate.ts`), against the request's `publicOrigin`.
         // Kit's form check judged by `request.url` instead, which `vite
@@ -531,12 +537,6 @@ export default defineConfig(({ command }) => {
         csrf: { trustedOrigins: ["*"] },
       }),
       Icons({ compiler: placedIcons }),
-      // Kit's own app build's chunks: a stage's build of a design graph
-      // (`CAWCO_STAGE`, agent stage-host host.ts `buildCanvas`) has no Kit
-      // entry to split around.
-      ...(process.env.CAWCO_STAGE === "1"
-        ? []
-        : [firstPaintChunks(join(import.meta.dirname, "src/routes"))]),
     ],
     server: {
       // The dashboard's port everywhere (core `CAWCO_LOCAL_DASHBOARD_PORT`).
