@@ -125,3 +125,5 @@ scripts/lint/fixtures/design/planted-house-classes.svelte:2:16 house/hit-area
 scripts/lint/fixtures/design/planted-house-classes.svelte:2:16 design/no-unknown-classes
 scripts/lint/fixtures/design/planted-house-classes.svelte:4:11 house/focus-by-recipe
 scripts/lint/fixtures/design/planted-house-classes.svelte:4:35 house/focus-by-recipe
+scripts/lint/fixtures/design/planted-house-classes.svelte:6:18 house/rhythm-steps
+scripts/lint/fixtures/design/planted-house-classes.svelte:6:24 house/rhythm-steps
