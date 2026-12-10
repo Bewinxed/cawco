@@ -56,6 +56,8 @@ import { disclosure } from "#lib/cawco/transcript/disclosure.svelte.js";
 import { admit, left } from "#lib/cawco/transcript/tray.svelte.js";
 import type { Message } from "#lib/cawco/types.js";
 import { hub } from "#lib/platform/hub.js";
+/** `bun run check` as it printed after the row grid change, a recording kept as it is. */
+import checkOutput from "./outputs/check.txt?raw";
 
 /** The fleet's sessions the parts name, by what each is doing (sidebar-fixture.ts `SESSIONS`). */
 export const SESSIONS = {
@@ -455,17 +457,7 @@ function frontConversation(): Message[] {
         description: "Run the repository's checks after the row grid change",
       },
       40,
-      [
-        // golar-ignore-next-line house/no-separator-glyph -- a tool's output as it printed, shown verbatim in the transcript
-        "── biome check (1729 files) · 7.5s · ok",
-        // golar-ignore-next-line house/no-separator-glyph -- a tool's output as it printed, shown verbatim in the transcript
-        "── golar lint (2419 files) · 23.1s · ok",
-        // golar-ignore-next-line house/no-separator-glyph -- a tool's output as it printed, shown verbatim in the transcript
-        "── golar tsc -b (13 projects) · 8.0s · ok",
-        // golar-ignore-next-line house/no-separator-glyph -- a tool's output as it printed, shown verbatim in the transcript
-        "── knip · 4.9s · ok",
-        "check: 34 checks passed in 27.3s",
-      ].join("\n"),
+      checkOutput.trimEnd(),
       "success",
       s
     ),
