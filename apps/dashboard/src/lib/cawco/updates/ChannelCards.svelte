@@ -127,7 +127,7 @@
       {@const found = release(card.channel)}
       <RadioGroup.Item
         class={[
-          "relative flex flex-col rounded-sm bg-transparent px-space-4 pt-space-6 pb-space-4 text-start text-tx type-meta transition-control hover:bg-ui focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent no-hover:active:bg-ui unhovered:active:bg-ui",
+          "relative flex flex-col rounded-sm bg-transparent px-space-4 pt-space-6 pb-space-4 text-start text-tx type-meta transition-control hover:bg-ui focus-halo no-hover:active:bg-ui unhovered:active:bg-ui",
           edgeVariants({ rise: "flat" }),
         ]}
         value={card.channel}

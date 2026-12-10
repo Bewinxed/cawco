@@ -61,7 +61,7 @@
             look: "panel",
             press: true,
             class:
-              "mark-line type-label flex size-full min-h-14 items-box-start gap-space-2 text-start text-pretty text-tx group-data-rows/suggestions:h-auto group-data-rows/suggestions:min-h-control-md group-data-rows/suggestions:w-auto group-data-rows/suggestions:max-w-full group-data-rows/suggestions:rounded-sm group-data-rows/suggestions:edge-ink-tx-2 group-data-rows/suggestions:px-space-3 group-data-rows/suggestions:py-space-2 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2",
+              "mark-line type-label flex size-full min-h-14 items-box-start gap-space-2 text-start text-pretty text-tx group-data-rows/suggestions:h-auto group-data-rows/suggestions:min-h-control-md group-data-rows/suggestions:w-auto group-data-rows/suggestions:max-w-full group-data-rows/suggestions:rounded-sm group-data-rows/suggestions:edge-ink-tx-2 group-data-rows/suggestions:px-space-3 group-data-rows/suggestions:py-space-2 focus-halo",
           })}
           data-slot="suggestion"
           onclick={() => onpick(suggestion.text)}
