@@ -16,27 +16,38 @@
  * run takes a fresh picture as it starts, and gives the WebGL context back
  * as it ends, so nothing is held between disconnects.
  *
- * Its renderer, model and capture load only when the first wave goes out
- * (`import()`), so a page that never loses its connection never fetches
- * them.
+ * Its renderer, model and capture come with the page, imported as it is:
+ * the wave goes out when the hub stops answering, and the hub serves the
+ * page's files, so a module fetched then (`import()`) failed, and every
+ * wave on that page crossed on opacity alone.
  */
 import { LET_GO } from "@cawco/core/let-go";
-import type {
-  DotBuffer,
-  Front,
-  Particle,
-  Rect,
-  RGB,
-  Spot,
+import {
+  backgroundOf,
+  bezierEase,
+  type DotBuffer,
+  defaultStyle,
+  duration,
+  type Front,
+  forgetFonts,
+  makeParticles,
+  type Particle,
+  particleAt,
+  type Rect,
+  type RGB,
+  rimLumps,
+  type Spot,
+  singlePalette,
+  smooth,
+  snapshot,
   WaveRenderer,
-  WaveStyle,
+  type WaveStyle,
+  waveFront,
 } from "@cawco/distortion-waves";
 import { untrack } from "svelte";
 import type { Attachment } from "svelte/attachments";
 import { frameObserver } from "#lib/platform/frame-observer.js";
 import { motionOk } from "#lib/platform/motion/curves.svelte.js";
-
-type Lib = typeof import("@cawco/distortion-waves");
 
 /** The wave's numbers a caller may set, over the vertical wave's own. */
 export type WaveNumbers = Partial<
@@ -111,13 +122,9 @@ interface Run {
 
 /**
  * Where the engine stands: `new` until its first settings, `idle` between
- * runs, `loading` while the renderer, model and capture are fetched, `gone`
- * once it is let go.
+ * runs, `gone` once it is let go.
  */
-type Phase = "new" | "idle" | "loading" | "gone";
-
-/** The library, fetched or not, or refused (no WebGL 2, or the fetch failed): the change then crosses on opacity. */
-type Library = { lib: Lib } | "none" | "refused";
+type Phase = "new" | "idle" | "gone";
 
 /** The picture the lens bends, for the size it was taken at. */
 type Picture =
@@ -164,7 +171,8 @@ class Engine {
   readonly #seen;
 
   #phase: Phase = "new";
-  #library: Library = "none";
+  /** False once the page has no WebGL 2: every change then crosses on opacity. */
+  #webgl = true;
   #settings: WaveSettings | null = null;
   #want: 0 | 1 = 0;
 
@@ -202,6 +210,10 @@ class Engine {
       this.#epoch += 1;
     });
     this.#seen.observe(root);
+    // Type faces that land later are drawn into the next picture.
+    document.fonts.addEventListener("loadingdone", () => forgetFonts(), {
+      signal: this.#abort.signal,
+    });
   }
 
   /** The settings as they now stand; a change of `out` runs the wave. */
@@ -241,22 +253,16 @@ class Engine {
     }
     cancelAnimationFrame(this.#raf);
     this.#raf = 0;
-    const library = this.#library;
-    if (!motionOk.current || library === "refused") {
+    if (!(motionOk.current && this.#webgl)) {
       this.#fade(to);
       return;
     }
-    if (library === "none") {
-      this.#load();
-      return;
-    }
-    const { lib } = library;
     const settings = this.#settings;
-    if (!(settings && this.#ensureRenderer(lib))) {
+    if (!(settings && this.#ensureRenderer())) {
       this.#fade(to);
       return;
     }
-    const g = this.#measure(lib);
+    const g = this.#measure();
     if (resting) {
       this.#aim(g, settings);
     }
@@ -265,10 +271,10 @@ class Engine {
       to,
       t0: -1,
       dur: to === 1 ? settings.outMs : settings.backMs,
-      ease: to === 1 ? LINEAR : lib.bezierEase(0.22, 1, 0.36, 1),
+      ease: to === 1 ? LINEAR : bezierEase(0.22, 1, 0.36, 1),
     };
     if (resting) {
-      this.#capture(lib, g);
+      this.#capture(g);
     }
     if (this.#canvas) {
       this.#canvas.style.display = "block";
@@ -292,43 +298,10 @@ class Engine {
     this.#host.covered = to === 1;
   }
 
-  /** The renderer, model and capture, fetched as the first wave goes out. */
-  #load(): void {
-    if (this.#phase === "loading") {
-      return;
-    }
-    this.#phase = "loading";
-    import("@cawco/distortion-waves").then(
-      (lib) => {
-        if (this.#phase === "gone") {
-          return;
-        }
-        this.#phase = "idle";
-        this.#library = { lib };
-        // Type faces that land later are drawn into the next picture.
-        document.fonts.addEventListener(
-          "loadingdone",
-          () => lib.forgetFonts(),
-          { signal: this.#abort.signal }
-        );
-        this.#go(this.#want);
-      },
-      () => {
-        if (this.#phase === "gone") {
-          return;
-        }
-        this.#phase = "idle";
-        this.#library = "refused";
-        this.#fade(this.#want);
-      }
-    );
-  }
-
   readonly #tick = (ts: number): void => {
     this.#raf = 0;
     const run = this.#run;
-    const library = this.#library;
-    if (!run || typeof library === "string") {
+    if (!run) {
       return;
     }
     if (run.t0 < 0) {
@@ -340,7 +313,7 @@ class Engine {
       return;
     }
     this.#p = run.from + (run.to - run.from) * run.ease(x);
-    this.#draw(library.lib, ts);
+    this.#draw(ts);
     this.#raf = requestAnimationFrame(this.#tick);
   };
 
@@ -353,18 +326,18 @@ class Engine {
   }
 
   /** One frame of the wave at the run's progress. */
-  #draw(lib: Lib, ts: number): void {
+  #draw(ts: number): void {
     const r = this.#renderer;
     if (!r || r.lost) {
       this.#finish(this.#want);
       return;
     }
-    const g = this.#measure(lib);
+    const g = this.#measure();
     const s = this.#style;
     if (!s) {
       return;
     }
-    const front = lib.waveFront(
+    const front = waveFront(
       this.#p,
       this.#src,
       g.vw,
@@ -378,12 +351,12 @@ class Engine {
     let gain = 0;
     if (picture.state === "ready") {
       picture.lensAt ??= ts;
-      gain = lib.smooth(0, LENS_IN, ts - picture.lensAt);
+      gain = smooth(0, LENS_IN, ts - picture.lensAt);
     }
     r.setSize(g.vw, g.vh);
     r.setBlur(s.blur);
-    const lumps = lib.rimLumps(
-      this.#p * lib.duration(s),
+    const lumps = rimLumps(
+      this.#p * duration(s),
       g.vw,
       g.vh,
       s.cornerRadius,
@@ -394,7 +367,7 @@ class Engine {
     let n = 0;
     if (front.time > 0) {
       for (const part of this.#particles) {
-        lib.particleAt(part, front, this.#src, s, spot);
+        particleAt(part, front, this.#src, s, spot);
         if (spot.a <= 0.002) {
           continue;
         }
@@ -430,7 +403,7 @@ class Engine {
   }
 
   /** The element's size and corners, read again after it changes size, and the canvas sized to it. */
-  #measure(lib: Lib): Geometry {
+  #measure(): Geometry {
     const held = this.#geom;
     if (held) {
       return held;
@@ -496,11 +469,11 @@ class Engine {
       }
       canvas.style.borderRadius = corners.map((c) => `${c}px`).join(" ");
     }
-    this.#restyle(lib, g);
+    this.#restyle(g);
     return g;
   }
 
-  #restyle(lib: Lib, g: Geometry): void {
+  #restyle(g: Geometry): void {
     const settings = this.#settings;
     const canvas = this.#canvas;
     if (!(settings && canvas)) {
@@ -509,10 +482,10 @@ class Engine {
     // The scheme the element stands in, read as its `light-dark()` answers.
     const [ink = 0] = rgbOn(canvas, "light-dark(#000, #fff)");
     const s: WaveStyle = {
-      ...lib.defaultStyle("vertical"),
+      ...defaultStyle("vertical"),
       ...settings.numbers,
       ...(ink > 127 ? settings.night : undefined),
-      palette: lib.singlePalette(rgbOn(canvas, settings.tint)),
+      palette: singlePalette(rgbOn(canvas, settings.tint)),
     };
     s.cornerRadius = g.radius / g.k;
     // Hairline and dots grow with the square root of the scale: twice the
@@ -521,7 +494,7 @@ class Engine {
     s.hairlineWidth /= thin;
     s.particleSize /= thin;
     this.#style = s;
-    this.#particles = lib.makeParticles(s);
+    this.#particles = makeParticles(s);
     if (this.#dots.data.length < this.#particles.length * 3) {
       this.#dots = {
         data: new Float32Array(this.#particles.length * 3),
@@ -538,7 +511,7 @@ class Engine {
     this.#src = { x: (g.w - len) / 2 / k, y: y / k, w: len / k, h: 58 };
   }
 
-  #ensureRenderer(lib: Lib): WaveRenderer | null {
+  #ensureRenderer(): WaveRenderer | null {
     if (this.#renderer) {
       return this.#renderer.lost ? null : this.#renderer;
     }
@@ -554,9 +527,9 @@ class Engine {
       zIndex: "1",
       display: "none",
     });
-    const renderer = new lib.WaveRenderer(canvas, { alpha: true });
+    const renderer = new WaveRenderer(canvas, { alpha: true });
     if (!renderer.ok) {
-      this.#library = "refused";
+      this.#webgl = false;
       return null;
     }
     canvas.addEventListener(
@@ -595,7 +568,7 @@ class Engine {
   }
 
   /** A picture of the element as it stands, which the lens bends; the colour runs without it until it lands. */
-  #capture(lib: Lib, g: Geometry): void {
+  #capture(g: Geometry): void {
     const renderer = this.#renderer;
     if (this.#picture.state === "taking" || !renderer) {
       return;
@@ -622,39 +595,37 @@ class Engine {
       height: `${g.bh}px`,
       "box-sizing": "border-box",
     };
-    lib
-      .snapshot(root, {
-        width: g.w,
-        height: g.h,
-        scale: g.bs,
-        background: lib.backgroundOf(root),
-        skip: (el) => el === canvas || el.hasAttribute("data-dw-skip"),
-        force: (el) => (el === root ? rootForce : undefined),
-        into: this.#shot ?? undefined,
-      })
-      .then(
-        (shot) => {
-          this.#shot = shot.canvas;
-          const s = this.#style;
-          const taken = this.#picture;
-          if (
-            this.#renderer !== renderer ||
-            renderer.lost ||
-            taken.state !== "taking" ||
-            taken.epoch !== this.#epoch ||
-            !s
-          ) {
-            this.#picture = { state: "none" };
-            return;
-          }
-          renderer.setScreen(shot.canvas, g.vw, g.vh, s.blur, "content");
-          this.#picture = { state: "ready", lensAt: null };
-        },
-        () => {
-          // No picture: the colour crosses without its lens.
+    snapshot(root, {
+      width: g.w,
+      height: g.h,
+      scale: g.bs,
+      background: backgroundOf(root),
+      skip: (el) => el === canvas || el.hasAttribute("data-dw-skip"),
+      force: (el) => (el === root ? rootForce : undefined),
+      into: this.#shot ?? undefined,
+    }).then(
+      (shot) => {
+        this.#shot = shot.canvas;
+        const s = this.#style;
+        const taken = this.#picture;
+        if (
+          this.#renderer !== renderer ||
+          renderer.lost ||
+          taken.state !== "taking" ||
+          taken.epoch !== this.#epoch ||
+          !s
+        ) {
           this.#picture = { state: "none" };
+          return;
         }
-      );
+        renderer.setScreen(shot.canvas, g.vw, g.vh, s.blur, "content");
+        this.#picture = { state: "ready", lensAt: null };
+      },
+      () => {
+        // No picture: the colour crosses without its lens.
+        this.#picture = { state: "none" };
+      }
+    );
   }
 }
 
