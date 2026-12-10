@@ -11,6 +11,7 @@
     type TuneStep,
     validManualValue,
   } from "@cawco/core/stage-tune";
+  import { Input } from "#lib/components/ui/input/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { IconChevronDown } from "#lib/icons.js";
@@ -272,16 +273,17 @@
           onsubmit={commitWidth}
         >
           <span class="flex-none type-meta text-tx-2">Width</span>
-          <input
+          <Input
             aria-label="Manual {label.toLowerCase()} width"
             autocomplete="off"
             bind:value={widthDraft}
-            class={[
-              "focus-inset h-control-xs min-w-0 flex-1 rounded-sm border bg-(--ground-down) shadow-(--sunk) px-space-2 font-mono type-meta num text-tx transition duration-(--duration-slow) ease-out",
+            aria-invalid={Boolean(
               widthDraft.trim() && widthDraftValid === null
-                ? "border-caution"
-                : "border-ui-2",
-            ]}
+            ) || undefined}
+            area={false}
+            class="min-w-0 flex-1"
+            face="mono"
+            look="cell"
             oninput={() => {
               const valid = validManualValue(widthView.property, widthDraft);
               if (valid !== null) {
@@ -291,7 +293,7 @@
             onkeydown={widthKey}
             placeholder="1.5px"
             spellcheck="false"
-            type="text"
+            text="meta"
           />
           <button
             class="focus-inset h-control-xs flex-none cursor-pointer rounded-sm bg-highlight px-space-2 type-meta font-medium text-tx transition duration-(--duration-slow) ease-out disabled:pointer-events-none disabled:opacity-40 can-hover:hover:bg-ui"
@@ -322,16 +324,17 @@
             type="color"
             value={pickerHex}
           />
-          <input
+          <Input
             aria-label="Manual {label.toLowerCase()} colour"
             autocomplete="off"
             bind:value={colorDraft}
-            class={[
-              "focus-inset h-control-xs min-w-0 flex-1 rounded-sm border bg-(--ground-down) shadow-(--sunk) px-space-2 font-mono type-meta text-tx transition duration-(--duration-slow) ease-out",
+            aria-invalid={Boolean(
               colorDraft.trim() && colorDraftValid === null
-                ? "border-caution"
-                : "border-ui-2",
-            ]}
+            ) || undefined}
+            area={false}
+            class="min-w-0 flex-1"
+            face="mono"
+            look="cell"
             oninput={() => {
               const valid = validManualValue(colorView.property, colorDraft);
               if (valid !== null) {
@@ -346,7 +349,7 @@
             }}
             placeholder="#2b2926"
             spellcheck="false"
-            type="text"
+            text="meta"
           />
           <button
             class="focus-inset h-control-xs flex-none cursor-pointer rounded-sm bg-highlight px-space-2 type-meta font-medium text-tx transition duration-(--duration-slow) ease-out disabled:pointer-events-none disabled:opacity-40 can-hover:hover:bg-ui"
