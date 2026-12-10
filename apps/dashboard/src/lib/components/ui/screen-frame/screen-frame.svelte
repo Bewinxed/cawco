@@ -6,7 +6,7 @@
    * A screen drawn at its own size on a page: a phone in a bench, a page
    * shown at a phone's form in the preview, a page framed under its
    * address. It fills the box that gives it the device's size, holds the
-   * page's own ground (`bg-bg`) and clips what it shows to its corner, its
+   * ground where it stands (`ground-here`) and clips what it shows to its corner, its
    * edge the edge rule's ring.
    *
    * - `phone`: a phone's glass, the xl corner.
@@ -20,7 +20,7 @@
    * the recipe is `screenFrameVariants`.
    */
   export const screenFrameVariants = tv({
-    base: "relative size-full overflow-clip bg-bg",
+    base: "relative size-full overflow-clip ground-here",
     variants: {
       look: { phone: "rounded-xl", framed: "rounded-sm" },
       float: { true: "edge-float", false: "edge-flat" },

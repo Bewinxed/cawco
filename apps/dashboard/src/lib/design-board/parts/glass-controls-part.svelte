@@ -212,7 +212,7 @@
            bar band. -->
       <section class="flex flex-col gap-space-3" data-group="panel-head">
         {@render group("Panel header bar")}
-        <div class="grid grid-cols-fit-80 gap-space-4 bg-bg-2 p-space-4">
+        <div class="grid grid-cols-fit-80 gap-space-4 ground-below p-space-4">
           <div class="flex h-56 min-w-0 flex-col">
             <SideSurface
               items={pageItems}
@@ -223,7 +223,7 @@
               title="Release health"
             >
               <div
-                class="flex size-full flex-col gap-space-2 bg-bg p-space-6 pt-(--side-room)"
+                class="flex size-full flex-col gap-space-2 ground-here p-space-6 pt-(--side-room)"
               >
                 <p class="m-0 type-title text-tx">This week</p>
                 <p class="m-0 type-body text-tx-2">
@@ -242,7 +242,7 @@
               title="Onboarding sign-in"
             >
               <div
-                class="flex size-full flex-col gap-space-2 bg-bg p-space-6 pt-(--side-room)"
+                class="flex size-full flex-col gap-space-2 ground-here p-space-6 pt-(--side-room)"
               >
                 <p class="m-0 type-title text-tx">Welcome back</p>
                 <p class="m-0 type-body text-tx-2">
@@ -400,7 +400,7 @@
               </figure>
               <figure class="m-0 flex flex-col items-start gap-space-2">
                 <div
-                  class="flex h-bar-band items-center rounded-sm bg-bg-2 px-bar-inset"
+                  class="flex h-bar-band items-center rounded-sm ground-below px-bar-inset"
                 >
                   <BarMore label="More">
                     <DropdownMenu.Item>Undock</DropdownMenu.Item>

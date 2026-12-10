@@ -7,7 +7,7 @@
     variants: {
       variant: {
         default: "hover:text-tx",
-        outline: "bg-bg edge-flat hover:text-tx",
+        outline: "ground-here edge-flat hover:text-tx",
       },
       size: {
         default: "h-row type-body",

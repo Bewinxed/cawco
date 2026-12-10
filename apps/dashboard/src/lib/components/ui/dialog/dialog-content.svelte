@@ -262,7 +262,7 @@
             <HeadFade
               band="calc(var(--dialog-room) + var(--spacing-space-6))"
               solid="var(--dialog-room)"
-              tint="bg-(--surface-ground)"
+              tint="ground-here"
             />
           {/if}
           <div

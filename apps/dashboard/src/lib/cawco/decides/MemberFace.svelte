@@ -34,7 +34,7 @@
       "grid flex-none place-items-center overflow-hidden rounded-(--corner) size-(--side)",
       member.hue === null
         ? "bg-label-neutral text-tx-2"
-        : "bg-(--face) text-bg",
+        : "bg-(--face) text-ground-here",
     ]}
     style:--corner="{size * 0.28}px"
     style:--side="{size}px"

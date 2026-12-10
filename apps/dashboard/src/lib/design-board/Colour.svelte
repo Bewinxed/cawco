@@ -47,19 +47,21 @@ await deploy(machine, { retries: 3, dry: false });
     <figcaption class="text-tx-2 type-meta">
       Base: grounds, edges, text
     </figcaption>
-    <div class="overflow-clip rounded-lg ring ring-ui bg-bg">
+    <div class="overflow-clip rounded-lg ring ring-ui ground-here">
       <div class="flex flex-col gap-space-1 p-space-4">
         <p class="text-tx type-label">tx: Deploy the hub to build-box</p>
         <p class="text-tx-2 type-body">tx-2: Started 2 min ago by Caw</p>
         <p class="text-tx-3 type-meta">tx-3: Placeholder, disabled, faint</p>
       </div>
       <div
-        class="flex flex-col gap-space-2 border-ui border-t bg-bg-2 p-space-4"
+        class="flex flex-col gap-space-2 border-ui border-t ground-below p-space-4"
       >
-        <p class="text-tx-2 type-meta">bg-2: a well, a sidebar, a code block</p>
+        <p class="text-tx-2 type-meta">
+          ground-below: a well, a code block, a groove
+        </p>
         <div class="flex flex-wrap gap-space-2">
           <span
-            class="rounded-sm ring ring-ui bg-bg px-space-2 text-tx type-meta"
+            class="rounded-sm ring ring-ui ground-here px-space-2 text-tx type-meta"
           >
             ui: edge
           </span>

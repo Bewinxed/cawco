@@ -1,0 +1,4 @@
+/* Outside the dashboard: the rule does not read it. */
+.outside {
+  background: var(--color-bg);
+}

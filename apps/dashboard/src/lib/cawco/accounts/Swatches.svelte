@@ -29,7 +29,7 @@
       role="radio"
       type="button"
       style:--c={markColour(accountMark(swatch.hue))}
-      style:--swatch-on={"0 0 0 2px var(--swatch-ground, var(--color-bg)), 0 0 0 var(--spacing-space-1) var(--c)"}
+      style:--swatch-on={"0 0 0 2px var(--ground), 0 0 0 var(--spacing-space-1) var(--c)"}
     ></button>
   {/each}
 </div>

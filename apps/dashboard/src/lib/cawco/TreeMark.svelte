@@ -155,7 +155,7 @@
      (apps/dashboard/scripts/has-subject-check.ts). -->
 <span
   data-tree-mark
-  class="group/mark relative z-(--mark-z) inline-block size-tree-mark-size flex-none text-bg data-bare:text-tx-2"
+  class="group/mark relative z-(--mark-z) inline-block size-tree-mark-size flex-none text-ground-here data-bare:text-tx-2"
   data-box
   data-bare={fill ? undefined : ""}
   data-dot={dot}

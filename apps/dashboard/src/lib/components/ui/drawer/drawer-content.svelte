@@ -387,7 +387,7 @@
       <HeadFade
         band="var(--fade-band)"
         solid="var(--sheet-room)"
-        tint="bg-(--ground)"
+        tint="ground-here"
       />
     </div>
     <!-- The grabber and the header, one stack over

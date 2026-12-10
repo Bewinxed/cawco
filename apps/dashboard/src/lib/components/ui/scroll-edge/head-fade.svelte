@@ -33,18 +33,28 @@
   an ancestor below full opacity is a backdrop root, and the layers in it would
   have only each other to blur.
 -->
+<script lang="ts" module>
+  /**
+   * The ground the rows dissolve into, from the surface ladder where the fade
+   * stands: that level's (`ground-here`), the well's a step down beside it
+   * (`ground-below`), or that level's glass (`glass-here`). Never a ground
+   * painted by hand (the decisions ledger, L3).
+   */
+  export type HeadFadeTint = "ground-here" | "ground-below" | "glass-here";
+</script>
+
 <script lang="ts">
   import { layerBlur, layerMask, PROGRESSIVE_BLUR } from "./progressive-blur";
 
   let {
     band,
-    tint = "bg-(--ground)",
+    tint = "ground-here",
     solid,
   }: {
     /** The band's height, a CSS length: `--spacing-space-6` under a tab strip, a bar's height under a floating bar. */
     band?: string;
-    /** The ground the rows dissolve into, a background class: the chosen tab's sheet by default. */
-    tint?: string;
+    /** The ground the rows dissolve into: the ladder's where it stands by default. */
+    tint?: HeadFadeTint;
     /**
      * How much of the band, from its top, the ground covers whole, a CSS
      * length: a head whose title stands over the rows (a kit sheet's) keeps
