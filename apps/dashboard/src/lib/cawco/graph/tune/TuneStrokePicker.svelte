@@ -217,19 +217,14 @@
       {#snippet child({ props })}
         <Tip label={colorName || `${label} colour`}>
           {#snippet children(tip)}
-            <button
+            <Button
+              size="compact"
+              variant="field"
               {...tip}
               {...props}
               aria-label="{label} colour: {colorName || swatchPaint}"
-              class={[
-                "focus-inset flex h-row-compact flex-none cursor-pointer items-center gap-space-1 rounded-sm border border-transparent control control-field px-space-2 transition duration-(--duration-slow) ease-out",
-                colorDisabled && widthDisabled
-                  ? "pointer-events-none opacity-45"
-                  : "can-hover:hover:border-ui-2",
-                open && "border-ui-2",
-              ]}
+              class="flex-none"
               disabled={colorDisabled && widthDisabled}
-              type="button"
             >
               <span
                 aria-hidden="true"
@@ -245,7 +240,7 @@
                   open && "rotate-180 text-tx",
                 ]}
               />
-            </button>
+            </Button>
           {/snippet}
         </Tip>
       {/snippet}

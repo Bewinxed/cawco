@@ -40,6 +40,11 @@
            and under the pointer, so it is never made more inviting. */
         grant: "control-primary control-caution control-steady text-on-accent",
         link: "control-quiet control-steady text-accent underline-draw",
+        /* A picker's trigger that reads as the field it fills (DESIGN.md,
+           Inputs and fields: a select trigger is the input's look): the
+           field's ground, edge and lift, its edge stepping up while its
+           list stands open. */
+        field: "control-field",
       },
       size: {
         default: "h-control-md mark-h-control-md",
@@ -78,6 +83,8 @@
            as its caller places it (`absolute inset-0`): it holds no words,
            its layer the piece's hover and press. */
         cover: "size-full",
+        /* A row of the compact list's height (a design graph's tune row). */
+        compact: "h-row-compact type-label",
       },
       /* The looks its callers draw over a variant, each as they drew it. */
       /** The ink: muted, muted until the pointer is on it, or destructive. */
@@ -96,6 +103,8 @@
           answers keep no edge, invalid too, and their tint fills under it
           (the callers' `background` shorthand put the clip back at the
           border box). */
+      /** Its value is off what the house holds: its edge in the caution ink. */
+      intent: { caution: "control-caution" },
       answer: {
         deny: "control-soft text-danger",
         approve: "control-soft text-success",
@@ -149,7 +158,7 @@
           "desk:hidden max-desk:justify-start max-desk:ps-space-3 max-desk:pt-space-2 max-desk:text-tx-2 max-desk:focus-inset max-desk:group-data-floating/top:pointer-events-auto group-data-under/top:pointer-events-auto",
         /* A lane's own add (a setup's Add stage): the lane's well, a step
            down, as tall as a stage's column, its words muted. */
-        lane: "control-sunk w-full rounded-lg min-h-22 max-phone:min-h-control-md gap-space-2 text-tx-2",
+        lane: "control-sunk h-auto w-full rounded-lg min-h-22 max-phone:min-h-control-md gap-space-2 text-tx-2",
         /* A card that adds one to its set (a roster's Add member): the
            set's dashed outline at the card's corner and room, its words in
            a column. */
@@ -364,6 +373,7 @@
     seat,
     size = "default",
     tone,
+    intent,
     answer,
     hit,
     edge,
@@ -429,6 +439,7 @@
         variant: primary ? "neutral" : variant,
         size,
         tone,
+        intent,
         answer,
         hit,
         edge,

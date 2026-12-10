@@ -1,6 +1,7 @@
 <script lang="ts">
   import { edgeVariants } from "#lib/components/ui/elevated/index.js";
   import { Facts } from "#lib/components/ui/facts/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   /**
    * What CawCo adds, drawn: the network's line with the computer the hub
    * runs on, the one device CawCo adds to it (new, in the brand's ink), and
@@ -45,7 +46,11 @@
       <span class="min-w-0 wrap-anywhere">{hub}</span>
     </li>
     <li
-      class="mark-line relative flex min-w-0 items-center gap-space-1 rounded-pill recess edge-flat edge-ink-accent px-space-2 py-space-1 type-meta text-accent"
+      class={wellVariants({
+        flush: true,
+        class:
+          "mark-line relative flex min-w-0 items-center gap-space-1 rounded-pill edge-ink-accent px-space-2 py-space-1 type-meta text-accent",
+      })}
     >
       <IconPlus aria-hidden="true" class="size-icon-16" />
       <span class="whitespace-nowrap">cawco</span>
