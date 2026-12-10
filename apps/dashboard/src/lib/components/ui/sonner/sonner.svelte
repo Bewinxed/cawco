@@ -168,8 +168,7 @@
      area, and the sheet that covers it on a phone or a narrow tablet is
      never painted over. -->
 <div
-  class="pointer-events-none fixed inset-0 z-(--layer-top) data-under-nav:z-(--z-held)"
-  style:--z-held="calc(var(--layer-float) - 10)"
+  class="pointer-events-none fixed inset-0 z-(--layer-top) data-under-nav:z-(--layer-toast-held)"
   bind:this={layer}
   data-slot="toast-layer"
   {@attach topLayer}

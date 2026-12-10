@@ -55,7 +55,7 @@ export function outlineLayer(): OutlineLayer {
     "class",
     "pointer-events-none fixed inset-0 size-full overflow-visible"
   );
-  svg.style.zIndex = "calc(var(--layer-float) - 3)";
+  svg.style.zIndex = "var(--layer-hang-outline)";
   svg.setAttribute("data-slot", "hang-outline");
   svg.setAttribute("aria-hidden", "true");
   svg.innerHTML = `<defs>
