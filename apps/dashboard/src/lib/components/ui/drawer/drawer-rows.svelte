@@ -30,7 +30,9 @@
     <button
       class={[
         menuItemVariants(),
-        "flex items-center gap-space-3 px-space-3 type-label text-tx can-hover:hover:bg-ui",
+        // Hung into the drawer's gutter (design.css `mark-hang`), so its
+        // glyph stands on the title's edge and its fill overhangs it.
+        "mark-hang type-label text-tx can-hover:hover:bg-ui",
       ]}
       data-menu-item
       onclick={() => {
