@@ -33,11 +33,16 @@ import {
 import { hostEnvironment } from "@cawco/core/session-env";
 import { systemProgram } from "@cawco/core/workspace-needs";
 import {
+  type WorkspaceStore,
+  workspaceStoresSync,
+} from "@cawco/core/workspace-stores";
+import {
   storeAt,
   workspaceMaestroHome,
   workspaceXdgDirs,
 } from "../boundary-env";
 import { pnpmGlobalConfig } from "../host-stores";
+import { miseGlobalConfig, misePlugins } from "../version-managers";
 import { makeRuntimeDir, ownInScratch } from "./exec";
 import { gitTemplateOf, roOf, scratchOf, stateDir } from "./state";
 
@@ -52,8 +57,9 @@ import { gitTemplateOf, roOf, scratchOf, stateDir } from "./state";
  * workspace writes its scratch dir, so a folder of it that a link the
  * workspace planted leads out of it ({@link ownInScratch}) is never made
  * through or written into, and the log says so; the git config link, the
- * bunfig and pnpm's config go only into a config home of the scratch dir's
- * own, and yarn's link only into a data home of its own.
+ * bunfig, pnpm's and mise's config go only into a config home of the
+ * scratch dir's own, and yarn's and mise's plugins' links only into a data
+ * home of its own.
  */
 export const makeDirs = async (id: string): Promise<void> => {
   const tooLong = scratchSocketProblem(id);
@@ -94,8 +100,17 @@ export const makeDirs = async (id: string): Promise<void> => {
     await writeBunConfig(xdg.config);
     await writePnpmConfig(id, xdg.config);
   }
+  const mise = workspaceStoresSync(id)?.stores.find(
+    (store) => store.name === "mise"
+  );
+  if (mise && !planted.includes(xdg.config)) {
+    await writeMiseConfig(id, xdg.config);
+  }
   if (!planted.includes(xdg.data)) {
     await linkYarnFolder(id, xdg.data);
+    if (mise) {
+      await linkMisePlugins(id, xdg.data, mise);
+    }
   }
   // Its `TMPDIR`'s short name on macOS, made again after a restart cleared it.
   linkWorkspaceTmp(id);
@@ -279,6 +294,80 @@ const linkYarnFolder = async (id: string, dataHome: string): Promise<void> => {
   } catch (error) {
     if (!isExisting(error)) {
       throw error;
+    }
+  }
+};
+
+/**
+ * `<config home>/mise/config.toml`, the global config of every mise the
+ * workspace runs (its `XDG_CONFIG_HOME`): what resolves tool versions in the
+ * config files mise reads under the host's home dir (version-managers.ts
+ * `miseGlobalConfig`: `[tools]`, the aliases, the plugins' sources, the
+ * settings), never their `[env]`. With mise's own data home the workspace's,
+ * a shim inside found no global config and no install, said "bun is not a
+ * valid shim", and node fell through to the system's; with this and the
+ * host's installs as shared installs (`MISE_SHARED_INSTALL_DIRS`,
+ * boundary-env.ts `workspaceManagerEnv`) it resolves what the person's shell
+ * resolves, and installs what the host lacks into the workspace's data home.
+ * Written over CawCo's own before ({@link writeOwn}), so it follows the host's
+ * config at each boundary start; one the workspace wrote (`mise use -g`) is
+ * its own to keep.
+ */
+const writeMiseConfig = async (
+  id: string,
+  configHome: string
+): Promise<void> => {
+  const dir = join(configHome, "mise");
+  if (!(await ownInScratch(id, dir))) {
+    console.warn(
+      `[workspace] ${id}: ${dir} leads out of its scratch dir through a link in it, so mise's config was not written there`
+    );
+    return;
+  }
+  await makeFolder(dir);
+  const config = await miseGlobalConfig();
+  await writeOwn(
+    join(dir, "config.toml"),
+    `${OWN_MARK} the tool versions, aliases, plugins and settings of the host's mise config under\n# the home dir, never its [env]. A project's own mise.toml overrides it.\n${config ?? ""}`
+  );
+};
+
+/**
+ * `<data home>/mise/plugins/<name>`, a link to each of the host's mise
+ * plugins (version-managers.ts `misePlugins`): a plugin-backed tool's shim
+ * runs its plugin's scripts. A plugin the workspace installs goes beside
+ * them, its own; a link of CawCo's to a plugin the host no longer has, or
+ * has elsewhere, is made again. Made only in a data home of the scratch
+ * dir's own ({@link makeDirs}).
+ */
+const linkMisePlugins = async (
+  id: string,
+  dataHome: string,
+  store: WorkspaceStore
+): Promise<void> => {
+  const dir = join(dataHome, "mise", "plugins");
+  if (!(await ownInScratch(id, dir))) {
+    console.warn(
+      `[workspace] ${id}: ${dir} leads out of its scratch dir through a link in it, so mise's plugins were not linked there`
+    );
+    return;
+  }
+  await makeFolder(dir);
+  for (const plugin of await misePlugins(store)) {
+    const link = join(dir, plugin.name);
+    const had = await readlink(link).catch(() => undefined);
+    if (had === plugin.path) {
+      continue;
+    }
+    if (had !== undefined) {
+      await rm(link, { force: true });
+    }
+    try {
+      await symlink(plugin.path, link);
+    } catch (error) {
+      if (!isExisting(error)) {
+        throw error;
+      }
     }
   }
 };

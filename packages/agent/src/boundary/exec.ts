@@ -23,18 +23,22 @@ import { secondsOf } from "@cawco/core/time";
 import { gitWaitWords } from "@cawco/core/words/git-waits";
 import { workspaceIdKind } from "@cawco/core/workspace-id";
 import { systemProgram, trustedPath } from "@cawco/core/workspace-needs";
+import { workspaceStoresSync } from "@cawco/core/workspace-stores";
 import { Deferred, Effect, Schema } from "effect";
 import {
   AGENT_SOCKET_ENV,
   hostCaEnv,
   workspaceMaestroEnv,
+  workspaceManagerEnv,
   workspaceStoreEnv,
+  workspaceXdgDirs,
   workspaceXdgEnv,
 } from "../boundary-env";
 import { runPromise } from "../daemon-runtime";
 import { gitDoorEnv, gitHelperDirOf } from "../hub-git";
 import type { SessiondClient } from "../sessiond-client";
 import { toolDoorOf } from "../tool-door";
+import { type PathRule, versionManagerPathRules } from "../version-managers";
 import { perl } from "./hook-judge";
 import { chromiumShimOf, guardedGhConfigOf } from "./shims";
 import {
@@ -182,7 +186,9 @@ export class Unstarted extends Schema.TaggedError<Unstarted>()("Unstarted", {
 /**
  * What every command runs with besides its caller's environment: the
  * host stores it reaches and its own caches (`workspaceStoreEnv`), its own XDG config, data and
- * state homes (`workspaceXdgEnv`), Maestro's home and temp dir in the
+ * state homes (`workspaceXdgEnv`), the version managers' roots it reaches
+ * (`workspaceManagerEnv`, after the XDG homes those managers would otherwise
+ * follow), Maestro's home and temp dir in the
  * workspace (`workspaceMaestroEnv`), the host's CA store (`hostCaEnv`: TLS
  * verifies against it whatever binary is first on PATH), node's own clients
  * on the boundary's proxy as every other tool is (`NODE_USE_ENV_PROXY`:
@@ -212,6 +218,7 @@ const commandEnv = (id: string, clone: string): string[] => [
   ...Object.entries({
     ...workspaceStoreEnv(id),
     ...workspaceXdgEnv(id),
+    ...workspaceManagerEnv(id, clone),
     ...workspaceMaestroEnv(id),
     ...hostCaEnv(),
     // https://nodejs.org/learn/http/enterprise-network-configuration: "This
@@ -372,6 +379,53 @@ const claudeCwdTail = (id: string): string => {
 };
 
 /**
+ * A bash function, `ordered_path PATH`, that prints PATH ordered for the
+ * version managers the workspace reaches (version-managers.ts
+ * `versionManagerPathRules`): each rule's shims dir moved ahead of the first
+ * dir under its root before it, and its own shims dir right after it. Every
+ * other dir keeps its place, an empty one (the working dir) included. None
+ * when no manager has shims.
+ */
+const orderedPath = (rules: readonly PathRule[]): string => {
+  if (rules.length === 0) {
+    return "";
+  }
+  const words = (pick: (rule: PathRule) => string) =>
+    rules.map((rule) => shellQuote(pick(rule))).join(" ");
+  return `rule_shims=(${words((rule) => rule.shims)})
+rule_roots=(${words((rule) => rule.root)})
+rule_owns=(${words((rule) => rule.own ?? "")})
+ordered_path() {
+  local rest="$1:" r i at first s o
+  local -a dirs=() next=()
+  while [ -n "$rest" ]; do dirs+=("\${rest%%:*}"); rest=\${rest#*:}; done
+  for r in "\${!rule_shims[@]}"; do
+    s=\${rule_shims[r]}
+    o=\${rule_owns[r]}
+    at=-1
+    first=-1
+    for i in "\${!dirs[@]}"; do [ "\${dirs[i]}" = "$s" ] && { at=$i; break; }; done
+    [ "$at" -ge 0 ] || continue
+    for ((i = 0; i < at; i++)); do
+      case \${dirs[i]} in "\${rule_roots[r]}"/*) first=$i; break ;; esac
+    done
+    next=()
+    for i in "\${!dirs[@]}"; do
+      if [ "$i" -eq "$first" ] || { [ "$i" -eq "$at" ] && [ "$first" -lt 0 ]; }; then
+        next+=("$s")
+        [ -z "$o" ] || next+=("$o")
+      fi
+      [ "$i" -eq "$at" ] || next+=("\${dirs[i]}")
+    done
+    dirs=("\${next[@]}")
+  done
+  local IFS=:
+  printf '%s' "\${dirs[*]}"
+}
+`;
+};
+
+/**
  * The executor's text for the boundary whose host is `held.pid`, which it
  * signals (`kill -USR1`) and looks for (`kill -0`). Undefined for the form's
  * own text (plan.ts `planFor`), which is hashed and never run, and names no
@@ -407,9 +461,16 @@ export const execScript = (
   // The workspace's read-only bin first: the hub's git helpers (`hub-git.ts`)
   // and, on macOS, the toolchain shims, one folder.
   const helpers = `${gitHelperDirOf(id)}:`;
+  // The caller's PATH ordered for the version managers the workspace
+  // reaches: each one's shims ahead of its own frozen install dirs.
+  const rules = versionManagerPathRules(
+    workspaceStoresSync(id)?.stores ?? [],
+    join(workspaceXdgDirs(id).data, "mise", "shims")
+  );
+  const ordering = orderedPath(rules);
   // The PATH asked for: the launch keeps of it what the boundary lets a
   // command search (runner.ts `LAUNCH`).
-  const path = `printf '%s' ${shellQuote(helpers)}"$caller_path" > "$req/path"`;
+  const path = `printf '%s' ${shellQuote(helpers)}"${ordering ? '$(ordered_path "$caller_path")' : "$caller_path"}" > "$req/path"`;
   return `#!${systemProgram("bash")}
 # CawCo workspace ${id}: runs one shell command inside the workspace's boundary.
 # exec [--session [--cwd-out FILE] | --claude] COMMAND — a session's command
@@ -418,7 +479,7 @@ export const execScript = (
 caller_path=$PATH
 PATH=${shellQuote(trustedPath())}
 export PATH
-# This command is this generation's from here until it exits: the agent keeps
+${ordering}# This command is this generation's from here until it exits: the agent keeps
 # the generation running while the mark names a live executor.
 marks=${shellQuote(commandsOf(id, held.gen))}
 mark="$marks/$$"

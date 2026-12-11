@@ -15,6 +15,7 @@ import {
   type StoreName,
   workspaceStoresSync,
 } from "@cawco/core/workspace-stores";
+import { versionManagerEnv } from "./version-managers";
 
 /**
  * Where the host's operating system keeps its trusted CA certificates: the
@@ -85,11 +86,11 @@ export const workspaceXdgDirs = (
  * The environment every command of workspace `id` runs with for its XDG base
  * dirs: its own config, data and state homes ({@link workspaceXdgDirs}). Its
  * cache home is the host's, under its view's overlay, or its own
- * ({@link workspaceStoreEnv}). Two readers
- * of the host's data home keep reading it, read-only as before: uv's managed
- * Pythons and its tools (`uv python dir`, `uv tool dir` follow
- * `XDG_DATA_HOME`), so `uv` finds the interpreters it found before and never
- * downloads one per workspace. Git's own config dir goes on being read
+ * ({@link workspaceStoreEnv}). uv's tools in the host's data home are still
+ * read there (`uv tool dir` follows `XDG_DATA_HOME`), and its managed
+ * Pythons are a store ({@link workspaceStoreEnv}). A version manager that
+ * follows these homes is pointed back at its root on the host
+ * ({@link workspaceManagerEnv}). Git's own config dir goes on being read
  * through a link in the config home (boundary/package-managers.ts `makeDirs`).
  */
 export const workspaceXdgEnv = (id: string): Record<string, string> => {
@@ -98,7 +99,6 @@ export const workspaceXdgEnv = (id: string): Record<string, string> => {
     XDG_CONFIG_HOME: own.config,
     XDG_DATA_HOME: own.data,
     XDG_STATE_HOME: own.state,
-    UV_PYTHON_INSTALL_DIR: join(xdgDataHome(), "uv", "python"),
     UV_TOOL_DIR: join(xdgDataHome(), "uv", "tools"),
   };
 };
@@ -167,6 +167,10 @@ export const storeAt = (id: string, name: StoreName): string | undefined =>
  *   (hardlink) "falling back to full copy" of every file into each
  *   environment, and a symlink links to the host's unpacked wheel. On macOS
  *   uv clones from the workspace's own clone of the cache, its default.
+ *   `UV_PYTHON_INSTALL_DIR`, the host's managed Pythons as the workspace
+ *   reaches them, so uv runs the interpreters the host has and installs one
+ *   it lacks into the workspace's upper or clone; a host with no uv leaves it
+ *   to uv's default, the workspace's own data home.
  * - npm: `npm_config_cache`, the host's npm cache: nothing it holds is
  *   downloaded again, and npm copies it into the project.
  * - pnpm and Yarn: their stores in the workspace's config and data homes
@@ -176,8 +180,10 @@ export const storeAt = (id: string, name: StoreName): string | undefined =>
  *   uses it ("We set the mtime on a cache file on each use",
  *   src/cmd/go/internal/cache/cache.go), which over an overlay would copy
  *   every entry it touches up.
- * - Cargo: `CARGO_HOME`, the host's, read in place, its credentials denied
- *   (core paths/host-policy.ts `credentialStores`). Maven reads the host's
+ * - Cargo: `CARGO_HOME`, the host's under its view's overlay, its
+ *   credentials denied (core paths/host-policy.ts `credentialStores`); on
+ *   macOS its own clone, the credentials left out of it (host-stores.ts
+ *   `cloneStores`). Maven reads the host's
  *   `~/.m2/repository` at its own path, under its overlay.
  * - Gradle: `GRADLE_RO_DEP_CACHE`, the host's dependency cache, Gradle's own
  *   read-only cache it reads in place and never writes
@@ -198,6 +204,7 @@ export const workspaceStoreEnv = (id: string): Record<string, string> => {
   return {
     ...named("bun", "BUN_INSTALL_CACHE_DIR"),
     ...named("uv", "UV_CACHE_DIR"),
+    ...named("uv-python", "UV_PYTHON_INSTALL_DIR"),
     ...(process.platform === "linux" && at("uv")
       ? { UV_LINK_MODE: "symlink" }
       : {}),
@@ -248,6 +255,19 @@ export const workspaceStoreEnv = (id: string): Record<string, string> => {
     PLAYWRIGHT_BROWSERS_PATH: hostPlaywrightBrowsers(),
   };
 };
+
+/**
+ * The environment every command of workspace `id`, cut as `clone`, runs with
+ * for the version managers it reaches (version-managers.ts
+ * `versionManagerEnv`): each manager's root pinned to where the workspace
+ * reaches it, and mise's installs and the clone's trust. Read from the
+ * workspace's record of its stores, so none before it has one.
+ */
+export const workspaceManagerEnv = (
+  id: string,
+  clone: string
+): Record<string, string> =>
+  versionManagerEnv(workspaceStoresSync(id)?.stores ?? [], clone);
 
 /**
  * The variables that name a key agent's socket: ssh-agent's, GPG's, the

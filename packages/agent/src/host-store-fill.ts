@@ -94,11 +94,11 @@ import { hostEnvironment } from "@cawco/core/session-env";
 import { readRecord, writeStateFile } from "@cawco/core/state-file";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { findProgram } from "@cawco/core/workspace-needs";
-import type { StoreName } from "@cawco/core/workspace-stores";
+import type { HostStore, StoreName } from "@cawco/core/workspace-stores";
 import { z } from "zod";
 import { hubGitEnv, isHubRemote } from "./git/hub-remote";
 import { gitLive } from "./git/run";
-import { type HostStore, hostStores, pnpmGlobalConfig } from "./host-stores";
+import { packageStores, pnpmGlobalConfig } from "./host-stores";
 import { fetchIntoPool, poolGitEnv } from "./object-pool";
 import { removeTree } from "./remove-tree";
 
@@ -637,7 +637,7 @@ const fillFrom = (source: Source, from: string): Promise<void> =>
     if (present.length === 0) {
       return;
     }
-    const stores = await hostStores();
+    const stores = await packageStores();
     for (const [tool, files] of present) {
       await fillTool(tool, files, stores, from);
     }

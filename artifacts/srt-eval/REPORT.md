@@ -156,7 +156,8 @@ Scratch only: build-box `/tmp/proto` (this workspace's own scratch dir), Mac
 | `runner.sh` | the in-sandbox runner (today's `RUNNER`, unchanged in shape) |
 | `runner-start.sh`, `runner-stop.sh` | stand-ins for sessiond starting and closing a boundary |
 | `runner-exec.sh` | the executor: FIFO hand-off, per-workspace caches, empty git template, Linux mount check |
-| `srt-exec.sh` | the rejected per-command executor, kept for the overhead comparison |
+| `srt-exec.sh` | the rejected per-command executor, kept for the overhead comparison: bare srt with the host's environment, so no workspace |
+| `toolchain-checks.sh` | version-managed tools (mise, uv's Pythons, PATH dirs through links) checked through a real workspace's executor, with every workspace command's environment |
 | `run-linux-checks.sh`, `run-mac-checks.sh` | the full runs |
 | `escape-checks.sh`, `socket-checks.sh`, `race-check.sh`, `watch-protected.ts`, `overhead.sh`, `playwright-check.mjs`, `mac-mach-register-probe.mjs`, `today-mac-profile.sh` | the individual checks |
 | `results/` | final configs (`linux.srt.json`, `macos.srt.json`), today's macOS profile as rebuilt, run logs |

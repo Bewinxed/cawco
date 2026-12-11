@@ -6,7 +6,8 @@
  * tools and both OSes answer to one policy. What either adds beyond the
  * policy is what that engine needs to hold it, each named where it is added.
  */
-import { dirname } from "node:path";
+import { readdirSync } from "node:fs";
+import { dirname, join } from "node:path";
 import type {
   FilesystemPathEntry,
   SandboxRuntimeConfig,
@@ -17,6 +18,7 @@ import { browserGatePort } from "@cawco/core/env-ports";
 import { shellQuote } from "@cawco/core/shell-quote";
 import type { Policy } from "@cawco/core/workspace-judge";
 import { systemProgram } from "@cawco/core/workspace-needs";
+import type { PathLink } from "@cawco/core/workspace-policy";
 import { hubPorts } from "./hub-ports";
 
 /**
@@ -168,6 +170,32 @@ const runtimeSocketDenies = (
  *   binds whole a directory just below the root that ripgrep could not read
  *   (`unreadableDirectories`), at any depth setting.
  */
+/**
+ * `read` as srt may bind it back with the overlaid stores `overlaid` written
+ * under it: whole when none lies under it, else what it holds beside them,
+ * each the same way. srt binds a hidden dir's write paths back first and its
+ * read paths after (linux-sandbox-utils.js `pushReadDenyDirMounts` at
+ * 0.0.81), and bwrap binds a read path whole with every mount under it,
+ * made read-only: a read of `~/.local/share/uv` laid over the overlay at
+ * `~/.local/share/uv/python`, and uv could install no Python there. What
+ * `read` holds is listed now; one it cannot list stays whole.
+ */
+const readAround = (read: string, overlaid: readonly string[]): string[] => {
+  if (!overlaid.some((store) => store !== read && within(store, read))) {
+    return [read];
+  }
+  let names: string[];
+  try {
+    names = readdirSync(read);
+  } catch {
+    return [read];
+  }
+  return names.flatMap((name) => {
+    const path = join(read, name);
+    return overlaid.includes(path) ? [] : readAround(path, overlaid);
+  });
+};
+
 export const srtSettings = (
   policy: Policy,
   place: SrtPlace
@@ -186,7 +214,7 @@ export const srtSettings = (
       ...runtimeSocketDenies(policy, place.containerSockets),
     ]),
     allowRead: literal([
-      ...policy.allowRead,
+      ...policy.allowRead.flatMap((read) => readAround(read, place.overlaid)),
       ...place.overlaid,
       place.srtTmp,
       ...(place.bunNode ? [place.bunNode] : []),
@@ -227,9 +255,17 @@ export const srtSettings = (
  * bwrap still reads the file from its start. What srt runs with no tmpfs (its
  * namespace probe, `--version`) runs as it is. A command whose words this
  * cannot read starts no sandbox, in its own words.
+ *
+ * Before the remounts, each of `links` (core workspace-policy.ts
+ * `pathLinksUnder`: the links on the way of a PATH dir in a hidden dir) is
+ * made again (`--symlink`) where it lies in one of those tmpfs, so the
+ * PATH's own spelling of the dir (`~/.sdkman/candidates/java/current/bin`)
+ * leads where srt bound it back, its real path. One where srt bound
+ * something at or above its path is left as srt made it.
  */
 export const readOnlyDeniesBwrap = (
-  real: string
+  real: string,
+  links: readonly PathLink[] = []
 ): string => `#!${systemProgram("bash")}
 set -u
 real=${shellQuote(real)}
@@ -242,6 +278,9 @@ if (( count >= 4 )) && [[ \${words[count-4]} == -- && \${words[count-2]} == -c ]
   tail=("\${words[@]:count-4}")
 fi
 landings=()
+binds=()
+link_at=(${links.map((link) => shellQuote(link.at)).join(" ")})
+link_to=(${links.map((link) => shellQuote(link.to)).join(" ")})
 scan() {
   local all=("$@") at=0 fd word
   while (( at < \${#all[@]} )); do
@@ -249,6 +288,10 @@ scan() {
       --tmpfs)
         landings+=("\${all[at+1]}")
         at=$((at + 2))
+        ;;
+      --bind|--ro-bind|--dev-bind|--bind-try|--ro-bind-try|--dev-bind-try)
+        binds+=("\${all[at+2]}")
+        at=$((at + 3))
         ;;
       --args)
         fd=\${all[at+1]}
@@ -284,7 +327,16 @@ for landing in "\${landings[@]}"; do
     remounts+=(--remount-ro "$landing")
   fi
 done
-exec "$real" "\${head[@]}" "\${remounts[@]}" "\${tail[@]}"
+under() { [[ $1 == "$2" || $1 == "$2"/* ]]; }
+symlinks=()
+for i in "\${!link_at[@]}"; do
+  at=\${link_at[i]}
+  hidden=
+  for landing in "\${landings[@]}"; do under "$at" "$landing" && hidden=1; done
+  for bound in "\${binds[@]}"; do under "$at" "$bound" && hidden=; done
+  [[ -n $hidden ]] && symlinks+=(--symlink "\${link_to[i]}" "$at")
+done
+exec "$real" "\${head[@]}" "\${symlinks[@]}" "\${remounts[@]}" "\${tail[@]}"
 `;
 
 /** A path as a Seatbelt string. */

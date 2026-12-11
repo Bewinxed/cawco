@@ -15,6 +15,10 @@
  * - macOS: Seatbelt makes no mounts, so each store is an APFS clone of the
  *   host's in the workspace's scratch dir, made as the workspace's boundary
  *   first starts, sharing its blocks with the host's until written.
+ *
+ * A store read in place on either OS (Gradle's read-only cache, mise's
+ * installs, a version manager whose own files name its root) is reached at
+ * the host's path and never written.
  */
 
 import { readFileSync } from "node:fs";
@@ -23,16 +27,18 @@ import { workspaceStoresFile } from "./paths/workspace";
 import { readRecord } from "./state-file";
 
 /**
- * The tools whose stores a workspace reaches, by the name its record and
- * its words give each. `cache` is the host's cache home (`XDG_CACHE_HOME`),
- * where Grype's database, Hugging Face's models and Playwright's browsers
- * are; `gradle` is Gradle's dependency cache, which Gradle reads in place as
- * its read-only cache and never writes.
+ * The package tools whose stores a workspace reaches, by the name its record
+ * and its words give each. `cache` is the host's cache home
+ * (`XDG_CACHE_HOME`), where Grype's database, Hugging Face's models and
+ * Playwright's browsers are; `gradle` is Gradle's dependency cache, which
+ * Gradle reads in place as its read-only cache and never writes; `uv-python`
+ * is where uv installs the Pythons it manages (`uv python dir`).
  */
-const StoreNameSchema = z.enum([
+const PACKAGE_STORE_NAMES = [
   "cache",
   "bun",
   "uv",
+  "uv-python",
   "npm",
   "pnpm",
   "yarn",
@@ -40,8 +46,58 @@ const StoreNameSchema = z.enum([
   "cargo",
   "maven",
   "gradle",
+] as const;
+export type PackageStoreName = (typeof PACKAGE_STORE_NAMES)[number];
+
+/**
+ * The version managers whose roots a workspace reaches, so a command inside
+ * resolves a managed tool to the version the person's own shell resolves,
+ * and installs a version the host lacks into the workspace's own store
+ * (agent version-managers.ts). `mise-dotnet` is the shared root mise
+ * installs every .NET SDK into; `goroot` is a Go toolchain kept under the
+ * home dir, read in place.
+ */
+const VERSION_MANAGER_NAMES = [
+  "mise",
+  "mise-dotnet",
+  "proto",
+  "aqua",
+  "asdf",
+  "pyenv",
+  "rbenv",
+  "nodenv",
+  "goenv",
+  "jenv",
+  "sdkman",
+  "volta",
+  "rustup",
+  "conda",
+  "micromamba",
+  "pixi",
+  "rye",
+  "homebrew",
+  "ghcup",
+  "goroot",
+] as const;
+export type VersionManagerName = (typeof VERSION_MANAGER_NAMES)[number];
+
+const StoreNameSchema = z.enum([
+  ...PACKAGE_STORE_NAMES,
+  ...VERSION_MANAGER_NAMES,
 ]);
 export type StoreName = z.infer<typeof StoreNameSchema>;
+
+/** Whether store `name` is a version manager's root ({@link VERSION_MANAGER_NAMES}). */
+export const isVersionManager = (name: StoreName): name is VersionManagerName =>
+  (VERSION_MANAGER_NAMES as readonly string[]).includes(name);
+
+/** A store the host has, and whether a workspace writes it through an overlay or clone, or only reads it in place. */
+export interface HostStore {
+  readonly host: string;
+  readonly name: StoreName;
+  /** Read in place, never written (Gradle's read-only dependency cache, mise's installs): no overlay, no clone. */
+  readonly readOnly: boolean;
+}
 
 /** One store a workspace reaches. */
 const WorkspaceStoreSchema = z.object({
