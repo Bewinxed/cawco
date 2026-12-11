@@ -1325,7 +1325,7 @@
 
 <section
   aria-label={browserWords.view}
-  class="absolute inset-x-0 top-0 bottom-keyboard-lift flex flex-col min-h-0 pt-side-room"
+  class="absolute inset-0 flex flex-col min-h-0 pt-side-room"
   data-browser-host={host ?? undefined}
   data-browser-mine={mine || undefined}
   data-slot="browser-view"

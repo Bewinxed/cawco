@@ -17,9 +17,9 @@
           --drawer-max-height, else the recipe's 85vh), whatever it holds, so
           vaul's stops, shares of the screen's height, each hold one height
           (Files, Caw's sheet, the peek on a touch screen); or one capped at
-          the visible area less the room under the screen's top (`visible`:
-          New Session, Caw's preview). The placed sheet's
-          max-height keeps it inside the visible area (app.css). */
+          the window (`100dvh`) less the room under the screen's top
+          (`visible`: New Session, Caw's preview). The placed sheet's
+          max-height keeps it inside the window (app.css). */
       height: {
         shrink: "min-h-0",
         cap: "vaul-drawer-direction-bottom:h-drawer-max-height [--drawer-max-height:85vh]",
@@ -72,10 +72,9 @@
   import { LayerClose } from "#lib/components/ui/layer-close/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
-  import { held, ownPresses, topLayer } from "#lib/components/ui/top-layer.js";
+  import { ownPresses, topLayer } from "#lib/components/ui/top-layer.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { mirror } from "#lib/platform/page-marks.js";
-  import { visible } from "#lib/platform/visible-viewport.svelte.js";
   import type { WithoutChildrenOrChild } from "#lib/utils.js";
   import { cn } from "#lib/utils.js";
   import DrawerOverlay from "./drawer-overlay.svelte";
@@ -153,7 +152,7 @@
        * that box, so vaul's stops, measured on the container, are heights
        * over the surface's foot wherever the surface stands (a panel's well
        * on a desk, a phone's sheet at any of its stops). The kit does not
-       * place it on the screen's visible area, and it keeps no safe area
+       * place it on the window's foot, and it keeps no safe area
        * clear: the surface's foot is not the screen's.
        */
       contained?: boolean;
@@ -216,31 +215,6 @@
           ? ["bottom"]
           : []
     );
-  });
-
-  /**
-   * The visible area as the sheet's --visible-top and --visible-height,
-   * from the one measurement of it (platform/visible-viewport); app.css places
-   * a bottom sheet the kit marks `data-placed` on the visible area from the
-   * two. They are written on the node one property at a time, never into
-   * its `style` prop: a changed style attribute is written whole, so each
-   * step of the keyboard closing dropped the transform vaul writes on the
-   * node while a finger drags it, and the sheet jumped. A redraw of the
-   * attribute (vaul's own snap-point height as the window changes) takes
-   * them with it, so they are written again whenever the attribute changes.
-   */
-  $effect(() => {
-    const node = ref;
-    // A frame that holds the sheet (a states file's, a preview's question
-    // layer) is its screen: it stands on that frame's foot.
-    if (!node || hosted || contained || held(node)) {
-      return;
-    }
-    const placed = visible.height > 0;
-    return holdStyle(node, {
-      "--visible-top": placed ? `${visible.top}px` : null,
-      "--visible-height": placed ? `${visible.height}px` : null,
-    });
   });
 
   const head = sheetHeadVariants();

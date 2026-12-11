@@ -7,7 +7,7 @@
    *
    * - **Where it stands.** Centred over the scrim, the page behind it held
    *   and the focus kept inside it; under the phone line the kit's bottom
-   *   sheet, lifted over the keyboard. A press on the scrim leaves it open
+   *   sheet. A press on the scrim leaves it open
    *   (the owner: "IT'S A MODAL"); × and Esc close it, and on a phone a
    *   finger dragging the sheet down is its ×.
    * - **Closing minimizes the work.** On an install it flies into the
@@ -34,7 +34,6 @@
     pinned,
   } from "#lib/platform/motion/curves.svelte.js";
   import { closeInto, land } from "#lib/platform/motion/share.svelte.js";
-  import { visible } from "#lib/platform/visible-viewport.svelte.js";
   import { page } from "$app/state";
   import { connect, INSTALL_PARAM, parkedAt, phone } from "./installs.svelte";
   import OutcomeStep from "./OutcomeStep.svelte";
@@ -84,25 +83,6 @@
       ? own
       : parkedAt(connect.id);
   }
-
-  /**
-   * On a phone the sheet stands on the visual viewport's foot, so a
-   * keyboard coming up lifts it by as much of the screen's foot as the
-   * keyboard covers, and it is never taller than the room the keyboard
-   * leaves: the visible area as visible-viewport measures it.
-   */
-  const keyboard = $derived(Math.round(visible.covered));
-  const room = $derived(visible.height);
-  /**
-   * As tall as it holds, up to the room under the screen's top (its safe
-   * area, or `space-7`), as the new-session sheet is: a running install's
-   * Stop question is taller than the kit sheet's 85vh.
-   */
-  const lifted = $derived(
-    phone.current
-      ? `bottom: ${keyboard}px; max-height: calc(${room > 0 ? `${room}px` : "100dvh"} - max(env(safe-area-inset-top), var(--spacing-space-6)));`
-      : undefined
-  );
 
   /** A reload or a closed tab takes nothing typed with it: a draft save still waiting goes as the page does. */
   $effect(() => {
@@ -324,7 +304,6 @@
       // `arrive` places it, once the window is laid out.
       event.preventDefault();
     }}
-    style={lifted}
     width="connect"
     bind:ref={surface}
   >

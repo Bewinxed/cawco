@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { StagesView, TaskSummary } from "@cawco/core/task-views";
   import { DAY_MS, MINUTE_MS } from "@cawco/core/time";
-  import { onMount, type Snippet, untrack } from "svelte";
+  import { type Snippet, untrack } from "svelte";
   /**
    * Fixture for TaskBeside.stories.ts: a conversation and what stands
    * beside it (SideSplit), as SessionPane composes them. The transcript is
@@ -18,7 +18,6 @@
   import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { hub } from "#lib/platform/hub.js";
-  import { trackVisibleViewport } from "#lib/platform/visible-viewport.svelte.js";
   import MessageBody from "../MessageBody.svelte";
   import { provideMarkdownFleet } from "../markdown-fleet";
   import { liveMarkdown } from "../markdown-live";
@@ -252,9 +251,6 @@
     }
   });
 
-  // The visible area the sheet takes its stops from, as the app's root
-  // layout publishes it.
-  onMount(trackVisibleViewport);
   // The fleet the preview's pane reads, as the app's layout sets it.
   setPaneFleet(fleetPane);
   provideMarkdownFleet(() => liveMarkdown);

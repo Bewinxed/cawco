@@ -24,9 +24,7 @@
   that side's room. Always `--spacing-space-2` from the pill as drawn, its focus
   ring included, inside the well. A pin not on the page (its element gone)
   stands at the well's top-right. On a phone, under a finger, and wherever
-  the pane says so (`sheet`), it is the well's foot sheet, full width,
-  standing over a software keyboard by the well's `--keyboard-lift`
-  (PreviewPane) so its field stays in view while the page keeps its box.
+  the pane says so (`sheet`), it is the well's foot sheet, full width.
 
   Where it stands is chosen once (`plan`: the side, what it stands beside,
   its tallest) and chosen again only when the well, the card's size or what
@@ -624,7 +622,7 @@
   class={[
     "group/pour pointer-events-auto absolute z-2 flex flex-col max-h-(--float-max)",
     sheet
-      ? "inset-x-0 bottom-keyboard-lift w-full max-h-over-keyboard-70"
+      ? "inset-x-0 bottom-0 w-full max-h-well-share-70"
       : "left-0 top-0 w-float-w will-change-transform",
     !(sheet || card) && popMotion,
   ]}

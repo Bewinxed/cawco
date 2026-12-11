@@ -24,10 +24,6 @@
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { holdSkipped } from "#lib/platform/motion/rest.js";
   import { land, waiting } from "#lib/platform/motion/share.svelte.js";
-  import {
-    visible as visibleArea,
-    visibleFoot,
-  } from "#lib/platform/visible-viewport.svelte.js";
   import { closePeeks } from "../HoverPanel.svelte";
   import { lightbox } from "../lightbox/lightbox-state.svelte";
   import { previewsStore } from "../stores/previews.svelte";
@@ -168,51 +164,6 @@
   let abovePill = $state(0);
   /** The pill's room: from its top to the screen's foot. */
   let pillRoom = $state(0);
-  /** The sheet's geometry as last measured with no keyboard up: what a phone's sheet keeps while one is. */
-  let atRest: {
-    aboveComposer: number;
-    abovePill: number;
-    composerRoom: number;
-    hostHeight: number;
-    pillRoom: number;
-    viewportHeight: number;
-  } | null = null;
-  /** A software keyboard covers the screen's bottom (visible-viewport's `data-keyboard`). */
-  const keyboardUp = () =>
-    document.documentElement.hasAttribute("data-keyboard");
-  /**
-   * On a phone the open sheet covers the composer, and a keyboard raised
-   * while the focus is anywhere but the page's frame (a field of the
-   * sheet's own: the Comments sheet's search, a thread's Reply, a new
-   * comment's field) moves none of it: the sheet keeps the
-   * place it has with the keyboard down, so the page in it neither moves
-   * nor resizes, and the pane lifts what holds the field over the keyboard
-   * (PreviewPane `--keyboard-lift`). A field of the page's own (the frame
-   * holds the focus) is the page's to bring into view, and there the sheet
-   * stands on the keyboard, as it does on an ask's card it folds onto.
-   * Whether it holds; holding, the geometry is put back to the keyboard-down
-   * one, should the sheet have stood on the keyboard a moment before (the
-   * page's field focused as the keyboard rose).
-   */
-  function heldForKeyboard(): boolean {
-    if (
-      !(covers.current && !asking && keyboardUp()) ||
-      document.activeElement instanceof HTMLIFrameElement
-    ) {
-      return false;
-    }
-    if (atRest) {
-      ({
-        hostHeight,
-        aboveComposer,
-        abovePill,
-        composerRoom,
-        pillRoom,
-        viewportHeight,
-      } = atRest);
-    }
-    return true;
-  }
   /**
    * A phone's open stop as its sheet first stood: the pill's room and the
    * room above it, read from the first frame the sheet stands in with the
@@ -220,9 +171,9 @@
    * moved an open sheet and the page in it: on a cold load the frame stood
    * at 317 (519 tall) and jumped to 266 (570) a few steps on, with no
    * keyboard up (cockpit's Mac WebKit run of the live dashboard at
-   * 390×844). Read again only as the visible area takes another size with
-   * no keyboard up (a rotation, a resized window), and as the sheet opens
-   * anew.
+   * 390×844). Read again only as the window takes another size (a rotation,
+   * a resized window, a keyboard that resizes the layout), and as the sheet
+   * opens anew.
    */
   let pillFixed: {
     abovePill: number;
@@ -244,7 +195,6 @@
   ) {
     const kept =
       covers.current &&
-      !keyboardUp() &&
       pillFixed?.width === innerWidth &&
       pillFixed.viewportHeight === viewportHeight;
     if (kept && pillFixed) {
@@ -254,7 +204,7 @@
     const pillTop = composer ? drawnTop(composer, PILL) : composerTop;
     abovePill = Math.min(pillTop, floor) - safeTop;
     pillRoom = floor - Math.min(pillTop, floor);
-    if (open && covers.current && !keyboardUp() && Number.isFinite(pillTop)) {
+    if (open && covers.current && Number.isFinite(pillTop)) {
       pillFixed = { abovePill, pillRoom, viewportHeight, width: innerWidth };
     }
   }
@@ -568,11 +518,9 @@
         }
         // Vaul snapshots its initial pixel offsets; geometry changes refresh
         // the current position without changing the user's chosen snap.
-        // The sheet steps with the composer it stands on, as a kit sheet
-        // steps with the keyboard (app.css): the composer takes its
-        // keyboard-up place at the tap, and vaul's half-second ease, run
-        // through the stall WebKit's keyboard puts on the page, painted
-        // its first frame 40 to 80px along.
+        // The sheet steps with the composer it stands on: vaul's half-second
+        // ease, run through the stall WebKit's keyboard puts on the page,
+        // painted its first frame 40 to 80px along.
         placeAtSnap();
       });
     }
@@ -670,27 +618,23 @@
       );
       const composerTop = composer ? drawnTop(composer) : box.bottom - offset;
       asking = composer?.hasAttribute("data-asking") ?? false;
-      if (heldForKeyboard()) {
+      // The window is the layout viewport, which a keyboard resizes where
+      // the viewport says `interactive-widget=resizes-content` (app.html).
+      // Resized, it reports its new height a frame before the page is laid
+      // out in it, with the composer still below it: a sheet sized from
+      // that frame dropped by hundreds of pixels and came back, so it keeps
+      // its size until the composer stands in the window again.
+      const windowHeight = document.documentElement.clientHeight;
+      if (composerTop <= 0 || composerTop > windowHeight) {
         return;
       }
-      // A keyboard that resizes the web view (Brave) reports the new visible
-      // area a frame before the page is laid out in it, with the composer
-      // still below it, and WebKit can pan the page for a few frames with the
-      // composer above its top. A sheet sized from either frame dropped by
-      // hundreds of pixels and came back; it keeps its size until the
-      // composer stands in the visible area again, as the area is next
-      // published or the composer next changes size.
-      if (composerTop <= 0 || composerTop > visibleFoot()) {
-        return;
-      }
-      // The visible area as published, a foreseen keyboard's included, so
-      // the lower stop is the same at the tap and once the keyboard is up.
-      viewportHeight = untrack(() => visibleArea.height);
+      viewportHeight = windowHeight;
       const safeTop = frame
         ? Number.parseFloat(getComputedStyle(frame).top)
         : 0;
       // The composer stands at the foot of its pane's dock, clear of the
-      // home indicator by `--safe-bottom` (0 while a keyboard covers it).
+      // home indicator by `--safe-bottom` (0 while its field has the focus
+      // under a finger, a keyboard standing there: design.css).
       const foot = composer?.offsetParent?.getBoundingClientRect().bottom;
       const screenFloor =
         composer && foot !== undefined
@@ -704,16 +648,6 @@
       aboveComposer = composerTop - safeTop;
       composerRoom = floor - composerTop;
       placePill(composer, composerTop, floor, safeTop);
-      if (!keyboardUp()) {
-        atRest = {
-          hostHeight,
-          aboveComposer,
-          abovePill,
-          composerRoom,
-          pillRoom,
-          viewportHeight,
-        };
-      }
     };
     // What a measure reads (an ask, the phone's line, the open prop, the
     // kept pill) is read, not watched: this effect stands for the composer
@@ -754,27 +688,14 @@
       composer.addEventListener("introend", remeasure, { capture: true });
       composer.addEventListener("outroend", remeasure, { capture: true });
     }
-    // Whether a keyboard's field is the sheet's or the page's moves the
-    // sheet (above): the focus going between the two, the keyboard staying
-    // up, publishes no new visible area, so it asks for the frame itself.
-    // The focus going into the frame leaves the window (`blur`).
+    // A field taking the focus or letting it go moves the composer's foot
+    // (its home indicator's room, design.css `--safe-bottom`), the focus
+    // going into the frame leaving the window (`blur`); and a keyboard that
+    // resizes the layout, a rotation or a resized window moves the composer
+    // through the window.
     document.addEventListener("focusin", remeasure);
     window.addEventListener("blur", remeasure);
-    // A keyboard, a resized window or a pan moves the composer through the
-    // visible area as published (visible-viewport), in the frame after the
-    // event: the shell takes its height from it there, and the composer
-    // moves with it without resizing. Measured at the event, the shell still
-    // stood at its old height, the sheet kept its old place, and it caught
-    // up only on a later change, 450ms after the keyboard went down on a
-    // loaded phone (artifact-resize-loop). Measured as the area is
-    // published, after the shell has its height, it steps in that frame.
-    $effect(() => {
-      // Its top too: a pan moves the area without resizing it. A height of
-      // 0 is an area not measured yet.
-      if (visibleArea.top >= 0 && visibleArea.height > 0) {
-        untrack(measure);
-      }
-    });
+    window.addEventListener("resize", remeasure);
     return () => {
       observer.disconnect();
       shows.disconnect();
@@ -783,6 +704,7 @@
       composer?.removeEventListener("outroend", remeasure, { capture: true });
       document.removeEventListener("focusin", remeasure);
       window.removeEventListener("blur", remeasure);
+      window.removeEventListener("resize", remeasure);
     };
   });
 </script>

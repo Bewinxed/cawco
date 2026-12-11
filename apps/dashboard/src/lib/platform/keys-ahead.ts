@@ -7,8 +7,8 @@
  * WebKit last laid it out. A field focused in the press that opens a
  * bottom sheet is laid out below the screen, the sheet's entrance just
  * begun: the page panned with the keyboard, the sheet's head and prompt out
- * of view for 50ms until the shell followed it (New Session, iOS 27.2
- * Simulator, 2026-12-05; a transform on the field for the focus, React
+ * of view (New Session, iOS 27.2 Simulator, 2026-12-05; a transform on
+ * the field for the focus, React
  * Aria's usePreventScroll, kept the focus from panning but not the
  * keyboard). So the press focuses a stand-in where the field will stand
  * once the surface rests (`at`, in the viewport), unseen, which WebKit

@@ -26,13 +26,7 @@ export const MEASURED = {
     "--words-room",
     "--words-room-2",
   ],
-  "src/lib/cawco/Shell.svelte": [
-    "--lone-start",
-    "--lone-w",
-    "--shell-top",
-    "--sidebar-width",
-    "height",
-  ],
+  "src/lib/cawco/Shell.svelte": ["--lone-start", "--lone-w", "--sidebar-width"],
   "src/lib/cawco/ThingReference.svelte": ["--peek-x", "--peek-y"],
   "src/lib/cawco/TreeMark.svelte": [
     "--card-seen",
@@ -62,7 +56,6 @@ export const MEASURED = {
   "src/lib/cawco/canvas/canvas-stages-frame.svelte": ["--frame-h", "--frame-w"],
   "src/lib/cawco/caw-settings/caw-seat-frame.svelte": ["--frame-h"],
   "src/lib/cawco/caw-settings/caw-settings-frame.svelte": ["--frame-h"],
-  "src/lib/cawco/connect/ConnectWindow.svelte": ["max-height"],
   "src/lib/cawco/connect/OutputSheet.svelte": ["--output-head"],
   "src/lib/cawco/decides/MemberFace.svelte": ["--corner", "--side"],
   "src/lib/cawco/decides/Roster.svelte": ["--slot-h"],

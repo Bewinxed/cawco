@@ -4,7 +4,6 @@
 import { MediaQuery } from "svelte/reactivity";
 import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
 import { frameObserver, frameSize } from "#lib/platform/frame-observer.js";
-import { visible, visibleFoot } from "#lib/platform/visible-viewport.svelte.js";
 
 export interface PaneLayoutDeps {
   readonly onScreen: () => boolean;
@@ -108,45 +107,6 @@ export class PaneLayout {
       const watch = frameObserver(read);
       watch.observe(pane);
       return () => watch.disconnect();
-    });
-    /**
-     * How much of the well's foot a software keyboard covers, px: what stands
-     * at the foot over the page (the Comments sheet, a thread's or the
-     * composer's foot sheet) is lifted by it, so the
-     * field being typed in stands over the keyboard while the page under them
-     * keeps its box (a phone's preview sheet holds its place for a field of
-     * its own: SideSheet). Written on the well as `--keyboard-lift`; 0 with
-     * no keyboard (visible-viewport's `data-keyboard`), which a pinch zoom
-     * never sets. Read as the visible area is published and as
-     * the well resizes, in the frame after. With no keyboard up it is 0
-     * wherever the well stands: read while a phone's sheet stood at its
-     * first stop, the well's foot below the screen, it lifted a foot sheet
-     * 168px off the foot once the sheet stood at full, the sheet's move
-     * resizing nothing.
-     */
-    $effect(() => {
-      const node = this.well;
-      // biome-ignore lint/complexity/noVoid: read for its dependency, the area as published
-      void [visible.top, visible.height];
-      if (!node) {
-        return;
-      }
-      const read = () => {
-        const covered = document.documentElement.hasAttribute("data-keyboard")
-          ? Math.max(
-              0,
-              Math.round(node.getBoundingClientRect().bottom - visibleFoot())
-            )
-          : 0;
-        node.style.setProperty("--keyboard-lift", `${covered}px`);
-      };
-      read();
-      const watch = frameObserver(read);
-      watch.observe(node);
-      return () => {
-        watch.disconnect();
-        node.style.removeProperty("--keyboard-lift");
-      };
     });
   }
 }

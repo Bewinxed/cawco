@@ -4,8 +4,10 @@
    * surface, held at the page's foot (sticky) while what it commits runs on
    * under it, with the house edge fade above it so that passes under it
    * (the update notice's footer, UpdateCard.svelte: "on the panel's surface with the
-   * house edge fade above it"), at every width. Over a keyboard it stands on
-   * the keyboard with the fields kept clear of it (aboveKeyboard).
+   * house edge fade above it"), at every width. Its page scrolls a field the
+   * focus takes into view clear of it (the page's `scroll-pb-sticky-foot-room`
+   * while it holds one, `data-sticky-foot`); a software keyboard makes room
+   * for it as it does for the page (app.html `interactive-widget`).
    *
    * Its scroller is the page (SectionFrame's, EditorFrame's), padded
    * `space-2` at its foot: the row stands that far past the padding's edge,
@@ -13,7 +15,6 @@
    */
   import type { Snippet } from "svelte";
   import { frameObserver } from "#lib/platform/frame-observer.js";
-  import { aboveKeyboard } from "#lib/platform/visible-viewport.svelte.js";
 
   let {
     children,
@@ -76,7 +77,7 @@
   data-on-padding={onPadding || undefined}
   class="sticky -bottom-space-2 z-1 mt-auto flex flex-none flex-col gap-space-3 ground-here pt-space-3 pb-foot-pb data-on-padding:-mb-space-6 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-10 before:bg-linear-to-b/srgb before:from-ground-clear before:to-ground-here before:opacity-0 before:transition-[opacity] before:duration-(--duration-fast) before:ease-out data-stuck:before:opacity-100 max-phone:before:h-space-4"
   data-safe-bottom
-  {@attach aboveKeyboard()}
+  data-sticky-foot
   {@attach stuck}
 >
   {@render children()}

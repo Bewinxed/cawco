@@ -109,42 +109,26 @@
     animation-timing-function: var(--ease-out);
   }
 
-  /* A kit bottom sheet rests on the bottom of what the reader can see and is
-     no taller than it: on the keyboard while one is up, on the screen's edge
-     otherwise. The sheet carries where the visible area starts and how tall
-     it is as --visible-top and --visible-height, measured together once a
-     frame (platform/visible-viewport, ui/drawer/drawer-content); a sheet names
-     its own cap in --drawer-max-height. Its insets are the visible area's
-     edges, measured from the top of the box fixed elements stand in; it is
-     as tall as its content (or its cap, `height="cap"`), and its top margin
-     takes the rest, so layout sets it on the area's foot. WebKit holds a
-     fixed layer with both insets set by its top: Brave and Firefox for iOS
-     resize the whole web view for the keyboard, and WebKit moves a fixed
-     layer held by its `bottom` alone to the new edge before the page has
-     laid it out again, so a sheet hung from the bottom jumped up by the
-     keyboard's height as it opened and dropped as it closed, for three
-     frames each way. Held by its top, it stays where it is until its new
-     place is drawn. Nothing in its place is a share of its own size in a
-     transform: while vaul's slide runs, WebKit composites a static
-     `translate` as a value resolved in pixels when the slide started, and
-     resolves it again only when the computed `translate` changes
-     (KeyframeEffectStack::applyKeyframeEffects), so a sheet placed by
-     `translate: 0 -100%` that a keyboard shrank mid-slide was still lifted
-     by its old height, 788px for its new 392, and stood above the screen
-     for 2 to 6 frames (New Session, iOS 27.2 Simulator, 2026-12-05).
-     Neither value transitions, so the sheet steps with the keyboard instead
-     of animating against it. Only a sheet the kit places takes this
-     (data-placed); one that fills a host of its own (the preview on the
-     composer, `hosted`) is left where its host puts it. */
+  /* A kit bottom sheet rests on the window's foot and is no taller than the
+     window (`100dvh`), with no script in its place or size: where the
+     viewport takes `interactive-widget=resizes-content` (app.html) a
+     software keyboard shrinks the layout viewport, and the sheet's foot and
+     its cap ride up with the keyboard as it moves; where it does not (iOS
+     before 27.3) the keyboard covers the screen's foot and WebKit pans to
+     the focused field. A place written from `visualViewport` landed after
+     the keyboard had moved, 500 to 900ms on an iPhone, in two steps as its
+     suggestion row came (New Session, the owner's recording, 2026-12-11).
+     Held by both insets, as tall as its content (or its cap, `height="cap"`),
+     its top margin taking the rest, so layout sets it on the foot. A sheet
+     names its own cap in --drawer-max-height. Only a sheet the kit places
+     takes this (data-placed); one that fills a host of its own (the preview
+     on the composer, `hosted`) is left where its host puts it. */
   [data-slot="drawer-content"][data-placed][data-vaul-drawer-direction="bottom"] {
-    top: var(--visible-top, 0px);
-    bottom: calc(100% - var(--visible-top, 0px) - var(--visible-height, 100%));
+    top: 0;
+    bottom: 0;
     height: fit-content;
     margin-top: auto;
-    max-height: min(
-      var(--drawer-max-height, 85vh),
-      var(--visible-height, 100dvh)
-    );
+    max-height: min(var(--drawer-max-height, 85vh), 100dvh);
   }
 }
 
@@ -1182,6 +1166,16 @@
 }
 
 @layer overrides {
+  /* The connect window on a phone (ConnectWindow, `data-phone`): as tall as
+     it holds, up to the window less the room under the screen's top, as
+     New Session's sheet is (`drawer-visible-cap`), past the kit sheet's
+     85dvh: a running install's Stop question is taller than that. Over the
+     sheet's own cap utility, so in this layer. */
+  [data-connect-window][data-phone] {
+    max-height: calc(
+      100dvh - max(env(safe-area-inset-top), var(--spacing-space-6))
+    );
+  }
   /* While a split slides open or shut (Split.svelte `pageHold`), the page's
      content stands at the width the slide lands it at, laid out once as the
      slide starts, and the page pane (paneforge's, which clips) moves its

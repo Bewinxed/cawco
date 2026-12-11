@@ -44,7 +44,6 @@
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import { IconArrowUpRight, IconComment } from "#lib/icons.js";
   import { dur } from "#lib/platform/motion/curves.svelte.js";
-  import { visible } from "#lib/platform/visible-viewport.svelte.js";
   import { ARTIFACT_GLYPH } from "./artifact-glyph";
   import {
     artifactNamed,
@@ -415,9 +414,6 @@
     }
     problem = doc.resolve(shown.id, resolved);
   }
-
-  /** The keyboard covers the screen's foot: the sheet stands on it. */
-  const lift = $derived(Math.round(visible.covered));
 </script>
 
 {#snippet thread(shown: Pin, sheet = false)}
@@ -508,12 +504,11 @@
   data-reference-refused
   reason={refusals.reason(refKey)}
 />{#if pin && phone.current}
-  <!-- A phone: the thread's bottom sheet, over the conversation, standing on a keyboard. -->
+  <!-- A phone: the thread's bottom sheet, over the conversation, on the window's foot. -->
   <div
     class="pointer-events-none fixed inset-0 z-(--layer-float)"
     data-comment-chip-panel={panelId}
     id={panelId}
-    style:--keyboard-lift="{lift}px"
     {@attach topLayer}
   >
     {#if open || sheetClosing}
