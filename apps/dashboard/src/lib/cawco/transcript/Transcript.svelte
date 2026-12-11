@@ -533,7 +533,15 @@
     }
     placeKept = whenIdle(() => {
       placeKept = null;
-      const at = pin.atBottom ? null : keeper.placeAt(pin.lastTop);
+      // The place the reader's own scroll set (KeptPlace `keptPlace`),
+      // which the list holds at the view's top whatever is put in above it,
+      // as a pane put away keeps it (`saveLanding`); read again off the
+      // scroll's last offset only where none is set. That offset is
+      // measured from where the rows began at the last scroll, which the
+      // strip before the list moves without a scroll when it goes.
+      const at = pin.atBottom
+        ? null
+        : (keeper.keptPlace ?? keeper.placeAt(pin.lastTop));
       if (at) {
         rememberFirstScreen(session.instanceId, keptPlace(at));
       }
@@ -545,6 +553,11 @@
       return;
     }
     if (!pin.atBottom) {
+      // Each rest away from the tail, not only the first: kept once, as
+      // the reader left the tail, the place a reload drew was where they
+      // had first stopped, not where they last read.
+      // biome-ignore lint/complexity/noVoid: read-only dependency
+      void pin.restsAway;
       untrack(keepPlace);
       return;
     }

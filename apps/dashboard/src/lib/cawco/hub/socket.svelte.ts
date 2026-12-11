@@ -29,7 +29,7 @@ import { unhandled } from "@cawco/core/unhandled";
 import { announcingParts, clientLine } from "@cawco/core/wire";
 import { flushSync } from "svelte";
 import { on } from "svelte/events";
-import { WS_RECONNECTS } from "#lib/config.js";
+import { WAKE_PROOF_MS, WS_RECONNECTS } from "#lib/config.js";
 import { mustPair, readAuth } from "../hub-auth.svelte";
 import { checkServedBuild, newerBuild } from "../served-build.svelte";
 import { ahead } from "../stores/clock.svelte";
@@ -710,25 +710,39 @@ function socketClosed(): void {
   if (hubHeld.disposing) {
     return;
   }
-  // Closed by the time away: the hub is tried again at once, not after an
-  // HTTP read first. The read goes beside it, and a hub that now asks for
-  // pairing refuses this socket too, whose close then reads it first.
-  if (closedByAway && !mustPair()) {
-    detach(readAuth(), "readAuth");
+  // The hub's word on this browser is read beside the retry, never ahead of
+  // it: a read on a connection that died with the socket (a phone's
+  // suspension takes the page's pooled connections too) could hang, and
+  // nothing then tried the hub again. A hub that now requires paired
+  // devices refuses this browser's sockets; once the read says so, the
+  // retry waiting is let go and the app shows the pairing screen
+  // (hub-auth.svelte.ts).
+  detach(
+    readAuth().then(() => {
+      if (mustPair()) {
+        cancelRetry();
+      }
+    }),
+    "readAuth"
+  );
+  if (mustPair()) {
+    return;
+  }
+  // Closed by the time away: the hub is tried again at once.
+  if (closedByAway) {
     reconnectNow();
     return;
   }
-  // A hub that now requires paired devices closes the socket of a browser it
-  // does not know, and refuses its next: the app then shows the pairing
-  // screen (hub-auth.svelte.ts). A wake that reconnected while the hub was
-  // asked (`reconnectNow`) has the hub's socket already: another try then
-  // would tear it down.
-  readAuth().then(() => {
-    if (hubHeld.disposing || mustPair() || hubHeld.socket !== closed) {
-      return;
-    }
-    scheduleReconnect();
-  });
+  scheduleReconnect();
+}
+
+/** The retry waiting, let go. */
+function cancelRetry(): void {
+  if (hubHeld.reconnectTimeout) {
+    clearTimeout(hubHeld.reconnectTimeout);
+    hubHeld.reconnectTimeout = null;
+  }
+  connectionState.retryAt = null;
 }
 
 /** When anything last arrived on the socket: the heartbeat's proof of life. */
@@ -886,17 +900,41 @@ let unproven: WebSocket | null = null;
  * the heartbeat's own rule, which the page could not run while it was
  * suspended: it is replaced at once, and the hub sends only what moved since
  * the board this page holds (`BOARD_HELD_PARAM`). Heard from within that, the
- * hub is asked now, and the deadline counts from now.
+ * hub is asked now, and a socket with no answer {@link WAKE_PROOF_MS} later
+ * is replaced: a short suspension can lose a connection as well as a long
+ * one.
  */
 function proveOpen(socket: WebSocket): void {
-  if (Date.now() - lastHeard <= HEARTBEAT_INTERVAL_MS + HEARTBEAT_DEADLINE_MS) {
-    unproven = socket;
-    beat(socket);
+  const silent = Date.now() - lastHeard;
+  if (silent > HEARTBEAT_INTERVAL_MS + HEARTBEAT_DEADLINE_MS) {
+    replaceSocket(
+      `nothing heard for ${silent} ms when the page came back; reconnecting`
+    );
     return;
   }
-  console.info(
-    `[cawco] hub socket: nothing heard for ${Date.now() - lastHeard} ms when the page came back; reconnecting`
-  );
+  unproven = socket;
+  beat(socket);
+  clearTimeout(wakeProof);
+  wakeProof = setTimeout(() => {
+    if (unproven === socket && socket === hubHeld.socket) {
+      replaceSocket(
+        `no answer ${WAKE_PROOF_MS} ms after the page came back; reconnecting`
+      );
+    }
+  }, WAKE_PROOF_MS);
+}
+
+/** The deadline of the ask a wake made ({@link proveOpen}). */
+let wakeProof: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * A socket a wake could not prove, replaced now: torn down quietly (no
+ * close is told, so the conversation says no connection lost) and a new one
+ * opened, the hub sending what moved since the board this page holds.
+ */
+function replaceSocket(why: string): void {
+  console.info(`[cawco] hub socket: ${why}`);
+  unproven = null;
   hubHeld.reconnectAttempts = 0;
   connectionState.retryAt = null;
   connect();

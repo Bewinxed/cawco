@@ -28,6 +28,7 @@ export type MachineReportsContext = Pick<
   | "stageHeard"
   | "find"
   | "streamRelay"
+  | "transcripts"
   | "welcomeConverge"
   | "workItems"
 >;
@@ -141,11 +142,13 @@ export const machineReportStagesOf = (ctx: MachineReportsContext) => {
     const body = message.payload;
     // Its stored transcripts moved (agent catalog-index.ts), each as it
     // reads now: kept in the views thread's copy of its catalog, which
-    // find and Recent's stored list read (views/catalogs.ts). Nothing else
-    // of the machine is read.
+    // find and Recent's stored list read (views/catalogs.ts), and each one
+    // the hub has built and no process feeds read again to its end
+    // (transcripts.ts `storedMoved`).
     if (body.kind === "catalog_moved") {
       const moved = MovedShape.safeParse(body);
       if (moved.success) {
+        ctx.transcripts.storedMoved(message.machineId, moved.data.moved);
         ctx.lifetime.fork(
           "keep the machine's moved transcripts",
           Effect.tryPromise(() =>
