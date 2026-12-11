@@ -125,7 +125,7 @@ export const folderOf = (path: string): string =>
   path.slice(0, Math.max(0, path.lastIndexOf("/")));
 
 /**
- * What a kind's tab, card head or strip glyph says after its name: how
+ * What a kind's card head or strip glyph says after its name: how
  * many it holds, the plan its steps done of all, the preview nothing (it is
  * one page). Null where there is nothing to count.
  */
