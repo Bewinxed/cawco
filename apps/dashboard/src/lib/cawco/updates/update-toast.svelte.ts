@@ -50,7 +50,12 @@ import { claimPrimary, primaryLook } from "#lib/components/ui/button/index.js";
 import { IconDownload } from "#lib/icons.js";
 import { toast } from "#lib/platform/toasts.js";
 import { person } from "../person.svelte";
-import { leaveForBuild, reloadedFor, unsavedWords } from "../reload.svelte";
+import {
+  lastInputAt,
+  leaveForBuild,
+  reloadedFor,
+  unsavedWords,
+} from "../reload.svelte";
 import { newerBuild } from "../served-build.svelte";
 
 /** The toast's one id: a second build changes it in place. */
@@ -67,9 +72,23 @@ const inBackground = (): boolean => {
   return document.visibilityState === "hidden";
 };
 
-/** The person is away by the presence model's clock, not by Appear away. */
-const away = (): boolean =>
-  person.view?.state === "away" && !person.view.manual;
+/**
+ * The person is away by the presence model's clock, not by Appear away, and
+ * this page has heard nothing of them since the hub said so. A page shown
+ * again is their input (reload.svelte.ts `startReload`), so the hub's away,
+ * said while they were gone, is not taken for idle under the person who
+ * just opened the page: it reloaded the page they had come back to, a
+ * moment after it reconnected and learned of the build (owner's report,
+ * 2026-12-11), before their input on it reached the hub.
+ */
+const away = (): boolean => {
+  const { view } = person;
+  if (view?.state !== "away" || view.manual) {
+    return false;
+  }
+  const input = lastInputAt();
+  return input === null || input < person.viewAt;
+};
 
 /** A reload for the new build is on its way. */
 let going = false;

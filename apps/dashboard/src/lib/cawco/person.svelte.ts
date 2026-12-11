@@ -71,6 +71,8 @@ interface PersonState {
   ticked: boolean;
   /** The person as the hub last said; null until read. */
   view: PersonView | null;
+  /** When this page took {@link PersonState.view}, on its own clock; 0 before. */
+  viewAt: number;
 }
 
 const state = $state<PersonState>({
@@ -84,11 +86,20 @@ const state = $state<PersonState>({
   ticked: false,
   reportOn: false,
   answered: false,
+  viewAt: 0,
 });
 
 export const person = {
   get view(): PersonView | null {
     return state.view;
+  },
+  /**
+   * When this page took the view, on its own clock (`Date.now()`): input
+   * heard here after it (reload.svelte.ts `lastInputAt`) is news the view
+   * does not hold yet.
+   */
+  get viewAt(): number {
+    return state.viewAt;
   },
   get permissions(): DeskPermissions | null {
     return state.permissions;
@@ -118,6 +129,7 @@ export const person = {
 /** The hub's word on the person: a frame, or a press's answer. Its away clock is Idle Detection's threshold. */
 function takePerson(view: PersonView): void {
   state.view = view;
+  state.viewAt = Date.now();
   setDeskThreshold(view.awayAfterMs);
 }
 

@@ -20,6 +20,47 @@
     <style>
       @layer properties, theme, base, vendor, components, utilities, overrides;
     </style>
+    <style>
+      @layer base {
+        :root {
+          color-scheme: light;
+          background: CAWCO_FIRST_GROUND;
+        }
+        :root.dark {
+          color-scheme: dark;
+        }
+      }
+    </style>
+    <!--
+      The scheme and its ground, before anything paints. A stored choice
+      wins; with none the page follows the OS (neither scheme is the
+      default). theme.svelte.ts owns the class from hydration onward.
+
+      Here, ahead of every sheet the page links: a script after a sheet
+      still loading waits for it (HTML, "script-blocking style sheet"), and
+      the ground above (html's background under no word, which
+      screen-edges.ts writes from the tokens and hooks.server.ts fills in
+      for its stand-in, an identifier where a %placeholder% would not parse
+      as CSS)
+      reads the class through the scheme the class names, the same rule
+      design.css states for the rest of the page. A load in either scheme
+      paints its ground from its first frame: a reload on an iPhone's Home
+      Screen app painted the browser's white for 0.6s before the sheets came
+      (owner's report, 2026-12-11).
+    -->
+    <script>
+      "use strict";
+      try {
+        const stored = localStorage.getItem("cawco-theme");
+        const dark =
+          stored === "dark" ||
+          (stored !== "light" &&
+            matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.classList.toggle("dark", dark);
+      } catch {
+        /* No storage: the OS decides through theme.svelte.ts on hydration. */
+      }
+    </script>
     <!--
       The viewport. A software keyboard resizes the layout viewport, not
       just the visual one (`interactive-widget=resizes-content`), so the
@@ -96,24 +137,6 @@
       (localStorage, font-set.svelte.ts) names another set than the server
       drew (its cookie cleared), the page turns to it here, before it paints.
     -->
-    <!--
-      The scheme, before anything paints. A stored choice wins; with none the
-      page follows the OS (neither scheme is the default). theme.svelte.ts
-      owns the class from hydration onward.
-    -->
-    <script>
-      "use strict";
-      try {
-        const stored = localStorage.getItem("cawco-theme");
-        const dark =
-          stored === "dark" ||
-          (stored !== "light" &&
-            matchMedia("(prefers-color-scheme: dark)").matches);
-        document.documentElement.classList.toggle("dark", dark);
-      } catch {
-        /* No storage: the OS decides through theme.svelte.ts on hydration. */
-      }
-    </script>
     <script>
       "use strict";
       (() => {

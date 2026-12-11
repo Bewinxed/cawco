@@ -11,6 +11,7 @@ import {
   prefCookie,
   RETIRED_PREFS,
 } from "#lib/platform/prefs.js";
+import { FIRST_GROUND } from "#lib/tokens/first-ground.js";
 
 /**
  * Every request the dashboard's server answers:
@@ -109,6 +110,7 @@ export const handle: Handle = async ({ event, resolve }) => {
     preload: (input) => input.type === "js" || input.type === "css",
     transformPageChunk: ({ html }) =>
       html
+        .replace("CAWCO_FIRST_GROUND", FIRST_GROUND)
         .replace("%cawco.tab-icon%", RESTING_TAB_ICON)
         .replaceAll("%cawco.face%", face)
         .replace("%cawco.face-sheet%", FACE_SHEETS[face])
