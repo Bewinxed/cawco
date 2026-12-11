@@ -326,6 +326,18 @@ export interface TranscriptsShape {
    * rewind), when what is held after the read's last row goes.
    */
   readonly reread: (instanceId: string, at?: string) => void;
+  /**
+   * Stored transcripts on `machineId` were written (its `catalog_moved`):
+   * each one built here whose session runs no process the hub folds frames
+   * from is read again and merged in, so its next page reaches the file's
+   * end. A session run outside CawCo, or one whose process is gone, writes
+   * its file with no frame to the hub: what was built of it stood at the
+   * end it had when first read, page after page.
+   */
+  readonly storedMoved: (
+    machineId: string,
+    moved: readonly { harness: HarnessKind; sessionId: string }[]
+  ) => void;
 }
 
 export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
@@ -746,10 +758,27 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
   };
   ports.lifetime.every("transcripts swept", SWEEP_MS, sweep);
 
+  const storedMoved: TranscriptsShape["storedMoved"] = (machineId, moved) => {
+    const written = new Set(
+      moved.map(({ harness, sessionId }) => `${harness}:${sessionId}`)
+    );
+    for (const [instanceId, entry] of entries) {
+      const { where } = entry;
+      if (
+        where?.machineId === machineId &&
+        written.has(`${where.harness}:${where.sessionKey}`) &&
+        !ports.live(instanceId)
+      ) {
+        reread(instanceId);
+      }
+    }
+  };
+
   return {
     forget: (instanceId) => {
       entries.delete(instanceId);
     },
+    storedMoved,
     ingest,
     line: (instanceId, message, harness) =>
       ingest(instanceId, { kind: "line", message, harness }),

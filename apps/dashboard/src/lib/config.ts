@@ -16,6 +16,17 @@ export const WS_RECONNECTS = {
 } as const;
 
 /**
+ * How long a socket the page found open when it came back has to answer
+ * the heartbeat asked then (hub/socket.svelte.ts `proveOpen`) before it is
+ * replaced: the heartbeat's own 10 s deadline, counted from the resume, was
+ * what a page coming back to a connection the phone let go read stale rows
+ * for. The hub answers a heartbeat at once, in its outbox's urgent lane; a
+ * socket replaced that was alive costs a reconnect and says nothing.
+ */
+// @limit measured: the hub's answer to a woken page's heartbeat came 40–43 ms after the page was shown on the scratch stack at 4× CPU, its dispatch included (resume probe, 2026-12-12); 1.5 s holds a tailnet round trip through a relay many times over
+export const WAKE_PROOF_MS = 1500;
+
+/**
  * Blocks per older transcript page, read one page at a time as the reader
  * nears the first rows on screen. The newest page is the hub's own size
  * (`TRANSCRIPT_PAGE`, @cawco/core): small, so a tab paints from its first read.

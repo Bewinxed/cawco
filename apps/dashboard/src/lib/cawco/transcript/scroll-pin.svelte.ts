@@ -147,6 +147,13 @@ export class ScrollPin {
   farFromLatest = $state(false);
 
   /**
+   * Counts the reader's scrolls that came to rest away from the tail
+   * (`onscrollend`): each is a new place for the server's next render to
+   * draw (Transcript `keepPlace`).
+   */
+  restsAway = $state(0);
+
+  /**
    * Where the reader was, as the scroll handler last saw it. A pane hides
    * inside whatever task hid it — a finger lifting off a swipe between tabs
    * — and reading the scroller there forced a layout into that task; what the
@@ -486,6 +493,8 @@ export class ScrollPin {
       this.atBottom = true;
       this.farFromLatest = false;
       this.#host.landing.followBottom();
+    } else {
+      this.restsAway += 1;
     }
   };
 

@@ -45,6 +45,7 @@ export interface OlderPagesHost {
     readonly listing: HTMLElement | undefined;
     readonly pinBottom: () => void;
     readonly scroller: HTMLElement | undefined;
+    readonly touchScroll: boolean;
   };
   readonly rowBuild: {
     readonly built: { readonly before: boolean };
@@ -380,9 +381,10 @@ export class OlderPages {
       }
       const shrank = this.olderRoom - room;
       const stood = this.viewTop;
+      this.putBack(stood, shrank);
+      const { scroller } = this.#host.pin;
       this.olderRoom = room;
       flushSync();
-      const { scroller } = this.#host.pin;
       if (!(this.#host.landed && scroller) || this.#host.jumper.jumping) {
         return;
       }
@@ -410,6 +412,34 @@ export class OlderPages {
     watch.observe(node);
     return () => watch.disconnect();
   };
+
+  /**
+   * Away from the tail, the view put back by the strip's change, before
+   * virtua hears of it: told first (its `startMargin`, in the flush after),
+   * it drew the rows for where the view stood under the strip's old
+   * height, the row the reader saw went from the page, and nothing was left
+   * to hold the view by (ListWhole `holdView`). Every row on screen moved by
+   * the strip's height as it went with the conversation's first page:
+   * 1,314px on the scratch stack, three turns under a reader who had
+   * scrolled up to read, and the place a reload drew was the one they had
+   * left.
+   */
+  putBack(stood: number | null, shrank: number): void {
+    const { scroller, atBottom, touchScroll } = this.#host.pin;
+    if (
+      !scroller ||
+      stood === null ||
+      shrank === 0 ||
+      !this.#host.landed ||
+      atBottom ||
+      touchScroll ||
+      this.#host.jumper.jumping
+    ) {
+      return;
+    }
+    scroller.scrollTop = Math.max(0, stood - shrank);
+    this.#host.pin.lastWrite = scroller.scrollTop;
+  }
 
   constructor(host: OlderPagesHost) {
     this.#host = host;
