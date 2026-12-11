@@ -1,6 +1,6 @@
 /**
- * Each kind's glyph in the session's pane, the same on its tab, its card's
- * head and the collapsed strip (Solar's bold duotone, as every glyph off a
+ * Each kind's glyph in the session's pane, the same on its card's head and
+ * the collapsed strip (Solar's bold duotone, as every glyph off a
  * bar is). The plan draws its ring (TaskRing) where it has steps.
  */
 import { sessionSideWords as words } from "@cawco/core/words/session-side";
@@ -24,7 +24,7 @@ export const SIDE_GLYPH: Record<SideKind, Component<{ class?: string }>> = {
   artifacts: IconLayers,
 };
 
-/** Each kind's name, on its tab, its card's head and its strip glyph's label. */
+/** Each kind's name, on its card's head and its strip glyph's label. */
 export const SIDE_NAME: Record<SideKind, string> = {
   preview: words.preview,
   changes: words.changes,
