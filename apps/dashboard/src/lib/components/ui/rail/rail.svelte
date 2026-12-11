@@ -106,37 +106,62 @@
   /** The thumb glides only once it has been placed: never in from 0,0. */
   let placed = $state(false);
 
-  function measure() {
+  /** The rail's width and its items' boxes, read only. */
+  function read(): { width: number; boxes: Box[] } | null {
     if (!root) {
-      return;
+      return null;
     }
-    railWidth = root.clientWidth;
-    boxes = [...root.querySelectorAll<HTMLElement>("[data-rail-item]")].map(
-      (node) => ({
-        x: node.offsetLeft,
-        y: node.offsetTop,
-        w: node.offsetWidth,
-        h: node.offsetHeight,
-      })
-    );
+    return {
+      width: root.clientWidth,
+      boxes: [...root.querySelectorAll<HTMLElement>("[data-rail-item]")].map(
+        (node) => ({
+          x: node.offsetLeft,
+          y: node.offsetTop,
+          w: node.offsetWidth,
+          h: node.offsetHeight,
+        })
+      ),
+    };
+  }
+  function write(measured: { width: number; boxes: Box[] } | null) {
+    if (measured) {
+      ({ width: railWidth, boxes } = measured);
+    }
   }
 
   $effect(() => {
-    // Re-measured when the items change and whenever any of them resizes
-    // (a count growing a digit widens its tab).
+    // Measured when the items change and whenever any of them resizes (a
+    // count growing a digit widens its tab), never as they mount: read in
+    // the effect that mounted them, the read laid out the sheet still being
+    // built (New Session's harness rail, a forced style and layout of the
+    // whole form, 13.6ms of its open at 4x CPU in Chromium). Their first
+    // sizes are read inside the first delivery after they mount, on the
+    // layout that frame has done, and written before it paints
+    // (frameObserver `first`); a later change is read in its delivery and
+    // written in the next frame. The thumb glides from the frame after it
+    // is placed: never in from 0,0.
     if (!root || items.length === 0) {
       return;
     }
-    // Measured now, and a change in the next frame (frameObserver): the
-    // thumb is placed on the boxes.
-    measure();
-    const sizes = frameObserver(measure);
+    let measured: { width: number; boxes: Box[] } | null = null;
+    let frame = 0;
+    const sizes = frameObserver(() => write(measured), {
+      first: () => {
+        const first = read();
+        return () => {
+          write(first);
+          frame = requestAnimationFrame(() => {
+            placed = true;
+          });
+        };
+      },
+      read: () => {
+        measured = read();
+      },
+    });
     for (const node of root.querySelectorAll("[data-rail-item]")) {
       sizes.observe(node);
     }
-    const frame = requestAnimationFrame(() => {
-      placed = true;
-    });
     return () => {
       sizes.disconnect();
       cancelAnimationFrame(frame);
