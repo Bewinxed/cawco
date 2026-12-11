@@ -32,32 +32,16 @@
    * frame (iOS 27.2 Simulator, 2026-12-05). Its loops start, and its layers
    * are lifted, once it stands.
    *
-   * Its entrance waits (`data-entrance-waits`, paused at its start, where the
-   * sheet stands off the screen's edge) until frames come in time again, and
-   * runs from the first frame after one drawn in two 60Hz frames or less
-   * (`IN_TIME_MS`). WebKit starts an animation's clock as the style that runs
-   * it is resolved, and the frame carries it to the screen only once its
-   * layout and paint are done: a press 0.5s after the page showed built the
-   * phone's sidebar in its own task, its next frames took 250 to 380ms each,
-   * the slide stood 280ms on by the second and was over by the third, and
-   * the sheet showed up whole where it rests with no slide seen (iOS 27.2
-   * Simulator, 2026-12-05). Where the frames after a press are short, as
-   * with the sidebar built ahead, the slide begins a frame later. A page
-   * whose frames stay long does not hold it past `WAIT_MS`.
+   * Its entrance and its exit wait at their start until frames come in
+   * time again (`data-motion-waits`, motion/motion-wait): WebKit starts
+   * their clock as their style is resolved, and a press that built the
+   * sidebar in its own task spent the slide before the sheet's first frame.
    */
   import { type Snippet, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import { pressable } from "#lib/components/ui/floating-presence.js";
   import { ownPresses, raise, topLayer } from "#lib/components/ui/top-layer.js";
-
-  /** A frame drawn in time, ms: two frames at 60Hz. */
-  const IN_TIME_MS = 34;
-  /**
-   * The longest its entrance waits for frames in time, ms: past the longest
-   * run of long frames measured after a press (about 650ms, the sidebar
-   * pressed 0.5s after the page showed, in the iOS 27.2 Simulator).
-   */
-  const WAIT_MS = 1000;
+  import { motionWait } from "#lib/platform/motion/motion-wait.svelte.js";
 
   let {
     props,
@@ -86,31 +70,8 @@
     wasOpen = open;
   });
 
-  /** The frame its entrance runs from has come (`data-entrance-waits`). */
-  let begun = $state(false);
-  $effect(() => {
-    if (!open) {
-      begun = false;
-      return;
-    }
-    // A frame's callbacks run before its style and layout, so the time from
-    // one frame's callbacks to the next is how long that frame took. The
-    // first is the frame that lays the sheet out open.
-    let frame = 0;
-    let opened: number | null = null;
-    let last = 0;
-    const tick = (at: number) => {
-      opened ??= at;
-      if (at > opened && (at - last <= IN_TIME_MS || at - opened >= WAIT_MS)) {
-        begun = true;
-        return;
-      }
-      last = at;
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  });
+  /** Its entrance or exit waits for frames in time (`data-motion-waits`). */
+  const moving = motionWait(() => open);
 
   /** Its entrance has ended since it last opened: it stands in view. */
   let stood = $state(false);
@@ -147,7 +108,7 @@
   bind:this={sheet}
   aria-hidden={rest || undefined}
   data-coming-in={comingIn || undefined}
-  data-entrance-waits={(open && !begun) || undefined}
+  data-motion-waits={moving.waits || undefined}
   data-offscreen={rest || undefined}
   data-rest={rest || undefined}
   style:pointer-events={pressable(open)}
