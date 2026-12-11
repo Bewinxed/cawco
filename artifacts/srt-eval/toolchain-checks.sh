@@ -39,7 +39,9 @@ if [ -n "$linux" ]; then
   ln -s /usr "$HOME/.probe-out"
   probe_dirs="$HOME/.probe/current/bin:$HOME/.probe-out/bin:"
 fi
-export PATH=${AGENT_PATH:-$probe_dirs$mise_data/shims:$HOME/.bun/bin:$HOME/.local/bin:$PATH}
+# The probe dirs go last: ~/.probe-out/bin is /usr/bin, which ahead of the
+# shims would answer for node with the system's.
+export PATH=${AGENT_PATH:-$mise_data/shims:$HOME/.bun/bin:$HOME/.local/bin:$PATH:${probe_dirs%:}}
 unset GH_TOKEN GITHUB_TOKEN
 scratch=$(mktemp -d)
 export CAWCO_SESSIOND_ENDPOINT=$scratch/sessiond.sock
@@ -117,9 +119,11 @@ done
 if [ -z "$py" ]; then
   works "uv python install of a version the host lacks" "FAIL (the host has every version tried)"
 else
-  r "uv python install $py 2>&1 | tail -3; uv python find $py" > "$scratch/uv.out" 2>&1
+  # Found and run inside: on Linux the install lands in the store's overlay,
+  # which the host never sees at that path.
+  r "uv python install $py 2>&1 | tail -3; \"\$(uv python find $py)\" --version" > "$scratch/uv.out" 2>&1
   found=$(tail -1 "$scratch/uv.out")
-  [ -x "$found" ] && works "uv python install $py" "PASS ($found)" || { works "uv python install $py" FAIL; sed 's/^/    /' "$scratch/uv.out"; }
+  case $found in "Python $py".*) true ;; *) false ;; esac && works "uv python install $py" "PASS ($found)" || { works "uv python install $py" FAIL; sed 's/^/    /' "$scratch/uv.out"; }
   uv python list --only-installed 2>/dev/null | grep -q "cpython-3\.${py#3.}\." && works "the host's Pythons untouched" "FAIL (3.${py#3.} is there now)" || works "the host's Pythons untouched" PASS
 fi
 
@@ -151,6 +155,7 @@ if [ -n "$linux" ]; then
   r "ls -d $HOME/.probe/v1/bin" >/dev/null 2>&1 && works "~/.probe/v1/bin, the real path" PASS || works "~/.probe/v1/bin, the real path" FAIL
 fi
 
+r 'rm -rf .toolchain-check'
 step "archive"
 kill "$rig" 2>/dev/null; wait "$rig" 2>/dev/null
 (cd "$checkout" && bun artifacts/srt-eval/rig-workspace.ts archive "$id" "$clone")
