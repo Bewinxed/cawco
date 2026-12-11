@@ -1,8 +1,8 @@
 /**
  * The session's own pane beside a conversation (tsk-710, shaping), in the
- * real Shell over the parts' fleet (side-pane-live.svelte). Its two shapes
- * are the graph's directions (`shape`): a tab per kind, or a stack of
- * cards that open in place. Each story is a situation the pane opens in
+ * real Shell over the parts' fleet (side-pane-live.svelte): a stack of
+ * cards that open in place (the owner's pick of the two shapes). Each
+ * story is a situation the pane opens in
  * (side-scenario); at a phone's width the same stories draw the pane as
  * the bottom sheet from the conversation's bar.
  */

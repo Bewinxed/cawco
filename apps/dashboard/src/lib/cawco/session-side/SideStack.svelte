@@ -35,6 +35,7 @@
     page,
     onartifact,
     head,
+    sheet = false,
   }: {
     data: SessionSideData;
     /** What fills the pane in place of the stack. */
@@ -43,6 +44,12 @@
     onartifact: (artifact: ArtifactSummary) => void;
     /** What stands over the stack's trailing end (the phone sheet's Close). */
     head?: Snippet;
+    /**
+     * In the phone's bottom sheet: the cards stand on the sheet head's
+     * inset (its title's start, its Close's end), where beside a desk's
+     * conversation they stand on the bar's (its toggle's end).
+     */
+    sheet?: boolean;
   } = $props();
 
   const kinds = $derived(kindsHeld(data));
@@ -92,8 +99,9 @@
       </span>
     </button>
   {:else}
+    <!-- A clear edge where the opening head has its control's (SideRow). -->
     <div
-      class="rows-grid lead-axis min-h-row w-full gap-x-space-3 px-space-2 lead-room-row"
+      class="rows-grid lead-axis min-h-row w-full gap-x-space-3 border border-transparent px-space-2 lead-room-row"
     >
       {@render cells()}
     </div>
@@ -137,7 +145,7 @@
           >{/if}{/snippet}
       {#snippet actions()}{@render head?.()}{/snippet}
     </SideItemHead>
-    <div class="min-h-0 flex-auto overflow-y-auto px-space-4 pb-space-3">
+    <div class="min-h-0 flex-auto overflow-y-auto px-space-3 pb-space-2">
       <SideKindBody
         {data}
         {kind}
@@ -155,12 +163,15 @@
       </div>
     {/if}
     <div
-      class="flex min-h-0 flex-auto flex-col gap-space-3 overflow-y-auto px-space-4 py-space-3"
+      class={[
+        "flex min-h-0 flex-auto flex-col gap-space-2 overflow-y-auto py-space-2",
+        sheet ? "px-space-4" : "px-space-2",
+      ]}
     >
       {#each kinds as kind (kind)}
         <section
           aria-label={SIDE_NAME[kind]}
-          class="flex flex-none flex-col rounded-lg p-space-1 pb-space-2 surface-flow"
+          class="flex flex-none flex-col rounded-lg p-space-1 surface-flow"
           style:--row-cols="var(--spacing-lead) minmax(0, 1fr) auto"
           data-kind={kind}
         >
