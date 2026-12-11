@@ -44,7 +44,7 @@ import { bundleOverlay } from "../packages/preview/src/proxy";
 import type * as TestHarnesses from "./binary/test-harnesses";
 import { dashboardBuild } from "./dashboard-build-cache";
 
-export const PINNED_BUN = "1.4.4";
+export const PINNED_BUN = "1.4.5";
 export const TARGETS = [
   "linux-x64",
   "linux-arm64",
