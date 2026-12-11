@@ -304,8 +304,8 @@
     !(paneSubject.isCanvas || paneSubject.isBrowser) &&
       (paneSheet.inGraph || paneSubject.served !== null)
   );
-  /** Tune on, beside a served preview: the face stands beside the page rather than in a design graph. */
-  const tuneBeside = $derived(tune.on && canTune && !paneSheet.inGraph);
+  /** Tune on over a served preview: the face floats over the page rather than in a design graph. */
+  const tuneOver = $derived(tune.on && canTune && !paneSheet.inGraph);
   $effect(() => {
     // A page Tune can't reach turns it off.
     if (!canTune && tune.on) {
@@ -1242,11 +1242,10 @@
         (previewFrame.loaded || previewFrame.standing !== null)) ||
         undefined}
       class={[
-        "absolute start-0 block scheme-light scheme-dark:scheme-dark bg-system-canvas opacity-0 transition-[opacity] duration-(--duration-fast) ease-out data-ready:opacity-100",
+        "absolute start-0 block w-full scheme-light scheme-dark:scheme-dark bg-system-canvas opacity-0 transition-[opacity] duration-(--duration-fast) ease-out data-ready:opacity-100",
         paneSubject.underHead || paneSheet.inGraph
           ? "top-0 h-full"
           : "top-side-room h-page-under-head",
-        tuneBeside && !paneLayout.railSheet ? "w-page-beside-tune" : "w-full",
       ]}
       allow="clipboard-write"
       onerror={() => previewFrame.loadedFrame(key)}
@@ -1360,10 +1359,10 @@
       </div>
     {:else}
       {@render frameTags()}
-      {#if tuneBeside}
-        <!-- Tune beside a served preview: the face stands at the page's
-             end, its whole height, so it never covers the element he
-             tunes; on a phone it rises from the foot at half the room. -->
+      {#if tuneOver}
+        <!-- Tune over a served preview: the face floats at the page's
+             end, its whole height, the page keeping its whole width under
+             it; on a phone it rises from the foot at half the room. -->
         <div
           class={[
             floatingSurface({ motion: "pop" }),
@@ -1372,7 +1371,7 @@
               ? "inset-x-space-3 bottom-space-3 max-h-1/2"
               : "end-space-3 top-face-top bottom-space-3 w-72 preview-face-top",
           ]}
-          data-slot="tune-beside"
+          data-slot="tune-over"
         >
           {@render tuneFace()}
         </div>

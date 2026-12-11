@@ -3012,10 +3012,6 @@
     calc(var(--spacing) * 208),
     calc(100vw - 2 * var(--kit-gutter))
   );
-  /* cawco/graph/DesignGraph.svelte: the room the tune face takes beside the stage, a space-3 either side */
-  --spacing-tune-room: calc(
-    min(var(--spacing) * 72, 50%) + 2 * var(--spacing-space-3)
-  );
   /* cawco/graph/dials-card-frame.svelte: the dials card, its two columns, their gap and pads, and its edge */
   --spacing-dials-card-w: min(
     var(--spacing-measure),
@@ -3043,10 +3039,6 @@
   );
   /* cawco/preview/PreviewPane.svelte: the page in a frame, as tall as the well less the head's room */
   --spacing-page-under-head: calc(100% - var(--side-room, 0px));
-  /* cawco/preview/PreviewPane.svelte: the page beside the tune face, the face's width and a space-3 either side */
-  --spacing-page-beside-tune: calc(
-    100% - var(--spacing) * 72 - 2 * var(--spacing-space-3)
-  );
   /* cawco/project/ProjectPage.svelte: a phone pane's floor, half its column */
   --spacing-project-pane-min: 50cqb;
   /* cawco/project/ProjectPage.svelte: the same, with a sheet docked under it */

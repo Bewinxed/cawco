@@ -2237,10 +2237,7 @@
        Glass Rule). -->
   <div data-slot="graph-page" class="flex min-h-0 min-w-0 flex-1 overflow-clip">
     <div
-      class={[
-        "relative flex min-h-0 min-w-0 flex-1 flex-col",
-        tuneUp && rising === "dials" && !narrow && "pe-tune-room",
-      ]}
+      class="relative flex min-h-0 min-w-0 flex-1 flex-col"
       {@attach frameSize(
         (node: HTMLElement) => node.clientWidth,
         (value) => {
@@ -2281,10 +2278,10 @@
           class={[
             floatingSurface({ motion: "pop" }),
             tuneUp && rising === "dials"
-              ? // Tune's face stands beside the drawing, its whole height
-                // (the owner's pick, graph-dials-questions `face`: open beside
-                // the drawing while he presses it), so it never covers the
-                // element he tunes.
+              ? // Tune's face floats over the drawing's end, its whole
+                // height, the stage keeping its whole width under it (the
+                // owner, 2026-12-11: "why does the tune tool take its own
+                // space in the preview? instead of floating like before").
                 "absolute end-space-3 top-(--top-room) z-2 flex max-h-(--face-max) w-72 min-h-0 max-w-1/2 flex-col overflow-hidden p-space-3"
               : "absolute inset-x-space-3 bottom-(--rise-foot) z-2 mx-auto flex min-h-0 flex-col overflow-hidden",
             !(tuneUp && rising === "dials") &&
