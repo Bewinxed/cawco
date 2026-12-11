@@ -10,8 +10,8 @@
    * On a desk it stands beside the conversation, put away to a strip of
    * glyphs with counts (SideStrip) by the bar's toggle at its edge. On a
    * phone it is the house bottom sheet from the conversation's bar, holding
-   * the same. `shape` is the choice being shaped: a tab per kind
-   * (SideTabs), or a stack of cards that open in place (SideStack).
+   * the same: a stack of cards, one per kind, each opening in place to
+   * fill the pane (SideStack; the owner's pick on the shapes graph).
    */
   import type { ArtifactSummary } from "@cawco/core/protocol";
   import { sessionSideWords as words } from "@cawco/core/words/session-side";
@@ -21,27 +21,19 @@
   import { DRAWER_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import SideStack from "./SideStack.svelte";
   import SideStrip from "./SideStrip.svelte";
-  import SideTabs from "./SideTabs.svelte";
   import type { SessionSideData, SideKind, SideOpened } from "./side-data";
-  import { SIDE_NAME } from "./side-glyphs";
 
   let {
     data,
-    shape,
     collapsed = $bindable(false),
-    tab = $bindable("changes"),
     opened = $bindable(null),
     page,
     onartifact,
   }: {
     data: SessionSideData;
-    /** The shape being shaped. */
-    shape: "tabs" | "stack";
     /** Put away: the desk's strip, the phone's sheet down. */
     collapsed?: boolean;
-    /** The tabs' kind in front. */
-    tab?: SideKind;
-    /** What fills the pane in place of its kinds. */
+    /** What fills the pane in place of its cards. */
     opened?: SideOpened;
     /** The page the preview shows, live. */
     page?: Snippet;
@@ -60,29 +52,13 @@
   /** The strip's press: the pane opens on that kind. */
   function openOn(kind: SideKind) {
     collapsed = false;
-    if (shape === "tabs") {
-      tab = kind;
-      opened = null;
-      return;
-    }
     opened =
       kind === "preview" ? { kind: "preview" } : { kind: "kind", of: kind };
   }
 </script>
 
 {#snippet body()}
-  {#if shape === "tabs"}
-    <SideTabs
-      compact={phone.current}
-      {data}
-      {onartifact}
-      {page}
-      bind:opened
-      bind:tab
-    />
-  {:else}
-    <SideStack {data} {onartifact} {page} bind:opened />
-  {/if}
+  <SideStack {data} {onartifact} {page} sheet={phone.current} bind:opened />
 {/snippet}
 
 {#if phone.current}
@@ -95,13 +71,11 @@
     }
     shouldScaleBackground={false}
   >
-    <!-- With a tab per kind the sheet's head names the kind in front, its
-         tabs their glyphs and figures alone; the stack is the session's. -->
     <Drawer.Content
       data-session-side
       height="cap"
       pad="none"
-      title={shape === "tabs" ? SIDE_NAME[tab] : words.label}
+      title={words.label}
     >
       <div class={UNDER_HEAD}>
         {@render body()}

@@ -1,8 +1,8 @@
 <script lang="ts">
   /**
    * One kind of what the session has, as the pane draws it: its rows on
-   * the kit's row grid, the same in either shape. `whole` draws all of it
-   * (a tab of its own); a card draws what is left to see at a glance (the
+   * the kit's row grid. `whole` draws all of it (the kind opened from its
+   * card's head); a card draws what is left to see at a glance (the
    * plan's steps still to do, the first files, the checks), and says how
    * many more stand behind its head. Every row that opens something opens
    * it in the pane (the preview, a file's diff); a delegate opens its own
@@ -14,6 +14,7 @@
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { RowList } from "#lib/components/ui/row/index.js";
   import { IconFileCode } from "#lib/icons.js";
+  import { frameSize } from "#lib/platform/frame-observer.js";
   import { formatAgeShort } from "#lib/utils/time.js";
   import { ARTIFACT_GLYPH } from "../artifact-glyph";
   import ArtifactCards from "../files/ArtifactCards.svelte";
@@ -47,6 +48,15 @@
     /** The page the preview shows, live (the stage's page in the product). */
     page?: Snippet;
   } = $props();
+
+  /**
+   * The desk window the preview's page is laid out in on its card (w-360
+   * by h-225, 1440 by 900: the stage's desk frame, 16:10 as the card's
+   * picture), before it is scaled to the card's width.
+   */
+  const PAGE_W = 1440;
+  /** The preview card's picture's width as laid out, px; 0 until measured. */
+  let across = $state(0);
 
   /** How many rows a card shows of a list before its "more". */
   const GLANCE = 3;
@@ -83,6 +93,17 @@
   } as const;
 </script>
 
+{#snippet more()}
+  <!-- How many rows stand behind the card's head, its words on the rows'
+       text keyline: the rows' own columns, side room and clear edge
+       (SideRow), the lead empty. -->
+  <p
+    class="m-0 rows-grid gap-x-space-3 border-x border-transparent px-space-2 pt-space-1 pb-space-2 type-meta text-tx-2"
+  >
+    <span class="col-start-2">{words.more(hidden)}</span>
+  </p>
+{/snippet}
+
 {#snippet diffCount(added: number, removed: number)}
   <span class="flex-none type-label num text-tx">
     {#if added > 0}<span class="text-success">+{added}</span>{/if}
@@ -92,8 +113,10 @@
 
 {#if kind === "preview"}
   {#if data.preview && page}
-    <!-- The page itself, live and held still, at the card's width: a press
-         anywhere on it opens it whole. -->
+    <!-- The page itself, live and held still: laid out in a desk window
+         (PAGE_W by PAGE_H, the stage's desk frame) and scaled to the card's
+         width, so the whole page shows, never its corner. A press anywhere
+         on it opens it whole. -->
     <button
       aria-label="{words.preview}: {data.preview.title}"
       class="block w-full overflow-clip rounded-sm text-start control control-quiet focus-inset"
@@ -101,10 +124,22 @@
       type="button"
     >
       <span
-        class="pointer-events-none block aspect-16/10 overflow-clip rounded-sm"
+        class="pointer-events-none relative block aspect-16/10 overflow-clip rounded-sm"
         inert
+        {@attach frameSize(
+          (node: HTMLElement) => node.clientWidth,
+          (width) => {
+            across = width;
+          }
+        )}
       >
-        {@render page()}
+        <span
+          class="absolute top-0 left-0 block h-225 w-360 origin-top-left scale-(--fit)"
+          class:invisible={across === 0}
+          style:--fit={across / PAGE_W}
+        >
+          {@render page()}
+        </span>
       </span>
     </button>
   {:else}
@@ -140,17 +175,19 @@
       {/each}
     </RowList>
     {#if hidden > 0}
-      <p class="m-0 px-space-2 pt-space-1 type-meta text-tx-2">
-        {words.more(hidden)}
-      </p>
+      {@render more()}
     {/if}
   {/if}
 {:else if kind === "plan"}
   {#if data.plan.length === 0}
     <p class="m-0 px-space-2 py-space-2 type-body text-tx-2">{words.noPlan}</p>
   {:else}
-    <!-- The plan's tree, its steps' words on the rows' text keyline. -->
-    <div class="ps-space-4 pe-space-2">
+    <!-- The plan's tree, its steps' words on the rows' text keyline: past
+         a row's clear edge and side room (SideRow's border and px-space-2)
+         its mark and the gap after it fill the lead column (icon-16 and
+         space-2, `lead`'s 24), so the grid's column gap (ps-space-3) brings
+         its words to the keyline. -->
+    <div class="ms-space-2 border-s border-transparent ps-space-3 pe-space-2">
       <PlanTree nodes={whole ? data.plan : left(data.plan)} />
     </div>
   {/if}
@@ -172,9 +209,7 @@
       {/each}
     </RowList>
     {#if hidden > 0}
-      <p class="m-0 px-space-2 pt-space-1 type-meta text-tx-2">
-        {words.more(hidden)}
-      </p>
+      {@render more()}
     {/if}
   {/if}
 {:else if kind === "pulls"}

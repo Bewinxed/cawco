@@ -53,8 +53,11 @@
       {@render cells()}
     </button>
   {:else}
+    <!-- The pressed row's box less its press: a control's edge takes room
+         (theme.css `control`, its 1px `--border-w`), so a still row keeps a
+         clear one, its words on the same keyline. -->
     <div
-      class="rows-grid lead-axis min-h-row w-full gap-x-space-3 gap-y-space-1 px-space-2 lead-room-row"
+      class="rows-grid lead-axis min-h-row w-full gap-x-space-3 gap-y-space-1 border border-transparent px-space-2 lead-room-row"
       data-slot="side-row"
     >
       {@render cells()}
