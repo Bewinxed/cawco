@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * A kind's glyph in the session's pane (its tab, its card's head, its
+   * A kind's glyph in the session's pane (its card's head, its
    * strip button), with the live dot cut into its top end while any of it
    * is at work (a delegate working, a check running): running work shows a
    * live mark (DESIGN.md, State), so the pane put away still says it.
@@ -16,7 +16,7 @@
   }: {
     data: SessionSideData;
     kind: SideKind;
-    /** The icon scale's step: 16 in a row or tab, 20 as a control's own symbol. */
+    /** The icon scale's step: 16 in a row or a head, 20 as a control's own symbol. */
     size?: "16" | "20";
   } = $props();
 

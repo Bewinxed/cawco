@@ -19,7 +19,7 @@
     title: string;
     /** What it is, under its name. */
     sub?: Snippet;
-    /** Back to the kinds; none where the pane shows nothing else (a tab of its own). */
+    /** Back to the cards. */
     onback?: () => void;
     actions?: Snippet;
   } = $props();
