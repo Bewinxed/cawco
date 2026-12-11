@@ -551,6 +551,9 @@ function bind(socket: WebSocket): void {
   const line = clientLine(socket);
   socket.onmessage = (event) => {
     lastHeard = Date.now();
+    if (unproven === socket) {
+      unproven = null;
+    }
     line.receive(String(event.data));
   };
   startHeartbeat(socket);
@@ -685,6 +688,10 @@ function takeMessage(message: unknown): void {
 
 /** The socket is gone, closed by either side or dropped as dead: everything that went with it. */
 function socketClosed(): void {
+  // Closed before the hub answered the wake's ask: the time away closed it.
+  const closed = hubHeld.socket;
+  const closedByAway = unproven !== null && unproven === closed;
+  unproven = null;
   // What the socket said before it closed is taken before its close is.
   takeHeld();
   stopHeartbeat();
@@ -700,13 +707,27 @@ function socketClosed(): void {
   for (const step of wiring.onClose) {
     step();
   }
+  if (hubHeld.disposing) {
+    return;
+  }
+  // Closed by the time away: the hub is tried again at once, not after an
+  // HTTP read first. The read goes beside it, and a hub that now asks for
+  // pairing refuses this socket too, whose close then reads it first.
+  if (closedByAway && !mustPair()) {
+    detach(readAuth(), "readAuth");
+    reconnectNow();
+    return;
+  }
   // A hub that now requires paired devices closes the socket of a browser it
   // does not know, and refuses its next: the app then shows the pairing
-  // screen (hub-auth.svelte.ts).
+  // screen (hub-auth.svelte.ts). A wake that reconnected while the hub was
+  // asked (`reconnectNow`) has the hub's socket already: another try then
+  // would tear it down.
   readAuth().then(() => {
-    if (!(hubHeld.disposing || mustPair())) {
-      scheduleReconnect();
+    if (hubHeld.disposing || mustPair() || hubHeld.socket !== closed) {
+      return;
     }
+    scheduleReconnect();
   });
 }
 
@@ -726,38 +747,42 @@ function stopHeartbeat(): void {
 
 /**
  * A socket can be dead while it reads open: a frozen hub, a route that
- * dropped without a FIN. Nothing arrives, the status stays `connected`, and
- * the transcript on screen silently stops. So every
- * {@link HEARTBEAT_INTERVAL_MS} the dashboard asks the hub (`heartbeat`,
- * answered at once), and when nothing at all has arrived
- * {@link HEARTBEAT_DEADLINE_MS} after asking, the socket is dropped as dead:
- * the reconnect and its reads follow as for any close. Any message is proof
- * of life, so a large board still arriving in parts is never mistaken for
- * silence. Application messages, not WebSocket pings: no browser sends those
- * (`StreamHeartbeat`). Both the ask and the hub's answer leave in their
- * outbox's urgent lane (core wire.ts `laneOf`), so neither waits behind the
- * board, transcripts or deltas queued on this socket.
+ * dropped without a FIN, a phone that suspended the page and let its
+ * connection go. Nothing arrives, the status stays `connected`, and the
+ * transcript on screen silently stops. So every
+ * {@link HEARTBEAT_INTERVAL_MS} the dashboard asks the hub ({@link beat}),
+ * and when nothing at all has arrived {@link HEARTBEAT_DEADLINE_MS} after
+ * asking, the socket is dropped as dead: the reconnect and its reads follow
+ * as for any close. Any message is proof of life, so a large board still
+ * arriving in parts is never mistaken for silence. Application messages,
+ * not WebSocket pings: no browser sends those (`StreamHeartbeat`). Both the
+ * ask and the hub's answer leave in their outbox's urgent lane (core
+ * wire.ts `laneOf`), so neither waits behind the board, transcripts or
+ * deltas queued on this socket.
  */
 function startHeartbeat(socket: WebSocket): void {
   stopHeartbeat();
   lastHeard = Date.now();
-  heartbeatTimer = setInterval(() => {
-    if (socket !== hubHeld.socket || socket.readyState !== WebSocket.OPEN) {
+  heartbeatTimer = setInterval(() => beat(socket), HEARTBEAT_INTERVAL_MS);
+}
+
+/** Asks the hub, now, whether `socket` is alive; dropped as dead when nothing comes within the deadline. */
+function beat(socket: WebSocket): void {
+  if (socket !== hubHeld.socket || socket.readyState !== WebSocket.OPEN) {
+    return;
+  }
+  const asked = Date.now();
+  clientLine(socket).send({ type: "heartbeat" } satisfies StreamHeartbeat);
+  clearTimeout(heartbeatDeadline);
+  heartbeatDeadline = setTimeout(() => {
+    if (lastHeard >= asked || socket !== hubHeld.socket) {
       return;
     }
-    const asked = Date.now();
-    clientLine(socket).send({ type: "heartbeat" } satisfies StreamHeartbeat);
-    clearTimeout(heartbeatDeadline);
-    heartbeatDeadline = setTimeout(() => {
-      if (lastHeard >= asked || socket !== hubHeld.socket) {
-        return;
-      }
-      console.warn(
-        `[cawco] hub socket: nothing heard ${Date.now() - asked} ms after a heartbeat; reconnecting`
-      );
-      dropDeadSocket(socket);
-    }, HEARTBEAT_DEADLINE_MS);
-  }, HEARTBEAT_INTERVAL_MS);
+    console.warn(
+      `[cawco] hub socket: nothing heard ${Date.now() - asked} ms after a heartbeat; reconnecting`
+    );
+    dropDeadSocket(socket);
+  }, HEARTBEAT_DEADLINE_MS);
 }
 
 /**
@@ -815,23 +840,73 @@ function takeWhenHidden(): void {
 }
 
 /**
- * The three moments worth more than the backoff schedule: the machine says its
- * network is back, the tab comes to the foreground after a sleep, and the
- * window regains focus. Each means the outage may be over right now, and the
- * timer was set when none of that was known. Only for a document that asked
- * for the hub (`openHub`).
+ * The moments worth more than the backoff schedule and the heartbeat's
+ * clock: the page shown again (`visibilitychange`), brought back from the
+ * back/forward cache (`pageshow` with `persisted`) or resumed after the
+ * browser froze it (`resume`), the machine's network back (`online`), the
+ * window focused. Each means the person is looking, and what the socket
+ * last said may be stale. Only for a document that asked for the hub
+ * (`openHub`).
+ *
+ * A socket that is closed or closing is replaced now, its backoff waived.
+ * One that reads open is proved now ({@link proveOpen}), never left to the
+ * next heartbeat: a page the phone suspended ran none of its timers while
+ * it was away, and a Home Screen app on iOS came back to a socket the
+ * system had let go that still read open, the person reading the page from
+ * before it until a heartbeat counted its deadline from the resume (owner's
+ * report, 2026-12-11).
  */
 function wake(): void {
   if (!hubHeld.asked || document.visibilityState === "hidden") {
+    return;
+  }
+  const { socket } = hubHeld;
+  if (socket?.readyState === WebSocket.OPEN) {
+    proveOpen(socket);
     return;
   }
   reconnectNow();
 }
 
 /**
+ * The socket a wake found open and asked the hub on ({@link proveOpen}),
+ * until anything is heard on it. Closed before that, it is the time away
+ * that closed it, not the hub: a phone lets a suspended page's connection
+ * go, and the page hears of it only once it runs again, after it is shown.
+ * Its reconnect goes at once ({@link socketClosed}), with no HTTP read
+ * before it; the backoff is for a hub that refused or dropped a socket
+ * that was proved alive.
+ */
+let unproven: WebSocket | null = null;
+
+/**
+ * A socket that reads open, proved now. Silent past the heartbeat's whole
+ * course (an ask every {@link HEARTBEAT_INTERVAL_MS}, the drop
+ * {@link HEARTBEAT_DEADLINE_MS} after it with nothing heard), it is dead by
+ * the heartbeat's own rule, which the page could not run while it was
+ * suspended: it is replaced at once, and the hub sends only what moved since
+ * the board this page holds (`BOARD_HELD_PARAM`). Heard from within that, the
+ * hub is asked now, and the deadline counts from now.
+ */
+function proveOpen(socket: WebSocket): void {
+  if (Date.now() - lastHeard <= HEARTBEAT_INTERVAL_MS + HEARTBEAT_DEADLINE_MS) {
+    unproven = socket;
+    beat(socket);
+    return;
+  }
+  console.info(
+    `[cawco] hub socket: nothing heard for ${Date.now() - lastHeard} ms when the page came back; reconnecting`
+  );
+  hubHeld.reconnectAttempts = 0;
+  connectionState.retryAt = null;
+  connect();
+}
+
+/**
  * The socket's upkeep in this document, which importing the module never
  * starts: the take's channel, the presses that hold a take back a frame, the
- * hidden page's take at once, the wake listeners that reconnect, and the
+ * hidden page's take at once, the wake listeners that prove or replace the
+ * socket ({@link wake}), and the
  * hold a module reload hands on (`globalThis.__cawcoHub`). The app
  * starts it once before it opens the hub (start.ts `startApp`); a document
  * that never starts it (a component canvas, a worker) still takes what a
@@ -865,6 +940,12 @@ export function startSocket(): () => void {
     on(window, "online", wake),
     on(window, "focus", wake),
     on(document, "visibilitychange", wake),
+    on(document, "resume", wake),
+    on(window, "pageshow", (event) => {
+      if (event.persisted) {
+        wake();
+      }
+    }),
   ];
   return () => {
     for (const off of offs) {

@@ -63,10 +63,10 @@ const textOf = (field: Field): string =>
 const started = new Map<Field, string>();
 
 /**
- * The person's last input in this tab, a preview frame's included, epoch
- * ms; null until the first since the page loaded, as a load is no input (a
- * tab reloads itself for a new build). The tab's presence beat says it
- * (presence.ts `idleMs`).
+ * The person's last input in this tab, a preview frame's included, or the
+ * page shown again ({@link startReload}), epoch ms; null until the first
+ * since the page loaded, as a load is no input (a tab reloads itself for a
+ * new build). The tab's presence beat says it (presence.ts `idleMs`).
  */
 let inputAt: number | null = null;
 const inputHeard = new Set<(at: number, before: number | null) => void>();
@@ -114,6 +114,23 @@ export function startReload(): () => void {
   };
   const offs = PERSONS_INPUT.map((kind) =>
     on(window, kind, touched, { capture: true, passive: true })
+  );
+  // The page shown again is the person's own act: an app opened from the
+  // Home Screen, a tab picked, a screen unlocked. Heard as input, the hub
+  // learns they are back before they touch anything (presence.ts
+  // `touched`), and nothing here takes its away, said while they were
+  // gone, for idle under them (update-toast.svelte.ts `away`).
+  offs.push(
+    on(document, "visibilitychange", () => {
+      if (document.visibilityState === "visible") {
+        heardInput();
+      }
+    }),
+    on(window, "pageshow", (event) => {
+      if (event.persisted) {
+        heardInput();
+      }
+    })
   );
   offs.push(
     on(
