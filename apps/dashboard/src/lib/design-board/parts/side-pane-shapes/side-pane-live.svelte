@@ -14,9 +14,8 @@
    * in the real Shell over the parts' fleet, a desk window tall: the
    * pane in the trailing slot where Caw's column stood, its toggle at the
    * bar's trailing edge, Caw floating from the bar's Ask Caw; on a phone
-   * the pane is the house bottom sheet from the bar's glass. `shape` is
-   * the choice being shaped (the graph's directions): a tab per kind, or a
-   * stack of cards that open in place. What the pane shows as it opens is
+   * the pane is the house bottom sheet from the bar's glass, its cards
+   * opening in place. What the pane shows as it opens is
    * the story's situation (side-scenario). Every press does what it does
    * in the product; an artifact picked opens in the preview.
    */
@@ -28,10 +27,7 @@
   import Shell from "#lib/cawco/Shell.svelte";
   import { cawFloat } from "#lib/cawco/session-side/caw-float.svelte.js";
   import SessionSide from "#lib/cawco/session-side/SessionSide.svelte";
-  import type {
-    SideKind,
-    SideOpened,
-  } from "#lib/cawco/session-side/side-data.js";
+  import type { SideOpened } from "#lib/cawco/session-side/side-data.js";
   import { workspace } from "#lib/cawco/workspace/workspace.svelte.js";
   import { BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -41,23 +37,11 @@
   import { FULL, QUIET } from "./side-fixture";
   import { sideScenario } from "./side-scenario.svelte";
 
-  let {
-    shape = "tabs",
-  }: {
-    /** The shape being shaped: a tab per kind, or a stack of cards. */
-    shape?: "tabs" | "stack";
-  } = $props();
-
   const scene = untrack(() => sideScenario.scene);
   const phone = new MediaQuery(DRAWER_QUERY, false);
   const OPENED: Record<string, SideOpened> = {
     preview: { kind: "preview" },
     diff: { kind: "diff", path: FULL.changes[0]?.path ?? "" },
-  };
-  const TAB: Record<string, SideKind> = {
-    preview: "preview",
-    diff: "changes",
-    quiet: "changes",
   };
 
   /** What the mock hub holds: the session's things, and the artifact open in its preview. */
@@ -76,7 +60,6 @@
   let collapsed = $state(
     scene === "collapsed" || (scene === "caw" && untrack(() => phone.current))
   );
-  let tab = $state<SideKind>(TAB[scene] ?? "changes");
   let opened = $state<SideOpened>(OPENED[scene] ?? null);
 
   $effect.pre(() => {
@@ -100,8 +83,7 @@
 
   function pick(artifact: ArtifactSummary) {
     shownArtifact = artifact;
-    tab = "preview";
-    opened = shape === "tabs" ? null : { kind: "preview" };
+    opened = { kind: "preview" };
   }
 </script>
 
@@ -110,21 +92,14 @@
   <Shell>
     {#snippet children()}{/snippet}
     {#snippet side()}
-      <SessionSide
-        {data}
-        onartifact={pick}
-        {shape}
-        bind:collapsed
-        bind:opened
-        bind:tab
-      >
+      <SessionSide {data} onartifact={pick} bind:collapsed bind:opened>
         {#snippet page()}
           <SidebarRowsStandIn />
         {/snippet}
       </SessionSide>
     {/snippet}
     {#snippet sideToggle()}
-      <!-- On the tabs' line, as the sidebar's own toggle stands in the
+      <!-- On the bar's line, as the sidebar's own toggle stands in the
            leading corner (RailToggle), at the bar's trailing edge over the
            pane. -->
       <div

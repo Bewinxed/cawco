@@ -32,7 +32,7 @@
     {@render page?.()}
   </div>
 {:else if file}
-  <div class="min-h-0 flex-auto overflow-y-auto px-space-4 pb-space-3">
+  <div class="min-h-0 flex-auto overflow-y-auto px-space-3 pb-space-2">
     <DiffView
       cap="100%"
       filePath={file.path}

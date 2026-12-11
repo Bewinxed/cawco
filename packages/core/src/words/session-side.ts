@@ -24,19 +24,12 @@ export const sessionSideWords = {
   noPulls: "No pull request opened",
   noArtifacts: "No artifacts made",
   openInTab: "Open in a new tab",
-  openOnForge: "Open on GitHub",
-  /** A plan's progress: steps done of all. */
-  stepsDone: (done: number, all: number) => `${done} of ${all}`,
   /** A pull request's checks. */
   checksPassed: (passed: number, all: number) =>
     `${passed} of ${all} checks passed`,
   checkRunning: "Running",
   checkPassed: "Passed",
   checkFailed: "Failed",
-  /** How many files changed, under the changes' head. */
-  files: (count: number) => (count === 1 ? "1 file" : `${count} files`),
   /** More rows than a card shows. */
   more: (count: number) => `${count} more`,
-  /** The branch a pull request merges, into its base. */
-  into: (base: string) => `into ${base}`,
 };
