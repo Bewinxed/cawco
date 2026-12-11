@@ -41,8 +41,8 @@
 @import "./lib/tokens/empty-figure.css";
 
 /* The screen's bottom inset, on the boxes that stand on the screen's bottom
-   (data-safe-bottom), and nowhere else: not inherited, so the keyboard's
-   toggle (html[data-keyboard], base layer) restyles those boxes and not the
+   (data-safe-bottom), and nowhere else: not inherited, so a keyboard's
+   field taking the focus (base layer) restyles those boxes and not the
    page. Set on the root and inherited, it restyled every element, 455ms on
    Add account's 3,898. */
 @property --safe-bottom {
@@ -61,17 +61,6 @@
 @property --layers-held {
   syntax: "*";
   inherits: false;
-}
-
-/* How far down the box fixed elements stand in the app's shell stands while
-   iOS pans the visible area to a field (Shell, platform/visible-viewport
-   `visible.top`): written on the shell at each pan and read by its own
-   `top`, so not inherited, which restyles the shell and none of what is in
-   it. */
-@property --shell-top {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
 }
 
 /* What stands on the inset (theme.css, `[data-safe-bottom]`): read where it
@@ -558,17 +547,28 @@
     user-select: none;
     -webkit-touch-callout: none;
   }
-  /* The screen's bottom inset (the home indicator's room), which a keyboard
-     over the screen's bottom takes away (platform/visible-viewport sets
-     data-keyboard): Brave's resized web view drops env() to 0 on its own,
-     Safari keeps it, and a foreseen keyboard stands before both. A box that
-     stands on the screen's bottom carries data-safe-bottom and pads by
-     var(--safe-bottom), not by env() (@property --safe-bottom, above). */
+  /* The screen's bottom inset (the home indicator's room), which a software
+     keyboard over the screen's bottom takes away: a box that stands on the
+     screen's bottom carries data-safe-bottom and pads by var(--safe-bottom),
+     not by env() (@property --safe-bottom, above). Under a finger, a box
+     holding the field being typed in stands on the keyboard, so it pads by
+     none: Safari keeps env() while its keyboard is up, and the composer
+     stood a home indicator's height over it. Read off the focus itself, in
+     the frame the field takes it, and eased over the keyboard's rise
+     (about 250ms decelerating in the owner's recording) rather than
+     stepped before it. */
   [data-safe-bottom] {
     --safe-bottom: env(safe-area-inset-bottom);
   }
-  html[data-keyboard] [data-safe-bottom] {
-    --safe-bottom: 0px;
+  @media (pointer: coarse) {
+    [data-safe-bottom]:has(:read-write:focus) {
+      --safe-bottom: 0px;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    [data-safe-bottom] {
+      transition: --safe-bottom var(--duration-slow) var(--ease-out);
+    }
   }
 
   /* A float in the top layer (ui/top-layer) is a popover to the platform,
@@ -1259,14 +1259,10 @@
   background-color: Canvas;
 }
 /* A foot sheet over the preview's well (the Comments sheet, a thread's or
-   a new comment's sheet: PreviewPane, PinFloat): its cap the given percent of the well, and never taller
-   than the well's room over a software keyboard, which lifts it by the
-   well's `--keyboard-lift` (PreviewPane). */
-@utility max-h-over-keyboard-* {
-  max-height: min(
-    calc(--value(integer) * 1%),
-    calc(100% - var(--keyboard-lift, 0px))
-  );
+   a new comment's sheet: PreviewPane, PinFloat): its cap the given percent
+   of the well. */
+@utility max-h-well-share-* {
+  max-height: calc(--value(integer) * 1%);
 }
 @utility max-h-inherit {
   max-height: inherit;

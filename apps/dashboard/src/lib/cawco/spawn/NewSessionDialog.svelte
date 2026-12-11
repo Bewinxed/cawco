@@ -11,7 +11,6 @@
   import { Drawer, DrawerContent } from "#lib/components/ui/drawer/index.js";
   import { keysAhead } from "#lib/platform/keys-ahead.js";
   import { motionOk } from "#lib/platform/motion/curves.svelte.js";
-  import { visible } from "#lib/platform/visible-viewport.svelte.js";
   import type { ContinueSource } from "../continue.svelte";
   import NewSessionForm from "./NewSessionForm.svelte";
   import type { SpawnPrefill } from "./new-session.svelte";
@@ -62,7 +61,7 @@
   const RISE_MS = 1500;
   /**
    * Where the prompt will stand once the sheet rests, in the viewport: the
-   * sheet hangs from the visible area's foot (app.css `data-placed`), and
+   * sheet hangs from the window's foot (app.css `data-placed`), and
    * the prompt stands in it where it stands now, whatever the entrance has
    * moved them both by.
    */
@@ -70,11 +69,11 @@
     const sheet = document.querySelector<HTMLElement>("[data-ns-dialog]");
     const prompt = sheet?.querySelector<HTMLElement>('[data-slot="editor"]');
     if (!(sheet && prompt)) {
-      return { top: visible.top, left: 0 };
+      return { top: 0, left: 0 };
     }
     const box = sheet.getBoundingClientRect();
     const field = prompt.getBoundingClientRect();
-    const foot = visible.top + (visible.height || innerHeight);
+    const foot = document.documentElement.clientHeight;
     return { top: foot - box.height + (field.top - box.top), left: field.left };
   };
   /** vaul's entrance for a bottom sheet (vaul-svelte drawer.svelte). */
@@ -141,9 +140,9 @@
        on the node while a finger drags it, and a sheet swiped down jumped
        back up before it slid out. -->
   <!-- It stands at its cap from its first frame (`height="visible"`), the
-       visible area less the room under the screen's top, so its head and
-       prompt stand where they end and a keyboard rising lifts its foot
-       alone. -->
+       window less the room under the screen's top, so its head and
+       prompt stand where they end and a keyboard that resizes the window
+       (app.html `interactive-widget`) lifts its foot alone. -->
   <DrawerContent
     data-session-card
     data-ns-dialog

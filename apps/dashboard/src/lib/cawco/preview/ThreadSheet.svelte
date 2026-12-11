@@ -14,10 +14,6 @@
    * standing in its room, so the reply at its foot is always in reach and
    * the thread over it is what scrolls.
    *
-   * The host is the room it stands in, less what a software keyboard covers
-   * of it (`--keyboard-lift`, written by whoever holds it): the sheet stands
-   * on the keyboard and its field over it.
-   *
    * Its holder keeps it drawn and drives `open`: closed, it slides down on
    * vaul's own curve (a fade under reduced motion), and says so once it has
    * (`onclosed`, bits-ui's Dialog `onOpenChangeComplete`, which waits on the
@@ -280,7 +276,7 @@
 
 <div
   bind:this={host}
-  class="pointer-events-none absolute inset-x-0 top-0 z-3 bottom-keyboard-lift overflow-clip in-data-preview-sheet:top-side-room"
+  class="pointer-events-none absolute inset-x-0 top-0 z-3 bottom-0 overflow-clip in-data-preview-sheet:top-side-room"
   data-slot="thread-sheet-host"
   onanimationend={moving}
   onanimationstart={moving}

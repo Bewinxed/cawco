@@ -28,7 +28,7 @@ const LAYER_FRAME = "data-layer-frame";
 export const FLOAT = '[data-kit-layer], [role="dialog"], [role="alertdialog"]';
 
 /** Whether a frame holds this float: one stands round it with no float between. */
-export function held(node: HTMLElement): boolean {
+function held(node: HTMLElement): boolean {
   const frame = node.closest(`[${LAYER_FRAME}]`);
   const inside = node.parentElement?.closest(FLOAT);
   return frame !== null && !(inside && frame.contains(inside));

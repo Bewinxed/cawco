@@ -68,12 +68,9 @@
   import { hangShadow } from "../platform/motion/hung-shadow";
   import { landKey } from "../platform/motion/keyed.svelte";
   import { hold } from "../platform/page-marks";
+  import { raisesKeyboard } from "../platform/raises-keyboard";
   import { screenLine } from "../platform/screen-line.svelte";
   import { store, stored } from "../platform/storage";
-  import {
-    raisesKeyboard,
-    visible as visibleArea,
-  } from "../platform/visible-viewport.svelte";
   import { barGlass, type GlassCard as GlassFace } from "./bar-glass.svelte";
   import CawColumn from "./CawColumn.svelte";
   import { SECTIONS } from "./config/sections";
@@ -1643,28 +1640,26 @@
 {/snippet}
 
 <Overlays>
-  <!-- A fixed box as tall as the visible area and standing where it starts
-       (platform/visible-viewport `visible`), so the composer and a page's
-       footer stand on a keyboard and a pan iOS makes to a field keeps the
-       whole app in view. `visible.top` is measured from the box fixed
-       elements stand in, so only a fixed box stands where it says; and out
-       of the page's flow, it never makes the page taller than the window,
-       so no scroll is left once a keyboard goes (an in-flow shell, moved by
-       the window's scroll as well as by its `top`, stood about 400px down
-       the screen after a keyboard's first close, iOS 27.2). A pan moves
-       it by its `top` (`--shell-top`, which inherits nothing), which lays
-       out its place alone, never what is inside it. As wide as the window,
-       it is the `shell` container the bar's glass takes its form from
-       (BarGlass `@max-desk/shell`): the bar beside a docked rail is
-       narrower than the window, so it could not be. `data-first-paint`
-       while it still draws the server's answers (first-render.svelte.ts),
-       until the release a frame after mount; `data-first-render` from that
-       release on, the page drawing its own answers (what the probe kit's
-       page-ready waits for). Never taller than the window (`100dvh`): the
-       visible area is read a frame after the window resizes, and a
-       home-screen launch's window shrinks once its first frame is up,
-       which drew the shell at the old height for that frame, its foot past
-       the screen's. -->
+  <!-- A fixed box as tall as the window (`100dvh`), with no script in its
+       place or size: a software keyboard is the platform's to make room
+       for. Where the viewport takes `interactive-widget=resizes-content`
+       (app.html) the keyboard shrinks the layout viewport and `100dvh` with
+       it, so the composer rides up with the keyboard as it moves; where it
+       does not (iOS before 27.3) the keyboard covers the screen's foot and
+       WebKit pans the page to the focused field in step with the keyboard,
+       and pans back as it goes. A size or a place written from
+       `visualViewport` landed after the keyboard's own motion, 500 to 900ms
+       on an iPhone (the owner's recording, 2026-12-11), so the app stood
+       shifted down with black above it once the keyboard had gone. Out of
+       the page's flow, it never makes the page taller than the window, so
+       no scroll is left once a keyboard goes. As wide as the window, it is
+       the `shell` container the bar's glass takes its form from (BarGlass
+       `@max-desk/shell`): the bar beside a docked rail is narrower than
+       the window, so it could not be. `data-first-paint` while it still
+       draws the server's answers (first-render.svelte.ts), until the
+       release a frame after mount; `data-first-render` from that release
+       on, the page drawing its own answers (what the probe kit's page-ready
+       waits for). -->
   <div
     data-slot="shell"
     data-first-paint={firstRender.held || undefined}
@@ -1673,11 +1668,7 @@
     data-under-wide={underSides?.wide || undefined}
     data-under-drawer={underSides?.drawer || undefined}
     data-under-upright={underSides?.upright || undefined}
-    class="@container/shell hang-layer-screen fixed inset-x-0 top-(--shell-top) flex flex-col h-dvh ground-here overflow-hidden under:timeline-scope-transcript-head"
-    style:height={visibleArea.height > 0
-      ? `min(${visibleArea.height}px, 100dvh)`
-      : null}
-    style:--shell-top={visibleArea.top > 0 ? `${visibleArea.top}px` : null}
+    class="@container/shell hang-layer-screen fixed inset-x-0 top-0 flex flex-col h-dvh ground-here overflow-hidden under:timeline-scope-transcript-head"
   >
     <!-- The bar: the comp's height (`--spacing-top-bar`, so what floats under
          it lands under it); hosted tabs stand on its floor. The

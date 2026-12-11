@@ -47,13 +47,13 @@ This is a literal record of the New Session form's implementation contracts as b
 
 ### Mobile bottom sheet and keyboard containment
 
-- The document viewport opts into content resizing for virtual keyboards: `app.html`'s head script makes the viewport meta, and on Chromium and Gecko (the engines that read the key; WebKit logs an error for it) its content is
+- The document viewport opts into content resizing for virtual keyboards, in `app.html`'s static viewport meta, for every engine (Chromium and Gecko read it; WebKit from iOS 27.3, WebKit bug 259770):
 
 ```html
 width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content
 ```
 
-- On phones the card is the kit Drawer (`#lib/components/ui/drawer`, vaul): a bottom sheet with rounded top corners and safe-area bottom padding that follows the finger from its header and dismisses on vaul's distance or flick thresholds (`NewSessionDialog.svelte`'s `DrawerContent`, `data-session-card`). The kit Drawer keeps it inside the visible viewport: it publishes `visualViewport`'s `offsetTop` and `height` on the sheet as `--visible-top` and `--visible-height`, and `app.css` rests the sheet on the bottom of that area, capped at the smaller of it and the sheet's `--drawer-max-height`. Above a keyboard the header and Start stay on screen and the body scrolls (`touch-action: pan-y; overscroll-behavior: contain`). vaul's own keyboard repositioning is off in the kit.
+- On phones the card is the kit Drawer (`#lib/components/ui/drawer`, vaul): a bottom sheet with rounded top corners and safe-area bottom padding that follows the finger from its header and dismisses on vaul's distance or flick thresholds (`NewSessionDialog.svelte`'s `DrawerContent`, `data-session-card`). No script sizes or places it for a keyboard: `app.css` rests the sheet on the window's foot (`top: 0; bottom: 0; margin-top: auto`), capped at the smaller of `100dvh` and the sheet's `--drawer-max-height` (`drawer-visible-cap`: `100dvh` less the room under the screen's top). Where the keyboard resizes the layout, the header and Start stay on screen above it and the body scrolls (`touch-action: pan-y; overscroll-behavior: contain`); where it does not (iOS before 27.3), the keyboard covers the sheet's foot and Safari pans to the prompt. vaul's own keyboard repositioning is off in the kit.
 - On phones the sheet is the kit's one bottom-sheet recipe: its surface full-bleed with the hairline on the top edge only, its foot padded `1rem` plus the safe area (`ui/drawer/drawer-content.svelte`), its head the kit sheet head (Close, then the title in the title role, floating over the body, which fades under it as it scrolls; `ui/drawer/sheet-head.ts` `sheetHeadVariants`), and the form straight on the sheet with no card of its own. The form's one title is the head's ("New session", "Continue session", "Fork session"; Form `headTitle`).
 
 ## 4. Animations

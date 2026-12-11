@@ -17,7 +17,7 @@
    * (Breakpoints: 640px), the drawer's one bottom sheet: the raised surface
    * full-bleed, flush on the screen's foot, 12px top corners, the hairline
    * on its top edge, the grabber, the content 16px in from the sides and
-   * 16px plus the safe area above the foot, up to 85vh; it slides its whole
+   * 16px plus the safe area above the foot, up to 85dvh; it slides its whole
    * height in over --duration-slow on the drawer curve and out over --duration-base,
    * fading over --duration-fast with reduced motion, and a finger drags it
    * down to put it away. Every kit dialog and alert dialog, with no change
@@ -25,7 +25,7 @@
    */
   export const dialogTrayVariants = tv({
     slots: {
-      tray: "surface fixed phone:top-1/2 phone:left-1/2 z-(--layer-float) flex phone:max-h-dvh-85 w-full phone:max-w-112 phone:-translate-x-1/2 phone:-translate-y-1/2 flex-col phone:rounded-xl outline-none phone:transition-opacity phone:duration-(--duration-slow) phone:ease-out phone:data-closed:opacity-0 phone:starting:data-open:opacity-0 phone:data-closed:duration-(--duration-base) phone:motion-safe:[transition-property:opacity,transform] phone:motion-safe:data-closed:[transform:translateY(var(--spacing-space-2))] phone:motion-safe:starting:data-open:[transform:translateY(var(--spacing-space-2))] max-phone:inset-x-0 max-phone:bottom-0 max-phone:max-h-vh-85 max-phone:w-full max-phone:rounded-t-lg max-phone:motion-reduce:data-closed:animate-fade-out max-phone:motion-reduce:data-closed:anim-dur-fast max-phone:motion-reduce:data-open:animate-fade-in max-phone:motion-reduce:data-open:anim-dur-fast max-phone:motion-safe:data-closed:animate-sheet-out max-phone:motion-safe:data-open:animate-sheet-in",
+      tray: "surface fixed phone:top-1/2 phone:left-1/2 z-(--layer-float) flex phone:max-h-dvh-85 w-full phone:max-w-112 phone:-translate-x-1/2 phone:-translate-y-1/2 flex-col phone:rounded-xl outline-none phone:transition-opacity phone:duration-(--duration-slow) phone:ease-out phone:data-closed:opacity-0 phone:starting:data-open:opacity-0 phone:data-closed:duration-(--duration-base) phone:motion-safe:[transition-property:opacity,transform] phone:motion-safe:data-closed:[transform:translateY(var(--spacing-space-2))] phone:motion-safe:starting:data-open:[transform:translateY(var(--spacing-space-2))] max-phone:inset-x-0 max-phone:bottom-0 max-phone:max-h-dvh-85 max-phone:w-full max-phone:rounded-t-lg max-phone:motion-reduce:data-closed:animate-fade-out max-phone:motion-reduce:data-closed:anim-dur-fast max-phone:motion-reduce:data-open:animate-fade-in max-phone:motion-reduce:data-open:anim-dur-fast max-phone:motion-safe:data-closed:animate-sheet-out max-phone:motion-safe:data-open:animate-sheet-in",
       body: "phone:p-space-4 max-phone:px-space-4 max-phone:pb-safe-space-4",
       /** The sheet's grabber, the drawer's own (ui/drawer), under the phone line only. */
       grabber: "phone:hidden",
@@ -39,7 +39,7 @@
   /** Its callers' widths past the phone, each as they drew it: a form, a
       report (an error's whole text), a document (a diff), Add machine (480px,
       so its steps wrap as its height ladder was measured). Every dialog is as tall as its
-      content up to the cap (`c-dialog-max-h`; the sheet's 85vh under the
+      content up to the cap (`c-dialog-max-h`; the sheet's 85dvh under the
       phone line), its body scrolling inside. */
   const dialogContentVariants = tv({
     variants: {

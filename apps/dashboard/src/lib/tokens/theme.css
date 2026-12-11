@@ -2653,6 +2653,10 @@
   );
   /* cawco/config/StickyFoot.svelte */
   --spacing-foot-pb: calc(var(--spacing-space-6) + var(--safe-bottom));
+  /* cawco/config SectionFrame, EditorFrame: the room a commit row stuck at the page's foot (StickyFoot) stands over, one row of controls with its padding */
+  --spacing-sticky-foot-room: calc(
+    var(--spacing-space-3) + var(--spacing-control-lg) + var(--spacing-space-6)
+  );
   /* cawco/transcript/Transcript.svelte */
   --spacing-foot-room: var(
     --composer-clearance,
@@ -3099,8 +3103,6 @@
   );
   /* the benches and their stages: the room the graph's head floats over (`--stage-room`, StagePane), none where none stands */
   --spacing-stage-room: var(--stage-room, 0px);
-  /* cawco/preview: the room a raised keyboard takes at the screen's foot (measured), none without one */
-  --spacing-keyboard-lift: var(--keyboard-lift, 0px);
   /* cawco/graph: the room the tune face's host keeps over its lists (`--face-top`), none where none is set */
   --spacing-face-room: var(--face-top, 0px);
   /* the New Session popover's groups: the gap its host sets, none by default */
@@ -3435,11 +3437,10 @@
 @utility side-room-bar {
   --side-room: var(--spacing-bar-band);
 }
-/* components/ui/drawer: a bottom sheet capped at the visible area (measured, `--visible-height`) less the room under the screen's top */
+/* components/ui/drawer: a bottom sheet capped at the window (`100dvh`, which a keyboard that resizes the layout shrinks) less the room under the screen's top */
 @utility drawer-visible-cap {
   --drawer-max-height: calc(
-    var(--visible-height, 100dvh) -
-      max(env(safe-area-inset-top), var(--spacing-space-6))
+    100dvh - max(env(safe-area-inset-top), var(--spacing-space-6))
   );
 }
 

@@ -382,6 +382,7 @@
     aria-multiline="true"
     class="fai-scroll h-control-lg data-grown:h-30 max-phone:h-30 w-full overflow-auto rounded-t-lg bg-transparent px-space-4 pt-space-3 pb-space-2 type-body max-phone:text-input-floor coarse:text-input-floor whitespace-pre-wrap break-word text-tx max-phone:overscroll-contain motion-safe:phone:transition-[height] motion-safe:phone:duration-(--duration-slow) motion-safe:phone:ease-in-out"
     contenteditable="true"
+    enterkeyhint="enter"
     id="session-prompt"
     onblur={closeMenu}
     onclick={caret}

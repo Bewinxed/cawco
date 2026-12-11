@@ -19,7 +19,6 @@
   import { TooltipProvider } from "#lib/components/ui/tooltip/index.js";
   import { watchEdgeFades } from "#lib/platform/motion/fade-runs.svelte.js";
   import { trackKeyed } from "#lib/platform/motion/keyed.svelte.js";
-  import { trackVisibleViewport } from "#lib/platform/visible-viewport.svelte.js";
 
   let { children }: { children: Snippet } = $props();
   /** The page is a surface: it holds one primary (ui/button primary-seat). */
@@ -31,9 +30,6 @@
   onMount(() => window.releaseHeldTaps());
   // Hydration is over: a skeleton it changed has been reported (dev only).
   onMount(endSkeletonHydrationCheck);
-  // Bottom sheets rest on the keyboard, and a focused field stays in view: a
-  // pin's reply and a page's place picker are fields on a phone too.
-  onMount(trackVisibleViewport);
   // What a key starts lands at once (DESIGN.md, The Frequency Rule).
   onMount(trackKeyed);
   // Each edge fade stands only on a scroller that runs past its box.
