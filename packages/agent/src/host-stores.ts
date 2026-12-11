@@ -11,7 +11,9 @@
  * where their tools keep them by default, or where the person's environment
  * moved them. A tool the host does not have has no store here. Each tool's
  * own linking then decides what a workspace links to and what it fetches
- * (boundary-env.ts `workspaceStoreEnv`, boundary/package-managers.ts).
+ * (boundary-env.ts `workspaceStoreEnv`, boundary/package-managers.ts). The
+ * version managers' roots are stores of the same kind, each found by its
+ * own rule (version-managers.ts).
  *
  * The kernel calls a lower layer that changes under a mounted overlay
  * undefined ("If the underlying filesystem is changed, the behavior of the
@@ -26,7 +28,7 @@
 
 import { lstat, mkdir, readdir, readFile, rm } from "node:fs/promises";
 import { homedir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { join, relative } from "node:path";
 import { makeFolder } from "@cawco/core/folders";
 import { credentialStores, hostCacheDir } from "@cawco/core/paths/host-policy";
 import { cawcoHomeDir, xdgDataHome } from "@cawco/core/paths/roots";
@@ -38,25 +40,17 @@ import {
 import { runLive } from "@cawco/core/run-captured";
 import { hostEnvironment } from "@cawco/core/session-env";
 import { writeStateFile } from "@cawco/core/state-file";
-import {
-  findProgram,
-  type SystemProgram,
-  systemProgram,
-} from "@cawco/core/workspace-needs";
+import { findProgram, systemProgram } from "@cawco/core/workspace-needs";
 import type {
+  HostStore,
+  PackageStoreName,
   StoreMount,
   StoreName,
   WorkspaceStore,
   WorkspaceStores,
 } from "@cawco/core/workspace-stores";
-
-/** A store the host has, and whether a workspace writes it through an overlay or only reads it in place. */
-export interface HostStore {
-  readonly host: string;
-  readonly name: StoreName;
-  /** Read in place, never written (Gradle's read-only dependency cache): no overlay, no clone. */
-  readonly readOnly: boolean;
-}
+import { askedPath } from "./host-ask";
+import { versionManagerStores } from "./version-managers";
 
 /** Whether `path` is `root` or lies under it. */
 const within = (path: string, root: string): boolean =>
@@ -67,32 +61,6 @@ const outermost = (paths: readonly string[]): string[] =>
   [...new Set(paths)].filter(
     (path) => !paths.some((other) => other !== path && within(path, other))
   );
-
-/**
- * The first line a tool answers, when it is an absolute path: `bun pm
- * cache`, `uv cache dir`, `npm config get cache`, `pnpm store path`, `go env
- * GOMODCACHE`. Asked in the home dir with the host's environment, as the
- * person's own shell would; none when the tool is not on the agent's PATH,
- * or answers no path.
- */
-const askedPath = async (
-  program: SystemProgram,
-  args: readonly string[]
-): Promise<string | undefined> => {
-  const found = findProgram(program);
-  if (!found) {
-    return;
-  }
-  const ran = await runLive([found, ...args], {
-    cwd: homedir(),
-    env: hostEnvironment(),
-  }).catch(() => undefined);
-  if (ran?.kind !== "answered" || ran.value.code !== 0) {
-    return;
-  }
-  const [line = ""] = ran.value.stdout.trim().split("\n");
-  return isAbsolute(line.trim()) ? line.trim() : undefined;
-};
 
 /** Whether `path` is there. */
 const there = async (path: string): Promise<boolean> =>
@@ -127,11 +95,12 @@ const refusedPlace = (path: string): boolean => {
   );
 };
 
-/** Each store a Linux workspace's view lays an overlay over, or a macOS one clones, and Gradle's read in place. */
-const LINUX_STORES: readonly StoreName[] = [
+/** Each store a Linux workspace's view lays an overlay over, and Gradle's read in place. */
+const LINUX_STORES: readonly PackageStoreName[] = [
   "cache",
   "bun",
   "uv",
+  "uv-python",
   "npm",
   "pnpm",
   "yarn",
@@ -143,26 +112,32 @@ const LINUX_STORES: readonly StoreName[] = [
 
 /**
  * macOS: the stores a workspace clones, and Gradle's read in place. No
- * cache home (macOS's own, `~/Library/Caches`, is every app's), no Cargo
- * home (its credentials lie beside its registry and would be cloned with
- * it), no Maven repository (Maven's settings beside it are the person's).
+ * cache home (macOS's own, `~/Library/Caches`, is every app's), no Maven
+ * repository (Maven's settings beside it are the person's). Cargo's home is
+ * cloned without the credentials that lie beside its registry
+ * ({@link cloneStores}).
  */
-const DARWIN_STORES: readonly StoreName[] = [
+const DARWIN_STORES: readonly PackageStoreName[] = [
   "bun",
   "uv",
+  "uv-python",
   "npm",
   "pnpm",
   "yarn",
   "go",
+  "cargo",
   "gradle",
 ];
 
 /**
- * Where the host keeps `name`'s store, made when its tool is here and it
- * is not (so a view has a lower layer to lay over); none when the host has
- * no such store.
+ * Where the host keeps package store `name`, made when its tool is here and
+ * it is not (so a view has a lower layer to lay over); none when the host
+ * has no such store. A version manager's root is found by its own rule
+ * (version-managers.ts).
  */
-const hostStoreOf = async (name: StoreName): Promise<string | undefined> => {
+const hostStoreOf = async (
+  name: PackageStoreName
+): Promise<string | undefined> => {
   const made = async (path: string | undefined) => {
     if (path) {
       await mkdir(path, { recursive: true });
@@ -179,6 +154,12 @@ const hostStoreOf = async (name: StoreName): Promise<string | undefined> => {
         : undefined;
     case "uv":
       return made(await askedPath("uv", ["cache", "dir"]));
+    case "uv-python":
+      // Where `uv python install` puts a Python, `UV_PYTHON_INSTALL_DIR` or
+      // `$XDG_DATA_HOME/uv/python` (docs.astral.sh/uv/reference/cli,
+      // `uv python dir`): written through the workspace's overlay or clone,
+      // so a Python the host lacks installs there.
+      return made(await askedPath("uv", ["python", "dir"]));
     case "npm":
       return made(await askedPath("npm", ["config", "get", "cache"]));
     case "pnpm":
@@ -208,33 +189,54 @@ const hostStoreOf = async (name: StoreName): Promise<string | undefined> => {
   }
 };
 
+/** `stores` but each whose place is refused ({@link refusedPlace}), which the log says. */
+const allowedStores = (stores: readonly HostStore[]): HostStore[] =>
+  stores.filter((store) => {
+    if (!refusedPlace(store.host)) {
+      return true;
+    }
+    console.warn(
+      `[stores] the host's ${store.name} store is at ${store.host}, at or above the home dir or inside CawCo's own folders or a credential store, so no workspace reaches it`
+    );
+    return false;
+  });
+
 /**
- * The stores this host has for its workspaces, each where the host keeps
- * it, asked of each tool now. One whose place is refused
- * ({@link refusedPlace}) is said in the log and left out.
+ * The package stores this host has, each where the host keeps it, asked of
+ * each tool now: what the daemon fills from each landed lockfile
+ * (host-store-fill.ts).
  */
-export const hostStores = async (): Promise<HostStore[]> => {
+export const packageStores = async (): Promise<HostStore[]> => {
   const names = process.platform === "darwin" ? DARWIN_STORES : LINUX_STORES;
   const found = await Promise.all(
-    names.map(async (name) => {
+    names.map(async (name): Promise<HostStore[]> => {
       const host = await hostStoreOf(name).catch((error: unknown) => {
         console.warn(
           `[stores] the host's ${name} store could not be found or made, so no workspace reaches it: ${error instanceof Error ? error.message : String(error)}`
         );
       });
-      if (!host) {
-        return [];
-      }
-      if (refusedPlace(host)) {
-        console.warn(
-          `[stores] the host's ${name} store is at ${host}, at or above the home dir or inside CawCo's own folders or a credential store, so no workspace reaches it`
-        );
-        return [];
-      }
-      return [{ host, name, readOnly: name === "gradle" }];
+      return host ? [{ host, name, readOnly: name === "gradle" }] : [];
     })
   );
-  return found.flat();
+  return allowedStores(found.flat());
+};
+
+/**
+ * Every store this host has for its workspaces: its package stores
+ * ({@link packageStores}) and its version managers' roots
+ * (version-managers.ts `versionManagerStores`).
+ */
+export const hostStores = async (): Promise<HostStore[]> => {
+  const [packages, managers] = await Promise.all([
+    packageStores(),
+    versionManagerStores().catch((error: unknown) => {
+      console.warn(
+        `[stores] the host's version managers could not be found, so no workspace reaches them: ${error instanceof Error ? error.message : String(error)}`
+      );
+      return [];
+    }),
+  ]);
+  return [...packages, ...allowedStores(managers)];
 };
 
 /** Where a workspace's private dirs over the host's stores are: its layer dir's `stores/` (layer.ts `layerDir`). */
@@ -280,6 +282,23 @@ export const forgetStores = (id: string): Promise<void> =>
   rm(workspaceStoresFile(id), { force: true });
 
 /**
+ * Removes from `clone`, a clone of the host's store at `host`, every
+ * credential store that lay in it (core paths/host-policy.ts
+ * `credentialStores`: Cargo's `credentials.toml` beside its registry), as
+ * the clone is made and before any command of the workspace runs: the
+ * clone lies in its scratch dir, which it reads.
+ */
+const dropCredentials = async (host: string, clone: string): Promise<void> => {
+  await Promise.all(
+    credentialStores()
+      .filter((store) => store !== host && within(store, host))
+      .map((store) =>
+        rm(join(clone, relative(host, store)), { recursive: true, force: true })
+      )
+  );
+};
+
+/**
  * macOS: workspace `id`'s own clones of the host's stores, made once, as
  * its boundary first starts: each an APFS clone (`cp -c -R`, clonefile(2):
  * "the cloned file dst shares its data blocks with the src file") in its
@@ -312,6 +331,7 @@ export const cloneStores = async (id: string): Promise<void> => {
           `[stores] ${id}: the host's ${store.name} store at ${store.host} was not cloned (${cloned.kind === "answered" ? cloned.value.stderr.trim() || `cp exited ${cloned.value.code}` : "cp went quiet"}), so the workspace's own starts empty`
         );
       } else {
+        await dropCredentials(store.host, at);
         console.info(
           `[stores] ${id}: cloned the host's ${store.name} store at ${store.host} in ${Date.now() - started} ms`
         );

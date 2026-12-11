@@ -3,6 +3,10 @@
 # take today: srt-exec.sh SETTINGS [--cwd-out FILE] COMMAND
 # Runs COMMAND in the caller's directory under the workspace's srt settings, and
 # writes the directory COMMAND ended in to FILE, so a session's cd follows.
+# It runs bare srt with this shell's environment, never a workspace's (its own
+# XDG homes, the stores' pins: boundary/exec.ts `commandEnv`), so it measures
+# overhead alone; what a tool does inside a workspace is checked through a
+# real workspace's executor (toolchain-checks.sh).
 set -u
 settings=$1
 shift

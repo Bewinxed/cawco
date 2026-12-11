@@ -9,12 +9,14 @@
  * - Reads: the whole home dir is denied, and back come the workspace's own
  *   trees (its clone, its state dir's read-only part and its scratch dir, what
  *   every workspace shares (`sharedWorkspaceWrites`), the host's package
- *   stores it reaches (workspace-stores.ts: on Linux the host's own, under
- *   its view's overlay, on macOS its clones of them), and the objects its git borrows as the agent
+ *   stores and version managers' roots it reaches (workspace-stores.ts: on
+ *   Linux the host's own, under its view's overlay, on macOS its clones of
+ *   them, and each manager's root on the host), and the objects its git borrows as the agent
  *   recorded them (`borrowedObjects`): a clone's object pool, a place's
  *   repository's alternates),
- *   the `package.json` of each folder
- *   above the clone up to the home dir (`ancestorManifests`), the
+ *   the `package.json` and version files of each folder
+ *   above the clone up to the home dir (`ancestorManifests`,
+ *   `ancestorVersionFiles`), the
  *   toolchains on PATH and the tool
  *   trees their commands link into, as read outside every folder a
  *   workspace writes (`homeToolchains`), the user's git
@@ -124,7 +126,7 @@ import {
   resolveReal,
 } from "./workspace-judge";
 import { findProgram, hostJavaHome, startedPath } from "./workspace-needs";
-import { readWorkspaceStores } from "./workspace-stores";
+import { isVersionManager, readWorkspaceStores } from "./workspace-stores";
 
 /**
  * What CawCo writes into a clone and keeps out of its status itself, by path
@@ -870,11 +872,15 @@ const MAX_LINKS = 40;
  * from where it points; to none when the path is not there, or when a link
  * on the way lies in a folder of `written` ({@link workspaceWritten}), which
  * a sandbox may have made to lead anywhere. Each name is looked up once per
- * resolver, so the paths of one walk share their dirs' lookups.
+ * resolver, so the paths of one walk share their dirs' lookups. `onLink`
+ * hears each link the resolution follows, by its path and what it reads.
  */
 const resolverOutside = (
   written: readonly string[]
-): ((path: string) => Promise<string | undefined>) => {
+): ((
+  path: string,
+  onLink?: (link: string, target: string) => void
+) => Promise<string | undefined>) => {
   // What is at a path: absent (undefined), no link (null), or a link's target.
   const looks = new Map<string, Promise<string | null | undefined>>();
   const look = (path: string): Promise<string | null | undefined> => {
@@ -887,7 +893,7 @@ const resolverOutside = (
     }
     return found;
   };
-  return async (path) => {
+  return async (path, onLink) => {
     let real = "/";
     let pending = path.split("/");
     let links = 0;
@@ -910,6 +916,7 @@ const resolverOutside = (
       if (links > MAX_LINKS || written.some((root) => within(next, root))) {
         return;
       }
+      onLink?.(next, target);
       real = isAbsolute(target) ? "/" : real;
       pending = [...target.split("/"), ...pending];
     }
@@ -1220,10 +1227,15 @@ const linuxHostPrivate = (): string[] => [
 /**
  * The dirs of the agent's PATH (core workspace-needs.ts) that lie under
  * `roots`, as written: an OS may keep its programs under a dir a boundary
- * hides (`/run`, the home dir), and a PATH dir may be a link to where they
- * are. Opened by name, srt binds what each resolves to back at it, as it
- * does an account's layers ({@link accountLayers}), so a command finds its
- * programs where its PATH names them.
+ * hides (`/run`, the home dir). srt 0.0.81 binds an allowed path back under
+ * a hidden dir at its parent's real path (`nameLocation`: the parent
+ * canonicalized, the last name kept), from what it resolves to, and only
+ * when that lies under the same hidden dir (linux-sandbox-utils.js
+ * `pushReadDenyDirMounts`: "Not restoring … it resolves outside it"). So a
+ * PATH dir whose way passes a link (sdkman's `current/bin`, fnm's
+ * multishell dir under `/run`, `~/.nix-profile/bin` into `/nix/store`) is
+ * there only at its real path, or not at all; each such link is made again
+ * inside, as the host has it ({@link pathLinksUnder}).
  */
 const programDirsUnder = (roots: readonly string[]): string[] =>
   startedPath()
@@ -1231,6 +1243,43 @@ const programDirsUnder = (roots: readonly string[]): string[] =>
     .filter(
       (dir) => isAbsolute(dir) && roots.some((root) => within(dir, root))
     );
+
+/** A link a boundary makes again inside a dir it hides: at its path, reading what the host's reads. */
+export interface PathLink {
+  readonly at: string;
+  readonly to: string;
+}
+
+/**
+ * Linux: each link on the way of a PATH dir that lies under a dir a
+ * boundary hides (the home dir, `/run`), as the host has it, for the
+ * boundary's bwrap to make again in that dir's empty tmpfs (agent
+ * boundary-policy.ts `readOnlyDeniesBwrap`): srt binds such a PATH dir back
+ * at its real path alone ({@link programDirsUnder}), and with the links the
+ * PATH's own spelling leads there again. A link grants no read: what it
+ * leads to is read inside only as far as the policy reads it. None for a
+ * PATH dir whose way passes a link in a folder a workspace writes
+ * ({@link workspaceWritten}), which a sandbox may have made to lead
+ * anywhere.
+ */
+export const pathLinksUnder = async (): Promise<PathLink[]> => {
+  const home = homedir();
+  const roots = [home, ...LINUX_HOST_PRIVATE_DIRS];
+  const resolveWay = resolverOutside(await workspaceWritten(home));
+  const found = await Promise.all(
+    programDirsUnder(roots).map(async (dir) => {
+      const links: PathLink[] = [];
+      const real = await resolveWay(dir, (at, to) => {
+        if (roots.some((root) => at !== root && within(at, root))) {
+          links.push({ at, to });
+        }
+      });
+      return real ? links : [];
+    })
+  );
+  const byPath = new Map(found.flat().map((link) => [link.at, link]));
+  return [...byPath.values()];
+};
 
 /**
  * {@link resolveDenied} for a path that may not resolve at all (a link loop,
@@ -1492,6 +1541,43 @@ const ancestorManifests = (clone: string, home: string): string[] => {
 };
 
 /**
+ * The files that pin a tool's version and hold nothing else: asdf's and
+ * mise's `.tool-versions`, the idiomatic files pyenv, nodenv, nvm, rbenv,
+ * goenv, jenv and tfenv read (`.python-version`, `.node-version`, `.nvmrc`,
+ * `.ruby-version`, `.go-version`, `.java-version`, `.terraform-version`,
+ * `.bun-version`), sdkman's `.sdkmanrc` and rustup's toolchain files. Never
+ * a `mise.toml` or `.prototools`, which hold an `[env]` beside the versions.
+ */
+const VERSION_FILES = [
+  ".tool-versions",
+  ".python-version",
+  ".node-version",
+  ".nvmrc",
+  ".ruby-version",
+  ".go-version",
+  ".java-version",
+  ".terraform-version",
+  ".bun-version",
+  ".sdkmanrc",
+  "rust-toolchain",
+  "rust-toolchain.toml",
+];
+
+/**
+ * Each version file ({@link VERSION_FILES}) of every folder above `clone`,
+ * up to the home dir and the home dir's own, read only: a version manager
+ * walks up from the working dir for the nearest one, as it does in the
+ * person's shell, where a clone under the home dir takes the home dir's
+ * `.tool-versions` or `.python-version` when it has none of its own. Named
+ * whether there or not, as {@link ancestorManifests} are: on macOS a denied
+ * one answers EPERM, which a manager may take as a failure.
+ */
+const ancestorVersionFiles = (clone: string, home: string): string[] =>
+  ancestorManifests(clone, home).flatMap((manifest) =>
+    VERSION_FILES.map((name) => join(dirname(manifest), name))
+  );
+
+/**
  * The credential stores a workspace's writes are denied in: every one, but
  * for a design folder's tree (core workspace-id.ts `design`) the stores that
  * hold its folder (the hub's data dir, where its artifacts root lies). Its
@@ -1529,6 +1615,8 @@ export const workspacePolicy = async (
   const caches = [...sharedWorkspaceWrites(), ...(await darwinUserDirs())];
   // The host stores it reaches: on Linux the host's own, which its view lays
   // an overlay over, on macOS its own clones of them (workspace-stores.ts).
+  // A version manager's root on the host is read too: on macOS its shims
+  // and the links in it name the host's root, whatever its clone holds.
   const packageStores = (await readWorkspaceStores(workspace.id))?.stores ?? [];
   const javaHome = hostJavaHome();
   const allowWrite = await writeRoots(workspace);
@@ -1543,9 +1631,14 @@ export const workspacePolicy = async (
       workspaceDoorDir(workspace.id),
       ...caches,
       ...packageStores.map((store) => store.at),
+      ...packageStores
+        .filter((store) => isVersionManager(store.name))
+        .map((store) => store.host),
       ...(await homeToolchains(home)),
       ...ancestorManifests(workspace.path, home),
       ...ancestorManifests(clone, home),
+      ...ancestorVersionFiles(workspace.path, home),
+      ...ancestorVersionFiles(clone, home),
       join(home, ".gitconfig"),
       userGitConfigDir(),
       ...hostToolCaches(),

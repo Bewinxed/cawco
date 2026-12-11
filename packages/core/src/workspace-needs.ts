@@ -96,6 +96,7 @@ interface Program {
 
 /** Every system program CawCo runs, by the name it is found by. */
 const PROGRAMS = {
+  asdf: { for: "asking where the host's asdf keeps its installs" },
   bash: {
     trusted: true,
     for: "a workspace's executor, runner and git shims",
@@ -109,7 +110,9 @@ const PROGRAMS = {
     os: "linux",
     package: "bubblewrap",
   },
-  brew: { for: "finding Homebrew's JDK, which Maestro runs on" },
+  brew: {
+    for: "finding Homebrew's JDK, which Maestro runs on, and a Homebrew under the home dir",
+  },
   /**
    * The Bun the person runs, the one a workspace's commands find on the
    * same PATH: asked where its store is, and run on the host to fill that
@@ -121,6 +124,7 @@ const PROGRAMS = {
     trusted: true,
     for: "a workspace judge's rewrite of an older session's command",
   },
+  conda: { for: "asking where the host's conda is" },
   coredumpctl: { for: "the paths a Linux workspace is denied", os: "linux" },
   curl: { for: "the probe kit's reach checks and stand-ins" },
   /**
@@ -142,6 +146,7 @@ const PROGRAMS = {
   git: { for: "a workspace's checkout", before: "checkout", package: "git" },
   go: { for: "asking where the host's Go module cache is" },
   grep: { for: "the probe kit's SSH box" },
+  goenv: { for: "asking where the host's goenv keeps its versions" },
   ioreg: { for: "reading whether a Mac's screen is locked", os: "darwin" },
   /**
    * Apple's answer to "a value for $JAVA_HOME" (java_home(1)), under `/usr`,
@@ -152,6 +157,7 @@ const PROGRAMS = {
     os: "darwin",
     at: "/usr/libexec/java_home",
   },
+  jenv: { for: "asking where the host's jenv keeps its versions" },
   journalctl: { for: "the paths a Linux workspace is denied", os: "linux" },
   kill: { for: "the probe kit's SSH box" },
   launchctl: {
@@ -164,9 +170,13 @@ const PROGRAMS = {
     for: "a macOS workspace's system log relay",
     os: "darwin",
   },
+  mise: {
+    for: "asking where the host's mise keeps its installs, and its global config",
+  },
   md5: { for: "a macOS workspace's swift build folders", os: "darwin" },
   mkfifo: { trusted: true, for: "a workspace's runner" },
   mv: { trusted: true, for: "a place's guard" },
+  nodenv: { for: "asking where the host's nodenv keeps its versions" },
   npm: { for: "asking where the host's npm cache is" },
   nsenter: {
     trusted: true,
@@ -181,11 +191,14 @@ const PROGRAMS = {
     package: "perl",
   },
   pnpm: { for: "asking where the host's pnpm store is" },
+  pyenv: { for: "asking where the host's pyenv keeps its versions" },
   python3: { for: "the probe kit's Simulator driver", os: "darwin" },
+  rbenv: { for: "asking where the host's rbenv keeps its versions" },
   rm: {
     trusted: true,
     for: "a workspace judge's rewrite of an older session's command",
   },
+  rustup: { for: "asking where the host's rustup keeps its toolchains" },
   "sandbox-exec": {
     trusted: true,
     for: "a macOS workspace's walls",
