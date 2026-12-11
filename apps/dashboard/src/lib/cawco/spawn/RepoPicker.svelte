@@ -295,10 +295,7 @@
    * fails.
    */
   import { waitWords } from "@cawco/core/words/waits";
-  import {
-    createVirtualizer,
-    observeElementRect,
-  } from "@tanstack/svelte-virtual";
+  import { createVirtualizer, elementScroll } from "@tanstack/svelte-virtual";
   import { untrack } from "svelte";
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
   import * as Command from "#lib/components/ui/command/index.js";
@@ -313,7 +310,7 @@
   import { provideGlide } from "#lib/components/ui/tooltip/glide.js";
   import GlideTip from "#lib/components/ui/tooltip/glide-tip.svelte";
   import { IconGitRepo as GitRepo, IconSearch as Search } from "#lib/icons.js";
-  import { frameSize } from "#lib/platform/frame-observer.js";
+  import { frameObserver, frameSize } from "#lib/platform/frame-observer.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
@@ -688,17 +685,48 @@
     estimateSize: () => ROW_GUESS,
     overscan: OVERSCAN,
     getItemKey: (index) => rows[index]?.key ?? index,
-    observeElementRect: (instance, report) =>
-      observeElementRect(instance, (rect) => {
-        const element = instance.scrollElement;
-        if (element && !cap) {
-          cap = Number.parseFloat(getComputedStyle(element).maxHeight) || 0;
-        }
-        if (element) {
-          gutter = element.offsetWidth - element.clientWidth;
-        }
-        report({ width: rect.width, height: Math.max(rect.height, cap) });
-      }),
+    // The list's view, read inside each delivery of its size, on the layout
+    // that frame has done (frameObserver `inside`), never as it mounts:
+    // TanStack's own read took the list's size in the task that mounted it,
+    // which laid out the shut location popover built ahead of any press,
+    // and the New Session form round it (95ms of style and layout at 4x CPU
+    // in Chromium).
+    // A scroller TanStack has just taken stands at its top, where it knows
+    // of no scroll (`scrollOffset` unset), and TanStack writes it back to
+    // the offset it reads it at: that write laid out the shut location
+    // popover built ahead of any press (83ms at 4x CPU in Chromium) for no
+    // move at all. Every other write goes through.
+    scrollToFn: (offset, options, instance) => {
+      if (
+        offset + (options.adjustments ?? 0) === 0 &&
+        (instance.scrollOffset ?? 0) === 0
+      ) {
+        return;
+      }
+      elementScroll(offset, options, instance);
+    },
+    observeElementRect: (instance, report) => {
+      const element = instance.scrollElement;
+      if (!element) {
+        return;
+      }
+      const sizes = frameObserver(null, {
+        inside: () => {
+          if (!cap) {
+            cap = Number.parseFloat(getComputedStyle(element).maxHeight) || 0;
+          }
+          const width = element.clientWidth;
+          const height = Math.max(element.clientHeight, cap);
+          const side = element.offsetWidth - element.clientWidth;
+          return () => {
+            gutter = side;
+            report({ width, height });
+          };
+        },
+      });
+      sizes.observe(element);
+      return () => sizes.disconnect();
+    },
     onChange: (instance) => {
       if (instance.isScrolling && rowsBox) {
         handOver(rowsBox);

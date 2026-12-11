@@ -147,10 +147,13 @@
        window less the room under the screen's top, so its head and
        prompt stand where they end and a keyboard that resizes the window
        (app.html `interactive-widget`) lifts its foot alone. -->
+  <!-- Kept between opens (`keep`): built once, ahead of the first press
+       (Shell `spawnBuild`), so an open only shows it and slides it in. -->
   <DrawerContent
     data-session-card
     data-ns-dialog
     height="visible"
+    keep
     look="new-session"
     onCloseAutoFocus={(event) => {
       event.preventDefault();
@@ -162,15 +165,28 @@
       // From a trigger the prompt takes the keys; without one the sheet
       // holds the focus, and the keyboard waits for a tap in the prompt.
       // The press raises the keyboard, the prompt taking the keys once the
-      // sheet has risen (platform/keys-ahead).
-      if (anchor) {
-        keys?.();
-        keys = keysAhead(promptAtRest(), risen(), (typed) =>
-          form?.focusPrompt({ typed })
-        );
-      } else {
-        card?.focus({ preventScroll: true });
-      }
+      // sheet has risen (platform/keys-ahead). The prompt's place is read
+      // and the focus placed once the sheet stands in the top layer
+      // (ui/top-layer places it in the microtask its open queued first): a
+      // read or a focus brings the page's style up to date, and taken first
+      // they styled the opening sheet once, then its show styled it again
+      // (277 and 464 elements, 82ms of the open at 4x CPU in Chromium).
+      // After the show the page is up to date, and they cost no style of
+      // their own. Still inside the press's task, so iOS raises its keyboard
+      // for it.
+      queueMicrotask(() => {
+        if (!open) {
+          return;
+        }
+        if (anchor) {
+          keys?.();
+          keys = keysAhead(promptAtRest(), risen(), (typed) =>
+            form?.focusPrompt({ typed })
+          );
+        } else {
+          card?.focus({ preventScroll: true });
+        }
+      });
     }}
     title={form?.title() ?? commonWords.newSession}
     bind:ref={card}

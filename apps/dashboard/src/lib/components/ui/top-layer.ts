@@ -121,14 +121,42 @@ export const topLayer: Attachment<HTMLElement> = (node) => {
       stand(node);
     }
   };
-  place();
+  placeOnceMounted(place);
   const rests = new MutationObserver(place);
   rests.observe(node, { attributes: true, attributeFilter: [RESTS] });
   return () => {
+    placing.delete(place);
     rests.disconnect();
     leave(node);
   };
 };
+
+/** Floats mounted in the task now running, placed once their mount is done. */
+const placing = new Set<() => void>();
+
+/**
+ * A float is placed once the flush that mounts it is done, with every
+ * float mounted in that flush, in the order they mounted. `showPopover`
+ * brings the document's style and layout up to date: called as each float
+ * mounted, between the writes that built the rest, it styled New Session's
+ * sheet three times over as it was built (its surface, then its scrim, which
+ * showed the surface again, then the rest of its form: 443, 25 and 275
+ * elements, 127ms of its open at 4x CPU in Chromium, besides the frame's
+ * own). Placed after the flush, they are styled once, on the page whole, in
+ * the same task, before any frame draws them.
+ */
+function placeOnceMounted(place: () => void): void {
+  if (placing.size === 0) {
+    queueMicrotask(() => {
+      const now = [...placing];
+      placing.clear();
+      for (const one of now) {
+        one();
+      }
+    });
+  }
+  placing.add(place);
+}
 
 /**
  * Shows a float in the top layer again, over every float shown since it

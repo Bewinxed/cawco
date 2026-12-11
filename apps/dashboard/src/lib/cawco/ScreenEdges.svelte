@@ -55,29 +55,31 @@
    *     As it closes they come back on the scrim's way out.
    * An edge under a scrim follows it in and out on the scrim's own clock.
    */
-  import { frameObserver } from "#lib/platform/frame-observer.js";
+  import {
+    type FrameObserver,
+    frameObserver,
+  } from "#lib/platform/frame-observer.js";
   import { theme } from "#lib/theme.svelte.js";
 
   let top = $state<HTMLElement | null>(null);
   /** The top edge's colour as drawn, for `theme-color`; none until read. */
   let topColour = $state<string | undefined>(undefined);
 
+  /** The reading site of the edge drawn now: none until it is. */
+  let site: FrameObserver | null = null;
   /**
-   * Every change of an edge's state runs a transition on its strip (a
-   * scrim's fade, or a step a millisecond long), so its end is where the
-   * colour is read. A theme switch turns every transition off while it
-   * flips (app.css `theme-flip`), so the scheme on screen is read too.
-   */
-  const read = () => {
-    if (top) {
-      topColour = getComputedStyle(top).backgroundColor;
-    }
-  };
-  /**
-   * The first reading, and one at each change of the scheme drawn, taken in
-   * a frame's delivery on the style that frame has resolved (frameObserver
-   * `readNext`): read as the effect ran, its computed style resolved the
-   * page the hydration was still building.
+   * The top edge's colour, read in a frame's delivery on the style that
+   * frame has resolved (frameObserver `readNext`) and taken in the frame
+   * after: first, at each change of the scheme drawn, and at the end of each
+   * transition of the strip. Every change of an edge's state runs a
+   * transition on it (a scrim's fade, or a step a millisecond long), so its
+   * end is where the colour has landed; a theme switch turns every
+   * transition off while it flips (app.css `theme-flip`), so the scheme on
+   * screen is read too. Read as the effect ran, its computed style resolved
+   * the page the hydration was still building; read in the transition's
+   * end, it resolved whatever the page had changed since its last frame (New
+   * Session's sheet sliding in over its form's first content: 51ms of style
+   * and layout at 4x CPU in Chromium).
    */
   $effect(() => {
     // Again whenever the scheme drawn changes: the theme class is set by then.
@@ -86,7 +88,7 @@
     }
     const edge = top;
     let drawn: string | undefined;
-    const site = frameObserver(
+    const reading = frameObserver(
       () => {
         if (drawn !== undefined) {
           topColour = drawn;
@@ -98,8 +100,12 @@
         },
       }
     );
-    site.readNext();
-    return () => site.disconnect();
+    site = reading;
+    reading.readNext();
+    return () => {
+      site = null;
+      reading.disconnect();
+    };
   });
 </script>
 
@@ -127,7 +133,7 @@
   data-screen-edge
   aria-hidden="true"
   class="fixed inset-x-0 -top-space-2 z-(--layer-edge-fade) h-edge-top pointer-events-none edge-mask-top opacity-(--edge-shown) bg-(--edge-top-background) transition-[background-color,opacity] duration-(--edge-top-durs) ease-out"
-  ontransitionend={read}
+  ontransitionend={() => site?.readNext()}
   style:--edge-top-durs="var(--edge-top-fade), var(--edge-show-fade)"
   bind:this={top}
 ></div>

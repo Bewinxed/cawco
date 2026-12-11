@@ -1158,18 +1158,26 @@
   onMount(guardDrops);
 
   /**
-   * The New Session form, mounted where it is first opened: its pickers,
-   * chips and virtual lists were built before every page's first frame for
-   * a form most loads never open. Once opened it stays, as it always did,
-   * so every later open and close plays as before. Its code comes with the
-   * page.
+   * The New Session form, built once the page is idle (IdleBuild, one
+   * slice) or where it is first opened, whichever comes first, and kept from
+   * then on: on a phone its sheet keeps its content between opens
+   * (NewSessionDialog, the kit drawer's `keep`), so every open, the first
+   * included, only shows it and slides it in. Built in the tap, the first
+   * open held the tap 500ms at 4x CPU in Chromium and its slide had passed
+   * by the frame that drew it. Built before the page's first frame, its
+   * pickers, chips and lists held a load that never opens it. Its code
+   * comes with the page.
    */
-  let spawnKept = $state(false);
+  const spawnBuild = new IdleBuild(0);
+  onMount(() => {
+    spawnBuild.start();
+  });
   $effect.pre(() => {
     if (spawning.open || continuing.source !== null) {
-      spawnKept = true;
+      spawnBuild.finish();
     }
   });
+  const spawnKept = $derived(spawnBuild.has(0));
 
   /* ── The bar's slot ──────────────────────────────────────────────────
      The hosted tabs, a page's strip, the crumb and Configure's back link

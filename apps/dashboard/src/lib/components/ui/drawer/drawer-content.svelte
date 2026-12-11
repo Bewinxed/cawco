@@ -75,6 +75,7 @@
   import { mirror } from "#lib/platform/page-marks.js";
   import type { WithoutChildrenOrChild } from "#lib/utils.js";
   import { cn } from "#lib/utils.js";
+  import { presence } from "../root-presence.svelte.js";
   import DrawerFrame from "./drawer-frame.svelte";
   import DrawerOverlay from "./drawer-overlay.svelte";
   import { holdStyle } from "./hold-style.js";
@@ -114,6 +115,7 @@
        close. vaul-svelte took the prop away and forced the lock back on
        (patches/vaul-svelte@1.0.0-next.7.patch gives it back). */
     preventScroll = false,
+    keep = false,
     ...restProps
   }: WithoutChildrenOrChild<DrawerPrimitive.ContentProps> &
     DrawerContentLooks & {
@@ -164,8 +166,19 @@
        * drag still moves the sheet.
        */
       grabber?: { label: string; onpress: () => void };
+      /**
+       * Kept between opens, as the kit sheet's `keep`: its content is built
+       * once and stays in the page while the drawer is closed, styled and
+       * laid out but unseen, out of the top layer and its loops held
+       * (DrawerFrame `rest`), so opening it only shows it and slides it in.
+       * Built at each open, New Session's form held the tap 500ms at 4x CPU
+       * in Chromium, and its slide had passed by the frame that drew it.
+       */
+      keep?: boolean;
       children?: Snippet;
     } = $props();
+  /** Whether it is open or still closing (root-presence): kept, it rests once its exit has played. */
+  const root = presence();
   /** A drawer is a surface of its own: it holds one primary (ui/button primary-seat). */
   provideSeat();
 
@@ -270,6 +283,10 @@
          (DrawerFrame `data-motion-waits`). `!`: the reduced-motion fade's
          `animation` shorthand sets the play state back to running. */
       "data-motion-waits:[animation-play-state:paused]!",
+      /* Kept and at rest it stands unseen, its exit not run again, so it is
+         never seen leaving as it mounts shut (DrawerFrame `rest`). `!`:
+         the reduced-motion fade's `animation` shorthand, in this layer. */
+      "data-rest:invisible data-rest:animate-none!",
       drawerContentVariants({ pad, height, width, closed, look }),
       hosted &&
         "absolute inset-0 z-1 m-0 h-full max-h-none w-full p-0 outline-off before:hidden data-[vaul-drawer-direction=bottom]:pb-0",
@@ -281,6 +298,7 @@
       className
     )}
     data-placed={hosted || contained ? undefined : ""}
+    forceMount={keep || undefined}
     data-safe-bottom
     data-slot="drawer-content"
     {preventOverflowTextSelection}
@@ -291,7 +309,7 @@
     {...restProps}
   >
     {#snippet child({ props, open })}
-      <DrawerFrame {hosted} {open} {props}>
+      <DrawerFrame {hosted} {open} {props} rest={keep && !root.present}>
         {@render body()}
       </DrawerFrame>
     {/snippet}
