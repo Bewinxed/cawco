@@ -11,6 +11,7 @@
   import { Drawer, DrawerContent } from "#lib/components/ui/drawer/index.js";
   import { keysAhead } from "#lib/platform/keys-ahead.js";
   import { motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import { MOTION_WAIT_MS } from "#lib/platform/motion/motion-wait.svelte.js";
   import type { ContinueSource } from "../continue.svelte";
   import NewSessionForm from "./NewSessionForm.svelte";
   import type { SpawnPrefill } from "./new-session.svelte";
@@ -57,8 +58,12 @@
       });
     }
   });
-  /** How long the prompt waits for the sheet to rise, ms: past vaul's half second entrance and a slow phone's first frames. Our call. */
-  const RISE_MS = 1500;
+  /**
+   * How long the prompt waits for the sheet to rise, ms: the longest its
+   * entrance waits for frames in time (DrawerFrame), then vaul's half second
+   * entrance and as long again for a slow phone's frames. Our call.
+   */
+  const RISE_MS = MOTION_WAIT_MS + 1000;
   /**
    * Where the prompt will stand once the sheet rests, in the viewport: the
    * sheet hangs from the window's foot (app.css `data-placed`), and
@@ -87,8 +92,7 @@
    * before vaul marks it open), so nothing read before then says where the
    * sheet will stand: looked at, it stood untransformed with no animation
    * yet, and the prompt took the keys below the screen. With less motion it
-   * fades in place and has risen at once. Given up on after a second and a
-   * half.
+   * fades in place and has risen at once. Given up on after `RISE_MS`.
    */
   const risen = (): Promise<unknown> =>
     new Promise((done) => {

@@ -68,15 +68,14 @@
   import type { Snippet } from "svelte";
   import { Drawer as DrawerPrimitive } from "vaul-svelte";
   import { provideSeat } from "#lib/components/ui/button/index.js";
-  import { pressable } from "#lib/components/ui/floating-presence.js";
   import { LayerClose } from "#lib/components/ui/layer-close/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
-  import { ownPresses, topLayer } from "#lib/components/ui/top-layer.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { mirror } from "#lib/platform/page-marks.js";
   import type { WithoutChildrenOrChild } from "#lib/utils.js";
   import { cn } from "#lib/utils.js";
+  import DrawerFrame from "./drawer-frame.svelte";
   import DrawerOverlay from "./drawer-overlay.svelte";
   import { holdStyle } from "./hold-style.js";
   import { sheetHeadVariants } from "./sheet-head.js";
@@ -267,6 +266,10 @@
   <DrawerPrimitive.Content
     class={cn(
       "steps-float motion-reduce:sheet-fade group/drawer-content fixed z-(--layer-float) flex flex-col bg-transparent p-space-4 text-tx type-label before:absolute before:inset-2 before:-z-1 before:rounded-lg before:surface data-[vaul-drawer-direction=bottom]:inset-x-0 data-[vaul-drawer-direction=top]:inset-x-0 data-[vaul-drawer-direction=left]:inset-y-0 data-[vaul-drawer-direction=right]:inset-y-0 data-[vaul-drawer-direction=top]:top-0 data-[vaul-drawer-direction=right]:right-0 data-[vaul-drawer-direction=left]:left-0 data-[vaul-drawer-direction=top]:mb-drawer-top-room data-[vaul-drawer-direction=top]:max-h-[80vh] data-[vaul-drawer-direction=left]:w-3/4 data-[vaul-drawer-direction=right]:w-3/4 data-[vaul-drawer-direction=left]:phone:max-w-96 data-[vaul-drawer-direction=right]:phone:max-w-96 data-[vaul-drawer-direction=bottom]:pb-safe-space-4 data-[vaul-drawer-direction=bottom]:before:inset-x-0 data-[vaul-drawer-direction=bottom]:before:bottom-0 data-[vaul-drawer-direction=bottom]:before:rounded-b-none",
+      /* Its entrance or exit waits at its start until frames come in time
+         (DrawerFrame `data-motion-waits`). `!`: the reduced-motion fade's
+         `animation` shorthand sets the play state back to running. */
+      "data-motion-waits:[animation-play-state:paused]!",
       drawerContentVariants({ pad, height, width, closed, look }),
       hosted &&
         "absolute inset-0 z-1 m-0 h-full max-h-none w-full p-0 outline-off before:hidden data-[vaul-drawer-direction=bottom]:pb-0",
@@ -287,19 +290,10 @@
     bind:ref
     {...restProps}
   >
-    <!-- Drawn through `child` (vaul-svelte patched to hand it on): bits-ui
-         then holds the body's lock only while the sheet is open, and lets it
-         go at once; closing, the sheet lets presses through to the page
-         (floating-presence `pressable`). -->
     {#snippet child({ props, open })}
-      <div
-        {...props}
-        style:pointer-events={pressable(open)}
-        {@attach hosted ? undefined : topLayer}
-        {@attach ownPresses}
-      >
+      <DrawerFrame {hosted} {open} {props}>
         {@render body()}
-      </div>
+      </DrawerFrame>
     {/snippet}
   </DrawerPrimitive.Content>
 </DrawerPrimitive.Portal>

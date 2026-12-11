@@ -1,0 +1,45 @@
+<script lang="ts">
+  /**
+   * A drawer's own element, drawn through its Content primitive's `child`
+   * (vaul-svelte patched to hand it on): bits-ui then holds the body's lock
+   * only while it is open, and lets it go at once; closing, it lets presses
+   * through to the page (floating-presence `pressable`). It stands in the
+   * top layer where it renders (ui/top-layer), unless a host holds it
+   * (`hosted`).
+   *
+   * Its entrance and its exit (vaul's slides, or the fades with less
+   * motion) wait at their start until frames come in time again
+   * (`data-motion-waits`, motion/motion-wait), as the kit sheet's do: New
+   * Session's sheet, built in the tap that opens it, spent vaul's
+   * half-second slide on WebKit before its first frame and showed up whole
+   * where it rests.
+   */
+  import type { Snippet } from "svelte";
+  import { pressable } from "#lib/components/ui/floating-presence.js";
+  import { ownPresses, topLayer } from "#lib/components/ui/top-layer.js";
+  import { motionWait } from "#lib/platform/motion/motion-wait.svelte.js";
+
+  let {
+    props,
+    open,
+    hosted,
+    children,
+  }: {
+    props: Record<string, unknown>;
+    open: boolean;
+    hosted: boolean;
+    children: Snippet;
+  } = $props();
+
+  const moving = motionWait(() => open);
+</script>
+
+<div
+  {...props}
+  data-motion-waits={moving.waits || undefined}
+  style:pointer-events={pressable(open)}
+  {@attach hosted ? undefined : topLayer}
+  {@attach ownPresses}
+>
+  {@render children()}
+</div>
