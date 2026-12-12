@@ -21,8 +21,6 @@
     readonly leaves: readonly LeafNode[];
     /** The narrowest a group stands at, in percent of its branch. */
     minSize: number;
-    /** A divider taken (true) or let go (false) by the person's hand. */
-    ondrag?: (dragging: boolean) => void;
     /** The shares paneforge laid branch `branchId` out at. */
     resize: (branchId: string, sizes: number[]) => void;
     /** Whether group `leafId` is the one a split just made: true once, to grow it in. */
@@ -427,7 +425,6 @@
             deckAway={deck === true}
             look="grid"
             narrowAway={sides}
-            onDraggingChange={grid.ondrag}
           />
         {/if}
         <!-- paneforge sizes a pane with flex-basis and leaves its INSIDE to the

@@ -71,6 +71,9 @@
   const noteDelegates = (px: number) => {
     naturals.delegates = px;
   };
+  /** The narrowest a view stands at, and the tree above Delegates, in percent (the panes' `minSize`s). */
+  const FLOOR = 15;
+  const TREE_FLOOR = 20;
   /** The most of the tab Plan or Delegates takes before it scrolls. */
   const MOST = 0.2;
   $effect(() => {
@@ -86,11 +89,14 @@
     if ((delegates && del === 0) || (plan && planPx === 0)) {
       return;
     }
+    // Held to the panes' own floors (their `minSize`s), so paneforge lays
+    // the fit out as given and never clamps it into a share of its own.
     const above = room - del;
+    const planShare = Math.max(FLOOR, (planPx / above) * 100);
     tree.fit = {
-      pin: (del / room) * 100,
-      files: ((above - planPx) / above) * 100,
-      plan: (planPx / above) * 100,
+      pin: Math.min(100 - TREE_FLOOR, Math.max(FLOOR, (del / room) * 100)),
+      files: 100 - planShare,
+      plan: planShare,
     };
   });
   /** paneforge's group of the tree and the pinned Delegates. */
@@ -200,22 +206,19 @@
         <Resizable.Pane
           defaultSize={delegates ? 100 - tree.pin : 100}
           look="grid"
-          minSize={20}
+          minSize={TREE_FLOOR}
         >
           <PaneGrid grid={tree.grid} leaf={groupOf} node={tree.shown} />
         </Resizable.Pane>
       {/if}
       {#if tree.shown && delegates}
-        <Resizable.Handle
-          look="grid"
-          onDraggingChange={(dragging) => tree.drag(dragging)}
-        />
+        <Resizable.Handle look="grid" />
       {/if}
       {#if delegates}
         <Resizable.Pane
           defaultSize={tree.shown ? tree.pin : 100}
           look="grid"
-          minSize={15}
+          minSize={FLOOR}
         >
           <ViewGroup
             leaf={{ pinned: "delegates" }}
