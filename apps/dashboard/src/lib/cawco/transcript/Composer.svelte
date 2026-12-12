@@ -26,7 +26,7 @@
    * each chip in its serialised form (`[@<title>](cawco:<kind>/<id>)`), so a send, a
    * queued edit, recall and the drafts store carry it as text.
    */
-  import { type Snippet, tick, untrack } from "svelte";
+  import { type Snippet, tick } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import type { TransitionConfig } from "svelte/transition";
   import { Button, sendVariants } from "#lib/components/ui/button/index.js";
@@ -298,11 +298,10 @@
     fleet?: ComposerFleet;
   } = $props();
 
-  /** The hub this composer reads: the live client's, or a states file's stand-in. */
-  const hub = untrack(() => fleet)?.hubSeam();
+  // The suggestions switch, read once a composer with chips to show asks.
   $effect(() => {
-    if (suggest && hub) {
-      loadSuggestSetting(hub);
+    if (suggest && fleet) {
+      loadSuggestSetting();
     }
   });
 

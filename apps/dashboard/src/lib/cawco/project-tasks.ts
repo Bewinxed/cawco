@@ -28,7 +28,6 @@ import type {
 import type { IssueTracker, TrackerDirection } from "@cawco/core/trackers";
 import type { StageKind } from "@cawco/core/views";
 import type { WorkItemState } from "@cawco/core/work-items";
-import type { HubClient } from "@cawco/hub/client";
 import { hub } from "#lib/platform/hub.js";
 import { type HubFile, hubFile } from "#lib/platform/hub-file.js";
 import {
@@ -225,9 +224,9 @@ export const listTasks = (projectId: string) =>
   );
 
 /** Where the project's tasks live, and its binding to GitHub Issues or Linear (the hub's sync.ts). */
-export const readTracker = (projectId: string, client: HubClient = hub) =>
+export const readTracker = (projectId: string) =>
   hubData(
-    client.api.projects({ id: projectId }).tracker.get(),
+    hub.api.projects({ id: projectId }).tracker.get(),
     refusedOrUnreached
   );
 
@@ -244,18 +243,17 @@ export const setTracker = (
         githubProject?: { id: string } | null;
         target: string;
         tracker: IssueTracker;
-      },
-  client: HubClient = hub
+      }
 ) =>
   hubData(
-    client.api.projects({ id: projectId }).tracker.put(binding),
+    hub.api.projects({ id: projectId }).tracker.put(binding),
     refusedOrUnreached
   );
 
 /** The project's tasks and their issues synced now; answers where the binding stands after. */
-export const syncTracker = (projectId: string, client: HubClient = hub) =>
+export const syncTracker = (projectId: string) =>
   hubData(
-    client.api.projects({ id: projectId }).tracker.sync.post(),
+    hub.api.projects({ id: projectId }).tracker.sync.post(),
     refusedOrUnreached
   );
 
@@ -271,26 +269,18 @@ export const pollGitHub = (projectId: string): Promise<void> =>
   );
 
 /** The repositories or teams a connection reaches, for a project to be bound to one. */
-export const trackerTargets = (
-  connection: string,
-  search?: string,
-  client: HubClient = hub
-) =>
+export const trackerTargets = (connection: string, search?: string) =>
   hubData(
-    client.api
+    hub.api
       .connections({ name: connection })
       .targets.get({ query: search ? { search } : {} }),
     refusedOrUnreached
   );
 
 /** The GitHub Projects a connection reaches for a repository, or GitHub's words when it may not read them. */
-export const githubProjects = (
-  connection: string,
-  repo: string,
-  client: HubClient = hub
-) =>
+export const githubProjects = (connection: string, repo: string) =>
   hubData(
-    client.api
+    hub.api
       .connections({ name: connection })
       ["github-projects"].get({ query: { repo } }),
     refusedOrUnreached
@@ -315,11 +305,8 @@ export const findTasks = (projectId: string, words: string, archived = false) =>
     refusedOrUnreached
   );
 
-export const readStages = (projectId: string, client: HubClient = hub) =>
-  hubData(
-    client.api.projects({ id: projectId }).stages.get(),
-    refusedOrUnreached
-  );
+export const readStages = (projectId: string) =>
+  hubData(hub.api.projects({ id: projectId }).stages.get(), refusedOrUnreached);
 
 /** A suggestion you pressed went with your send, as its words stood or changed: it leaves the project's set. */
 export const tellSuggestionSent = (projectId: string, text: string) =>

@@ -8,14 +8,14 @@ A mock stands at the component's data, so the component in the frame is the prod
 | An event it sends | The fixture's handler, through the prop that takes the event: the wait, then the answer the story's mock holds |
 | A store module | Written through the store's own writers in the story's `beforeEach` |
 | A store behind a provider | A decorator per story that makes and provides the instance |
-| The server's reads | The project's stand-in for its server, as a decorator (the dashboard's `hubAs`) |
+| The server's reads | The server met at the network's edge in the story's `beforeEach` (the dashboard's `standHub`) |
 | A call the server lacks yet | One new function in the store the component reads; the mock stands at that function, and your report names it for the build |
 
 ## A prop, and an event
 
 The story's `args` are the props; a dial sets a tuning value on the live instance in place. An event leaves through the prop that takes it (`onpick`, `onchange`). A fixture's handler answers it as the server would: it holds the wait in its own `$state`, then writes the answer the story's mock holds, and the component draws both from its props.
 
-The Dials face lists every prop the mounted component declares, so a fixture's `$props()` declare only what a dial tunes and the replay count. Each state's situation (which answer the server gives, which machine is away) is set inside its story: its `beforeEach` writing the store, or a decorator providing it.
+The Dials face lists every prop the mounted component declares, so a fixture's `$props()` declare only what a dial tunes and the replay count. Each state's situation (which answer the server gives, which machine is away) is set inside its story: its `beforeEach` writing the store or standing the server, or a decorator providing it.
 
 ## A store module
 
@@ -42,7 +42,18 @@ A provider the app's root gives its whole tree (a tooltip provider, a theme) goe
 
 ## The server's reads
 
-A component that reads the server takes the project's stand-in for it, as a story's decorator, its reads answered by path. The dashboard's is `hubAs(state, answers)` (`apps/dashboard/src/lib/cawco/fixtures/hub-stand-in.ts`): `decorators: [hubAs("connected", { [hubPath(hub.api.connections)]: { connections: [] } })]`, each answer keyed by the path the component asks. A read with no answer is refused in words that name its path, so the frame says what to add.
+A component that reads the server reads it as it does in the app, and the story meets its requests at the network's edge with Mock Service Worker. The dashboard's is `standHub` (`apps/dashboard/src/lib/cawco/hub/hub-fixture.ts`), called in the meta's `beforeEach`:
+
+```ts
+async beforeEach() {
+  const { standHub } = await import("#lib/cawco/hub/hub-fixture.js");
+  await standHub({ http: [http.get(`*${hubPath(hub.api.connections)}`, () => HttpResponse.json({ connections: [] }))] });
+}
+```
+
+It takes the page's socket to the hub and sends its board, so the page has the hub reached; `reach: "unreached"` leaves the socket open with no board (the page still connecting), `reach: "closed"` closes it (the page retrying). `http` answers the routes the component reads, and `command`, `control`, `fs` and `spawn` answer what it sends on the socket.
+
+A page has one network, so a states file stands on one hub. Frames that need the hub in another state (unreached rather than reached) go in a states file of their own. Frames that need different answers read different records on the one hub: each story names its own project or session id, and the handler answers by that id.
 
 ## A call the server lacks yet
 

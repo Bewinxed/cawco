@@ -64,6 +64,7 @@
    * as the shape grows (`shown`), and sink back as it folds.
    */
   import { tick, untrack } from "svelte";
+  import { connectionStore } from "#lib/cawco/hub/socket.svelte.js";
   import DiffView from "#lib/components/features/DiffView.svelte";
   import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
@@ -85,7 +86,6 @@
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { dur, staggered } from "#lib/platform/motion/curves.svelte.js";
   import { sessionProjectName } from "../home/home-state.svelte";
-  import { hubSeam } from "../hub-live";
   import Markdown from "../Markdown.svelte";
   import MessageBody from "../MessageBody.svelte";
   import OriginText from "../OriginText.svelte";
@@ -585,10 +585,8 @@
   const row = $derived(boardStore.instanceIndex.byId.get(request.instanceId));
   /** The session's machine is offline: the ask stands, its answer waits. */
   const offline = $derived(row ? isStale(row) : false);
-  /** The hub as this card reads it: the live client's, or a states file's stand-in. */
-  const hub = hubSeam();
   /** An answer can reach the daemon that asked: the hub is live, and its machine. */
-  const reachable = $derived(hub.state === "connected" && !offline);
+  const reachable = $derived(connectionStore.hub === "connected" && !offline);
 
   /**
    * The command this card's answer went out as. The card reads its OWN id

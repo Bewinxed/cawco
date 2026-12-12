@@ -271,6 +271,11 @@ function specifierOf(node) {
   return null;
 }
 
+/** The planted mistakes' folder, from the repository's root: a file in it is tooling or not by its name alone. */
+const PLANTED = "scripts/lint/fixtures/dev-hooks/";
+const plantedAs = (file) =>
+  file.startsWith(PLANTED) ? file.slice(PLANTED.length) : file;
+
 export function devHooks(model, { file }) {
   const findings = [];
   const add = (node, message) => {
@@ -286,7 +291,7 @@ export function devHooks(model, { file }) {
     walk(root, (node, parent) => {
       const source = specifierOf(node);
       const target = source && importedPath(file, source.value);
-      if (target && isTooling(target)) {
+      if (target && isTooling(plantedAs(target))) {
         add(source, MESSAGE_TOOLING);
       }
       const message = findingOf(node, parent, devNames);

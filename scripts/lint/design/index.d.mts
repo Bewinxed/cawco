@@ -9,3 +9,5 @@ export declare const separatorRule: LintConfiguredRule;
 export declare const scriptCssShadowRule: LintConfiguredRule;
 /** house/no-dev-hooks: development branches, page globals under `__` and the old dev handles in the dashboard's and core's feature code. */
 export declare const devHooksRule: LintConfiguredRule;
+/** house/no-tooling-context: a context the dashboard's feature code provides that only its tooling sets. */
+export declare const toolingContextRule: LintConfiguredRule;

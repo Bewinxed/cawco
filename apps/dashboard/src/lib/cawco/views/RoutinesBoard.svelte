@@ -19,7 +19,6 @@
 
   import RowMenu, { type RowAction } from "#lib/cawco/config/RowMenu.svelte";
   import { connect } from "#lib/cawco/connect/installs.svelte.js";
-  import { hubSeam } from "#lib/cawco/hub-live.js";
   import CawSeat from "#lib/cawco/project/CawSeat.svelte";
   import type {
     CawLead,
@@ -186,9 +185,6 @@
     viewItems: Record<string, BlockItem>;
   } = $props();
 
-  /** The hub this page reads: the live client's, or a states file's stand-in. */
-  const hub = hubSeam();
-
   const routines = $derived(page.routines ?? []);
   /** Older actions read past the page's own, by Show more. */
   let olderActions = $state<ApprovedActionView[]>([]);
@@ -208,7 +204,7 @@
     readingActions = true;
     actionsFault = null;
     try {
-      const next = await readActions(project.id, actions.length, hub.client);
+      const next = await readActions(project.id, actions.length);
       olderActions = [...olderActions, ...next.actions];
     } catch (error) {
       actionsFault = message(error);

@@ -2,17 +2,22 @@
  * Cawco-Dev's Routines page as the hub answers it, for the states file of
  * the live page (ViewRoutines.stories.ts): its own routines, the unused
  * skills and servers routine before and after it is turned on, and the
- * reads the page makes, keyed by the path each asks (hub-stand-in `hubAs`).
+ * hub's routes the page reads, answered at the network's edge
+ * (hub/hub-fixture.ts `http`). Each state is a Cawco-Dev of its own on the
+ * one hub, by its project id, so every frame of the states file reads the
+ * same hub.
  */
 
 import type { ProjectSuggestion } from "@cawco/core/project-suggestions";
 import { DAY_MS, HOUR_MS, MINUTE_MS } from "@cawco/core/time";
 import { routinesWords } from "@cawco/core/words/routines";
 import { hubPath } from "@cawco/hub/client";
+import { HttpResponse, http, type RequestHandler } from "msw";
 import type { Routine, RoutineRun } from "#lib/cawco/routines/routines-api.js";
 import { hub } from "#lib/platform/hub.js";
 
-export const PROJECT = { id: "70ac3d41", name: "Cawco-Dev" };
+/** The project every routine below is made in; each state's own is {@link PROJECTS}'s. */
+const PROJECT = { id: "70ac3d41", name: "Cawco-Dev" };
 
 const now = Date.now();
 
@@ -321,40 +326,6 @@ export const CHECK_GATED: Routine = {
   runsTotal: 1,
 };
 
-/** The reads the page makes, answered: `routines` its ledger, `offered` whether Caw suggests the routine. */
-const pageAnswers = (
-  routines: Routine[],
-  offered: boolean
-): Record<string, unknown> => {
-  const project = hub.api.projects({ id: PROJECT.id });
-  return {
-    [hubPath(hub.api.routines)]: routines,
-    [hubPath(project.ingress)]: {
-      connectorPolls: [],
-      github: {
-        connection: null,
-        polled: false,
-        polledAt: null,
-        repos: [],
-        state: "",
-      },
-      forges: [],
-      routes: [],
-      events: [],
-      eventsMore: 0,
-      eventsNext: 0,
-    },
-    [hubPath(project.relays)]: [],
-    [hubPath(hub.api.actions)]: {
-      actions: [],
-      more: 0,
-      next: 0,
-    },
-    [hubPath(hub.api.connections)]: { connections: [] },
-    [hubPath(project["trim-routine"])]: { offered },
-  };
-};
-
 /** What Cawco-Dev's empty page offers to ask Caw for: the routines a review found it doing by hand. */
 export const SUGGESTIONS: ProjectSuggestion[] = [
   {
@@ -379,14 +350,79 @@ export const SUGGESTIONS: ProjectSuggestion[] = [
   },
 ];
 
-/** Each state of the page the suggestion meets. */
-export const STATES = {
+/** Each state of the page the suggestion meets: its routines, and whether Caw suggests the routine. */
+const STATES = {
   /** Caw suggests the routine under the routines the project has. */
-  offered: pageAnswers(OWN, true),
+  offered: { routines: OWN, offered: true },
   /** A project with no routine yet: the suggestion is the empty state's last chip. */
-  empty: pageAnswers([], true),
+  empty: { routines: [], offered: true },
   /** Turned on: a routine like the others, the suggestion gone. */
-  on: pageAnswers([TRIM_ON, ...OWN], false),
+  on: { routines: [TRIM_ON, ...OWN], offered: false },
   /** Monday's run delivered: its row's Last run says so. */
-  ran: pageAnswers([TRIM_RAN, ...OWN], false),
-} as const;
+  ran: { routines: [TRIM_RAN, ...OWN], offered: false },
+} as const satisfies Record<
+  string,
+  { offered: boolean; routines: readonly Routine[] }
+>;
+
+export type RoutinesState = keyof typeof STATES;
+
+/** Each state's Cawco-Dev on the hub: its own id, the name the page shows. */
+export const PROJECTS: Record<RoutinesState, typeof PROJECT> = {
+  offered: PROJECT,
+  empty: { ...PROJECT, id: "70ac3d42" },
+  on: { ...PROJECT, id: "70ac3d43" },
+  ran: { ...PROJECT, id: "70ac3d44" },
+};
+
+/** The state a project id is, from the query its read names it in. */
+const stateAsked = (request: Request): RoutinesState | undefined => {
+  const id = new URL(request.url).searchParams.get("projectId");
+  return (Object.keys(PROJECTS) as RoutinesState[]).find(
+    (state) => PROJECTS[state].id === id
+  );
+};
+
+/** The project's sources: no connection, poll, route or event. */
+const INGRESS = {
+  connectorPolls: [],
+  github: {
+    connection: null,
+    polled: false,
+    polledAt: null,
+    repos: [],
+    state: "",
+  },
+  forges: [],
+  routes: [],
+  events: [],
+  eventsMore: 0,
+  eventsNext: 0,
+};
+
+/** A route of the hub's, as MSW matches it on the page's origin. */
+const at = (route: { "~path": string }) => `*${hubPath(route)}`;
+
+/** The hub's routes the Routines page reads, answered for each state's project. */
+export const ROUTINES_HUB: RequestHandler[] = [
+  http.get(at(hub.api.routines), ({ request }) => {
+    const state = stateAsked(request);
+    return HttpResponse.json(state ? STATES[state].routines : []);
+  }),
+  http.get(at(hub.api.actions), () =>
+    HttpResponse.json({ actions: [], more: 0, next: 0 })
+  ),
+  http.get(at(hub.api.connections), () =>
+    HttpResponse.json({ connections: [] })
+  ),
+  ...(Object.keys(PROJECTS) as RoutinesState[]).flatMap((state) => {
+    const project = hub.api.projects({ id: PROJECTS[state].id });
+    return [
+      http.get(at(project.ingress), () => HttpResponse.json(INGRESS)),
+      http.get(at(project.relays), () => HttpResponse.json([])),
+      http.get(at(project["trim-routine"]), () =>
+        HttpResponse.json({ offered: STATES[state].offered })
+      ),
+    ];
+  }),
+];

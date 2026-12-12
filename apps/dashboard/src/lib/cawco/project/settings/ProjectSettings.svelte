@@ -1,5 +1,4 @@
 <script lang="ts" module>
-  import { hubSeam } from "#lib/cawco/hub-live.js";
   import type { ProjectRow } from "#lib/cawco/projects.js";
   import { accountsStore } from "#lib/cawco/stores/accounts.svelte.js";
   import { boardStore } from "#lib/cawco/stores/board.svelte.js";
@@ -10,8 +9,7 @@
    * The Settings view's tie to the hub for one project page (ProjectPage),
    * made as the page mounts: the page counts what needs fixing on the
    * view's tab while another view is open, and the view's asks live as
-   * long as the page. Read from the stores and the hub this tree's seam
-   * names.
+   * long as the page. Read from the stores and the hub.
    */
   export const settingsHubFor = (project: () => ProjectRow | null) =>
     new SettingsHub({
@@ -19,7 +17,6 @@
       machines: () => boardStore.machines,
       accounts: () => accountsStore.accounts,
       moves: () => movesStore.moves,
-      seam: hubSeam(),
     });
 </script>
 

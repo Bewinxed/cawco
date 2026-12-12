@@ -13,7 +13,9 @@
  *
  * - on connecting, the board (`instances`), which is all that makes the
  *   page take the hub as reached; the stores the story seeded stay as it
- *   seeded them, as this hub's wiring takes no board into them;
+ *   seeded them, as this hub's wiring takes no board into them. A story
+ *   whose hub is not reached says how in `reach` (the socket opened and
+ *   no board sent, or the socket closed);
  * - a heartbeat is answered with one;
  * - a command (`type: "command"`) goes to the story's `command`, then is
  *   acked `applied`, as the hub acks a command its machine carried out;
@@ -42,12 +44,35 @@ import { unhandled } from "@cawco/core/unhandled";
 import { WIRE_PENDING, WireAssembler } from "@cawco/core/wire";
 import { FetchInterceptor } from "@mswjs/interceptors/fetch";
 import { WebSocketInterceptor } from "@mswjs/interceptors/WebSocket";
-import { type RequestHandler, type WebSocketHandler, ws } from "msw";
+import {
+  type RequestHandler,
+  type WebSocketHandler,
+  type WebSocketLink,
+  ws,
+} from "msw";
 import { defineNetwork, InterceptorSource } from "msw/experimental";
 import { streamHost, streamState } from "../stores/ledger.svelte";
 import { handleStreamMessage } from "../stream";
 import { readHubMessage } from "./hub-message";
-import { settle, waitForHub, wireHub } from "./socket.svelte";
+import {
+  connectionState,
+  openHub,
+  settle,
+  socketOpen,
+  waitForHub,
+  wireHub,
+} from "./socket.svelte";
+
+/**
+ * How the hub meets the page's socket:
+ * - `reached`: it opens, and the hub sends its board first: the hub is
+ *   reached (`connectionStore.hub` connected);
+ * - `unreached`: it opens and the hub never sends its board, answering
+ *   only the page's heartbeats: the page stays connecting;
+ * - `closed`: it is closed as it opens: the page retries on its backoff,
+ *   and says the hub unreachable once its outage grace has passed.
+ */
+type HubReach = "reached" | "unreached" | "closed";
 
 /** What a story's hub does with what the page asks of it. */
 export interface StoryHub {
@@ -59,11 +84,12 @@ export interface StoryHub {
   fs?: (machineId: string, op: string, path: string) => unknown;
   /** The hub's routes the story answers, as MSW's request handlers. */
   http?: RequestHandler[];
+  /** How the hub meets the page's socket; reached when unsaid. */
+  reach?: HubReach;
   /** What the hub does with a start: it opens the row, as the hub does when it takes one. */
   spawn?: (machineId: string, start: ClientEnvelope<"spawn">) => unknown;
 }
 
-/** The hub the page stands on now. */
 /**
  * The page's stand: the hub it stands on now and the network taken for it,
  * kept on the page under a symbol of its own, as the interceptors keep the
@@ -208,9 +234,15 @@ const wiring = {
   reread: () => Promise.resolve(true),
 };
 
-/** The page's socket to the hub, answered as the hub answers it. */
-const hubSocket = (): WebSocketHandler =>
-  ws.link(HUB_SOCKET).addEventListener("connection", ({ client }) => {
+/** The page's socket to the hub, answered as the hub answers it: the link, and its handler. */
+function hubSocket(): { link: WebSocketLink; socket: WebSocketHandler } {
+  const link = ws.link(HUB_SOCKET);
+  const socket = link.addEventListener("connection", ({ client }) => {
+    const reach = standOf().hub.reach ?? "reached";
+    if (reach === "closed") {
+      client.close();
+      return;
+    }
     const parts = new WireAssembler();
     const reply = (message: unknown) => client.send(JSON.stringify(message));
     client.addEventListener("message", (event) => {
@@ -219,13 +251,17 @@ const hubSocket = (): WebSocketHandler =>
         take(message, reply);
       }
     });
-    // Sent once the socket stands open: the board is the hub's first word.
-    setTimeout(() => reply(board()));
+    if (reach === "reached") {
+      // Sent once the socket stands open: the board is the hub's first word.
+      setTimeout(() => reply(board()));
+    }
   });
+  return { link, socket };
+}
 
 /** Takes the page's network: its socket and its requests, through the interceptors. */
 async function takeNetwork() {
-  const socket = hubSocket();
+  const { link, socket } = hubSocket();
   const network = defineNetwork({
     sources: [
       new InterceptorSource({
@@ -237,20 +273,72 @@ async function takeNetwork() {
     onUnhandledFrame: "bypass",
   });
   await network.enable();
-  return { network, socket };
+  return { link, network, socket };
+}
+
+/** How long the page has to come to where a stand leaves it, ms. */
+const SETTLE_MS = 5000;
+
+/** Resolves once `now()` holds, or throws `what` once {@link SETTLE_MS} has passed. */
+function until(now: () => boolean, what: string): Promise<void> {
+  const by = Date.now() + SETTLE_MS;
+  return new Promise((resolve, reject) => {
+    const look = () => {
+      if (now()) {
+        resolve();
+      } else if (Date.now() > by) {
+        reject(new Error(`The story's hub: the page never ${what}.`));
+      } else {
+        setTimeout(look, 50);
+      }
+    };
+    look();
+  });
+}
+
+/** Resolves once the page stands where `reach` leaves it. */
+function settled(reach: HubReach): Promise<void> {
+  switch (reach) {
+    case "reached":
+      return waitForHub();
+    case "unreached":
+      openHub();
+      return until(
+        () => socketOpen() && connectionState.status === "connecting",
+        "opened its socket"
+      );
+    case "closed":
+      openHub();
+      return until(
+        () => connectionState.failed && connectionState.status !== "connected",
+        "had its socket closed"
+      );
+    default:
+      return unhandled("reach", reach);
+  }
 }
 
 /**
  * Stands the page on `story`'s hub from now on, in place of any before:
  * the network taken once for the page, the socket wired to this hub and
- * opened. Resolves once the page has the hub reached: its board arrived.
+ * opened. A socket the hub before met another way (`reach`) is closed, so
+ * the page dials again and meets this one. Resolves once the page stands
+ * where `reach` leaves it: the hub reached (its board arrived), the socket
+ * open with no board, or the socket closed.
  */
 export async function standHub(story: StoryHub): Promise<void> {
   const stand = standOf();
+  const reach = story.reach ?? "reached";
+  const before = stand.hub.reach ?? "reached";
   stand.hub = story;
   stand.taken ??= takeNetwork();
-  const { network, socket } = await stand.taken;
+  const { link, network, socket } = await stand.taken;
   network.resetHandlers(socket, ...(story.http ?? []));
   wireHub(wiring);
-  await waitForHub();
+  if (reach !== before) {
+    for (const client of link.clients) {
+      client.close();
+    }
+  }
+  await settled(reach);
 }

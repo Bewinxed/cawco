@@ -53,7 +53,7 @@ const CLOSED_TEXT_FIXTURES = `${LINT_FIXTURES}closed-text-column.ts`;
 const SEPARATOR_FIXTURES = `${LINT_FIXTURES}separators/**/*.{svelte,ts}`;
 /** The shadows written in a script's CSS that the ladder rule must refuse. */
 const SCRIPT_CSS_FIXTURES = `${LINT_FIXTURES}shadow-css/*.ts`;
-/** The development branches and page globals the dev-hooks rule must refuse. */
+/** The development branches and page globals the dev-hooks rule must refuse, and the contexts only tooling sets that the tooling-context rule must. */
 const DEV_HOOK_FIXTURES = `${LINT_FIXTURES}dev-hooks/*.{svelte,ts}`;
 /** The bindings of `fetch` to another sender the alias rule must refuse. */
 const FETCH_ALIAS_FIXTURES = `${LINT_FIXTURES}fetch-alias*.ts`;
@@ -157,7 +157,9 @@ const designModule = linting
 const design = designModule?.designRules ?? [];
 const separators = designModule ? [designModule.separatorRule] : [];
 const scriptCss = designModule ? [designModule.scriptCssShadowRule] : [];
-const devHooks = designModule ? [designModule.devHooksRule] : [];
+const devHooks = designModule
+  ? [designModule.devHooksRule, designModule.toolingContextRule]
+  : [];
 
 export default defineConfig({
   lint: {

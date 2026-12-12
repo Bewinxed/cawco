@@ -11,6 +11,7 @@
  * the next comes in, and its record joins the turns.
  */
 
+import { standHub } from "#lib/cawco/hub/hub-fixture.js";
 import {
   CARD_IN_WORDS,
   DECISION_CARD,
@@ -28,6 +29,11 @@ export default {
   title: "Composer/Parked pick",
   component: ParkedPromptLive,
   args: { items: [TWO_DIRECTIONS, DECISION_CARD], height: 820 },
+  // The hub reached (hub/hub-fixture.ts): the page's socket met at the
+  // network's edge, its board sent.
+  async beforeEach() {
+    await standHub({});
+  },
 };
 
 /** Which grey hovered rows and buttons take at night: two directions side by side, a card waiting behind. */

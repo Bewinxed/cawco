@@ -5,7 +5,6 @@
  * hub's `projects.changed`.
  */
 import type { FindPlan } from "@cawco/core/project-folders";
-import type { HubClient } from "@cawco/hub/client";
 import { hub } from "#lib/platform/hub.js";
 import { hubData, hubDone } from "#lib/platform/hub-read.js";
 
@@ -13,11 +12,10 @@ import { hubData, hubDone } from "#lib/platform/hub-read.js";
 export const previewLocate = (
   projectId: string,
   placeId: string,
-  path: string,
-  client: HubClient = hub
+  path: string
 ): Promise<FindPlan> =>
   hubData(
-    client.api
+    hub.api
       .projects({ id: projectId })
       .places({ placeId })
       .locate.preview.post({ path })
@@ -32,11 +30,10 @@ export const locateFolder = (
   projectId: string,
   placeId: string,
   path: string,
-  joins: string | null,
-  client: HubClient = hub
+  joins: string | null
 ): Promise<void> =>
   hubDone(
-    client.api
+    hub.api
       .projects({ id: projectId })
       .places({ placeId })
       .locate.post({ path, ...(joins ? { joins } : {}) })
@@ -45,9 +42,8 @@ export const locateFolder = (
 /** Calls off what Locate folder holds for the folder `placeId` while its computer is away: the folder stays as it was. */
 export const callOffLocate = (
   projectId: string,
-  placeId: string,
-  client: HubClient = hub
+  placeId: string
 ): Promise<void> =>
   hubDone(
-    client.api.projects({ id: projectId }).places({ placeId }).locate.delete()
+    hub.api.projects({ id: projectId }).places({ placeId }).locate.delete()
   );

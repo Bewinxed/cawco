@@ -3,7 +3,7 @@
   import { routinesWords as words } from "@cawco/core/words/routines";
   import { waitWords } from "@cawco/core/words/waits";
   import { type ComponentProps, untrack } from "svelte";
-  import { hubSeam } from "#lib/cawco/hub-live.js";
+  import { connectionStore } from "#lib/cawco/hub/socket.svelte.js";
   import {
     type RoutinesPage,
     readRoutinesPage,
@@ -47,8 +47,6 @@
 
   // --- the hub's page, and what keeps it live -------------------------------------
 
-  /** The hub this page reads: the live client's, or a states file's stand-in. */
-  const hub = hubSeam();
   /** The page as the hub last answered it; null until the first read lands. */
   let page = $state<RoutinesPage | null>(null);
   /** Why the last read failed, while nothing has been read. */
@@ -59,7 +57,7 @@
     const { id } = project;
     const newest = reads.next();
     try {
-      const next = await readRoutinesPage(id, hub.client);
+      const next = await readRoutinesPage(id);
       if (id === project.id && newest()) {
         page = next;
         problem = null;
@@ -77,7 +75,7 @@
   let pageOf = "";
   $effect(() => {
     const { id } = project;
-    if (hub.state !== "connected") {
+    if (connectionStore.hub !== "connected") {
       readFor = "";
       return;
     }

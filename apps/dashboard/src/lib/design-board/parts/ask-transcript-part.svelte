@@ -24,7 +24,6 @@
    * What each reads off the stores is AskParts' seed (asks.ts `seedAsks`).
    */
   import type { ParkedCard } from "@cawco/core/parked";
-  import { provideHub } from "#lib/cawco/hub-seam.js";
   import { provideMarkdownFleet } from "#lib/cawco/markdown-fleet.js";
   import { liveMarkdown } from "#lib/cawco/markdown-live.js";
   import { pickKey, pickRecord } from "#lib/cawco/transcript/block-fixture.js";
@@ -37,7 +36,6 @@
     DECISION_CARD,
   } from "#lib/cawco/transcript/parked-fixtures.js";
   import QuestionCard from "#lib/cawco/transcript/QuestionCard.svelte";
-  import { hubThrough } from "#lib/platform/hub.js";
   import {
     AGENT,
     ANSWERED_QUESTION,
@@ -49,12 +47,6 @@
 
   let { kind }: { kind: AskTranscriptKind } = $props();
 
-  // The hub live, the session's machine online: the asks as the person answers them.
-  provideHub({
-    state: "connected",
-    machineOffline: false,
-    client: hubThrough(fetch),
-  });
   provideMarkdownFleet(() => liveMarkdown);
 
   /** The decision card, answered with its recommended option. */

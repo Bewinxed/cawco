@@ -1,13 +1,14 @@
 /**
  * Sessions' Files as the hub answers them, for the states file of
  * FilesList (FilesList.stories.ts): each session's artifacts and its
- * attachments, keyed by the path each read asks. Files reads them through
- * the page's own hub client (files.svelte.ts `listFiles`), not a context's,
- * so the page's fetch answers them (`answerFiles`), one session per story.
+ * attachments, at the hub's routes Files reads them from (files.svelte.ts
+ * `listFiles`), answered at the network's edge (hub/hub-fixture.ts
+ * `http`), one session per story.
  */
 import type { ArtifactSummary, SessionAttachments } from "@cawco/core/protocol";
 import { HOUR_MS, MINUTE_MS } from "@cawco/core/time";
 import { hubPath } from "@cawco/hub/client";
+import { HttpResponse, http, type RequestHandler } from "msw";
 import { hub } from "#lib/platform/hub.js";
 
 const now = Date.now();
@@ -88,29 +89,17 @@ const MADE: Record<string, ArtifactSummary[]> = {
   [SESSIONS.mixed]: MIXED,
 };
 
-const ANSWERS = new Map<string, unknown>(
-  Object.entries(MADE).flatMap(([id, made]) => {
+/** The hub's routes Files reads, answered for each session above. */
+export const FILES_HUB: RequestHandler[] = Object.entries(MADE).flatMap(
+  ([id, made]) => {
     const route = hub.api.instances({ id });
     return [
-      [hubPath(route.artifacts.files), made],
-      [hubPath(route.attachments), NO_ATTACHMENTS],
+      http.get(`*${hubPath(route.artifacts.files)}`, () =>
+        HttpResponse.json(made)
+      ),
+      http.get(`*${hubPath(route.attachments)}`, () =>
+        HttpResponse.json(NO_ATTACHMENTS)
+      ),
     ];
-  })
-);
-
-let answering = false;
-/** The page's fetch answers each session's Files reads; every other ask goes on as it was. */
-export function answerFiles(): void {
-  if (answering) {
-    return;
   }
-  answering = true;
-  window.fetch = new Proxy(window.fetch, {
-    apply: (fetch, self, [input, init]: Parameters<typeof window.fetch>) => {
-      const [path = ""] = String(input).split("?", 1);
-      return ANSWERS.has(path)
-        ? Promise.resolve(Response.json(ANSWERS.get(path)))
-        : Reflect.apply(fetch, self, [input, init]);
-    },
-  });
-}
+);

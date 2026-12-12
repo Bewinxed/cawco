@@ -28,12 +28,10 @@
   import { parkedWords } from "@cawco/core/words/parked";
   import { untrack } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
-  import { provideHub } from "#lib/cawco/hub-seam.js";
   import MessageBody from "#lib/cawco/MessageBody.svelte";
   import { minimizedAsks } from "#lib/cawco/minimized-asks.svelte.js";
   import Turn from "#lib/cawco/turn/Turn.svelte";
   import Who from "#lib/cawco/turn/Who.svelte";
-  import { hubThrough } from "#lib/platform/hub.js";
   import { track } from "#lib/platform/track.js";
   import type { DirectionDrawing } from "../graph/DirectionWell.svelte";
   import Composer from "./Composer.svelte";
@@ -75,16 +73,6 @@
   const frame = $props.id();
   const SESSION = `s-parked-${frame}`;
   const AGENT = "Claude Code";
-
-  // The hub as the composer reads it: connected; nothing here reads its REST.
-  provideHub({
-    state: "connected",
-    client: hubThrough(
-      new Proxy(fetch, {
-        apply: () => Promise.reject(new Error("The canvas reaches no hub.")),
-      })
-    ),
-  });
 
   const draft = new ComposerDraft();
   const nothing = () => undefined;

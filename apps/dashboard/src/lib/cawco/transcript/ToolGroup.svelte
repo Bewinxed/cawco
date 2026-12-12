@@ -20,7 +20,6 @@
   import { pinNamed } from "#lib/cawco/artifact-names.svelte.js";
   import CommentChip from "#lib/cawco/CommentChip.svelte";
   import { fleetMcpServers } from "#lib/cawco/fleet-mcp.svelte.js";
-  import { hubSeam } from "#lib/cawco/hub-live.js";
   import { mcpServerHost } from "#lib/cawco/mcp.js";
   import {
     type CalledArtifact,
@@ -56,6 +55,7 @@
     IconUser,
     IconWindow,
   } from "#lib/icons.js";
+  import { hub } from "#lib/platform/hub.js";
   import { type HubFile, hubFile } from "#lib/platform/hub-file.js";
   import { failureWords, hubData } from "#lib/platform/hub-read.js";
   import {
@@ -85,12 +85,10 @@
   import Shot from "./Shot.svelte";
 
   const machine = getContext<(() => string) | undefined>("cawco:machine");
-  /** The hub this row reads: the live client's, or a states file's stand-in on a canvas. */
-  const hub = hubSeam();
 
   /** A picture or video on the session's machine, read through the hub when looked at. */
   const machineMedia = (machineId: string, path: string): HubFile =>
-    hubFile(hub.client.api.agents({ machineId }).media, { path });
+    hubFile(hub.api.agents({ machineId }).media, { path });
 
   const isVideo = (path: string): boolean => VIDEO_FILE.test(path);
   /** Where a video's captions would be served from; nothing for a picture. */
@@ -337,7 +335,7 @@
         mcpServerHost(
           sessionsStore.session(m.instanceId)?.mcp ?? null,
           server
-        ) ?? mcpServerHost(fleetMcpServers(hub), server),
+        ) ?? mcpServerHost(fleetMcpServers(), server),
       meta.toolDiff
     );
   }

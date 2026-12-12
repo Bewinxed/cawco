@@ -40,7 +40,6 @@
    * when its output last woke the routine. A quiet check keeps no run, so
    * these lines are all that say it ran.
    */
-  import { hubSeam } from "#lib/cawco/hub-live.js";
   import { rowHref } from "#lib/cawco/links.js";
   import Markdown from "#lib/cawco/Markdown.svelte";
   import { since } from "#lib/cawco/rules.js";
@@ -162,8 +161,6 @@
     }
   }
 
-  const hub = hubSeam();
-
   /** The strip's now, read as the detail opens. */
   const now = Date.now();
   const scheduleWords = $derived(
@@ -196,7 +193,7 @@
     reading = true;
     readFault = null;
     try {
-      const page = await readRoutineRuns(routine.id, held.length, hub.client);
+      const page = await readRoutineRuns(routine.id, held.length);
       older = [...older, ...page.runs];
     } catch (error) {
       readFault = failureWords(error);

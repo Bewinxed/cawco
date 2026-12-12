@@ -20,13 +20,11 @@
     ParkedPick,
   } from "@cawco/core/parked";
   import { untrack } from "svelte";
-  import { provideHub } from "#lib/cawco/hub-seam.js";
   import MessageBody from "#lib/cawco/MessageBody.svelte";
   import { minimizedAsks } from "#lib/cawco/minimized-asks.svelte.js";
   import Turn from "#lib/cawco/turn/Turn.svelte";
   import Who from "#lib/cawco/turn/Who.svelte";
   import { frameSize } from "#lib/platform/frame-observer.js";
-  import { hubThrough } from "#lib/platform/hub.js";
   import CawCardFrame from "../hang-frames/caw-card-frame.svelte";
   import Composer from "../transcript/Composer.svelte";
   import { ComposerDraft } from "../transcript/composer-draft.svelte";
@@ -58,16 +56,6 @@
     /** Start again: every ask back. */
     again?: number;
   } = $props();
-
-  // The hub as the composer reads it: connected; nothing here reads its REST.
-  provideHub({
-    state: "connected",
-    client: hubThrough(
-      new Proxy(fetch, {
-        apply: () => Promise.reject(new Error("The canvas reaches no hub.")),
-      })
-    ),
-  });
 
   const AGENT = "Caw";
   const draft = new ComposerDraft();

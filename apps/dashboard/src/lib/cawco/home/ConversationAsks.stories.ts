@@ -7,15 +7,19 @@
  * delegates'. The lane is needs-fixtures.ts, answered by
  * conversation-asks-live.svelte.
  */
-import { hubAs } from "../fixtures/hub-stand-in";
+import { standHub } from "#lib/cawco/hub/hub-fixture.js";
 import ConversationAsksLive from "./conversation-asks-live.svelte";
 
 export default {
   title: "Needs you/Asks in their conversation",
   component: ConversationAsksLive,
   args: { shows: "s-antigravity", panel: false, again: 0 },
-  decorators: [hubAs("connected")],
   parameters: { viewport: "desk" },
+  // The hub reached (hub/hub-fixture.ts): the page's socket met at the
+  // network's edge, its board sent.
+  async beforeEach() {
+    await standHub({});
+  },
 };
 
 /** In the build's conversation: its delegate's question up on the composer, its two page cards behind it. */
