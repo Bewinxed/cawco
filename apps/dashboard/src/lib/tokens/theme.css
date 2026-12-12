@@ -2261,6 +2261,12 @@
      (tokens.css); the inner shades a recess takes are here, in ac52ddb91a's
      own ink, black at .10 by day and .50 by night. */
   :root {
+    /* A concentric corner (tailwind-super-corners' `sc-concentric-*`) never
+       goes square: where a padded parent leaves less corner than this, a
+       part inside keeps radius-xs, never rounder than the corner it nests
+       in (the library's app-wide floor, `--sc-min`). A rail's items in its
+       padded column floored to 0px, their highlight a square box. */
+    --sc-min: var(--radius-xs);
     /* Flexoki's border, and the hovered and active border an edge drawn
        only under the pointer or a press takes, each counted from the
        ground the edge is drawn on (tokens.css declares them again on every
