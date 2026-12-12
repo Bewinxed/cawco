@@ -42,7 +42,6 @@
   } from "#lib/platform/motion/curves.svelte.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { ListSwap } from "#lib/platform/motion/list-swap.svelte.js";
-  import { RowsAhead } from "#lib/platform/rows-ahead.svelte.js";
   import type { LimitRow } from "../accounts/room";
   import HarnessBlock from "../HarnessBlock.svelte";
   import HarnessLogo from "../HarnessLogo.svelte";
@@ -159,8 +158,19 @@
   const harnessName = (kind: HarnessKind) =>
     TABS.find((tab) => tab.id === kind)?.name ?? kind;
   let listHarness = $state<HarnessKind>(untrack(() => harness));
-  /** The harness change's list swap (motion/list-swap). */
-  const swap = new ListSwap<ModelEntry>(untrack(() => !runtime));
+  /**
+   * The harness change's list swap (motion/list-swap). The list's box
+   * (`h-75`, 300px) shows five or six rows, never eight: the rows past
+   * those come in at rest under its edge, unseen. Each one's entrance was a
+   * layer of its own, painted and composited on every frame of the form's
+   * slide.
+   */
+  const swap = new ListSwap<ModelEntry>(
+    untrack(() => !runtime),
+    {
+      shows: 8,
+    }
+  );
   let query = $state("");
   let list = $state<HTMLDivElement>();
   /**
@@ -341,16 +351,6 @@
   /** Why the harness lists nothing to pick here, when its list is unread. */
   const unread = $derived(models.unread(listHarness, machineIds));
   const noResults = $derived(rows.length === 0 && !showCustomRow);
-  /**
-   * The rows drawn: those the list's box shows and the one under them, and
-   * the rest from the list's first scroll on (platform/rows-ahead), each
-   * list (a harness's, a search's) from its top.
-   * The box is 300px tall and a row 60px on a phone (the chosen one 104
-   * with its chips), so it shows four. Drawn whole, OpenCode's 184 models
-   * were 3,500 elements built in the tap that opened the form, and drawn a
-   * box ahead, Claude's eight were all built for the four it shows.
-   */
-  const ahead = new RowsAhead(5, () => `${swap.gen}:${q}`);
   const vendor = (id: string) => VENDOR[providerOf(id) ?? ""] ?? "";
   function pick(entry: ModelEntry) {
     if (entry.isCustom) {
@@ -504,6 +504,7 @@
             class="fai-scroll kit-edge-fade-block relative grid h-75 content-box-start gap-space-1 overflow-x-hidden overflow-y-auto p-space-1"
             id={`${uid}-models`}
             role="listbox"
+            style:--row-cols={PICK_ROW_COLS}
             tabindex="-1"
             bind:this={list}
             {@attach highlight({ rows: "[data-pick-row]" })}
@@ -523,7 +524,8 @@
               </div>
             {/if}
             <!-- One slot for the custom row and the empty line, ahead of the rows:
-             the one leaving keeps its place while the other fades in. -->
+             the one leaving keeps its place while the other fades in. The
+             custom row lays out on the rows' tracks as they do (`tracks`). -->
             {#if showCustomRow}
               <div in:crossIn out:crossOut>
                 <PickRow
@@ -533,6 +535,7 @@
                   name={spawnWords.model.custom}
                   onpick={pickCustom}
                   picked={false}
+                  tracks
                 >
                   {#snippet lead()}
                     <Code class="size-icon-16 text-tx-2" />
@@ -557,7 +560,7 @@
                 {/if}
               </div>
             {/if}
-            {#each ahead.of(rows) as entry, i (`${swap.gen}:${entry.id}`)}
+            {#each rows as entry, i (`${swap.gen}:${entry.id}`)}
               {@const picked = entry.id === selectedId}
               <!-- A row, and on the chosen one its run settings, in its flow: at
                the row's end while the row holds its name beside them, on a
@@ -567,9 +570,7 @@
                 class="relative flex flex-wrap items-center justify-end"
                 style:animation={swap.rowAnim(i)}
               >
-                <div class="min-w-0 shrink grow basis-48">
-                  {@render row(entry, true)}
-                </div>
+                {@render row(entry, true)}
                 {#if picked && tools}
                   <!-- The chips' line folds open and shut under the name, so the
                    rows after it glide; the chips glide between rows in it. -->
@@ -591,9 +592,6 @@
                 {/if}
               </div>
             {/each}
-            {#if ahead.cut(rows)}
-              <div aria-hidden="true" {@attach ahead.mark}></div>
-            {/if}
           </div>
         </div>
         {#if fix}
@@ -639,44 +637,44 @@
   {@const reason = unavailable?.(entry)}
   {@const limit = reason ? undefined : limitOf?.(entry.id)}
   {@const detail = reason ?? limit?.detail ?? entry.id}
-  <!-- The row's own box holds a PickList's tracks: a PickRow spans the grid
-       around it, and with none its lead, words and check stood in one
-       column, one under the next. -->
-  <div class="rows-grid" style:--row-cols={PICK_ROW_COLS}>
-    <PickRow
-      checking={live && Boolean(limit?.checking)}
-      {detail}
-      disabled={Boolean(reason)}
-      force={live && limit?.held && onforce
-        ? {
-            action: limitPickWords.pickAnyway,
-            onforce: () => onforce(entry.id),
-          }
-        : undefined}
-      full={[
-        `${entry.id}${vendor(entry.id) ? ` by ${vendor(entry.id)}` : ""}`,
-        reason || limit ? detail : null,
-        limit?.why,
-      ]
-        .filter(Boolean)
-        .join("\n")}
-      limited={Boolean(limit?.limited)}
-      mono={!(reason || limit)}
-      name={entry.name}
-      onpick={() => {
-        if (live) {
-          pick(entry);
+  <!-- The row holds a PickList's tracks itself (`tracks`, `--row-cols` set
+       once on the list); beside the chosen row's chips it is the option's
+       flexible part. -->
+  <PickRow
+    checking={live && Boolean(limit?.checking)}
+    {detail}
+    disabled={Boolean(reason)}
+    force={live && limit?.held && onforce
+      ? {
+          action: limitPickWords.pickAnyway,
+          onforce: () => onforce(entry.id),
         }
-      }}
-      picked={live && entry.id === selectedId}
-    >
-      {#snippet lead()}
-        {#if providerOf(entry.id)}
-          <ProviderLogo model={entry.id} size="control" />
-        {:else}
-          <HarnessLogo harness={listHarness} />
-        {/if}
-      {/snippet}
-    </PickRow>
-  </div>
+      : undefined}
+    full={[
+      `${entry.id}${vendor(entry.id) ? ` by ${vendor(entry.id)}` : ""}`,
+      reason || limit ? detail : null,
+      limit?.why,
+    ]
+      .filter(Boolean)
+      .join("\n")}
+    limited={Boolean(limit?.limited)}
+    mono={!(reason || limit)}
+    name={entry.name}
+    onpick={() => {
+      if (live) {
+        pick(entry);
+      }
+    }}
+    picked={live && entry.id === selectedId}
+    tracks
+    class="min-w-0 shrink grow basis-48"
+  >
+    {#snippet lead()}
+      {#if providerOf(entry.id)}
+        <ProviderLogo model={entry.id} size="control" />
+      {:else}
+        <HarnessLogo harness={listHarness} />
+      {/if}
+    {/snippet}
+  </PickRow>
 {/snippet}

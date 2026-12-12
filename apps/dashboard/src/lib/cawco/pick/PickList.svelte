@@ -2,9 +2,9 @@
   /**
    * Shared column tracks for every PickRow: leading inset, lead icon,
    * gutter, body, optional force action, trailing check/dot, trailing inset.
-   * Owned by the list once (`rows-grid`) and inherited via `row-cells`; a
-   * list that lays its rows out itself (the session card's model list,
-   * ModelSection) gives each row's box these tracks, since a PickRow spans
+   * Owned by the list once (`rows-grid`) and inherited via `row-cells`; in
+   * a list that lays its rows out itself (ModelSection), each PickRow holds
+   * these tracks itself (`tracks`, read as `--row-cols`), since one spans
    * whatever grid stands around it and lays out in one column with none.
    */
   export const PICK_ROW_COLS =

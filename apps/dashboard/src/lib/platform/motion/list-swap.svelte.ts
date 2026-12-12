@@ -60,8 +60,17 @@ export class ListSwap<T> {
   /** The frame the new rows are first drawn in, which starts the entrance's clock. */
   #entered = 0;
 
-  /** `enter`: the first list staggers in too, rather than standing there. */
-  constructor(enter = false) {
+  /** The most rows the list's box shows at once (`shows`). */
+  readonly #shows: number;
+
+  /**
+   * `enter`: the first list staggers in too, rather than standing there.
+   * `shows`: the most rows the list's box shows at once, for a list that
+   * scrolls in a box of its own; the rows past them come in at rest, below
+   * the box's edge where no one sees them move.
+   */
+  constructor(enter = false, { shows = Number.POSITIVE_INFINITY } = {}) {
+    this.#shows = shows;
     if (enter) {
       this.#enter();
     }
@@ -225,10 +234,11 @@ export class ListSwap<T> {
 
   /**
    * The `animation` for the i-th incoming row, starting no sooner than
-   * `notBefore` ms (`handover`, for a row taking an old row's place).
+   * `notBefore` ms (`handover`, for a row taking an old row's place); none
+   * for a row past what the box shows (`shows`).
    */
   rowAnim(i: number, notBefore = 0): string {
-    if (this.phase !== "in" || !motionOk.current) {
+    if (this.phase !== "in" || !motionOk.current || i >= this.#shows) {
       return "none";
     }
     return `${this.dir > 0 ? "ns-in-r" : "ns-in-l"} var(--duration-slow) var(--ease-out) both ${ListSwap.enterAt(i, notBefore)}ms`;
