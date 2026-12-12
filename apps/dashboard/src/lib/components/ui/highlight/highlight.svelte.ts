@@ -729,19 +729,22 @@ export function highlight(options: HighlightOptions) {
       sx: frame.sx,
       sy: frame.sy,
     });
-    const toLocal = (clientX: number, clientY: number) =>
-      inFrame(frameOf(), clientX, clientY);
     /**
      * A row's box in the same space: where the list laid it out, when it
      * says, or else where the page laid it out, transforms ignored. A row a
      * FLIP is still carrying (reflow sliding the rows under a list that just
      * opened) is aimed at where it lands, not where it is drawn mid-slide:
      * measured there, the pill stayed a row off once the slide ended, with
-     * nothing left to move it. Undefined for a row not laid out.
+     * nothing left to move it. Undefined for a row not laid out. A pass
+     * over every row hands in the list's frame it measured once (`frame`):
+     * measured again for each row, the list's rect and computed style were
+     * read once a row on every aim between rows, most of the highlight's
+     * script in a sweep down the sidebar (the owner's trace, 2026-12-12).
      */
     const placeOf = (
       row: HTMLElement,
-      shares?: Map<HTMLElement, { x: number; y: number }>
+      shares?: Map<HTMLElement, { x: number; y: number }>,
+      frame: ReturnType<typeof frameOf> = frameOf()
     ): Omit<Box, "r"> | undefined => {
       if (laidOut) {
         const at = laidOut().get(row);
@@ -764,7 +767,7 @@ export function highlight(options: HighlightOptions) {
       const end = start;
       const left = start(rect.left - slid.x);
       const top = start(rect.top - slid.y);
-      const at = toLocal(left, top);
+      const at = inFrame(frame, left, top);
       return {
         x: at.x,
         y: at.y,
@@ -1188,16 +1191,18 @@ export function highlight(options: HighlightOptions) {
       clientY: number,
       shares: Map<HTMLElement, { x: number; y: number }>
     ) => {
-      const at = toLocal(clientX, clientY);
+      const frame = frameOf();
+      const at = inFrame(frame, clientX, clientY);
       const reached: { distance: number; row: HTMLElement }[] = [];
       for (const row of rowsNow()) {
+        const box = placeOf(row, shares, frame);
         // A row the pointer cannot reach — one on its way out — is not
-        // under it, wherever it is still drawn.
-        const box =
+        // under it, wherever it is still drawn: asked of the rows whose box
+        // holds the point, the one or two of them, not of every row.
+        if (
+          !(box && reaches(box, at)) ||
           getComputedStyle(row).pointerEvents === "none"
-            ? undefined
-            : placeOf(row, shares);
-        if (!(box && reaches(box, at))) {
+        ) {
           continue;
         }
         reached.push({ distance: distanceTo(axis, at, box), row });
@@ -1443,13 +1448,14 @@ export function highlight(options: HighlightOptions) {
         }
         if (!scrolling) {
           const shares = new Map<HTMLElement, { x: number; y: number }>();
+          const frame = frameOf();
           scrolling = {
-            frame: frameOf(),
+            frame,
             rows: rowsNow().flatMap((row) => {
               const box =
                 getComputedStyle(row).pointerEvents === "none"
                   ? undefined
-                  : placeOf(row, shares);
+                  : placeOf(row, shares, frame);
               return box ? [{ row, box }] : [];
             }),
           };
