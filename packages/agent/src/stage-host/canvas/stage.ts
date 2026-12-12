@@ -184,6 +184,7 @@ import {
   moduleOf,
   type Page,
   type PlayFn,
+  type Reader,
   type Section,
   type SectionFailure,
   settledIn,
@@ -637,7 +638,8 @@ function hitsIn(queries: CanvasQueries, on: MeasureOn): Element[] {
  */
 export function bootStage(
   openPage: (holder: Element, title: string) => Page,
-  reads: Page | null
+  reads: Page | null,
+  measuredBy: ((page: Page) => Reader) | null
 ): void {
   /**
    * A panel frames the page and says what it stands at; a page on its own
@@ -3033,8 +3035,11 @@ export function bootStage(
     }
   }
 
-  // The stage's own page sweeps its files for the report in the rig's page (runtime.ts, rig.ts); a page a person uses loads them to draw.
-  if (!reads) {
+  // The stage's own page sweeps its files for the report in the rig's page (runtime.ts, rig.ts); a page opened to measure a move sweeps them into the drawing's own page, where the move plays, reading nothing (`shown`); a page a person uses loads them to draw.
+  const measuring = measuredBy?.(page) ?? null;
+  if (measuring) {
+    page.quietly(measuring.sweep());
+  } else if (!reads) {
     page.quietly(
       (async () => {
         for (const file of state.sweeps) {

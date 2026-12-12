@@ -610,7 +610,16 @@ export function bootPage(
     bootColumn(open, { by, files, name: spec.name ?? null, plans, view });
     return;
   }
-  if (by === "stage" && readerOf && params.get(MEASURE_PARAM) !== "1") {
+  if (by === "stage" && readerOf && params.get(MEASURE_PARAM) === "1") {
+    // A page opened to measure a move sweeps its sections into the drawing's own width's document, where the move plays, and posts what it reads nothing for (stage.ts `shown`): the stage's render waits on that sweep (stage-render.ts `sweepUntil`).
+    bootStage(open, null, (page) => {
+      const reader = readerOf(page);
+      shared.reader = reader;
+      return reader;
+    });
+    return;
+  }
+  if (by === "stage" && readerOf) {
     // The stage's own page reads each states file for the report in a width's document of its own, held in the page but never seen (rig.ts), apart from the drawing a picture stands at.
     const rig = document.createElement("div");
     rig.className = "cawco-rig";
@@ -620,11 +629,11 @@ export function bootPage(
     const reader = readerOf(reads);
     shared.reader = reader;
     reads.serve(readerMode(reader));
-    bootStage(open, reads);
+    bootStage(open, reads, null);
     quietly(reader.sweep());
     return;
   }
-  bootStage(open, null);
+  bootStage(open, null, null);
 }
 
 /** What the rig's page answers its sections with: each shown or swapped in place, read for the report (rig.ts). */
