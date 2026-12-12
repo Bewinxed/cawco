@@ -4,7 +4,11 @@
 
   /** Its callers' looks: a group in a column that may shrink below its content. */
   const resizablePaneGroupVariants = tv({
-    variants: { height: { shrink: "min-h-0" } },
+    variants: {
+      height: { shrink: "min-h-0" },
+      /** A box of no layout of its own while the grid stands as the deck (PaneGrid `deck`): its groups' cards stand on the deck itself, over paneforge's inline flex. */
+      deck: { true: "contents!" },
+    },
   });
 
   type ResizablePaneGroupLooks = VariantProps<
@@ -21,6 +25,7 @@
     this: paneGroup = $bindable(),
     class: className,
     height,
+    deck,
     ...restProps
   }: PaneGroupProps &
     ResizablePaneGroupLooks & {
@@ -31,7 +36,7 @@
 <PaneGroup
   class={cn(
     "flex h-full w-full data-[direction=vertical]:flex-col",
-    resizablePaneGroupVariants({ height }),
+    resizablePaneGroupVariants({ height, deck }),
     className
   )}
   data-slot="resizable-pane-group"
