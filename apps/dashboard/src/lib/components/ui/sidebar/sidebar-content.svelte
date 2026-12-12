@@ -4,7 +4,8 @@
 
   /** Its callers' looks: the rail's content, its sections set by their own
       pads with no gap between them, its foot fading under the rail's foot
-      while more stands below (design.css `scroll-edge-foot`). */
+      while more stands below (design.css `scroll-edge-foot`, its run
+      written by platform/scroll-foot.ts). */
   const sidebarContentVariants = tv({
     variants: { pad: { rail: "gap-0 scroll-edge-foot" } },
   });
@@ -14,6 +15,7 @@
 
 <script lang="ts">
   import type { HTMLAttributes } from "svelte/elements";
+  import { scrollFoot } from "#lib/platform/scroll-foot.js";
   import { cn, type WithElementRef } from "#lib/utils.js";
 
   let {
@@ -41,6 +43,7 @@
   data-sidebar="content"
   data-slot="sidebar-content"
   bind:this={ref}
+  {@attach pad === "rail" && scrollFoot}
   {...restProps}
 >
   {@render children?.()}

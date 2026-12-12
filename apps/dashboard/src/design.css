@@ -152,8 +152,22 @@
   inherits: false;
 }
 /* How long a scroller's foot fades over (scroll-edge-foot): the band while
-   more stands below, nothing at its end. Registered so the scroll can run it. */
+   more stands below, nothing at its end. */
 @property --foot-run {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+/* The run a head's layers come in over (head-fade-scrub), registered so
+   script reads it in px (scroll-edge/head-scrub.ts). */
+@property --head-fade-run {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+/* The foot fade's length, registered so script reads it in px
+   (platform/scroll-foot.ts). */
+@property --foot-run-len {
   syntax: "<length>";
   inherits: false;
   initial-value: 0px;
@@ -913,8 +927,7 @@
      inert surface's (above) are held, not dropped: the tab restyles nothing
      while hidden, and the inert surface is in view, where a loop dropped
      would jump to its rest.
-     The scroll-driven fades (edge-fade.css, a transcript's head fade) go
-     the same way: given back, each reads its scroller's place again, so a
+     The scroll-driven fades (edge-fade.css) go the same way: given back, each reads its scroller's place again, so a
      pane comes back drawn as it went (measured: its fades scrolled part-way
      and whole, shown again, matched pixel for pixel).
      A settled dot-matrix mark (`dm-once`) carries no `loops`, its once wave
@@ -927,8 +940,7 @@
   :where([data-offscreen]) .loops::after,
   :where([data-offscreen]) .dm-once::after,
   :where([data-offscreen]) .kit-edge-fade,
-  :where([data-offscreen]) .kit-edge-fade-block,
-  :where([data-offscreen]) .head-fade-scrub {
+  :where([data-offscreen]) .kit-edge-fade-block {
     animation: none;
   }
 
@@ -1956,12 +1968,13 @@
     close
   );
 }
-/* A transcript head's layer coming in over the first c-head-fade of scroll,
-   on the transcript's scroll timeline (HeadFade). */
+/* A transcript head's layer coming in over the first `--head-fade-run` of
+   scroll (HeadFade), written from where the scroller stands
+   (scroll-edge/head-scrub.ts), never run on its scroll timeline: in WebKit a
+   scroll-driven animation re-resolves the page's style and layout every
+   frame, at rest too. */
 @utility head-fade-scrub {
-  animation: head-fade linear both;
-  animation-timeline: --transcript-head;
-  animation-range: 0 var(--spacing-space-6);
+  --head-fade-run: var(--spacing-space-6);
 }
 @utility will-change-opacity {
   will-change: opacity;
@@ -2769,14 +2782,6 @@
 @keyframes finish {
   35% {
     background-color: var(--ground-down);
-  }
-}
-/* Hidden at rest (the layer's own `invisible`), not only clear: a clear
-   layer kept its backdrop blur on the compositor with nothing under it. */
-@keyframes head-fade {
-  to {
-    opacity: 1;
-    visibility: visible;
   }
 }
 @keyframes kit-tip-in {
@@ -3761,25 +3766,18 @@
 /* A scroller whose list runs on under what stands at its foot (the rail's
    content over its limits and account row): its last band fades out while
    more stands below, so a row is never cut sharp mid-line, and the band
-   runs out as the scroll reaches its end. On its own scroll timeline, so a
-   list that fits has no timeline and no fade. */
+   runs out as the scroll reaches its end. `--foot-run` is written from where
+   the scroller stands (platform/scroll-foot.ts), never run on its scroll
+   timeline: in WebKit an unfinished scroll-driven animation re-resolves
+   the page's style and layout every frame, at rest too. A list that fits
+   has no run and no fade. */
 @utility scroll-edge-foot {
+  --foot-run-len: var(--spacing-space-6);
   mask-image: linear-gradient(
     to top,
     transparent,
     var(--color-tx) var(--foot-run)
   );
-  animation: foot-run linear both;
-  animation-timeline: scroll(self);
-  animation-range: calc(100% - var(--spacing-space-6)) 100%;
-}
-@keyframes foot-run {
-  from {
-    --foot-run: var(--spacing-space-6);
-  }
-  to {
-    --foot-run: 0px;
-  }
 }
 
 /* ---- App recipes -------------------------------------------------------
