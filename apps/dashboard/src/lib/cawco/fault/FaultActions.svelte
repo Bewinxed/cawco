@@ -12,7 +12,14 @@
   import FaultDetails from "./FaultDetails.svelte";
   import ShowDetails from "./ShowDetails.svelte";
 
-  const primary = claimPrimary();
+  // Yields: several parts of one surface can fail at once (one hub outage
+  // stops every pane on it), and each failed part's face stands on that
+  // surface's seat. The first to stand draws the primary and the rest the
+  // neutral, and none stands over the surface's own way on; claimed outright,
+  // the second threw in development, inside the fault face, and the boundary
+  // that caught the throw mounted the face again, a loop that ran the page
+  // out of memory (the sidebar's story, 2026-12-12).
+  const primary = claimPrimary({ yields: true });
 
   let {
     again = false,
