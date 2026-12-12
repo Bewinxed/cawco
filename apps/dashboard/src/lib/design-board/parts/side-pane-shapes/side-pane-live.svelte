@@ -33,6 +33,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { DRAWER_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import { IconLayers, IconSidebarToggleLinear } from "#lib/icons.js";
+  import PreviewStandIn from "./PreviewStandIn.svelte";
   import SidebarRowsStandIn from "./SidebarRowsStandIn.svelte";
   import { FULL, QUIET } from "./side-fixture";
   import { sideScenario } from "./side-scenario.svelte";
@@ -61,6 +62,10 @@
     scene === "collapsed" || (scene === "caw" && untrack(() => phone.current))
   );
   let opened = $state<SideOpened>(OPENED[scene] ?? null);
+  /** The pane's tab: the preview's scene on Preview, every other on Session. */
+  let tab = $state<"preview" | "session">(
+    scene === "preview" ? "preview" : "session"
+  );
 
   $effect.pre(() => {
     untrack(() => {
@@ -92,9 +97,16 @@
   <Shell>
     {#snippet children()}{/snippet}
     {#snippet side()}
-      <SessionSide {data} onartifact={pick} bind:collapsed bind:opened>
+      <SessionSide {data} onartifact={pick} bind:collapsed bind:opened bind:tab>
         {#snippet page()}
           <SidebarRowsStandIn />
+        {/snippet}
+        {#snippet preview({ switcher })}
+          <PreviewStandIn
+            address={data.preview?.address ?? ""}
+            {switcher}
+            title={data.preview?.title ?? ""}
+          />
         {/snippet}
       </SessionSide>
     {/snippet}
