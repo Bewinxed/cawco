@@ -1157,28 +1157,6 @@
   // file let go off a composer never opens in the tab (internal-drag.ts).
   onMount(guardDrops);
 
-  /**
-   * The New Session form, built once the page is idle (IdleBuild, one
-   * slice) or where it is first opened, whichever comes first, and kept from
-   * then on: on a phone its sheet keeps its content between opens
-   * (NewSessionDialog, the kit drawer's `keep`), so every open, the first
-   * included, only shows it and slides it in. Built in the tap, the first
-   * open held the tap 500ms at 4x CPU in Chromium and its slide had passed
-   * by the frame that drew it. Built before the page's first frame, its
-   * pickers, chips and lists held a load that never opens it. Its code
-   * comes with the page.
-   */
-  const spawnBuild = new IdleBuild(0);
-  onMount(() => {
-    spawnBuild.start();
-  });
-  $effect.pre(() => {
-    if (spawning.open || continuing.source !== null) {
-      spawnBuild.finish();
-    }
-  });
-  const spawnKept = $derived(spawnBuild.has(0));
-
   /* ── The bar's slot ──────────────────────────────────────────────────
      The hosted tabs, a page's strip, the crumb and Configure's back link
      take turns in one slot. The one leaving is lifted out of the row where
@@ -2308,23 +2286,24 @@
        Start session, a `?spawn=` link, the session strip's "+", a project's
        Spin off) and every session menu's Continue (spawn/new-session,
        continue.svelte.ts): a popover hanging from the trigger pressed on a
-       desk, the bottom sheet on a phone. -->
-  {#if spawnKept || spawning.open || continuing.source !== null}
-    <NewSessionPopover
-      anchor={spawning.anchor}
-      continueFrom={continuing.source ?? undefined}
-      onclose={() => {
-        spawning.open = false;
-        spawning.anchor = null;
-        spawning.shown = null;
-        continuing.source = null;
-      }}
-      onexitcontinue={() => {
-        spawning.open = true;
-        continuing.source = null;
-      }}
-      open={spawning.open || continuing.source !== null}
-      prefill={continuing.source ? undefined : spawning.prefill}
-    />
-  {/if}
+       desk, the bottom sheet on a phone. Its roots stand from the page's
+       start, as every drawer's do, and hold no element: the form is built
+       where it opens and goes as it closes (the kit popover's content and
+       the kit drawer's), so no load builds a form it never opens. -->
+  <NewSessionPopover
+    anchor={spawning.anchor}
+    continueFrom={continuing.source ?? undefined}
+    onclose={() => {
+      spawning.open = false;
+      spawning.anchor = null;
+      spawning.shown = null;
+      continuing.source = null;
+    }}
+    onexitcontinue={() => {
+      spawning.open = true;
+      continuing.source = null;
+    }}
+    open={spawning.open || continuing.source !== null}
+    prefill={continuing.source ? undefined : spawning.prefill}
+  />
 </Overlays>

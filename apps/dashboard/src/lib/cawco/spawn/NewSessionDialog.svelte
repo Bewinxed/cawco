@@ -147,13 +147,10 @@
        window less the room under the screen's top, so its head and
        prompt stand where they end and a keyboard that resizes the window
        (app.html `interactive-widget`) lifts its foot alone. -->
-  <!-- Kept between opens (`keep`): built once, ahead of the first press
-       (Shell `spawnBuild`), so an open only shows it and slides it in. -->
   <DrawerContent
     data-session-card
     data-ns-dialog
     height="visible"
-    keep
     look="new-session"
     onCloseAutoFocus={(event) => {
       event.preventDefault();

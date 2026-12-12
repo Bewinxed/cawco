@@ -75,7 +75,6 @@
   import { mirror } from "#lib/platform/page-marks.js";
   import type { WithoutChildrenOrChild } from "#lib/utils.js";
   import { cn } from "#lib/utils.js";
-  import { presence } from "../root-presence.svelte.js";
   import DrawerFrame from "./drawer-frame.svelte";
   import DrawerOverlay from "./drawer-overlay.svelte";
   import { holdStyle } from "./hold-style.js";
@@ -115,7 +114,6 @@
        close. vaul-svelte took the prop away and forced the lock back on
        (patches/vaul-svelte@1.0.0-next.7.patch gives it back). */
     preventScroll = false,
-    keep = false,
     ...restProps
   }: WithoutChildrenOrChild<DrawerPrimitive.ContentProps> &
     DrawerContentLooks & {
@@ -166,19 +164,8 @@
        * drag still moves the sheet.
        */
       grabber?: { label: string; onpress: () => void };
-      /**
-       * Kept between opens, as the kit sheet's `keep`: its content is built
-       * once and stays in the page while the drawer is closed, styled and
-       * laid out but unseen, out of the top layer and its loops held
-       * (DrawerFrame `rest`), so opening it only shows it and slides it in.
-       * Built at each open, New Session's form held the tap 500ms at 4x CPU
-       * in Chromium, and its slide had passed by the frame that drew it.
-       */
-      keep?: boolean;
       children?: Snippet;
     } = $props();
-  /** Whether it is open or still closing (root-presence): kept, it rests once its exit has played. */
-  const root = presence();
   /** A drawer is a surface of its own: it holds one primary (ui/button primary-seat). */
   provideSeat();
 
@@ -247,16 +234,34 @@
    * figure) starts under the room instead (`pt-(--sheet-room)`). A sheet
    * whose host or content draws its head (`hosted`, `ownHead`) draws none
    * of this.
+   *
+   * The room is the stack's height with its title on one line from the
+   * first frame (`--sheet-room-rest`, from the bar's and the grabber's
+   * tokens), and the stack's measured height only where that differs (a
+   * title that wraps, a grabber that is a control). Written on the sheet
+   * after its show, the room restyled all it holds before its first frame:
+   * every element inherits it (412 of New Session's, 64ms of its open at 4x
+   * CPU in Chromium).
    */
   const floats = $derived(!(hosted || ownHead));
-  let room = $state(0);
+  /** The stack's height where it is not the rest room, px; null where it is. */
+  let room = $state<number | null>(null);
   $effect(() => {
     const node = ref;
     if (!(node && floats)) {
       return;
     }
-    return holdStyle(node, { "--sheet-room": `${room}px` });
+    return holdStyle(node, {
+      "--sheet-room": room === null ? null : `${room}px`,
+    });
   });
+  /** The rest room as the sheet resolves it, px: read in a frame's delivery, on the style that frame is drawn with. */
+  const restRoom = (): number =>
+    ref
+      ? Number.parseFloat(
+          getComputedStyle(ref).getPropertyValue("--sheet-room-rest")
+        ) || 0
+      : 0;
 </script>
 
 <!-- It renders where it opens, its scrim and its sheet in the top layer
@@ -283,10 +288,6 @@
          (DrawerFrame `data-motion-waits`). `!`: the reduced-motion fade's
          `animation` shorthand sets the play state back to running. */
       "data-motion-waits:[animation-play-state:paused]!",
-      /* Kept and at rest it stands unseen, its exit not run again, so it is
-         never seen leaving as it mounts shut (DrawerFrame `rest`). `!`:
-         the reduced-motion fade's `animation` shorthand, in this layer. */
-      "data-rest:invisible data-rest:animate-none!",
       drawerContentVariants({ pad, height, width, closed, look }),
       hosted &&
         "absolute inset-0 z-1 m-0 h-full max-h-none w-full p-0 outline-off before:hidden data-[vaul-drawer-direction=bottom]:pb-0",
@@ -294,11 +295,14 @@
         "absolute inset-x-0 top-0 h-full max-h-none data-[vaul-drawer-direction=bottom]:pb-0",
       /* Floating its head, the content starts at the surface's top inset so
          what scrolls runs beneath the head on the 4px grid. */
-      floats && "timeline-scope-transcript-head pt-space-2",
+      floats &&
+        "timeline-scope-transcript-head pt-space-2 [--sheet-room:var(--sheet-room-rest)]",
+      floats &&
+        !grabber &&
+        "[--sheet-room-rest:var(--spacing-sheet-head-room-side)] data-[vaul-drawer-direction=bottom]:[--sheet-room-rest:var(--spacing-sheet-head-room)]",
       className
     )}
     data-placed={hosted || contained ? undefined : ""}
-    forceMount={keep || undefined}
     data-safe-bottom
     data-slot="drawer-content"
     {preventOverflowTextSelection}
@@ -309,7 +313,7 @@
     {...restProps}
   >
     {#snippet child({ props, open })}
-      <DrawerFrame {hosted} {open} {props} rest={keep && !root.present}>
+      <DrawerFrame {hosted} {open} {props}>
         {@render body()}
       </DrawerFrame>
     {/snippet}
@@ -386,9 +390,12 @@
       class="absolute inset-x-0 top-space-2 z-2 flex flex-col px-space-4 pt-space-2 group-data-[vaul-drawer-direction=bottom]/drawer-content:pt-0"
       data-slot="drawer-head"
       {@attach frameSize(
-        (node: HTMLElement) => node.offsetHeight,
-        (value) => {
-          room = value;
+        (node: HTMLElement) => ({
+          height: node.offsetHeight,
+          rest: restRoom(),
+        }),
+        ({ height, rest }) => {
+          room = height === rest ? null : height;
         }
       )}
     >

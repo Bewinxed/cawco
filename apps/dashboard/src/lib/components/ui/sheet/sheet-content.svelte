@@ -177,8 +177,12 @@
       "data-motion-waits:[animation-play-state:paused]!",
       /* Kept and at rest it stands away and unseen, its leave not run again,
          so it is never seen leaving at the page's first paint (SheetFrame
-         `rest`). */
-      "data-rest:transform-(--sheet-away) data-rest:invisible",
+         `rest`): its own box clear and what it holds skipped, both said on
+         the sheet alone. Hidden by `visibility`, which every element in it
+         inherits, the phone's sidebar restyled all it holds as it came to
+         rest and again as it opened (566 elements, 71ms at 4x CPU in
+         Chromium, in New Session's slide as the sidebar left under it). */
+      "data-rest:transform-(--sheet-away) data-rest:opacity-0 data-rest:content-visibility-hidden",
       sheetContentVariants({ pad, narrow }),
       className
     )}

@@ -1,10 +1,14 @@
 /**
- * A long list in a scroller of its own that draws only the rows near what
- * its reader sees: its first rows, enough to fill its box and a box more
- * below, and as many again each time a scroll brings the last row drawn
- * within a box of the bottom edge (`mark`, after that row). Rows nobody
- * scrolls to are never built, and each stands before it scrolls into view.
- * The rail's lists do the same (rail-build `DeskScreen`).
+ * A long list in a scroller of its own that draws only the rows its reader
+ * sees: its first rows, enough to fill its box, and the rest as the list is
+ * scrolled. The list's first scroll draws the next rows in its own event,
+ * before the frame that shows it, so a scroll never stops at an end the
+ * list does not have; from then on rows are drawn a box ahead of the
+ * scroll, as many again each time the last row drawn comes within a box of
+ * the bottom edge (`mark`, after that row). Rows nobody scrolls to are
+ * never built, and none is built while the list's surface comes in: a mark
+ * in reach as the list opened drew its rows in the frames New Session slid
+ * in on. The rail's lists do the same (rail-build `DeskScreen`).
  *
  * The count starts over whenever the list is another (`key`: another
  * harness's models, another search).
@@ -40,9 +44,15 @@ export class RowsAhead {
     return rows.length > this.#count;
   }
 
+  /** The list draws as many rows again. */
+  #grow(): void {
+    this.#grown = { key: this.#key(), count: this.#count + this.#first };
+  }
+
   /**
-   * On a mark after the last row drawn, inside the scroller: in reach of its
-   * bottom edge (its own height below it), the list draws more.
+   * On a mark after the last row drawn, inside the scroller: the scroller's
+   * first scroll draws more, and from then on the mark in reach of the
+   * bottom edge (its own height below it) does.
    */
   mark: Attachment<HTMLElement> = (mark) => {
     const scroller = mark.parentElement;
@@ -52,7 +62,7 @@ export class RowsAhead {
         if (!entry?.isIntersecting) {
           return;
         }
-        this.#grown = { key: this.#key(), count: this.#count + this.#first };
+        this.#grow();
         // Still in reach once those are drawn (a fast scroll): asked again.
         near.unobserve(mark);
         requestAnimationFrame(() => {
@@ -63,9 +73,17 @@ export class RowsAhead {
       },
       { root: scroller, rootMargin: "0px 0px 100% 0px" }
     );
-    near.observe(mark);
+    const scrolled = () => {
+      this.#grow();
+      near.observe(mark);
+    };
+    scroller?.addEventListener("scroll", scrolled, {
+      once: true,
+      passive: true,
+    });
     return () => {
       watching = false;
+      scroller?.removeEventListener("scroll", scrolled);
       near.disconnect();
     };
   };

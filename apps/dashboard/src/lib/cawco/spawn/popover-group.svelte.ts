@@ -39,12 +39,6 @@ export interface PopoverMember {
    */
   readonly onclosefocus?: () => boolean;
   readonly open: boolean;
-  /**
-   * Its content is built while the page is idle, before any press opens it
-   * (NsPopoverGroup): one whose content takes long to build (the location
-   * chip's repository list and owner strip) opens on the next frame.
-   */
-  readonly prebuild?: boolean;
   /** The rows the surface's hover ghost glides between (components/ui/highlight). */
   readonly rows?: string;
   /** The picked row, which the surface's selection pill stands under (components/ui/highlight `selected`). */

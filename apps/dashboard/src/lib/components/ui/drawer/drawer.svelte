@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Drawer as DrawerPrimitive } from "vaul-svelte";
-  import { overlayRoot } from "../root-presence.svelte.js";
+  import { rootOpen } from "../root-open.svelte.js";
 
   /**
    * vaul's own keyboard handling is off for every sheet: it writes a height
@@ -14,27 +14,23 @@
     repositionInputs = false,
     open = $bindable(false),
     activeSnapPoint = $bindable(null),
-    onOpenChangeComplete,
     ...restProps
   }: DrawerPrimitive.RootProps = $props();
 
   // vaul's Root is bits-ui's Dialog: open whenever `open` is true, set
-  // before mount included, and whether it is open or closing said to its
-  // content (root-presence): a kept sheet rests once its exit has played.
-  const root = overlayRoot(
-    () => open,
-    (value) => {
-      open = value;
-    },
-    () => onOpenChangeComplete
-  );
+  // before mount included (root-open).
+  const root = rootOpen();
 </script>
 
 <DrawerPrimitive.Root
   {repositionInputs}
   {shouldScaleBackground}
   bind:activeSnapPoint
-  bind:open={root.get, root.set}
-  onOpenChangeComplete={root.complete}
+  bind:open={
+    () => root.ready && open,
+    (value) => {
+      open = value;
+    }
+  }
   {...restProps}
 />

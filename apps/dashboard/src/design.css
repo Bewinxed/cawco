@@ -63,6 +63,15 @@
   inherits: false;
 }
 
+/* A kit sheet's room under its floating head with its title on one line
+   (drawer-content), a length so the kit reads it in px off the style the
+   frame is drawn with, and compares the head it measures with it. */
+@property --sheet-room-rest {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 /* What stands on the inset (theme.css, `[data-safe-bottom]`): read where it
    is declared, as the inset is. Declared on the root, `var(--safe-bottom)`
    resolved there to its initial 0px and every box inherited that, so the
@@ -571,6 +580,12 @@
     }
   }
 
+  /* A float mounted and not yet shown (ui/top-layer `data-to-show`), for
+     the rest of the task that mounts it: no style of its subtree is worked
+     out until it stands in the top layer. */
+  [data-to-show] {
+    display: none !important;
+  }
   /* A float in the top layer (ui/top-layer) is a popover to the platform,
      which draws nothing round it and places it nowhere: its own recipe
      and its layer's box do both. */

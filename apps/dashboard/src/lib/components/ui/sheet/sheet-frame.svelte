@@ -8,13 +8,13 @@
    * (`--sheet-room`), which the content's scroller pads its top by.
    *
    * `rest`: a kept sheet closed and its exit played (sheet-content `keep`).
-   * It stands away and unseen (`visibility: hidden`): styled and laid out as
-   * its content is built and changed, never painted, out of the
-   * accessibility tree and the focus order (bits-ui still names it a modal
-   * dialog, so `aria-hidden` says it too), and its loops carry no animation
+   * It stands away and unseen (its own box clear, what it holds skipped:
+   * `content-visibility: hidden`), never painted, out of the accessibility
+   * tree and the focus order (bits-ui still names it a modal dialog, so
+   * `aria-hidden` says it too), and its loops carry no animation
    * (`data-offscreen`, design.css), so nothing in it runs while it rests.
-   * An open only makes it seen and slides it in: nothing in it is styled or
-   * laid out anew in the tap.
+   * An open only makes it seen and slides it in: what it holds is styled
+   * anew in the tap only where it changed while it rested.
    *
    * On its way in, from the open until its own entrance has ended
    * (`stood`), it is `data-coming-in`: the loops under it carry no animation

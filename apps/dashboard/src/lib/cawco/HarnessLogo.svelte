@@ -1,6 +1,6 @@
 <script lang="ts" module>
   import type { HarnessKind } from "@cawco/core/harness/kinds";
-  import { LogoAntigravity, LogoClaude, LogoOpenai } from "@cawco/icons/marks";
+  import { LogoClaude, LogoOpenai, SvgAntigravity } from "@cawco/icons/marks";
   import OpenCodeLogo from "./OpenCodeLogo.svelte";
   import PiLogo from "./PiLogo.svelte";
 
@@ -10,13 +10,24 @@
    * `logos:antigravity`, under its harness's kind and its tool's id alike;
    * Codex's is OpenAI's, `logos:openai-icon`.
    */
+  /**
+   * Antigravity's mark as an image of its SVG: drawn in place it is 67
+   * elements and ten blur filters, a sixth of New Session's sheet, each
+   * styled and its blurs painted on the open. Its colours are its own (no
+   * `currentColor`), so as an image it draws the same. A data URL loads in
+   * the task that sets it, so it is in the first frame that draws it.
+   */
+  const AGY = `data:image/svg+xml,${encodeURIComponent(
+    // An image's SVG names its own namespace; Iconify's source leaves it out.
+    SvgAntigravity.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ')
+  )}`;
   const MARKS = {
     claude: LogoClaude,
     opencode: OpenCodeLogo,
     pi: PiLogo,
     codex: LogoOpenai,
-    agy: LogoAntigravity,
-    antigravity: LogoAntigravity,
+    agy: AGY,
+    antigravity: AGY,
   } satisfies Record<HarnessKind | "antigravity", unknown>;
 
   /** A CLI with a mark: a harness, or a tool of the catalog that has one. */
@@ -51,5 +62,11 @@
   class="inline-flex size-icon-16 flex-none text-inherit data-ink:text-tx data-ink:[&_path]:fill-current"
   data-harness-logo={harness}
   data-ink={INK.has(harness) || undefined}
-  {...rest}><Mark class="size-full" /></span
+  {...rest}
+  >{#if typeof Mark === "string"}<img
+      alt=""
+      class="size-full"
+      draggable="false"
+      src={Mark}
+    />{:else}<Mark class="size-full" />{/if}</span
 >
