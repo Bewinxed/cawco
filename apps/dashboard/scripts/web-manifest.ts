@@ -10,10 +10,17 @@
  *   whichever host and port served it (localhost, cawco.local, a tailnet
  *   name), none written here.
  * - `theme_color` and `background_color` are the light scheme's bar and
- *   ground (bg and bg-2, the colours app.css gives
- *   `html` and `body`), read from theme.css as the cascade resolves them. A
- *   manifest holds one of each, so the dark scheme's are the page's own:
- *   ScreenEdges keeps `theme-color` on the bar as drawn, in either scheme.
+ *   ground, both bg (the shell's ground, which screen-edges.css gives `html`
+ *   and `body` and app.html paints first), read from theme.css as the
+ *   cascade resolves them, and `color_scheme_dark` holds the dark scheme's. WebKit reads that
+ *   member (ApplicationManifestParser.cpp, `color_scheme_dark`) and an
+ *   installed app's window takes whichever of the two `background_color`s
+ *   the system's appearance names (_WKApplicationManifest.mm
+ *   `backgroundColor`, a dynamic colour), so a launch in dark fades from
+ *   the dark launch screen to the dark ground before the page's first
+ *   frame: with the light one alone it faded to light grey first
+ *   (Simulator report ca7f0ed1, iOS 27.2). A browser that does not know
+ *   the member keeps the light pair.
  * - The icons are Caw's app icon, the native app's own art
  *   (apps/apple/CawCo/AppIcon.icon/Assets/caw.png, 1024 px), resampled into
  *   static/icons/: 192 and 512 full bleed for `any`, and the maskable pair
@@ -47,9 +54,9 @@ const OUT = here("static/manifest.webmanifest");
 const ev = evaluatorOver(
   readFileSync(here("src/lib/tokens/theme.css"), "utf8")
 );
-/** A colour token in the light scheme, as six-digit hex: what every manifest parser reads. */
-const lightHex = (token: string) =>
-  clip(ev.colourOf(`color.${token}`, "base", token)).toString({
+/** A colour token in a scheme, as six-digit hex: what every manifest parser reads. */
+const hexIn = (scheme: "base" | "dark", token: string) =>
+  clip(ev.colourOf(`color.${token}`, scheme, token)).toString({
     format: "hex",
     collapse: false,
   });
@@ -72,8 +79,12 @@ const manifest = {
   start_url: "/",
   scope: "/",
   display: "standalone",
-  theme_color: lightHex("bg"),
-  background_color: lightHex("bg-2"),
+  theme_color: hexIn("base", "bg"),
+  background_color: hexIn("base", "bg"),
+  color_scheme_dark: {
+    theme_color: hexIn("dark", "bg"),
+    background_color: hexIn("dark", "bg"),
+  },
   icons: [
     icon(192, "any"),
     icon(512, "any"),

@@ -46,7 +46,7 @@
   data-slot="dock"
   data-pane-leaf-away={lent.transcriptShare === 0 || undefined}
   data-side-unmeasured={lent.sideUnmeasured || undefined}
-  class="pointer-events-none absolute inset-y-0 start-0 z-1 w-(--transcript-share) data-pane-leaf-away:invisible data-side-unmeasured:w-transcript-unmeasured data-side-unmeasured:side-drawer:visible data-side-unmeasured:side-drawer:w-full"
+  class="pointer-events-none absolute inset-y-0 start-0 z-1 w-(--transcript-share) data-pane-leaf-away:invisible data-side-unmeasured:w-transcript-unmeasured data-side-unmeasured:side-drawer:visible-inherit data-side-unmeasured:side-drawer:w-full"
   inert={lent.transcriptShare === 0}
   style:--transcript-share="{lent.transcriptShare * 100}%"
 >
