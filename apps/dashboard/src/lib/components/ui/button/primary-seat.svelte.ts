@@ -46,18 +46,19 @@ class PrimarySeat {
   /** Raw, so each holder stands as itself (a deep `$state` would proxy it, and `draws` compares by identity); replaced whole as one comes or goes. */
   #holders = $state.raw<Holder[]>([]);
 
-  /** A claim that does not yield stands here. */
-  get #held(): boolean {
-    return this.#holders.some((holder) => !holder.claim.yields);
-  }
-
   /** Whether the Button standing here as `holder` draws the primary. */
   draws(holder: Holder): boolean {
+    return this.#drawsAmong(this.#holders, holder);
+  }
+
+  /** Whether `holder` draws the primary among `holders`. */
+  #drawsAmong(holders: readonly Holder[], holder: Holder): boolean {
     if (!holder.claim.yields) {
       return true;
     }
     return (
-      !this.#held && this.#holders.find((one) => one.claim.yields) === holder
+      !holders.some((one) => !one.claim.yields) &&
+      holders.find((one) => one.claim.yields) === holder
     );
   }
 
@@ -70,10 +71,20 @@ class PrimarySeat {
     return untrack(() => this.#stand(holder));
   }
 
+  /**
+   * The check runs on the holders it would make, and they are written only
+   * once it passes: written first, a holder that threw never got its
+   * release (the throw is its Button's effect's, which so returned none),
+   * so it stood on the seat for good, every later primary there threw too,
+   * and a fault face's Try again, mounted by the boundary that caught each
+   * throw, stood up and threw again, one holder more each time, till the
+   * page ran out of memory (the sidebar's story, 2026-12-12: 3.3 GB in 2s,
+   * two failed panes' Try again on SessionSurface's seat).
+   */
   #stand(holder: Holder): () => void {
-    this.#holders = [...this.#holders, holder];
+    const holders = [...this.#holders, holder];
     if (import.meta.env.DEV) {
-      const drawn = this.#holders.filter((one) => this.draws(one));
+      const drawn = holders.filter((one) => this.#drawsAmong(holders, one));
       if (drawn.length > 1) {
         const names = drawn.map((one) => `"${one.words()}"`).join(" and ");
         throw new Error(
@@ -81,6 +92,7 @@ class PrimarySeat {
         );
       }
     }
+    this.#holders = holders;
     return () => {
       this.#holders = this.#holders.filter((one) => one !== holder);
     };
