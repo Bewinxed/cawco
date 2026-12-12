@@ -42,6 +42,7 @@ import {
   type Sample,
 } from "#lib/platform/motion/spring.js";
 import { catchSettle, gatherParked, type Parked, settleAt } from "./parked";
+import { swipingBy } from "./swiping.svelte";
 import { workspace } from "./workspace.svelte";
 
 /** Travel before a drag is anything at all. */
@@ -120,6 +121,12 @@ export function createSwipe(
    * screen.
    */
   let moving = $state(false);
+  /** The panes move or come to rest; the page hears it too (swiping.svelte.ts). */
+  const move = (on: boolean) => {
+    moving = on;
+    swipingBy(owner, on);
+  };
+  const owner = {};
   /**
    * The conversation a committed release brings into reach on the far side
    * of the new tab. It stays unpainted until the settle is running on the
@@ -228,7 +235,7 @@ export function createSwipe(
   const land = () => {
     stopSettle();
     clear();
-    moving = false;
+    move(false);
     offset = 0;
     toward = null;
     fraction = 0;
@@ -430,7 +437,7 @@ export function createSwipe(
     // is the next one or further along: one path for a finger and a tap.
     toward = from;
     fraction = travelled();
-    moving = true;
+    move(true);
     paint(offset);
     spring(now?.v ?? 0);
     unveil();
@@ -613,7 +620,7 @@ export function createSwipe(
           }
           panes = gather();
           phase = "decided";
-          moving = true;
+          move(true);
         }
 
         // Claimed: the page owns this gesture now, so the browser must not
@@ -668,6 +675,7 @@ export function createSwipe(
         },
         destroy() {
           stopSettle();
+          swipingBy(owner, false);
           sizes.disconnect();
           node.removeEventListener("scroll", unscroll);
           root = null;

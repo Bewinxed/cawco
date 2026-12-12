@@ -30,6 +30,7 @@ import {
   type Sample,
 } from "#lib/platform/motion/spring.js";
 import { catchSettle, gatherParked, type Parked } from "./parked";
+import { swipingBy } from "./swiping.svelte";
 import { type LeafNode, workspace } from "./workspace.svelte";
 
 /** Travel before the pair is taken to mean anything. */
@@ -64,6 +65,12 @@ export function createDeck(
   getFocusedId: () => string
 ) {
   let lifted = $state(false);
+  /** The cards lift or set down; the page hears it too (swiping.svelte.ts). */
+  const lift = (on: boolean) => {
+    lifted = on;
+    swipingBy(owner, on);
+  };
+  const owner = {};
   let dragging = $state(false);
 
   // Not reactive: nothing here is rendered. The fingers write the transforms
@@ -130,7 +137,7 @@ export function createDeck(
     stopSettle();
     clear();
     offset = 0;
-    lifted = false;
+    lift(false);
   };
 
   /** The neighbours of the focused group: above, itself, below. */
@@ -197,7 +204,7 @@ export function createDeck(
         // biome-ignore lint/style/useAtIndex: integrate() always returns at least one point; .at(-1) would widen this fallback to undefined
       ) ?? path[path.length - 1];
     landing = setTimeout(() => {
-      lifted = false;
+      lift(false);
       landing = null;
     }, touchdown.t * 1000);
   }
@@ -320,7 +327,7 @@ export function createDeck(
           base = offset;
           height = node.clientHeight;
           cards = gather();
-          lifted = true;
+          lift(true);
           dragging = true;
           phase = "claimed";
         }
@@ -351,6 +358,7 @@ export function createDeck(
       return {
         destroy() {
           stopSettle();
+          swipingBy(owner, false);
           root = null;
           node.removeEventListener("touchstart", onStart);
           node.removeEventListener("touchmove", onMove);

@@ -14,7 +14,9 @@
  * `reach` and `covered`, which are runes. Its reduced-motion answer is the
  * house's `motionOk`, and a size change is heard through `frameObserver`. A
  * run takes a fresh picture as it starts, and gives the WebGL context back
- * as it ends, so nothing is held between disconnects.
+ * as it ends, so nothing is held between disconnects. It draws only on
+ * screen, and never while a hand moves conversations (`still`): there a
+ * run lands where it was going, at once.
  *
  * Its renderer, model and capture come with the page, imported as it is:
  * the wave goes out when the hub stops answering, and the hub serves the
@@ -51,6 +53,8 @@ import {
   frameObserver,
 } from "#lib/platform/frame-observer.js";
 import { motionOk } from "#lib/platform/motion/curves.svelte.js";
+import { watchShown } from "#lib/platform/rendered.js";
+import { swiping } from "../workspace/swiping.svelte";
 
 /** The wave's numbers a caller may set, over the vertical wave's own. */
 export type WaveNumbers = Partial<
@@ -114,6 +118,21 @@ interface Geometry {
   w: number;
 }
 
+/** What a run reads off the element as it starts, and holds until it ends: its borders, its corners, an ancestor's scale and its colours. */
+interface Sides {
+  /** An ancestor's scale, read off its rect against its layout size. */
+  anc: number;
+  bb: number;
+  bl: number;
+  br: number;
+  bt: number;
+  /** The scheme it stands in is dark: the night numbers apply. */
+  night: boolean;
+  /** Its corners' radii as its style writes them, each resolved against its size. */
+  radii: string[];
+  tint: RGB;
+}
+
 interface Run {
   dur: number;
   ease: (x: number) => number;
@@ -173,6 +192,13 @@ class Engine {
   #position: string | null = null;
   /** The element's size changes, heard while a canvas stands on it. */
   #seen: FrameObserver | null = null;
+  /** Its border box, CSS pixels before any ancestor's transform: read as a run starts, then as the observer reports it. */
+  #box = { w: 1, h: 1 };
+  #sides: Sides | null = null;
+  /** The element is on screen (`watchShown`): a run off screen lands at once. */
+  #onScreen: boolean;
+  /** A hand is moving conversations (swiping.svelte.ts): a run lands at once rather than draw in the gesture's frames. */
+  #held: boolean;
 
   #phase: Phase = "new";
   /** False once the page has no WebGL 2: every change then crosses on opacity. */
@@ -182,7 +208,7 @@ class Engine {
 
   #canvas: HTMLCanvasElement | null = null;
   #renderer: WaveRenderer | null = null;
-  /** Null until measured, and again once the element changes size. */
+  /** The run's geometry: shaped as it starts, and again from the observer's size as the element changes size. */
   #geom: Geometry | null = null;
   /** Counts size changes: a picture taken at another size is dropped. */
   #epoch = 0;
@@ -208,6 +234,8 @@ class Engine {
     // at a phone's width, Chromium at 4x CPU).
     this.#root = root;
     this.#host = host;
+    this.#onScreen = true;
+    this.#held = false;
     // Type faces that land later are drawn into the next picture.
     document.fonts.addEventListener("loadingdone", () => forgetFonts(), {
       signal: this.#abort.signal,
@@ -229,6 +257,32 @@ class Engine {
     this.#go(to);
   }
 
+  /**
+   * Whether the wave may draw: off screen (a pane put away or parked beside
+   * the one in front) or under a moving hand it may not, and a run going
+   * on lands where it was going, at once. A connection lost behind a pane
+   * nobody sees was a wave drawn for no one: a picture of the pane, a
+   * renderer and a frame loop each, in the frames of a swipe (two to three
+   * times the script of each drag frame in WebKit).
+   */
+  still(now: { onScreen?: boolean; held?: boolean }): void {
+    if (now.onScreen !== undefined) {
+      this.#onScreen = now.onScreen;
+    }
+    if (now.held !== undefined) {
+      this.#held = now.held;
+    }
+    if (this.#run && this.#stilled()) {
+      cancelAnimationFrame(this.#raf);
+      this.#raf = 0;
+      this.#finish(this.#want);
+    }
+  }
+
+  #stilled(): boolean {
+    return this.#held || !this.#onScreen;
+  }
+
   destroy(): void {
     if (this.#phase === "gone") {
       return;
@@ -247,6 +301,10 @@ class Engine {
     }
     cancelAnimationFrame(this.#raf);
     this.#raf = 0;
+    if (this.#stilled()) {
+      this.#finish(to);
+      return;
+    }
     if (!(motionOk.current && this.#webgl)) {
       this.#fade(to);
       return;
@@ -256,7 +314,12 @@ class Engine {
       this.#fade(to);
       return;
     }
-    const g = this.#measure();
+    // Read once as a run starts, never in its frames: a run picked up
+    // mid-way keeps the shape it has.
+    if (resting || !this.#geom) {
+      this.#read(settings);
+    }
+    const g = this.#shape();
     if (resting) {
       this.#aim(g, settings);
     }
@@ -326,9 +389,9 @@ class Engine {
       this.#finish(this.#want);
       return;
     }
-    const g = this.#measure();
+    const g = this.#geom;
     const s = this.#style;
-    if (!s) {
+    if (!(g && s)) {
       return;
     }
     const front = waveFront(
@@ -396,12 +459,13 @@ class Engine {
     };
   }
 
-  /** The element's size and corners, read again after it changes size, and the canvas sized to it. */
-  #measure(): Geometry {
-    const held = this.#geom;
-    if (held) {
-      return held;
-    }
+  /**
+   * What the run needs of the element's style and box, read once as it
+   * starts: its border box (before any ancestor's transform), its borders,
+   * its corners and the colours of its scheme. Its size after that comes
+   * from the observer (`#seen`), so no frame of the run reads the page.
+   */
+  #read(settings: WaveSettings): void {
     const root = this.#root;
     const box = root.getBoundingClientRect();
     const cs = getComputedStyle(root);
@@ -410,12 +474,36 @@ class Engine {
     if (!(anc > 0) || Math.abs(anc - 1) < 0.01) {
       anc = 1;
     }
-    const bl = px(cs.borderLeftWidth);
-    const bt = px(cs.borderTopWidth);
-    const bw = box.width / anc;
-    const bh = box.height / anc;
-    const w = Math.max(bw - bl - px(cs.borderRightWidth), 1);
-    const h = Math.max(bh - bt - px(cs.borderBottomWidth), 1);
+    this.#box = { w: box.width / anc, h: box.height / anc };
+    const canvas = this.#canvas ?? root;
+    // The scheme the element stands in, read as its `light-dark()` answers.
+    const [ink = 0] = rgbOn(canvas, "light-dark(#000, #fff)");
+    this.#sides = {
+      anc,
+      bl: px(cs.borderLeftWidth),
+      bt: px(cs.borderTopWidth),
+      br: px(cs.borderRightWidth),
+      bb: px(cs.borderBottomWidth),
+      radii: [
+        cs.borderTopLeftRadius,
+        cs.borderTopRightRadius,
+        cs.borderBottomRightRadius,
+        cs.borderBottomLeftRadius,
+      ],
+      night: ink > 127,
+      tint: rgbOn(canvas, settings.tint),
+    };
+  }
+
+  /** The run's geometry from what was read and the size last heard, and the canvas sized to it: no read of the page. */
+  #shape(): Geometry {
+    const sides = this.#sides;
+    const { w: bw, h: bh } = this.#box;
+    const bl = sides?.bl ?? 0;
+    const bt = sides?.bt ?? 0;
+    const anc = sides?.anc ?? 1;
+    const w = Math.max(bw - bl - (sides?.br ?? 0), 1);
+    const h = Math.max(bh - bt - (sides?.bb ?? 0), 1);
     const most = Math.min(bw, bh) / 2;
     const corner = (value: string): number => {
       const [first = ""] = value.split(" ");
@@ -425,12 +513,7 @@ class Engine {
         0
       );
     };
-    const corners = [
-      corner(cs.borderTopLeftRadius),
-      corner(cs.borderTopRightRadius),
-      corner(cs.borderBottomRightRadius),
-      corner(cs.borderBottomLeftRadius),
-    ];
+    const corners = (sides?.radii ?? []).map(corner);
     const k = clamp(Math.sqrt((w * h) / PHONE_AREA), 0.6, 2.2);
     const most2 = this.#renderer?.maxTextureSize || 4096;
     const bs = Math.min(
@@ -450,7 +533,7 @@ class Engine {
       vw: w / k,
       vh: h / k,
       bs,
-      radius: Math.max(...corners),
+      radius: Math.max(0, ...corners),
     };
     this.#geom = g;
     const canvas = this.#canvas;
@@ -469,17 +552,15 @@ class Engine {
 
   #restyle(g: Geometry): void {
     const settings = this.#settings;
-    const canvas = this.#canvas;
-    if (!(settings && canvas)) {
+    const sides = this.#sides;
+    if (!(settings && sides)) {
       return;
     }
-    // The scheme the element stands in, read as its `light-dark()` answers.
-    const [ink = 0] = rgbOn(canvas, "light-dark(#000, #fff)");
     const s: WaveStyle = {
       ...defaultStyle("vertical"),
       ...settings.numbers,
-      ...(ink > 127 ? settings.night : undefined),
-      palette: singlePalette(rgbOn(canvas, settings.tint)),
+      ...(sides.night ? settings.night : undefined),
+      palette: singlePalette(sides.tint),
     };
     s.cornerRadius = g.radius / g.k;
     // Hairline and dots grow with the square root of the scale: twice the
@@ -544,10 +625,33 @@ class Engine {
     if (this.#position !== null) {
       root.style.position = "relative";
     }
-    this.#seen = frameObserver(() => {
-      this.#geom = null;
-      this.#epoch += 1;
-    });
+    // Its border box as the observer reports it, on the layout the frame
+    // has just done, and the run shaped again from it in the next frame:
+    // re-read off the page instead, a run measured the element in its
+    // frames, under whatever those frames had written.
+    let heard: { w: number; h: number } | null = null;
+    this.#seen = frameObserver(
+      () => {
+        const size = heard;
+        heard = null;
+        if (!size || (size.w === this.#box.w && size.h === this.#box.h)) {
+          return;
+        }
+        this.#box = size;
+        this.#epoch += 1;
+        if (this.#run && this.#sides) {
+          this.#shape();
+        }
+      },
+      {
+        read: (entries) => {
+          const [size] = entries.at(-1)?.borderBoxSize ?? [];
+          if (size) {
+            heard = { w: size.inlineSize, h: size.blockSize };
+          }
+        },
+      }
+    );
     this.#seen.observe(root);
     root.append(canvas);
     this.#canvas = canvas;
@@ -671,6 +775,16 @@ export class DistortionWave {
       const settings = this.#settings();
       untrack(() => engine.set(settings));
     });
-    return () => engine.destroy();
+    $effect(() => {
+      const held = swiping.now;
+      untrack(() => engine.still({ held }));
+    });
+    // On screen or not: a pane put away (`content-visibility: hidden`) or
+    // parked beside the one in front is not, until it comes into view.
+    const seen = watchShown(root, (onScreen) => engine.still({ onScreen }));
+    return () => {
+      seen.stop();
+      engine.destroy();
+    };
   };
 }
