@@ -97,8 +97,9 @@
   });
 
   /**
-   * How long a connection may be under way before the band says so, ms, a
-   * first one as any other. A try that fails says so at once
+   * How long a page's first connection may be under way before the band
+   * says so, ms; a reconnect is said from the outage's deadline
+   * (`connectionStore.hub`). A try that fails says so at once
    * (`connectFailed`), whatever the grace. The band is drawn over the
    * page's top, so saying so moves nothing.
    */
@@ -119,11 +120,13 @@
     }
     // A page that has never had the hub reads every state the same way, so
     // its band stays open through each try (`connectFailed` holds until the
-    // hub answers) instead of shutting each time a try goes out.
-    const shown =
-      s === "disconnected" || s === "error" || !everConnected
-        ? connectionStore.connectFailed || graceOver
-        : graceOver;
+    // hub answers) instead of shutting each time a try goes out. One that
+    // had it says so once a try failed or the outage's deadline passed: a
+    // reconnect under way (a socket the time away closed, hub/socket.svelte.ts
+    // `awayHeld`) is no fault until then.
+    const shown = everConnected
+      ? connectionStore.connectFailed || connectionStore.hub === "unreachable"
+      : connectionStore.connectFailed || graceOver;
     if (!shown) {
       return null;
     }

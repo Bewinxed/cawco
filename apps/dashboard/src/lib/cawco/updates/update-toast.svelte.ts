@@ -57,6 +57,7 @@ import {
   unsavedWords,
 } from "../reload.svelte";
 import { newerBuild } from "../served-build.svelte";
+import { ahead } from "../stores/clock.svelte";
 
 /** The toast's one id: a second build changes it in place. */
 const UPDATE_TOAST = "cawco-update-ready";
@@ -73,13 +74,18 @@ const inBackground = (): boolean => {
 };
 
 /**
- * The person is away by the presence model's clock, not by Appear away, and
- * this page has heard nothing of them since the hub said so. A page shown
- * again is their input (reload.svelte.ts `startReload`), so the hub's away,
- * said while they were gone, is not taken for idle under the person who
- * just opened the page: it reloaded the page they had come back to, a
- * moment after it reconnected and learned of the build (owner's report,
- * 2026-12-11), before their input on it reached the hub.
+ * The person is away by the presence model's clock (not by Appear away), and
+ * by this page's own input too: the hub's away is no input on any device
+ * for the away clock (hub notifications.ts `rollup`), and input this page
+ * heard within it is input on a device that the hub's word may not hold
+ * yet. A page shown again is the person's input (reload.svelte.ts
+ * `startReload`); its socket reaches the hub again behind it, and the board
+ * the hub sends first still says away, its answer to the page's return
+ * coming a round trip later. Read against the page's time of arrival
+ * instead, that away reloaded the page the person had just opened, a
+ * moment after it reconnected (owner's report, 2026-12-12). The page's
+ * clock turns ({@link ahead}), so an away that stands past this page's
+ * own clock is idle from then on.
  */
 const away = (): boolean => {
   const { view } = person;
@@ -87,7 +93,7 @@ const away = (): boolean => {
     return false;
   }
   const input = lastInputAt();
-  return input === null || input < person.viewAt;
+  return input === null || !ahead(input + view.awayAfterMs);
 };
 
 /** A reload for the new build is on its way. */
