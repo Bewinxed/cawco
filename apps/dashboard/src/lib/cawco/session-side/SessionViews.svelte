@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { planWords } from "@cawco/core/words/plan";
   /**
    * The pane's Session tab: what the session has besides its conversation
    * and its changes, each its own view in a paneforge pane the person
@@ -13,8 +14,11 @@
    */
   import { sessionSideWords as words } from "@cawco/core/words/session-side";
   import type { Snippet } from "svelte";
+  import { Progress } from "#lib/components/ui/progress/index.js";
   import * as Resizable from "#lib/components/ui/resizable/index.js";
+  import { frameSize } from "#lib/platform/frame-observer.js";
   import FilesHere from "../files/FilesHere.svelte";
+  import { planProgress } from "../plan";
   import SideSurface from "../side/SideSurface.svelte";
   import PaneGrid from "../workspace/PaneGrid.svelte";
   import type { LeafNode } from "../workspace/tree";
@@ -47,6 +51,66 @@
     view === "made" ? (data.made ?? 0) > 0 : data.planShows
   );
   const delegates = $derived(data.delegates.length > 0);
+  const progress = $derived(data.plan ? planProgress(data.plan) : null);
+
+  /*
+   * The room each view takes until the person arranges the tab (the owner's
+   * pin, 2026-12-12: Files "so small it's useless"): Plan and Delegates
+   * stand at the height of what they hold, each at most a fifth of the
+   * tab, past which they scroll; Files, the view the tab stands first, takes
+   * the rest, so it gives up room last. Drawn once their heights are read.
+   */
+  let room = $state(0);
+  const naturals = $state<{ plan: number; delegates: number }>({
+    plan: 0,
+    delegates: 0,
+  });
+  const notePlan = (px: number) => {
+    naturals.plan = px;
+  };
+  const noteDelegates = (px: number) => {
+    naturals.delegates = px;
+  };
+  /** The most of the tab Plan or Delegates takes before it scrolls. */
+  const MOST = 0.2;
+  $effect(() => {
+    const files = (data.made ?? 0) > 0;
+    const plan = data.planShows;
+    if (!(room > 0 && files && (plan || delegates))) {
+      tree.fit = null;
+      return;
+    }
+    const fitted = (natural: number) => Math.min(natural, room * MOST);
+    const del = delegates ? fitted(naturals.delegates) : 0;
+    const planPx = plan ? fitted(naturals.plan) : 0;
+    if ((delegates && del === 0) || (plan && planPx === 0)) {
+      return;
+    }
+    const above = room - del;
+    tree.fit = {
+      pin: (del / room) * 100,
+      files: ((above - planPx) / above) * 100,
+      plan: (planPx / above) * 100,
+    };
+  });
+  /** paneforge's group of the tree and the pinned Delegates. */
+  let pinGroup = $state<{
+    getLayout: () => number[];
+    setLayout: (layout: number[]) => void;
+  }>();
+  // Fitted shares are laid out as they change; paneforge reads its panes'
+  // `defaultSize` only as the group is made.
+  $effect(() => {
+    const { pin } = tree;
+    const group = pinGroup;
+    if (!(group && tree.shown && delegates && tree.fitted)) {
+      return;
+    }
+    const now = group.getLayout();
+    if (now.length === 2 && Math.abs((now[1] ?? 0) - pin) > 0.5) {
+      group.setLayout([100 - pin, pin]);
+    }
+  });
 
   const NAMES: Record<SessionView, string> = {
     made: words.made,
@@ -67,8 +131,34 @@
   {/if}
 {/snippet}
 
+<!-- How far the plan has got, on its head after its name (the owner's
+     pin, 2026-12-12: "why wouldn't u put this progress bar in the same line
+     as the header?"). -->
+{#snippet headTrail(view: SessionView)}
+  {#if view === "plan" && progress}
+    <Progress
+      aria-label={words.plan}
+      class="min-w-0 flex-auto"
+      max={progress.total}
+      value={progress.done}
+    />
+    <span class="flex-none num type-meta text-tx-2"
+      >{planWords.figure(progress.done, progress.total)}</span
+    >
+  {/if}
+{/snippet}
+
 {#snippet groupOf(leaf: LeafNode)}
-  <ViewGroup {leaf} names={NAMES} {tree} view={viewOf} />
+  <ViewGroup
+    {leaf}
+    names={NAMES}
+    onnatural={leaf.tabs.length === 1 && leaf.tabs[0] === "plan"
+      ? notePlan
+      : undefined}
+    trail={headTrail}
+    {tree}
+    view={viewOf}
+  />
 {/snippet}
 
 <SideSurface
@@ -89,9 +179,16 @@
   <div
     class={["flex min-h-0 flex-auto flex-col", sheet && "pt-side-room"]}
     data-slot="session-views"
+    {@attach frameSize(
+      (node: HTMLElement) => node.clientHeight,
+      (px) => {
+        room = px;
+      }
+    )}
   >
     <Resizable.PaneGroup
       direction="vertical"
+      bind:this={pinGroup}
       onLayoutChange={(sizes) => {
         const [, pin] = sizes;
         if (tree.shown && delegates && pin !== undefined) {
@@ -109,7 +206,10 @@
         </Resizable.Pane>
       {/if}
       {#if tree.shown && delegates}
-        <Resizable.Handle look="grid" />
+        <Resizable.Handle
+          look="grid"
+          onDraggingChange={(dragging) => tree.drag(dragging)}
+        />
       {/if}
       {#if delegates}
         <Resizable.Pane
@@ -120,6 +220,7 @@
           <ViewGroup
             leaf={{ pinned: "delegates" }}
             names={NAMES}
+            onnatural={noteDelegates}
             {tree}
             view={viewOf}
           />

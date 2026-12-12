@@ -18,6 +18,8 @@
     readonly focusedLeafId: string;
     /** The narrowest a group stands at, in percent of its branch. */
     minSize: number;
+    /** A divider taken (true) or let go (false) by the person's hand. */
+    ondrag?: (dragging: boolean) => void;
     /** The shares paneforge laid branch `branchId` out at. */
     resize: (branchId: string, sizes: number[]) => void;
     /** Whether group `leafId` is the one a split just made: true once, to grow it in. */
@@ -88,6 +90,31 @@
   /** The root draws what the grid view says (a closed split is still drawn while it collapses); the groups inside draw what the root gives them. */
   const ghost = $derived(grid.view.ghost);
   const drawn = $derived(nested ? node : grid.view.drawn);
+  /** paneforge's group, for a layout its tree is given from outside a drag. */
+  let paneGroup = $state<{
+    getLayout: () => number[];
+    setLayout: (layout: number[]) => void;
+  }>();
+  /**
+   * The tree is the layout's source: shares it is given from outside a drag
+   * (a view tree fitted to what its views hold, views-tree.svelte.ts) are
+   * laid out, where paneforge reads `defaultSize` only as the group is
+   * made. Shares paneforge wrote back itself are already its layout.
+   */
+  $effect(() => {
+    const sizes = drawn.t === "b" ? drawn.sizes : null;
+    const pane = paneGroup;
+    if (!(sizes && pane) || ghost) {
+      return;
+    }
+    const now = pane.getLayout();
+    if (
+      now.length === sizes.length &&
+      sizes.some((size, at) => Math.abs(size - (now[at] ?? 0)) > 0.5)
+    ) {
+      pane.setLayout(sizes);
+    }
+  });
   /**
    * The group this grid draws, as it last was one: the node turns into a
    * branch in place when the root group is split (workspace `replace`),
@@ -238,13 +265,18 @@
       }
     }}
     bind:ref={group}
+    bind:this={paneGroup}
   >
     {#each drawn.kids as kid, i (kid.id)}
       {#if i > 0}
         <!-- The divider is a hairline that thickens only under a pointer that
              is actually going to grab it — structure at rest, an affordance
              on approach. -->
-        <Resizable.Handle look="grid" narrowAway={sides} />
+        <Resizable.Handle
+          look="grid"
+          narrowAway={sides}
+          onDraggingChange={grid.ondrag}
+        />
       {/if}
       <!-- paneforge sizes a pane with flex-basis and leaves its INSIDE to the
            consumer, so without this the group inside collapses to the height
