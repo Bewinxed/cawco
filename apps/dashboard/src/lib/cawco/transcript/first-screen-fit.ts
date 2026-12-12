@@ -1,15 +1,18 @@
 /**
- * Where the reader left each conversation away from its tail, kept so a
- * reload returns there: the block at the view's top and how far into it
- * (`keptPlace`). The server reads the newest page back through it and draws
- * the first screen there (Transcript `servedPlace`), and the page returns to
- * it (KeptPlace `resume`). A conversation left at its tail keeps nothing,
- * and its first screen is the tail of the page the server read.
+ * Where the reader left each conversation: at its tail, or at a place away
+ * from it, the block at the view's top and how far into it (`keptPlace`).
+ * One record for every way back to it: a reload, whose server reads the
+ * newest page back through the place and draws the first screen there
+ * (Transcript `servedPlace`), and a pane made again in the page (KeptPlace
+ * `resume`). Kept by every transcript, whichever drew it, at each rest and
+ * as it hides (KeptPlace `keepWhere`). The tail is kept as no entry: a
+ * conversation left at its tail has its entry taken away, so it is never
+ * returned to a row it was left at before.
  *
  * Kept in localStorage, the source, and as a pref (lib/platform/prefs.ts),
  * the server's copy, which the layout's load reads (`firstScreens`): each
  * conversation's place, the most recently left last, as many as fit a
- * cookie.
+ * cookie. One that did not fit is the tail.
  */
 import {
   FIRST_SCREEN_PREF,
@@ -28,7 +31,7 @@ export interface KeptPlaceAt {
 }
 
 /** `at` as the pref keeps it. */
-export const keptPlace = (at: KeptPlaceAt): string =>
+const keptPlace = (at: KeptPlaceAt): string =>
   `${PLACE}${Math.round(at.into)}${PLACE}${at.block}`;
 
 /** The reader's place a kept value names; null for none. */
@@ -65,11 +68,13 @@ export function parseFirstScreens(
   }
 }
 
-/** Keeps `session`'s reader's place away from the tail for the server's next render (client only, `keptPlace`); undefined lets it go. */
-export function rememberFirstScreen(
-  session: string,
-  from: string | undefined
-): void {
+/** `session`'s place as this browser keeps it (client only); null at the tail. */
+export const placeKeptFor = (session: string): KeptPlaceAt | null =>
+  placeOf(parseFirstScreens(stored("local", FIRST_SCREEN_PREF))[session]);
+
+/** Keeps where the reader left `session` (client only): `at`, or its tail with null. */
+export function rememberPlace(session: string, at: KeptPlaceAt | null): void {
+  const from = at ? keptPlace(at) : undefined;
   const kept = new Map(
     Object.entries(parseFirstScreens(stored("local", FIRST_SCREEN_PREF)))
   );
