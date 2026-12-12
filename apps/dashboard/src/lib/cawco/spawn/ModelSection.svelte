@@ -342,13 +342,15 @@
   const unread = $derived(models.unread(listHarness, machineIds));
   const noResults = $derived(rows.length === 0 && !showCustomRow);
   /**
-   * The rows drawn: a box of them and a box more below, and more as a
-   * scroll nears the last (platform/rows-ahead), each list (a harness's, a
-   * search's) from its top. Drawn whole, OpenCode's 184 models were 3,500
-   * elements built in the tap that opened the form, for a box that shows
-   * six of them.
+   * The rows drawn: those the list's box shows and the one under them, and
+   * the rest from the list's first scroll on (platform/rows-ahead), each
+   * list (a harness's, a search's) from its top.
+   * The box is 300px tall and a row 60px on a phone (the chosen one 104
+   * with its chips), so it shows four. Drawn whole, OpenCode's 184 models
+   * were 3,500 elements built in the tap that opened the form, and drawn a
+   * box ahead, Claude's eight were all built for the four it shows.
    */
-  const ahead = new RowsAhead(16, () => `${swap.gen}:${q}`);
+  const ahead = new RowsAhead(5, () => `${swap.gen}:${q}`);
   const vendor = (id: string) => VENDOR[providerOf(id) ?? ""] ?? "";
   function pick(entry: ModelEntry) {
     if (entry.isCustom) {

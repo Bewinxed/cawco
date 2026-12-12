@@ -198,6 +198,7 @@
     stageStart,
     startedStart,
   } from "./parked.svelte";
+  import { readRepos } from "./RepoPicker.svelte";
   import SessionFooter from "./SessionFooter.svelte";
   import { effortNotExposed } from "./ToolChips.svelte";
 
@@ -438,6 +439,16 @@
   const machine = $derived(
     boardStore.machines.find((row) => row.machineId === machineId)
   );
+  /**
+   * The machine's repositories are asked for as the form opens: its gh
+   * takes 1.7s to answer, and the location chip's popover, built at its
+   * first press, finds them there (RepoPicker `readRepos`).
+   */
+  $effect(() => {
+    if (open && machineId) {
+      detach(readRepos(machineId), "repositories");
+    }
+  });
   /**
    * Whether the first machine is connected, as a value: every board publish
    * hands over a new `machine` row, and the location check below must run

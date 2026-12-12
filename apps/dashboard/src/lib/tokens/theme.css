@@ -2907,6 +2907,16 @@
   --spacing-dialog-head-end: calc(
     var(--spacing-space-4) + var(--spacing-control-md) + var(--spacing-space-3)
   );
+  /* components/ui/drawer/drawer-content.svelte: the room under a sheet's
+     floating head, its title on one line: a bottom sheet's grabber over its
+     bar, or a side sheet's inset over it, and the bar's foot under it */
+  --spacing-sheet-head-room: calc(
+    var(--spacing-dialog-head-top-phone) + var(--spacing-control-md) +
+      var(--spacing-space-3)
+  );
+  --spacing-sheet-head-room-side: calc(
+    var(--spacing-space-2) + var(--spacing-control-md) + var(--spacing-space-3)
+  );
   /* components/ui/drawer/sheet-head.ts: a sheet's title centred on its controls' line */
   --spacing-head-title-drop: calc(
     (var(--spacing-control-md) - var(--leading-lg)) / 2

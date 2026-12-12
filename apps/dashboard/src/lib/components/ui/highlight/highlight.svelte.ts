@@ -825,6 +825,16 @@ export function highlight(options: HighlightOptions) {
       [...container.querySelectorAll<HTMLElement>(rows)].filter(isRow);
     /** The list is not rendered (`watchRendered`): nothing measures it. */
     let skipped = false;
+    /**
+     * Nothing measures it either in a kept sheet at rest (`data-rest`),
+     * whose content is skipped (`content-visibility: hidden`) from the frame
+     * it rests in, before `watchRendered` hears it: a row's box read there
+     * laid the resting sheet's whole content out (the phone's sidebar, 176
+     * elements, 39ms at 4x CPU in Chromium, as it came to rest under New
+     * Session's slide). Its rows are read again as it is shown
+     * (`watchRendered`, `onResize`).
+     */
+    const unseen = () => skipped || container.closest("[data-rest]") !== null;
     let ghostBox: Box | null = null;
     let ghostRow: HTMLElement | null = null;
     let pendingHide = 0;
@@ -866,7 +876,7 @@ export function highlight(options: HighlightOptions) {
       inside: () => {
         const due = [...reads.values()];
         reads.clear();
-        if (skipped) {
+        if (unseen()) {
           return;
         }
         const writes = due.map((read) => read());
@@ -1554,7 +1564,7 @@ export function highlight(options: HighlightOptions) {
     /** The pill to the selected row, read in a delivery (`readNext`). */
     const pillAim = frameObserver(null, {
       inside: () => {
-        if (skipped) {
+        if (unseen()) {
           return;
         }
         const at = selectedPill();
@@ -1593,7 +1603,7 @@ export function highlight(options: HighlightOptions) {
     const sizes = frameObserver(() => onResize(), {
       // Read with every site's reads, placed after them (frameObserver).
       first: () => {
-        if (skipped) {
+        if (unseen()) {
           return;
         }
         const pillRead = selectedPill();
@@ -1606,7 +1616,7 @@ export function highlight(options: HighlightOptions) {
     });
     const onResize = () => {
       forgetScroll();
-      if (skipped) {
+      if (unseen()) {
         return;
       }
       pillRow = null;
@@ -1630,7 +1640,7 @@ export function highlight(options: HighlightOptions) {
      * placed on another row in the same delivery) is left to that row.
      */
     const realign = () => {
-      if (skipped) {
+      if (unseen()) {
         return;
       }
       const pillOn = pillRow;
@@ -1692,7 +1702,7 @@ export function highlight(options: HighlightOptions) {
         (row) => row.closest("[data-highlight]") === container
       );
     const readBases = () => {
-      if (skipped) {
+      if (unseen()) {
         return;
       }
       const grounds = baseRows().map((row) => {

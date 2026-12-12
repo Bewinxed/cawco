@@ -7,16 +7,6 @@
    * top layer where it renders (ui/top-layer), unless a host holds it
    * (`hosted`).
    *
-   * `rest`: a kept drawer closed and its exit played (drawer-content
-   * `keep`). It stands unseen (`visibility: hidden`), styled and laid out as
-   * its content is built and changed, never painted, out of the
-   * accessibility tree and the focus order (bits-ui still names it a modal
-   * dialog, so `aria-hidden` says it too), out of the top layer and its
-   * loops still (`data-offscreen`, ui/top-layer and design.css). What a drag
-   * left on it (vaul writes the drawer's `transform` and `transition` inline
-   * while a finger holds it, and leaves them when it lets go to close) is
-   * taken off as it rests, so it opens from its entrance's own start.
-   *
    * Its entrance and its exit (vaul's slides, or the fades with less
    * motion) wait at their start until frames come in time again
    * (`data-motion-waits`, motion/motion-wait), as the kit sheet's do: New
@@ -33,34 +23,20 @@
     props,
     open,
     hosted,
-    rest = false,
     children,
   }: {
     props: Record<string, unknown>;
     open: boolean;
     hosted: boolean;
-    rest?: boolean;
     children: Snippet;
   } = $props();
 
   const moving = motionWait(() => open);
-
-  let frame = $state<HTMLElement | null>(null);
-  $effect(() => {
-    if (rest && frame) {
-      frame.style.removeProperty("transform");
-      frame.style.removeProperty("transition");
-    }
-  });
 </script>
 
 <div
   {...props}
-  bind:this={frame}
-  aria-hidden={rest || undefined}
   data-motion-waits={moving.waits || undefined}
-  data-offscreen={rest || undefined}
-  data-rest={rest || undefined}
   style:pointer-events={pressable(open)}
   {@attach hosted ? undefined : topLayer}
   {@attach ownPresses}

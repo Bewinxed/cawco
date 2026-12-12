@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Popover } from "bits-ui";
-  import { type Snippet, untrack } from "svelte";
+  import type { Snippet } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { layerProps } from "#lib/components/ui/anchored.svelte.js";
   /**
@@ -22,7 +22,6 @@
   } from "#lib/components/ui/floating-presence.js";
   import { glidePopoverVariants } from "#lib/components/ui/glide-popover/index.js";
   import PopoverRoot from "#lib/components/ui/popover/popover.svelte";
-  import { whenIdle } from "#lib/platform/idle-build.svelte.js";
   import { dur, ease } from "#lib/platform/motion/curves.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { cn } from "#lib/utils.js";
@@ -69,40 +68,21 @@
     }
   });
   /**
-   * Every member the surface has shown or built ahead, its content kept
-   * built while the form stands, the surface itself kept as it closes:
+   * Every member the surface has shown, its content built at its first open
+   * and kept while the form stands, the surface itself kept as it closes:
    * shown again, it is drawn as it was left, nothing mounted. Built again on
    * each press, the location chip's (its repository list, owner strip,
-   * tabs, tooltips) held a switch to it 45–50ms and a first open 78–82ms,
-   * frames dropped before the surface's glide began.
+   * tabs, tooltips) held a switch to it 45–50ms, frames dropped before the
+   * surface's glide began. Nothing is built before its first press: a
+   * member's content is the press's to build.
    */
   let kept = $state.raw<PopoverMember[]>([]);
   /** The kept members still in the group, in the order they were first shown. */
   const keptNow = $derived(
     kept.filter((member) => group.members.includes(member))
   );
-  /**
-   * The member the surface stands for: the one shown, else (before any is)
-   * the first built ahead, the surface standing closed around it.
-   */
+  /** The member the surface stands for: the one shown, or last shown. */
   const surface = $derived(shown ?? keptNow[0]);
-  // A member that builds ahead (`prebuild`) is built once the page is idle,
-  // the surface standing closed around it: the first press that opens it
-  // finds it built, as a second does.
-  $effect(() => {
-    if (outer) {
-      return;
-    }
-    const ahead = group.members.filter(
-      (member) => member.prebuild && !untrack(() => kept).includes(member)
-    );
-    if (ahead.length === 0) {
-      return;
-    }
-    return whenIdle(() => {
-      kept = [...kept, ...ahead.filter((member) => !kept.includes(member))];
-    });
-  });
   const open = $derived(active !== undefined);
   /**
    * Its layer's box: on the open member's trigger, gliding to a sibling's

@@ -42,7 +42,7 @@ export const isGlideWords = (payload: unknown): payload is GlideWords =>
 
 export type Glide = TooltipPrimitive.Tether<GlideWords>;
 
-const [glideOf, setGlide] = createContext<Glide>();
+const [glideOf, setGlide, hasGlide] = createContext<Glide>();
 
 /** The glass's one tooltip, its items' tips tethered to it. */
 export const provideGlide = (): Glide => {
@@ -52,10 +52,4 @@ export const provideGlide = (): Glide => {
 };
 
 /** The glass's tooltip an item's tip joins; none outside a glass. */
-export const glideHere = (): Glide | null => {
-  try {
-    return glideOf();
-  } catch {
-    return null;
-  }
-};
+export const glideHere = (): Glide | null => (hasGlide() ? glideOf() : null);

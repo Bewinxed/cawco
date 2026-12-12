@@ -29,8 +29,36 @@
     list: (id: string) => Promise<Bounded<MachineRepos>>;
     look: (id: string, url: string) => Promise<Bounded<MachineRepo>>;
   }
+  /** Each machine's read under way, which a picker opened meanwhile waits on rather than asking again. */
+  const reading = new Map<string, Promise<Bounded<MachineRepos>>>();
+
+  /**
+   * Reads machine `id`'s repositories into {@link lastRead}, the read
+   * already under way if there is one. The New session form asks as it
+   * opens (its gh takes 1.7s), so the list is there when the location chip
+   * first opens; the picker itself is built only then.
+   */
+  export function readRepos(id: string): Promise<Bounded<MachineRepos>> {
+    const going = reading.get(id);
+    if (going) {
+      return going;
+    }
+    const read = machineRepos(id)
+      .then((answer) => {
+        if (answer.kind === "answered") {
+          lastRead.set(id, answer.value);
+        }
+        return answer;
+      })
+      .finally(() => {
+        reading.delete(id);
+      });
+    reading.set(id, read);
+    return read;
+  }
+
   /** A machine's gh: the New session form's source. */
-  const MACHINE_SOURCE: RepoSource = { list: machineRepos, look: machineRepo };
+  const MACHINE_SOURCE: RepoSource = { list: readRepos, look: machineRepo };
   /** How long a URL in the search holds still before it is looked up: a paste is one change, a URL typed is one per key. */
   const LOOKUP_SETTLE_MS = 250;
 

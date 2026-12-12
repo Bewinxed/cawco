@@ -453,7 +453,18 @@ export default defineConfig(({ command }) => {
       appCssRewrites(),
       sveltekit({
         preprocess: vitePreprocess(),
-        compilerOptions: { experimental: { async: true } },
+        /*
+         * `fragments: "tree"`: a template is made once with createElement,
+         * not parsed from a string by `innerHTML`. Each `innerHTML` parse
+         * cost Chromium about 1.3ms at 4x CPU whatever the template's size
+         * (a parser set up per call), and New Session's first open parses
+         * 69 of them in its tap: with "tree" the tap to its first frame is
+         * 340 against 548ms at 4x CPU and 77 against 120ms unthrottled
+         * (median of 5 cold opens, production build), and a phone's page
+         * load parses 31-36ms of HTML against 78-90. The page's CSP sets no
+         * Trusted Types, so either works here.
+         */
+        compilerOptions: { experimental: { async: true }, fragments: "tree" },
         adapter: precompressAll(adapter({ out: BUILD_OUT })),
         experimental: { remoteFunctions: true },
         version: { name: BUILD_VERSION },

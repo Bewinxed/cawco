@@ -120,7 +120,7 @@
     /** The picked row, which the selection pill stands under (components/ui/highlight `selected`). */
     selected?: string;
     "aria-label"?: string;
-    /** Its content is built while the page is idle, before any press opens it: in a group, the group's surface builds it (`PopoverMember.prebuild`); alone, its own. */
+    /** Out of a group, its content is built while the page is idle, before any press opens it. */
     prebuild?: boolean;
   } = $props();
 
@@ -172,9 +172,6 @@
     },
     get open() {
       return open;
-    },
-    get prebuild() {
-      return prebuild;
     },
     get tall() {
       return tall;

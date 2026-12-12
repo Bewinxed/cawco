@@ -67,7 +67,6 @@
   {onchange}
   {onclosefocus}
   {open}
-  prebuild
   triggerClass={chipVariants({
     variant: "setting",
     tone: empty ? "muted" : undefined,

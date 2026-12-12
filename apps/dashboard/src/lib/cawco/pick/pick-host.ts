@@ -8,7 +8,7 @@ import { createContext } from "svelte";
 
 export type PickHost = "list" | "menu";
 
-const [hostOf, setHost] = createContext<() => PickHost>();
+const [hostOf, setHost, hasHost] = createContext<() => PickHost>();
 
 /** The rows under here stand in `host`, read each time a row asks. */
 export const providePickHost = (host: () => PickHost): void => {
@@ -16,10 +16,5 @@ export const providePickHost = (host: () => PickHost): void => {
 };
 
 /** Where the row asking stands: its PickList's host, else a listbox. */
-export const pickHost = (): (() => PickHost) => {
-  try {
-    return hostOf();
-  } catch {
-    return () => "list";
-  }
-};
+export const pickHost = (): (() => PickHost) =>
+  hasHost() ? hostOf() : () => "list";

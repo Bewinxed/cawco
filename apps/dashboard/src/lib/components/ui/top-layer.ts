@@ -34,8 +34,17 @@ function held(node: HTMLElement): boolean {
   return frame !== null && !(inside && frame.contains(inside));
 }
 
+/**
+ * A float mounted in a flush and not yet shown: `display: none`
+ * (design.css) until its own show, as the platform's
+ * `[popover]:not(:popover-open)` would be were a float's own `display` not
+ * set by its recipe.
+ */
+const TO_SHOW = "data-to-show";
+
 /** Shown in the top layer, over every float shown before it, and the floats open inside it over it in turn. */
 function show(node: HTMLElement): void {
+  node.removeAttribute(TO_SHOW);
   node.showPopover();
   for (const inner of node.querySelectorAll<HTMLElement>(":popover-open")) {
     inner.hidePopover();
@@ -121,18 +130,33 @@ export const topLayer: Attachment<HTMLElement> = (node) => {
       stand(node);
     }
   };
-  placeOnceMounted(place);
+  placeOnceMounted({
+    shut: () => {
+      if (!(node.hasAttribute(RESTS) || node.matches(":popover-open"))) {
+        node.setAttribute(TO_SHOW, "");
+      }
+    },
+    place,
+  });
   const rests = new MutationObserver(place);
   rests.observe(node, { attributes: true, attributeFilter: [RESTS] });
   return () => {
     placing.delete(place);
     rests.disconnect();
+    node.removeAttribute(TO_SHOW);
     leave(node);
   };
 };
 
-/** Floats mounted in the task now running, placed once their mount is done. */
-const placing = new Set<() => void>();
+/** A float mounted in the task now running: held unshown, then placed. */
+interface Placing {
+  place: () => void;
+  /** Held out of the page's style until its own show (`data-to-show`). */
+  shut: () => void;
+}
+
+/** Floats mounted in the task now running, by their `place`, placed once their mount is done. */
+const placing = new Map<() => void, Placing>();
 
 /**
  * A float is placed once the flush that mounts it is done, with every
@@ -144,18 +168,27 @@ const placing = new Set<() => void>();
  * elements, 127ms of its open at 4x CPU in Chromium, besides the frame's
  * own). Placed after the flush, they are styled once, on the page whole, in
  * the same task, before any frame draws them.
+ *
+ * Every float of the flush stands `display: none` (`data-to-show`) from
+ * before the first show until its own: a scrim shown first, then its
+ * surface over it, styled the surface's whole subtree in the scrim's show,
+ * out of the top layer, and again in its own (650 and 407 elements of New
+ * Session's sheet, 144ms of its open at 4x CPU in Chromium).
  */
-function placeOnceMounted(place: () => void): void {
+function placeOnceMounted(one: Placing): void {
   if (placing.size === 0) {
     queueMicrotask(() => {
-      const now = [...placing];
+      const now = [...placing.values()];
       placing.clear();
-      for (const one of now) {
-        one();
+      for (const each of now) {
+        each.shut();
+      }
+      for (const each of now) {
+        each.place();
       }
     });
   }
-  placing.add(place);
+  placing.set(one.place, one);
 }
 
 /**
