@@ -68,20 +68,18 @@ import { fromPromise } from "./rejected";
  */
 
 /**
- * Where Claude Code's sign-in authorises: its `CLAUDE_AI_AUTHORIZE_URL`
- * (a subscription) and `CONSOLE_AUTHORIZE_URL` (`--console`), origin and
- * path, as 2.1.302's own source holds them and its `auth login` printed them
- * in a pty. Nothing of the screen but a link to one of these is read: not
- * its prompt's words, not any other link on it. When Claude Code moves them,
- * the sign-in stops and shows its screen ({@link noLink}).
+ * Where Claude Code's sign-in authorises, origin and path, as its `auth
+ * login` prints them in a pty: a subscription's (`https://claude.ai/...`
+ * from 2.1.345, `https://claude.com/cai/...` before it) and a Console
+ * account's (`--console`). Nothing of the screen but a link to one of these
+ * is read: not its prompt's words, not any other link on it. When Claude
+ * Code moves them, the sign-in stops and shows its screen ({@link noLink}).
  */
 const AUTHORIZE = new Set([
+  "https://claude.ai/oauth/authorize",
   "https://claude.com/cai/oauth/authorize",
   "https://platform.claude.com/oauth/authorize",
 ]);
-
-/** The PKCE request an authorize link carries, each its own parameter. */
-const AUTHORIZE_PARAMS = ["client_id", "code_challenge", "state"];
 
 /**
  * Each whole link on the screen: one a space or a line's end follows, so a
@@ -227,10 +225,12 @@ const authorizeLinks = (signIn: SignIn): string[] => {
   const found = new Set<string>();
   for (const [link] of Bun.stripANSI(signIn.output).matchAll(LINKS)) {
     const url = URL.parse(link);
+    // The request rides in the query: before 2.1.345 its PKCE parameters
+    // each in the open, from 2.1.345 one opaque token standing for them.
     if (
       url &&
       AUTHORIZE.has(`${url.origin}${url.pathname}`) &&
-      AUTHORIZE_PARAMS.every((param) => url.searchParams.get(param))
+      url.search.length > 1
     ) {
       found.add(link);
     }
