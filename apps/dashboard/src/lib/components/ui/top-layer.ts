@@ -42,13 +42,21 @@ function held(node: HTMLElement): boolean {
  */
 const TO_SHOW = "data-to-show";
 
+/** When each float was last shown, in order (`show`): what stands over what in the top layer. */
+const shownAt = new WeakMap<Element, number>();
+let shows = 0;
+
 /** Shown in the top layer, over every float shown before it, and the floats open inside it over it in turn. */
 function show(node: HTMLElement): void {
   node.removeAttribute(TO_SHOW);
   node.showPopover();
+  shows += 1;
+  shownAt.set(node, shows);
   for (const inner of node.querySelectorAll<HTMLElement>(":popover-open")) {
     inner.hidePopover();
     inner.showPopover();
+    shows += 1;
+    shownAt.set(inner, shows);
   }
 }
 
@@ -95,6 +103,29 @@ function stand(node: HTMLElement): void {
     }
     show(one);
   }
+}
+
+/**
+ * Whether an open scrim shown after `node`, not its own, stands over it in
+ * the top layer: every press on the place `node` covers lands on that scrim
+ * (a New Session opened from the phone's sidebar, over the sidebar as it
+ * leaves).
+ */
+export function underScrim(node: HTMLElement): boolean {
+  const at = shownAt.get(node) ?? 0;
+  const own = scrimUnder(node);
+  for (const scrim of document.querySelectorAll<HTMLElement>(
+    `[${SCRIM}][data-state="open"]`
+  )) {
+    if (
+      scrim !== own &&
+      (shownAt.get(scrim) ?? 0) > at &&
+      scrim.matches(":popover-open")
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** A kept float at rest (shut, its exit played) says so on its own box (motion/rest). */
