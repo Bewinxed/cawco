@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import { detach } from "@cawco/core/detach";
   import {
     PREVIEW_ENTER_PATH,
     PREVIEW_PING_PATH,
@@ -7,7 +8,8 @@
     CONTROL_FOLDER_CHANGES,
     CONTROL_FOLDER_FILE_SIDES,
   } from "@cawco/core/session/controls";
-  import { standingBench, standSocket } from "#lib/cawco/hub/socket.svelte.js";
+  import { http } from "msw";
+  import { standHub } from "#lib/cawco/hub/hub-fixture.js";
   import { SESSIONS, seedParts } from "../fleet";
   import { ARTIFACTS, ATTACHMENTS, changesOf, sidesOf } from "./side-fixture";
   import { sideScenario } from "./side-scenario.svelte";
@@ -19,41 +21,33 @@
   const QUIET_DIR = "/home/omar/src/usage-tracker";
 
   /**
-   * No hub stands behind a states file: what the pane reads of it is answered
-   * here, once a page: the preview frame's reach check and pass, and the
-   * folder's changes as its machine answers them, through the bench's own
-   * seam. What the session made, as the hub lists it, is answered as each
-   * story opens (files-fixture.ts `answerFilesOf`).
+   * No hub stands behind a states file: the page stands on the story's hub
+   * (hub-fixture.ts), which answers what the pane reads of it: the preview
+   * frame's reach check and pass, and the folder's changes as its machine
+   * answers them. What the session made, as the hub lists it, is answered
+   * as each story opens (files-fixture.ts `answerFilesOf`).
    */
-
-  globalThis.fetch = new Proxy(globalThis.fetch, {
-    apply: (standFor, _this, [input, init]: Parameters<typeof fetch>) => {
-      const { url } = new Request(input);
-      const { pathname } = new URL(url);
-      if (url.endsWith(PREVIEW_PING_PATH) || url.includes(PREVIEW_ENTER_PATH)) {
-        return Promise.resolve(new Response("ok"));
-      }
-      if (pathname.endsWith("/api/preview-ticket")) {
-        return Promise.resolve(Response.json({ ticket: "session-pane" }));
-      }
-      return standFor(input, init);
-    },
-  });
-  const bench = standingBench();
-  if (bench) {
-    standSocket({
-      ...bench,
-      control: (machineId, method, args) => {
+  detach(
+    standHub({
+      control: (_machineId, method, args) => {
         if (method === CONTROL_FOLDER_CHANGES) {
           return changesOf(String(args[0]) === QUIET_DIR);
         }
         if (method === CONTROL_FOLDER_FILE_SIDES) {
           return sidesOf(String(args[2]));
         }
-        return bench.control?.(machineId, method, args) ?? null;
+        return null;
       },
-    });
-  }
+      http: [
+        http.all(`*${PREVIEW_PING_PATH}`, () => new Response("ok")),
+        http.all(`*${PREVIEW_ENTER_PATH}`, () => new Response("ok")),
+        http.post("*/api/preview-ticket", () =>
+          Response.json({ ticket: "session-pane" })
+        ),
+      ],
+    }),
+    "story hub"
+  );
 </script>
 
 <script lang="ts">
