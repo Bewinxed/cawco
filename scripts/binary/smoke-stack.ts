@@ -478,6 +478,34 @@ try {
     throw new Error(`CSRF check was lost: ${crossOrigin.status}`);
   }
   console.log("cross-origin form refused with 403");
+  // The dashboard's opener policy (hooks.server.ts `openerPolicyFor`): sent to
+  // a navigation a page started, and to none no page started (a Home Screen
+  // launch, a typed address), whose answer says it varies by the header. Each
+  // asks as a browser's top-level navigation does.
+  for (const site of ["same-origin", "same-site", "cross-site", "none"]) {
+    const answer = await fetch("http://127.0.0.1:43458/", {
+      headers: {
+        "sec-fetch-site": site,
+        "sec-fetch-mode": "navigate",
+        "sec-fetch-dest": "document",
+      },
+      redirect: "manual",
+    });
+    await answer.body?.cancel();
+    const policy = answer.headers.get("cross-origin-opener-policy");
+    const expected = site === "none" ? null : "same-origin-allow-popups";
+    if (policy !== expected) {
+      throw new Error(
+        `Sec-Fetch-Site: ${site} got opener policy ${policy}, not ${expected}`
+      );
+    }
+    if (!/\bsec-fetch-site\b/iu.test(answer.headers.get("vary") ?? "")) {
+      throw new Error(
+        `Sec-Fetch-Site: ${site}'s answer does not vary by it: ${answer.headers.get("vary")}`
+      );
+    }
+  }
+  console.log("opener policy sent to page navigations, not to a launch");
   await exec("smoke-worker");
   await loopHeldSaid();
   await storesAnswer();
