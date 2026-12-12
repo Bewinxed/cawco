@@ -87,6 +87,14 @@
   .kit-edge-fade {
     animation-timeline: scroll(self inline);
   }
+  /* A scroller whose owner writes its fade lengths from where it stands
+     (`--fade-start`, `--fade-end`: TabsList's track) runs no scroll
+     timeline. In WebKit a scroll-driven animation that has not finished
+     re-resolves the page's style, its container queries and three layouts
+     with them, every frame it stands, at rest too. */
+  .kit-edge-fade[data-fade-driven] {
+    animation-name: none;
+  }
   /* `--fade-inset-end` stands the foot's fade clear of a bar docked over
      the scroller's foot (a phone's views bar), so it ends at the bar's top
      edge and what passes under the bar is the fade's, as a footer's

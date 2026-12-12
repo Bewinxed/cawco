@@ -27,9 +27,10 @@
   changes the other in the same frame.
 
   Scrolled to the very top there is nothing under it and it is clear; it comes
-  in over the first `--spacing-space-6` of scroll. The pane names the transcript's
-  scroll timeline in scope (`timeline-scope: --transcript-head`); Transcript's
-  scroller is that timeline. The fade-in is on each layer, never on the band:
+  in over the first `--spacing-space-6` of scroll, written from where the
+  scroller stands (head-scrub.ts). The pane marks the transcript's scroller in
+  scope (`timeline-scope-transcript-head` round it, Transcript's scroller
+  `scroll-timeline-transcript-head`). The fade-in is on each layer, never on the band:
   an ancestor below full opacity is a backdrop root, and the layers in it would
   have only each other to blur.
 -->
@@ -44,6 +45,7 @@
 </script>
 
 <script lang="ts">
+  import { headScrub } from "./head-scrub";
   import { layerBlur, layerMask, PROGRESSIVE_BLUR } from "./progressive-blur";
 
   let {
@@ -71,6 +73,7 @@
   class="absolute inset-x-0 top-0 z-1 h-band pointer-events-none"
   style:--band={band ?? "var(--spacing-space-6)"}
   style:--solid={solid ?? "0px"}
+  {@attach headScrub}
 >
   {#if solid}
     <!-- The ground whole under the head, coming in as the ramp does. -->
@@ -82,8 +85,8 @@
       ]}
     ></div>
   {/if}
-  <!-- Each layer clear while nothing is under it: at rest, and whenever the
-       transcript does not scroll (its timeline is inactive). -->
+  <!-- Each layer clear while nothing is under it: at rest at the top, and
+       whenever there is no scroller in scope. -->
   {#each PROGRESSIVE_BLUR as layer, k (k)}
     <!-- The layer's blur and its slice (progressive-blur.ts). -->
     <div
