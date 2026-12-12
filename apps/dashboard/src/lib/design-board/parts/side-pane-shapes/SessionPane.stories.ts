@@ -46,7 +46,7 @@ export const Quiet = {
   },
 };
 
-/** The pane put away, its kinds a strip of glyphs and counts. */
+/** The pane put away, its switch over the conversation's corner. */
 export const PutAway = {
   async beforeEach() {
     const { sideScenario } = await import("./side-scenario.svelte");

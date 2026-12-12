@@ -11,6 +11,8 @@ export const sessionSideWords = {
   show: "Show this session's panel",
   back: "Back",
   preview: "Preview",
+  /** The tab beside the preview's: everything else the session holds. */
+  session: "Session",
   changes: "Changes",
   plan: "Plan",
   delegates: "Delegates",
