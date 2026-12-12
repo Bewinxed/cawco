@@ -13,7 +13,6 @@
   import { HUB_UNREACHABLE } from "#lib/platform/hub-read.js";
   import { type RecordRead, WhoDecides } from "../decides.svelte";
   import type { FleetOffer } from "../decides-client";
-  import { drawPopoversInPlace, holdsPanels } from "../in-place";
   import { type Draft, NEW, type RowId } from "../setup.svelte";
   import WhoRoster from "../WhoRoster.svelte";
   import { added, fleetRoutes, kinds, project as projectName } from "./records";
@@ -60,8 +59,6 @@
     /** The open member's record: as the hub answered it, still reading, or failed. */
     record?: "read" | "reading" | "failed";
   } = $props();
-
-  drawPopoversInPlace();
 
   const projectId = untrack(() => (project === null ? null : "cawco-dev"));
   const who = new WhoDecides(projectId);
@@ -221,12 +218,9 @@
   });
 </script>
 
-<!-- The settings draw in place under their card (SetupPopover), and the
-     page grows to hold them whole: a frame is as tall as its page. -->
-<div
-  class="relative ground-here p-space-4 max-desk:p-space-4"
-  {@attach holdsPanels}
->
+<!-- The settings hang from their card in the kit's popover (SetupPopover),
+     on the page's floating layer, as in the app. -->
+<div class="ground-here p-space-4 max-desk:p-space-4">
   <WhoRoster
     facts={(member) => who.facts(member, who.lead?.project ?? undefined)}
     {project}

@@ -34,12 +34,10 @@
   import { IconClose, IconPen, IconPlus } from "#lib/icons.js";
   import type { WhoDecides } from "./decides.svelte";
   import { showFirstProblem } from "./first-problem";
-  import { drawnInPlace } from "./in-place";
   import KindList from "./KindList.svelte";
   import { KIND_STEPS, type KindStep, writeParkedKind } from "./kinds.svelte";
   import MemberFace from "./MemberFace.svelte";
   import SetupRow from "./SetupRow.svelte";
-  import StillPopover from "./StillPopover.svelte";
 
   const primary = claimPrimary();
 
@@ -53,7 +51,8 @@
   } = $props();
 
   const uid = $props.id();
-  const still = drawnInPlace();
+  /** It was opened by a press here: the focus goes into it. Standing open as it mounts, it takes none. */
+  let pressed = false;
   /** What the button and the popover hang from. */
   let anchor = $state<HTMLElement | null>(null);
   let steps = $state<HTMLElement | null>(null);
@@ -313,51 +312,45 @@
   bind:this={anchor}
   class="flex min-w-0 flex-none flex-wrap items-center gap-x-space-2 gap-y-space-1 self-start"
 >
-  {#if still}
-    {@render button({
-      "aria-expanded": who.kindsOpen,
-      "aria-controls": who.kindsOpen ? `${uid}-panel` : undefined,
-      onclick: () => who.showKinds(!who.kindsOpen),
-    })}
-  {:else}
-    <Popover.Root
-      bind:open={() => who.kindsOpen, (next) => who.showKinds(next)}
+  <Popover.Root
+    bind:open={
+      () => who.kindsOpen,
+      (next) => {
+        if (next && !who.kindsOpen) {
+          pressed = true;
+        }
+        who.showKinds(next);
+      }
+    }
+  >
+    <Popover.Trigger>
+      {#snippet child({ props })}
+        {@render button(props)}
+      {/snippet}
+    </Popover.Trigger>
+    <Popover.Content
+      align="end"
+      aria-labelledby="{uid}-head"
+      customAnchor={anchor}
+      gap="none"
+      class="w-kinds-of-choice-pop-w"
+      height="available"
+      onOpenAutoFocus={(event) => {
+        if (!pressed) {
+          event.preventDefault();
+        }
+        pressed = false;
+      }}
+      overflow="clip"
+      pad="none"
+      side="bottom"
     >
-      <Popover.Trigger>
-        {#snippet child({ props })}
-          {@render button(props)}
-        {/snippet}
-      </Popover.Trigger>
-      <Popover.Content
-        align="end"
-        aria-labelledby="{uid}-head"
-        customAnchor={anchor}
-        gap="none"
-        class="w-kinds-of-choice-pop-w"
-        height="available"
-        overflow="clip"
-        pad="none"
-        side="bottom"
-      >
-        {#if who.kindsOpen}
-          {@render panel(`${uid}-head`)}
-        {/if}
-      </Popover.Content>
-    </Popover.Root>
-  {/if}
+      {#if who.kindsOpen}
+        {@render panel(`${uid}-head`)}
+      {/if}
+    </Popover.Content>
+  </Popover.Root>
   {#if parked}
     <span class="type-meta text-tx-2">{decidesWords.kindUnsaved}</span>
   {/if}
 </div>
-
-{#if still && who.kindsOpen}
-  <StillPopover
-    id="{uid}-panel"
-    labelledby="{uid}-head"
-    anchor={() => anchor}
-    align="end"
-    width="calc(var(--spacing) * 176)"
-  >
-    {@render panel(`${uid}-head`)}
-  </StillPopover>
-{/if}

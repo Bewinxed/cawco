@@ -8,9 +8,7 @@
   import type { Snippet } from "svelte";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import type { WhoDecides } from "./decides.svelte";
-  import { drawnInPlace } from "./in-place";
   import MemberSetup from "./MemberSetup.svelte";
-  import StillPopover from "./StillPopover.svelte";
 
   let {
     who,
@@ -30,74 +28,48 @@
   } = $props();
 
   const uid = $props.id();
-  const still = drawnInPlace();
   const open = $derived(who.setup?.from === at);
   /** It was opened by a press here: the focus goes into it. Standing open as it mounts, it takes none. */
   let pressed = false;
 </script>
 
-{#if still}
-  {@render trigger({
-    "aria-expanded": open,
-    "aria-controls": open ? `${uid}-panel` : undefined,
-    onclick: () => {
-      if (open) {
-        who.closeSetup();
-      } else {
+<Popover.Root
+  bind:open={
+    () => open,
+    (next) => {
+      if (next && !open) {
+        pressed = true;
         who.openSetup(at);
-      }
-    },
-  })}
-  {#if who.setup && open && anchor}
-    <StillPopover
-      id="{uid}-panel"
-      labelledby="{uid}-head"
-      anchor={() => anchor}
-      align="start"
-      width="calc(var(--spacing) * 208)"
-    >
-      <MemberSetup headId="{uid}-head" {project} setup={who.setup} {who} />
-    </StillPopover>
-  {/if}
-{:else}
-  <Popover.Root
-    bind:open={
-      () => open,
-      (next) => {
-        if (next && !open) {
-          pressed = true;
-          who.openSetup(at);
-        } else if (open) {
-          who.closeSetup();
-        }
+      } else if (open) {
+        who.closeSetup();
       }
     }
+  }
+>
+  <Popover.Trigger>
+    {#snippet child({ props })}
+      {@render trigger(props)}
+    {/snippet}
+  </Popover.Trigger>
+  <Popover.Content
+    align="start"
+    aria-labelledby="{uid}-head"
+    customAnchor={anchor}
+    gap="none"
+    class="w-setup-popover-pop-w"
+    height="available"
+    onOpenAutoFocus={(event) => {
+      if (!pressed) {
+        event.preventDefault();
+      }
+      pressed = false;
+    }}
+    overflow="clip"
+    pad="none"
+    side="bottom"
   >
-    <Popover.Trigger>
-      {#snippet child({ props })}
-        {@render trigger(props)}
-      {/snippet}
-    </Popover.Trigger>
-    <Popover.Content
-      align="start"
-      aria-labelledby="{uid}-head"
-      customAnchor={anchor}
-      gap="none"
-      class="w-setup-popover-pop-w"
-      height="available"
-      onOpenAutoFocus={(event) => {
-        if (!pressed) {
-          event.preventDefault();
-        }
-        pressed = false;
-      }}
-      overflow="clip"
-      pad="none"
-      side="bottom"
-    >
-      {#if who.setup && open}
-        <MemberSetup headId="{uid}-head" {project} setup={who.setup} {who} />
-      {/if}
-    </Popover.Content>
-  </Popover.Root>
-{/if}
+    {#if who.setup && open}
+      <MemberSetup headId="{uid}-head" {project} setup={who.setup} {who} />
+    {/if}
+  </Popover.Content>
+</Popover.Root>
