@@ -16,7 +16,7 @@ export const sessionSideWords = {
   session: "Session",
   task: "Task",
   /** The Session tab's views. */
-  made: "Made",
+  made: "Files",
   plan: "Plan",
   delegates: "Delegates",
   /** Where the changes go. */
