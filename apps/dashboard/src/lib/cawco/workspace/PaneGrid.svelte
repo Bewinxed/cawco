@@ -1,5 +1,34 @@
+<script lang="ts" module>
+  import type { GridView } from "./grid-view.svelte";
+
+  /**
+   * A tree of groups as PaneGrid draws it: the workspace's conversations
+   * (SessionSurface), a conversation's own views (session-side
+   * SessionViews). Each keeps its tree and its rules; the grid draws it,
+   * its splits' motion, and the shares paneforge lays out, written back.
+   */
+  export interface PaneGridModel {
+    /**
+     * The grid stands as the deck on a narrow screen (the workspace's): before
+     * the page has asked the narrow line, the groups but the focused one are
+     * put away by the stylesheet there.
+     */
+    deck: boolean;
+    /** The group the keyboard is in. */
+    readonly focusedLeafId: string;
+    /** The narrowest a group stands at, in percent of its branch. */
+    minSize: number;
+    /** The shares paneforge laid branch `branchId` out at. */
+    resize: (branchId: string, sizes: number[]) => void;
+    /** Whether group `leafId` is the one a split just made: true once, to grow it in. */
+    takeFresh: (leafId: string) => boolean;
+    /** What the tree is drawing (GridView): a closed split still collapsing. */
+    view: GridView;
+  }
+</script>
+
 <script lang="ts">
-  import { tick } from "svelte";
+  import { type Snippet, tick } from "svelte";
   /**
    * The grid: a tree of splits, drawn recursively.
    *
@@ -15,37 +44,23 @@
    * which reshapes the group, and then apply the old numbers to new children.
    */
   import * as Resizable from "#lib/components/ui/resizable/index.js";
-  import { IsCoarsePointer } from "#lib/hooks/is-mobile.svelte.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { screenLine } from "#lib/platform/screen-line.svelte.js";
-  import { gridView } from "./grid-view.svelte";
   import Self from "./PaneGrid.svelte";
-  import PaneLeaf from "./PaneLeaf.svelte";
-  import { leavesOf } from "./tree";
-  import { type LeafNode, type PaneNode, workspace } from "./workspace.svelte";
+  import { type LeafNode, leavesOf, type PaneNode } from "./tree";
 
-  let { node, nested = false }: { node: PaneNode; nested?: boolean } = $props();
-
-  /**
-   * The grid is not only a desk any more: a tablet turned landscape gets it
-   * too, and a tablet has fingers. So the tab swipe is armed here as well,
-   * on the one group the reader is in — the same rule the deck uses, for the
-   * same reason. A swipe is a claim on the whole width of a group, and two
-   * groups either side of a split both answering it would make the gesture
-   * mean "whichever one you happened to start over".
-   *
-   * Kept off a cursor rather than left harmless. Touch handlers on a mouse
-   * never fire, so the gesture itself costs nothing there, but arming it also
-   * mounts and builds the neighbouring tabs so a swipe reveals a transcript
-   * instead of a blank frame (PaneLeaf). That work is worth paying for where
-   * the swipe exists, and is pure waste where it cannot happen.
-   *
-   * The same line decides who draws the composer. Where a finger can swipe
-   * a group's conversations, the group draws one composer outside them
-   * (`PaneLeaf`), so the box never travels with a transcript; under a cursor
-   * each pane keeps its own.
-   */
-  const coarse = new IsCoarsePointer();
+  let {
+    node,
+    grid,
+    leaf: drawGroup,
+    nested = false,
+  }: {
+    node: PaneNode;
+    grid: PaneGridModel;
+    /** A group, as its tree draws one. */
+    leaf: Snippet<[LeafNode]>;
+    nested?: boolean;
+  } = $props();
 
   /**
    * One motion for a split opening and closing (--duration-slow,
@@ -71,8 +86,8 @@
 
   let group = $state<HTMLElement | null>(null);
   /** The root draws what the grid view says (a closed split is still drawn while it collapses); the groups inside draw what the root gives them. */
-  const ghost = $derived(gridView.ghost);
-  const drawn = $derived(nested ? node : gridView.drawn);
+  const ghost = $derived(grid.view.ghost);
+  const drawn = $derived(nested ? node : grid.view.drawn);
   /**
    * The group this grid draws, as it last was one: the node turns into a
    * branch in place when the root group is split (workspace `replace`),
@@ -97,10 +112,10 @@
    * with its own tabs, the others and the dividers put away by the
    * stylesheet; on its wide side, the grid.
    */
-  const sides = $derived(screenLine.narrow === null);
+  const sides = $derived(grid.deck && screenLine.narrow === null);
   /** Whether a child of this branch holds the focused group. */
   const holdsFocus = (kid: PaneNode): boolean =>
-    leavesOf(kid).some((one) => one.id === workspace.focusedLeafId);
+    leavesOf(kid).some((one) => one.id === grid.focusedLeafId);
 
   /** Where this branch's boxes are going, when a group of it left. */
   const leaving = $derived(ghost?.changes.get(drawn.id) ?? null);
@@ -168,7 +183,7 @@
         if (!live) {
           return;
         }
-        gridView.finish(id);
+        grid.view.finish(id);
         await tick();
         for (const run of runs) {
           run.cancel();
@@ -188,7 +203,7 @@
     if (!el || node.t !== "b" || ghost) {
       return;
     }
-    const made = node.kids.findIndex((kid) => workspace.takeFresh(kid.id));
+    const made = node.kids.findIndex((kid) => grid.takeFresh(kid.id));
     if (made < 0 || !motionOk.current) {
       return;
     }
@@ -211,11 +226,7 @@
 
 {#if drawn.t === "l"}
   {#if leaf}
-    <PaneLeaf
-      hosted={gridView.hosts(leaf.id) && (sides ? "wide" : true)}
-      {leaf}
-      swipeable={coarse.current && workspace.focusedLeafId === leaf.id}
-    />
+    {@render drawGroup(leaf)}
   {/if}
 {:else}
   <Resizable.PaneGroup
@@ -223,7 +234,7 @@
     direction={drawn.dir === "h" ? "horizontal" : "vertical"}
     onLayoutChange={(sizes) => {
       if (!ghost) {
-        workspace.resize(drawn.id, sizes);
+        grid.resize(drawn.id, sizes);
       }
     }}
     bind:ref={group}
@@ -247,10 +258,10 @@
         data-slot="grid-pane"
         defaultSize={drawn.sizes[i] ?? 100 / drawn.kids.length}
         look="grid"
-        minSize={12}
+        minSize={grid.minSize}
         narrowAway={sides && !holdsFocus(kid)}
       >
-        <Self nested node={kid} />
+        <Self {grid} leaf={drawGroup} nested node={kid} />
       </Resizable.Pane>
     {/each}
   </Resizable.PaneGroup>

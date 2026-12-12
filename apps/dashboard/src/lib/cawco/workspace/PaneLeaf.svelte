@@ -29,16 +29,9 @@
    * and sends to its session.
    */
   import { getAllContexts, untrack } from "svelte";
-  import type { TransitionConfig } from "svelte/transition";
   import { provideSeat } from "#lib/components/ui/button/index.js";
-  import { edgeVariants } from "#lib/components/ui/elevated/index.js";
   import { LadderRoot } from "#lib/components/ui/ladder-root/index.js";
-  import {
-    dur,
-    ease,
-    easeOut,
-    motionOk,
-  } from "#lib/platform/motion/curves.svelte.js";
+  import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { holdSkipped } from "#lib/platform/motion/rest.js";
   import { land } from "#lib/platform/motion/share.svelte.js";
   import OwnRoot from "#lib/platform/served-root/OwnRoot.svelte";
@@ -47,7 +40,6 @@
   import { browser } from "$app/env";
   import { page } from "$app/state";
   import RegionBoundary from "../RegionBoundary.svelte";
-  import { delegatesHere } from "../session-side/delegates-here.svelte";
   import type { TrayRow } from "../transcript/offer-stack.svelte";
   import {
     type ComposerBinding,
@@ -55,7 +47,8 @@
     provideServedBindings,
   } from "./composer-dock.svelte";
   import DockComposer from "./DockComposer.svelte";
-  import { dropHint, paneDropTarget } from "./dnd.svelte";
+  import DropPreview from "./DropPreview.svelte";
+  import { paneDropTarget } from "./dnd.svelte";
   import { settling, slot } from "./dock.svelte";
   import { fullSize } from "./full-size.svelte";
   import { createSwipe } from "./gesture.svelte";
@@ -154,34 +147,6 @@
     return {
       id,
       prompts: binding.prompts,
-      delegatesOf: delegatesHere.inPane ? "" : binding.delegatesOf,
-    };
-  }
-
-  /**
-   * What a drop hovering this group would do, as the box it would fill:
-   * half the group when a split is on offer, the whole of it when the drop
-   * would join these tabs, nothing when no drop is over it.
-   */
-  const INSETS = {
-    left: "0 50% 0 0",
-    right: "0 0 0 50%",
-    top: "0 0 50% 0",
-    bottom: "50% 0 0 0",
-  } as const;
-  const previewInset = $derived.by(() => {
-    const edge = dropHint.splits(leaf.id);
-    if (edge) {
-      return INSETS[edge];
-    }
-    return dropHint.joins(leaf.id) ? "0" : null;
-  });
-  /** The preview fades at the control tier. Opacity only, so it runs with or without motion. */
-  function previewFade(_node: Element): TransitionConfig {
-    return {
-      duration: dur("--duration-fast"),
-      easing: easeOut,
-      css: (t) => `opacity: ${0.9 * t}`,
     };
   }
 
@@ -529,20 +494,7 @@
        read the same 25% band, so the picture cannot promise something the
        drop will not do. One box, so moving between halves morphs it from
        one shape to the next instead of swapping boxes. -->
-  {#if previewInset}
-    <!-- Graphite and a hairline, never the accent — a drop preview is
-         structure being proposed, not a session asking for something. -->
-    <div
-      data-slot="drop-preview"
-      aria-hidden="true"
-      class={[
-        "pointer-events-none absolute z-3 bg-ui opacity-90 motion-safe:transition-[inset] motion-safe:duration-(--duration-base) motion-safe:ease-in-out",
-        edgeVariants({ rise: "flat" }),
-      ]}
-      style:inset={previewInset}
-      transition:previewFade
-    ></div>
-  {/if}
+  <DropPreview leafId={leaf.id} />
 
   <!-- Every open conversation has a slot, built in the background. Where
        the strip can be swiped, the two neighbours are also painted, parked

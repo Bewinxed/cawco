@@ -1,18 +1,25 @@
 /**
  * What the conversation in front has besides its conversation, for the
- * session pane's shapes (side-pane-live.svelte): the parts fleet's open
- * session, "Move the sidebar onto the kit's row grid and glyphs" (fleet.ts
- * `SESSIONS.working`), its preview, the five files it changed with their
- * text before and after, its plan, its three delegates, its pull request
- * and its checks, and the three artifacts it made; and a quiet session's,
- * one file changed and a plan, nothing else yet.
+ * session pane's graph (side-pane-live.svelte), as the hub and its machine
+ * would answer it: the parts fleet's open session, "Move the sidebar onto
+ * the kit's row grid and glyphs" (fleet.ts `SESSIONS.working`), the five
+ * files its folder changed with their text before and after, its pull
+ * request and its checks, its plan, its three delegates, and the three
+ * artifacts and two attachments it made; and a quiet session's, one file
+ * changed and a plan under way, nothing else yet.
  */
-import type { ArtifactSummary } from "@cawco/core/protocol";
-import { HOUR_MS, MINUTE_MS } from "@cawco/core/time";
+import type { SessionPlan } from "@cawco/core/plan";
 import type {
-  ChangedFile,
-  SessionSideData,
-} from "#lib/cawco/session-side/side-data.js";
+  ArtifactSummary,
+  SessionAttachments,
+  WorkItemSummary,
+} from "@cawco/core/protocol";
+import type {
+  FolderChanges,
+  FolderFileSides,
+} from "@cawco/core/session/controls";
+import type { SessionPull } from "@cawco/core/session-pulls";
+import { HOUR_MS, MINUTE_MS } from "@cawco/core/time";
 
 const now = Date.now();
 const ago = (ms: number) => new Date(now - ms).toISOString();
@@ -110,9 +117,19 @@ const SIDEBAR_AFTER = `<RecentRows />
 
 const APP = "apps/dashboard/src/lib/cawco";
 
-const CHANGES: ChangedFile[] = [
+interface FileFixture {
+  added: number;
+  after: string;
+  before: string;
+  path: string;
+  removed: number;
+  status: "added" | "modified";
+}
+
+const FILES: FileFixture[] = [
   {
     path: `${APP}/SessionRow.svelte`,
+    status: "modified",
     added: 9,
     removed: 4,
     before: ROW_BEFORE,
@@ -120,6 +137,7 @@ const CHANGES: ChangedFile[] = [
   },
   {
     path: `${APP}/rail-columns.ts`,
+    status: "added",
     added: 16,
     removed: 0,
     before: "",
@@ -127,6 +145,7 @@ const CHANGES: ChangedFile[] = [
   },
   {
     path: `${APP}/tree-lines.ts`,
+    status: "modified",
     added: 4,
     removed: 5,
     before: TREE_BEFORE,
@@ -134,6 +153,7 @@ const CHANGES: ChangedFile[] = [
   },
   {
     path: `${APP}/home/GroupParent.svelte`,
+    status: "modified",
     added: 1,
     removed: 1,
     before: GROUP_BEFORE,
@@ -141,12 +161,37 @@ const CHANGES: ChangedFile[] = [
   },
   {
     path: `${APP}/Sidebar.svelte`,
+    status: "modified",
     added: 2,
     removed: 6,
     before: SIDEBAR_BEFORE,
     after: SIDEBAR_AFTER,
   },
 ];
+
+/** The folder's changes as its machine answers them (`CONTROL_FOLDER_CHANGES`). */
+export const changesOf = (quiet: boolean): FolderChanges => ({
+  repo: true,
+  base: "9f3c2e1a7b",
+  against: "origin/main",
+  branch: "cawco/sidebar-row-grid",
+  files: (quiet ? FILES.slice(3, 4) : FILES).map(
+    ({ path, status, added, removed }) => ({ path, status, added, removed })
+  ),
+});
+
+/** One file's two sides as its machine answers them (`CONTROL_FOLDER_FILE_SIDES`). */
+export const sidesOf = (path: string): FolderFileSides => {
+  const file = FILES.find((one) => one.path === path);
+  return {
+    binary: false,
+    before: file?.before ?? "",
+    after: file?.after ?? "",
+  };
+};
+
+/** The file the diff scene opens. */
+export const DIFF_PATH = FILES[0]?.path ?? "";
 
 const artifact = (
   id: string,
@@ -172,147 +217,153 @@ const artifact = (
   ...more,
 });
 
-/** The session in front: every kind of thing it has. */
-export const FULL: SessionSideData = {
-  preview: {
-    title: "Sidebar rows on the kit's grid",
-    address: "stage.cockpit.local/sidebar/rows",
-  },
-  changes: CHANGES,
-  plan: [
+/** The artifacts it made, newest first, as the hub lists them (`listFiles`). */
+export const ARTIFACTS: ArtifactSummary[] = [
+  artifact(
+    "ar-rows",
+    "component",
+    "Sidebar rows on the kit's grid",
+    18 * MINUTE_MS,
     {
-      id: "s1",
-      text: "Read where the rows are drawn today",
-      status: "completed",
-      children: [],
+      pending: {
+        pending: [{ kind: "answers", answered: 0, asked: 1 }],
+        raisedAt: now - 11 * MINUTE_MS,
+      },
+      waiting: true,
+    }
+  ),
+  artifact(
+    "ar-measure",
+    "page",
+    "Row x before and after, at 1440",
+    34 * MINUTE_MS
+  ),
+  artifact("ar-sheet", "browser", "The sidebar sheet at 390px", HOUR_MS),
+];
+
+/** What its conversation carried, as the hub lists it (`listAttachments`). */
+export const ATTACHMENTS: SessionAttachments = {
+  harness: "claude",
+  attachments: [
+    {
+      id: "m-41:0",
+      at: ago(52 * MINUTE_MS),
+      kind: "image",
+      mediaType: "image/png",
+      messageId: "m-41",
+      name: "Picture 1",
+      who: "person",
     },
     {
-      id: "s2",
-      text: "Put the rail's geometry in railColumns",
-      status: "completed",
-      children: [],
+      id: "m-12:0",
+      at: ago(2 * HOUR_MS),
+      kind: "file",
+      mediaType: "text/markdown",
+      messageId: "m-12",
+      name: "rail-spacing-notes.md",
+      size: 2840,
+      who: "agent",
     },
-    {
-      id: "s3",
-      text: "Move Recent and Projects onto it",
-      status: "completed",
-      children: [],
-    },
-    {
-      id: "s4",
-      text: "Open the pull request",
-      status: "completed",
-      children: [],
-    },
-    {
-      id: "s5",
-      text: "Check the phone's sheet at a finger's height",
-      status: "in_progress",
-      children: [
-        {
-          id: "s5a",
-          text: "Measure every row's lead and end at 390px",
-          status: "in_progress",
-          children: [],
-        },
-      ],
-    },
-    {
-      id: "s6",
-      text: "Settle how the machines list marks its rows",
-      status: "pending",
-      children: [],
-    },
-  ],
-  delegates: [
-    {
-      id: "d-measure",
-      agent: "claude",
-      status: "live",
-      title: "Measure the sidebar's rows on the phone's sheet at 390px",
-      said: "Working for 6 minutes",
-    },
-    {
-      id: "d-hand-rolled",
-      agent: "codex",
-      status: "live",
-      title: "Find every hand-rolled row outside the sidebar",
-      said: "Working for 12 minutes",
-    },
-    {
-      id: "d-lead-grid",
-      agent: "claude",
-      status: "done",
-      title: "Read the kit's lead grid and report its columns",
-      said: "Reported 24 minutes ago",
-    },
-  ],
-  pulls: [
-    {
-      number: 1287,
-      repo: "bewinxed/cockpit",
-      title: "Move the sidebar onto the kit's row grid",
-      branch: "cawco/sidebar-row-grid",
-      base: "main",
-      state: "open",
-      checks: [
-        { name: "check / biome", state: "passed" },
-        { name: "check / golar lint", state: "passed" },
-        { name: "check / types", state: "passed" },
-        { name: "check / knip", state: "passed" },
-        { name: "test:binary / smoke", state: "running" },
-      ],
-    },
-  ],
-  artifacts: [
-    artifact(
-      "ar-rows",
-      "component",
-      "Sidebar rows on the kit's grid",
-      18 * MINUTE_MS,
-      {
-        pending: {
-          pending: [{ kind: "answers", answered: 0, asked: 1 }],
-          raisedAt: now - 11 * MINUTE_MS,
-        },
-        waiting: true,
-      }
-    ),
-    artifact(
-      "ar-measure",
-      "page",
-      "Row x before and after, at 1440",
-      34 * MINUTE_MS
-    ),
-    artifact("ar-sheet", "browser", "The sidebar sheet at 390px", HOUR_MS),
   ],
 };
 
-/** A quiet session: one file changed and a plan under way, nothing else yet. */
-export const QUIET: SessionSideData = {
-  preview: null,
-  changes: [CHANGES[3] as ChangedFile],
-  plan: [
-    {
-      id: "q1",
-      text: "Find where the folder rows pad their lead",
-      status: "completed",
-      children: [],
-    },
-    {
-      id: "q2",
-      text: "Drop the restyle from GroupParent",
-      status: "in_progress",
-      children: [],
-    },
-    {
-      id: "q3",
-      text: "Run the checks",
-      status: "pending",
-      children: [],
-    },
-  ],
-  delegates: [],
-  pulls: [],
-  artifacts: [],
-};
+const step = (
+  id: string,
+  content: string,
+  status: SessionPlan["steps"][number]["status"],
+  depth = 0
+): SessionPlan["steps"][number] => ({
+  id: `note-${id}`,
+  task: "",
+  words: content,
+  content,
+  status,
+  depth,
+});
+
+/** Its plan, as the hub's snapshot holds it. */
+export const planOf = (quiet: boolean): SessionPlan => ({
+  source: "cawco",
+  steps: quiet
+    ? [
+        step(
+          "0000000a",
+          "Find where the folder rows pad their lead",
+          "completed"
+        ),
+        step("0000000b", "Drop the restyle from GroupParent", "in_progress"),
+        step("0000000c", "Run the checks", "pending"),
+      ]
+    : [
+        step("00000001", "Read where the rows are drawn today", "completed"),
+        step("00000002", "Put the rail's geometry in railColumns", "completed"),
+        step("00000003", "Move Recent and Projects onto it", "completed"),
+        step("00000004", "Open the pull request", "completed"),
+        step(
+          "00000005",
+          "Check the phone's sheet at a finger's height",
+          "in_progress"
+        ),
+        step(
+          "00000006",
+          "Measure every row's lead and end at 390px",
+          "in_progress",
+          1
+        ),
+        step(
+          "00000007",
+          "Settle how the machines list marks its rows",
+          "pending"
+        ),
+      ],
+});
+
+/** The pull request its changes go to. */
+export const PULLS: SessionPull[] = [
+  {
+    url: "https://github.com/bewinxed/cockpit/pull/1287",
+    ref: "#1287",
+    repo: "bewinxed/cockpit",
+    title: "Move the sidebar onto the kit's row grid",
+    state: "open",
+    checks: "pending",
+    problem: null,
+    ownedAt: now - 40 * MINUTE_MS,
+  },
+];
+
+/** Its three delegates, two at work and one that reported. */
+export const delegatesOf = (parent: string): WorkItemSummary[] =>
+  [
+    [
+      "wi-side-measure",
+      "Measure the sidebar's rows on the phone's sheet at 390px",
+      "running",
+      6,
+    ],
+    [
+      "wi-side-rows",
+      "Find every hand-rolled row outside the sidebar",
+      "running",
+      12,
+    ],
+    [
+      "wi-side-grid",
+      "Read the kit's lead grid and report its columns",
+      "done",
+      24,
+    ],
+  ].map(([id, title, state, minutes]) => ({
+    id: String(id),
+    instanceId: `ds-${String(id)}`,
+    parentInstanceId: parent,
+    title: String(title),
+    state: state as WorkItemSummary["state"],
+    createdAt: now - Number(minutes) * MINUTE_MS - 10 * MINUTE_MS,
+    endedAt: state === "done" ? now - Number(minutes) * MINUTE_MS : null,
+    firstLines: { brief: String(title), result: "", error: "" },
+    machinePaused: null,
+    stalled: null,
+    queued: null,
+    checkQueue: null,
+  }));

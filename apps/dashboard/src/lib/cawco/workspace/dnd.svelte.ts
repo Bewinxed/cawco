@@ -75,8 +75,9 @@ export interface Point {
 /**
  * Which edge a drop at this point would split group `leafId` against, or
  * `null` for "put it in this group's tabs": inside the pane's edge band, the
- * edge the point is nearest. A conversation dragged from the group's own
- * only tab joins it instead (a split there would leave an empty half).
+ * edge the point is nearest. A tab dragged from the group's own only tab
+ * (`tabs`, how many the group holds) joins it instead (a split there would
+ * leave an empty half).
  *
  * Computed from the pointer and the element, never read back from whatever
  * the last hover left behind: a drop can arrive without the hover having run
@@ -87,7 +88,8 @@ export function paneEdgeAt(
   leafId: string,
   element: HTMLElement,
   input: Point,
-  from: string | null
+  from: string | null,
+  tabs: number
 ): Edge | null {
   const rect = element.getBoundingClientRect();
   if (rect.width === 0 || rect.height === 0) {
@@ -103,7 +105,7 @@ export function paneEdgeAt(
   if (!nearEdge) {
     return null;
   }
-  if (from === leafId && (workspace.leaf(leafId)?.tabs.length ?? 0) < 2) {
+  if (from === leafId && tabs < 2) {
     return null;
   }
   const away: [Edge, number][] = [
@@ -316,38 +318,81 @@ function dragFrom(
 }
 
 /**
- * A group's body as a drop target for a row's drag. Near an edge the drop
- * splits against it; anywhere in the middle it joins that group's tabs. The
- * pointer's tab drag finds the same pane by its `data-drop-leaf`.
+ * A tree of groups a drag drops into (PaneGrid's): the workspace's
+ * conversations, a conversation's own views. What a drag means to it, and
+ * what a drop at a group's edge or in its middle does there.
  */
-export function paneDropTarget(node: HTMLElement, leafId: string) {
-  let current = leafId;
+export interface DropTree {
+  /** `tab`, dragged from group `from`, dropped on group `leafId`: split at `edge`, or join its tabs. */
+  drop: (
+    leafId: string,
+    edge: Edge | null,
+    tab: string,
+    from: string | null,
+    source: HTMLElement
+  ) => void;
+  /** A drag's data as a tab of this tree and the group it came from; null for one this tree takes nothing of. */
+  read: (
+    data: Record<string | symbol, unknown>
+  ) => { from: string | null; tab: string } | null;
+  /** How many tabs group `leafId` holds. */
+  tabsIn: (leafId: string) => number;
+}
+
+/** The workspace's tree as a drag of a conversation drops into it. */
+const WORKSPACE_DROPS: DropTree = {
+  read: (data) => {
+    const drag = asDrag(data);
+    return drag ? { tab: drag.sessionId, from: drag.from } : null;
+  },
+  tabsIn: (leafId) => workspace.leaf(leafId)?.tabs.length ?? 0,
+  drop: dropOnPane,
+};
+
+/**
+ * A group's body as a drop target for a drag `tree` takes. Near an edge the
+ * drop splits against it; anywhere in the middle it joins that group's
+ * tabs.
+ */
+export function treeDropTarget(
+  node: HTMLElement,
+  params: { leafId: string; tree: DropTree }
+) {
+  let current = params;
   if (coarse()) {
     return {
-      update: (next: string) => {
+      update: (next: typeof params) => {
         current = next;
       },
     };
   }
+  const edgeAt = (input: Point, from: string | null) =>
+    paneEdgeAt(
+      current.leafId,
+      node,
+      input,
+      from,
+      current.tree.tabsIn(current.leafId)
+    );
 
   const cleanup = dropTargetForElements({
     element: node,
-    canDrop: ({ source }) => isSessionDrag(source.data),
-    getData: () => ({ leafId: current }),
+    canDrop: ({ source }) => current.tree.read(source.data) !== null,
+    getData: () => ({ leafId: current.leafId }),
     onDrag: ({ location, source }) => {
       // Only the innermost group under the pointer answers; without this a
       // nested split lights up every ancestor it sits inside.
       if (location.current.dropTargets[0]?.element !== node) {
         return;
       }
-      const data = asDrag(source.data);
+      const data = current.tree.read(source.data);
       showPaneHint(
-        current,
-        paneEdgeAt(current, node, location.current.input, data?.from ?? null)
+        current.leafId,
+        edgeAt(location.current.input, data?.from ?? null)
       );
     },
     onDragLeave: () => {
-      if (hint.leafId === current) {
+      if (hint.leafId === current.leafId) {
         hint.leafId = null;
         hint.edge = null;
       }
@@ -356,15 +401,15 @@ export function paneDropTarget(node: HTMLElement, leafId: string) {
       if (location.current.dropTargets[0]?.element !== node) {
         return;
       }
-      const data = asDrag(source.data);
+      const data = current.tree.read(source.data);
       if (!data) {
         clearHints();
         return;
       }
-      dropOnPane(
-        current,
-        paneEdgeAt(current, node, location.current.input, data.from),
-        data.sessionId,
+      current.tree.drop(
+        current.leafId,
+        edgeAt(location.current.input, data.from),
+        data.tab,
         data.from,
         source.element
       );
@@ -372,7 +417,55 @@ export function paneDropTarget(node: HTMLElement, leafId: string) {
   });
 
   return {
-    update: (next: string) => {
+    update: (next: typeof params) => {
+      current = next;
+    },
+    destroy: cleanup,
+  };
+}
+
+/**
+ * A group of the workspace as a drop target for a row's drag
+ * (`treeDropTarget`). The pointer's tab drag finds the same pane by its
+ * `data-drop-leaf`.
+ */
+export function paneDropTarget(node: HTMLElement, leafId: string) {
+  const target = treeDropTarget(node, { leafId, tree: WORKSPACE_DROPS });
+  return {
+    ...target,
+    update: (next: string) =>
+      target.update({ leafId: next, tree: WORKSPACE_DROPS }),
+  };
+}
+
+/**
+ * Makes `node` something a tab of a tree other than the workspace's can be
+ * dragged from (a conversation's view, by its head): `kind` names the tree
+ * whose groups take it (`DropTree.read`), `from` the group it stands in.
+ */
+export function dragTab(
+  node: HTMLElement,
+  params: { kind: string; tab: string; from: string }
+) {
+  let current = params;
+  if (coarse()) {
+    return {
+      update: (next: typeof params) => {
+        current = next;
+      },
+    };
+  }
+  const cleanup = combine(
+    bareDrag(node),
+    draggable({
+      element: node,
+      getInitialData: (): Record<string, unknown> => ({ ...current }),
+      getInitialDataForExternal: internalData,
+      onDrop: clearHints,
+    })
+  );
+  return {
+    update: (next: typeof params) => {
       current = next;
     },
     destroy: cleanup,
