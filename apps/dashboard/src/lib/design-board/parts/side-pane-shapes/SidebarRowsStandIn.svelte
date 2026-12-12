@@ -2,9 +2,8 @@
   /**
    * The page the session's preview shows, standing in for the stage's own
    * page in the pane's frames (as PricingHeroStandIn stands in for a
-   * design's directions on Home): the session's design graph of the
-   * sidebar at a phone's width, its sheet drawn on the stage's ground with
-   * the kit's own rows, the folders and the sessions under them on one
+   * design's directions on Home): the session's sidebar page, laid out at
+   * the preview's width with the kit's own rows, the folders and the sessions under them on one
    * lead column, the ages on one end column.
    */
   import SessionMark from "#lib/cawco/SessionMark.svelte";
@@ -61,12 +60,13 @@
   ] as const;
 </script>
 
+<!-- The page at the well's own width, as a frame lays a page out: its rows
+     across the whole well, scrolling under the card's floating head and
+     clearing it at rest (SideSurface `--side-room`). -->
 <div
-  class="grid h-full place-items-start justify-center overflow-clip bg-bg-2 px-space-4 pt-space-6"
+  class="h-full overflow-y-auto bg-bg px-space-2 pt-(--side-room) pb-space-16"
 >
-  <div
-    class="flex w-72 flex-col gap-space-3 rounded-lg px-space-2 py-space-3 surface-flow"
-  >
+  <div class="flex flex-col gap-space-3">
     {#each PROJECTS as project (project.name)}
       <RowList aria-label={project.name}>
         <Row>
