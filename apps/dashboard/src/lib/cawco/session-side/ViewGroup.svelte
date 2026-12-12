@@ -15,6 +15,7 @@
     Tabs,
     TabsList,
   } from "#lib/components/ui/fluid-tabs/index.js";
+  import { frameSize } from "#lib/platform/frame-observer.js";
   import DropPreview from "../workspace/DropPreview.svelte";
   import { dragTab, treeDropTarget } from "../workspace/dnd.svelte";
   import type { LeafNode } from "../workspace/tree";
@@ -30,6 +31,8 @@
     tree,
     names,
     view,
+    trail,
+    onnatural,
   }: {
     /** The group; null for the pinned group, which holds `pinned` alone. */
     leaf: LeafNode | { pinned: SessionView };
@@ -38,7 +41,34 @@
     names: Record<SessionView, string>;
     /** A view's body. */
     view: Snippet<[SessionView]>;
+    /** What stands on a view's head after its name (the plan's progress). */
+    trail?: Snippet<[SessionView]>;
+    /**
+     * The height the view's head and content stand at whole, in px, as it
+     * changes: what the tab gives it where its room follows its content
+     * (SessionViews). Measured only where it is given.
+     */
+    onnatural?: (px: number) => void;
   } = $props();
+  /** The head's and the body's own room round the content, as laid out. */
+  const naturalOf = (content: HTMLElement): number => {
+    const body = content.parentElement;
+    const head = body?.previousElementSibling;
+    const pad = body ? getComputedStyle(body) : null;
+    return (
+      content.offsetHeight +
+      (head instanceof HTMLElement ? head.offsetHeight : 0) +
+      (pad
+        ? Number.parseFloat(pad.paddingTop) +
+          Number.parseFloat(pad.paddingBottom)
+        : 0)
+    );
+  };
+  /** The content's height read in frames, handed on as the view's whole height (`naturalOf`). */
+  const measureNatural = frameSize(
+    (content: HTMLElement) => naturalOf(content),
+    (px: number) => onnatural?.(px)
+  );
 
   const pinned = $derived("pinned" in leaf ? leaf.pinned : null);
   const group = $derived("pinned" in leaf ? null : leaf);
@@ -98,16 +128,24 @@
         </TabsList>
       </Tabs>
     {:else}
-      <h3 class="m-0 min-w-0 truncate type-label font-medium text-tx">
+      <h3 class="m-0 min-w-0 flex-none truncate type-label font-medium text-tx">
         {names[shown]}
       </h3>
     {/if}
+    {@render trail?.(shown)}
   </header>
   <div
     class="flex min-h-0 flex-auto flex-col overflow-y-auto overscroll-contain px-space-3 pb-space-3"
     data-slot="view-body"
   >
-    {@render view(shown)}
+    {#if onnatural}
+      <!-- The content at its own height, measured for the tab's fit. -->
+      <div class="flex-none" {@attach measureNatural}>
+        {@render view(shown)}
+      </div>
+    {:else}
+      {@render view(shown)}
+    {/if}
   </div>
   {#if group}
     <DropPreview leafId={group.id} />
