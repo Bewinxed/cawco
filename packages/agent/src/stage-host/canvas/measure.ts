@@ -6,6 +6,7 @@
  */
 
 import { fnv1a } from "@cawco/core/fnv1a";
+import { isA, styleOf } from "@cawco/core/realm";
 import {
   type AnimationRead,
   MODULES_PATH,
@@ -157,7 +158,7 @@ export function drew(body: HTMLElement): boolean {
     return true;
   }
   return elementsOf(body).some((el) => {
-    const style = getComputedStyle(el);
+    const style = styleOf(el);
     const rect = el.getBoundingClientRect();
     return (
       rect.width > 0 &&
@@ -213,13 +214,13 @@ function canvasPixels(canvas: HTMLCanvasElement): string | null {
 
 /** A form control's state its attributes don't carry: the value typed or set, checked, the option picked. */
 function controlState(el: Element): string {
-  if (el instanceof HTMLInputElement) {
+  if (isA(el, "HTMLInputElement")) {
     return `${el.value}|${el.checked}|${el.indeterminate}`;
   }
-  if (el instanceof HTMLTextAreaElement) {
+  if (isA(el, "HTMLTextAreaElement")) {
     return el.value;
   }
-  return el instanceof HTMLSelectElement ? String(el.selectedIndex) : "";
+  return isA(el, "HTMLSelectElement") ? String(el.selectedIndex) : "";
 }
 
 /**
@@ -325,7 +326,7 @@ export type Snapshot = Map<Element, string[]>;
 export function snapshot(body: Element): Snapshot {
   const taken: Snapshot = new Map();
   for (const el of elementsOf(body)) {
-    const style = getComputedStyle(el);
+    const style = styleOf(el);
     taken.set(
       el,
       WATCHED.map((name) => style.getPropertyValue(name))
@@ -469,7 +470,7 @@ function animationsOf(style: CSSStyleDeclaration): Run[] {
 export function motionOf(body: Element): Motion {
   const motion: Motion = new Map();
   for (const el of elementsOf(body)) {
-    const style = getComputedStyle(el);
+    const style = styleOf(el);
     const transitions = transitionsOf(style);
     const animations = animationsOf(style);
     if (transitions.length > 0 || animations.length > 0) {
@@ -486,7 +487,7 @@ export type Named = Map<Element, Set<string>>;
 export function namedOf(body: Element): Named {
   const named: Named = new Map();
   for (const el of elementsOf(body)) {
-    const names = listOf(getComputedStyle(el).animationName).filter(
+    const names = listOf(styleOf(el).animationName).filter(
       (one) => one !== "none"
     );
     if (names.length > 0) {
@@ -522,7 +523,7 @@ export function valuesOf(...motions: Motion[]): Values {
     if (own.size === 0) {
       continue;
     }
-    const style = getComputedStyle(el);
+    const style = styleOf(el);
     values.set(
       el,
       new Map([...own].map((name) => [name, style.getPropertyValue(name)]))
@@ -588,7 +589,7 @@ export function firedBetween(
 export const keyframeEffectOf = (
   animation: Animation
 ): KeyframeEffect | null =>
-  animation.effect instanceof KeyframeEffect ? animation.effect : null;
+  isA(animation.effect, "KeyframeEffect") ? animation.effect : null;
 
 /** One animation as the report says it: its kind, property, timing, element and when it began after `t0`. */
 export function readAnimation(animation: Animation, t0: number): AnimationRead {
@@ -596,16 +597,10 @@ export function readAnimation(animation: Animation, t0: number): AnimationRead {
   const timing = effect?.getComputedTiming();
   let kind: AnimationRead["kind"] = "web";
   let property = "";
-  if (
-    typeof CSSTransition !== "undefined" &&
-    animation instanceof CSSTransition
-  ) {
+  if (isA(animation, "CSSTransition")) {
     kind = "transition";
     property = animation.transitionProperty;
-  } else if (
-    typeof CSSAnimation !== "undefined" &&
-    animation instanceof CSSAnimation
-  ) {
+  } else if (isA(animation, "CSSAnimation")) {
     kind = "animation";
     property = animation.animationName;
   } else {
@@ -643,14 +638,14 @@ export function pageError(
   // Its first line: a framework's own trail ("in <unknown>") is not the message.
   // A module it names at the stage's key, or with Vite's stamp ("The requested module '/@cawco/m/<key>/src/x.ts?t=…' does not provide …"), is named by its own address.
   const first =
-    (error instanceof Error ? error.message : String(error ?? "error")).split(
+    (isA(error, "Error") ? error.message : String(error ?? "error")).split(
       "\n"
     )[0] ?? "";
   const message = cutShort(
     first.replace(KEYED_PREFIX, "").replace(VITE_STAMP, "").trim(),
     300
   );
-  const stack = error instanceof Error ? (error.stack ?? "") : "";
+  const stack = isA(error, "Error") ? (error.stack ?? "") : "";
   for (const frame of stack.split("\n")) {
     const at = frame.match(STACK_PLACE);
     if (!at) {

@@ -7,6 +7,7 @@
   "include": ["."],
   "references": [
     { "path": "../../../../core" },
-    { "path": "../../../../providers" }
+    { "path": "../../../../providers" },
+    { "path": "../../../../preview/src/overlay" }
   ]
 }

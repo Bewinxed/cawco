@@ -9,7 +9,9 @@
  * story opened outside it (layers.ts).
  */
 
+import { isA, SizeWatch, styleOf } from "@cawco/core/realm";
 import type { StoryCrop } from "@cawco/core/stage";
+import { rectOf } from "@cawco/preview/overlay/frames";
 import { reachPast, windowOf } from "./layers";
 
 /** A color of no alpha, as a computed value writes it. */
@@ -31,7 +33,7 @@ function drawsOwn(el: Element, across: number): boolean {
   if (!el.firstElementChild) {
     return true;
   }
-  const style = getComputedStyle(el);
+  const style = styleOf(el);
   const border = ["top", "right", "bottom", "left"].some(
     (side) =>
       style.getPropertyValue(`border-${side}-style`) !== "none" &&
@@ -71,7 +73,7 @@ function inkWidth(body: HTMLElement): number {
     if (kept !== undefined) {
       return kept;
     }
-    const style = getComputedStyle(el);
+    const style = styleOf(el);
     const own =
       style.overflowX === "visible"
         ? Number.POSITIVE_INFINITY
@@ -83,18 +85,18 @@ function inkWidth(body: HTMLElement): number {
   let right = 0;
   let start = Number.POSITIVE_INFINITY;
   // Every node: an element or a run of text is read, anything else passed by.
-  const walk = document.createTreeWalker(body, NodeFilter.SHOW_ALL);
-  const range = document.createRange();
+  const walk = body.ownerDocument.createTreeWalker(body, NodeFilter.SHOW_ALL);
+  const range = body.ownerDocument.createRange();
   for (let node = walk.nextNode(); node; node = walk.nextNode()) {
     let box: DOMRect | null = null;
     let from: Element | null = null;
-    if (node instanceof Text) {
+    if (isA(node, "Text")) {
       if (node.data.trim()) {
         range.selectNodeContents(node);
         box = range.getBoundingClientRect();
         from = node.parentElement;
       }
-    } else if (node instanceof Element && drawsOwn(node, across)) {
+    } else if (isA(node, "Element") && drawsOwn(node, across)) {
       box = node.getBoundingClientRect();
       from = node.parentElement;
     }
@@ -205,7 +207,7 @@ export function holdCrop(
   const soon = () => {
     asked ||= requestAnimationFrame(cut);
   };
-  const sizes = new ResizeObserver(soon);
+  const sizes = new SizeWatch(soon);
   sizes.observe(body);
   const changes = new MutationObserver(soon);
   changes.observe(body, { childList: true, subtree: true, attributes: true });
@@ -245,21 +247,29 @@ function grownBox(
   if (layers.length === 0) {
     return box;
   }
-  const at = body.getBoundingClientRect();
-  const left = at.left + box.x;
-  const top = at.top + box.y;
+  // Read in the page's viewport (layers.ts), where the drawing may stand scaled (a map card's column): its own px are the page's over that scale.
+  const at = rectOf(body);
+  const scale = body.offsetWidth > 0 ? at.width / body.offsetWidth : 1;
+  const left = at.left + box.x * scale;
+  const top = at.top + box.y * scale;
   const reach = reachPast(
-    { left, top, right: left + box.w, bottom: top + box.h },
+    {
+      left,
+      top,
+      right: left + box.w * scale,
+      bottom: top + box.h * scale,
+    },
     layers,
     windowOf(body)
   );
-  const up = Math.ceil(reach.top);
-  const back = Math.ceil(reach.left);
+  const own = (page: number) => Math.ceil(page / scale);
+  const up = own(reach.top);
+  const back = own(reach.left);
   return {
     x: box.x - back,
     y: box.y - up,
-    w: box.w + back + Math.ceil(reach.right),
-    h: box.h + up + Math.ceil(reach.bottom),
+    w: box.w + back + own(reach.right),
+    h: box.h + up + own(reach.bottom),
   };
 }
 

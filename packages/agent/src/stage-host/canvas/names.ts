@@ -9,6 +9,7 @@
  * read.
  */
 import { FORM_CONTROLS } from "@cawco/core/pin-name";
+import { isA } from "@cawco/core/realm";
 import { storyWords } from "@cawco/core/stage-graph";
 import { graphWords as words } from "@cawco/core/words/graph";
 import { quote } from "@cawco/providers/quote";
@@ -117,12 +118,12 @@ function partLabelOf(el: Element): string | null {
 
 /** A field's label, else its part's, else its placeholder; a menu's label or its part's, never its options' words. */
 function fieldLabelOf(el: Element): string | null {
-  if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+  if (isA(el, "HTMLInputElement") || isA(el, "HTMLTextAreaElement")) {
     return (
       el.labels?.[0]?.textContent?.trim() || partLabelOf(el) || el.placeholder
     );
   }
-  if (el instanceof HTMLSelectElement) {
+  if (isA(el, "HTMLSelectElement")) {
     return el.labels?.[0]?.textContent?.trim() || partLabelOf(el);
   }
   return null;

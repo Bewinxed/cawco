@@ -13,12 +13,14 @@
  * ({@link partsRead}), the hub's render reading the compared one.
  */
 
+import { isA, styleOf } from "@cawco/core/realm";
 import type {
   DifferenceRead,
   DrawingBox,
   PartRead,
 } from "@cawco/core/stage-graph";
 import { graphWords as words } from "@cawco/core/words/graph";
+import { rectOf } from "@cawco/preview/overlay/frames";
 import { quote } from "@cawco/providers/quote";
 import { nameOf, wordsOf } from "./names";
 
@@ -33,7 +35,7 @@ const ownWords = (el: Element): boolean =>
   );
 
 const drawn = (el: Element): boolean => {
-  const box = el.getBoundingClientRect();
+  const box = rectOf(el);
   return box.width > 0 && box.height > 0;
 };
 
@@ -83,9 +85,9 @@ export function partsRead(root: Element, scale: number): PartRead[] {
       partName: nameOf(el.closest("[data-slot]") ?? el),
       text: ownWords(el) ? wordsOf(el) : "",
       value:
-        el instanceof HTMLInputElement ||
-        el instanceof HTMLTextAreaElement ||
-        el instanceof HTMLSelectElement
+        isA(el, "HTMLInputElement") ||
+        isA(el, "HTMLTextAreaElement") ||
+        isA(el, "HTMLSelectElement")
           ? el.value
           : "",
       disabled: "disabled" in el && el.disabled === true,
@@ -115,8 +117,9 @@ const holdersOf = (
 };
 
 const boxIn = (el: Element, root: Element, scale: number): DrawingBox => {
-  const a = el.getBoundingClientRect();
-  const b = root.getBoundingClientRect();
+  // Both in the page's viewport (the drawing's width's document mapped, frame-doc.ts), as the rings over it are placed.
+  const a = rectOf(el);
+  const b = rectOf(root);
   return {
     x: (a.left - b.left) / scale,
     y: (a.top - b.top) / scale,
@@ -195,7 +198,7 @@ function saidOf(part: Part, was: Part): [string, string] | null {
 }
 
 const radiusOf = (el: Element): string =>
-  getComputedStyle(el).borderTopLeftRadius.split(" ")[0] ?? "0px";
+  styleOf(el).borderTopLeftRadius.split(" ")[0] ?? "0px";
 
 /** The parts of `list` no other part of it holds. */
 const outermost = (list: Part[]): Part[] => {

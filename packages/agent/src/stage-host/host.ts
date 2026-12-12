@@ -76,6 +76,7 @@ import {
   type DesignMap,
   type DesignQuery,
   type Found,
+  GENERATION_PARAM,
   HEALTH_PATH,
   MODULES_PATH,
   OWN_PATH,
@@ -119,6 +120,7 @@ import {
   storyRefOf,
   sweptFiles,
   WEIGHT_PATH,
+  WIDTH_DOCUMENT_PARAM,
   WRITE_PATH,
 } from "@cawco/core/stage";
 import {
@@ -149,7 +151,6 @@ import { runPromise, runSync } from "../daemon-runtime";
 import { PACKAGE_TREES } from "../package-trees";
 import { fromPromise, type Rejected } from "../rejected";
 import { holdCheckers, propsOf } from "./docgen";
-import { framedCss } from "./framed-css";
 import {
   codeWordOf,
   readStoryFile,
@@ -1392,68 +1393,83 @@ function previewFile(): string | null {
 }
 
 /**
- * The canvas's entry: the framework's adapter and the canvas runtime
- * (canvas/runtime.ts, bundled into this host), which loads the app's global
- * styles and the project's preview file ({@link previewFile}: its
- * decorators every story's outermost) once as it boots (`shared`), then
- * each section's module as it comes into view. Neither is imported
- * statically: a save that breaks one of them would fail the entry, and the
- * page would boot nothing and stand blank, which the panel takes for a page
- * that crashed. Loaded by the runtime, the break is said in each section's
- * place, and Vite's reload on the next save that compiles draws the page
- * again. Vite's HMR words
- * reach the runtime as window events: `cawco:updates` with the modules an
- * update names, before it applies (a section that failed to load, among
- * them, loads again), `cawco:after-update` after any
- * update, this page's or not (the canvas lays its drawing out),
- * `cawco:stage-error` with Vite's error for a module it couldn't
- * serve, which a section that didn't load says, {@link SECTION_SWAPPED}
- * with the sections a component's save reaches, which its framework swaps
- * in place and the page reads again off screen, {@link SECTION_WRITTEN}
- * with a states file found missing that is written now, whose section loads
- * again, fresh (`?t=`: its failed import is never the browser's to reuse),
- * {@link SECTION_BROKEN} with the sections that error breaks, and
- * {@link SECTION_MENDED} with those a save that compiles draws again.
+ * The canvas's entry, which serves both documents of a canvas (canvas
+ * frame-doc.ts): the canvas page, whose runtime (canvas/runtime.ts, or the
+ * stage's own page's reader.ts, bundled into this host) draws and reads;
+ * and with `frame` in its address, a width's document, in which every
+ * story is drawn. A width's document hands the page its entry
+ * (`__cawcoFrame`): the framework's adapter, the app's global styles and
+ * the project's preview file ({@link previewFile}: its decorators every
+ * story's outermost), loaded once as the page asks (`shared`), and each
+ * section's module as it is asked for. None is imported statically: a save
+ * that breaks one of them would fail the entry, and the page would boot
+ * nothing and stand blank, which the panel takes for a page that crashed.
+ * Loaded on the page's ask, the break is said in each section's place, and
+ * Vite's reload on the next save that compiles draws the page again.
+ * Vite's HMR words reach the page as the width's document's window events:
+ * `cawco:updates` with the modules an update names, before it applies (a
+ * section that failed to load, among them, loads again),
+ * `cawco:after-update` after any update, this page's or not (the canvas
+ * lays its drawing out), `cawco:stage-error` with Vite's error for a module
+ * it couldn't serve, which a section that didn't load says,
+ * {@link SECTION_SWAPPED} with the sections a component's save reaches,
+ * which its framework swaps in place and the page reads again off screen,
+ * {@link SECTION_WRITTEN} with a states file found missing that is written
+ * now, whose section loads again, fresh (`?t=`: its failed import is never
+ * the browser's to reuse), {@link SECTION_BROKEN} with the sections that
+ * error breaks, and {@link SECTION_MENDED} with those a save that compiles
+ * draws again.
  */
 function entryModule(runtime: "runtime.js" | "reader.js"): string {
-  // In order: a later sheet stands over an earlier one, as the app's own imports stack them.
+  return `const BASE = new URL(import.meta.url).pathname.replace(/\\/@id\\/.*$/, "");
+if (new URLSearchParams(location.search).has(${JSON.stringify(WIDTH_DOCUMENT_PARAM)})) {
+  window.__cawcoFrame = import("${VIRTUAL_STAGE}adapter.js").then(({ mountStory }) => ({
+    adapter: { mountStory },
+    shared: ${sharedLoad()},
+    load: (file, fresh) => {
+      import.meta.hot?.send(${JSON.stringify(SECTION_HELD)}, { file });
+      return import(/* @vite-ignore */ BASE + "/@id/__x00__${VIRTUAL}" + encodeURIComponent(file) + ".js" + (fresh ? "?t=" + Date.now() : ""));
+    },
+    moduleRunner: () => import(/* @vite-ignore */ BASE + "/@id/__x00__${VIRTUAL_STAGE}module-runner.js"),
+  }));
+  if (import.meta.hot) {
+    import.meta.hot.on("vite:beforeUpdate", (payload) => dispatchEvent(new CustomEvent("cawco:updates", { detail: payload.updates.map((one) => one.path) })));
+    import.meta.hot.on("vite:afterUpdate", () => dispatchEvent(new CustomEvent("cawco:after-update")));
+    import.meta.hot.on("vite:error", (payload) => dispatchEvent(new CustomEvent("cawco:stage-error", { detail: payload.err })));
+    import.meta.hot.on(${JSON.stringify(SECTION_WRITTEN)}, (data) => dispatchEvent(new CustomEvent(${JSON.stringify(SECTION_WRITTEN)}, { detail: data.file })));
+    import.meta.hot.on(${JSON.stringify(SECTION_BROKEN)}, (data) => dispatchEvent(new CustomEvent(${JSON.stringify(SECTION_BROKEN)}, { detail: data.files })));
+    import.meta.hot.on(${JSON.stringify(SECTION_MENDED)}, (data) => dispatchEvent(new CustomEvent(${JSON.stringify(SECTION_MENDED)}, { detail: data.files })));
+    import.meta.hot.on(${JSON.stringify(SECTION_SWAPPED)}, (data) => dispatchEvent(new CustomEvent(${JSON.stringify(SECTION_SWAPPED)}, { detail: data.files })));
+  }
+} else {
+  import("${VIRTUAL_STAGE}${runtime}").then(({ boot }) => boot({
+    root: ${JSON.stringify(root)},
+    tokens: ${JSON.stringify(CANVAS_TOKENS)},
+    faces: ${JSON.stringify(CANVAS_FACES)},
+  }));
+}
+`;
+}
+
+/**
+ * A width's document's `shared` load, as an entry writes it: the app's
+ * global styles in order (a later sheet stands over an earlier one, as the
+ * app's own imports stack them), then the project's preview file.
+ */
+function sharedLoad(): string {
   const styles = globalStyles()
-    .map((style) => `  await import(${JSON.stringify(style)});`)
+    .map((style) => `      await import(${JSON.stringify(style)});`)
     .join("\n");
   const preview = previewFile();
-  return `import { mountStory } from "${VIRTUAL_STAGE}adapter.js";
-import { boot } from "${VIRTUAL_STAGE}${runtime}";
-const BASE = new URL(import.meta.url).pathname.replace(/\\/@id\\/.*$/, "");
-boot({
-  adapter: { mountStory },
-  shared: async () => {
+  return `async () => {
 ${styles}
 ${
   preview
-    ? `    const preview = await import(${JSON.stringify(preview)});
-    return preview.default ?? preview;`
-    : "    return {};"
+    ? `      const preview = await import(${JSON.stringify(preview)});
+      return preview.default ?? preview;`
+    : "      return {};"
 }
-  },
-  root: ${JSON.stringify(root)},
-  tokens: ${JSON.stringify(CANVAS_TOKENS)},
-  faces: ${JSON.stringify(CANVAS_FACES)},
-  load: (file, fresh) => {
-    import.meta.hot?.send(${JSON.stringify(SECTION_HELD)}, { file });
-    return import(/* @vite-ignore */ BASE + "/@id/__x00__${VIRTUAL}" + encodeURIComponent(file) + ".js" + (fresh ? "?t=" + Date.now() : ""));
-  },
-  moduleRunner: () => import(/* @vite-ignore */ BASE + "/@id/__x00__${VIRTUAL_STAGE}module-runner.js"),
-});
-if (import.meta.hot) {
-  import.meta.hot.on("vite:beforeUpdate", (payload) => dispatchEvent(new CustomEvent("cawco:updates", { detail: payload.updates.map((one) => one.path) })));
-  import.meta.hot.on("vite:afterUpdate", () => dispatchEvent(new CustomEvent("cawco:after-update")));
-  import.meta.hot.on("vite:error", (payload) => dispatchEvent(new CustomEvent("cawco:stage-error", { detail: payload.err })));
-  import.meta.hot.on(${JSON.stringify(SECTION_WRITTEN)}, (data) => dispatchEvent(new CustomEvent(${JSON.stringify(SECTION_WRITTEN)}, { detail: data.file })));
-  import.meta.hot.on(${JSON.stringify(SECTION_BROKEN)}, (data) => dispatchEvent(new CustomEvent(${JSON.stringify(SECTION_BROKEN)}, { detail: data.files })));
-  import.meta.hot.on(${JSON.stringify(SECTION_MENDED)}, (data) => dispatchEvent(new CustomEvent(${JSON.stringify(SECTION_MENDED)}, { detail: data.files })));
-  import.meta.hot.on(${JSON.stringify(SECTION_SWAPPED)}, (data) => dispatchEvent(new CustomEvent(${JSON.stringify(SECTION_SWAPPED)}, { detail: data.files })));
-}
-`;
+    }`;
 }
 
 /**
@@ -1903,6 +1919,61 @@ const graphPreloads = (urls: string[]): string =>
     .map((url) => `<link rel="modulepreload" href="${escapeAttr(url)}">`)
     .join("");
 
+/**
+ * The graph a canvas page's width's documents preload (canvas frame-doc.ts:
+ * the stories' sections and the adapter), listed as the page itself is
+ * served, by the page's key and then by its entry and its sections: kept
+ * for the last key a page was served at, which its width's documents ask
+ * at ({@link GENERATION_PARAM}). A page loaded again is served before the
+ * page it replaces closes; its width's documents are asked for after, once
+ * the stage has let go of every module's code ({@link noPageHolds}), and
+ * listing their graph then transformed all of it again (1.3 s of a warm
+ * MemberSetup page's 1.7 s) only to name modules the browser already kept.
+ */
+let widthGraphs: { key: string; graphs: Map<string, string[]> } | null = null;
+
+/** The graph a width's document preloads, by its entry and its sections. */
+const widthGraphName = (entry: string, loaded: string[]): string =>
+  [entry, ...loaded].join("\n");
+
+/** A canvas page's graph, its runtime's, and its width's documents' ({@link widthGraphs}), at the key the page is served at. */
+async function canvasPageGraph(
+  dev: DevServer,
+  by: string | null,
+  entry: string,
+  loaded: string[]
+): Promise<{ key: string; urls: string[] }> {
+  const runtime =
+    by === "stage" ? CANVAS_READER_RUNTIME : CANVAS_RUNTIME_MODULE;
+  const frames = await settledClosureOf(dev, loaded, [entry, CANVAS_ADAPTER]);
+  const urls = await settledClosureOf(dev, [], [entry, runtime]);
+  // One key for the page's tags and its graph's list, read once its graph has settled.
+  const key = generationOf(dev);
+  if (widthGraphs?.key !== key) {
+    widthGraphs = { key, graphs: new Map() };
+  }
+  widthGraphs.graphs.set(widthGraphName(entry, loaded), frames);
+  return { key, urls };
+}
+
+/** A width's document's graph at its canvas page's key: the one listed as the page was served, else read now. */
+async function widthDocumentGraph(
+  dev: DevServer,
+  pageKey: string | null,
+  entry: string,
+  loaded: string[]
+): Promise<{ key: string; urls: string[] }> {
+  const listed =
+    pageKey && widthGraphs?.key === pageKey
+      ? widthGraphs.graphs.get(widthGraphName(entry, loaded))
+      : undefined;
+  if (pageKey && listed) {
+    return { key: pageKey, urls: listed };
+  }
+  const urls = await settledClosureOf(dev, loaded, [entry, CANVAS_ADAPTER]);
+  return { key: pageKey || generationOf(dev), urls };
+}
+
 /** The canvas's page, through the project's own HTML transforms. */
 async function serveCanvas(
   dev: DevServer,
@@ -1925,10 +1996,17 @@ async function serveCanvas(
     freshen(dev);
     // The stage's own page reads the report: its entry is the reader's; every other page's draws alone.
     const entry = by === "stage" ? CANVAS_READER_ENTRY : CANVAS_ENTRY;
-    const urls = await settledClosureOf(dev, loaded, entry);
-    // One key for the page's tags and its graph's list, read once its graph has settled.
-    const key = generationOf(dev);
-    const preloads = graphPreloads(urls);
+    const { key, urls } = asked.has(WIDTH_DOCUMENT_PARAM)
+      ? await widthDocumentGraph(
+          dev,
+          asked.get(GENERATION_PARAM),
+          entry,
+          loaded
+        )
+      : await canvasPageGraph(dev, by, entry, loaded);
+    const preloads = asked.has(WIDTH_DOCUMENT_PARAM)
+      ? graphPreloads(urls)
+      : `${graphPreloads(urls)}<meta name="${GENERATION_PARAM}" content="${escapeAttr(key)}">`;
     const html = keyedPage(
       await dev.transformIndexHtml(
         req.url ?? CANVAS_PATH,
@@ -2037,10 +2115,6 @@ interface ConfigPlugin {
  * faces' rules name their files under the build's `base`.
  */
 function builtEntry(stories: Record<string, string[]>, base: string): string {
-  const styles = globalStyles()
-    .map((style) => `  await import(${JSON.stringify(style)});`)
-    .join("\n");
-  const preview = previewFile();
   const sections = Object.entries(stories)
     .map(([file, names]) => {
       const each = names.map(
@@ -2050,49 +2124,43 @@ function builtEntry(stories: Record<string, string[]>, base: string): string {
       return `  ${JSON.stringify(file)}: {\n${each.join("\n")}\n  },`;
     })
     .join("\n");
-  return `import { mountStory } from "${VIRTUAL_STAGE}adapter.js";
-import { boot } from "${VIRTUAL_STAGE}runtime.js";
-const SECTIONS = {
+  return `if (new URLSearchParams(location.search).has(${JSON.stringify(WIDTH_DOCUMENT_PARAM)})) {
+  const SECTIONS = {
 ${sections}
-};
-/** The stories of states file \`file\` the page draws: its \`story\`s (\`Story\` or \`file:Story\`), else every one. */
-const drawnOf = (file) => {
-  const own = SECTIONS[file] ?? {};
-  const asked = new URLSearchParams(location.search).getAll("story").flatMap((name) => {
-    const cut = name.lastIndexOf(":");
-    const inFile = cut > 0 ? name.slice(0, cut) : file;
-    const story = cut > 0 ? name.slice(cut + 1) : name;
-    return inFile === file && story in own ? [story] : [];
-  });
-  return asked.length > 0 ? asked : Object.keys(own);
-};
-boot({
-  adapter: { mountStory },
-  shared: async () => {
-${styles}
-${
-  preview
-    ? `    const preview = await import(${JSON.stringify(preview)});
-    return preview.default ?? preview;`
-    : "    return {};"
+  };
+  /** The stories of states file \`file\` the page draws: its \`story\`s (\`Story\` or \`file:Story\`), else every one. */
+  const drawnOf = (file) => {
+    const own = SECTIONS[file] ?? {};
+    const asked = new URLSearchParams(location.search).getAll("story").flatMap((name) => {
+      const cut = name.lastIndexOf(":");
+      const inFile = cut > 0 ? name.slice(0, cut) : file;
+      const story = cut > 0 ? name.slice(cut + 1) : name;
+      return inFile === file && story in own ? [story] : [];
+    });
+    return asked.length > 0 ? asked : Object.keys(own);
+  };
+  window.__cawcoFrame = import("${VIRTUAL_STAGE}adapter.js").then(({ mountStory }) => ({
+    adapter: { mountStory },
+    shared: ${sharedLoad()},
+    load: async (file) => {
+      const own = SECTIONS[file];
+      if (!own) {
+        throw new Error(file + " is not in this build of the design graph.");
+      }
+      const parts = await Promise.all(drawnOf(file).map((name) => own[name]()));
+      if (parts.length === 0) {
+        throw new Error(file + " has no story to draw.");
+      }
+      return { SHEET: parts[0].SHEET, module: Object.assign({}, ...parts.map((part) => part.module)) };
+    },
+  }));
+} else {
+  import("${VIRTUAL_STAGE}runtime.js").then(({ boot }) => boot({
+    root: ${JSON.stringify(root)},
+    tokens: ${JSON.stringify(CANVAS_TOKENS)},
+    faces: ${JSON.stringify(CANVAS_FACES.replaceAll("url(faces/", `url(${base}faces/`))},
+  }));
 }
-  },
-  root: ${JSON.stringify(root)},
-  tokens: ${JSON.stringify(CANVAS_TOKENS)},
-  faces: ${JSON.stringify(CANVAS_FACES.replaceAll("url(faces/", `url(${base}faces/`))},
-  framed: (sheet) => !!sheet.href && sheet.href.startsWith(new URL(${JSON.stringify(base)}, location.href).href),
-  load: async (file) => {
-    const own = SECTIONS[file];
-    if (!own) {
-      throw new Error(file + " is not in this build of the design graph.");
-    }
-    const parts = await Promise.all(drawnOf(file).map((name) => own[name]()));
-    if (parts.length === 0) {
-      throw new Error(file + " has no story to draw.");
-    }
-    return { SHEET: parts[0].SHEET, module: Object.assign({}, ...parts.map((part) => part.module)) };
-  },
-});
 `;
 }
 
@@ -2227,11 +2295,8 @@ function builtPlugin(ask: CanvasBuildAsk, page: string, out: BuiltRead) {
             out.inputs.add(file);
           }
         }
-        // The page is answered by the hub itself, never as a file of the build; each sheet is written as a frame answers it.
+        // The page is answered by the hub itself, never as a file of the build.
         for (const [fileName, output] of Object.entries(bundle)) {
-          if (output.type === "asset" && fileName.endsWith(".css")) {
-            output.source = framedCss(String(output.source));
-          }
           if (output.type === "asset" && fileName.endsWith(page)) {
             out.document = String(output.source);
             delete bundle[fileName];
@@ -3039,7 +3104,7 @@ async function staticImportsOf(dev: DevServer, url: string): Promise<string[]> {
 async function closureOf(
   dev: DevServer,
   files: string[],
-  entry: string
+  entries: string[]
 ): Promise<string[]> {
   const { base } = dev.config;
   const asPage = (address: string) => `${base}${address.slice(1)}`;
@@ -3061,7 +3126,7 @@ async function closureOf(
     await Promise.all(imports.map(visit));
   };
   await Promise.all(
-    [asPage(VITE_CLIENT), asPage(entry), ...sections].map(visit)
+    [VITE_CLIENT, ...entries].map(asPage).concat(sections).map(visit)
   );
   // A section's module is a dynamic import of an address the runtime builds, which Vite asks for with `?import` first.
   return order.map((url) =>
@@ -3085,13 +3150,13 @@ const DEPENDENCY_ROUNDS = 3;
 async function settledClosureOf(
   dev: DevServer,
   files: string[],
-  entry: string
+  entries: string[]
 ): Promise<string[]> {
   const optimizer = () => dev.environments.client.depsOptimizer;
   let urls: string[] = [];
   for (let round = 0; round < DEPENDENCY_ROUNDS; round += 1) {
     const build = optimizer()?.metadata.browserHash;
-    urls = await closureOf(dev, files, entry);
+    urls = await closureOf(dev, files, entries);
     const building = Object.values(optimizer()?.metadata.discovered ?? {})
       .map((one) => one.processing)
       .filter((one): one is Promise<void> => one !== undefined);
@@ -3112,6 +3177,10 @@ const withQuery = (url: string, query: string): string => {
 /** The canvas page's entry (the stage's own page's, the reader's), and Vite's client, by the addresses the page asks for them. */
 const CANVAS_ENTRY = `/@id/__x00__${VIRTUAL_STAGE}entry.js`;
 const CANVAS_READER_ENTRY = `/@id/__x00__${VIRTUAL_STAGE}reader-entry.js`;
+/** What the canvas's entry imports as it runs: the canvas page's runtime (the stage's own page's, with its reader), and a width's document's adapter. */
+const CANVAS_RUNTIME_MODULE = `/@id/__x00__${VIRTUAL_STAGE}runtime.js`;
+const CANVAS_READER_RUNTIME = `/@id/__x00__${VIRTUAL_STAGE}reader.js`;
+const CANVAS_ADAPTER = `/@id/__x00__${VIRTUAL_STAGE}adapter.js`;
 const VITE_CLIENT = "/@vite/client";
 
 /**

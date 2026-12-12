@@ -49,6 +49,8 @@ const say = (message: PageSays): void =>
 export interface EmbedColumn {
   /** What is still arriving in it, each settling once it has: a finite animation a story set off (a Svelte `in:`, a fold; never a loop) at its end, a picture once it loaded or failed. */
   arriving: () => Promise<unknown>[];
+  /** The width's documents its stories draw in (frame-doc.ts), each once it is open. */
+  docs: () => Document[];
   /** The column's element: its height is the shape's. */
   el: HTMLElement;
   /** Why it can't draw what its Preview names, in plain words; null while it draws. */
@@ -68,6 +70,8 @@ export interface EmbedTeller {
   changed: () => void;
   /** A states file's stories mounted afresh (loaded, or loaded again as it was edited): the next shape is theirs at rest, once they settle. */
   mounted: () => void;
+  /** A width's document its stories draw in, open: a press or a key in it is a person's in the embed. */
+  watch: (doc: Document) => void;
 }
 
 /**
@@ -125,15 +129,15 @@ export function tellHolder(column: EmbedColumn): EmbedTeller {
    * calls page's crop, said a screen's 900px first and its own 88 after).
    */
   let atRest = true;
-  for (const input of ["pointerdown", "keydown"] as const) {
-    document.addEventListener(
-      input,
-      () => {
-        atRest = false;
-      },
-      true
-    );
-  }
+  const acted = () => {
+    atRest = false;
+  };
+  const watch = (doc: Document) => {
+    for (const input of ["pointerdown", "keydown"] as const) {
+      doc.addEventListener(input, acted, true);
+    }
+  };
+  watch(document);
   /** When the page holding it said its box stood in its view, by `performance.now()`; null until then. */
   let seenAt: number | null = null;
   /** When its stories last mounted, by `performance.now()`: a story's settling is counted from its mount as much as from its being seen. */
@@ -212,8 +216,11 @@ export function tellHolder(column: EmbedColumn): EmbedTeller {
     const from = waitFrom();
     const capped = from !== null && performance.now() - from >= longest;
     if (!(settledOnce || capped)) {
-      if (document.fonts.status !== "loaded") {
-        document.fonts.ready.then(ask, ask);
+      const loading = [document, ...column.docs()].find(
+        (doc) => doc.fonts.status !== "loaded"
+      );
+      if (loading) {
+        loading.fonts.ready.then(ask, ask);
         return;
       }
       // Arrived, it lays out (and what follows it starts) in that frame: read again then.
@@ -294,5 +301,6 @@ export function tellHolder(column: EmbedColumn): EmbedTeller {
       uncutSince = null;
       mountedAt = performance.now();
     },
+    watch,
   };
 }

@@ -31,7 +31,11 @@
  * On every page, framed or not, a focus asked for while the stage mounts
  * or plays a story is taken with `preventScroll` (held-scroll.ts
  * `pageStill`): it never scrolls the page under the person.
+ *
+ * Each window the stage draws in is held so: the canvas page's own, and
+ * each width's document a story mounts in (frame-doc.ts).
  */
+import { isA } from "@cawco/core/realm";
 import { pageStill, personActing } from "./held-scroll";
 import { stateClass } from "./pseudo";
 
@@ -45,11 +49,12 @@ const TEXT_FIELD =
 
 type Focusable = HTMLElement | SVGElement;
 
-/** The person's own focus: the page's held one, else the browser's. Set by {@link holdFocus}. */
-let pageFocus: () => Element | null = () => document.activeElement;
+/** Each held window's own focus, its held one else the browser's, by its document. Set by {@link holdFocus}. */
+const focusOf = new WeakMap<Document, () => Element | null>();
 
-/** The focus the person's page has: what the stage's own code puts back after a play on the drawing (stage.ts `giveBack`). */
-export const focusOfPage = (): Element | null => pageFocus();
+/** The focus document `doc` has (the canvas page's when none is named): what the stage's own code puts back after a play on a drawing (stage.ts `giveBack`). */
+export const focusOfPage = (doc: Document = document): Element | null =>
+  (focusOf.get(doc) ?? (() => doc.activeElement))();
 
 /** A focus held in the page: its element, its classes and its events. */
 interface Hold {
@@ -60,30 +65,34 @@ interface Hold {
 }
 
 /**
- * Every focus the page asks for: held while its frame lacks the window's
- * focus (in a frame alone), and taken with `preventScroll` while the stage
- * mounts or plays a story. Once per page.
+ * Every focus window `win` asks for: held while its frame lacks the
+ * window's focus (in a frame alone), and taken with `preventScroll` while
+ * the stage mounts or plays a story. Once per window.
  */
-export function holdFocus(): void {
-  const framed = window.parent !== window;
-  const html = HTMLElement.prototype;
-  const svg = SVGElement.prototype;
+export function holdFocus(win: Window & typeof globalThis): void {
+  if (focusOf.has(win.document)) {
+    return;
+  }
+  const doc = win.document;
+  const framed = win.parent !== win;
+  const html = win.HTMLElement.prototype;
+  const svg = win.SVGElement.prototype;
   const nativeFocus = { html: html.focus, svg: svg.focus };
   const nativeBlur = { html: html.blur, svg: svg.blur };
   const realFocus = (el: Focusable, options?: FocusOptions) =>
-    (el instanceof HTMLElement ? nativeFocus.html : nativeFocus.svg).call(
+    (isA(el, "HTMLElement") ? nativeFocus.html : nativeFocus.svg).call(
       el,
       options
     );
   const realBlur = (el: Focusable) =>
-    (el instanceof HTMLElement ? nativeBlur.html : nativeBlur.svg).call(el);
+    (isA(el, "HTMLElement") ? nativeBlur.html : nativeBlur.svg).call(el);
   const active = Object.getOwnPropertyDescriptor(
-    Document.prototype,
+    win.Document.prototype,
     "activeElement"
   )?.get;
   /** The person's last input here: a press draws no ring on a control focused after it. */
   let lastInput: "key" | "pointer" | null = null;
-  addEventListener(
+  win.addEventListener(
     "pointerdown",
     (event) => {
       if (event.isTrusted) {
@@ -92,7 +101,7 @@ export function holdFocus(): void {
     },
     true
   );
-  addEventListener(
+  win.addEventListener(
     "keydown",
     (event) => {
       if (event.isTrusted) {
@@ -116,7 +125,7 @@ export function holdFocus(): void {
       related: Element | null
     ) =>
       el.dispatchEvent(
-        new FocusEvent(type, {
+        new win.FocusEvent(type, {
           bubbles: type === "focusin" || type === "focusout",
           composed: true,
           relatedTarget: related,
@@ -134,8 +143,7 @@ export function holdFocus(): void {
       for (let at: Element | null = el; at;) {
         mark(at, stateClass("focus-within"));
         const root = at.getRootNode();
-        at =
-          at.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+        at = at.parentElement ?? (isA(root, "ShadowRoot") ? root.host : null);
       }
     };
     const move = (next: Focusable | null) => {
@@ -159,7 +167,7 @@ export function holdFocus(): void {
     return { move, now };
   };
   const pageHold = hold();
-  pageFocus = () => pageHold.now() ?? active?.call(document) ?? null;
+  focusOf.set(doc, () => pageHold.now() ?? active?.call(doc) ?? null);
 
   const takes = (el: Focusable) =>
     el.isConnected &&
@@ -169,7 +177,7 @@ export function holdFocus(): void {
     el.checkVisibility();
 
   /** Whether the page's focus is held: in a frame that lacks the window's focus, outside the person's own press or key. */
-  const holdsPage = () => framed && !document.hasFocus() && !personActing();
+  const holdsPage = () => framed && !doc.hasFocus() && !personActing();
 
   function focus(this: Focusable, options?: FocusOptions) {
     if (holdsPage()) {
@@ -199,7 +207,7 @@ export function holdFocus(): void {
   svg.blur = blur;
   // Code reading `activeElement` sees the page's held focus while one is held, else the browser's.
   if (active) {
-    Object.defineProperty(Document.prototype, "activeElement", {
+    Object.defineProperty(win.Document.prototype, "activeElement", {
       configurable: true,
       enumerable: true,
       get(this: Document) {
@@ -209,10 +217,10 @@ export function holdFocus(): void {
     });
   }
   // The window's focus came to the frame (their press, Tab into it): the browser's focus is the page's now.
-  addEventListener(
+  win.addEventListener(
     "focus",
     (event) => {
-      if (event.target === window && pageHold.now()) {
+      if (event.target === win && pageHold.now()) {
         pageHold.move(null);
       }
     },

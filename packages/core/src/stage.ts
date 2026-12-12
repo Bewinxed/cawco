@@ -369,6 +369,18 @@ export const pageByOf = (params: URLSearchParams): PageBy => {
 /** The canvas page's query that opens it to measure a move (core stage-measure.ts): the state's section loaded alone, nothing read in the rig or played for the report. */
 export const MEASURE_PARAM = "measure";
 
+/** The canvas page's query that serves it as a width's document (agent canvas frame-doc.ts): the stories' document, not the canvas's own page. */
+export const WIDTH_DOCUMENT_PARAM = "frame";
+
+/**
+ * A width's document's query naming its canvas page's module key (the
+ * stage's generation the page was served at), and the page's meta that
+ * carries it: the page and its width's documents run one generation's code,
+ * so a page loaded again reads all of it from the browser's cache, though
+ * the stage let go of the last page's generation as that page closed.
+ */
+export const GENERATION_PARAM = "generation";
+
 /** The canvas page's query naming the one state a stage's render is asked for (`Story`, or `file:Story`): the page sweeps that state's section alone ({@link sweptFiles}). */
 export const RENDER_STATE_PARAM = "state";
 

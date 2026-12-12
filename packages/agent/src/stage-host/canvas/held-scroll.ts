@@ -22,7 +22,12 @@
  * person's own press or key ({@link personActing}) is theirs and goes
  * through: a drawing's own "back to top" pressed while a mount runs still
  * scrolls. The stage's own scrolls pass through {@link stageScroll}.
+ *
+ * Each window the stage draws in is held so: the canvas page's own, and
+ * each width's document a story mounts in (frame-doc.ts), whose scroll
+ * into view would otherwise scroll the page holding it too.
  */
+import { isA, styleOf } from "@cawco/core/realm";
 
 /** The person's own presses and keys: what a page does inside one is theirs. */
 const PERSON_ACTS: ReadonlySet<string> = new Set([
@@ -41,11 +46,15 @@ const PERSON_ACTS: ReadonlySet<string> = new Set([
   "keyup",
 ]);
 
-/** Whether the event being handled now is the person's own press or key on this page. */
-export const personActing = (): boolean => {
-  const now = window.event;
-  return !!now?.isTrusted && PERSON_ACTS.has(now.type);
-};
+/** The windows held ({@link holdPageScroll}): the canvas page's and each width's document's. */
+const held = new Set<Window>();
+
+/** Whether the event being handled now, in any window held, is the person's own press or key. */
+export const personActing = (): boolean =>
+  [window, ...held].some((one) => {
+    const now = one.event;
+    return !!now?.isTrusted && PERSON_ACTS.has(now.type);
+  });
 
 /** How many mounts and plays run now. */
 let holds = 0;
@@ -77,18 +86,20 @@ export function stageScroll(scroll: () => void): void {
   }
 }
 
-/** Whether `el` scrolls the page: its scrolling element, or the root or body standing for it. */
-const isPage = (el: Element): boolean =>
-  el === document.scrollingElement ||
-  el === document.documentElement ||
-  el === document.body;
+/** Whether `el` scrolls its document's page: its scrolling element, or the root or body standing for it. */
+const isPage = (el: Element): boolean => {
+  const doc = el.ownerDocument;
+  return (
+    el === doc.scrollingElement || el === doc.documentElement || el === doc.body
+  );
+};
 
 const SCROLLS = /^(auto|scroll|hidden)$/u;
 
 /** `el`'s parent box, crossing out of a shadow root; null past the root. */
 const parentOf = (el: Element): Element | null => {
   const root: Node = el.getRootNode();
-  return el.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+  return el.parentElement ?? (isA(root, "ShadowRoot") ? root.host : null);
 };
 
 const CONTAINS = /\b(paint|layout|strict|content)\b/u;
@@ -130,14 +141,14 @@ const holdsPositioned = (style: CSSStyleDeclaration, fixed: boolean): boolean =>
  * highlighted item as the board mounted.
  */
 function containerOf(el: Element): Element | null {
-  const { position } = getComputedStyle(el);
+  const { position } = styleOf(el);
   const fixed = position === "fixed";
   const positioned = fixed || position === "absolute";
   for (let at = parentOf(el); at; at = parentOf(at)) {
     if (isPage(at)) {
       return at;
     }
-    if (!positioned || holdsPositioned(getComputedStyle(at), fixed)) {
+    if (!positioned || holdsPositioned(styleOf(at), fixed)) {
       return at;
     }
   }
@@ -150,7 +161,7 @@ function scrollerOf(el: Element): Element | null {
     if (isPage(at)) {
       return at;
     }
-    const style = getComputedStyle(at);
+    const style = styleOf(at);
     const scrolls =
       (SCROLLS.test(style.overflowY) && at.scrollHeight > at.clientHeight) ||
       (SCROLLS.test(style.overflowX) && at.scrollWidth > at.clientWidth);
@@ -202,20 +213,28 @@ function alignBy(
   }
 }
 
-/** Patches the page's scroll calls so {@link stillPage} stops a component's attempts on the page's scroll. Once per page. */
-export function holdPageScroll(): void {
-  const page = { scroll, scrollTo, scrollBy };
-  const proto = Element.prototype;
+/** Patches window `win`'s scroll calls so {@link stillPage} stops a component's attempts on its page's scroll. Once per window. */
+export function holdPageScroll(win: Window & typeof globalThis): void {
+  if (held.has(win)) {
+    return;
+  }
+  held.add(win);
+  const page = {
+    scroll: win.scroll,
+    scrollTo: win.scrollTo,
+    scrollBy: win.scrollBy,
+  };
+  const proto = win.Element.prototype;
   const nativeBy = proto.scrollBy;
   for (const name of ["scroll", "scrollTo", "scrollBy"] as const) {
     const ownOfWindow = page[name];
-    Object.defineProperty(window, name, {
+    Object.defineProperty(win, name, {
       configurable: true,
       enumerable: true,
       writable: true,
       value: (...args: unknown[]) => {
         if (!pageStill()) {
-          Reflect.apply(ownOfWindow, window, args);
+          Reflect.apply(ownOfWindow, win, args);
         }
       },
     });

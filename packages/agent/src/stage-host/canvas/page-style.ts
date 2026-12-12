@@ -8,13 +8,11 @@
  * agent's dials) are the panel's, never this page's.
  */
 
-import { WINDOW_INSET, WINDOW_VW } from "./width";
+/** What the page keeps below a drawing at its own window, px (the stage's gutter at its foot; its top is the screen's, the head floating over it): a width's document at that window stands as tall as the window less it (runtime.ts `sizeFrame`). None on a page that keeps none. */
+export const WINDOW_INSET = "--cawco-window-inset";
 
 /** The page's own rules: the page, a section that didn't load, the skeleton, the rig, the stage and its rings. */
 const PAGE_CSS = `
-/* A body at the page's own window carries its screen across as this (width.ts WINDOW_VW): registered, it computes to px on
-   that body, so a container a story lays out inside it answers no viewport length. */
-@property ${WINDOW_VW} { syntax: "<length>"; inherits: false; initial-value: 0px; }
 /* How far past its sides a drawing's ink stands before the frame cuts it, as one length: Chrome takes overflow-clip-margin
    as a bare length alone and drops a calc() (computed 0px, so every ring on a drawing's sides was cut). Registered, it
    computes the token sum to px on the frame, and the margin reads that px. */
@@ -63,13 +61,13 @@ html.cawco-canvas-page[data-theme="dark"] { color-scheme: dark; }
   color: var(--color-tx-2); white-space: nowrap; }
 .cawco-section-failed-place > span:first-child { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
 .cawco-section-failed-place > span:last-child { flex: none; }
-.cawco-frame-body { position: relative; min-inline-size: 24px; min-block-size: 16px; }
-/* The rig reads each drawing off screen at the drawing's own top on the stage (--stage-top): a layer the window's foot holds is
-   read as tall on both, so the report's box and the picture agree. */
-.cawco-rig { position: fixed; inset-inline-start: -20000px; inset-block-start: var(--stage-top, 0px); visibility: visible; pointer-events: none; }
-/* A probe held still while its values are read (runtime.ts probe): no keyframes run and no transition starts in it. */
-.cawco-rig .cawco-held, .cawco-rig .cawco-held *, .cawco-rig .cawco-held *::before, .cawco-rig .cawco-held *::after {
-  animation-name: none !important; transition-property: none !important; }
+/* A width's document (frame-doc.ts): a viewport as wide as its width and as tall as its screen, which the mode sizes
+   (runtime.ts \`sizeFrame\`); its document's own page drawn in it, no border of its own. */
+.cawco-width-frame { display: block; box-sizing: content-box; inline-size: var(--view-w, 100%); block-size: var(--view-h, 100dvh);
+  border: 0; margin: 0; padding: 0; background: transparent; }
+/* The rig's width's document (rig.ts): a viewport like any other, laid out and drawn where nobody sees it, under the page,
+   so its frames come and its loops run as a drawing's in view do. */
+.cawco-rig { position: fixed; inset-block-start: 0; inset-inline-start: 0; z-index: -1; opacity: 0; pointer-events: none; }
 
 /* The stage (stage.ts): the component on the page it lives on, the page's gutter round it (the head's inset in the panel),
    the page itself the scroller, never scaled. Beside the drawing the gutter gives way to it (stage.ts sets --stage-gutter):
@@ -80,9 +78,9 @@ html.cawco-canvas-page[data-theme="dark"] { color-scheme: dark; }
 html.cawco-stage-page { overflow: auto; overscroll-behavior: contain; scrollbar-gutter: auto;
   background: var(--stage-ground, var(--color-bg));
   scroll-padding-block-start: var(--stage-room, 0px);
-  /* Where a drawing's top stands on the page: the column's padding over it, the head's room in it (the rig's too). */
+  /* Where a drawing's top stands on the page: the column's padding over it, the head's room in it. */
   --stage-top: calc(var(--spacing-space-4) + var(--stage-room, 0px));
-  /* What the column keeps below a drawing whose screen is the window's (width.ts \`windowDown\`, the design graph's Adapt): its
+  /* What the column keeps below a drawing whose screen is the window's (runtime.ts \`sizeFrame\`, the design graph's Adapt): its
      gutter alone. The window's top is the screen's too, the head floating over it as a bar over a screen, so an h-dvh app
      stands from the window's top, as tall as the window less the gutter at its foot, and reads the head's room as its top
      inset (--stage-room, stage.ts), the way a page reads a safe area's. */
@@ -106,23 +104,21 @@ html.cawco-stage-page .cawco-canvas { display: flex; flex-direction: column; ali
    window's top, under the head, and scrolls inside itself beneath it; any other drawing stands under the column's padding,
    clear of the head, its inset none: the head's room is a drawing's to keep clear only where it stands under it. */
 html.cawco-stage-page.cawco-stage-screen .cawco-canvas { padding-block-start: 0; }
-html.cawco-stage-page:not(.cawco-stage-screen) .cawco-stage-frame { --stage-room: 0px; }
-/* The drawing laid out at its width (a container its rules answer), shown at its own: no paper stands beside a component held
-   to its measure. Its height held while the next drawing mounts, so the page's scroll stays where it stood. What spills
-   past its sides is cut, but no nearer than a popover's shadow reaches (DESIGN.md, Shadows: the overlay's 48px blur): cut at
-   the gutter, a popover's shadow stood as a grey box beside it, its hard sides running down past its foot. */
-/* A layer its story opened (a popover portalled to the body or fixed in place) is held whole: the frame grows by its margins as
-   far as the layer reaches below it and past its end (layers.ts \`holdLayers\`), its own box and origin kept, so the drawing, its
-   rings and its guides stand where they stood, the layer where its kit placed it, and the page scrolls to it. */
-.cawco-stage-frame { position: relative; inline-size: var(--frame-w); min-block-size: max(var(--held-h, 0px), var(--against-h, 0px));
-  margin-block-end: var(--layers-bottom, 0px); margin-inline-end: var(--layers-right, 0px);
-  --stage-ink-reach: calc(2 * var(--spacing-space-8)); overflow-x: clip; overflow-clip-margin: var(--stage-ink-reach); }
+/* The drawing: its width's document laid out at its width and as tall as its screen, shown at its own width and as tall as it
+   and the layers its story opened stand (stage.ts \`laid\`, layers.ts \`holdLayers\`): no paper stands beside a component held to
+   its measure, and a popover stands whole where its kit placed it. Its height held while the next drawing mounts, so the page's
+   scroll stays where it stood. What spills past its sides is cut, but no nearer than a popover's shadow reaches (DESIGN.md,
+   Shadows: the overlay's 48px blur): cut at the gutter, a popover's shadow stood as a grey box beside it, its hard sides
+   running down past its foot. */
+.cawco-stage-frame { position: relative; inline-size: calc(var(--frame-w) + var(--layers-right, 0px));
+  block-size: max(var(--held-h, 0px), var(--against-h, 0px), calc(var(--frame-h, 0px) + var(--layers-bottom, 0px)));
+  --stage-ink-reach: calc(2 * var(--spacing-space-8)); overflow: clip; overflow-clip-margin: var(--stage-ink-reach); }
 .cawco-stage-frame[hidden] { display: none; }
 /* A press on another states file (stage.ts \`reach\`): the drawing that stood is the wait's stand-in at once, dimmed and
    pulsing as the skeleton recipe does, until the next one mounts in its place. */
-.cawco-stage-frame[data-arriving] > .cawco-stage-drawing { opacity: 0.5; pointer-events: none; }
+.cawco-stage-frame[data-arriving] > .cawco-width-frame { opacity: 0.5; pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) {
-  .cawco-stage-frame[data-arriving] > .cawco-stage-drawing { animation: cawco-pulse var(--duration-loop) var(--ease-in-out) infinite; }
+  .cawco-stage-frame[data-arriving] > .cawco-width-frame { animation: cawco-pulse var(--duration-loop) var(--ease-in-out) infinite; }
 }
 /* Another states file cross-fading into the drawing's frame (stage.ts \`crossFade\`): the browser's pictures of the two. */
 ::view-transition-old(cawco-stage-drawing), ::view-transition-new(cawco-stage-drawing) {
@@ -133,7 +129,7 @@ html.cawco-stage-page:not(.cawco-stage-screen) .cawco-stage-frame { --stage-room
 .cawco-stage-frame.cawco-stage-beside { inline-size: calc(2 * var(--frame-w) + var(--spacing-space-6)); }
 .cawco-stage-beside > .cawco-stage-against { left: calc(var(--frame-w) + var(--spacing-space-6)); visibility: visible; }
 .cawco-stage-flipped > .cawco-stage-against { visibility: visible; }
-.cawco-stage-flipped > .cawco-stage-drawing { visibility: hidden; }
+.cawco-stage-flipped > .cawco-width-frame { visibility: hidden; }
 /* Side by side, each drawing named over its own column. */
 .cawco-stage-names { display: flex; gap: var(--spacing-space-6); font: var(--font-weight-normal) var(--text-sm) / var(--leading-sm) var(--font-sans); color: var(--color-tx-2); }
 .cawco-stage-names[hidden] { display: none; }
@@ -177,12 +173,11 @@ html.cawco-stage-page:not(.cawco-stage-screen) .cawco-stage-frame { --stage-room
 .cawco-guides text { font: var(--font-weight-normal) var(--text-sm) / var(--leading-sm) var(--font-sans); font-variant-numeric: tabular-nums; fill: var(--color-danger); text-anchor: middle;
   dominant-baseline: central; paint-order: stroke; stroke: var(--color-bg); stroke-width: 3px; stroke-linejoin: round; }
 /* A decision page's Preview (by=embed) and a map's card (by=map), drawn by the stage (stage.ts bootColumn): each story it
-   names a drawing, one under another, each at its own width, 1 CSS px per px. A drawing of no width of its own answers
-   its story's width conditions at the canvas's width (canvas width.ts). */
+   names a drawing, one under another, each in its width's document, 1 CSS px per px. */
 html.cawco-column-page, html.cawco-column-page body { margin: 0; }
-html.cawco-column-page .cawco-canvas { container: cawco-width / inline-size; }
 .cawco-column { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spacing-space-3); }
-.cawco-column-part { display: contents; }
+/* A run of a column's stories at one width: its width's document shown as tall and as wide as its drawings stand. */
+.cawco-column-run { overflow: clip; overflow-clip-margin: calc(2 * var(--spacing-space-8)); }
 /* A Preview stands in the page's own flow on the surface the decision page draws its Preview on; the page holding it makes
    its frame as tall as the column and as wide as its widest story (CANVAS_EMBED_SIZE) and scrolls it sideways where its
    room is narrower, and a wheel or a finger on it scrolls that page. */
@@ -204,6 +199,32 @@ html.cawco-map .cawco-column { position: absolute; inset-block-start: 0; inset-i
   box-shadow: var(--edge-flat-shadow), var(--lift-shadow); font: var(--font-weight-medium) var(--text-base) / var(--leading-base) var(--font-sans); color: var(--color-tx); cursor: pointer; }
 @media (hover: hover) { .cawco-stage-failed button:hover { background: var(--color-ui); } }
 .cawco-sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+`;
+
+/**
+ * What the page sets at the head of each width's document (frame-doc.ts),
+ * ahead of the project's sheets: the document's own page, no margin, and
+ * no scroll of its own (its viewport is as tall as what it draws, stage.ts
+ * `laid`); its root and body as tall as the viewport, never as what they
+ * hold, so a drawing mounting resizes neither (an app's observer of the
+ * root, as the dashboard's `deliverWithRoot` is, delivered it again in the
+ * same frame and the browser held it back: "ResizeObserver loop completed
+ * with undelivered notifications" at every mount); its drawings one under
+ * another from its top; a body's floor;
+ * and a probe held still while its values are read (rig.ts `probe`): no
+ * keyframes run and no transition starts in it.
+ */
+export const FRAME_CSS = `
+html.cawco-frame-page, html.cawco-frame-page body { margin: 0; block-size: 100%; }
+html.cawco-frame-page { overflow: hidden; }
+#cawco-frame { display: flex; flex-direction: column; align-items: flex-start; }
+.cawco-frame-body { position: relative; min-inline-size: 24px; min-block-size: 16px; }
+/* A column's drawing (stage.ts bootColumn): as wide as its body, grown at its foot and its end round the layers its story
+   opened (layers.ts holdLayers), cut to its crop where its story names one (ink.ts holdCrop). */
+.cawco-column-frame { position: relative; box-sizing: content-box; padding-block-end: var(--layers-bottom, 0px);
+  padding-inline-end: var(--layers-right, 0px); }
+.cawco-held, .cawco-held *, .cawco-held *::before, .cawco-held *::after {
+  animation-name: none !important; transition-property: none !important; }
 `;
 
 export interface PageStyleOptions {

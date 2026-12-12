@@ -66,6 +66,7 @@ import { readWithin } from "@cawco/core/bounded";
 import { isRecord } from "@cawco/core/is-record";
 import type { LayoutRead } from "@cawco/core/layout-guides";
 import type { PageBody } from "@cawco/core/page-wire";
+import { isA, SizeWatch, styleOf, viewOf } from "@cawco/core/realm";
 import {
   type AnimationRead,
   argDirectionsOf,
@@ -78,6 +79,7 @@ import {
   type PageError,
   type PropMeta,
   type Story,
+  screenHeight,
   storyRefOf,
 } from "@cawco/core/stage";
 import { EMBED_ARGS_PARAM } from "@cawco/core/stage-build";
@@ -139,6 +141,7 @@ import {
 import { graphWords as words } from "@cawco/core/words/graph";
 import { measureWords } from "@cawco/core/words/stage-measure";
 import { stageRenderWords } from "@cawco/core/words/stage-render";
+import { inTop, rectOf } from "@cawco/preview/overlay/frames";
 import { firstNames } from "@cawco/providers/names";
 import { quote } from "@cawco/providers/quote";
 import { differences, partsRead } from "./diff";
@@ -156,7 +159,7 @@ import {
   type LayersHeld,
   layersOf,
   layersOnPage,
-  reachPast,
+  paintedBoxes,
   windowOf,
 } from "./layers";
 import {
@@ -170,7 +173,6 @@ import {
 import { nameOf, thingOf } from "./names";
 import {
   arriving,
-  type BodyWidth,
   type Column,
   canvasOf,
   detailsOf,
@@ -178,7 +180,6 @@ import {
   fixingLine,
   frameTick,
   land,
-  type Mode,
   type Mounted,
   moduleOf,
   type Page,
@@ -188,6 +189,7 @@ import {
   settledIn,
   statesOwn,
   untilSettled,
+  type View,
 } from "./page";
 import { allClass } from "./pseudo";
 import { type RealUser, realUserEvent } from "./real-input";
@@ -201,13 +203,13 @@ import {
   Replays,
   valuesOf,
 } from "./replays";
-import {
-  frameAsViewport,
-  windowHeight,
-  windowRoom,
-  windowWidth,
-} from "./viewport";
 import type { StageAnswer } from "./window-events";
+
+/** The page's own window across inside its scroller's gutters: what the stage stands its drawing in. */
+const windowRoom = (): number => document.documentElement.clientWidth;
+/** The page's own window, as tall and as wide as it stands. */
+const windowHeight = (): number => innerHeight;
+const windowWidth = (): number => innerWidth;
 
 /** How long a reach's play may run, then its motion (design-graph moves.md). */
 const PLAY_MS = 6000;
@@ -353,16 +355,10 @@ const UPPER = /[A-Z]/gu;
 
 /** What an animation animates: a transition's property, a keyframes' name, a Web Animation's keyframes' properties. */
 function propertyOf(animation: Animation): string {
-  if (
-    typeof CSSTransition !== "undefined" &&
-    animation instanceof CSSTransition
-  ) {
+  if (typeof CSSTransition !== "undefined" && isA(animation, "CSSTransition")) {
     return animation.transitionProperty;
   }
-  if (
-    typeof CSSAnimation !== "undefined" &&
-    animation instanceof CSSAnimation
-  ) {
+  if (typeof CSSAnimation !== "undefined" && isA(animation, "CSSAnimation")) {
     return animation.animationName;
   }
   const effect = keyframeEffectOf(animation);
@@ -392,7 +388,12 @@ const tokenPx = (name: string): number => {
     const said = getComputedStyle(document.documentElement)
       .getPropertyValue(name)
       .trim();
-    px = Number.parseFloat(said) || 0;
+    // Resolved to px by the engine, as a length a probe stands at: a token is written as an expression (`calc(0.25rem * 4)`).
+    const probe = document.createElement("span");
+    probe.style.cssText = `position: absolute; visibility: hidden; padding-left: var(${name});`;
+    document.body.append(probe);
+    px = Number.parseFloat(getComputedStyle(probe).paddingLeft) || 0;
+    probe.remove();
     // A token the page's sheet doesn't say yet (its tokens still loading) is read again.
     if (said !== "") {
       tokens.set(name, px);
@@ -591,7 +592,7 @@ function faultCard(
  */
 function ownRoot(body: HTMLElement): Element | null {
   let el = body.firstElementChild;
-  while (el?.firstElementChild && getComputedStyle(el).display === "contents") {
+  while (el?.firstElementChild && styleOf(el).display === "contents") {
     el = el.firstElementChild;
   }
   return el;
@@ -612,139 +613,6 @@ function waitingFor(name: string): HTMLElement {
   return waiting;
 }
 
-/** The ids a floating layer holds: its own and its parts' (a menu's content inside its positioned wrapper). */
-const idsIn = (layer: Element): string[] =>
-  [layer, ...layer.querySelectorAll("[id]")]
-    .map((one) => one.id)
-    .filter(Boolean);
-
-/**
- * Each drawing a viewport to the floating layers its story opens
- * (viewport.ts), as the app's window at its width is: a layer answers at
- * the drawing it stands in, else at the one holding the trigger that names
- * it (`aria-controls`, a menu's or a popover's; `aria-describedby`, a
- * tooltip's), as a layer portalled out of its drawing (bits-ui's Portal,
- * to the body) is named; else at the one drawing with a trigger open
- * (`aria-expanded`), else the one last pressed or focused in, else the
- * only one. A drawing sized at no px width (its content's, or the page's
- * own window under Adapt, where the drawing is the window) answers the
- * window's, as does a layer of none of `drawings` (a hidden drawing read
- * against the stage's, the rig's probes). Its width is the px it was sized
- * at (`widthOf`, runtime.ts `sizeBody`) times `scale`, the zoom it stands
- * at on screen, so `innerWidth` and the root's client width read no layout
- * (a drawer reads `innerWidth` in each `resize`); only the visual
- * viewport reads its box, for its left.
- */
-function drawingsAsViewport(
-  drawings: () => HTMLElement[],
-  widthOf: (body: HTMLElement) => BodyWidth,
-  scale: () => number
-): void {
-  /** The drawings that answer as a viewport: drawn, sized at a px width of their own. */
-  const widthy = () =>
-    drawings().filter(
-      (body) => body.isConnected && typeof widthOf(body) === "number"
-    );
-  /** The drawing last pressed or focused in, where a menu or a popover opens from. */
-  let touched: HTMLElement | null = null;
-  /** The person has pressed, typed or scrolled here: a focus from then on is theirs. */
-  let acted = false;
-  const touchedIn = (event: Event) => {
-    touched =
-      event.target instanceof Element
-        ? event.target.closest<HTMLElement>("[data-stage-drawing]")
-        : null;
-  };
-  document.addEventListener("pointerdown", touchedIn, true);
-  document.addEventListener(
-    "focusin",
-    (event) => {
-      if (acted) {
-        touchedIn(event);
-      }
-    },
-    true
-  );
-  // Heard once: the first press, key or wheel says it, and every listener
-  // goes with it. A wheel listener on the document, passive or not, sends
-  // every wheel of a scroll to the main thread to hit-test its target (on the
-  // design board, 5 ms a wheel), where with none Chromium scrolls it on the
-  // compositor alone.
-  const ACTS = ["pointerdown", "keydown", "wheel"] as const;
-  const act = () => {
-    acted = true;
-    for (const input of ACTS) {
-      document.removeEventListener(input, act, true);
-    }
-  };
-  for (const input of ACTS) {
-    document.addEventListener(input, act, { capture: true, passive: true });
-  }
-  /** Each portalled layer's drawing, by its trigger, as first found: a layer's trigger stays in its drawing while it stands. */
-  const named = new WeakMap<Element, HTMLElement>();
-  /** The drawing whose trigger names one of `layer`'s ids; null for none. */
-  const triggerOf = (layer: Element, among: HTMLElement[]) => {
-    const known = named.get(layer);
-    if (known && among.includes(known)) {
-      return known;
-    }
-    for (const id of idsIn(layer)) {
-      const name = CSS.escape(id);
-      const found = among.find((body) =>
-        body.querySelector(
-          `[aria-controls~="${name}"],[aria-describedby~="${name}"]`
-        )
-      );
-      if (found) {
-        named.set(layer, found);
-        return found;
-      }
-    }
-    return null;
-  };
-  /** The drawing a layer belongs to; null for one of none of them. */
-  const layerDrawing = (layer: Element | null): HTMLElement | null => {
-    if (!layer?.isConnected) {
-      return null;
-    }
-    const among = widthy();
-    const own = layer.closest<HTMLElement>("[data-stage-drawing]");
-    if (own) {
-      return among.includes(own) ? own : null;
-    }
-    return among.some((body) => layer.contains(body))
-      ? null
-      : triggerOf(layer, among);
-  };
-  /** The drawing script asks the viewport of when no layer of one asks. */
-  const asked = (): HTMLElement | null => {
-    const among = widthy();
-    const open = among.filter((body) =>
-      body.querySelector('[aria-expanded="true"]')
-    );
-    if (open.length === 1) {
-      return open[0] ?? null;
-    }
-    if (
-      touched &&
-      among.includes(touched) &&
-      (open.length === 0 || open.includes(touched))
-    ) {
-      return touched;
-    }
-    return open.length === 0 && among.length === 1 ? (among[0] ?? null) : null;
-  };
-  const answering = (layer: Element | null) => layerDrawing(layer) ?? asked();
-  frameAsViewport({
-    width: (layer) => {
-      const body = answering(layer);
-      const width = body ? widthOf(body) : null;
-      return typeof width === "number" ? width * scale() : null;
-    },
-    box: (layer) => answering(layer)?.getBoundingClientRect() ?? null,
-  });
-}
-
 /** Every element `queries` find that `on` names, by the query a play would make (core stage-play.ts). */
 function hitsIn(queries: CanvasQueries, on: MeasureOn): Element[] {
   if ("role" in on) {
@@ -761,15 +629,20 @@ function hitsIn(queries: CanvasQueries, on: MeasureOn): Element[] {
     : queries.querySelectorAll(on.selector);
 }
 
-export function bootStage(page: Page): Mode {
-  if (page.by === "embed" || page.by === "map") {
-    return bootColumn(page);
-  }
-  const { sections, state, view } = page;
+/**
+ * The stage: the one drawing, in a width's document of its own opened in
+ * its frame (`open`, frame-doc.ts), resized as the width it stands at
+ * changes. On the stage's own page its stories' reads are the rig's
+ * (`reads`, rig.ts): a picture names a state by what the rig read of it.
+ */
+export function bootStage(
+  openPage: (holder: Element, title: string) => Page,
+  reads: Page | null
+): void {
   /**
    * A panel frames the page and says what it stands at; a page on its own
-   * (the stage's render, the canvas opened in its own tab) stands at its
-   * first states file's first story.
+   * (the canvas opened in its own tab) stands at its first states file's
+   * first story. The stage's own page stands where its pictures pose it.
    */
   const framed = window.top !== window;
   document.documentElement.classList.add("cawco-stage-page");
@@ -783,8 +656,20 @@ export function bootStage(page: Page): Mode {
   /** The one drawing: the live instance of the state the panel keeps. */
   const stage = newDrawing();
   const { frame, body: drawing } = stage;
-  /** The floating layers on the page (a popover portalled to the body), the page's own parts left out (layers.ts): searched with the drawing by a play's `canvas` and for a press's element. */
-  const layersOut = layersOnPage;
+  canvas.append(frame);
+  const page = openPage(frame, words.drawingFrame);
+  const { sections, state, view } = page;
+  // The drawing's body stands in its width's document once it opens; every story mounts there.
+  page.ready.then(
+    (opened) => {
+      opened.holder.append(opened.doc.adoptNode(drawing));
+      // Watched from its own document's window now (core realm.ts `SizeWatch`).
+      layoutSoon();
+    },
+    () => undefined
+  );
+  /** The floating layers its width's document holds (a popover portalled to its body), the document's own parts left out (layers.ts): searched with the drawing by a play's `canvas` and for a press's element. */
+  const layersOut = () => layersOnPage(drawing.ownerDocument);
   /** A measuring page's plays and presses: real input the daemon sends (real-input.ts). */
   const realUser = page.measuring
     ? realUserEvent((el) =>
@@ -806,17 +691,22 @@ export function bootStage(page: Page): Mode {
    * they are not trusted.
    */
   let handled = false;
-  for (const input of ["pointerdown", "keydown", "input"] as const) {
-    document.addEventListener(
-      input,
-      (event) => {
-        if (event.isTrusted) {
-          handled = true;
-        }
-      },
-      { capture: true, passive: true }
-    );
-  }
+  const heardHandled = (event: Event) => {
+    if (event.isTrusted) {
+      handled = true;
+    }
+  };
+  page.ready.then(
+    ({ doc }) => {
+      for (const input of ["pointerdown", "keydown", "input"] as const) {
+        doc.addEventListener(input, heardHandled, {
+          capture: true,
+          passive: true,
+        });
+      }
+    },
+    () => undefined
+  );
   /** Compare's rings: outside each element's box on its own shape, in a layer of the stage's own over both drawings, taking no press. */
   const rings = document.createElement("div");
   rings.className = "cawco-stage-rings";
@@ -840,7 +730,7 @@ export function bootStage(page: Page): Mode {
   names.append(keptName, againstName);
   /** What stands for the drawing until it first mounts, seen only past the wait's grace. */
   const waiting = waitingFor(sections[0]?.name ?? "the component");
-  canvas.append(waiting, names, frame);
+  frame.before(waiting, names);
 
   let live: Live | null = null;
   /** The move the last reach read, replayed as the Animation face plays, scrubs and tunes it; the page its clock. */
@@ -906,7 +796,7 @@ export function bootStage(page: Page): Mode {
   const underHead = (scroller: Element): boolean => {
     let under = underHeadOf.get(scroller);
     if (under === undefined) {
-      under = scroller.getBoundingClientRect().top < headRoom;
+      under = rectOf(scroller).top < headRoom;
       underHeadOf.set(scroller, under);
     }
     return under;
@@ -929,37 +819,46 @@ export function bootStage(page: Page): Mode {
     /** The drawing's scrollers under the head that stand scrolled from their top. */
     const awayUnder = new Set<Element>();
     const root = document.documentElement;
-    document.addEventListener(
-      "scroll",
-      (event) => {
-        const whole = document.scrollingElement ?? root;
-        const at = event.target === document ? whole : event.target;
-        // A page no panel frames has no head to draw an edge under, nor tools to step aside: nothing reads its scroll.
-        if (!(framed && at instanceof Element)) {
+    const heardScroll = (event: Event) => {
+      const whole = document.scrollingElement ?? root;
+      const at = event.target === document ? whole : event.target;
+      // A page no panel frames has no head to draw an edge under, nor tools to step aside: nothing reads its scroll.
+      if (!(framed && isA(at, "Element"))) {
+        return;
+      }
+      if (at !== whole) {
+        if (!(drawing.contains(at) && underHead(at))) {
           return;
         }
-        if (at !== whole) {
-          if (!(drawing.contains(at) && underHead(at))) {
-            return;
-          }
-          if (at.scrollTop > 0) {
-            awayUnder.add(at);
-          } else {
-            awayUnder.delete(at);
-          }
+        if (at.scrollTop > 0) {
+          awayUnder.add(at);
+        } else {
+          awayUnder.delete(at);
         }
-        for (const one of awayUnder) {
-          if (!one.isConnected) {
-            awayUnder.delete(one);
-          }
+      }
+      for (const one of awayUnder) {
+        if (!one.isConnected) {
+          awayUnder.delete(one);
         }
-        root.classList.toggle(
-          "cawco-stage-scrolled",
-          whole.scrollTop > 0 || awayUnder.size > 0
-        );
-        scrolled(at.scrollTop);
-      },
-      { capture: true, passive: true }
+      }
+      root.classList.toggle(
+        "cawco-stage-scrolled",
+        whole.scrollTop > 0 || awayUnder.size > 0
+      );
+      scrolled(at.scrollTop);
+    };
+    // The page's own scroll, and a scroller's of the drawing's in its width's document.
+    document.addEventListener("scroll", heardScroll, {
+      capture: true,
+      passive: true,
+    });
+    page.ready.then(
+      ({ doc }) =>
+        doc.addEventListener("scroll", heardScroll, {
+          capture: true,
+          passive: true,
+        }),
+      () => undefined
     );
   }
 
@@ -1168,6 +1067,13 @@ export function bootStage(page: Page): Mode {
           "--frame-w",
           slot === "window" ? "100cqi" : `${slot}px`
         );
+        // A story mounted anew stands in a viewport as tall as its screen, so one drawn as tall as its screen is read so.
+        drawnTall = 0;
+        if (slot === "window") {
+          page.sizeFrame("window", "window");
+        } else {
+          page.sizeFrame(slot, screenHeight(slot));
+        }
         waiting.remove();
       });
       return live;
@@ -1208,18 +1114,15 @@ export function bootStage(page: Page): Mode {
 
   /** The play pressed inside the drawing: the person's focus goes back where it was, or off the drawing. */
   function giveBack(had: Element | null): void {
-    if (!drawing.contains(focusOfPage())) {
+    const doc = drawing.ownerDocument;
+    if (!drawing.contains(focusOfPage(doc))) {
       return;
     }
-    if (
-      had instanceof HTMLElement &&
-      had !== document.body &&
-      had.isConnected
-    ) {
+    if (isA(had, "HTMLElement") && had !== doc.body && had.isConnected) {
       had.focus({ preventScroll: true });
     } else {
-      const active = focusOfPage();
-      if (active instanceof HTMLElement || active instanceof SVGElement) {
+      const active = focusOfPage(doc);
+      if (isA(active, "HTMLElement") || isA(active, "SVGElement")) {
         active.blur();
       }
     }
@@ -1230,13 +1133,15 @@ export function bootStage(page: Page): Mode {
     run: () => Promise<void>,
     still: boolean
   ): Promise<{ clips: ClipRead[]; cut: number; held: Held[] }> {
-    const had = focusOfPage();
+    const had = focusOfPage(drawing.ownerDocument);
     /** The animations still running when the wait for them ended, landed. */
     let cut = 0;
-    const t0 = performance.now();
+    // The drawing's own clock: its animations' times are its document's timeline's.
+    const clock = viewOf(drawing).performance;
+    const t0 = clock.now();
     const seen = new Map<Animation, number>();
     const taken: Taken[] = [];
-    const t0Timeline = Number(document.timeline.currentTime) || t0;
+    const t0Timeline = Number(drawing.ownerDocument.timeline.currentTime) || t0;
     /**
      * Where a clip was set off, ms after the press: its animation's own
      * start time on the document's timeline, so animations set off in one
@@ -1267,7 +1172,7 @@ export function bootStage(page: Page): Mode {
     const scan = () => {
       for (const animation of drawing.getAnimations({ subtree: true })) {
         if (!seen.has(animation)) {
-          const first = performance.now() - t0;
+          const first = clock.now() - t0;
           seen.set(animation, first);
           take(animation, first);
         }
@@ -1602,7 +1507,7 @@ export function bootStage(page: Page): Mode {
         },
       };
     } catch (error) {
-      const said = error instanceof Error ? error : new Error(String(error));
+      const said = isA(error, "Error") ? error : new Error(String(error));
       return {
         move: null,
         failed: { message: said.message, stack: said.stack ?? said.message },
@@ -1662,7 +1567,7 @@ export function bootStage(page: Page): Mode {
     const zoomed = Number(frame.style.zoom) || 1;
     if (own) {
       const read = Math.ceil(
-        Math.max(own.getBoundingClientRect().width / zoomed, own.scrollWidth)
+        Math.max(rectOf(own).width / zoomed, own.scrollWidth)
       );
       const known = fitOf.get(key);
       if (known !== undefined && width <= known.at) {
@@ -1679,6 +1584,11 @@ export function bootStage(page: Page): Mode {
   /** The key a drawing's own width is kept by: its states file and the width picked, the page's window under Adapt. */
   const fitKey = (on: Live) =>
     `${on.section.file}@${view.widths?.[0] ?? (adapting() ? "window" : "own")}`;
+
+  /** How tall the drawing stood as last read ({@link readLaid}): the frame shows it so; 0 until it is read, as a story mounts anew. */
+  let drawnTall = 0;
+  /** A frame callback is asked for that reads the drawing's height and writes the frame's. */
+  let tallFrame = 0;
 
   /** The drawing's own narrower width {@link laid} wrote at the page's own window (`min(100cqi, fit)`); null: it stands the window's whole width. */
   let laidFit: number | null = null;
@@ -1703,7 +1613,10 @@ export function bootStage(page: Page): Mode {
     const fit = fitFor(fitKey(live), slot);
     const drawn = fit === null ? slot : Math.min(slot, fit);
     drawnWidth = drawn;
+    // Its width's document as wide as the width it is laid out at, and as tall as that width's screen or the drawing, whichever is the taller.
+    page.sizeFrame(slot, Math.max(screenHeight(slot), drawnTall));
     frame.style.setProperty("--frame-w", `${drawn}px`);
+    layersNow(stage);
     const scale = scaleOf(drawn);
     frame.style.zoom = scale < 1 ? String(scale) : "";
     canvas.style.setProperty(
@@ -1727,6 +1640,8 @@ export function bootStage(page: Page): Mode {
     const fit = fitFor(fitKey(on), windowAcross);
     laidFit = fit;
     drawnWidth = fit === null ? windowAcross : Math.min(windowAcross, fit);
+    // Its width's document as wide as the window and as tall as the room the window gives it.
+    page.sizeFrame("window", "window");
     frame.style.setProperty(
       "--frame-w",
       fit === null ? "100cqi" : `min(100cqi, ${fit}px)`
@@ -1764,6 +1679,24 @@ export function bootStage(page: Page): Mode {
     dress(drawing, filling);
     layoutSoon();
     return true;
+  }
+
+  /**
+   * The drawing's height as it stands now: the frame shows it so, and its
+   * width's document is as tall as its screen, or as the drawing where
+   * that is taller (at the page's own window, as tall as the window's room).
+   */
+  function readTall(slot: number | "window"): void {
+    const tall = drawing.offsetHeight;
+    if (tall === drawnTall) {
+      return;
+    }
+    drawnTall = tall;
+    frame.style.setProperty("--frame-h", `${tall}px`);
+    if (slot !== "window") {
+      page.sizeFrame(slot, Math.max(screenHeight(slot), tall));
+    }
+    layersNow(stage);
   }
 
   /** A frame callback is asked for that lays the drawing out again at the own width a read found. */
@@ -1808,6 +1741,9 @@ export function bootStage(page: Page): Mode {
       return;
     }
     drawnWidth = drawn;
+    // Its height written in the next frame's callbacks: written inside the delivery, the frame it resizes would be held back ("ResizeObserver loop completed with undelivered notifications").
+    cancelAnimationFrame(tallFrame);
+    tallFrame = requestAnimationFrame(() => readTall(slot));
     standsAsScreen(atWindow ? fitKey(live) : null);
     const scale = scaleOf(drawn);
     const grown = grownBy(frame);
@@ -1921,18 +1857,18 @@ export function bootStage(page: Page): Mode {
         opacityProperty: true,
         visibilityProperty: true,
       });
-    const range = document.createRange();
+    const range = drawn.ownerDocument.createRange();
     for (const el of [drawn, ...drawn.querySelectorAll("*")]) {
       if (!seen(el)) {
         continue;
       }
       if (el.matches(INKED)) {
-        take(el.getBoundingClientRect());
+        take(rectOf(el));
       }
       for (const child of el.childNodes) {
         if (child.nodeType === Node.TEXT_NODE && child.textContent?.trim()) {
           range.selectNodeContents(child);
-          take(range.getBoundingClientRect());
+          take(inTop(child, range.getBoundingClientRect()));
         }
       }
     }
@@ -1972,7 +1908,7 @@ export function bootStage(page: Page): Mode {
       return;
     }
     const scroller = document.scrollingElement ?? document.documentElement;
-    // The window's own width: what the drawing reads as `innerWidth` is the frame's (viewport.ts).
+    // The page's own window across, beside the drawing's.
     const across = roomNow();
     if (scroller.scrollWidth <= across) {
       return;
@@ -2093,7 +2029,7 @@ export function bootStage(page: Page): Mode {
     }
     const zoomed = Number(frame.style.zoom) || 1;
     const at = frame.getBoundingClientRect();
-    const boxes = els.map((el) => el.getBoundingClientRect());
+    const boxes = els.map(rectOf);
     const top = Math.min(...boxes.map((box) => box.top));
     const left = Math.min(...boxes.map((box) => box.left));
     return {
@@ -2479,17 +2415,37 @@ export function bootStage(page: Page): Mode {
       return null;
     }
     // Drawn in the drawing's own scheme: the colours' light-dark() reads it.
-    guides.style.colorScheme = getComputedStyle(drawing).colorScheme;
-    const read = readLayout(
-      frame,
-      drawing,
-      guides,
-      document.querySelector("style[data-cawco-canvas]"),
-      page.root
-    );
+    guides.style.colorScheme = styleOf(drawing).colorScheme;
+    // Its tokens are the project's, read in the drawing's own document beside it.
+    const read = readLayout(frame, drawing, drawing, null, page.root);
     drawGuides(guides, read);
+    hideUnderLayers();
     guides.toggleAttribute("hidden", false);
     return read;
+  }
+
+  /**
+   * The guides cut where a layer the story opened stands over the drawing
+   * (a popover in its width's document's top layer): the guides stand in
+   * the page over that document, and a layer stands over everything in its
+   * own, so what it covers draws no guide, as the person sees it.
+   */
+  function hideUnderLayers(): void {
+    const at = frame.getBoundingClientRect();
+    const zoomed = Number(frame.style.zoom) || 1;
+    const holes = paintedBoxes(layersOf(drawing), windowOf(drawing)).map(
+      (box) => {
+        const x = (box.left - at.left) / zoomed;
+        const y = (box.top - at.top) / zoomed;
+        const w = (box.right - box.left) / zoomed;
+        const h = (box.bottom - box.top) / zoomed;
+        return `M${x} ${y}h${w}v${h}h${-w}Z`;
+      }
+    );
+    guides.style.clipPath =
+      holes.length > 0
+        ? `path(evenodd, "M-1e5 -1e5H1e5V1e5H-1e5Z${holes.join("")}")`
+        : "";
   }
 
   /** The guides read again once the drawing has held still a moment: a change comes as many records at once. */
@@ -2526,7 +2482,7 @@ export function bootStage(page: Page): Mode {
    * which lays out for no panel: there the drawing's resizes are its
    * component's work alone.
    */
-  const layoutRead = new ResizeObserver((entries) => {
+  const layoutRead = new SizeWatch((entries) => {
     if (page.measuring) {
       layoutRead.disconnect();
     }
@@ -2569,12 +2525,6 @@ export function bootStage(page: Page): Mode {
     layoutRead.observe(document.body);
     layoutRead.observe(drawing);
   }
-  // Each layer the drawing opens collides with the drawing, as with the app's window at its width.
-  drawingsAsViewport(
-    () => (live && !frame.hidden ? [drawing] : []),
-    page.widthOfBody,
-    () => Number(frame.style.zoom) || 1
-  );
 
   window.addEventListener(STAGE_REACH, (event) => {
     const asking = stageReachOf(event.detail);
@@ -2621,9 +2571,11 @@ export function bootStage(page: Page): Mode {
     // Found by the plans the stage wrote into the page: no other section is loaded, so none is drawn for it.
     const holders = holdersOf(page.files, page.plans, name);
     const [only] = holders;
+    // What the rig read of it, on the stage's own page (rig.ts); the stage's own read where it reads alone.
+    const read = reads ?? page;
     const section =
       holders.length === 1 && only !== undefined
-        ? page.sectionOf(only)
+        ? read.sectionOf(only)
         : undefined;
     if (holders.length === 0) {
       return {
@@ -2645,7 +2597,7 @@ export function bootStage(page: Page): Mode {
       };
     }
     // Its read done first: it says which interactions the story reaches.
-    await page.loadSection(section);
+    await read.loadSection(section);
     await section.settling;
     const reached = section.interactions.get(storyName) ?? ["rest"];
     return reached.includes(interaction)
@@ -2655,27 +2607,48 @@ export function bootStage(page: Page): Mode {
         };
   }
 
-  /** The room the window lacks to hold the drawing whole at 1:1, posed at `key`, with the layers its story opened; null when it isn't. */
+  /** The room the window lacks to hold the drawing whole at 1:1, posed at `key`, with the layers its story opened (the frame grown round them, layers.ts); null when it isn't. */
   function lacks(key: string): { h: number; w: number } | null {
     if (posed?.key !== key) {
       return null;
     }
-    // A layer above or before the frame stands in the window already (layers.ts): only its foot and end grow the page.
+    // Read as it stands now, never as the last layout's delivery left it.
+    if (live) {
+      readTall(slotOf(live.story));
+    }
     layersNow(stage);
-    const grown = grownBy(frame);
     return {
-      w: Math.max(0, Math.ceil(frame.offsetWidth + grown.right - windowRoom())),
-      // A layer below takes the gutter's room: one the window's foot cuts asks for none past it.
+      w: Math.max(0, Math.ceil(frame.offsetWidth - windowRoom())),
       h: Math.max(
         0,
         Math.ceil(
-          (screenKey === null ? tokenPx(GUTTER) + headRoom : 0) +
-            frame.offsetHeight +
-            Math.max(grown.bottom, tokenPx(GUTTER)) -
+          frame.offsetHeight +
+            (screenKey === null
+              ? 2 * tokenPx(GUTTER) + headRoom
+              : tokenPx(GUTTER)) -
             windowHeight()
         )
       ),
     };
+  }
+
+  /** The state a picture names, loaded into the drawing's own width's document first (on the stage's own page the rig read it in its own); null where it names none. */
+  async function posedTarget(
+    file: string,
+    story: string,
+    way: string | undefined
+  ): Promise<Target | null> {
+    const section = page.sectionOf(file);
+    if (!section) {
+      return null;
+    }
+    await page.loadSection(section);
+    const direction = way ? decodeURIComponent(way) : undefined;
+    const args = argDirectionsOf(page.spec, file).find(
+      (one) => directionKey(one) === direction
+    )?.args;
+    const target = resolved({ file, story, ...(args ? { args } : {}) });
+    return "refused" in target ? null : target;
   }
 
   /** The stage posed at `key` for its picture: mounted afresh at its story, at rest, its interaction forced on the drawing. */
@@ -2686,12 +2659,8 @@ export function bootStage(page: Page): Mode {
       return null;
     }
     if (posed?.key !== key) {
-      const direction = way ? decodeURIComponent(way) : undefined;
-      const args = argDirectionsOf(page.spec, file).find(
-        (one) => directionKey(one) === direction
-      )?.args;
-      const target = resolved({ file, story, ...(args ? { args } : {}) });
-      if ("refused" in target) {
+      const target = await posedTarget(file, story, way);
+      if (!target) {
         return null;
       }
       await queue(() => open(target));
@@ -2725,34 +2694,32 @@ export function bootStage(page: Page): Mode {
     if (posed?.key !== key) {
       return null;
     }
+    if (live) {
+      readTall(slotOf(live.story));
+    }
     layersNow(stage);
-    const frameBox = frame.getBoundingClientRect();
+    const rect = frame.getBoundingClientRect();
     const style = getComputedStyle(frame);
-    const layers = layersOf(drawing);
-    // As wide as what the story and its layers draw inside the frame (ink.ts `drawnWidth`), from its start; out to every layer past its sides, as far as the window shows each (layers.ts).
+    // As wide as what the story and its layers draw (ink.ts `drawnWidth`), from the frame's start; as tall as the frame, which stands grown round its layers (layers.ts).
     const ownWidth = Number.parseFloat(style.width) || 0;
-    const width = Math.min(ownWidth, inkDrawnWidth(drawing, layers));
-    const past = reachPast(frameBox, layers, windowOf(drawing));
-    const across = past.left + past.right;
-    const down = past.top + past.bottom;
-    const rect = {
-      x: frameBox.x - past.left,
-      y: frameBox.y - past.top,
-      w: frameBox.width - (ownWidth - width) + across,
-      h: frameBox.height + down,
-    };
+    const width = Math.min(ownWidth, inkDrawnWidth(drawing, layersOf(drawing)));
     return {
-      rect,
+      rect: {
+        x: rect.x,
+        y: rect.y,
+        w: rect.width - (ownWidth - width),
+        h: rect.height,
+      },
       own: {
-        w: width + across,
-        h: (Number.parseFloat(style.height) || 0) + down,
+        w: width,
+        h: Number.parseFloat(style.height) || 0,
       },
       scale: devicePixelRatio,
       whole:
-        rect.x >= -0.5 &&
-        rect.y >= -0.5 &&
-        rect.x + rect.w <= windowWidth() + 0.5 &&
-        rect.y + rect.h <= windowHeight() + 0.5,
+        rect.left >= -0.5 &&
+        rect.top >= -0.5 &&
+        rect.right <= windowWidth() + 0.5 &&
+        rect.bottom <= windowHeight() + 0.5,
       view: `the stage's drawing at 1:1 in a ${windowWidth()}×${windowHeight()} window`,
     };
   }
@@ -2813,7 +2780,7 @@ export function bootStage(page: Page): Mode {
     el: Element
   ): Pressing {
     const focusIn = () => {
-      if (el instanceof HTMLElement || el instanceof SVGElement) {
+      if (isA(el, "HTMLElement") || isA(el, "SVGElement")) {
         el.focus({ preventScroll: true });
       }
       return Promise.resolve();
@@ -2998,7 +2965,7 @@ export function bootStage(page: Page): Mode {
     run: () => Promise<void>,
     ask: MeasureRepeatAsk
   ): Promise<void> {
-    const had = focusOfPage();
+    const had = focusOfPage(drawing.ownerDocument);
     if (ask.pass === "traced") {
       performance.mark(MEASURE_MARKS.start);
     }
@@ -3054,7 +3021,7 @@ export function bootStage(page: Page): Mode {
   /** A page on its own stands at its first states file's first story once that has loaded; a panel's page waits for the panel's reach. */
   function standFirst(section: Section): void {
     const [first] = section.mod?.SHEET.stories ?? [];
-    if (framed || live || arrivals > 0 || !first) {
+    if (framed || reads || live || arrivals > 0 || !first) {
       return;
     }
     const target = resolved({ file: section.file, story: first.name });
@@ -3063,10 +3030,8 @@ export function bootStage(page: Page): Mode {
     }
   }
 
-  // The stage's own page sweeps its files for the report (rig.ts); a page a person uses loads them to draw.
-  if (page.reader) {
-    page.quietly(page.reader.sweep());
-  } else {
+  // The stage's own page sweeps its files for the report in the rig's page (runtime.ts, rig.ts); a page a person uses loads them to draw.
+  if (!reads) {
     page.quietly(
       (async () => {
         for (const file of state.sweeps) {
@@ -3079,7 +3044,7 @@ export function bootStage(page: Page): Mode {
     );
   }
 
-  return {
+  page.serve({
     bodies: () =>
       live
         ? [
@@ -3090,11 +3055,6 @@ export function bootStage(page: Page): Mode {
             },
           ]
         : [],
-    // A drawing at the page's own window answers as the window does (null): its body is the window's width.
-    mediaWidth: () => {
-      const width = page.widthOfBody(drawing);
-      return live && !frame.hidden && typeof width === "number" ? width : null;
-    },
     overridden: (section, story) => {
       const now = live;
       if (now && now.section === section && now.story.name === story) {
@@ -3121,7 +3081,6 @@ export function bootStage(page: Page): Mode {
         shownOnce.add(section);
         return;
       }
-      page.reader?.read(section);
       const now = live;
       if (now?.section === section) {
         // Its states file edited: the drawing stands at its state, from the module as it reads now.
@@ -3132,13 +3091,11 @@ export function bootStage(page: Page): Mode {
       }
       standFirst(section);
     },
-    // Swapped in place by its framework: the drawing stays mounted; the stage's own page reads it again for the report.
-    swapped: (section) => {
+    // Swapped in place by its framework: the drawing stays mounted; the stage's own page reads it again for the report in the rig's page.
+    swapped: () => {
       if (page.measuring) {
         edits += 1;
-        return;
       }
-      page.reader?.read(section);
     },
     failed: (section, failure: SectionFailure) => {
       if (page.measuring) {
@@ -3187,27 +3144,46 @@ export function bootStage(page: Page): Mode {
       inkInView();
     },
     selected: () => undefined,
-  };
+  });
 }
 
 /* --- A Preview's column, and a map card's ------------------------------- */
 
-/** A drawing in a column: the state it stands at, its live instance, why it threw, and the observer that hears it lay out. */
+/** A drawing in a column: its frame and body in its run's width's document, the state it stands at, its live instance, why it threw, and the observer that hears it lay out. */
 interface InColumn extends Drawing {
   fault: HTMLElement | null;
-  heard: ResizeObserver | null;
+  heard: SizeWatch | null;
   /** Its observer has heard it lay out since it last mounted: a frame has laid it out, its own observers' first answers in. */
   laid: boolean;
   live: Live | null;
   target: Target;
 }
 
-/** A states file as a column draws it: its place among the column's, its drawings by story, or the card saying why it didn't load. */
-interface ColumnPart {
+/**
+ * A run of a column's stories drawn at one width, one after another, in
+ * one width's document (frame-doc.ts): the stories it draws, in order, by
+ * `file|story`, its drawings by the same key, and the cards saying why a
+ * states file of it didn't load.
+ */
+interface ColumnRun {
   drawings: Map<string, InColumn>;
+  /** What holds its width's document in the column, shown as tall and as wide as its drawings stand. */
   el: HTMLElement;
-  failedCard: HTMLElement | null;
-  section: Section;
+  failedCards: Map<string, HTMLElement>;
+  page: Page;
+  stories: { file: string; story: string }[];
+  /** The width its stories are drawn at; null: each at its content's, in a desk's viewport. */
+  width: number | null;
+}
+
+/** What a column is set up from: the page's address and plan. */
+export interface ColumnSetup {
+  by: "embed" | "map";
+  files: readonly string[];
+  /** The canvas's name, as its spec names it. */
+  name: string | null;
+  plans: Record<string, { stories: { name: string; width: number | null }[] }>;
+  view: View;
 }
 
 /** The args a page's query sets (core stage-build.ts `EMBED_ARGS_PARAM`, JSON of an object); none where it sets none or they don't read. */
@@ -3233,16 +3209,22 @@ const CARD_ZOOM_MIN = 0.1;
  * story the page names (a Preview's `story`s, in the order it names them;
  * a card's every one) drawn as the stage draws its one state, a drawing,
  * one under another in a column, each at its own width (or the one the
- * view names), at rest, 1 CSS px per px. A Preview's column stands in the
- * page's own flow and tells the page holding it its shape (embed.ts); a
- * card's is fitted to the card by one transform. Neither reads anything
- * for the report: that is the stage's own page's (rig.ts).
+ * view names), at rest, 1 CSS px per px. Each run of stories at one width
+ * draws in one width's document (`open`, frame-doc.ts), its stories one
+ * under another in it, its viewport as wide as that width and as tall as
+ * its screen or its drawings, whichever is taller. A Preview's column
+ * stands in the page's own flow and tells the page holding it its shape
+ * (embed.ts); a card's is fitted to the card by one transform. Neither
+ * reads anything for the report: that is the stage's own page's (rig.ts).
  */
-function bootColumn(page: Page): Mode {
-  const { sections, view } = page;
-  const embed = page.by === "embed";
+export function bootColumn(
+  open: (holder: Element, title: string) => Page,
+  setup: ColumnSetup
+): void {
+  const { view } = setup;
+  const embed = setup.by === "embed";
   const query = new URLSearchParams(location.search);
-  const named = new Set(query.getAll("story"));
+  const named = [...new Set(query.getAll("story"))];
   /** The args a direction sets over every story it draws (core stage-build.ts `EMBED_ARGS_PARAM`), as the graph draws a direction; none where it sets none. */
   const args = argsAsked(query.get(EMBED_ARGS_PARAM));
   document.documentElement.classList.add(
@@ -3252,25 +3234,10 @@ function bootColumn(page: Page): Mode {
   const canvas = canvasOf();
   const column = document.createElement("div");
   column.className = "cawco-column";
-  const waiting = waitingFor(sections[0]?.name ?? "the component");
+  const firstName = setup.files[0] ?? "the component";
+  const waiting = waitingFor(firstName);
   column.append(waiting);
   canvas.append(column);
-  const parts: ColumnPart[] = sections.map((section) => {
-    const el = document.createElement("div");
-    el.className = "cawco-column-part";
-    el.dataset.cawcoFile = section.file;
-    column.append(el);
-    return { section, el, drawings: new Map(), failedCard: null };
-  });
-  const columnParts = new Map(parts.map((one) => [one.section, one]));
-  const partOf = (section: Section): ColumnPart => {
-    const part = columnParts.get(section);
-    if (!part) {
-      throw new Error(`[cawco] ${section.file} has no part of the column`);
-    }
-    return part;
-  };
-  const drawn = () => parts.flatMap((one) => [...one.drawings.values()]);
 
   /** Whether name `name` (`Story`, or `file:Story` naming its states file) names `story` of states file `file`. */
   const names = (name: string, file: string, story: string): boolean => {
@@ -3279,59 +3246,112 @@ function bootColumn(page: Page): Mode {
   };
 
   /** The stories of states file `file` (`all`) the page draws: a Preview's the ones it names, in its order; a card's every one, in its file's. */
-  const toDraw = (file: string, all: readonly Story[]): Story[] =>
-    named.size === 0
+  const toDraw = <One extends { name: string }>(
+    file: string,
+    all: readonly One[]
+  ): One[] =>
+    named.length === 0
       ? [...all]
-      : [...named].flatMap((name) =>
+      : named.flatMap((name) =>
           all.filter((one) => names(name, file, one.name))
         );
 
+  /** The width a story of the plan is drawn at: the one the view names, else its own; null for none. */
+  const widthAt = (own: number | null): number | null =>
+    view.widths?.[0] ?? own;
+
+  /** The column's runs: its stories in order, each run of one width drawing in a width's document of its own. */
+  const runs: ColumnRun[] = [];
+  for (const file of setup.files) {
+    for (const story of toDraw(file, setup.plans[file]?.stories ?? [])) {
+      const width = widthAt(story.width);
+      const last = runs.at(-1);
+      if (last && last.width === width) {
+        last.stories.push({ file, story: story.name });
+        continue;
+      }
+      const el = document.createElement("div");
+      el.className = "cawco-column-run";
+      column.append(el);
+      runs.push({
+        el,
+        page: open(el, words.drawingFrame),
+        width,
+        stories: [{ file, story: story.name }],
+        drawings: new Map(),
+        failedCards: new Map(),
+      });
+    }
+  }
+  const drawn = () => runs.flatMap((run) => [...run.drawings.values()]);
+  /** Every section a run draws from, as each run's page holds it. */
+  const sectionsOf = (run: ColumnRun): Section[] =>
+    run.page.sections.filter((section) =>
+      run.stories.some((one) => one.file === section.file)
+    );
+
   const scheme = (): Column["scheme"] =>
     view.scheme === "both" ? "light" : view.scheme;
-  const columnOf = (): Column => ({
+  const columnOf = (run: ColumnRun): Column => ({
     interaction: "rest",
     scheme: scheme(),
-    width: view.widths?.[0] ?? "own",
+    width: run.width ?? "own",
   });
-  /** A column drawing's width: each at its own or the width picked, never the page's window (`columnOf`). */
-  const widthOf = (one: InColumn): number | null => {
-    const width = page.widthOf(one.target.story, columnOf().width);
-    return typeof width === "number" ? width : null;
-  };
 
   /** A drawing dressed as it stands: its scheme, its width, its marks. */
-  function dress(one: InColumn): void {
-    const width = widthOf(one);
-    page.dressBody(
+  function dress(run: ColumnRun, one: InColumn): void {
+    run.page.dressBody(
       one.body,
-      columnOf(),
+      columnOf(run),
       one.target.story,
-      page.fills(one.target.section, one.target.story.name)
+      run.page.fills(one.target.section, one.target.story.name)
     );
-    markDrawing(one.body, one.target, scheme(), width);
-    one.frame.style.setProperty(
-      "--frame-w",
-      width === null ? "auto" : `${width}px`
-    );
+    markDrawing(one.body, one.target, scheme(), run.width);
   }
 
+  /** A run's width's document as wide as its width and as tall as its screen or its drawings; its holder in the column as tall and as wide as its drawings stand. */
+  function sized(run: ColumnRun): void {
+    const holder = run.page.frame?.holder;
+    if (!holder) {
+      return;
+    }
+    const across = run.width ?? FORMS.desk;
+    const tall = holder.offsetHeight;
+    run.page.sizeFrame(across, Math.max(screenHeight(across), tall));
+    run.el.style.blockSize = `${tall}px`;
+    run.el.style.inlineSize = `${holder.offsetWidth}px`;
+  }
+
+  /** Each run's frame callback asked for that sizes it ({@link sized}). */
+  const sizing = new WeakMap<ColumnRun, number>();
+  /** A run sized in the next frame's callbacks: an observer's delivery that resized its frame held the frame's own back ("ResizeObserver loop completed with undelivered notifications"). */
+  const sizeSoon = (run: ColumnRun) => {
+    cancelAnimationFrame(sizing.get(run) ?? 0);
+    sizing.set(
+      run,
+      requestAnimationFrame(() => sized(run))
+    );
+  };
+
   /** A drawing's story mounted afresh, heard as it lays out once its own effects have run. */
-  function draw(one: InColumn): void {
+  function draw(run: ColumnRun, one: InColumn): void {
     one.heard?.disconnect();
     one.heard = null;
     one.laid = false;
     one.fault?.remove();
     one.fault = null;
-    one.live = mountDrawing(page, one, one.target, one.live, () => dress(one));
+    one.live = mountDrawing(run.page, one, one.target, one.live, () =>
+      dress(run, one)
+    );
     const { live } = one;
     if (live.into.error) {
-      faulted(one, live.into.error);
+      faulted(run, one, live.into.error);
       return;
     }
     // The component's own observers are made in its effects, which its framework runs in a microtask after the mount: this one is made after them, so it hears what their answers lay out.
     queueMicrotask(() => {
       if (one.live === live && !one.fault) {
-        one.heard = new ResizeObserver(() => laidOut(one));
+        one.heard = new SizeWatch(() => laidOut(run, one));
         one.heard.observe(one.body);
         // Its frame too: a crop that finds its element (ink.ts `holdCrop`) cuts the frame, never the body.
         one.heard.observe(one.frame);
@@ -3350,33 +3370,35 @@ function bootColumn(page: Page): Mode {
   }
 
   /** The story threw as it mounted: the error formula in its drawing's place, its own Try again. */
-  function faulted(one: InColumn, error: PageError): void {
+  function faulted(run: ColumnRun, one: InColumn, error: PageError): void {
     one.heard?.disconnect();
     one.heard = null;
     one.frame.hidden = true;
     one.body.dataset.cawcoState = "failed";
-    const card = faultCard(page, one.target, error, () => {
-      const target = resolveState(page, one.target.ref);
+    const card = faultCard(run.page, one.target, error, () => {
+      const target = resolveState(run.page, one.target.ref);
       if (!("refused" in target)) {
         one.target = target;
-        draw(one);
+        draw(run, one);
         changed();
       }
     });
-    one.frame.after(card);
+    // In the page beside its run: the page's own style draws it.
+    run.el.before(card);
     one.fault = card;
     changed();
   }
 
   /** A drawing laid out anew: whether it drew, its error if its framework said one since, and the column's shape read again. */
-  function laidOut(one: InColumn): void {
+  function laidOut(run: ColumnRun, one: InColumn): void {
     const error = one.live?.into.error;
     if (error) {
-      faulted(one, error);
+      faulted(run, one, error);
       return;
     }
     one.body.dataset.cawcoState = drew(one.body) ? "drawn" : "empty";
     one.laid = true;
+    sizeSoon(run);
     changed();
   }
 
@@ -3388,39 +3410,41 @@ function bootColumn(page: Page): Mode {
    * the shape was said).
    */
   const pictured = new WeakMap<HTMLImageElement, string>();
-  for (const type of ["load", "error"] as const) {
-    column.addEventListener(
-      type,
-      (event) => {
-        if (event.target instanceof HTMLImageElement) {
-          pictured.set(event.target, event.target.src);
-        }
-      },
-      true
-    );
-  }
+  const heardPicture = (event: Event) => {
+    if (isA(event.target, "HTMLImageElement")) {
+      pictured.set(event.target, event.target.src);
+    }
+  };
+  /** The width's documents the column draws in, each once it is open. */
+  const docs = () =>
+    runs.flatMap((run) => (run.page.frame ? [run.page.frame.doc] : []));
 
   /** A Preview's shape, told the page holding it; a card's column, fitted. */
   const teller = embed
     ? tellHolder({
         el: column,
+        docs,
         ready: () =>
-          sections.every((one) => one.loaded || one.failure) &&
-          drawn().every((one) => one.laid || one.fault),
+          runs.every((run) =>
+            sectionsOf(run).every((one) => one.loaded || one.failure)
+          ) && drawn().every((one) => one.laid || one.fault),
         failure: embedFailure,
         arriving: () => [
-          ...document
-            .getAnimations()
+          ...docs()
+            .flatMap((doc) => doc.getAnimations())
             .filter(
-              (run) =>
-                arriving(run) &&
-                run.effect instanceof KeyframeEffect &&
-                !!run.effect.target &&
-                column.contains(run.effect.target)
+              (one) =>
+                arriving(one) &&
+                isA(one.effect, "KeyframeEffect") &&
+                !!one.effect.target &&
+                drawn().some((each) =>
+                  each.body.contains((one.effect as KeyframeEffect).target)
+                )
             )
-            .map((run) => run.finished),
+            .map((one) => one.finished),
           // A lazy picture loads only once its frame is laid out at its height, which waits on this: never waited for.
-          ...[...column.querySelectorAll("img")]
+          ...drawn()
+            .flatMap((one) => [...one.body.querySelectorAll("img")])
             .filter(
               (img) =>
                 img.loading !== "lazy" &&
@@ -3447,10 +3471,12 @@ function bootColumn(page: Page): Mode {
           }),
         // Each drawing as wide as what it draws (ink.ts `drawnWidth`), up to its width.
         width: () => {
-          const widths = drawn().flatMap((one) =>
-            widthOf(one) === null
+          const widths = runs.flatMap((run) =>
+            run.width === null
               ? []
-              : [inkDrawnWidth(one.body, layersOf(one.body))]
+              : [...run.drawings.values()].map((one) =>
+                  inkDrawnWidth(one.body, layersOf(one.body))
+                )
           );
           return widths.length > 0 ? Math.max(...widths) : null;
         },
@@ -3485,189 +3511,229 @@ function bootColumn(page: Page): Mode {
       const said = quote(first);
       return `its story ${threw.target.story.name} threw as it mounted${said ? `: ${said}` : "."}`;
     }
-    const failedOne = sections.find((one) => one.failure);
+    const failedOne = runs.flatMap(sectionsOf).find((one) => one.failure);
     if (all.length === 0 && failedOne?.failure) {
       return words.sectionFailed[failedOne.failure.kind](failedOne.name);
+    }
+    if (all.length === 0 && runs.length === 0 && named.length > 0) {
+      return words.storiesMissing(setup.name ?? "This canvas", named);
     }
     return null;
   }
 
-  /** The line saying which stories a Preview names that no states file of its canvas has; none while every one is held. */
-  let unnamedLine: HTMLElement | null = null;
-
   /**
    * A Preview's named stories that no states file holds, said once in the
-   * column's own place, after every one has loaded: a story is the
-   * canvas's, from whichever states file holds it. While one is still on
-   * its way, or failed (it says why in its own place), nothing is said.
+   * column's own place: a story is the canvas's, from whichever states
+   * file holds it, as the stage's plan of each file names them.
    */
-  function unnamed(): void {
-    unnamedLine?.remove();
-    unnamedLine = null;
-    if (sections.some((one) => !one.loaded || one.failure)) {
-      return;
-    }
-    const missing = [...named].filter(
+  if (embed) {
+    const missing = named.filter(
       (name) =>
-        !sections.some((one) =>
-          one.mod?.SHEET.stories.some((story) =>
-            names(name, one.file, story.name)
+        !setup.files.some((file) =>
+          (setup.plans[file]?.stories ?? []).some((story) =>
+            names(name, file, story.name)
           )
         )
     );
-    if (missing.length === 0) {
+    if (missing.length > 0) {
+      const line = document.createElement("p");
+      line.className = "cawco-section-failed-line cawco-ui";
+      line.setAttribute("role", "alert");
+      line.textContent = words.storiesMissing(
+        setup.name ?? "This canvas",
+        missing
+      );
+      column.prepend(line);
+    }
+  }
+
+  /** Story `story` of `section` drawn afresh in `run`, in place of what stood for it; none where its module holds no such story. */
+  function redraw(run: ColumnRun, section: Section, story: string): void {
+    const opened = run.page.frame;
+    const key = `${section.file}|${story}`;
+    const was = run.drawings.get(key);
+    if (was) {
+      undraw(was);
+      run.drawings.delete(key);
+    }
+    if (!(
+      opened && section.mod?.SHEET.stories.some((each) => each.name === story)
+    )) {
       return;
     }
-    unnamedLine = document.createElement("p");
-    unnamedLine.className = "cawco-section-failed-line cawco-ui";
-    unnamedLine.setAttribute("role", "alert");
-    unnamedLine.textContent = `${page.spec.name ?? "This canvas"} has no ${missing.length === 1 ? "story" : "stories"} named ${missing.join(", ")}.`;
-    column.prepend(unnamedLine);
-  }
-
-  /** A states file's place cleared: its drawings taken down, the card saying why it didn't load gone, the wait over. */
-  function cleared(section: Section): ColumnPart {
-    const part = partOf(section);
-    for (const one of part.drawings.values()) {
-      undraw(one);
+    const target = resolveState(run.page, {
+      file: section.file,
+      story,
+      ...(args ? { args } : {}),
+    });
+    if ("refused" in target) {
+      return;
     }
-    part.drawings.clear();
-    part.failedCard?.remove();
-    part.failedCard = null;
-    waiting.remove();
-    return part;
+    const cut = opened.doc.createElement("div");
+    cut.className = "cawco-column-frame";
+    const body = opened.doc.createElement("div");
+    body.className = "cawco-frame-body cawco-stage-drawing";
+    body.toggleAttribute("data-stage-drawing", true);
+    cut.append(body);
+    const drawing: InColumn = {
+      frame: cut,
+      body,
+      target,
+      live: null,
+      fault: null,
+      heard: null,
+      laid: false,
+    };
+    run.drawings.set(key, drawing);
+    draw(run, drawing);
   }
 
-  /** A states file's stories drawn from its module, whatever stood of the last one taken down. */
-  function shown(section: Section): void {
-    const part = cleared(section);
+  /** A run's states file's stories drawn from its module, whatever stood of the last one taken down. */
+  function shown(run: ColumnRun, section: Section): void {
+    const opened = run.page.frame;
+    if (!opened) {
+      return;
+    }
+    run.failedCards.get(section.file)?.remove();
+    run.failedCards.delete(section.file);
+    waiting.remove();
     teller?.mounted();
-    for (const story of toDraw(
-      section.file,
-      section.mod?.SHEET.stories ?? []
-    )) {
-      const target = resolveState(page, {
-        file: section.file,
-        story: story.name,
-        ...(args ? { args } : {}),
-      });
-      if ("refused" in target) {
-        continue;
+    // Its drawings stand one under another as the column's do.
+    opened.holder.style.rowGap = getComputedStyle(column).rowGap;
+    for (const { file, story } of run.stories) {
+      if (file === section.file) {
+        redraw(run, section, story);
       }
-      const one: InColumn = {
-        ...newDrawing(),
-        target,
-        live: null,
-        fault: null,
-        heard: null,
-        laid: false,
-      };
-      part.el.append(one.frame);
-      part.drawings.set(story.name, one);
-      draw(one);
+    }
+    // In the column's order: each drawing of the run where its story stands in it.
+    for (const { file, story } of run.stories) {
+      const drawing = run.drawings.get(`${file}|${story}`);
+      if (drawing) {
+        opened.holder.append(drawing.frame);
+      }
     }
     // A story with a width and no height of its own drawn as tall as its screen, as it fills a window.
-    for (const one of part.drawings.values()) {
-      if (!one.fault && page.fillsScreen(section, one.target.story, one.body)) {
-        dress(one);
+    for (const drawing of run.drawings.values()) {
+      if (
+        drawing.target.section === section &&
+        !drawing.fault &&
+        run.page.fillsScreen(section, drawing.target.story, drawing.body)
+      ) {
+        dress(run, drawing);
       }
     }
-    if (embed) {
-      unnamed();
+    sized(run);
+    changed();
+  }
+
+  /** A run's states file whose module didn't load says so in its own place, its error and where it threw under Show details. */
+  function failed(
+    run: ColumnRun,
+    section: Section,
+    failure: SectionFailure
+  ): void {
+    for (const [key, one] of run.drawings) {
+      if (one.target.section === section) {
+        undraw(one);
+        run.drawings.delete(key);
+      }
     }
+    run.failedCards.get(section.file)?.remove();
+    const card = run.page.failedCard(section, failure);
+    run.failedCards.set(section.file, card);
+    run.el.before(card);
+    waiting.remove();
     changed();
   }
 
-  /** A states file whose module didn't load says so in its own place, its error and where it threw under Show details. */
-  function failed(section: Section, failure: SectionFailure): void {
-    const part = cleared(section);
-    part.failedCard = page.failedCard(section, failure);
-    part.el.append(part.failedCard);
-    changed();
-  }
-
-  // Each layer a drawing opens collides with that drawing, as with the app's window at its width.
-  drawingsAsViewport(
-    () => drawn().flatMap((one) => (one.live && !one.fault ? [one.body] : [])),
-    page.widthOfBody,
-    () => zoom
-  );
   if (!embed) {
     new ResizeObserver(() => fit()).observe(canvas);
   }
 
-  // Every states file in order.
-  page.quietly(
-    (async () => {
-      for (const section of sections) {
-        await page.loadSection(section);
-      }
-    })()
-  );
-
-  return {
-    bodies: () =>
-      drawn().flatMap((one) =>
-        one.live
-          ? [
-              {
-                body: one.body,
-                mounted: one.live.mounted,
-                written: page.ownArgsOf(
-                  one.target.section,
-                  one.target.story.name
-                ),
-              },
-            ]
-          : []
-      ),
-    mediaWidth: () => {
-      // Asked between mounts: at the one width every drawing has.
-      const widths = new Set(drawn().map(widthOf));
-      const [only] = widths;
-      return (
-        (widths.size === 1 && only !== undefined ? only : null) ??
-        canvas.clientWidth
-      );
-    },
-    overridden: (section, story) => {
-      const one = partOf(section).drawings.get(story);
-      const target = one ? resolveState(page, one.target.ref) : null;
-      if (one && target && !("refused" in target)) {
-        one.target = target;
-        draw(one);
-      }
-    },
-    shown,
-    // Each drawing is swapped in place by its framework, and its frames are read off the drawings as they stand.
-    swapped: () => undefined,
-    failed,
-    threw: (body) => {
-      const one = drawn().find((each) => each.body === body);
-      if (one && !one.fault) {
-        laidOut(one);
-      }
-    },
-    restyled: () => undefined,
-    // A drawing whose story threw is mounted again, as the stage's own is.
-    updated: () => {
-      for (const one of drawn()) {
-        if (one.fault) {
-          const target = resolveState(page, one.target.ref);
-          if (!("refused" in target)) {
-            one.target = target;
-            draw(one);
+  for (const run of runs) {
+    const { page } = run;
+    page.ready.then(
+      ({ doc, holder }) => {
+        for (const type of ["load", "error"] as const) {
+          doc.addEventListener(type, heardPicture, true);
+        }
+        teller?.watch(doc);
+        // Its drawings laid out anew: the run's room follows them.
+        new SizeWatch(() => sizeSoon(run)).observe(holder);
+      },
+      () => undefined
+    );
+    page.serve({
+      bodies: () =>
+        [...run.drawings.values()].flatMap((one) =>
+          one.live
+            ? [
+                {
+                  body: one.body,
+                  mounted: one.live.mounted,
+                  written: page.ownArgsOf(
+                    one.target.section,
+                    one.target.story.name
+                  ),
+                },
+              ]
+            : []
+        ),
+      overridden: (section, story) => {
+        const one = run.drawings.get(`${section.file}|${story}`);
+        const target = one ? resolveState(page, one.target.ref) : null;
+        if (one && target && !("refused" in target)) {
+          one.target = target;
+          draw(run, one);
+        }
+      },
+      shown: (section) => shown(run, section),
+      // Each drawing is swapped in place by its framework, and its frames are read off the drawings as they stand.
+      swapped: () => undefined,
+      failed: (section, failure) => failed(run, section, failure),
+      threw: (body) => {
+        const one = [...run.drawings.values()].find(
+          (each) => each.body === body
+        );
+        if (one && !one.fault) {
+          laidOut(run, one);
+        }
+      },
+      restyled: () => undefined,
+      // A drawing whose story threw is mounted again, as the stage's own is.
+      updated: () => {
+        for (const one of run.drawings.values()) {
+          if (one.fault) {
+            const target = resolveState(page, one.target.ref);
+            if (!("refused" in target)) {
+              one.target = target;
+              draw(run, one);
+            }
           }
         }
+      },
+      redressed: () => {
+        for (const one of run.drawings.values()) {
+          dress(run, one);
+        }
+      },
+      selected: () => undefined,
+    });
+  }
+
+  // Every run's states files in order.
+  const loads = (async () => {
+    for (const run of runs) {
+      for (const section of sectionsOf(run)) {
+        await run.page.loadSection(section);
       }
-    },
-    redressed: () => {
-      for (const one of drawn()) {
-        dress(one);
-      }
-    },
-    selected: () => undefined,
-  };
+    }
+  })();
+  loads.catch((error: unknown) => runs[0]?.page.heard(error));
+  if (runs.length === 0) {
+    waiting.remove();
+    changed();
+  }
 }
 
 /** The page's next idle period: what waits on it runs when nothing the person does is waiting, or after {@link IDLE_MOST_MS}. */

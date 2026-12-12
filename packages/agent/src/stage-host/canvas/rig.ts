@@ -19,6 +19,7 @@
  */
 
 import { readWithin } from "@cawco/core/bounded";
+import { styleOf } from "@cawco/core/realm";
 import {
   type AnimationRead,
   argDirectionsOf,
@@ -34,6 +35,7 @@ import {
   type PostedReport,
   type Story,
   type SweepStep,
+  screenHeight,
 } from "@cawco/core/stage";
 import { queriesIn, userEventIn } from "@cawco/core/stage-play";
 import { stageRenderWords } from "@cawco/core/words/stage-render";
@@ -58,6 +60,7 @@ import {
   valuesOf,
 } from "./measure";
 import {
+  type BodyWidth,
   type Column,
   FORCED,
   frameTick,
@@ -69,6 +72,7 @@ import {
   type Probe,
   type Reader,
   type Section,
+  statesOwn,
   untilSettled,
   type WidthSlot,
 } from "./page";
@@ -143,13 +147,22 @@ const movesOf = (section: Section): { from: string; to: string }[] =>
 /** The page's reader (`Page.reader`): made once, as the stage's own page boots. */
 export function readerOf(page: Page): Reader {
   const { root, base, sections, state, view } = page;
-  /** Off screen: where a story's states are probed and its moves played, never seen. */
-  const rig = document.createElement("div");
-  rig.className = "cawco-rig";
-  rig.setAttribute("aria-hidden", "true");
-  document.body.append(rig);
-  /** The floating layers on the page (layers.ts): what a play's `canvas` searches beside its body, as a play on the drawing searches the drawing's (stage.ts `layersOut`). */
-  const rigLayers = layersOnPage;
+  /** The floating layers in the rig's width's document (layers.ts): what a play's `canvas` searches beside its body, as a play on the drawing searches the drawing's (stage.ts `layersOut`). */
+  const rigLayers = () =>
+    page.frame ? layersOnPage(page.frame.doc) : ([] as HTMLElement[]);
+
+  /**
+   * A body stood in the rig's width's document (runtime.ts: a viewport the
+   * page holds where nobody sees it), at the width `width` it is read at:
+   * the document's viewport sized to that width and its screen first, so
+   * the story lays out against it as against the app's window. A story of
+   * no width of its own is read in a desk's.
+   */
+  function stand(body: HTMLElement, width: BodyWidth): void {
+    const across = typeof width === "number" ? width : FORMS.desk;
+    page.sizeFrame(across, screenHeight(across));
+    page.frame?.holder.append(body);
+  }
 
   /* --- What a frame reads ------------------------------------------------ */
 
@@ -210,7 +223,7 @@ export function readerOf(page: Page): Reader {
       return null;
     }
     const width = body.offsetWidth;
-    const floor = Number.parseFloat(getComputedStyle(body).minInlineSize) || 0;
+    const floor = Number.parseFloat(styleOf(body).minInlineSize) || 0;
     return floor > 0 && width <= floor + 0.5
       ? {
           message: `drawn ${Math.round(width)}px wide: the story has no width of its own; give it a viewport or a width`,
@@ -390,7 +403,7 @@ export function readerOf(page: Page): Reader {
     await frameTick();
     const seen = new Set<Animation>();
     const reads: AnimationRead[] = [];
-    const t0 = Number(document.timeline.currentTime);
+    const t0 = Number(body.ownerDocument.timeline.currentTime);
     let watching = true;
     /** Every animation running in the body that was not seen yet, read as it started. */
     const look = () => {
@@ -433,14 +446,19 @@ export function readerOf(page: Page): Reader {
       // as it ends is seen on the frame after.
       look();
       const end = performance.now() + SETTLE_LIMIT_MS;
-      let running = [...seen].filter((one) => one.playState === "running");
+      // A loop is the state's own (page.ts `statesOwn`): it never ends, and nothing waits on it.
+      const stillRuns = () =>
+        [...seen].filter(
+          (one) => one.playState === "running" && !statesOwn(one)
+        );
+      let running = stillRuns();
       while (running.length > 0 && performance.now() < end) {
         await readWithin(Math.max(0, end - performance.now()), () =>
           Promise.all(running.map((one) => one.finished.catch(() => null)))
         );
         await frameTick();
         look();
-        running = [...seen].filter((one) => one.playState === "running");
+        running = stillRuns();
       }
       if (running.length > 0) {
         move.stillRunning = running.length;
@@ -465,12 +483,9 @@ export function readerOf(page: Page): Reader {
       const body = document.createElement("div");
       body.className = "cawco-frame-body";
       const story = section.mod?.SHEET.stories.find((one) => one.name === to);
-      page.sizeBody(
-        body,
-        story ? page.widthOf(story, "own") : null,
-        page.fills(section, to)
-      );
-      rig.append(body);
+      const width = story ? page.widthOf(story, "own") : null;
+      page.sizeBody(body, width, page.fills(section, to));
+      stand(body, width);
       let mounted: Mounted | undefined;
       try {
         sweepOn(section, "move", to);
@@ -520,7 +535,7 @@ export function readerOf(page: Page): Reader {
       story,
       page.fills(section, story.name)
     );
-    rig.append(body);
+    stand(body, page.widthOf(story, rigColumn(story).width));
     const into: { error?: PageError } = {};
     const mounted = page.mountInto(
       body,

@@ -1,33 +1,32 @@
 /**
  * The floating layers a drawing opens (a popover, a menu, a sheet or a
- * dialog: one its kit portals to the page's body, or places fixed to the
- * window in place), and the frame that holds them: a frame is as big as its
- * drawing and every layer its story opened, so the graph draws each layer
- * whole, the way the app shows it. The layer stays where its kit placed it
- * against its anchor; the frame grows round it, downward, upward or sideways
- * as the layer opens. A layer counts as far as the window shows it, as the
- * app's window does: one pinned to the window's foot (a sheet, a toast)
- * grows the frame to the window's foot and no further, so a window grown for
- * a picture never chases it.
+ * dialog: one its kit portals to its document's body, or places fixed to
+ * the viewport in place), and the frame that holds them: a frame is as big
+ * as its drawing and every layer its story opened, so the graph draws each
+ * layer whole, the way the app shows it. A drawing stands in a width's
+ * document (frame-doc.ts) whose viewport is its screen's, so a layer is
+ * placed there as the app's window places it, and counts as far as that
+ * viewport shows it: one pinned to the screen's foot (a sheet, a toast)
+ * grows the frame to the screen's foot and no further.
  *
- * On the page the frame grows by its margins below it and past its end
- * ({@link holdLayers}), never its own box: the drawing keeps its frame's
- * origin, so the rings, the guides and Compare, each placed from the frame's
- * start, stand where they stood, and the page scrolls to the layer. Each
- * reading of a frame takes every side in ({@link reachPast}): its picture
- * and the room the window lacks for it (stage.ts), and the report's box,
- * read the same way off a drawing with no frame (ink.ts `drawnBox`, rig.ts).
+ * The frame grows by its foot and its end ({@link holdLayers}), never its
+ * origin: the drawing keeps its frame's start, so the rings, the guides and
+ * Compare, each placed from the frame's start, stand where they stood. Its
+ * picture and the room the window lacks for it read the frame so grown
+ * (stage.ts); the report's box reads the same reach off a drawing with no
+ * frame (ink.ts `drawnBox`, rig.ts). Every box is read in the page's
+ * viewport, through the overlay's mapping of each frame (preview overlay
+ * frames.ts `rectOf`), and written in the frame's own px.
  */
 
-import { windowHeight, windowWidth } from "./viewport";
+import { isA, SizeWatch, styleOf, viewOf } from "@cawco/core/realm";
+import { inTop, rectOf } from "@cawco/preview/overlay/frames";
 
 /** What a drawing mounts into: the stage's, a column's and the rig's bodies alike. */
 const BODY = ".cawco-frame-body";
-/** Where the rig reads its drawings, off screen (rig.ts). */
-const RIG = ".cawco-rig";
-/** The page's own children of its body, none of them a layer: what holds the canvas, the rig, the width probe, scripts and styles. */
+/** A width's document's own children of its body, none of them a layer: where its drawings stand, the app's empty page beside it, scripts and styles. */
 const PAGE_OWN =
-  "#cawco-canvas, .cawco-rig, [data-cawco-probe], script, style, link, template, noscript";
+  "#cawco-frame, #cawco-canvas, [data-cawco-probe], script, style, link, template, noscript";
 
 /** How far a frame's layers reach past each of its sides, px, 0 where they stand inside it. */
 export interface Reach {
@@ -48,16 +47,16 @@ interface Edges {
 }
 
 /**
- * Every floating layer on the page: each child of its body that holds no
- * drawing and is none of the page's own parts. A play's `canvas` searches
- * them beside its drawing (stage.ts, rig.ts).
+ * Every floating layer in document `doc`: each child of its body that
+ * holds no drawing and is none of the document's own parts. A play's
+ * `canvas` searches them beside its drawing (stage.ts, rig.ts).
  */
-export const layersOnPage = (): HTMLElement[] =>
-  [...document.body.children].filter(
+export const layersOnPage = (doc: Document): HTMLElement[] =>
+  [...doc.body.children].filter(
     (one): one is HTMLElement =>
-      one instanceof HTMLElement &&
+      isA(one, "HTMLElement") &&
       !one.matches(PAGE_OWN) &&
-      !one.querySelector(`#cawco-canvas, ${BODY}`)
+      !one.querySelector(BODY)
   );
 
 /**
@@ -71,7 +70,7 @@ function triggerBody(layer: HTMLElement): Element | null {
     .filter(Boolean);
   for (const id of ids) {
     const name = CSS.escape(id);
-    for (const trigger of document.querySelectorAll(
+    for (const trigger of layer.ownerDocument.querySelectorAll(
       `[aria-controls~="${name}"],[aria-describedby~="${name}"]`
     )) {
       if (!layer.contains(trigger)) {
@@ -87,10 +86,7 @@ function fixedIn(body: HTMLElement): HTMLElement[] {
   const found: HTMLElement[] = [];
   const walk = (el: Element) => {
     for (const child of el.children) {
-      if (
-        child instanceof HTMLElement &&
-        getComputedStyle(child).position === "fixed"
-      ) {
+      if (isA(child, "HTMLElement") && styleOf(child).position === "fixed") {
         found.push(child);
       } else {
         walk(child);
@@ -109,11 +105,11 @@ function fixedIn(body: HTMLElement): HTMLElement[] {
  */
 export function layersOf(body: HTMLElement): HTMLElement[] {
   const held = fixedIn(body);
-  const out = layersOnPage();
+  const out = layersOnPage(body.ownerDocument);
   if (out.length === 0) {
     return held;
   }
-  const shown = [...document.querySelectorAll(BODY)].filter((one) =>
+  const shown = [...body.ownerDocument.querySelectorAll(BODY)].filter((one) =>
     one.checkVisibility()
   );
   const alone = shown.length === 1 && shown[0] === body;
@@ -126,18 +122,15 @@ export function layersOf(body: HTMLElement): HTMLElement[] {
   ];
 }
 
-/**
- * The window drawing `body`'s layers stand in, on screen: the page's own,
- * moved across with the rig for a drawing read there (its floating layers
- * placed against their anchors off screen with it).
- */
+/** The viewport drawing `body`'s layers stand in, its width's document's, in the page's viewport. */
 export function windowOf(body: HTMLElement): Edges {
-  const left = body.closest(RIG)?.getBoundingClientRect().left ?? 0;
+  const view = viewOf(body);
+  const box = inTop(body, new DOMRect(0, 0, view.innerWidth, view.innerHeight));
   return {
-    left,
-    top: 0,
-    right: left + windowWidth(),
-    bottom: windowHeight(),
+    left: box.left,
+    top: box.top,
+    right: box.right,
+    bottom: box.bottom,
   };
 }
 
@@ -173,7 +166,7 @@ function paintedBy(layer: HTMLElement, view: Edges): Edges | null {
       : edges;
   };
   const walk = (el: Element, clip: Edges) => {
-    const style = getComputedStyle(el);
+    const style = styleOf(el);
     if (style.display === "contents") {
       for (const child of el.children) {
         walk(child, clip);
@@ -185,7 +178,7 @@ function paintedBy(layer: HTMLElement, view: Edges): Edges | null {
     }
     // A fixed box escapes its ancestors' clips; never the window's.
     const within = style.position === "fixed" ? view : clip;
-    const rect = el.getBoundingClientRect();
+    const rect = rectOf(el);
     const backdrop =
       rect.left <= view.left &&
       rect.top <= view.top &&
@@ -203,6 +196,12 @@ function paintedBy(layer: HTMLElement, view: Edges): Edges | null {
   walk(layer, view);
   return box;
 }
+
+/** What each of `layers` paints in window `view`, a box each in the page's viewport; none for one that paints nothing there. */
+export const paintedBoxes = (
+  layers: readonly HTMLElement[],
+  view: Edges
+): Edges[] => layers.flatMap((layer) => paintedBy(layer, view) ?? []);
 
 /** How far what `layers` paint in window `view` reaches past `box` (on screen) on each side, screen px. */
 export function reachPast(
@@ -246,35 +245,37 @@ export interface LayersHeld {
 }
 
 /**
- * Frame `frame` grown by its margins on the page to hold every layer
- * drawing `body` opened ({@link layersOf}) below it and past its end: the
- * page scrolls to it, and a Preview's holder sizes to it. Measured now and
+ * Frame `frame` grown at its foot and its end to hold every layer drawing
+ * `body` opened ({@link layersOf}) below it and past its end, as far as
+ * its width's document's viewport shows each: the page scrolls to it, a
+ * picture holds it, and a Preview's holder sizes to it. Measured now and
  * again in the next animation frame after a layer comes or goes, moves,
- * resizes or ends its motion, the drawing resizes, or the window does. The
- * reach is read against the frame's own box, which those margins never
- * move, so growing it moves neither the drawing nor a layer placed against
- * it, and a layer read before its kit placed it is read again where it
- * lands. A layer above it or before its start is no margin's: one there
- * would move the drawing, and a layer its kit places against the window
- * stays behind, the two chasing each other; it stands in the window above
- * or beside the frame, where each reading of it takes it in ({@link
- * reachPast}). A frame scaled on screen (Fit's zoom, a map card's column)
- * is grown in its own px. The release lets the margins go.
+ * resizes or ends its motion, the drawing resizes, or its viewport does;
+ * and as its holder lays the frame out anew (`now`). The frame is never
+ * watched itself: its growth would be heard as its own resize.
+ * The reach is read against the frame's own box, the size it stands at
+ * before it grows, so growing it moves neither the drawing nor a layer
+ * placed against it, and a layer read before its kit placed it is read
+ * again where it lands. A drawing stands at its viewport's start, so no
+ * layer stands above it or before its start. A frame scaled on screen
+ * (Fit's zoom, a map card's column) is grown in its own px. The release
+ * lets it go.
  */
 export function holdLayers(frame: HTMLElement, body: HTMLElement): LayersHeld {
+  const doc = body.ownerDocument;
+  const view = viewOf(body);
   let asked = 0;
-  const sizes = new ResizeObserver(() => soon());
+  const sizes = new SizeWatch(() => soon());
   const changes = new MutationObserver(() => soon());
   const comings = new MutationObserver(() => {
     watch();
     soon();
   });
-  /** The drawing and each layer on the page watched for their moves and sizes; the page's body for the layers that come and go. */
+  /** The drawing and each layer of its document watched for their moves and sizes; the document's body for the layers that come and go. */
   function watch(): void {
     sizes.disconnect();
     changes.disconnect();
     sizes.observe(body);
-    sizes.observe(frame);
     // A layer held in place moves as its kit writes its style.
     changes.observe(body, {
       attributes: true,
@@ -282,7 +283,7 @@ export function holdLayers(frame: HTMLElement, body: HTMLElement): LayersHeld {
       childList: true,
       subtree: true,
     });
-    for (const layer of layersOnPage()) {
+    for (const layer of layersOnPage(doc)) {
       sizes.observe(layer);
       changes.observe(layer, {
         attributes: true,
@@ -318,13 +319,20 @@ export function holdLayers(frame: HTMLElement, body: HTMLElement): LayersHeld {
       write(UNGROWN);
       return;
     }
-    const rect = frame.getBoundingClientRect();
-    const own = Number.parseFloat(getComputedStyle(frame).width) || 0;
-    // Screen px to the frame's own: its zoom, or its column's transform.
-    const scale = own > 0 && rect.width > 0 ? rect.width / own : 1;
-    const reach = reachPast(rect, layersOf(body), windowOf(body));
-    const px = (screen: number) =>
-      screen > 0.5 ? Math.ceil(screen / scale) : 0;
+    const rect = rectOf(frame);
+    // Page px to the drawing's own: its frame's zoom, or its column's transform.
+    const scale =
+      body.offsetWidth > 0 ? rectOf(body).width / body.offsetWidth || 1 : 1;
+    const was = grownBy(frame);
+    // Its own box: as it stands, less what it is grown by now.
+    const box = {
+      left: rect.left,
+      top: rect.top,
+      right: rect.right - was.right * scale,
+      bottom: rect.bottom - was.bottom * scale,
+    };
+    const reach = reachPast(box, layersOf(body), windowOf(body));
+    const px = (page: number) => (page > 0.5 ? Math.ceil(page / scale) : 0);
     write({ bottom: px(reach.bottom), right: px(reach.right) });
   }
   function soon(): void {
@@ -332,10 +340,10 @@ export function holdLayers(frame: HTMLElement, body: HTMLElement): LayersHeld {
   }
   const ended = () => soon();
   watch();
-  comings.observe(document.body, { childList: true });
-  window.addEventListener("resize", ended);
-  document.addEventListener("animationend", ended, true);
-  document.addEventListener("transitionend", ended, true);
+  comings.observe(doc.body, { childList: true });
+  view.addEventListener("resize", ended);
+  doc.addEventListener("animationend", ended, true);
+  doc.addEventListener("transitionend", ended, true);
   now();
   return {
     now,
@@ -344,9 +352,9 @@ export function holdLayers(frame: HTMLElement, body: HTMLElement): LayersHeld {
       sizes.disconnect();
       changes.disconnect();
       comings.disconnect();
-      window.removeEventListener("resize", ended);
-      document.removeEventListener("animationend", ended, true);
-      document.removeEventListener("transitionend", ended, true);
+      view.removeEventListener("resize", ended);
+      doc.removeEventListener("animationend", ended, true);
+      doc.removeEventListener("transitionend", ended, true);
       write(UNGROWN);
     },
   };

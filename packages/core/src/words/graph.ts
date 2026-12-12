@@ -398,12 +398,17 @@ export const graphWords = {
   /** The hub's link down, on its glass over the stage: short enough for one line at 390, the whole line (`stale`) in its tooltip. */
   staleShort: "Not live: the last view the hub sent",
   mounting: (name: string) => `Loading ${name}…`,
+  /** The frame a canvas page draws its stories in (stage-host canvas frame-doc.ts), as a screen reader names it. */
+  drawingFrame: "Drawing",
   /** The component threw as it rendered on the stage. */
   mountFailed: (name: string) => `${name} failed to render`,
   /** A Preview's story names a crop (`parameters.crop`) that nothing it draws matches, said in its Preview's place: the selectors, as written. */
   cropFoundNothing: (story: string, selectors: readonly string[]) =>
     `its story ${story} crops to ${selectors.join(", ")}, which it doesn't draw.`,
   tryAgain: "Try again",
+  /** A Preview names stories no states file of its canvas holds, said in the Preview's place. */
+  storiesMissing: (canvas: string, missing: readonly string[]) =>
+    `${canvas} has no ${missing.length === 1 ? "story" : "stories"} named ${missing.join(", ")}.`,
   /** A section that isn't drawn, by why (core `StageErrorKind`); the stage's details stand under Show details. */
   sectionFailed: {
     missing: (name: string) => `${name} has no states yet.`,

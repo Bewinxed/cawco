@@ -20,6 +20,7 @@ import {
   isInaccessible,
   isSubtreeInaccessible,
 } from "dom-accessibility-api";
+import { isA } from "./realm";
 
 const settle = () =>
   new Promise<void>((done) => requestAnimationFrame(() => done()));
@@ -107,29 +108,26 @@ export function userEventIn(frame: HTMLElement): UserEvent {
       pointer(el, "pointerdown");
       pointer(el, "mousedown");
       el.classList.add("cawco-active");
-      if (el instanceof HTMLElement) {
+      if (isA(el, "HTMLElement")) {
         el.focus();
       }
       pointer(el, "pointerup");
       pointer(el, "mouseup");
       el.classList.remove("cawco-active");
-      if (el instanceof HTMLElement) {
+      if (isA(el, "HTMLElement")) {
         el.click();
       }
       await settle();
     },
     async type(el, text) {
-      if (el instanceof HTMLElement) {
+      if (isA(el, "HTMLElement")) {
         el.focus();
       }
       for (const char of text) {
         el.dispatchEvent(
           new KeyboardEvent("keydown", { ...POINTER, key: char })
         );
-        if (
-          el instanceof HTMLInputElement ||
-          el instanceof HTMLTextAreaElement
-        ) {
+        if (isA(el, "HTMLInputElement") || isA(el, "HTMLTextAreaElement")) {
           el.value += char;
           el.dispatchEvent(
             new InputEvent("input", {
@@ -145,13 +143,13 @@ export function userEventIn(frame: HTMLElement): UserEvent {
       await settle();
     },
     keyboard: (name) => {
-      const active = document.activeElement;
+      const active = frame.ownerDocument.activeElement;
       return key(active && frame.contains(active) ? active : frame, name);
     },
     async tab() {
       const all = [...frame.querySelectorAll<HTMLElement>(FOCUSABLE)];
-      const active = document.activeElement;
-      const at = active instanceof HTMLElement ? all.indexOf(active) : -1;
+      const active = frame.ownerDocument.activeElement;
+      const at = isA(active, "HTMLElement") ? all.indexOf(active) : -1;
       all[(at + 1) % Math.max(1, all.length)]?.focus();
       await settle();
     },
