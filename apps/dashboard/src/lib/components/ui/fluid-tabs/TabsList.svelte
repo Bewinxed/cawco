@@ -76,6 +76,7 @@
   import type { HTMLAttributes } from "svelte/elements";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import HighlightRoot from "#lib/components/ui/highlight/highlight-root.svelte";
+  import { frameObserver } from "#lib/platform/frame-observer.js";
   import { glide } from "#lib/platform/motion/sideways.js";
   import { cn } from "#lib/utils.js";
   import { provideList, TabsListState, useTabs } from "./context.svelte";
@@ -247,10 +248,14 @@
 
   // Keep the chosen item in view. The rect, not the element: it is re-read
   // as items resize, so the scroll lands on where the item ends up. The
-  // scroll is read and written in the next frame's callbacks, never in the
-  // task that moved the choice: reading it there lays the page out mid-task,
-  // and a swipe's release paid 30ms for it. The callbacks run before that
-  // frame's layout, so it paints already scrolled.
+  // scroll is written inside the delivery of the frame about to be drawn
+  // (frameObserver `readInFrame`), on the layout that frame has just done,
+  // so it paints already scrolled and the write lays nothing out: never in
+  // the task that moved the choice (reading it there laid the page out
+  // mid-task, and a swipe's release paid 30ms for it), and no longer in the
+  // frame's callbacks, where the write laid out and styled the page ahead of
+  // the frame's own pass, under the finger's writes, in every frame of a
+  // drag (WebKit: about 1.2ms of style and three layouts a frame).
   //
   // Mid-gesture the track stands between where it rests for the chosen
   // item and where it rests for the one the gesture is heading to, by the
@@ -260,15 +265,22 @@
   // A release that hands the choice over mid-gesture swaps the two ends
   // and the fraction with it, and the track does not move for it either.
   //
-  // One frame is asked for at a time, and it places the track by whatever
-  // was last asked of it. A frame cancelled and asked for again on every
-  // change never came while a gesture's settle ran: the settle moves its
-  // fraction in a frame callback queued ahead of this one, and the change
-  // cancelled this one in the very frame it was due, every frame, so the
-  // track stood still until the settle landed and then jumped.
+  // The delivery places the track by whatever was last asked of it, however
+  // many changes asked in between. A frame cancelled and asked for again on
+  // every change never came while a gesture's settle ran: the settle moves
+  // its fraction in a frame callback queued ahead of this one, and the
+  // change cancelled this one in the very frame it was due, every frame, so
+  // the track stood still until the settle landed and then jumped.
   let rideFrom: number | null = null;
-  let place: (() => void) | null = null;
-  let placeFrame: number | null = null;
+  /** Where the track stands now, as its write: run inside the delivery. */
+  let place: (() => () => void) | null = null;
+  const placer = frameObserver(null, { inside: () => place?.() });
+  const placeSoon = () => {
+    if (!placer.readInFrame()) {
+      placer.readNext();
+    }
+  };
+  $effect(() => () => placer.disconnect());
   $effect(() => {
     const rect = selectedRect;
     const { travel } = tabs;
@@ -312,22 +324,16 @@
           flare
         );
       }
-      if (Math.abs(to - at) > 0.5) {
-        stopGlide();
-        scrolledAt = to;
-        track.scrollLeft = to;
-      }
-      capFades();
+      return () => {
+        if (Math.abs(to - at) > 0.5) {
+          stopGlide();
+          scrolledAt = to;
+          track.scrollLeft = to;
+        }
+        capFades();
+      };
     };
-    placeFrame ??= requestAnimationFrame(() => {
-      placeFrame = null;
-      place?.();
-    });
-  });
-  $effect(() => () => {
-    if (placeFrame !== null) {
-      cancelAnimationFrame(placeFrame);
-    }
+    placeSoon();
   });
 
   /**
