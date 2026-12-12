@@ -936,12 +936,20 @@ function framePage(
               (node as HTMLLinkElement).rel === "modulepreload"
           )
       );
+    // Rewritten in the next task, never in the microtask behind the
+    // change: a sheet a component adds as it mounts (morph-text's) can come
+    // in the flush behind a ResizeObserver delivery of the width's
+    // document, and the canvas's answer there (its sheets rewritten, the
+    // drawing laid out again on the page, `restyled`) resized boxes after
+    // their depth was delivered: "ResizeObserver loop completed with
+    // undelivered notifications" on the page at LimitPickerChecks'
+    // ModelsOpen. A task runs once the frame's rendering is done.
     new win.MutationObserver((changes) => {
       if (rewriting || preloadsOnly(changes)) {
         return;
       }
       rewriting = true;
-      queueMicrotask(() => {
+      nextTask().then(() => {
         rewriting = false;
         rewriteAll();
         pageGround = null;

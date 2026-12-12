@@ -820,17 +820,32 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
      */
     let due: { entering: boolean } | null = null;
 
-    /** The placing read again in the next frame's delivery, once what was just written is laid out. */
-    const readAgain = () => sized.readNext();
+    /**
+     * What a placing must first write on the layer itself (its anchor's
+     * name, its anchor's size, its fallbacks, its shift), written in the
+     * next frame's callbacks and read in that frame's delivery. Written
+     * inside the delivery that read it, it resized the layer that delivery
+     * had just reported, at a depth it had passed: "ResizeObserver loop
+     * completed with undelivered notifications" at each open of a member's
+     * sheet (MemberSetup, 832x312 to 332).
+     */
+    let placeNext: (() => void) | null = null;
 
     /**
      * A layer open with no anchor named (its trigger may name it only once
-     * the open has flushed, or it opened as it mounted): named among the
-     * delivery's writes, then read again on the next frame's layout. The
-     * trigger it stands on is known here, and its own names are read with
-     * the delivery's reads, so naming it among the writes reads nothing.
+     * the open has flushed, or it opened as it mounted): its trigger's own
+     * names read in the delivery, and the anchor named in the next frame's
+     * callbacks, then read on that frame's layout. Named among the
+     * delivery's writes, the layer was first anchored inside the delivery,
+     * and Chromium chose its place again (its last successful position
+     * option, `position-try-fallbacks`) after the delivery had reported it:
+     * its size changed at a depth the delivery had passed, "ResizeObserver
+     * loop completed with undelivered notifications" (MemberSetup's member
+     * sheet posed at 680, 576 to 640). The trigger it stands on is known
+     * here, and its own names are read with the delivery's reads, so naming
+     * it in the next frame reads nothing.
      */
-    const nameInDelivery = (
+    const nameNext = (
       place: Placement,
       surface: HTMLElement | null
     ): (() => void) => {
@@ -843,9 +858,7 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       }
       return () => {
         seek();
-        if (anchor && surface) {
-          readAgain();
-        } else {
+        if (!(anchor && surface)) {
           due = null;
           delete layer.dataset.placing;
         }
@@ -867,7 +880,9 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       const place = untrack(placement);
       const surface = surfaceOf(layer);
       if (!anchor) {
-        return nameInDelivery(place, surface);
+        placeNext = nameNext(place, surface);
+        sized.request();
+        return;
       }
       if (!surface) {
         due = null;
@@ -900,12 +915,13 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
         ([property, value]) => layer.style.getPropertyValue(property) !== value
       );
       if (unset.length > 0) {
-        return () => {
+        placeNext = () => {
           for (const [property, value] of unset) {
             layer.style.setProperty(property, value);
           }
-          readAgain();
         };
+        sized.request();
+        return;
       }
       due = null;
       const box = landedBox(layer);
@@ -929,11 +945,12 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
     };
 
     /**
-     * `mounting`: open as it mounts, it is named in its first delivery
-     * (`measure`'s write, before that frame paints), never in the task
-     * that mounts it: naming an anchor reads its own `anchor-name` (core
-     * `nameOn`), and read there it laid the whole page out mid-mount. It
-     * waits unseen (`data-placing`), and no press opened it.
+     * `mounting`: open as it mounts, its trigger's names are read in its
+     * first delivery and it is named in the next frame (`nameNext`), never
+     * in the task that mounts it: naming an anchor reads its own
+     * `anchor-name` (core `nameOn`), and read there it laid the whole page
+     * out mid-mount. It waits unseen (`data-placing`), and no press opened
+     * it.
      */
     const ask = (entering: boolean, mounting = false) => {
       if (entering) {
@@ -1037,24 +1054,37 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
     // it stands open (a tooltip's words gliding to the next item's, a list
     // filtering): where it meets its anchor is read again, on the layout
     // that frame has just done; its side stays.
-    const sized = frameObserver(null, {
-      inside: () => {
-        if (due) {
-          return measure();
-        }
-        const surface = surfaceOf(layer);
-        if (!(wasOpen && took && anchor && surface)) {
+    const sized = frameObserver(
+      () => {
+        const write = placeNext;
+        placeNext = null;
+        if (!write) {
           return;
         }
-        const side = took;
-        const meet = meetOf(
-          landedBox(layer),
-          aimOf(untrack(placement), anchor.getBoundingClientRect()),
-          side
-        );
-        return () => meetAt(surface, meet);
+        write();
+        if (!sized.readInFrame()) {
+          sized.readNext();
+        }
       },
-    });
+      {
+        inside: () => {
+          if (due) {
+            return measure();
+          }
+          const surface = surfaceOf(layer);
+          if (!(wasOpen && took && anchor && surface)) {
+            return;
+          }
+          const side = took;
+          const meet = meetOf(
+            landedBox(layer),
+            aimOf(untrack(placement), anchor.getBoundingClientRect()),
+            side
+          );
+          return () => meetAt(surface, meet);
+        },
+      }
+    );
     sized.observe(layer);
     const states = new MutationObserver(() => sync());
     states.observe(layer, {

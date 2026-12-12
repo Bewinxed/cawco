@@ -1741,10 +1741,13 @@ export function bootStage(
       return;
     }
     drawnWidth = drawn;
-    // Its height written in the next frame's callbacks: written inside the delivery, the frame it resizes would be held back ("ResizeObserver loop completed with undelivered notifications").
+    // Its height, and whether it stands as a screen (the page's own padding), written in the next frame's callbacks: written inside the delivery, what they resize would be held back ("ResizeObserver loop completed with undelivered notifications").
+    const screen = atWindow ? fitKey(live) : null;
     cancelAnimationFrame(tallFrame);
-    tallFrame = requestAnimationFrame(() => readTall(slot));
-    standsAsScreen(atWindow ? fitKey(live) : null);
+    tallFrame = requestAnimationFrame(() => {
+      readTall(slot);
+      standsAsScreen(screen);
+    });
     const scale = scaleOf(drawn);
     const grown = grownBy(frame);
     const laidOut: StageLaid = {
