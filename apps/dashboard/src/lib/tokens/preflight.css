@@ -41,23 +41,6 @@
       .group-data-recalling\/cin\:data-mention-field-empty\:before\:text-transparent
   )[data-mention-field-empty]
 )::before,
-:where(
-  :is(
-    :where(.group\/deck)[data-lifted]
-      .group-data-lifted\/deck\:before\:duration-\(--duration-base\)
-  )
-)::before,
-:where(
-  :is(
-    :where(.group\/deck)[data-lifted] .group-data-lifted\/deck\:before\:ease-out
-  )
-)::before,
-:where(
-  :is(
-    :where(.group\/deck)[data-lifted]
-      .group-data-lifted\/deck\:before\:opacity-100
-  )
-)::before,
 :where(:is(.control))::before,
 :where(:is(.ec-now-indicator))::before,
 :where(:is(.hint-fit)[data-mention-field-empty][data-placeholder-full])::before,
@@ -218,7 +201,10 @@
 :where(.data-grouped\:before\:edge-open-top[data-grouped])::before,
 :where(.data-grouped\:before\:rounded-se-none[data-grouped])::before,
 :where(.data-grouped\:before\:rounded-ss-none[data-grouped])::before,
+:where(.data-lifted\:before\:duration-\(--duration-base\)[data-lifted])::before,
+:where(.data-lifted\:before\:ease-out[data-lifted])::before,
 :where(.data-lifted\:before\:opacity-0[data-lifted])::before,
+:where(.data-lifted\:before\:opacity-100[data-lifted])::before,
 :where(.data-marked\:before\:-inset-space-2[data-marked])::before,
 :where(.data-marked\:before\:-inset-x-space-2[data-marked])::before,
 :where(.data-marked\:before\:absolute[data-marked])::before,
