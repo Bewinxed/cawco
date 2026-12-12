@@ -200,6 +200,7 @@
         {open}
         {props}
         rest={keep && !root.present}
+        {scrim}
         room={titleHidden ? undefined : room}
       >
         {#if titleHidden}

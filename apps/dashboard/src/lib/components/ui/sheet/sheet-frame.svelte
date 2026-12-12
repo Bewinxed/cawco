@@ -49,6 +49,7 @@
     away,
     room,
     rest = false,
+    scrim = null,
     children,
   }: {
     props: Record<string, unknown>;
@@ -56,6 +57,8 @@
     away: string;
     room?: number;
     rest?: boolean;
+    /** Its scrim, which waits with it: the dim never fades in ahead of the sheet it dims for. */
+    scrim?: HTMLElement | null;
     children: Snippet;
   } = $props();
 
@@ -78,6 +81,12 @@
 
   /** Its entrance or exit waits for frames in time (`data-motion-waits`). */
   const moving = motionWait(() => open);
+  // Its scrim holds at its start with it, so the dim and the sheet move on
+  // one clock: held alone, the sheet waited while its scrim faded in, the
+  // phone's sidebar dimming the page for most of a second before it came.
+  $effect(() => {
+    scrim?.toggleAttribute("data-motion-waits", moving.waits);
+  });
 
   /** Its entrance has ended since it last opened: it stands in view. */
   let stood = $state(false);
