@@ -211,7 +211,7 @@
         aria-pressed={on}
         class={menuItemVariants({
           class:
-            "select-none ns-in press-tint relative flex h-control-lg w-full items-center gap-space-3 px-space-2 py-space-2 text-start text-tx",
+            "select-none ns-in press-tint relative flex min-h-control-lg w-full items-center gap-space-3 px-space-2 py-space-2 text-start text-tx",
         })}
         data-fh="1"
         data-menu-item

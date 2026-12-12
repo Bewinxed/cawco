@@ -4203,6 +4203,16 @@
   [data-kit-layer][data-placing] * {
     pointer-events: none !important;
   }
+
+  /* While the person drags the sheet it opened in (vaul's `vaul-dragging`
+     on the sheet), a layer stands unseen and out of reach: Safari stands it
+     where its anchor is laid out, not where the sheet's transform draws it,
+     so it hung still while the sheet moved under the finger. Released, it
+     is back on its anchor, or gone with the sheet. */
+  .vaul-dragging [data-kit-layer] {
+    opacity: 0;
+    pointer-events: none !important;
+  }
 }
 
 /* A floating surface's widest: the viewport less its layer's gutter each

@@ -498,104 +498,113 @@
             {/if}
           </label>
 
-          <!-- A drag that reaches the list's end goes on to the sheet's body
+          <!-- The scroller holds the rows' list and is not the highlight's
+               host: the highlight makes its host a shadow host holding
+               promoted layers under the rows (z-index -1, will-change), and
+               on the host that scrolls, Mobile Safari never scrolled it by
+               finger and moved the sheet's body instead. A drag that
+               reaches its end goes on to the sheet's body
                (`overscroll-y-auto` over the house's contain on every
-               scroller, design.css): a finger on the list moved neither. The
-               sheet's body keeps it from the page. -->
+               scroller, design.css), which keeps it from the page. -->
           <div
             data-slot="list"
-            aria-label={spawnWords.model.list(harnessName(listHarness))}
-            class="fai-scroll kit-edge-fade-block relative grid h-75 content-box-start gap-space-1 overflow-x-hidden overflow-y-auto overscroll-y-auto p-space-1"
-            id={`${uid}-models`}
-            role="listbox"
-            style:--row-cols={PICK_ROW_COLS}
-            tabindex="-1"
+            class="fai-scroll kit-edge-fade-block h-75 overflow-x-hidden overflow-y-auto overscroll-y-auto"
             bind:this={list}
-            {@attach highlight({ rows: "[data-pick-row]" })}
           >
-            {#if swap.leaving.length}
-              <div
-                aria-hidden="true"
-                class="pointer-events-none absolute top-space-1 right-space-1 left-space-1 grid content-box-start gap-space-1"
-                data-leaving
-                inert
-              >
-                {#each swap.leaving as entry (entry.id)}
-                  <div style:animation={swap.leaveAnim()}>
-                    {@render row(entry, false)}
-                  </div>
-                {/each}
-              </div>
-            {/if}
-            <!-- One slot for the custom row and the empty line, ahead of the rows:
+            <div
+              data-slot="rows"
+              aria-label={spawnWords.model.list(harnessName(listHarness))}
+              class="relative grid content-box-start gap-space-1 p-space-1"
+              id={`${uid}-models`}
+              role="listbox"
+              style:--row-cols={PICK_ROW_COLS}
+              tabindex="-1"
+              {@attach highlight({ rows: "[data-pick-row]" })}
+            >
+              {#if swap.leaving.length}
+                <div
+                  aria-hidden="true"
+                  class="pointer-events-none absolute top-space-1 right-space-1 left-space-1 grid content-box-start gap-space-1"
+                  data-leaving
+                  inert
+                >
+                  {#each swap.leaving as entry (entry.id)}
+                    <div style:animation={swap.leaveAnim()}>
+                      {@render row(entry, false)}
+                    </div>
+                  {/each}
+                </div>
+              {/if}
+              <!-- One slot for the custom row and the empty line, ahead of the rows:
              the one leaving keeps its place while the other fades in. The
              custom row lays out on the rows' tracks as they do (`tracks`). -->
-            {#if showCustomRow}
-              <div in:crossIn out:crossOut>
-                <PickRow
-                  detail={query}
-                  full={query}
-                  mono
-                  name={spawnWords.model.custom}
-                  onpick={pickCustom}
-                  picked={false}
-                  tracks
+              {#if showCustomRow}
+                <div in:crossIn out:crossOut>
+                  <PickRow
+                    detail={query}
+                    full={query}
+                    mono
+                    name={spawnWords.model.custom}
+                    onpick={pickCustom}
+                    picked={false}
+                    tracks
+                  >
+                    {#snippet lead()}
+                      <Code class="size-icon-16 text-tx-2" />
+                    {/snippet}
+                  </PickRow>
+                </div>
+              {:else if noResults}
+                <div
+                  data-slot="none"
+                  class="type-meta grid place-items-center gap-space-2 px-space-3 py-space-6 text-center text-pretty text-tx-2"
+                  in:crossIn
+                  out:crossOut
                 >
-                  {#snippet lead()}
-                    <Code class="size-icon-16 text-tx-2" />
-                  {/snippet}
-                </PickRow>
-              </div>
-            {:else if noResults}
-              <div
-                data-slot="none"
-                class="type-meta grid place-items-center gap-space-2 px-space-3 py-space-6 text-center text-pretty text-tx-2"
-                in:crossIn
-                out:crossOut
-              >
-                {#if unread}
-                  {unread}
-                {:else if q}
-                  {spawnWords.model.noMatch(harnessName(listHarness), query)}
-                {:else if machineIds.length === 0}
-                  {spawnWords.model.chooseMachine(harnessName(listHarness))}
-                {:else}
-                  {spawnWords.model.noneReported(harnessName(listHarness))}
-                {/if}
-              </div>
-            {/if}
-            {#each rows as entry, i (`${swap.gen}:${entry.id}`)}
-              {@const picked = entry.id === selectedId}
-              <!-- A row, and on the chosen one its run settings, in its flow: at
+                  {#if unread}
+                    {unread}
+                  {:else if q}
+                    {spawnWords.model.noMatch(harnessName(listHarness), query)}
+                  {:else if machineIds.length === 0}
+                    {spawnWords.model.chooseMachine(harnessName(listHarness))}
+                  {:else}
+                    {spawnWords.model.noneReported(harnessName(listHarness))}
+                  {/if}
+                </div>
+              {/if}
+              {#each rows as entry, i (`${swap.gen}:${entry.id}`)}
+                {@const picked = entry.id === selectedId}
+                <!-- A row, and on the chosen one its run settings, in its flow: at
                the row's end while the row holds its name beside them, on a
                line of their own under it where it cannot (a phone). -->
-              <div
-                data-slot="option"
-                class="relative flex flex-wrap items-center justify-end"
-                style:animation={swap.rowAnim(i)}
-              >
-                {@render row(entry, true)}
-                {#if picked && tools}
-                  <!-- The chips' line folds open and shut under the name, so the
+                <div
+                  data-slot="option"
+                  class="relative flex flex-wrap items-center justify-end"
+                  style:animation={swap.rowAnim(i)}
+                >
+                  {@render row(entry, true)}
+                  {#if picked && tools}
+                    <!-- The chips' line folds open and shut under the name, so the
                    rows after it glide; the chips glide between rows in it. -->
-                  <div
-                    data-slot="tools"
-                    class="flex h-control-lg flex-none items-center justify-end ps-space-1 pe-space-3"
-                    in:line
-                    out:line
-                  >
                     <div
-                      data-slot="chips"
-                      class="flex items-center gap-space-1"
-                      in:toolsIn
-                      out:toolsOut
+                      data-slot="tools"
+                      class="flex h-control-lg flex-none items-center justify-end ps-space-1 pe-space-3"
+                      in:line
+                      out:line
                     >
-                      <ToolChips {tools} />
+                      <div
+                        data-slot="chips"
+                        class="flex items-center gap-space-1"
+                        in:toolsIn
+                        out:toolsOut
+                      >
+                        <ToolChips {tools} />
+                      </div>
                     </div>
-                  </div>
-                {/if}
-              </div>
-            {/each}
+                  {/if}
+                </div>
+              {/each}
+            </div>
           </div>
         </div>
         {#if fix}

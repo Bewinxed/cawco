@@ -44,9 +44,11 @@
     children: Snippet;
     /**
      * What holds the triggers is open (New Session's form). As it shuts
-     * (×, Escape, a swipe down) its open member shuts with it, in the same
-     * frame: kept open, the surface stood over the sheet as it slid away
-     * until the sheet's exit had played and the form unmounted.
+     * (×, Escape, a swipe down) its open member shuts with it and its
+     * surface goes at once, with no exit of its own: the sheet's slide is
+     * the motion. Left to play its exit, the surface stood where it was
+     * laid out (Safari's anchors do not follow the sheet's transform) over
+     * the dashboard for 360ms after the sheet had gone.
      */
     open?: boolean;
   } = $props();
@@ -64,11 +66,15 @@
   /** Set once the open surface retargets a sibling, cleared when it closes. */
   let morphing = $state(false);
 
+  /** Its holder shut while it stood open: it goes at once (`open`). */
+  let dropped = $state(false);
   /** The member the surface was last open on; cleared when it closes. */
   let last: PopoverMember | undefined;
   $effect.pre(() => {
     const next = active;
-    if (!next) {
+    if (next) {
+      dropped = false;
+    } else {
       morphing = false;
       last = undefined;
       return;
@@ -117,7 +123,11 @@
 
   $effect(() => {
     if (!held) {
-      untrack(() => active)?.onchange(false);
+      const standing = untrack(() => active);
+      if (standing) {
+        dropped = true;
+        standing.onchange(false);
+      }
     }
   });
 
@@ -243,7 +253,9 @@
           <div
             {...layer}
             {@attach away}
-            class={seen ? undefined : "invisible content-visibility-hidden"}
+            class={seen && !dropped
+              ? undefined
+              : "invisible content-visibility-hidden"}
             data-offscreen={!seen || undefined}
             data-anchor-glide={morphing || undefined}
             inert={!seen}
