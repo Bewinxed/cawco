@@ -71,6 +71,14 @@
     /** Only the phone's single group takes the swipe. */
     swipeable = false,
     /**
+     * A deck's card beside the focused one (or the focused one), as the
+     * deck last stood still: its group draws its tabs' neighbours parked
+     * either side, as the group that takes the swipe does, so a two-finger
+     * move that brings it to the front shows them already drawn rather than
+     * drawing them in the frame it sets down in (PaneGrid `deckRest`).
+     */
+    near = false,
+    /**
      * The top bar is drawing this group's tabs, and the group draws none of
      * its own; `"wide"`, only on the wide side of the narrow line, the group
      * drawing its own on the narrow side (the server's paint, before the
@@ -80,6 +88,7 @@
   }: {
     leaf: LeafNode;
     swipeable?: boolean;
+    near?: boolean;
     hosted?: boolean | "wide";
   } = $props();
 
@@ -92,6 +101,8 @@
   const paneContext = browser ? undefined : new Map(getAllContexts());
 
   const swipe = createSwipe(() => leaf.id);
+  /** The group draws its tabs' neighbours parked either side of the shown one: it takes the swipe, or stands beside the deck's focus. */
+  const parks = $derived(swipeable || near);
   /** Full size, this group's project in front: its strip is put away. */
   const bare = $derived(
     fullSize.on &&
@@ -268,7 +279,7 @@
         timer = setTimeout(next, GAP);
       });
     };
-    timer = setTimeout(next, swipeable ? SOON : QUIET);
+    timer = setTimeout(next, parks ? SOON : QUIET);
     return () => clearTimeout(timer);
   });
 
@@ -571,7 +582,7 @@
        only for its 260ms. -->
   <div
     data-slot="stack"
-    data-swipe={swipeable || undefined}
+    data-swipe={parks || undefined}
     class="group/stack relative flex min-h-0 min-w-0 flex-auto overflow-hidden"
     style:--park-left="translate3d(-100%, 0, 0)"
     style:--park-here="translate3d(0, 0, 0)"
@@ -586,7 +597,7 @@
       {@const delta = deltaOf(paneId)}
       {@const shown =
         isActive ||
-        (swipeable &&
+        (parks &&
           ((Math.abs(delta) <= 1 && !swipe.veiled.includes(paneId)) ||
             paneId === swipe.leaving))}
       {@const laidOut = settling.has(paneId) || warm.holds(leaf.id, paneId)}
