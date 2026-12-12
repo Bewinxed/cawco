@@ -184,29 +184,33 @@ export function detailsOf(text: string): HTMLDetailsElement {
   return details;
 }
 
-export interface BootOptions {
+/** What a width's document hands the canvas page as its entry runs (host.ts `entryModule`, frame-doc.ts): its framework's adapter, and its loads. */
+export interface FrameEntry {
   adapter: Adapter;
+  /** A section's module in this document; `fresh`, past whatever the browser kept of an import of it that failed. */
+  load: (file: string, fresh?: boolean) => Promise<SectionModule>;
+  /** Vite's module runner, from the Vite serving the page: none in a build. */
+  moduleRunner?: () => Promise<RunnerModule>;
+  /** The app's global styles and the project's preview file, loaded once into this document. */
+  shared: () => Promise<{ decorators?: unknown; parameters?: unknown }>;
+}
+
+/** A width's document, open and its entry run (frame-doc.ts `openFrame`). */
+export interface WidthFrame {
+  readonly doc: Document;
+  readonly el: HTMLIFrameElement;
+  readonly entry: FrameEntry;
+  /** Where its drawings stand, one under another from its top. */
+  readonly holder: HTMLElement;
+  readonly win: Window & typeof globalThis;
+}
+
+/** What the canvas page's entry hands its runtime (host.ts `entryModule`); a story's own loads are each width's document's (frame-doc.ts `FrameEntry`). */
+export interface BootOptions {
   /** The house faces' `@font-face` rules (the house set's, Source Sans 3 and Source Code Pro, and Nunito's), their files served beside the canvas. */
   faces: string;
-  /** Whether `sheet` is written as a frame answers it already (a build's own, stage-host framed-css.ts): its rules are left as they stand, so every frame shares one parse of it. */
-  framed?: (sheet: CSSStyleSheet) => boolean;
-  /** A section's module; `fresh`, past whatever the browser kept of an import of it that failed. */
-  load: (file: string, fresh?: boolean) => Promise<SectionModule>;
-  /** Vite's `vite/module-runner`, from the Vite serving the page (host.ts `moduleRunnerModule`): loaded the first time a story needs a runner of its own. None in a build (host.ts `builtEntry`), whose stories seed the page's own modules. */
-  moduleRunner?: () => Promise<RunnerModule>;
   /** The toolchain root, absolute: dev paths are made relative to it. */
   root: string;
-  /**
-   * What every story stands on, loaded once as the page boots: the app's
-   * global styles, then the project's preview file (Storybook's
-   * `.storybook/preview.*`, host.ts `previewFile`), answered as its
-   * `decorators`, which wrap every story outside the meta's as the app's
-   * root wraps its whole tree, and its `parameters`, which stand under each
-   * story's (none where the project has none). A save that breaks one of
-   * them rejects it: every section then says why in its own place, the page
-   * stays up, and Vite's reload on the next save that works draws it again.
-   */
-  shared: () => Promise<{ decorators?: unknown; parameters?: unknown }>;
   /** CawCo's tokens (DESIGN.md), `:root` scoped by the page's style to its own (page-style.ts). */
   tokens: string;
 }
@@ -347,7 +351,8 @@ const SETTLE_MOST_MS = 3000;
 
 /** An animation the state runs as its own: a loop, or one on a scroller's timeline. It never ends, so nothing waits on it and nothing lands it. */
 export const statesOwn = (animation: Animation) =>
-  !(animation.timeline instanceof DocumentTimeline) ||
+  // A width's document's timeline is its own window's class (frame-doc.ts): read by name.
+  animation.timeline?.constructor.name !== "DocumentTimeline" ||
   animation.effect?.getComputedTiming().iterations === Number.POSITIVE_INFINITY;
 
 /** An animation at its end at once; one that can't be (paused at no rate) is left as it stands. */
@@ -382,7 +387,8 @@ function animationsIn(root: Element): Animation[] {
 
 /** Whether the drawing in `root` is settled: the page's fonts loaded, and no finite animation running in it (its open shadow roots too). */
 export const settledIn = (root: Element): boolean =>
-  document.fonts.status === "loaded" && !animationsIn(root).some(arriving);
+  root.ownerDocument.fonts.status === "loaded" &&
+  !animationsIn(root).some(arriving);
 
 /**
  * The drawing in `root` come to rest before it is read: each finite
@@ -429,7 +435,11 @@ export async function untilSettled(
           changed = true;
         }
       }
-      if (changed || document.fonts.status !== "loaded" || all.some(arriving)) {
+      if (
+        changed ||
+        root.ownerDocument.fonts.status !== "loaded" ||
+        all.some(arriving)
+      ) {
         changed = false;
         still = performance.now();
       } else if (performance.now() - still >= quietMs) {
@@ -553,8 +563,6 @@ export interface Mode {
   }>;
   /** A section's module didn't load, or a save broke one it is drawn from: it says why in its own place, in place of its drawings. */
   failed: (section: Section, failure: SectionFailure) => void;
-  /** The width script asking `matchMedia` between mounts is answered at; null for the page's own. */
-  mediaWidth: () => number | null;
   /** The inspector set or let go story `story`'s args in `section`. */
   overridden: (section: Section, story: string) => void;
   /** The page's scheme turned, or the view did: what draws in it is dressed again. */
@@ -616,6 +624,8 @@ export interface Page {
   fills: (section: Section, story: string) => boolean;
   /** Story `rest` drawn in `body` has a width and no height of its own: from now on it is drawn as tall as its screen. */
   fillsScreen: (section: Section, story: Story, body: HTMLElement) => boolean;
+  /** The width's document its stories draw in, once open (frame-doc.ts); null before. */
+  readonly frame: WidthFrame | null;
   heard: (error: unknown) => void;
   /** A report soon, on the stage's own page (its {@link Reader}); nothing on any other. */
   later: () => void;
@@ -629,13 +639,14 @@ export interface Page {
     args: Record<string, unknown>,
     into: { error?: PageError }
   ) => Mounted | undefined;
-  readonly options: BootOptions;
   /** The args a story is written with: as `argsOf`, no dial's in them. */
   ownArgsOf: (section: Section, name: string) => Record<string, unknown>;
   readonly plans: Record<string, SectionPlan>;
   quietly: (promise: Promise<unknown>) => void;
   /** The stage's own page's reader; null on every page a person uses. */
   readonly reader: Reader | null;
+  /** Its width's document opened: what its stories load and mount in. */
+  readonly ready: Promise<WidthFrame>;
   readonly rewrite: Rewrite;
   rewriteAll: () => void;
   readonly root: string;
@@ -644,7 +655,11 @@ export interface Page {
   schemeOf: (column: Column) => Scheme;
   sectionOf: (file: string) => Section | undefined;
   readonly sections: Section[];
+  /** The mode that draws this page's stories: what its sections' loads and the pane's words reach. */
+  serve: (mode: Mode) => void;
   sizeBody: (body: HTMLElement, width: BodyWidth, fills?: boolean) => void;
+  /** Its width's document's viewport set: `width` px or the canvas page's own window across, `height` px or its window's room down. */
+  sizeFrame: (width: number | "window", height: number | "window") => void;
   readonly spec: CanvasSpec;
   readonly state: CanvasState;
   /** The page's own sheet: a mode's rules, its duration tokens. */
@@ -653,6 +668,4 @@ export interface Page {
   threwNow: () => StoryThrew[];
   readonly view: View;
   widthOf: (story: Story, slot: WidthSlot) => BodyWidth;
-  /** The width `body` was sized at (`sizeBody`); null for one sized at none, or never sized. */
-  widthOfBody: (body: HTMLElement) => BodyWidth;
 }

@@ -23,9 +23,11 @@
  * marked as the stage's own work (harness.ts). The person's browser has no DevTools Protocol:
  * its plays keep `userEventIn`.
  */
+import { isA } from "@cawco/core/realm";
 import { MEASURE_INPUT, type MeasureInput } from "@cawco/core/stage-measure";
 import { elementSaid, type UserEvent } from "@cawco/core/stage-play";
 import { measureWords } from "@cawco/core/words/stage-measure";
+import { framesOf, rectOf } from "@cawco/preview/overlay/frames";
 import { harnessWork } from "./harness";
 
 declare global {
@@ -94,18 +96,30 @@ export function realUserEvent(reveal: (el: Element) => void): RealUser {
   /** The middle of `el`, in view, where a press on it lands: refused when it has no box or another element stands over it. */
   async function pointOn(el: Element): Promise<Point> {
     await afterFrame();
-    if (!harnessWork(() => inView(el.getBoundingClientRect()))) {
+    // Where the daemon sends it: the page's viewport, the element's width's document mapped into it (frame-doc.ts).
+    if (!harnessWork(() => inView(rectOf(el)))) {
       harnessWork(() => reveal(el));
       await afterFrame();
     }
     return harnessWork(() => {
-      const box = el.getBoundingClientRect();
+      const box = rectOf(el);
       if (box.width === 0 || box.height === 0) {
         throw new Error(measureWords.noBox(elementSaid(el)));
       }
       const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-      const hit = document.elementFromPoint(point.x, point.y);
-      if (!(hit && (hit === el || el.contains(hit)))) {
+      // Hit in the page first: the frame it stands in takes the input there, then the element inside it.
+      const [outermost] = framesOf(el);
+      const own = el.getBoundingClientRect();
+      const reached = document.elementFromPoint(point.x, point.y);
+      const hit = el.ownerDocument.elementFromPoint(
+        own.x + own.width / 2,
+        own.y + own.height / 2
+      );
+      if (!(
+        (outermost ? reached === outermost : true) &&
+        hit &&
+        (hit === el || el.contains(hit))
+      )) {
         throw new Error(
           measureWords.covered(elementSaid(el), hit ? elementSaid(hit) : null)
         );
@@ -155,7 +169,7 @@ export function realUserEvent(reveal: (el: Element) => void): RealUser {
       await nextFrame();
     },
     async type(el, text) {
-      if (document.activeElement !== el && el instanceof HTMLElement) {
+      if (el.ownerDocument.activeElement !== el && isA(el, "HTMLElement")) {
         el.focus({ preventScroll: true });
         await afterFrame();
       }

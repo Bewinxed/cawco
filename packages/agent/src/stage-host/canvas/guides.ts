@@ -48,6 +48,8 @@ import {
   SAME_EDGE,
   type SpacingRead,
 } from "@cawco/core/layout-guides";
+import { isA, styleOf as styleIn } from "@cawco/core/realm";
+import { inTop, rectOf } from "@cawco/preview/overlay/frames";
 import { seeThrough } from "./ground";
 import { describe, sourceOf } from "./measure";
 
@@ -94,7 +96,10 @@ function isSurface(style: CSSStyleDeclaration): boolean {
 }
 
 /** Every custom property name the page's own sheets declare, CawCo's own sheet (`skip`) aside; and how many sheets kept their rules (another origin's). */
-function declaredNames(skip: Node | null): {
+function declaredNames(
+  doc: Document,
+  skip: Node | null
+): {
   names: Set<string>;
   unread: number;
 } {
@@ -102,19 +107,19 @@ function declaredNames(skip: Node | null): {
   let unread = 0;
   const walk = (rules: CSSRuleList) => {
     for (const rule of rules) {
-      if (rule instanceof CSSStyleRule) {
+      if (isA(rule, "CSSStyleRule")) {
         for (const name of rule.style) {
           if (name.startsWith("--")) {
             names.add(name);
           }
         }
       }
-      if ("cssRules" in rule && rule.cssRules instanceof CSSRuleList) {
+      if ("cssRules" in rule && isA(rule.cssRules, "CSSRuleList")) {
         walk(rule.cssRules);
       }
     }
   };
-  for (const sheet of document.styleSheets) {
+  for (const sheet of doc.styleSheets) {
     if (skip && sheet.ownerNode === skip) {
       continue;
     }
@@ -122,7 +127,7 @@ function declaredNames(skip: Node | null): {
       walk(sheet.cssRules);
     } catch (error) {
       // A sheet of another origin keeps its rules (a SecurityError): its tokens are not read, and the read says so.
-      if (!(error instanceof DOMException)) {
+      if (!isA(error, "DOMException")) {
         throw error;
       }
       unread += 1;
@@ -136,21 +141,21 @@ function spacingTokens(
   host: Element,
   skip: Node | null
 ): { tokens: Record<string, number>; unread: number } {
-  const declared = declaredNames(skip);
+  const declared = declaredNames(host.ownerDocument, skip);
   const names = [...declared.names];
   const steps = names.filter((name) => SPACE_STEP.test(name.slice(2)));
   const chosen =
     steps.length > 0
       ? steps
       : names.filter((name) => SPACING.test(name.slice(2)));
-  const probe = document.createElement("span");
+  const probe = host.ownerDocument.createElement("span");
   probe.style.position = "absolute";
   probe.style.visibility = "hidden";
   host.append(probe);
   const tokens: Record<string, number> = {};
   for (const name of chosen.sort()) {
     probe.style.paddingLeft = `var(${name})`;
-    const value = Number.parseFloat(getComputedStyle(probe).paddingLeft);
+    const value = Number.parseFloat(styleIn(probe).paddingLeft);
     if (Number.isFinite(value) && value > 0) {
       tokens[name] = px(value);
     }
@@ -371,7 +376,8 @@ class LayoutReader {
   readonly #groupOf = new Map<Element, number>();
   readonly #metrics = new Map<string, FontMetrics>();
   readonly #origin: DOMRect;
-  readonly #pen = document.createElement("canvas").getContext("2d");
+  /** A canvas of the drawing's own document, whose faces it measures text in. */
+  readonly #pen: CanvasRenderingContext2D | null;
   readonly #readings: Reading[] = [];
   readonly #root: string;
   readonly #styles = new Map<Element, CSSStyleDeclaration>();
@@ -379,6 +385,7 @@ class LayoutReader {
 
   constructor(frame: HTMLElement, drawing: HTMLElement, root: string) {
     this.#drawing = drawing;
+    this.#pen = drawing.ownerDocument.createElement("canvas").getContext("2d");
     this.#root = root;
     this.#zoomed = Number(frame.style.zoom) || 1;
     this.#origin = frame.getBoundingClientRect();
@@ -406,7 +413,7 @@ class LayoutReader {
   readonly styleOf = (el: Element): CSSStyleDeclaration => {
     let style = this.#styles.get(el);
     if (!style) {
-      style = getComputedStyle(el);
+      style = styleIn(el);
       this.#styles.set(el, style);
     }
     return style;
@@ -422,7 +429,7 @@ class LayoutReader {
 
   #newReading(el: Element, parent: number | null): number {
     this.#readings.push({
-      box: this.boxIn(el.getBoundingClientRect()),
+      box: this.boxIn(rectOf(el)),
       el,
       lines: [],
       parent,
@@ -465,7 +472,7 @@ class LayoutReader {
     if (style.display === "none" || style.visibility === "hidden") {
       return null;
     }
-    const box = this.boxIn(el.getBoundingClientRect());
+    const box = this.boxIn(rectOf(el));
     return box.w > 1 && box.h > 1 ? box : null;
   }
 
@@ -530,22 +537,23 @@ class LayoutReader {
 
   /** Every text line's runs, by a Range over each text node, each in its group. */
   readText(): void {
-    const range = document.createRange();
-    const texts = document.createTreeWalker(
-      this.#drawing,
-      NodeFilter.SHOW_TEXT
-    );
+    const doc = this.#drawing.ownerDocument;
+    const range = doc.createRange();
+    const texts = doc.createTreeWalker(this.#drawing, NodeFilter.SHOW_TEXT);
     for (let node = texts.nextNode(); node; node = texts.nextNode()) {
       const parent = node.parentElement;
       if (parent && node.textContent?.trim() && this.#boxes.has(parent)) {
         range.selectNodeContents(node);
-        this.#runsOf(parent, range.getClientRects());
+        this.#runsOf(
+          parent,
+          [...range.getClientRects()].map((rect) => inTop(node, rect))
+        );
       }
     }
   }
 
   /** The runs of one text node under `parent`, a rect a line. */
-  #runsOf(parent: Element, rects: DOMRectList): void {
+  #runsOf(parent: Element, rects: readonly DOMRect[]): void {
     const style = this.styleOf(parent);
     const font = this.#fontOf(style);
     const em = Number.parseFloat(style.fontSize) || 16;
@@ -686,7 +694,7 @@ class LayoutReader {
 
   /** The drawing's own box. */
   drawn(): LayoutBox {
-    return this.boxIn(this.#drawing.getBoundingClientRect());
+    return this.boxIn(rectOf(this.#drawing));
   }
 }
 
@@ -872,7 +880,7 @@ function clipOf(
 
 /** `el`'s padding box, in the page's px: what it clips to. */
 function paddingBox(el: Element, style: CSSStyleDeclaration): Sides {
-  const outer = el.getBoundingClientRect();
+  const outer = rectOf(el);
   return {
     top: outer.top + lengthOf(style.borderTopWidth),
     right: outer.right - lengthOf(style.borderRightWidth),
@@ -951,7 +959,7 @@ function maskedReach(
   while (at && at !== clip) {
     const style = reader.styleOf(at);
     if (style.maskImage !== "none" && !style.maskClip.includes("no-clip")) {
-      const box = at.getBoundingClientRect();
+      const box = rectOf(at);
       cut.top = Math.min(cut.top, Math.max(0, rect.top - box.top));
       cut.right = Math.min(cut.right, Math.max(0, box.right - rect.right));
       cut.bottom = Math.min(cut.bottom, Math.max(0, box.bottom - rect.bottom));
@@ -970,7 +978,7 @@ function clippedEdgeOf(
 ): ClippedEdge | null {
   const style = reader.styleOf(el);
   const reach = style.display === "none" ? null : edgeReach(style);
-  const rect = el.getBoundingClientRect();
+  const rect = rectOf(el);
   const held =
     reach && rect.width > 0 && rect.height > 0
       ? clipOf(el, drawing, reader)
@@ -998,7 +1006,7 @@ function clippedEdgeOf(
     by: reach.by,
     clip: {
       ...reader.placeOf(held.clip),
-      box: reader.boxIn(held.clip.getBoundingClientRect()),
+      box: reader.boxIn(rectOf(held.clip)),
     },
     padded: padded ? reader.placeOf(padded) : null,
     past,

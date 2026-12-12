@@ -155,9 +155,9 @@ const into = (to: Mapping, frame: FrameElement): Mapping => {
 };
 
 /** The frames `el` stands in, outermost first; none for the top document's own. */
-export const framesOf = (el: Element): FrameElement[] => {
+export const framesOf = (el: Node): FrameElement[] => {
   const chain: FrameElement[] = [];
-  let view = el.ownerDocument.defaultView;
+  let view = (el.ownerDocument ?? (el as Document)).defaultView;
   while (view && view !== window) {
     let frame: Element | null = null;
     try {
@@ -200,9 +200,13 @@ export const grow = (box: Box, by: number): Box => ({
 export const meets = (a: Box, b: Box): boolean =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
+/** `box`, a box in the viewport of the document `node` stands in, in the top viewport: moved and scaled by each frame that document stands in. */
+export const inTop = (node: Node, box: DOMRect): DOMRect =>
+  mapped(framesOf(node).reduce(into, TOP), box);
+
 /** `el`'s box in the top viewport: its own, moved and scaled by each frame it stands in. */
 export const rectOf = (el: Element): DOMRect =>
-  mapped(framesOf(el).reduce(into, TOP), el.getBoundingClientRect());
+  inTop(el, el.getBoundingClientRect());
 
 /** Displays whose box an `overflow` never clips to. */
 const UNCLIPPED = new Set(["inline", "contents", "none"]);

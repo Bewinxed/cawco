@@ -18,6 +18,8 @@
  * same way, by the media rules' own text.
  */
 
+import { isA } from "@cawco/core/realm";
+
 /** Dynamic pseudo-classes, `focus` after its longer kin (Storybook's `PSEUDO_STATES`, its visited/link/target left out). */
 const PSEUDO_STATES = [
   "hover",
@@ -184,10 +186,10 @@ export const emptyReach = (): Reach => ({
 /** A nested rule's selector with its parents' in place of `&` (`:is()` keeps their meaning). */
 function resolvedSelector(rule: CSSStyleRule, selector: string): string {
   let parent = rule.parentRule;
-  while (parent && !(parent instanceof CSSStyleRule)) {
+  while (parent && !isA(parent, "CSSStyleRule")) {
     parent = parent.parentRule;
   }
-  if (!(parent instanceof CSSStyleRule)) {
+  if (!isA(parent, "CSSStyleRule")) {
     return selector;
   }
   const outer = resolvedSelector(parent, parent.selectorText);
@@ -258,7 +260,7 @@ function rewriteContainer(
       continue;
     }
     let target: CSSRule = rule;
-    if (rule instanceof CSSStyleRule) {
+    if (isA(rule, "CSSStyleRule")) {
       const text = rewriteRule(rule, into);
       if (text) {
         try {
@@ -275,7 +277,7 @@ function rewriteContainer(
     // grouping rule does, but the engines don't make it one (Chrome's
     // CSSStyleRule is no CSSGroupingRule), so it is descended by name.
     if (
-      (target instanceof CSSGroupingRule || target instanceof CSSStyleRule) &&
+      (isA(target, "CSSGroupingRule") || isA(target, "CSSStyleRule")) &&
       target.cssRules.length
     ) {
       rewriteContainer(target, into);
@@ -317,7 +319,7 @@ export function forceMotion(
     return;
   }
   for (const rule of rules) {
-    if (rule instanceof CSSMediaRule) {
+    if (isA(rule, "CSSMediaRule")) {
       const original = ORIGINAL_MEDIA.get(rule) ?? rule.media.mediaText;
       if (REDUCE.test(original) || NO_PREFERENCE.test(original)) {
         ORIGINAL_MEDIA.set(rule, original);
@@ -338,7 +340,7 @@ export function forceMotion(
       REDUCE.lastIndex = 0;
       NO_PREFERENCE.lastIndex = 0;
     }
-    if (rule instanceof CSSGroupingRule) {
+    if (isA(rule, "CSSGroupingRule")) {
       forceMotion(rule, motion);
     }
   }
