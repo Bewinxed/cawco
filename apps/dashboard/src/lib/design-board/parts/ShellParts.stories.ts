@@ -9,6 +9,8 @@
  * light or dark.
  */
 
+import { standHub } from "#lib/cawco/hub/hub-fixture.js";
+import { partsHub } from "#lib/design-board/parts/fleet.js";
 import { withTypeDial } from "../type-dial";
 import CardsPart from "./cards-part.svelte";
 import CawPanelPart from "./caw-panel-part.svelte";
@@ -27,6 +29,10 @@ export default {
   args: { bodySize: 16 },
   decorators: [withTypeDial],
   parameters: { viewport: 1440 },
+  // The parts' hub (fleet.ts): each read a part makes answered, every other read in flight.
+  async beforeEach() {
+    await standHub(partsHub);
+  },
 };
 
 /** The sidebar: the Shell's rail on a desk, the sheet opened over the page on a phone. */
@@ -59,12 +65,11 @@ export const Home = { component: HomePart };
 export const HomeNoMachines = {
   component: HomeEmptyPart,
   async beforeEach() {
-    const { standHub } = await import("#lib/cawco/hub/hub-fixture.js");
     const board = await import("#lib/cawco/stores/board.svelte.js");
     const projects = await import("#lib/cawco/stores/projects.svelte.js");
     const { projectRows } = await import("#lib/cawco/sidebar-fixture.js");
-    // The hub reached, every list read: four projects, and no machine.
-    await standHub({});
+    // The parts' hub reached, every list read: four projects, and no machine.
+    await standHub(partsHub);
     board.holdMachines([]);
     board.boardState.fleetRead = true;
     board.boardState.liveRead = true;

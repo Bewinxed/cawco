@@ -5,6 +5,8 @@
  * of thing waiting at once; the other situations are drawn for the
  * builder's reading in HomeShapesStates.stories.ts.
  */
+import { standHub } from "#lib/cawco/hub/hub-fixture.js";
+import { partsHub } from "#lib/design-board/parts/fleet.js";
 import HomeShapeLive from "./home-shape-live.svelte";
 
 export default {
@@ -12,6 +14,10 @@ export default {
   // A desk window wide, as the shell lays the screen out (Shell.stories.ts).
   parameters: { viewport: 1440 },
   component: HomeShapeLive,
+  // The parts' hub (fleet.ts): each read a part makes answered, every other read in flight.
+  async beforeEach() {
+    await standHub(partsHub);
+  },
 };
 
 /** Seven things wait on me, the stopped ones first; three are moving, one held, and two came back. */

@@ -5,10 +5,12 @@
  * (`parameters.crop`, core `StoryCrop`) is laid out at its own width and
  * shown cut exactly to its element's border box and pad ({@link holdCrop});
  * any other is what it draws, laid out at its width but never padded out to
- * it ({@link drawnWidth}).
+ * it ({@link drawnWidth}). Either is grown to hold the floating layers its
+ * story opened outside it (layers.ts).
  */
 
 import type { StoryCrop } from "@cawco/core/stage";
+import { reachPast, windowOf } from "./layers";
 
 /** A color of no alpha, as a computed value writes it. */
 const NO_ALPHA = /^rgba\(.*,\s*0\)$|\/\s*0\)$/u;
@@ -219,8 +221,8 @@ export function holdCrop(
 /** Whether drawing `body` stands cut to its crop: its crop found what it names ({@link holdCrop}). */
 export const cropHeld = (body: HTMLElement): boolean => cutBoxes.has(body);
 
-/** The box drawing `body` stands at for every reading of it: its crop's, where its story names one ({@link holdCrop}); else at its start, as tall as it lays out and as wide as it draws ({@link inkWidth}), its whole width where it fills its screen (runtime.ts `sizeBody` set its height). */
-export function drawnBox(body: HTMLElement, crop?: StoryCrop | null): DrawnBox {
+/** The drawing's own box: its crop's, where its story names one ({@link holdCrop}); else at its start, as tall as it lays out and as wide as it draws ({@link inkWidth}), its whole width where it fills its screen (runtime.ts `sizeBody` set its height). */
+function ownBox(body: HTMLElement, crop?: StoryCrop | null): DrawnBox {
   const box = cutBoxes.get(body) ?? (crop ? cropBoxOf(body, crop) : null);
   if (box) {
     return box;
@@ -234,5 +236,51 @@ export function drawnBox(body: HTMLElement, crop?: StoryCrop | null): DrawnBox {
   };
 }
 
-/** How wide drawing `body` stands for every reading of it ({@link drawnBox}). */
-export const drawnWidth = (body: HTMLElement): number => drawnBox(body).w;
+/** Box `box` of drawing `body` grown to hold each of `layers` whole, on whichever side it reaches past, from the body's start. */
+function grownBox(
+  body: HTMLElement,
+  box: DrawnBox,
+  layers: readonly HTMLElement[]
+): DrawnBox {
+  if (layers.length === 0) {
+    return box;
+  }
+  const at = body.getBoundingClientRect();
+  const left = at.left + box.x;
+  const top = at.top + box.y;
+  const reach = reachPast(
+    { left, top, right: left + box.w, bottom: top + box.h },
+    layers,
+    windowOf(body)
+  );
+  const up = Math.ceil(reach.top);
+  const back = Math.ceil(reach.left);
+  return {
+    x: box.x - back,
+    y: box.y - up,
+    w: box.w + back + Math.ceil(reach.right),
+    h: box.h + up + Math.ceil(reach.bottom),
+  };
+}
+
+/**
+ * The box drawing `body` stands at for every reading of it: its own box
+ * ({@link ownBox}) grown to hold each floating layer in `layers` (layers.ts
+ * `layersOf`, what its story opened outside it) whole, on whichever side it
+ * reaches past, from the body's start.
+ */
+export const drawnBox = (
+  body: HTMLElement,
+  crop?: StoryCrop | null,
+  layers: readonly HTMLElement[] = []
+): DrawnBox => grownBox(body, ownBox(body, crop), layers);
+
+/** How far right drawing `body` and its `layers` reach from the start of its own box (a crop's where it stands cut to one): how wide it stands for every reading of it ({@link drawnBox}). */
+export function drawnWidth(
+  body: HTMLElement,
+  layers: readonly HTMLElement[] = []
+): number {
+  const own = ownBox(body);
+  const box = grownBox(body, own, layers);
+  return box.x + box.w - own.x;
+}

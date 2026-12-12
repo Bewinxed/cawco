@@ -24,7 +24,9 @@
  *   they answer (socket.svelte.ts `settle`, as the page's own reader
  *   settles a `control_result`): a throw refuses it in its words;
  * - the story's `http` handlers answer the hub's routes they name, and
- *   every other request goes on as it was.
+ *   every other request goes on as it was;
+ * - the story's `sockets` answer the hub's other sockets they link (an
+ *   artifact's comments), and every other socket goes on as it was.
  *
  * Each story's hub replaces the one before (`standHub`), on one network and
  * one socket for the page.
@@ -86,6 +88,8 @@ export interface StoryHub {
   http?: RequestHandler[];
   /** How the hub meets the page's socket; reached when unsaid. */
   reach?: HubReach;
+  /** The hub's other sockets the story answers (an artifact's comments), as MSW's links' handlers; the page's own socket is this fixture's. */
+  sockets?: WebSocketHandler[];
   /** What the hub does with a start: it opens the row, as the hub does when it takes one. */
   spawn?: (machineId: string, start: ClientEnvelope<"spawn">) => unknown;
 }
@@ -333,7 +337,11 @@ export async function standHub(story: StoryHub): Promise<void> {
   stand.hub = story;
   stand.taken ??= takeNetwork();
   const { link, network, socket } = await stand.taken;
-  network.resetHandlers(socket, ...(story.http ?? []));
+  network.resetHandlers(
+    socket,
+    ...(story.sockets ?? []),
+    ...(story.http ?? [])
+  );
   wireHub(wiring);
   if (reach !== before) {
     for (const client of link.clients) {

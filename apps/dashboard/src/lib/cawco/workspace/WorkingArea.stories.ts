@@ -12,12 +12,18 @@
  * it's open?").
  */
 import { canvasPath } from "@cawco/core/stage";
+import { standHub } from "#lib/cawco/hub/hub-fixture.js";
 import WorkingAreaFrame from "./fixtures/WorkingAreaFrame.svelte";
+import { workingAreaHub } from "./fixtures/working-area-hub";
 
 export default {
   title: "Workspace/Working area",
   component: WorkingAreaFrame,
   parameters: { viewport: "desk" },
+  // The hub reached (hub/hub-fixture.ts): the panel's frame let in, the comments on the ask, every other read in flight.
+  async beforeEach() {
+    await standHub(workingAreaHub());
+  },
 };
 
 /** An agent answered one of my comments with a question: the Comments card stands open over the drawing. */

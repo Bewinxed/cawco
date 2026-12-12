@@ -107,7 +107,11 @@ html.cawco-stage-page:not(.cawco-stage-screen) .cawco-stage-frame { --stage-room
    to its measure. Its height held while the next drawing mounts, so the page's scroll stays where it stood. What spills
    past its sides is cut, but no nearer than a popover's shadow reaches (DESIGN.md, Shadows: the overlay's 48px blur): cut at
    the gutter, a popover's shadow stood as a grey box beside it, its hard sides running down past its foot. */
+/* A layer its story opened (a popover portalled to the body or fixed in place) is held whole: the frame grows by its margins as
+   far as the layer reaches below it and past its end (layers.ts \`holdLayers\`), its own box and origin kept, so the drawing, its
+   rings and its guides stand where they stood, the layer where its kit placed it, and the page scrolls to it. */
 .cawco-stage-frame { position: relative; inline-size: var(--frame-w); min-block-size: max(var(--held-h, 0px), var(--against-h, 0px));
+  margin-block-end: var(--layers-bottom, 0px); margin-inline-end: var(--layers-right, 0px);
   --stage-ink-reach: calc(2 * var(--spacing-space-8)); overflow-x: clip; overflow-clip-margin: var(--stage-ink-reach); }
 .cawco-stage-frame[hidden] { display: none; }
 /* A press on another states file (stage.ts \`reach\`): the drawing that stood is the wait's stand-in at once, dimmed and

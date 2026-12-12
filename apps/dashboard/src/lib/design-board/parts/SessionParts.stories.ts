@@ -9,6 +9,8 @@
  * or a phone, and its scheme selector light or dark.
  */
 
+import { standHub } from "#lib/cawco/hub/hub-fixture.js";
+import { partsHub } from "#lib/design-board/parts/fleet.js";
 import { withTypeDial } from "../type-dial";
 import ComposerPart from "./composer-part.svelte";
 import ComposerRecallPart from "./composer-recall-part.svelte";
@@ -30,6 +32,10 @@ export default {
   args: { bodySize: 16 },
   decorators: [withTypeDial],
   parameters: { viewport: 1440 },
+  // The parts' hub (fleet.ts): each read a part makes answered, every other read in flight.
+  async beforeEach() {
+    await standHub(partsHub);
+  },
 };
 
 /** My open conversations as tabs: one in front, one under my pointer, one waiting on me, and a long title. */

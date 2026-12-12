@@ -4,6 +4,8 @@
  * is the only thing that moves. The wave rises from under the composer, and
  * the composer grows a row that says the state while it is lost.
  */
+import { standHub } from "#lib/cawco/hub/hub-fixture.js";
+import { partsHub } from "#lib/design-board/parts/fleet.js";
 import ConnectionWaveFrame from "./connection-wave-frame.svelte";
 
 export default {
@@ -11,6 +13,10 @@ export default {
   component: ConnectionWaveFrame,
   args: {
     again: 0,
+  },
+  // The parts' hub (fleet.ts): each read a part makes answered, every other read in flight.
+  async beforeEach() {
+    await standHub(partsHub);
   },
 };
 
