@@ -49,12 +49,16 @@ const FLAT_LIST =
  * edge, and a chosen tab is brought clear of that padding and the fade. In
  * a narrow leaf it pads in less; on a phone it is the app's only bar: the
  * bar's height, its two ends left to the sidebar toggle and Caw's glass.
+ * There the track itself starts past the toggle (its margin, not its
+ * padding), so a tab scrolled past fades out at the toggle's edge and is
+ * never drawn under it: padded, the track ran under the toggle, and a tab
+ * scrolled there stood whole behind it, past the fade's short run.
  */
 export const SESSION_STRIP: TabsStrip = {
   root: `flex min-w-0 flex-none items-end ${PANE_LEVEL} bg-transparent pe-space-4 pb-0 [--strip-fade:var(--spacing-strips-strip-fade)] [--strip-item-rest:var(--spacing-top-bar-item)] [--strip-item:var(--strip-item-rest)] coarse:[--strip-item:var(--spacing-control-lg)] [--strip-px:var(--spacing-space-3)] [--strip-ps:var(--spacing-space-6)] desk:@max-phone/leaf:[--strip-ps:var(--spacing-space-4)] [--strip-uncapped:100vw] max-desk:min-h-control-lg max-desk:[--strip-ps:var(--spacing-strip-ps-bar)] max-desk:pe-strip-pe-bar max-desk:fine:[--strip-item:var(--spacing-control-md)]`,
   list: FLAT_LIST,
   scrolled:
-    "ps-strip-ps pt-space-1 scroll-ps-strip-scroll-ps max-desk:strip-edge-mask max-desk:pt-strip-pt-bar max-desk:scroll-ps-strip-scroll-ps-bar max-desk:[--fade-len:var(--strip-fade)]",
+    "ps-strip-ps pt-space-1 scroll-ps-strip-scroll-ps max-desk:ms-strip-ps max-desk:ps-0 max-desk:strip-edge-mask max-desk:pt-strip-pt-bar max-desk:scroll-ps-strip-scroll-ps-bar max-desk:[--fade-len:var(--strip-fade)]",
 };
 
 /**

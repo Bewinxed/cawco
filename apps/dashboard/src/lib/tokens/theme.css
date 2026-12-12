@@ -3181,7 +3181,7 @@
   /* lib/components/ui/fluid-tabs/strips.ts */
   --spacing-strip-scroll-ps: calc(var(--strip-ps) + var(--fade-len));
   /* lib/components/ui/fluid-tabs/strips.ts */
-  --spacing-strip-scroll-ps-bar: calc(var(--strip-ps) + var(--fade-len) * 1.5);
+  --spacing-strip-scroll-ps-bar: calc(var(--fade-len) * 1.5);
 }
 
 /* Component lengths a component hands on as a variable (a slot its part
