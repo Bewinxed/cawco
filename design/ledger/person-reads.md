@@ -380,7 +380,7 @@ A dot's or a swatch's cut ring, and a glyph cut through its fill, take the groun
 
 ### The screen's edges (screen)
 
-The edge strips (app.css `[data-screen-edge]`, theme.css `edge-under-scrim`) paint what html and body paint, which scripts/screen-edges.ts writes as literals from the page's roles (`bg` the bar, `bg-2` the shelf and the foot) for Chromium's sake. The strips read those same literals, written once by the generator on `:root` under no word (`--screen-raised`, `--screen-recess`), so nothing outside the token sheets reads the roles.
+The edge strips (app.css `[data-screen-edge]`, theme.css `edge-under-scrim`) paint what html and body paint, which scripts/screen-edges.ts writes as literals from the surface ladder's grounds (lib/ladder.ts: the shell's under the bar and at the foot of the board and every page, a conversation's pane at the foot where a group stands on it, and the shelf a step under the pane over its tab row) for Chromium's sake. The strips read those same literals, written once by the generator on `:root` under no word (`--screen-raised`, `--screen-pane`, `--screen-shelf`), so nothing outside the token sheets reads the roles.
 
 ## Control layers, sorted onto the kit (house/no-hand-control-layer)
 

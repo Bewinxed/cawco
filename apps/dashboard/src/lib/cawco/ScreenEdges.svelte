@@ -37,8 +37,10 @@
    *   - the top is the bar (surface-raised), or the session tabs' shelf
    *     (surface-shelf) where the bar floats over the phone's tab row or
    *     hosts the tabs on a wide screen (Shell `.top.floating`/`.hosting`);
-   *   - the bottom is the page's ground (surface-recess): the board's, the
-   *     transcript's and every other page's;
+   *   - the bottom is the ground standing on it: a conversation's pane
+   *     (the ladder's `level-pane`) where the bar floats over a group's tab
+   *     row or hosts its tabs, and the shell's own (surface-raised) on the
+   *     board and every other page;
    *   - an open scrim (a dialog's, a sheet's, the lightbox's) lays the
    *     page's background over both at the scrim's own share
    *     (effect.scrim-mix): the colour the scrim makes of that edge;
