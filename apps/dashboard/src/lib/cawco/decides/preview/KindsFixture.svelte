@@ -37,7 +37,6 @@
   import { untrack } from "svelte";
   import { HUB_UNREACHABLE } from "#lib/platform/hub-read.js";
   import { WhoDecides } from "../decides.svelte";
-  import { drawPopoversInPlace, holdsPanels } from "../in-place";
   import KindsOfChoice from "../KindsOfChoice.svelte";
   import { KIND_STEPS, KindAdd, type KindStep } from "../kinds.svelte";
   import WhoRoster from "../WhoRoster.svelte";
@@ -83,8 +82,6 @@
     /** The kind its choices go to, picked. */
     moveTo?: string | null;
   } = $props();
-
-  drawPopoversInPlace();
 
   const members = added.slice(0, 7);
   const routes: Record<string, string> = {
@@ -193,12 +190,9 @@
   });
 </script>
 
-<!-- Kinds of choice draws in place under its button, and the page grows
-     to hold it whole: a frame is as tall as its page. -->
-<div
-  class="relative flex flex-col gap-space-4 ground-here p-space-4 max-desk:p-space-4"
-  {@attach holdsPanels}
->
+<!-- Kinds of choice hangs from its button in the kit's popover, on the
+     page's floating layer, as in the app. -->
+<div class="flex flex-col gap-space-4 ground-here p-space-4 max-desk:p-space-4">
   <div
     class="grid min-w-0 grid-cols-(--head-cols) items-start gap-x-space-4 gap-y-space-3 max-phone:grid-cols-1"
     style:--head-cols="minmax(0, 1fr) auto"

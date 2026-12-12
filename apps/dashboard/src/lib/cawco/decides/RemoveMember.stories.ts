@@ -16,9 +16,3 @@ export const RemovingMember = {
   args: { open: "design-reviewer", removing: true },
   parameters: { viewport: 1440 },
 };
-
-/** Removing Design reviewer on a phone. */
-export const RemovingMemberPhone = {
-  args: { open: "design-reviewer", removing: true },
-  parameters: { viewport: 390 },
-};

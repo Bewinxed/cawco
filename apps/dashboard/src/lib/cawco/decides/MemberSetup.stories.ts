@@ -24,18 +24,6 @@ export const AdvisorRunsOn = {
   parameters: { viewport: 1440 },
 };
 
-/** The Advisor, Runs on open, at the two-column width. */
-export const AdvisorRunsOnTablet = {
-  args: { open: "advisor", row: "runs" },
-  parameters: { viewport: 680 },
-};
-
-/** The Advisor, Runs on open, on a phone: the label over the value, the harnesses stacked. */
-export const AdvisorRunsOnPhone = {
-  args: { open: "advisor", row: "runs" },
-  parameters: { viewport: 390 },
-};
-
 /** Approach's member with "May start delegates of its own" on. */
 export const AdvisorMayDelegate = {
   args: { open: "advisor", row: "runs", draft: { delegates: true } },
@@ -75,12 +63,6 @@ export const CommonPractice = {
 export const CawProfile = {
   args: { open: "caw", row: "runs" },
   parameters: { viewport: 1440 },
-};
-
-/** Caw's profile on a phone. */
-export const CawProfilePhone = {
-  args: { open: "caw", row: "runs" },
-  parameters: { viewport: 390 },
 };
 
 /** Caw on the fleet's page: his harness and model are each project's. */

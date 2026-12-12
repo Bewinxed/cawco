@@ -19,12 +19,6 @@ export const CawPicker = {
   parameters: { viewport: 1440 },
 };
 
-/** Caw's pose picker on a phone: four across. */
-export const CawPickerPhone = {
-  args: { open: "caw", picking: true },
-  parameters: { viewport: 390 },
-};
-
 /** Design reviewer's picker: the eight identity hues. */
 export const AgentPicker = {
   args: { open: "design-reviewer", picking: true },

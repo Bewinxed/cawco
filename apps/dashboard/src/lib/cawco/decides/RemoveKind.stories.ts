@@ -11,32 +11,8 @@ export default {
   component: KindsFixture,
 };
 
-/** Removing Data and migrations with 2 decisions waiting under it: the kinds they can move to, on a phone. */
-export const RemovingWaitingPhone = {
-  args: {
-    removing: {
-      kind: "data-and-migrations",
-      count: 2,
-      projects: ["Cawco-Dev", "Roost iOS"],
-    },
-  },
-  parameters: { viewport: 390 },
-};
-
-/** Removing Data and migrations with 2 decisions waiting under it: the kinds they can move to, at the two-column width. */
-export const RemovingWaitingTablet = {
-  args: {
-    removing: {
-      kind: "data-and-migrations",
-      count: 2,
-      projects: ["Cawco-Dev", "Roost iOS"],
-    },
-  },
-  parameters: { viewport: 680 },
-};
-
-/** Removing Data and migrations with 2 decisions waiting under it: the kinds they can move to, four across. */
-export const RemovingWaitingDesk = {
+/** Removing Data and migrations with 2 decisions waiting under it: the kinds they can move to. */
+export const RemovingWaiting = {
   args: {
     removing: {
       kind: "data-and-migrations",
@@ -47,46 +23,8 @@ export const RemovingWaitingDesk = {
   parameters: { viewport: 1440 },
 };
 
-/** Removing Data and migrations with 2 decisions waiting under it: the kinds they can move to, on a wide screen. */
-export const RemovingWaitingWide = {
-  args: {
-    removing: {
-      kind: "data-and-migrations",
-      count: 2,
-      projects: ["Cawco-Dev", "Roost iOS"],
-    },
-  },
-  parameters: { viewport: 1540 },
-};
-
-/** Removing Data and migrations, Approach picked for its decisions, on a phone. */
-export const RemovingPickedPhone = {
-  args: {
-    removing: {
-      kind: "data-and-migrations",
-      count: 2,
-      projects: ["Cawco-Dev", "Roost iOS"],
-    },
-    moveTo: "approach",
-  },
-  parameters: { viewport: 390 },
-};
-
-/** Removing Data and migrations, Approach picked for its decisions, at the two-column width. */
-export const RemovingPickedTablet = {
-  args: {
-    removing: {
-      kind: "data-and-migrations",
-      count: 2,
-      projects: ["Cawco-Dev", "Roost iOS"],
-    },
-    moveTo: "approach",
-  },
-  parameters: { viewport: 680 },
-};
-
-/** Removing Data and migrations, Approach picked for its decisions, four across. */
-export const RemovingPickedDesk = {
+/** Removing Data and migrations, Approach picked for its decisions. */
+export const RemovingPicked = {
   args: {
     removing: {
       kind: "data-and-migrations",
@@ -98,45 +36,8 @@ export const RemovingPickedDesk = {
   parameters: { viewport: 1440 },
 };
 
-/** Removing Data and migrations, Approach picked for its decisions, on a wide screen. */
-export const RemovingPickedWide = {
-  args: {
-    removing: {
-      kind: "data-and-migrations",
-      count: 2,
-      projects: ["Cawco-Dev", "Roost iOS"],
-    },
-    moveTo: "approach",
-  },
-  parameters: { viewport: 1540 },
-};
-
-/** Removing a kind with nothing waiting under it, on a phone. */
-export const RemovingNonePhone = {
-  args: {
-    removing: {
-      kind: "accessibility-and-keyboard-behaviour",
-      count: 0,
-      projects: [],
-    },
-  },
-  parameters: { viewport: 390 },
-};
-
-/** Removing a kind with nothing waiting under it, at the two-column width. */
-export const RemovingNoneTablet = {
-  args: {
-    removing: {
-      kind: "accessibility-and-keyboard-behaviour",
-      count: 0,
-      projects: [],
-    },
-  },
-  parameters: { viewport: 680 },
-};
-
-/** Removing a kind with nothing waiting under it, four across. */
-export const RemovingNoneDesk = {
+/** Removing a kind with nothing waiting under it. */
+export const RemovingNone = {
   args: {
     removing: {
       kind: "accessibility-and-keyboard-behaviour",
@@ -145,16 +46,4 @@ export const RemovingNoneDesk = {
     },
   },
   parameters: { viewport: 1440 },
-};
-
-/** Removing a kind with nothing waiting under it, on a wide screen. */
-export const RemovingNoneWide = {
-  args: {
-    removing: {
-      kind: "accessibility-and-keyboard-behaviour",
-      count: 0,
-      projects: [],
-    },
-  },
-  parameters: { viewport: 1540 },
 };
