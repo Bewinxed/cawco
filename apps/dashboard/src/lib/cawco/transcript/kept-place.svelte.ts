@@ -8,14 +8,18 @@
 import { onDestroy, untrack } from "svelte";
 import type { CacheSnapshot } from "virtua";
 import type { VirtualizerHandle } from "virtua/svelte";
-import { z } from "zod";
-import { readJson, writeJson } from "#lib/platform/storage.js";
+import { browser } from "$app/env";
 import { page } from "$app/state";
 import type { ConversationFind } from "../find/conversation-find.svelte";
 import type { SessionState } from "../stores/sessions.svelte";
 import type { Message } from "../types";
 import { disclosure } from "./disclosure.svelte";
-import { placeOf as keptPlaceOf } from "./first-screen-fit";
+import {
+  type KeptPlaceAt,
+  placeOf as keptPlaceOf,
+  placeKeptFor,
+  rememberPlace,
+} from "./first-screen-fit";
 import { drawnAt, seenAt } from "./list-whole.svelte";
 import { BUFFER_SCREENS } from "./mounted-rows.svelte";
 import {
@@ -41,27 +45,20 @@ const sizes = new Map<
 >();
 
 /**
- * Where the reader left a conversation: at its tail, or at a block — the
- * first block of the row at the top of the view, by id, and how many
- * pixels of its row were scrolled past. A block keeps its id whatever
- * arrives before or after it and however the rows around it fold, and
- * the row holding it is found again (open-at.svelte.ts `rowHolding`), so
- * the place survives a conversation that grew while it was away. Kept per
- * session in sessionStorage, so a reload returns there too. Or at a record
- * the conversation was opened at (`?at=`, open-at.svelte.ts), the words it
- * matched on in view (`seekInto`): never kept, it is the address's.
+ * Where a transcript lands: at its tail, or at a block — the first block
+ * of the row at the top of the view, by id, and how many pixels of its row
+ * were scrolled past. A block keeps its id whatever arrives before or
+ * after it and however the rows around it fold, and the row holding it is
+ * found again (open-at.svelte.ts `rowHolding`), so the place survives a
+ * conversation that grew while it was away. The reader's own, kept for
+ * every way back (first-screen-fit.ts). Or at a record the conversation
+ * was opened at (`?at=`, open-at.svelte.ts), the words it matched on in
+ * view (`seekInto`): never kept, it is the address's.
  */
-const LandingSchema = z.union([
-  z.object({ tail: z.literal(true) }),
-  z.object({ tail: z.literal(false), block: z.string(), into: z.number() }),
-  z.object({
-    tail: z.literal(false),
-    at: z.string(),
-    terms: z.array(z.string()).readonly(),
-  }),
-]);
-export type Landing = z.infer<typeof LandingSchema>;
-const LANDING = "cawco:landing:";
+export type Landing =
+  | { tail: true }
+  | ({ tail: false } & KeptPlaceAt)
+  | { tail: false; at: string; terms: readonly string[] };
 
 /**
  * A row's key as any later mount of this pane will fold it: a message's
@@ -120,8 +117,8 @@ export interface KeptPlaceHost {
   readonly finder: {
     readonly findHere: ConversationFind;
   };
-  /** The server drew this transcript in the page (Transcript `firstScreen`): its place is the one the server drew it at. */
-  readonly firstScreen: boolean;
+  /** This transcript draws the server's markup (served-root.ts `drawsServed`): its place is the one the server drew it at. */
+  readonly fromServer: boolean;
   readonly jumper: {
     readonly jumping: boolean;
   };
@@ -173,10 +170,9 @@ export class KeptPlace {
    * a row the rows do not hold yet is read back to, a page at a time (see
    * the reveal).
    *
-   * A reload returns to the place the reader left: kept for the server
-   * (first-screen-fit.ts `keptPlace`), which reads the newest page back
-   * through it and draws the first screen there (Transcript `servedPlace`),
-   * so the reload paints the place at once.
+   * The place the reader left (first-screen-fit.ts). A reload's server
+   * reads the newest page back through it and draws the first screen there
+   * (Transcript `servedPlace`), so the reload paints the place at once.
    */
   resume: Landing | null;
 
@@ -184,11 +180,27 @@ export class KeptPlace {
   standsAtTail: boolean;
 
   /**
-   * Keep where the reader is for the pane's next mount. Called where a pane
-   * hides — inside a swipe's release, among others — so it reads nothing off
-   * the layout: the row at the top of the view comes from virtua's own sizes
-   * and its items' style (`topRow`), at the offset the scroll handler last
-   * saw.
+   * Keep where the reader is, for every way back to this conversation
+   * (first-screen-fit.ts): the tail while the view follows it, else the
+   * place their own scroll set (`keptPlace`), which the list holds at the
+   * view's top whatever is put in above it, read again off the scroll's
+   * last offset only where none is set. Reads nothing off the layout: the
+   * row at the top of the view comes from virtua's own sizes and its
+   * items' style (`topRow`), at the offset the scroll handler last saw.
+   */
+  keepWhere = (): void => {
+    rememberPlace(
+      this.landingFor,
+      this.#host.pin.atBottom
+        ? null
+        : (this.keptPlace ?? this.placeAt(this.#host.pin.lastTop))
+    );
+  };
+
+  /**
+   * Keep where the reader is for the pane's next mount, and its sizes.
+   * Called where a pane hides — inside a swipe's release, among others — so
+   * it reads nothing off the layout (`keepWhere`).
    */
   saveLanding = (): void => {
     if (
@@ -202,11 +214,7 @@ export class KeptPlace {
       first: placeOf(this.#host.rowDraw.renderedRows[0]),
       count: this.#host.rowDraw.renderedRows.length,
     });
-    const place = this.#host.pin.atBottom
-      ? null
-      : (this.keptPlace ?? this.placeAt(this.#host.pin.lastTop));
-    const landing: Landing = place ? { tail: false, ...place } : { tail: true };
-    writeJson(LANDING + this.landingFor, landing, "session");
+    this.keepWhere();
   };
 
   /**
@@ -587,28 +595,17 @@ export class KeptPlace {
         ? saved.cache
         : undefined;
     });
-    // A page the server drew returns to the place it drew it at: the
-    // reader's place kept for it (first-screen-fit.ts `keptPlace`), or the
-    // tail. A transcript made again in the page returns to this tab's own.
-    const kept = untrack(() =>
-      this.#host.firstScreen
-        ? page.data.firstScreens?.[this.#host.session.instanceId]
-        : undefined
-    );
-    const servedAt = keptPlaceOf(kept);
-    const servedResume: Landing | null = servedAt
-      ? { tail: false, ...servedAt }
-      : null;
-    this.resume = untrack(() => this.#host.firstScreen)
-      ? servedResume
-      : readJson(
-          LANDING + untrack(() => this.#host.session.instanceId),
-          LandingSchema.nullable(),
-          null,
-          "session"
-        );
-    this.standsAtTail = $state(this.resume === null || this.resume.tail);
+    // Where the reader left this conversation (first-screen-fit.ts): the
+    // server's copy where the server's markup is drawn, which its first
+    // screen stands at, and this browser's own, the source, anywhere else.
+    // None is the tail.
     this.landingFor = untrack(() => this.#host.session.instanceId);
+    const kept =
+      !browser || this.#host.fromServer
+        ? keptPlaceOf(untrack(() => page.data.firstScreens?.[this.landingFor]))
+        : placeKeptFor(this.landingFor);
+    this.resume = kept ? { tail: false, ...kept } : null;
+    this.standsAtTail = $state(this.resume === null);
     this.wordsAwaited = false;
 
     $effect.pre(() => {

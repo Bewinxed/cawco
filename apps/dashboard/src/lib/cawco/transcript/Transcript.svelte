@@ -9,7 +9,7 @@
    * genuine arrivals — and blocked-on-you — through a dedicated live region
    * beside the log, never through the virtualized container itself.
    */
-  import { onDestroy, type Snippet, setContext, untrack } from "svelte";
+  import { type Snippet, setContext, untrack } from "svelte";
   import { Virtualizer } from "virtua/svelte";
   import { describeTool } from "#lib/components/features/tool-cards/descriptors.js";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -56,7 +56,6 @@
   import { paneDrafts } from "./composer-draft.svelte";
   import Delegate from "./Delegate.svelte";
   import { disclosureAt } from "./disclosure.svelte";
-  import { keptPlace, rememberFirstScreen } from "./first-screen-fit";
   import {
     ConversationBlocks,
     provideInlineBlocks,
@@ -230,9 +229,6 @@
    */
   const fromServer = drawsServed();
   const host = {
-    get firstScreen() {
-      return firstScreen;
-    },
     get fromServer() {
       return fromServer;
     },
@@ -518,56 +514,22 @@
   );
 
   /**
-   * Away from its tail, the conversation is kept at the reader's place for
-   * the server's next render, which reads back through it and draws the
-   * first screen there (`servedPlace`, first-screen-fit.ts `keptPlace`):
-   * kept as each scroll away from the tail rests, not as the page goes,
-   * when a reload's request can leave before the pref is written.
+   * Where the reader is, kept for every way back to this conversation
+   * (KeptPlace `keepWhere`, first-screen-fit.ts), whichever drew it: at
+   * each rest away from the tail, not only the first, and as the view
+   * comes back to the tail, which takes the place kept away from it.
+   * Kept as each rest settles, not only as the pane goes, when a reload's
+   * request can leave before the pref is written.
    */
-  let placeKept: (() => void) | null = null;
-  const keepPlace = () => {
-    placeKept?.();
-    placeKept = null;
-    if (!(firstScreen && shown) || pin.atBottom) {
-      return;
-    }
-    placeKept = whenIdle(() => {
-      placeKept = null;
-      // The place the reader's own scroll set (KeptPlace `keptPlace`),
-      // which the list holds at the view's top whatever is put in above it,
-      // as a pane put away keeps it (`saveLanding`); read again off the
-      // scroll's last offset only where none is set. That offset is
-      // measured from where the rows began at the last scroll, which the
-      // strip before the list moves without a scroll when it goes.
-      const at = pin.atBottom
-        ? null
-        : (keeper.keptPlace ?? keeper.placeAt(pin.lastTop));
-      if (at) {
-        rememberFirstScreen(session.instanceId, keptPlace(at));
-      }
-    });
-  };
-  onDestroy(() => placeKept?.());
   $effect(() => {
-    if (!(firstScreen && shown)) {
+    if (!shown) {
       return;
     }
-    if (!pin.atBottom) {
-      // Each rest away from the tail, not only the first: kept once, as
-      // the reader left the tail, the place a reload drew was where they
-      // had first stopped, not where they last read.
-      // biome-ignore lint/complexity/noVoid: read-only dependency
-      void pin.restsAway;
-      untrack(keepPlace);
-      return;
-    }
-    // Back at its tail: the place kept away from it goes, and the server's
-    // next render lands at the tail.
-    return whenIdle(() => {
-      if (pin.atBottom) {
-        rememberFirstScreen(session.instanceId, undefined);
-      }
-    });
+    // biome-ignore lint/complexity/noVoid: read-only dependency
+    void pin.atBottom;
+    // biome-ignore lint/complexity/noVoid: read-only dependency
+    void pin.restsAway;
+    return whenIdle(keeper.keepWhere);
   });
 
   // The first screen gone, the list stands where its rows stood: a press
@@ -904,7 +866,6 @@
         onscrollend={() => {
           older.rested();
           pin.onscrollend();
-          keepPlace();
         }}
         scrollRef={pin.scroller}
         shift={rowDraw.presentation.shifted}
