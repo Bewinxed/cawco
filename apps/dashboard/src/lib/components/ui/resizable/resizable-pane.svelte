@@ -30,6 +30,8 @@
       drawer: { away: "side-drawer:hidden", whole: "side-drawer:grow!" },
       /** Before its split is measured, a side surface's floor as its own width (Split's floor, `min-w-xs`), which `minSize` holds as a share once the width is known. */
       floored: { true: "min-w-xs" },
+      /** A box of no layout of its own while the grid stands as the deck (PaneGrid `deck`): its group's card stands on the deck itself, over paneforge's inline flex. */
+      deck: { true: "contents!" },
     },
   });
 
@@ -47,6 +49,7 @@
     narrowAway,
     drawer,
     floored,
+    deck,
     ...restProps
   }: PaneProps & ResizablePaneLooks = $props();
 
@@ -64,7 +67,7 @@
 
 <Pane
   class={cn(
-    resizablePaneVariants({ look, narrowAway, drawer, floored }),
+    resizablePaneVariants({ look, narrowAway, drawer, floored, deck }),
     className
   )}
   data-slot="resizable-pane"

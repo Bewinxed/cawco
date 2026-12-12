@@ -56,7 +56,6 @@
   import { admitServed } from "#lib/cawco/transcript/tray.svelte.js";
   import { fullSize } from "#lib/cawco/workspace/full-size.svelte.js";
   import { layoutPolicy } from "#lib/cawco/workspace/layout-policy.svelte.js";
-  import PaneDeck from "#lib/cawco/workspace/PaneDeck.svelte";
   import PaneGrid from "#lib/cawco/workspace/PaneGrid.svelte";
   import PaneHost from "#lib/cawco/workspace/PaneHost.svelte";
   import PaneLeaf from "#lib/cawco/workspace/PaneLeaf.svelte";
@@ -719,7 +718,8 @@
          The tree still holds whatever splits were made at a desk, and the
          deck makes them reachable: the groups are a vertical stack that two
          fingers page through, so widening the window restores the grid and
-         narrowing it loses nothing. -->
+         narrowing it loses nothing. The grid draws the deck itself
+         (PaneGrid), so the groups the server painted stay. -->
     {#if detailShown || cawThere || machinesThere}
       <!-- A wide screen with nothing open: while the fleet is first read,
            or the hub is being reached again, for longer than the grace, Caw
@@ -792,15 +792,7 @@
     {/if}
     {#if detailShown}
       <!-- The detail area stands in for the groups. -->
-    {:else if narrow === true && workspace.leaves.length > 1}
-      <!-- A deck of one group is that group alone, as the grid draws it:
-           one group stays the grid's, as the server's paint drew it, so
-           asking the line rebuilds nothing. Moved to the deck, it was
-           built again, its composer mounted afresh a task after the page
-           was on screen (it blinked out on a phone coming back to a page
-           reloaded while hidden: Simulator report ca7f0ed1). -->
-      <PaneDeck />
-    {:else if fullSize.on && workspace.leaves.length > 1}
+    {:else if narrow !== true && fullSize.on && workspace.leaves.length > 1}
       <!-- Full size in a split: the project's group alone fills the
            window, the others kept as they were for when it ends. -->
       {@const focused = workspace.leaf(workspace.focusedLeafId)}

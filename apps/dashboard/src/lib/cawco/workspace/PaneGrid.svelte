@@ -1,5 +1,7 @@
 <script lang="ts">
   import { tick } from "svelte";
+  import { fromAction } from "svelte/attachments";
+  import type { TransitionConfig } from "svelte/transition";
   /**
    * The grid: a tree of splits, drawn recursively.
    *
@@ -14,11 +16,20 @@
    * would keep sizes under a key of its own that survives a tree mutation
    * which reshapes the group, and then apply the old numbers to new children.
    */
+  import { edgeVariants } from "#lib/components/ui/elevated/index.js";
   import * as Resizable from "#lib/components/ui/resizable/index.js";
   import { IsCoarsePointer } from "#lib/hooks/is-mobile.svelte.js";
-  import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import { firstRender } from "#lib/platform/first-render.svelte.js";
+  import {
+    dur,
+    ease,
+    easeOut,
+    motionOk,
+  } from "#lib/platform/motion/curves.svelte.js";
   import { screenLine } from "#lib/platform/screen-line.svelte.js";
+  import { createDeck } from "./deck.svelte";
   import { gridView } from "./grid-view.svelte";
+  import { layoutPolicy } from "./layout-policy.svelte";
   import Self from "./PaneGrid.svelte";
   import PaneLeaf from "./PaneLeaf.svelte";
   import { leavesOf } from "./tree";
@@ -100,6 +111,41 @@
    * the group drawing its own tabs there, as it did in the server's paint.
    */
   const sides = $derived(screenLine.narrow === null);
+  /**
+   * THE DECK IS THIS TREE. Where a phone (or a tablet as its `ipad` choice
+   * says) shows one group at a time, the groups the server painted stay:
+   * every group's card is drawn round it in every mode, a box of no layout
+   * of its own (`contents`) on the grid and while the server's paint stands,
+   * and the deck's card on the deck, parked by its distance from the focused
+   * group, with the branches and their dividers put out of the layout
+   * (`contents`, hidden). Two fingers move between them (deck.svelte.ts).
+   * Drawn by a deck component of its own once the page had asked its line,
+   * every group was built again after the first paint, its tabs and its
+   * composer with it. Null while the server's paint stands.
+   */
+  const deck = $derived(firstRender.held ? null : layoutPolicy.deck);
+  const stack = createDeck(
+    () => workspace.leaves,
+    () => workspace.focusedLeafId
+  );
+  const stackAction = fromAction(stack.action);
+  /** A group's place in the deck from the focused one (the deck's `data-delta`); none for a group the tree no longer holds. */
+  const deltaOf = (id: string): number | null => {
+    const index = workspace.leaves.findIndex((one) => one.id === id);
+    const focused = workspace.leaves.findIndex(
+      (one) => one.id === workspace.focusedLeafId
+    );
+    return index < 0 || focused < 0 ? null : index - focused;
+  };
+
+  /** The page dots, and each dot, come and go as a fade at the control tier. */
+  function fadeDots(_node: Element): TransitionConfig {
+    return {
+      duration: dur("--duration-fast"),
+      easing: easeOut,
+      css: (t) => `opacity: ${t}`,
+    };
+  }
   /** Whether a child of this branch holds the focused group. */
   const holdsFocus = (kid: PaneNode): boolean =>
     leavesOf(kid).some((one) => one.id === workspace.focusedLeafId);
@@ -211,50 +257,146 @@
   });
 </script>
 
-{#if drawn.t === "l"}
-  {#if leaf}
-    <PaneLeaf
-      hosted={gridView.hosts(leaf.id) &&
-        (sides ? "wide" : screenLine.narrow === false)}
-      {leaf}
-      swipeable={coarse.current && workspace.focusedLeafId === leaf.id}
-    />
-  {/if}
-{:else}
-  <Resizable.PaneGroup
-    data-grid-group
-    direction={drawn.dir === "h" ? "horizontal" : "vertical"}
-    onLayoutChange={(sizes) => {
-      if (!ghost) {
-        workspace.resize(drawn.id, sizes);
-      }
-    }}
-    bind:ref={group}
-  >
-    {#each drawn.kids as kid, i (kid.id)}
-      {#if i > 0}
-        <!-- The divider is a hairline that thickens only under a pointer that
+{#snippet tree()}
+  {#if drawn.t === "l"}
+    {#if leaf}
+      {@const delta = deltaOf(leaf.id)}
+      {@const focused = workspace.focusedLeafId === leaf.id}
+      <!-- The deck's card (the deck's own markup, under "The deck is this
+           tree" above): two boxes carry its two transforms, the outer the
+           translate the deck writes and the stylesheet parks, the inner the
+           lift's scale, whose shadow rides its ::before at a constant
+           radius and only fades; the clip is a child so overflow: hidden
+           does not cut the shadow. `visibility`, never `display`, for a
+           card put away: a re-declared `visible` paints through a hidden
+           ancestor. -->
+      <div
+        data-slot="pane-deck-card"
+        class={deck === true
+          ? "absolute inset-0 flex min-h-0 min-w-0 will-change-transform delta-minus-1:transform-(--park-up) delta-0:transform-(--park-here) delta-1:transform-(--park-down) data-card-hidden:pointer-events-none data-card-hidden:invisible"
+          : "contents"}
+        data-card-hidden={(deck === true &&
+          (delta === null || Math.abs(delta) > 1)) ||
+          undefined}
+        data-deck-card={leaf.id}
+        data-delta={delta ?? undefined}
+        inert={deck === true && !focused}
+      >
+        <div
+          data-pane-lift
+          class={deck === true
+            ? [
+                "relative flex min-h-0 min-w-0 flex-auto rounded-none transform-(--lift-rest) will-change-transform motion-safe:transition-[transform,border-radius] motion-safe:duration-(--duration-slow) motion-safe:ease-in-out motion-safe:group-data-lifted/deck:rounded-lg motion-safe:group-data-lifted/deck:transform-(--lift-up) motion-safe:group-data-lifted/deck:duration-(--duration-base) motion-safe:group-data-lifted/deck:ease-out motion-reduce:transition-off before:pointer-events-none before:absolute before:inset-0 before:rounded-lg before:opacity-0 before:transition-[opacity] before:duration-(--duration-slow) before:ease-in-out before:will-change-opacity group-data-lifted/deck:before:opacity-100 group-data-lifted/deck:before:duration-(--duration-base) group-data-lifted/deck:before:ease-out motion-reduce:before:transition-off",
+                edgeVariants({ layer: "under" }),
+              ]
+            : "contents"}
+          style:--lift-rest="scale(1)"
+          style:--lift-up="scale(var(--press-scale))"
+        >
+          <div
+            data-slot="clip"
+            class={deck === true
+              ? "flex min-h-0 min-w-0 flex-auto overflow-hidden rounded-inherit"
+              : "contents"}
+          >
+            <PaneLeaf
+              hosted={gridView.hosts(leaf.id) &&
+                (sides ? "wide" : screenLine.narrow === false)}
+              {leaf}
+              swipeable={(deck === true || coarse.current) && focused}
+            />
+          </div>
+        </div>
+      </div>
+    {/if}
+  {:else}
+    <Resizable.PaneGroup
+      data-grid-group
+      deck={deck === true}
+      direction={drawn.dir === "h" ? "horizontal" : "vertical"}
+      onLayoutChange={(sizes) => {
+        if (!ghost) {
+          workspace.resize(drawn.id, sizes);
+        }
+      }}
+      bind:ref={group}
+    >
+      {#each drawn.kids as kid, i (kid.id)}
+        {#if i > 0}
+          <!-- The divider is a hairline that thickens only under a pointer that
              is actually going to grab it — structure at rest, an affordance
              on approach. -->
-        <Resizable.Handle look="grid" narrowAway={sides} />
-      {/if}
-      <!-- paneforge sizes a pane with flex-basis and leaves its INSIDE to the
+          <Resizable.Handle
+            deckAway={deck === true}
+            look="grid"
+            narrowAway={sides}
+          />
+        {/if}
+        <!-- paneforge sizes a pane with flex-basis and leaves its INSIDE to the
            consumer, so without this the group inside collapses to the height
            of its own chrome — a strip and a header with nothing under them. -->
-      <!-- The groups either side of a divider paneforge holds from the
+        <!-- The groups either side of a divider paneforge holds from the
            keyboard: a drag tracks the pointer 1:1, but a step from the
            keyboard (paneforge marks its divider `keyboard` while it holds
            focus) is a jump, so the groups either side tween to it at the
            control tier. -->
-      <Resizable.Pane
-        data-slot="grid-pane"
-        defaultSize={drawn.sizes[i] ?? 100 / drawn.kids.length}
-        look="grid"
-        minSize={12}
-        narrowAway={sides && !holdsFocus(kid)}
+        <Resizable.Pane
+          data-slot="grid-pane"
+          deck={deck === true}
+          defaultSize={drawn.sizes[i] ?? 100 / drawn.kids.length}
+          look="grid"
+          minSize={12}
+          narrowAway={sides && !holdsFocus(kid)}
+        >
+          <Self nested node={kid} />
+        </Resizable.Pane>
+      {/each}
+    </Resizable.PaneGroup>
+  {/if}
+{/snippet}
+
+{#if nested}
+  {@render tree()}
+{:else}
+  <!-- The deck's ground, the lifted cards floating over it, its two
+       fingers' own (deck.svelte.ts); a box of no layout of its own on the
+       grid. Parked by delta: `--spacing-space-3` is `GAP` in deck.svelte.ts;
+       keep them equal. -->
+  <div
+    data-slot="pane-grid"
+    data-lifted={(deck === true && stack.lifted) || undefined}
+    class={deck === true
+      ? "group/deck relative flex min-h-0 min-w-0 flex-auto touch-pan-x touch-pan-y overflow-hidden"
+      : "contents"}
+    style:--park-up="translate3d(0, calc(-100% - var(--spacing-space-3)), 0)"
+    style:--park-here="translate3d(0, 0, 0)"
+    style:--park-down="translate3d(0, calc(100% + var(--spacing-space-3)), 0)"
+    {@attach deck === true && stackAction}
+  >
+    {@render tree()}
+
+    <!-- Graphite, never the accent: a page control is position, and the
+         one loud colour in this product means a session is asking for
+         something. The fades are on wrappers: the dots' own opacity is the
+         lift's and the focus's, and a fade written over it would flash
+         them in. -->
+    {#if deck === true && workspace.leaves.length > 1}
+      <div
+        aria-hidden="true"
+        class="pointer-events-none absolute top-1/2 right-space-3 z-5 -translate-y-1/2 opacity-0 transition-[opacity] duration-(--duration-fast) ease-out group-data-lifted/deck:opacity-100"
       >
-        <Self nested node={kid} />
-      </Resizable.Pane>
-    {/each}
-  </Resizable.PaneGroup>
+        <div class="flex flex-col gap-space-2" transition:fadeDots>
+          {#each workspace.leaves as one (one.id)}
+            <span class="flex" transition:fadeDots>
+              <span
+                data-slot="dot"
+                class="size-space-2 rounded-pill bg-tx-2 opacity-50 transition-[height,opacity] duration-(--duration-base) ease-out data-dot-on:h-space-4 data-dot-on:bg-tx data-dot-on:opacity-100 motion-reduce:transition-[opacity] motion-reduce:duration-(--duration-base)"
+                data-dot-on={one.id === workspace.focusedLeafId || undefined}
+              ></span>
+            </span>
+          {/each}
+        </div>
+      </div>
+    {/if}
+  </div>
 {/if}

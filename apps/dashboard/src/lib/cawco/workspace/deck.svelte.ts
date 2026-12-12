@@ -97,7 +97,7 @@ export function createDeck(
   });
 
   /** The cards the stylesheet parks a card away or in place, by their current deltas. */
-  const gather = (): Card[] => gatherParked(root, "[data-leaf]");
+  const gather = (): Card[] => gatherParked(root, "[data-deck-card]");
 
   /** A card's parking place, in px: the stylesheet's calc, evaluated. */
   const rest = (delta: number) => delta * (height + GAP);
