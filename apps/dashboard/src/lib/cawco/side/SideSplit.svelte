@@ -341,7 +341,7 @@
   <div
     class="flex"
     data-slot="switch-slot"
-    {@attach home.holds(holder === at)}
+    {@attach home.holds(holder === at, at)}
   ></div>
 {/snippet}
 
@@ -429,7 +429,6 @@
           value: tab,
           label: NAME[tab],
           icon: GLYPH[tab],
-          count: tab === "changes" ? data.files.length : null,
         }))}
         value={holder === "corner" ? null : shown}
       />
@@ -443,6 +442,7 @@
   backLabel={words.backToConversation}
   defaultWidth={SIDE_WIDTHS[shown]}
   drawerFirst={phone !== false}
+  flush
   keep={sideKeepOf(viewId, shown)}
   landKey="preview:{viewId}"
   {main}
