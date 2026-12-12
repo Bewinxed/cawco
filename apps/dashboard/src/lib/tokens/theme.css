@@ -2803,6 +2803,8 @@
   --spacing-shelf-end: calc(var(--radius-sm) + env(safe-area-inset-right, 0px));
   /* cawco/preview/ThreadSheet.svelte, cawco/project/FolderFile.svelte, cawco/side/FailedSurface.svelte, cawco/side/side-pane-frame.svelte, cawco/tasks/TaskPane.svelte, cawco/waiting/preview/SessionWaitingFixture.svelte */
   --spacing-side-room: var(--side-room, 0px);
+  /* cawco/session-side/ViewGroup.svelte: the room the side card's head's controls take at its end (SideSurface `--side-trail`), and a step clear of them */
+  --spacing-side-trail: calc(var(--side-trail, 0px) + var(--spacing-space-2));
   /* components/ui/scroll-edge/head-fade.svelte */
   --spacing-solid: var(--solid);
   /* cawco/decides/MemberCard.svelte */

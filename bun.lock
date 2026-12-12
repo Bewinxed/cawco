@@ -137,6 +137,7 @@
         "@types/bun": "^1.4.3",
         "colorjs.io": "^0.7.1",
         "es-module-lexer": "^3.0.5",
+        "lib0": "0.2.119",
         "magic-string": "^1.4.5",
         "msw": "^3.0.10",
         "paneforge": "^1.0.2",

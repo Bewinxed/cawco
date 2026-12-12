@@ -221,7 +221,7 @@ const artifact = (
 export const ARTIFACTS: ArtifactSummary[] = [
   artifact(
     "ar-rows",
-    "component",
+    "preview",
     "Sidebar rows on the kit's grid",
     18 * MINUTE_MS,
     {
