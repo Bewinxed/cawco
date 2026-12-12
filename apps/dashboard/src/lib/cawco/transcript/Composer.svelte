@@ -128,6 +128,7 @@
     attach = true,
     lead,
     also,
+    onalso,
     action,
     flush = false,
     fleet,
@@ -261,9 +262,14 @@
     lead?: Snippet;
     /**
      * A second way to send, before the send glyph (the comment composer's
-     * Hold): its own button, in the controls' row.
+     * Hold): its own button, in the controls' row, handed the send it makes.
+     * That send and ⌥↩ (Alt+Enter) are Enter's own (ComposerSend `submit`):
+     * what stops one says why over the field, and the words leave the draft
+     * the same way, to `onalso`.
      */
-    also?: Snippet;
+    also?: Snippet<[send: () => void]>;
+    /** Where the second way's words go: the words and what rides with them, the draft emptied into them. */
+    onalso?: (text: string, extras: SendExtras) => void;
     /**
      * The conversation's find (find/conversation-find): while it stands
      * open, its field grows on the pill's top over the message, which stays
@@ -475,6 +481,7 @@
     // conversation sends to that one.
     onstop: () => onstop(),
     onsubmit: (text, extras, id) => onsubmit(text, extras, id),
+    onalso: (text, extras) => onalso?.(text, extras),
     room: () => canvas.room,
     sendError: () => sendError,
     sending: () => sending,
@@ -516,6 +523,17 @@
     if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
       sender.submit(true);
+      return;
+    }
+    // ⌥↩ sends the second way (`also`), as Enter sends the first.
+    if (
+      onalso &&
+      event.key === "Enter" &&
+      event.altKey &&
+      !(event.shiftKey || event.metaKey || event.ctrlKey)
+    ) {
+      event.preventDefault();
+      sender.submit(false, "also");
       return;
     }
     if (menu.open ? menu.key(event) : chipKey(event)) {
@@ -1804,7 +1822,7 @@
               onfind={find ? () => find.show() : undefined}
             />
           {/if}
-          {@render also?.()}
+          {@render also?.(() => sender.submit(false, "also"))}
           <!-- Pending from the press until the hub takes the message: the glyph
            slot turns to the kit spinner and presses are swallowed. It sends
            only what the hub has whole (`draft.unready`, submit's own rule): off

@@ -88,28 +88,8 @@
   /** Whether the draft can go now: words or a file, every file uploaded (the send glyph's own rule). */
   const ready = $derived(draft.hasContent && !draft.unready && !sending);
 
-  /** ⌥↩ holds the words, as ↩ sends them. */
-  function holdKey(event: KeyboardEvent) {
-    if (
-      onhold &&
-      event.key === "Enter" &&
-      event.altKey &&
-      !(event.shiftKey || event.metaKey || event.ctrlKey)
-    ) {
-      event.preventDefault();
-      event.stopPropagation();
-      if (ready) {
-        onhold(draft.text);
-      }
-    }
-  }
-
   /** ↑ in an empty field walks the target out a step (comment design §3). */
   function outward(event: KeyboardEvent) {
-    holdKey(event);
-    if (event.defaultPrevented) {
-      return;
-    }
     if (
       event.key === "ArrowUp" &&
       !(event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) &&
@@ -125,12 +105,15 @@
   }
 </script>
 
-{#snippet hold()}
+<!-- Hold is the composer's second way to send (Composer `also`): Enter's
+     own send, so the words leave the draft as a Reply's do, and what stops
+     one says why. ⌥↩ is the composer's too. -->
+{#snippet hold(send: () => void)}
   <Button
     aria-keyshortcuts="Alt+Enter"
     data-slot="hold"
     disabled={!ready}
-    onclick={() => onhold?.(draft.text)}
+    onclick={send}
     size="sm"
     title={commentWords.holdTitle}
     variant="ghost">{commentWords.hold}</Button
@@ -196,6 +179,7 @@
     attach
     commands={[]}
     also={onhold ? hold : undefined}
+    onalso={onhold}
     {draft}
     flush
     lead={chain.length > 0 ? lead : undefined}

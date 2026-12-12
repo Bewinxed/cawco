@@ -23,6 +23,8 @@ export interface ComposerSendParts {
   fleet: () => ComposerFleet | undefined;
   held: () => boolean;
   heldWhy: () => string;
+  /** Where the second way's words go (Composer `also`, the comment composer's Hold). */
+  onalso: (text: string, extras: SendExtras) => void;
   onstop: () => void;
   onsubmit: (text: string, extras: SendExtras, id: string) => void;
   /** The canvas's room: a conversation's composer has one; a comment's reply draws none. */
@@ -30,6 +32,13 @@ export interface ComposerSendParts {
   sendError: () => string;
   sending: () => boolean;
 }
+
+/**
+ * Which way the words go: the send glyph's and Enter's, or the second way
+ * beside it (Composer `also`). Both are stopped by the same rules and empty
+ * the draft the same way; only where the words land differs.
+ */
+export type SendWay = "send" | "also";
 
 export class ComposerSend {
   sendBlock = $state("");
@@ -87,15 +96,29 @@ export class ComposerSend {
    * Busy is read here, as the words leave, so a send that waited (a canvas
    * being drawn) stops the turn running then, and none that has ended.
    */
-  #deliver(text: string, extras: SendExtras, id: string, cuts: boolean): void {
+  #deliver(
+    text: string,
+    extras: SendExtras,
+    id: string,
+    cuts: boolean,
+    way: SendWay
+  ): void {
+    if (way === "also") {
+      this.#parts.onalso(text, extras);
+      return;
+    }
     if (cuts && this.#parts.busy()) {
       this.#parts.onstop();
     }
     this.#parts.onsubmit(text, extras, id);
   }
 
-  /** Sends the draft; `cuts` stops a busy session's turn first ({@link ComposerSend.#deliver}). */
-  submit(cuts = false): void {
+  /**
+   * Sends the draft, `way` the send glyph's or the second way beside it;
+   * `cuts` stops a busy session's turn first ({@link ComposerSend.#deliver}).
+   * What stops a send leaves the draft as it stands and says why.
+   */
+  submit(cuts = false, way: SendWay = "send"): void {
     const draft = this.#parts.draft();
     if (this.#parts.held()) {
       this.sendBlock = this.#parts.heldWhy();
@@ -122,7 +145,7 @@ export class ComposerSend {
       return;
     }
     if (draft.canvas) {
-      this.#sendWithCanvas(cuts);
+      this.#sendWithCanvas(cuts, way);
       return;
     }
     // The text leaves the field for the one row it becomes (motion/share),
@@ -131,11 +154,12 @@ export class ComposerSend {
     const { text, extras } = draft.take();
     const id = newId();
     const field = this.#parts.field();
-    if (field) {
+    // The second way's words land in no row of their own to fly to.
+    if (field && way === "send") {
       departBox(`sent:${id}`, field);
     }
     this.#parts.dismissMenu();
-    this.#deliver(text, extras, id, cuts);
+    this.#deliver(text, extras, id, cuts, way);
   }
 
   /**
@@ -183,7 +207,7 @@ export class ComposerSend {
    * message becomes when no words go with it; the words do otherwise. What
    * cannot go says why under the chips and nothing is sent.
    */
-  async #sendWithCanvas(cuts: boolean): Promise<void> {
+  async #sendWithCanvas(cuts: boolean, way: SendWay): Promise<void> {
     const room = this.#parts.room();
     const writing = this.#parts.draft();
     const { canvas } = writing;
@@ -206,7 +230,7 @@ export class ComposerSend {
     this.#parts.dismissMenu();
     extras.attachments = [...(extras.attachments ?? []), ...extra.attachments];
     extras.images = [...(extras.images ?? []), ...extra.images];
-    this.#deliver(text, extras, id, cuts);
+    this.#deliver(text, extras, id, cuts, way);
     if (canvas) {
       room?.sent(canvas.id);
     }

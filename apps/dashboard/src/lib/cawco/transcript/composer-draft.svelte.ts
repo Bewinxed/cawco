@@ -359,18 +359,37 @@ export class ComposerDraft {
     this.unsent = null;
   }
 
-  hasContent = $derived(
-    this.text.trim().length > 0 ||
+  /*
+   * What the draft holds is read off its state at each read, never kept in
+   * a `$derived`: a draft outlives the composer that first asked for it (a
+   * pin's reply, made by the thread card that opened it and kept by the pane
+   * for the next; a conversation's, carried across a dock), and a derived
+   * belongs to the effect it was made under. Once that card closed, Svelte
+   * read the derived as it last stood (its `derived_inert`): the field took
+   * new words while `hasContent` stayed false, and Reply said "Write a
+   * message before sending." over them.
+   */
+
+  /** Words or anything attached: there is something to send. */
+  get hasContent(): boolean {
+    return (
+      this.text.trim().length > 0 ||
       this.images.length > 0 ||
       this.texts.length > 0 ||
       this.files.length > 0 ||
       this.canvas !== null
-  );
+    );
+  }
 
   /** A file is still on its way to the hub: nothing sends until it lands. */
-  uploading = $derived(this.files.some((file) => !(file.ref || file.error)));
+  get uploading(): boolean {
+    return this.files.some((file) => !(file.ref || file.error));
+  }
+
   /** A file the hub does not have: sending now would leave it behind. */
-  unready = $derived(this.files.some((file) => !file.ref));
+  get unready(): boolean {
+    return this.files.some((file) => !file.ref);
+  }
 
   /**
    * What an attached file becomes, as on iOS: a picture; a text (up to

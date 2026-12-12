@@ -2,13 +2,14 @@
  * A pin's thread: which is open and drawn, its card beside the pill or in the rail's sheet, J and K stepping through the pins, and the rail's list.
  */
 
-import { newAnswer, pinHeld } from "@cawco/core/comments/model";
+import { newAnswer, type Pin, pinHeld } from "@cawco/core/comments/model";
 import { pinName } from "@cawco/core/pin-name";
 import { previewWords } from "@cawco/core/words/preview";
 import { tick, untrack } from "svelte";
 import { lastInput } from "#lib/components/ui/fluid-tabs/last-input.js";
 import { frameSize } from "#lib/platform/frame-observer.js";
 import { openAsked, takeOpen } from "../artifact-names.svelte";
+import type { ComposerDraft } from "../transcript/composer-draft.svelte";
 import type { ChangeTour } from "./change-tour.svelte";
 import type { CommentKit } from "./comment-kit.svelte";
 import { saidIn } from "./comment-kit.svelte";
@@ -653,29 +654,28 @@ export class PinThread {
     });
   }
 
-  /** The person's words in the open thread; a resolved pin's reply reopens it ("Reply to reopen"). */
-  reply(text: string, held = false) {
-    const draft = this.#deps.commentKit.replyDraft;
-    if (!(this.openPin && draft)) {
-      return;
-    }
+  /**
+   * The person's words in a thread's reply; a resolved pin's reply reopens
+   * it ("Reply to reopen"). `pin` and `draft` are the card's own, the ones
+   * its composer just emptied (`take`): the words go to the thread he wrote
+   * in, and back into the field he wrote them in when they can't go.
+   * `held`, kept to send with the others (core `ThreadEntry.held`).
+   */
+  reply(pin: Pin, draft: ComposerDraft, text: string, held = false) {
+    const { id } = pin;
     const said = { ...saidIn(draft, text), held };
-    const reopens = !!this.cardPin?.resolvedAt;
-    if (this.#deps.paneDoc.onlyOnPage(this.openPin)) {
+    const reopens = !!pin.resolvedAt;
+    if (this.#deps.paneDoc.onlyOnPage(id)) {
       // The page holds the pin and keeps the words on its device until the
       // hub has them; its answer (`cawco:reply-result`) draws them, or puts
       // them back in the field with why.
-      this.#deps.paneDoc.pageWords.set(this.openPin, text);
+      this.#deps.paneDoc.pageWords.set(id, text);
       this.replying = true;
-      this.#deps.previewFrame.post({
-        type: "cawco:reply",
-        pin: this.openPin,
-        ...said,
-      });
+      this.#deps.previewFrame.post({ type: "cawco:reply", pin: id, ...said });
       if (reopens) {
         this.#deps.previewFrame.post({
           type: "cawco:resolve",
-          pin: this.openPin,
+          pin: id,
           resolved: false,
         });
       }
@@ -683,14 +683,17 @@ export class PinThread {
       return;
     }
     this.cardError = this.#deps.paneDoc.doc
-      ? this.#deps.paneDoc.doc.reply(this.openPin, said)
+      ? this.#deps.paneDoc.doc.reply(id, said)
       : previewWords.lostComments.reply;
     if (this.cardError === null && reopens && this.#deps.paneDoc.doc) {
-      this.cardError = this.#deps.paneDoc.doc.resolve(this.openPin, false);
+      // The words are in the thread: only the reopen was refused, said with its reason.
+      this.cardError = this.#deps.paneDoc.doc.resolve(id, false);
+      this.#deps.commentKit.drafts?.discard(id);
+      return;
     }
     if (this.cardError === null) {
       // Said: the words are in the thread, so no draft is left to keep.
-      this.#deps.commentKit.drafts?.discard(this.openPin);
+      this.#deps.commentKit.drafts?.discard(id);
     } else if (draft.unsent) {
       draft.fill(draft.unsent);
       draft.settle();
