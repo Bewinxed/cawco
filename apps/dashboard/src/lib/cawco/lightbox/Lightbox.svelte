@@ -3,7 +3,7 @@
   import type PhotoSwipe from "photoswipe";
   import { onDestroy } from "svelte";
   import OutputBlock from "#lib/components/features/tool-cards/OutputBlock.svelte";
-  import { Button, provideSeat } from "#lib/components/ui/button/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
   import { CopyButton } from "#lib/components/ui/copy-button/index.js";
   import DialogRoot from "#lib/components/ui/dialog/dialog.svelte";
   import { dialogTrayVariants } from "#lib/components/ui/dialog/dialog-content.svelte";
@@ -35,9 +35,6 @@
   import { extensionOf } from "./extension";
   import { type LightboxView, lightbox } from "./lightbox-state.svelte";
   import { describeShots, loadPhotoSwipe, slideOf } from "./photoswipe";
-
-  /** The lightbox is a surface of its own: it holds one primary (ui/button primary-seat). */
-  provideSeat();
 
   onDestroy(lightbox.close);
 

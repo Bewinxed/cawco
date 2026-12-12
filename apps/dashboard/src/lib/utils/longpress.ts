@@ -19,8 +19,6 @@ const HOLD_MS = 500;
 const SLOP_PX = 10;
 
 export function enableLongPressMenus(): () => void {
-  // Probe-visible marker: tells "not installed" apart from "not firing".
-  window.__longPressInstalled = true;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let startX = 0;
   let startY = 0;

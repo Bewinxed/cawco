@@ -13,7 +13,6 @@ import {
   frameSize,
 } from "#lib/platform/frame-observer.js";
 import { carry } from "#lib/platform/motion/share.svelte.js";
-import { devNote } from "../dev-debug";
 import { noteChange } from "../repeated-keys";
 import type { SessionState } from "../stores/sessions.svelte";
 import type { Ticket } from "./arrivals.svelte";
@@ -390,13 +389,6 @@ export class ScrollPin {
     }
     if (this.fingerInput) {
       this.touchScroll = true;
-    }
-    // Each scroll taken for the reader's, for a probe to count (dev only).
-    if (import.meta.env.DEV) {
-      devNote("readerScrolls", {
-        view: this.#host.session.instanceId,
-        top: offset,
-      });
     }
     this.#host.keeper.readerMoved += 1;
     this.#host.keeper.holdUntil = 0;

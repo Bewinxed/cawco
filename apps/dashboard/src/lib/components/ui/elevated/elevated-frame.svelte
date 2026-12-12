@@ -46,7 +46,7 @@
           <Well look="code">https://lfs.build-box.tailnet/cockpit</Well>
           <div class="flex justify-end gap-space-2">
             <Button size="sm" variant="neutral">Cancel</Button>
-            <Button seat={primary} size="sm">Save</Button>
+            <Button {primary} size="sm">Save</Button>
           </div>
         </Elevated>
       {/if}

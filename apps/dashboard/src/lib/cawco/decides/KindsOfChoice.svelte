@@ -216,7 +216,7 @@
             variant="ghost"
           />
           <Button
-            seat={primary}
+            {primary}
             aria-busy={add.saving || undefined}
             onclick={() => (add.open ? who.nextKind() : who.addKind())}
             size="sm"

@@ -96,7 +96,8 @@
   import MessageRow from "./transcript/MessageRow.svelte";
   import type { Message } from "./types";
 
-  const listPrimary = claimPrimary({ yields: true });
+  /** The first parked request's press: each request carries the same act, and the first is the pane's. */
+  const claim = claimPrimary();
 
   interface Props {
     /** Puts the peek away; the board keeps its place. */
@@ -464,7 +465,7 @@
 
   <!-- What the session is parked on comes before what it was saying: the
        tail scrolls, and this must not be somewhere in it. -->
-  {#each parked as request (request.requestId)}
+  {#each parked as request, index (request.requestId)}
     {@const question = Boolean(questionsOf(request.toolName, request.input))}
     {@const summary = question
       ? "asked a question"
@@ -495,7 +496,10 @@
              in the session — never guessed at from out here; a connect ask
              is answered by signing in, on its card there. -->
         <div class="flex items-center justify-end">
-          <Button href={target.href} size="sm" seat={listPrimary}>Answer</Button
+          <Button
+            href={target.href}
+            size="sm"
+            primary={index === 0 ? claim : undefined}>Answer</Button
           >
         </div>
       {:else}
@@ -514,7 +518,7 @@
               : 'Approve'} {summary}"
             onclick={() => accept(request)}
             size="sm"
-            seat={listPrimary}
+            primary={index === 0 ? claim : undefined}
           >
             <IconTick />
             <span>{request.browserAsk ? askWords.takeOver : "Approve"}</span>

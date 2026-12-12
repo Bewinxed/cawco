@@ -260,7 +260,7 @@
       pendingLabel={sendWords.pending}
       size="sm"
       type="submit"
-      seat={primary ? claim : undefined}
+      primary={primary ? claim : undefined}
     />
     {#if one && machines[0]}
       <span

@@ -116,7 +116,7 @@
       <!-- One control height in the row: the stage's field is 36, so are these. -->
       <Button onclick={close} type="button" variant="ghost">Cancel</Button>
       <Button
-        seat={claim}
+        primary={claim}
         disabled={!title.trim()}
         label="Add task"
         {pending}
@@ -127,7 +127,7 @@
   </form>
 {:else if primary}
   <Button
-    seat={primary}
+    {primary}
     onclick={() => {
       open = true;
     }}

@@ -14,22 +14,16 @@
   import type { Snippet } from "svelte";
   import { onMount } from "svelte";
   import ScreenEdges from "#lib/cawco/ScreenEdges.svelte";
-  import { provideSeat } from "#lib/components/ui/button/index.js";
-  import { endSkeletonHydrationCheck } from "#lib/components/ui/skeleton/hydration-check.js";
   import { TooltipProvider } from "#lib/components/ui/tooltip/index.js";
   import { watchEdgeFades } from "#lib/platform/motion/fade-runs.svelte.js";
   import { trackKeyed } from "#lib/platform/motion/keyed.svelte.js";
 
   let { children }: { children: Snippet } = $props();
-  /** The page is a surface: it holds one primary (ui/button primary-seat). */
-  provideSeat();
 
   // Effects flush only once the whole tree has hydrated, so every handler is
   // attached before the taps app.html held are replayed: app.html holds them
   // on every route.
   onMount(() => window.releaseHeldTaps());
-  // Hydration is over: a skeleton it changed has been reported (dev only).
-  onMount(endSkeletonHydrationCheck);
   // What a key starts lands at once (DESIGN.md, The Frequency Rule).
   onMount(trackKeyed);
   // Each edge fade stands only on a scroller that runs past its box.

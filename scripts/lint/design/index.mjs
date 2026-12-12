@@ -5,6 +5,8 @@
 import path from "node:path";
 import { defineRule } from "golar/unstable";
 import { clipWithMove } from "./clip-move.mjs";
+import { devHooks } from "./dev-hooks.mjs";
+import { isFeatureCode } from "./feature-code.mjs";
 import { groupNotNeedsAncestor } from "./group-not.mjs";
 import { arbitraryLengths, colorShares, levelsByHand } from "./hand-rolled.mjs";
 import {
@@ -28,6 +30,7 @@ import { MEASURED } from "./measured.mjs";
 import { DASHBOARD, ignored, modelOf, reportAt } from "./model.mjs";
 import { monoInCodeRole } from "./mono-face.mjs";
 import { chipsByHand } from "./one-chip.mjs";
+import { onePrimary } from "./one-primary.mjs";
 import { rawMotion } from "./raw-motion.mjs";
 import { rawClassValues } from "./raw-values.mjs";
 import { renderDomReads } from "./render-dom.mjs";
@@ -36,7 +39,6 @@ import {
   rawDurationReads,
   scrollIntoViews,
 } from "./restricted.mjs";
-import { rowPrimaries } from "./row-primary.mjs";
 import { separatorGlyphs } from "./separators.mjs";
 import {
   arbitraryValues,
@@ -54,6 +56,8 @@ import { typedPropertyReads } from "./typed-property-read.mjs";
 const KIT = "src/lib/components/ui/";
 /** The dashboard's own components, which the hand-rolled value rules hold with the kit. */
 const COMPONENTS = "src/lib/cawco/";
+/** The lint rules' planted mistakes, as a dashboard path names them. */
+const LINT_FIXTURES = "../../scripts/lint/fixtures/";
 /** The token sheets, which declare what the rules hold everything else to. */
 const TOKENS = "src/lib/tokens/";
 /** The hand-rolled value rules' planted mistakes, read as the strictest place (the kit). */
@@ -344,6 +348,13 @@ function optionsFor(rule, file) {
     case "house/no-recipe-outside-kit":
     case "house/one-chip":
       return { file };
+    case "house/one-primary":
+      // The product's surfaces, and the planted mistakes; a states file's
+      // frames and the board's specimens draw a primary each on purpose.
+      return file.startsWith(LINT_FIXTURES) ||
+        isFeatureCode(`apps/dashboard/${file}`)
+        ? {}
+        : null;
     case "house/no-raw-duration-read":
       return file === "src/lib/platform/motion/curves.svelte.ts" ? null : {};
     case "house/no-raw-motion":
@@ -395,7 +406,7 @@ const FIND = {
   "house/mono-in-code-role": monoInCodeRole,
   "house/no-raw-motion": rawMotion,
   "house/tooltip-provider-at-root": tooltipProviderAtRoot,
-  "house/row-primary-yields": rowPrimaries,
+  "house/one-primary": onePrimary,
   "house/typed-property-read": typedPropertyReads,
   "house/no-arbitrary-length": arbitraryLengths,
   "house/no-color-share": colorShares,
@@ -489,6 +500,30 @@ export const scriptCssShadowRule = defineRule({
       if (!ignored(model, "house/shadow-in-script-css", finding.start)) {
         reportAt(context, finding.start, finding.end, finding.message);
       }
+    }
+  },
+});
+
+/** The dev-hooks rule's planted mistakes, from the repository's root. */
+const DEV_HOOK_FIXTURES = "scripts/lint/fixtures/dev-hooks/";
+
+/**
+ * house/no-dev-hooks (dev-hooks.mjs), over the dashboard's source and
+ * core's, which golar.config.ts hands it apart from the design rules: core
+ * is no dashboard file. Its tooling (feature-code.mjs) is left out, and its
+ * planted mistakes read as feature code.
+ */
+export const devHooksRule = defineRule({
+  name: "house/no-dev-hooks",
+  setup(context) {
+    const { fileName } = context.sourceFile;
+    const file = path.relative(path.join(DASHBOARD, "../.."), fileName);
+    if (!(file.startsWith(DEV_HOOK_FIXTURES) || isFeatureCode(file))) {
+      return;
+    }
+    const model = modelOf(fileName);
+    for (const finding of devHooks(model, { file })) {
+      reportAt(context, finding.start, finding.end, finding.message);
     }
   },
 });

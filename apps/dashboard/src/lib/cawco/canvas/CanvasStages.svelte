@@ -36,7 +36,11 @@
   import CanvasGrip from "./CanvasGrip.svelte";
   import { type Handle, slotSizes, stages, startStages } from "./stage.svelte";
 
-  const listPrimary = claimPrimary({ yields: true });
+  const claim = claimPrimary();
+  /** The first stage the hub refused: its Try again is the act, each refused stage carrying the same one. */
+  const firstRefused = $derived(
+    [...stages.values()].find((stage) => stage.unreached)?.id
+  );
 
   // The page moving under a stage keeps placing it, while this layer stands.
   onMount(startStages);
@@ -205,7 +209,7 @@
                 label={commonWords.tryAgain}
                 onclick={() => stage.again()}
                 size="sm"
-                seat={listPrimary}
+                primary={stage.id === firstRefused ? claim : undefined}
               />
             </AlertAction>
           </Alert>

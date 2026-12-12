@@ -9,12 +9,10 @@
 
 import { backoffWait } from "@cawco/core/backoff";
 import { type Bounded, readWithin } from "@cawco/core/bounded";
-import type { FsOp } from "@cawco/core/control-replies";
 import { detach } from "@cawco/core/detach";
 import type { ClientEnvelope } from "@cawco/core/envelopes";
 import type { HarnessFailed, HarnessUnanswered } from "@cawco/core/frames";
 import { isRecord } from "@cawco/core/is-record";
-import type { NamedSpawn } from "@cawco/core/protocol";
 import type { ModeAsk } from "@cawco/core/session-messages";
 import {
   BOARD_HELD_PARAM,
@@ -33,7 +31,6 @@ import { WAKE_PROOF_MS, WS_RECONNECTS } from "#lib/config.js";
 import { mustPair, readAuth } from "../hub-auth.svelte";
 import { checkServedBuild, newerBuild } from "../served-build.svelte";
 import { ahead } from "../stores/clock.svelte";
-import type { CommandRequest } from "../stores/command-request";
 import type { FrameOf } from "./frames";
 
 type ConnectionStatus = "connecting" | "connected" | "disconnected" | "error";
@@ -114,65 +111,7 @@ interface Waiter {
 }
 
 /** Control calls awaiting their `control_result`, keyed by the SDK `requestId`. */
-export const inflight = new Map<string, Waiter>();
-
-/**
- * A bench's own hub (dev only): what a command from the page does there,
- * while a bench stands the page on it. No socket runs meanwhile, so no
- * band says the hub is out of reach and no command goes to the wire: each
- * goes to the bench, which answers it as the hub would.
- */
-type BenchHub = (
-  instanceId: string,
-  request: CommandRequest,
-  /** The id it goes under: a send's is its row's, and its record's once the hub has it. */
-  commandId: string
-) => void;
-
-/** What a bench's hub does with a start (session-start.svelte.ts): it opens the row, as the hub does when it takes one. */
-type BenchSpawn = (
-  machineId: string,
-  spawn: NamedSpawn
-) => void | Promise<void>;
-
-/** What a bench's machines answer a control with (machines.ts `machineControl`), at once or once it is ready. */
-type BenchControl = (
-  machineId: string,
-  method: string,
-  args: unknown[]
-) => unknown;
-
-/**
- * What a bench's machines answer an `fs` op with (machines.ts `machineFs`),
- * at once or once it is ready; a folder that is not there throws, as the
- * machine refuses it, `ENOENT: …`.
- */
-export type BenchFs = (machineId: string, op: FsOp, path: string) => unknown;
-
-/** A bench's stand-ins for the hub (dev only): its commands, its starts, and its machines' controls and files. */
-export interface Bench {
-  control: BenchControl | null;
-  fs?: BenchFs;
-  hub: BenchHub;
-  spawn: BenchSpawn | null;
-}
-
-let bench: Bench | null = null;
-
-/** The bench the page stands on (dev only); null on the real hub. */
-export function standingBench(): Bench | null {
-  return bench;
-}
-
-/** The socket closed while a bench stands in, and the hub said reached (dev only). */
-export function standSocket(stood: Bench): void {
-  bench = stood;
-  hubHeld.disposing = true;
-  teardown();
-  connectionState.status = "connected";
-  connectionState.failed = false;
-  connectionState.outageAt = null;
-}
+const inflight = new Map<string, Waiter>();
 
 /** What a module reload hands its next instance: the socket and its schedule, so a reload never leaves an orphan. */
 interface HubHeld {
@@ -184,17 +123,13 @@ interface HubHeld {
   socket: WebSocket | null;
 }
 
-declare global {
-  // biome-ignore lint/style/useVarsOnTop: an ambient `declare global` var types a globalThis property; nothing is hoisted, and the rule reports it even first in the file.
-  var __cawcoHub: HubHeld | undefined;
-}
-
 /**
  * What the module before handed on, else a fresh hold. {@link startSocket}
- * puts it on `globalThis`, so a module reload in a started app finds it; a
- * document that never starts the socket hands nothing on.
+ * puts it in the module's hot data (Vite's `import.meta.hot.data`, kept
+ * across a module's reloads), so a module reload in a started app finds
+ * it; a document that never starts the socket hands nothing on.
  */
-const hubHeld: HubHeld = globalThis.__cawcoHub ?? {
+const hubHeld: HubHeld = (import.meta.hot?.data.hub as HubHeld | undefined) ?? {
   socket: null,
   reconnectTimeout: null,
   reconnectAttempts: 0,
@@ -225,7 +160,7 @@ interface HubWiring {
   onClose: readonly (() => void)[];
   /** Each time the hub is reached on a new socket, in order. */
   onConnect: readonly (() => void)[];
-  /** The socket is torn down: a new one replaces it, a bench stands in, the module reloads. */
+  /** The socket is torn down: a new one replaces it, or the module reloads. */
   onTeardown: readonly (() => void)[];
   /** Every store's read of the hub again; true once the board's own reads landed. */
   reread: () => Promise<boolean>;
@@ -417,10 +352,6 @@ export function hubSocketUrl(): string {
 }
 
 function connect(): void {
-  // A bench stands the page on its own hub (dev only): no socket while it does.
-  if (import.meta.env.DEV && bench) {
-    return;
-  }
   hubHeld.disposing = false;
   teardown();
   connectionState.status = "connecting";
@@ -1003,14 +934,16 @@ function replaceSocket(why: string): void {
  * starts: the take's channel, the presses that hold a take back a frame, the
  * hidden page's take at once, the wake listeners that prove or replace the
  * socket ({@link wake}), and the
- * hold a module reload hands on (`globalThis.__cawcoHub`). The app
+ * hold a module reload hands on (`import.meta.hot.data`). The app
  * starts it once before it opens the hub (start.ts `startApp`); a document
  * that never starts it (a component canvas, a worker) still takes what a
  * socket reads, at once rather than paced. Returns its stop.
  */
 export function startSocket(): () => void {
   // Kept on past the stop: a module reload's next instance takes it up.
-  globalThis.__cawcoHub = hubHeld;
+  if (import.meta.hot) {
+    import.meta.hot.data.hub = hubHeld;
+  }
   const channel = new MessageChannel();
   channel.port1.onmessage = () => {
     // A press that came in after the take was posted runs before it, and

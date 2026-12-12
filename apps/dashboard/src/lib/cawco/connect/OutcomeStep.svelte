@@ -144,7 +144,7 @@
             barGlass.showMachine(id);
           }
         }}
-        seat={primary}>Open {name}</Button
+        {primary}>Open {name}</Button
       >
     </div>
     {#if machine}
@@ -272,7 +272,7 @@
         onclick={retry}
         pending={retrying}
         pendingLabel="Retrying…"
-        seat={primary}
+        {primary}
       />
     </div>
   {/if}

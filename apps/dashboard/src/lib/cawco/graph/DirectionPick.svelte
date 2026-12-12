@@ -160,7 +160,7 @@
         label={commonWords.openToDecide}
         onclick={ondecide}
         size="sm"
-        seat={primary}
+        {primary}
       />
     {/if}
     {@render foot?.()}

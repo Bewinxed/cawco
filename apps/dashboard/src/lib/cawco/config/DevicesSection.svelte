@@ -227,7 +227,7 @@
               variant="ghost"
             />
             <Button
-              seat={primary}
+              {primary}
               label="Require paired devices"
               onclick={confirm}
               pending={saving}

@@ -227,7 +227,7 @@
         onclick={markMet}
         pending={acting === "met"}
         size="xs"
-        seat={primary}
+        {primary}
       />
       <Button
         disabled={acting !== null}

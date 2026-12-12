@@ -7,25 +7,21 @@
  */
 import { hub } from "#lib/platform/hub.js";
 import { hubRead } from "#lib/platform/hub-read.js";
-import { devDebug } from "../dev-debug";
 import { connectionStore } from "../hub/socket.svelte";
 import type { ProjectRow } from "../projects";
 import type { Area } from "../served-board";
 import { boardStore } from "../stores/board.svelte";
 import { projectsStore } from "../stores/projects.svelte";
 
-/** The areas as last read, and whether this page has read them: until it has, the served board's (first-paint.ts `ServedBoard`). */
-const state = $state<{ areas: Area[]; read: boolean }>({
+/**
+ * The areas as last read, and whether this page has read them: until it
+ * has, the served board's (first-paint.ts `ServedBoard`). A states file's
+ * fixture writes it as it writes the other stores' state.
+ */
+export const areasState = $state<{ areas: Area[]; read: boolean }>({
   areas: [],
   read: false,
 });
-/**
- * A bench stands its own areas in (the /motion benches, dev only), through
- * `__cawcoDebug.areas`, which the app's start exposes (start.ts `startApp`).
- * Returns its withdrawal.
- */
-export const startAreas = (): (() => void) =>
-  import.meta.env.DEV ? devDebug({ areas: state }) : () => undefined;
 /** The projects list the areas were last read for. */
 let readFor: unknown;
 let asked = 0;
@@ -38,8 +34,8 @@ async function read(): Promise<void> {
   const answer = await hubRead(hub.api.areas.get());
   // Reads overlap when the projects change fast: the newest answer stands.
   if (answer.ok && ticket === asked) {
-    state.areas = answer.value.areas;
-    state.read = true;
+    areasState.areas = answer.value.areas;
+    areasState.read = true;
   }
 }
 
@@ -64,7 +60,9 @@ export const areas = {
       readFor = projects;
       queueMicrotask(read);
     }
-    return state.read ? state.areas : (boardStore.servedAreas ?? state.areas);
+    return areasState.read
+      ? areasState.areas
+      : (boardStore.servedAreas ?? areasState.areas);
   },
   /** An area's name, or null for one not (yet) read. */
   nameOf(id: string): string | null {

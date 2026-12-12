@@ -49,7 +49,11 @@
     signOutOn,
   } from "#lib/cawco/stores/accounts.svelte.js";
   import { TabDraft } from "#lib/cawco/tab-draft.svelte.js";
-  import { Button, buttonVariants } from "#lib/components/ui/button/index.js";
+  import {
+    Button,
+    buttonVariants,
+    claimPrimary,
+  } from "#lib/components/ui/button/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { IconLogout, IconWarningTriangle } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
@@ -91,6 +95,8 @@
   import { SigninFlow } from "./signin.svelte";
 
   let { account }: { account: Account } = $props();
+  /** Each machine's sign-in opens in a popover of its own, a surface whose act is its panel's. */
+  const primary = claimPrimary();
 
   const machines = $derived(machinesFor(account.provider));
   const signins = $derived(accountsStore.accounts?.signins ?? []);
@@ -428,6 +434,7 @@
                       flow={flow instanceof DeviceFlow ? flow : undefined}
                       machine={name}
                       {online}
+                      {primary}
                       start={() => codexOn(machine.machineId).start()}
                     />
                   {:else if key}
@@ -463,12 +470,14 @@
                       {flow}
                       machine={name}
                       {online}
+                      {primary}
                     />
                   {:else if flow instanceof DeviceFlow}
                     <DevicePanel
                       {flow}
                       machine={name}
                       {online}
+                      {primary}
                       start={() => flow.start()}
                     />
                   {/if}

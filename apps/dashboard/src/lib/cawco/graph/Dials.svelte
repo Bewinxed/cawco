@@ -433,7 +433,7 @@
             variant="ghost"
           />
           <Button
-            seat={primary}
+            {primary}
             data-slot="save"
             disabled={!!stateProps.saving}
             label={words.dials.save}

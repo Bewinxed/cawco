@@ -256,12 +256,7 @@
                 <Button onclick={close} size="sm" type="button" variant="ghost">
                   Cancel
                 </Button>
-                <Button
-                  seat={primary}
-                  disabled={!password}
-                  size="sm"
-                  type="submit"
-                >
+                <Button {primary} disabled={!password} size="sm" type="submit">
                   Unlock
                 </Button>
               </div>

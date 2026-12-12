@@ -101,7 +101,7 @@
           pending={saving}
           pendingLabel="Saving…"
           size="sm"
-          seat={primary}
+          {primary}
         />
       </div>
     </div>

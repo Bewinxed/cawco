@@ -548,7 +548,7 @@
     </Field>
     <div class={CONTROLS}>
       <Button
-        seat={primary}
+        {primary}
         disabled={typed.trim() === "" || pending !== null}
         label={words.useName}
         onclick={() => run({ act: "name", name: typed.trim() })}
@@ -598,7 +598,7 @@
         {@render tokenField(zone, step.tokenWhy)}
         <div class={CONTROLS}>
           <Button
-            seat={primary}
+            {primary}
             disabled={token.trim() === "" || pending !== null}
             label={words.addRecord}
             onclick={() => run({ act: "add-record", token: token.trim() })}
@@ -665,7 +665,7 @@
       {@render tokenField(zone ?? relayName, step.tokenWhy)}
       <div class={CONTROLS}>
         <Button
-          seat={primary}
+          {primary}
           disabled={token.trim() === "" || pending !== null}
           label={words.useToken}
           onclick={() => run({ act: "token", token: token.trim() })}
@@ -684,7 +684,7 @@
           onclick={() => act("retry")}
           pending={pending === "retry"}
           size="sm"
-          seat={primary}
+          {primary}
         />
       </div>
     {:else}
@@ -709,7 +709,7 @@
           onclick={() => act("start-again")}
           pending={pending === "start-again"}
           size="sm"
-          seat={primary}
+          {primary}
         />
       </div>
     {:else}
@@ -765,7 +765,7 @@
             onclick={() => act("start-again")}
             pending={pending === "start-again"}
             size="sm"
-            seat={primary}
+            {primary}
           />
         {/if}
         <Button
@@ -884,7 +884,7 @@
       {words.entryShort(domain)}
     </p>
     <Button
-      seat={primary}
+      {primary}
       class="@max-sm:w-full"
       label={words.setUp}
       onclick={() => {
@@ -908,7 +908,7 @@
         {domain ? words.leadDomain(domain) : words.leadPlain}
       </p>
       <Button
-        seat={primary}
+        {primary}
         class="@max-sm:w-full"
         data-relay-set-up
         label={words.setUp}

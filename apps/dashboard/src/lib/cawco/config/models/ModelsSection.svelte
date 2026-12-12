@@ -508,7 +508,7 @@
             />
           {/if}
           <Button
-            seat={primary}
+            {primary}
             disabled={removingKey}
             failed={jevError !== null}
             label="Save key"

@@ -21,7 +21,6 @@ import type {
 import { hub } from "#lib/platform/hub.js";
 import { hubData } from "#lib/platform/hub-read.js";
 import { readInstalls, takeInstallsFrame } from "./connect/installs.svelte";
-import { devDebug } from "./dev-debug";
 import {
   type BoardFrame,
   type FrameOf,
@@ -34,8 +33,6 @@ import { readHubMessage } from "./hub/hub-message";
 import { load } from "./hub/load";
 import {
   connectionCount,
-  connectionState,
-  inflight,
   ModeUnchosen,
   openHub,
   settle,
@@ -49,7 +46,6 @@ import { readDesk, showDeskAlert, takePersonFrame } from "./person.svelte";
 import { handlePlanMessage } from "./plan";
 import { presenceAgain } from "./presence";
 import { checkServedBuild } from "./served-build.svelte";
-import { accountsState } from "./stores/accounts.svelte";
 import {
   adoptAskMachine,
   adoptPending,
@@ -91,7 +87,6 @@ import { takePasskeyQr } from "./stores/passkey-qr.svelte";
 import { takePasskeyStatus } from "./stores/passkey-relay.svelte";
 import { plansState } from "./stores/plans.svelte";
 import {
-  previewsState,
   takeBoardPreviews,
   takePreview,
   takePreviewSettings,
@@ -99,7 +94,6 @@ import {
 import {
   keepProjects,
   projectsLeave,
-  projectsState,
   rereadProjects,
   takeProjectCap,
   takeProjectStop,
@@ -130,12 +124,8 @@ import { readToolUpdates } from "./stores/tool-updates.svelte";
 import { readBehind, readTranscript } from "./stores/transcript-reads.svelte";
 import { addNote, applyTranscript } from "./stores/transcripts.svelte";
 import { readFeedback } from "./stores/usability-feedback.svelte";
-import { takeUsage, usageState } from "./stores/usage.svelte";
-import {
-  rereadTrays,
-  takeWorkItem,
-  workItemsState,
-} from "./stores/work-items.svelte";
+import { takeUsage } from "./stores/usage.svelte";
+import { rereadTrays, takeWorkItem } from "./stores/work-items.svelte";
 import {
   disarmCommandSweep,
   handleStreamMessage,
@@ -487,28 +477,12 @@ function takeHubMessage(raw: unknown): void {
 /**
  * The client, started: every frame kind routed to the store that takes it,
  * the stores wired to the socket (what each does as the hub is reached,
- * lost or torn down), the ledger's ports plugged into them, and, under
- * `vite dev`, the console's handle on them. Importing this module starts
+ * lost or torn down), and the ledger's ports plugged into them. Importing this module starts
  * none of it; the app starts it once before it opens the hub (start.ts
  * `startApp`, then `ensureConnected`). Returns its stop: unrouted, unwired
  * and unplugged, each port then failing by name as before the start.
  */
 export function startClient(): () => void {
-  // Lets the store be asserted from the console while developing.
-  const unexpose = import.meta.env.DEV
-    ? devDebug({
-        connectionState,
-        boardState,
-        accountsState,
-        projectsState,
-        previewsState,
-        sessionsState,
-        plansState,
-        workItemsState,
-        usageState,
-        inflight,
-      })
-    : () => undefined;
   // This browser's own presence state, which the hub has no word on.
   readDesk();
   // Every kind of frame the socket delivers, routed to what takes it.
@@ -649,7 +623,6 @@ export function startClient(): () => void {
     unplug();
     unwire();
     unroute();
-    unexpose();
   };
 }
 

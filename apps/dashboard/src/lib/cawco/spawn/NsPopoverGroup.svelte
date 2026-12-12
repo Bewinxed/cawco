@@ -14,7 +14,6 @@
    * tool chips in New Session) glides with the form's chips rather than
    * opening a second surface beside theirs.
    */
-  import { PrimarySurface } from "#lib/components/ui/button/index.js";
   import {
     drawn,
     own,
@@ -302,8 +301,7 @@
                   style={`--ns-pop-gap:${member.gap}px;--kept-w:${popoverWidth(member.width)}`}
                   {@attach showing(member)}
                 >
-                  <!-- Each member's popover is a surface of its own: it holds one primary. -->
-                  <PrimarySurface>{@render member.children()}</PrimarySurface>
+                  {@render member.children()}
                 </div>
               {/each}
             </div>

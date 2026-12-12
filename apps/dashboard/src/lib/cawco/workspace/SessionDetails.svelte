@@ -1234,7 +1234,7 @@
     class="flex flex-none items-center justify-end gap-space-2 px-space-4 py-space-4"
   >
     <Button
-      seat={primary}
+      {primary}
       class="max-phone:flex-1"
       onclick={() => {
         onclose();

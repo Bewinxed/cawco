@@ -1,9 +1,9 @@
 /**
  * The location popover's mock machine (LocationPicker.stories.ts): what its
  * gh lists and what its folders hold, shaped as the owner's are, answered
- * on a bench's hub (location-live.svelte). The machine's id says which
- * answer its gh gives (`mock-<answer>`), so every frame on one page shares
- * one bench. A pasted URL's repository is answered by the URL itself
+ * on a story's hub (location-live.svelte, hub/hub-fixture.ts). The
+ * machine's id says which answer its gh gives (`mock-<answer>`), so every
+ * frame on one page shares one hub. A pasted URL's repository is answered by the URL itself
  * ({@link lookupOf}): each of {@link PASTES} as its dial names it, any
  * other GitHub URL as one gh sees nothing at, any other host's as a page
  * that says nothing.
@@ -20,6 +20,7 @@ import {
   MINUTE_MS as MINUTE,
 } from "@cawco/core/time";
 import { unhandled } from "@cawco/core/unhandled";
+import type { Machine } from "../stores/board.svelte";
 import type { MachineRepo, MachineRepos } from "../stores/machines";
 
 /** What the mock machine's gh answers, as a dial names it. */
@@ -379,6 +380,19 @@ export async function lookupOf(
 
 /** The mock machine's id, by the answer its gh gives. */
 export const mockMachine = (answer: MockAnswer): string => `mock-${answer}`;
+
+/** The mock machine `machineId` as the board holds it: online, a build box. */
+export const mockOnline = (machineId: string): Machine => ({
+  machineId,
+  hostname: "build-box",
+  os: "linux-x64",
+  auth: "authenticated",
+  joinedAt: 0,
+  pausedUntil: null,
+  pauseStopped: null,
+  status: "online",
+  harnesses: [],
+});
 
 /**
  * The reads held while the dial says "loading", by their machine's id: each

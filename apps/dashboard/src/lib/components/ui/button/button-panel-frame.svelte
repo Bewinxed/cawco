@@ -6,8 +6,7 @@
    */
   import { Elevated } from "#lib/components/ui/elevated/index.js";
   import Button from "./button.svelte";
-  import { claimPrimary } from "./primary-seat.svelte.js";
-  import PrimarySurface from "./primary-surface.svelte";
+  import { claimPrimary } from "./primary-claim.js";
 
   const primary = claimPrimary();
 </script>
@@ -15,14 +14,14 @@
 {#snippet pair()}
   <div class="flex items-center gap-space-2">
     <Button label="Open in a new tab" variant="neutral" />
-    <Button seat={primary} label="Start a session" />
+    <Button {primary} label="Start a session" />
   </div>
 {/snippet}
 
 <div class="flex flex-wrap items-center gap-space-4">
   <!-- The page and the panel, each a surface holding its own primary. -->
-  <PrimarySurface>{@render pair()}</PrimarySurface>
+  {@render pair()}
   <Elevated look="panel">
-    <PrimarySurface>{@render pair()}</PrimarySurface>
+    {@render pair()}
   </Elevated>
 </div>

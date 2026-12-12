@@ -451,7 +451,7 @@
       {#if primary}
         <span class="flex flex-none overflow-hidden">
           <Button
-            seat={claim}
+            primary={claim}
             data-primary
             {failed}
             label={primary.label}

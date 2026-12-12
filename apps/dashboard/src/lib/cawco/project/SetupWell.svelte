@@ -112,7 +112,7 @@
         label={setupWords.reviewDraft}
         onclick={onreview}
         size="sm"
-        seat={primary}
+        {primary}
       />
     </div>
   {/if}

@@ -56,7 +56,7 @@
           </Elevated>
         {/each}
       </div>
-      <Button label="Start free" size="sm" seat={primary} />
+      <Button label="Start free" size="sm" {primary} />
     {:else if layout === "machines"}
       <p class="m-0 type-title text-balance text-tx">
         Your machines, our board
@@ -76,7 +76,7 @@
             Free for one machine
           </p>
           <span class="type-meta text-tx-2">Every harness, no card</span>
-          <Button label="Start free" size="sm" seat={primary} />
+          <Button label="Start free" size="sm" {primary} />
         </div>
       </Elevated>
       <p class="m-0 type-meta text-tx-2">Team and Fleet from $12 a seat</p>

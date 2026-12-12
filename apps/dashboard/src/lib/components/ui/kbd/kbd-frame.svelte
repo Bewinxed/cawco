@@ -22,7 +22,7 @@
 </script>
 
 {#if button}
-  <Button seat={primary}
+  <Button {primary}
     >{button}<KbdGroup aria-hidden="true" data-box
       >{#each keys as key (key)}<Kbd name={key} />{/each}</KbdGroup
     ></Button

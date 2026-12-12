@@ -30,7 +30,7 @@ Read at `origin/cawco/design-line` 74c28725a2 (2026-12-10). Counts are from `app
 | C1 Two colour layers | palette outside `@theme` | 0 |
 | C2 A colour at a share is a role | `house/no-color-share` (classes and `color-mix()`), no-raw-css-values.grit (`color-mix()` in sheets) | 30 classes, 0 `color-mix()` |
 | C3 Status hues mean state, labels mean identity | none | 131 legacy hue classes in 74 files, 46 `var(--color-<hue>)` |
-| C5 One primary per surface | Button's type (`seat={claimPrimary()}`), the seat's dev throw | 0 `variant="primary"` (was 114 in 81 files) |
+| C5 One primary per surface | A type (`primary={claimPrimary()}`) plus the lint rule `house/one-primary` | 0 `variant="primary"` (was 114 in 81 files) |
 | C6 Focus is the coral edge and halo; a field shows its caret | kit `focus-halo`, `focus-fill`, field recipe | 97 focus classes by hand in 25 files |
 | T1 House faces and font sets | `house-faces --check` | 0 |
 | T2 Two weights, never above 500 | `tailwind-draws-check` | 0 |

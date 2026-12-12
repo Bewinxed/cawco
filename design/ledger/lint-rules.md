@@ -294,14 +294,14 @@ Extend `house/no-color-share` to a `color-mix(` in a component's style strings, 
 - The sheets' seven (design.css's suggestion tints and week arc, app.css's scrimmed edges and tab rim) are theme.css roles: `bg-suggest-tint`, `bg-suggest-tint-hover`, `arc-week`, `edge-under-scrim`, `tab-rim-ink`.
 - Applied by scripts/codemods/mixes-to-roles.ts.
 
-## One primary per surface (C5: 19 files, 114 `variant="primary"` → 0): a type, not a lint
+## One primary per surface (C5: 19 files, 114 `variant="primary"` → 0): a type plus the lint rule
 
 - Button's `variant` has no `"primary"`; `buttonVariants` draws none.
-- A Button draws the primary through `seat={primary}`, `const primary = claimPrimary()`: a branded `PrimaryClaim` only `claimPrimary` makes (`primaryLook(claim)` for a toast's action, which sonner renders). A primary written any other way is a type error.
-- A surface gives its seat (`provideSeat`, or `<PrimarySurface>` in markup): the root layout, PaneLeaf, the kit's dialog, sheet, drawer and popover contents, SideSurface, CawPanel, New Session's chip popovers, the lightbox, SectionFrame, and the board's specimens. A Button holding a claim stands on the nearest seat while mounted; in development a second primary on one seat throws, naming both.
-- A claim that yields (`{ yields: true }`) steps down for any other primary on its surface, and of several that yield the first to stand draws: SectionFrame's head action under a panel's empty, Home's phone Start session under first run's next step, a list whose rows each carry the act.
+- A Button draws the primary through `primary={claim}`, `const claim = claimPrimary()`: a branded `PrimaryClaim` only `claimPrimary` makes (ui/button primary-claim.ts; `primaryLook(claim)` for a toast's action, which sonner renders). A primary written any other way is a type error.
+- Which act holds the claim is decided where the Button is written: a list whose rows each carry the act hands it to one row (`index === 0`, or `row.id === acting`); a step-down passes none while the act it yields to stands (SectionFrame's `actBelow` under a panel's empty or an open form, Home's phone Start session under first run's next step).
+- `house/one-primary` (scripts/lint/design/one-primary.mjs) reports a claim that can stand at once with another on one surface, or in each row of an `{#each}` with nothing picking one row. Exclusive branches count as one: an `{#if}` and its `{:else}`, a `? :`'s branches, an `&&` and its negation, one discriminant's two values, an `{#await}`'s branches. A snippet stands where it is rendered. A kit layer's `Content` and the house parts that draw on a surface of their own (NsPopover, NsPopoverGroup, SideSurface, CawPanel, Lightbox, PaneLeaf) start a surface. Its reach is one file: a page and a child that each claim, and a claim a file is handed (a snippet's parameter, a prop), are out of it; there the parent hands the child its claim or none. It reads the product's surfaces; a states file's frames and the board's specimens are tooling (scripts/lint/design/feature-code.mjs).
 
-**Codemod:** `scripts/codemods/one-primary.ts` rewrites each `variant="primary"` to `seat={primary}` with the file's claim, and applies the readings of the surfaces that drew two at once (person-reads.md): a row's act takes the neutral or the list's yielding claim. The 29 primaries the type check then named (ternaries, a variant handed through a prop, the empty state's look, the update toast) were moved by hand.
+**Codemods:** `scripts/codemods/one-primary.ts` rewrote each `variant="primary"` to a claim, with the readings of the surfaces that drew two at once (person-reads.md). `scripts/codemods/primary-without-seat.ts` took the seat out: `seat=` to `primary=` on Button and WriteTrigger, every `provideSeat()` and `<PrimarySurface>` gone, and each claim that yielded listed for its site to decide by hand.
 
 ## Shadows (L7): in progress
 

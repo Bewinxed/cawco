@@ -24,7 +24,6 @@
     type AnchorSpot,
     layerProps,
   } from "#lib/components/ui/anchored.svelte.js";
-  import { PrimarySurface } from "#lib/components/ui/button/index.js";
   import {
     drawn,
     own,
@@ -314,8 +313,7 @@
               {@attach popoverRows(rows, { hovered, selected })}
               {@attach morph({ followUnfolds: true })}
             >
-              <!-- A popover is a surface of its own: it holds one primary. -->
-              <PrimarySurface>{@render children()}</PrimarySurface>
+              {@render children()}
             </div>
           </div>
         {/snippet}

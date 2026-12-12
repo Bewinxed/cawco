@@ -110,7 +110,7 @@
         label={commonWords.openToDecide}
         onclick={ondecide}
         size="sm"
-        seat={multiple ? undefined : primary}
+        primary={multiple ? undefined : primary}
       />
     </div>
   {/if}

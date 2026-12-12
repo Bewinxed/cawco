@@ -191,7 +191,7 @@
             </ToggleGroup.Root>
           {:else if specimen.id === "send"}
             <Button
-              seat={primary}
+              {primary}
               doneLabel="Sent"
               icon={IconSend}
               label="Send"

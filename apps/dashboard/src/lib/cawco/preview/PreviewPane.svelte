@@ -149,6 +149,12 @@
   const paneSubject = new PaneSubject({
     instanceId: () => instanceId,
   });
+  /**
+   * Which of the head's prominent acts holds the coral: a browser's Take
+   * over on a browser, else Send. Both can stand on a browser that holds
+   * unsent comments; Send then stands as the neutral.
+   */
+  const headAct = $derived(paneSubject.isBrowser ? "control" : "send");
   const paneNotice = new PaneNotice({
     instanceId: () => instanceId,
     paneSubject,
@@ -685,7 +691,7 @@
 {#snippet sendBar()}
   <!-- What of the page the session hasn't heard, picks and comments alike: one press sends it all. -->
   <Button
-    seat={primary}
+    primary={headAct === "send" ? primary : undefined}
     data-slot="send"
     aria-label={`${commentWords.send}, ${commentWords.heldWaiting(paneDoc.unsentCount)}`}
     onclick={() => paneSend.sendAll("panel-head")}
@@ -721,7 +727,7 @@
     pending={paneBrowser.browserActing}
     pendingLabel={holding ? browserWords.handingBack : browserWords.takingOver}
     shape="capsule"
-    seat={holding ? undefined : primary}
+    primary={headAct === "control" && !holding ? primary : undefined}
   />
 {/snippet}
 {#snippet controlMenu()}

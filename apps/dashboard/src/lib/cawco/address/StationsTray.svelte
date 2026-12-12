@@ -462,7 +462,7 @@
           <AddressList {tray} />
           <div class={form === "desk" ? "flex justify-end" : "grid"}>
             <Button
-              seat={primary}
+              {primary}
               data-tray-primary
               label="Done"
               onclick={() => tray.finish()}

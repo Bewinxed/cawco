@@ -692,7 +692,7 @@
                   title={path}>{path}</span
                 >
                 <Button
-                  seat={primary}
+                  {primary}
                   class="flex-none max-phone:w-full"
                   onclick={useFolder}
                   size="sm"

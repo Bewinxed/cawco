@@ -55,7 +55,7 @@
       <p class="text-tx-2 type-body">{line}</p>
       <Dialog.Footer>
         <Button variant="neutral">Not now</Button>
-        <Button seat={primary}>{confirm}</Button>
+        <Button {primary}>{confirm}</Button>
       </Dialog.Footer>
     </Dialog.Content>
   </Dialog.Root>

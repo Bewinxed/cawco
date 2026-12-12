@@ -14,8 +14,8 @@ import {
 } from "#lib/icons.js";
 import Button from "./button.svelte";
 import ButtonFixture from "./button-fixture.svelte";
-import ButtonOnPanel from "./button-on-panel.svelte";
-import { claimPrimary } from "./primary-seat.svelte.js";
+import ButtonOnPanel from "./button-panel-frame.svelte";
+import { claimPrimary } from "./primary-claim.js";
 
 /** The board's claim: each story is a surface of its own, holding one primary. */
 const primary = claimPrimary();
@@ -27,7 +27,7 @@ export default {
 };
 
 /** The one primary action on the screen: start a session. */
-export const Primary = { args: { seat: primary } };
+export const Primary = { args: { primary } };
 
 /** Every other action, beside the primary or alone: the neutral button. */
 export const Neutral = {
@@ -60,7 +60,7 @@ export const Link = {
 
 /** The action with its glyph before its words. */
 export const WithIcon = {
-  args: { seat: primary, icon: IconPlus, label: "New task" },
+  args: { primary, icon: IconPlus, label: "New task" },
 };
 
 /** A glyph alone, named for the screen reader. */
@@ -87,12 +87,12 @@ export const GlyphAloneRowTall = {
 
 /** The prominent action beside a bar's glass: a capsule, its words clear of its round ends. */
 export const Capsule = {
-  args: { seat: primary, shape: "capsule", label: "Deploy" },
+  args: { primary, shape: "capsule", label: "Deploy" },
 };
 
 /** A capsule led by its glyph, the glyph concentric with its round end. */
 export const CapsuleWithIcon = {
-  args: { seat: primary, shape: "capsule", icon: IconSend, label: "Send" },
+  args: { primary, shape: "capsule", icon: IconSend, label: "Send" },
 };
 
 /** A capsule glyph alone: a circle. */
@@ -119,13 +119,13 @@ export const ExtraSmall = {
 
 /** The large action that opens a phone sheet's foot. */
 export const Large = {
-  args: { seat: primary, size: "lg", label: "Pair this phone" },
+  args: { primary, size: "lg", label: "Pair this phone" },
 };
 
 /** The send action waiting on the hub's answer. */
 export const Sending = {
   args: {
-    seat: primary,
+    primary,
     icon: IconSend,
     label: "Send",
     pending: true,
@@ -141,14 +141,14 @@ export const Failed = {
 
 /** An action that can't be taken yet. */
 export const Disabled = {
-  args: { seat: primary, label: "Merge the change", disabled: true },
+  args: { primary, label: "Merge the change", disabled: true },
 };
 
 /** Press it: the work runs, the slot spins, then draws a check. */
 export const PressSucceeds = {
   component: ButtonFixture,
   args: {
-    seat: primary,
+    primary,
     flow: "succeeds",
     icon: IconSend,
     label: "Send",

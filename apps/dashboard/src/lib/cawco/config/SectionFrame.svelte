@@ -18,7 +18,6 @@
   import {
     claimPrimary,
     type PrimaryClaim,
-    provideSeat,
   } from "#lib/components/ui/button/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import viewsConfigRowsBones from "#lib/components/ui/skeleton/bones/views-config-rows.bones.json";
@@ -37,6 +36,7 @@
     section,
     ready = true,
     problem = null,
+    actBelow = false,
     actions,
     toolbar,
     children,
@@ -50,20 +50,25 @@
     /** False until the section's rows have been read once. */
     ready?: boolean;
     problem?: string | null;
+    /**
+     * The section's act stands under its head while true: its rows' empty,
+     * a panel's scene whose way on holds the primary (DESIGN.md, Empty
+     * states), or a form opened in its rows. Its head's action is the
+     * neutral meanwhile.
+     */
+    actBelow?: boolean;
     /** Receives why writes are blocked, or null: the primary is disabled on it
         and says it as its title; and the section's claim on the primary for
-        its prominent action, which yields: the neutral while a panel's empty
-        under it holds the primary (ui/button primary-seat). */
-    actions?: Snippet<[string | null, PrimaryClaim]>;
+        its prominent action, none while its act stands below (`actBelow`). */
+    actions?: Snippet<[string | null, PrimaryClaim | undefined]>;
     toolbar?: Snippet;
     children: Snippet;
   } = $props();
 
   const down = $derived(hubDown());
-  /** The section's one primary: its head's prominent action, or its empty's way on while that stands. */
-  provideSeat();
-
-  const headPrimary = claimPrimary({ yields: true });
+  /** The section's one primary: its head's prominent action, or what stands below it while `actBelow`. */
+  const claim = claimPrimary();
+  const headPrimary = $derived(actBelow ? undefined : claim);
   /** The section this page is: `/config/<section>`, its list or an editor under it. */
   const sectionOf = (path: string) => `/config/${path.split("/")[2] ?? ""}`;
   const store = configStore();

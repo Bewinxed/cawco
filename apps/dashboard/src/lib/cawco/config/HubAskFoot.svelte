@@ -38,7 +38,7 @@
   </p>
 {/if}
 <Button
-  seat={primary}
+  {primary}
   class="self-end"
   disabled={down !== null || !ready}
   failed={failed !== null}

@@ -90,7 +90,7 @@
         fit="prompt"
         href="/project/{encodeURIComponent(joined.project.id)}"
         size="sm"
-        seat={primary}>{offerWords.openProject(joined.project.name)}</Button
+        {primary}>{offerWords.openProject(joined.project.name)}</Button
       >
       <Button
         aria-label={offerWords.putAway}
@@ -132,7 +132,7 @@
         variant="ghost"
       />
       <Button
-        seat={primary}
+        {primary}
         fit="prompt"
         disabled={pending !== null}
         failed={!!refused}

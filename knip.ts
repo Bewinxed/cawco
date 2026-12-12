@@ -153,6 +153,7 @@ export default {
         "scripts/codemods/mono-figure.ts",
         "scripts/codemods/one-chip.ts",
         "scripts/codemods/one-primary.ts",
+        "scripts/codemods/primary-without-seat.ts",
         // scripts/check.ts
         "scripts/shell-bodies-check.ts",
         // scripts/check.ts
@@ -288,7 +289,7 @@ export default {
         // Never imported: `golar tsc -b` reads it, the drift proof of its stored-shapes.ts (packages/hub/scripts/stored-shapes.ts).
         "src/lib/cawco/stored-shapes.proof.ts",
         // Never imported: `golar tsc -b` type-checks its `@ts-expect-error` lines, the one-primary type's planted mistakes.
-        "src/lib/components/ui/button/primary-seat.planted.ts",
+        "src/lib/components/ui/button/primary-claim.planted.ts",
         // The skeleton pieces' fixtures, each drawn by /dev/bones through import.meta.glob, which Knip does not follow: src/routes/dev/bones/+page.svelte.
         "src/routes/dev/bones/fixtures/*.svelte",
         // Every states file under src/, found by its name by the component canvas's stage host: packages/agent/src/stage-host/host.ts (core stage.ts STORY_FILE).

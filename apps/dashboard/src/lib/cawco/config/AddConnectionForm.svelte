@@ -210,7 +210,7 @@
       />
       {#if way?.auth !== "gh"}
         <Button
-          seat={primary}
+          {primary}
           label={words.signIn}
           {pending}
           pendingLabel={words.signingIn}

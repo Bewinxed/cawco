@@ -59,16 +59,12 @@ export const Home = { component: HomePart };
 export const HomeNoMachines = {
   component: HomeEmptyPart,
   async beforeEach() {
-    const socket = await import("#lib/cawco/hub/socket.svelte.js");
+    const { standHub } = await import("#lib/cawco/hub/hub-fixture.js");
     const board = await import("#lib/cawco/stores/board.svelte.js");
     const projects = await import("#lib/cawco/stores/projects.svelte.js");
     const { projectRows } = await import("#lib/cawco/sidebar-fixture.js");
     // The hub reached, every list read: four projects, and no machine.
-    socket.standSocket({
-      control: () => null,
-      hub: () => undefined,
-      spawn: null,
-    });
+    await standHub({});
     board.holdMachines([]);
     board.boardState.fleetRead = true;
     board.boardState.liveRead = true;

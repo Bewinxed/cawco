@@ -163,7 +163,7 @@
   {/if}
   <div class="flex flex-wrap items-center gap-space-3 pt-space-1">
     <Button
-      seat={primary}
+      {primary}
       failed={problem !== null}
       label={words.use}
       pending={saving}

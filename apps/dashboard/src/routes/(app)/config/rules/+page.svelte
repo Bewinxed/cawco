@@ -75,13 +75,14 @@
 </script>
 
 <SectionFrame
+  actBelow={rules.length === 0 || shown.length === 0}
   problem={store.rules.error}
   ready={store.rules.value !== null}
   {section}
 >
   {#snippet actions(down, primary)}
     <Button
-      seat={primary}
+      {primary}
       disabled={down !== null}
       href="/config/rules/new"
       title={down ?? undefined}

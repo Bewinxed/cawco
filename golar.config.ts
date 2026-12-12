@@ -17,7 +17,9 @@
  * `src`, and the separator rule (scripts/lint/design/separators.mjs) over the
  * dashboard's `src` and the product's words (packages/core/src/words), the
  * script-CSS shadow rule (scripts/lint/design/shadows.mjs) over
- * packages/preview's and packages/agent's source, each with the fixtures that prove it (scripts/lint/fixtures). The
+ * packages/preview's and packages/agent's source, the dev-hooks rule
+ * (scripts/lint/design/dev-hooks.mjs) over the dashboard's and core's
+ * source, each with the fixtures that prove it (scripts/lint/fixtures). The
  * files are those git tracks or would track, narrowed to the list
  * `CAWCO_CHECK_FILES` names (one repository path a line) when it is set.
  *
@@ -51,6 +53,8 @@ const CLOSED_TEXT_FIXTURES = `${LINT_FIXTURES}closed-text-column.ts`;
 const SEPARATOR_FIXTURES = `${LINT_FIXTURES}separators/**/*.{svelte,ts}`;
 /** The shadows written in a script's CSS that the ladder rule must refuse. */
 const SCRIPT_CSS_FIXTURES = `${LINT_FIXTURES}shadow-css/*.ts`;
+/** The development branches and page globals the dev-hooks rule must refuse. */
+const DEV_HOOK_FIXTURES = `${LINT_FIXTURES}dev-hooks/*.{svelte,ts}`;
 /** The bindings of `fetch` to another sender the alias rule must refuse. */
 const FETCH_ALIAS_FIXTURES = `${LINT_FIXTURES}fetch-alias*.ts`;
 
@@ -127,6 +131,15 @@ const scriptSheets = within(
     "packages/agent/src/**/*.tsx"
   )
 );
+// The product's source the dev-hooks rule reads: the dashboard's and core's
+// (scripts/lint/design/dev-hooks.mjs), whose tooling the rule leaves out.
+const product = within(
+  tracked(
+    "apps/dashboard/src/**/*.ts",
+    "apps/dashboard/src/**/*.svelte",
+    "packages/core/src/**/*.ts"
+  )
+);
 // The product's words, every string of which a person reads
 // (scripts/lint/design/separators.mjs).
 const words = within(tracked("packages/core/src/words/**/*.ts"));
@@ -144,6 +157,7 @@ const designModule = linting
 const design = designModule?.designRules ?? [];
 const separators = designModule ? [designModule.separatorRule] : [];
 const scriptCss = designModule ? [designModule.scriptCssShadowRule] : [];
+const devHooks = designModule ? [designModule.devHooksRule] : [];
 
 export default defineConfig({
   lint: {
@@ -167,6 +181,10 @@ export default defineConfig({
       {
         files: [...scriptSheets.map(literal), SCRIPT_CSS_FIXTURES],
         rules: scriptCss,
+      },
+      {
+        files: [...product.map(literal), DEV_HOOK_FIXTURES],
+        rules: devHooks,
       },
       {
         files: [...hubCallers.map(literal), HUB_PATH_FIXTURES],

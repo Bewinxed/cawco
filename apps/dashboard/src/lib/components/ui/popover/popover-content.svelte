@@ -125,7 +125,6 @@
     type LayerPlacement,
     layerProps,
   } from "#lib/components/ui/anchored.svelte.js";
-  import { provideSeat } from "#lib/components/ui/button/index.js";
   import FloatingBody from "#lib/components/ui/floating-body.svelte";
   import { pressedAway } from "#lib/components/ui/floating-presence.js";
   import {
@@ -208,8 +207,6 @@
        */
       ownWidth?: boolean;
     } = $props();
-  /** A popover is a surface of its own: it holds one primary (ui/button primary-seat). */
-  provideSeat();
 
   // Never flush with the screen's edge: it keeps the pages' gutter from it,
   // pushed back in when its place would run it off. Under the phone line it

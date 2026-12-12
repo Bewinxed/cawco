@@ -14,14 +14,15 @@
  * conversation open in front.
  */
 
+import { detach } from "@cawco/core/detach";
 import type { PermissionRequestFrame } from "@cawco/core/frames";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import type { InstanceRow, SessionPulse } from "@cawco/core/protocol";
 import { DAY_MS, HOUR_MS, MINUTE_MS } from "@cawco/core/time";
 import { page } from "$app/state";
-import { startAreas } from "./home/areas.svelte";
+import { areasState } from "./home/areas.svelte";
 import { grouping, runningPath } from "./home/grouping.svelte";
-import { standSocket } from "./hub/socket.svelte";
+import { standHub } from "./hub/hub-fixture";
 import type { ProjectRow } from "./projects";
 import { holdActivities, takePermissionRequest } from "./stores/asks.svelte";
 import {
@@ -409,10 +410,10 @@ export function seedSidebar(): void {
   }
   seeded = true;
   const now = Date.now();
-  // No hub stands behind a states file: the page stands on a bench whose
-  // hub takes every command and answers none, so the rail reads the hub as
-  // reached and its rows as live.
-  standSocket({ control: () => null, hub: () => undefined, spawn: null });
+  // The page stands on a story's hub (hub-fixture.ts), which takes every
+  // command and answers no control: the rail reads the hub as reached and
+  // its rows as live.
+  detach(standHub({}), "story hub");
   holdMachines([
     machine(STUDIO, "studio-mac", "darwin", "online", now),
     machine(BUILD, "build-box", "linux", "online", now),
@@ -420,13 +421,9 @@ export function seedSidebar(): void {
   ]);
   projectsState.projects = projectRows(now);
   projectsState.projectsRead = true;
-  // The areas, through the bench's own seam (areas.svelte `startAreas`).
-  startAreas();
-  const areas = window.__cawcoDebug?.areas;
-  if (areas) {
-    areas.areas = AREAS;
-    areas.read = true;
-  }
+  // The areas, as the hub would have them read.
+  areasState.areas = AREAS;
+  areasState.read = true;
 
   const tops = SESSIONS.map((seed) => rowOf(seed, now));
   const open = tops.find((row) => row.id === OPEN_SESSION);

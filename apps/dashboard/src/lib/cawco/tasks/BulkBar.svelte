@@ -203,11 +203,8 @@
             placeholder="label"
             bind:value={typed}
           />
-          <Button
-            seat={primary}
-            disabled={!labelOf(typed)}
-            size="sm"
-            type="submit">Label {picked.length}</Button
+          <Button {primary} disabled={!labelOf(typed)} size="sm" type="submit"
+            >Label {picked.length}</Button
           >
         </form>
         {#if labels.length > 0}

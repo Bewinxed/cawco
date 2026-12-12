@@ -483,7 +483,7 @@
     <div class="flex flex-wrap items-center gap-space-2">
       {#if ownAnswer || (item.kind === "card" && item.card.multiple && chosen.length > 0)}
         <Button
-          seat={primary}
+          {primary}
           fit="prompt"
           icon={IconCheck}
           label={words.answer}

@@ -47,7 +47,6 @@
     BarItem,
     BarMenu,
   } from "#lib/components/ui/bar-glass/index.js";
-  import { provideSeat } from "#lib/components/ui/button/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { floatingSurface } from "#lib/components/ui/popover/popover-content.svelte";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
@@ -146,8 +145,6 @@
     /** The well's content. */
     children: Snippet;
   } = $props();
-  /** A side panel is a surface of its own: it holds one primary (ui/button primary-seat). */
-  provideSeat();
   /** The split's Expand, on a desk; none in a sheet or the artifact's own tab. */
   const expand = sideExpand();
   const expanded = $derived(!!expand?.expanded);

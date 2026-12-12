@@ -168,10 +168,10 @@
   }
 </script>
 
-{#snippet resetAction(_down: string | null, head: PrimaryClaim)}
+{#snippet resetAction(_down: string | null, head: PrimaryClaim | undefined)}
   {#if updates.damaged}
     <Button
-      seat={head}
+      primary={head}
       failed={resetFailed}
       label="Reset"
       onclick={resetPolicy}
@@ -183,6 +183,7 @@
 {/snippet}
 
 <SectionFrame
+  actBelow={Boolean(policy) && (differs || switching || holding)}
   actions={resetAction}
   problem={ready ? null : updates.problem}
   {ready}
@@ -198,7 +199,7 @@
         {#snippet right()}
           {#if differs || switching || holding}
             <Button
-              seat={primary}
+              {primary}
               failed={switchFailed}
               label="Switch to {name(chosen)}"
               onclick={switchChannel}

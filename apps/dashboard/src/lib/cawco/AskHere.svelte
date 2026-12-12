@@ -178,7 +178,7 @@
           onclick={accept}
           pending={running}
           pendingLabel={asked.pendingLabel}
-          seat={variant === "neutral" ? primary : undefined}
+          primary={variant === "neutral" ? primary : undefined}
           size="sm"
           {variant}
         />

@@ -109,7 +109,7 @@
         </div>
         <div class="mt-auto flex justify-end">
           <Button
-            seat={primary}
+            {primary}
             onclick={onclose}
             size="sm"
             type="button"

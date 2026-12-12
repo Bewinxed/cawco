@@ -100,13 +100,8 @@
   import AddConnectionForm from "./AddConnectionForm.svelte";
   import AppFields from "./AppFields.svelte";
 
-  /**
-   * A row's own act (its Set app's Save, its Set key's Save): each row of
-   * the list carries the same act, and one row's form can stand open beside
-   * another's or the add form, so it yields: the first standing draws the
-   * primary, and the add form's own steps it down (ui/button primary-seat).
-   */
-  const primary = claimPrimary({ yields: true });
+  /** The section's claim on the primary for an open form's Save. */
+  const claim = claimPrimary();
 
   const section = sectionOf("connections");
 
@@ -360,6 +355,7 @@
 
   // --- Set key: a field under the row, emptied once the hub holds it ---
 
+  /** The row whose key is being set, by its id. */
   let keying = $state<string | null>(null);
   let key = $state("");
   let keyPending = $state(false);
@@ -397,6 +393,7 @@
 
   // --- Set app: a Linear app's client, under the row -----------------------
 
+  /** The row whose app is being set, by its id. */
   let appFor = $state<string | null>(null);
   let rowApp = $state<AppDraft>(emptyApp());
   let appPending = $state(false);
@@ -476,6 +473,21 @@
   const adding = $derived(
     SERVICES.find((each) => each.service === typed.service) ?? null
   );
+  /**
+   * The open form whose Save is the section's act: the add form's (which
+   * holds its own claim), else a row's Set app, else a row's Set key; none
+   * while no form stands open, when the head's Sign in to is the act. Each
+   * row carries the same forms, and one form's Save holds the primary.
+   */
+  const formAct = $derived.by<"add" | "app" | "key" | null>(() => {
+    if (adding !== null) {
+      return "add";
+    }
+    if (appFor !== null) {
+      return "app";
+    }
+    return keying === null ? null : "key";
+  });
   const addWay = $derived(
     adding?.ways.find((way) => way.label === typed.way) ??
       adding?.ways[0] ??
@@ -729,12 +741,12 @@
   }
 </script>
 
-{#snippet signInMenu(blocked: string | null, head: PrimaryClaim)}
+{#snippet signInMenu(blocked: string | null, head: PrimaryClaim | undefined)}
   <DropdownMenu.Root>
     <DropdownMenu.Trigger disabled={blocked !== null}>
       {#snippet child({ props })}
         <Button
-          seat={head}
+          primary={head}
           {...props}
           icon={IconPlus}
           label={words.signInTo}
@@ -868,7 +880,12 @@
   />
 {/snippet}
 
-<SectionFrame problem={readError} ready={loaded} {section}>
+<SectionFrame
+  actBelow={formAct !== null}
+  problem={readError}
+  ready={loaded}
+  {section}
+>
   {#snippet actions(blocked, head)}
     {#if rows.length > 0}
       {@render signInMenu(blocked, head)}
@@ -943,7 +960,7 @@
                     icon: IconConnection,
                     onselect: () => {
                       rowApp = emptyApp();
-                      appFor = row.name;
+                      appFor = row.id;
                     },
                   },
                 ]
@@ -990,7 +1007,7 @@
                 />
               </p>
             {/if}
-            {#if appFor === row.name}
+            {#if appFor === row.id}
               <form
                 data-slot="row-app"
                 aria-label={words.appOf(labelOf(row))}
@@ -1018,7 +1035,7 @@
                     variant="ghost"
                   />
                   <Button
-                    seat={primary}
+                    primary={formAct === "app" ? claim : undefined}
                     label={words.saveApp}
                     pending={appPending}
                     pendingLabel={words.saving}
@@ -1028,7 +1045,7 @@
                 </div>
               </form>
             {/if}
-            {#if keying === row.name}
+            {#if keying === row.id}
               <form
                 data-slot="row-ask"
                 aria-label={words.key(labelOf(row))}
@@ -1050,7 +1067,7 @@
                   bind:value={key}
                 />
                 <Button
-                  seat={primary}
+                  primary={formAct === "key" ? claim : undefined}
                   label={words.saveKey}
                   pending={keyPending}
                   pendingLabel={words.saving}
@@ -1093,12 +1110,12 @@
                 {/if}
               </span>
             {/if}
-            {#if row.state !== "signed-in" && needsApp(row) && appFor !== row.name}
+            {#if row.state !== "signed-in" && needsApp(row) && appFor !== row.id}
               <Button
                 label={words.setAppNow}
                 onclick={() => {
                   rowApp = emptyApp();
-                  appFor = row.name;
+                  appFor = row.id;
                 }}
                 size="sm"
                 variant="neutral"
@@ -1119,12 +1136,12 @@
                 size="sm"
                 variant="neutral"
               />
-            {:else if row.state !== "signed-in" && takesKey(row) && keying !== row.name}
+            {:else if row.state !== "signed-in" && takesKey(row) && keying !== row.id}
               <Button
                 label={words.setKey}
                 onclick={() => {
                   key = "";
-                  keying = row.name;
+                  keying = row.id;
                 }}
                 size="sm"
                 variant="neutral"

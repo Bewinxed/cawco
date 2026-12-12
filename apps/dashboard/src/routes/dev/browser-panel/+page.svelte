@@ -510,7 +510,7 @@
     pending={acting}
     pendingLabel={mine ? browserWords.handingBack : browserWords.takingOver}
     shape="capsule"
-    seat={mine ? undefined : primary}
+    primary={mine ? undefined : primary}
   />
 {/snippet}
 {#snippet controlMenu()}
