@@ -457,8 +457,12 @@ function focusInSight(layer: HTMLElement): void {
   }
 }
 
-/** Every open layer's answer to the window resizing (`anchored`'s `resized`). */
-const resizes = new Set<() => void>();
+/**
+ * Every open layer's answer to the window resizing (`anchored`'s
+ * `resized`), told whether the window's width changed with it (the phone
+ * turned).
+ */
+const resizes = new Set<(turned: boolean) => void>();
 let hearsResize = false;
 
 /** The window's resize heard once, for every open layer. */
@@ -467,14 +471,53 @@ function hearResize(): void {
     return;
   }
   hearsResize = true;
+  let width = innerWidth;
   addEventListener(
     "resize",
     () => {
+      const turned = innerWidth !== width;
+      width = innerWidth;
       for (const one of resizes) {
-        one();
+        one(turned);
       }
     },
     { passive: true }
+  );
+}
+
+/** An `overflow` that scrolls what the box holds. */
+const SCROLLS = /auto|scroll/u;
+
+/**
+ * Each box in `layer` that scrolls what it holds, made again by the
+ * browser: held unscrollable (`data-scroll-renew`, design.css) for two
+ * frames, then let go.
+ *
+ * Mobile Safari (iOS 27.2) leaves a layer's scrolling contents unpainted
+ * after the phone turns while the layer is hidden for its anchor
+ * (`position-visibility`): the turn's first layout, before any script,
+ * lays the window out at its new size with the anchor out of sight in what
+ * scrolls it (New Session's chips, past the foot of a landscape sheet), so
+ * the layer is hidden; brought back into sight (`resized`), the layer draws
+ * its surface and none of its rows, in landscape and again turned back,
+ * until it is shut and opened again, while the rows stand laid out, opaque
+ * and pressable. A scroller held unscrollable is no scroller for WebKit,
+ * which takes its scrolling layer down; let go, it builds it again, and
+ * paints the rows into it.
+ */
+function renewScrollers(layer: HTMLElement): void {
+  const scrollers = [layer, ...layer.querySelectorAll<HTMLElement>("*")].filter(
+    (box) => SCROLLS.test(getComputedStyle(box).overflowY)
+  );
+  for (const box of scrollers) {
+    box.setAttribute("data-scroll-renew", "");
+  }
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      for (const box of scrollers) {
+        box.removeAttribute("data-scroll-renew");
+      }
+    })
   );
 }
 
@@ -956,8 +999,9 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
      * person types in. A sheet held to the window's visible height shrank
      * under the keyboard and its chip fell out of its body's sight: the
      * layer was hidden, and what was typed went into a field nobody saw.
+     * A turn also has what it scrolls made again (`renewScrollers`).
      */
-    const resized = () => {
+    const resized = (turned: boolean) => {
       if (!(wasOpen && anchor)) {
         return;
       }
@@ -967,6 +1011,9 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
         bringIntoView(sight);
       }
       ask(false);
+      if (turned) {
+        renewScrollers(layer);
+      }
     };
 
     // Each open: placed, then its side read.
