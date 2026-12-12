@@ -65,7 +65,7 @@ export interface ScrollPinHost {
   readonly landed: boolean;
   readonly landing: {
     readonly followBottom: () => void;
-    readonly landingFrame: number | null;
+    readonly cancelLand: () => void;
   };
   readonly mounted: {
     readonly aside: ReadonlyMap<string, number>;
@@ -933,9 +933,7 @@ export class ScrollPin {
       return () => {
         node.removeEventListener("revealstart", this.onrevealstart);
         node.removeEventListener("transitionrun", this.onfoldrun);
-        if (this.#host.landing.landingFrame !== null) {
-          cancelAnimationFrame(this.#host.landing.landingFrame);
-        }
+        this.#host.landing.cancelLand();
         clearTimeout(this.landingAway);
         this.landingAway = undefined;
         this.stopFollow();

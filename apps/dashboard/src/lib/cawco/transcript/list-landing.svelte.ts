@@ -7,6 +7,7 @@ import { detach } from "@cawco/core/detach";
  * beside the log, never through the virtualized container itself.
  */
 import { tick, untrack } from "svelte";
+import { frameObserver } from "#lib/platform/frame-observer.js";
 import { track } from "#lib/platform/track.js";
 import { type SessionState, sessionsStore } from "../stores/sessions.svelte";
 import { readOlderPage } from "../stores/transcript-reads.svelte";
@@ -71,7 +72,24 @@ const SETTLE_MS = 4000;
 export class ListLanding {
   readonly #host: ListLandingHost;
 
-  landingFrame: number | null = null;
+  /** A land asked for (`land`), made inside the next delivery (`#lander`). */
+  #landDue: boolean;
+  /**
+   * The land, made inside the delivery of the frame about to be drawn
+   * (frameObserver `readInFrame`): the scroller's end is read there on the
+   * layout that frame has just done, and the view put on it before it
+   * paints. Made in that frame's callbacks instead, its read laid the page
+   * out ahead of the frame's own pass, under the swipe's release (WebKit:
+   * 4–10ms of style for `tailTop`'s rect in a release's frames).
+   */
+  readonly #lander = frameObserver(null, {
+    inside: () => (this.#landDue ? () => this.landInFrame() : undefined),
+  });
+
+  /** A land asked for is let go of: the scroller it would put at its end is gone. */
+  cancelLand(): void {
+    this.#landDue = false;
+  }
 
   /**
    * The list drawn where its landing put it. A record asked for is said to
@@ -141,22 +159,22 @@ export class ListLanding {
       this.settle();
       return;
     }
-    // Measured in the next frame's callbacks, never in the task that called
-    // for the land: that can be a finger lifting off a switch between
+    // Measured inside the next delivery (`#lander`), never in the task that
+    // called for the land: that can be a finger lifting off a switch between
     // groups, and reading the scroller there forced a layout into it. The
-    // callbacks run before that frame's layout, so what they write is what
-    // the frame paints.
-    if (this.landingFrame !== null) {
-      cancelAnimationFrame(this.landingFrame);
+    // delivery comes after that frame's layout and before its paint, so
+    // what it writes is what the frame paints.
+    this.#landDue = true;
+    if (!this.#lander.readInFrame()) {
+      this.#lander.readNext();
     }
-    this.landingFrame = requestAnimationFrame(this.landInFrame);
     this.#host.pin.atBottom = true;
     this.#host.pin.farFromLatest = false;
   }
 
   /** The already-landed half of `land`, in the frame after it was called for. */
   landInFrame = (): void => {
-    this.landingFrame = null;
+    this.#landDue = false;
     // A tail far off — a tab back from a long absence, the jump back from far
     // up — lands at the rows' estimated sizes; the rows it lands among are
     // measured in that frame's layout, and the pin puts the view back on the
@@ -231,6 +249,8 @@ export class ListLanding {
   constructor(host: ListLandingHost) {
     this.#host = host;
     this.landingTold = false;
+    this.#landDue = false;
+    $effect(() => () => this.#lander.disconnect());
 
     /**
      * THE REVEAL. A transcript opening draws its rows once, where they stay.
