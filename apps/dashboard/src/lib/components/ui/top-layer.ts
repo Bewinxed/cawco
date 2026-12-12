@@ -60,6 +60,11 @@ function show(node: HTMLElement): void {
   }
 }
 
+/** Whether `float` was shown in the top layer after `under`, so stands over it. */
+export function standsOver(float: Element, under: Element): boolean {
+  return (shownAt.get(float) ?? 0) > (shownAt.get(under) ?? 0);
+}
+
 /** A modal surface's scrim (dialog/scrim.svelte): it stands under its surface, the float rendered right after it. */
 const SCRIM = "data-kit-scrim";
 

@@ -498,10 +498,14 @@
             {/if}
           </label>
 
+          <!-- A drag that reaches the list's end goes on to the sheet's body
+               (`overscroll-y-auto` over the house's contain on every
+               scroller, design.css): a finger on the list moved neither. The
+               sheet's body keeps it from the page. -->
           <div
             data-slot="list"
             aria-label={spawnWords.model.list(harnessName(listHarness))}
-            class="fai-scroll kit-edge-fade-block relative grid h-75 content-box-start gap-space-1 overflow-x-hidden overflow-y-auto p-space-1"
+            class="fai-scroll kit-edge-fade-block relative grid h-75 content-box-start gap-space-1 overflow-x-hidden overflow-y-auto overscroll-y-auto p-space-1"
             id={`${uid}-models`}
             role="listbox"
             style:--row-cols={PICK_ROW_COLS}

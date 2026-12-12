@@ -44,6 +44,7 @@ import {
   shiftTranslate,
   transformShifts,
 } from "@cawco/core/anchor-names";
+import { bringIntoView } from "@cawco/core/bring-into-view";
 import { untrack } from "svelte";
 import type { Attachment } from "svelte/attachments";
 import { createAttachmentKey } from "svelte/attachments";
@@ -75,7 +76,11 @@ export interface AnchorSpot {
 
 /** How a layer stands on its anchor. */
 export interface Placement {
-  /** Hanging so, it stands over its anchor's top first: its anchor stands in the screen's lower half (read at the open). */
+  /**
+   * Its anchor stands in the screen's lower half, so the room above it is
+   * the larger: where neither side holds it whole, it stands above its
+   * anchor first, capped there (read at each placing, never set by a site).
+   */
   above?: boolean;
   /** Its end on the anchor's side: the start, the centre or the end. */
   align?: LayerAlign;
@@ -328,20 +333,28 @@ function marginsOf(place: Placement): Record<LayerSide, number> {
  * (Chromium tries no more: a sixth never stood). Beside the anchor: its
  * other side and its other end; then spanning the viewport across, centred
  * on the anchor and kept inside it, its height capped (the rule's bottom,
- * flipped for the top), on its own side first.
+ * flipped for the top). A capped span always fits, so the first one tried
+ * is where it stands: the side with more room (`above`, read at each
+ * placing), as Floating UI's flip falls back to the placement that fits
+ * best. Tried on its own side first, a layer whose anchor stood near the
+ * screen's foot opened under it squeezed to the strip left there, with the
+ * screen's room above it (New Session's permission chip on a phone: 183px
+ * of its 300, Auto and Full Send cut off, 580px free above).
  */
 function blockFallbacks(place: Placement, side: LayerSide): string[] {
-  const near = side === "bottom" ? "" : "flip-block ";
-  const far = side === "bottom" ? "flip-block " : "";
+  const below = "--kit-span-block";
+  const over = `${below} flip-block`;
   const centred = (place.align ?? "center") === "center";
   if (place.fixedSide) {
-    return [...(centred ? [] : ["flip-inline"]), `${near}--kit-span-block`];
+    return [
+      ...(centred ? [] : ["flip-inline"]),
+      side === "bottom" ? below : over,
+    ];
   }
   return [
     "flip-block",
     ...(centred ? [] : ["flip-inline", "flip-block flip-inline"]),
-    `${near}--kit-span-block`,
-    `${far}--kit-span-block`,
+    ...((place.above ?? side === "top") ? [over, below] : [below, over]),
   ];
 }
 
@@ -352,13 +365,14 @@ function blockFallbacks(place: Placement, side: LayerSide): string[] {
  * anchor or above it (`above`), spanning the viewport across.
  */
 function inlineFallbacks(place: Placement, side: LayerSide): string[] {
-  const near = side === "right" ? "" : "flip-inline ";
-  const far = side === "right" ? "flip-inline " : "";
-  const below = ["--kit-below", "flip-block --kit-below"];
+  const span = "--kit-span-inline";
+  const near = side === "right" ? span : `${span} flip-inline`;
+  const far = side === "right" ? `${span} flip-inline` : span;
+  const below = ["--kit-below", "--kit-below flip-block"];
   return [
     ...(place.fixedSide ? [] : ["flip-inline"]),
-    `${near}--kit-span-inline`,
-    ...(place.fixedSide ? [] : [`${far}--kit-span-inline`]),
+    near,
+    ...(place.fixedSide ? [] : [far]),
     ...(place.below && place.above ? below.reverse() : []),
     ...(place.below && !place.above ? below : []),
   ];
@@ -415,6 +429,9 @@ function placeStyle(given: Placement): Record<string, string> {
     // whether a primitive already decides this: it does, and the kit had
     // overridden it with `most-block-size`, which sorts the base side in
     // too, so a top tooltip in the screen's upper half opened below.
+    // Each try written as the engines read it back (its rule's name, then
+    // its flip), so a placing that compares what it would write with what
+    // is written finds them the same, and does not write it again.
     "position-try-fallbacks": tried.join(", "),
     // Its room's width (its area's, which spans it), less its margins.
     "inline-size": place.spans
@@ -426,6 +443,40 @@ function placeStyle(given: Placement): Record<string, string> {
 }
 
 /* ------------------------------------------------------- read at an open */
+
+/**
+ * The field a layer holds with the focus, brought into sight inside it (its
+ * surface scrolls what it holds) once it is placed: placed again on less
+ * room, its height capped, the field the person types in stayed under the
+ * cap.
+ */
+function focusInSight(layer: HTMLElement): void {
+  const focused = document.activeElement;
+  if (focused instanceof HTMLElement && layer.contains(focused)) {
+    bringIntoView(focused);
+  }
+}
+
+/** Every open layer's answer to the window resizing (`anchored`'s `resized`). */
+const resizes = new Set<() => void>();
+let hearsResize = false;
+
+/** The window's resize heard once, for every open layer. */
+function hearResize(): void {
+  if (hearsResize) {
+    return;
+  }
+  hearsResize = true;
+  addEventListener(
+    "resize",
+    () => {
+      for (const one of resizes) {
+        one();
+      }
+    },
+    { passive: true }
+  );
+}
 
 /**
  * The side the drawn layer stands on of its drawn anchor, the axis of the
@@ -640,6 +691,8 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
     let wasOpen = false;
     /** The side it took at its last placing. */
     let took: LayerSide | null = null;
+    /** Its anchor stood in the screen's lower half at its last placing (`Placement.above`). */
+    let roomAbove: boolean | undefined;
 
     const hold = (next: Element | null, glide = false) => {
       const el = next && anchorable(next) ? next : null;
@@ -785,14 +838,14 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
         "--kit-anchor-width": `${at.width}px`,
         "--kit-anchor-height": `${at.height}px`,
       };
-      if (place.below) {
-        // Where neither side holds it, it hangs on the anchor's side of the
-        // screen with more room: read here, at the open.
-        const above = at.top + at.height / 2 > innerHeight / 2;
-        set["position-try-fallbacks"] = placeStyle({ ...place, above })[
-          "position-try-fallbacks"
-        ];
-      }
+      // Where neither side holds it whole, it stands on the anchor's side of
+      // the screen with more room: read here, at each placing, the keyboard
+      // or a turn of the phone having moved the room since the last.
+      roomAbove = at.top + at.height / 2 > innerHeight / 2;
+      set["position-try-fallbacks"] = placeStyle({
+        ...place,
+        above: roomAbove,
+      })["position-try-fallbacks"];
       // Where anchors stand as laid out, the layer moves by its anchor's
       // transform: measured here, at the open, never on a frame of its own.
       const [shift] = transformShifts(
@@ -821,6 +874,7 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
         surface.dataset.side = side;
         surface.dataset.align = align;
         meetAt(surface, meet);
+        focusInSight(layer);
         if (job.entering) {
           letGoOnceStyled(layer, surface, { box, side });
         } else {
@@ -854,9 +908,10 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       }
     };
 
-    // Its place and its margins, as the site says them now.
+    // Its place and its margins, as the site says them now, on the side
+    // with more room as last read.
     $effect(() => {
-      const style = placeStyle(placement());
+      const style = placeStyle({ ...placement(), above: roomAbove });
       for (const [property, value] of Object.entries(style)) {
         layer.style.setProperty(property, value);
       }
@@ -891,6 +946,29 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       });
     });
 
+    /**
+     * The window resized while it stands open: the keyboard rising or
+     * falling (the window's foot moves, app.html `interactive-widget`), or
+     * the phone turning. It is placed again on the room there is now; and
+     * where a field in it holds the focus, its anchor is first brought back
+     * into sight in what scrolls it, so it stays shown (a layer whose anchor
+     * is out of sight is hidden, `position-visibility`) with the field the
+     * person types in. A sheet held to the window's visible height shrank
+     * under the keyboard and its chip fell out of its body's sight: the
+     * layer was hidden, and what was typed went into a field nobody saw.
+     */
+    const resized = () => {
+      if (!(wasOpen && anchor)) {
+        return;
+      }
+      const focused = document.activeElement;
+      if (focused && layer.contains(focused)) {
+        const sight = spot?.box === anchor ? spot.within : anchor;
+        bringIntoView(sight);
+      }
+      ask(false);
+    };
+
     // Each open: placed, then its side read.
     const sync = (mounting = false) => {
       const open = isOpen(surfaceOf(layer));
@@ -901,6 +979,10 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
           raise(layer);
         }
         ask(true, mounting);
+        resizes.add(resized);
+        hearResize();
+      } else if (!open) {
+        resizes.delete(resized);
       }
       wasOpen = open;
     };
@@ -959,6 +1041,7 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       if (pointsAt) {
         document.removeEventListener("scroll", scrolled, { capture: true });
       }
+      resizes.delete(resized);
       sized.disconnect();
       states.disconnect();
       if (anchor) {

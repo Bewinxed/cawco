@@ -44,7 +44,7 @@
   hovered="data-active"
   pad="snug"
   rows="[data-fh]"
-  trapFocus={false}
+  takeFocus={false}
   width={300}
 >
   {#each items as item, at (item.key)}

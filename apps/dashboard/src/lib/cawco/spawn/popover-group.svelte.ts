@@ -43,9 +43,10 @@ export interface PopoverMember {
   readonly rows?: string;
   /** The picked row, which the surface's selection pill stands under (components/ui/highlight `selected`). */
   readonly selected?: string;
+  /** The focus moves into the surface as it opens; nothing holds it there. */
+  readonly takeFocus: boolean;
   /** The surface is as tall as its room allows, past the form's cap (glide-popover `height`). */
   readonly tall?: boolean;
-  readonly trapFocus: boolean;
   readonly trigger: HTMLElement | null;
   readonly width: PopoverWidth;
 }
