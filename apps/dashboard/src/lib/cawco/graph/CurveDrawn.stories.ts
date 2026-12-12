@@ -7,7 +7,7 @@
  */
 
 import CurveChoices from "./CurveChoices.svelte";
-import { curveList, EASE_OUT_POINTS } from "./curve-review";
+import { curveList, EASE_OUT_POINTS } from "./fixtures/curve-review";
 
 export default {
   title: "Design graph/Animation/Curve, drawn",

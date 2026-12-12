@@ -1,22 +1,38 @@
 // What of the dashboard's and core's source is feature code: what the
 // running product draws and runs, against the tooling beside it that only
-// the stage, the board or a bench loads. A path is read from the
-// repository's root.
+// the stage, the board, a bench or a design preview loads. A path is read
+// from the repository's root.
 //
 // Tooling, by where it lives or what it is named:
-// - a states file (`*.stories.ts`), and the frames, live wrappers, benches
-//   and fixtures its stories mount (`*-frame.svelte`, `*-live.svelte`, a
-//   name holding `fixture` or `bench`, anything under a `fixtures/`,
-//   `states/` or `bench/` folder);
+// - a states file (`*.stories.ts`), and what its stories mount and seed:
+//   a name holding `fixture` or `bench`, a live wrapper (`*-live.svelte`),
+//   anything under a `fixtures/`, `states/` or `bench/` folder, and a
+//   piece's `preview/` folder in the dashboard (the house's fixture folder;
+//   `lib/cawco/preview/` is the product's preview pane, not one);
 // - the design board (`lib/design-board/`) and the `/dev` routes.
+// A states file's frame (`*-frame.svelte`) is tooling too, but the kit has
+// parts of its own named so (drawer-frame, sheet-frame, screen-frame), so
+// the name alone marks no import as one into tooling.
 
 const TOOLING_DIRS =
-  /\/(?:design-board|fixtures|states|bench|preview\/fixtures)\/|\/routes\/dev\//u;
-const TOOLING_NAMES =
-  /(?:\.stories\.[jt]s|-frame\.svelte|-live\.svelte)$|fixture|bench/iu;
+  /\/(?:design-board|fixtures|states|bench)\/|\/routes\/dev\//u;
+const TOOLING_NAMES = /\.stories\.[jt]s$|-live\.svelte$|fixture|bench/iu;
+const PREVIEW_DIR = /^apps\/dashboard\/src\/.*\/preview\//u;
+const PRODUCT_PREVIEW = /^apps\/dashboard\/src\/lib\/cawco\/preview\//u;
+const STORY_FRAME = /-frame\.svelte$/u;
+
+const nameOf = (file) => file.slice(file.lastIndexOf("/") + 1);
+
+/** Whether `file`, a repository path, is tooling by where it lives or its name: never imported by the product. */
+export function isTooling(file) {
+  return (
+    TOOLING_DIRS.test(file) ||
+    TOOLING_NAMES.test(nameOf(file)) ||
+    (PREVIEW_DIR.test(file) && !PRODUCT_PREVIEW.test(file))
+  );
+}
 
 /** Whether `file`, a repository path, is the product's own code rather than its tooling. */
 export function isFeatureCode(file) {
-  const name = file.slice(file.lastIndexOf("/") + 1);
-  return !(TOOLING_DIRS.test(file) || TOOLING_NAMES.test(name));
+  return !(isTooling(file) || STORY_FRAME.test(nameOf(file)));
 }

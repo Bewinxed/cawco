@@ -1,8 +1,10 @@
 /**
  * What house/no-dev-hooks must refuse (expected.txt), and what it leaves:
- * a branch on the development build, a page global under `__` written, and
- * the old dev handles.
+ * a branch on the development build, a property put on the page's global,
+ * the old dev handles, and an import of a story's fixture.
  */
+import { SHAPE } from "./shape.fixture";
+
 declare global {
   interface Window {
     __plantedCount?: number;
@@ -24,9 +26,14 @@ export function planted(key: string): void {
   Object.assign(window, { planted: key });
 }
 
-// Left: reading a global under `__`, writing one not under it, and a
-// member that only shares the name.
+// Reported: a handle put on the page's global, whatever its name.
+export const bridge = (): void => {
+  window.plantedBridge = { ready: Boolean(SHAPE.kind) };
+};
+
+// Left: reading a global under `__`, a write through a property the
+// platform holds, and a member that only shares the name.
 export const left = (settings: { dev: boolean; DEV: boolean }): number => {
-  window.plantedBridge = { ready: true };
+  window.location.hash = "planted";
   return (window.__plantedCount ?? 0) + Number(settings.dev && settings.DEV);
 };

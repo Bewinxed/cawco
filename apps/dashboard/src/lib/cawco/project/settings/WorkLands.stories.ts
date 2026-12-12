@@ -2,9 +2,9 @@
  * Where code goes, read alone: the four ways, each led by its glyph.
  */
 
-import { inSettingsCard } from "./section-frame";
-import { shellFrame } from "./shell-seed";
-import { REFUSED_WORDS, stageArgs } from "./stage-args";
+import { inSettingsCard } from "./fixtures/section-frame";
+import { shellFrame } from "./fixtures/shell-seed";
+import { REFUSED_WORDS, stageArgs } from "./fixtures/stage-args";
 import WorkLands from "./WorkLands.svelte";
 
 export default {

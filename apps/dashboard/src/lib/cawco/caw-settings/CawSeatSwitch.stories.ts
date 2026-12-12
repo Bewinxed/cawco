@@ -8,7 +8,7 @@
  * confirm names them.
  */
 import CawSeatFrame from "./caw-seat-frame.svelte";
-import { seedStores } from "./caw-settings-play";
+import { seedStores } from "./fixtures/caw-settings-play";
 
 export default {
   title: "Caw/Caw's seat",

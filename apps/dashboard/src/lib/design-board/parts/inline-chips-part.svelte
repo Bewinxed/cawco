@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import { noteReferenceArtifacts } from "#lib/cawco/reference-stand-in.js";
+  import { noteReferenceArtifacts } from "#lib/cawco/fixtures/references.js";
   import { CHIP_IDS, SESSIONS, seedParts } from "./fleet";
 
   // The parts' fleet, its hub's answers for the things the chips name, and

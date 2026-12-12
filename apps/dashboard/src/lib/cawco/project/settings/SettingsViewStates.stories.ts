@@ -5,8 +5,8 @@
  * records (settings.fixtures.ts).
  */
 
+import { shellFrame } from "./fixtures/shell-seed";
 import SettingsLive from "./settings-live.svelte";
-import { shellFrame } from "./shell-seed";
 
 export default {
   ...shellFrame,

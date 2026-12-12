@@ -56,7 +56,7 @@ import {
   type Rect,
   shown,
   surfaced,
-} from "#lib/components/ui/skeleton/bones/ink.js";
+} from "#lib/components/ui/skeleton/fixtures/ink.js";
 
 /** What marks a run's words while boneyard walks past them. */
 const RUN = "data-ink-run";

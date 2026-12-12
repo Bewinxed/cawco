@@ -55,7 +55,7 @@ import {
   Clips,
   inkLines,
   ownTexts,
-} from "#lib/components/ui/skeleton/bones/ink.js";
+} from "#lib/components/ui/skeleton/fixtures/ink.js";
 import { frameObserver } from "#lib/platform/frame-observer.js";
 import { type RunBones, snapshotRuns } from "./ink-bones.js";
 

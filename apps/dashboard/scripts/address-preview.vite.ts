@@ -25,10 +25,10 @@ const here = (path: string): string =>
   fileURLToPath(new URL(path, import.meta.url));
 
 export default defineConfig({
-  root: here("../src/lib/cawco/address/flow"),
+  root: here("../src/lib/cawco/address/preview/flow"),
   base: "./",
   // The README rides into the built folder beside the page.
-  publicDir: here("../src/lib/cawco/address/flow/public"),
+  publicDir: here("../src/lib/cawco/address/preview/flow/public"),
   plugins: [
     tailwindcss(),
     svelte({
@@ -41,7 +41,7 @@ export default defineConfig({
     alias: [
       {
         find: /^\$app\/env$/u,
-        replacement: here("../src/lib/cawco/address/flow/kit-env.ts"),
+        replacement: here("../src/lib/cawco/address/preview/flow/kit-env.ts"),
       },
     ],
     dedupe: ["bits-ui"],

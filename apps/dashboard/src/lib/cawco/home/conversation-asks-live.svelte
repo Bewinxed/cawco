@@ -31,7 +31,7 @@
   import Composer from "../transcript/Composer.svelte";
   import { ComposerDraft } from "../transcript/composer-draft.svelte";
   import { composerFleet } from "../transcript/composer-fleet";
-  import DirectionStandIn from "../transcript/DirectionStandIn.svelte";
+  import DirectionStandIn from "../transcript/fixtures/DirectionStandIn.svelte";
   import { askIdOf, type ComposerAsk } from "../transcript/grown-ask.svelte";
   import CawPanel from "./CawPanel.svelte";
   import type { CawFeed } from "./caw-feed.svelte";

@@ -7,7 +7,7 @@
  * (SetupDraft).
  */
 import EmptyOnAxis from "#lib/cawco/empty-on-axis-frame.svelte";
-import { inProjectPane } from "./pane-frame";
+import { inProjectPane } from "./fixtures/pane-frame";
 
 export default {
   title: "Onboarding/Board before setup",

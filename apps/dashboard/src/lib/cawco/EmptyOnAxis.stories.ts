@@ -6,7 +6,7 @@
  * the title, the line and the suggestions or the button on its start edge.
  */
 import type { ProjectSuggestion } from "@cawco/core/project-suggestions";
-import { inProjectPane } from "#lib/cawco/project/pane-frame.js";
+import { inProjectPane } from "#lib/cawco/project/fixtures/pane-frame.js";
 import EmptyOnAxis from "./empty-on-axis-frame.svelte";
 
 const suggestions: ProjectSuggestion[] = [

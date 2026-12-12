@@ -304,7 +304,7 @@ export default {
         // `$app/env` in the decision host's build, a Bun plugin's resolve Knip does not follow: packages/hub/src/decision-host.ts `appEnv`.
         "src/lib/cawco/decisions/host/app-env.ts",
         // `$app/env` in the address preview build, an alias Knip does not follow: scripts/address-preview.vite.ts-43.
-        "src/lib/cawco/address/flow/kit-env.ts",
+        "src/lib/cawco/address/preview/flow/kit-env.ts",
         // scripts/check.ts
         "scripts/lib-import-check.ts",
         // scripts/check.ts
@@ -340,7 +340,7 @@ export default {
         "src/lib/components/ui/skeleton/bones/*.bones.d.json.ts",
       ],
       vite: {
-        // The app's own config, and the address flow's design preview build: scripts/address-preview.vite.ts and src/lib/cawco/address/flow/public/README.md tell a person to build it.
+        // The app's own config, and the address flow's design preview build: scripts/address-preview.vite.ts and src/lib/cawco/address/preview/flow/public/README.md tell a person to build it.
         config: ["vite.config.ts", "scripts/address-preview.vite.ts"],
       },
     },

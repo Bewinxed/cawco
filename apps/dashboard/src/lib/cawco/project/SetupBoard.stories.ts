@@ -4,7 +4,7 @@
  * questions over its stages, the starting set he proposes among them,
  * each answered where it stands.
  */
-import { hubAs } from "../hub-stand-in";
+import { hubAs } from "../fixtures/hub-stand-in";
 import SetupBoard from "./SetupBoard.svelte";
 import {
   PR_AIM,

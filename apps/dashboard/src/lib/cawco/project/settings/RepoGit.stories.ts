@@ -2,10 +2,10 @@
  * Repository & Git, read alone: the linked repository, Git LFS's row and where code goes.
  */
 
+import { inSettingsCard } from "./fixtures/section-frame";
+import { shellFrame } from "./fixtures/shell-seed";
+import { stageArgs } from "./fixtures/stage-args";
 import RepoGit from "./RepoGit.svelte";
-import { inSettingsCard } from "./section-frame";
-import { shellFrame } from "./shell-seed";
-import { stageArgs } from "./stage-args";
 
 export default {
   ...shellFrame,

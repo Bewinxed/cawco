@@ -12,7 +12,7 @@ import {
   askOffThenCancel,
   PANEL_ARGS,
   seedStores,
-} from "./caw-settings-play";
+} from "./fixtures/caw-settings-play";
 
 export default {
   title: "Caw/Caw settings, every state",

@@ -16,8 +16,8 @@ import {
   MACHINE,
   REFUSED,
 } from "./caw-settings.fixtures.svelte";
-import { seedStores } from "./caw-settings-play";
 import FleetTriggers from "./FleetTriggers.svelte";
+import { seedStores } from "./fixtures/caw-settings-play";
 
 export default {
   title: "Configure/Triggers",

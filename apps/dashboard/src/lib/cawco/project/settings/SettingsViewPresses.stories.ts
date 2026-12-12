@@ -5,8 +5,8 @@
  */
 
 import { settingsViewWords as words } from "@cawco/core/words/settings-view";
+import { shellFrame } from "./fixtures/shell-seed";
 import SettingsLive from "./settings-live.svelte";
-import { shellFrame } from "./shell-seed";
 
 export default {
   ...shellFrame,

@@ -3,9 +3,9 @@
  */
 
 import AccountColumn from "./AccountColumn.svelte";
-import { inSettingsCard } from "./section-frame";
-import { shellFrame } from "./shell-seed";
-import { stageArgs } from "./stage-args";
+import { inSettingsCard } from "./fixtures/section-frame";
+import { shellFrame } from "./fixtures/shell-seed";
+import { stageArgs } from "./fixtures/stage-args";
 
 export default {
   ...shellFrame,

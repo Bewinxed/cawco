@@ -3,9 +3,10 @@
  * live components), in words. The meta's args are every story's; a story's
  * own args are what it changes.
  */
+
+import { reachedCap } from "./fixtures/reached-cap";
 import type { NeedsItem } from "./home-state.svelte";
 import NeedsCard from "./NeedsCard.svelte";
-import { reachedCap } from "./reached-cap";
 
 export default {
   title: "Needs you/Budget",

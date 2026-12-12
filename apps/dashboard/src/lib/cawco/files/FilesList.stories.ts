@@ -3,7 +3,7 @@
  * artifacts, through its seam (files-list-live), each story's session's
  * reads answered by files-fixture.
  */
-import { hubAs } from "../hub-stand-in";
+import { hubAs } from "../fixtures/hub-stand-in";
 import { SESSIONS } from "./files-fixture";
 import FilesListLive from "./files-list-live.svelte";
 

@@ -8,7 +8,7 @@
    */
   import type { TuneScope } from "@cawco/core/stage-tune";
   import { floatingSurface } from "#lib/components/ui/popover/popover-content.svelte";
-  import TuneFaceSeeded from "./TuneFaceSeeded.svelte";
+  import TuneFaceSeeded from "./bench/TuneFaceSeeded.svelte";
   import type { TileBlocked } from "./tune-fixtures";
   import type { FieldKey, TuneStatus } from "./tune-session.svelte";
 

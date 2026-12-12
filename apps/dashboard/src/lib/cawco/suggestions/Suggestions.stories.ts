@@ -9,7 +9,7 @@
  * of every story besides. The meta's args are every story's; a story's own
  * args are what it changes.
  */
-import SuggestionsFrame from "./SuggestionsFrame.svelte";
+import SuggestionsFrame from "./fixtures/SuggestionsFrame.svelte";
 
 export default {
   title: "Suggestions/Suggestions",

@@ -12,7 +12,7 @@ import { mcpWords } from "@cawco/core/words/mcp";
 import { memoryWords } from "@cawco/core/words/memory";
 import { rulesWords } from "@cawco/core/words/rules";
 import { EMPTY_LINES } from "#lib/cawco/empty-asks.js";
-import EmptyFigureFrame from "./EmptyFigureFrame.svelte";
+import EmptyFigureFrame from "./fixtures/EmptyFigureFrame.svelte";
 
 export default {
   title: "Kit/Empty state figures/Configure",

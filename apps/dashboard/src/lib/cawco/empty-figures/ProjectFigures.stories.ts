@@ -7,7 +7,7 @@
 import { decisionsWords } from "@cawco/core/words/decisions";
 import { setupWords } from "@cawco/core/words/onboarding";
 import { routinesWords } from "@cawco/core/words/routines";
-import EmptyFigureFrame from "./EmptyFigureFrame.svelte";
+import EmptyFigureFrame from "./fixtures/EmptyFigureFrame.svelte";
 
 export default {
   title: "Kit/Empty state figures/A project",

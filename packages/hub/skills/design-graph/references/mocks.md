@@ -42,7 +42,7 @@ A provider the app's root gives its whole tree (a tooltip provider, a theme) goe
 
 ## The server's reads
 
-A component that reads the server takes the project's stand-in for it, as a story's decorator, its reads answered by path. The dashboard's is `hubAs(state, answers)` (`apps/dashboard/src/lib/cawco/hub-stand-in.ts`): `decorators: [hubAs("connected", { [hubPath(hub.api.connections)]: { connections: [] } })]`, each answer keyed by the path the component asks. A read with no answer is refused in words that name its path, so the frame says what to add.
+A component that reads the server takes the project's stand-in for it, as a story's decorator, its reads answered by path. The dashboard's is `hubAs(state, answers)` (`apps/dashboard/src/lib/cawco/fixtures/hub-stand-in.ts`): `decorators: [hubAs("connected", { [hubPath(hub.api.connections)]: { connections: [] } })]`, each answer keyed by the path the component asks. A read with no answer is refused in words that name its path, so the frame says what to add.
 
 ## A call the server lacks yet
 

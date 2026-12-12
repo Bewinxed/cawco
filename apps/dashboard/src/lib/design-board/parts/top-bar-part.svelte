@@ -26,7 +26,7 @@
    * the workspace it lays out are the page's), so it is drawn once, in the
    * scheme the graph sets.
    */
-  import ShellScreen from "#lib/cawco/shell-screen.svelte";
+  import ShellScreen from "#lib/cawco/fixtures/shell-screen.svelte";
 </script>
 
 <!-- The screen's top band: the shell a screen tall, the frame showing its

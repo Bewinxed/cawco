@@ -11,7 +11,7 @@ import {
   HOUR_MS as HOUR,
   MINUTE_MS as MINUTE,
 } from "@cawco/core/time";
-import { avatar, repo } from "#lib/cawco/spawn/location-mock.js";
+import { avatar, repo } from "#lib/cawco/spawn/fixtures/location-mock.js";
 import type { SetupConnection, TieSetup } from "./changes";
 
 const GITHUB_CONNECTIONS: SetupConnection[] = [

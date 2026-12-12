@@ -4,9 +4,9 @@
  * that did not load.
  */
 
-import { inSettingsCard } from "./section-frame";
-import { shellFrame } from "./shell-seed";
-import { REFUSED_WORDS, stageArgs } from "./stage-args";
+import { inSettingsCard } from "./fixtures/section-frame";
+import { shellFrame } from "./fixtures/shell-seed";
+import { REFUSED_WORDS, stageArgs } from "./fixtures/stage-args";
 import WhatWaits from "./WhatWaits.svelte";
 
 export default {

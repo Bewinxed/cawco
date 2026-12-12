@@ -8,7 +8,7 @@
 import {
   LONG_SESSION as LONG_ID,
   SESSION as SESSION_ID,
-} from "../reference-stand-in";
+} from "../fixtures/references";
 import ConversationFrame from "./conversation-frame.svelte";
 
 /** The sessions the stand-in hub holds, as the words link them. */

@@ -3,10 +3,10 @@
  * run as, and when.
  */
 
+import { inSettingsCard } from "./fixtures/section-frame";
+import { shellFrame } from "./fixtures/shell-seed";
+import { stageArgs } from "./fixtures/stage-args";
 import SessionReview from "./SessionReview.svelte";
-import { inSettingsCard } from "./section-frame";
-import { shellFrame } from "./shell-seed";
-import { stageArgs } from "./stage-args";
 
 export default {
   ...shellFrame,

@@ -8,7 +8,7 @@
  * changes.
  */
 import { presentPermission } from "@cawco/core/permission-presentation";
-import { hubAs } from "../hub-stand-in";
+import { hubAs } from "../fixtures/hub-stand-in";
 import Prompt from "./Prompt.svelte";
 import {
   NEW_SET_REQUEST,

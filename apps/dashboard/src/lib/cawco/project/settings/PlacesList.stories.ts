@@ -2,10 +2,10 @@
  * Run environments, read alone: the project's folders as their card lists them.
  */
 
+import { inSettingsCard } from "./fixtures/section-frame";
+import { shellFrame } from "./fixtures/shell-seed";
+import { stageArgs } from "./fixtures/stage-args";
 import PlacesList from "./PlacesList.svelte";
-import { inSettingsCard } from "./section-frame";
-import { shellFrame } from "./shell-seed";
-import { stageArgs } from "./stage-args";
 
 export default {
   ...shellFrame,
