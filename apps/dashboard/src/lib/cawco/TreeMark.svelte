@@ -155,7 +155,7 @@
      (apps/dashboard/scripts/has-subject-check.ts). -->
 <span
   data-tree-mark
-  class="group/mark relative z-(--mark-z) inline-block size-tree-mark-size flex-none text-ground-here data-bare:text-tx-2"
+  class="group/mark tree-mark"
   data-box
   data-bare={fill ? undefined : ""}
   data-dot={dot}
@@ -171,8 +171,6 @@
     count,
     /* @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows */ 3
   )}
-  style:--size="var(--mark-size, var(--spacing-icon-16))"
-  style:--mark-z="var(--mark-level, 2)"
 >
   {#if has && fill}
     <!-- The deck: the tile's copies behind it (a bare mark has no tile to
@@ -194,16 +192,7 @@
       )}
     >
       {#each [1, 2, 3] as i (i)}
-        <span
-          data-slot="tree-mark-card"
-          class="absolute inset-0 origin-(--card-origin) transform-(--card-scale) overflow-hidden rounded-xs bg-(--fill) bg-mark-overlay opacity-(--card-seen) before:absolute before:inset-x-0 before:top-0 before:z-1 before:h-cast-h before:translate-y-(--cast-y) before:bg-linear-to-b before:to-transparent before:from-mark-deck-cast after:absolute after:inset-0 after:bg-mark-deck-shade after:opacity-(--shade-seen)"
-          style:--i={i}
-          style:--p="max(0, calc(var(--n) - var(--i) + 1))"
-          style:--shade-seen="calc(var(--p) * 0.2)"
-          style:--cast-y={"calc((var(--size) - var(--deck-step) - var(--size) * var(--deck-shrink) * var(--p)) / (1 - var(--deck-shrink) * var(--p)))"}
-          style:--card-seen="clamp(0, calc(var(--n) - var(--i) + 1), 1)"
-          style:--card-origin={"50% calc(var(--size) + var(--deck-step) / var(--deck-shrink))"}
-          style:--card-scale="scale(calc(1 - var(--deck-shrink) * var(--p)))"
+        <span data-slot="tree-mark-card" class="tree-mark-card" style:--i={i}
         ></span>
       {/each}
     </span>
@@ -226,18 +215,10 @@
   <span
     data-slot="tile"
     aria-hidden="true"
-    class={[
-      "absolute inset-0 grid place-content-center place-items-center rounded-xs bg-(--fill) group-data-bare/mark:bg-transparent group-data-bare/mark:bg-none group-data-dot/mark:mask-(--hole-mask) motion-safe:scale-(--mark-press) motion-safe:transition-[scale] motion-safe:duration-(--duration-base) motion-safe:ease-out",
-      !counted && "bg-mark-overlay",
-    ]}
+    class={["tree-mark-tile", !counted && "bg-mark-overlay"]}
     style:--hole={dot ? "var(--spacing-dot-hole)" : undefined}
-    style:--hole-mask={"radial-gradient(circle at 100% 0, transparent calc(var(--hole) - calc(1px / 4)), var(--color-tx) calc(var(--hole) + calc(1px / 4)))"}
   >
-    <span
-      data-slot="tree-mark-rest"
-      style:--icon-swap-dur="var(--duration-fast)"
-      class="col-start-1 row-start-1 inline-grid swap-move place-items-center group-hover/mark:group-data-switch/mark:group-not-data-face-always/mark:swap-gone group-data-open/mark:group-not-data-status-count/mark:group-not-data-face-always/mark:swap-gone group-data-reach/mark:group-hover/menu-button:swap-gone group-data-reach/mark:group-focus-visible/menu-button:swap-gone group-data-reach/mark:group-focus-within/mark:swap-gone group-data-reach/mark:coarse:swap-gone"
-    >
+    <span data-slot="tree-mark-rest" class="tree-mark-rest">
       {#if counted}
         <!-- The count's box is fixed, and the morph (which animates its own
              box's width and height) is contained in it: nothing outside it
@@ -252,10 +233,7 @@
       {/if}
     </span>
     {#if parent && !faceAlways}
-      <span
-        data-slot="chev"
-        style:--icon-swap-dur="var(--duration-fast)"
-        class="swap-gone col-start-1 row-start-1 inline-grid size-icon-16 swap-move place-items-center group-hover/mark:group-data-switch/mark:group-not-data-face-always/mark:swap-shown group-data-open/mark:group-not-data-status-count/mark:group-not-data-face-always/mark:swap-shown group-data-reach/mark:group-hover/menu-button:swap-shown group-data-reach/mark:group-focus-visible/menu-button:swap-shown group-data-reach/mark:group-focus-within/mark:swap-shown group-data-reach/mark:coarse:swap-shown"
+      <span data-slot="chev" class="tree-mark-chev"
         ><!-- Open, the chevron points down at the rows. --><ChevronIcon
           aria-hidden="true"
           class={[
@@ -273,15 +251,7 @@
        opacity, it stood over the agent mark's moving strip, and the
        compositor gave each one a layer of its own to keep it on top (the
        desk at 1440: 41 of the page's 187 layers). -->
-  <span
-    aria-hidden="true"
-    class="pointer-events-none invisible absolute inset-0 overflow-hidden rounded-xs bg-(--skin-fill) bg-mark-overlay opacity-0 before:absolute before:inset-x-0 before:top-0 before:z-1 before:h-cast-h before:translate-y-(--cast-y) before:bg-linear-to-b before:to-transparent before:from-mark-deck-cast after:absolute after:inset-0 after:bg-mark-deck-shade after:opacity-(--shade-seen)"
-    data-ride-skin
-    style:--p="1"
-    style:--shade-seen="calc(var(--p) * 0.2)"
-    style:--cast-y={"calc((var(--size) - var(--deck-step) - var(--size) * var(--deck-shrink) * var(--p)) / (1 - var(--deck-shrink) * var(--p)))"}
-    style:--skin-fill="var(--pfill, var(--fill))"
-  ></span>
+  <span aria-hidden="true" class="tree-mark-skin" data-ride-skin></span>
   {#if dot}
     <!-- The status dot, for a row that needs you or has failed: a circle
          centred on the tile's top-right corner, half of it out of the tile,
@@ -291,11 +261,7 @@
          every tile hue and over the hover and selected washes alike. The cut
          is a hole in the face's mask; the tile's box and what it holds stay
          where they are. -->
-    <span
-      data-slot="dot"
-      aria-hidden="true"
-      class="pointer-events-none absolute -top-0.75 -right-0.75 z-5 size-1.5 rounded-pill bg-(--dot)"
-    ></span>
+    <span data-slot="dot" aria-hidden="true" class="tree-mark-dot"></span>
   {/if}
   {#if switches}
     <!-- The switch: over the tile, the dot's overhang round it and the deck
@@ -312,12 +278,7 @@
       data-slot="hit"
       aria-expanded={open}
       aria-label={label}
-      class="hitbox pointer-coarse:hitbox:touch-area absolute -inset-x-0.75 -top-0.75 bottom-(--hit-foot) z-4 rounded-xs focus-inset select-none touch-callout-none coarse:-bottom-0.75 coarse:hit-gap-x-(--hit-stop-x) coarse:hit-gap-y-(--hit-stop-y)"
-      style:--reach="var(--spacing-tree-mark-reach)"
-      style:--hit-max={"var(--mark-hit-max, calc(var(--spacing-space-1) + var(--spacing-space-1)))"}
-      style:--hit-foot={"calc(-1 * min(var(--n) * var(--deck-step) + var(--reach), var(--hit-max)))"}
-      style:--hit-stop-x={"calc(2 * (var(--mark-hit-gap, var(--spacing-space-2)) - var(--reach)))"}
-      style:--hit-stop-y={"calc(2 * (var(--hit-max) - var(--spacing-space-1) / 2 - var(--reach)))"}
+      class="tree-mark-hit"
       onclick={toggle}
       onkeydown={(event) => {
         if (event.key === "Enter" || event.key === " ") {

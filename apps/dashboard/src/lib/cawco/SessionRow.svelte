@@ -402,12 +402,7 @@
        desk they yield the buttons' room while those show (`data-archivable`,
        `data-peek` on the row, under the pointer or the focus), so the title
        never runs under them; a row with neither reserves nothing. -->
-  <span
-    data-slot="words"
-    class="mark-line flex flex-col min-w-0 flex-auto group-hover/session-row:group-data-archivable/session-row:me-(--words-room) group-hover/session-row:group-data-peek/session-row:me-(--words-room) can-hover:group-focus-within/session-row:group-data-archivable/session-row:me-(--words-room) can-hover:group-focus-within/session-row:group-data-peek/session-row:me-(--words-room) group-hover/session-row:group-data-archivable/session-row:group-data-peek/session-row:me-(--words-room-2) can-hover:group-focus-within/session-row:group-data-archivable/session-row:group-data-peek/session-row:me-(--words-room-2)"
-    style:--words-room={"max(0px, calc(var(--action-end) + var(--action-size) + var(--spacing-space-1) - var(--row-end) - var(--trail-w, 0px) - var(--end-gap)))"}
-    style:--words-room-2={"max(0px, calc(var(--action-end) + 2 * var(--action-size) + 2 * var(--spacing-space-1) - var(--row-end) - var(--trail-w, 0px) - var(--end-gap)))"}
-  >
+  <span data-slot="words" class="session-row-words">
     {#if draft !== null}
       <!-- The title as a field, in the title's own type and place: no box of
            its own beyond the input recipe's hairline, so the row keeps its
@@ -436,11 +431,9 @@
         data-stopped={stopped ? true : undefined}
         title={concluded}
         class={[
-          "block min-h-space-4 content-center min-w-0 overflow-clip text-ellipsis whitespace-nowrap type-body",
+          "session-row-title type-body",
           quiet && "font-normal",
-          stopped
-            ? "text-danger"
-            : "group-data-context/session-row:group-not-data-current/session-row:text-tx-2",
+          stopped && "text-danger",
         ]}
         ><span class="sr-only"
           >{pending ?? word ?? statusWord(instance, status)}:
@@ -450,9 +443,7 @@
     {/if}
     {#if !compact}
       <!-- mark-text: a line of text, trimmed by the words. -->
-      <span
-        class="mark-text block min-h-space-4 content-center min-w-0 overflow-clip text-ellipsis whitespace-nowrap type-meta text-tx-2"
-      >
+      <span class="session-row-line">
         {#if pending || renaming !== null}
           <!-- What is on its way, in the meta line's place: the spinner, then
                the word. -->
@@ -486,16 +477,8 @@
        line's end: only as wide as it is, so the title keeps the rest; its
        right edge is the row's, the same down the list. In a tree the ages
        stand in one column, as wide as the longest ("59m"), right aligned. -->
-  <span
-    data-slot="end"
-    class="flex flex-col min-w-0 flex-none items-end -ms-space-1 group-data-compact/session-row:ms-0 can-hover:group-hover/session-row:group-data-acts/session-row:invisible can-hover:group-focus-within/session-row:group-data-acts/session-row:invisible"
-    {@attach trailWidth}
-  >
-    <span
-      data-slot="num"
-      class="num mark-line flex items-center min-h-space-4 whitespace-nowrap type-meta text-tx-2 group-data-compact/session-row:justify-end group-data-compact/session-row:w-ch-3"
-      title={pending ?? hint}
-    >
+  <span data-slot="end" class="session-row-end" {@attach trailWidth}>
+    <span data-slot="num" class="session-row-num" title={pending ?? hint}>
       {#if compact && (pending || renaming !== null)}
         <Spinner aria-hidden="true" />
       {:else}
@@ -539,7 +522,7 @@
        under the row starts where its title does, per size. -->
   <div
     data-slot="item"
-    class="group/session-row session-row-ends relative flex items-center rounded-sm text-tx transition-control data-stale:opacity-55 data-archivable:touch-pan-y"
+    class="group/session-row session-row-item"
     data-archivable={onarchive ? true : undefined}
     data-acts={onarchive || showPeek ? true : undefined}
     data-branch-item
@@ -552,7 +535,6 @@
     data-regroup={regroup}
     onfocusin={onarchive && !armed ? reachAll : undefined}
     onpointerenter={onarchive && !armed ? reach : undefined}
-    style:--swipe-x="calc(var(--swipe, 0px) * -1)"
     {@attach onarchive
       ? swipeToArchive(onarchive, (now) => {
           swiping = now;
@@ -582,7 +564,7 @@
            name settles or Escape puts it back. -->
       <form
         data-slot="row"
-        class="session-row-hit flex flex-auto items-center gap-space-2 min-w-0 min-h-space-8 coarse:min-h-control-lg py-space-1 pl-space-3 pr-space-3 text-inherit no-underline rounded-inherit group-data-compact/session-row:gap-space-2 group-data-compact/session-row:min-h-row-compact coarse:group-data-compact/session-row:min-h-control-lg group-data-compact/session-row:py-0 group-data-compact/session-row:pl-space-2 group-data-compact/session-row:pr-space-2 group-data-swiping/session-row:translate-x-(--swipe-x) group-not-data-swiping/session-row:transition-control-slide"
+        class="session-row-row"
         data-rail-row
         onsubmit={(event) => {
           event.preventDefault();
@@ -599,7 +581,7 @@
         aria-busy={pending ? true : undefined}
         aria-current={active ? "page" : undefined}
         class={cn(
-          "session-row-hit press-tint focus-inset flex coarse:min-h-control-lg min-h-space-8 min-w-0 flex-auto items-center gap-space-2 rounded-inherit py-space-1 pr-space-3 pl-space-3 text-inherit no-underline group-not-data-swiping/session-row:transition-control-slide group-data-compact/session-row:min-h-row-compact coarse:group-data-compact/session-row:min-h-control-lg group-data-swiping/session-row:translate-x-(--swipe-x) group-data-compact/session-row:gap-space-2 group-data-compact/session-row:py-0 group-data-compact/session-row:pr-space-2 group-data-compact/session-row:pl-space-2",
+          "session-row-row press-tint focus-inset",
           typeof trigger.class === "string" ? trigger.class : undefined
         )}
         data-hover-session={instance?.id}
