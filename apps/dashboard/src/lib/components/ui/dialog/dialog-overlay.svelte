@@ -13,7 +13,7 @@
    * scrim leaving while its dialog still says it is open.
    */
   export const scrimVariants = tv({
-    base: "bg-veil data-[leaving]:animate-fade-out data-closed:animate-fade-out data-open:animate-fade-in data-open:anim-dur-slow data-[stacked]:bg-transparent",
+    base: "bg-veil data-[leaving]:animate-fade-out data-closed:animate-fade-out data-open:animate-fade-in data-open:anim-dur-slow data-[stacked]:bg-transparent data-motion-waits:[animation-play-state:paused]!",
   });
 </script>
 

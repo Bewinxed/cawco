@@ -18,6 +18,7 @@
   import {
     descriptorOf,
     type EffortLevel,
+    HARNESSES,
     type HarnessKind,
   } from "@cawco/core/harness/kinds";
   import { modeOn, type PermissionMode } from "@cawco/core/harness/modes";
@@ -504,7 +505,14 @@
   const fullSendCarried = $derived(
     permissionMode === "fullSend" && !pickedHere
   );
-  const installedHarnesses = $derived(installedOn(machine));
+  /**
+   * The harnesses the model rail lets through: with no machine chosen yet,
+   * none is known to be missing, so none stands off saying "Not installed
+   * on" a machine that isn't named.
+   */
+  const installedHarnesses = $derived(
+    machine ? installedOn(machine) : [...HARNESSES]
+  );
   /** What the harness switch offers on the first machine: a start can run on it there (harness-offer.svelte.ts). */
   const offer = $derived(harnessOffer(machine));
   /**
