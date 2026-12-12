@@ -30,19 +30,25 @@
   } from "./files.svelte";
 
   let {
+    instanceId: given,
     close,
     leave = close,
+    picked = close,
     segmented = false,
   }: {
+    /** The session whose files these are; the conversation on screen's (`files.session`) where none is given. */
+    instanceId?: string;
     close: () => void;
+    /** An artifact chosen has been shown in the session's panel; `close` unless said. */
+    picked?: () => void;
     /** Files going as the focus moves into the composer; `close` unless said. */
     leave?: () => void;
     /** One list at a time under the segmented control (the phone's drawer). */
     segmented?: boolean;
   } = $props();
 
-  const instanceId = $derived(files.session);
-  const pickKey = $derived(`files-pick:${files.session}`);
+  const instanceId = $derived(given ?? files.session);
+  const pickKey = $derived(`files-pick:${instanceId}`);
   const pickRefused = $derived.by(() => {
     const said = refusals.get(pickKey);
     if (!said) {
@@ -70,7 +76,7 @@
       return;
     }
     showing = null;
-    close();
+    picked();
     if (was.byKeyboard) {
       focusPanelName(was.id);
     }

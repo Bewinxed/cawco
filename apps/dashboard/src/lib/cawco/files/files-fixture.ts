@@ -114,3 +114,15 @@ export function answerFiles(): void {
     },
   });
 }
+
+/** Answers session `id`'s Files reads with what it made: its artifacts, and what its conversation carried. */
+export function answerFilesOf(
+  id: string,
+  made: ArtifactSummary[],
+  carried: SessionAttachments
+): void {
+  const route = hub.api.instances({ id });
+  ANSWERS.set(hubPath(route.artifacts.files), made);
+  ANSWERS.set(hubPath(route.attachments), carried);
+  answerFiles();
+}

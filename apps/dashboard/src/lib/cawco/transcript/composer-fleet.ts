@@ -29,7 +29,6 @@ import { sessionsStore } from "../stores/sessions.svelte";
 import { readOlderPage } from "../stores/transcript-reads.svelte";
 import { userTurnActions } from "../stores/turns.svelte";
 import { CanvasRoom } from "./canvas-room.svelte";
-import DelegateTray from "./DelegateTray.svelte";
 import {
   asBubble,
   asField,
@@ -55,7 +54,6 @@ export const composerFleet = {
   boardStore,
   CanvasRoom,
   CawFace,
-  DelegateTray,
   HarnessBlock,
   ParkedPrompt,
   Prompt,

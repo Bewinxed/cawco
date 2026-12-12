@@ -6,6 +6,7 @@
   } from "@cawco/core/shell-shortcuts";
   import { configureWords } from "@cawco/core/words/configure";
   import { projectWords } from "@cawco/core/words/project";
+  import { sessionSideWords } from "@cawco/core/words/session-side";
   import { shellWords } from "@cawco/core/words/shell";
   import { sidebarWords } from "@cawco/core/words/sidebar";
   /**
@@ -34,9 +35,11 @@
   import { DRAWER_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import {
     IconChevronLeft,
+    IconLayersMinimal,
     IconPlus,
     IconSearch,
     IconSidebar,
+    IconSidebarToggle,
   } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { IdleBuild, whenIdle } from "#lib/platform/idle-build.svelte.js";
@@ -75,6 +78,7 @@
   import { store, stored } from "../platform/storage";
   import { barGlass, type GlassCard as GlassFace } from "./bar-glass.svelte";
   import CawColumn from "./CawColumn.svelte";
+  import { cawPanel } from "./caw-panel.svelte";
   import { SECTIONS } from "./config/sections";
   import ConnectWindow from "./connect/ConnectWindow.svelte";
   import { connect } from "./connect/installs.svelte";
@@ -100,7 +104,7 @@
   import Sidebar from "./Sidebar.svelte";
   import { sessionLabel } from "./session-name";
 
-  import { cawFloat } from "./session-side/caw-float.svelte";
+  import { sideToggles } from "./session-side/side-state.svelte";
   import { runShellShortcut, shellShortcutsAre } from "./shell-shortcut";
   import NewSessionPopover from "./spawn/NewSessionPopover.svelte";
   import { newSession, spawning } from "./spawn/new-session.svelte";
@@ -155,22 +159,8 @@
     /** Read from the `cawco-rail-hidden` cookie server-side, as the width is: the sidebar put away on a desk is away from the first paint. */
     railHidden: initialRailHidden = false,
     homePage = false,
-    side,
-    sideItem,
-    sideToggle,
   }: {
     children: import("svelte").Snippet;
-    /**
-     * The session's own pane, in the trailing slot beside the conversation
-     * where Caw's column stood (shaping: session-side). Given, Caw floats
-     * from the bar's Ask Caw and Files leaves the bar: what Files held is
-     * the pane's.
-     */
-    side?: import("svelte").Snippet;
-    /** The pane's control on a phone's glass, beside Caw's head. */
-    sideItem?: import("svelte").Snippet;
-    /** The pane's toggle at the desk bar's trailing edge, over the pane. */
-    sideToggle?: import("svelte").Snippet;
     railWidth?: number | null;
     railHidden?: boolean;
     /**
@@ -402,8 +392,6 @@
    * leading corner whether the sidebar stands or is away.
    */
   let railHidden = $state(untrack(() => initialRailHidden));
-  /** Caw's column stands beside the pane on a desk (the bar's Ask Caw). */
-  let cawOpen = $state(true);
   /** The rail's grip is under the pointer, dragging, or has the keyboard: the pane's edge lights. */
   let gripHover = $state(false);
   let gripDrag = $state(false);
@@ -746,6 +734,12 @@
   const onSession = $derived(
     !(page.error && !page.error.region) &&
       tabOfPath((page.shallow?.url ?? page.url).pathname) !== undefined
+  );
+  /** The pane of the conversation in front, while it has anything to show (SideSplit). */
+  const paneInFront = $derived(
+    onSession && workspace.activeSessionId
+      ? sideToggles.get(workspace.activeSessionId)
+      : undefined
   );
   // "Spawn here" from anywhere in the app arrives as `?spawn=<machine>`;
   // consumed once and cleared, so a reload is not a second spawn.
@@ -1632,6 +1626,42 @@
      --spacing-space-3 of margin, outside the box its text is clipped to,
      past the 16px a name needs from a control. `side` stands it on one side
      of a line only, while the server's paint stands for both. -->
+<!-- The conversation in front's own pane (SideSplit), opened or put away
+     from the bar: on a desk the toggle at the bar's trailing edge, over the
+     pane, as the sidebar's own stands in the leading corner (RailToggle);
+     on a phone an item of the glass, the pane rising as the sheet. Drawn
+     while the conversation's pane has anything to show. -->
+{#snippet paneToggle()}
+  {@const pane = paneInFront}
+  {#if pane}
+    <div
+      class="flex h-top-bar items-center ps-space-1 pt-top-bar-drop"
+      style:--turn-dur="var(--duration-slow)"
+    >
+      <Button
+        aria-label={pane.open ? sessionSideWords.hide : sessionSideWords.show}
+        onclick={pane.toggle}
+        size="icon-xs"
+        tone="quiet"
+        variant="ghost"
+      >
+        <IconSidebarToggle away={!pane.open} class="rotate-180 rtl:rotate-0" />
+      </Button>
+    </div>
+  {/if}
+{/snippet}
+{#snippet paneItem()}
+  {@const pane = paneInFront}
+  {#if pane}
+    <BarItem
+      expanded={pane.open}
+      icon={IconLayersMinimal}
+      label={pane.open ? sessionSideWords.hide : sessionSideWords.show}
+      onclick={pane.toggle}
+    />
+  {/if}
+{/snippet}
+
 {#snippet crumbName(side?: string)}
   <!-- Over a desk's rail the brand stands absolute across the rail's
        stretch of the bar (`brand`), so the crumb starts past it, at the
@@ -1871,7 +1901,7 @@
                 data-col={leaf.id}
                 data-lone={(barLeaves.length === 1 && !railHidden) || undefined}
                 style:--lone-start={"calc(var(--rail-w, var(--spacing-rail)) + env(safe-area-inset-left, 0px) - var(--spacing-control-xs) - 2 * var(--spacing-space-2))"}
-                style:--lone-w={`min(100% - var(--lone-start), 100cqi - var(--rail-w, var(--spacing-rail)) - env(safe-area-inset-left, 0px)${cawOpen ? " - var(--container-xs)" : ""})`}
+                style:--lone-w={"min(100% - var(--lone-start), 100cqi - var(--rail-w, var(--spacing-rail)) - env(safe-area-inset-left, 0px))"}
                 data-focused={(groupsApart &&
                   workspace.focusedLeafId === leaf.id) ||
                   undefined}
@@ -1962,7 +1992,7 @@
         {#if railed !== false}
           <div class="hidden desk:contents">
             <!-- On the bar's floor, as the tabs stand, at their height. -->
-            {#if filesSession && !side}
+            {#if filesSession}
               <TopBarItem
                 count={filesCount(filesSession) ?? 0}
                 label={shellWords.files}
@@ -1975,14 +2005,10 @@
               count={askCount(home.needs)}
               label={projectWords.askCaw}
               onclick={() => {
-                if (side) {
-                  cawFloat.open = !cawFloat.open;
-                  return;
-                }
-                cawOpen = !cawOpen;
+                cawPanel.open = !cawPanel.open;
               }}
             />
-            {@render sideToggle?.()}
+            {@render paneToggle()}
           </div>
         {/if}
         {#if railed !== true}
@@ -1992,7 +2018,7 @@
                 <!-- Caw's head: what needs you, and its drawer. -->
                 <NeedsCaw />
               {/snippet}
-              {@render sideItem?.()}
+              {@render paneItem()}
               <BarItem
                 aria-haspopup="dialog"
                 data-glass-opens="jump"
@@ -2265,33 +2291,26 @@
               {/if}
             </div>
           </main>
-          {#if side}
-            {@render side()}
-            {#if railed !== false}
-              <!-- Caw floats over the screen from the bar's Ask Caw while
-                   the session's pane holds his column's slot. -->
-              <Popover.Root bind:open={cawFloat.open}>
-                <Popover.Content
-                  align="end"
-                  customAnchor={'[aria-controls="caw-column"]'}
-                  onOpenAutoFocus={(event: Event) => event.preventDefault()}
-                  height="available"
-                  pad="none"
-                  width="panel"
-                >
-                  <CawColumn floating homeInFront={false} />
-                </Popover.Content>
-              </Popover.Root>
-            {/if}
-          {:else if railed !== false && cawOpen && !full}
-            <div class="hidden desk:contents" id="caw-column">
-              <RegionBoundary face="line" part="caw">
-                <CawColumn
-                  homeInFront={homePage ||
-                    (onSession && workspace.activeTab === null)}
-                />
-              </RegionBoundary>
-            </div>
+          {#if railed !== false}
+            <!-- Caw floats over the screen from the bar's Ask Caw. -->
+            <Popover.Root bind:open={cawPanel.open}>
+              <Popover.Content
+                id="caw-column"
+                align="end"
+                customAnchor={'[aria-controls="caw-column"]'}
+                onOpenAutoFocus={(event: Event) => event.preventDefault()}
+                height="available"
+                pad="none"
+                width="panel"
+              >
+                <RegionBoundary face="line" part="caw">
+                  <CawColumn
+                    homeInFront={homePage ||
+                      (onSession && workspace.activeTab === null)}
+                  />
+                </RegionBoundary>
+              </Popover.Content>
+            </Popover.Root>
           {/if}
         </div>
       </div>
