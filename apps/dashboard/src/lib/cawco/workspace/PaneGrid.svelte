@@ -18,8 +18,6 @@
     readonly focusedLeafId: string;
     /** The narrowest a group stands at, in percent of its branch. */
     minSize: number;
-    /** A divider taken (true) or let go (false) by the person's hand. */
-    ondrag?: (dragging: boolean) => void;
     /** The shares paneforge laid branch `branchId` out at. */
     resize: (branchId: string, sizes: number[]) => void;
     /** Whether group `leafId` is the one a split just made: true once, to grow it in. */
@@ -272,11 +270,7 @@
         <!-- The divider is a hairline that thickens only under a pointer that
              is actually going to grab it — structure at rest, an affordance
              on approach. -->
-        <Resizable.Handle
-          look="grid"
-          narrowAway={sides}
-          onDraggingChange={grid.ondrag}
-        />
+        <Resizable.Handle look="grid" narrowAway={sides} />
       {/if}
       <!-- paneforge sizes a pane with flex-basis and leaves its INSIDE to the
            consumer, so without this the group inside collapses to the height
