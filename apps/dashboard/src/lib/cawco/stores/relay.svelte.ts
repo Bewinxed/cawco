@@ -13,6 +13,7 @@ import type {
 import { hub } from "#lib/platform/hub.js";
 import { hubData, refusedOrUnreached } from "#lib/platform/hub-read.js";
 import type { FrameOf } from "../hub/frames";
+import { servedNeeds } from "../served-needs";
 
 const relayState = $state<{
   /**
@@ -89,9 +90,9 @@ export function relayTry(): Promise<RelayTry> {
 
 /** The stream relay's journey, the domain this page came through, and whether it just went live. */
 export const relayStore = {
-  /** The stream relay's journey, as the hub has it; undefined until read. */
+  /** The stream relay's journey, as the hub has it; as the first paint's read had it until then (served-needs.ts). */
   get relayJourney(): RelayJourneyView | undefined {
-    return relayState.relayJourney;
+    return relayState.relayJourney ?? servedNeeds()?.relay.journey;
   },
   /** The domain this page reached CawCo through, as the hub saw it; null by IP, the tailnet or a name of the hub's. */
   get relayDomain(): string | null {

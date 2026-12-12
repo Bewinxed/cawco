@@ -2,8 +2,8 @@
  * What waits on the person beside the sessions' asks: approved actions,
  * fleet watch's notices, the hub's offers (a design system, Git LFS, an
  * undeclared LFS server), and the artifacts in Needs you and their notices.
- * Whole in the hub's greeting where the hub sends one, then kept whole by
- * each one's frame.
+ * Drawn as the server read them for the first paint (served-needs.ts) until
+ * the hub's greeting gives each whole, then kept whole by each one's frame.
  */
 import type { ApprovedActionView } from "@cawco/core/actions";
 import type {
@@ -16,6 +16,7 @@ import { hub } from "#lib/platform/hub.js";
 import { hubDone } from "#lib/platform/hub-read.js";
 import type { FrameOf } from "../hub/frames";
 import { notices } from "../notices.svelte";
+import { artifactNeedsOf, servedNeeds } from "../served-needs";
 
 const needsState = $state<{
   /**
@@ -54,6 +55,17 @@ const needsState = $state<{
    */
   artifactNeeds: ArtifactNeed[];
   artifactNotices: ArtifactNeedNotice[];
+
+  /**
+   * Which of them the hub has given this page (its frame): until then each
+   * is drawn as the server read it for the first paint (served-needs.ts).
+   */
+  heard: {
+    actions: boolean;
+    watch: boolean;
+    offers: boolean;
+    artifacts: boolean;
+  };
 }>({
   questionsMoved: 0,
   actions: [],
@@ -61,27 +73,63 @@ const needsState = $state<{
   offers: [],
   artifactNeeds: [],
   artifactNotices: [],
+  heard: { actions: false, watch: false, offers: false, artifacts: false },
 });
 
 /** The approved actions waiting on you, whole: in the hub's greeting, then on each change. */
 export function takeActions(frame: FrameOf<"actions">): void {
   needsState.actions = frame.actions;
+  needsState.heard.actions = true;
 }
 
 /** Fleet watch's needs-you notices, whole: in the hub's greeting, then on each change. */
 export function takeWatchNotices(frame: FrameOf<"fleet_watch.notices">): void {
   needsState.watchNotices = frame.notices;
+  needsState.heard.watch = true;
 }
 
 /** The hub's offers waiting on you, whole: in the hub's greeting, then on each change. */
 export function takeWaitingOffers(frame: FrameOf<"offers.waiting">): void {
   needsState.offers = frame.offers;
+  needsState.heard.offers = true;
 }
 
 export function takeArtifactNeeds(frame: FrameOf<"artifact.needs">): void {
   needsState.artifactNeeds = frame.needs;
   needsState.artifactNotices = frame.notices;
+  needsState.heard.artifacts = true;
 }
+
+/** Each list as drawn: the hub's once it gave it, else the first paint's read. */
+const actions = $derived(
+  needsState.heard.actions
+    ? needsState.actions
+    : (servedNeeds()?.actions ?? needsState.actions)
+);
+const watchNotices = $derived(
+  needsState.heard.watch
+    ? needsState.watchNotices
+    : (servedNeeds()?.watchNotices ?? needsState.watchNotices)
+);
+const offers = $derived(
+  needsState.heard.offers
+    ? needsState.offers
+    : (servedNeeds()?.offers ?? needsState.offers)
+);
+const servedArtifacts = $derived.by(() => {
+  const served = servedNeeds();
+  return served ? artifactNeedsOf(served.pending) : null;
+});
+const artifactNeeds = $derived(
+  needsState.heard.artifacts
+    ? needsState.artifactNeeds
+    : (servedArtifacts?.needs ?? needsState.artifactNeeds)
+);
+const artifactNotices = $derived(
+  needsState.heard.artifacts
+    ? needsState.artifactNotices
+    : (servedArtifacts?.notices ?? needsState.artifactNotices)
+);
 
 export function takeQuestionsMoved(): void {
   needsState.questionsMoved += 1;
@@ -112,7 +160,7 @@ export async function decideAction(
  * acknowledged id, before the hub's frame says so).
  */
 const artifactNeedsOpen = $derived(
-  needsState.artifactNeeds.filter(
+  artifactNeeds.filter(
     (need) => !(need.parked || notices.seen.has(need.notNow))
   )
 );
@@ -121,19 +169,19 @@ const artifactNeedsOpen = $derived(
 export const needsStore = {
   /** Approved actions waiting on you: proposed, or failed or unknown until put away. */
   get actions(): ApprovedActionView[] {
-    return needsState.actions;
+    return actions;
   },
   /** Fleet watch's needs-you notices, oldest first. */
   get watchNotices(): FleetWatchNotice[] {
-    return needsState.watchNotices;
+    return watchNotices;
   },
   /** The hub's offers waiting on your answer, oldest first. */
   get offers(): WaitingOffer[] {
-    return needsState.offers;
+    return offers;
   },
   /** The artifacts waiting on the person, longest wait first. */
   get artifactNeeds(): ArtifactNeed[] {
-    return needsState.artifactNeeds;
+    return artifactNeeds;
   },
   /** Needs you's artifacts, less the ones put away with Not now: what Needs you lists, and a session's mark reads. */
   get artifactNeedsOpen(): ArtifactNeed[] {
@@ -141,7 +189,7 @@ export const needsStore = {
   },
   /** The artifacts' notices, newest first. */
   get artifactNotices(): ArtifactNeedNotice[] {
-    return needsState.artifactNotices;
+    return artifactNotices;
   },
   /**
    * What says a session's questions to the person may have moved: Needs
@@ -150,7 +198,7 @@ export const needsStore = {
    * withdrawal). An effect that calls it runs again on each.
    */
   questionsMoved: (): readonly [ArtifactNeed[], number] => [
-    needsState.artifactNeeds,
+    artifactNeeds,
     needsState.questionsMoved,
   ],
 };

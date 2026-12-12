@@ -16,8 +16,10 @@ import { isHubParent } from "@cawco/core/triggers";
 import { PERMISSION_DENIED } from "@cawco/core/words/permission-lines";
 import { sessionActivity } from "../activity";
 import { type FrameOf, takeFrame } from "../hub/frames";
+import { parkedAsks, servedNeeds } from "../served-needs";
 import { routedToParent } from "../transcript/present";
 import {
+  boardState,
   boardStore,
   instanceIndex,
   isStale,
@@ -152,6 +154,32 @@ export function adoptAskMachine(envelope: FramedAsk): void {
   }
 }
 
+/** Whether an ask is its parent agent's to answer rather than the person's. */
+const routedOf = (
+  frame: FrameOf<"permission_request">
+): "parent" | undefined =>
+  "routedTo" in frame && frame.routedTo === "parent" ? "parent" : undefined;
+
+/** An ask as a session holds it, heard at `heard`. */
+const pendingOf = (
+  frame: FrameOf<"permission_request">,
+  heard: number
+): PendingPermission => ({
+  heard,
+  requestId: frame.requestId,
+  instanceId: frame.instanceId,
+  toolName: frame.toolName,
+  input: frame.input,
+  presentation: frame.presentation,
+  suggestions: frame.suggestions,
+  routedTo: routedOf(frame),
+  toolUseId: frame.toolUseId,
+  raisedAt: frame.raisedAt,
+  originInstanceId: frame.originInstanceId,
+  browserAsk: frame.browserAsk,
+  connectAsk: frame.connectAsk,
+});
+
 /**
  * An ask the hub parked: on its session, and off any other it stood on
  * before (its session folded into the one it went on in).
@@ -160,8 +188,6 @@ export function takePermissionRequest(
   frame: FrameOf<"permission_request">
 ): void {
   const target = session(frame.instanceId);
-  const routedTo =
-    "routedTo" in frame && frame.routedTo === "parent" ? "parent" : undefined;
   // An ask is parked in one session: one the hub parked again under
   // another (its session folded into the one it went on in) leaves
   // the session it stood in.
@@ -181,28 +207,14 @@ export function takePermissionRequest(
     // A re-broadcast (the parent died) clears the tag, so the ask returns
     // to the user's queue; a fresh arrival keeps it out. Either way the
     // stored entry follows the latest word from the hub.
-    existing.routedTo = routedTo;
+    existing.routedTo = routedOf(frame);
     existing.raisedAt = frame.raisedAt;
     existing.presentation = frame.presentation;
     // A proposal's session moved on (a fold): its card follows.
     existing.originInstanceId = frame.originInstanceId;
     existing.heard = hearAsk();
   } else {
-    target.pending.push({
-      heard: hearAsk(),
-      requestId: frame.requestId,
-      instanceId: frame.instanceId,
-      toolName: frame.toolName,
-      input: frame.input,
-      presentation: frame.presentation,
-      suggestions: frame.suggestions,
-      routedTo,
-      toolUseId: frame.toolUseId,
-      raisedAt: frame.raisedAt,
-      originInstanceId: frame.originInstanceId,
-      browserAsk: frame.browserAsk,
-      connectAsk: frame.connectAsk,
-    });
+    target.pending.push(pendingOf(frame, hearAsk()));
   }
   trackWorking(target);
   target.lastActivityAt = new Date();
@@ -319,9 +331,49 @@ function activityNow(instanceId: string): Activity {
  * themselves rather than tracked separately: once per change to what it
  * reads, each asking session's own row read by its id.
  */
+/**
+ * The sessions holding asks, as the hub last said: until this page's own
+ * read of `/api/pending` lands (`asksRead`), the asks the server read for
+ * the first paint (served-needs.ts), so Caw's count and Needs you stand
+ * with them from the first frame.
+ */
+const asking = $derived.by(
+  (): readonly {
+    cwd: string;
+    instanceId: string;
+    machineId: string;
+    pending: PendingPermission[];
+  }[] => {
+    const served = boardState.asksRead ? null : servedNeeds();
+    if (!served) {
+      return Object.values(sessionsState.sessions);
+    }
+    const held = new Map<
+      string,
+      {
+        cwd: string;
+        instanceId: string;
+        machineId: string;
+        pending: PendingPermission[];
+      }
+    >();
+    for (const { machineId, payload } of parkedAsks(served.pending)) {
+      const one = held.get(payload.instanceId) ?? {
+        cwd: rowById(payload.instanceId)?.cwd ?? "",
+        instanceId: payload.instanceId,
+        machineId,
+        pending: [],
+      };
+      one.pending.push(pendingOf(payload, 0));
+      held.set(payload.instanceId, one);
+    }
+    return [...held.values()];
+  }
+);
+
 const blocked = $derived.by((): BlockedRequest[] => {
   const rows: BlockedRequest[] = [];
-  for (const target of Object.values(sessionsState.sessions)) {
+  for (const target of asking) {
     if (target.pending.length === 0) {
       continue;
     }
