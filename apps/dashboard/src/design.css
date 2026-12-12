@@ -842,6 +842,16 @@
     overflow: clip;
   }
 
+  /* A floating layer's scroller being made again after the phone turned
+     (ui/anchored.svelte.ts `renewScrollers`): for two frames it holds its
+     scroll and takes no finger, so WebKit takes its scrolling layer down
+     and builds it again with its rows painted. Still a scroll container, so
+     nothing in it moves. In the last layer, over the box's own overflow
+     utility. */
+  [data-scroll-renew] {
+    overflow: hidden;
+  }
+
   /* iOS Safari zooms into any field whose text is under 16px, and a single
      missed field brings the zoom back, so this is a floor for every field
      rather than a per-component fix. In the last layer, so no utility or
