@@ -60,14 +60,29 @@ type Phase = "idle" | "armed" | "claimed";
 /** A card in view: its element and its distance from the focus. */
 type Card = Parked;
 
+/**
+ * The deck's lift, as the page draws it: on from the claim until the cards
+ * set down. Written on each card's lift box and on the dots, never on the
+ * deck itself, so the turn restyles the boxes that change and nothing under
+ * them: read off the deck through descendant selectors
+ * (`group-data-lifted/deck:`), it asked every element of every group under
+ * it to be matched again. The lift box's corner turns as a plain
+ * `border-radius` (design.css `corner-lift`), never a `rounded-*`:
+ * tailwind-super-corners' `rounded-*` also sets its inherited `--sc-*`
+ * corner variables, and the turn of those restyled every element of both
+ * groups, 40–50ms of style on the lift frame in WebKit (52ms measured
+ * toggling it on two cards of 10,800 elements) and 150–310ms in Chromium
+ * at 4x. One deck stands on a page (the root grid's).
+ */
+export const deckLift = $state({ on: false });
+
 export function createDeck(
   getLeaves: () => LeafNode[],
   getFocusedId: () => string
 ) {
-  let lifted = $state(false);
   /** The cards lift or set down; the page hears it too (swiping.svelte.ts). */
   const lift = (on: boolean) => {
-    lifted = on;
+    deckLift.on = on;
     swipingBy(owner, on);
   };
   const owner = {};
@@ -256,9 +271,6 @@ export function createDeck(
   }
 
   return {
-    get lifted() {
-      return lifted;
-    },
     get dragging() {
       return dragging;
     },

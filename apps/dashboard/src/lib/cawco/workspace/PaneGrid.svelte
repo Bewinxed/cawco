@@ -27,7 +27,7 @@
     motionOk,
   } from "#lib/platform/motion/curves.svelte.js";
   import { screenLine } from "#lib/platform/screen-line.svelte.js";
-  import { createDeck } from "./deck.svelte";
+  import { createDeck, deckLift } from "./deck.svelte";
   import { gridView } from "./grid-view.svelte";
   import { layoutPolicy } from "./layout-policy.svelte";
   import Self from "./PaneGrid.svelte";
@@ -284,9 +284,10 @@
       >
         <div
           data-pane-lift
+          data-lifted={(deck === true && deckLift.on) || undefined}
           class={deck === true
             ? [
-                "relative flex min-h-0 min-w-0 flex-auto rounded-none transform-(--lift-rest) will-change-transform motion-safe:transition-[transform,border-radius] motion-safe:duration-(--duration-slow) motion-safe:ease-in-out motion-safe:group-data-lifted/deck:rounded-lg motion-safe:group-data-lifted/deck:transform-(--lift-up) motion-safe:group-data-lifted/deck:duration-(--duration-base) motion-safe:group-data-lifted/deck:ease-out motion-reduce:transition-off before:pointer-events-none before:absolute before:inset-0 before:rounded-lg before:opacity-0 before:transition-[opacity] before:duration-(--duration-slow) before:ease-in-out before:will-change-opacity group-data-lifted/deck:before:opacity-100 group-data-lifted/deck:before:duration-(--duration-base) group-data-lifted/deck:before:ease-out motion-reduce:before:transition-off",
+                "relative flex min-h-0 min-w-0 flex-auto rounded-none transform-(--lift-rest) will-change-transform motion-safe:transition-[transform,border-radius] motion-safe:duration-(--duration-slow) motion-safe:ease-in-out motion-safe:data-lifted:corner-lift motion-safe:data-lifted:transform-(--lift-up) motion-safe:data-lifted:duration-(--duration-base) motion-safe:data-lifted:ease-out motion-reduce:transition-off before:pointer-events-none before:absolute before:inset-0 before:rounded-lg before:opacity-0 before:transition-[opacity] before:duration-(--duration-slow) before:ease-in-out before:will-change-opacity data-lifted:before:opacity-100 data-lifted:before:duration-(--duration-base) data-lifted:before:ease-out motion-reduce:before:transition-off",
                 edgeVariants({ layer: "under" }),
               ]
             : "contents"}
@@ -364,9 +365,8 @@
        keep them equal. -->
   <div
     data-slot="pane-grid"
-    data-lifted={(deck === true && stack.lifted) || undefined}
     class={deck === true
-      ? "group/deck relative flex min-h-0 min-w-0 flex-auto touch-pan-x touch-pan-y overflow-hidden"
+      ? "relative flex min-h-0 min-w-0 flex-auto touch-pan-x touch-pan-y overflow-hidden"
       : "contents"}
     style:--park-up="translate3d(0, calc(-100% - var(--spacing-space-3)), 0)"
     style:--park-here="translate3d(0, 0, 0)"
@@ -383,7 +383,8 @@
     {#if deck === true && workspace.leaves.length > 1}
       <div
         aria-hidden="true"
-        class="pointer-events-none absolute top-1/2 right-space-3 z-5 -translate-y-1/2 opacity-0 transition-[opacity] duration-(--duration-fast) ease-out group-data-lifted/deck:opacity-100"
+        data-lifted={deckLift.on || undefined}
+        class="pointer-events-none absolute top-1/2 right-space-3 z-5 -translate-y-1/2 opacity-0 transition-[opacity] duration-(--duration-fast) ease-out data-lifted:opacity-100"
       >
         <div class="flex flex-col gap-space-2" transition:fadeDots>
           {#each workspace.leaves as one (one.id)}

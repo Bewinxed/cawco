@@ -1000,6 +1000,15 @@
   grid-template-rows: minmax(0, 1fr) auto minmax(var(--composer-panel), auto);
 }
 
+/* A deck card's corner while it is lifted (PaneGrid's lift box): the
+   large radius as a plain `border-radius`. A `rounded-*` there also sets
+   tailwind-super-corners' inherited `--sc-*` corner variables, and their
+   turn restyled every element of every group under the card on the lift
+   frame (deck.svelte.ts `deckLift`). */
+@utility corner-lift {
+  border-radius: var(--radius-lg);
+}
+
 /* A group's composer over its transcript while an open side surface's
    split is not measured yet (the server's paint, DockComposer): the
    transcript's share of the group (`--transcript-share`), never more than
