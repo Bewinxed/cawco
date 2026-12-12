@@ -1187,6 +1187,13 @@
 @utility text-size-inherit {
   font-size: inherit;
 }
+/* Undoes a box's own `invisible` as its parent stands: shown under a shown
+   parent and hidden under a hidden one. `visible` would paint it through
+   every hidden ancestor (a layer the stylesheet hides on one side of a
+   line). */
+@utility visible-inherit {
+  visibility: inherit;
+}
 /* Breaks a long word anywhere, its min-content width counting the breaks:
    what the deprecated `word-break: break-word` is defined as (css-text-3),
    written in its standard properties. */

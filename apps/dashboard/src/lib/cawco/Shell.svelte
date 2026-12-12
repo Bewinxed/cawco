@@ -1385,9 +1385,20 @@
      sidebar, and there is no title: the tabs say where you are. With a
      conversation in front the group's own tab strip is that row, and the
      bar floats over its two ends (the strip leaves them room); anywhere
-     else the bar is the row, with the page's name where tabs would be. */
+     else the bar is the row, with the page's name where tabs would be.
+     While the server's paint stands (`railed` null), a tab the server put
+     in front itself (`landed`, the desk's landing) is in front on the wide
+     side alone: under the drawer's line the stylesheet shows the board
+     over it (SessionSurface `narrowOnBoard`), and the bar is the board's
+     row, the board padded under it from the first paint. */
   const floating = $derived(
-    railed !== true && onSession && workspace.activeTab !== null
+    railed !== true &&
+      onSession &&
+      workspace.activeTab !== null &&
+      !(
+        railed === null &&
+        untrack(() => page.data.landed ?? []).includes(workspace.activeTab)
+      )
   );
   /**
    * The bar floats over the page (DESIGN.md, The Title Bars Follow Liquid
