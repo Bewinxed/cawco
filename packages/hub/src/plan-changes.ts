@@ -44,6 +44,7 @@ import type { InstanceRow } from "@cawco/core/protocol";
 import { sessionLink } from "@cawco/core/references";
 import { shortId } from "@cawco/core/short-id";
 import { unhandled } from "@cawco/core/unhandled";
+import { continuedTitle } from "@cawco/core/words/relaunch";
 import { Effect, type Fiber } from "effect";
 import { Elysia, ElysiaStatus, t } from "elysia";
 import type { DbShape } from "./db";
@@ -188,7 +189,7 @@ export const createPlanChanges = (deps: PlanChangesDeps) => {
         ...(row.parentInstanceId
           ? { parent: { instanceId: row.parentInstanceId } }
           : {}),
-        title: `${deps.sessionName(row)} (continued)`,
+        title: continuedTitle(deps.sessionName(row)),
         spawnedBy: { instanceId: row.id },
       },
       "mainline",
