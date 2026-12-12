@@ -966,15 +966,10 @@
     {@attach scroller}
   >
     {#if stands(RAIL_STAGE.places)}
-      {#if onsearch}
-        <!-- The search: the Jump palette's field, standing where the rail
-             starts. On a phone's sheet a press closes the sheet and opens the
-             palette hanging from the bar's glass; on a desk, where the glass
-             stands hidden, the palette hangs from this field (GlassCard
-             `deskOpener`). The reference layout's landing took Jump off the
-             desk's glass and left this field to the sheet alone, so a desk
-             had no search (the owner, 2026-12-12: "u have also somehow
-             omitted search from the new layout"). -->
+      {#if sheet && onsearch}
+        <!-- The phone's search: the Jump palette's field, which opens Jump
+             hanging from the bar's glass, standing where the sheet starts; a
+             press closes the sheet and opens the palette. -->
         <div class="px-rail-pad-x py-rail-pad-y">
           <button
             data-slot="search"
@@ -985,7 +980,6 @@
               class:
                 "mark-line press-tint focus-inset w-full justify-start gap-space-2 px-space-3 type-body text-tx-2 cursor-text",
             })}
-            data-glass-opens="jump"
             data-share="jump"
             onclick={() => onsearch()}
             type="button"
