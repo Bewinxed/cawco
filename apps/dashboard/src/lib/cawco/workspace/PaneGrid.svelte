@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import { fromAction } from "svelte/attachments";
   import type { TransitionConfig } from "svelte/transition";
   /**
@@ -20,6 +20,7 @@
   import * as Resizable from "#lib/components/ui/resizable/index.js";
   import { IsCoarsePointer } from "#lib/hooks/is-mobile.svelte.js";
   import { firstRender } from "#lib/platform/first-render.svelte.js";
+  import { whenIdle } from "#lib/platform/idle-build.svelte.js";
   import {
     dur,
     ease,
@@ -27,11 +28,12 @@
     motionOk,
   } from "#lib/platform/motion/curves.svelte.js";
   import { screenLine } from "#lib/platform/screen-line.svelte.js";
-  import { createDeck, deckLift } from "./deck.svelte";
+  import { createDeck, deckLift, deckRest } from "./deck.svelte";
   import { gridView } from "./grid-view.svelte";
   import { layoutPolicy } from "./layout-policy.svelte";
   import Self from "./PaneGrid.svelte";
   import PaneLeaf from "./PaneLeaf.svelte";
+  import { swiping, whenStill } from "./swiping.svelte";
   import { leavesOf } from "./tree";
   import { type LeafNode, type PaneNode, workspace } from "./workspace.svelte";
 
@@ -129,14 +131,41 @@
     () => workspace.focusedLeafId
   );
   const stackAction = fromAction(stack.action);
-  /** A group's place in the deck from the focused one (the deck's `data-delta`); none for a group the tree no longer holds. */
-  const deltaOf = (id: string): number | null => {
+  /** A group's place in the deck from `focus` (the deck's `data-delta`, from the focused one); none for a group the tree no longer holds. */
+  const deltaOf = (
+    id: string,
+    focus: string = workspace.focusedLeafId
+  ): number | null => {
     const index = workspace.leaves.findIndex((one) => one.id === id);
-    const focused = workspace.leaves.findIndex(
-      (one) => one.id === workspace.focusedLeafId
-    );
+    const focused = workspace.leaves.findIndex((one) => one.id === focus);
     return index < 0 || focused < 0 ? null : index - focused;
   };
+  // The deck as it last stood still (deck.svelte.ts `deckRest`), kept by
+  // the root grid. A focus moved with no hand moving (a group chosen in the
+  // rail) turns it before the flush that draws the move, in one pass; one a
+  // hand moved turns it once the hand has set the deck down and the page is
+  // idle, so neither the release nor the set-down frame restyles a group.
+  if (!nested) {
+    $effect.pre(() => {
+      const focus = workspace.focusedLeafId;
+      untrack(() => {
+        if (deckRest.focus === focus) {
+          return;
+        }
+        if (deckRest.focus === null || !swiping.now) {
+          deckRest.focus = focus;
+          return;
+        }
+        whenStill(() =>
+          whenIdle(() => {
+            deckRest.focus = workspace.focusedLeafId;
+          })
+        );
+      });
+    });
+  }
+  /** The focused group as the deck last stood still. */
+  const restFocus = $derived(deckRest.focus ?? workspace.focusedLeafId);
 
   /** The page dots, and each dot, come and go as a fade at the control tier. */
   function fadeDots(_node: Element): TransitionConfig {
@@ -262,6 +291,7 @@
     {#if leaf}
       {@const delta = deltaOf(leaf.id)}
       {@const focused = workspace.focusedLeafId === leaf.id}
+      {@const restDelta = deltaOf(leaf.id, restFocus)}
       <!-- The deck's card (the deck's own markup, under "The deck is this
            tree" above): two boxes carry its two transforms, the outer the
            translate the deck writes and the stylesheet parks, the inner the
@@ -280,7 +310,7 @@
           undefined}
         data-deck-card={leaf.id}
         data-delta={delta ?? undefined}
-        inert={deck === true && !focused}
+        inert={deck === true && leaf.id !== restFocus}
       >
         <div
           data-pane-lift
@@ -305,6 +335,9 @@
                 (sides ? "wide" : screenLine.narrow === false)}
               {leaf}
               swipeable={(deck === true || coarse.current) && focused}
+              near={deck === true &&
+                restDelta !== null &&
+                Math.abs(restDelta) <= 1}
             />
           </div>
         </div>
