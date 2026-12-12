@@ -20,11 +20,15 @@
   /** The quiet session's folder: its machine's answer is the quiet one. */
   const QUIET_DIR = "/home/omar/src/usage-tracker";
 
+  /** The preview the working session made: its app, served on this page's own port. */
+  const ARTIFACT = "ar-rows";
+
   /**
    * No hub stands behind a states file: the page stands on the story's hub
-   * (hub-fixture.ts), which answers what the pane reads of it: the preview
-   * frame's reach check and pass, and the folder's changes as its machine
-   * answers them. What the session made, as the hub lists it, is answered
+   * (hub-fixture.ts), which answers what the pane reads of it: where the
+   * preview is served (this page's own port, which serves its app's page,
+   * routes/dev/sidebar-rows), the frame's reach check and pass, and the
+   * folder's changes as its machine answers them. What the session made, as the hub lists it, is answered
    * as each story opens (files-fixture.ts `answerFilesOf`).
    */
   detach(
@@ -39,6 +43,9 @@
         return null;
       },
       http: [
+        http.post(`*/api/artifacts/${ARTIFACT}/preview-address`, () =>
+          Response.json({ port: Number(location.port) || 80 })
+        ),
         http.all(`*${PREVIEW_PING_PATH}`, () => new Response("ok")),
         http.all(`*${PREVIEW_ENTER_PATH}`, () => new Response("ok")),
         http.post("*/api/preview-ticket", () =>
@@ -62,7 +69,6 @@
    * the story's situation (side-scenario). Every press does what it does in
    * the product.
    */
-  import { canvasPath } from "@cawco/core/stage";
   import { onDestroy, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { barGlass } from "#lib/cawco/bar-glass.svelte.js";
@@ -83,6 +89,7 @@
   import { plansState } from "#lib/cawco/stores/plans.svelte.js";
   import { previewsState } from "#lib/cawco/stores/previews.svelte.js";
   import { workItemsState } from "#lib/cawco/stores/work-items.svelte.js";
+  import { relayInFrames } from "#lib/cawco/workspace/fixtures/frame-relay.js";
   import { workspace } from "#lib/cawco/workspace/workspace.svelte.js";
   import { DRAWER_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import { DIFF_PATH, delegatesOf, PULLS, planOf } from "./side-fixture";
@@ -97,7 +104,6 @@
   // its machine answer for it is its own, whatever the other stories hold.
   const ID = quiet ? SESSIONS.idle : SESSIONS.working;
   const DELEGATES = delegatesOf(ID);
-  const ARTIFACT = "ar-rows";
 
   // What the session has, where the product reads it.
   const row = rowById(ID);
@@ -146,7 +152,7 @@
       instanceId: ID,
       artifact: {
         id: ARTIFACT,
-        kind: "component",
+        kind: "preview",
         name: "sidebar-rows",
         title: "Sidebar rows on the kit's grid",
         ask: "",
@@ -158,10 +164,8 @@
       show: "sidebar-rows-1",
       source: {
         port,
-        path: canvasPath(
-          ["src/lib/components/ui/sidebar/sidebar.stories.ts"],
-          {}
-        ),
+        path: "/dev/sidebar-rows",
+        serve: { command: "bun run dev", cwd: "apps/dashboard" },
       },
       state: "open",
     } as PanePreview;
@@ -235,7 +239,7 @@
 </script>
 
 <!-- The frame is the window: the shell fills it, as it fills the page. -->
-<div class="flex h-dvh w-dvw min-w-0 contain-layout">
+<div class="flex h-dvh w-dvw min-w-0 contain-layout" {@attach relayInFrames}>
   <Shell>
     {#snippet children()}{/snippet}
   </Shell>
