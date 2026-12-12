@@ -26,7 +26,10 @@ import type { WorkInFlight } from "@cawco/core/session/controls";
 import { CONTROL_WORK_IN_FLIGHT } from "@cawco/core/session/controls";
 import { shortId } from "@cawco/core/short-id";
 import { deriveTitleFromFirstMessage } from "@cawco/core/title";
-import { CONTINUATION_ASKER_UNREAD } from "@cawco/core/words/relaunch";
+import {
+  CONTINUATION_ASKER_UNREAD,
+  continuedTitle,
+} from "@cawco/core/words/relaunch";
 import { Effect, Latch } from "effect";
 import { ElysiaStatus, problem } from "elysia";
 import type { ClosureContext } from "./closure-context";
@@ -1679,7 +1682,7 @@ export const createContinuations = (ctx: ContinuationsContext) => {
       ...(target.bootstrap ? { bootstrap: target.bootstrap } : {}),
       ...(projectId ? { projectId } : {}),
       ...(target.account ? { account: target.account } : {}),
-      title: `${source.title} (continued)`,
+      title: continuedTitle(source.title),
       spawnedBy: { instanceId: source.instanceId },
     };
   };

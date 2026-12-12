@@ -78,6 +78,22 @@ export const CONTINUED_IN = "Continued in";
 export const continuedInWords = (title: string): string =>
   `${CONTINUED_IN} ${title}`;
 
+/** What marks a continuation's title as the source's work carried on. */
+const CONTINUED_MARK = " (continued)";
+
+/**
+ * A continuation's title: its source's, marked once however often the work
+ * has been continued, so a session continued again never reads
+ * "(continued) (continued)".
+ */
+export const continuedTitle = (title: string): string => {
+  let base = title;
+  while (base.endsWith(CONTINUED_MARK)) {
+    base = base.slice(0, -CONTINUED_MARK.length);
+  }
+  return `${base}${CONTINUED_MARK}`;
+};
+
 /**
  * Why a continuation job stopped where it stood (hub continuations.ts): who
  * asked for it, as a hub before migration 0414 stored it, does not read, so
