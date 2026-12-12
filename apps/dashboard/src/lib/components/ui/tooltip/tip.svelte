@@ -14,11 +14,12 @@
    *
    * With `lazy`, its machinery (the kit's Root, Trigger and Content) is
    * built the first time a pointer enters the control or the focus lands on
-   * it, then kept; until then the control wears what a shut trigger puts on
-   * it, so it looks and answers the same. The entry or focus that built it
-   * is handed to the built trigger, so it opens as it would have. For a
-   * control drawn once a row in a long list: built for every row as the
-   * list hydrated, two tooltips a row were 14 ms of the rail's hydration.
+   * it, never for a touch (unless `tap`), then kept; until then the control
+   * wears what a shut trigger puts on it, so it looks and answers the same.
+   * The entry or focus that built it is handed to the built trigger, so it
+   * opens as it would have. For a control drawn once a row in a long list:
+   * built for every row as the list hydrated, two tooltips a row were 14 ms
+   * of the rail's hydration.
    */
   import { type Snippet, untrack } from "svelte";
   import type { AnchorPair } from "../anchored.svelte.js";
@@ -69,8 +70,21 @@
   /** The entry or focus that built it, handed to the built trigger. */
   let asked: { node: Element; focus: boolean; pointerType: string } | null =
     null;
+  /**
+   * A touch is on the control: what it brings (its entry, the focus a tap
+   * gives) asks for no tooltip, which only a pointer at rest or the
+   * keyboard's focus opens (bits-ui's trigger ignores a touch), unless a
+   * tap opens it (`tap`). Cleared as the control loses the focus.
+   */
+  let touching = false;
   const ask = (event: PointerEvent | FocusEvent) => {
     if (built || !(event.currentTarget instanceof Element)) {
+      return;
+    }
+    if (event instanceof PointerEvent && event.pointerType === "touch") {
+      touching = true;
+    }
+    if (touching && !tap) {
       return;
     }
     asked = {
@@ -100,6 +114,9 @@
     "data-tooltip-trigger": "",
     onpointerenter: ask,
     onfocus: ask,
+    onblur: () => {
+      touching = false;
+    },
   };
   $effect(() => {
     ontoggle?.(open);

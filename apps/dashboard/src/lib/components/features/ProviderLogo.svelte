@@ -37,7 +37,7 @@
   } from "@cawco/icons/marks";
   import type { Component } from "svelte";
   import type { VariantProps } from "tailwind-variants/lite";
-  import { tv } from "#lib/utils.js";
+  import { cn, tv } from "#lib/utils.js";
 
   /** Its size by where it stands (DESIGN.md, Icons, Sizes: "12px beside meta
       text, 16px in controls and rows (the default for any unsized icon),
@@ -90,6 +90,25 @@
      (the GitHub mark) or none at all, which paints black. */
   const INK = new Set(["openai", "xai", "moonshot", "github", "linear"]);
 
+  /**
+   * A mark's classes by its look, merged once per look: a picker draws a
+   * mark on every row, each at the same look.
+   */
+  const looks = new Map<string, string>();
+  const classesOf = (
+    size: ProviderLogoLooks["size"],
+    fade: ProviderLogoLooks["fade"],
+    className: string
+  ): string => {
+    const key = `${size}|${fade}|${className}`;
+    let classes = looks.get(key);
+    if (classes === undefined) {
+      classes = cn(providerLogoVariants({ size, fade }), className);
+      looks.set(key, classes);
+    }
+    return classes;
+  };
+
   /** A provider a mark is drawn for. */
   export type MarkedProvider = keyof typeof LOGOS;
 
@@ -110,7 +129,6 @@
    * the caller keeps whatever it had been showing instead.
    */
   import { providerOf } from "#lib/cawco/provider.js";
-  import { cn } from "#lib/utils.js";
 
   let {
     model = "",
@@ -130,7 +148,7 @@
   const Logo = $derived<Component | undefined>(
     Object.hasOwn(LOGOS, key) ? LOGOS[key as MarkedProvider] : undefined
   );
-  const classes = $derived(cn(providerLogoVariants({ size, fade }), className));
+  const classes = $derived(classesOf(size, fade, className));
 
   // A `Record` lookup returns the component or `undefined`; that is the signal
   // the caller's own glyph should keep standing. So the whole body is guarded.
@@ -144,7 +162,6 @@
     does on every other icon in the app.
   -->
   <Logo
-    data-provider-logo-class={classes}
     aria-hidden="true"
     data-slot="provider-logo"
     data-ink={INK.has(key) || undefined}

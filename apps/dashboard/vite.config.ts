@@ -454,17 +454,17 @@ export default defineConfig(({ command }) => {
       sveltekit({
         preprocess: vitePreprocess(),
         /*
-         * `fragments: "tree"`: a template is made once with createElement,
-         * not parsed from a string by `innerHTML`. Each `innerHTML` parse
-         * cost Chromium about 1.3ms at 4x CPU whatever the template's size
-         * (a parser set up per call), and New Session's first open parses
-         * 69 of them in its tap: with "tree" the tap to its first frame is
-         * 340 against 548ms at 4x CPU and 77 against 120ms unthrottled
-         * (median of 5 cold opens, production build), and a phone's page
-         * load parses 31-36ms of HTML against 78-90. The page's CSP sets no
-         * Trusted Types, so either works here.
+         * Svelte's default fragments (`"html"`: a template parsed once from
+         * a string). `"tree"` (built with createElement) is no faster here:
+         * in WebKit, every iPhone's engine, New Session's cold open was 100
+         * against 95ms to its first frame and the page load to the shell
+         * 235 against 235ms (Playwright's WebKit, unthrottled, median of 7);
+         * in Chromium at 4x CPU 278 against 277ms and 154 against 154ms
+         * (median of 7). Tree's lead in a Chromium trace (325 against 505ms
+         * at 4x) is the trace's own cost, laid on each template's parse: with
+         * no trace recording, the two stand level.
          */
-        compilerOptions: { experimental: { async: true }, fragments: "tree" },
+        compilerOptions: { experimental: { async: true } },
         adapter: precompressAll(adapter({ out: BUILD_OUT })),
         experimental: { remoteFunctions: true },
         version: { name: BUILD_VERSION },

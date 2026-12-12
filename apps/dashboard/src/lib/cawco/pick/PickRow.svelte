@@ -15,13 +15,14 @@
    * With `meter` (an account's room) the second line leads with the room
    * as the house ring, its words saying the figure.
    *
-   * The trailing slot holds the check on the one the session shows, or the
-   * live dot while the row's limit is checked again. A row at its limit
-   * stays a pick: its name goes muted and its second line says the limit in
-   * the status ink. Once the limit holds, the force (Move anyway, Pick
-   * anyway) stands before the trailing slot in the grant look (DESIGN.md: a
-   * choice wider than what was asked is never made more inviting). A row
-   * that can't be picked at all is disabled, its second line saying why.
+   * The trailing slot holds the check on the one the session shows (only
+   * that row builds one), or the live dot while the row's limit is checked
+   * again. A row at its limit stays a pick: its name goes muted and its
+   * second line says the limit in the status ink. Once the limit holds, the
+   * force (Move anyway, Pick anyway) stands before the trailing slot in the
+   * grant look (DESIGN.md: a choice wider than what was asked is never made
+   * more inviting). A row that can't be picked at all is disabled, its
+   * second line saying why.
    *
    * In a context menu's PickList (pick-host.ts) the option is a radio item
    * of the menu's own and the force a menu item, so the menu's keys reach
@@ -36,6 +37,7 @@
   import { glideHere } from "#lib/components/ui/tooltip/glide.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { IconCheck } from "#lib/icons.js";
+  import { crossIn, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import type { MeterState } from "../usage";
   import UsageRing from "../usage/UsageRing.svelte";
   import { pickHost } from "./pick-host";
@@ -53,6 +55,8 @@
     mono = false,
     force,
     meter = null,
+    tracks = false,
+    class: className,
     onpick,
   }: {
     /** The lead slot's mark: the account's dot, the model's maker. */
@@ -77,6 +81,14 @@
     force?: { action: string; onforce: () => void };
     /** A budget's share as a meter (DESIGN.md: a fact with a shape is drawn): the ring leading the second line, which says its figure. */
     meter?: { share: number; state: MeterState } | null;
+    /**
+     * The row lays out on tracks of its own (PickList's `PICK_ROW_COLS`,
+     * read as `--row-cols` from around it), for a list that lays its rows
+     * out itself (ModelSection); without it, on its PickList's.
+     */
+    tracks?: boolean;
+    /** Its box's place in the list around it, with `tracks`. */
+    class?: string;
     onpick: () => void;
   } = $props();
 
@@ -90,6 +102,13 @@
       event.preventDefault();
     }
   };
+  /**
+   * The check stands on the picked row alone, fading in and out as the pick
+   * moves (--duration-fast, ease-out). Drawn hidden on every other row, it
+   * was four elements and two components a row, built for one to show.
+   */
+  const fadeCheck = (node: Element) =>
+    motionOk.current ? crossIn(node) : { duration: 0 };
   const OPTION =
     "group row-cells row-start-1 rounded-sm border-none bg-transparent px-0 py-space-2 text-start text-tx select-none press-tint transition-control aria-disabled:cursor-not-allowed";
 </script>
@@ -139,19 +158,22 @@
   >
     {#if checking}
       <LiveDot size="row" />
-    {:else}
-      <IconCheck
-        aria-hidden="true"
-        class="size-icon-16 text-accent opacity-0 group-aria-checked:opacity-100 group-aria-selected:opacity-100 motion-safe:transition-[opacity] motion-safe:duration-(--duration-fast) motion-safe:ease-out"
-      />
+    {:else if picked}
+      <span class="grid" transition:fadeCheck
+        ><IconCheck aria-hidden="true" class="size-icon-16 text-accent" /></span
+      >
     {/if}
   </span>
 {/snippet}
 
 <!-- Spans its PickList's shared columns via `row-cells` (`grid-cols-subgrid`),
      so every row's lead, body, force button, and trailing check stay locked to
-     the same vertical rails across the list. -->
-<div data-slot="pick-row" class="row-cells">
+     the same vertical rails across the list; with `tracks`, the same columns
+     are its own. -->
+<div
+  data-slot="pick-row"
+  class={tracks ? ["rows-grid items-center", className] : "row-cells"}
+>
   <Tip {glide} label={full} lazy side="right" title={name}>
     {#snippet children(tip)}
       {#if inMenu}
