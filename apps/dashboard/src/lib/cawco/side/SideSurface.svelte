@@ -30,8 +30,8 @@
    * (`pt-(--side-room)`, never a margin) and names the scroll timeline the
    * head's scroll edge effect plays on (`scroll-timeline-transcript-head`,
    * HeadFade under the head), so at rest its first line clears the head and
-   * scrolled it blurs and fades beneath it, as a transcript does under its
-   * pane's bar. A page in a frame that is not CawCo's own document stands
+   * scrolled it blurs and fades beneath it on a soft edge, as a transcript
+   * does under its pane's tabs, the glass reading over the rest. A page in a frame that is not CawCo's own document stands
    * under the room instead (PreviewPane): its layout is not ours to push
    * down.
    *
@@ -631,11 +631,14 @@
   <!-- The scroll edge effect under the head (HeadFade, as BarFloat draws
        it): what scrolls beneath the head blurs and fades into the ground
        it stands on, from the first scroll; clear at rest and over a page
-       in a frame, which names no timeline here. -->
-  <HeadFade
-    band="var(--side-room)"
-    tint={recessed ? "ground-below" : "ground-here"}
-  />
+       in a frame, which names no timeline here. A soft edge (Apple's scroll
+       edge effect, "soft" over a hard one's opaque band): the transcript's
+       own depth under its tabs (`--spacing-space-6`), its glass capsules
+       reading over what passes under them on their own material, and the
+       page under the head's height still in view, never a head's height of
+       it hidden (the owner, 2026-12-12: "there's too much fade at the top
+       of the preview too"). -->
+  <HeadFade tint={recessed ? "ground-below" : "ground-here"} />
   <header
     data-slot="side-head"
     data-fitted={all.length > 0 || undefined}
