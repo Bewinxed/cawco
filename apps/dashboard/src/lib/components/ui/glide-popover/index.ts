@@ -1,4 +1,35 @@
+import { MediaQuery } from "svelte/reactivity";
+import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
 import { tv } from "#lib/utils.js";
+import type { AnchorSpot, Placement } from "../anchored.svelte.js";
+
+const phone = new MediaQuery(PHONE_QUERY);
+
+/**
+ * Where a glide surface stands (kit anchored.svelte.ts): under its trigger,
+ * or the element its site names, at the end its site asks for. On a phone
+ * the surface is the screen's width less its gutters (`w-float-phone-w`
+ * below), wider than the room on either side of any trigger, so no end of
+ * it lines up with its trigger's: it stands centred on it and kept inside
+ * the screen, whole under it, else whole over it, else capped on the side
+ * with more room. Lined up at an end, every try overflowed the screen's
+ * side, and the first that held it was the trigger's own side, capped: a
+ * chip near the screen's foot opened its surface under it, squeezed, with
+ * the screen's room above.
+ */
+export function glidePlacement(at: {
+  align: "start" | "end" | "center";
+  anchor?: HTMLElement | AnchorSpot | null;
+  inset: number;
+}): Placement {
+  return {
+    side: "bottom",
+    sideOffset: 6,
+    align: phone.current ? "center" : at.align,
+    collisionPadding: at.inset,
+    customAnchor: at.anchor ?? undefined,
+  };
+}
 
 /**
  * The new-session form's popover surface, the one NsPopover and
@@ -18,8 +49,10 @@ import { tv } from "#lib/utils.js";
  * permission rows never wrap, so their popover takes the rows' width, and
  * Full Send's question under them wraps inside it, never widening it
  * (PermissionSection); a `fit` surface (`data-fit`) takes its content's. Its rows are menu items, 44px
- * tall on touch (The 44 Touch Rule); a kit Button keeps its drawn size and
- * reaches 44px through its own `hitbox`. Content never outgrows the
+ * tall on touch (The 44 Touch Rule); a kit control (anything the kit draws
+ * names its part, `data-slot`: a Button, a crumb, a segment) keeps its drawn
+ * size and reaches 44px through its own `hitbox`, so a segment stays in its
+ * track and the crumbs keep one height. Content never outgrows the
  * surface: a wide row shrinks. The fit and the permission rows' width hold at
  * every width, a phone's included, so the phone's width stands only where
  * neither does. Its width is the caller's `--ns-pop-width` (a token's length
@@ -29,7 +62,7 @@ import { tv } from "#lib/utils.js";
  * ladder (theme.css `surface`), two steps above what it opens from.
  */
 export const glidePopoverVariants = tv({
-  base: "relative z-(--layer-float) grid max-h-110 w-glide-w origin-[var(--kit-origin,top_left)] translate-0 scale-100 grid-cols-1 content-start gap-ns-pop-gap overflow-auto rounded-lg surface p-space-2 opacity-100 outline-off transition-[opacity] duration-(--duration-slow) ease-drawer not-data-fit:has-[[data-slot=perms][data-embedded=true]]:w-max not-data-fit:has-[[data-slot=perms][data-embedded=true]]:max-w-float-room-w data-fit:max-h-none data-fit:w-max data-fit:max-w-float-phone-w data-fit:min-w-glide-min-w-fit data-fit:overflow-visible motion-safe:transition-[opacity,scale,translate] motion-safe:data-[state=closed]:animate-ns-pop-out motion-safe:data-[state=open]:animate-ns-pop-in max-phone:not-data-fit:max-h-glide-max-h-phone max-phone:not-data-fit:not-has-[[data-slot=perms][data-embedded=true]]:w-float-phone-w coarse:[:where(&_button:not([data-slot=button]))]:min-h-row",
+  base: "relative z-(--layer-float) grid max-h-110 w-glide-w origin-[var(--kit-origin,top_left)] translate-0 scale-100 grid-cols-1 content-start gap-ns-pop-gap overflow-auto rounded-lg surface p-space-2 opacity-100 outline-off transition-[opacity] duration-(--duration-slow) ease-drawer not-data-fit:has-[[data-slot=perms][data-embedded=true]]:w-max not-data-fit:has-[[data-slot=perms][data-embedded=true]]:max-w-float-room-w data-fit:max-h-none data-fit:w-max data-fit:max-w-float-phone-w data-fit:min-w-glide-min-w-fit data-fit:overflow-visible motion-safe:transition-[opacity,scale,translate] motion-safe:data-[state=closed]:animate-ns-pop-out motion-safe:data-[state=open]:animate-ns-pop-in max-phone:not-data-fit:max-h-glide-max-h-phone max-phone:not-data-fit:not-has-[[data-slot=perms][data-embedded=true]]:w-float-phone-w coarse:[:where(&_button:not([data-slot]))]:min-h-row",
   variants: {
     /**
      * Its inset: the sheet's own (`roomy`), or the ladder's 4px round a menu

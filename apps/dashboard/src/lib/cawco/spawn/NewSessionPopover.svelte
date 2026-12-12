@@ -13,11 +13,15 @@
    * As a dialog's card does, the popover is the frame and recesses, and the
    * form's body stands raised on it (The Frame Recesses Rule). Esc or a
    * press outside closes it and the focus goes back to whatever held it;
-   * the prompt takes the keys as it opens. Under 640px it is the bottom
-   * sheet (NewSessionDialog).
+   * the prompt takes the keys as it opens. Under 640px, and on a phone held
+   * either way, it is the bottom sheet (NewSessionDialog).
    */
   import { MediaQuery } from "svelte/reactivity";
   import { Popover, PopoverContent } from "#lib/components/ui/popover/index.js";
+  import {
+    PHONE_HELD_QUERY,
+    PHONE_QUERY,
+  } from "#lib/hooks/is-mobile.svelte.js";
 
   import type { ContinueSource } from "../continue.svelte";
   import NewSessionDialog from "./NewSessionDialog.svelte";
@@ -46,7 +50,13 @@
     onexitcontinue?: () => void;
   } = $props();
 
-  const mobile = new MediaQuery("(max-width: 640px)");
+  /**
+   * The sheet under the phone line, and on a phone held either way: turned
+   * on its side, a phone is no desk, and the sheet stays the sheet, with
+   * whatever its form has open (it would remount as the desk's popover,
+   * 390px tall, its open layer gone). The house's lines (hooks/is-mobile).
+   */
+  const mobile = new MediaQuery(`${PHONE_QUERY}, ${PHONE_HELD_QUERY}`);
   let card = $state<HTMLElement | null>(null);
   let form = $state<NewSessionForm>();
   /** The rail's Start session, marked where it stands (Sidebar). */

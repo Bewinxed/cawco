@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Popover } from "bits-ui";
-  import type { Snippet } from "svelte";
+  import { type Snippet, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { layerProps } from "#lib/components/ui/anchored.svelte.js";
   /**
@@ -20,8 +20,12 @@
     own,
     pressable,
   } from "#lib/components/ui/floating-presence.js";
-  import { glidePopoverVariants } from "#lib/components/ui/glide-popover/index.js";
+  import {
+    glidePlacement,
+    glidePopoverVariants,
+  } from "#lib/components/ui/glide-popover/index.js";
   import PopoverRoot from "#lib/components/ui/popover/popover.svelte";
+  import { touchAway } from "#lib/components/ui/touch-away.js";
   import { dur, ease } from "#lib/platform/motion/curves.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { cn } from "#lib/utils.js";
@@ -34,7 +38,19 @@
     screenInset,
   } from "./popover-group.svelte";
 
-  let { children }: { children: Snippet } = $props();
+  let {
+    children,
+    open: held = true,
+  }: {
+    children: Snippet;
+    /**
+     * What holds the triggers is open (New Session's form). As it shuts
+     * (×, Escape, a swipe down) its open member shuts with it, in the same
+     * frame: kept open, the surface stood over the sheet as it slid away
+     * until the sheet's exit had played and the form unmounted.
+     */
+    open?: boolean;
+  } = $props();
 
   /** Its inset from the screen's edge (`screenInset`). */
   const inset = $derived(screenInset());
@@ -89,13 +105,22 @@
    * from where it was drawn while the surface morphs (`data-anchor-glide`,
    * kit anchored.svelte.ts).
    */
-  const layer = layerProps(() => ({
-    side: "bottom",
-    sideOffset: 6,
-    align: surface?.align ?? "start",
-    collisionPadding: inset,
-    customAnchor: surface?.trigger ?? undefined,
-  }));
+  const layer = layerProps(() =>
+    glidePlacement({
+      align: surface?.align ?? "start",
+      anchor: surface?.trigger,
+      inset,
+    })
+  );
+  /** A press on any member's trigger keeps the surface: it glides there, or that trigger shuts it. */
+  const keeps = () => group.members.map((member) => member.trigger);
+  const away = touchAway(keeps);
+
+  $effect(() => {
+    if (!held) {
+      untrack(() => active)?.onchange(false);
+    }
+  });
 
   const reduceMotion = new MediaQuery("(prefers-reduced-motion: reduce)");
   /**
@@ -127,7 +152,7 @@
         fill: "backwards",
       });
     }
-    if (member.trapFocus && !asked) {
+    if (member.takeFocus && !asked) {
       node
         .querySelector<HTMLElement>(
           'input:not([disabled]), button:not([disabled]), [tabindex="0"]'
@@ -196,18 +221,18 @@
           const { target } = event;
           if (
             target instanceof Node &&
-            group.members.some((member) => member.trigger?.contains(target))
+            keeps().some((kept) => kept?.contains(target))
           ) {
             event.preventDefault();
           }
         }}
         onOpenAutoFocus={(event) => {
-          if (!surface?.trapFocus) {
+          if (!surface?.takeFocus) {
             event.preventDefault();
           }
         }}
         style={`--ns-pop-width:${popoverWidth(surface.width)}`}
-        trapFocus={surface.trapFocus}
+        trapFocus={false}
       >
         {#snippet child({ props, open })}
           {@const seen = drawn(props)}
@@ -218,6 +243,7 @@
                  press draws it as it was left, nothing mounted. -->
           <div
             {...layer}
+            {@attach away}
             class={seen ? undefined : "invisible content-visibility-hidden"}
             data-offscreen={!seen || undefined}
             data-anchor-glide={morphing || undefined}

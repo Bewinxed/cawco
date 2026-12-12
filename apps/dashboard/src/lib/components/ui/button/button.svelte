@@ -216,11 +216,12 @@
       },
       /** Its words and mark along its width, once it is wider than they
           are: from the start, as a row of a list does (a directory's row,
-          Add task in a column's foot), or the words at the start and the
-          mark at the end, as a select trigger's (DESIGN.md, Inputs and
-          fields: "Select trigger: the input's look with a sort-vertical
-          glyph"). */
-      align: { row: "justify-start", trigger: "justify-between" },
+          Add task in a column's foot), its words' lines starting there too
+          (a name in a growing span read centred, a button's own
+          alignment), or the words at the start and the mark at the end, as
+          a select trigger's (DESIGN.md, Inputs and fields: "Select trigger:
+          the input's look with a sort-vertical glyph"). */
+      align: { row: "justify-start text-start", trigger: "justify-between" },
       /** Drawn only in the wide layout: under the phone breakpoint (DESIGN.md,
           Layout, Breakpoints: 640px) the phone reaches the same action
           elsewhere. */

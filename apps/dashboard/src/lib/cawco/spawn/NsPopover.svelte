@@ -30,8 +30,12 @@
     own,
     pressable,
   } from "#lib/components/ui/floating-presence.js";
-  import { glidePopoverVariants } from "#lib/components/ui/glide-popover/index.js";
+  import {
+    glidePlacement,
+    glidePopoverVariants,
+  } from "#lib/components/ui/glide-popover/index.js";
   import PopoverRoot from "#lib/components/ui/popover/popover.svelte";
+  import { touchAway } from "#lib/components/ui/touch-away.js";
   import { whenIdle } from "#lib/platform/idle-build.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { cn } from "#lib/utils.js";
@@ -55,7 +59,7 @@
     fit = false,
     gap = 0,
     align = "start",
-    trapFocus = true,
+    takeFocus = true,
     tall = false,
     pad = "roomy",
     anchor = null,
@@ -90,7 +94,13 @@
     fit?: boolean;
     gap?: number;
     align?: "start" | "end" | "center";
-    trapFocus?: boolean;
+    /**
+     * The focus moves into it as it opens (its first control, or what asks
+     * for it). It never holds the focus there: it is a part of the form
+     * that holds nothing, so a tap in a field outside it puts the caret
+     * there as it shuts. The `@` / `/` menu takes none: the prompt keeps it.
+     */
+    takeFocus?: boolean;
     /**
      * As tall as the room on its side of its trigger, past the form's cap: a
      * surface whose list is its subject (the location's repositories), so
@@ -127,13 +137,10 @@
   /** Its inset from the screen's edge (`screenInset`). */
   const inset = $derived(screenInset());
   /** Its layer's box: on its trigger, or the element its site names (kit anchored.svelte.ts). */
-  const layer = layerProps(() => ({
-    side: "bottom",
-    sideOffset: 6,
-    align,
-    collisionPadding: inset,
-    customAnchor: anchor ?? undefined,
-  }));
+  const layer = layerProps(() => glidePlacement({ align, anchor, inset }));
+  /** A press on the element it stands on keeps it, as one on its trigger does. */
+  const keeps = () => [anchor instanceof HTMLElement ? anchor : null];
+  const away = touchAway(keeps);
 
   /**
    * Inside an NsPopoverGroup this is only a trigger: the group owns the one
@@ -176,8 +183,8 @@
     get tall() {
       return tall;
     },
-    get trapFocus() {
-      return trapFocus;
+    get takeFocus() {
+      return takeFocus;
     },
     get trigger() {
       return triggerEl;
@@ -270,22 +277,21 @@
           }
         }}
         onInteractOutside={(event) => {
-          // A press on the element it stands on keeps it, as on its trigger.
+          const { target } = event;
           if (
-            anchor instanceof HTMLElement &&
-            event.target instanceof Node &&
-            anchor.contains(event.target)
+            target instanceof Node &&
+            keeps().some((kept) => kept?.contains(target))
           ) {
             event.preventDefault();
           }
         }}
         onOpenAutoFocus={(event) => {
-          if (!trapFocus) {
+          if (!takeFocus) {
             event.preventDefault();
           }
         }}
         style={`--ns-pop-width:${popoverWidth(width)};--ns-pop-gap:${gap}px`}
-        {trapFocus}
+        trapFocus={false}
       >
         {#snippet child({ props, open })}
           {@const seen = open || drawn(props)}
@@ -294,6 +300,7 @@
                (`data-offscreen`: out of the top layer, its loops still). -->
           <div
             {...layer}
+            {@attach away}
             class={seen ? undefined : "invisible"}
             data-offscreen={!seen || undefined}
             inert={!seen}

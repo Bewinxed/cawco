@@ -286,7 +286,7 @@
    * A location set with Enter or "Use this folder": its popover closes and
    * the prompt takes the keys again, caret after what is already written.
    * Focus moves as the popover closes (`promptAfterClose`): while it is open
-   * it keeps focus inside itself. A popover closed any other way (Escape)
+   * the focus stands in it. A popover closed any other way (Escape)
    * returns focus to its chip.
    */
   let promptNext = false;
@@ -2379,7 +2379,15 @@
     }
   }
   function bodyScroll() {
-    if (popover) {
+    // A scroll while a field in the open chip's layer holds the focus is
+    // the layer's chip brought back into sight as the keyboard rises (kit
+    // anchored.svelte.ts): the layer stays open with the field typed in.
+    if (
+      popover &&
+      !document.activeElement?.matches(
+        "[data-ns-pop] :is(input, textarea, [contenteditable])"
+      )
+    ) {
       popover = null;
     }
   }
@@ -2470,17 +2478,21 @@
        Back. -->
 <!-- A capped body fades the edge it has more to scroll to (the house edge
        fade): where the system hides its scrollbar (macOS), that edge is
-       what says the form runs on past it. In the sheet its scroll padding
+       what says the form runs on past it. In the sheet (a phone held
+       either way, NewSessionPopover) its scroll padding
        is the room it rests clear of the kit's head by (the kit's
        `sheetScroller`, with the form's own space-3 under it): the prompt
        revealed above a keyboard stops there, never under the title. -->
 <div
   data-slot="body"
   class={[
-    "fai-scroll kit-edge-fade-block group min-h-0 flex-initial overflow-auto rounded-lg px-space-4 pt-space-4 pb-space-6 max-phone:-mx-space-1 max-phone:touch-pan-y max-phone:overscroll-contain max-phone:rounded-none max-phone:bg-transparent max-phone:px-space-1 max-phone:pb-space-4",
+    "fai-scroll kit-edge-fade-block group min-h-0 flex-initial overflow-auto",
+    sheet
+      ? "-mx-space-1 touch-pan-y overscroll-contain rounded-none bg-transparent px-space-1 pb-space-4"
+      : "rounded-lg px-space-4 pt-space-4 pb-space-6",
     sheet && !moveStep
-      ? "max-phone:pt-ns-body-top max-phone:scroll-pt-ns-body-top max-phone:scroll-timeline-transcript-head"
-      : "max-phone:pt-space-3",
+      ? "pt-ns-body-top scroll-pt-ns-body-top scroll-timeline-transcript-head"
+      : sheet && "pt-space-3",
   ]}
   data-stepped={moveStep || undefined}
   data-vaul-no-drag
@@ -2490,7 +2502,7 @@
   <!-- One popover surface for every chip in the form: the composer's and
          the chosen model's effort and permission chips glide between each
          other. -->
-  <NsPopoverGroup>
+  <NsPopoverGroup {open}>
     <!-- One track as wide as the body (`grid-cols-1`, a minmax(0, 1fr)
          track), here and in the composer: a chip's long folder never widens
          the sheet past the screen, its label ends in its ellipsis instead. -->

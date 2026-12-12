@@ -262,6 +262,33 @@
           getComputedStyle(ref).getPropertyValue("--sheet-room-rest")
         ) || 0
       : 0;
+
+  /**
+   * vaul's press handlers, never handed a press in a field: vaul takes
+   * pointer capture on every press in the sheet, which leaves a text field
+   * without iOS's hold-to-select and Paste callout. The press itself goes on
+   * through the page to the document, where bits-ui hears a press outside
+   * an open layer and shuts it (a tap in the prompt shuts the chip's
+   * layer). Stopped before vaul, at the field, it never reached the
+   * document: the layer stayed open over the prompt.
+   */
+  const fieldsFree = (props: Record<string, unknown>) => {
+    const press = props.onpointerdown;
+    return {
+      ...props,
+      onpointerdown: (event: PointerEvent) => {
+        if (
+          event.target instanceof Element &&
+          event.target.closest("input, textarea, select, [contenteditable]")
+        ) {
+          return;
+        }
+        if (typeof press === "function") {
+          press(event);
+        }
+      },
+    };
+  };
 </script>
 
 <!-- It renders where it opens, its scrim and its sheet in the top layer
@@ -313,7 +340,7 @@
     {...restProps}
   >
     {#snippet child({ props, open })}
-      <DrawerFrame {hosted} {open} {props}>
+      <DrawerFrame {hosted} {open} props={fieldsFree(props)}>
         {@render body()}
       </DrawerFrame>
     {/snippet}
@@ -429,21 +456,5 @@
       ><MorphText text={title} wrap /></DrawerPrimitive.Title
     >
   {/if}
-  <!-- vaul takes pointer capture on every press in the sheet, which leaves
-         a text field without iOS's hold-to-select and Paste callout: a press
-         that starts in a field never reaches it. -->
-  <div
-    class="contents"
-    onpointerdown={(event) => {
-      if (
-        event.target instanceof Element &&
-        event.target.closest("input, textarea, select, [contenteditable]")
-      ) {
-        event.stopPropagation();
-      }
-    }}
-    role="presentation"
-  >
-    {@render children?.()}
-  </div>
+  {@render children?.()}
 {/snippet}
