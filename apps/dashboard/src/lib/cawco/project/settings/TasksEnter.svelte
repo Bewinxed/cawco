@@ -538,7 +538,7 @@
             variant="ghost"
           />
           <Button
-            seat={primary}
+            {primary}
             {disabled}
             label={words.tasks.leaveTie.act}
             onclick={leaveTie}
@@ -547,10 +547,10 @@
         </div>
       </section>
     </div>
-  {/if}
-
-  {#if setupHome !== null}
-    <!-- The tie's setup, unfolding from its tile: the house's opened form
+  {:else if setupHome !== null}
+    <!-- Leaving the tie closes its setup, and opening the setup puts the
+         leave away: one form stands, holding the primary. The tie's setup,
+         unfolding from its tile: the house's opened form
          (opened-form.ts), its head the service it ties to. -->
     <div transition:unfold>
       <section
@@ -791,7 +791,7 @@
                   variant="ghost"
                 />
                 <Button
-                  seat={primary}
+                  {primary}
                   disabled={!canSaveTie}
                   label={words.tasks.saveTie}
                   onclick={saveTie}

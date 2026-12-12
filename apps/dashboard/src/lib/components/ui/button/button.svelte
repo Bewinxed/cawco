@@ -8,14 +8,14 @@
   import type { VariantProps } from "tailwind-variants/lite";
   import type { GlyphSide } from "#lib/components/ui/glyph-swap/index.js";
   import { cn, tv, type WithElementRef } from "#lib/utils.js";
-  import type { PrimaryClaim } from "./primary-seat.svelte.js";
+  import type { PrimaryClaim } from "./primary-claim.js";
 
   /**
    * The surface's one prominent action, filled coral (DESIGN.md, Colour,
    * focus and type: "one `primary` button per surface, on the act the
    * surface is for"). No variant draws it: a Button draws it while it holds
-   * its surface's claim (`seat`, primary-seat.svelte.ts), so a surface
-   * holds at most one and every other action is the neutral.
+   * its surface's claim (`primary`, primary-claim.ts), and every other
+   * action is the neutral.
    */
   const PRIMARY = "control-primary text-on-accent";
 
@@ -271,7 +271,7 @@
   /**
    * The primary's look on an element the kit's Button does not render (a
    * toast's action, which sonner draws), for a claim only, as Button's
-   * `seat` is: its surface holds that one act.
+   * `primary` is: its surface holds that one act.
    */
   export function primaryLook(
     _claim: PrimaryClaim,
@@ -293,11 +293,9 @@
       variant?: ButtonVariant;
       /**
        * Its surface's claim on the primary (`claimPrimary()`): while it
-       * holds it, it draws the surface's one primary over its variant; a
-       * claim that yields gives the variant back while another holds the
-       * surface's seat.
+       * holds it, it draws the surface's one primary over its variant.
        */
-      seat?: PrimaryClaim;
+      primary?: PrimaryClaim;
       size?: ButtonSize;
       /**
        * The button's words, for a button that runs something: with `label`
@@ -364,14 +362,13 @@
 
 <script lang="ts">
   import PendingContent, { whileIdle } from "./pending-content.svelte";
-  import { seatHere } from "./primary-seat.svelte.js";
   import RimCountdown from "./rim-countdown.svelte";
   import { armMs } from "./timing.js";
 
   let {
     class: className,
     variant = "neutral",
-    seat,
+    primary,
     size = "default",
     tone,
     intent,
@@ -420,24 +417,13 @@
     ...restProps
   }: ButtonProps = $props();
 
-  /** The seat of the surface it stands on, where its claim takes its place. */
-  const surface = seatHere();
-  /** How it stands on its surface's seat while it holds a claim. */
-  const holder = $derived(
-    seat
-      ? { claim: seat, words: () => ref?.textContent?.trim() || label || "" }
-      : undefined
-  );
-  /** It draws its surface's primary: it holds the claim, and the claim draws there. */
-  const primary = $derived(
-    holder !== undefined && (surface?.draws(holder) ?? true)
-  );
-  $effect(() => (holder && surface ? surface.hold(holder) : undefined));
+  /** It draws its surface's primary: it holds the claim. */
+  const coral = $derived(primary !== undefined);
 
   const classes = $derived(
     cn(
       buttonVariants({
-        variant: primary ? "neutral" : variant,
+        variant: coral ? "neutral" : variant,
         size,
         tone,
         intent,
@@ -462,7 +448,7 @@
         head,
         current,
       }),
-      primary && PRIMARY,
+      coral && PRIMARY,
       confirm !== undefined && "relative",
       className
     )
@@ -550,7 +536,7 @@
     class={classes}
     data-box={iconOnly || undefined}
     data-slot="button"
-    data-variant={primary ? "primary" : variant}
+    data-variant={coral ? "primary" : variant}
     href={disabled ? undefined : href}
     {onclick}
     {onkeydown}
@@ -570,7 +556,7 @@
     data-armed={armed || undefined}
     data-box={iconOnly || undefined}
     data-slot="button"
-    data-variant={primary ? "primary" : variant}
+    data-variant={coral ? "primary" : variant}
     {disabled}
     onclick={press}
     onfocusout={focusout}

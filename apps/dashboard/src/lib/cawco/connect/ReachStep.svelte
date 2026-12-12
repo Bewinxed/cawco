@@ -542,7 +542,7 @@
               onclick={addOverSsh}
               {pending}
               pendingLabel="Adding…"
-              seat={primary}
+              {primary}
             />
           </div>
         {:else}
@@ -694,7 +694,7 @@
               data-copied={copied || undefined}
               disabled={!line || copied}
               onclick={copyCommand}
-              seat={primary}
+              {primary}
             >
               <span class="grid" data-box>
                 <span

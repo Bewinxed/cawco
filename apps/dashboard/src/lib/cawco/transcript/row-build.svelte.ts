@@ -281,16 +281,6 @@ export class RowBuild {
     );
   };
 
-  /** Dev-only: the gate that catches an accidentally tracked session read. */
-  readonly countBuild = (): void => {
-    if (!import.meta.env.DEV || typeof window === "undefined") {
-      return;
-    }
-    window.__transcriptBuilds ??= {};
-    const key = this.#host.session.instanceId;
-    window.__transcriptBuilds[key] = (window.__transcriptBuilds[key] ?? 0) + 1;
-  };
-
   readonly built = $derived.by<Built>(() => {
     track(this.secondStep);
     track(this.fronted);
@@ -420,7 +410,6 @@ export class RowBuild {
       this.foldInSteps(steps);
       return this.STILL_BUILD();
     }
-    this.countBuild();
     this.builtPrint = this.printOf();
     return this.build();
   }

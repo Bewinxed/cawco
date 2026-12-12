@@ -17,7 +17,7 @@
   import type { GlyphSide } from "#lib/components/ui/glyph-swap/index.js";
   import type { ButtonVariant } from "./button.svelte";
   import Button from "./button.svelte";
-  import type { PrimaryClaim } from "./primary-seat.svelte.js";
+  import type { PrimaryClaim } from "./primary-claim.js";
 
   let {
     flow,
@@ -29,7 +29,7 @@
     icon,
     iconFrom,
     variant,
-    seat,
+    primary,
     work = 1400,
   }: {
     flow: "succeeds" | "fails" | "confirms" | "icon";
@@ -42,7 +42,7 @@
     iconFrom?: GlyphSide;
     variant?: ButtonVariant;
     /** Its surface's claim on the primary. */
-    seat?: PrimaryClaim;
+    primary?: PrimaryClaim;
     /** How long the mock work runs, ms. */
     work?: number;
   } = $props();
@@ -80,6 +80,6 @@
   onclick={run}
   {pending}
   {pendingLabel}
-  {seat}
+  {primary}
   {variant}
 />

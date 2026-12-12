@@ -14,7 +14,10 @@
    */
   import { accountsWords } from "@cawco/core/words/accounts";
   import type { TransitionConfig } from "svelte/transition";
-  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import {
+    Button,
+    type PrimaryClaim,
+  } from "#lib/components/ui/button/index.js";
   import { CopyButton } from "#lib/components/ui/copy-button/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
@@ -26,20 +29,12 @@
   } from "#lib/platform/motion/curves.svelte.js";
   import type { DeviceFlow } from "./device.svelte";
 
-  /**
-   * Its machine's sign-in is a row's act in a list of machines (the setup's,
-   * an account's machines), each row carrying the same act: it yields, so
-   * the first row standing draws the surface's primary and the others the
-   * neutral, and a way on the surface holds itself steps them all down
-   * (ui/button primary-seat).
-   */
-  const primary = claimPrimary({ yields: true });
-
   let {
     flow,
     machine,
     online,
     start,
+    primary,
   }: {
     /** The machine's sign-in, once one is made. */
     flow: DeviceFlow | undefined;
@@ -47,6 +42,12 @@
     online: boolean;
     /** Start sign-in (and Start again): mints a code, making the flow first where none is. */
     start: () => void;
+    /**
+     * Its surface's claim on the primary, where its machine's sign-in is the
+     * surface's act: a list of machines whose rows each carry it hands it to
+     * one row.
+     */
+    primary?: PrimaryClaim;
   } = $props();
 
   const words = accountsWords.device;
@@ -142,7 +143,7 @@
           rel="noopener noreferrer"
           size="sm"
           target="_blank"
-          seat={primary}
+          {primary}
         />
       {:else if online}
         <Button
@@ -153,7 +154,7 @@
           pending={phase === "starting"}
           pendingLabel={words.starting}
           size="sm"
-          seat={primary}
+          {primary}
         />
       {/if}
     </div>

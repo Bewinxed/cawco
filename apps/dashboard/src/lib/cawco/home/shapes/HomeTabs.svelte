@@ -115,7 +115,7 @@
       class="w-full"
       onclick={onstart}
       size="lg"
-      seat={fleet.needs.length > 0 ? undefined : primary}
+      primary={fleet.needs.length > 0 ? undefined : primary}
     >
       <IconPlus />
       <span>Start session</span>

@@ -91,11 +91,7 @@
   import { commonWords } from "@cawco/core/words/common";
   import { connectWords } from "@cawco/core/words/connect";
   import { Badge } from "#lib/components/ui/badge/index.js";
-  import {
-    Button,
-    claimPrimary,
-    PrimarySurface,
-  } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import { Facts } from "#lib/components/ui/facts/index.js";
   import { IconTile } from "#lib/components/ui/icon-tile/index.js";
@@ -201,9 +197,9 @@
            own among the cards of its grid; Stop ends a running session,
            the neutral button in red ink (DESIGN.md: a destructive button is
            never filled; the owner's pins 38 and 39). -->
-      <PrimarySurface>
-        <Button seat={primary} size="sm">Open</Button>
-      </PrimarySurface>
+
+      <Button {primary} size="sm">Open</Button>
+
       <Button size="sm" variant="destructive">Stop</Button>
     </div>
   </div>

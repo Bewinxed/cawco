@@ -40,7 +40,7 @@
   disabled={press.disabled}
   onclick={press.act}
   {size}
-  seat={primary && variant === undefined ? claim : undefined}
+  primary={primary && variant === undefined ? claim : undefined}
   variant={variant ?? "neutral"}
 >
   <MorphText text={press.label} />

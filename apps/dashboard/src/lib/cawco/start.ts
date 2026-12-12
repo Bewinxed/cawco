@@ -23,7 +23,6 @@ import { drafts } from "./config/drafts.svelte";
 import { startContinue } from "./continue.svelte";
 import { startFiles } from "./files/files.svelte";
 import { startHarnessBlock } from "./harness-block.svelte";
-import { startAreas } from "./home/areas.svelte";
 import { startHome } from "./home/home-state.svelte";
 import { startSocket } from "./hub/socket.svelte";
 import { startReload } from "./reload.svelte";
@@ -61,8 +60,6 @@ export function startApp(): () => void {
     startSwitch(),
     // The stops a reload left under way, resumed.
     stopWork.start(),
-    // The areas bench's handle (dev only).
-    startAreas(),
     // The connect sign-ins a reload left waiting, timed again.
     startConnectSignIns(),
     // The parked starts, kept, settled and recovered.

@@ -361,7 +361,7 @@
     label={elementAskWords.pick}
     onclick={() => walk.pick()}
     size="sm"
-    seat={primary}
+    {primary}
   />
 {/snippet}
 

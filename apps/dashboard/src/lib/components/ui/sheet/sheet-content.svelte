@@ -26,7 +26,6 @@
 <script lang="ts">
   import { Dialog as SheetPrimitive } from "bits-ui";
   import type { Snippet } from "svelte";
-  import { provideSeat } from "#lib/components/ui/button/index.js";
   import { sheetHeadVariants } from "#lib/components/ui/drawer/sheet-head.js";
   import { LayerClose } from "#lib/components/ui/layer-close/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
@@ -98,8 +97,6 @@
       keep?: boolean;
       children: Snippet;
     } = $props();
-  /** A sheet is a surface of its own: it holds one primary (ui/button primary-seat). */
-  provideSeat();
 
   const head = sheetHeadVariants();
   const root = presence();

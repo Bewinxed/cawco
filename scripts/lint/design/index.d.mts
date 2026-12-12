@@ -7,3 +7,5 @@ export declare const designRules: LintConfiguredRule[];
 export declare const separatorRule: LintConfiguredRule;
 /** house/shadow-in-script-css: shadows off the ladder in CSS written in TS (packages/preview, packages/agent). */
 export declare const scriptCssShadowRule: LintConfiguredRule;
+/** house/no-dev-hooks: development branches, page globals under `__` and the old dev handles in the dashboard's and core's feature code. */
+export declare const devHooksRule: LintConfiguredRule;

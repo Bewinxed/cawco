@@ -99,8 +99,8 @@
 
   /** The look of a press the kit can't draw itself (`more`): its surface's claim while it is the first way, at the block's action size. */
   export interface EmptyActLook {
-    /** The surface's claim on the primary while it is the empty's first way (`<Button seat={look.seat}>`); none: the neutral. */
-    seat: PrimaryClaim | undefined;
+    /** The surface's claim on the primary while it is the empty's first way (`<Button primary={look.primary}>`); none: the neutral. */
+    primary: PrimaryClaim | undefined;
     size: "sm" | undefined;
   }
 
@@ -295,14 +295,16 @@
    * elsewhere (DESIGN.md, Empty states).
    */
   const claim = claimPrimary();
-  const firstSeat = $derived(look === "scene" ? claim : undefined);
+  const firstClaim = $derived(look === "scene" ? claim : undefined);
   /** The way drawn first: the kind's own, else the caller's (its by-hand way while it can't start). */
   const first = $derived(
     clear ?? retry ?? (cant === undefined ? primary : byHand)
   );
+  /** The claim the first way holds, while there is one to draw. */
+  const firstWay = $derived(first ? firstClaim : undefined);
   /** The look `more`'s press takes: the first way's role while no way is drawn before it. */
   const moreLook = $derived<EmptyActLook>({
-    seat: first || secondary ? undefined : firstSeat,
+    primary: first || secondary ? undefined : firstClaim,
     size: actionSize,
   });
 </script>
@@ -315,7 +317,7 @@
   {/if}
 {/snippet}
 
-{#snippet act(one: EmptyAct, seat: PrimaryClaim | undefined)}
+{#snippet act(one: EmptyAct, held: PrimaryClaim | undefined)}
   <Button
     aria-expanded={one.expanded}
     aria-haspopup={one.haspopup}
@@ -330,7 +332,7 @@
     pendingLabel={one.pendingLabel}
     size={actionSize}
     title={one.title}
-    seat={one.destructive ? undefined : seat}
+    primary={one.destructive ? undefined : held}
     variant={one.destructive ? "destructive" : "neutral"}
   />
 {/snippet}
@@ -348,7 +350,7 @@
           : commonWords.clearSearch}
         onclick={clear}
         size={actionSize}
-        seat={firstSeat}
+        primary={firstWay}
       />
     {:else if retry}
       <Button
@@ -358,7 +360,7 @@
         pending={retrying}
         pendingLabel={retryingLabel}
         size={actionSize}
-        seat={firstSeat}
+        primary={firstWay}
       />
     {:else if cant !== undefined}
       <!-- Why the work can't start, in its own meta line over the way by hand. -->
@@ -369,10 +371,10 @@
         {cant}
       </p>
       {#if byHand}
-        {@render act(byHand, firstSeat)}
+        {@render act(byHand, firstWay)}
       {/if}
     {:else if primary}
-      {@render act(primary, firstSeat)}
+      {@render act(primary, firstWay)}
     {/if}
     {#if secondary}
       {@render act(secondary, undefined)}

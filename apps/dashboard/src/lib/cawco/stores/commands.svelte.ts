@@ -32,7 +32,6 @@ import { failureWords as messageOf } from "#lib/platform/hub-read.js";
 import { newId } from "#lib/platform/id.js";
 import { currentClientId } from "../client-id";
 import type { FrameOf } from "../hub/frames";
-import { standingBench } from "../hub/socket.svelte";
 import { presenceClientId } from "../presence";
 import { type CommandRefusal, refusals } from "../refusals.svelte";
 import {
@@ -614,27 +613,6 @@ function wirePayload(
 }
 
 /**
- * A command a bench's hub answers in place of the wire (dev only): true
- * when one stands. A send's row is drawn as every send's is.
- */
-function benchTook(
-  instanceId: string,
-  request: CommandRequest,
-  commandId: string
-): boolean {
-  const bench = standingBench();
-  if (!(import.meta.env.DEV && bench)) {
-    return false;
-  }
-  if (request.kind === "send") {
-    const { text, extras, replaces } = request.intent;
-    noteSendSubmitted(instanceId, text, extras ?? {}, commandId, replaces);
-  }
-  bench.hub(instanceId, request, commandId);
-  return true;
-}
-
-/**
  * Submits an operator action as an acknowledged transaction and returns the id
  * its stages are readable under ({@link commandRecord},
  * {@link latestCommandFor}). The envelope goes to the hub and the hub's acks
@@ -653,9 +631,6 @@ export function submitCommand(
   commandId = newId()
 ): string {
   const { kind } = request;
-  if (benchTook(instanceId, request, commandId)) {
-    return commandId;
-  }
   // Everything below either reaches the ledger or becomes a record in it;
   // nothing reaches the caller as an exception.
   const settlesAt = SETTLES_AT[kind];

@@ -779,7 +779,7 @@
           }
         }}
         size="sm"
-        seat={primary}>{words.createRoutine}</Button
+        {primary}>{words.createRoutine}</Button
       >
     </span>
   {/if}

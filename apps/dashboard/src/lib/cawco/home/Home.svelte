@@ -36,8 +36,8 @@
   import RecentList from "./RecentList.svelte";
   import StatusLine from "./StatusLine.svelte";
 
-  /** The phone's Start session steps down while another act holds the page (first run's next step). */
-  const primary = claimPrimary({ yields: true });
+  /** The phone's Start session: the page's act, but for a first run, whose next step is (FirstRunHere). */
+  const claim = claimPrimary();
 
   let {
     variant,
@@ -290,7 +290,7 @@
       style:--dock-fade={"linear-gradient(var(--ground-clear), var(--ground) var(--spacing-space-4))"}
     >
       <Button
-        seat={primary}
+        primary={firstRunning ? undefined : claim}
         class="w-full"
         onclick={(event: MouseEvent & { currentTarget: HTMLElement }) =>
           newSession(undefined, event.currentTarget)}

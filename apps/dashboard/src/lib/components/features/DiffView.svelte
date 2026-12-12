@@ -200,7 +200,7 @@
       >
         <IconAlert class="size-icon-20 shrink-0" />
         <span>The diff did not draw: {failure}</span>
-        <Button data-box onclick={retry} size="sm" seat={primary}
+        <Button data-box onclick={retry} size="sm" {primary}
           >{commonWords.tryAgain}</Button
         >
       </div>

@@ -85,7 +85,7 @@
           pending={keeping}
           pendingLabel={tuneFaceWords.keeping}
           size="sm"
-          seat={primary}
+          {primary}
         />
       </div>
     {/if}

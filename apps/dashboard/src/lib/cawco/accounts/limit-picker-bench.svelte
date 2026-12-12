@@ -1,70 +1,23 @@
 <script lang="ts" module>
-  import { z } from "zod";
-  import {
-    answerLimitChecksWith,
-    type LimitAnswer,
-    type LimitAsker,
-  } from "./limit-checks.svelte";
-
-  /** What one bench answers in the hub's place: a move asked at its route, and a limit's check. */
-  interface Stand {
-    check: LimitAsker;
-    move: (accountId: string) => void;
-  }
+  import { detach } from "@cawco/core/detach";
+  import { type StoryHub, standHub } from "../hub/hub-fixture";
 
   /**
    * The benches mounted now, newest last. A canvas mounts one per frame,
-   * all on the same dials, and what stands in for the hub is the page's
-   * (its `fetch`, the check's seam), so it is put up once while any bench
-   * stands and the newest answers. Each bench putting up its own and
-   * taking it down as it went left the others on the real hub: a frame
-   * gone took the page's `fetch` back from the one still in use.
+   * all on the same dials, and the hub is the page's, so the newest bench's
+   * stands, and the one before it again once it goes.
    */
-  const stands: Stand[] = [];
-  let takeDown: (() => void) | null = null;
-  const MOVE = /\/api\/instances\/[^/]+\/account$/u;
-  /** What a move's request carries. */
-  const MoveBody = z.object({ accountId: z.string() });
-  const newest = (): Stand | undefined => stands.at(-1);
-
-  function putUp(): () => void {
-    const fetchWas = window.fetch;
-    window.fetch = new Proxy(fetchWas, {
-      apply: (_fetch, _this, [input, init]: Parameters<typeof fetch>) => {
-        const url = input instanceof Request ? input.url : String(input);
-        const bench = newest();
-        if (!(
-          bench &&
-          MOVE.test(new URL(url, location.href).pathname) &&
-          init?.method === "POST"
-        )) {
-          return fetchWas(input, init);
-        }
-        bench.move(MoveBody.parse(JSON.parse(String(init.body))).accountId);
-        return Promise.resolve(Response.json({ ok: true }));
-      },
-    });
-    const release = answerLimitChecksWith((accountId, model) => {
-      const bench = newest();
-      return bench
-        ? bench.check(accountId, model)
-        : Promise.resolve({ kind: "still" });
-    });
-    return () => {
-      window.fetch = fetchWas;
-      release();
-    };
-  }
+  const stands: StoryHub[] = [];
 
   /** `one` answers in the hub's place until its release, while it is the newest bench. */
-  function standIn(one: Stand): () => void {
+  function standIn(one: StoryHub): () => void {
     stands.push(one);
-    takeDown ??= putUp();
+    detach(standHub(one), "story hub");
     return () => {
       stands.splice(stands.indexOf(one), 1);
-      if (stands.length === 0) {
-        takeDown?.();
-        takeDown = null;
+      const newest = stands.at(-1);
+      if (newest) {
+        detach(standHub(newest), "story hub");
       }
     };
   }
@@ -74,22 +27,22 @@
   /**
    * The session card to use (LimitPicker.stories `Live`): the real
    * SessionDetails, its stores fed by their own writers with one
-   * product-shaped session on tower and five Claude accounts, on a bench's
-   * hub, as the dashboard's motion benches stand (routes/(app)/motion):
+   * product-shaped session on tower and five Claude accounts, on a story's
+   * hub:
    *
    * - the board's machine and row (`holdMachines`, `adoptRows`), the
    *   session's model, effort, permission and context (`session`), the
    *   accounts with their catalogs and sign-ins (`accountsState`, as the
    *   motion benches set it), and their readings (`adoptUsageLimits`);
-   * - commands go to the bench (`standSocket`), which answers them as the
-   *   hub would: the change applied (`command.ack`) and the session, or the
-   *   move a pick rides, saying it;
-   * - a move is answered at its route (`POST /api/instances/:id/account`,
-   *   the page's `fetch` proxied for it alone, as the recent bench proxies
-   *   its routes) and its row then owes it, as the hub's row frame says;
-   * - a limit's check is answered at its seam (`answerLimitChecksWith`)
-   *   after a second, by the `check` dial: gone (the reading then has room),
-   *   still there, or not read (no machine read it, in the hub's words);
+   * - commands go to a story's hub (hub/hub-fixture.ts), which applies them
+   *   as the hub would, the session, or the move a pick rides, saying it,
+   *   and acks each `applied`;
+   * - a move is answered at its route (`POST /api/instances/:id/account`)
+   *   and its row then owes it, as the hub's row frame says;
+   * - a limit's check is answered at its route (`POST
+   *   /api/accounts/:id/usage-read`) after a second, by the `check` dial:
+   *   gone (the reading then has room), still there, or not read (no
+   *   machine read it, in the hub's words);
    * - the session's pulse says it is working (`takePulseFrame`), as the
    *   daemon's does inside a turn, so its status and a move's wait for the
    *   turn agree.
@@ -109,20 +62,20 @@
     type ModelInfo,
   } from "@cawco/core/harness/kinds";
   import { PERMISSION_MODES } from "@cawco/core/harness/modes";
+  import { isRecord } from "@cawco/core/is-record";
   import type { InstanceRow } from "@cawco/core/protocol";
   import { HOUR_MS, MINUTE_MS } from "@cawco/core/time";
   import type { ClaudeLimits, LimitWindow } from "@cawco/core/usage/types";
+  import { delay, HttpResponse, http } from "msw";
   import { onDestroy, untrack } from "svelte";
+  import { z } from "zod";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { benchClaudeReport } from "../bench-reports";
   import HangCardTabFrame from "../hang-frames/hang-card-tab-frame.svelte";
-  import { standSocket } from "../hub/socket.svelte";
   import { accountsState } from "../stores/accounts.svelte";
   import { adoptRows, holdMachines } from "../stores/board.svelte";
-  import { streamHost, streamState } from "../stores/ledger.svelte";
   import { session, takePulseFrame } from "../stores/sessions.svelte";
   import { adoptUsageLimits } from "../stores/usage.svelte";
-  import { handleStreamMessage } from "../stream";
   import SessionDetails from "../workspace/SessionDetails.svelte";
   import { forgetLimitChecks } from "./limit-checks.svelte";
   import { startSwitch } from "./switch.svelte";
@@ -405,72 +358,76 @@
     });
   }
 
-  /** The hub's word that a command `commandId` took. */
-  const applied = (commandId: string): void => {
-    handleStreamMessage(streamState, streamHost, {
-      type: "command.ack",
-      commandId,
-      stage: "applied",
-    });
-  };
+  /** What a move's request carries. */
+  const MoveBody = z.object({ accountId: z.string() });
+  /** An account's windows as a check reads them now: room, or the limit still there. */
+  const checked = (roomy: boolean): LimitWindow[] =>
+    roomy
+      ? [win("session", 12, 4 * HOUR_MS)]
+      : [win("session", 100, 2 * HOUR_MS + 18 * MINUTE_MS)];
 
-  standSocket({
-    control: null,
-    spawn: null,
-    hub: (_instanceId, request, commandId) => {
-      const live = session(ID);
-      if (request.kind === "set-model" && request.intent.model) {
-        const picked = request.intent.model;
-        // A pick while a move waits rides the move (hub `pickWithMove`).
-        if (owed) {
-          owed = { ...owed, model: picked };
-          adoptRows([row(owed.to, owed.model)]);
-        } else {
-          live.model = picked;
-        }
-      } else if (
-        request.kind === "set-effort" &&
-        isEffortLevel(request.intent.effort)
-      ) {
-        live.effort = request.intent.effort;
-      } else if (request.kind === "set-permission-mode") {
-        const { mode: said } = request.intent;
-        live.permissionMode =
-          PERMISSION_MODES.find((mode) => mode === said) ?? live.permissionMode;
-      }
-      applied(commandId);
-    },
-  });
-
-  // A move, answered at its route: its row owes it from then on. A
-  // limit's check, answered after a second as the `check` dial says.
+  // Commands go to the story's hub, which applies each as the hub would; a
+  // move is answered at its route, its row owing it from then on; a
+  // limit's check is answered at its route after a second, as the `check`
+  // dial says.
   const CHECK_MS = 1000;
   onDestroy(
     standIn({
-      move: (accountId) => {
-        owed =
-          accountId === "jude" ? null : { to: accountId, model: owed?.model };
-        adoptRows([row(owed?.to ?? null, owed?.model)]);
+      command: ({ kind, payload }) => {
+        const live = session(ID);
+        const [said] =
+          isRecord(payload) && Array.isArray(payload.args) ? payload.args : [];
+        if (kind === "set-model" && typeof said === "string") {
+          // A pick while a move waits rides the move (hub `pickWithMove`).
+          if (owed) {
+            owed = { ...owed, model: said };
+            adoptRows([row(owed.to, owed.model)]);
+          } else {
+            live.model = said;
+          }
+        } else if (kind === "set-effort" && isEffortLevel(said)) {
+          live.effort = said;
+        } else if (kind === "set-permission-mode") {
+          live.permissionMode =
+            PERMISSION_MODES.find((mode) => mode === said) ??
+            live.permissionMode;
+        }
       },
-      check: (accountId) =>
-        new Promise<LimitAnswer>((answer) => {
-          setTimeout(() => {
-            if (check === "cleared") {
-              adoptUsageLimits(readings(MINUTE_MS, [accountId]));
-              answer({ kind: "cleared" });
-            } else if (check === "unread") {
-              const named =
-                ACCOUNTS.find((one) => one.id === accountId)?.email ??
-                accountId;
-              answer({
-                kind: "unread",
-                why: `${named}'s usage was not read: ${MACHINE} didn't answer within 10 s`,
-              });
-            } else {
-              answer({ kind: "still" });
-            }
-          }, CHECK_MS);
+      http: [
+        http.post("*/api/instances/:id/account", async ({ request }) => {
+          const { accountId } = MoveBody.parse(await request.json());
+          owed =
+            accountId === "jude" ? null : { to: accountId, model: owed?.model };
+          adoptRows([row(owed?.to ?? null, owed?.model)]);
+          return HttpResponse.json({ ok: true });
         }),
+        http.post("*/api/accounts/:id/usage-read", async ({ params }) => {
+          const accountId = String(params.id);
+          await delay(CHECK_MS);
+          if (check === "unread") {
+            const named =
+              ACCOUNTS.find((one) => one.id === accountId)?.email ?? accountId;
+            return HttpResponse.json({
+              kind: "unread",
+              why: `${named}'s usage was not read: ${MACHINE} didn't answer within 10 s`,
+            });
+          }
+          if (check === "cleared") {
+            adoptUsageLimits(readings(MINUTE_MS, [accountId]));
+          }
+          return HttpResponse.json({
+            kind: "read",
+            machineId: MACHINE,
+            reading: {
+              accountId,
+              error: null,
+              plan: "max",
+              readAt: Date.now(),
+              windows: checked(check === "cleared"),
+            },
+          });
+        }),
+      ],
     })
   );
 

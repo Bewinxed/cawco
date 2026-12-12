@@ -16,29 +16,6 @@ declare global {
     }) => Promise<void>;
     readonly userState: "active" | "idle" | null;
   }
-  /**
-   * What `__cawcoDebug` holds (dev-debug.ts): the client's stores and
-   * handles (client.svelte.ts), the areas (home/areas.svelte.ts), and the
-   * lists `devNote` grows.
-   */
-  interface CawcoDebug {
-    accountsState: typeof import("#lib/cawco/stores/accounts.svelte.js").accountsState;
-    /** The areas as home/areas.svelte.ts holds them. */
-    areas: {
-      areas: import("#lib/cawco/served-board.js").Area[];
-      read: boolean;
-    };
-    boardState: typeof import("#lib/cawco/stores/board.svelte.js").boardState;
-    connectionState: typeof import("#lib/cawco/hub/socket.svelte.js").connectionState;
-    inflight: typeof import("#lib/cawco/hub/socket.svelte.js").inflight;
-    plansState: typeof import("#lib/cawco/stores/plans.svelte.js").plansState;
-    previewsState: typeof import("#lib/cawco/stores/previews.svelte.js").previewsState;
-    projectsState: typeof import("#lib/cawco/stores/projects.svelte.js").projectsState;
-    sessionsState: typeof import("#lib/cawco/stores/sessions.svelte.js").sessionsState;
-    usageState: typeof import("#lib/cawco/stores/usage.svelte.js").usageState;
-    workItemsState: typeof import("#lib/cawco/stores/work-items.svelte.js").workItemsState;
-    [note: string]: unknown;
-  }
   interface RequestInit {
     /** A streamed request body (undici, Node's fetch): the DOM lib does not name it yet. */
     duplex?: "half";
@@ -55,12 +32,6 @@ declare global {
     postMessage: (message: { task: string; type: "cawco:open-task" }) => void;
   }
   interface Window {
-    /** Dev only: the client's stores and handles, set once the app has started the client (client.svelte.ts `startClient`). */
-    __cawcoDebug: CawcoDebug;
-    /** Set once the touch long-press menus are installed (utils/longpress.ts); the probe reads it. */
-    __longPressInstalled?: boolean;
-    /** Dev only: how many times each transcript, by session id, has built its rows (row-build.svelte.ts `countBuild`); a probe counts them. */
-    __transcriptBuilds?: Record<string, number>;
     /** The decision overlay's bridge, once its script has run (decisions/host/page.svelte.ts). */
     cawco?: import("./lib/cawco/decisions/host/page.svelte.js").Bridge;
     /** Chromium's Idle Detection (wicg.github.io/idle-detection), where the browser has it (lib/cawco/presence.ts). */

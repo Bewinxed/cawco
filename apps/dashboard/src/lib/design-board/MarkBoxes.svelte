@@ -75,7 +75,7 @@
       variant="neutral"
     />
     <Button
-      seat={primary}
+      {primary}
       icon={IconPlus}
       label="New session"
       size={large ? "default" : "xs"}

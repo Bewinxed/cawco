@@ -30,7 +30,6 @@
    */
   import { getAllContexts, untrack } from "svelte";
   import type { TransitionConfig } from "svelte/transition";
-  import { provideSeat } from "#lib/components/ui/button/index.js";
   import { edgeVariants } from "#lib/components/ui/elevated/index.js";
   import { LadderRoot } from "#lib/components/ui/ladder-root/index.js";
   import {
@@ -83,8 +82,6 @@
     swipeable?: boolean;
     hosted?: boolean | "wide";
   } = $props();
-  /** A pane is a surface of its own: it holds one primary (ui/button primary-seat). */
-  provideSeat();
 
   /**
    * The contexts a pane is rendered with on the server: the surface's, as

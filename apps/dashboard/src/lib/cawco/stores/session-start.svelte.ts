@@ -16,14 +16,7 @@ import { isOneOf } from "@cawco/core/one-of";
 import type { NamedSpawn, SpawnPayload } from "@cawco/core/protocol";
 import { unhandled } from "@cawco/core/unhandled";
 import { newId } from "#lib/platform/id.js";
-import {
-  answered,
-  ask,
-  rereadHub,
-  send,
-  settle,
-  standingBench,
-} from "../hub/socket.svelte";
+import { answered, ask, rereadHub, send, settle } from "../hub/socket.svelte";
 import { instanceForSession } from "../links";
 import { unpickedMode } from "../permission-modes";
 import type { SendExtras } from "../send-store";
@@ -150,24 +143,17 @@ async function start({
   const requestId = newId();
   const payload = await explicit(machineId, { instanceId, ...spawn });
   let taken: Bounded<void>;
-  const benchSpawn = standingBench()?.spawn;
-  if (import.meta.env.DEV && benchSpawn) {
-    // A bench's hub takes the start in place of the wire (dev only).
-    await benchSpawn(machineId, payload);
-    taken = { kind: "answered", value: undefined };
-  } else {
-    try {
-      taken = await ask(
-        requestId,
-        () => {
-          opening.set(instanceId, requestId);
-          send({ verb: "spawn", machineId, instanceId, requestId, payload });
-        },
-        answered
-      );
-    } finally {
-      opening.delete(instanceId);
-    }
+  try {
+    taken = await ask(
+      requestId,
+      () => {
+        opening.set(instanceId, requestId);
+        send({ verb: "spawn", machineId, instanceId, requestId, payload });
+      },
+      answered
+    );
+  } finally {
+    opening.delete(instanceId);
   }
   switch (taken.kind) {
     case "unanswered":

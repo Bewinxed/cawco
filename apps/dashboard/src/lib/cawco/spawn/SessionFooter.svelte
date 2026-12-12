@@ -63,7 +63,7 @@
   <!-- Pending, it takes no press and says so (the kit Button's own
        `pending`, `aria-busy` and idle guard). -->
   <Button
-    seat={primary}
+    {primary}
     aria-describedby={held ? "session-start-held" : undefined}
     class="min-w-24"
     data-share="session:new"

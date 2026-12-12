@@ -525,7 +525,7 @@
             class="mt-space-2"
             onclick={() => read(taskId)}
             size="sm"
-            seat={primary}>{commonWords.tryAgain}</Button
+            {primary}>{commonWords.tryAgain}</Button
           >
         </AlertDescription>
       </Alert>

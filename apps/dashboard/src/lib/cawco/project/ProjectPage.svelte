@@ -2030,7 +2030,7 @@
                 <div class="flex flex-wrap items-start gap-space-2">
                   <NewTaskForm
                     oncreate={(title, stage) => board.create(title, stage)}
-                    primary={look.seat}
+                    primary={look.primary}
                     stage={newIn ?? ""}
                     stages={stageList}
                     bind:open={adding}

@@ -25,10 +25,14 @@
   const groups = $derived(groupsOf());
 </script>
 
-<SectionFrame ready={accountsStore.accounts !== null} {section}>
+<SectionFrame
+  actBelow={groups.length === 0}
+  ready={accountsStore.accounts !== null}
+  {section}
+>
   {#snippet actions(down, primary)}
     <Button
-      seat={primary}
+      {primary}
       disabled={down !== null}
       href="/config/accounts/new"
       title={down ?? undefined}

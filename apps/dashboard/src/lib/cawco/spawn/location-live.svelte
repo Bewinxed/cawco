@@ -1,9 +1,10 @@
 <script lang="ts">
+  import { detach } from "@cawco/core/detach";
   /**
    * The location chip and its popover as the New session form holds them
    * (LocationPicker.stories.ts): the real LocationChip, open under its chip,
-   * on a bench's hub whose machine answers its gh and its folders from
-   * location-mock.ts. A pick, a paste, a switch to Folder or a typed path
+   * on a story's hub (hub-fixture.ts) whose machine answers its gh and its
+   * folders from location-mock.ts. A pick, a paste, a switch to Folder or a typed path
    * changes what the form would hold, as its own handlers do. A pasted URL's
    * repository is answered by the URL, `lookupMs` after it is asked; the
    * `paste` dial pastes one of the mock's URLs into the search, as the
@@ -11,7 +12,8 @@
    */
   import { spawnWords } from "@cawco/core/words/spawn";
   import { untrack } from "svelte";
-  import { type BenchFs, standSocket } from "../hub/socket.svelte";
+  import { standHub } from "../hub/hub-fixture";
+  import { boardState, holdMachines } from "../stores/board.svelte";
   import LifetimeChip from "./LifetimeChip.svelte";
   import LocationChip from "./LocationChip.svelte";
   import LocationSection from "./LocationSection.svelte";
@@ -22,6 +24,7 @@
     type MockAnswer,
     type MockPaste,
     mockMachine,
+    mockOnline,
     PASTES,
     releaseRepos,
     reposOf,
@@ -56,22 +59,22 @@
     lookupMs?: number;
   } = $props();
 
-  const files: BenchFs = (_machineId, op, path) => filesOf(op, path);
-  standSocket({
-    hub: () => undefined,
-    spawn: null,
-    control: (askedId, method, args) => {
-      switch (method) {
-        case "ghRepos":
-          return reposOf(askedId);
-        case "ghRepo":
-          return lookupOf(String(args[0]), lookupMs);
-        default:
-          return null;
-      }
-    },
-    fs: files,
-  });
+  detach(
+    standHub({
+      control: (askedId, method, args) => {
+        switch (method) {
+          case "ghRepos":
+            return reposOf(askedId);
+          case "ghRepo":
+            return lookupOf(String(args[0]), lookupMs);
+          default:
+            return null;
+        }
+      },
+      fs: (_machineId, op, path) => filesOf(op, path),
+    }),
+    "story hub"
+  );
 
   /**
    * The machine whose list is being read while gh's answer is "loading": a
@@ -96,6 +99,17 @@
       ? held
       : mockMachine(answer)
   );
+  // The mock machine stands online on the board, beside any other frame's,
+  // as a machine the hub holds a socket for: only then is it asked.
+  $effect.pre(() => {
+    const id = machineId;
+    untrack(() =>
+      holdMachines([
+        ...boardState.machines.filter((one) => one.machineId !== id),
+        mockOnline(id),
+      ])
+    );
+  });
 
   // What the form holds: the story's args, and what a press sets in place.
   let mode = $derived(startMode);

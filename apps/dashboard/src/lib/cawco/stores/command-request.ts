@@ -1,8 +1,6 @@
 /**
  * A command the page submits (commands.svelte.ts `submitCommand`), its kind
- * and the intent that kind takes: apart from the store, so the socket's
- * bench (hub/socket.svelte.ts `BenchHub`), which the store reads, can name
- * one.
+ * and the intent that kind takes.
  */
 import type { EffortLevel } from "@cawco/core/harness/kinds";
 import type { PermissionMode } from "@cawco/core/harness/modes";

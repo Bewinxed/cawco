@@ -107,7 +107,6 @@
   import { Dialog as DialogPrimitive } from "bits-ui";
   import type { Snippet } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
-  import { provideSeat } from "#lib/components/ui/button/index.js";
   import { grabberVariants } from "#lib/components/ui/drawer/drawer-content.svelte";
   import { pressable } from "#lib/components/ui/floating-presence.js";
   import { LayerClose } from "#lib/components/ui/layer-close/index.js";
@@ -150,8 +149,6 @@
       /** `"alertdialog"` for confirmations that require an explicit choice (stays open on outside press). */
       role?: "dialog" | "alertdialog";
     } = $props();
-  /** A dialog is a surface of its own: it holds one primary (ui/button primary-seat). */
-  provideSeat();
 
   // A dialog whose body changes (a step, an error, a result) tweens to its
   // new height; it is centred, so it grows from the middle.

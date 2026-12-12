@@ -196,12 +196,7 @@
 </script>
 
 <Popover.Root bind:open={() => seat.open, seat.setOpen}>
-  <WriteTrigger
-    {down}
-    icon={IconPlus}
-    label={words.fetchSkill}
-    seat={primary}
-  />
+  <WriteTrigger {down} icon={IconPlus} label={words.fetchSkill} {primary} />
   <Popover.Content
     align="end"
     customAnchor={parked.fromRow}

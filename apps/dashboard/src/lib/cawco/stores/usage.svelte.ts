@@ -18,7 +18,7 @@ import { load } from "../hub/load";
 import { readAccounts, servedUsage } from "./accounts.svelte";
 import { equal } from "./same";
 
-export const usageState = $state<{
+const usageState = $state<{
   /**
    * Each Claude account's own limits, by account id — folded in from the
    * `kind: 'usage'` frame so the pill updates live rather than polling

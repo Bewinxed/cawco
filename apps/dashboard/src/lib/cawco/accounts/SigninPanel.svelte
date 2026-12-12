@@ -17,22 +17,16 @@
    * and the outcome once signed in, never the page's body.
    */
   import { accountsWords } from "@cawco/core/words/accounts";
-  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import {
+    Button,
+    type PrimaryClaim,
+  } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { IconArrowUpRight, IconWarningTriangle } from "#lib/icons.js";
   import { appear } from "#lib/platform/motion/curves.svelte.js";
   import { quotedScreen } from "../signin-screen";
   import type { PasteSignin } from "./signin.svelte";
-
-  /**
-   * Its machine's sign-in is a row's act in a list of machines (the setup's,
-   * an account's machines), each row carrying the same act: it yields, so
-   * the first row standing draws the surface's primary and the others the
-   * neutral, and a way on the surface holds itself steps them all down
-   * (ui/button primary-seat).
-   */
-  const primary = claimPrimary({ yields: true });
 
   let {
     flow,
@@ -41,6 +35,7 @@
     expected = null,
     got,
     address = false,
+    primary,
   }: {
     /** Gemini Enterprise: the address Google sent the browser back to is pasted, not a code. */
     address?: boolean;
@@ -51,10 +46,18 @@
     expected?: string | null;
     /** What the signed-in line says, for a sign-in that is no one's account. */
     got?: string;
+    /**
+     * Its surface's claim on the primary, where its machine's sign-in is the
+     * surface's act: held by Open sign-in link until there is a link, then
+     * by Done.
+     */
+    primary?: PrimaryClaim;
   } = $props();
 
   const words = accountsWords.signin;
   const codeId = $props.id();
+  /** Where the sign-in stands: no link yet to open, or a link whose code is pasted here. */
+  const step = $derived(flow.url === null ? "open" : "paste");
 
   let panel = $state<HTMLElement | null>(null);
   let link = $state<HTMLElement | null>(null);
@@ -137,7 +140,8 @@
         bind:ref={link}
         pendingLabel={words.opening}
         size="sm"
-        seat={flow.phase === "idle" || flow.phase === "opening"
+        primary={step === "open" &&
+        (flow.phase === "idle" || flow.phase === "opening")
           ? primary
           : undefined}
       />
@@ -182,7 +186,7 @@
       pending={flow.phase === "checking"}
       pendingLabel={words.checking}
       type="submit"
-      seat={flow.url === null ? undefined : primary}
+      primary={step === "paste" ? primary : undefined}
     />
   </form>
   {#if flow.problem && flow.url !== null}

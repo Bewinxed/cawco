@@ -92,7 +92,12 @@
   }
 </script>
 
-<SectionFrame problem={store.fleet.error} ready={fleet !== null} {section}>
+<SectionFrame
+  actBelow={!mainShown && shown.length === 0}
+  problem={store.fleet.error}
+  ready={fleet !== null}
+  {section}
+>
   {#snippet actions(down, primary)}
     <NewMemoryPopover
       {down}

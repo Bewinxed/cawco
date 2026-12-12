@@ -1892,7 +1892,7 @@
     onclick={pickFront}
     shape="capsule"
     title={pickedKey === frontKey ? words.unpick(name) : words.pickNamed(name)}
-    seat={pickedKey === frontKey ? undefined : primary}
+    primary={pickedKey === frontKey ? undefined : primary}
   />
 {/snippet}
 {#snippet pickMenu()}

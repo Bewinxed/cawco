@@ -56,9 +56,12 @@
   import ConditionWait from "./ConditionWait.svelte";
   import { actionsOf, asksOf } from "./needs.svelte";
 
+  /**
+   * The task's act: a failed attempt's Try again while it stands, else the
+   * first blocked ask's Answer (each ask carries one, and the first is the
+   * task's).
+   */
   const primary = claimPrimary();
-
-  const listPrimary = claimPrimary({ yields: true });
 
   let {
     projectId,
@@ -173,7 +176,7 @@
 
 {#if asks.length > 0 || actions.length > 0 || failed || blockers.length > 0 || builtOn.length > 0}
   <div data-slot="task-needs-needs-stack" class="flex flex-col gap-space-3">
-    {#each asks as blocked (blocked.request.requestId)}
+    {#each asks as blocked, index (blocked.request.requestId)}
       <section data-slot="needs" aria-label="Its session asks">
         <Alert icon={IconNeedsYou} variant="warning">
           <AlertTitle data-slot="head"
@@ -193,7 +196,9 @@
           </AlertDescription>
           <AlertAction data-slot="acts">
             <Button
-              seat={listPrimary}
+              primary={!(failed && lastAttempt) && index === 0
+                ? primary
+                : undefined}
               href={rowHref(blocked.instanceId)}
               label="Answer"
               size="sm"
@@ -330,7 +335,7 @@
           >
           <AlertAction data-slot="acts">
             <Button
-              seat={primary}
+              {primary}
               label={commonWords.tryAgain}
               onclick={retry}
               pending={retrying}

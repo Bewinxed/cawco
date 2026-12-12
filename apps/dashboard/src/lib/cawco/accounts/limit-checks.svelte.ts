@@ -11,7 +11,7 @@
  * usage endpoint, on a machine it is signed in on (`POST
  * /api/accounts/:id/usage-read`, hub account-probes `readAccountUsageNow`),
  * and the room in that reading for the model picked says whether the limit
- * stands. A bench answers in its place (`answerLimitChecksWith`).
+ * stands.
  */
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { readUsageNow } from "../stores/accounts.svelte";
@@ -25,7 +25,7 @@ export type LimitAnswer =
   | { kind: "unread"; why: string };
 
 /** Asks the provider about `accountId`'s limit, for `model` or the account itself (null). */
-export type LimitAsker = (
+type LimitAsker = (
   accountId: string,
   model: string | null
 ) => Promise<LimitAnswer>;
@@ -43,18 +43,6 @@ const askHub: LimitAsker = async (accountId, model) => {
     Date.now()
   );
   return room?.kind === "limit" ? { kind: "still" } : { kind: "cleared" };
-};
-
-let asker: LimitAsker = askHub;
-
-/** What answers each check from now on: a bench's stand-in for the hub. Returns its release: the hub answers again. */
-export const answerLimitChecksWith = (next: LimitAsker): (() => void) => {
-  asker = next;
-  return () => {
-    if (asker === next) {
-      asker = askHub;
-    }
-  };
 };
 
 /** Rows being checked now, by key. */
@@ -94,7 +82,7 @@ export async function pickPastLimit(
   }
   held.delete(key);
   checking.add(key);
-  const answer = await asker(accountId, model).catch(
+  const answer = await askHub(accountId, model).catch(
     (error: unknown): LimitAnswer => ({
       kind: "unread",
       why: error instanceof Error ? error.message : String(error),

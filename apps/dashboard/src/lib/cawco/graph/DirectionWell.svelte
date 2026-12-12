@@ -90,7 +90,7 @@
           label={graphWords.drawAgain}
           onclick={onretry}
           size="xs"
-          seat={primary}
+          {primary}
         />
       {/if}
     </div>

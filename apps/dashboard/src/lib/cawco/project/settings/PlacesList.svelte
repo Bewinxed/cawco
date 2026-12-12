@@ -348,7 +348,7 @@
             variant="ghost"
           />
           <Button
-            seat={primary}
+            {primary}
             disabled={disabled ||
               !activeMachineId ||
               pathDraft.trim().length === 0}

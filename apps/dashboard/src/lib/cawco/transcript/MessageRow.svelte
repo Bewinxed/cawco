@@ -1026,7 +1026,7 @@
                   pendingGlyph="sending"
                   pendingLabel="Sending…"
                   size="xs"
-                  seat={primary}
+                  {primary}
                   bind:ref={editSend}
                 />
               </div>

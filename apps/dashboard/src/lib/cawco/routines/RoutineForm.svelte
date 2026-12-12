@@ -637,7 +637,7 @@
         variant="neutral">{words.cancel}</Button
       >
       <Button
-        seat={primary}
+        {primary}
         failed={failure !== null}
         label={words.createRoutine}
         pending={saving}

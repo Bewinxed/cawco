@@ -1063,9 +1063,7 @@
         <p class="m-0 type-body text-danger wrap-anywhere">
           {words.moveFailed(move.why)}
         </p>
-        <Button onclick={onretry} size="sm" seat={primary}
-          >{words.tryAgain}</Button
-        >
+        <Button onclick={onretry} size="sm" {primary}>{words.tryAgain}</Button>
       </div>
     {:else if clips.length === 0}
       <p class="m-0 type-body text-tx-2 text-pretty">

@@ -67,7 +67,8 @@
   import ReportOutputs from "./ReportOutputs.svelte";
   import { trayCard } from "./tray.svelte";
 
-  const listPrimary = claimPrimary({ yields: true });
+  /** The first waiting ask's act: each ask carries one, and the first is the card's. */
+  const claim = claimPrimary();
 
   let { message }: { message: Message } = $props();
 
@@ -640,7 +641,7 @@
       class="list-none m-0 p-0 flex flex-col gap-space-1 max-w-measure"
       {@attach reflow()}
     >
-      {#each waiting as ask (ask.key)}
+      {#each waiting as ask, index (ask.key)}
         <!-- Below a phone's width the answers take their own row under
              the words, from the words' edge, so the words keep the line's
              room. -->
@@ -679,7 +680,7 @@
                 pending={busy && answering?.allow === true}
                 pendingLabel={delegateReachWords.allowing}
                 size="sm"
-                seat={listPrimary}
+                primary={index === 0 ? claim : undefined}
               />
               <Button
                 data-deny

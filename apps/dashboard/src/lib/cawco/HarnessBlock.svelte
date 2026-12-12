@@ -174,7 +174,7 @@
         pending={asking}
         pendingLabel={words.pressing(block)}
         size="sm"
-        seat={primary}
+        {primary}
       />
     </div>
   {/if}

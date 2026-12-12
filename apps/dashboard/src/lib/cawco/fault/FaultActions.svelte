@@ -12,14 +12,12 @@
   import FaultDetails from "./FaultDetails.svelte";
   import ShowDetails from "./ShowDetails.svelte";
 
-  // Yields: several parts of one surface can fail at once (one hub outage
-  // stops every pane on it), and each failed part's face stands on that
-  // surface's seat. The first to stand draws the primary and the rest the
-  // neutral, and none stands over the surface's own way on; claimed outright,
-  // the second threw in development, inside the fault face, and the boundary
-  // that caught the throw mounted the face again, a loop that ran the page
-  // out of memory (the sidebar's story, 2026-12-12).
-  const primary = claimPrimary({ yields: true });
+  // The lead takes the coral where the fault face is the whole of its
+  // part's view (RegionFault's panel and page rooms: a pane, a side panel,
+  // the page, each a surface of its own), and its outline on a decision
+  // card, whose page's coral stays on Send (`outline`, decided by
+  // RegionFault from its room).
+  const primary = claimPrimary();
 
   let {
     again = false,
@@ -51,7 +49,7 @@
       data-lead
       label={again ? regionFaultWords.reloadPage : commonWords.tryAgain}
       onclick={again ? onreload : onretry}
-      seat={outline ? undefined : primary}
+      primary={outline ? undefined : primary}
     />
     <ShowDetails controls={detailsId} bind:shown />
   </div>

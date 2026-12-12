@@ -641,7 +641,7 @@
         {#snippet more(look)}
           <FetchSkillPopover
             down={hubDown()}
-            primary={look.seat}
+            primary={look.primary}
             onasking={(name) => store.asking(`skill:${name}`)}
             onsaved={fetchedSkill}
             skills={fleet ? skills : null}

@@ -824,7 +824,7 @@
                   }
                 }}
                 shape="capsule"
-                seat={noting ? undefined : primary}
+                primary={noting ? undefined : primary}
                 ><span>{said.send}</span><span class="num">{held}</span></Button
               >
             {/if}
@@ -880,7 +880,7 @@
             >{said.cancelSearch}</Button
           >
           <Button
-            seat={primary}
+            {primary}
             aria-keyshortcuts="Control+Enter Meta+Enter"
             data-slot="send-held-now"
             onclick={sendHeldNow}

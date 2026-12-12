@@ -97,12 +97,7 @@
   }}
   bind:open={expanded}
 >
-  <WriteTrigger
-    {down}
-    icon={IconPlus}
-    label={words.newDocument}
-    seat={primary}
-  />
+  <WriteTrigger {down} icon={IconPlus} label={words.newDocument} {primary} />
   <Popover.Content
     align="end"
     class="max-w-layer-room"
@@ -135,7 +130,7 @@
         </p>
       {/if}
       <Button
-        seat={popoverPrimary}
+        primary={popoverPrimary}
         class="self-end"
         disabled={down !== null}
         failed={failed !== undefined}

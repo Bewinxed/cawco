@@ -222,7 +222,7 @@
           variant="ghost"
         />
         <Button
-          seat={primary}
+          {primary}
           disabled={disabled || !ready}
           label={title}
           pending={flow.sending}
@@ -242,7 +242,7 @@
         {/if}
       {:else}
         <Button
-          seat={primary}
+          {primary}
           label={stepWords.done}
           onclick={() => onflow({ kind: "close" })}
           size="sm"

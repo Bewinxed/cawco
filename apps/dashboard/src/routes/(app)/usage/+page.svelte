@@ -252,7 +252,7 @@
           pending={rereading}
           pendingLabel="Retrying…"
           size="sm"
-          seat={primary}
+          {primary}
         />
       </div>
     {/if}

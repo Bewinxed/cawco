@@ -42,13 +42,14 @@
 </script>
 
 <SectionFrame
+  actBelow={hooks.length === 0}
   problem={store.hooks.error}
   ready={store.hooks.value !== null}
   {section}
 >
   {#snippet actions(down, primary)}
     <Button
-      seat={primary}
+      {primary}
       disabled={down !== null}
       href="/config/hooks/new"
       title={down ?? undefined}

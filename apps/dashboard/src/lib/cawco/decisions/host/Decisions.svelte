@@ -334,7 +334,7 @@
         </span>
       </p>
       <Button
-        seat={primary}
+        {primary}
         aria-keyshortcuts="Meta+Enter Control+Enter"
         data-cawco-send
         data-send

@@ -61,9 +61,10 @@
   import { claimServed } from "#lib/platform/served-root/served-root.js";
   import { theme } from "#lib/theme.svelte.js";
   import { fieldKeeps } from "#lib/utils/typing.js";
-  import { browser, dev } from "$app/env";
+  import { browser } from "$app/env";
   import { goto, onNavigate } from "$app/navigation";
   import { page } from "$app/state";
+  import type { RouteId } from "$app/types";
   import { firstRender } from "../platform/first-render.svelte";
   import { hangShadow } from "../platform/motion/hung-shadow";
   import { landKey } from "../platform/motion/keyed.svelte";
@@ -97,6 +98,7 @@
   import SessionSurface from "./SessionSurface.svelte";
   import Sidebar from "./Sidebar.svelte";
   import { sessionLabel } from "./session-name";
+
   import { runShellShortcut, shellShortcutsAre } from "./shell-shortcut";
   import NewSessionPopover from "./spawn/NewSessionPopover.svelte";
   import { newSession, spawning } from "./spawn/new-session.svelte";
@@ -109,6 +111,16 @@
   import { projectOfTab, tabOfPath } from "./workspace/tabs";
   import { afterPaint } from "./workspace/warm.svelte";
   import { workspace } from "./workspace/workspace.svelte";
+
+  /** A route under the app's layout, by its path's first segment: "" for home. */
+  type AppSection =
+    Extract<RouteId, `/(app)${string}`> extends infer R
+      ? R extends `/(app)/${infer S}/${string}`
+        ? S
+        : R extends `/(app)/${infer S}`
+          ? S
+          : ""
+      : never;
 
   /**
    * The layer the hanging cards stand in: the glass's card and the session
@@ -1519,6 +1531,50 @@
     SECTIONS.find((one) => one.slug === page.url.pathname.split("/")[2])
       ?.label ?? null
   );
+  /**
+   * The bar's name for each section of the app: every route under the
+   * app's layout, by its path's first segment (SvelteKit's route ids,
+   * `$app/types`), so a route added without a name is a type error here;
+   * and the benches that draw the Shell under their own paths.
+   */
+  const CRUMBS: Record<
+    AppSection | "motion" | "dev",
+    (id: string | undefined) => string
+  > = {
+    // Home names nothing: the page says what it is, and "Fleet" was a
+    // name for it he never uses (the owner, 2026-12-07: "why does it say
+    // fleet at the top?").
+    "": () => "",
+    session: (id) => sessionLabel(id),
+    project: (id) =>
+      id === "new"
+        ? "New project"
+        : ((id ? projectsStore.project(id)?.name : undefined) ?? "Project"),
+    // Configure's rail names Configure and the section chosen in it: the
+    // bar repeats neither (DESIGN.md, The Title Bars Follow Liquid Glass
+    // Rule); on a phone, where the rail is a page of its own, the bar
+    // leads Back to it with the section's name (configSection).
+    config: () => "",
+    usage: () => "Usage",
+    // The MCP server sign-in's return (its page: "Finishing sign-in").
+    oauth: () => "MCP sign-in",
+    // A path nothing answers is the route's error, named above.
+    "[...missing]": () => "Not found",
+    // The motion benches (`vite dev` and the probe kit's bench build), and
+    // the dev benches in the shell.
+    motion: benchCrumb,
+    dev: benchCrumb,
+  };
+  /** Whether the bar has a name for `section`. */
+  const named = (section: string): section is keyof typeof CRUMBS =>
+    Object.hasOwn(CRUMBS, section);
+  /** A bench's name: Command-line tools' stands for Configure, whose bar names nothing; Helpers & step lists' for Configure or the fleet board. */
+  function benchCrumb(id: string | undefined): string {
+    if (id === "own-tools") {
+      return page.url.searchParams.get("place") === "settings" ? "" : "Fleet";
+    }
+    return id === "tool-updates" ? "" : "Bench";
+  }
   const crumb = $derived.by(() => {
     // A path nothing answers is not a section: the bar says what happened.
     if (routeError) {
@@ -1526,58 +1582,12 @@
     }
     // The URL shown: a shallow move between conversations (workspace
     // `project`) leaves `page.url` where the route was entered.
-    const [section, id] = (page.shallow?.url ?? page.url).pathname
+    const [section = "", id] = (page.shallow?.url ?? page.url).pathname
       .split("/")
       .filter(Boolean)
       .map(decodeURIComponent);
-    switch (section) {
-      // Home names nothing: the page says what it is, and "Fleet" was a
-      // name for it he never uses (the owner, 2026-12-07: "why does it say
-      // fleet at the top?").
-      case undefined:
-        return "";
-      case "session":
-        return sessionLabel(id);
-      case "project":
-        if (id === "new") {
-          return "New project";
-        }
-        return (id ? projectsStore.project(id)?.name : undefined) ?? "Project";
-      // Configure's rail names Configure and the section chosen in it: the
-      // bar repeats neither (DESIGN.md, The Title Bars Follow Liquid Glass
-      // Rule); on a phone, where the rail is a page of its own, the bar
-      // leads Back to it with the section's name (configSection).
-      case "config":
-        return "";
-      case "usage":
-        return "Usage";
-      // The MCP server sign-in's return (its page: "Finishing sign-in").
-      case "oauth":
-        return "MCP sign-in";
-      // The motion benches (`vite dev` and the probe kit's bench build), and
-      // the dev benches in the shell.
-      case "motion":
-      case "dev":
-        // Command-line tools' bench stands for Configure, whose bar names
-        // nothing; Helpers & step lists' for Configure or the fleet board.
-        if (id === "own-tools") {
-          return page.url.searchParams.get("place") === "settings"
-            ? ""
-            : "Fleet";
-        }
-        return id === "tool-updates" ? "" : "Bench";
-      default:
-        // Every route under the app's layout has its name above, and a path
-        // nothing answers is the route's error ("Not found"). A route added
-        // without one says so at once in dev, never a capitalised slug
-        // ("Oauth"); a shipped bar names nothing rather than guess.
-        if (dev) {
-          throw new Error(
-            `The bar has no name for /${section}: add it to Shell's crumb`
-          );
-        }
-        return "";
-    }
+    // A path no section answers names nothing rather than guess.
+    return named(section) ? CRUMBS[section](id) : "";
   });
 </script>
 

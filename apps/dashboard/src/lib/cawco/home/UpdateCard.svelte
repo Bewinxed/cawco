@@ -344,7 +344,7 @@
             label={ACTS[action]}
             onclick={() => onaction(action)}
             size="sm"
-            seat={outranked ? undefined : primary}
+            primary={outranked ? undefined : primary}
           />
         {/if}
       </div>

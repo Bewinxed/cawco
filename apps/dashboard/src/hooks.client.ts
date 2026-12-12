@@ -6,7 +6,6 @@ import type { ClientInit, HandleClientError } from "@sveltejs/kit/hooks";
 import { reportError, reportErrorsTo } from "#lib/cawco/error-report.js";
 import { holdReadsWhileLeaving } from "#lib/cawco/leaving.js";
 import { claimRegionDrop } from "#lib/cawco/region-held.js";
-import { watchSkeletonHydration } from "#lib/components/ui/skeleton/hydration-check.js";
 import { RETIRED_PREFS } from "#lib/platform/prefs.js";
 import { storedKeys, unstore } from "#lib/platform/storage.js";
 import { version } from "$app/env";
@@ -15,9 +14,6 @@ import { version } from "$app/env";
 const SPLIT_KEY_RETIRED = /^cawco\.[\w-]+\.(?:width|expanded)(?:\.|$)/u;
 
 export const init: ClientInit = () => {
-  if (import.meta.env.DEV) {
-    watchSkeletonHydration();
-  }
   holdReadsWhileLeaving();
   // The page's copies of prefs no longer kept (prefs.ts `RETIRED_PREFS`).
   for (const pref of RETIRED_PREFS) {

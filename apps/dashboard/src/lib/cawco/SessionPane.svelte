@@ -1841,11 +1841,9 @@
     if (!machineId) {
       // A tripwire, not a guard anybody should hit: a pane with no machine
       // renders no composer at all. A render race can still land one keystroke
-      // here, so it stays — but loud in development, because the whole point of
-      // this change is that a typed sentence never disappears without a word.
-      if (import.meta.env.DEV) {
-        console.warn("composer rendered without a machine", viewId);
-      }
+      // here, so it stays, and says so: a typed sentence never disappears
+      // without a word.
+      console.warn("composer rendered without a machine", viewId);
       return;
     }
     // A session its start is still making has no row the hub could hold a
@@ -2252,7 +2250,7 @@
           block={fix.block}
           machineId={fix.machineId}
           online={fix.online}
-          primary={look.seat}
+          primary={look.primary}
         />
       {/snippet}
     </EmptyState>
@@ -2310,7 +2308,7 @@
               onclick={() =>
                 detach(readBeside(projectId), "read the task beside")}
               size="sm"
-              seat={primary}>{commonWords.tryAgain}</Button
+              {primary}>{commonWords.tryAgain}</Button
             >
           </AlertDescription>
         </Alert>

@@ -12,7 +12,6 @@ import {
   type GhRepoLookup,
 } from "@cawco/core/connections";
 import {
-  CONTROL_REPLIES,
   type ControlReply,
   FS_REPLIES,
   type FsOp,
@@ -30,12 +29,7 @@ import { hubData, hubDone, hubRefusal } from "#lib/platform/hub-read.js";
 import { newId } from "#lib/platform/id.js";
 import { askMachine, askOf, readReply } from "../hub/control";
 import type { FrameOf } from "../hub/frames";
-import {
-  rereadHub,
-  send,
-  standingBench,
-  waitForHub,
-} from "../hub/socket.svelte";
+import { rereadHub, send, waitForHub } from "../hub/socket.svelte";
 
 export function takeFleetFetch(frame: FrameOf<"fleet.fetch">): void {
   for (const listener of fleetFetchListeners) {
@@ -54,19 +48,6 @@ export async function machineControl<K extends ControlName>(
   args: ControlArgs<K>,
   harness?: HarnessKind
 ): Promise<Bounded<ControlReply<K>>> {
-  const benchControl = standingBench()?.control;
-  if (import.meta.env.DEV && benchControl) {
-    // A bench's machine answers it in place of the wire (dev only), read
-    // as the wire's answer is.
-    return {
-      kind: "answered",
-      value: readReply(
-        CONTROL_REPLIES[method],
-        method,
-        await benchControl(machineId, method, args)
-      ),
-    };
-  }
   await waitForHub();
   return await askMachine(machineId, method, args, harness ? { harness } : {});
 }
@@ -83,19 +64,6 @@ export async function machineFs<O extends FsOp>(
   /** `path` is relative to this root, as the machine places it (`FsPayload.root`). */
   root?: FsPayload["root"]
 ): Promise<Bounded<FsReply<O>>> {
-  const benchFs = standingBench()?.fs;
-  if (import.meta.env.DEV && benchFs && !root) {
-    // A bench's machine answers it in place of the wire (dev only), read
-    // as the wire's answer is.
-    return {
-      kind: "answered",
-      value: readReply(
-        FS_REPLIES[op],
-        `fs ${op}`,
-        await benchFs(machineId, op, path)
-      ),
-    };
-  }
   await waitForHub();
   const requestId = newId();
   const payload: FsPayload = {

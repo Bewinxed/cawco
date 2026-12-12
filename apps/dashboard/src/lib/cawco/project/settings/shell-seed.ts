@@ -4,9 +4,10 @@
  * the Settings view's states files (settings-live.svelte).
  */
 
+import { detach } from "@cawco/core/detach";
 import { DAY_MS, HOUR_MS, MINUTE_MS } from "@cawco/core/time";
 import type { ClaudeLimits, LimitWindow } from "@cawco/core/usage/types";
-import { standSocket } from "#lib/cawco/hub/socket.svelte.js";
+import { standHub } from "#lib/cawco/hub/hub-fixture.js";
 import type {
   ProjectPlace as PlaceRow,
   ProjectRow,
@@ -143,14 +144,10 @@ const LIMITS: Record<string, LimitWindow[]> = {
 function seedShell(record: SettingsRecord): void {
   const own = projectRowOf(record);
   atProjectPage(own.id);
-  // No hub stands behind a states file: the page stands on a bench whose hub
-  // takes every command and answers none, so the shell reads the hub as
-  // reached and draws no band saying it is out of reach.
-  standSocket({
-    control: () => null,
-    hub: () => undefined,
-    spawn: null,
-  });
+  // The page stands on a story's hub (hub-fixture.ts), which takes every
+  // command and answers no control: the shell reads the hub as reached and
+  // draws no band saying it is out of reach.
+  detach(standHub({}), "story hub");
   projectsState.projects = [
     own,
     ...OTHER_PROJECTS.filter(([id]) => id !== own.id).map(([id, name]) => ({

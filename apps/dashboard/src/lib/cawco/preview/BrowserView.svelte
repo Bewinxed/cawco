@@ -1647,7 +1647,7 @@
         <div class="mt-space-4 flex flex-col items-center gap-space-2">
           {#if failed.again}
             <Button
-              seat={primary}
+              {primary}
               data-lead
               icon={IconRefresh}
               label={commonWords.tryAgain}
@@ -1661,7 +1661,7 @@
               href="/config/browsers"
               label={browserWords.relaySettings}
               pad="none"
-              seat={failed.again ? undefined : primary}
+              primary={failed.again ? undefined : primary}
               variant={failed.again ? "link" : "neutral"}
             />
           {/if}

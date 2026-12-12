@@ -340,7 +340,7 @@
                 onclick={(event: MouseEvent & { currentTarget: HTMLElement }) =>
                   act.run(event.currentTarget)}
                 size="sm"
-                seat={next === one.id ? primary : undefined}
+                primary={next === one.id ? primary : undefined}
               />
               {#if one.id === "relay"}
                 <Button

@@ -299,7 +299,7 @@
             />
           {/if}
           <Button
-            seat={primary}
+            {primary}
             label="Save"
             pending={capSaving}
             pendingLabel="Saving…"
@@ -379,7 +379,7 @@
           </p>
         {/if}
         <Button
-          seat={primary}
+          {primary}
           class="self-end"
           label="Save"
           pending={saving}

@@ -66,13 +66,14 @@
 </script>
 
 <SectionFrame
+  actBelow={types.length === 0}
   problem={store.types.error ?? store.projectTypes.error}
   ready={store.types.value !== null}
   {section}
 >
   {#snippet actions(down, primary)}
     <Button
-      seat={primary}
+      {primary}
       disabled={down !== null}
       href="/config/delegate-types/new"
       title={down ?? undefined}

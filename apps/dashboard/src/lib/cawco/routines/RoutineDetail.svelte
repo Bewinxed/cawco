@@ -343,7 +343,7 @@
               )}
             pending={conditionActing === "met"}
             size="xs"
-            seat={primary}
+            {primary}
           />
           <Button
             disabled={conditionActing !== null}

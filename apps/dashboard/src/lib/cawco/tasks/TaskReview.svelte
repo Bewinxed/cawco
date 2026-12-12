@@ -584,7 +584,7 @@
       <div data-slot="acts" class="flex flex-wrap items-center gap-space-2">
         {#if ended}
           <Button
-            seat={primary}
+            {primary}
             disabled={acting !== null && acting !== "retry"}
             label={commonWords.tryAgain}
             onclick={tryAgain}
@@ -594,7 +594,7 @@
           />
         {:else if deciding && approveTo}
           <Button
-            seat={primary}
+            {primary}
             disabled={acting !== null && acting !== "approve"}
             label={words.approve(stageLabel(approveTo.name))}
             onclick={approve}

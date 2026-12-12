@@ -43,12 +43,8 @@
   } from "#lib/components/ui/option-group/index.js";
   import type { QuestionWalk } from "./questions.svelte";
 
-  /**
-   * A plan card's own act: each card of the plans carries it, so it yields,
-   * and the first card standing that holds it draws the primary (ui/button
-   * primary-seat).
-   */
-  const primary = claimPrimary({ yields: true });
+  /** The featured plan's act, Studio's: each card carries one, and this card's alone holds the primary. */
+  const claim = claimPrimary();
 
   let {
     billingSwitch = true,
@@ -170,7 +166,7 @@
               {...askedAs(plan.key)}
               class="mt-auto"
               label={wornBy(plan.key, TODAY.studioCta)}
-              seat={primary}
+              primary={plan.name === "Studio" ? claim : undefined}
             />
           {:else}
             <Button class="mt-auto" label={TODAY.studioCta} variant="neutral" />

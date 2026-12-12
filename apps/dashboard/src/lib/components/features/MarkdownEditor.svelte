@@ -114,9 +114,7 @@
     in:crossIn
   >
     <p>The editor did not load: {failed}</p>
-    <Button onclick={load} size="sm" seat={primary}
-      >{commonWords.tryAgain}</Button
-    >
+    <Button onclick={load} size="sm" {primary}>{commonWords.tryAgain}</Button>
   </div>
 {/if}
 <section

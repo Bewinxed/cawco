@@ -67,7 +67,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { Drawer as DrawerPrimitive } from "vaul-svelte";
-  import { provideSeat } from "#lib/components/ui/button/index.js";
   import { LayerClose } from "#lib/components/ui/layer-close/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
@@ -166,8 +165,6 @@
       grabber?: { label: string; onpress: () => void };
       children?: Snippet;
     } = $props();
-  /** A drawer is a surface of its own: it holds one primary (ui/button primary-seat). */
-  provideSeat();
 
   /**
    * A sheet whose root is `modal={false}` is not modal to a screen reader

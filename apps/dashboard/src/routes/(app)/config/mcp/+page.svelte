@@ -112,13 +112,14 @@
 </script>
 
 <SectionFrame
+  actBelow={servers.length === 0}
   problem={store.fleet.error}
   ready={store.fleet.value !== null}
   {section}
 >
   {#snippet actions(down, primary)}
     <Button
-      seat={primary}
+      {primary}
       disabled={down !== null}
       href="/config/mcp/new"
       title={down ?? undefined}

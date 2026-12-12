@@ -190,7 +190,7 @@
           {spawnWords.form.back}
         </Button>
         <Button
-          seat={primary}
+          {primary}
           disabled={!(draft.name.trim() && draft.path.trim())}
           failed={createError !== ""}
           label={spawnWords.project.create}

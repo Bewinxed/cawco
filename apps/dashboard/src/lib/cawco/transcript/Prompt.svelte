@@ -965,7 +965,7 @@
         pending={pendingOf("allow")}
         pendingLabel="Taking over…"
         size="sm"
-        seat={primary}
+        {primary}
       />
       <Button
         hit="always"
@@ -1195,7 +1195,7 @@
           onclick={() => openScreen(onScreen.artifact)}
           pending={opening}
           size="sm"
-          seat={primary}
+          {primary}
         />
       {/if}
       <!-- Whether work waits on the answer: what is paused until it, or
@@ -1229,7 +1229,7 @@
         {#if !(pressAnswers || onScreen)}
           <!-- Several questions or picks: the one act sends them. -->
           <Button
-            seat={primary}
+            {primary}
             fit="prompt-wide"
             disabled={disabledOf("answer") || !(out || allAnswered)}
             failed={failedOf("answer")}
@@ -1434,7 +1434,7 @@
         pending={pendingOf("allow")}
         pendingLabel={planAsk ? askWords.goingAhead : "Approving…"}
         size="sm"
-        seat={primary}
+        {primary}
       />
       <Button
         hit="always"

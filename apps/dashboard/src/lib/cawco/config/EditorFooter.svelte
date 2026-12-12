@@ -148,7 +148,7 @@
       {configureWords.cancel}
     </Button>
     <Button
-      seat={primary}
+      {primary}
       class="min-w-24"
       disabled={down !== null || deleting || !canSave}
       {failed}

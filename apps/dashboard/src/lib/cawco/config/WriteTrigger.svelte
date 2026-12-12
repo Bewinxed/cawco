@@ -19,7 +19,7 @@
     label,
     icon: Glyph,
     size,
-    seat,
+    primary,
     variant,
   }: {
     down: string | null;
@@ -28,7 +28,7 @@
     size?: ButtonSize;
     variant?: ButtonVariant;
     /** Its section's claim on the primary, where it is the section's prominent action. */
-    seat?: PrimaryClaim;
+    primary?: PrimaryClaim;
   } = $props();
 </script>
 
@@ -37,7 +37,7 @@
     <Button
       {...props}
       disabled={down !== null}
-      {seat}
+      {primary}
       {size}
       title={down ?? undefined}
       {variant}

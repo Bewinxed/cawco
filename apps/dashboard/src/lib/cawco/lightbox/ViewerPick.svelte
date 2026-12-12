@@ -16,10 +16,5 @@
 </script>
 
 <TooltipProvider>
-  <Button
-    label={commonWords.pickThis}
-    onclick={onpick}
-    size="sm"
-    seat={primary}
-  />
+  <Button label={commonWords.pickThis} onclick={onpick} size="sm" {primary} />
 </TooltipProvider>

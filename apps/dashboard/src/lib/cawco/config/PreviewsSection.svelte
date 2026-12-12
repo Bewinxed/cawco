@@ -245,7 +245,7 @@
     {/if}
     <div>
       <Button
-        seat={primary}
+        {primary}
         disabled={!changed || saving}
         label="Save"
         onclick={save}

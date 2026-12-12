@@ -68,12 +68,8 @@
   import { workspace } from "../workspace/workspace.svelte";
   import MoveAskBody from "./MoveAsk.svelte";
 
-  /**
-   * A step row's own act (the ask's Move it, a failed step's Try again):
-   * each row of the steps carries it, so it yields, and the first row
-   * standing draws the primary (ui/button primary-seat).
-   */
-  const primary = claimPrimary({ yields: true });
+  /** A step row's own act (the ask's Move it, a failed step's Try again). */
+  const claim = claimPrimary();
 
   let { job, phone = false }: { job: MoveJob; phone?: boolean } = $props();
 
@@ -242,6 +238,11 @@
         const phase = phaseOf(step);
         return { step, phase, label: labelOf(step, phase) };
       })
+  );
+
+  /** The step whose act is the wait's: the first row asking or failed. Every such row carries one, and this row's alone holds the primary. */
+  const actingStep = $derived(
+    rows.find((row) => row.phase === "asking" || row.phase === "failed")?.step
   );
 
   /* ── Bytes ───────────────────────────────────────────────────────────── */
@@ -583,7 +584,7 @@
                       </Button>
                       <!-- The yes is the action, coral as in New session's step 2. -->
                       <Button
-                        seat={primary}
+                        primary={row.step === actingStep ? claim : undefined}
                         disabled={answered}
                         failed={answerRefused !== null && pressed === MOVE_IT}
                         onclick={() => answer(MOVE_IT)}
@@ -649,7 +650,7 @@
                           pending={retrying}
                           pendingLabel="Retrying…"
                           size="sm"
-                          seat={primary}
+                          primary={row.step === actingStep ? claim : undefined}
                         />
                       </span>
                       <RowFault

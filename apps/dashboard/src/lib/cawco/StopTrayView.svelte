@@ -1027,7 +1027,7 @@
           {pendingLabel}
           {progress}
           size="sm"
-          seat={confirmLook === "primary" ? primary : undefined}
+          primary={confirmLook === "primary" ? primary : undefined}
           variant={confirmVariant}
           words={confirmWords}
         />
