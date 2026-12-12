@@ -11,12 +11,29 @@ import { SvelteSet } from "svelte/reactivity";
 /** The gestures moving conversations now, each by its own key. */
 const moving = new SvelteSet<object>();
 
+/** What waits for the hands to stop (`whenStill`), in the order it was asked. */
+const waiting: (() => void)[] = [];
+
 /** `owner`'s gesture is moving conversations, or has stopped. */
 export function swipingBy(owner: object, on: boolean): void {
   if (on) {
     moving.add(owner);
+    return;
+  }
+  moving.delete(owner);
+  if (moving.size === 0) {
+    for (const then of waiting.splice(0)) {
+      then();
+    }
+  }
+}
+
+/** Runs `then` now if no hand moves conversations, else once the last gesture has landed. */
+export function whenStill(then: () => void): void {
+  if (moving.size === 0) {
+    then();
   } else {
-    moving.delete(owner);
+    waiting.push(then);
   }
 }
 
