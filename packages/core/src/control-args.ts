@@ -453,6 +453,8 @@ const SCHEMAS = {
   modelCatalog: tuple([]),
   folderCommands: tuple([text, maybe(text), maybe(text)]),
   gitChanges: tuple([text, text]),
+  folderChanges: tuple([text]),
+  folderFileSides: tuple([text, text, text, nullable(text)]),
   sessionCustody: tuple([]),
   removedSessionCustody: tuple([
     array(object({ cwd: text, id: text, sessionId: nullable(text) })),

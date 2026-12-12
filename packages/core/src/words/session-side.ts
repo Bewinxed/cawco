@@ -1,37 +1,37 @@
 /**
- * What the session's own pane says (shaping, tsk-710): the pane beside a
- * conversation that holds what the session has besides its conversation,
- * its preview, the files it changed, its plan, its delegates, its pull
- * requests and its artifacts.
+ * What a conversation's own pane says (tsk-710): the pane beside a
+ * conversation that holds what its session has besides its conversation:
+ * its preview, its changes and where they go, what it made, its plan and
+ * its delegates, and a task stood beside it.
  */
 export const sessionSideWords = {
-  /** The pane, read out. */
+  /** The pane's switch, read out. */
   label: "This session",
-  hide: "Hide this session's panel",
-  show: "Show this session's panel",
-  back: "Back",
+  /** The toggle that opens or puts away the pane, on the bar. */
+  hide: "Hide this session's pane",
+  show: "Show this session's pane",
+  /** Its tabs. */
   preview: "Preview",
-  /** The tab beside the preview's: everything else the session holds. */
-  session: "Session",
   changes: "Changes",
+  session: "Session",
+  task: "Task",
+  /** The Session tab's views. */
+  made: "Made",
   plan: "Plan",
   delegates: "Delegates",
+  /** Where the changes go. */
   pulls: "Pull requests",
-  artifacts: "Artifacts",
-  /** A kind with nothing in it yet, on one line in its own place. */
-  noPreview: "Nothing to preview yet",
-  noChanges: "No files changed yet",
-  noPlan: "No plan yet",
-  noDelegates: "No delegates started",
-  noPulls: "No pull request opened",
-  noArtifacts: "No artifacts made",
-  openInTab: "Open in a new tab",
-  /** A pull request's checks. */
-  checksPassed: (passed: number, all: number) =>
-    `${passed} of ${all} checks passed`,
-  checkRunning: "Running",
-  checkPassed: "Passed",
-  checkFailed: "Failed",
-  /** More rows than a card shows. */
-  more: (count: number) => `${count} more`,
+  files: "Files changed",
+  /** How many files changed, over the tree. */
+  filesChanged: (count: number) =>
+    count === 1 ? "1 file changed" : `${count} files changed`,
+  /** The branch the changes are counted against. */
+  against: (ref: string) => `against ${ref}`,
+  /** A file whose lines git doesn't count. */
+  binary: "binary",
+  binaryFile: "This file is binary: it has no lines to compare.",
+  reading: "Reading the file…",
+  backToChanges: "Back to the changes",
+  /** Expand's way back (Split `backLabel`). */
+  backToConversation: "Back to conversation",
 };

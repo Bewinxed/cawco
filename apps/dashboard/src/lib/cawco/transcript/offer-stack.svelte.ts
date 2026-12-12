@@ -1,18 +1,17 @@
 /**
  * The offers standing on the tray row: one conversation's row above the
- * composer, the offer standing on it and its delegate tray. A composer keeps
- * the row of every conversation it can be handed (`trayRows`) and draws the
- * one it writes to (`showing`): handed the next, it shows that one's,
- * already built and laid out, where building it in the switch put its offer,
- * its tray and their chips into the page inside the click.
+ * composer and the offer standing on it. A composer keeps the row of every
+ * conversation it can be handed (`trayRows`) and draws the one it writes to
+ * (`showing`): handed the next, it shows that one's, already built and laid
+ * out, where building it in the switch put its offer into the page inside
+ * the click. A conversation's delegates stand in its own pane
+ * (session-side DelegatesView), never on this row.
  */
 import { type Snippet, untrack } from "svelte";
 import { frameSize } from "#lib/platform/frame-observer.js";
 import { handOver } from "#lib/platform/motion/rows.svelte.js";
 
 export interface TrayRow {
-  /** The session whose delegates its tray shows; empty for none. */
-  delegatesOf: string;
   /** The conversation's id: what `showing` names. */
   id: string;
   /** What stands on the tray row: an offer, never an ask. */
@@ -37,12 +36,9 @@ export class OfferStack {
   readonly stack = $derived.by(
     () => this.offerHeights[this.#parts.showing()] ?? 0
   );
-  /** The rows with an offer to stand on the tray row, and those with a tray. */
+  /** The rows with an offer to stand on the tray row. */
   readonly offered = $derived.by(() =>
     this.#parts.trayRows().filter((row) => row.prompts)
-  );
-  readonly trayed = $derived.by(() =>
-    this.#parts.trayRows().filter((row) => row.delegatesOf)
   );
   /** The box the offers stand in: a `reflow` container. */
   offers = $state<HTMLElement>();
