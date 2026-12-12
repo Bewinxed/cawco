@@ -40,7 +40,7 @@
   import { retryFleetItems } from "./fleet";
   import { signInsWaiting } from "./fleet-faults";
   import { home } from "./home/home-state.svelte";
-  import { answerMachine, hubAuth } from "./hub-auth.svelte";
+  import { answerMachine, waitingMachines } from "./hub-auth.svelte";
   import ItemFaults from "./ItemFaults.svelte";
   import MachineMenu from "./MachineMenu.svelte";
   import { pausedWords } from "./machine-pause";
@@ -222,14 +222,14 @@
   }
 </script>
 
-{#if hubAuth.waiting.length > 0}
+{#if waitingMachines().length > 0}
   <!-- Machines waiting to be admitted (hub hub-auth.ts): first, as they wait on you. -->
   <div {@attach highlight({ rows: '[data-slot="row"]' })}>
     <ul
       data-slot="list"
       class="mx-0 mt-0 mb-space-2 flex list-none flex-col gap-space-1 p-0"
     >
-      {#each hubAuth.waiting as machine (machine.machineId)}
+      {#each waitingMachines() as machine (machine.machineId)}
         {@const name = machineLabel(machine.hostname ?? machine.machineId)}
         <li
           data-slot="row"

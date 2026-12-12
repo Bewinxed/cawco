@@ -1,5 +1,6 @@
 import { sessionChain } from "@cawco/core/activity";
 import { harnessNamed } from "@cawco/core/harness/kinds";
+import type { MoveJob } from "@cawco/core/move";
 import type { InstanceRow, SessionPulse } from "@cawco/core/protocol";
 import { resolveSessionTitle } from "@cawco/core/title";
 import { isHubParent } from "@cawco/core/triggers";
@@ -7,6 +8,11 @@ import { servedBoardOf } from "#lib/cawco/first-paint.js";
 import { askOpens, landingOf, type Wait } from "#lib/cawco/landing.js";
 import type { ProjectRow } from "#lib/cawco/projects.js";
 import type { ServedBoard } from "#lib/cawco/served-board.js";
+import {
+  artifactNeedsOf,
+  parkedAsks,
+  type ServedNeeds,
+} from "#lib/cawco/served-needs.js";
 import type { ServedUsage } from "#lib/cawco/stores/accounts.svelte.js";
 import { parseFirstScreens } from "#lib/cawco/transcript/first-screen-fit.js";
 import { routedToParent } from "#lib/cawco/transcript/present.js";
@@ -44,32 +50,86 @@ import {
 import type { LayoutServerLoad } from "./$types";
 
 /**
+ * What waits on the person, read once for the page's first paint on every
+ * address it can open on (served-needs.ts): Caw's count and Needs you stand
+ * from the first frame, and the desk's landing reads its waits off the same
+ * read. Null when the hub would not give one of them: each store reads its
+ * own, as before.
+ */
+async function readNeeds(
+  fetch: typeof globalThis.fetch
+): Promise<ServedNeeds | null> {
+  const hub = hubThrough(fetch);
+  const [
+    pending,
+    rows,
+    actions,
+    watch,
+    offers,
+    tailnet,
+    relay,
+    pairings,
+    admissions,
+  ] = await Promise.all([
+    hubRead(hub.api.pending.get()),
+    hubRead(hub.api["needs-rows"].get()),
+    hubRead(hub.api.actions.waiting.get()),
+    hubRead(hub.api["fleet-watch"].notices.get()),
+    hubRead(hub.api.offers.waiting.get()),
+    hubRead(hub.api["tailnet-https"].get()),
+    hubRead(hub.api["stream-relay"].get()),
+    hubRead(hub.api.pair.requests.get()),
+    hubRead(hub.api.machines.waiting.get()),
+  ]);
+  if (!(
+    pending.ok &&
+    rows.ok &&
+    actions.ok &&
+    watch.ok &&
+    offers.ok &&
+    tailnet.ok &&
+    relay.ok &&
+    pairings.ok &&
+    admissions.ok
+  )) {
+    return null;
+  }
+  return {
+    pending: pending.value,
+    rows: rows.value.rows,
+    actions: actions.value.actions,
+    watchNotices: watch.value.notices,
+    offers: offers.value.offers,
+    tailnet: tailnet.value,
+    relay: relay.value,
+    pairings: pairings.value,
+    admissions: admissions.value,
+  };
+}
+
+/**
  * What waits on the reader and what is moving, as a wide screen's landing
  * reads them (landing.ts): the asks the hub holds that are the reader's to
  * answer (as the store's `blocked` lists them, an ask routed to its
  * parent's agent left out), the artifacts waiting on them that are not put
- * away (the store's `artifactNeedsOpen`), and the moves just cancelled.
- * Null when the hub would not give one of them: the page lands by itself.
+ * away (the store's `artifactNeedsOpen`), both off the first paint's read
+ * of the needs, and the moves just cancelled. Null when the hub would not
+ * give one of them: the page lands by itself.
  */
-async function readWaits(
-  fetch: typeof globalThis.fetch
-): Promise<{ waits: Wait[]; cancelled: Set<string> } | null> {
-  const hub = hubThrough(fetch);
-  const [pending, artifacts, moves] = await Promise.all([
-    hubRead(hub.api.pending.get()),
-    hubRead(hub.api["artifact-needs"].get()),
-    hubRead(hub.api.moves.get()),
-  ]);
-  if (!(pending.ok && artifacts.ok && moves.ok)) {
+function waitsOf(
+  needs: ServedNeeds | null,
+  moves: HubRead<MoveJob[]> | null
+): { waits: Wait[]; cancelled: Set<string> } | null {
+  if (!(needs && moves?.ok)) {
     return null;
   }
   const waits: Wait[] = [];
-  for (const { payload } of pending.value) {
-    if (payload.kind === "permission_request" && !routedToParent(payload)) {
+  for (const { payload } of parkedAsks(needs.pending)) {
+    if (!routedToParent(payload)) {
       waits.push({ opens: askOpens(payload), raisedAt: payload.raisedAt });
     }
   }
-  for (const need of artifacts.value.needs) {
+  for (const need of artifactNeedsOf(needs.pending)?.needs ?? []) {
     if (!need.parked) {
       waits.push({ opens: need.instanceId, raisedAt: need.raisedAt });
     }
@@ -170,7 +230,8 @@ export const load: LayoutServerLoad = async ({
     areasRead,
     storedRead,
     previewsRead,
-    waitsRead,
+    needs,
+    movesRead,
     forecastRead,
     accountsRead,
     limitsRead,
@@ -183,7 +244,9 @@ export const load: LayoutServerLoad = async ({
     hubRead(hub.api.areas.get()),
     hubRead(hub.api.stored.get()),
     hubRead(hub.api.previews.get()),
-    lands ? readWaits(fetch) : null,
+    // What waits on the person, for every address (served-needs.ts).
+    readNeeds(fetch),
+    lands ? hubRead(hub.api.moves.get()) : null,
     // The fleet's usage, so the limits' lines (the desk rail's foot, the
     // phone home's strip) are drawn as they are from the first paint
     // (stores/accounts.svelte.ts `servedUsage`): all of it or none, as the board is.
@@ -277,6 +340,7 @@ export const load: LayoutServerLoad = async ({
     showIn(leaf, null);
     workspace.focusedLeaf = leaf.id;
   }
+  const waitsRead = waitsOf(needs, movesRead);
   let landed: string[] = [];
   if (lands && board && waitsRead) {
     workspace ??= blankWorkspace();
@@ -305,6 +369,7 @@ export const load: LayoutServerLoad = async ({
       usage,
       kept,
       landed,
+      needs,
     };
   }
 
@@ -340,6 +405,7 @@ export const load: LayoutServerLoad = async ({
       usage,
       kept,
       landed,
+      needs,
     };
   }
 
@@ -428,5 +494,6 @@ export const load: LayoutServerLoad = async ({
     usage,
     kept,
     landed,
+    needs,
   };
 };

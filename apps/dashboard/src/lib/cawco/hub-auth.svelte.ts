@@ -33,6 +33,7 @@ import {
 import { readJson, unstore, writeJson } from "#lib/platform/storage.js";
 import { heardFrame, heardSince, readLeaves } from "./heard";
 import { leaveThePage } from "./leaving";
+import { servedNeeds } from "./served-needs";
 
 /** Where pairing stands for this browser. */
 export type PairingStage =
@@ -57,6 +58,8 @@ export const hubAuth = $state<{
   pairing: PairingStage;
   requests: PairingRequest[];
   waiting: WaitingMachine[];
+  /** A `hub_auth` frame came: `requests` and `waiting` are the hub's word, not the first paint's read. */
+  listed: boolean;
 }>({
   caller: "owner",
   device: null,
@@ -65,6 +68,7 @@ export const hubAuth = $state<{
   pairing: { kind: "idle" },
   requests: [],
   waiting: [],
+  listed: false,
 });
 
 /**
@@ -97,7 +101,20 @@ export function takeAuthFrame(frame: HubAuthFrame): void {
   hubAuth.mode = frame.mode;
   hubAuth.requests = frame.requests;
   hubAuth.waiting = frame.waiting;
+  hubAuth.listed = true;
 }
+
+/** The pairings other devices ask for, as drawn: the hub's frame's, else the first paint's read (served-needs.ts). */
+export const pairingRequests = (): PairingRequest[] =>
+  hubAuth.listed
+    ? hubAuth.requests
+    : (servedNeeds()?.pairings ?? hubAuth.requests);
+
+/** The machines waiting to be admitted, as drawn: the hub's frame's, else the first paint's read. */
+export const waitingMachines = (): WaitingMachine[] =>
+  hubAuth.listed
+    ? hubAuth.waiting
+    : (servedNeeds()?.admissions ?? hubAuth.waiting);
 
 let reading: Promise<void> | null = null;
 

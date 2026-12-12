@@ -6,6 +6,7 @@
 
 import type { TailnetHttps } from "@cawco/core/tailnet-https";
 import type { FrameOf } from "../hub/frames";
+import { servedNeeds } from "../served-needs";
 
 const tailnetState = $state<{
   /**
@@ -41,9 +42,9 @@ const TAILNET_TICK_MS = 12_000;
 
 /** HTTPS on the hub machine's tailnet name, and whether its step was just taken. */
 export const tailnetStore = {
-  /** HTTPS on the hub machine's tailnet name; undefined until read. */
+  /** HTTPS on the hub machine's tailnet name; as the first paint's read had it until the greeting (served-needs.ts); undefined while neither has it. */
   get tailnetHttps(): TailnetHttps | undefined {
-    return tailnetState.tailnetHttps;
+    return tailnetState.tailnetHttps ?? servedNeeds()?.tailnet;
   },
   /** Its step was taken while this page stood, a moment ago: the row ticks. */
   get tailnetTicked(): boolean {

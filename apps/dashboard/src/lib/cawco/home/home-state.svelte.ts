@@ -59,7 +59,7 @@ import { epochOf } from "../board.svelte";
 import { connect, INSTALL_PARAM } from "../connect/installs.svelte";
 import { buildConvergence } from "../convergence";
 import { connectionStore, type HubState } from "../hub/socket.svelte";
-import { hubAuth } from "../hub-auth.svelte";
+import { pairingRequests, waitingMachines } from "../hub-auth.svelte";
 import { askOpens, isDelegateOf, landingOf, movedAt } from "../landing";
 import { type BoardRow, conversationHref } from "../links";
 import { machineVerdict } from "../machine-verdict";
@@ -68,6 +68,7 @@ import { asksHere, onPhone, person, rowAsks } from "../person.svelte";
 import { stageLabel } from "../project-tasks";
 import type { ProjectRow } from "../projects";
 import { folderOf } from "../projects";
+import { servedNeeds } from "../served-needs";
 import { onRow } from "../session-acts.svelte";
 import { sessionLabel } from "../session-name";
 import { asksStore } from "../stores/asks.svelte";
@@ -1143,9 +1144,11 @@ class Home {
   /**
    * The tasks waiting on you by themselves, as the hub last read them (hub
    * needs-rows.ts): read on arrival, on a reconnect, and whenever a
-   * project's tasks move.
+   * project's tasks move; none until the first read lands.
    */
-  #rows = $state.raw<NeedsRow[]>([]);
+  #rows = $state.raw<NeedsRow[] | null>(null);
+  /** The rows as drawn: the hub's last read, else the first paint's (served-needs.ts). */
+  readonly #rowsDrawn = $derived(this.#rows ?? servedNeeds()?.rows ?? []);
   /** What the rows were last read at: each project's tasks' change count. */
   #rowsRead: string | null = null;
   /** The reads of the rows so far: only the newest one's answer is kept. */
@@ -1400,7 +1403,7 @@ class Home {
         : [];
     // Devices asking to pair and machines waiting to be admitted
     // (hub-auth.svelte.ts): answered here or in Configure › Devices.
-    const pairings: NeedsItem[] = hubAuth.requests.map((request) => ({
+    const pairings: NeedsItem[] = pairingRequests().map((request) => ({
       kind: "pairing",
       key: `pairing:${request.userCode}`,
       request,
@@ -1409,7 +1412,7 @@ class Home {
       href: "/config/devices",
       raisedAt: request.at,
     }));
-    const admissions: NeedsItem[] = hubAuth.waiting.map((machine) => ({
+    const admissions: NeedsItem[] = waitingMachines().map((machine) => ({
       kind: "admission",
       key: `admission:${machine.machineId}`,
       machine,
@@ -1533,7 +1536,7 @@ class Home {
     // Each conversation with what waits on you in it, and each task waiting
     // on you by itself (needs-rows.ts).
     const conversations = conversationsOf([...asks, ...artifacts]);
-    const tasks = this.#rows.map(taskItem);
+    const tasks = this.#rowsDrawn.map(taskItem);
     // Newest first; an item with no time of its own (an onboarding step) leads.
     return [
       ...conversations,
