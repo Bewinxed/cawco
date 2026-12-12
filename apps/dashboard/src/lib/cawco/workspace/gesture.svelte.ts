@@ -43,6 +43,7 @@ import {
 } from "#lib/platform/motion/spring.js";
 import { catchSettle, gatherParked, type Parked, settleAt } from "./parked";
 import { swipingBy } from "./swiping.svelte";
+import { afterPaint } from "./warm.svelte";
 import { workspace } from "./workspace.svelte";
 
 /** Travel before a drag is anything at all. */
@@ -174,6 +175,18 @@ export function createSwipe(
    * says the settle for it is already its own.
    */
   let flip: string | null = null;
+  /**
+   * The tab a committed release parks the panes around (`parked`), while
+   * the switch itself waits for the frame the settle starts in to paint.
+   * The release's own flush then holds only what that frame draws: the
+   * panes' new parking places and the strip's indicator. Switching in it
+   * (`workspace.activate`) ran everything that follows the chosen tab, the
+   * composer handed the new draft, the header, the strip's choice, in the
+   * task the settle waited on (WebKit: 9-26ms of the release's `touchend`).
+   */
+  let parkedOn = $state<string | null>(null);
+  /** The switch waiting for its frame, and the tab it leaves; called off once made. */
+  let pending: { cancel: () => void; here: string | null } | null = null;
 
   const reduced = () =>
     typeof window !== "undefined" &&
@@ -231,8 +244,31 @@ export function createSwipe(
     animations = [];
   };
 
+  /**
+   * The switch a release left for its frame, made now: before anything
+   * else reads the active tab (a touch taking hold, the settle landing).
+   * The strip's indicator turns with it: on the new tab, drawn back toward
+   * the one it left by what is left to travel.
+   */
+  const switchNow = () => {
+    const due = pending;
+    const id = parkedOn;
+    if (!(due && id)) {
+      return;
+    }
+    due.cancel();
+    pending = null;
+    workspace.activate(id, leafOf());
+    parkedOn = null;
+    if (toward !== null) {
+      toward = due.here;
+      fraction = 1 - fraction;
+    }
+  };
+
   /** The panes are at rest: hand them back to the stylesheet. */
   const land = () => {
+    switchNow();
     stopSettle();
     clear();
     move(false);
@@ -292,7 +328,10 @@ export function createSwipe(
       }
       const at = progress();
       if (at) {
-        fraction = width > 0 ? Math.min(1, Math.abs(at.x) / width) : 0;
+        const left = width > 0 ? Math.min(1, Math.abs(at.x) / width) : 0;
+        // Before the switch is made the strip still has the old tab chosen,
+        // and the indicator travels from it toward the new one.
+        fraction = parkedOn === null ? left : 1 - left;
       }
       followFrame = requestAnimationFrame(follow);
     };
@@ -346,34 +385,36 @@ export function createSwipe(
     targetId = null;
     past = false;
     if (allowed && target && (far || flicked)) {
-      // Flip first, then compensate in the same synchronous step: every
-      // pane's parking place is derived from the active tab, so the flip
-      // moves the outgoing pane's base by a whole width and the correction
-      // leaves the picture exactly where the finger left it. The flush puts
-      // the new deltas on the panes before they are gathered again; the old
-      // set is cleared first so the pane that left the view drops its inline
-      // transform with it. The tab beyond the target is veiled before the
-      // flush, so the flush never paints it.
+      // Park first, then compensate in the same synchronous step: every
+      // pane's parking place is derived from the tab they park around
+      // (`parked`), so parking them on the target moves the outgoing pane's
+      // base by a whole width and the correction leaves the picture exactly
+      // where the finger left it. The flush puts the new deltas on the panes
+      // before they are gathered again; the old set is cleared first so the
+      // pane that left the view drops its inline transform with it. The tab
+      // beyond the target is veiled before the flush, so the flush never
+      // paints it. The switch itself is made once the frame the settle
+      // starts in has painted (`parkedOn`).
       const tabs = tabsOf();
       const beyond = tabs.indexOf(target) + (left ? 1 : -1);
       veiled = tabs.slice(Math.max(beyond, 0), beyond + 1);
-      // The indicator is on the new tab now, drawn the rest of the way back
-      // toward the old one, and settles home from there with the pane. Set
-      // before the flush, so the strip never draws the new tab both chosen
-      // and still travelled toward.
-      toward = here;
-      fraction = 1 - travelled();
+      // The strip keeps the old tab chosen until the switch is made, the
+      // indicator drawn from it toward the new one by how far the finger
+      // took it, and turns over with the switch (`switchNow`).
+      toward = target;
+      fraction = travelled();
       flip = target;
-      workspace.activate(target, leafOf());
+      parkedOn = target;
       flushSync();
       clear();
       panes = gather();
       offset += left ? width : -width;
       paint(offset);
+      pending = { here, cancel: afterPaint(switchNow) };
     } else {
       toward = target;
+      fraction = travelled();
     }
-    fraction = travelled();
 
     if (reduced()) {
       land();
@@ -395,6 +436,13 @@ export function createSwipe(
   function prepare(from: string, to: string) {
     if (flip === to || reduced()) {
       return;
+    }
+    // Another tab chosen while a release's switch waited for its frame: the
+    // choice made since stands, and the release's switch is let go.
+    if (pending) {
+      pending.cancel();
+      pending = null;
+      parkedOn = null;
     }
     const tabs = tabsOf();
     const was = tabs.indexOf(from);
@@ -465,6 +513,10 @@ export function createSwipe(
     /** Panes in reach that are not painted yet (see `veiled` above). */
     get veiled() {
       return veiled;
+    },
+    /** The tab the panes park around while a release's switch waits for its frame; null otherwise (the active tab is). */
+    get parked() {
+      return parkedOn;
     },
     /** A pane out of reach painted for a tap's settle (see `leaving` above). */
     get leaving() {
@@ -558,6 +610,9 @@ export function createSwipe(
         if (phase !== "idle" || event.touches.length !== 1) {
           return;
         }
+        // A switch still waiting for its frame is made before the touch
+        // reads which tabs stand either side.
+        switchNow();
         const { target } = event;
         if (
           !(target instanceof Element && node.contains(target)) ||
@@ -674,6 +729,7 @@ export function createSwipe(
           }
         },
         destroy() {
+          switchNow();
           stopSettle();
           swipingBy(owner, false);
           sizes.disconnect();
