@@ -178,7 +178,8 @@
   }
 
   const viewId = $derived(leaf.active ?? "");
-  const activeIndex = $derived(leaf.tabs.indexOf(viewId));
+  /** Where the panes park around: the active tab, or the tab a swipe's release has parked them on while its switch waits for its frame (gesture.svelte.ts `parked`). */
+  const activeIndex = $derived(leaf.tabs.indexOf(swipe.parked ?? viewId));
   /** A pane's distance from the active tab along the strip; nowhere, with no tab showing. */
   const deltaOf = (paneId: string) =>
     activeIndex < 0 ? Number.NaN : leaf.tabs.indexOf(paneId) - activeIndex;
