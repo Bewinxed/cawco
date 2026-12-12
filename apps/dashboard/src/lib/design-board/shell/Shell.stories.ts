@@ -5,6 +5,8 @@
  * draws it at each width and in either scheme.
  */
 
+import { standHub } from "#lib/cawco/hub/hub-fixture.js";
+import { partsHub } from "#lib/design-board/parts/fleet.js";
 import { withTypeDial } from "../type-dial";
 import ShellLive from "./shell-live.svelte";
 
@@ -18,6 +20,10 @@ export default {
   args: { bodySize: 16 },
   decorators: [withTypeDial],
   parameters: { viewport: 1440 },
+  // The parts' hub (fleet.ts): each read a part makes answered, every other read in flight.
+  async beforeEach() {
+    await standHub(partsHub);
+  },
 };
 
 /** A conversation open, three more beside it as tabs. */

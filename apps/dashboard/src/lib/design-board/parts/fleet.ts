@@ -9,10 +9,11 @@
  * needing me, done), and a short tail of what each other session did, which
  * its card shows.
  *
- * No hub stands behind the page: its reads are answered here (`standInHub`)
- * for what a part asks by path (the @ menu's names, the work item a file
- * chip was changed in, a held session's transcript), and any other read of
- * the hub stays in flight, so what the stores hold is what the parts show.
+ * The hub a states file of the parts stands on (`partsHub`, through
+ * hub/hub-fixture.ts) answers what a part asks by path (the @ menu's names,
+ * the work item a file chip was changed in, a held session's transcript),
+ * and any other read of the hub stays in flight, so what the stores hold is
+ * what the parts show.
  */
 
 import {
@@ -39,6 +40,8 @@ import type { TranscriptPage } from "@cawco/core/transcript-types";
 import { delegateWaitWords } from "@cawco/core/words/delegate-waits";
 import { judgedWords } from "@cawco/core/words/judged";
 import { hubPath } from "@cawco/hub/client";
+import { HttpResponse, http, type JsonBodyType } from "msw";
+import type { StoryHub } from "#lib/cawco/hub/hub-fixture.js";
 import { harnessOf, idOf, seedSidebar } from "#lib/cawco/sidebar-fixture.js";
 import { accountsState } from "#lib/cawco/stores/accounts.svelte.js";
 import {
@@ -1072,8 +1075,8 @@ function landingTasks(url: URL): TaskList {
   return { problems: [], stagesProblems: [], tasks, tracker: "cawco" };
 }
 
-/** What the stand-in hub answers, by path. */
-const ANSWERS: Record<string, (url: URL) => unknown> = {
+/** What the parts' hub answers, by path. */
+const ANSWERS: Record<string, (url: URL) => JsonBodyType> = {
   [hubPath(hub.api.accounts.forecast)]: FORECAST,
   [hubPath(hub.api.find)]: () => FIND,
   [hubPath(hub.api["work-items"]({ id: CHANGED_IN }))]: () => WORK[0],
@@ -1133,37 +1136,46 @@ function heldPage(url: URL): TranscriptPage | null {
   };
 }
 
-let stood = false;
+/**
+ * Each copy of this module's held transcripts, kept on the page under a
+ * symbol of its own: a states file's story that seeds modules of its own
+ * loads this module afresh in its own runner (stage own.ts), and the one hub
+ * the page stands on answers each copy's sessions.
+ */
+const HELD = Symbol.for("cawco.parts-held");
+const pageHeld = globalThis as typeof globalThis & {
+  [HELD]?: Set<(url: URL) => TranscriptPage | null>;
+};
+const heldReads = () => {
+  pageHeld[HELD] ??= new Set();
+  return pageHeld[HELD];
+};
 
 /**
- * Answers the page's reads of the hub: each path above as written and a
- * held session's transcript, any other read left in flight, so what a part
- * already shows stands. Once a page; a proxy of the native fetch, so what
- * else it carries stays.
+ * The hub the parts stand on (hub/hub-fixture.ts): each path above as
+ * written and a held session's transcript, any other read of the hub left in
+ * flight, so what a part already shows stands. A states file whose stories
+ * draw a part stands every story on it in its `beforeEach`.
  */
-function standInHub(): void {
-  if (stood) {
-    return;
-  }
-  stood = true;
-  globalThis.fetch = new Proxy(globalThis.fetch, {
-    apply: (native, _this, [input, init]: Parameters<typeof fetch>) => {
-      const url = new URL(new Request(input).url);
-      const answer = ANSWERS[url.pathname];
-      if (answer) {
-        return Promise.resolve(Response.json(answer(url)));
+export const partsHub: StoryHub = {
+  http: [
+    ...Object.entries(ANSWERS).map(([path, answer]) =>
+      http.all(`*${path}`, ({ request }) =>
+        HttpResponse.json(answer(new URL(request.url)))
+      )
+    ),
+    http.get("*/api/instances/:id/transcript", ({ request }) => {
+      const url = new URL(request.url);
+      for (const read of heldReads()) {
+        const page = read(url);
+        if (page) {
+          return HttpResponse.json(page);
+        }
       }
-      const page = heldPage(url);
-      if (page) {
-        return Promise.resolve(Response.json(page));
-      }
-      if (url.pathname.startsWith("/api/")) {
-        return new Promise<Response>(() => undefined);
-      }
-      return native(input, init);
-    },
-  });
-}
+    }),
+    http.all("*/api/*", () => new Promise<never>(() => undefined)),
+  ],
+};
 
 /**
  * The delegate that reported, reporting again now: a finished chip holds
@@ -1192,7 +1204,7 @@ export function seedParts(): void {
     return;
   }
   seeded = true;
-  standInHub();
+  heldReads().add(heldPage);
   seedSidebar();
   accountsState.accounts = {
     access: [],

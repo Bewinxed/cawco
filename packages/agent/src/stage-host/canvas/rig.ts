@@ -40,6 +40,7 @@ import { stageRenderWords } from "@cawco/core/words/stage-render";
 import { firstNames } from "@cawco/providers/names";
 import { stillPage } from "./held-scroll";
 import { drawnBox } from "./ink";
+import { layersOf, layersOnPage } from "./layers";
 import {
   deltaOf,
   drew,
@@ -58,7 +59,6 @@ import {
 } from "./measure";
 import {
   type Column,
-  canvasOf,
   FORCED,
   frameTick,
   HELD,
@@ -148,24 +148,8 @@ export function readerOf(page: Page): Reader {
   rig.className = "cawco-rig";
   rig.setAttribute("aria-hidden", "true");
   document.body.append(rig);
-  /**
-   * The layers on the body a play's story opened outside its body (a
-   * popover or a dialog portalled to the body): what its `canvas` searches
-   * beside the body, as a play on the drawing searches the drawing's
-   * (stage.ts `layersOut`). The page's own children are none of them: what
-   * holds its canvas (the drawing stands there), the rig, the width probe,
-   * its scripts and styles.
-   */
-  const canvas = canvasOf();
-  const rigLayers = (): HTMLElement[] =>
-    [...document.body.children].filter(
-      (one): one is HTMLElement =>
-        one instanceof HTMLElement &&
-        one !== rig &&
-        !one.contains(canvas) &&
-        !one.hasAttribute("data-cawco-probe") &&
-        !one.matches("script, style, link, template")
-    );
+  /** The floating layers on the page (layers.ts): what a play's `canvas` searches beside its body, as a play on the drawing searches the drawing's (stage.ts `layersOut`). */
+  const rigLayers = layersOnPage;
 
   /* --- What a frame reads ------------------------------------------------ */
 
@@ -621,6 +605,10 @@ export function readerOf(page: Page): Reader {
       await frameTick();
       // Read once it has settled (page.ts `untilSettled`), as the stage's drawing is: a story that grows or animates in after it mounts is read where its motion ends, never half drawn. Its forced states are read off this one mount, after it.
       await untilSettled(mounted.body, 0);
+      // And each layer it opened outside its body, which its frame holds (layers.ts).
+      for (const layer of layersOf(mounted.body)) {
+        await untilSettled(layer, 0);
+      }
       return mounted;
     });
     try {
@@ -637,21 +625,21 @@ export function readerOf(page: Page): Reader {
       }
       into.reachedOf.set(story.name, all);
       const at = y;
-      const frameIn = (interaction: Interaction): FrameRender => ({
-        ...frameOf(
-          story,
-          one.body,
-          { ...rigColumn(story), interaction },
-          one.into.error,
-          {
-            x: 0,
-            y: at,
-            w: drawnBox(one.body, story.crop).w,
-            h: drawnBox(one.body, story.crop).h,
-          }
-        ),
-        ...(way.key === undefined ? {} : { direction: way.key }),
-      });
+      // Its box holds every layer its story opened outside it, whole (ink.ts `drawnBox`), read as each frame is.
+      const boxNow = () => drawnBox(one.body, story.crop, layersOf(one.body));
+      const frameIn = (interaction: Interaction): FrameRender => {
+        const { w, h } = boxNow();
+        return {
+          ...frameOf(
+            story,
+            one.body,
+            { ...rigColumn(story), interaction },
+            one.into.error,
+            { x: 0, y: at, w, h }
+          ),
+          ...(way.key === undefined ? {} : { direction: way.key }),
+        };
+      };
       read.push(frameIn("rest"));
       sweepOn(section, "probe");
       const probed = await probe(
@@ -665,7 +653,7 @@ export function readerOf(page: Page): Reader {
       if (probed.delta.size > 0) {
         probes.set(probeKey(story.name, way.key), probed);
       }
-      y += one.body.offsetHeight + ROW_GAP;
+      y += boxNow().h + ROW_GAP;
     } finally {
       one.mounted?.unmount();
       one.body.remove();

@@ -21,6 +21,7 @@ import { standHub } from "#lib/cawco/hub/hub-fixture.js";
 import { withTypeDial } from "../type-dial";
 import AskPart from "./ask-part.svelte";
 import AskTranscriptPart from "./ask-transcript-part.svelte";
+import { partsHub } from "./fleet";
 
 export default {
   title: "Parts/Asks",
@@ -34,8 +35,8 @@ export default {
   async beforeEach() {
     const { seedAsks } = await import("./asks");
     seedAsks();
-    // The hub reached (hub/hub-fixture.ts): each ask as the person answers it.
-    await standHub({});
+    // The parts' hub reached (fleet.ts, hub/hub-fixture.ts): each ask as the person answers it.
+    await standHub(partsHub);
   },
 };
 

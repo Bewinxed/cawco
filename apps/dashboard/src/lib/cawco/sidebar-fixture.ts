@@ -14,7 +14,6 @@
  * conversation open in front.
  */
 
-import { detach } from "@cawco/core/detach";
 import type { PermissionRequestFrame } from "@cawco/core/frames";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import type { InstanceRow, SessionPulse } from "@cawco/core/protocol";
@@ -22,7 +21,6 @@ import { DAY_MS, HOUR_MS, MINUTE_MS } from "@cawco/core/time";
 import { page } from "$app/state";
 import { areasState } from "./home/areas.svelte";
 import { grouping, runningPath } from "./home/grouping.svelte";
-import { standHub } from "./hub/hub-fixture";
 import type { ProjectRow } from "./projects";
 import { holdActivities, takePermissionRequest } from "./stores/asks.svelte";
 import {
@@ -400,9 +398,11 @@ const ask = (instanceId: string, now: number): PermissionRequestFrame => ({
 let seeded = false;
 
 /**
- * Writes the fleet into the stores, once a page: the hub reached, the
- * machines, projects and areas read, the board's rows and the older ones,
- * each session's pulse and the one ask, and the open conversation.
+ * Writes the fleet into the stores, once a page: the machines, projects and
+ * areas read, the board's rows and the older ones, each session's pulse and
+ * the one ask, and the open conversation. The hub it stands on is its states
+ * file's (hub-fixture.ts `standHub`, in its `beforeEach`): reached, it takes
+ * every command and answers no control, so the rail reads its rows as live.
  */
 export function seedSidebar(): void {
   if (seeded) {
@@ -410,10 +410,6 @@ export function seedSidebar(): void {
   }
   seeded = true;
   const now = Date.now();
-  // The page stands on a story's hub (hub-fixture.ts), which takes every
-  // command and answers no control: the rail reads the hub as reached and
-  // its rows as live.
-  detach(standHub({}), "story hub");
   holdMachines([
     machine(STUDIO, "studio-mac", "darwin", "online", now),
     machine(BUILD, "build-box", "linux", "online", now),

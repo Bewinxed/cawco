@@ -151,6 +151,15 @@ import { focusOfPage } from "./held-focus";
 import { stageScroll, stillPage } from "./held-scroll";
 import { cropHeld, holdCrop, drawnWidth as inkDrawnWidth } from "./ink";
 import {
+  grownBy,
+  holdLayers,
+  type LayersHeld,
+  layersOf,
+  layersOnPage,
+  reachPast,
+  windowOf,
+} from "./layers";
+import {
   describe,
   drew,
   keyframeEffectOf,
@@ -497,6 +506,8 @@ function mountDrawing(
   was?.mounted?.unmount();
   uncrops.get(drawing.body)?.();
   uncrops.delete(drawing.body);
+  layerHolds.get(drawing.body)?.release();
+  layerHolds.delete(drawing.body);
   drawing.body.replaceChildren();
   dress();
   drawing.frame.hidden = false;
@@ -513,11 +524,20 @@ function mountDrawing(
   if (crop && !into.error) {
     uncrops.set(drawing.body, holdCrop(drawing.frame, drawing.body, crop));
   }
+  // Its frame grown round the layers its story opens (layers.ts `holdLayers`).
+  if (!into.error) {
+    layerHolds.set(drawing.body, holdLayers(drawing.frame, drawing.body));
+  }
   return { ...target, mounted, into };
 }
 
 /** Each drawing body's crop held, by its body: let go as the body mounts anew. */
 const uncrops = new WeakMap<HTMLElement, () => void>();
+/** Each drawing's frame held round its layers, by its body: let go as the body mounts anew or is taken down. */
+const layerHolds = new WeakMap<HTMLElement, LayersHeld>();
+
+/** Drawing `drawing`'s frame grown round its layers as they stand now, for a reading that wants it whole. */
+const layersNow = (drawing: Drawing) => layerHolds.get(drawing.body)?.now();
 
 /** The component threw as it mounted: the error formula's card, its own Try again (`again`), the error and where it threw under Show details. */
 function faultCard(
@@ -763,15 +783,8 @@ export function bootStage(page: Page): Mode {
   /** The one drawing: the live instance of the state the panel keeps. */
   const stage = newDrawing();
   const { frame, body: drawing } = stage;
-  /** The floating layers the drawing opened outside itself (a popover portalled to the body), the stage's own page's rig left out (rig.ts): searched with it by a play's `canvas` and for a press's element. */
-  const layersOut = (): HTMLElement[] =>
-    [...document.body.children].filter(
-      (one): one is HTMLElement =>
-        one instanceof HTMLElement &&
-        !one.classList.contains("cawco-rig") &&
-        !one.contains(drawing) &&
-        !one.matches("script, style, link, template")
-    );
+  /** The floating layers on the page (a popover portalled to the body), the page's own parts left out (layers.ts): searched with the drawing by a play's `canvas` and for a press's element. */
+  const layersOut = layersOnPage;
   /** A measuring page's plays and presses: real input the daemon sends (real-input.ts). */
   const realUser = page.measuring
     ? realUserEvent((el) =>
@@ -1797,8 +1810,10 @@ export function bootStage(page: Page): Mode {
     drawnWidth = drawn;
     standsAsScreen(atWindow ? fitKey(live) : null);
     const scale = scaleOf(drawn);
+    const grown = grownBy(frame);
     const laidOut: StageLaid = {
-      tall: Math.ceil(drawing.offsetHeight * scale),
+      // Its layers with it: the frame stands grown round them (layers.ts).
+      tall: Math.ceil((drawing.offsetHeight + grown.bottom) * scale),
       scale,
       whole: wholeOf(drawn),
       width: drawn,
@@ -2640,23 +2655,28 @@ export function bootStage(page: Page): Mode {
         };
   }
 
-  /** The room the window lacks to hold the drawing whole at 1:1, posed at `key`; null when it isn't. */
-  const lacks = (key: string) =>
-    posed?.key === key
-      ? {
-          w: Math.max(0, Math.ceil(frame.offsetWidth - windowRoom())),
-          h: Math.max(
-            0,
-            Math.ceil(
-              frame.offsetHeight +
-                (screenKey === null
-                  ? 2 * tokenPx(GUTTER) + headRoom
-                  : tokenPx(GUTTER)) -
-                windowHeight()
-            )
-          ),
-        }
-      : null;
+  /** The room the window lacks to hold the drawing whole at 1:1, posed at `key`, with the layers its story opened; null when it isn't. */
+  function lacks(key: string): { h: number; w: number } | null {
+    if (posed?.key !== key) {
+      return null;
+    }
+    // A layer above or before the frame stands in the window already (layers.ts): only its foot and end grow the page.
+    layersNow(stage);
+    const grown = grownBy(frame);
+    return {
+      w: Math.max(0, Math.ceil(frame.offsetWidth + grown.right - windowRoom())),
+      // A layer below takes the gutter's room: one the window's foot cuts asks for none past it.
+      h: Math.max(
+        0,
+        Math.ceil(
+          (screenKey === null ? tokenPx(GUTTER) + headRoom : 0) +
+            frame.offsetHeight +
+            Math.max(grown.bottom, tokenPx(GUTTER)) -
+            windowHeight()
+        )
+      ),
+    };
+  }
 
   /** The stage posed at `key` for its picture: mounted afresh at its story, at rest, its interaction forced on the drawing. */
   async function pose(key: string): Promise<{ h: number; w: number } | null> {
@@ -2691,9 +2711,13 @@ export function bootStage(page: Page): Mode {
     return lacks(key);
   }
 
-  /** Whether the drawing posed at `key` is settled (page.ts `settledIn`): fonts loaded, and no finite animation running in it (its open shadow roots too). */
+  /** Whether the drawing posed at `key` is settled (page.ts `settledIn`): fonts loaded, and no finite animation running in it or a layer it opened (their open shadow roots too). */
   function settled(key: string): boolean {
-    return posed?.key === key && settledIn(drawing);
+    return (
+      posed?.key === key &&
+      settledIn(drawing) &&
+      layersOf(drawing).every(settledIn)
+    );
   }
 
   /** The drawing as it stands on the page, for its picture: its rect, its own CSS size, the device's scale, whether it stands whole in the window. */
@@ -2701,28 +2725,34 @@ export function bootStage(page: Page): Mode {
     if (posed?.key !== key) {
       return null;
     }
-    const rect = frame.getBoundingClientRect();
+    layersNow(stage);
+    const frameBox = frame.getBoundingClientRect();
     const style = getComputedStyle(frame);
-    // As wide as what the story draws (ink.ts `drawnWidth`), from the frame's start.
+    const layers = layersOf(drawing);
+    // As wide as what the story and its layers draw inside the frame (ink.ts `drawnWidth`), from its start; out to every layer past its sides, as far as the window shows each (layers.ts).
     const ownWidth = Number.parseFloat(style.width) || 0;
-    const width = Math.min(ownWidth, inkDrawnWidth(drawing));
+    const width = Math.min(ownWidth, inkDrawnWidth(drawing, layers));
+    const past = reachPast(frameBox, layers, windowOf(drawing));
+    const across = past.left + past.right;
+    const down = past.top + past.bottom;
+    const rect = {
+      x: frameBox.x - past.left,
+      y: frameBox.y - past.top,
+      w: frameBox.width - (ownWidth - width) + across,
+      h: frameBox.height + down,
+    };
     return {
-      rect: {
-        x: rect.x,
-        y: rect.y,
-        w: rect.width - (ownWidth - width),
-        h: rect.height,
-      },
+      rect,
       own: {
-        w: width,
-        h: Number.parseFloat(style.height) || 0,
+        w: width + across,
+        h: (Number.parseFloat(style.height) || 0) + down,
       },
       scale: devicePixelRatio,
       whole:
-        rect.left >= -0.5 &&
-        rect.top >= -0.5 &&
-        rect.right <= windowWidth() + 0.5 &&
-        rect.bottom <= windowHeight() + 0.5,
+        rect.x >= -0.5 &&
+        rect.y >= -0.5 &&
+        rect.x + rect.w <= windowWidth() + 0.5 &&
+        rect.y + rect.h <= windowHeight() + 0.5,
       view: `the stage's drawing at 1:1 in a ${windowWidth()}×${windowHeight()} window`,
     };
   }
@@ -3312,6 +3342,8 @@ function bootColumn(page: Page): Mode {
   /** A drawing taken down. */
   function undraw(one: InColumn): void {
     one.heard?.disconnect();
+    layerHolds.get(one.body)?.release();
+    layerHolds.delete(one.body);
     one.live?.mounted?.unmount();
     one.fault?.remove();
     one.frame.remove();
@@ -3416,7 +3448,9 @@ function bootColumn(page: Page): Mode {
         // Each drawing as wide as what it draws (ink.ts `drawnWidth`), up to its width.
         width: () => {
           const widths = drawn().flatMap((one) =>
-            widthOf(one) === null ? [] : [inkDrawnWidth(one.body)]
+            widthOf(one) === null
+              ? []
+              : [inkDrawnWidth(one.body, layersOf(one.body))]
           );
           return widths.length > 0 ? Math.max(...widths) : null;
         },
