@@ -46,10 +46,10 @@
   import { type Reading, runningIds } from "../older";
   import { openTrees, type TreeList } from "../open-trees.svelte";
   import {
-    deskRows,
     RAIL_STAGE,
     railHeld,
     railKept,
+    screenRows,
   } from "../rail-build.svelte";
   import SessionRow, { ROW_PILL } from "../SessionRow.svelte";
   import SidebarHead from "../SidebarHead.svelte";
@@ -98,8 +98,8 @@
 
   /** The phone's sheet built before its first open: its rows come a few a slice (rail-build). */
   const build = railKept()?.build;
-  /** The wide rail's: a screen of rows at a time (rail-build `DeskRows`). */
-  const desk = deskRows(RAIL_STAGE.recent, () => rows.length);
+  /** The wide rail's and the phone home's: a screen of rows at a time (rail-build `ScreenRows`). */
+  const screen = screenRows(RAIL_STAGE.recent, () => rows.length);
 
   const list: TreeList = $derived(
     variant === "rail" ? "rail-recent" : "home-recent"
@@ -261,9 +261,9 @@
         }))
       : headedTree(flatTree(groups.map(groupNode), kidsOf, keyOf))
   );
-  /** The rows the list draws now: a slice at a time in the phone's sheet, a screen at a time in the wide rail. */
+  /** The rows the list draws now: a slice at a time in the phone's sheet, a screen at a time in the wide rail and on the phone's home. */
   const rowsDrawn = $derived(
-    build ? build.rows(rows, RAIL_STAGE.recent) : (desk?.of(rows) ?? rows)
+    build ? build.rows(rows, RAIL_STAGE.recent) : (screen?.of(rows) ?? rows)
   );
   /** A box of older delegates' trees: their rows, flat, under the box. */
   const olderRows = (trees: Branch[]): FlatRow<Node>[] =>
@@ -449,8 +449,8 @@
             {@render treeRow(item)}
           {/each}
         </ul>
-        {#if desk?.cut(rows)}
-          <div aria-hidden="true" {@attach desk.more}></div>
+        {#if screen?.cut(rows)}
+          <div aria-hidden="true" {@attach screen.more}></div>
         {/if}
       </div>
     {/if}
