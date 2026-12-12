@@ -145,7 +145,10 @@
 
   const lent = $derived(composerBindings.get(ID));
 
-  let root = $state<HTMLElement>();
+  // Null as it starts, as LadderRoot's `ref` falls back to: a binding
+  // given undefined for a prop with a fallback throws (Svelte's
+  // `props_invalid_value`), and the frame drew nothing.
+  let root = $state<HTMLElement | null>(null);
 
   /** The conversation's tab row as a group holds it: this one in front, two more beside it. */
   const leaf = $state<LeafNode>({
