@@ -296,7 +296,12 @@ export function autosize(
     };
     /** Text writes into the twin so far; a read knows which it was laid out from. */
     let wrote = 0;
+    /** The field's text as it stands, as the twin is given it. */
+    const textNow = (): string => (area ? area.value : node.innerHTML);
+    /** The text the twin was last given (`writeText`). */
+    let written: string | null = null;
     const writeText = () => {
+      written = textNow();
       if (area) {
         twin.textContent = area.value + HOLD_LAST_LINE;
       } else {
@@ -542,9 +547,11 @@ export function autosize(
       typed = false;
       fit(seen.natural, field.cap, true);
     });
+    /** Whether the last fit left the field to fold; a fold turning asks a fit of the same text. */
+    let lastFold: boolean | null = null;
     $effect(() => {
       value();
-      fold(natural);
+      const folds = fold(natural);
       if (held()) {
         return;
       }
@@ -560,10 +567,16 @@ export function autosize(
         }
         return;
       }
-      // A keystroke's change is already on its way (`typing`).
-      if (!typed) {
+      // A keystroke's change is already on its way (`typing`). The text the
+      // twin already holds, with the fold as it was, is fitted already: let
+      // go of a hold with nothing new (a swipe landing on a conversation
+      // whose draft is the one shown), the field was read again in that
+      // frame's callbacks, its style and the twin's laid out ahead of the
+      // frame (WebKit: 7-10ms of style on each swipe's release).
+      if (!typed && (textNow() !== written || folds !== lastFold)) {
         framed.request();
       }
+      lastFold = folds;
     });
     // Heard before the field's own listeners (a capture on the target runs
     // first): a value binding's write re-runs the effect above within its
