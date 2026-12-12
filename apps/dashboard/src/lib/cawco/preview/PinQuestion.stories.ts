@@ -5,15 +5,19 @@
  * draw it. The thread, its card and the question card are the product's;
  * the routines page's pin is pin-question-live.svelte's.
  */
-import { hubAs } from "../fixtures/hub-stand-in";
+import { standHub } from "#lib/cawco/hub/hub-fixture.js";
 import PinQuestionLive from "./pin-question-live.svelte";
 
 export default {
   title: "Needs you/A question on a pin",
   component: PinQuestionLive,
   args: { asking: true, said: null },
-  decorators: [hubAs("connected")],
   parameters: { viewport: "desk" },
+  // The hub reached (hub/hub-fixture.ts): the page's socket met at the
+  // network's edge, its board sent.
+  async beforeEach() {
+    await standHub({});
+  },
 };
 
 /** Pin 3's thread: his comment, the agent's reply, and the question it asks him under it. */

@@ -1,16 +1,13 @@
 <script lang="ts">
   /**
-   * The states file's seam (FilesList.stories.ts): one session's Files as
-   * the bar's card holds it, its reads answered by the page's fetch
-   * (files-fixture `answerFiles`). A press that leaves Files (a pick, Show
+   * The states file's frame (FilesList.stories.ts): one session's Files as
+   * the bar's card holds it, its reads answered by the hub the states file
+   * stands on (files-fixture `FILES_HUB`). A press that leaves Files (a pick, Show
    * in conversation, Ask, Attach) goes nowhere here.
    */
-  import { onDestroy } from "svelte";
-  import { browser } from "$app/env";
-  import { startWorkspace } from "../workspace/workspace.svelte";
+  import { startPageWorkspace } from "../fixtures/page-workspace";
   import FilesList from "./FilesList.svelte";
   import { type ArtifactsView, artifactsView } from "./files.svelte";
-  import { answerFiles } from "./files-fixture";
 
   let {
     session,
@@ -23,12 +20,9 @@
     view?: ArtifactsView;
     segmented?: boolean;
   } = $props();
-  // The workspace started as the app starts it (start.ts `startApp`), in
-  // the browser, before FilesList reads a conversation: what follows the
-  // workspace's tabs (follows.svelte.ts) has them to follow.
-  const stopWorkspace = browser ? startWorkspace() : undefined;
-  onDestroy(() => stopWorkspace?.());
-  answerFiles();
+  // The page's workspace started as the app starts it, before FilesList
+  // reads a conversation.
+  startPageWorkspace();
   $effect.pre(() => {
     artifactsView.set(view);
   });

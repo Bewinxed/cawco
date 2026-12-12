@@ -35,6 +35,7 @@
   import { accessLabel } from "@cawco/core/words/connect-lines";
   import { shellWords } from "@cawco/core/words/shell";
   import { untrack } from "svelte";
+  import { connectionStore } from "#lib/cawco/hub/socket.svelte.js";
   import ProviderLogo, {
     type MarkedProvider,
   } from "#lib/components/features/ProviderLogo.svelte";
@@ -49,7 +50,6 @@
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import CawFace from "../home/CawFace.svelte";
-  import { hubSeam } from "../hub-live";
   import { boardStore, isStale } from "../stores/board.svelte";
   import { submitCommand } from "../stores/commands.svelte";
   import { commandRecord } from "../stores/ledger.svelte";
@@ -168,12 +168,11 @@
     }
   });
 
-  const hub = hubSeam();
   const row = $derived(boardStore.instanceIndex.byId.get(instanceId));
   /** The session's machine is offline (a stand-in's word, else its row's). */
-  const offline = $derived(hub.machineOffline ?? (row ? isStale(row) : false));
+  const offline = $derived(row ? isStale(row) : false);
   /** An answer can reach the daemon that asked: the hub is live, and its machine. */
-  const reachable = $derived(hub.state === "connected" && !offline);
+  const reachable = $derived(connectionStore.hub === "connected" && !offline);
 
   /** Not now, as the command it went out as. */
   let declined = $state<string | null>(null);

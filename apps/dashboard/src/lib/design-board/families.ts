@@ -9,8 +9,7 @@ import type { Component } from "svelte";
 
 /**
  * A story's decorator (CSF 3, as the stage reads it): the component it
- * nests the story in and that component's props (a stand-in hub, hub-stand-in
- * `hubAs`).
+ * nests the story in and that component's props.
  */
 type Decorator = () => {
   Component: Component<Record<string, unknown>>;

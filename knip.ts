@@ -131,6 +131,7 @@ export default {
         "scripts/codemods/move-exports.ts",
         "scripts/codemods/closure-context.ts",
         "scripts/codemods/hub-client-import.ts",
+        "scripts/codemods/hub-live-readers.ts",
         "scripts/codemods/icon-scale.ts",
         "scripts/codemods/shares-to-roles.ts",
         "scripts/codemods/lengths-to-tokens.ts",

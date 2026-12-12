@@ -25,6 +25,7 @@
   import { onMount, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import RoutineForm from "#lib/cawco/routines/RoutineForm.svelte";
+  import { FORM_PROJECT } from "#lib/cawco/routines/routine-form-fixture.js";
   import SideSurface from "#lib/cawco/side/SideSurface.svelte";
   /**
    * The design graph whole on the routine form's own states file, for its
@@ -619,11 +620,11 @@
              stage-host canvas stage.ts `actOn`): the form morphs to it, its
              read-back changing in place, never mounted afresh. -->
         <RoutineForm
+          projectId={FORM_PROJECT}
           {...meta.args}
           {...story?.args}
           {...story ? over[story.name] : {}}
           {...argsSet}
-          projectId="northwind"
           oncreated={() => undefined}
           oncancel={() => undefined}
         />

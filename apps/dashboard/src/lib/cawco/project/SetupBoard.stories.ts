@@ -4,7 +4,7 @@
  * questions over its stages, the starting set he proposes among them,
  * each answered where it stands.
  */
-import { hubAs } from "../fixtures/hub-stand-in";
+import { standHub } from "#lib/cawco/hub/hub-fixture.js";
 import SetupBoard from "./SetupBoard.svelte";
 import {
   PR_AIM,
@@ -35,8 +35,12 @@ export default {
     onanswercaw: noop,
     onsetup: noop,
   },
-  decorators: [hubAs("connected")],
   parameters: { viewport: 1440 },
+  // The hub reached (hub/hub-fixture.ts): the page's socket met at the
+  // network's edge, its board sent.
+  async beforeEach() {
+    await standHub({});
+  },
 };
 
 /** Caw has drafted the stages and asks two things: which accounts it posts from, and the skills and servers its sessions start with. */

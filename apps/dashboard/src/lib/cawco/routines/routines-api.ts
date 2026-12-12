@@ -11,7 +11,6 @@ import type { ApprovedActionView } from "@cawco/core/actions";
 import type { RelayView } from "@cawco/core/relays";
 import type { RoutineRunView } from "@cawco/core/routine-kinds";
 import { routinesWords } from "@cawco/core/words/routines";
-import type { HubClient } from "@cawco/hub/client";
 import type { Treaty } from "@elysia/eden";
 import { hub } from "#lib/platform/hub.js";
 import { hubData, refusedOrUnreached } from "#lib/platform/hub-read.js";
@@ -62,28 +61,24 @@ export interface RoutinesPage {
   trimOffered: boolean;
 }
 
-/**
- * The project's routines page, each part read at once, through `client`:
- * the live hub, or a states file's stand-in (hub-seam.ts).
- */
+/** The project's routines page, each part read at once. */
 export async function readRoutinesPage(
-  projectId: string,
-  client: HubClient = hub
+  projectId: string
 ): Promise<RoutinesPage> {
-  const project = client.api.projects({ id: projectId });
+  const project = hub.api.projects({ id: projectId });
   const [routines, ingress, relays, actions, connections, trim] =
     await Promise.all([
       hubData(
-        client.api.routines.get({ query: { projectId } }),
+        hub.api.routines.get({ query: { projectId } }),
         refusedOrUnreached
       ),
       hubData(project.ingress.get(), refusedOrUnreached),
       hubData(project.relays.get(), refusedOrUnreached),
       hubData(
-        client.api.actions.get({ query: { projectId } }),
+        hub.api.actions.get({ query: { projectId } }),
         refusedOrUnreached
       ),
-      hubData(client.api.connections.get(), refusedOrUnreached),
+      hubData(hub.api.connections.get(), refusedOrUnreached),
       hubData(project["trim-routine"].get(), refusedOrUnreached),
     ]);
   /** Each connection by its name: what polls and `conn:` sources name it by. */
@@ -170,24 +165,16 @@ export const readConditions = async (
 };
 
 /** A page of a routine's runs after `skip` of them, newest first. */
-export const readRoutineRuns = (
-  routineId: string,
-  skip: number,
-  client: HubClient = hub
-) =>
+export const readRoutineRuns = (routineId: string, skip: number) =>
   hubData(
-    client.api.routines({ id: routineId }).runs.get({ query: { skip } }),
+    hub.api.routines({ id: routineId }).runs.get({ query: { skip } }),
     refusedOrUnreached
   );
 
 /** A page of the project's actions after `skip` of them, newest first. */
-export const readActions = (
-  projectId: string,
-  skip: number,
-  client: HubClient = hub
-) =>
+export const readActions = (projectId: string, skip: number) =>
   hubData(
-    client.api.actions.get({ query: { projectId, skip } }),
+    hub.api.actions.get({ query: { projectId, skip } }),
     refusedOrUnreached
   );
 
@@ -223,54 +210,52 @@ export interface TypeChoice {
   name: string;
 }
 
-/** The hub's routes the routine form asks: a seam its states file fills. */
-export interface RoutineFormHub {
-  create: (projectId: string, draft: RoutineDraft) => Promise<Routine>;
-  preview: (cron: string, timeZone: string) => Promise<SchedulePreview>;
-  types: (projectId: string) => Promise<TypeChoice[]>;
-}
-
 /**
- * The hub's: a routine made as Caw's are (the same route, files and
- * budgets), a delegate run each time, run once at once as a test; a
- * schedule parsed by the hub's own cron (refused in its words); the
- * project's delegate type catalog.
+ * A routine made by hand, as Caw's are (the same route, files and
+ * budgets), a delegate run each time, run once at once as a test.
  */
-export const routineFormHub: RoutineFormHub = {
-  create: (projectId, draft) =>
-    hubData(
-      hub.api.routines.post({
-        projectId,
-        target: draft.target,
-        name: draft.name.trim(),
-        prompt: draft.prompt.trim(),
-        cron: draft.cron.trim(),
-        timeZone: draft.timeZone,
-        delegateType: draft.delegateType,
-        ...(draft.condition.trim()
-          ? { condition: draft.condition.trim(), deadline: draft.deadline }
-          : {}),
-      }),
-      refusedOrUnreached
-    ),
-  preview: (cron, timeZone) =>
-    hubData(
-      hub.api.routines.schedule.get({
-        query: { cron: cron.trim(), timeZone },
-      }),
-      refusedOrUnreached
-    ),
-  types: async (projectId) => {
-    const catalog = await hubData(
-      hub.api.projects({ id: projectId })["delegate-types"].get(),
-      refusedOrUnreached
-    );
-    return catalog.types.map(({ name, description }) => ({
-      name,
-      description,
-    }));
-  },
-};
+export const createRoutine = (projectId: string, draft: RoutineDraft) =>
+  hubData(
+    hub.api.routines.post({
+      projectId,
+      target: draft.target,
+      name: draft.name.trim(),
+      prompt: draft.prompt.trim(),
+      cron: draft.cron.trim(),
+      timeZone: draft.timeZone,
+      delegateType: draft.delegateType,
+      ...(draft.condition.trim()
+        ? { condition: draft.condition.trim(), deadline: draft.deadline }
+        : {}),
+    }),
+    refusedOrUnreached
+  );
+
+/** A schedule read back by the hub's own cron, before a routine runs on it; refused in its words. */
+export const previewSchedule = (
+  cron: string,
+  timeZone: string
+): Promise<SchedulePreview> =>
+  hubData(
+    hub.api.routines.schedule.get({
+      query: { cron: cron.trim(), timeZone },
+    }),
+    refusedOrUnreached
+  );
+
+/** The project's delegate type catalog, as a run's type is picked from it. */
+export async function readTypeChoices(
+  projectId: string
+): Promise<TypeChoice[]> {
+  const catalog = await hubData(
+    hub.api.projects({ id: projectId })["delegate-types"].get(),
+    refusedOrUnreached
+  );
+  return catalog.types.map(({ name, description }) => ({
+    name,
+    description,
+  }));
+}
 
 /** Pauses or resumes a routine, or keeps one past its days: the routine after. */
 export const updateRoutine = (

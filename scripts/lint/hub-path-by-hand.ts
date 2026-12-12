@@ -88,9 +88,11 @@ const HUB_PATH_USERS: Record<string, string> = {
   "apps/dashboard/src/lib/platform/hub-file.ts":
     "a file route's address, an element's src or a link, made beside the route's own read",
   "apps/dashboard/src/lib/cawco/views/routines-fixture.ts":
-    "the stand-in recognises the requests it answers by their path",
+    "the story's hub answers these routes at the network's edge, matched by their path (MSW's request handlers)",
+  "apps/dashboard/src/lib/cawco/routines/routine-form-fixture.ts":
+    "the story's hub answers these routes at the network's edge, matched by their path (MSW's request handlers)",
   "apps/dashboard/src/lib/cawco/files/files-fixture.ts":
-    "the stand-in recognises the requests it answers by their path",
+    "the story's hub answers these routes at the network's edge, matched by their path (MSW's request handlers)",
   "apps/dashboard/src/lib/design-board/parts/fleet.ts":
     "the stand-in recognises the requests it answers by their path",
   "packages/agent/src/binary-update.ts":

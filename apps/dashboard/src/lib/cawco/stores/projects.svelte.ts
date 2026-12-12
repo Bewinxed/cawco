@@ -30,7 +30,6 @@ import type { StagesTemplate } from "@cawco/core/views";
 import { projectWords } from "@cawco/core/words/project";
 import { projectEndWords } from "@cawco/core/words/project-ends";
 import { projectTrashWords } from "@cawco/core/words/project-trash";
-import type { HubClient } from "@cawco/hub/client";
 import { hub } from "#lib/platform/hub.js";
 import {
   hubData,
@@ -91,12 +90,11 @@ export async function editProject(
     /** Where its large files live, and the connection that signs in there; null: each origin's own LFS. */
     lfs?: { connection: string; url: string } | null;
     name?: string;
-  },
-  client: HubClient = hub
+  }
 ): Promise<ProjectRow> {
   const asked = projectsLeave();
   const row = await hubData(
-    client.api.projects({ id: projectId }).patch(change),
+    hub.api.projects({ id: projectId }).patch(change),
     (refused) => hubRefusal(refused, projectWords.notChangedThen)
   );
   keepProject(row, asked);
@@ -120,13 +118,10 @@ function keepProject(row: ProjectRow, asked: ProjectsAsked): void {
 export function previewProjectPlace(
   projectId: string,
   machineId: string,
-  path: string,
-  client: HubClient = hub
+  path: string
 ): Promise<FindPlan> {
   return hubData(
-    client.api
-      .projects({ id: projectId })
-      .places.preview.post({ machineId, path })
+    hub.api.projects({ id: projectId }).places.preview.post({ machineId, path })
   );
 }
 
@@ -141,12 +136,11 @@ export async function addProjectPlace(
   projectId: string,
   machineId: string,
   path: string,
-  joins: string | null,
-  client: HubClient = hub
+  joins: string | null
 ): Promise<ProjectRow> {
   const asked = projectsLeave();
   const row = await hubData(
-    client.api
+    hub.api
       .projects({ id: projectId })
       .places.post({ machineId, path, ...(joins ? { joins } : {}) }),
     (refused) => hubRefusal(refused, projectWords.placeNotAddedThen)
@@ -162,14 +156,13 @@ export async function addProjectPlace(
  */
 export async function removeProjectPlace(
   projectId: string,
-  placeId: string,
-  client: HubClient = hub
+  placeId: string
 ): Promise<void> {
   await hubDone(
-    client.api.projects({ id: projectId }).places({ placeId }).delete(),
+    hub.api.projects({ id: projectId }).places({ placeId }).delete(),
     (refused) => hubRefusal(refused, projectWords.placeNotRemovedThen)
   );
-  await readProjects(client);
+  await readProjects();
 }
 
 /**
@@ -236,11 +229,10 @@ export const configureCaw = async (
     on?: boolean;
     /** What an issue or comment from an outsider does: held, or a session started. */
     outsiders?: OutsiderRule;
-  },
-  client: HubClient = hub
+  }
 ): Promise<ProjectConversationView> => {
   const view = await hubData(
-    client.api.projects({ id: projectId }).caw.patch(change),
+    hub.api.projects({ id: projectId }).caw.patch(change),
     refusedOrUnreached
   );
   // The hub's answer is where he stands: the project's row says so now,
@@ -328,8 +320,8 @@ export const nameConversation = async (
 };
 
 /** The fleet's connections, never their keys (`GET /api/connections`). */
-export const readConnections = async (client: HubClient = hub) =>
-  (await hubData(client.api.connections.get(), refusedOrUnreached)).connections;
+export const readConnections = async () =>
+  (await hubData(hub.api.connections.get(), refusedOrUnreached)).connections;
 
 /** "Ask Caw for a view": your words to the project's conversation, which drafts it; the session they went to. */
 export const requestView = (projectId: string, text: string) =>
@@ -497,9 +489,9 @@ export async function discardHeldRows(
 }
 
 /** Reads the projects again, as the hub has them now. */
-export async function readProjects(client: HubClient = hub): Promise<void> {
+export async function readProjects(): Promise<void> {
   const asked = projectsLeave();
-  const projects = await load(hubData(client.api.projects.get()));
+  const projects = await load(hubData(hub.api.projects.get()));
   if (projects) {
     keepProjects(projects, asked);
   }

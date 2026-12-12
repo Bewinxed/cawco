@@ -1,18 +1,21 @@
 /**
  * A session's Files (FilesList) in the states the person meets its
- * artifacts, through its seam (files-list-live), each story's session's
- * reads answered by files-fixture.
+ * artifacts, through its frame (files-list-live), each story's session's
+ * reads answered by files-fixture on the hub the page stands on.
  */
-import { hubAs } from "../fixtures/hub-stand-in";
-import { SESSIONS } from "./files-fixture";
+import { standHub } from "#lib/cawco/hub/hub-fixture.js";
+import { FILES_HUB, SESSIONS } from "./files-fixture";
 import FilesListLive from "./files-list-live.svelte";
 
 export default {
   title: "Files/Files",
   component: FilesListLive,
   args: { session: SESSIONS.one },
-  decorators: [hubAs("connected")],
   parameters: { viewport: 400 },
+  // The hub reached (hub/hub-fixture.ts), its routes Files reads answered.
+  async beforeEach() {
+    await standHub({ http: FILES_HUB });
+  },
 };
 
 /** The session made one preview two hours ago, and nothing was attached. */

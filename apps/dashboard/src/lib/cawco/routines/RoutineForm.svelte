@@ -22,9 +22,10 @@
    * commit row. A read of the project's delegate types the hub refused
    * says why under the type, with Retry, which reads them again.
    *
-   * The hub is a prop (`hub`), and so is the state it stands in (`draft`,
-   * `saving`, `failure`, `attempted`), so its states file draws each state
-   * with no hub. It follows those props while mounted: each is a writable
+   * The state it stands in is its props (`draft`, `saving`, `failure`,
+   * `attempted`), so its states file draws each state from them; what it
+   * asks the hub, its states file answers at the network's edge. It
+   * follows those props while mounted: each is a writable
    * derived of its prop (svelte.dev/docs/svelte/$derived, "you can
    * temporarily override their values by reassigning them"), so what the
    * person types holds until the prop is set again, and a state set in
@@ -44,10 +45,11 @@
   import { failureWords, unreachable } from "#lib/platform/hub-read.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import {
+    createRoutine,
+    previewSchedule,
     type Routine,
     type RoutineDraft,
-    type RoutineFormHub,
-    routineFormHub,
+    readTypeChoices,
     type SchedulePreview,
     type TypeChoice,
   } from "./routines-api";
@@ -69,7 +71,6 @@
     projectId,
     oncreated,
     oncancel,
-    hub = routineFormHub,
     draft: opening = {},
     saving: openSaving = false,
     failure: openFailure = null,
@@ -80,7 +81,6 @@
     /** The routine the hub made: the form goes, the ledger shows it. */
     oncreated: (routine: Routine) => void;
     oncancel: () => void;
-    hub?: RoutineFormHub;
     /** What its fields hold; its `cron` stands as the choice that writes it. */
     draft?: Partial<RoutineDraft>;
     /** A create is going (its states file). */
@@ -146,7 +146,7 @@
       return;
     }
     let live = true;
-    hub.types(id).then(
+    readTypeChoices(id).then(
       (catalog) => {
         if (live) {
           types = catalog;
@@ -193,7 +193,7 @@
     }
     let live = true;
     const settle = setTimeout(() => {
-      hub.preview(expression, zone).then(
+      previewSchedule(expression, zone).then(
         (answer) => {
           if (live) {
             scheduleRead = { key, cron: expression, zone, preview: answer };
@@ -358,7 +358,7 @@
     failure = null;
     try {
       const { until: _, ...fields } = draft;
-      oncreated(await hub.create(projectId, { ...fields, cron, deadline }));
+      oncreated(await createRoutine(projectId, { ...fields, cron, deadline }));
     } catch (error) {
       failure = refusal(error);
     } finally {

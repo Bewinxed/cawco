@@ -5,6 +5,8 @@
  * half height.
  */
 
+import { standHub } from "#lib/cawco/hub/hub-fixture.js";
+import { ROUTINE_FORM_HUB } from "../../routines/routine-form-fixture";
 import { ROUTINE_DIALS_GROUPED } from "./fixture";
 import GraphBench from "./GraphBench.svelte";
 
@@ -14,6 +16,10 @@ export default {
   args: { dials: ROUTINE_DIALS_GROUPED, turned: { radius: 4 } },
   // A desk's width, the Controls face beside the stage; the canvas's 390 draws it in the phone's drawer.
   parameters: { viewport: 1440 },
+  // The routine form stands on its states file's hub (routine-form-fixture.ts).
+  async beforeEach() {
+    await standHub({ http: ROUTINE_FORM_HUB });
+  },
 };
 
 /** The Controls face open, the corner radius turned to 4 px. */

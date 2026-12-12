@@ -11,7 +11,6 @@ import {
   hubDone,
   refusedOrUnreached,
 } from "#lib/platform/hub-read.js";
-import type { HubSeam } from "./hub-seam";
 
 export type { SuggestCandidate } from "@cawco/core/suggest";
 
@@ -41,18 +40,15 @@ export const suggestions = $state({ enabled: false });
 
 let loaded = false;
 
-/**
- * Reads the setting the first time a composer needs it, through the hub
- * that composer reads (hub-seam: the network, or a states file's stand-in).
- */
-export function loadSuggestSetting(seam: HubSeam): void {
+/** Reads the setting the first time a composer needs it. */
+export function loadSuggestSetting(): void {
   if (loaded) {
     return;
   }
   loaded = true;
   // A hub away or restarting answers no setting: suggestions stay off, and
   // the read says why as every failed read does.
-  hubData(seam.client.api.jev.get(), refusedOrUnreached)
+  hubData(hub.api.jev.get(), refusedOrUnreached)
     .then((state) => {
       suggestions.enabled = state.route !== null && state.suggestWhileTyping;
     })

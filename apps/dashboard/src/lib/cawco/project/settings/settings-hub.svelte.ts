@@ -32,7 +32,7 @@ import {
   readProject,
   writeProjectRoutes,
 } from "#lib/cawco/decides/decides-client.js";
-import type { HubSeam } from "#lib/cawco/hub-seam.js";
+import { connectionStore } from "#lib/cawco/hub/socket.svelte.js";
 import {
   cancelMove,
   moveEstimate,
@@ -70,6 +70,7 @@ import {
   readConnections,
   removeProjectPlace,
 } from "#lib/cawco/stores/projects.svelte.js";
+import { hub } from "#lib/platform/hub.js";
 import {
   failureWords,
   hubData,
@@ -106,7 +107,6 @@ export interface SettingsSource {
   moves: () => MoveJob[];
   /** The project; null while the hub's list has it not yet, when nothing is read or drawn. */
   project: () => ProjectRow | null;
-  seam: HubSeam;
 }
 
 /** The row a source without its project yet stands on: nothing is read or sent for it. */
@@ -220,13 +220,9 @@ export class SettingsHub {
     return this.#src.project() ?? NO_PROJECT;
   }
 
-  get #client() {
-    return this.#src.seam.client;
-  }
-
   /** The hub's state now: kept as the time it was last reached. */
   heard(): void {
-    if (this.#src.seam.state === "connected") {
+    if (connectionStore.hub === "connected") {
       this.#reachedAt = Date.now();
     }
   }
@@ -259,7 +255,7 @@ export class SettingsHub {
   }
 
   #readTracker(): void {
-    readTracker(this.#project.id, this.#client).then(
+    readTracker(this.#project.id).then(
       (view) => {
         this.#tracker = { state: "read", value: view };
       },
@@ -271,7 +267,7 @@ export class SettingsHub {
 
   #readReview(): void {
     hubData(
-      this.#client.api.projects({ id: this.#project.id }).review.get(),
+      hub.api.projects({ id: this.#project.id }).review.get(),
       refusedOrUnreached
     ).then(
       (review) => {
@@ -284,7 +280,7 @@ export class SettingsHub {
   }
 
   #readConnections(): void {
-    readConnections(this.#client).then(
+    readConnections().then(
       (connections) => {
         this.#connections = { state: "read", value: connections };
       },
@@ -345,14 +341,14 @@ export class SettingsHub {
     );
     const hubHome = this.#src.machines().find((row) => row.hostsHub)?.home;
     return this.#project.places.map((place) => {
-      const hub = place.kind === "hub";
-      const home = hub ? hubHome : homes.get(place.machineId);
+      const onHub = place.kind === "hub";
+      const home = onHub ? hubHome : homes.get(place.machineId);
       const shown = (path: string) =>
         home && path.startsWith(`${home}/`)
           ? `~${path.slice(home.length)}`
           : path;
       let kind: ProjectPlace["kind"] = "other";
-      if (hub) {
+      if (onHub) {
         kind = "hub";
       } else if (place.isPrimary) {
         kind = "start";
@@ -360,7 +356,7 @@ export class SettingsHub {
       return {
         id: place.id,
         kind,
-        machineId: hub ? null : place.machineId,
+        machineId: onHub ? null : place.machineId,
         madeByCawco: place.made,
         missing: place.missing,
         path: shown(place.path),
@@ -452,7 +448,7 @@ export class SettingsHub {
     return {
       project: { id: project.id, name: project.name },
       holdsCode: project.links.length > 0 || checkouts > 0,
-      hubReachable: this.#src.seam.state !== "unreachable",
+      hubReachable: connectionStore.hub !== "unreachable",
       asOf: isoOf(this.#reachedAt),
       machines: this.#src.machines().map((row) => ({
         id: row.machineId,
@@ -600,64 +596,55 @@ export class SettingsHub {
   /** What the hub does for `change`; its state is the record once it answers. */
   async #apply(change: Change): Promise<void> {
     const { id } = this.#project;
-    const client = this.#client;
     switch (change.key) {
       case "taskHome":
         this.#tracker = {
           state: "read",
-          value: await setTracker(id, { tracker: "cawco" }, client),
+          value: await setTracker(id, { tracker: "cawco" }),
         };
         return;
       case "tie": {
         const tie = change.value;
         this.#tracker = {
           state: "read",
-          value: await setTracker(
-            id,
-            {
-              tracker: tie.home,
-              connection: tie.connection,
-              target: tie.target,
-              direction: tie.direction,
-              ...(tie.home === "github"
-                ? {
-                    githubProject: tie.githubProject
-                      ? { id: tie.githubProject }
-                      : null,
-                  }
-                : {}),
-            },
-            client
-          ),
+          value: await setTracker(id, {
+            tracker: tie.home,
+            connection: tie.connection,
+            target: tie.target,
+            direction: tie.direction,
+            ...(tie.home === "github"
+              ? {
+                  githubProject: tie.githubProject
+                    ? { id: tie.githubProject }
+                    : null,
+                }
+              : {}),
+          }),
         };
         return;
       }
       case "account":
-        await editProject(id, { account: change.value }, client);
+        await editProject(id, { account: change.value });
         return;
       case "atLimit":
-        await editProject(id, { accountAtLimit: change.value }, client);
+        await editProject(id, { accountAtLimit: change.value });
         return;
       case "landing":
-        await editProject(id, { lands: change.value }, client);
+        await editProject(id, { lands: change.value });
         return;
       case "largeFiles":
-        await editProject(
-          id,
-          {
-            lfs:
-              change.value.kind === "own"
-                ? null
-                : {
-                    url: change.value.address,
-                    connection: change.value.connection,
-                  },
-          },
-          client
-        );
+        await editProject(id, {
+          lfs:
+            change.value.kind === "own"
+              ? null
+              : {
+                  url: change.value.address,
+                  connection: change.value.connection,
+                },
+        });
         return;
       case "outsiders":
-        await configureCaw(id, { outsiders: change.value }, client);
+        await configureCaw(id, { outsiders: change.value });
         return;
       case "decides":
       case "decidesReset":
@@ -665,7 +652,7 @@ export class SettingsHub {
         return;
       case "review": {
         const review = await hubData(
-          client.api.projects({ id }).review.put(change.value),
+          hub.api.projects({ id }).review.put(change.value),
           refusedOrUnreached
         );
         this.#review = { state: "read", value: review };
@@ -712,7 +699,7 @@ export class SettingsHub {
     this.syncing = true;
     this.#clearRefusal("sync");
     this.#last.set("sync", () => this.sync());
-    syncTracker(this.#project.id, this.#client).then(
+    syncTracker(this.#project.id).then(
       (view) => {
         this.syncing = false;
         this.#tracker = { state: "read", value: view };
@@ -734,7 +721,6 @@ export class SettingsHub {
   addPlace = (machineId: string, path: string): void => {
     const key = "addPlace" as const;
     const { id } = this.#project;
-    const client = this.#client;
     const at = `${machineId} ${path}`;
     this.#last.set(key, () => this.addPlace(machineId, path));
     this.#clearRefusal(key);
@@ -748,7 +734,7 @@ export class SettingsHub {
     const said = this.#addJoins?.at === at ? this.#addJoins.joins : null;
     (async () => {
       if (said === null) {
-        const plan = await previewProjectPlace(id, machineId, path, client);
+        const plan = await previewProjectPlace(id, machineId, path);
         if (plan.forecast.state === "blocked") {
           done(plan.forecast.why);
           return;
@@ -759,7 +745,7 @@ export class SettingsHub {
           return;
         }
       }
-      await addProjectPlace(id, machineId, path, said, client);
+      await addProjectPlace(id, machineId, path, said);
       this.#addJoins = null;
       done(null);
     })().catch((error: unknown) => done(failureWords(error)));
@@ -768,15 +754,14 @@ export class SettingsHub {
   /** A place's act that goes at once: Stop using, or calling off a held Change path. */
   place = (act: PlaceAct, placeId: string): void => {
     const { id } = this.#project;
-    const client = this.#client;
     const key: ChangeKey =
       act === "drop" ? `drop.${placeId}` : `locate.${placeId}`;
     this.#last.set(key, () => this.place(act, placeId));
     this.#clearRefusal(key);
     const asked =
       act === "drop"
-        ? removeProjectPlace(id, placeId, client)
-        : callOffLocate(id, placeId, client);
+        ? removeProjectPlace(id, placeId)
+        : callOffLocate(id, placeId);
     asked.catch((error: unknown) => {
       this.refused = { ...this.refused, [key]: failureWords(error) };
     });
@@ -1001,19 +986,13 @@ export class SettingsHub {
     path: string
   ): Promise<Partial<PlaceFlow>> {
     const { id } = this.#project;
-    const client = this.#client;
     switch (act) {
       case "move": {
-        const plan = await previewMove(
-          id,
-          placeId,
-          { machineId, path },
-          client
-        );
+        const plan = await previewMove(id, placeId, { machineId, path });
         return { forecast: plan.forecast, agents: plan.agents };
       }
       case "find": {
-        const plan = await previewLocate(id, placeId, path, client);
+        const plan = await previewLocate(id, placeId, path);
         this.#joins = plan.joins?.id ?? null;
         return {
           forecast:
@@ -1026,13 +1005,10 @@ export class SettingsHub {
         };
       }
       case "copy": {
-        const estimate = await moveEstimate(
-          id,
-          machineId,
-          { from: placeId, path },
-          undefined,
-          client
-        );
+        const estimate = await moveEstimate(id, machineId, {
+          from: placeId,
+          path,
+        });
         const machine = this.#machineName(machineId);
         if (estimate.refused) {
           return {
@@ -1071,38 +1047,32 @@ export class SettingsHub {
       return;
     }
     const { id } = this.#project;
-    const client = this.#client;
     const path = flow.path.trim();
     const { machineId } = flow;
     this.#setFlow({ sending: true, refused: null });
     const run = async () => {
       switch (flow.act) {
         case "find":
-          await locateFolder(id, flow.placeId, path, this.#joins, client);
+          await locateFolder(id, flow.placeId, path, this.#joins);
           this.#closeFlow();
           return;
         case "copy": {
-          const job = await startCopy(
-            id,
-            {
-              from: flow.placeId,
-              machineId,
-              path,
-              // A copy starts no session: the folder is all it leaves.
-              spawn: {},
-            },
-            client
-          );
+          const job = await startCopy(id, {
+            from: flow.placeId,
+            machineId,
+            path,
+            // A copy starts no session: the folder is all it leaves.
+            spawn: {},
+          });
           this.#copyId = job.id;
           break;
         }
         case "move":
-          this.#move = await startMove(
-            id,
-            flow.placeId,
-            { machineId, path, summaries: [] },
-            client
-          );
+          this.#move = await startMove(id, flow.placeId, {
+            machineId,
+            path,
+            summaries: [],
+          });
           this.#follow();
           break;
       }
@@ -1119,7 +1089,7 @@ export class SettingsHub {
     if (move?.state !== "running") {
       return;
     }
-    readMove(move.id, this.#client).then(
+    readMove(move.id).then(
       (now) => {
         this.#move = now;
         if (now.state === "running") {
@@ -1135,7 +1105,7 @@ export class SettingsHub {
   }
 
   #interrupt(agentId: string): void {
-    interruptSession(agentId, this.#client).then(
+    interruptSession(agentId).then(
       () => {
         const flow = this.#flow;
         if (flow) {
@@ -1153,11 +1123,9 @@ export class SettingsHub {
   #callOff(): void {
     const move = this.#move;
     if (this.#copyId !== null) {
-      cancelMove(this.#copyId, this.#client).catch((error: unknown) =>
-        this.#refuse(error)
-      );
+      cancelMove(this.#copyId).catch((error: unknown) => this.#refuse(error));
     } else if (move?.state === "running") {
-      callOffMove(move.id, this.#client).then(
+      callOffMove(move.id).then(
         (result) => {
           this.#move = result;
         },
@@ -1169,11 +1137,9 @@ export class SettingsHub {
   #tryStage(): void {
     const move = this.#move;
     if (this.#copyId !== null) {
-      retryMove(this.#copyId, this.#client).catch((error: unknown) =>
-        this.#refuse(error)
-      );
+      retryMove(this.#copyId).catch((error: unknown) => this.#refuse(error));
     } else if (move?.state === "running") {
-      retryMoveStep(move.id, this.#client).then(
+      retryMoveStep(move.id).then(
         (run) => {
           this.#move = run;
           this.#follow();
@@ -1213,7 +1179,6 @@ export class SettingsHub {
   }
 
   #setupRead(ask: Parameters<TieSetup["read"]>[0]): void {
-    const client = this.#client;
     switch (ask.kind) {
       case "connections": {
         // Read once while the view stands; a read that failed is asked again by its Retry.
@@ -1225,7 +1190,7 @@ export class SettingsHub {
           ...this.#setupConnections,
           [ask.home]: { state: "reading" },
         };
-        readConnections(client).then(
+        readConnections().then(
           (all) => {
             const usable = all.filter(
               (each) =>
@@ -1263,7 +1228,7 @@ export class SettingsHub {
           ...this.#teams,
           [ask.connection]: { state: "reading" },
         };
-        trackerTargets(ask.connection, undefined, client).then(
+        trackerTargets(ask.connection).then(
           (answer) => {
             this.#teams = {
               ...this.#teams,
@@ -1295,7 +1260,7 @@ export class SettingsHub {
           return;
         }
         this.#projects = { ...this.#projects, [key]: { state: "reading" } };
-        githubProjects(ask.connection, ask.repo, client).then(
+        githubProjects(ask.connection, ask.repo).then(
           (read) => {
             this.#projects = {
               ...this.#projects,
@@ -1327,7 +1292,7 @@ export class SettingsHub {
   /** A GitHub sign-in's repositories, as the repository picker lists a machine's (`connection:<name>`). */
   async #repos(key: string) {
     const connection = key.slice("connection:".length);
-    const answer = await trackerTargets(connection, undefined, this.#client);
+    const answer = await trackerTargets(connection);
     const list: GhRepoList = {
       kind: "listed",
       repos: answer.targets.flatMap((one) => (one.repo ? [one.repo] : [])),
@@ -1341,11 +1306,10 @@ export class SettingsHub {
   addKey = async (
     ask: KeyAsk
   ): Promise<{ name: string } | { refused: string }> => {
-    const client = this.#client;
     const name = nameFor(ask.service, ask.account);
     try {
       await hubDone(
-        client.api.connections.post({
+        hub.api.connections.post({
           name,
           service: ask.service,
           account: ask.account,
@@ -1356,7 +1320,7 @@ export class SettingsHub {
         refusedOrUnreached
       );
       await hubDone(
-        client.api.connections({ name }).key.put({ key: ask.key }),
+        hub.api.connections({ name }).key.put({ key: ask.key }),
         refusedOrUnreached
       );
     } catch (error) {

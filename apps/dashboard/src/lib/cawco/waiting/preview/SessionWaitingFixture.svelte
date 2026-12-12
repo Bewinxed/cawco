@@ -31,7 +31,6 @@
   import { untrack } from "svelte";
   import { MediaQuery, SvelteSet } from "svelte/reactivity";
   import CawFace from "#lib/cawco/home/CawFace.svelte";
-  import { provideHub } from "#lib/cawco/hub-seam.js";
   import MessageBody from "#lib/cawco/MessageBody.svelte";
   import { minimizedAsks } from "#lib/cawco/minimized-asks.svelte.js";
   import PlanRing from "#lib/cawco/plan/PlanRing.svelte";
@@ -72,7 +71,6 @@
     IconSearch,
     IconServer,
   } from "#lib/icons.js";
-  import { hubThrough } from "#lib/platform/hub.js";
   import { isAsk, type WaitingRow } from "../rows";
   import WaitingCard from "../WaitingCard.svelte";
   import WaitingChip from "../WaitingChip.svelte";
@@ -107,16 +105,6 @@
   let shown = $state(false);
   $effect.pre(() => {
     shown = opened;
-  });
-
-  // The hub as the composer's question reads it: connected, so its Answer is live; nothing here reads the hub's REST.
-  provideHub({
-    state: "connected",
-    client: hubThrough(
-      new Proxy(fetch, {
-        apply: () => Promise.reject(new Error("The canvas reaches no hub.")),
-      })
-    ),
   });
 
   // A project's conversation: its agent is Caw, his face on its turns, as its pane says (SessionPane).

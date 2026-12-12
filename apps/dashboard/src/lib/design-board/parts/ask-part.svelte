@@ -21,7 +21,6 @@
    */
   import type { ParkedDirection, ParkedPick } from "@cawco/core/parked";
   import { onMount, untrack } from "svelte";
-  import { provideHub } from "#lib/cawco/hub-seam.js";
   import { minimizedAsks } from "#lib/cawco/minimized-asks.svelte.js";
   import Composer from "#lib/cawco/transcript/Composer.svelte";
   import { ComposerDraft } from "#lib/cawco/transcript/composer-draft.svelte.js";
@@ -34,7 +33,6 @@
   } from "#lib/cawco/transcript/parked-fixtures.js";
   import { firstRender } from "#lib/platform/first-render.svelte.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
-  import { hubThrough } from "#lib/platform/hub.js";
   import { numberOf } from "#lib/platform/motion/curves.svelte.js";
   import {
     AGENT,
@@ -56,13 +54,6 @@
      */
     draftLines?: number;
   } = $props();
-
-  // The hub live, the session's machine online: the ask as the person answers it.
-  provideHub({
-    state: "connected",
-    machineOffline: false,
-    client: hubThrough(fetch),
-  });
 
   const frame = $props.id();
   /** A press the fixture answers with nothing: answering is the conversation's. */

@@ -51,6 +51,7 @@ import {
   unknownClasses,
 } from "./shadcn.mjs";
 import { shadowsFromLadder, shadowsInScriptCss } from "./shadows.mjs";
+import { readsContexts, toolingContexts } from "./tooling-context.mjs";
 import { tooltipProviderAtRoot } from "./tooltip-provider.mjs";
 import { typedPropertyReads } from "./typed-property-read.mjs";
 
@@ -525,6 +526,26 @@ export const devHooksRule = defineRule({
     }
     const model = modelOf(fileName);
     for (const finding of devHooks(model, { file })) {
+      reportAt(context, finding.start, finding.end, finding.message);
+    }
+  },
+});
+
+/**
+ * house/no-tooling-context (tooling-context.mjs), over the files the
+ * dev-hooks rule reads, read as it reads them: a context the product
+ * provides only for its tooling to set.
+ */
+export const toolingContextRule = defineRule({
+  name: "house/no-tooling-context",
+  setup(context) {
+    const { fileName } = context.sourceFile;
+    const file = path.relative(path.join(DASHBOARD, "../.."), fileName);
+    if (!readsContexts(file)) {
+      return;
+    }
+    const model = modelOf(fileName);
+    for (const finding of toolingContexts(model, { file })) {
       reportAt(context, finding.start, finding.end, finding.message);
     }
   },

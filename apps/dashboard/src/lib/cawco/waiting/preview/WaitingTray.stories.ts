@@ -8,6 +8,7 @@
  * seeded in the meta's `beforeEach` through the work-items store's writer,
  * so each story's runner holds its own.
  */
+import { standHub } from "#lib/cawco/hub/hub-fixture.js";
 import { ASKED, ORCHESTRATOR, RUNNING, STATES } from "./fixtures";
 import SessionWaitingFixture from "./SessionWaitingFixture.svelte";
 
@@ -25,6 +26,8 @@ export default {
     });
     // It was running before the page loaded: its chip is simply there.
     tray.admit(RUNNING.instanceId, "none");
+    // The hub reached (hub/hub-fixture.ts), so the question's Answer is live.
+    await standHub({});
   },
 };
 

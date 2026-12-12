@@ -1,44 +1,21 @@
 /**
  * The ask in the composer's grown shape (Component Story Format 3, live
  * components): a permission Caw parks, as the hub presents it (core
- * presentPermission), its parts up (`shown`). The hub is a stand-in each
- * story names (hub-stand-in `hubAs`): live, the card as the person answers
- * it, its buttons enabled; reconnecting, its buttons held and its wait line
- * said. The meta's args are every story's; a story's own are what it
- * changes.
+ * presentPermission), its parts up (`shown`), on a hub reached: the card
+ * as the person answers it, its buttons enabled. The same ask with the hub
+ * away is PromptReconnecting.stories.ts. The meta's args are every story's;
+ * a story's own are what it changes.
  */
+
 import { presentPermission } from "@cawco/core/permission-presentation";
-import { hubAs } from "../fixtures/hub-stand-in";
+import { standHub } from "#lib/cawco/hub/hub-fixture.js";
 import Prompt from "./Prompt.svelte";
+import { ASK_ARGS, ASKED_FROM } from "./prompt-ask-fixture";
 import {
   NEW_SET_REQUEST,
   TRIM_REQUEST,
   TYPE_SET_REQUEST,
 } from "./set-change-fixture";
-
-const input = {
-  command: "bun run --cwd apps/dashboard build",
-  description: "Build the dashboard to check the new panel compiles",
-};
-
-/** Where Caw asks from, as the hub presents it. */
-const context = {
-  asker: "Caw",
-  project: "cockpit",
-  current: () => undefined,
-  memory: () => undefined,
-  projectName: () => undefined,
-};
-
-/** The ask as the client holds it parked (its PendingPermission). */
-const request = {
-  heard: 0,
-  input,
-  instanceId: "probe-instance",
-  presentation: presentPermission("Bash", input, context),
-  requestId: "probe-request",
-  toolName: "Bash",
-};
 
 /**
  * A new project's first question, as project-setup opens one whose first
@@ -61,7 +38,7 @@ const openRequest = {
   heard: 0,
   input: openInput,
   instanceId: "probe-instance",
-  presentation: presentPermission("AskUserQuestion", openInput, context),
+  presentation: presentPermission("AskUserQuestion", openInput, ASKED_FROM),
   requestId: "probe-open-question",
   toolName: "AskUserQuestion",
 };
@@ -116,7 +93,7 @@ const choiceRequest = {
   heard: 0,
   input: choiceInput,
   instanceId: "probe-instance",
-  presentation: presentPermission("AskUserQuestion", choiceInput, context),
+  presentation: presentPermission("AskUserQuestion", choiceInput, ASKED_FROM),
   requestId: "probe-choice-question",
   toolName: "AskUserQuestion",
 };
@@ -157,7 +134,7 @@ const contextRequest = {
   heard: 0,
   input: contextInput,
   instanceId: "probe-instance",
-  presentation: presentPermission("AskUserQuestion", contextInput, context),
+  presentation: presentPermission("AskUserQuestion", contextInput, ASKED_FROM),
   requestId: "probe-context-question",
   toolName: "AskUserQuestion",
 };
@@ -165,21 +142,17 @@ const contextRequest = {
 export default {
   title: "Transcript/Ask",
   component: Prompt,
-  args: {
-    request,
-    asker: "Caw",
-    shown: true,
-    onanswer: () => null,
-  },
-  decorators: [hubAs("connected")],
+  args: ASK_ARGS,
   parameters: { viewport: 400 },
+  // The hub reached (hub/hub-fixture.ts): the page's socket met at the
+  // network's edge, its board sent.
+  async beforeEach() {
+    await standHub({});
+  },
 };
 
 /** The hub live: Caw's ask as the person answers it, Approve and Deny enabled. */
 export const Connected = {};
-
-/** The hub away: the same ask held, its buttons dimmed, Reconnecting under them. */
-export const Reconnecting = { decorators: [hubAs("connecting")] };
 
 /** A question with no options: its answer field stands open, the keys in it, no "Other" chip to press first. */
 export const AQuestionWithNoOptions = {
