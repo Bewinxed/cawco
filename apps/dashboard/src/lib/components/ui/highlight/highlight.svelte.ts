@@ -6,7 +6,7 @@
  *   <nav {@attach highlight({ rows: "a", selected: '[aria-current="page"]' })}>
  *
  * - The ghost slides to the row the pointer is on, or between rows the
- *   nearest one (80ms, --ease-in-out), and fades in place when the pointer
+ *   nearest one (--duration-fast, --ease-out), and fades in place when the pointer
  *   leaves, or, with
  *   `hovered`, follows the row carrying that attribute (a menu's
  *   `data-highlighted`, set by pointer and arrow keys alike). Keyboard focus
@@ -79,7 +79,13 @@ import { watchRendered } from "#lib/platform/rendered.js";
  *   a tap fires a synthetic mousemove and no mouseleave, so a ghost would
  *   park on the last tap as a second selection) there is none, unless the
  *   rows' own highlight drives it (`data-follow`). It fades in place over
- *   --duration-fast; gliding (`GLIDES.ghost`), it moves 80ms on --ease-in-out.
+ *   --duration-fast; gliding (`GLIDES.ghost`), it moves --duration-fast on
+ *   --ease-out, fastest as it sets off: the pointer drives it, and each row
+ *   the pointer enters retargets it from where it stands. On --ease-in-out
+ *   every retarget set off from standing, so a sweep down the sidebar kept
+ *   the ghost speeding up from nothing, a row behind the pointer (the
+ *   owner's trace, 2026-12-12: "the hovering highlight on the sidebar is
+ *   very slow").
  *   Unseen (`data-unseen`), it still marks the row it is on (`data-ghosted`)
  *   and is not drawn: flat tabs draw their own hover.
  * - The pill is the selection, the wash its row's selected ink stands on;
@@ -372,7 +378,7 @@ interface Glide {
 }
 /** The ghost's glide and the pill's (the sheet's head says which is which). */
 const GLIDES = {
-  ghost: { duration: "--duration-fast", easing: "--ease-in-out" },
+  ghost: { duration: "--duration-fast", easing: "--ease-out" },
   pill: { duration: "--duration-slow", easing: "--ease-spring" },
 } as const satisfies Record<string, Glide>;
 
