@@ -142,3 +142,48 @@ export function watchRendered(
     },
   };
 }
+
+/**
+ * Whether an element is on show, for a loop that draws into it (a Rive
+ * figure, a wave): rendered (`watchRendered`: no ancestor skips it, nor
+ * hides it) and in the viewport, where a box merely scrolled or parked out
+ * of view is still laid out and so still "rendered". A loop drawing into a
+ * box that is not on show draws for no one, every frame: the board's Caw
+ * under a conversation (`content-visibility: hidden`) ran his Rive loop at
+ * the display's rate the whole time a conversation was read.
+ *
+ * Taken as on show until an observer says otherwise; `change` hears each
+ * edge, the first only when it is not.
+ */
+export function watchShown(
+  node: Element,
+  change: (shown: boolean) => void
+): { stop: () => void } {
+  let rendered = true;
+  let inView = true;
+  let shown = true;
+  const turn = () => {
+    const now = rendered && inView;
+    if (now !== shown) {
+      shown = now;
+      change(now);
+    }
+  };
+  const drawn = watchRendered(node, (on) => {
+    rendered = on;
+    turn();
+  });
+  const seen = new IntersectionObserver(([entry]) => {
+    if (entry) {
+      inView = entry.isIntersecting;
+      turn();
+    }
+  });
+  seen.observe(node);
+  return {
+    stop: () => {
+      drawn.stop();
+      seen.disconnect();
+    },
+  };
+}

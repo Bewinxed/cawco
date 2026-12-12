@@ -293,6 +293,7 @@
     motionOk,
     numberOf,
   } from "#lib/platform/motion/curves.svelte.js";
+  import { watchShown } from "#lib/platform/rendered.js";
   import { theme } from "#lib/theme.svelte.js";
   import { deviceRatio } from "./device-ratio.svelte";
 
@@ -592,6 +593,7 @@
     return (canvas: HTMLCanvasElement) => {
       let gone = false;
       let rive: Rive | undefined;
+      let shownWatch: { stop: () => void } | undefined;
       const failed = (error?: unknown) => {
         console.error(`Caw ${layer.status} did not load`, error ?? "");
         if (!layers.some((l) => l.shown)) {
@@ -630,6 +632,16 @@
                 }
               });
               layer.rive = rive;
+              // His loop draws only while he is on show: under a
+              // conversation, the board's Caw (`content-visibility:
+              // hidden`) ran it at the display's rate, 60 to 190 frame
+              // callbacks a second at rest on the phone, and in every
+              // frame of a swipe. His file plays on from where it would
+              // be once he is drawn again.
+              const drawn = rive;
+              shownWatch = watchShown(canvas, (on) =>
+                on ? drawn.startRendering() : drawn.stopRendering()
+              );
               show(layer, canvas);
             },
           });
@@ -637,6 +649,7 @@
         .catch(failed);
       return () => {
         gone = true;
+        shownWatch?.stop();
         // An animation outlives the element it is on: a fade left running
         // past its canvas resolved, and its `then` read this Caw's props
         // after the place holding him was gone. Cancelled, it takes the
