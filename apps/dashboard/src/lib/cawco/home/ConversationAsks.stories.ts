@@ -7,7 +7,7 @@
  * delegates'. The lane is needs-fixtures.ts, answered by
  * conversation-asks-live.svelte.
  */
-import { hubAs } from "../hub-stand-in";
+import { hubAs } from "../fixtures/hub-stand-in";
 import ConversationAsksLive from "./conversation-asks-live.svelte";
 
 export default {

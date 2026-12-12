@@ -7,7 +7,7 @@
  * chooses it, a grip or a field moves it live on every element its scope
  * moves, and Keep writes it.
  */
-import TuneScreen from "./TuneScreen.svelte";
+import TuneScreen from "./bench/TuneScreen.svelte";
 
 export default {
   title: "Tune/Whole screen",

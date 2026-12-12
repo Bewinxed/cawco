@@ -2,9 +2,9 @@
  * Where tasks live, read alone: the three homes with their marks.
  */
 
-import { inSettingsCard } from "./section-frame";
-import { shellFrame } from "./shell-seed";
-import { stageArgs } from "./stage-args";
+import { inSettingsCard } from "./fixtures/section-frame";
+import { shellFrame } from "./fixtures/shell-seed";
+import { stageArgs } from "./fixtures/stage-args";
 import TasksEnter from "./TasksEnter.svelte";
 
 export default {

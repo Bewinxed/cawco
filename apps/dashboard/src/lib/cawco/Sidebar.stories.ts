@@ -14,6 +14,9 @@ export default {
   title: "App/Sidebar",
   component: SidebarLive,
   args: { away: false },
+  // The real Shell at a desk's width, so the rail stands at its own width
+  // beside the page, as ShellParts draws it.
+  parameters: { viewport: 1440 },
 };
 
 /** The sidebar, one conversation open and one asking for me: the rail on a desk, the sheet opened over the page on a phone. */

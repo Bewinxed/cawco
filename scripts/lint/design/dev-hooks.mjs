@@ -8,10 +8,11 @@
 // - a branch on the development build: `import.meta.env.DEV` (and its
 //   inverse, `import.meta.env.PROD`), and SvelteKit's `dev`
 //   (`$app/environment`, `$app/env`) or esm-env's `DEV`;
-// - a write to a page global under `__` (`window.__x = …`,
-//   `globalThis.__x ??= …`, `window.__x[key] += 1`, `delete window.__x`,
-//   `Reflect.set(window, "__x", …)`, `Object.assign(window, …)`): a handle
-//   or a counter left for a probe or a console;
+// - a property put on the page's global (`window.x = …`, `globalThis.x
+//   ??= …`, `delete window.x`, `Reflect.set(window, "x", …)`,
+//   `Object.assign(window, …)`), or a write into one held under `__`
+//   (`window.__x[key] += 1`): a handle or a counter left for a probe or a
+//   console;
 // - `devNote` and `devDebug`, the old handles on the client's stores.
 //
 // What stays though it reads as one of these is named in ALLOWED, each
@@ -21,11 +22,29 @@
  * What may stand, by the file (from the repository's root) and the
  * finding's own text, each with why.
  */
+import path from "node:path";
+import { isTooling } from "./feature-code.mjs";
+
 const ALLOWED = [
   {
     file: "apps/dashboard/src/lib/cawco/home/choices.svelte.ts",
     text: "dev",
     why: "The owner's open design choice, read from `?choice=` under `vite dev` alone so he can switch variants while he judges them; a build runs the recommended one. The switch goes with the losing variants once he picks.",
+  },
+  {
+    file: "apps/dashboard/src/lib/cawco/decisions/host/dials.ts",
+    text: "window.cawcoDials",
+    why: "A decision page's dials API: the page's own script calls `cawcoDials(name, config)`, the calls made before the host loads held in `cawcoDialsHeld` (the decision page's contract).",
+  },
+  {
+    file: "apps/dashboard/src/lib/cawco/leaving.ts",
+    text: "globalThis.fetch",
+    why: "Reads held while the page is leaving: the app's own fetch, proxied so a read the unload cuts off is not said as a failure.",
+  },
+  {
+    file: "apps/dashboard/src/lib/platform/frame-observer.ts",
+    text: "window.ResizeObserver",
+    why: "The window's own ResizeObserver made the shared observer's, so every observer the page or a library makes is batched in one.",
   },
 ];
 
@@ -37,7 +56,9 @@ const GLOBALS = new Set(["window", "globalThis", "self"]);
 const MESSAGE_DEV =
   "A branch on the development build: the product runs one path in every build. A rule it held is a type, a lint rule or a check in `bun run check`; a test's stand-in lives in its fixture (scripts/lint/design/dev-hooks.mjs).";
 const MESSAGE_GLOBAL =
-  "A write to a page global under `__`: a handle or a counter left for a probe or a console. Read what the product draws, or hand a fixture its seam (scripts/lint/design/dev-hooks.mjs).";
+  "A property put on the page's global: a handle or a counter left for a probe or a console. Read what the product draws, or hand a fixture its seam; a global the product itself needs is named in ALLOWED with why (scripts/lint/design/dev-hooks.mjs).";
+const MESSAGE_TOOLING =
+  "Feature code imports a states file's tooling (a fixture, a bench, a story's frame or seed): the product carries no stand-in for its stories. Hand the story what it needs from its own fixture (scripts/lint/design/feature-code.mjs, dev-hooks.mjs).";
 const MESSAGE_HOOK =
   "devNote and devDebug are gone: the product keeps no notes for a probe (scripts/lint/design/dev-hooks.mjs).";
 
@@ -100,19 +121,31 @@ function isMetaEnv(node, names) {
   );
 }
 
-/** Whether a write's target is a page global under `__`, or something held in one. */
+/**
+ * Whether a write's target is a property put on the page's global itself
+ * (`window.x = …`), or something held in one under `__`
+ * (`window.__x[key] = …`). A write through a property the platform holds
+ * (`window.location.href = …`), and an event handler slot
+ * (`self.onmessage = …`), are the platform's, and stand.
+ */
 function intoPageGlobal(target) {
-  let at = unwrap(target);
-  while (at?.type === "MemberExpression") {
-    const object = unwrap(at.object);
+  const at = unwrap(target);
+  if (at?.type !== "MemberExpression") {
+    return false;
+  }
+  if (isGlobal(at.object)) {
+    // An event handler slot (`self.onmessage`, `window.onerror`) is the
+    // platform's own.
+    return !EVENT_SLOT.test(propertyName(at) ?? "");
+  }
+  for (let inner = unwrap(at.object); inner?.type === "MemberExpression";) {
     if (
-      object.type === "Identifier" &&
-      GLOBALS.has(object.name) &&
-      (propertyName(at) ?? "").startsWith("__")
+      isGlobal(inner.object) &&
+      (propertyName(inner) ?? "").startsWith("__")
     ) {
       return true;
     }
-    at = object;
+    inner = unwrap(inner.object);
   }
   return false;
 }
@@ -153,6 +186,7 @@ function devImportsOf(model, add) {
 }
 
 const DEV_ENV = new Set(["DEV", "PROD"]);
+const EVENT_SLOT = /^on[a-z]+$/u;
 
 /** Whether `node` reads a name imported as `dev`, not as a member's property or the import itself. */
 const readsDev = (node, parent, names) =>
@@ -165,7 +199,7 @@ const readsDev = (node, parent, names) =>
     !parent.computed
   );
 
-/** Whether `node` writes a page global under `__`. */
+/** Whether `node` puts a property on the page's global, or writes into one under `__`. */
 const writesPageGlobal = (node) =>
   (node.type === "AssignmentExpression" && intoPageGlobal(node.left)) ||
   (node.type === "UpdateExpression" && intoPageGlobal(node.argument)) ||
@@ -173,7 +207,7 @@ const writesPageGlobal = (node) =>
     node.operator === "delete" &&
     intoPageGlobal(node.argument));
 
-/** Whether `node` sets a page global under `__` through `Reflect.set`, `Object.defineProperty` or `Object.assign`. */
+/** Whether `node` puts a property on the page's global through `Reflect.set`, `Object.defineProperty` or `Object.assign`. */
 function setsPageGlobal(node) {
   if (node.type !== "CallExpression") {
     return false;
@@ -191,8 +225,7 @@ function setsPageGlobal(node) {
   return (
     (named === "Reflect.set" || named === "Object.defineProperty") &&
     isGlobal(target) &&
-    key?.type === "Literal" &&
-    String(key.value).startsWith("__")
+    key !== undefined
   );
 }
 
@@ -210,17 +243,52 @@ function findingOf(node, parent, devNames) {
   return null;
 }
 
+/** The repository path an import specifier names, where it names one in the repository. */
+function importedPath(file, specifier) {
+  if (specifier.startsWith(".")) {
+    return path.posix.normalize(
+      path.posix.join(path.posix.dirname(file), specifier)
+    );
+  }
+  if (specifier.startsWith("#lib/") || specifier.startsWith("$lib/")) {
+    return `apps/dashboard/src/lib/${specifier.slice(5)}`;
+  }
+  return null;
+}
+
+/** Each module specifier `node` imports or re-exports from. */
+function specifierOf(node) {
+  if (
+    (node.type === "ImportDeclaration" ||
+      node.type === "ExportNamedDeclaration" ||
+      node.type === "ExportAllDeclaration" ||
+      node.type === "ImportExpression") &&
+    node.source?.type === "Literal" &&
+    typeof node.source.value === "string"
+  ) {
+    return node.source;
+  }
+  return null;
+}
+
 export function devHooks(model, { file }) {
   const findings = [];
   const add = (node, message) => {
     const text = model.text.slice(node.start, node.end);
-    if (!ALLOWED.some((one) => one.file === file && one.text === text)) {
+    if (
+      !ALLOWED.some((one) => one.file === file && text.startsWith(one.text))
+    ) {
       findings.push({ start: node.start, end: node.end, message });
     }
   };
   const devNames = devImportsOf(model, add);
   for (const root of rootsOf(model)) {
     walk(root, (node, parent) => {
+      const source = specifierOf(node);
+      const target = source && importedPath(file, source.value);
+      if (target && isTooling(target)) {
+        add(source, MESSAGE_TOOLING);
+      }
       const message = findingOf(node, parent, devNames);
       if (message) {
         add(node, message);

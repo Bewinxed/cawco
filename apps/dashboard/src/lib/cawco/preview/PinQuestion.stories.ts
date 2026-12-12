@@ -5,7 +5,7 @@
  * draw it. The thread, its card and the question card are the product's;
  * the routines page's pin is pin-question-live.svelte's.
  */
-import { hubAs } from "../hub-stand-in";
+import { hubAs } from "../fixtures/hub-stand-in";
 import PinQuestionLive from "./pin-question-live.svelte";
 
 export default {

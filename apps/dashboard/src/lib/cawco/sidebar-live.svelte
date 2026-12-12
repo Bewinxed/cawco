@@ -20,7 +20,7 @@
    * phone the bar alone, the sheet shut. Every press does what it does in
    * the app, the stage's navigation stubbed.
    */
-  import ShellScreen from "./shell-screen.svelte";
+  import ShellScreen from "./fixtures/shell-screen.svelte";
   import { idOf } from "./sidebar-fixture";
   import { workspace } from "./workspace/workspace.svelte.js";
 

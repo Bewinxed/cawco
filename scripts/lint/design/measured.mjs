@@ -49,7 +49,7 @@ export const MEASURED = {
     "--side",
     "--top",
   ],
-  "src/lib/cawco/address/flow/DeskSettings.svelte": ["--float-room"],
+  "src/lib/cawco/address/preview/flow/DeskSettings.svelte": ["--float-room"],
   "src/lib/cawco/address/preview/AddressTrayDesk.svelte": ["--float-room"],
   "src/lib/cawco/blocks/Block.svelte": ["--fill-h-coarse", "--fill-h-fine"],
   "src/lib/cawco/canvas/CanvasGrip.svelte": ["--corner-in", "--grip-r"],

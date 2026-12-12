@@ -6,8 +6,8 @@
  * would press, answered by the fixture's mock hub.
  */
 
+import { shellFrame } from "./fixtures/shell-seed";
 import SettingsLive from "./settings-live.svelte";
-import { shellFrame } from "./shell-seed";
 
 export default {
   ...shellFrame,

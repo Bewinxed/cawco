@@ -26,7 +26,7 @@
   import Composer from "#lib/cawco/transcript/Composer.svelte";
   import { ComposerDraft } from "#lib/cawco/transcript/composer-draft.svelte.js";
   import { composerFleet } from "#lib/cawco/transcript/composer-fleet.js";
-  import DirectionStandIn from "#lib/cawco/transcript/DirectionStandIn.svelte";
+  import DirectionStandIn from "#lib/cawco/transcript/fixtures/DirectionStandIn.svelte";
   import type { ComposerAsk } from "#lib/cawco/transcript/grown-ask.svelte.js";
   import {
     DECISION_CARD,

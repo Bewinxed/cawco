@@ -27,7 +27,7 @@
     // Distortion Waves' renderer, model and capture, which the connection wave draws with (cawco/wave).
     { "path": "../../packages/distortion-waves" },
     { "path": "../../packages/hub" },
-    // Tune's marks and its choosing rule, which the whole-screen bench of Tune mounts (graph/tune/TuneScreen.svelte).
+    // Tune's marks and its choosing rule, which the whole-screen bench of Tune mounts (graph/tune/bench/TuneScreen.svelte).
     { "path": "../../packages/preview/src/overlay" }
   ]
 }

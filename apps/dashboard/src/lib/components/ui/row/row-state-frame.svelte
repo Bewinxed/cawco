@@ -10,7 +10,7 @@
   import SkeletonPieces, {
     type PieceMachine,
     type PieceSession,
-  } from "../skeleton/skeleton-pieces.svelte";
+  } from "../skeleton/fixtures/skeleton-pieces.svelte";
 
   /** Four machines, one in each state a row says. */
   const FLEET: PieceMachine[] = [

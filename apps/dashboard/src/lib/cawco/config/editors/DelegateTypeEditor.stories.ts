@@ -5,7 +5,7 @@
  * args are every story's; a story's own args are what it changes.
  */
 import type { DelegateType } from "@cawco/core/delegate-types";
-import DelegateTypeEditorStage from "./DelegateTypeEditorStage.svelte";
+import DelegateTypeEditorStage from "./fixtures/DelegateTypeEditorStage.svelte";
 
 const build: DelegateType = {
   name: "build",

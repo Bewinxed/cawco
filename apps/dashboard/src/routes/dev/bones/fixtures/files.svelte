@@ -98,7 +98,7 @@
   import {
     CAPTURE_PAGE,
     MOCK_PICTURE,
-  } from "#lib/components/ui/skeleton/skeleton-pieces.svelte";
+  } from "#lib/components/ui/skeleton/fixtures/skeleton-pieces.svelte";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import Piece from "../Piece.svelte";
 

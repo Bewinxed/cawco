@@ -128,7 +128,7 @@
   import TranscriptRow from "#lib/cawco/transcript/Row.svelte";
   import SuggestionChipRow from "#lib/cawco/transcript/SuggestionChipRow.svelte";
   import ToolGroup from "#lib/cawco/transcript/ToolGroup.svelte";
-  import { MOCK_PICTURE } from "#lib/components/ui/skeleton/skeleton-pieces.svelte";
+  import { MOCK_PICTURE } from "#lib/components/ui/skeleton/fixtures/skeleton-pieces.svelte";
   import Piece from "../Piece.svelte";
 </script>
 

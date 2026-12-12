@@ -2514,7 +2514,7 @@
     calc(var(--spacing) * 95),
     calc(100vw - 2 * var(--spacing-space-3))
   );
-  /* cawco/shell-screen.svelte, components/ui/scroll-edge/head-fade.svelte */
+  /* cawco/fixtures/shell-screen.svelte, components/ui/scroll-edge/head-fade.svelte */
   --spacing-band: var(--band);
   /* cawco/project/ProjectPage.svelte, cawco/project/settings/settings-live.svelte */
   --spacing-bar-reach: calc(var(--composer-top) + var(--spacing-space-3));
@@ -2855,7 +2855,7 @@
   --spacing-tune-face-bench-top: calc(
     var(--spacing-space-3) + var(--stage-room, 0px)
   );
-  /* cawco/graph/tune/TuneScreen.svelte */
+  /* cawco/graph/tune/bench/TuneScreen.svelte */
   --spacing-tune-screen-top: calc(
     var(--spacing-space-2) + var(--stage-room, 0px)
   );

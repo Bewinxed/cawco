@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { reachedCap } from "#lib/cawco/home/fixtures/reached-cap.js";
   /**
    * A project past its budget, as Needs you lists it today, under the
    * address's row: NeedsCard's own row (NeedsRow), as it draws a budget.
@@ -6,7 +7,6 @@
    */
   import NeedsMeta from "#lib/cawco/home/NeedsMeta.svelte";
   import NeedsRow from "#lib/cawco/home/NeedsRow.svelte";
-  import { reachedCap } from "#lib/cawco/home/reached-cap.js";
   import { capLine } from "#lib/cawco/usage.js";
   import { IconDollar } from "#lib/icons.js";
 

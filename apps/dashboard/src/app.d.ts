@@ -36,8 +36,6 @@ declare global {
     cawco?: import("./lib/cawco/decisions/host/page.svelte.js").Bridge;
     /** Chromium's Idle Detection (wicg.github.io/idle-detection), where the browser has it (lib/cawco/presence.ts). */
     IdleDetector?: IdleDetectorClass;
-    /** The address preview's handle for the probe (address/flow/Page.svelte). */
-    preview: unknown;
     /** Replays the button clicks app.html held before hydration. */
     releaseHeldTaps: () => void;
     /** Safari's and the app's web view's bridge to their host; a desktop browser has none. */

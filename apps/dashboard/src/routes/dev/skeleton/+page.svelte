@@ -4,12 +4,12 @@
   import pictureBones from "#lib/components/ui/skeleton/bones/kit-picture.bones.json";
   import rowsBones from "#lib/components/ui/skeleton/bones/kit-rows.bones.json";
   import rowsEmpty from "#lib/components/ui/skeleton/bones/kit-rows.empty.bones.json";
-  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
-  import { fleetOf } from "#lib/components/ui/skeleton/skeleton-of-live.svelte";
   import SkeletonPieces, {
     CAPTURE_SESSION,
     type PieceName,
-  } from "#lib/components/ui/skeleton/skeleton-pieces.svelte";
+  } from "#lib/components/ui/skeleton/fixtures/skeleton-pieces.svelte";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
+  import { fleetOf } from "#lib/components/ui/skeleton/skeleton-of-live.svelte";
   /**
    * The kit's skeletons as a screen holds them, drawn by the server (see
    * +page.server.ts). The query sets the room and the data:

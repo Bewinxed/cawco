@@ -1,6 +1,6 @@
 <script lang="ts" module>
-  import { atProjectPage } from "./shell-seed";
-  import { REFUSED_WORDS as REFUSAL } from "./stage-args";
+  import { atProjectPage } from "./fixtures/shell-seed";
+  import { REFUSED_WORDS as REFUSAL } from "./fixtures/stage-args";
 
   atProjectPage("lantern-web");
 
@@ -53,10 +53,10 @@
     type StageId,
     withAsked,
   } from "./changes";
+  import { projectRowOf } from "./fixtures/shell-seed";
   import type { SettingsRecord } from "./records";
   import SettingsView from "./SettingsView.svelte";
   import { SITUATIONS, type Situation } from "./settings.fixtures";
-  import { projectRowOf } from "./shell-seed";
   import { LARGE_FILE_KEYS, TIE_SETUP } from "./tie-setup.fixture";
 
   let {

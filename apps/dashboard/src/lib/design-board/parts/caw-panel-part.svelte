@@ -15,7 +15,7 @@
    * the fleet's live feed (caw-feed.svelte.ts). The Shell is one to a page,
    * so the story draws one, in the scheme the graph sets.
    */
-  import ShellScreen from "#lib/cawco/shell-screen.svelte";
+  import ShellScreen from "#lib/cawco/fixtures/shell-screen.svelte";
 </script>
 
 <ShellScreen opens={'[data-glass-opens="caw"]'} />

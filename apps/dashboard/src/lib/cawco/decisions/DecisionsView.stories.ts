@@ -13,7 +13,7 @@ import {
   RESTING_LEAD,
   sitDownNowhere,
 } from "#lib/cawco/project/caw-lead.fixture.js";
-import { inProjectPane } from "#lib/cawco/project/pane-frame.js";
+import { inProjectPane } from "#lib/cawco/project/fixtures/pane-frame.js";
 import DecisionsView from "./DecisionsView.svelte";
 import type { ProjectDecisions } from "./decisions.svelte";
 

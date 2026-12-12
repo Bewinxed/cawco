@@ -30,7 +30,7 @@
   import { pickKey, pickRecord } from "#lib/cawco/transcript/block-fixture.js";
   import ConnectCard from "#lib/cawco/transcript/ConnectCard.svelte";
   import Delegate from "#lib/cawco/transcript/Delegate.svelte";
-  import InlineBlockReply from "#lib/cawco/transcript/InlineBlockReply.svelte";
+  import InlineBlockReply from "#lib/cawco/transcript/fixtures/InlineBlockReply.svelte";
   import ParkedRecord from "#lib/cawco/transcript/ParkedRecord.svelte";
   import {
     createCall,

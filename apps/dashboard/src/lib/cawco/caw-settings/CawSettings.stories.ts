@@ -7,7 +7,7 @@
  * feeds the machines and the accounts through their stores' own writers.
  */
 import CawSettingsFrame from "./caw-settings-frame.svelte";
-import { askOff, PANEL_ARGS, seedStores } from "./caw-settings-play";
+import { askOff, PANEL_ARGS, seedStores } from "./fixtures/caw-settings-play";
 
 export default {
   title: "Caw/Caw settings",

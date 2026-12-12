@@ -8,7 +8,7 @@ import type { PreviewDown } from "@cawco/core/preview/protocol";
 import { previewWords } from "@cawco/core/words/preview";
 import { downState } from "@cawco/core/words/preview-down";
 import { sheetWords } from "@cawco/core/words/sheet";
-import EmptyFigureFrame from "./EmptyFigureFrame.svelte";
+import EmptyFigureFrame from "./fixtures/EmptyFigureFrame.svelte";
 
 /** A hop's title and line, as the frame says them for nixbox's port 5173. */
 function down(hop: Extract<PreviewDown, "server" | "machine" | "hub">) {

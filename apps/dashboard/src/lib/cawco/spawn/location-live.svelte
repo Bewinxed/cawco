@@ -14,9 +14,6 @@
   import { untrack } from "svelte";
   import { standHub } from "../hub/hub-fixture";
   import { boardState, holdMachines } from "../stores/board.svelte";
-  import LifetimeChip from "./LifetimeChip.svelte";
-  import LocationChip from "./LocationChip.svelte";
-  import LocationSection from "./LocationSection.svelte";
   import {
     filesOf,
     holdRepos,
@@ -28,7 +25,10 @@
     PASTES,
     releaseRepos,
     reposOf,
-  } from "./location-mock";
+  } from "./fixtures/location-mock";
+  import LifetimeChip from "./LifetimeChip.svelte";
+  import LocationChip from "./LocationChip.svelte";
+  import LocationSection from "./LocationSection.svelte";
   import NsPopoverGroup from "./NsPopoverGroup.svelte";
 
   let {

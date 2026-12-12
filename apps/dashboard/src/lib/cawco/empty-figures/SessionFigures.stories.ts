@@ -4,7 +4,7 @@
  * in a pane of its own (EmptyFigureFrame).
  */
 import { commonWords } from "@cawco/core/words/common";
-import EmptyFigureFrame from "./EmptyFigureFrame.svelte";
+import EmptyFigureFrame from "./fixtures/EmptyFigureFrame.svelte";
 
 export default {
   title: "Kit/Empty state figures/A session",

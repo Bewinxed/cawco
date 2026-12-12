@@ -21,8 +21,8 @@
   import { Elevated } from "#lib/components/ui/elevated/index.js";
   import MachinesEmpty from "./MachinesEmpty.svelte";
   import ConversationHero from "./project/ConversationHero.svelte";
+  import ProjectPaneFrame from "./project/fixtures/ProjectPaneFrame.svelte";
   import NewProject from "./project/NewProject.svelte";
-  import ProjectPaneFrame from "./project/ProjectPaneFrame.svelte";
   import Composer from "./transcript/Composer.svelte";
   import { ComposerDraft } from "./transcript/composer-draft.svelte";
   import { composerFleet } from "./transcript/composer-fleet.js";

@@ -443,7 +443,7 @@ const SITES: Site[] = [
     "here"
   ),
   site(
-    `${UI}/skeleton/skeleton-pieces.svelte`,
+    `${UI}/skeleton/fixtures/skeleton-pieces.svelte`,
     "rounded-lg bg-bg ",
     "rounded-lg ground-here ",
     "here",

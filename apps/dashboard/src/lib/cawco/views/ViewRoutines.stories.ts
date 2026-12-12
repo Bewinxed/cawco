@@ -4,9 +4,9 @@
  * Story Format 3, live components), through its seam (ViewRoutinesFrame),
  * each story's stand-in hub answering the page's reads (routines-fixture).
  */
-import { hubAs } from "../hub-stand-in";
+import { hubAs } from "../fixtures/hub-stand-in";
+import ViewRoutinesFrame from "./fixtures/ViewRoutinesFrame.svelte";
 import { STATES, SUGGESTIONS } from "./routines-fixture";
-import ViewRoutinesFrame from "./ViewRoutinesFrame.svelte";
 
 export default {
   title: "Routines/Routines page",

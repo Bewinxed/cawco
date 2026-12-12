@@ -39,7 +39,7 @@
   import Composer from "./Composer.svelte";
   import { ComposerDraft } from "./composer-draft.svelte";
   import { composerFleet } from "./composer-fleet";
-  import DirectionStandIn from "./DirectionStandIn.svelte";
+  import DirectionStandIn from "./fixtures/DirectionStandIn.svelte";
   import type { ComposerAsk } from "./grown-ask.svelte";
   import ParkedRecord from "./ParkedRecord.svelte";
   import { createCall, QUEUED_QUESTION } from "./parked-fixtures";

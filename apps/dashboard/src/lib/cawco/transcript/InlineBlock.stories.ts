@@ -39,7 +39,7 @@ import rows12Dark from "./block-fixtures/status-rows-12-dark.png?url";
 import rows12Light from "./block-fixtures/status-rows-12-light.png?url";
 import rows24Dark from "./block-fixtures/status-rows-24-dark.png?url";
 import rows24Light from "./block-fixtures/status-rows-24-light.png?url";
-import InlineBlockReply from "./InlineBlockReply.svelte";
+import InlineBlockReply from "./fixtures/InlineBlockReply.svelte";
 
 /** A product's maturity is a fact, not a CawCo status: its badge is neutral (The Reserved Hue Rule). */
 type Status = [string, string];

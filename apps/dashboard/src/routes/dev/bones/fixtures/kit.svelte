@@ -1,6 +1,6 @@
 <script lang="ts">
   /** The kit's own pieces, which its design board and /dev/skeleton show. */
-  import SkeletonPieces from "#lib/components/ui/skeleton/skeleton-pieces.svelte";
+  import SkeletonPieces from "#lib/components/ui/skeleton/fixtures/skeleton-pieces.svelte";
   import Piece from "../Piece.svelte";
 </script>
 

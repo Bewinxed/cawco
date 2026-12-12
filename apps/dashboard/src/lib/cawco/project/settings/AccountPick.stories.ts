@@ -7,8 +7,8 @@
 import { settingsViewWords as words } from "@cawco/core/words/settings-view";
 import AccountPickRows from "#lib/cawco/accounts/AccountPickRows.svelte";
 import { pickAccounts } from "./changes";
+import { shellFrame } from "./fixtures/shell-seed";
 import { SITUATIONS } from "./settings.fixtures";
-import { shellFrame } from "./shell-seed";
 
 const record = SITUATIONS["At rest"];
 

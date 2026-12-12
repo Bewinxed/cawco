@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import type { PieceMachine } from "./skeleton-pieces.svelte";
+  import type { PieceMachine } from "./fixtures/skeleton-pieces.svelte";
 
   /** The machines a fleet's list shows, in the order they joined. */
   const FLEET: PieceMachine[] = [
@@ -66,6 +66,11 @@
   import pictureBones from "./bones/kit-picture.bones.json";
   import rowsBones from "./bones/kit-rows.bones.json";
   import rowsEmpty from "./bones/kit-rows.empty.bones.json";
+  import SkeletonPieces, {
+    CAPTURE_FILE,
+    CAPTURE_SESSION,
+    type PieceName,
+  } from "./fixtures/skeleton-pieces.svelte";
   /**
    * The kit's SkeletonOf as a screen holds it: a piece waiting for its data
    * in the typical shape its screen passes in (`typical`), then handing
@@ -79,11 +84,6 @@
    * cell's width.
    */
   import SkeletonOf from "./skeleton-of.svelte";
-  import SkeletonPieces, {
-    CAPTURE_FILE,
-    CAPTURE_SESSION,
-    type PieceName,
-  } from "./skeleton-pieces.svelte";
 
   let {
     piece,
