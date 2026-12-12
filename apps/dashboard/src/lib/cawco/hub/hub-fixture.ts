@@ -64,7 +64,24 @@ export interface StoryHub {
 }
 
 /** The hub the page stands on now. */
-let hub: StoryHub = {};
+/**
+ * The page's stand: the hub it stands on now and the network taken for it,
+ * kept on the page under a symbol of its own, as the interceptors keep the
+ * globals they replace: a states file's stories can each load this module
+ * afresh, and a second copy taking the network again finds the page's
+ * WebSocket already replaced (@mswjs/interceptors PatchesRegistry).
+ */
+interface Stand {
+  hub: StoryHub;
+  taken: ReturnType<typeof takeNetwork> | null;
+}
+const STAND = Symbol.for("cawco.story-hub");
+const page = globalThis as typeof globalThis & { [STAND]?: Stand };
+/** The page's stand, made the first time a story asks for it. */
+const standOf = (): Stand => {
+  page[STAND] ??= { hub: {}, taken: null };
+  return page[STAND];
+};
 
 /** The page's socket to the hub, as `connect` dials it. */
 const HUB_SOCKET = /\/ws\/dashboard(?:\?|$)/u;
@@ -111,6 +128,7 @@ const isHeartbeat = (message: unknown): message is StreamHeartbeat =>
 
 /** One message the page sent, taken as the hub takes it. */
 function take(message: unknown, reply: (message: unknown) => void): void {
+  const { hub } = standOf();
   if (isHeartbeat(message)) {
     reply({ type: "heartbeat" } satisfies StreamHeartbeat);
     return;
@@ -205,9 +223,6 @@ const hubSocket = (): WebSocketHandler =>
     setTimeout(() => reply(board()));
   });
 
-/** The network taken for the page, once, and its socket's handler. */
-let taken: ReturnType<typeof takeNetwork> | null = null;
-
 /** Takes the page's network: its socket and its requests, through the interceptors. */
 async function takeNetwork() {
   const socket = hubSocket();
@@ -231,9 +246,10 @@ async function takeNetwork() {
  * opened. Resolves once the page has the hub reached: its board arrived.
  */
 export async function standHub(story: StoryHub): Promise<void> {
-  hub = story;
-  taken ??= takeNetwork();
-  const { network, socket } = await taken;
+  const stand = standOf();
+  stand.hub = story;
+  stand.taken ??= takeNetwork();
+  const { network, socket } = await stand.taken;
   network.resetHandlers(socket, ...(story.http ?? []));
   wireHub(wiring);
   await waitForHub();
