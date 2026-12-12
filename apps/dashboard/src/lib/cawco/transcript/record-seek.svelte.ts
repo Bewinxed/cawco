@@ -16,7 +16,6 @@ import type { Landing } from "./kept-place.svelte";
 import { clearAfterFade } from "./mark-fade";
 import { type OpenAsk, openAt, rowAt } from "./open-at.svelte";
 import type { Row } from "./rows";
-import { FAR_FROM_LATEST } from "./scroll-pin.svelte";
 
 /** The most frames a seek re-centres for while rows around it measure: our own call. */
 const SEEK_FRAMES = 30;
@@ -47,8 +46,8 @@ export interface RecordSeekHost {
     readonly lastTop: number;
     readonly pinBottom: () => void;
     readonly scroller: HTMLElement | undefined;
+    readonly standsAway: () => void;
     readonly stopFollow: () => void;
-    readonly tailTop: (node: HTMLElement) => number;
   };
   readonly region: {
     announcement: string;
@@ -162,13 +161,7 @@ export class RecordSeek {
     if (!found) {
       this.#host.region.announcement = "Opened at that line.";
     }
-    if (this.#host.pin.scroller) {
-      const distance =
-        this.#host.pin.tailTop(this.#host.pin.scroller) -
-        this.#host.pin.scroller.scrollTop;
-      this.#host.pin.farFromLatest =
-        distance > FAR_FROM_LATEST * this.#host.pin.scroller.clientHeight;
-    }
+    this.#host.pin.standsAway();
   }
 
   /** The reader has moved on: the mark fades where it stands, and the note goes. */

@@ -792,7 +792,13 @@
     {/if}
     {#if detailShown}
       <!-- The detail area stands in for the groups. -->
-    {:else if narrow === true}
+    {:else if narrow === true && workspace.leaves.length > 1}
+      <!-- A deck of one group is that group alone, as the grid draws it:
+           one group stays the grid's, as the server's paint drew it, so
+           asking the line rebuilds nothing. Moved to the deck, it was
+           built again, its composer mounted afresh a task after the page
+           was on screen (it blinked out on a phone coming back to a page
+           reloaded while hidden: Simulator report ca7f0ed1). -->
       <PaneDeck />
     {:else if fullSize.on && workspace.leaves.length > 1}
       <!-- Full size in a split: the project's group alone fills the

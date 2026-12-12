@@ -42,6 +42,7 @@ export interface ListLandingHost {
     readonly listing: HTMLElement | undefined;
     readonly pinBottom: () => void;
     readonly scroller: HTMLElement | undefined;
+    readonly standsAway: () => void;
   };
   readonly rowBuild: {
     readonly builtPrint: string;
@@ -101,6 +102,7 @@ export class ListLanding {
       this.#host.keeper.keptPlace = kept;
       this.#host.keeper.holdUntil = performance.now() + LANDING_HOLD_MS;
       this.#host.keeper.holdPlace();
+      this.#host.pin.standsAway();
     }
   }
 
