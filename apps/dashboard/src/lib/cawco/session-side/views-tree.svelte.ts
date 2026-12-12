@@ -46,6 +46,12 @@ export type SessionView = TreeView | "delegates";
 const isTreeView = (tab: string): tab is TreeView =>
   (TREE_VIEWS as readonly string[]).includes(tab);
 
+/**
+ * How near a laid-out share stands to the one the tab gave it and still is
+ * the one given, in percent: paneforge rounds a layout it applies.
+ */
+const GIVEN = 0.5;
+
 /** A drag of a view by its head (dnd.svelte.ts `dragTab`). */
 export const VIEW_DRAG = "cawco/view";
 
@@ -188,8 +194,6 @@ export class ViewsTree {
    * the person has not arranged the tab; null before they are read.
    */
   fit = $state<ViewsFit | null>(null);
-  /** A divider is under the person's hand: what it lays out is theirs to keep. */
-  #dragging = $state(false);
 
   /** The tab stands as fitted: the person has not arranged it. */
   get fitted(): boolean {
@@ -230,7 +234,6 @@ export class ViewsTree {
       },
       minSize: 15,
       deck: false,
-      ondrag: (dragging) => this.drag(dragging),
     };
   }
 
@@ -240,20 +243,31 @@ export class ViewsTree {
     return this.fitted && fit ? fit.pin : kept().pin;
   }
 
-  /** A divider of the tab taken or let go: from the first one taken, the tab is the person's. */
-  drag(dragging: boolean): void {
-    this.#dragging = dragging;
-    if (dragging && this.fitted) {
-      own.hand = true;
-      save();
+  /**
+   * The tab becomes the person's: what it stood at as fitted is kept as
+   * theirs, so nothing moves but the divider they moved.
+   */
+  #claim(): void {
+    const { fit } = this;
+    if (this.fitted && fit) {
+      own.pin = fit.pin;
+      if (own.root.t === "b" && own.root.kids.length === 2) {
+        own.root.sizes = [fit.files, fit.plan];
+      }
     }
+    own.hand = true;
   }
 
-  /** Keeps Delegates' share, as its handle leaves it under the person's hand. */
+  /**
+   * Delegates' share as paneforge laid it out: kept when it is not the
+   * share the tab gave it (a fit, the kept one), which only the person's
+   * hand makes, by pointer or by key.
+   */
   keepPin(share: number): void {
-    if (!this.#dragging) {
+    if (Math.abs(share - this.pin) < GIVEN) {
       return;
     }
+    this.#claim();
     own.pin = share;
     save();
   }
@@ -267,10 +281,17 @@ export class ViewsTree {
    * rest as they were laid out.
    */
   #resize(branchId: string, sizes: number[]): void {
-    // A layout the person did not make (the fit, a first paint) keeps nothing.
-    if (!this.#dragging) {
+    // The shares the tab gave the branch (a fit, the kept ones) laid out
+    // as given keep nothing; any other is the person's, by pointer or key.
+    const given = this.shown ? branchIn(this.shown, branchId) : null;
+    if (
+      given &&
+      given.sizes.length === sizes.length &&
+      given.sizes.every((size, at) => Math.abs(size - (sizes[at] ?? 0)) < GIVEN)
+    ) {
       return;
     }
+    this.#claim();
     const branch = branchIn(own.root, branchId);
     if (!branch) {
       return;
