@@ -76,6 +76,19 @@ type Card = Parked;
  */
 export const deckLift = $state({ on: false });
 
+/**
+ * The focused group as the deck last stood still: what a card's `inert`
+ * and its group's drawn neighbours follow (PaneGrid), turned once a
+ * two-finger move has set the deck down and the page is idle, so the move
+ * writes neither in the frames it moves or sets down in.
+ * Turned at the release, each was a whole group restyled under the moving
+ * cards: a card's `inert`, an inherited style, 15ms of style a card in
+ * WebKit, and the incoming group's neighbour panes drawn from nothing, in
+ * the 45ms frame the deck set down in. Null before the root grid first
+ * says it; read through `deckRestFocus`.
+ */
+export const deckRest = $state<{ focus: string | null }>({ focus: null });
+
 export function createDeck(
   getLeaves: () => LeafNode[],
   getFocusedId: () => string
