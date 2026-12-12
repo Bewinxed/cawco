@@ -28,6 +28,7 @@ import { on } from "svelte/events";
 import { SvelteSet } from "svelte/reactivity";
 import { hub } from "#lib/platform/hub.js";
 import { hubData } from "#lib/platform/hub-read.js";
+import { whenIdle } from "#lib/platform/idle-build.svelte.js";
 import {
   asPref,
   keepPrefs,
@@ -45,6 +46,7 @@ import { storedStore } from "../stores/stored.svelte";
 import { askOpenAt, carryOpenAt, MATCH } from "../transcript/open-at.svelte";
 import { workingSet } from "../working-set.svelte";
 import { layoutPolicy } from "./layout-policy.svelte";
+import { whenStill } from "./swiping.svelte";
 import {
   isSessionTab,
   projectHref,
@@ -514,8 +516,12 @@ export function contextOf(sessionId: string): SessionContext | null {
  * synchronous mutation down with it, and the URL is the one part of this
  * that is allowed to be best-effort.
  *
- * Written after the frame that draws the move, in the order the moves were
- * made. A pushed entry keeps the scroll it leaves (SvelteKit's
+ * Written once the page is idle after the frame that draws the move, and
+ * after any swipe that made it has landed (swiping.svelte.ts `whenStill`),
+ * in the order the moves were made: nobody waits on the address. Written in
+ * the task after a swipe's release frame, its shallow navigation (the
+ * router's hooks, `page` turning for everything that reads it) took 8-12ms
+ * of the settle's first frames on the phone (WebKit). A pushed entry keeps the scroll it leaves (SvelteKit's
  * `capture_scroll` reads `pageXOffset`), and read in the switch's own task
  * that laid out the pane coming in, in the middle of the switch, for a
  * second time before its frame did. With no frame coming (the page hidden)
@@ -551,7 +557,7 @@ function project(sessionId: string | null, mode: "push" | "replace"): void {
   if (document.hidden) {
     writeUrls();
   } else if (unwritten.length === 1) {
-    requestAnimationFrame(() => setTimeout(writeUrls));
+    whenStill(() => whenIdle(writeUrls));
   }
 }
 
