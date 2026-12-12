@@ -103,3 +103,34 @@ export const FILES_HUB: RequestHandler[] = Object.entries(MADE).flatMap(
     ];
   }
 );
+
+/** What each session of another states file made and carried, as `answerFilesOf` set it. */
+const ANSWERED = new Map<
+  string,
+  { carried: SessionAttachments; made: ArtifactSummary[] }
+>();
+/** Any session's route, its id a path parameter. */
+const ANY = hub.api.instances({ id: ":id" });
+/**
+ * The hub's routes Files reads, answered for the sessions `answerFilesOf`
+ * names; any other session's read goes on to the handlers after these.
+ */
+export const FILES_OF: RequestHandler[] = [
+  http.get(`*${hubPath(ANY.artifacts.files)}`, ({ params }) => {
+    const answered = ANSWERED.get(String(params.id));
+    return answered ? HttpResponse.json(answered.made) : undefined;
+  }),
+  http.get(`*${hubPath(ANY.attachments)}`, ({ params }) => {
+    const answered = ANSWERED.get(String(params.id));
+    return answered ? HttpResponse.json(answered.carried) : undefined;
+  }),
+];
+
+/** Answers session `id`'s Files reads (`FILES_OF`) with what it made: its artifacts, and what its conversation carried. */
+export function answerFilesOf(
+  id: string,
+  made: ArtifactSummary[],
+  carried: SessionAttachments
+): void {
+  ANSWERED.set(id, { made, carried });
+}

@@ -1,46 +1,61 @@
 <script lang="ts">
   /**
-   * A conversation and the surface beside it (PRD §5.2): the transcript in
-   * one side of the resizable split (Split), and on the other, inset on the
-   * preview sheet's recipe, what the conversation has to show — its
-   * preview, a task (a task or to-do chip pressed in its transcript, or a
-   * task's review opening it: tasks/beside.svelte.ts), or both under a
-   * switch. On a desk and at an iPad's regular width it is the split. On a
-   * phone, or in a pane under the phone breakpoint (layoutPolicy.sideDrawer), the
-   * same surface rises as a sheet (SideSheet), the switch in its head while
-   * both are open: on a phone over the composer, which it covers while it
-   * is up; in the desk's narrow pane standing on it, so the mouse can write
-   * while it is up. Either way the conversation stays on screen (DESIGN.md,
-   * The Open Page Rule). The plan is not here: its ring is the composer's,
-   * so it opens as a layer of the composer over the transcript
-   * (plan/PlanPane), never beside it.
+   * A conversation and its own pane (PRD §5.2, tsk-710): the transcript in
+   * one side of the resizable split (Split), and on the other what the
+   * session has besides its conversation (SessionSide): its preview, its
+   * changes, what it made with its plan and its delegates, and a task stood
+   * beside it while one is (tasks/beside.svelte.ts), one tab at a time
+   * under the pane's one switch. On a desk and at an iPad's regular width
+   * it is the split. On a phone, or in a pane under the phone breakpoint
+   * (layoutPolicy.sideDrawer), the same pane rises as a sheet (SideSheet)
+   * from the conversation's bar, the switch in its head: on a phone over
+   * the composer, in the desk's narrow pane standing on it. Either way the
+   * conversation stays on screen (DESIGN.md, The Open Page Rule). The plan's
+   * ring stays the composer's too (plan/PlanPane).
    *
-   * The split opens when there is something to show and the reader or the
-   * agent asked for it: an agent showing a preview opens it on Preview, a
-   * task stood beside it on the task, each time one is (`besideAsked`). Each
-   * pane closes its own content; with nothing left the split collapses. Its
-   * width and expansion are the conversation's own, kept across visits.
+   * The pane opens by itself the first time the conversation has something
+   * to show, and then stands as the person left it (the owner's pick, "By
+   * itself the first time, then as you left it"): put away by the bar's
+   * toggle (session-side/side-state.svelte.ts `sideToggles`), or opened by
+   * a press on the switch. Put away on a desk, the switch floats at the
+   * conversation's top trailing corner, and a press there opens the pane on
+   * that tab, the switch moving into the pane's head (the owner,
+   * 2026-12-12). An agent showing a preview opens it on Preview, and a task
+   * stood beside it on Task, each time one is. Each tab keeps its own width
+   * beside the conversation, kept per conversation (kept-split.svelte.ts),
+   * Preview the widest by default (the owner's pin: "when switching to
+   * preview mode it's natural that the sidebar needs to be bigger"); a tab
+   * dragged past the conversation takes the whole split.
    */
-  import { sideWords } from "@cawco/core/words/side";
+  import { sessionSideWords as words } from "@cawco/core/words/session-side";
   import { type Snippet, untrack } from "svelte";
+  import { BarSegments } from "#lib/components/ui/bar-glass/index.js";
   import {
-    TabItem,
-    Tabs,
-    TabsList,
-  } from "#lib/components/ui/fluid-tabs/index.js";
+    IconFileCode,
+    IconLayersMinimal,
+    IconListCheck,
+    IconMonitor,
+  } from "#lib/icons.js";
   import { moveInto } from "#lib/platform/move-node.js";
   import type PreviewPaneView from "../preview/PreviewPane.svelte";
   import { previewPaneModule } from "../preview/preview-pane-module";
-  import RegionBoundary from "../RegionBoundary.svelte";
+  import SessionSide from "../session-side/SessionSide.svelte";
+  import { followSide, sideData } from "../session-side/side-data.svelte";
+  import {
+    keepPane,
+    keptPane,
+    SIDE_TABS,
+    SIDE_WIDTHS,
+    type SideTab,
+    sideKeepOf,
+    sideToggles,
+  } from "../session-side/side-state.svelte";
+  import { SwitchHome } from "../session-side/switch-home.svelte";
   import { closePreview, previewsStore } from "../stores/previews.svelte";
   import { besideAsked, putAway } from "../tasks/beside.svelte";
   import { type SideExpand, setSideExpand } from "./expand";
-  import FailedSurface from "./FailedSurface.svelte";
-  import { previewSplitKey } from "./kept-split.svelte";
   import SideSheet from "./SideSheet.svelte";
   import Split from "./Split.svelte";
-
-  type Shown = "preview" | "task";
 
   let {
     viewId,
@@ -52,7 +67,7 @@
     share = $bindable(0),
     children,
   }: {
-    /** The conversation: its preview, and the key its width is kept under. */
+    /** The conversation: what its pane shows, and the key its widths and its state are kept under. */
     viewId: string;
     /**
      * The conversation is its group's active tab. A phone's sheet is laid
@@ -62,17 +77,18 @@
     active: boolean;
     visible: boolean;
     /**
-     * The surface is a sheet, not a split (layoutPolicy.sideDrawer): a phone,
+     * The pane is a sheet, not a split (layoutPolicy.sideDrawer): a phone,
      * or a pane under the phone breakpoint (640px); a desk and an iPad's
-     * regular width split a pane 640px or wider. `null` until the pane is measured: neither the
-     * split nor a sheet opens before it is known which one the pane asks for.
+     * regular width split a pane 640px or wider. `null` until the pane is
+     * measured: neither the split nor a sheet opens before it is known
+     * which one the pane asks for.
      */
     phone: boolean | null;
     /** A task stands beside the conversation (tasks/beside.svelte.ts). */
     taskOpen?: boolean;
-    /** The task's card, handed the switch while another surface is open too, and whether it stands in the sheet. */
-    task?: Snippet<[Snippet | undefined, boolean]>;
-    /** The surface's share of the width, in percent: 0 while closed or a sheet. */
+    /** The task's card, handed the switch's slot, and whether it stands in the sheet. */
+    task?: Snippet<[Snippet, boolean]>;
+    /** The pane's share of the width, in percent: 0 while closed or a sheet. */
     share?: number;
     /** The transcript's side. */
     children: Snippet;
@@ -80,22 +96,20 @@
 
   let root = $state<HTMLDivElement>();
   /**
-   * The surface itself, built once: it moves between the split's side and
-   * the sheet as the pane crosses the line (`phone`), never built again. Built
-   * in each, a desk window narrowed past the line (DevTools opened beside
-   * it) tore the preview down and made it anew, its page with it: a design
-   * graph's whole stage page, every module of its component, loaded again
-   * at each crossing (the owner's trace of 2026-12-06: four reloads of the
-   * stage in eleven seconds of opening and closing DevTools).
+   * The pane itself, built once: it moves between the split's side and
+   * the sheet as the conversation's pane crosses the line (`phone`), never
+   * built again, so a preview's page is never loaded again for it (the
+   * owner's trace of 2026-12-06: four reloads of the stage in eleven
+   * seconds of opening and closing DevTools).
    */
   let surfaceHost = $state<HTMLDivElement>();
-  /** Where the surface stands while neither the split's side nor the sheet holds it: unseen, its page kept. */
+  /** Where the pane stands while neither the split's side nor the sheet holds it: unseen, its pages kept. */
   let surfaceHold = $state<HTMLDivElement>();
   /**
-   * The split's Expand, given to the surface: it is built here, outside the
-   * split, so the split's own context never reaches its head (Expand) or
-   * its pane (the drag it is told of). Nothing to expand until the split
-   * is made, and none in the sheet, where the split is closed.
+   * The split's Expand, given to the pane's cards: they are built here,
+   * outside the split, so the split's own context never reaches their heads
+   * (Expand) or the drag they are told of. Nothing to expand until the
+   * split is made, and none in the sheet.
    */
   let splitExpand = $state<SideExpand>();
   setSideExpand({
@@ -116,12 +130,10 @@
   });
 
   /**
-   * A place the surface stands in (the split's side, the sheet), while it
-   * is the place the pane asks for (`sheet`: the sheet under the line, the
-   * split's side over it): it takes the surface, and gives it back to the
-   * hold as it goes or stops being that place. The split keeps its side
-   * built under the line too, so standing alone would not say which holds
-   * it.
+   * A place the pane stands in (the split's side, the sheet), while it is
+   * the place the conversation asks for (`sheet`: the sheet under the line,
+   * the split's side over it): it takes the pane, and gives it back to the
+   * hold as it goes or stops being that place.
    */
   const holdsSurface = (sheet: boolean) => (place: HTMLElement) => {
     const host = surfaceHost;
@@ -135,115 +147,108 @@
       }
     };
   };
-  /** The preview on show, for the sheet's Escape (its Comment mode and card). */
+  /** The preview on show, for Escape (its Comment mode and card). */
   let previewPane = $state<ReturnType<typeof PreviewPaneView>>();
 
-  // --- what the surface holds --------------------------------------------------
+  // --- what the pane holds ---------------------------------------------------
 
-  const previewOpen = $derived(
-    previewsStore.previews[viewId]?.state === "open"
-  );
-  const taskShown = $derived(taskOpen && !!task);
-  const open = $derived(previewOpen || taskShown);
-  /** What is open, in the switch's order. */
-  const opened = $derived<Shown[]>([
-    ...(previewOpen ? (["preview"] as const) : []),
-    ...(taskShown ? (["task"] as const) : []),
-  ]);
-  let tab = $state<Shown>("preview");
-  /**
-   * The one on show: the one chosen while it is open, else the newest there
-   * is. With nothing open it stays the one chosen, which the surface draws
-   * while it closes: put away, it goes with what it held still in it. A
-   * task's card stays drawn as the split slides shut and the sheet slides
-   * down (SessionPane hands `task` the task just put away until then); a
-   * preview stays in the sheet, as it did before the sheet held a task.
-   */
-  const shown = $derived<Shown>(
-    opened.includes(tab) ? tab : (opened.at(-1) ?? tab)
-  );
-  // An agent showing a preview brings it to the front; so does a task card.
-  let previewWas = untrack(() => previewOpen);
+  const data = sideData(() => viewId);
   $effect(() => {
-    const now = previewOpen;
+    followSide(viewId);
+  });
+  const taskShown = $derived(taskOpen && !!task);
+  /** The tabs with something in them, in the switch's order. */
+  const tabs = $derived<SideTab[]>(
+    SIDE_TABS.filter((tab) => {
+      switch (tab) {
+        case "preview":
+          return data.preview;
+        case "changes":
+          return data.hasChanges;
+        case "session":
+          return data.hasSession;
+        case "task":
+          return taskShown;
+        default:
+          return tab satisfies never;
+      }
+    })
+  );
+  const kept = $derived(keptPane(viewId));
+  /**
+   * The tab on show: the one last chosen while it has something in it, else
+   * the first that has. With nothing to show it stays the one chosen,
+   * which the pane draws while it closes.
+   */
+  const shown = $derived<SideTab>(
+    kept && tabs.includes(kept.tab)
+      ? kept.tab
+      : (tabs[0] ?? kept?.tab ?? "preview")
+  );
+  /** The pane is open, wherever it stands: something to show, and not put away. */
+  const open = $derived(tabs.length > 0 && kept?.away !== true);
+
+  /** Opens the pane on `tab`, as the person or an agent asked. */
+  function openOn(tab: SideTab): void {
+    keepPane(viewId, { tab });
+    sheetAsked = true;
+  }
+
+  // An agent showing a preview brings it to the front; so does a task stood
+  // beside it, each time one is.
+  let previewAsks = untrack(() => previewsStore.previewRequests[viewId] ?? 0);
+  $effect(() => {
+    const now = previewsStore.previewRequests[viewId] ?? 0;
+    if (now !== previewAsks) {
+      previewAsks = now;
+      untrack(() => openOn("preview"));
+    }
+  });
+  let previewWas = untrack(() => data.preview);
+  $effect(() => {
+    const now = data.preview;
     if (now && !previewWas) {
-      tab = "preview";
+      untrack(() => openOn("preview"));
     }
     previewWas = now;
   });
-  let taskWas = untrack(() => taskShown);
-  $effect(() => {
-    const now = taskShown;
-    if (now && !taskWas) {
-      tab = "task";
-    }
-    taskWas = now;
-  });
-  // A task stood beside it while it is open (another chip, the same one
-  // again over the preview) comes to the front too.
-  let askedWas = untrack(() => besideAsked(viewId));
+  let besideWas = untrack(() => besideAsked(viewId));
   $effect(() => {
     const now = besideAsked(viewId);
-    if (now !== askedWas) {
-      tab = "task";
+    if (now !== besideWas) {
+      besideWas = now;
+      untrack(() => openOn("task"));
     }
-    askedWas = now;
   });
 
-  /**
-   * The surface beside the transcript, on screen or not: a pane that splits,
-   * or one not measured yet (the server's paint), where the split stands open
-   * and its surface stands away by the pane's width alone where the pane will
-   * take it as the sheet (Split `drawerFirst`), so the first paint is the
-   * layout the measured pane keeps.
-   */
+  /** The split stands open beside the transcript: open, and the conversation is not taking a sheet. */
   const desktopOpen = $derived(open && phone !== true);
 
   /**
-   * A sheet covers the conversation, so it rises only when asked for while
-   * the conversation is here (the phone's invariant: the page opens on the
-   * conversation, and nothing stands over it uninvited): a show heard after
-   * the page's first read of the fleet or a card of it pressed
-   * (`previewRequests`, stores/previews.svelte.ts `revealPreview`), a task
-   * stood beside (`besideAsked`), in this page's life, an ask made before
-   * the pane mounted included (an address followed to the artifact). What
-   * was open before the page came stays behind its card in the transcript,
-   * which brings it up. The split beside a desk's transcript leaves the
-   * conversation in view and opens on what is open.
+   * A sheet covers the conversation, so it rises only when asked for (the
+   * phone's invariant: the page opens on the conversation, and nothing
+   * stands over it uninvited): the bar's item, a preview shown or a task
+   * stood beside, in this page's life.
    */
-  const asks = () =>
-    (previewsStore.previewRequests[viewId] ?? 0) + besideAsked(viewId);
-  let asksHeard = untrack(asks);
-  let sheetAsked = $state(untrack(asks) > 0);
-  $effect(() => {
-    const now = asks();
-    if (now !== asksHeard) {
-      asksHeard = now;
-      sheetAsked = true;
-    }
-  });
+  let sheetAsked = $state(
+    untrack(
+      () =>
+        (previewsStore.previewRequests[viewId] ?? 0) + besideAsked(viewId) > 0
+    )
+  );
   // Put away, it waits for the next ask.
   $effect(() => {
     if (!open) {
       sheetAsked = false;
     }
   });
-  const sheetWanted = $derived(open && sheetAsked);
+  const sheetWanted = $derived(tabs.length > 0 && sheetAsked);
   /**
    * The sheet stays mounted while its conversation's tab is off screen,
    * closed (SideSheet), so its preview keeps its page as a desk's split
-   * does (held while off screen, PreviewPane `onScreen`); only the sheet of
-   * the tab in front is open. Put away while it stands in front (its
-   * Close, Escape, an agent closing the preview), it slides down and goes
-   * once it has: it stood open in front (`standing`) until SideSheet's
-   * `onclosed`. Put away while its tab is off screen, nothing of it is
-   * drawn and it goes at once.
-   *
-   * `standing` is set as the sheet opens, before any close, so the render
-   * that closes the last of what it holds still reads it and keeps the sheet. Set by an
-   * effect as the close was seen, after that render, the `{#if}` below had
-   * already taken the sheet away, and a new one mounted closed: never open,
-   * its close never landed, so it never went (preview-touch 2).
+   * does; only the sheet of the tab in front is open. Put away while it
+   * stands in front, it slides down and goes once it has (`standing` until
+   * SideSheet's `onclosed`); put away off screen, it goes at once.
    */
   const sheetOpen = $derived(sheetWanted && visible && active);
   let standing = $state(untrack(() => sheetOpen));
@@ -256,110 +261,130 @@
   });
   const sheetMounted = $derived(sheetWanted || (standing && visible && active));
 
-  /** A place stands to hold the surface: the split's side on a desk's wide pane, the sheet as it stands on a narrow one. */
+  /** A place stands to hold the pane: the split's side on a desk's wide pane, the sheet as it stands on a narrow one. */
   const placed = $derived(phone === true ? sheetMounted : phone === false);
-  /** The surface stood in a place while what it holds is open: kept built as the pane crosses the line, a sheet not yet asked for holding it unseen. */
+  /** The pane stood in a place while it held something: kept built as the conversation crosses the line. */
   let stood = $state(false);
   $effect(() => {
-    if (placed && open) {
+    if (placed && tabs.length > 0) {
       stood = true;
-    } else if (!open) {
+    } else if (tabs.length === 0) {
       stood = false;
     }
   });
-  /** The surface is built: a place holds it, or it stood in one and what it holds is still open. */
-  const surfaceBuilt = $derived(placed || (stood && open));
+  const surfaceBuilt = $derived(placed || (stood && tabs.length > 0));
 
-  const LABEL: Record<Shown, string> = {
-    preview: sideWords.preview,
-    task: sideWords.task,
-  };
-
-  /** What a failed card's head names (FailedSurface): the artifact, or the task's id where no switch says Task. */
-  function failedTitle(what: Shown): string | undefined {
-    if (what === "task") {
+  /** Puts the pane away, or opens it: the bar's toggle, the sheet's Close. */
+  function toggle(): void {
+    if (phone === true) {
+      if (sheetOpen) {
+        sheetAsked = false;
+      } else {
+        openOn(shown);
+      }
       return;
     }
-    const preview = previewsStore.previews[viewId];
-    return preview?.artifact?.title ?? preview?.title;
+    keepPane(viewId, desktopOpen ? { tab: shown, away: true } : { tab: shown });
   }
-  /** A failed card's Close: what was on show goes, as its own Close puts it away. */
-  const closeFailed = (what: Shown) =>
-    what === "task" ? putAway(viewId) : closePreview(viewId);
+  // The shell's toggle for this conversation, while its pane has anything.
+  $effect(() => {
+    if (tabs.length === 0) {
+      return;
+    }
+    const id = viewId;
+    sideToggles.set(id, {
+      open: phone === true ? sheetOpen : desktopOpen,
+      toggle,
+    });
+    return () => {
+      sideToggles.delete(id);
+    };
+  });
+
+  /** A tab stopped on a render error, its card's Close pressed: what it held goes, else the pane is put away. */
+  function closeFailed(tab: SideTab): void {
+    if (tab === "preview") {
+      closePreview(viewId);
+    } else if (tab === "task") {
+      putAway(viewId);
+    } else {
+      toggle();
+    }
+  }
+
+  // --- the switch -------------------------------------------------------------
+
+  const home = new SwitchHome();
+  const GLYPH: Record<SideTab, typeof IconMonitor> = {
+    preview: IconMonitor,
+    changes: IconFileCode,
+    session: IconLayersMinimal,
+    task: IconListCheck,
+  };
+  const NAME: Record<SideTab, string> = {
+    preview: words.preview,
+    changes: words.changes,
+    session: words.session,
+    task: words.task,
+  };
+  /** Where the switch stands now: the tab on show's head while the pane is open, the corner while it is away on a desk. */
+  const holder = $derived.by((): SideTab | "corner" | null => {
+    if (phone === true ? sheetOpen : desktopOpen) {
+      return shown;
+    }
+    return phone === false && tabs.length > 0 ? "corner" : null;
+  });
 </script>
 
-<!-- The switch, while more than one has something to show. -->
-{#snippet switcher()}
-  <Tabs
-    onValueChange={(next) => {
-      const picked = opened.find((one) => one === next);
-      if (picked) {
-        tab = picked;
-      }
-    }}
-    size="compact"
-    value={shown}
-  >
-    <TabsList aria-label={sideWords.label}>
-      {#each opened as each (each)}
-        <TabItem label={LABEL[each]} value={each} />
-      {/each}
-    </TabsList>
-  </Tabs>
+<!-- A slot the one switch is moved into while it is the switch's place. -->
+{#snippet slot(at: SideTab | "corner")}
+  <div
+    class="flex"
+    data-slot="switch-slot"
+    {@attach home.holds(holder === at)}
+  ></div>
 {/snippet}
 
-{#snippet surface(sheet: boolean)}
-  {@const switched = opened.length > 1 ? switcher : undefined}
-  {#if shown === "task" && task && (taskShown || !open)}
-    {@render task(switched, sheet)}
-  {:else if previewOpen || (sheet && !open && shown === "preview")}
-    {@const PreviewPane = (await previewPaneModule()).default}
-    <PreviewPane
-      instanceId={viewId}
-      onScreen={sheet ? visible && active : visible}
-      {sheet}
-      switcher={switched}
-      bind:this={previewPane}
-    />
-  {/if}
-{/snippet}
-
-<!-- What stood beside the conversation, stopped on a render error: its
-     card's switch, name and Close outlive it, round its face (RegionBoundary,
-     FailedSurface), in the split and in the sheet alike. A press on the
-     switch builds the other one afresh. -->
-{#snippet bounded(sheet: boolean)}
-  {@const switched = opened.length > 1 ? switcher : undefined}
-  {#key shown}
-    <RegionBoundary part={shown}>
-      {@render surface(sheet)}
-      {#snippet chrome(face)}
-        <FailedSurface
-          onclose={() => closeFailed(shown)}
-          switcher={switched}
-          title={failedTitle(shown)}
-          what={shown}
-        >
-          {@render face()}
-        </FailedSurface>
-      {/snippet}
-    </RegionBoundary>
-  {/key}
+{#snippet previewTab(switcher: Snippet, sheet: boolean)}
+  {@const PreviewPane = (await previewPaneModule()).default}
+  <PreviewPane
+    instanceId={viewId}
+    onclose={sheet ? toggle : null}
+    onScreen={sheet ? visible && active : visible}
+    {sheet}
+    {switcher}
+    switcherAt="end"
+    bind:this={previewPane}
+  />
 {/snippet}
 
 {#snippet beside()}
   <div class="contents" {@attach holdsSurface(false)}></div>
 {/snippet}
 
+{#snippet main()}
+  <!-- The pane's own row, as the split's pane lays it out, for the corner
+       the put-away switch stands in. -->
+  <div class="relative flex min-h-0 min-w-0 flex-1">
+    {@render children()}
+    {#if phone === false}
+      <!-- Put away, the switch floats at the conversation's top trailing
+         corner: a press opens the pane on that tab. -->
+      <div
+        class="pointer-events-none absolute end-bar-inset top-bar-inset z-3 [&>*]:pointer-events-auto"
+      >
+        {@render slot("corner")}
+      </div>
+    {/if}
+  </div>
+{/snippet}
+
 {#snippet sheets()}
   {#if sheetMounted && phone}
-    <!-- The sheet on the composer, holding what the split would: the
-         preview, the task, or both under the switch. Off screen it stays,
-         closed, with its page held. -->
     <SideSheet
+      away={!(visible && active)}
       content={root}
       instanceId={viewId}
-      away={!(visible && active)}
       onclosed={() => {
         standing = false;
       }}
@@ -371,24 +396,56 @@
   {/if}
 {/snippet}
 
-<!-- The surface, built once (`surfaceHost`), held here until the split's
-     side or the sheet takes it. -->
+<!-- The pane, built once (`surfaceHost`), held here until the split's side
+     or the sheet takes it; the switch waits here while no slot holds it. -->
 <div bind:this={surfaceHold} hidden>
   <div bind:this={surfaceHost} class="contents">
     {#if surfaceBuilt}
-      {@render bounded(phone === true)}
+      <SessionSide
+        {closeFailed}
+        {data}
+        onclose={phone === true ? toggle : undefined}
+        onpicked={() => openOn("preview")}
+        preview={previewTab}
+        sheet={phone === true}
+        {shown}
+        {slot}
+        {task}
+        {viewId}
+      />
     {/if}
+  </div>
+  <div bind:this={home.parking}>
+    <div bind:this={home.box} class="flex" data-slot="side-switch">
+      <BarSegments
+        label={words.label}
+        onValueChange={(next) => {
+          const tab = tabs.find((one) => one === next);
+          if (tab) {
+            openOn(tab);
+          }
+        }}
+        segments={tabs.map((tab) => ({
+          value: tab,
+          label: NAME[tab],
+          icon: GLYPH[tab],
+          count: tab === "changes" ? data.files.length : null,
+        }))}
+        value={holder === "corner" ? null : shown}
+      />
+    </div>
   </div>
 </div>
 
 <Split
   {active}
   after={sheets}
-  backLabel="Back to conversation"
+  backLabel={words.backToConversation}
+  defaultWidth={SIDE_WIDTHS[shown]}
   drawerFirst={phone !== false}
-  keep={previewSplitKey(viewId)}
+  keep={sideKeepOf(viewId, shown)}
   landKey="preview:{viewId}"
-  main={children}
+  {main}
   onescape={(event) => previewPane?.parentEscape(event)}
   open={desktopOpen}
   side={beside}

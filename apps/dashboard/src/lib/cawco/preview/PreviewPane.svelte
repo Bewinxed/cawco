@@ -109,6 +109,7 @@
     instanceId,
     switcher,
     switcherAt = "start",
+    onclose,
     sheet = false,
     inset = false,
     tab = false,
@@ -141,6 +142,12 @@
     switcher?: Snippet;
     /** Where the switch stands in the bar (SideSurface `switcherAt`). */
     switcherAt?: "start" | "end";
+    /**
+     * Its card's Close: none given, it closes the preview; null, the card
+     * has no Close (a conversation's pane, put away by its toggle); a
+     * function, it does that (the pane's sheet, put down).
+     */
+    onclose?: (() => void) | null;
   } = $props();
   /*
    * Off screen, the page is held (the overlay's hold.ts: no frames, timers
@@ -1206,7 +1213,11 @@
       : paneMode.mode}
     items={headItems}
     label={sideWords.preview}
-    onclose={tab ? undefined : paneClose.close}
+    onclose={tab
+      ? undefined
+      : onclose === undefined
+        ? paneClose.close
+        : (onclose ?? undefined)}
     placement={sheet ? "sheet" : "beside"}
     subtitle={paneSheet.graphHead ? paneSheet.graphHead.line : paneDoc.headLine}
     subtitleId={`${paneId}-line`}

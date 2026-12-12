@@ -1070,46 +1070,6 @@
         </div>
       </div>
     {/if}
-    {#if fleet && offerStack.trayed.length > 0}
-      <!-- One conversation's tray over the next while they cross-fade, in a
-           column the composer's width: an auto column grew to the chips' own
-           width. The slot is the tray's one row from the composer's first
-           render, chips or none (app.css `--tray-row`; a transcript keeps
-           it clear while a chip stands, SessionPane `trayStands`), with the
-           tray standing on its foot: a chip arriving late fills room already
-           laid out, and the suggestion row standing on the slot never moves. The tray's shelf and panel
-           float over it, in none of its flow. -->
-      <div
-        data-slot="tray-slot"
-        class="relative grid min-h-tray-row grid-cols-1 items-box-end transition-fade-show"
-        style:--ring-room={planRing
-          ? `calc(${dockFoot.ringWidth}px + var(--spacing-space-2))`
-          : undefined}
-      >
-        <!-- Each conversation's tray, built, in the slot's one cell: handed
-             the next, the one written to fades in over the last as it fades
-             out, so neither the slot nor anything standing on it moves.
-             Opacity only, so it runs with or without motion; the one leaving
-             is out of reach once it has faded, and its chips leave the page
-             then (DelegateTray `away`): a pane's DOM holds only the chips it
-             draws. Not written to, its chips' loops rest while they fade
-             (`data-offscreen`, motion/rest.ts), as its offer's do above. -->
-        {#each offerStack.trayed as row (row.id)}
-          <div
-            data-slot="tray"
-            data-composer-away={row.id !== showing || undefined}
-            data-offscreen={row.id !== showing || undefined}
-            class="col-start-1 row-start-1 transition-fade-show data-composer-away:invisible data-composer-away:opacity-0 data-composer-away:transition-fade-hide"
-          >
-            <fleet.DelegateTray
-              away={row.id !== showing}
-              {held}
-              parentId={row.delegatesOf}
-            />
-          </div>
-        {/each}
-      </div>
-    {/if}
   </div>
   <!-- Everything in the composer takes the pointer; the composer itself, and
        the canvas's box, do not. -->

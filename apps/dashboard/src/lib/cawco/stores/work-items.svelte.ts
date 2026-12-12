@@ -26,9 +26,9 @@ export const workItemsState = $state<{
 });
 
 /**
- * A conversation's delegate tray as its page's server load read it, with
+ * A conversation's delegates as its page's server load read them, with
  * the first screen ((app)/session/[[id]]/+page.server.ts): `parent`'s work
- * items.
+ * items, which its own pane lists (session-side DelegatesView).
  */
 export interface ServedTray {
   items: WorkItemSummary[];
@@ -65,19 +65,17 @@ export function workItemsNow(): Record<string, WorkItemSummary> {
 }
 
 /**
- * The page's store starts from the trays its server read, so each tray the
- * server drew is the one the page draws as it hydrates. Called as the
- * session surface is made, before anything draws a tray; answers the
- * served trays.
+ * The page's store starts from the delegates its server read, so what the
+ * server drew of them is what the page draws as it hydrates. Called as the
+ * session surface is made, before anything draws them.
  */
-export function seedWorkItems(): ServedTray[] {
+export function seedWorkItems(): void {
   const trays = servedTrays();
   for (const tray of trays) {
     for (const item of tray.items) {
       workItemsState.workItems[item.id] ??= item;
     }
   }
-  return trays;
 }
 
 /** Views whose delegate tray has been read — frames keep it after that. */
