@@ -1489,13 +1489,20 @@
     --control-layer-shown: 1;
     --control-layer-on: var(--control-layer);
   }
+  /* Only a control that shrinks (`control-toggle`) takes a scale: any
+     other keeps `none`, never an identity `scale: 1`. A scale of 1 is still
+     a transform, so WebKit gives the box a layer of its own the moment a
+     finger makes it `:active` and rebuilds the scrolling layers under it
+     mid-touch; a list scrolling inside a field (New Session's model list,
+     in its search field's group) then never took the pan, which went to
+     the sheet's body (iOS 27.2 Simulator, 2026-12-13). */
   @media (prefers-reduced-motion: no-preference) {
     &:is(:active, [data-pressed]):not(
         :disabled,
         [aria-disabled="true"],
         [aria-busy="true"]
       ) {
-      scale: var(--control-press-scale, 1);
+      scale: var(--control-press-scale, none);
     }
   }
   &:focus-visible,
@@ -1593,7 +1600,7 @@
           *
       )
     ) {
-    --control-press-scale: 1;
+    --control-press-scale: none;
   }
   --control-on-edge: var(
     --control-rest-edge,
