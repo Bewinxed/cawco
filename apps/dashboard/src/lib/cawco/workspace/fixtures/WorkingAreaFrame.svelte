@@ -263,8 +263,10 @@
    * SessionPane (its transcript and, through SideSplit, the preview panel
    * beside it) and the group's composer, laid out as PaneLeaf lays them out.
    * Only the client's stores are seeded, written as the client writes them
-   * (a snapshot's rows, a hub pulse): a states file never starts the app
-   * (start.ts), so nothing else writes them here; the app never mounts this.
+   * (a snapshot's rows, a hub pulse), and the workspace started once a page
+   * as the app starts it (page-workspace.ts): a states file never starts
+   * the app (start.ts), so nothing else writes them here; the app never
+   * mounts this.
    */
   import type { PreviewMode } from "@cawco/core/comments/model";
   import type { InstanceRow, WorkItemSummary } from "@cawco/core/protocol";
@@ -298,6 +300,7 @@
   import { LadderRoot } from "#lib/components/ui/ladder-root/index.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { store } from "#lib/platform/storage.js";
+  import { startPageWorkspace } from "../../fixtures/page-workspace";
 
   let {
     path = canvasPath(["src/lib/cawco/transcript/Prompt.stories.ts"], {}),
@@ -315,6 +318,10 @@
     /** The preview's mode, as the panel keeps it per conversation. */
     mode?: PreviewMode;
   } = $props();
+
+  // The page's workspace started as the app starts it, before the tabs
+  // and the pane read it.
+  startPageWorkspace();
 
   const ID = nextId();
   /** The artifact this drawing's conversation made: its own, as every artifact is one session's. */
