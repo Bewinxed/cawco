@@ -23,6 +23,11 @@
  *   are answered by the story's `control`, `fs` and `spawn`, at the request
  *   they answer (socket.svelte.ts `settle`, as the page's own reader
  *   settles a `control_result`): a throw refuses it in its words;
+ * - an artifact's doc socket (`/ws/artifact/<session>/<artifact>`,
+ *   preview/artifact-doc.ts `joinArtifact`) syncs as the hub's does (hub
+ *   artifacts/sync.ts): its step 1 on connecting, a step 2 to each of the
+ *   page's, the page's updates kept; each artifact's doc starts empty, no
+ *   pin and no stage on it;
  * - the story's `http` handlers answer the hub's routes they name, and
  *   every other request goes on as it was;
  * - the story's `sockets` answer the hub's other sockets they link (an
@@ -46,6 +51,13 @@ import { unhandled } from "@cawco/core/unhandled";
 import { WIRE_PENDING, WireAssembler } from "@cawco/core/wire";
 import { FetchInterceptor } from "@mswjs/interceptors/fetch";
 import { WebSocketInterceptor } from "@mswjs/interceptors/WebSocket";
+import { createDecoder, readVarUint } from "lib0/decoding";
+import {
+  createEncoder,
+  length,
+  toUint8Array,
+  writeVarUint,
+} from "lib0/encoding";
 import {
   type RequestHandler,
   type WebSocketHandler,
@@ -53,6 +65,8 @@ import {
   ws,
 } from "msw";
 import { defineNetwork, InterceptorSource } from "msw/experimental";
+import { readSyncMessage, writeSyncStep1 } from "y-protocols/sync";
+import { Doc } from "yjs";
 import { streamHost, streamState } from "../stores/ledger.svelte";
 import { handleStreamMessage } from "../stream";
 import { readHubMessage } from "./hub-message";
@@ -263,21 +277,90 @@ function hubSocket(): { link: WebSocketLink; socket: WebSocketHandler } {
   return { link, socket };
 }
 
+/** An artifact's doc socket, as `joinArtifact` opens it. */
+const DOC_SOCKET = /\/ws\/artifact\/[^/]+\/(?<artifact>[^/?]+)/u;
+
+/** y-websocket's sync message type (its server's `messageSync`, hub artifacts/sync.ts). */
+const MESSAGE_SYNC = 0;
+
+/** Each artifact's doc on this hub, by its id: one a page, as the hub keeps one. */
+const docs = new Map<string, Doc>();
+const docOf = (artifact: string): Doc => {
+  const doc = docs.get(artifact) ?? new Doc();
+  docs.set(artifact, doc);
+  return doc;
+};
+
+/** A sync message `write` fills, as the hub frames one. */
+const syncMessage = (
+  write: (encoder: ReturnType<typeof createEncoder>) => void
+) => {
+  const encoder = createEncoder();
+  writeVarUint(encoder, MESSAGE_SYNC);
+  write(encoder);
+  return encoder;
+};
+
+/** An artifact's doc socket, synced as the hub syncs it. */
+const docSocket = (): WebSocketHandler =>
+  ws.link(DOC_SOCKET).addEventListener("connection", ({ client }) => {
+    const artifact = DOC_SOCKET.exec(client.url.pathname)?.groups?.artifact;
+    if (!artifact) {
+      return;
+    }
+    const doc = docOf(decodeURIComponent(artifact));
+    const syncFrom = (bytes: Uint8Array) => {
+      const decoder = createDecoder(bytes);
+      // Awareness and the hub's own kinds go unanswered, as the hub answers none of them.
+      if (readVarUint(decoder) !== MESSAGE_SYNC) {
+        return;
+      }
+      const reply = syncMessage((encoder) =>
+        readSyncMessage(decoder, encoder, doc, null)
+      );
+      // A step 2 or an update the doc took asks nothing back.
+      if (length(reply) > 1) {
+        client.send(toUint8Array(reply));
+      }
+    };
+    client.addEventListener("message", ({ data }) => {
+      if (data instanceof Blob) {
+        detach(
+          data.arrayBuffer().then((bytes) => syncFrom(new Uint8Array(bytes))),
+          "story hub doc"
+        );
+      } else if (typeof data !== "string") {
+        syncFrom(
+          ArrayBuffer.isView(data)
+            ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+            : new Uint8Array(data)
+        );
+      }
+    });
+    // Sent once the socket stands open, as the hub opens with its step 1.
+    setTimeout(() =>
+      client.send(
+        toUint8Array(syncMessage((encoder) => writeSyncStep1(encoder, doc)))
+      )
+    );
+  });
+
 /** Takes the page's network: its socket and its requests, through the interceptors. */
 async function takeNetwork() {
   const { link, socket } = hubSocket();
+  const doc = docSocket();
   const network = defineNetwork({
     sources: [
       new InterceptorSource({
         interceptors: [new WebSocketInterceptor(), new FetchInterceptor()],
       }),
     ],
-    handlers: [socket],
+    handlers: [socket, doc],
     context: { quiet: true },
     onUnhandledFrame: "bypass",
   });
   await network.enable();
-  return { link, network, socket };
+  return { doc, link, network, socket };
 }
 
 /** How long the page has to come to where a stand leaves it, ms. */
@@ -336,9 +419,10 @@ export async function standHub(story: StoryHub): Promise<void> {
   const before = stand.hub.reach ?? "reached";
   stand.hub = story;
   stand.taken ??= takeNetwork();
-  const { link, network, socket } = await stand.taken;
+  const { doc, link, network, socket } = await stand.taken;
   network.resetHandlers(
     socket,
+    doc,
     ...(story.sockets ?? []),
     ...(story.http ?? [])
   );

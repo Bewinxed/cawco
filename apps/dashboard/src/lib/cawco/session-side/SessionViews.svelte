@@ -21,7 +21,7 @@
   import { planProgress } from "../plan";
   import SideSurface from "../side/SideSurface.svelte";
   import PaneGrid from "../workspace/PaneGrid.svelte";
-  import type { LeafNode } from "../workspace/tree";
+  import type { LeafNode, PaneNode } from "../workspace/tree";
   import DelegatesView from "./DelegatesView.svelte";
   import PlanView from "./PlanView.svelte";
   import type { SideData } from "./side-data.svelte";
@@ -52,6 +52,21 @@
   );
   const delegates = $derived(data.delegates.length > 0);
   const progress = $derived(data.plan ? planProgress(data.plan) : null);
+
+  /** The group at the views' top end: of a row its last, of a column its first, down to a group. */
+  const topEnd = (node: PaneNode | undefined): string | null => {
+    if (!node) {
+      return null;
+    }
+    return node.t === "l"
+      ? node.id
+      : topEnd(node.dir === "h" ? node.kids.at(-1) : node.kids[0]);
+  };
+  /**
+   * The group whose head stands under the card's floating head, beside its
+   * switch, beside the page; on the sheet the views start under the head.
+   */
+  const underHead = $derived(sheet ? null : topEnd(tree.shown ?? undefined));
 
   /*
    * The room each view takes until the person arranges the tab (the owner's
@@ -157,6 +172,7 @@
 {#snippet groupOf(leaf: LeafNode)}
   <ViewGroup
     {leaf}
+    underHead={leaf.id === underHead}
     names={NAMES}
     onnatural={leaf.tabs.length === 1 && leaf.tabs[0] === "plan"
       ? notePlan
@@ -223,6 +239,7 @@
           <ViewGroup
             leaf={{ pinned: "delegates" }}
             names={NAMES}
+            underHead={!(sheet || tree.shown)}
             onnatural={noteDelegates}
             {tree}
             view={viewOf}
