@@ -64,7 +64,9 @@ html.cawco-canvas-page[data-theme="dark"] { color-scheme: dark; }
 .cawco-section-failed-place > span:first-child { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
 .cawco-section-failed-place > span:last-child { flex: none; }
 .cawco-frame-body { position: relative; min-inline-size: 24px; min-block-size: 16px; }
-.cawco-rig { position: fixed; inset-inline-start: -20000px; inset-block-start: 0; visibility: visible; pointer-events: none; }
+/* The rig reads each drawing off screen at the drawing's own top on the stage (--stage-top): a layer the window's foot holds is
+   read as tall on both, so the report's box and the picture agree. */
+.cawco-rig { position: fixed; inset-inline-start: -20000px; inset-block-start: var(--stage-top, 0px); visibility: visible; pointer-events: none; }
 /* A probe held still while its values are read (runtime.ts probe): no keyframes run and no transition starts in it. */
 .cawco-rig .cawco-held, .cawco-rig .cawco-held *, .cawco-rig .cawco-held *::before, .cawco-rig .cawco-held *::after {
   animation-name: none !important; transition-property: none !important; }
@@ -78,6 +80,8 @@ html.cawco-canvas-page[data-theme="dark"] { color-scheme: dark; }
 html.cawco-stage-page { overflow: auto; overscroll-behavior: contain; scrollbar-gutter: auto;
   background: var(--stage-ground, var(--color-bg));
   scroll-padding-block-start: var(--stage-room, 0px);
+  /* Where a drawing's top stands on the page: the column's padding over it, the head's room in it (the rig's too). */
+  --stage-top: calc(var(--spacing-space-4) + var(--stage-room, 0px));
   /* What the column keeps below a drawing whose screen is the window's (width.ts \`windowDown\`, the design graph's Adapt): its
      gutter alone. The window's top is the screen's too, the head floating over it as a bar over a screen, so an h-dvh app
      stands from the window's top, as tall as the window less the gutter at its foot, and reads the head's room as its top
@@ -97,7 +101,7 @@ html.cawco-stage-page.cawco-stage-scrolled::before { opacity: 1; }
 html.cawco-stage-page body { margin: 0; min-block-size: 100%; container-type: inline-size; }
 html.cawco-stage-page .cawco-canvas { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spacing-space-3);
   box-sizing: border-box; inline-size: max-content; min-inline-size: 100%; min-block-size: 100dvh;
-  padding: calc(var(--spacing-space-4) + var(--stage-room, 0px)) var(--stage-gutter, var(--spacing-space-4)) var(--spacing-space-4); }
+  padding: var(--stage-top) var(--stage-gutter, var(--spacing-space-4)) var(--spacing-space-4); }
 /* A whole screen at the page's own window (stage.ts \`screenKey\`: a drawing as tall as its screen under Adapt) stands from the
    window's top, under the head, and scrolls inside itself beneath it; any other drawing stands under the column's padding,
    clear of the head, its inset none: the head's room is a drawing's to keep clear only where it stands under it. */
