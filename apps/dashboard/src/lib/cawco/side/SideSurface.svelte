@@ -127,7 +127,7 @@
     actions?: Snippet;
     /** The pane's own controls, before Expand and Close, standing by the head's priority rule (head.ts). */
     items?: HeadItem[];
-    /** Close: the card goes from beside the page. None where nothing stands beside it to return to (an artifact's own tab), and no Close is drawn. */
+    /** Close: the card goes from beside the page. None where nothing stands beside it to return to (an artifact's own tab), or where the card is put away from elsewhere (the session's pane, by the bar's toggle), and no Close is drawn. */
     onclose?: () => void | Promise<void>;
     closing?: boolean;
     closeFailed?: boolean;
