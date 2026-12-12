@@ -298,6 +298,18 @@
   let switchDir = $state(0);
 
   /**
+   * The tab a swipe's settle is leaving, until the settle lands: it stays
+   * out of `inert` until then. `inert` is an inherited style (CSS
+   * `interactivity`): set on a pane in the release's own flush, it restyled
+   * and repainted the whole pane leaving, in the frame the settle waits on
+   * to start (WebKit: about 4ms of style and the pane's every row painted
+   * again, of a 90-140ms release frame). Set once the settle lands, nothing
+   * is moving; the pane is off screen by then and was out of reach the
+   * whole settle.
+   */
+  let outgoing = $state<string | null>(null);
+
+  /**
    * The last switch's transcript motion, for the composer: it keeps the
    * height it had until `done`, so a field fitting the new draft never
    * moves a transcript that is still sliding in. `done` settles when the
@@ -387,6 +399,7 @@
       };
       if (settle) {
         swipe.prepare(from, id);
+        outgoing = from;
       }
     });
   });
@@ -394,7 +407,10 @@
   // A swipe's settle has landed.
   $effect(() => {
     if (swipeable && !swipe.moving) {
-      untrack(() => landed());
+      untrack(() => {
+        landed();
+        outgoing = null;
+      });
     }
   });
 
@@ -420,6 +436,7 @@
         swipe.arrive(from, id);
         if (!swipe.moving) {
           landed();
+          outgoing = null;
         }
         return;
       }
@@ -601,7 +618,7 @@
         class="absolute inset-0 flex group-data-swipe/stack:not-data-pane-hidden:not-data-pane-settling:will-change-transform group-data-swipe/stack:delta-minus-1:transform-(--park-left) group-data-swipe/stack:delta-0:transform-(--park-here) group-data-swipe/stack:delta-1:transform-(--park-right) data-pane-hidden:pointer-events-none data-pane-hidden:content-visibility-hidden data-pane-settling:invisible"
         data-delta={delta}
         data-pane={paneId}
-        inert={shown && !isActive}
+        inert={shown && !isActive && paneId !== outgoing}
         use:slot={{
           id: paneId,
           front: {
