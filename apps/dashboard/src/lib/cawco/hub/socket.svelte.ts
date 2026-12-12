@@ -551,9 +551,6 @@ function bind(socket: WebSocket): void {
   const line = clientLine(socket);
   socket.onmessage = (event) => {
     lastHeard = Date.now();
-    if (unproven === socket) {
-      unproven = null;
-    }
     line.receive(String(event.data));
   };
   startHeartbeat(socket);
@@ -618,6 +615,9 @@ function takeAfterFrame(): void {
 }
 
 function holdMessage(message: unknown): void {
+  if (isRecord(message) && message.type === "heartbeat") {
+    heardBeat();
+  }
   heldMessages.push(message);
   if (!takeChannel) {
     takeHeld();
@@ -688,16 +688,22 @@ function takeMessage(message: unknown): void {
 
 /** The socket is gone, closed by either side or dropped as dead: everything that went with it. */
 function socketClosed(): void {
-  // Closed before the hub answered the wake's ask: the time away closed it.
+  // Closed before the hub answered an ask made since the page came back: the
+  // time away closed it ({@link awayHeld}).
   const closed = hubHeld.socket;
-  const closedByAway = unproven !== null && unproven === closed;
-  unproven = null;
+  const closedByAway = awayHeld !== null && awayHeld.socket === closed;
+  awayHeld = null;
   // What the socket said before it closed is taken before its close is.
   takeHeld();
   stopHeartbeat();
   connectionState.status = "disconnected";
-  // A socket that closed is an attempt that is over, one way or the other.
-  connectionState.failed = true;
+  // A socket that closed is an attempt that is over, one way or the other;
+  // one the time away closed failed nothing: the phone let it go, and no
+  // conversation says the connection is lost for it (pane-said.svelte.ts),
+  // unless the hub is still out of reach at the outage's deadline below.
+  if (!closedByAway) {
+    connectionState.failed = true;
+  }
   // An announced update is the hub on its way back until its deadline.
   connectionState.outageAt ??=
     connectionState.restart && connectionState.restart.until > Date.now()
@@ -728,7 +734,9 @@ function socketClosed(): void {
   if (mustPair()) {
     return;
   }
-  // Closed by the time away: the hub is tried again at once.
+  // Closed by the time away: the hub is tried again at once, the page shown
+  // or not yet (a phone tells the close as it resumes, before it says the
+  // page is visible).
   if (closedByAway) {
     reconnectNow();
     return;
@@ -777,15 +785,30 @@ function stopHeartbeat(): void {
 function startHeartbeat(socket: WebSocket): void {
   stopHeartbeat();
   lastHeard = Date.now();
+  beatsAsked = 0;
+  beatsAnswered = 0;
   heartbeatTimer = setInterval(() => beat(socket), HEARTBEAT_INTERVAL_MS);
 }
 
-/** Asks the hub, now, whether `socket` is alive; dropped as dead when nothing comes within the deadline. */
-function beat(socket: WebSocket): void {
+/**
+ * The heartbeats asked on the open socket, and the hub's answers to them
+ * heard: it answers each ask with one, in order (hub server.ts), so the
+ * `n`th answer is the answer to the `n`th ask.
+ */
+let beatsAsked = 0;
+let beatsAnswered = 0;
+
+/**
+ * Asks the hub, now, whether `socket` is alive; dropped as dead when nothing
+ * comes within the deadline. Returns the ask's number on this socket, or
+ * null when it was not asked (the socket is not the open one).
+ */
+function beat(socket: WebSocket): number | null {
   if (socket !== hubHeld.socket || socket.readyState !== WebSocket.OPEN) {
-    return;
+    return null;
   }
   const asked = Date.now();
+  beatsAsked += 1;
   clientLine(socket).send({ type: "heartbeat" } satisfies StreamHeartbeat);
   clearTimeout(heartbeatDeadline);
   heartbeatDeadline = setTimeout(() => {
@@ -797,6 +820,20 @@ function beat(socket: WebSocket): void {
     );
     dropDeadSocket(socket);
   }, HEARTBEAT_DEADLINE_MS);
+  return beatsAsked;
+}
+
+/** The hub answered a heartbeat: the socket the page came back to is proved once it answers the ask made since. */
+function heardBeat(): void {
+  beatsAnswered += 1;
+  const proof = awayHeld?.proofAsk ?? null;
+  if (
+    proof !== null &&
+    awayHeld?.socket === hubHeld.socket &&
+    beatsAnswered >= proof
+  ) {
+    awayHeld = null;
+  }
 }
 
 /**
@@ -883,15 +920,30 @@ function wake(): void {
 }
 
 /**
- * The socket a wake found open and asked the hub on ({@link proveOpen}),
- * until anything is heard on it. Closed before that, it is the time away
- * that closed it, not the hub: a phone lets a suspended page's connection
- * go, and the page hears of it only once it runs again, after it is shown.
- * Its reconnect goes at once ({@link socketClosed}), with no HTTP read
- * before it; the backoff is for a hub that refused or dropped a socket
- * that was proved alive.
+ * The socket the page held as it went away (hidden), or that a wake found
+ * open and asked the hub on ({@link proveOpen}), until the hub answers an
+ * ask made since the page came back (`proofAsk`, the ask's number on the
+ * socket; null until the wake asks). Anything else heard on it proves
+ * nothing: a phone hands a resumed page what reached the socket before it
+ * was suspended, and then its close. Closed before that answer, it is the
+ * time away that closed it, not the hub: a phone lets a suspended page's
+ * connection go, and the page hears of it only once it runs again, before
+ * or after it is shown. Its reconnect goes at once and quietly
+ * ({@link socketClosed}), with no HTTP read before it and no connection
+ * said lost; the backoff and the conversation's wave are for a hub that
+ * refused or dropped a socket that was proved alive, or that is still out
+ * of reach at the outage's deadline.
  */
-let unproven: WebSocket | null = null;
+let awayHeld: { proofAsk: number | null; socket: WebSocket } | null = null;
+
+/** The page went to the background: the socket it holds is the time away's until the hub answers again. */
+function wentAway(): void {
+  if (document.visibilityState !== "hidden" || !hubHeld.socket) {
+    return;
+  }
+  clearTimeout(wakeProof);
+  awayHeld = { socket: hubHeld.socket, proofAsk: null };
+}
 
 /**
  * A socket that reads open, proved now. Silent past the heartbeat's whole
@@ -902,7 +954,8 @@ let unproven: WebSocket | null = null;
  * the board this page holds (`BOARD_HELD_PARAM`). Heard from within that, the
  * hub is asked now, and a socket with no answer {@link WAKE_PROOF_MS} later
  * is replaced: a short suspension can lose a connection as well as a long
- * one.
+ * one. One ask stands at a time: the wakes a return fires together
+ * (`visibilitychange`, `focus`, `pageshow`) share it.
  */
 function proveOpen(socket: WebSocket): void {
   const silent = Date.now() - lastHeard;
@@ -912,11 +965,13 @@ function proveOpen(socket: WebSocket): void {
     );
     return;
   }
-  unproven = socket;
-  beat(socket);
+  if (awayHeld?.socket === socket && awayHeld.proofAsk !== null) {
+    return;
+  }
+  awayHeld = { socket, proofAsk: beat(socket) };
   clearTimeout(wakeProof);
   wakeProof = setTimeout(() => {
-    if (unproven === socket && socket === hubHeld.socket) {
+    if (awayHeld?.socket === socket && socket === hubHeld.socket) {
       replaceSocket(
         `no answer ${WAKE_PROOF_MS} ms after the page came back; reconnecting`
       );
@@ -930,13 +985,16 @@ let wakeProof: ReturnType<typeof setTimeout> | undefined;
 /**
  * A socket a wake could not prove, replaced now: torn down quietly (no
  * close is told, so the conversation says no connection lost) and a new one
- * opened, the hub sending what moved since the board this page holds.
+ * opened, the hub sending what moved since the board this page holds. The
+ * outage's deadline runs from now, as from a close: a replacement that does
+ * not reach the hub by then is said unreachable.
  */
 function replaceSocket(why: string): void {
   console.info(`[cawco] hub socket: ${why}`);
-  unproven = null;
+  awayHeld = null;
   hubHeld.reconnectAttempts = 0;
   connectionState.retryAt = null;
+  connectionState.outageAt ??= Date.now() + OUTAGE_GRACE;
   connect();
 }
 
@@ -975,6 +1033,7 @@ export function startSocket(): () => void {
     on(window, "pointerdown", pressed, { capture: true, passive: true }),
     on(window, "keydown", pressed, { capture: true, passive: true }),
     on(document, "visibilitychange", takeWhenHidden),
+    on(document, "visibilitychange", wentAway),
     on(window, "online", wake),
     on(window, "focus", wake),
     on(document, "visibilitychange", wake),

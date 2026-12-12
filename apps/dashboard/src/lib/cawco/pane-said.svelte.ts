@@ -51,6 +51,17 @@ let backShown = $state(false);
 let wasDown: { updated: boolean } | null = null;
 let backTimer: ReturnType<typeof setTimeout> | undefined;
 
+/**
+ * The hub is down as a conversation says it: an attempt to reach it failed,
+ * or it is still out of reach at the outage's deadline. A socket the time
+ * away closed failed nothing (hub/socket.svelte.ts `awayHeld`): the page
+ * reaches the hub again behind it, and only a hub still away by the
+ * deadline is said lost.
+ */
+const hubDown = (): boolean =>
+  connectionStore.status !== "connected" &&
+  (connectionStore.connectFailed || connectionStore.hub === "unreachable");
+
 /** The hub as a conversation says it: down, updating, or just back. */
 function hubSaid(): PaneSaid | null {
   const { restart } = connectionStore;
@@ -58,7 +69,7 @@ function hubSaid(): PaneSaid | null {
   if (restart) {
     return { words: paneSaidWords.updating, status: "loading", lost: true };
   }
-  if (!connected && connectionStore.connectFailed) {
+  if (hubDown()) {
     return {
       words: paneSaidWords.reconnecting,
       status: "connecting",
@@ -86,8 +97,8 @@ function watchHub(): void {
     $effect(() => {
       const connected = connectionStore.status === "connected";
       const { restart } = connectionStore;
-      const failed = connectionStore.connectFailed;
-      if (!connected && (restart || failed)) {
+      const down = hubDown();
+      if (!connected && (restart || down)) {
         wasDown = { updated: restart !== null };
         clearTimeout(backTimer);
         backShown = false;
