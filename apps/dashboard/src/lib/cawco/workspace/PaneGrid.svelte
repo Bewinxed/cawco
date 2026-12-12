@@ -21,6 +21,8 @@
     readonly leaves: readonly LeafNode[];
     /** The narrowest a group stands at, in percent of its branch. */
     minSize: number;
+    /** A divider taken (true) or let go (false) by the person's hand. */
+    ondrag?: (dragging: boolean) => void;
     /** The shares paneforge laid branch `branchId` out at. */
     resize: (branchId: string, sizes: number[]) => void;
     /** Whether group `leafId` is the one a split just made: true once, to grow it in. */
@@ -111,6 +113,11 @@
   const ALL = 100;
 
   let group = $state<HTMLElement | null>(null);
+  /** paneforge's group, for a layout its tree is given from outside a drag. */
+  let paneGroup = $state<{
+    getLayout: () => number[];
+    setLayout: (layout: number[]) => void;
+  }>();
   /** The root draws what the grid view says (a closed split is still drawn while it collapses); the groups inside draw what the root gives them. */
   const ghost = $derived(grid.view.ghost);
   const drawn = $derived(nested ? node : grid.view.drawn);
@@ -214,6 +221,27 @@
   /** Whether a child of this branch holds the focused group. */
   const holdsFocus = (kid: PaneNode): boolean =>
     leavesOf(kid).some((one) => one.id === grid.focusedLeafId);
+
+  /**
+   * The tree is the layout's source: shares it is given from outside a drag
+   * (a view tree fitted to what its views hold, views-tree.svelte.ts) are
+   * laid out, where paneforge reads `defaultSize` only as the group is
+   * made. Shares paneforge wrote back itself are already its layout.
+   */
+  $effect(() => {
+    const sizes = drawn.t === "b" ? drawn.sizes : null;
+    const pane = paneGroup;
+    if (!(sizes && pane) || ghost) {
+      return;
+    }
+    const now = pane.getLayout();
+    if (
+      now.length === sizes.length &&
+      sizes.some((size, at) => Math.abs(size - (now[at] ?? 0)) > 0.5)
+    ) {
+      pane.setLayout(sizes);
+    }
+  });
 
   /** Where this branch's boxes are going, when a group of it left. */
   const leaving = $derived(ghost?.changes.get(drawn.id) ?? null);
@@ -388,6 +416,7 @@
         }
       }}
       bind:ref={group}
+      bind:this={paneGroup}
     >
       {#each drawn.kids as kid, i (kid.id)}
         {#if i > 0}
@@ -398,6 +427,7 @@
             deckAway={deck === true}
             look="grid"
             narrowAway={sides}
+            onDraggingChange={grid.ondrag}
           />
         {/if}
         <!-- paneforge sizes a pane with flex-basis and leaves its INSIDE to the

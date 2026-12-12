@@ -33,12 +33,10 @@
 
   interface Segment {
     /**
-     * What it counts, only above 0: a words segment says it after its words
-     * in the muted ink on their line; a symbol's is the bar item's count on
-     * its symbol's corner (BarItem `count`), as a tab bar's item carries one
-     * (SwiftUI badge: "Badges appear in list rows, tab bars, toolbar items,
-     * and menus"): a view switch whose segments are its tabs (a
-     * conversation's pane: Changes and its files).
+     * What it counts, said after its words in the muted ink on their line,
+     * only above 0: a segment carries no badge (SwiftUI badge: "Badges appear
+     * in list rows, tab bars, toolbar items, and menus", never segments),
+     * which its glass would clip.
      */
     count?: number | null;
     /** Its symbol; none, and its words stand in its place (HIG, Segmented controls: text or images, never a mix in one control). */
@@ -111,7 +109,6 @@
               {#if segment.icon}
                 <BarItem
                   aria-keyshortcuts={segment.keys}
-                  count={segment.count || undefined}
                   icon={segment.icon}
                   keys={segment.keys}
                   label={segment.label}

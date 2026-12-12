@@ -31,6 +31,13 @@
     ResizablePaneGroupLooks & {
       this?: PaneGroup;
     } = $props();
+
+  /** The panes' shares, in percent, as paneforge lays them out. */
+  export const getLayout = (): number[] => paneGroup?.getLayout() ?? [];
+  /** Lays the panes out at `layout`'s shares, in percent (paneforge `setLayout`). */
+  export const setLayout = (layout: number[]): void => {
+    paneGroup?.setLayout(layout);
+  };
 </script>
 
 <PaneGroup
