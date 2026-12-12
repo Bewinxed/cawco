@@ -70,7 +70,6 @@
   } from "#lib/cawco/workspace/tabs.js";
   import type { LeafNode } from "#lib/cawco/workspace/tree.js";
   import { workspace } from "#lib/cawco/workspace/workspace.svelte.js";
-  import { provideSeat } from "#lib/components/ui/button/primary-seat.svelte.js";
   import { IsCoarsePointer } from "#lib/hooks/is-mobile.svelte.js";
   import { firstRender } from "#lib/platform/first-render.svelte.js";
   import {
@@ -87,13 +86,6 @@
 
   /** Whether a `/session` page is showing, rather than another spoke over this one parked. */
   let { shown }: { shown: boolean } = $props();
-
-  // Its own surface, with its own one primary: parked under another spoke it
-  // stays mounted beside that spoke's page, and a way on of its own (its
-  // MachinesEmpty's "Check machines") stood on the page's seat beside the
-  // page's own, two primaries on one surface (with no machine online, the
-  // Home's MachinesEmpty and its own; primary-seat.svelte.ts threw).
-  provideSeat();
 
   /**
    * Where the home lives. On the app's narrow line (a phone, or a tablet
