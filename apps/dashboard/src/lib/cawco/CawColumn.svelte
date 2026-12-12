@@ -1,8 +1,10 @@
 <script lang="ts">
   /**
-   * Caw's column on a desk: the shell's trailing column, on the page's
-   * ground beside the pane, its edge a hairline, opened and closed from the
-   * top bar's Ask Caw (Shell). What needs you and the notices stand at its
+   * Caw's panel on a desk: a floating panel over any screen, opened and
+   * closed from the top bar's Ask Caw (Shell; tsk-710, the owner: "still
+   * has to be a floating panel, caw's context is overarching"), never a
+   * column beside the page: the trailing side beside a conversation is the
+   * conversation's own pane (SideSplit). What needs you and the notices stand at its
    * top (CawPanel, NeedsCaw's live fleet), and his composer at its foot,
    * about the project in view: the project open in front, or the project
    * of the conversation in front, named on the composer's chip. Its first
@@ -31,10 +33,7 @@
 
   let {
     homeInFront = false,
-    floating = false,
   }: {
-    /** In a floating panel over the screen, not a column beside the pane. */
-    floating?: boolean;
     /**
      * Home is in front (Shell): it leads with what needs him, so the column
      * holds Caw and the notices and lists none of it a second time.
@@ -102,9 +101,7 @@
 {#if speaks}
   <aside
     aria-label="Caw"
-    class={floating
-      ? "flex max-h-160 min-h-0 w-full flex-col"
-      : "flex h-full w-xs min-w-0 flex-none flex-col border-s border-line"}
+    class="flex max-h-160 min-h-0 w-full flex-col"
     data-slot="caw-column"
   >
     <!-- What needs you and the notices: the column's list, scrolling in it. -->

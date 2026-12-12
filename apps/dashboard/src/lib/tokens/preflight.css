@@ -211,7 +211,6 @@
 :where(.data-drop-before\:before\:rounded-pill[data-drop-before])::before,
 :where(.data-drop-before\:before\:w-space-1[data-drop-before])::before,
 :where(.data-drop-before\:before\:z-4[data-drop-before])::before,
-:where(.data-finished\:before\:animate-finish[data-finished])::before,
 :where(
   .data-flying\:data-mention-field-empty\:before\:text-transparent[data-flying][data-mention-field-empty]
 )::before,
@@ -282,21 +281,6 @@
 :where(.milkdown .ProseMirror hr.ProseMirror-selectednode)::before,
 :where(.motion-reduce\:before\:transition-off)::before,
 :where(.motion-safe\:before\:transition-run-surface)::before,
-:where(
-  .motion-safe\:data-fly\:not-data-finished\:before\:anim-delay-fast[data-fly]:not(
-      [data-finished]
-    )
-)::before,
-:where(
-  .motion-safe\:data-fly\:not-data-finished\:before\:anim-dur-fast[data-fly]:not(
-      [data-finished]
-    )
-)::before,
-:where(
-  .motion-safe\:data-fly\:not-data-finished\:before\:animate-fade-in[data-fly]:not(
-      [data-finished]
-    )
-)::before,
 :where(
   .motion-safe\:data-marked\:before\:animate-\(--mark-in\)[data-marked]
 )::before,
