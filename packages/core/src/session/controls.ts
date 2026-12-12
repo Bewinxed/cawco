@@ -469,6 +469,63 @@ export type GitChanges =
     };
 
 /**
+ * What a session's working folder holds that its base does not, read on its
+ * machine now for the session's own pane (its Changes): the files `git diff`
+ * names between the base and the working tree, untracked files included,
+ * each with its lines added and removed. The base is where the folder's
+ * branch left the branch it will land on: the merge base of HEAD and the
+ * remote's default branch (`origin/HEAD`), else HEAD's upstream, else HEAD
+ * itself (only what is not committed). Args `[dir]`; answers
+ * {@link FolderChanges}. Machine-scoped.
+ */
+export const CONTROL_FOLDER_CHANGES = "folderChanges";
+
+/** One file {@link CONTROL_FOLDER_CHANGES} names. */
+export interface FolderChangedFile {
+  /** Lines added; null for a binary file. */
+  added: number | null;
+  /** The path it had at the base, where it was renamed. */
+  from?: string;
+  /** Its path from the repository's root, as it stands now. */
+  path: string;
+  /** Lines removed; null for a binary file. */
+  removed: number | null;
+  status: "added" | "modified" | "deleted" | "renamed";
+}
+
+/** A working folder's changes as {@link CONTROL_FOLDER_CHANGES} answers them. */
+export type FolderChanges =
+  | { repo: false }
+  | {
+      repo: true;
+      /** The base's commit: what {@link CONTROL_FOLDER_FILE_SIDES} reads a file's before from. */
+      base: string;
+      /** The ref the base was taken against (`origin/main`), or null where it is HEAD itself. */
+      against: string | null;
+      /** The folder's branch; null on a detached HEAD. */
+      branch: string | null;
+      files: FolderChangedFile[];
+    }
+  | {
+      /** A git call that ran out or failed any way but "not a git repository": its exit code. */
+      repo: "unread";
+      exitCode: number;
+      quiet?: true;
+    };
+
+/**
+ * One changed file's text at the base and in the working tree, for its diff
+ * in the session's pane: args `[dir, base, path, from]` (`from` its path at
+ * the base where it was renamed, else null); answers {@link FolderFileSides}.
+ * Machine-scoped.
+ */
+export const CONTROL_FOLDER_FILE_SIDES = "folderFileSides";
+
+/** A changed file's two sides as {@link CONTROL_FOLDER_FILE_SIDES} answers them: empty where a side has no file. */
+export type FolderFileSides =
+  { binary: true } | { binary: false; before: string; after: string };
+
+/**
  * What an agent answers a machine control it has no function for (agent
  * session.ts): an agent from before a control was added says this of it,
  * and the hub reads it as that agent's word that it holds nothing the

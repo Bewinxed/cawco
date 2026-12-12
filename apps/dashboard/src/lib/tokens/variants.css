@@ -354,7 +354,6 @@
 @custom-variant state-reached (&[data-state="reached"]);
 @custom-variant state-stale (&[data-state="stale"]);
 @custom-variant status-ahead (&[data-status="ahead"]);
-@custom-variant status-cancelled (&[data-status="cancelled"]);
 @custom-variant status-done (&[data-status="done"]);
 @custom-variant status-failed (&[data-status="failed"]);
 @custom-variant status-neutral (&[data-status="neutral"]);

@@ -72,6 +72,8 @@ export const PREFS = [
   "cawco-open-trees-rail-projects",
   "cawco-folded-asks",
   "cawco-split-widths",
+  "cawco-side-pane",
+  "cawco-session-views",
 ] as const;
 export type Pref = (typeof PREFS)[number];
 
@@ -124,6 +126,8 @@ export const KEPT: Readonly<Record<string, Pref>> = {
   "cawco-open-trees:rail-projects": "cawco-open-trees-rail-projects",
   "cawco-folded-asks": "cawco-folded-asks",
   "cawco-split-widths": "cawco-split-widths",
+  "cawco-side-pane": "cawco-side-pane",
+  "cawco-session-views": "cawco-session-views",
 };
 
 /** 400 days, the longest a browser keeps a cookie: these are preferences, kept until changed. */
