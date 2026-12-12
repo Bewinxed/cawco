@@ -32,6 +32,7 @@
     names,
     view,
     trail,
+    underHead = false,
     onnatural,
   }: {
     /** The group; null for the pinned group, which holds `pinned` alone. */
@@ -43,6 +44,13 @@
     view: Snippet<[SessionView]>;
     /** What stands on a view's head after its name (the plan's progress). */
     trail?: Snippet<[SessionView]>;
+    /**
+     * Its head stands on the card's floating head's line, under its
+     * controls at the card's end (the switch, Expand): it keeps their room
+     * clear at its end (SideSurface `--side-trail`), so what trails its name
+     * (the plan's progress) ends a step short of where they start.
+     */
+    underHead?: boolean;
     /**
      * The height the view's head and content stand at whole, in px, as it
      * changes: what the tab gives it where its room follows its content
@@ -95,6 +103,7 @@
   <header
     class={[
       "flex h-control-lg flex-none items-center gap-space-2 px-space-3",
+      underHead && "pe-side-trail",
       group && "cursor-grab active:cursor-grabbing",
     ]}
     data-slot="view-head"

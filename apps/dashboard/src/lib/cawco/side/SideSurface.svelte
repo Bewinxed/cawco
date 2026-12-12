@@ -196,6 +196,15 @@
   let shown = $state<Map<string, Standing> | null>(null);
   /** The name's own width, up to {@link NAME_KEEPS}: it gives up no more of it to the controls. */
   let nameKeeps = $state(0);
+  /**
+   * The room the head's controls take at its end, from where the first of
+   * them starts (the name's box's margin edge and the head's gap after it)
+   * to the head's end, in laid-out px (`--side-trail`): what a line under
+   * the floating head keeps clear at its end, a step more with it (the
+   * `side-trail` spacing: a Session tab group's head on the switch's line,
+   * ViewGroup).
+   */
+  let trail = $state(0);
   /** Each control's width as last drawn in the head, whole (`key`) and in its narrowest form (`key:compact`), and More's, its glyph alone (`more`) and saying a count (`more:counted`): what a control in More would take back. */
   const widths = new Map<string, number>();
   const stands = (key: string) => shown === null || shown.has(key);
@@ -422,8 +431,18 @@
     }
     zoom = zoomOf(head);
     const keeps = nameWidth(identity);
+    const ends =
+      identity.getBoundingClientRect().right +
+      ((Number.parseFloat(getComputedStyle(identity).marginInlineEnd) || 0) +
+        (Number.parseFloat(getComputedStyle(head).columnGap) || 0)) *
+        zoom;
+    const trailing = Math.max(
+      0,
+      (head.getBoundingClientRect().right - ends) / zoom
+    );
     const name = () => {
       nameKeeps = keeps;
+      trail = trailing;
     };
     if (all.length === 0) {
       return name;
@@ -610,6 +629,7 @@
     "rounded-pane group/card @container relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden p-0 head-fade-scope data-side-surface-expanded:rounded-none data-side-surface-expanded:border-0 data-side-surface-expanded:shadow-none in-data-cawco-headed:rounded-none in-data-cawco-headed:border-0 in-data-cawco-headed:shadow-none in-data-split-flush:rounded-none! in-data-split-flush:border-0! in-data-split-flush:shadow-none! in-data-preview-sheet:h-auto in-data-preview-sheet:max-h-(--card-max) in-data-preview-sheet:flex-1 in-data-preview-sheet:rounded-t-pane in-data-preview-sheet:rounded-b-none in-data-preview-sheet:border-0 in-data-preview-sheet:bg-transparent in-data-preview-sheet:shadow-none motion-safe:in-data-split-sliding:transition-[border-radius,box-shadow] motion-safe:in-data-split-sliding:duration-(--duration-slow) motion-safe:in-data-split-sliding:ease-drawer"
   )}
   style:--card-max="calc(100% - var(--sheet-hidden, 0px))"
+  style:--side-trail="{trail}px"
   bind:this={section}
 >
   <!-- One header: its first word, the switch's or the title's, stands on
