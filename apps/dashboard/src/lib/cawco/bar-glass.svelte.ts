@@ -72,6 +72,18 @@ export const glassElement = (): HTMLElement | null =>
   document.querySelector<HTMLElement>("[data-bar-group]");
 
 /**
+ * On a desk the bar's glass stands hidden (the reference layout: the top
+ * bar's Files word, the rail's search), so a card hangs from the control
+ * that opens it there (`data-glass-opens`), the one of them drawn. Null
+ * where none is drawn: the card hangs from the glass.
+ */
+export const deskOpener = (card: string): HTMLElement | null =>
+  [
+    ...document.querySelectorAll<HTMLElement>(`[data-glass-opens="${card}"]`),
+  ].find((one) => !one.closest("[data-bar-group]") && one.checkVisibility()) ??
+  null;
+
+/**
  * Where a card on the glass stands. On a phone the glass is Caw's own,
  * standing the phone's 12px margin in from the screen's trailing edge, and
  * the card hangs from the tab row's floor through his neck (Shell
