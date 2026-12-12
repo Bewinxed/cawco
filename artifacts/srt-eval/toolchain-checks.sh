@@ -48,7 +48,12 @@ export CAWCO_SESSIOND_ENDPOINT=$scratch/sessiond.sock
 fail=0
 works() { printf '%-60s %s\n' "$1" "$2"; [ "${2%% *}" = FAIL ] && fail=$((fail + 1)); return 0; }
 step() { printf '\n== %s\n' "$1"; }
+rig= sessiond=
+# Whichever way the run ends (a failed row, set -u, Ctrl-C), the rig and its
+# sessiond end with it: neither is left running after the script.
 cleanup() {
+  [ -n "$rig" ] && kill "$rig" 2>/dev/null && wait "$rig" 2>/dev/null
+  [ -n "$sessiond" ] && kill "$sessiond" 2>/dev/null
   [ -n "$linux" ] && rm -rf "$HOME/.probe" "$HOME/.probe-out"
   rm -rf "$scratch"
 }
