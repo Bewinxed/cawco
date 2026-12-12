@@ -3872,6 +3872,153 @@
     );
   }
 }
+/* A session row (cawco/SessionRow.svelte) and a tree's mark
+   (cawco/TreeMark.svelte) are drawn once per row, a hundred times on a
+   board: what every one of them carries is said here once, and each part
+   names its recipe. Spelled on every row, their classes and constant custom
+   properties were 3 KB a row, half of a phone's first document. What
+   differs from row to row (a mark's fill and count, a row's depth) stays
+   on the element. */
+
+/* The row's box: its ends' room (theme.css `session-row-ends`), and the
+   offset a finger drawing it away moves its link by. */
+@utility session-row-item {
+  @apply session-row-ends relative flex items-center rounded-sm text-tx transition-control data-stale:opacity-55 data-archivable:touch-pan-y;
+  --swipe-x: calc(var(--swipe, 0px) * -1);
+}
+/* The row's link (or its rename form): the hit, the touch floor, the
+   compact row's tighter pads, and its slide while drawn away. */
+@utility session-row-row {
+  @apply session-row-hit flex flex-auto items-center gap-space-2 min-w-0 min-h-space-8 coarse:min-h-control-lg py-space-1 pl-space-3 pr-space-3 text-inherit no-underline rounded-inherit group-data-compact/session-row:gap-space-2 group-data-compact/session-row:min-h-row-compact coarse:group-data-compact/session-row:min-h-control-lg group-data-compact/session-row:py-0 group-data-compact/session-row:pl-space-2 group-data-compact/session-row:pr-space-2 group-data-swiping/session-row:translate-x-(--swipe-x) group-not-data-swiping/session-row:transition-control-slide;
+}
+/* The words: at a desk they yield the room the row's end acts take while
+   those show (`data-archivable`, `data-peek`, under the pointer or the
+   focus), one act's or two's. */
+@utility session-row-words {
+  @apply mark-line flex flex-col min-w-0 flex-auto group-hover/session-row:group-data-archivable/session-row:me-(--words-room) group-hover/session-row:group-data-peek/session-row:me-(--words-room) can-hover:group-focus-within/session-row:group-data-archivable/session-row:me-(--words-room) can-hover:group-focus-within/session-row:group-data-peek/session-row:me-(--words-room) group-hover/session-row:group-data-archivable/session-row:group-data-peek/session-row:me-(--words-room-2) can-hover:group-focus-within/session-row:group-data-archivable/session-row:group-data-peek/session-row:me-(--words-room-2);
+  --words-room: max(
+    0px,
+    calc(
+      var(--action-end) + var(--action-size) + var(--spacing-space-1) -
+        var(--row-end) - var(--trail-w, 0px) - var(--end-gap)
+    )
+  );
+  --words-room-2: max(
+    0px,
+    calc(
+      var(--action-end) + 2 * var(--action-size) + 2 * var(--spacing-space-1) -
+        var(--row-end) - var(--trail-w, 0px) - var(--end-gap)
+    )
+  );
+}
+/* The title's line, trimmed by the words; a context row's in muted ink,
+   unless it stopped at its account's limit (its failure ink, on the row). */
+@utility session-row-title {
+  @apply block min-h-space-4 content-center min-w-0 overflow-clip text-ellipsis whitespace-nowrap;
+  &:not([data-stopped]) {
+    @apply group-data-context/session-row:group-not-data-current/session-row:text-tx-2;
+  }
+}
+/* The line under the title on a two-line row. */
+@utility session-row-line {
+  @apply mark-text block min-h-space-4 content-center min-w-0 overflow-clip text-ellipsis whitespace-nowrap type-meta text-tx-2;
+}
+/* The trailing column, stepping out of sight while the row's acts stand
+   in its place. */
+@utility session-row-end {
+  @apply flex flex-col min-w-0 flex-none items-end -ms-space-1 group-data-compact/session-row:ms-0 can-hover:group-hover/session-row:group-data-acts/session-row:invisible can-hover:group-focus-within/session-row:group-data-acts/session-row:invisible;
+}
+/* The age, on the title's line; in a tree, one right-aligned column. */
+@utility session-row-num {
+  @apply num mark-line flex items-center min-h-space-4 whitespace-nowrap type-meta text-tx-2 group-data-compact/session-row:justify-end group-data-compact/session-row:w-ch-3;
+}
+
+/* A tree's mark: its box, its size and its level over the row. */
+@utility tree-mark {
+  @apply relative z-(--mark-z) inline-block size-tree-mark-size flex-none text-ground-here data-bare:text-tx-2;
+  --size: var(--mark-size, var(--spacing-icon-16));
+  --mark-z: var(--mark-level, 2);
+}
+/* A card of a parent's deck, --i places back (on the element): --p its
+   place among the rows it stands for. */
+@utility tree-mark-card {
+  @apply absolute inset-0 origin-(--card-origin) transform-(--card-scale) overflow-hidden rounded-xs bg-(--fill) bg-mark-overlay opacity-(--card-seen) before:absolute before:inset-x-0 before:top-0 before:z-1 before:h-cast-h before:translate-y-(--band-y) before:bg-linear-to-b before:to-transparent before:from-mark-deck-cast after:absolute after:inset-0 after:bg-mark-deck-shade after:opacity-(--shade-seen);
+  --p: max(0, calc(var(--n) - var(--i) + 1));
+  --shade-seen: calc(var(--p) * 0.2);
+  --band-y: calc(
+    (
+        var(--size) - var(--deck-step) - var(--size) * var(--deck-shrink) *
+          var(--p)
+      ) /
+      (1 - var(--deck-shrink) * var(--p))
+  );
+  --card-seen: clamp(0, calc(var(--n) - var(--i) + 1), 1);
+  --card-origin: 50% calc(var(--size) + var(--deck-step) / var(--deck-shrink));
+  --card-scale: scale(calc(1 - var(--deck-shrink) * var(--p)));
+}
+/* The tile: its fill, cut round a status dot (--hole, on the element), and
+   pressed with its hit. */
+@utility tree-mark-tile {
+  @apply absolute inset-0 grid place-content-center place-items-center rounded-xs bg-(--fill) group-data-bare/mark:bg-transparent group-data-bare/mark:bg-none group-data-dot/mark:mask-(--hole-mask) motion-safe:scale-(--mark-press) motion-safe:transition-[scale] motion-safe:duration-(--duration-base) motion-safe:ease-out;
+  --hole-mask: radial-gradient(
+    circle at 100% 0,
+    transparent calc(var(--hole) - calc(1px / 4)),
+    var(--color-tx) calc(var(--hole) + calc(1px / 4))
+  );
+}
+/* The tile's face or count, giving way to the chevron (`tree-mark-chev`)
+   on the house's glyph swap. */
+@utility tree-mark-rest {
+  @apply col-start-1 row-start-1 inline-grid swap-move place-items-center group-hover/mark:group-data-switch/mark:group-not-data-face-always/mark:swap-gone group-data-open/mark:group-not-data-status-count/mark:group-not-data-face-always/mark:swap-gone group-data-reach/mark:group-hover/menu-button:swap-gone group-data-reach/mark:group-focus-visible/menu-button:swap-gone group-data-reach/mark:group-focus-within/mark:swap-gone group-data-reach/mark:coarse:swap-gone;
+  --icon-swap-dur: var(--duration-fast);
+}
+/* The chevron, standing in the face's place as `tree-mark-rest` gives way. */
+@utility tree-mark-chev {
+  @apply swap-gone col-start-1 row-start-1 inline-grid size-icon-16 swap-move place-items-center group-hover/mark:group-data-switch/mark:group-not-data-face-always/mark:swap-shown group-data-open/mark:group-not-data-status-count/mark:group-not-data-face-always/mark:swap-shown group-data-reach/mark:group-hover/menu-button:swap-shown group-data-reach/mark:group-focus-visible/menu-button:swap-shown group-data-reach/mark:group-focus-within/mark:swap-shown group-data-reach/mark:coarse:swap-shown;
+  --icon-swap-dur: var(--duration-fast);
+}
+/* The skin a child's tile wears as it leaves its parent's deck: its
+   parent's card at the deck's first place (motion/branch moves --p and
+   --pfill), unseen at rest. */
+@utility tree-mark-skin {
+  @apply pointer-events-none invisible absolute inset-0 overflow-hidden rounded-xs bg-(--skin-fill) bg-mark-overlay opacity-0 before:absolute before:inset-x-0 before:top-0 before:z-1 before:h-cast-h before:translate-y-(--band-y) before:bg-linear-to-b before:to-transparent before:from-mark-deck-cast after:absolute after:inset-0 after:bg-mark-deck-shade after:opacity-(--shade-seen);
+  --p: 1;
+  --shade-seen: calc(var(--p) * 0.2);
+  --band-y: calc(
+    (
+        var(--size) - var(--deck-step) - var(--size) * var(--deck-shrink) *
+          var(--p)
+      ) /
+      (1 - var(--deck-shrink) * var(--p))
+  );
+  --skin-fill: var(--pfill, var(--fill));
+}
+/* The status dot, centred on the tile's top-right corner. */
+@utility tree-mark-dot {
+  @apply pointer-events-none absolute -top-0.75 -right-0.75 z-5 size-1.5 rounded-pill bg-(--dot);
+}
+/* The mark's switch: over the tile, its dot's overhang and its deck, never
+   past the gap to the next row (--mark-hit-max), and under a finger the
+   kit's touch target, stopped where a tap would be the row's own or the
+   next row's (--mark-hit-gap sideways, the gap's midpoint up and down). */
+@utility tree-mark-hit {
+  @apply hitbox pointer-coarse:hitbox:touch-area absolute -inset-x-0.75 -top-0.75 bottom-(--hit-foot) z-4 rounded-xs focus-inset select-none touch-callout-none coarse:-bottom-0.75 coarse:hit-gap-x-(--hit-stop-x) coarse:hit-gap-y-(--hit-stop-y);
+  --reach: var(--spacing-tree-mark-reach);
+  --hit-max: var(
+    --mark-hit-max,
+    calc(var(--spacing-space-1) + var(--spacing-space-1))
+  );
+  --hit-foot: calc(
+    -1 * min(var(--n) * var(--deck-step) + var(--reach), var(--hit-max))
+  );
+  --hit-stop-x: calc(
+    2 * (var(--mark-hit-gap, var(--spacing-space-2)) - var(--reach))
+  );
+  --hit-stop-y: calc(
+    2 * (var(--hit-max) - var(--spacing-space-1) / 2 - var(--reach))
+  );
+}
+
 @utility kit-tree-row {
   position: relative;
   margin-block-start: var(--line-gap);
