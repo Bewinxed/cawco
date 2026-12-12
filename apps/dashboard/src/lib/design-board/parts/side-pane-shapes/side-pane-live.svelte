@@ -15,6 +15,9 @@
   // The parts' fleet, once a page (fleet.ts).
   seedParts();
 
+  /** The quiet session's folder: its machine's answer is the quiet one. */
+  const QUIET_DIR = "/home/omar/src/usage-tracker";
+
   /**
    * No hub stands behind a states file: what the pane reads of it is answered
    * here, once a page: the preview frame's reach check and pass, and the
@@ -42,7 +45,7 @@
       ...bench,
       control: (machineId, method, args) => {
         if (method === CONTROL_FOLDER_CHANGES) {
-          return changesOf(sideScenario.scene === "quiet");
+          return changesOf(String(args[0]) === QUIET_DIR);
         }
         if (method === CONTROL_FOLDER_FILE_SIDES) {
           return sidesOf(String(args[2]));
@@ -95,7 +98,10 @@
   const scene = untrack(() => sideScenario.scene);
   const quiet = scene === "quiet";
   const phone = new MediaQuery(DRAWER_QUERY, false);
-  const ID = SESSIONS.working;
+  // A quiet session is a conversation of its own, "Usage tracker cleanup"
+  // (fleet.ts `SESSIONS.idle`), in a folder of its own: what the hub and
+  // its machine answer for it is its own, whatever the other stories hold.
+  const ID = quiet ? SESSIONS.idle : SESSIONS.working;
   const DELEGATES = delegatesOf(ID);
   const ARTIFACT = "ar-rows";
 
@@ -104,7 +110,12 @@
   if (row) {
     patchBoardRows(
       [
-        { ...row, pulls: quiet ? [] : PULLS, turnEndedAt: Date.now() },
+        {
+          ...row,
+          ...(quiet ? { cwd: QUIET_DIR } : {}),
+          pulls: quiet ? [] : PULLS,
+          turnEndedAt: Date.now(),
+        },
         ...(quiet
           ? []
           : DELEGATES.map((work) => ({
