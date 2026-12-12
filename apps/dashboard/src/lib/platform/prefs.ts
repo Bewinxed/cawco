@@ -83,7 +83,7 @@ export type Pref = (typeof PREFS)[number];
  * under `cawco-folded-asks` (minimized-asks.svelte.ts). Each other is a
  * measurement of a device or of
  * a last visit's layout whose screen now draws right with nothing
- * remembered: the desk rail's row budget (rail-build `DeskScreen`), the
+ * remembered: the desk rail's row budget (rail-build `ScreenRows`), the
  * kit skeletons' shapes and fitted layers (skeleton/shape.ts), Configure's
  * card heights (config/SectionFrame), the last narrow-or-wide (the CSS's
  * `narrow:` and `wide:`, screen-line.svelte.ts), the desk rail's foot

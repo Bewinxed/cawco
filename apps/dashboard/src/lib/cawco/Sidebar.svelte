@@ -120,12 +120,12 @@
   import RailProjectEnd from "./RailProjectEnd.svelte";
   import { rail } from "./rail.svelte";
   import {
-    DeskScreen,
-    deskRows,
     RAIL_STAGE,
     railHeld,
-    setDeskRail,
+    ScreenRows,
+    screenRows,
     setKeptRail,
+    setScreenRows,
   } from "./rail-build.svelte";
   import SessionHover from "./SessionHover.svelte";
   import SessionRow, { ROW_PILL } from "./SessionRow.svelte";
@@ -231,14 +231,16 @@
 
   /**
    * The wide rail's lists draw a screen of rows at a time, one budget
-   * across them (rail-build `DeskScreen`); the phone's sheet is built by
+   * across them (rail-build `ScreenRows`); the phone's sheet is built by
    * `build` instead.
    */
-  const desk = build ? undefined : new DeskScreen();
-  if (desk) {
-    setDeskRail(desk);
+  if (!build) {
+    setScreenRows(new ScreenRows('[data-sidebar="content"]'));
   }
-  const deskProjects = deskRows(RAIL_STAGE.projects, () => projectRows.length);
+  const deskProjects = screenRows(
+    RAIL_STAGE.projects,
+    () => projectRows.length
+  );
 
   /** How many times the closed rail has read what it holds again (rail-build `railHeld`). */
   let fresh = $state(0);

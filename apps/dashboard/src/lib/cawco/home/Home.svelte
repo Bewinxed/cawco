@@ -26,6 +26,7 @@
   import { reflow } from "../../platform/motion/rows.svelte";
   import MachinesEmpty from "../MachinesEmpty.svelte";
   import MachinesList from "../MachinesList.svelte";
+  import { ScreenRows, setScreenRows } from "../rail-build.svelte";
   import { newSession } from "../spawn/new-session.svelte";
   import UsageMeter from "../UsageMeter.svelte";
   import { workspace } from "../workspace/workspace.svelte";
@@ -55,6 +56,13 @@
     /** The conversation in front, for its Recent row's pill; the page reads it itself. */
     active?: string | null;
   } = $props();
+
+  // The phone's home page draws its first screen of Recent's rows and a
+  // screen more as it is scrolled (rail-build `ScreenRows`), as the wide
+  // rail does; the rail's home takes the rail's own budget (Sidebar).
+  if (untrack(() => variant) === "page") {
+    setScreenRows(new ScreenRows('[data-home-variant="page"]'));
+  }
 
   /** The conversation in front: the rail's own answer, else the page's. */
   const current = $derived.by(() => {
