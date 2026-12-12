@@ -48,6 +48,7 @@
     setPaneFleet,
   } from "#lib/cawco/preview/pane-fleet.js";
   import SessionPane from "#lib/cawco/SessionPane.svelte";
+  import { followTabs } from "#lib/cawco/stores/follows.svelte.js";
   import { previewsState } from "#lib/cawco/stores/previews.svelte.js";
   import {
     blankSession,
@@ -258,6 +259,19 @@
     tabs: [ID, ...OTHERS.map(([id]) => id)],
     active: ID,
   });
+
+  // The tabs this drawing holds open, said as the workspace says its own
+  // (workspace.svelte.ts `startWorkspace`), which a states file never
+  // starts: each conversation is this page's, on no machine of the fleet.
+  onDestroy(
+    followTabs({
+      get openIds() {
+        return leaf.tabs;
+      },
+      named: () => true,
+      machineOf: () => undefined,
+    })
+  );
 
   /**
    * The frame is a desk window's shape at whatever width the canvas draws it
