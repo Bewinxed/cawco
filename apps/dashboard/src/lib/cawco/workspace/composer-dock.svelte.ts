@@ -27,8 +27,6 @@ export interface ComposerBinding {
   readonly ask: ComposerAsk | null;
   readonly busy: boolean;
   readonly commands: AvailableCommand[];
-  /** The session whose delegates the composer's tray shows. */
-  readonly delegatesOf: string;
   readonly draft: ComposerDraft;
   /** What `sendError` says is a failed command: its Try again (Composer `faultAgain`). */
   readonly faultAgain?: () => unknown;

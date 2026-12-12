@@ -99,9 +99,9 @@
   import { openArtifactIn } from "./reference-open.svelte";
   import { planAsked } from "./reference-things.svelte";
   import type { SendExtras } from "./send-store";
+  import { paneShareAtStart } from "./session-side/side-state.svelte";
   import { cawOf } from "./session-status";
   import FailedSurface from "./side/FailedSurface.svelte";
-  import { previewSplitKey, shareAtStart } from "./side/kept-split.svelte";
   import SideSplit from "./side/SideSplit.svelte";
   import { setSkills, skillsOf } from "./skill-chips";
   import { asksStore } from "./stores/asks.svelte";
@@ -180,7 +180,6 @@
   import { speakerName } from "./transcript/speaker";
   import Transcript from "./transcript/Transcript.svelte";
   import TranscriptWaiting from "./transcript/TranscriptWaiting.svelte";
-  import { trayHasChips } from "./transcript/tray.svelte";
   import { setVoice } from "./turn/voice";
   import type { WaitingAsk } from "./waiting/rows";
   import { servedWaitsOf } from "./waiting/served-waits";
@@ -383,9 +382,9 @@
   /**
    * The side surface's share while the pane is not measured yet (the
    * server's paint, and the client's frames until it is): what the split
-   * stands at then (kept-split.svelte.ts `shareAtStart`), read here from the
-   * same kept state and the same open surface (SideSplit `open`: the
-   * preview, or a task drawn beside). The split says its share through
+   * stands at then (side-state.svelte.ts `paneShareAtStart`), read here
+   * from the same kept state: the pane's tab as it was left open, or a
+   * preview opening it by itself. The split says its share through
    * `previewShare`, which the server's composer, drawn as a root of its own
    * once this pane has lent it its binding, read before the split had
    * rendered: it sat over the whole group beside an open panel and moved
@@ -393,11 +392,11 @@
    * measured, or with nothing beside.
    */
   const shareUnmeasured = $derived(
-    drawer === null &&
-      !docked &&
-      (previewsStore.previews[viewId]?.state === "open" ||
-        (!!beside && !!(besideStages || besideRefused)))
-      ? shareAtStart(previewSplitKey(viewId))
+    drawer === null && !docked
+      ? paneShareAtStart(
+          viewId,
+          previewsStore.previews[viewId]?.state === "open"
+        )
       : null
   );
   async function readBeside(projectId: string): Promise<void> {
@@ -1961,15 +1960,13 @@
   );
 
   /**
-   * Something stands in the tray row on this conversation's composer: a
-   * delegate's chip (tray.svelte.ts `trayHasChips`, the chips DelegateTray
-   * draws), the plan's ring or a connect ask's chip at the row's end
+   * Something stands in the tray row on this conversation's composer:
+   * the plan's ring or a connect ask's chip at the row's end
    * (`planRing` below), or a question the reader minimized to its bar there
    * (Composer `minimized`).
    */
   const trayStands = $derived(
-    trayHasChips(viewId) ||
-      !!planProgressNow ||
+    !!planProgressNow ||
       waitList.rows.length > 0 ||
       (!!firstAsk && minimizedAsks.has(askIdOf(firstAsk)))
   );
@@ -2098,9 +2095,6 @@
     },
     get sideUnmeasured() {
       return shareUnmeasured !== null && shareUnmeasured > 0;
-    },
-    get delegatesOf() {
-      return viewId;
     },
     get recallOf() {
       return viewId;
@@ -2360,7 +2354,7 @@
     sending={sends.sending}
     showing={viewId}
     {suggest}
-    trayRows={[{ delegatesOf: viewId, id: viewId, prompts: offer }]}
+    trayRows={[{ id: viewId, prompts: offer }]}
   />
 {/snippet}
 

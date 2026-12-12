@@ -53,11 +53,13 @@
     type ServerTail,
   } from "#lib/cawco/stores/transcript-reads.svelte.js";
   import { seedWorkItems } from "#lib/cawco/stores/work-items.svelte.js";
-  import { admitServed } from "#lib/cawco/transcript/tray.svelte.js";
   import { fullSize } from "#lib/cawco/workspace/full-size.svelte.js";
+  import { gridView } from "#lib/cawco/workspace/grid-view.svelte.js";
   import { layoutPolicy } from "#lib/cawco/workspace/layout-policy.svelte.js";
   import PaneDeck from "#lib/cawco/workspace/PaneDeck.svelte";
-  import PaneGrid from "#lib/cawco/workspace/PaneGrid.svelte";
+  import PaneGrid, {
+    type PaneGridModel,
+  } from "#lib/cawco/workspace/PaneGrid.svelte";
   import PaneHost from "#lib/cawco/workspace/PaneHost.svelte";
   import PaneLeaf from "#lib/cawco/workspace/PaneLeaf.svelte";
   import { holdProjectSeed } from "#lib/cawco/workspace/project-seed.js";
@@ -66,8 +68,10 @@
     projectOfTab,
     tabOfPath,
   } from "#lib/cawco/workspace/tabs.js";
+  import type { LeafNode } from "#lib/cawco/workspace/tree.js";
   import { workspace } from "#lib/cawco/workspace/workspace.svelte.js";
   import { provideSeat } from "#lib/components/ui/button/primary-seat.svelte.js";
+  import { IsCoarsePointer } from "#lib/hooks/is-mobile.svelte.js";
   import { firstRender } from "#lib/platform/first-render.svelte.js";
   import {
     crossIn,
@@ -429,9 +433,9 @@
   // tab to claim once (project-seed.ts).
   if (browser) {
     holdProjectSeed(page.data.seed);
-    // The delegate tray the server read and drew, held before any pane
-    // draws it (work-items.svelte.ts `seedWorkItems`).
-    admitServed(seedWorkItems());
+    // The delegates the server read with the page, held before any pane
+    // draws them (work-items.svelte.ts `seedWorkItems`).
+    seedWorkItems();
   }
   // Only a `/session` page carries a conversation's server answer; a trip to
   // another spoke leaves the one this surface holds alone.
@@ -692,7 +696,51 @@
       groupsHidden = toBoard;
     });
   });
+
+  /**
+   * The grid is not only a desk any more: a tablet turned landscape gets it
+   * too, and a tablet has fingers. So the tab swipe is armed in the grid as
+   * well, on the one group the reader is in — the same rule the deck uses,
+   * for the same reason. A swipe is a claim on the whole width of a group,
+   * and two groups either side of a split both answering it would make the
+   * gesture mean "whichever one you happened to start over".
+   *
+   * Kept off a cursor rather than left harmless. Touch handlers on a mouse
+   * never fire, so the gesture itself costs nothing there, but arming it also
+   * mounts and builds the neighbouring tabs so a swipe reveals a transcript
+   * instead of a blank frame (PaneLeaf). That work is worth paying for where
+   * the swipe exists, and is pure waste where it cannot happen.
+   *
+   * The same line decides who draws the composer. Where a finger can swipe
+   * a group's conversations, the group draws one composer outside them
+   * (`PaneLeaf`), so the box never travels with a transcript; under a cursor
+   * each pane keeps its own.
+   */
+  const coarse = new IsCoarsePointer();
+  /** The workspace's tree as the grid draws it. */
+  const workspaceGrid: PaneGridModel = {
+    view: gridView.grid,
+    resize: (branchId, sizes) => workspace.resize(branchId, sizes),
+    takeFresh: (leafId) => workspace.takeFresh(leafId),
+    get focusedLeafId() {
+      return workspace.focusedLeafId;
+    },
+    minSize: 12,
+    deck: true,
+  };
 </script>
+
+<!-- A group of the workspace's grid: its conversations, their tabs from
+     the top bar where it carries them (before the page has asked the
+     narrow line, on its wide side alone: PaneGrid `sides`). -->
+{#snippet gridGroup(leaf: LeafNode)}
+  <PaneLeaf
+    hosted={gridView.hosts(leaf.id) &&
+      (screenLine.narrow === null ? "wide" : true)}
+    {leaf}
+    swipeable={coarse.current && workspace.focusedLeafId === leaf.id}
+  />
+{/snippet}
 
 <div class="relative flex min-h-0 min-w-0 flex-auto overflow-hidden">
   <!-- The board is a HOME rather than a peer: it is what is there when no
@@ -810,7 +858,7 @@
         <PaneLeaf hosted leaf={focused} />
       {/if}
     {:else}
-      <PaneGrid node={workspace.root} />
+      <PaneGrid grid={workspaceGrid} leaf={gridGroup} node={workspace.root} />
     {/if}
     <!-- After the groups on purpose: their slots register first, so a pane
          is born straight into the group that asked for it. -->

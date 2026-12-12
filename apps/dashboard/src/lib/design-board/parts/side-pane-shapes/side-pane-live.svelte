@@ -1,78 +1,191 @@
 <script lang="ts" module>
-  import { delegatesHere } from "#lib/cawco/session-side/delegates-here.svelte.js";
+  import {
+    PREVIEW_ENTER_PATH,
+    PREVIEW_PING_PATH,
+  } from "@cawco/core/preview/routes";
+  import {
+    CONTROL_FOLDER_CHANGES,
+    CONTROL_FOLDER_FILE_SIDES,
+  } from "@cawco/core/session/controls";
+  import { standingBench, standSocket } from "#lib/cawco/hub/socket.svelte.js";
   import { SESSIONS, seedParts } from "../fleet";
+  import { ARTIFACTS, ATTACHMENTS, changesOf, sidesOf } from "./side-fixture";
+  import { sideScenario } from "./side-scenario.svelte";
 
   // The parts' fleet, once a page (fleet.ts).
   seedParts();
-  // The conversation's delegates are the pane's: the tray over its composer goes.
-  delegatesHere.inPane = true;
+
+  /**
+   * No hub stands behind a states file: what the pane reads of it is answered
+   * here, once a page: the preview frame's reach check and pass, and the
+   * folder's changes as its machine answers them, through the bench's own
+   * seam. What the session made, as the hub lists it, is answered as each
+   * story opens (files-fixture.ts `answerFilesOf`).
+   */
+
+  globalThis.fetch = new Proxy(globalThis.fetch, {
+    apply: (standFor, _this, [input, init]: Parameters<typeof fetch>) => {
+      const { url } = new Request(input);
+      const { pathname } = new URL(url);
+      if (url.endsWith(PREVIEW_PING_PATH) || url.includes(PREVIEW_ENTER_PATH)) {
+        return Promise.resolve(new Response("ok"));
+      }
+      if (pathname.endsWith("/api/preview-ticket")) {
+        return Promise.resolve(Response.json({ ticket: "session-pane" }));
+      }
+      return standFor(input, init);
+    },
+  });
+  const bench = standingBench();
+  if (bench) {
+    standSocket({
+      ...bench,
+      control: (machineId, method, args) => {
+        if (method === CONTROL_FOLDER_CHANGES) {
+          return changesOf(sideScenario.scene === "quiet");
+        }
+        if (method === CONTROL_FOLDER_FILE_SIDES) {
+          return sidesOf(String(args[2]));
+        }
+        return bench.control?.(machineId, method, args) ?? null;
+      },
+    });
+  }
 </script>
 
 <script lang="ts">
   /**
-   * The session's own pane (SessionSide) beside the conversation in front,
-   * in the real Shell over the parts' fleet, a desk window tall: the
-   * pane in the trailing slot where Caw's column stood, its toggle at the
-   * bar's trailing edge, Caw floating from the bar's Ask Caw; on a phone
-   * the pane is the house bottom sheet from the bar's glass, its cards
-   * opening in place. What the pane shows as it opens is
-   * the story's situation (side-scenario). Every press does what it does
-   * in the product; an artifact picked opens in the preview.
+   * A conversation's own pane (SideSplit, SessionSide) beside the
+   * conversation in front, in the real Shell over the parts' fleet, a desk
+   * window tall; at a phone's width the same pane is the sheet from the
+   * conversation's bar. What the session has is seeded where the product
+   * reads it (the preview's, the plan's and the delegates' stores, its row's
+   * pull requests, the hub's lists of its artifacts and attachments, its
+   * machine's read of its folder), and what the pane shows as it opens is
+   * the story's situation (side-scenario). Every press does what it does in
+   * the product.
    */
-  import type { ArtifactSummary } from "@cawco/core/protocol";
-  import { sessionSideWords as words } from "@cawco/core/words/session-side";
-  import { untrack } from "svelte";
+  import { canvasPath } from "@cawco/core/stage";
+  import { onDestroy, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { barGlass } from "#lib/cawco/bar-glass.svelte.js";
+  import { cawPanel } from "#lib/cawco/caw-panel.svelte.js";
+  import { answerFilesOf } from "#lib/cawco/files/files-fixture.js";
+  import { fleetPane } from "#lib/cawco/preview/fleet-pane.svelte.js";
+  import {
+    type PanePreview,
+    setPaneFleet,
+  } from "#lib/cawco/preview/pane-fleet.js";
   import Shell from "#lib/cawco/Shell.svelte";
-  import { cawFloat } from "#lib/cawco/session-side/caw-float.svelte.js";
-  import SessionSide from "#lib/cawco/session-side/SessionSide.svelte";
-  import type { SideOpened } from "#lib/cawco/session-side/side-data.js";
+  import { changesOpen } from "#lib/cawco/session-side/side-data.svelte.js";
+  import {
+    keepPane,
+    sideToggles,
+  } from "#lib/cawco/session-side/side-state.svelte.js";
+  import { patchBoardRows, rowById } from "#lib/cawco/stores/board.svelte.js";
+  import { plansState } from "#lib/cawco/stores/plans.svelte.js";
+  import { previewsState } from "#lib/cawco/stores/previews.svelte.js";
+  import { workItemsState } from "#lib/cawco/stores/work-items.svelte.js";
   import { workspace } from "#lib/cawco/workspace/workspace.svelte.js";
-  import { BarItem } from "#lib/components/ui/bar-glass/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
   import { DRAWER_QUERY } from "#lib/hooks/is-mobile.svelte.js";
-  import { IconLayers, IconSidebarToggleLinear } from "#lib/icons.js";
-  import PreviewStandIn from "./PreviewStandIn.svelte";
-  import SidebarRowsStandIn from "./SidebarRowsStandIn.svelte";
-  import { FULL, QUIET } from "./side-fixture";
-  import { sideScenario } from "./side-scenario.svelte";
+  import { DIFF_PATH, delegatesOf, PULLS, planOf } from "./side-fixture";
 
+  // What the app's layout gives the pages under it: the fleet a preview reads.
+  setPaneFleet(fleetPane);
   const scene = untrack(() => sideScenario.scene);
+  const quiet = scene === "quiet";
   const phone = new MediaQuery(DRAWER_QUERY, false);
-  const OPENED: Record<string, SideOpened> = {
-    preview: { kind: "preview" },
-    diff: { kind: "diff", path: FULL.changes[0]?.path ?? "" },
-  };
+  const ID = SESSIONS.working;
+  const DELEGATES = delegatesOf(ID);
+  const ARTIFACT = "ar-rows";
 
-  /** What the mock hub holds: the session's things, and the artifact open in its preview. */
-  const base = scene === "quiet" ? QUIET : FULL;
-  let shownArtifact = $state<ArtifactSummary | null>(null);
-  const data = $derived(
-    shownArtifact && base.preview
-      ? {
-          ...base,
-          preview: { ...base.preview, title: shownArtifact.title },
-        }
-      : base
+  // What the session has, where the product reads it.
+  const row = rowById(ID);
+  if (row) {
+    patchBoardRows(
+      [
+        { ...row, pulls: quiet ? [] : PULLS, turnEndedAt: Date.now() },
+        ...(quiet
+          ? []
+          : DELEGATES.map((work) => ({
+              ...row,
+              id: work.instanceId,
+              sessionId: work.instanceId,
+              title: work.title,
+              parentInstanceId: ID,
+              workItemId: work.id,
+              origin: "delegate" as const,
+              pulls: [],
+              status:
+                work.state === "done"
+                  ? ("sleeping" as const)
+                  : ("running" as const),
+            }))),
+      ],
+      []
+    );
+  }
+  plansState.plans[ID] = { rev: 1, plan: planOf(quiet) };
+  answerFilesOf(
+    ID,
+    quiet ? [] : ARTIFACTS,
+    quiet ? { ...ATTACHMENTS, attachments: [] } : ATTACHMENTS
   );
-
-  // On a phone the sheet is down while Caw's panel hangs from the glass.
-  let collapsed = $state(
-    scene === "collapsed" || (scene === "caw" && untrack(() => phone.current))
-  );
-  let opened = $state<SideOpened>(OPENED[scene] ?? null);
-  /** The pane's tab: the preview's scene on Preview, every other on Session. */
-  let tab = $state<"preview" | "session">(
-    scene === "preview" ? "preview" : "session"
-  );
+  for (const work of quiet ? [] : DELEGATES) {
+    workItemsState.workItems[work.id] = work;
+  }
+  if (!quiet) {
+    const port = Number(location.port) || 80;
+    previewsState.previews[ID] = {
+      kind: "preview",
+      instanceId: ID,
+      artifact: {
+        id: ARTIFACT,
+        kind: "component",
+        name: "sidebar-rows",
+        title: "Sidebar rows on the kit's grid",
+        ask: "",
+      },
+      artifacts: [ARTIFACT],
+      origin: location.origin,
+      port,
+      revision: "sidebar-rows-1",
+      show: "sidebar-rows-1",
+      source: {
+        port,
+        path: canvasPath(
+          ["src/lib/components/ui/sidebar/sidebar.stories.ts"],
+          {}
+        ),
+      },
+      state: "open",
+    } as PanePreview;
+  }
+  // The pane as the story opens it.
+  const TAB = {
+    open: "session",
+    preview: "preview",
+    diff: "changes",
+    quiet: "session",
+    collapsed: "session",
+    caw: "session",
+  } as const;
+  keepPane(ID, {
+    tab: TAB[scene],
+    ...(scene === "collapsed" ? { away: true as const } : {}),
+  });
+  if (scene === "diff") {
+    changesOpen.set(ID, DIFF_PATH);
+  } else {
+    changesOpen.delete(ID);
+  }
 
   $effect.pre(() => {
     untrack(() => {
       for (const id of [SESSIONS.asking, SESSIONS.unread, SESSIONS.long]) {
         workspace.reveal(id);
       }
-      workspace.reveal(SESSIONS.working);
+      workspace.reveal(ID);
     });
   });
   // Caw's panel floats over the screen only in its own situation; the
@@ -81,64 +194,44 @@
     untrack(() => {
       const floats = scene === "caw";
       // A desk's Caw floats from Ask Caw; a phone's hangs from his head on the glass.
-      cawFloat.open = floats && !phone.current;
+      cawPanel.open = floats && !phone.current;
       barGlass.open = floats && phone.current ? "caw" : null;
     });
   });
 
-  function pick(artifact: ArtifactSummary) {
-    shownArtifact = artifact;
-    opened = { kind: "preview" };
-  }
+  // On a phone the pane is the sheet, which rises when asked for: the story
+  // asks as the conversation's bar item would, once its pane stands.
+  let asked = false;
+  $effect(() => {
+    const pane = sideToggles.get(ID);
+    // Before the conversation's pane is measured its pane reads open beside
+    // it; the sheet it takes on a phone reads closed once it is.
+    if (
+      pane &&
+      !pane.open &&
+      !asked &&
+      phone.current &&
+      scene !== "collapsed" &&
+      scene !== "caw"
+    ) {
+      asked = true;
+      untrack(() => pane.toggle());
+    }
+  });
+
+  // What this drawing seeded goes with it: the client's stores outlive it.
+  onDestroy(() => {
+    delete previewsState.previews[ID];
+    delete plansState.plans[ID];
+    for (const work of DELEGATES) {
+      delete workItemsState.workItems[work.id];
+    }
+  });
 </script>
 
 <!-- The frame is the window: the shell fills it, as it fills the page. -->
 <div class="flex h-dvh w-dvw min-w-0 contain-layout">
   <Shell>
     {#snippet children()}{/snippet}
-    {#snippet side()}
-      <SessionSide {data} onartifact={pick} bind:collapsed bind:opened bind:tab>
-        {#snippet page()}
-          <SidebarRowsStandIn />
-        {/snippet}
-        {#snippet preview({ switcher })}
-          <PreviewStandIn
-            address={data.preview?.address ?? ""}
-            {switcher}
-            title={data.preview?.title ?? ""}
-          />
-        {/snippet}
-      </SessionSide>
-    {/snippet}
-    {#snippet sideToggle()}
-      <!-- On the bar's line, as the sidebar's own toggle stands in the
-           leading corner (RailToggle), at the bar's trailing edge over the
-           pane. -->
-      <div
-        class="flex h-top-bar items-center ps-space-1 pe-space-2 pt-top-bar-drop"
-      >
-        <Button
-          aria-label={collapsed ? words.show : words.hide}
-          onclick={() => {
-            collapsed = !collapsed;
-          }}
-          size="icon-xs"
-          tone="quiet"
-          variant="ghost"
-        >
-          <IconSidebarToggleLinear away={collapsed} class="-scale-x-100" />
-        </Button>
-      </div>
-    {/snippet}
-    {#snippet sideItem()}
-      <BarItem
-        expanded={!collapsed}
-        icon={IconLayers}
-        label={words.label}
-        onclick={() => {
-          collapsed = !collapsed;
-        }}
-      />
-    {/snippet}
   </Shell>
 </div>

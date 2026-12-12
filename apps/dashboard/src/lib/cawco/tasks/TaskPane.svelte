@@ -603,6 +603,7 @@
     placement={sheet ? "sheet" : "beside"}
     recessed={sheet}
     {switcher}
+    switcherAt="end"
   >
     {@render content()}
   </SideSurface>
