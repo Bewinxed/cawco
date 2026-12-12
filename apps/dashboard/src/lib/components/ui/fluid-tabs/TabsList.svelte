@@ -124,6 +124,8 @@
 
   /** The track's tokens the edge fades are drawn with. */
   interface Measures {
+    /** How long each edge's fade runs (`--fade-len`), in px. */
+    fade: number;
     /** A chosen tab's feet past its box (`--flare`), which the fades stand clear of. */
     flare: number;
     /** The track's inline scroll padding: how far clear of each edge's fade a tab is brought. */
@@ -140,6 +142,7 @@
     const px = (name: string) =>
       Number.parseFloat(style.getPropertyValue(name)) || 0;
     return {
+      fade: px("--fade-len"),
       flare: px("--flare"),
       room: {
         start: Number.parseFloat(style.scrollPaddingInlineStart) || 0,
@@ -465,7 +468,55 @@
     };
     write("--fade-cap-start", start);
     write("--fade-cap-end", end);
+    driveFades(track, tokens.fade, at, overrun());
   }
+
+  /** How far the track scrolls: its scrollable width past its viewport, as last measured. */
+  const overrun = () => Math.max(0, rects.extent - rects.viewport.width);
+
+  /**
+   * The edge fades' lengths (`--fade-start`, `--fade-end`), written from
+   * where the track stands rather than run on its scroll timeline
+   * (edge-fade.css `data-fade-driven`): each grows with the scroll over the
+   * fade's length from its edge, as the timeline's ranges have it. In
+   * WebKit, a scroll-driven animation that has not finished re-resolved the
+   * page's style, container queries and three layouts with it, in every
+   * frame for as long as it stood, at rest too: the phone's strip alone kept
+   * the page at about 1ms of style and three layouts a frame (about 40% of
+   * a core in the iOS 27.2 Simulator with nothing moving).
+   */
+  function driveFades(
+    track: HTMLElement,
+    fade: number,
+    at: number,
+    span: number
+  ) {
+    const from = Math.abs(at);
+    const lengths = {
+      "--fade-start": Math.min(fade, Math.max(0, from)),
+      "--fade-end": Math.min(fade, Math.max(0, span - from)),
+    };
+    for (const [name, value] of Object.entries(lengths)) {
+      const px = `${value}px`;
+      if (track.style.getPropertyValue(name) !== px) {
+        track.style.setProperty(name, px);
+      }
+    }
+  }
+  // A track that stops overflowing has no fade; one whose content grows or
+  // shrinks moves its end fade, though it did not scroll.
+  $effect(() => {
+    const track = node;
+    const span = overrun();
+    if (!(scrollable && track)) {
+      return;
+    }
+    untrack(() => {
+      if (tokens) {
+        driveFades(track, tokens.fade, scrolledAt, span);
+      }
+    });
+  });
 
   /**
    * A vertical wheel over the track moves it sideways on the house glide
@@ -581,6 +632,7 @@
   )}
   data-landing={landing ? "" : undefined}
   data-overflows={overflows ? "" : undefined}
+  data-fade-driven={scrollable || undefined}
   data-scrollable={scrollable || undefined}
   {onfocusin}
   {onfocusout}
