@@ -18,6 +18,7 @@ import {
   computeAccessibleName,
   getRole,
   isInaccessible,
+  isSubtreeInaccessible,
 } from "dom-accessibility-api";
 
 const settle = () =>
@@ -195,15 +196,26 @@ export interface CanvasQueries {
 }
 
 /**
- * Whether `el` is in the accessibility tree: not inside an inert or
- * `aria-hidden` subtree, and rendered and visible. A role query skips the
- * rest, as Testing Library's `*ByRole` does by default: a layer built
- * ahead and kept shut (bits-ui's `forceMount`) holds options no one can
- * reach.
+ * Whether `el`, in the frame or layer `root`, is in the accessibility tree
+ * as the drawing holds it: not inside an inert or `aria-hidden` subtree of
+ * `root`, and rendered and visible. A role query skips the rest, as Testing
+ * Library's `*ByRole` does by default: a layer built ahead and kept shut
+ * (bits-ui's `forceMount`) holds options no one can reach. What holds
+ * `root` is the stage's, not the drawing's: the rig a move is played in
+ * off screen is `aria-hidden` (agent canvas rig.ts), and read past `root`
+ * it hid every element of every move's frame.
  */
-const accessible = (el: Element): boolean =>
-  el.closest('[inert], [aria-hidden="true"]') === null &&
-  el.checkVisibility({ visibilityProperty: true });
+const accessible = (el: Element, root: Element): boolean => {
+  const hidden = el.closest('[inert], [aria-hidden="true"]');
+  return (
+    (hidden === null || !root.contains(hidden)) &&
+    !isInaccessible(el, {
+      isSubtreeInaccessible: (node) =>
+        root.contains(node) && isSubtreeInaccessible(node),
+    }) &&
+    el.checkVisibility({ visibilityProperty: true })
+  );
+};
 
 const ARTICLED = /^[aeiou]/u;
 
@@ -235,13 +247,14 @@ export function queriesIn(
         (matches(renderedText(el) ?? "", want) && el.children.length === 0)
     );
   const allByRole = (role: string, options?: { name?: string | RegExp }) =>
-    all().filter(
-      (el) =>
-        getRole(el) === role &&
-        !isInaccessible(el) &&
-        accessible(el) &&
-        (options?.name === undefined ||
-          matches(computeAccessibleName(el), options.name))
+    roots().flatMap((root) =>
+      [...root.querySelectorAll("*")].filter(
+        (el) =>
+          getRole(el) === role &&
+          accessible(el, root) &&
+          (options?.name === undefined ||
+            matches(computeAccessibleName(el), options.name))
+      )
     );
   const allByTestId = (id: string) =>
     roots().flatMap((root) => [
