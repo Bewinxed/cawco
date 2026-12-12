@@ -817,7 +817,7 @@
 @layer components {
   [data-screen-edge] {
     --edge-top-under: var(--screen-raised);
-    --edge-bottom-under: var(--screen-recess);
+    --edge-bottom-under: var(--screen-raised);
     --edge-top-background: var(--edge-top-under);
     --edge-bottom-background: var(--edge-bottom-under);
     /* biome-ignore lint/plugin/no-raw-motion: a step a millisecond long is no beat: it ends in transitionend, where ScreenEdges reads the colour, and a 0s change fires none. */
@@ -829,12 +829,14 @@
   }
   :root[data-bar~="floating"] [data-screen-edge],
   :root[data-bar~="hosting"] [data-screen-edge] {
-    --edge-top-under: var(--screen-recess);
+    --edge-top-under: var(--screen-shelf);
+    --edge-bottom-under: var(--screen-pane);
   }
   @media (width < --theme(--breakpoint-desk)),
     (pointer: coarse) and (orientation: portrait) {
     :root[data-bar~="hosting"] [data-screen-edge] {
       --edge-top-under: var(--screen-raised);
+      --edge-bottom-under: var(--screen-raised);
     }
   }
   :root[data-scrim~="open"] [data-screen-edge],

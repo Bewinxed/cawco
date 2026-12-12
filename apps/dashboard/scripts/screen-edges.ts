@@ -18,12 +18,19 @@
  * strips (`data-screen-edge`) keep their registered `--edge-*` (app.css):
  * nothing descends from them.
  *
+ * The grounds are the surface ladder's (lib/ladder.ts), the ones the page
+ * paints at each edge: the shell's (level 0) under the bar, the board and
+ * every page outside a group; a conversation's pane (level 1); and the
+ * shelf its tabs stand on, a step under the pane. By day the shell and the
+ * pane are both paper and the shelf base-50; by night black, 950 and black.
+ *
  * The states, in the cascade's order, each rule at the weight of the one
- * before so the later stands: the top is the bar (bg), or the
- * shelf where the bar floats or hosts the tabs (a narrow or portrait screen
- * hosting keeps the bar's); a scrim lays the page's background over each
- * edge at its share (scrim-mix); a bottom sheet is the foot; a side sheet
- * is both edges (bg), the phone's sidebar both (sidebar).
+ * before so the later stands: the top is the bar, or the shelf where the
+ * bar floats over a group's tab row or hosts its tabs, and the foot the
+ * shell's ground, or the pane's there (a narrow or portrait screen
+ * hosting keeps the shell's at both); a scrim lays the page's background
+ * over each edge at its share (scrim-mix); a bottom sheet is the foot; a
+ * side sheet is both edges (bg), the phone's sidebar both (sidebar).
  *
  *   bun run screen-edges
  *   bun scripts/screen-edges.ts --check   (part of `bun run check`: writes
@@ -34,6 +41,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { formatText } from "../../../scripts/fmt";
 import { writeOrCheck } from "./lib/generated";
+import { dayCss, groundAt, nightCss } from "./lib/ladder";
 
 // Read at run time beyond its imports; check.ts keys the check on them.
 export const checkReads = ["apps/dashboard/src/lib/tokens/theme.css"];
@@ -47,6 +55,7 @@ const DECLARATION = /(--[\w-]+)\s*:\s*([^;]+);/gu;
 const VAR = /var\(\s*(--[\w-]+)\s*\)/u;
 const LIGHT_DARK = "light-dark(";
 const WHITE_SPACE = /\s+/gu;
+const LADDER_TOKEN = /\{([\w-]+)\}/gu;
 
 /** Every token theme.css declares, by name, as written. */
 const tokens = new Map<string, string>();
@@ -142,13 +151,22 @@ function literal(value: string): string {
  * hex, where the browser, mixing the tokens, keeps full precision.
  */
 const scrimmed = (under: string): string =>
-  `color-mix(in srgb, ${literal("var(--color-bg)")} calc(${literal("72%")}), ${literal(`var(${under})`)})`;
+  `color-mix(in srgb, ${literal(GROUND)} calc(${literal("72%")}), ${literal(under)})`;
 
-const RAISED = "--color-bg";
-const RECESS = "--color-bg-2";
-const SHELF = "--color-bg-2";
-const SIDEBAR = "--color-bg";
+/** A ladder colour (ladder.ts, `{token}`) as theme.css's own `var()` reads it. */
+const onTheme = (ladder: string): string =>
+  ladder.replaceAll(LADDER_TOKEN, "var(--$1)");
+
+/** The shell's ground (level 0, the page's): the bar, the board and every page outside a group. */
+const GROUND = onTheme(groundAt(0));
+/** A conversation's group (PaneLeaf, `level-pane`): the pane's ground. */
+const PANE = onTheme(groundAt(1));
+/** The shelf a group's tabs stand on: a step down from the pane's ground. */
+const SHELF = onTheme(`light-dark(${dayCss(1)}, ${nightCss(0)})`);
+/** The phone's sidebar. */
+const SIDEBAR = "var(--color-bg)";
 const BAR_UNDER = ':where([data-bar~="floating"], [data-bar~="hosting"])';
+const BAR = ['[data-bar~="floating"]', '[data-bar~="hosting"]'];
 const SCRIM = ['[data-scrim~="open"]', '[data-scrim~="lightbox"]'];
 const NARROW =
   "@media (width < --theme(--breakpoint-desk)), (pointer: coarse) and (orientation: portrait)";
@@ -161,34 +179,46 @@ const top = (words: string[]): string[] => words.map((word) => `:root${word}`);
 const foot = (words: string[]): string[] =>
   words.map((word) => `:root${word} body`);
 
+/**
+ * Each edge's rules, in the cascade's order: `under` what stands on it with
+ * no word on the root, `grouped` where a group stands on it (the bar
+ * floating over a group's tab row or hosting its tabs). While the server's
+ * paint stands the bar can say it hosts on a narrow screen, where no group
+ * stands on either edge: there each edge keeps `under`.
+ */
+const edge = (
+  at: (words: string[]) => string[],
+  under: string,
+  grouped: string
+): string[] => [
+  rule(at(BAR), literal(grouped)),
+  `${NARROW} {\n${rule(at(['[data-bar~="hosting"]']), literal(under))}\n}`,
+  rule(at(SCRIM), scrimmed(under)),
+  rule(at(SCRIM.map((word) => `${BAR_UNDER}${word}`)), scrimmed(grouped)),
+  `${NARROW} {\n${rule(
+    at(SCRIM.map((word) => `:where([data-bar~="hosting"])${word}`)),
+    scrimmed(under)
+  )}\n}`,
+];
+
 const rules = [
   // The edge strips' colours (app.css `[data-screen-edge]`, theme.css
   // `edge-under-scrim`), the same literals as html's and body's, declared
   // under no word, so the strips paint what the document paints and nothing
   // reads the page's ground roles by hand (no-hand-ground.grit).
-  // The top: the bar, or the shelf the tabs stand on.
-  `:root {\n  --screen-raised: ${literal(`var(${RAISED})`)};\n  --screen-recess: ${literal(`var(${RECESS})`)};\n  background: ${literal(`var(${RAISED})`)};\n}`,
-  rule(
-    top(['[data-bar~="floating"]', '[data-bar~="hosting"]']),
-    literal(`var(${SHELF})`)
-  ),
-  `${NARROW} {\n${rule(top(['[data-bar~="hosting"]']), literal(`var(${RAISED})`))}\n}`,
-  rule(top(SCRIM), scrimmed(RAISED)),
-  rule(top(SCRIM.map((word) => `${BAR_UNDER}${word}`)), scrimmed(SHELF)),
-  `${NARROW} {\n${rule(
-    top(SCRIM.map((word) => `:where([data-bar~="hosting"])${word}`)),
-    scrimmed(RAISED)
-  )}\n}`,
-  rule(top(['[data-kit-sheet~="side"]']), literal(`var(${RAISED})`)),
-  rule(top(['[data-kit-sheet~="rail"]']), literal(`var(${SIDEBAR})`)),
-  // The foot: the page's ground.
-  rule(["body"], literal(`var(${RECESS})`)),
-  rule(foot(SCRIM), scrimmed(RECESS)),
+  `:root {\n  --screen-raised: ${literal(GROUND)};\n  --screen-pane: ${literal(PANE)};\n  --screen-shelf: ${literal(SHELF)};\n  background: ${literal(GROUND)};\n}`,
+  // The top: the bar, or the shelf a group's tabs stand on.
+  ...edge(top, GROUND, SHELF),
+  rule(top(['[data-kit-sheet~="side"]']), literal(GROUND)),
+  rule(top(['[data-kit-sheet~="rail"]']), literal(SIDEBAR)),
+  // The foot: the shell's ground, or a group's pane where one stands on it.
+  rule(["body"], literal(GROUND)),
+  ...edge(foot, GROUND, PANE),
   rule(
     foot(['[data-kit-sheet~="bottom"]', '[data-kit-sheet~="side"]']),
-    literal(`var(${RAISED})`)
+    literal(GROUND)
   ),
-  rule(foot(['[data-kit-sheet~="rail"]']), literal(`var(${SIDEBAR})`)),
+  rule(foot(['[data-kit-sheet~="rail"]']), literal(SIDEBAR)),
 ];
 
 const made = await formatText(
@@ -222,7 +252,7 @@ const ground = await formatText(
     "   theme.css. Do not edit: change the script, or the tokens, and rebuild. */",
     "",
     "/** html's background under no word (screen-edges.css), both schemes: app.html's first paint. */",
-    `export const FIRST_GROUND = ${JSON.stringify(literal(`var(${RAISED})`))};`,
+    `export const FIRST_GROUND = ${JSON.stringify(literal(GROUND))};`,
     "",
   ].join("\n")
 );
