@@ -18,7 +18,6 @@
     label,
     count = 0,
     controls,
-    opens,
     onclick,
   }: {
     label: string;
@@ -26,8 +25,6 @@
     count?: number;
     /** The id of what it opens. */
     controls?: string;
-    /** The glass card it opens (bar-glass `Card`), which hangs from it on a desk. */
-    opens?: string;
     onclick: () => void;
   } = $props();
 </script>
@@ -35,7 +32,6 @@
 <Button
   aria-controls={controls}
   class="mb-px"
-  data-glass-opens={opens}
   aria-label={count > 0 ? `${label}, ${count}` : label}
   {onclick}
   shape="tab"
