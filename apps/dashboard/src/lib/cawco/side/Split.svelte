@@ -66,6 +66,7 @@
     main,
     side,
     after,
+    flush = false,
   }: {
     /** The surface is open beside the page: on a desk, with something to show. */
     open: boolean;
@@ -113,6 +114,16 @@
     side: Snippet;
     /** What stands in the split beside its panes: a phone's sheets. */
     after?: Snippet;
+    /**
+     * The surface is the column beside the page itself (a conversation's
+     * own pane, SideSplit), not a card set in it: no inset round it, and
+     * its card meets the column's edges with no corner, edge or shadow of
+     * its own (SideSurface, `in-data-split-flush`), the handle's hairline
+     * the one line between page and pane (the owner's pin, 2026-12-12: "why
+     * is this preview using a rounded container? we already have the pane
+     * as a container").
+     */
+    flush?: boolean;
   } = $props();
 
   /** The page's narrowest share beside the surface: dragged past it, the page collapses to nothing and the surface is expanded. */
@@ -651,7 +662,8 @@
         <div
           data-split-shown={open || undefined}
           hidden={squeezed}
-          class="w-full min-w-xs p-space-4 opacity-0 transform-(--surface-off) transition-[opacity] duration-(--duration-slow) ease-out group-data-split-expanded/split:p-0 motion-safe:transition-[opacity,transform] motion-safe:duration-(--duration-slow) data-split-shown:opacity-100 data-split-shown:transform-(--surface-on) data-split-shown:ease-out motion-safe:in-data-split-sliding:data-split-shown:transition-split-surface"
+          data-split-flush={flush || undefined}
+          class="w-full min-w-xs p-space-4 data-split-flush:p-0 opacity-0 transform-(--surface-off) transition-[opacity] duration-(--duration-slow) ease-out group-data-split-expanded/split:p-0 motion-safe:transition-[opacity,transform] motion-safe:duration-(--duration-slow) data-split-shown:opacity-100 data-split-shown:transform-(--surface-on) data-split-shown:ease-out motion-safe:in-data-split-sliding:data-split-shown:transition-split-surface"
           style:--surface-off="translateX(var(--spacing-space-6))"
           style:--surface-on="translateX(0)"
           in:surfaceIn
