@@ -126,7 +126,7 @@
           `radius-xs` (a shell padded past its radius left 0px); the prominent
           action beside a bar's glass, a capsule. */
       shape: {
-        inset: "sc-concentric-xs sc-min-xs",
+        inset: "sc-concentric-xs",
         /* The one prominent action standing beside a bar's glass (HIG,
            Toolbars: the `.prominent` style, trailing): a capsule at the
            glass's height, so it is concentric with the corner it stands in,
