@@ -4,6 +4,7 @@
 // by its path from apps/dashboard, as the ESLint config named it.
 import path from "node:path";
 import { defineRule } from "golar/unstable";
+import { clickStops } from "./click-stop.mjs";
 import { clipWithMove } from "./clip-move.mjs";
 import { devHooks } from "./dev-hooks.mjs";
 import { isFeatureCode } from "./feature-code.mjs";
@@ -402,6 +403,7 @@ const FIND = {
   "house/no-scroll-into-view": scrollIntoViews,
   "house/no-render-dom-read": renderDomReads,
   "house/no-clip-with-move": clipWithMove,
+  "house/click-stop-follows-link": clickStops,
   "house/no-raw-class-values": rawClassValues,
   "house/mono-in-code-role": monoInCodeRole,
   "house/no-raw-motion": rawMotion,

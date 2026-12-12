@@ -215,3 +215,5 @@ scripts/lint/fixtures/dev-hooks/planted-dev-hooks.ts:24:3 house/no-dev-hooks
 scripts/lint/fixtures/dev-hooks/planted-dev-hooks.ts:25:3 house/no-dev-hooks
 scripts/lint/fixtures/dev-hooks/planted-dev-hooks.ts:26:3 house/no-dev-hooks
 scripts/lint/fixtures/dev-hooks/planted-dev-hooks.ts:31:3 house/no-dev-hooks
+scripts/lint/fixtures/design/planted-click-stop.ts:8:5 house/click-stop-follows-link
+scripts/lint/fixtures/design/planted-click-stop.ts:11:5 house/click-stop-follows-link
