@@ -1,8 +1,8 @@
 /**
  * CawCo's session parts as the design system builds them (Component Story
  * Format 3, live components): a conversation group's tab strip, the
- * conversation, the composer and the delegate tray, each the real
- * component mounted whole and drawn once, over one
+ * conversation and the composer, each the real component mounted whole
+ * and drawn once, over one
  * product-shaped fleet (fleet.ts). The conversation is the fleet's session
  * that is waiting on me: "Why does the hub's migration check refuse a
  * nightly branch". The design graph's width selector draws each on a desk
@@ -17,11 +17,6 @@ import ComposerRecallPart from "./composer-recall-part.svelte";
 import InlineChipsPart from "./inline-chips-part.svelte";
 import TabsPart from "./tabs-part.svelte";
 import TranscriptPart from "./transcript-part.svelte";
-import TrayCheckedPart from "./tray-checked-part.svelte";
-import TrayCrowdedPart from "./tray-crowded-part.svelte";
-import TrayPart from "./tray-part.svelte";
-import TrayPullsPart from "./tray-pulls-part.svelte";
-import TrayQueuedPart from "./tray-queued-part.svelte";
 
 export default {
   title: "Parts/Session",
@@ -49,21 +44,6 @@ export const Composer = { component: ComposerPart };
 
 /** The composer with the recall wheel up over what I sent: its buttons folded under Send, one glyph in the send slot. */
 export const ComposerRecall = { component: ComposerRecallPart };
-
-/** The delegates' chips over the composer: two at work and one done. */
-export const DelegateTray = { component: TrayPart };
-
-/** Task attempts' chips while the project's Advisor checks them: one being checked, one fixing an unmet criterion, one at work. */
-export const DelegateTrayChecked = { component: TrayCheckedPart };
-
-/** A crowded tray: six delegates in every state a chip says, the oldest waiting on a decision page whose title is a sentence, and a pull request; as many as the row fits, the rest behind "+N". */
-export const DelegateTrayCrowded = { component: TrayCrowdedPart };
-
-/** A tray whose first chip is a delegate queued behind another's files: it names the work it waits for, the files are its panel's. */
-export const DelegateTrayQueued = { component: TrayQueuedPart };
-
-/** The tray with the pull requests a session opened: each named by its whole ref, one with failing checks, a draft. */
-export const DelegateTrayPulls = { component: TrayPullsPart };
 
 /** Every inline chip a conversation draws, one kind to a line: sessions, machines, a project, a file, a task and its to-do, a plan and its step, artifacts, a pin, a change, a decision, a routine, a workspace and a commit. */
 export const InlineChips = { component: InlineChipsPart };

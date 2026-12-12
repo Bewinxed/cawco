@@ -69,7 +69,12 @@
   }: {
     /** The surface is open beside the page: on a desk, with something to show. */
     open: boolean;
-    /** The name the surface's width and its expansion are kept under for this page (kept-split.svelte.ts). */
+    /**
+     * The name the surface's width and its expansion are kept under for this
+     * page (kept-split.svelte.ts). Handed another while open (a pane whose
+     * tabs each keep their own width), the surface slides to that name's
+     * width, or to `defaultWidth` as it is then where none is kept.
+     */
     keep: string;
     /**
      * The pane does not split for certain: it has not said yet whether it
@@ -125,6 +130,14 @@
   const keptAtStart = untrack(() => keptSplit(keep));
   /** The page's own width for the surface, in percent: read untracked. */
   let savedWidth = widthOf(keptAtStart);
+  /**
+   * Counts each time the surface was handed another name to keep its width
+   * under (`keep`: a pane whose tabs each keep their own width, SideSplit):
+   * the surface takes that name's width in front of the reader, as it
+   * opens.
+   */
+  let keptTurn = $state(0);
+  let keepWas = untrack(() => keep);
   let resizing = $state(false);
   /** The kept width when the handle was taken: a drag that ends expanded gives it back. */
   let dragFrom = untrack(() => defaultWidth);
@@ -298,6 +311,8 @@
    * split, or on the width kept; one the handle reached is where it stands.
    */
   const sideSize = $derived.by(() => {
+    // biome-ignore lint/complexity/noVoid: another name's width is a size asked for
+    void keptTurn;
     if (!(open && fits)) {
       return 0;
     }
@@ -345,11 +360,16 @@
   let fromRow = $state(false);
 
   // The kept state as this browser keeps it, once the first paint lets go of
-  // the server's copy (another window may have moved it since).
+  // the server's copy (another window may have moved it since), and again
+  // under each name it is handed.
   $effect(() => {
     const kept = keptSplit(keep);
     savedWidth = widthOf(kept);
     expandAsked = kept?.expanded === true;
+    if (keep !== keepWas) {
+      keepWas = keep;
+      keptTurn += 1;
+    }
   });
   /** The split's width is measured: until then it stands as the server drew it. */
   const measured = $derived(laidWidth > DIVIDER);
@@ -362,6 +382,10 @@
     // Expanding or going back is a change of size in front of the reader: it
     // slides as opening does.
     const full = expanded;
+    // Another name's width is a size asked for in front of the reader, as
+    // expanding is.
+    // biome-ignore lint/complexity/noVoid: read for its change alone
+    void keptTurn;
     const pane = sidePane;
     // The split's first size with its width known (the first paint's, or a
     // pane shown after it stood unmeasured) stands where the split already

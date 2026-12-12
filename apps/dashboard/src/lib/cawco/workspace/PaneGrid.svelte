@@ -1,5 +1,47 @@
+<script lang="ts" module>
+  import type { GridView } from "./grid-view.svelte";
+
+  /**
+   * A tree of groups as PaneGrid draws it: the workspace's conversations
+   * (SessionSurface), a conversation's own views (session-side
+   * SessionViews). Each keeps its tree and its rules; the grid draws it,
+   * its splits' motion, and the shares paneforge lays out, written back.
+   */
+  export interface PaneGridModel {
+    /**
+     * The grid stands as the deck where the page shows one group at a time
+     * (the workspace's, `layoutPolicy.deck`): before the page has asked the
+     * narrow line, the groups but the focused one are put away by the
+     * stylesheet there. A grid that is never a deck is always the grid.
+     */
+    deck: boolean;
+    /** The group the keyboard is in. */
+    readonly focusedLeafId: string;
+    /** Its groups in order, as the deck stacks them. */
+    readonly leaves: readonly LeafNode[];
+    /** The narrowest a group stands at, in percent of its branch. */
+    minSize: number;
+    /** The shares paneforge laid branch `branchId` out at. */
+    resize: (branchId: string, sizes: number[]) => void;
+    /** Whether group `leafId` is the one a split just made: true once, to grow it in. */
+    takeFresh: (leafId: string) => boolean;
+    /** What the tree is drawing (GridView): a closed split still collapsing. */
+    view: GridView;
+  }
+
+  /** Where a group stands as its grid draws it, for the group to draw itself. */
+  export interface GroupPlace {
+    /** The grid stands as the deck, and this group is one of its cards. */
+    deck: boolean;
+    /** Its card is the deck's focused one, or one beside it. */
+    near: boolean;
+    /** The server's paint stands: the grid drawn on its wide side, the deck on its narrow one (`sides`). */
+    sides: boolean;
+  }
+</script>
+
 <script lang="ts">
-  import { tick, untrack } from "svelte";
+  import { type Snippet, tick, untrack } from "svelte";
   import { fromAction } from "svelte/attachments";
   import type { TransitionConfig } from "svelte/transition";
   /**
@@ -18,7 +60,6 @@
    */
   import { edgeVariants } from "#lib/components/ui/elevated/index.js";
   import * as Resizable from "#lib/components/ui/resizable/index.js";
-  import { IsCoarsePointer } from "#lib/hooks/is-mobile.svelte.js";
   import { firstRender } from "#lib/platform/first-render.svelte.js";
   import { whenIdle } from "#lib/platform/idle-build.svelte.js";
   import {
@@ -29,36 +70,23 @@
   } from "#lib/platform/motion/curves.svelte.js";
   import { screenLine } from "#lib/platform/screen-line.svelte.js";
   import { createDeck, deckLift, deckRest } from "./deck.svelte";
-  import { gridView } from "./grid-view.svelte";
   import { layoutPolicy } from "./layout-policy.svelte";
   import Self from "./PaneGrid.svelte";
-  import PaneLeaf from "./PaneLeaf.svelte";
   import { swiping, whenStill } from "./swiping.svelte";
-  import { leavesOf } from "./tree";
-  import { type LeafNode, type PaneNode, workspace } from "./workspace.svelte";
+  import { type LeafNode, leavesOf, type PaneNode } from "./tree";
 
-  let { node, nested = false }: { node: PaneNode; nested?: boolean } = $props();
-
-  /**
-   * The grid is not only a desk any more: a tablet turned landscape gets it
-   * too, and a tablet has fingers. So the tab swipe is armed here as well,
-   * on the one group the reader is in — the same rule the deck uses, for the
-   * same reason. A swipe is a claim on the whole width of a group, and two
-   * groups either side of a split both answering it would make the gesture
-   * mean "whichever one you happened to start over".
-   *
-   * Kept off a cursor rather than left harmless. Touch handlers on a mouse
-   * never fire, so the gesture itself costs nothing there, but arming it also
-   * mounts and builds the neighbouring tabs so a swipe reveals a transcript
-   * instead of a blank frame (PaneLeaf). That work is worth paying for where
-   * the swipe exists, and is pure waste where it cannot happen.
-   *
-   * The same line decides who draws the composer. Where a finger can swipe
-   * a group's conversations, the group draws one composer outside them
-   * (`PaneLeaf`), so the box never travels with a transcript; under a cursor
-   * each pane keeps its own.
-   */
-  const coarse = new IsCoarsePointer();
+  let {
+    node,
+    grid,
+    leaf: drawGroup,
+    nested = false,
+  }: {
+    node: PaneNode;
+    grid: PaneGridModel;
+    /** A group, as its tree draws one, and where it stands (`GroupPlace`). */
+    leaf: Snippet<[LeafNode, GroupPlace]>;
+    nested?: boolean;
+  } = $props();
 
   /**
    * One motion for a split opening and closing (--duration-slow,
@@ -84,8 +112,8 @@
 
   let group = $state<HTMLElement | null>(null);
   /** The root draws what the grid view says (a closed split is still drawn while it collapses); the groups inside draw what the root gives them. */
-  const ghost = $derived(gridView.ghost);
-  const drawn = $derived(nested ? node : gridView.drawn);
+  const ghost = $derived(grid.view.ghost);
+  const drawn = $derived(nested ? node : grid.view.drawn);
   /**
    * The group this grid draws, as it last was one: the node turns into a
    * branch in place when the root group is split (workspace `replace`),
@@ -112,7 +140,7 @@
    * the grid on the narrow side once the page has asked (SessionSurface),
    * the group drawing its own tabs there, as it did in the server's paint.
    */
-  const sides = $derived(screenLine.narrow === null);
+  const sides = $derived(grid.deck && screenLine.narrow === null);
   /**
    * THE DECK IS THIS TREE. Where a phone (or a tablet as its `ipad` choice
    * says) shows one group at a time, the groups the server painted stay:
@@ -125,19 +153,21 @@
    * every group was built again after the first paint, its tabs and its
    * composer with it. Null while the server's paint stands.
    */
-  const deck = $derived(firstRender.held ? null : layoutPolicy.deck);
+  const deck = $derived(
+    grid.deck && !firstRender.held ? layoutPolicy.deck : null
+  );
   const stack = createDeck(
-    () => workspace.leaves,
-    () => workspace.focusedLeafId
+    () => [...grid.leaves],
+    () => grid.focusedLeafId
   );
   const stackAction = fromAction(stack.action);
   /** A group's place in the deck from `focus` (the deck's `data-delta`, from the focused one); none for a group the tree no longer holds. */
   const deltaOf = (
     id: string,
-    focus: string = workspace.focusedLeafId
+    focus: string = grid.focusedLeafId
   ): number | null => {
-    const index = workspace.leaves.findIndex((one) => one.id === id);
-    const focused = workspace.leaves.findIndex((one) => one.id === focus);
+    const index = grid.leaves.findIndex((one) => one.id === id);
+    const focused = grid.leaves.findIndex((one) => one.id === focus);
     return index < 0 || focused < 0 ? null : index - focused;
   };
   // The deck as it last stood still (deck.svelte.ts `deckRest`), kept by
@@ -147,9 +177,9 @@
   // down (`landed`), and puts the card it left out of reach once the page
   // is idle (`focus`): the release frame restyles no group, and the outgoing
   // card's restyle is paid once nothing is moving.
-  if (!nested) {
+  if (!nested && grid.deck) {
     $effect.pre(() => {
-      const focus = workspace.focusedLeafId;
+      const focus = grid.focusedLeafId;
       untrack(() => {
         if (deckRest.focus === focus) {
           return;
@@ -160,18 +190,18 @@
           return;
         }
         whenStill(() => {
-          deckRest.landed = workspace.focusedLeafId;
+          deckRest.landed = grid.focusedLeafId;
           whenIdle(() => {
-            deckRest.focus = workspace.focusedLeafId;
+            deckRest.focus = grid.focusedLeafId;
           });
         });
       });
     });
   }
   /** The focused group as the deck last stood still. */
-  const restFocus = $derived(deckRest.focus ?? workspace.focusedLeafId);
+  const restFocus = $derived(deckRest.focus ?? grid.focusedLeafId);
   /** The group the deck was last set down on: its card takes input. */
-  const landedFocus = $derived(deckRest.landed ?? workspace.focusedLeafId);
+  const landedFocus = $derived(deckRest.landed ?? grid.focusedLeafId);
 
   /** The page dots, and each dot, come and go as a fade at the control tier. */
   function fadeDots(_node: Element): TransitionConfig {
@@ -183,7 +213,7 @@
   }
   /** Whether a child of this branch holds the focused group. */
   const holdsFocus = (kid: PaneNode): boolean =>
-    leavesOf(kid).some((one) => one.id === workspace.focusedLeafId);
+    leavesOf(kid).some((one) => one.id === grid.focusedLeafId);
 
   /** Where this branch's boxes are going, when a group of it left. */
   const leaving = $derived(ghost?.changes.get(drawn.id) ?? null);
@@ -251,7 +281,7 @@
         if (!live) {
           return;
         }
-        gridView.finish(id);
+        grid.view.finish(id);
         await tick();
         for (const run of runs) {
           run.cancel();
@@ -271,7 +301,7 @@
     if (!el || node.t !== "b" || ghost) {
       return;
     }
-    const made = node.kids.findIndex((kid) => workspace.takeFresh(kid.id));
+    const made = node.kids.findIndex((kid) => grid.takeFresh(kid.id));
     if (made < 0 || !motionOk.current) {
       return;
     }
@@ -296,7 +326,6 @@
   {#if drawn.t === "l"}
     {#if leaf}
       {@const delta = deltaOf(leaf.id)}
-      {@const focused = workspace.focusedLeafId === leaf.id}
       {@const restDelta = deltaOf(leaf.id, restFocus)}
       <!-- The deck's card (the deck's own markup, under "The deck is this
            tree" above): two boxes carry its two transforms, the outer the
@@ -338,15 +367,12 @@
               ? "flex min-h-0 min-w-0 flex-auto overflow-hidden rounded-inherit"
               : "contents"}
           >
-            <PaneLeaf
-              hosted={gridView.hosts(leaf.id) &&
-                (sides ? "wide" : screenLine.narrow === false)}
-              {leaf}
-              swipeable={(deck === true || coarse.current) && focused}
-              near={deck === true &&
-                restDelta !== null &&
-                Math.abs(restDelta) <= 1}
-            />
+            {@render drawGroup(leaf, {
+              deck: deck === true,
+              near:
+                deck === true && restDelta !== null && Math.abs(restDelta) <= 1,
+              sides,
+            })}
           </div>
         </div>
       </div>
@@ -358,7 +384,7 @@
       direction={drawn.dir === "h" ? "horizontal" : "vertical"}
       onLayoutChange={(sizes) => {
         if (!ghost) {
-          workspace.resize(drawn.id, sizes);
+          grid.resize(drawn.id, sizes);
         }
       }}
       bind:ref={group}
@@ -387,10 +413,10 @@
           deck={deck === true}
           defaultSize={drawn.sizes[i] ?? 100 / drawn.kids.length}
           look="grid"
-          minSize={12}
+          minSize={grid.minSize}
           narrowAway={sides && !holdsFocus(kid)}
         >
-          <Self nested node={kid} />
+          <Self {grid} leaf={drawGroup} nested node={kid} />
         </Resizable.Pane>
       {/each}
     </Resizable.PaneGroup>
@@ -421,19 +447,19 @@
          something. The fades are on wrappers: the dots' own opacity is the
          lift's and the focus's, and a fade written over it would flash
          them in. -->
-    {#if deck === true && workspace.leaves.length > 1}
+    {#if deck === true && grid.leaves.length > 1}
       <div
         aria-hidden="true"
         data-lifted={deckLift.on || undefined}
         class="pointer-events-none absolute top-1/2 right-space-3 z-5 -translate-y-1/2 opacity-0 transition-[opacity] duration-(--duration-fast) ease-out data-lifted:opacity-100"
       >
         <div class="flex flex-col gap-space-2" transition:fadeDots>
-          {#each workspace.leaves as one (one.id)}
+          {#each grid.leaves as one (one.id)}
             <span class="flex" transition:fadeDots>
               <span
                 data-slot="dot"
                 class="size-space-2 rounded-pill bg-tx-2 opacity-50 transition-[height,opacity] duration-(--duration-base) ease-out data-dot-on:h-space-4 data-dot-on:bg-tx data-dot-on:opacity-100 motion-reduce:transition-[opacity] motion-reduce:duration-(--duration-base)"
-                data-dot-on={one.id === workspace.focusedLeafId || undefined}
+                data-dot-on={one.id === grid.focusedLeafId || undefined}
               ></span>
             </span>
           {/each}

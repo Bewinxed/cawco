@@ -100,7 +100,6 @@
   import { workItemsState } from "#lib/cawco/stores/work-items.svelte.js";
   import Composer from "#lib/cawco/transcript/Composer.svelte";
   import { composerFleet } from "#lib/cawco/transcript/composer-fleet.js";
-  import { entered } from "#lib/cawco/transcript/tray.svelte.js";
   import type { Message } from "#lib/cawco/types.js";
   import {
     composerBindings,
@@ -241,7 +240,6 @@
       checkQueue: null,
     } as WorkItemSummary;
     workItemsState.workItems[item.id] = item;
-    entered.set(item.instanceId, "none");
   });
 
   const port = Number(location.port) || 80;
@@ -290,7 +288,6 @@
     delete previewsState.previews[ID];
     WORK.forEach((_, i) => {
       delete workItemsState.workItems[`wi-area-${i}`];
-      entered.delete(`ds-area-${i}`);
     });
   });
 
@@ -361,9 +358,7 @@
           fleet={composerFleet}
           {...composerOf(lent)}
           showing={ID}
-          trayRows={[
-            { delegatesOf: lent.delegatesOf, id: ID, prompts: lent.prompts },
-          ]}
+          trayRows={[{ id: ID, prompts: lent.prompts }]}
         />
       </div>
     {/if}

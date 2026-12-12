@@ -69,9 +69,7 @@
           fleet={composerFleet}
           {...composerOf(lent)}
           showing={ID}
-          trayRows={[
-            { delegatesOf: lent.delegatesOf, id: ID, prompts: lent.prompts },
-          ]}
+          trayRows={[{ id: ID, prompts: lent.prompts }]}
         />
       </div>
     {/if}
