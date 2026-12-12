@@ -53,6 +53,11 @@ export const VIEW_DRAG = "cawco/view";
 const PIN_SHARE = 30;
 
 interface KeptViews {
+  /**
+   * The person has arranged the tab: resized a divider, or moved a view.
+   * Until then the tab fits its views to what they hold (`ViewsTree.fit`).
+   */
+  hand?: true;
   /** Delegates' share of the tab's height, in percent. */
   pin: number;
   root: PaneNode;
@@ -85,6 +90,7 @@ const holdsEach = (root: PaneNode): boolean => {
 
 const KeptShape = z.object({
   v: z.literal(1),
+  hand: z.literal(true).optional(),
   pin: z.number().positive().max(100),
   root: z.custom<PaneNode>(isTree),
 });
@@ -112,9 +118,10 @@ const nodeId = nodeIds("v");
 let fresh: string | null = null;
 let focused = "v-made";
 
-/** Settles the tree after a change, and keeps it. */
+/** Settles the tree after a change, and keeps it: the person's arrangement from now on. */
 function settle(): void {
   own.root = normalized(own.root, null) ?? defaultViews().root;
+  own.hand = true;
   save();
 }
 
@@ -161,15 +168,48 @@ function shownOf(
   };
 }
 
+/**
+ * The tab's shares fitted to what its views hold, in percent: the tree's
+ * top branch (Files over Plan) and Delegates' pin under it.
+ */
+export interface ViewsFit {
+  files: number;
+  pin: number;
+  plan: number;
+}
+
 /** The kept tree as one pane draws it, given which views have anything to show. */
 export class ViewsTree {
   readonly #shows: (view: TreeView) => boolean;
   /** The tree drawn: the kept one, its empty views left out; null with nothing in it. */
   readonly shown: PaneNode | null;
+  /**
+   * The shares fitted to what the views hold (SessionViews), drawn while
+   * the person has not arranged the tab; null before they are read.
+   */
+  fit = $state<ViewsFit | null>(null);
+  /** A divider is under the person's hand: what it lays out is theirs to keep. */
+  #dragging = $state(false);
+
+  /** The tab stands as fitted: the person has not arranged it. */
+  get fitted(): boolean {
+    return kept().hand !== true;
+  }
 
   constructor(shows: (view: TreeView) => boolean) {
     this.#shows = shows;
-    this.shown = $derived(shownOf(kept().root, shows));
+    this.shown = $derived.by(() => {
+      const drawn = shownOf(kept().root, shows);
+      const { fit } = this;
+      // Fitted, the default's Files over Plan stand at their fitted shares.
+      return this.fitted &&
+        fit &&
+        drawn?.t === "b" &&
+        drawn.dir === "v" &&
+        drawn.kids.length === 2
+        ? { ...drawn, sizes: [fit.files, fit.plan] }
+        : drawn;
+    });
     const empty: LeafNode = { t: "l", id: "v-none", tabs: [], active: null };
     const view = new GridView(() => this.shown ?? empty);
     this.grid = {
@@ -190,16 +230,30 @@ export class ViewsTree {
       },
       minSize: 15,
       deck: false,
+      ondrag: (dragging) => this.drag(dragging),
     };
   }
 
-  /** Delegates' share of the tab's height, in percent. */
+  /** Delegates' share of the tab's height, in percent: fitted, or as the person left it. */
   get pin(): number {
-    return kept().pin;
+    const { fit } = this;
+    return this.fitted && fit ? fit.pin : kept().pin;
   }
 
-  /** Keeps Delegates' share, as its handle leaves it. */
+  /** A divider of the tab taken or let go: from the first one taken, the tab is the person's. */
+  drag(dragging: boolean): void {
+    this.#dragging = dragging;
+    if (dragging && this.fitted) {
+      own.hand = true;
+      save();
+    }
+  }
+
+  /** Keeps Delegates' share, as its handle leaves it under the person's hand. */
   keepPin(share: number): void {
+    if (!this.#dragging) {
+      return;
+    }
     own.pin = share;
     save();
   }
@@ -213,6 +267,10 @@ export class ViewsTree {
    * rest as they were laid out.
    */
   #resize(branchId: string, sizes: number[]): void {
+    // A layout the person did not make (the fit, a first paint) keeps nothing.
+    if (!this.#dragging) {
+      return;
+    }
     const branch = branchIn(own.root, branchId);
     if (!branch) {
       return;
