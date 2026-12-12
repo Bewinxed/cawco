@@ -11,12 +11,15 @@
   import "../app.css";
   // The theme every route draws in, light or dark, before its first paint.
   import "#lib/theme.svelte.js";
+  import { detach } from "@cawco/core/detach";
   import type { Snippet } from "svelte";
   import { onMount } from "svelte";
   import ScreenEdges from "#lib/cawco/ScreenEdges.svelte";
   import { TooltipProvider } from "#lib/components/ui/tooltip/index.js";
+  import { followLinksWith } from "#lib/components/ui/top-layer.js";
   import { watchEdgeFades } from "#lib/platform/motion/fade-runs.svelte.js";
   import { trackKeyed } from "#lib/platform/motion/keyed.svelte.js";
+  import { goto } from "$app/navigation";
 
   let { children }: { children: Snippet } = $props();
 
@@ -28,6 +31,13 @@
   onMount(trackKeyed);
   // Each edge fade stands only on a scroller that runs past its box.
   onMount(() => watchEdgeFades());
+  // A link pressed in a float (a sheet, a dialog) goes by the router, as
+  // one on the page does: the float stops its presses at its edge.
+  onMount(() =>
+    followLinksWith((url, replace) => {
+      detach(goto(url, { replace }), "goto");
+    })
+  );
 </script>
 
 <!-- The screen's edges, in the page's own top and bottom colours, before

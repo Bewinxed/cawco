@@ -239,6 +239,77 @@ export function raise(node: HTMLElement): void {
   }
 }
 
+/** How the app follows a link in its own window: its router's ({@link followLinksWith}). */
+let follow: ((url: URL, replace: boolean) => void) | null = null;
+
+/** The router a link pressed in a float is handed to (the app's root layout says SvelteKit's `goto`). */
+export function followLinksWith(
+  router: (url: URL, replace: boolean) => void
+): void {
+  follow = router;
+}
+
+/** The nearest `data-sveltekit-reload` round the link asks for a whole load (any value but `off`). */
+const asksReload = (link: Element): boolean => {
+  const said = link
+    .closest("[data-sveltekit-reload]")
+    ?.getAttribute("data-sveltekit-reload");
+  return said !== undefined && said !== "off";
+};
+
+/**
+ * A link pressed in a float, followed by the app's router. SvelteKit hears
+ * a link's click on the document (client.js, `container.addEventListener(
+ * 'click', …)` on `document.documentElement`), past the float's edge where
+ * {@link ownPresses} stops it, so a link in a float was left to the
+ * browser: a whole page load for a session tapped in the phone's sidebar
+ * (Simulator report ca7f0ed1, iOS 27.2). The router is handed the link here
+ * where it would have taken it: a plain press (the main button, no
+ * modifier, not already handled) on a link of this origin that opens in
+ * this window, takes no download, asks for no reload
+ * (`data-sveltekit-reload`) and is no jump within the page shown. Any
+ * other press is the browser's, as SvelteKit leaves it, and every press
+ * where no router follows (the decision host, whose build holds no
+ * SvelteKit).
+ */
+function followInApp(event: Event): void {
+  if (
+    follow === null ||
+    !(event instanceof MouseEvent) ||
+    event.type !== "click" ||
+    event.button !== 0 ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey ||
+    event.defaultPrevented
+  ) {
+    return;
+  }
+  const link =
+    event.target instanceof Element ? event.target.closest("a[href]") : null;
+  if (
+    !(link instanceof HTMLAnchorElement) ||
+    link.hasAttribute("download") ||
+    (link.target !== "" && link.target !== "_self") ||
+    asksReload(link)
+  ) {
+    return;
+  }
+  const url = new URL(link.href);
+  const here = new URL(location.href);
+  if (
+    url.origin !== here.origin ||
+    (url.hash !== "" &&
+      url.pathname === here.pathname &&
+      url.search === here.search)
+  ) {
+    return;
+  }
+  event.preventDefault();
+  follow(url, url.href === here.href);
+}
+
 /**
  * What a press inside a float asks for: the float's own. A float renders
  * where it opens, so the presses on it bubble through the page it opened
@@ -267,6 +338,7 @@ export const ownPresses: Attachment<HTMLElement> = (node) => {
   const keep = (event: Event) => {
     if (event.composedPath().includes(node)) {
       event.stopPropagation();
+      followInApp(event);
     }
   };
   const offs = PRESSES.map((type) => on(host, type, keep));
