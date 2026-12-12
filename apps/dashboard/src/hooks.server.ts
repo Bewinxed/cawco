@@ -32,7 +32,8 @@ import { FIRST_GROUND } from "#lib/tokens/first-ground.js";
  *   another origin it is no window of that page's
  *   (`Cross-Origin-Opener-Policy: same-origin-allow-popups`, its own popups,
  *   a sign-in's, kept), so a page never reaches the frames it shows of
- *   another page of its own origin (core page-writes.ts).
+ *   another page of its own origin (core page-writes.ts). A navigation no
+ *   page started goes without it (`openerPolicyFor`).
  * - app.html's icon link gets the resting tab icon's hashed URL, on every page
  *   the server sends: one rendered here and the shell of a route with SSR off
  *   alike.
@@ -66,6 +67,28 @@ import { FIRST_GROUND } from "#lib/tokens/first-ground.js";
 /** Kit's modulepreload tag in the head (kit render.js `add_link_tag`), and the same at low priority. */
 const MODULE_PRELOAD = '" rel="modulepreload">';
 const LOW_PRELOAD = '" rel="modulepreload" fetchpriority="low">';
+
+/**
+ * The opener policy a dashboard answer carries, by who started the
+ * navigation (`Sec-Fetch-Site`): a page's navigation, or a request no
+ * browser marks, is severed from a page of another origin that opened it
+ * (`same-origin-allow-popups`); one no page started (`none`: the Home Screen
+ * app's launch, an address typed or a bookmark) has no opener to sever, and
+ * goes without.
+ *
+ * On iOS a policy on the launch's answer moved the page into a new web
+ * process (WebKit's swap for a new browsing context group), and iOS took the
+ * Home Screen app's launch screen down at that move, so the web view's own
+ * light ground stood until CawCo's first paint. Cold dark launches on the
+ * iOS 27.2 Simulator: with the policy, 9 to 30 light frames each, up to 18 of
+ * them white; without it, the launch screen stood until the first paint in
+ * 14 of 15, a 2 MB board's and a 650 KB one's alike, and the page came about
+ * 1.5 s sooner (work item 1cccefe4).
+ */
+const openerPolicyFor = (
+  fetchSite: string | null
+): "same-origin-allow-popups" | null =>
+  fetchSite === "none" ? null : "same-origin-allow-popups";
 
 export const handle: Handle = async ({ event, resolve }) => {
   const refused = crossSiteRefusal(
@@ -132,10 +155,11 @@ export const handle: Handle = async ({ event, resolve }) => {
   response.headers.set("content-security-policy", "frame-ancestors 'self'");
   // A route that keeps no opener at all (an artifact's own tab, routes/artifact) says so itself.
   if (!response.headers.has("cross-origin-opener-policy")) {
-    response.headers.set(
-      "cross-origin-opener-policy",
-      "same-origin-allow-popups"
-    );
+    const policy = openerPolicyFor(event.request.headers.get("sec-fetch-site"));
+    if (policy) {
+      response.headers.set("cross-origin-opener-policy", policy);
+    }
+    response.headers.append("vary", "Sec-Fetch-Site");
   }
   return event.isSubRequest
     ? response
