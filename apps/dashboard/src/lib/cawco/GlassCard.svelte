@@ -68,7 +68,6 @@
   import {
     barGlass,
     type GlassCard as Card,
-    deskOpener,
     glassElement,
     glassPlacement,
   } from "./bar-glass.svelte";
@@ -97,20 +96,6 @@
   $effect(() => {
     glass = glassElement();
   });
-  /**
-   * What the card hangs from on a desk, where the glass stands hidden: the
-   * control that opened it (`deskOpener`), kept while it folds away, so it
-   * never hangs from a box that is not drawn (the owner, 2026-12-12: "the
-   * popover for it and files opens at the very topleft").
-   */
-  let opener = $state<HTMLElement | null>(null);
-  $effect(() => {
-    const card = asked;
-    if (card !== null) {
-      opener = phone ? null : deskOpener(card);
-    }
-  });
-  const hangsFrom = $derived(opener ?? glass);
   const placement = $derived(glassPlacement(glass, phone));
   let content = $state<HTMLElement | null>(null);
 
@@ -431,7 +416,6 @@
       barGlass.invoker ??
       invoked ??
       glass?.querySelector<HTMLElement>(`[data-glass-opens="${asked}"]`) ??
-      opener ??
       null;
     barGlass.invoker = null;
     const card = asked;
@@ -516,19 +500,19 @@
   }
 >
   <HangCard
-    align={opener?.closest("[data-sidebar]") ? "start" : "end"}
-    anchor={hangsFrom}
+    align="end"
+    anchor={glass}
     aria-label={LABEL[shown]}
     data-glass-card-frame={FRAME[shown]}
     role="dialog"
     data-rehearsing={rehearsing || undefined}
     frame={shown}
     collisionPadding={placement.collisionPadding}
-    customAnchor={hangsFrom}
+    customAnchor={glass}
     escapeKeydownBehavior={escapeBehavior}
     interactOutsideBehavior={rehearsing ? "defer-otherwise-ignore" : "close"}
     forceMount
-    glass={opener === null}
+    glass
     inert={asked === null || rehearsing}
     morphs={{
       width: true,

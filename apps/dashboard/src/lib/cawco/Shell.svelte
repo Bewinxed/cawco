@@ -1987,7 +1987,6 @@
                 count={filesCount(filesSession) ?? 0}
                 label={shellWords.files}
                 onclick={() => barGlass.toggle("files")}
-                opens="files"
               />
             {/if}
             <TopBarItem
