@@ -128,7 +128,8 @@
     actions?: Snippet;
     /** The pane's own controls, before Expand and Close, standing by the head's priority rule (head.ts). */
     items?: HeadItem[];
-    onclose: () => void | Promise<void>;
+    /** Close; none where the card is put away from elsewhere (the session's pane, by the bar's toggle), and the head draws no Close. */
+    onclose?: () => void | Promise<void>;
     closing?: boolean;
     closeFailed?: boolean;
     /** The content stands in the well; false: on the card itself. */
@@ -585,7 +586,7 @@
       label="Close"
       onclick={() => {
         if (!closing) {
-          onclose();
+          onclose?.();
         }
       }}
       tone={closeFailed ? "fail" : "muted"}
@@ -744,7 +745,7 @@
     {#if switcher && switcherAt === "end"}
       {@render switcher()}
     {/if}
-    {#if placement === "beside"}
+    {#if placement === "beside" && onclose}
       {@render closeGlass()}
     {/if}
   </header>

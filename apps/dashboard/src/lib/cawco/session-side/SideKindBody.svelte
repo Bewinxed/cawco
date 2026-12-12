@@ -98,7 +98,7 @@
        text keyline: the rows' own columns, side room and clear edge
        (SideRow), the lead empty. -->
   <p
-    class="m-0 rows-grid gap-x-space-3 border-x border-transparent px-space-2 pt-space-1 pb-space-2 type-meta text-tx-2"
+    class="m-0 rows-grid gap-x-space-3 border-x border-transparent px-space-3 pt-space-1 pb-space-2 type-meta text-tx-2"
   >
     <span class="col-start-2">{words.more(hidden)}</span>
   </p>
@@ -143,13 +143,13 @@
       </span>
     </button>
   {:else}
-    <p class="m-0 px-space-2 py-space-2 type-body text-tx-2">
+    <p class="m-0 border-x border-transparent px-space-3 py-space-2 type-body text-tx-2">
       {words.noPreview}
     </p>
   {/if}
 {:else if kind === "changes"}
   {#if data.changes.length === 0}
-    <p class="m-0 px-space-2 py-space-2 type-body text-tx-2">
+    <p class="m-0 border-x border-transparent px-space-3 py-space-2 type-body text-tx-2">
       {words.noChanges}
     </p>
   {:else}
@@ -180,20 +180,20 @@
   {/if}
 {:else if kind === "plan"}
   {#if data.plan.length === 0}
-    <p class="m-0 px-space-2 py-space-2 type-body text-tx-2">{words.noPlan}</p>
+    <p class="m-0 border-x border-transparent px-space-3 py-space-2 type-body text-tx-2">{words.noPlan}</p>
   {:else}
     <!-- The plan's tree, its steps' words on the rows' text keyline: past
-         a row's clear edge and side room (SideRow's border and px-space-2)
+         a row's clear edge and side room (SideRow's border and px-space-3)
          its mark and the gap after it fill the lead column (icon-16 and
          space-2, `lead`'s 24), so the grid's column gap (ps-space-3) brings
          its words to the keyline. -->
-    <div class="ms-space-2 border-s border-transparent ps-space-3 pe-space-2">
+    <div class="ms-space-3 border-s border-transparent ps-space-3 pe-space-3">
       <PlanTree nodes={whole ? data.plan : left(data.plan)} />
     </div>
   {/if}
 {:else if kind === "delegates"}
   {#if data.delegates.length === 0}
-    <p class="m-0 px-space-2 py-space-2 type-body text-tx-2">
+    <p class="m-0 border-x border-transparent px-space-3 py-space-2 type-body text-tx-2">
       {words.noDelegates}
     </p>
   {:else}
@@ -214,7 +214,7 @@
   {/if}
 {:else if kind === "pulls"}
   {#if data.pulls.length === 0}
-    <p class="m-0 px-space-2 py-space-2 type-body text-tx-2">{words.noPulls}</p>
+    <p class="m-0 border-x border-transparent px-space-3 py-space-2 type-body text-tx-2">{words.noPulls}</p>
   {:else}
     <RowList aria-label={words.pulls}>
       {#each data.pulls as pull (pull.number)}
@@ -249,7 +249,7 @@
   {/if}
 {:else if kind === "artifacts"}
   {#if data.artifacts.length === 0}
-    <p class="m-0 px-space-2 py-space-2 type-body text-tx-2">
+    <p class="m-0 border-x border-transparent px-space-3 py-space-2 type-body text-tx-2">
       {words.noArtifacts}
     </p>
   {:else}

@@ -45,7 +45,7 @@
   {#if onclick}
     <button
       aria-label={label}
-      class="rows-grid lead-axis min-h-row w-full gap-x-space-3 gap-y-space-1 rounded-sm px-space-2 lead-room-row text-start control control-quiet focus-inset"
+      class="rows-grid lead-axis min-h-row w-full gap-x-space-3 gap-y-space-1 rounded-sm px-space-3 lead-room-row text-start control control-quiet focus-inset"
       data-slot="side-row"
       {onclick}
       type="button"
@@ -57,7 +57,7 @@
          (theme.css `control`, its 1px `--border-w`), so a still row keeps a
          clear one, its words on the same keyline. -->
     <div
-      class="rows-grid lead-axis min-h-row w-full gap-x-space-3 gap-y-space-1 border border-transparent px-space-2 lead-room-row"
+      class="rows-grid lead-axis min-h-row w-full gap-x-space-3 gap-y-space-1 border border-transparent px-space-3 lead-room-row"
       data-slot="side-row"
     >
       {@render cells()}
