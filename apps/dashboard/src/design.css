@@ -3441,13 +3441,27 @@
    The two ways run on two properties, so neither turns back: `transform`
    carries the exit (out to the end side, and back at once on arriving),
    `translate` the arrival (in from the start side, and stepping out to it
-   only as the exit ends, unseen). Both are the compositor's alone. With
-   less motion, only the fade, on the clock. A swap that runs with a motion
-   of its own takes that motion's clock: `--icon-swap-dur` and
-   `--icon-swap-ease` (the sidebar toggle's glyph, on the sidebar's slide).
+   only as the exit ends, unseen). With less motion, only the fade, on the
+   clock. A swap that runs with a motion of its own takes that motion's
+   clock: `--icon-swap-dur` and `--icon-swap-ease` (the sidebar toggle's
+   glyph, on the sidebar's slide).
    `swap-move` is the motion, read off one state, `--swap-shown` (1 shown,
    0 gone), which `swap-gone` and `swap-shown` set and nothing else does, so
-   the motion is written once whatever says which glyph shows. */
+   the motion is written once whatever says which glyph shows.
+   What transitions is three registered numbers that follow it, one a
+   property (`--swap-fade-at` the fade, `--swap-arrive-at` the arrival,
+   `--swap-exit-at` the exit), each on its property's own clock and curve;
+   the fade, `translate` and `transform` are drawn from them, linear in
+   each, so what is drawn is the same at every instant (measured against
+   the properties transitioned themselves: within 0.0005 at every 5ms of
+   a tree mark's turn both ways). Transitioned themselves, they ran on the
+   compositor, and each glyph was lifted onto a layer of its own as its
+   turn started and dropped as it ended, with the marks' hit areas and the
+   rows drawn after it lifted alongside, since the compositor cannot tell
+   how far a moving layer reaches: a sweep down the sidebar made and
+   dropped twelve layers at a time, each row it crossed (the owner's
+   trace, 2026-12-12: 267 layers made in 5.8s). A number is the page's
+   own: the glyph is repainted in its cell, and nothing is lifted. */
 @property --swap-shown {
   syntax: "<number>";
   inherits: false;
@@ -3461,10 +3475,28 @@
   syntax: "*";
   inherits: false;
 }
+@property --swap-fade-at {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+@property --swap-arrive-at {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+@property --swap-exit-at {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
 @utility swap-move {
   --swap-away: calc(1 - var(--swap-shown));
-  opacity: var(--swap-shown);
-  transition-property: opacity, translate, transform;
+  --swap-fade-at: var(--swap-shown);
+  --swap-arrive-at: var(--swap-shown);
+  --swap-exit-at: var(--swap-shown);
+  opacity: var(--swap-fade-at);
+  transition-property: --swap-fade-at, --swap-arrive-at, --swap-exit-at;
   transition-duration:
     calc(
       var(--swap-shown) * var(--icon-swap-dur, var(--duration-slow)) +
@@ -3486,11 +3518,15 @@
        there as its exit ends: `--swap-slide`) and stands at the side it
        left to (`transform`). */
     translate: calc(
-        var(--swap-away) * var(--swap-dir, 1) * var(--swap-park, -1) * 100%
+        (1 - var(--swap-arrive-at)) * var(--swap-dir, 1) *
+          var(--swap-park, -1) * 100%
       )
       0;
     transform: translateX(
-      calc(var(--swap-away) * var(--swap-dir, 1) * var(--swap-exit, 1) * 100%)
+      calc(
+        (1 - var(--swap-exit-at)) * var(--swap-dir, 1) * var(--swap-exit, 1) *
+          100%
+      )
     );
     transition-delay:
       calc(var(--swap-shown) * var(--swap-delay, var(--duration-fast))),
