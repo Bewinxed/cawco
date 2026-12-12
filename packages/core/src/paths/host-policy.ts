@@ -1,7 +1,7 @@
 /** What a workspace may read or write of the host: its caches, its toolchains and every store that holds a credential. */
 
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join } from "node:path";
+import { delimiter, dirname, isAbsolute, join } from "node:path";
 import type { CredentialPlace } from "../harness/descriptor";
 import { HARNESS_PLUGINS } from "../harness/kinds";
 import { hostEnvironment } from "../session-env";
@@ -366,6 +366,30 @@ export const credentialStores = (): string[] => {
     join(home, ".cargo", "credentials.toml"),
     join(home, ".cargo", "credentials"),
     join(home, ".aws"),
+    join(home, ".azure"),
+    join(home, ".boto"),
+    join(home, ".okta"),
+    join(home, ".vault-token"),
+    // Terraform's CLI config may hold `credentials` blocks, and `terraform
+    // login` writes its tokens to `credentials.tfrc.json`
+    // (developer.hashicorp.com/terraform/cli/config/config-file); the
+    // plugin cache beside it stays a tool's.
+    join(home, ".terraformrc"),
+    join(home, ".terraform.d", "credentials.tfrc.json"),
+    // 1Password's CLI config and its SSH agent's socket dir.
+    join(xdgConfigHome(), "op"),
+    join(home, ".1password"),
+    // NSS's database of client certificates and their keys.
+    join(home, ".pki"),
+    // Logins kept inside a toolchain's own root: Julia's package servers'
+    // tokens (`<depot>/servers/<server>/auth.toml`,
+    // pkgdocs.julialang.org/v1/protocol) and Stack's Hackage upload
+    // credentials (docs.haskellstack.org, `stack upload`).
+    join(
+      process.env.JULIA_DEPOT_PATH?.split(delimiter)[0] || join(home, ".julia"),
+      "servers"
+    ),
+    join(process.env.STACK_ROOT ?? join(home, ".stack"), "upload"),
     join(home, ".kube"),
     join(xdgConfigHome(), "gcloud"),
     join(home, ".cloudflared"),
