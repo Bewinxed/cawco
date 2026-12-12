@@ -333,7 +333,11 @@
         style:--w={intrinsic?.width}
       >
         <!-- The picture stands unseen under its skeleton, in the page so
-             it loads, and the skeleton hands its place to it once it has. -->
+             it loads, and the skeleton hands its place to it once it has.
+             Fetched as its row mounts (the list mounts only the rows near
+             the view): a lazy image waits for a rendering update to find it
+             in view, and a page reloaded while hidden has none, so a phone
+             coming back to it showed the empty box for 1.8s. -->
         <SkeletonOf
           label={waitWords.screenshot}
           bones={transcriptShotBones}
@@ -353,7 +357,6 @@
             data-shot={size}
             decoding="async"
             height={intrinsic?.height}
-            loading="lazy"
             onerror={() => {
               failed = src;
             }}

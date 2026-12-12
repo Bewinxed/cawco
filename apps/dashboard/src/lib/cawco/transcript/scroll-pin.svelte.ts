@@ -21,7 +21,7 @@ import { rowsBox } from "./rows-box";
 
 /** How many screens from the tail the reader goes before "Jump to latest"
       shows; our own call, no source sets it. */
-export const FAR_FROM_LATEST = 0.75;
+const FAR_FROM_LATEST = 0.75;
 
 /** How long a scroll is still the reader's once their input ends, ms: a fling's momentum. Our own call. */
 const FLING_MS = 1000;
@@ -544,6 +544,23 @@ export class ScrollPin {
    * the row grew: the row's growth is what moves it. One motion, at the row's
    * own curve.
    */
+
+  /**
+   * The view put somewhere away from the tail by the transcript itself (a
+   * record opened at, the reader's place read back to after a reload) says
+   * how far it stands, as a reader's scroll to it would ({@link
+   * farFromLatest}): put there by no scroll of theirs, it showed no "Jump to
+   * latest" however far up it stood (728px up, coming back to a page
+   * reloaded while hidden: Simulator report ca7f0ed1).
+   */
+  standsAway(): void {
+    if (!this.scroller) {
+      return;
+    }
+    const distance = this.tailTop(this.scroller) - this.scroller.scrollTop;
+    this.farFromLatest =
+      distance > FAR_FROM_LATEST * this.scroller.clientHeight;
+  }
 
   /**
    * THE TAIL IS THE LIST'S END, NOT THE SCROLLER'S. The parked room past the

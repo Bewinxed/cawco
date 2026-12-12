@@ -95,7 +95,9 @@
    * (screen-line.svelte.ts): on its narrow side the grid stands as the deck
    * the page will draw there, the focused group alone filling the surface
    * with its own tabs, the others and the dividers put away by the
-   * stylesheet; on its wide side, the grid.
+   * stylesheet; on its wide side, the grid. A workspace of one group stays
+   * the grid on the narrow side once the page has asked (SessionSurface),
+   * the group drawing its own tabs there, as it did in the server's paint.
    */
   const sides = $derived(screenLine.narrow === null);
   /** Whether a child of this branch holds the focused group. */
@@ -212,7 +214,8 @@
 {#if drawn.t === "l"}
   {#if leaf}
     <PaneLeaf
-      hosted={gridView.hosts(leaf.id) && (sides ? "wide" : true)}
+      hosted={gridView.hosts(leaf.id) &&
+        (sides ? "wide" : screenLine.narrow === false)}
       {leaf}
       swipeable={coarse.current && workspace.focusedLeafId === leaf.id}
     />
