@@ -78,14 +78,21 @@
   }
 </script>
 
+<!-- One track that may shrink (`grid-cols-1`, minmax(0, 1fr)): an auto
+     track stood at its widest row's unwrapped width, a description that
+     never wraps, so where the surface is capped (a phone) the rows ran past
+     it and Auto's description was cut, not ellipsised. -->
 <!-- Its rows' corners are concentric with what holds them (The Concentric
      Rule): on its own it is a field, its 10px less its edge and pad,
      `radius-xs`; embedded it is no surface at all, and its rows stand at the
      glide popover's inset, `glide-row-r`. -->
 <div
   class={embedded
-    ? "relative grid gap-space-1"
-    : elevatedVariants({ look: "inset", class: "grid gap-space-1 p-space-1" })}
+    ? "relative grid grid-cols-1 gap-space-1"
+    : elevatedVariants({
+        look: "inset",
+        class: "grid grid-cols-1 gap-space-1 p-space-1",
+      })}
   data-slot="perms"
   aria-label={spawnWords.permissionModes}
   data-embedded={embedded || undefined}
@@ -105,7 +112,7 @@
         : undefined}
       class={menuItemVariants({
         class:
-          "ns-in press-tint relative flex select-none h-control-lg w-full items-center gap-space-3 px-space-2 py-space-2 text-start text-tx disabled:cursor-not-allowed disabled:opacity-50",
+          "ns-in press-tint relative flex select-none min-h-control-lg w-full items-center gap-space-3 px-space-2 py-space-2 text-start text-tx disabled:cursor-not-allowed disabled:opacity-50",
       })}
       data-fh="1"
       data-menu-item

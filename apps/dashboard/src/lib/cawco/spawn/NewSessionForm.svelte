@@ -266,6 +266,10 @@
     const { shown } = spawning;
     return shown !== null && parkedStart(shown) ? parkKey(shown) : keptKey();
   });
+  /** A kit layer's box (kit anchored.svelte.ts): what happens in it is the layer's. */
+  const LAYER_BOX = "[data-kit-layer]";
+  /** A scroll this soon (ms) after the person's wheel or finger is theirs, as the kit highlight reads its list's. */
+  const BY_HAND_MS = 200;
   /** Where the tab keeps the form's picks while it is open on no start. */
   const FORM_KEY = "cawco:new-session-form";
   /** The form's picks as kept: what it was opened with, the picks, and whether step 2 stood. */
@@ -2378,16 +2382,22 @@
       detach(start(), "start");
     }
   }
+  /** When the person last moved the body by hand (a wheel, a finger), outside the open layer. */
+  let movedByHand = Number.NEGATIVE_INFINITY;
+  function bodyMoved(event: Event) {
+    if (!(event.target instanceof Element && event.target.closest(LAYER_BOX))) {
+      movedByHand = performance.now();
+    }
+  }
+  /**
+   * Only a scroll the person makes shuts the open chip's layer: one this
+   * soon after their wheel or finger on the body. A scroll the layout makes
+   * leaves it open: the phone turning (the body scrolled 3ms after the
+   * resize, and the Project list shut), the keyboard rising, the chip
+   * brought back into sight (kit anchored.svelte.ts).
+   */
   function bodyScroll() {
-    // A scroll while a field in the open chip's layer holds the focus is
-    // the layer's chip brought back into sight as the keyboard rises (kit
-    // anchored.svelte.ts): the layer stays open with the field typed in.
-    if (
-      popover &&
-      !document.activeElement?.matches(
-        "[data-ns-pop] :is(input, textarea, [contenteditable])"
-      )
-    ) {
+    if (popover && performance.now() - movedByHand < BY_HAND_MS) {
       popover = null;
     }
   }
@@ -2498,6 +2508,8 @@
   data-vaul-no-drag
   inert={busy}
   onscroll={bodyScroll}
+  ontouchmove={bodyMoved}
+  onwheel={bodyMoved}
 >
   <!-- One popover surface for every chip in the form: the composer's and
          the chosen model's effort and permission chips glide between each

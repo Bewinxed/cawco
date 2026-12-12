@@ -609,8 +609,13 @@
                   </Button>
                 </div>
               </div>
+              <!-- In the sheet the folders run on in the surface, its one
+                   scroller, and pass under the foot that sticks to its floor:
+                   a scroller of their own there stood under the foot on a
+                   phone's short surface, a finger on them moving only them,
+                   so the rows under the foot could not be reached. -->
               <div
-                class="grid fai-scroll max-h-49 content-box-start gap-space-1 overflow-auto overscroll-contain p-space-2"
+                class="grid fai-scroll max-h-49 content-box-start gap-space-1 overflow-auto overscroll-contain p-space-2 in-data-ns-dialog:max-h-none in-data-ns-dialog:overflow-visible"
               >
                 {#if canGoUp}
                   <Button
