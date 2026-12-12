@@ -3,9 +3,9 @@
    * A drawer's own element, drawn through its Content primitive's `child`
    * (vaul-svelte patched to hand it on): bits-ui then holds the body's lock
    * only while it is open, and lets it go at once; closing, it lets presses
-   * through to the page (floating-presence `pressable`). It stands in the
-   * top layer where it renders (ui/top-layer), unless a host holds it
-   * (`hosted`).
+   * through to the page unless a scrim stands over it (pass-through). It
+   * stands in the top layer where it renders (ui/top-layer), unless a host
+   * holds it (`hosted`).
    *
    * Its entrance and its exit (vaul's slides, or the fades with less
    * motion) wait at their start until frames come in time again
@@ -15,7 +15,7 @@
    * where it rests.
    */
   import type { Snippet } from "svelte";
-  import { pressable } from "#lib/components/ui/floating-presence.js";
+  import { passThrough } from "#lib/components/ui/pass-through.svelte.js";
   import { ownPresses, topLayer } from "#lib/components/ui/top-layer.js";
   import { motionWait } from "#lib/platform/motion/motion-wait.svelte.js";
 
@@ -32,12 +32,19 @@
   } = $props();
 
   const moving = motionWait(() => open);
+  let frame = $state<HTMLElement | null>(null);
+  /** Closing, presses pass through it to the page, unless a scrim stands over it. */
+  const presses = passThrough(
+    () => open,
+    () => frame
+  );
 </script>
 
 <div
   {...props}
+  bind:this={frame}
   data-motion-waits={moving.waits || undefined}
-  style:pointer-events={pressable(open)}
+  style:pointer-events={presses.value}
   {@attach hosted ? undefined : topLayer}
   {@attach ownPresses}
 >

@@ -247,3 +247,82 @@ index dffcf102fa23b5ab751407901513910d06980e09..8ac48393cc206c48f4fce7e82c162cfc
              window.requestAnimationFrame(() => {
                  document.body.style.pointerEvents = "auto";
              });
+diff --git a/dist/use-position-fixed.svelte.js b/dist/use-position-fixed.svelte.js
+index 8dff5e61d98d16fcdfa6f4732e32d5fdea7df116..79d1c6cef3ca79c9e40f05e368ae7fd23c4e0b64 100644
+--- a/dist/use-position-fixed.svelte.js
++++ b/dist/use-position-fixed.svelte.js
+@@ -1,6 +1,4 @@
+ import { isSafari } from "./internal/browser.js";
+-import { onMount } from "svelte";
+-import { on } from "svelte/events";
+ import { watch } from "runed";
+ let previousBodyPosition = null;
+ /**
+@@ -20,6 +18,11 @@ export function usePositionFixed({ open, modal, nested, hasBeenOpened, preventSc
+             return;
+         // If previousBodyPosition is already set, don't set it again.
+         if (previousBodyPosition === null && open.current && !noBodyStyles.current) {
++            // Read here, where the body is pinned, not kept current from mount:
++            // reading `scrollY` brings the page's style and layout up to date,
++            // and a drawer that never pins the body (`noBodyStyles`) paid for
++            // it on every mount.
++            scrollPos = window.scrollY;
+             previousBodyPosition = {
+                 position: document.body.style.position,
+                 top: document.body.style.top,
+@@ -66,13 +69,6 @@ export function usePositionFixed({ open, modal, nested, hasBeenOpened, preventSc
+             previousBodyPosition = null;
+         }
+     }
+-    onMount(() => {
+-        function onScroll() {
+-            scrollPos = window.scrollY;
+-        }
+-        onScroll();
+-        return on(window, "scroll", onScroll);
+-    });
+     watch([() => modal.current, () => activeUrl], () => {
+         if (!modal.current)
+             return;
+diff --git a/dist/use-snap-points.svelte.js b/dist/use-snap-points.svelte.js
+index 643d6e686c0b38a4ff82670e586795fe25278219..e55e542381f7f3f6dbbeab4b2cea5a46af65f45e 100644
+--- a/dist/use-snap-points.svelte.js
++++ b/dist/use-snap-points.svelte.js
+@@ -4,17 +4,15 @@ import { isVertical, set } from "./helpers.js";
+ import { TRANSITIONS, VELOCITY_THRESHOLD } from "./internal/constants.js";
+ import { watch } from "runed";
+ export function useSnapPoints({ snapPoints, drawerNode: drawerNode, overlayNode: overlayNode, fadeFromIndex, setOpenTime, direction, container, snapToSequentialPoint, activeSnapPoint, open, isReleasing, }) {
+-    let windowDimensions = $state(typeof window !== "undefined"
+-        ? { innerWidth: window.innerWidth, innerHeight: window.innerHeight }
+-        : undefined);
++    // Bumped on each resize so the offsets are worked out again. The window's
++    // size is read only where the offsets are, and only with snap points:
++    // read at mount, it brought the page's style and layout up to date for
++    // every drawer, snap points or none.
++    let resized = $state(0);
+     onMount(() => {
+-        function onResize() {
+-            windowDimensions = {
+-                innerWidth: window.innerWidth,
+-                innerHeight: window.innerHeight,
+-            };
+-        }
+-        return on(window, "resize", onResize);
++        return on(window, "resize", () => {
++            resized++;
++        });
+     });
+     const isLastSnapPoint = $derived(activeSnapPoint.current === snapPoints.current?.[snapPoints.current.length - 1] || null);
+     const activeSnapPointIndex = $derived(snapPoints.current?.findIndex((snapPoint) => snapPoint === activeSnapPoint.current));
+@@ -26,6 +24,11 @@ export function useSnapPoints({ snapPoints, drawerNode: drawerNode, overlayNode:
+         !snapPoints.current);
+     const snapPointsOffset = $derived.by(() => {
+         open.current;
++        resized;
++        if (!snapPoints.current) {
++            return [];
++        }
++        const windowDimensions = typeof window !== "undefined";
+         const containerSize = container.current
+             ? {
+                 width: container.current.getBoundingClientRect().width,

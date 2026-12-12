@@ -20,8 +20,8 @@
  * `child` (vaul-svelte's drawer is patched to hand its `child` on), and
  * takes `restoreScrollDelay`, which the kit sets to 0. A sheet takes no
  * lock at all (sheet-content `preventScroll`): its scrim is its modality.
- * Each draws its content and scrim with `pressable`, so a closing one
- * blocks no press.
+ * Each draws its scrim with `pressable`, and its content with
+ * `passThrough` (pass-through.svelte.ts), so a closing one blocks no press.
  */
 
 /**

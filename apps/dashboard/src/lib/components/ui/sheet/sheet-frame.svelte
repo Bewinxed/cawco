@@ -39,7 +39,7 @@
    */
   import { type Snippet, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
-  import { pressable } from "#lib/components/ui/floating-presence.js";
+  import { passThrough } from "#lib/components/ui/pass-through.svelte.js";
   import { ownPresses, raise, topLayer } from "#lib/components/ui/top-layer.js";
   import { motionWait } from "#lib/platform/motion/motion-wait.svelte.js";
 
@@ -69,6 +69,12 @@
     }
     wasOpen = open;
   });
+
+  /** Closing, presses pass through it to the page, unless a scrim stands over it. */
+  const presses = passThrough(
+    () => open,
+    () => sheet
+  );
 
   /** Its entrance or exit waits for frames in time (`data-motion-waits`). */
   const moving = motionWait(() => open);
@@ -111,7 +117,7 @@
   data-motion-waits={moving.waits || undefined}
   data-offscreen={rest || undefined}
   data-rest={rest || undefined}
-  style:pointer-events={pressable(open)}
+  style:pointer-events={presses.value}
   style:--sheet-away={away}
   style:--sheet-room={room === undefined ? undefined : `${room}px`}
   data-layers-held={rest || comingIn || undefined}
