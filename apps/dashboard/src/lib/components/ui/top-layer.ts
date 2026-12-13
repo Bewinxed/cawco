@@ -46,13 +46,23 @@ const TO_SHOW = "data-to-show";
 const shownAt = new WeakMap<Element, number>();
 let shows = 0;
 
-/** Shown in the top layer, over every float shown before it, and the floats open inside it over it in turn. */
+/** A kept float at rest (shut, its exit played) says so on its own box (motion/rest). */
+const RESTS = "data-offscreen";
+
+/**
+ * Shown in the top layer, over every float shown before it, and the floats
+ * drawn inside it over it in turn. One at rest inside it stays where it
+ * stands, unseen, and is raised as it opens (`raise`).
+ */
 function show(node: HTMLElement): void {
   node.removeAttribute(TO_SHOW);
   node.showPopover();
   shows += 1;
   shownAt.set(node, shows);
   for (const inner of node.querySelectorAll<HTMLElement>(":popover-open")) {
+    if (inner.hasAttribute(RESTS)) {
+      continue;
+    }
     inner.hidePopover();
     inner.showPopover();
     shows += 1;
@@ -90,7 +100,8 @@ function scrimUnder(surface: HTMLElement): HTMLElement | null {
  * after its kept sheet opens), so two raises, one each, left whichever came
  * last on top: a kept phone sidebar opened under its own scrim, dimmed,
  * every tap landing on the scrim. Only what is already in the top layer is
- * shown again, besides `node` itself.
+ * shown again, besides `node` itself, and not the float shown last, which
+ * stands over every other already.
  */
 function stand(node: HTMLElement): void {
   const scrim = node.hasAttribute(SCRIM) ? node : scrimUnder(node);
@@ -100,7 +111,7 @@ function stand(node: HTMLElement): void {
       continue;
     }
     const shown = one.matches(":popover-open");
-    if (one !== node && !shown) {
+    if ((one !== node && !shown) || (shown && shownAt.get(one) === shows)) {
       continue;
     }
     if (shown) {
@@ -133,9 +144,6 @@ export function underScrim(node: HTMLElement): boolean {
   return false;
 }
 
-/** A kept float at rest (shut, its exit played) says so on its own box (motion/rest). */
-const RESTS = "data-offscreen";
-
 /** Out of the top layer and back where it renders, no longer a popover: the platform's `[popover]:not(:popover-open)` is `display: none`, which would take a kept float out of the layout. */
 function leave(node: HTMLElement): void {
   if (node.matches(":popover-open")) {
@@ -145,36 +153,43 @@ function leave(node: HTMLElement): void {
 }
 
 /**
- * In the top layer while it is drawn. A float kept in the page while shut
- * (the phone's sidebar, the glass's hanging card, New Session's popovers)
- * stands there from the open that ends its rest until its exit has played
- * and it rests again (`data-offscreen` on its own box), and at rest is
- * back where it renders, unseen: shown as it mounted shut, it stood in the
- * top layer unseen for the page's life, and its show laid out the page
- * being hydrated (71ms of a conversation's load at a phone's width,
- * Chromium at 4x CPU).
+ * In the top layer from the first time it is drawn. A float kept in the page
+ * while shut (the phone's sidebar and its scrim, the glass's hanging card,
+ * New Session's popovers) mounts at rest (`data-offscreen` on its own box)
+ * and stays where it renders until the open that first ends its rest:
+ * shown as it mounted shut, its show laid out the page being hydrated (71ms
+ * of a conversation's load at a phone's width, Chromium at 4x CPU). Once
+ * shown it stays in the top layer, at rest too, unseen by its own rest
+ * (away and skipped, or invisible), so a later open moves nothing in or out
+ * of it. Each entry and exit builds the float's whole box tree again: the
+ * phone's sidebar, taken out at each rest, spent 160 to 230ms of each
+ * open's tap showing itself (about 100ms in `showPopover` alone, its style
+ * already worked out), and 40 to 120ms more shown again over its scrim,
+ * which mounted after it (1,189 elements, Chromium at 4x CPU).
  */
 export const topLayer: Attachment<HTMLElement> = (node) => {
   if (held(node)) {
     return;
   }
   const place = () => {
-    if (node.hasAttribute(RESTS)) {
-      leave(node);
-    } else if (!node.matches(":popover-open")) {
+    if (!(node.hasAttribute(RESTS) || node.matches(":popover-open"))) {
       node.popover = "manual";
       stand(node);
     }
   };
-  placeOnceMounted({
+  const placed: Placing = {
+    node,
     shut: () => {
       if (!(node.hasAttribute(RESTS) || node.matches(":popover-open"))) {
         node.setAttribute(TO_SHOW, "");
       }
     },
     place,
-  });
-  const rests = new MutationObserver(place);
+  };
+  placeOnceMounted(placed);
+  // Its first open, with every float whose rest ends in the same flush (its
+  // scrim): shown once, together, the scrim first.
+  const rests = new MutationObserver(() => placeOnceMounted(placed));
   rests.observe(node, { attributes: true, attributeFilter: [RESTS] });
   return () => {
     placing.delete(place);
@@ -184,8 +199,9 @@ export const topLayer: Attachment<HTMLElement> = (node) => {
   };
 };
 
-/** A float mounted in the task now running: held unshown, then placed. */
+/** A float mounted, or first drawn, in the task now running: held unshown, then placed. */
 interface Placing {
+  node: HTMLElement;
   place: () => void;
   /** Held out of the page's style until its own show (`data-to-show`). */
   shut: () => void;
@@ -196,7 +212,8 @@ const placing = new Map<() => void, Placing>();
 
 /**
  * A float is placed once the flush that mounts it is done, with every
- * float mounted in that flush, in the order they mounted. `showPopover`
+ * float mounted in that flush, in the order they mounted, each scrim before
+ * the rest, so a surface is shown once, over its scrim. `showPopover`
  * brings the document's style and layout up to date: called as each float
  * mounted, between the writes that built the rest, it styled New Session's
  * sheet three times over as it was built (its surface, then its scrim, which
@@ -220,7 +237,14 @@ function placeOnceMounted(one: Placing): void {
         each.shut();
       }
       for (const each of now) {
-        each.place();
+        if (each.node.hasAttribute(SCRIM)) {
+          each.place();
+        }
+      }
+      for (const each of now) {
+        if (!each.node.hasAttribute(SCRIM)) {
+          each.place();
+        }
       }
     });
   }
@@ -228,13 +252,36 @@ function placeOnceMounted(one: Placing): void {
 }
 
 /**
- * Shows a float in the top layer again, over every float shown since it
- * was, a surface over its scrim (`stand`): a float kept in the page while
- * shut (a kept sheet and its scrim, a kit layer kept mounted) as it opens,
- * and the toasts' layer as a toast arrives.
+ * Whether a float drawn in the top layer was shown after `node`, so stands
+ * over it: neither its own scrim or surface, nor a float inside it, nor one
+ * at rest, which is drawn nowhere.
+ */
+function overtaken(node: HTMLElement): boolean {
+  const at = shownAt.get(node) ?? 0;
+  const pair = node.hasAttribute(SCRIM) ? surfaceOver(node) : scrimUnder(node);
+  for (const other of document.querySelectorAll<HTMLElement>(":popover-open")) {
+    if (
+      other !== node &&
+      other !== pair &&
+      !node.contains(other) &&
+      !other.hasAttribute(RESTS) &&
+      (shownAt.get(other) ?? 0) > at
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Shows a float in the top layer again, a surface over its scrim (`stand`),
+ * when a float drawn there was shown since it was: a float kept in the page
+ * while shut (a kept sheet and its scrim, a kit layer kept mounted) as it
+ * opens, and the toasts' layer as a toast arrives. One already over every
+ * float drawn stays where it stands, its box tree untouched.
  */
 export function raise(node: HTMLElement): void {
-  if (node.matches(":popover-open")) {
+  if (node.matches(":popover-open") && overtaken(node)) {
     stand(node);
   }
 }
