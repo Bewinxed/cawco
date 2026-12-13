@@ -32,7 +32,7 @@
  * it is placed (`data-placing`, popover-content.svelte's `popMotion`) and
  * opens from there with the side known. In a browser whose anchors stand
  * where their element is laid out rather than where its transforms draw it
- * (core `anchorsFollowTransforms`: Firefox, Safari 26), the layer is moved
+ * (core `needsShifts`: Firefox, Safari 26), the layer is moved
  * by the anchor's transform then too, never on a frame of its own.
  */
 
@@ -476,9 +476,6 @@ function placeStyle(given: Placement): Record<string, string> {
     // whether a primitive already decides this: it does, and the kit had
     // overridden it with `most-block-size`, which sorts the base side in
     // too, so a top tooltip in the screen's upper half opened below.
-    // Each try written as the engines read it back (its rule's name, then
-    // its flip), so a placing that compares what it would write with what
-    // is written finds them the same, and does not write it again.
     "position-try-fallbacks": tried.join(", "),
     // Its room's width (its area's, which spans it), less its margins.
     "inline-size": place.spans
@@ -788,6 +785,28 @@ const found = (at: Element | string): Element | null =>
 const aimOf = (place: Placement, anchor: DOMRect): DOMRect =>
   (place.pointsAt && found(place.pointsAt)?.getBoundingClientRect()) || anchor;
 
+/** The box a placing's probes stand in ({@link probesIn}). */
+let probes: HTMLElement | null = null;
+
+/**
+ * Where a placing's probes stand (core `transformShifts`): one empty fixed
+ * box of the kit's own, so a probe added and taken away restyles that box
+ * alone. Added to the body and taken from it, each probe restyled the whole
+ * page: about 200ms apiece in Mobile Safari on an idle conversation of
+ * 4,650 elements, 2ms inside a button (iOS 18.5 Simulator, 2026-12-13).
+ */
+function probesIn(doc: Document): HTMLElement {
+  if (probes?.isConnected && probes.ownerDocument === doc) {
+    return probes;
+  }
+  probes = doc.createElement("div");
+  probes.dataset.anchorProbes = "";
+  probes.style.cssText =
+    "all:initial;position:fixed;top:0;left:0;width:0;height:0;visibility:hidden;pointer-events:none";
+  doc.body.append(probes);
+  return probes;
+}
+
 /**
  * The layer's attachment, on its fixed box round the surface: names its
  * anchor, writes where it stands, and reads the side it took at each open.
@@ -838,6 +857,19 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
     /** Its gutter, as the site says it now: how far in from its room's edges its seat is kept. */
     let gutter = untrack(placement).collisionPadding ?? 0;
     let wasOpen = false;
+    /**
+     * What its placing last wrote on it, by property, which a placing
+     * compares with what it would write now. Read back from its style, a
+     * property the browser does not know (`position-try-fallbacks` before
+     * Safari 26) or writes another way never read the same, and the layer
+     * was placed again on every frame for as long as it stood open (a
+     * rehearsed card, opened unseen, kept an idle page drawing).
+     */
+    const wrote = new Map<string, string>();
+    const put = (property: string, value: string) => {
+      wrote.set(property, value);
+      layer.style.setProperty(property, value);
+    };
     /** The side it took at its last placing. */
     let took: LayerSide | null = null;
     /** Its anchor stood in the screen's lower half at its last placing (`Placement.above`). */
@@ -1061,16 +1093,16 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       // transform: measured here, at the open, never on a frame of its own.
       const [shift] = transformShifts(
         [{ anchor, name, point: facing[wanted] }],
-        () => document.body
+        (on) => probesIn(on.ownerDocument)
       );
       set.translate = shiftTranslate(shift);
       const unset = Object.entries(set).filter(
-        ([property, value]) => layer.style.getPropertyValue(property) !== value
+        ([property, value]) => (wrote.get(property) ?? "") !== value
       );
       if (unset.length > 0) {
         placeNext = () => {
           for (const [property, value] of unset) {
-            layer.style.setProperty(property, value);
+            put(property, value);
           }
         };
         sized.request();
@@ -1127,7 +1159,7 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       const place = placement();
       const style = placeStyle({ ...place, above: roomAbove });
       for (const [property, value] of Object.entries(style)) {
-        layer.style.setProperty(property, value);
+        put(property, value);
       }
       gutter = place.collisionPadding ?? 0;
       seat?.keep(gutter);
