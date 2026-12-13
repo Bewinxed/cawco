@@ -20,6 +20,10 @@
    * center the whole block!"; board pin 48, "some illustrations are on the
    * left and some are centered"). The measure is fixed, never its words'
    * width, so every figure stands at the same place in every room.
+   * `centred`, the one exception he asked for: a state standing in a list's
+   * place, a harness the machine lacks in New Session's model list (his
+   * pin 15 on the New Session chips graph, 2026-12-13: "put everything
+   * centered"), its figure, words and ways on the room's centre both ways.
    *
    * `icon`, an empty inside one section of a larger page or form (a
    * page's skills group, a form's machines): the glyph in the lead column
@@ -49,6 +53,12 @@
       pad: {
         pane: "px-space-6",
         transcript: "px-space-6 max-desk:px-space-4",
+      },
+      // The room's centre both ways: the block itself (`my-auto` in a flex
+      // or grid room; an overflowing room keeps its top), its measure, and
+      // every line in it.
+      centred: {
+        true: "mx-auto my-auto self-center justify-self-center text-center",
       },
     },
   });
@@ -104,7 +114,10 @@
     size: "sm" | undefined;
   }
 
-  type EmptyStateLooks = Pick<VariantProps<typeof emptyStateVariants>, "pad"> &
+  type EmptyStateLooks = Pick<
+    VariantProps<typeof emptyStateVariants>,
+    "pad" | "centred"
+  > &
     Pick<VariantProps<typeof emptyActionVariants>, "actionWidth">;
 </script>
 
@@ -149,6 +162,18 @@
         /** The product's own Caw, standing beside the figure on its ground line. */
         caw?: Snippet;
         icon?: never;
+        figure?: never;
+        inline?: false;
+      }
+    | {
+        /**
+         * The panel's empty about one thing with a mark of its own, drawn in
+         * the figure's place (a harness the machine lacks: its mark).
+         */
+        figure: Snippet;
+        scene?: never;
+        caw?: never;
+        icon?: never;
         inline?: false;
       }
     | {
@@ -156,6 +181,7 @@
         icon: Component;
         scene?: never;
         caw?: never;
+        figure?: never;
         inline?: boolean;
       };
 
@@ -258,6 +284,7 @@
     icon: Mark,
     scene,
     caw,
+    figure,
     title,
     line,
     primary,
@@ -274,6 +301,7 @@
     retryingLabel = commonWords.tryingAgain,
     inline = false,
     pad,
+    centred,
     actionWidth,
     class: className,
     ...restProps
@@ -281,7 +309,7 @@
 
   /** Its look by its picture and its room: a figure's, a strip's, or a section's. */
   function lookOf(): "scene" | "inline" | "lead" {
-    if (scene) {
+    if (scene || figure) {
       return "scene";
     }
     return inline ? "inline" : "lead";
@@ -383,12 +411,12 @@
   </div>
 {/snippet}
 
-{#if scene}
+{#if scene || figure}
   <!-- A scene that shows on its own fades in on the base clock; one a
        skeleton hands over keeps the hand-over's own fade. -->
   <div
     class={cn(
-      emptyStateVariants({ look: "scene", pad }),
+      emptyStateVariants({ look: "scene", pad, centred }),
       "motion-safe:not-in-data-[slot=skeleton-of]:animate-fade-in",
       className
     )}
@@ -400,7 +428,8 @@
     <!-- One reading measure: the figure centred over it, the words and the
          ways on its start edge. -->
     <div
-      class="grid w-full max-w-ch-60 justify-items-start gap-space-2"
+      class="grid w-full max-w-ch-60 justify-items-start gap-space-2 data-centred:mx-auto data-centred:justify-items-center"
+      data-centred={centred || undefined}
       data-slot="empty-measure"
     >
       <!-- The figure, Caw beside it on its ground line where he has a part;
@@ -409,7 +438,11 @@
         class="mb-space-2 flex max-w-full items-end gap-space-3 justify-self-center"
         data-slot="empty-figure"
       >
-        <div class="min-w-0"><EmptyFigure svg={figureOf(scene)} /></div>
+        <div class="min-w-0">
+          {#if scene}<EmptyFigure
+              svg={figureOf(scene)}
+            />{:else}{@render figure?.()}{/if}
+        </div>
         {#if caw}
           <div class="flex-none">{@render caw()}</div>
         {/if}

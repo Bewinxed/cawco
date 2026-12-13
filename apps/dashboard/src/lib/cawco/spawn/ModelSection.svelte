@@ -212,6 +212,7 @@
     shownOff &&
       (shownOff.unsigned
         ? {
+            harness: shownOff.id,
             title: accountsWords.problem.missingOn(machineName, 0),
             act: {
               label: accountsWords.setup.openAccounts,
@@ -221,6 +222,7 @@
             block: null,
           }
         : {
+            harness: shownOff.id,
             title: spawnWords.model.harnessNotOn(
               harnessName(shownOff.id),
               machineName
@@ -247,6 +249,24 @@
   /** What stands in the list's place: the swap's own slide while a harness's rows come in, else a fade. */
   const noneIn = (node: HTMLElement) =>
     swap.phase === "in" && motionOk.current ? { duration: 0 } : crossIn(node);
+  /**
+   * The pane's views swapping as the rows do (motion/list-swap): the
+   * chosen harness's search and list, and the state of a harness pressed
+   * that can't be chosen. The view going leaves the way the rows leave, the
+   * one coming slides in as the first row would, from the side the rail
+   * moved toward; nothing in the pane is laid out again, the state standing
+   * over the list's place.
+   */
+  const pane = new ListSwap<never>();
+  /** The search and the list as a view: leaving as a state comes, coming in as it goes. */
+  const viewAnim = $derived(fix ? pane.leaveAnim() : pane.rowAnim(0));
+  /** The state leaving, held where it stood as it goes. */
+  const offOut = (node: HTMLElement) => {
+    node.inert = true;
+    node.style.pointerEvents = "none";
+    node.style.animation = pane.leaveAnim();
+    return { duration: motionOk.current ? ListSwap.leaveEnd() : 0 };
+  };
   const toolsIn = (node: HTMLElement) =>
     motionOk.current ? receive(node, TOOLS) : crossIn(node);
   const toolsOut = (node: HTMLElement) => {
@@ -257,29 +277,43 @@
     return () => lifting(node, pinned(node), glide());
   };
 
-  $effect(() => {
+  /** The view the pane last stood on: a harness's state (`off`), or the list, and the harness the rail stood on. */
+  let was = untrack(() => ({
+    off: shownOff?.id ?? null,
+    at: shownOff?.id ?? harness,
+  }));
+  // Before the DOM updates, so the rows leaving and the view going are
+  // drawn from the frame that changes them (DecisionsView's swap).
+  $effect.pre(() => {
+    const off = shownOff?.id ?? null;
     const next = harness;
-    if (next === untrack(() => listHarness)) {
-      return;
-    }
-    // The new list mounts immediately and the old rows keep animating in a
-    // layer above it, so the two staggers overlap. Swapping only after the
-    // exit finished left a dead beat between them, and it also froze `pick`
-    // for the whole of that wait.
-    // The rows leaving keep the lead they were drawn with: read from the
-    // harness coming in, their makers' marks flashed in as they left.
-    leavingUnled = untrack(() => oneMaker);
-    swap.swap(
-      untrack(() => rows),
-      HARNESSES.indexOf(next) > HARNESSES.indexOf(untrack(() => listHarness))
-        ? 1
-        : -1
-    );
-    listHarness = next;
-    query = "";
-    // A different catalogue entirely; keeping the old scroll offset would
-    // land mid-list and misalign the layer that is animating out.
-    untrack(() => list)?.scrollTo({ top: 0 });
+    const at = off ?? next;
+    untrack(() => {
+      const dir = HARNESSES.indexOf(at) >= HARNESSES.indexOf(was.at) ? 1 : -1;
+      if (off !== was.off) {
+        pane.swap([], dir);
+      }
+      if (next !== listHarness) {
+        // List to list, the rows swap: the new ones mount at once and the
+        // old ones keep animating in a layer above them, the two staggers
+        // overlapping. Swapping only after the exit finished left a dead
+        // beat between them, and froze `pick` for the whole of that wait.
+        // The rows leaving keep the lead they were drawn with: read from
+        // the harness coming in, their makers' marks flashed in as they
+        // left. From a harness's state, the list was never on screen: it
+        // comes in whole as the view does, nothing leaving it.
+        if (was.off === null && off === null) {
+          leavingUnled = oneMaker;
+          swap.swap(rows, dir);
+        }
+        listHarness = next;
+        query = "";
+        // A different catalogue entirely; keeping the old scroll offset
+        // would land mid-list and misalign the layer that is animating out.
+        list?.scrollTo({ top: 0 });
+      }
+      was = { off, at };
+    });
   });
 
   const recent = $derived(models.recentFor(listHarness, machineIds));
@@ -444,11 +478,15 @@
       {/if}
       <div data-slot="pick" class="relative grid min-w-0">
         <!-- The search and the list stand built and keep the pane's size
-           while a harness that can't be chosen shows its state over them. -->
+           while a harness that can't be chosen shows its state over them:
+           they leave as a view (`pane`), held gone by its fill (`both`);
+           without motion, nothing leaves and they are hidden. -->
         <div
-          class="contents data-off:invisible"
-          data-off={fix ? "" : undefined}
+          data-slot="pick-view"
+          class="grid min-w-0 data-gone:invisible"
+          data-gone={(fix && viewAnim === "none") || undefined}
           inert={Boolean(fix)}
+          style:animation={viewAnim}
         >
           <label
             data-slot="search"
@@ -619,30 +657,34 @@
             {/each}
           </div>
         </div>
-        {#if fix}
+        {#each fix ? [fix] : [] as off (off.harness)}
           <!-- Its state in the list's place: why it can't be chosen on this
              machine, and its way on: its Install, run here, or Accounts,
-             which the frame closes for. -->
+             which the frame closes for. Keyed by its harness, so pressing
+             another that can't be chosen swaps it as a view too. -->
           <div
             data-slot="off"
-            class="absolute inset-0 overflow-y-auto px-space-3"
-            in:noneIn
-            out:crossOut
-            style:animation={swap.rowAnim(0)}
+            class="absolute inset-0 flex flex-col overflow-y-auto px-space-3"
+            out:offOut
+            style:animation={pane.rowAnim(0)}
           >
-            <!-- Illustrated, meaningful, recoverable: its figure, what
-                 happened, and its way on: the machine's Install
-                 (HarnessBlock, its why said by the title), or Accounts. -->
-            {#if fix.block && refusal}
-              {@const block = fix.block}
+            <!-- Illustrated, meaningful, recoverable, centred in the list's
+                 place: the harness's own mark, what happened, and its way
+                 on: the machine's Install (HarnessBlock, its why said by
+                 the title), or Accounts. Its way is neutral: Start stays
+                 the form's one primary, the chosen harness unchanged. -->
+            {#if off.block && refusal}
+              {@const block = off.block}
               {@const at = refusal}
-              <EmptyState actionSize="sm" scene="tools" title={fix.title}>
-                {#snippet more(look)}
+              <EmptyState actionSize="sm" centred title={off.title}>
+                {#snippet figure()}
+                  <HarnessLogo class="size-12" harness={off.harness} />
+                {/snippet}
+                {#snippet more()}
                   <HarnessBlock
                     {block}
                     machineId={at.machineId}
                     online={at.online}
-                    primary={look.primary}
                     said
                   />
                 {/snippet}
@@ -650,13 +692,17 @@
             {:else}
               <EmptyState
                 actionSize="sm"
-                primary={fix.act}
-                scene={fix.act ? "accounts" : "tools"}
-                title={fix.title}
-              />
+                centred
+                secondary={off.act}
+                title={off.title}
+              >
+                {#snippet figure()}
+                  <HarnessLogo class="size-12" harness={off.harness} />
+                {/snippet}
+              </EmptyState>
             {/if}
           </div>
-        {/if}
+        {/each}
       </div>
     </div>
   </InputGroup.Root>
