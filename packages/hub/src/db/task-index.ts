@@ -3,7 +3,7 @@
 import type { TaskLinkSummary } from "@cawco/core/external-items";
 import type { OfferedMode } from "@cawco/core/harness/modes";
 import type { RoutineTarget } from "@cawco/core/routine-kinds";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { DbCore } from "./core";
 import {
   projects,
@@ -77,6 +77,8 @@ export type TaskIndexRow = typeof projectTasks.$inferSelect & {
 export interface TaskIndexDb {
   /** Forgets the index rows of task files that are gone. */
   readonly dropTaskIndex: (projectId: string, paths: string[]) => void;
+  /** The title of a project's newest task, the highest id it indexes; null with none. */
+  readonly newestTaskTitle: (projectId: string) => string | null;
   /** Files or refreshes rows of a project's task index, each by its file's path, its lists with it. */
   readonly putTaskIndex: (rows: TaskIndexRow[]) => void;
   /** Every row of a project's task index, in id order. */
@@ -223,6 +225,14 @@ export const taskIndexDb = (core: DbCore): TaskIndexDb => {
           ),
         }));
     },
+    newestTaskTitle: (projectId) =>
+      db
+        .select({ title: projectTasks.title })
+        .from(projectTasks)
+        .where(eq(projectTasks.projectId, projectId))
+        .orderBy(desc(projectTasks.number), desc(projectTasks.path))
+        .limit(1)
+        .get()?.title ?? null,
     taskWaiters: (projectId, taskId) =>
       db
         .select({ id: projectTasks.id, path: projectTasks.path })

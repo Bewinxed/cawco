@@ -61,6 +61,7 @@ export const createProjectOut =
             : [],
       })),
       primaryPlaceId: checkoutOf(project)?.id ?? null,
+      newestTask: db.newestTaskTitle(project.id),
       ...kept,
     };
   };

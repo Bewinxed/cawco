@@ -75,6 +75,13 @@ export interface ProjectRow {
   /** Its links, one per repository, `host/owner/repo`, oldest first. */
   links: string[];
   name: string;
+  /**
+   * The title of its newest task (the highest id), null with none: what a
+   * Caw with no focus of its own stands for in the sidebar (the dashboard's
+   * `railTitle`). Read again on `projects.changed`, which the hub sends as it
+   * changes (server.ts `tasksMoved`). Absent from a hub before it.
+   */
+  newestTask?: string | null;
   /** What an issue or comment from an outsider does (hub outsiders.ts): held in Needs you, or a session started. */
   outsiders: OutsiderRule;
   places: ProjectPlace[];

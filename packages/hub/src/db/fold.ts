@@ -271,6 +271,16 @@ export const foldDb = (core: DbCore): FoldDb => {
     const parent = members
       .map((member) => member.parentInstanceId)
       .find((id) => id !== null && !ids.includes(id));
+    // The person's marks on it, each its newest on any member: one session
+    // to them, so their last word to it, their Done and their last look
+    // carry on. Left on the survivor's own, a project's Caw continued at its
+    // account's limit lost the person's last word and left Recent (origin
+    // `project`, nothing written to it yet), and a Done session came back.
+    const newest = (key: "wroteAt" | "doneAt" | "seenAt"): Date | null =>
+      members.reduce<Date | null>((at, member) => {
+        const own = member[key];
+        return own && (!at || own.getTime() > at.getTime()) ? own : at;
+      }, null);
     // Its conversations: the former rows' first, in the order they began,
     // then the survivor's own. They are the survivor's alone from here: a
     // former's own rows go now, as a former still running keeps its row
@@ -295,6 +305,9 @@ export const foldDb = (core: DbCore): FoldDb => {
         delegateType: first("delegateType"),
         delegateTypeProject: first("delegateTypeProject"),
         derivedTitle: root.derivedTitle ?? survivor.derivedTitle,
+        wroteAt: newest("wroteAt"),
+        doneAt: newest("doneAt"),
+        seenAt: newest("seenAt"),
         ...(survivor.titleSource === "owner"
           ? {}
           : {

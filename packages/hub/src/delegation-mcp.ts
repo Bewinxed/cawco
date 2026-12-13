@@ -475,6 +475,8 @@ export function createDelegationMcp(options: {
   fleet: Fleet;
   /** Who decides' kinds, listed in every session's instructions as it starts (core decides.ts `kindsLine`). */
   decidesKinds: () => readonly Kind[];
+  /** Whether `row` is its project's conversation, Caw (caw.ts `isProjectConversation`): its instructions say how it names itself. */
+  isCaw: (row: InstanceRow) => boolean;
   /** Every former id, by the id its session has now (db `formerIds`). */
   formerIds: () => Record<string, string>;
   /** Whether `leadId` is the conversation of the project of the work item `instanceId` runs (work-items.ts `ledBy`). */
@@ -1627,7 +1629,8 @@ export function createDelegationMcp(options: {
     handoffInstructions(
       { mayStart: bound ? bound.mayStart : [ANY_TYPE] },
       listableOf(bound),
-      options.decidesKinds()
+      options.decidesKinds(),
+      bound !== undefined && options.isCaw(bound)
     );
 
   /** Every MCP call running now, or answered a moment ago, that its harness can still cut (call-cuts.ts). */

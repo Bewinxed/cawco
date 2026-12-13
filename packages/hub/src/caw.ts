@@ -1416,6 +1416,16 @@ export const createCaw = ({
 
   const api = {
     tell,
+    /**
+     * Whether `row` is its project's conversation, or one starting to be
+     * (named its project's only once its first words are taken,
+     * {@link startConversation}): its process may read its instructions in
+     * between.
+     */
+    isConversation: (session: Pick<InstanceRow, "id" | "projectId">): boolean =>
+      isProjectConversation(session, db.project) ||
+      (!!session.projectId &&
+        startingIds.get(session.projectId) === session.id),
     /** Where a project's sessions start (triggers.ts): its checkout, else its folder. */
     placeFor: async (project: ProjectRow) => {
       const place = await placeFor(project);

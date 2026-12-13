@@ -568,34 +568,52 @@ export const mediaCalls = ({
 };
 
 /** A session naming itself. */
-export const titleCalls = ({ db }: Pick<SessionCallsDeps, "db">) => ({
+export const titleCalls = ({ db }: Pick<SessionCallsDeps, "db">) => {
   /**
-   * The session naming itself (`set_title`): the title it asks, or the
-   * problem that says why not, with the owner's name in the answer once the
-   * owner has renamed it.
+   * A project's Caw is named by what it is on now: the sidebar draws its
+   * mark, which says Caw, under its project's name, so a title that says
+   * either again tells the person nothing (the dashboard's `railTitle`).
    */
-  setTitle: (id: string, asked: string) => {
-    const title = asked.trim();
-    const misfit = titleProblem(title);
-    if (misfit) {
-      return problem(400, { code: "title-invalid", detail: misfit });
+  const cawTitleProblem = (id: string, title: string): string | null => {
+    const [row] = db.getInstancesByIds([id]);
+    const project = row?.projectId ? db.project(row.projectId) : undefined;
+    if (project?.conversationInstanceId !== id) {
+      return null;
     }
-    const result = db.nameInstance(id, title, "agent");
-    if (!result) {
-      return problem(404, {
-        code: "no-session",
-        detail: `no session ${id}`,
-      });
-    }
-    if (!result.named) {
-      return problem(409, {
-        code: "owner-named-session-so",
-        detail: `The owner named this session "${result.row.title}", so set_title leaves it alone. Carry on with the task; do not call set_title again.`,
-      });
-    }
-    return `Named this session "${title}".`;
-  },
-});
+    const said = title.toLocaleLowerCase();
+    return said === "caw" || said === project.name.trim().toLocaleLowerCase()
+      ? `Caw's mark and the project's name "${project.name}" already stand beside this title: name what you are on now, 3–6 plain words, verb first, like "Measure Arabic encoders for reader".`
+      : null;
+  };
+  return {
+    /**
+     * The session naming itself (`set_title`): the title it asks, or the
+     * problem that says why not, with the owner's name in the answer once the
+     * owner has renamed it.
+     */
+    setTitle: (id: string, asked: string) => {
+      const title = asked.trim();
+      const misfit = titleProblem(title) ?? cawTitleProblem(id, title);
+      if (misfit) {
+        return problem(400, { code: "title-invalid", detail: misfit });
+      }
+      const result = db.nameInstance(id, title, "agent");
+      if (!result) {
+        return problem(404, {
+          code: "no-session",
+          detail: `no session ${id}`,
+        });
+      }
+      if (!result.named) {
+        return problem(409, {
+          code: "owner-named-session-so",
+          detail: `The owner named this session "${result.row.title}", so set_title leaves it alone. Carry on with the task; do not call set_title again.`,
+        });
+      }
+      return `Named this session "${title}".`;
+    },
+  };
+};
 
 /** Pausing a machine and starting it again. */
 export const machinePauseCalls = ({
