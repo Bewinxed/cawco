@@ -16,6 +16,7 @@ import { compactionMarkComing } from "./compaction-mark";
 import { LANDING_HOLD_MS, type Landing } from "./kept-place.svelte";
 import type { Row } from "./rows";
 import { rowsBox } from "./rows-box";
+import type { Tail } from "./scroll-pin.svelte";
 
 export interface ListLandingHost {
   readonly active: boolean;
@@ -41,7 +42,8 @@ export interface ListLandingHost {
     following: number | null;
     readonly list: unknown;
     readonly listing: HTMLElement | undefined;
-    readonly pinBottom: () => void;
+    readonly pinBottom: (tail?: Tail | null) => void;
+    readonly readTail: () => Tail | null;
     readonly scroller: HTMLElement | undefined;
     readonly standsAway: () => void;
   };
@@ -83,7 +85,18 @@ export class ListLanding {
    * 4–10ms of style for `tailTop`'s rect in a release's frames).
    */
   readonly #lander = frameObserver(null, {
-    inside: () => (this.#landDue ? () => this.landInFrame() : undefined),
+    // The tail read with the delivery's reads, on the layout just done and
+    // before any site's write; the land made among the writes from it.
+    // Read among the writes instead, an earlier site's write left the page
+    // to lay out again for `tailTop`'s rect (WebKit: about 0.8ms of style
+    // a release).
+    inside: () => {
+      if (!this.#landDue) {
+        return;
+      }
+      const tail = this.#host.pin.readTail();
+      return () => this.landInFrame(tail);
+    },
   });
 
   /** A land asked for is let go of: the scroller it would put at its end is gone. */
@@ -173,7 +186,7 @@ export class ListLanding {
   }
 
   /** The already-landed half of `land`, in the frame after it was called for. */
-  landInFrame = (): void => {
+  landInFrame = (tail?: Tail | null): void => {
     this.#landDue = false;
     // A tail far off — a tab back from a long absence, the jump back from far
     // up — lands at the rows' estimated sizes; the rows it lands among are
@@ -186,7 +199,7 @@ export class ListLanding {
     )) {
       return;
     }
-    this.#host.pin.pinBottom();
+    this.#host.pin.pinBottom(tail);
     this.settle();
   };
 
