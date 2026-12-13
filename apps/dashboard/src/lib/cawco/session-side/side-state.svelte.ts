@@ -30,10 +30,22 @@ const KeptPaneShape = z.object({
   tab: z.enum(SIDE_TABS),
 });
 type KeptPane = z.output<typeof KeptPaneShape>;
-const KeptPanesShape = z.record(z.string(), KeptPaneShape);
+const KeptPanesShape = z.record(z.string(), z.unknown());
 
+/**
+ * The document's panes, each read on its own: one a build no longer reads
+ * (a tab since renamed) is left out, the rest kept, never the whole
+ * document lost for one entry.
+ */
 const keptOf = (raw: string | null): Record<string, KeptPane> =>
-  parseJson(raw, KeptPanesShape, {});
+  Object.fromEntries(
+    Object.entries(parseJson(raw, KeptPanesShape, {})).flatMap(
+      ([viewId, entry]) => {
+        const read = KeptPaneShape.safeParse(entry);
+        return read.success ? [[viewId, read.data]] : [];
+      }
+    )
+  );
 
 /** This browser's own document, read once and then written through. */
 let own = $state<Record<string, KeptPane>>(keptOf(stored("local", KEY)));
