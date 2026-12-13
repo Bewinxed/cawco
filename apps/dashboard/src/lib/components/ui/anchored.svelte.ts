@@ -396,6 +396,30 @@ function seatFor(layer: HTMLElement, box: HTMLElement, again = false): void {
   }
 }
 
+/**
+ * Whether a seat drawn at `drawn` stands elsewhere than a layout now would
+ * put it: on its anchor's box `at`, each edge kept `gutter` inside the
+ * viewport. A scroll moves a seat by the offset its anchor took at its last
+ * layout, which is where a layout would put it while its anchor stands
+ * inside the room; only an anchor running past the room's edge has a clamp
+ * the shift leaves behind.
+ */
+function seatStale(drawn: DOMRect, at: DOMRect, gutter: number): boolean {
+  const room = document.documentElement;
+  const keep = (v: number, size: number) =>
+    Math.min(Math.max(v, gutter), size - gutter);
+  const left = keep(at.left, room.clientWidth);
+  const top = keep(at.top, room.clientHeight);
+  const width = Math.max(0, keep(at.right, room.clientWidth) - left);
+  const height = Math.max(0, keep(at.bottom, room.clientHeight) - top);
+  return [
+    drawn.left - left,
+    drawn.top - top,
+    drawn.width - width,
+    drawn.height - height,
+  ].some((off) => Math.abs(off) > 0.5);
+}
+
 /* ----------------------------------------------------------- the CSS side */
 
 const BLOCK = new Set<LayerSide>(["top", "bottom"]);
@@ -915,6 +939,8 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       within: Element;
     } | null = null;
     let seat: ReturnType<typeof makeSeat> | null = null;
+    /** A scroll moved its anchor since its last placing (`follower`). */
+    let followDue = false;
     /** Its gutter, as the site says it now: how far in from its room's edges its seat is kept. */
     let gutter = untrack(placement).collisionPadding ?? 0;
     let wasOpen = false;
@@ -1021,7 +1047,14 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
      * screen with its anchor (a tab's menu as the strip scrolls). Put back
      * in its box (`seatFor`), the seat is laid out on its anchor where it is
      * now, kept inside its room, and the layer turns there; then its side is
-     * read. Written in a frame's callbacks, read in that frame's delivery.
+     * read. It is put back only on a scrolled frame whose read (`seatStale`,
+     * in the frame's delivery) finds it elsewhere than a layout would put
+     * it, which is only while its anchor runs past the room's gutter. Put
+     * back on every scrolled frame, the move cost 9ms a frame in Mobile
+     * Safari 27.2 on a page of 4,426 elements, wherever the seat stood (an
+     * open menu's scroll at 26ms a frame, 17ms with none). Now a scroll
+     * inside the room puts it back never (17ms a frame, as with no menu),
+     * and one past the edge about every other frame, each of those 27ms.
      */
     const follower: Follower = {
       moves: (target) => {
@@ -1034,10 +1067,19 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
         if (!(wasOpen && anchor && seat)) {
           return;
         }
-        seatFor(layer, seat.box, true);
+        followDue = true;
         ask(false);
       },
     };
+
+    /**
+     * Whether its seat, after a scroll, stands elsewhere than a layout would
+     * put it now (`seatStale`); a frame's held layer always is, its room
+     * the frame, not the viewport.
+     */
+    const seatMoved = (at: DOMRect): boolean =>
+      !!seat &&
+      (held(layer) || seatStale(seat.box.getBoundingClientRect(), at, gutter));
 
     /** A new anchor taken: its seat before the layer, and, open, its sight watched. */
     const standOn = (el: Element | null) => {
@@ -1228,10 +1270,15 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       const unset = Object.entries(set).filter(
         ([property, value]) => (wrote.get(property) ?? "") !== value
       );
-      if (unset.length > 0) {
+      const reseat = followDue && seatMoved(at);
+      followDue = false;
+      if (unset.length > 0 || reseat) {
         placeNext = () => {
           for (const [property, value] of unset) {
             put(property, value);
+          }
+          if (reseat && seat) {
+            seatFor(layer, seat.box, true);
           }
         };
         sized.request();
