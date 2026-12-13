@@ -401,7 +401,7 @@
    * tap). bits-ui's dismissable layer closes a touch on its `click`, which a
    * drag never sends. A press
    * outside it (not on a tab, which chooses or keeps it, and not in a layer
-   * the card opened) that travels past the kit's drag slop (utils/longpress)
+   * the card opened) that travels past a held finger's slop (bits-ui's, 10px)
    * closes it; so does the browser taking that press for a scroll
    * (`pointercancel`), which can come before any move past the slop is heard.
    * Passive and never prevented: the scroll proceeds.
@@ -974,14 +974,14 @@
 
   /* ── A tab's options, held or pulled down ─────────────────────────
      One menu per tab, its context menu, with Close in it: on a phone the
-     only way to close a tab. A long press opens it (utils/longpress), and
+     only way to close a tab. A long press opens it (bits-ui's trigger), and
      so does a finger dragged down off the tab: mostly vertical past
      PULL_SLOP takes hold, and the menu opens once the drag passes
      PULL_OPEN. A sideways drag is the strip's scroll (`touch-action:
      pan-x`). However it is opened (the chevron, a right click, a long
      press, a pull, the keyboard), it stands under the tab's box, never at
      the pointer (`customAnchor`). */
-  /** Past a held finger's slop (utils/longpress, 10px), so a pull is never also a hold. */
+  /** Past a held finger's slop (bits-ui's trigger, 10px), so a pull is never also a hold. */
   const PULL_SLOP = 12;
   const PULL_OPEN = 24;
 
