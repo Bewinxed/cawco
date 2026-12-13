@@ -101,7 +101,7 @@ import { pinName } from "@cawco/core/pin-name";
 import { absences } from "./absent";
 import { artifact, PLACED } from "./artifact";
 import { type Box, clipOf, meets, pageBox, rectOf } from "./frames";
-import { fitToPage, footKept, insetFoot } from "./ink";
+import { fitToPage, footKept, insetFoot, OVERLAY_LAYER_STYLE } from "./ink";
 import { drawnHere } from "./made-view";
 import { motionOk } from "./motion";
 import type { DraftTarget, Pins } from "./pins-types";
@@ -496,16 +496,15 @@ export interface PinsDeps {
 export function startPins(deps: PinsDeps): Pins {
   const { chrome } = deps;
   /**
-   * The room under the page's foot (ink.ts `fitToPage`): sized to the
-   * page's scroll and past it while room is kept there, for a pill lifted
+   * The room under the page's foot (ink.ts `fitToPage`): as tall as the
+   * page's scroll and past it while room is kept there, one pixel wide, for a pill lifted
    * clear of the host's chrome ({@link giveRoom}) or the host's own foot
    * (`footKept`); folded away otherwise. The pills stand in no box of it.
    */
   const room = document.createElementNS(SVG, "svg");
   room.setAttribute("data-cawco-pins", "");
   room.setAttribute("aria-hidden", "true");
-  room.style.cssText =
-    "position:absolute;left:0;top:0;overflow:visible;pointer-events:none;margin:0;padding:0;border:0";
+  room.style.cssText = OVERLAY_LAYER_STYLE;
   overlayTop(document).append(room);
 
   /** Each document's layer of pills, made the first time a pill stands there ({@link layerIn}); this page's made now. */
