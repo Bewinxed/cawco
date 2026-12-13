@@ -820,7 +820,7 @@
         <!-- Each region's own scroll, with the house fade at its foot while
              more is below, at its full length on every width as Caw's panel
              has it. It pads its end into an equal negative margin (The 44
-             Touch Rule), by Files' card's own inset (`--spacing-space-2`, FilesFace),
+             Touch Rule), by the pane's own inset (`--spacing-space-2`),
              so a row's Show in conversation keeps its touch area in the
              scroller's own box, the cards and rows still end on their head's
              trailing edge, and the scroller (and its scrollbar) ends on the
