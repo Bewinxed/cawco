@@ -4,6 +4,7 @@ import type { MoveJob } from "@cawco/core/move";
 import type { InstanceRow, SessionPulse } from "@cawco/core/protocol";
 import { resolveSessionTitle } from "@cawco/core/title";
 import { isHubParent } from "@cawco/core/triggers";
+import { type CawFleet, cawTitle } from "#lib/cawco/caw-title.js";
 import { servedBoardOf } from "#lib/cawco/first-paint.js";
 import { askOpens, landingOf, type Wait } from "#lib/cawco/landing.js";
 import type { ProjectRow } from "#lib/cawco/projects.js";
@@ -416,6 +417,19 @@ export const load: LayoutServerLoad = async ({
   // hub nothing of them, and the pane reading one is never left unwatched
   // mid-read while the ask is out.
   const resolved: string[] = [];
+  // A project's Caw by what it is on now, as the page names it (caw-title.ts):
+  // the asks are the page's to read, so the server names it without them.
+  const fleet: CawFleet | null = listing.ok
+    ? {
+        asks: () => [],
+        byId: new Map(listing.value.map((row) => [row.id, row])),
+        project: (projectId) =>
+          projectsRead.ok
+            ? projectsRead.value.find((one) => one.id === projectId)
+            : undefined,
+        rows: listing.value,
+      }
+    : null;
   for (const id of open) {
     if (!listing.ok) {
       names[id] = listing;
@@ -425,7 +439,7 @@ export const load: LayoutServerLoad = async ({
     if (row) {
       resolved.push(id);
     }
-    const title = row?.title?.trim();
+    const title = (row && fleet && cawTitle(row, fleet)) ?? row?.title?.trim();
     if (title) {
       names[id] = { ok: true, value: title };
     }

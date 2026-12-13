@@ -11,11 +11,12 @@
  * that is away), one with delegates under it (working, thinking, done,
  * failed, and two older ones folded into its "older" row), older sessions
  * in Recent's Older and behind the board (the hub's stored rows), and one
- * conversation open in front. Four projects' Caws stand in Recent, each
- * row saying what that Caw is on (home-state `railTitle`): one by the focus
- * it set, one by the delegate it runs (Arabic linter, a project with only
- * its folder on the hub, as the owner's was on 2026-12-13), one by its
- * project's newest task, and one with nothing on.
+ * conversation open in front. Five projects' Caws stand in Recent, each
+ * row saying what that Caw is on (caw-title.ts `cawTitle`): one by the
+ * focus it set, one by the delegate it runs (Arabic linter, a project with
+ * only its folder on the hub, as the owner's was on 2026-12-13), one by the
+ * ask it waits on you with, one by its project's newest task, and one with
+ * nothing on.
  */
 
 import type { PermissionRequestFrame } from "@cawco/core/frames";
@@ -248,6 +249,8 @@ const SESSIONS: Seed[] = [
  */
 const CAWS: {
   ago: number;
+  /** The question it waits on you with, if any. */
+  asks?: string;
   n: number;
   project: string;
   runs?: { n: number; title: string };
@@ -267,6 +270,13 @@ const CAWS: {
     runs: { n: 55, title: "Measure Arabic encoders for reader" },
   },
   { n: 52, project: "p-evals", title: "Caw", ago: 3 * HOUR_MS },
+  {
+    n: 54,
+    project: "p-northwind",
+    title: "Caw",
+    ago: 50 * MINUTE_MS,
+    asks: "Which ledger should the old invoices move to?",
+  },
   { n: 53, project: "p-landing", title: "Caw", ago: 2 * HOUR_MS },
 ];
 
@@ -486,6 +496,55 @@ const ask = (instanceId: string, now: number): PermissionRequestFrame => ({
   },
 });
 
+/** The question a Caw waits on you with. */
+const cawAsk = (
+  instanceId: string,
+  question: string,
+  now: number
+): PermissionRequestFrame => ({
+  kind: "permission_request",
+  instanceId,
+  requestId: `sidebar-caw-ask-${instanceId}`,
+  harness: "claude",
+  input: {
+    questions: [
+      {
+        question,
+        header: "Ledger",
+        multiSelect: false,
+        options: [
+          { label: "The new ledger", description: "Move every open invoice" },
+          {
+            label: "Keep them where they are",
+            description: "Move only new ones",
+          },
+        ],
+      },
+    ],
+  },
+  toolName: "AskUserQuestion",
+  raisedAt: now - 12 * MINUTE_MS,
+  presentation: {
+    asker: "Caw",
+    changes: [],
+    fields: [],
+    summary: question,
+  },
+});
+
+/** The asks waiting on you: the session that needs you's, and each Caw's question. */
+function askAll(now: number): void {
+  const needs = SESSIONS.find((seed) => seed.doing === "needs");
+  if (needs) {
+    takePermissionRequest(ask(idOf(needs.n), now));
+  }
+  for (const caw of CAWS) {
+    if (caw.asks) {
+      takePermissionRequest(cawAsk(idOf(caw.n), caw.asks, now));
+    }
+  }
+}
+
 let seeded = false;
 
 /**
@@ -550,10 +609,7 @@ export function seedSidebar(): void {
       takePulse(row.id, pulse(row.id, doing, at));
     }
   }
-  const needs = SESSIONS.find((seed) => seed.doing === "needs");
-  if (needs) {
-    takePermissionRequest(ask(idOf(needs.n), now));
-  }
+  askAll(now);
 
   // The open conversation, in front: the rail marks its row.
   Object.assign(page, {

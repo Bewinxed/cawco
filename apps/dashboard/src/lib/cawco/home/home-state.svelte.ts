@@ -42,7 +42,6 @@ import { mcpWords } from "@cawco/core/words/mcp";
 import { offerWords } from "@cawco/core/words/offers";
 import { outsiderWords } from "@cawco/core/words/outsiders";
 import { presenceWords } from "@cawco/core/words/presence";
-import { sidebarWords } from "@cawco/core/words/sidebar";
 import { STREAM_RELAY_WORDS } from "@cawco/core/words/stream-relay";
 import { tailnetWords } from "@cawco/core/words/tailnet";
 import { untrack } from "svelte";
@@ -58,6 +57,7 @@ import {
 } from "#lib/platform/hub-read.js";
 import { unlessSame } from "#lib/platform/unless-same.js";
 import { epochOf } from "../board.svelte";
+import { cawTitleOf } from "../caw-title.svelte";
 import { connect, INSTALL_PARAM } from "../connect/installs.svelte";
 import { buildConvergence } from "../convergence";
 import { connectionStore, type HubState } from "../hub/socket.svelte";
@@ -764,73 +764,13 @@ const askView = (item: AskItem): string =>
 export const instanceTitle = (row: BoardRow): string =>
   resolveSessionTitle({ title: row.title, cwd: row.cwd, id: row.id });
 
-/** Whether `row` sits under the session `top`, at any depth. */
-const under = (row: BoardRow, top: string): boolean => {
-  const seen = new Set<string>();
-  let parent = row.parentInstanceId;
-  while (parent && !seen.has(parent)) {
-    if (parent === top) {
-      return true;
-    }
-    seen.add(parent);
-    parent = boardStore.instanceIndex.byId.get(parent)?.parentInstanceId;
-  }
-  return false;
-};
-
 /**
- * What a project's Caw is on now, as its row in the sidebar says it beside
- * Caw's mark, under its project's name (the owner's pick, 2026-12-13: the
- * row says what Caw is on now), the first of:
- *
- * - its own focus: the title it set (the hub's instructions to it,
- *   delegation-tools.ts `CAW_TITLE`), or the person's rename; a title that
- *   says only "Caw" or the project's name is no focus;
- * - the work it runs: its newest running delegate's title (a task's
- *   attempt is one);
- * - the newest ask of its, or of its delegates, waiting on the person;
- * - the project's newest task (core `ProjectRow.newestTask`);
- * - with none of them, that it is free for an ask (`sidebarWords.cawFree`).
- */
-const cawTitle = (row: BoardRow, project: ProjectRow): string => {
-  const own = row.title?.trim() ?? "";
-  const said = own.toLocaleLowerCase();
-  if (
-    own &&
-    (row.titleSource === "owner" ||
-      (said !== "caw" && said !== project.name.trim().toLocaleLowerCase()))
-  ) {
-    return own;
-  }
-  const [running] = boardStore.runningInstances
-    .filter((one) => under(one, row.id))
-    .sort((a, b) => epochOf(b, "createdAt") - epochOf(a, "createdAt"));
-  if (running) {
-    return instanceTitle(running);
-  }
-  const [asked] = [
-    ...asksStore.blocked.filter((one) => one.instanceId === row.id),
-    ...asksStore.asksUnder(row.id),
-  ].sort((a, b) => (b.request.raisedAt ?? 0) - (a.request.raisedAt ?? 0));
-  if (asked) {
-    return asked.request.presentation.summary;
-  }
-  return project.newestTask ?? sidebarWords.cawFree;
-};
-
-/**
- * A session's title as its row in the sidebar's lists says it (Recent,
- * Projects): a project's Caw by what it is on now ({@link cawTitle}),
+ * A session's title as the person picks it from a list (Recent, Projects):
+ * a project's Caw by what it is on now (caw-title.svelte.ts `cawTitleOf`),
  * every other session by its own ({@link instanceTitle}).
  */
-export const railTitle = (row: BoardRow): string => {
-  const project = row.projectId
-    ? projectsStore.project(row.projectId)
-    : undefined;
-  return project?.conversationInstanceId === row.id
-    ? cawTitle(row, project)
-    : instanceTitle(row);
-};
+export const railTitle = (row: BoardRow): string =>
+  cawTitleOf(row) ?? instanceTitle(row);
 
 export const machineName = (machineId: string): string => {
   const machine = boardStore.machines.find((m) => m.machineId === machineId);
