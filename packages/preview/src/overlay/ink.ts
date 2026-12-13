@@ -417,7 +417,23 @@ const pathOf = (points: Point[]): string => {
   return `${d} Z`;
 };
 
-/** The overlay's layers that hold a mark now (a stroke, a disc), each as its own draw said. */
+/**
+ * How each of the overlay's layers in the page's px stands (the ink, the
+ * pins' room): one pixel wide at the page's origin, positioned in the
+ * overlay's top-layer box (top-layer.ts), what it draws laid past its own
+ * box (`overflow: visible`). An absolutely positioned box in the top layer
+ * stands in the page's scroll as far as its box reaches (a 5000px one made
+ * a 1280px page scroll 5000px wide), and what an svg draws past its box
+ * stands in none: so a layer scrolls with the page at the browser's own
+ * pace and never sets how far the page scrolls sideways. Sized to the
+ * page's scroll width as it was measured, a layer held a page that had
+ * since narrowed at its old width, scrolling sideways over nothing.
+ * One pixel, not none: an svg of no width draws nothing.
+ */
+export const OVERLAY_LAYER_STYLE =
+  "position:absolute;left:0;top:0;overflow:visible;pointer-events:none;margin:0;padding:0;border:0";
+
+/** The overlay's layers that hold the page's height now (the pins' room, while it keeps room under the page's foot). */
 const holding = new Set<SVGSVGElement>();
 
 /**
@@ -456,9 +472,10 @@ let pageResized: ResizeObserver | null = null;
 let watchedBody: HTMLElement | null = null;
 
 /**
- * The overlay's layers at the page's origin, each holding a mark as big as
- * the page's scroll, and each holding none folded away. `layer`, about to
- * be drawn, says whether it `holds` a mark ({@link sizeHolding}).
+ * The overlay's layers at the page's origin that keep room under its foot,
+ * each holding it as tall as the page's scroll and past it, and each
+ * holding none folded away. `layer`, about to be drawn, says whether it
+ * `holds` the page's height ({@link sizeHolding}).
  */
 export const fitToPage = (layer: SVGSVGElement, holds: boolean) => {
   if (holds) {
@@ -470,9 +487,10 @@ export const fitToPage = (layer: SVGSVGElement, holds: boolean) => {
 };
 
 /**
- * Each layer that holds a mark sized to the page's scroll, and past it by
- * the room {@link insetFoot} or {@link keepFoot} keeps there; every other
- * folded away. The scroll is read with every layer folded away first: a
+ * Each layer that holds as tall as the page's scroll, and past it by the
+ * room {@link insetFoot} or {@link keepFoot} keeps there, one pixel wide
+ * ({@link OVERLAY_LAYER_STYLE}); every other folded away. The height is
+ * read with every layer folded away first: a
  * layer stands in the scroll it measures, so read as it is, one sized for a
  * taller layout would hold the page at that height for good. While no
  * layer holds a mark nothing is read: reading the scroll lays the whole
@@ -489,7 +507,7 @@ export const fitToPage = (layer: SVGSVGElement, holds: boolean) => {
  */
 const sizeHolding = () => {
   const layers = document.querySelectorAll<SVGSVGElement>(
-    "svg[data-cawco-ink], svg[data-cawco-pins]"
+    "svg[data-cawco-pins]"
   );
   for (const one of layers) {
     one.setAttribute("width", "0");
@@ -502,15 +520,12 @@ const sizeHolding = () => {
   }
   watchPageSize();
   const root = document.documentElement;
-  const width = String(
-    Math.max(root.scrollWidth, document.body?.scrollWidth ?? 0)
-  );
   const height = String(
     Math.max(root.scrollHeight, document.body?.scrollHeight ?? 0) +
       Math.max(footRoom, keptRoom)
   );
   for (const one of holding) {
-    one.setAttribute("width", width);
+    one.setAttribute("width", "1");
     one.setAttribute("height", height);
   }
 };
@@ -617,8 +632,12 @@ export function startInk(deps: InkDeps): Ink {
   const layer = document.createElementNS(SVG, "svg");
   layer.setAttribute("data-cawco-ink", "");
   layer.setAttribute("aria-hidden", "true");
-  layer.style.cssText =
-    "position:absolute;left:0;top:0;z-index:2147483646;overflow:hidden;pointer-events:none;margin:0;padding:0;border:0";
+  // One pixel at the page's origin, its strokes drawn past it in the page's
+  // px ({@link OVERLAY_LAYER_STYLE}): it scrolls with the page and never
+  // stands in the page's scroll.
+  layer.setAttribute("width", "1");
+  layer.setAttribute("height", "1");
+  layer.style.cssText = `${OVERLAY_LAYER_STYLE};z-index:2147483646`;
   overlayTop(document).append(layer);
 
   const onCanvas = () => artifact.kind() === "canvas";
@@ -897,8 +916,6 @@ export function startInk(deps: InkDeps): Ink {
       event.stopImmediatePropagation();
       layer.style.pointerEvents = "auto";
       layer.style.touchAction = "none";
-      // The stroke is drawn in the layer: it stands as big as the page while it is down.
-      fitToPage(layer, true);
       try {
         layer.setPointerCapture(event.pointerId);
       } catch {
@@ -1582,14 +1599,6 @@ export function startInk(deps: InkDeps): Ink {
     }
     const { ink } = maps();
     const groups = [...ink.values()];
-    const marked =
-      groups.length > 0 || layer.querySelector("[data-live]") !== null;
-    // A layer that held nothing and holds nothing stands as it is: fitting it
-    // folds every layer away and reads the page's scroll, which lays the
-    // page out, for the pins' draw to do it all again.
-    if (marked || holding.has(layer)) {
-      fitToPage(layer, marked);
-    }
     // Read only for a group to draw: a token is the page's style, read there and then.
     const brand = groups.length > 0 ? chrome.token("--color-accent") : "";
     const located = groups.map((group) => {
