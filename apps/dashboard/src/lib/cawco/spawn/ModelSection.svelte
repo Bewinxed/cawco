@@ -41,14 +41,13 @@
     motionOk,
     pinned,
   } from "#lib/platform/motion/curves.svelte.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { ListSwap } from "#lib/platform/motion/list-swap.svelte.js";
   import type { LimitRow } from "../accounts/room";
   import HarnessBlock from "../HarnessBlock.svelte";
   import HarnessLogo from "../HarnessLogo.svelte";
   import type { HarnessBlock as HarnessBlockData } from "../harness-block.svelte";
   import { models, rememberModel } from "../models.svelte";
-  import { PICK_ROW_COLS, PICK_ROW_COLS_UNLED } from "../pick/PickList.svelte";
+
   import PickRow from "../pick/PickRow.svelte";
   import { providerOf } from "../provider";
   import { boardStore } from "../stores/board.svelte";
@@ -61,6 +60,16 @@
   } from "./model-entries";
   import { listedModels } from "./modelUse.svelte";
   import ToolChips, { type ModelTools } from "./ToolChips.svelte";
+
+  /**
+   * The rows' tracks on the picker's one inset: the rail and the list both
+   * stand `space-2` in from the frame, the rows' lead `space-2` in from their
+   * pill, so a row's mark starts on the search's glyph (`px-space-4`).
+   */
+  const ROW_COLS =
+    "var(--spacing-space-2) var(--spacing-icon-16) var(--spacing-space-3) minmax(0, 1fr) auto var(--spacing-icon-16) var(--spacing-space-2)";
+  const ROW_COLS_UNLED =
+    "var(--spacing-space-2) 0px 0px minmax(0, 1fr) auto var(--spacing-icon-16) var(--spacing-space-2)";
 
   let {
     harness,
@@ -257,45 +266,6 @@
     }
     const glide = send(node, TOOLS);
     return () => lifting(node, pinned(node), glide());
-  };
-  /**
-   * The chips' line, on a line of its own under the name (a phone), folds
-   * open and shut from its drawn height (motion/fold `unfold`): the option
-   * leaving and the one picked change height together, so no row between
-   * them steps by a line (DESIGN, The Interruptible Rule). Only the fold's
-   * height and edges: its clip would cut the chips gliding in through the
-   * line, and its fade would fade them twice. Beside the name the line is
-   * the row's own, and has no height of its own to fold.
-   */
-  const FOLDS = /^(height|padding|border|margin)/u;
-  const line = (
-    node: HTMLElement,
-    _: unknown,
-    options: { direction?: "in" | "out" | "both" }
-  ) => {
-    // Beside the name (a desk, where the row doesn't wrap) the line is the
-    // row's own: folding it there set it a whole line's basis on a line it
-    // shares, and the name was squeezed to nothing while the chips moved.
-    const parent = node.parentElement;
-    if (!parent || getComputedStyle(parent).flexWrap === "nowrap") {
-      return { duration: 0 };
-    }
-    const fold = unfold(node, {}, options);
-    const { css } = fold;
-    // A whole line to itself while it folds: emptied of its chips as they
-    // glide away, it would fit beside the name again and leave its line at once.
-    return {
-      ...fold,
-      css:
-        css &&
-        ((t: number, u: number) =>
-          [
-            "flex-basis: 100%",
-            ...css(t, u)
-              .split("; ")
-              .filter((one) => FOLDS.test(one)),
-          ].join("; ")),
-    };
   };
 
   $effect(() => {
@@ -495,7 +465,7 @@
         >
           <label
             data-slot="search"
-            class="flex h-control-lg items-center gap-space-2 border-b border-b-ui px-space-3"
+            class="flex h-control-lg items-center gap-space-3 border-b border-b-ui px-space-4"
           >
             <Search
               data-model-section-lead
@@ -548,31 +518,33 @@
           <div
             data-slot="list"
             aria-label={spawnWords.model.list(harnessName(listHarness))}
-            class="fai-scroll kit-edge-fade-block relative grid h-75 content-box-start gap-space-1 overflow-x-hidden overflow-y-auto overscroll-y-auto p-space-1"
+            class="fai-scroll kit-edge-fade-block relative grid h-75 content-box-start gap-space-1 overflow-x-hidden overflow-y-auto overscroll-y-auto p-space-2"
             id={`${uid}-models`}
             role="listbox"
-            style:--row-cols={oneMaker ? PICK_ROW_COLS_UNLED : PICK_ROW_COLS}
+            style:--row-cols={oneMaker ? ROW_COLS_UNLED : ROW_COLS}
             tabindex="-1"
             bind:this={list}
             {@attach highlight({
-              rows: "[data-model-row]:not([data-off])",
-              selected: "[data-model-row][data-active]",
+              rows: "[data-pick-row]:not([aria-disabled], [data-leaving] *)",
+              selected: "[data-pick-row][data-active]",
             })}
           >
             {#if swap.leaving.length}
               <div
                 aria-hidden="true"
-                class="pointer-events-none absolute top-space-1 right-space-1 left-space-1 grid content-box-start gap-space-1"
+                class="pointer-events-none absolute top-space-2 right-space-2 left-space-2 grid content-box-start gap-space-1"
                 data-leaving
                 inert
-                style:--row-cols={leavingUnled
-                  ? PICK_ROW_COLS_UNLED
-                  : PICK_ROW_COLS}
+                style:--row-cols={leavingUnled ? ROW_COLS_UNLED : ROW_COLS}
               >
                 {#each swap.leaving as entry (entry.id)}
-                  <div style:animation={swap.leaveAnim()}>
-                    {@render row(entry, false, leavingUnled)}
-                  </div>
+                  {@render row(
+                    entry,
+                    false,
+                    leavingUnled,
+                    false,
+                    swap.leaveAnim()
+                  )}
                 {/each}
               </div>
             {/if}
@@ -617,49 +589,20 @@
             {/if}
             {#each rows as entry, i (`${swap.gen}:${entry.id}`)}
               {@const picked = entry.id === selectedId}
-              {@const off = Boolean(
-                unavailable?.(entry) ??
-                (entry.isCustom ? undefined : offHere(entry))
-              )}
-              <!-- A row, and on the chosen one its run settings, in its flow: at
-               the row's end on a desk, the name giving way to them (cut, its
-               whole in the tooltip); on a line of their own under it on a
-               phone. -->
-              <!-- The row with its chips is one row to the list: the hover
-                   ghost and the selection pill stand under both. While a
+              <!-- One row to the list, its chips (the chosen one's run
+                   settings) in its own trailing tracks: the hover ghost
+                   and the selection pill stand under it whole. While a
                    harness's rows slide in, the pill waits for them
-                   (`data-active`): standing at once, it was a bare block
-                   the rows arrived onto. -->
-              <div
-                data-slot="option"
-                class="relative flex items-center justify-end rounded-sm max-phone:flex-wrap"
-                data-model-row
-                data-off={off || undefined}
-                data-picked={picked || undefined}
-                data-active={(picked && swap.phase !== "in") || undefined}
-                style:animation={swap.rowAnim(i)}
-              >
-                {@render row(entry, true)}
-                {#if picked && tools}
-                  <!-- The chips' line folds open and shut under the name, so the
-                   rows after it glide; the chips glide between rows in it. -->
-                  <div
-                    data-slot="tools"
-                    class="flex h-control-lg flex-none items-center justify-end ps-space-1 pe-space-3"
-                    in:line
-                    out:line
-                  >
-                    <div
-                      data-slot="chips"
-                      class="flex items-center gap-space-1"
-                      in:toolsIn
-                      out:toolsOut
-                    >
-                      <ToolChips marks {tools} />
-                    </div>
-                  </div>
-                {/if}
-              </div>
+                   (`settled`): standing at once, it was a bare block the
+                   rows arrived onto. -->
+              {@render row(
+                entry,
+                true,
+                oneMaker,
+                picked && Boolean(tools),
+                swap.rowAnim(i),
+                picked && swap.phase !== "in"
+              )}
             {/each}
           </div>
         </div>
@@ -703,7 +646,14 @@
      its maker's mark, its name, and its second line: why it can't be picked,
      the limit it is at on the account it would run on (`limitOf`), or its
      id. -->
-{#snippet row(entry: ModelEntry, live: boolean, unled = oneMaker)}
+{#snippet row(
+  entry: ModelEntry,
+  live: boolean,
+  unled = oneMaker,
+  withTools = false,
+  animation = "none",
+  settled = false
+)}
   {@const reason =
     unavailable?.(entry) ?? (entry.isCustom ? undefined : offHere(entry))}
   {@const limit = reason ? undefined : limitOf?.(entry.id)}
@@ -738,8 +688,11 @@
     }}
     picked={live && entry.id === selectedId}
     pilled
+    {animation}
+    {settled}
+    tools={withTools ? chips : undefined}
     tracks
-    class="min-w-0 shrink grow basis-48 motion-safe:transition-[grid-template-columns] motion-safe:duration-(--duration-base) motion-safe:ease-out"
+    class="motion-safe:transition-[grid-template-columns] motion-safe:duration-(--duration-base) motion-safe:ease-out"
   >
     {#snippet lead()}
       <span
@@ -754,4 +707,18 @@
       </span>
     {/snippet}
   </PickRow>
+{/snippet}
+
+<!-- The chosen row's run settings, gliding between rows as the pick moves. -->
+{#snippet chips()}
+  {#if tools}
+    <div
+      data-slot="chips"
+      class="flex items-center gap-space-1"
+      in:toolsIn
+      out:toolsOut
+    >
+      <ToolChips marks {tools} />
+    </div>
+  {/if}
 {/snippet}
