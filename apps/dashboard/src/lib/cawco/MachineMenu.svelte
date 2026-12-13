@@ -28,7 +28,6 @@
    */
   import ContextMenuCopyItem from "./ContextMenuCopyItem.svelte";
   import { pauseChoices } from "./machine-pause";
-  import { sessionTitle } from "./session-names.svelte";
   import { cawOf, sessionStatus, statusWord } from "./session-status";
   import { boardStore, type Machine } from "./stores/board.svelte";
 
@@ -67,14 +66,11 @@
         return {
           id: row.id,
           parentId: row.parentInstanceId ?? null,
-          // A project's Caw by what it is on now (caw-title.ts).
-          title:
-            sessionTitle(row.id) ??
-            resolveSessionTitle({
-              title: row.title,
-              cwd: row.cwd,
-              id: row.id,
-            }),
+          title: resolveSessionTitle({
+            title: row.title,
+            cwd: row.cwd,
+            id: row.id,
+          }),
           lead: {
             kind: "session" as const,
             agent: row.harness,

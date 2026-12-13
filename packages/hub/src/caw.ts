@@ -822,7 +822,6 @@ export const createCaw = ({
       ...(how.permissionMode ? { permissionMode: how.permissionMode } : {}),
       ...(start.skills?.length ? { skills: [...start.skills] } : {}),
       projectId: project.id,
-      title: "Caw",
       requestId: crypto.randomUUID(),
     });
     if (spawned instanceof ElysiaStatus) {
