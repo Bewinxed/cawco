@@ -535,12 +535,28 @@ export function readerFor(model, { follow = true } = {}) {
   };
 
   /** A map's values for a key: the one it reads by name, or any of them for a key worked out. */
-  const mapValues = (init, key) =>
-    key === null
+  /**
+   * The values a member read can take from what it reads: an object's
+   * properties, or a list's elements (`INK[level]`, each element a value of
+   * its own, keyed by its place).
+   */
+  const mapValues = (init, key) => {
+    if (init.type === "ArrayExpression") {
+      const elements = init.elements.flatMap((value, i) =>
+        value && value.type !== "SpreadElement"
+          ? [{ key: { type: "Literal", value: i }, computed: true, value }]
+          : []
+      );
+      return key === null
+        ? elements
+        : elements.filter((p) => keyOf(p) === key).slice(-1);
+    }
+    return key === null
       ? init.properties.filter((p) => p.type === "Property")
       : init.properties
           .filter((p) => p.type === "Property" && keyOf(p) === key)
           .slice(-1);
+  };
 
   /** The object a member is read from: a `const`'s, another module's, or one written in place. */
   const objectOf = (object, seen, local) => {
@@ -676,8 +692,13 @@ export function readerFor(model, { follow = true } = {}) {
       // read by what it is keyed on, `TONES[kind]`) takes any of them, each
       // a value of its own.
       const values =
-        init?.type === "ObjectExpression" ? mapValues(init, key) : [];
-      const wanted = key === null ? (init?.properties.length ?? 1) : 1;
+        init?.type === "ObjectExpression" || init?.type === "ArrayExpression"
+          ? mapValues(init, key)
+          : [];
+      const wanted =
+        key === null
+          ? (init?.properties?.length ?? init?.elements?.length ?? 1)
+          : 1;
       if (values.length < wanted) {
         out.unresolved.push(node);
       }
