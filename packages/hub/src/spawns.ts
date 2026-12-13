@@ -8,6 +8,8 @@ import {
   CLAUDE_PROVIDER,
   isOnePlan,
   modelScope,
+  type PlacementExplain,
+  type PlacementPreview,
 } from "@cawco/core/accounts";
 import type { ClientSpawn, HubEnvelope } from "@cawco/core/envelopes";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
@@ -138,6 +140,11 @@ export const enforceRowSessionKey = (
   return undefined;
 };
 
+/** The account a start is placed on, and placement's word on how and why (core `PlacementExplain`). */
+type Placed = { accountId?: string } & Partial<
+  Pick<PlacementExplain, "strategy" | "why">
+>;
+
 /**
  * Where a start goes: the account it runs on (none: no CawCo account), and
  * the model it runs, which its harness is handed; `hubModel`, whether the hub
@@ -145,12 +152,24 @@ export const enforceRowSessionKey = (
  * conversation it goes on with, which its row keeps (schema
  * `instances.hubModel`).
  */
-export interface Started {
-  accountId?: string;
+export interface Started extends Placed {
   hubModel: boolean;
   model: string;
-  /** Placement's sentence for the account it chose. */
-  why?: string;
+}
+
+/** A start the placement answer is asked about (`GET /api/accounts/placement`'s query, account_read). */
+export interface PlacementQuery {
+  account?: string;
+  /** The session's directory: what pi's `default` is there. */
+  cwd?: string;
+  forkOf?: string;
+  harness: string;
+  kind?: "yours" | "delegates";
+  machineId: string;
+  model?: string;
+  projectId?: string;
+  taskId?: string;
+  type?: string;
 }
 
 /** Why a start that names no harness is refused. */
@@ -1088,11 +1107,11 @@ export const createSpawns = (ctx: SpawnsContext) => {
   const pickOn = (
     machineId: string,
     asked: NamedSpawn,
-    placed: { accountId?: string } | { refusal: string },
+    placed: Placed | { refusal: string },
     resolved: string | null | undefined,
     tried: readonly TriedPick[],
     runs: typeof runsOn | undefined
-  ): { accountId?: string } | { refusal: string } => {
+  ): Placed | { refusal: string } => {
     if ("refusal" in placed) {
       return placed;
     }
@@ -1285,33 +1304,6 @@ export const createSpawns = (ctx: SpawnsContext) => {
   };
 
   /**
-   * The model a start would run on, as {@link placeSpawn} names it, asked
-   * and nothing claimed: what the placement explain query shows. A model
-   * the hub named comes with the marks its placement keeps off
-   * ({@link keptOffBy}), as the start's own does.
-   */
-  const startModelOf = (
-    machineId: string,
-    payload: NamedSpawn,
-    task: { projectId?: string | null; taskId?: string | null },
-    own: OwnDefault | undefined
-  ):
-    | { model: string; keptOff?: KeptOff }
-    | { refusal: string; status?: 404 | 409 } => {
-    const model = pickedModel(payload.model) ?? conversationModel(payload);
-    if (model) {
-      return { model };
-    }
-    const found = modelFor(machineId, payload, task, own, accountHeld(payload));
-    return "refusal" in found
-      ? found
-      : {
-          model: found.model,
-          keptOff: keptOffBy(machineId, { ...payload, model: found.model }),
-        };
-  };
-
-  /**
    * The account a session no account holds yet is placed on, within its
    * project's and task's allow-lists ({@link placeSpawn}); its task's list
    * read now, and one that does not read whole places it nowhere, never on
@@ -1322,9 +1314,7 @@ export const createSpawns = (ctx: SpawnsContext) => {
     payload: NamedSpawn,
     task: { projectId?: string | null; taskId?: string | null },
     hubPicked = false
-  ):
-    | { accountId?: string; why?: string }
-    | { refusal: string; status?: 409 } => {
+  ): Placed | { refusal: string; status?: 409 } => {
     const allowed = taskAccounts(
       payload.projectId ?? task.projectId,
       task.taskId
@@ -1348,11 +1338,19 @@ export const createSpawns = (ctx: SpawnsContext) => {
         : undefined
     );
     if (!input) {
+      const machine = ctx.machineName(machineId);
+      const model =
+        ctx.resolvedModel(machineId, payload.harness, payload.model) ??
+        payload.model ??
+        "This model";
       return payload.account
         ? {
-            refusal: `${payload.model ?? "This model"} is no account's model on ${ctx.machineName(machineId)}; start it without an account. Nothing was started.`,
+            refusal: `${payload.model ?? "This model"} is no account's model on ${machine}; start it without an account. Nothing was started.`,
           }
-        : {};
+        : {
+            strategy: "none",
+            why: spawnWords.placedNone.model(model, machine, payload.harness),
+          };
     }
     return placedStart(
       machineId,
@@ -1382,17 +1380,22 @@ export const createSpawns = (ctx: SpawnsContext) => {
     machineId: string,
     payload: SpawnPayload,
     input: Parameters<typeof placeAccount>[0]
-  ): { accountId?: string; why?: string } | { refusal: string } => {
+  ): Placed | { refusal: string } => {
     if (ctx.startsOnHomeLogin(machineId, payload)) {
-      return {};
+      const machine = ctx.machineName(machineId);
+      return {
+        strategy: "none",
+        why: spawnWords.placedNone.homeLogin(machine),
+      };
     }
     const placed = placeAccount(input);
     if (!placed.ok) {
       return { refusal: `${placed.refusal} Nothing was started.` };
     }
+    const { strategy, why } = placed;
     return placed.accountId
-      ? { accountId: placed.accountId, why: placed.why }
-      : {};
+      ? { accountId: placed.accountId, strategy, why }
+      : { strategy, why };
   };
 
   /**
@@ -1432,6 +1435,50 @@ export const createSpawns = (ctx: SpawnsContext) => {
     };
     const own = await ctx.ownDefaultOf(query.machineId, asked);
     return own instanceof ElysiaStatus ? own : { asked, own };
+  };
+
+  /**
+   * Which account a start would go on, and why, as its press would place it
+   * ({@link placeSpawn}, claiming nothing): what `account_read` says a new
+   * delegate starts on, and `GET /api/accounts/placement` (the apps' New
+   * Session). Its model is named as the session would start on it there, so
+   * a screen names its provider by the same answer.
+   */
+  const placementOf = async (query: PlacementQuery) => {
+    const started = await askedStart(query);
+    if (started instanceof ElysiaStatus) {
+      return started;
+    }
+    const { machineId, projectId, taskId, forkOf } = query;
+    const fork = forkOf
+      ? ctx.db.getInstancesByIds([forkOf])[0]?.sessionId
+      : undefined;
+    const asked: NamedSpawn = {
+      ...started.asked,
+      instanceId: crypto.randomUUID(),
+      ...(fork ? { resume: { sessionKey: fork, fork: true } } : {}),
+    };
+    const task = { projectId, taskId };
+    const placed = placeSpawn(machineId, asked, task, started.own, "ask");
+    if ("refusal" in placed) {
+      if (placed.status === 409) {
+        return problem(409, {
+          code: "spawn-task-accounts-unread",
+          detail: placed.refusal,
+        });
+      }
+      const detail = placed.refusal;
+      return ctx.refusedHarness(machineId, asked.harness) === undefined
+        ? problem(400, { code: "not-placed", detail })
+        : problem(400, { code: "harness-refused", detail });
+    }
+    const named = ctx.resolvedModel(machineId, asked.harness, placed.model);
+    return {
+      accountId: placed.accountId ?? null,
+      strategy: placed.strategy ?? "none",
+      why: placed.why ?? "",
+      model: named ?? placed.model,
+    } satisfies PlacementPreview;
   };
 
   /**
@@ -2204,8 +2251,8 @@ export const createSpawns = (ctx: SpawnsContext) => {
     placeSpawn,
     launchModel,
     startModelAfter,
-    startModelOf,
     askedStart,
+    placementOf,
     placeItem,
     nextLaunchOn,
     atLaunchDir,

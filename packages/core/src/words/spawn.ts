@@ -90,6 +90,13 @@ export const spawnWords = {
    * harness, each account and why it can't take the start, and what would
    * let it.
    */
+  /** Why a start goes on no account (hub spawns.ts `placedNew`, `placedStart`). */
+  placedNone: {
+    model: (model: string, machine: string, harness: string) =>
+      `${model} is no account's model on ${machine}: it runs from the machine's own ${harness} store.`,
+    homeLogin: (machine: string) =>
+      `it runs on ${machine}'s own Claude login until that login moves into CawCo.`,
+  },
   startModel: {
     /** Why one account can't take the start now, after its name and "is". */
     signedOut: (machine: string) => `signed out on ${machine}`,

@@ -306,7 +306,7 @@ import {
 } from "@cawco/core/workspace/controls";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { quote } from "@cawco/providers/quote";
-import { Context, Effect } from "effect";
+import { Cache, Context, Effect, Exit } from "effect";
 import { Elysia, ElysiaStatus, problem } from "elysia";
 import { problemResponse } from "elysia/error";
 import { websocket } from "elysia/websocket";
@@ -710,10 +710,7 @@ import {
 import { createRepoPublish } from "./repo-publish";
 import { createReturnRecap, type ReturnRecaps } from "./return-recap";
 import { accountHomeLoginRoutes } from "./routes/account-home-logins";
-import {
-  accountPlacementRoutes,
-  placementPreview,
-} from "./routes/account-placement";
+import { accountPlacementRoutes } from "./routes/account-placement";
 import { accountSigninRoutes } from "./routes/account-signins";
 import { accountRoutes } from "./routes/accounts";
 import { agentControlRoutes, agentUpdate } from "./routes/agent-control";
@@ -1149,6 +1146,14 @@ const PARKS_ASKS: ReadonlySet<InstanceStatus> = new Set([
 ]);
 /** How long after a session heard a pin's thread a task it files counts as found in that pin (tasks.ts `found_in`). */
 const PIN_ASK_MS = 30 * 60_000;
+
+/**
+ * How long what a machine said of a start's folder stands for New Session's
+ * check of the start, ms: the picks made after the folder read the same
+ * answer, and a folder made or removed since is read again within it. The
+ * press reads it fresh.
+ */
+const START_FOLDER_FRESH = 5000;
 
 export interface HubServices {
   /**
@@ -1640,7 +1645,7 @@ export const createServer = (
     launchModel: () => launchModel,
     startModelAfter: () => startModelAfter,
     startModelMoves: () => startModelMoves,
-    startModelOf: () => startModelOf,
+    placementOf: () => placementOf,
     startingSetOf: () => startingSetOf,
     projectAtFolder: () => projectAtFolder,
     storedRecent: () => storedRecent,
@@ -2106,12 +2111,12 @@ export const createServer = (
     placeItem,
     placeSpawn,
     placementInput,
+    placementOf,
     projectOfStart,
     sendFromHub,
     spawnFromHub,
     spawnSession,
     startModelAfter,
-    startModelOf,
     projectAtFolder,
     tabNamed,
     taskAccounts,
@@ -12127,7 +12132,7 @@ export const createServer = (
     handMove: handMoveOf(ctx),
     machineName,
     outlook: (instanceId) => outlookPort.now()(instanceId),
-    placement: placementPreview(ctx),
+    placement: placementOf,
   });
   // A relayed tool call sent again under its key is answered, not run again.
   const toolCallKeys = Context.get(services, ToolCallKeys);
@@ -13147,20 +13152,8 @@ export const createServer = (
     );
   };
 
-  /**
-   * What `machineId` says of the folder a new start names (core
-   * `CONTROL_FOLDER_STATE`); undefined where it isn't asked (no link, a path
-   * that is none) or can't say (an agent that predates the read).
-   */
-  const startFolder = async (machineId: string, cwd: string) => {
-    const path = db.machinePathOn(machineId, cwd);
-    if (
-      !cwd.trim() ||
-      path instanceof MachinePathRefused ||
-      !registry.agent(machineId)
-    ) {
-      return;
-    }
+  /** What `machineId` says of the folder at `path` (core `CONTROL_FOLDER_STATE`), asked now. */
+  const folderOnMachine = async (machineId: string, path: string) => {
     const answer = await hubRead(
       machineId,
       CONTROL_FOLDER_STATE,
@@ -13172,6 +13165,56 @@ export const createServer = (
     }
     return answer.value.ok ? answer.value.result : undefined;
   };
+  /**
+   * What each machine said of each folder lately, by machine and folder: a
+   * start's check asks the machine once while its answer stands
+   * ({@link START_FOLDER_FRESH}), so a pick of model, mode, effort or account
+   * asks it nothing again. The press reads it fresh and leaves its answer
+   * here. One the machine didn't answer, or can't say, is not kept.
+   */
+  const startFolders = Effect.runSync(
+    Cache.makeWith(
+      (key: string) => {
+        const [machineId = "", path = ""] = key.split("\u0000");
+        return Effect.promise(() => folderOnMachine(machineId, path));
+      },
+      {
+        capacity: 256,
+        timeToLive: (exit) =>
+          Exit.isSuccess(exit) && exit.value && exit.value !== "unanswered"
+            ? START_FOLDER_FRESH
+            : 0,
+      }
+    )
+  );
+
+  /**
+   * What `machineId` says of the folder a new start names: read fresh for
+   * the press, the last answer that stands for a check; undefined where it
+   * isn't asked (no link, a path that is none) or can't say (an agent that
+   * predates the read).
+   */
+  const startFolder = async (
+    machineId: string,
+    cwd: string,
+    fresh: boolean
+  ) => {
+    const path = db.machinePathOn(machineId, cwd);
+    if (
+      !cwd.trim() ||
+      path instanceof MachinePathRefused ||
+      !registry.agent(machineId)
+    ) {
+      return;
+    }
+    const key = `${machineId}\u0000${path}`;
+    if (!fresh) {
+      return await Effect.runPromise(Cache.get(startFolders, key));
+    }
+    const state = await folderOnMachine(machineId, path);
+    Effect.runSync(Cache.set(startFolders, key, state));
+    return state;
+  };
 
   /**
    * What a start reads of its machine before its checks, which run in one
@@ -13182,11 +13225,13 @@ export const createServer = (
   const startReads = async (
     machineId: string,
     asked: NamedSpawn,
-    folder: boolean
+    folder: "fresh" | "kept" | "none"
   ) => {
     const [own, state] = await Promise.all([
       ownDefaultOf(machineId, asked),
-      folder ? startFolder(machineId, asked.cwd) : undefined,
+      folder === "none"
+        ? undefined
+        : startFolder(machineId, asked.cwd, folder === "fresh"),
     ]);
     return { own, folder: state };
   };
@@ -13341,6 +13386,51 @@ export const createServer = (
     };
   };
 
+  /** Why `machineId` won't take each mode of `harness` it refuses (launches.ts `modeRefusal`). */
+  const modeRefusalsOf = (machineId: string, harness: HarnessKind) =>
+    Object.fromEntries(
+      traitsOf(harness).permissionModes.flatMap((mode) => {
+        const why = modeRefusal(machineId, harness, mode);
+        return why ? [[mode, why]] : [];
+      })
+    );
+
+  /** One machine's answer to a start's check ({@link checkStarts}). */
+  const machineCheck = async (
+    machineId: string,
+    { start, move }: StartAsk
+  ): Promise<MachineCheck> => {
+    const instanceId = crypto.randomUUID();
+    const payload = { ...start, cwd: start.cwd ?? "", instanceId };
+    const asked = namedSpawn(payload);
+    if ("refusal" in asked) {
+      const refusal = { about: "start" as const, words: asked.refusal };
+      return { machineId, modeRefusals: {}, refusal };
+    }
+    const modeRefusals = modeRefusalsOf(machineId, asked.harness);
+    // A move makes the folder: there is none to read yet.
+    const reads = await startReads(machineId, asked, move ? "none" : "kept");
+    const checking = { machineId, instanceId, payload };
+    const checked = startChecks(checking, asked, reads, "ask");
+    if ("refused" in checked) {
+      return { machineId, modeRefusals, refusal: checked.refused };
+    }
+    const { settled, placed, makesFolder } = checked;
+    const { permissionMode } = settled;
+    return {
+      machineId,
+      modeRefusals,
+      mode:
+        permissionMode === null ? null : permissionModeNamed(permissionMode),
+      ...(makesFolder ? { makesFolder } : {}),
+      placement: {
+        model: placed.model,
+        ...(placed.accountId ? { accountId: placed.accountId } : {}),
+        ...(placed.why ? { why: placed.why } : {}),
+      },
+    };
+  };
+
   /**
    * What New Session's start would meet on each machine it goes to, its
    * press's checks run alone ({@link startChecks}, claiming nothing), each
@@ -13348,53 +13438,10 @@ export const createServer = (
    * first would make (`POST /api/starts/check`). The form holds and says
    * what this says, so it holds exactly what the press would.
    */
-  const checkStarts = async ({
-    machineIds,
-    start,
-    move,
-  }: StartAsk): Promise<StartCheck> => {
+  const checkStarts = async (ask: StartAsk): Promise<StartCheck> => {
+    const { machineIds, move } = ask;
     const machines = await Promise.all(
-      machineIds.map(async (machineId): Promise<MachineCheck> => {
-        const instanceId = crypto.randomUUID();
-        const payload = { ...start, cwd: start.cwd ?? "", instanceId };
-        const asked = namedSpawn(payload);
-        if ("refusal" in asked) {
-          const refusal = { about: "start" as const, words: asked.refusal };
-          return { machineId, modeRefusals: {}, refusal };
-        }
-        const modeRefusals = Object.fromEntries(
-          traitsOf(asked.harness).permissionModes.flatMap((mode) => {
-            const why = modeRefusal(machineId, asked.harness, mode);
-            return why ? [[mode, why]] : [];
-          })
-        );
-        // A move makes the folder: there is none to read yet.
-        const reads = await startReads(machineId, asked, !move);
-        const checked = startChecks(
-          { machineId, instanceId, payload },
-          asked,
-          reads,
-          "ask"
-        );
-        if ("refused" in checked) {
-          return { machineId, modeRefusals, refusal: checked.refused };
-        }
-        const { settled, placed } = checked;
-        return {
-          machineId,
-          modeRefusals,
-          mode:
-            settled.permissionMode === null
-              ? null
-              : permissionModeNamed(settled.permissionMode),
-          ...(checked.makesFolder ? { makesFolder: true } : {}),
-          placement: {
-            model: placed.model,
-            ...(placed.accountId ? { accountId: placed.accountId } : {}),
-            ...(placed.why ? { why: placed.why } : {}),
-          },
-        };
-      })
+      machineIds.map((machineId) => machineCheck(machineId, ask))
     );
     const [target] = machineIds;
     if (!(move && target)) {
@@ -14639,7 +14686,7 @@ export const createServer = (
     // What its machine says first: pi's own pick in the session's
     // directory, the first model a start that picks none is tried on, and
     // for a new session its folder.
-    startReads(message.machineId, spawning, known === undefined)
+    startReads(message.machineId, spawning, known ? "none" : "fresh")
       .then((reads) => startFromDashboard(ws, message, spawning, reads))
       .catch((error: unknown) => dashboardThrew(ws, message, error));
   };

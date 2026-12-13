@@ -1,8 +1,4 @@
-import type {
-  Compaction,
-  PlacementPreview,
-  ProviderForecast,
-} from "@cawco/core/accounts";
+import type { Compaction, ProviderForecast } from "@cawco/core/accounts";
 import {
   CLAUDE_PROVIDER,
   routesOnePlan,
@@ -14,14 +10,11 @@ import {
   PLACEMENT_STRATEGIES,
   type PlacementStrategy,
 } from "@cawco/core/accounts/kinds";
-import type { HarnessKind } from "@cawco/core/harness/kinds";
 import { DAY_MS } from "@cawco/core/time";
 import { onePlanWords } from "@cawco/core/words/one-plan";
-import { spawnWords } from "@cawco/core/words/spawn";
-import { Elysia, ElysiaStatus, problem, t } from "elysia";
+import { Elysia, problem, t } from "elysia";
 import { accountForecasts, carrySequence, readPeriods } from "../forecast";
 import type { HubContext } from "../hub-context";
-import { place as placeAccount } from "../placement";
 
 import { accountProvider, wireRouting } from "../routes/accounts";
 import { harnessSchema } from "../routes/harness-schema";
@@ -59,171 +52,11 @@ const compactionAsked = (
       }
     : saved;
 
-/** A start the placement preview is asked about (`GET /api/accounts/placement`'s query). */
-export interface PlacementQuery {
-  account?: string;
-  /** The session's directory: what pi's `default` is there. */
-  cwd?: string;
-  forkOf?: string;
-  harness: string;
-  kind?: "yours" | "delegates";
-  machineId: string;
-  model?: string;
-  projectId?: string;
-  taskId?: string;
-  type?: string;
-}
-
-/**
- * Which account a start would go on, and why: what the New session modal
- * says beside "Auto", and what `account_read` says a new delegate starts on
- * (account-tools.ts). Where a start would go says what its start would
- * (spawns.ts `placeSpawn`): a machine that refuses the harness refuses it,
- * and a task's allow-list that does not read whole refuses it
- * (`placedNew`); else the task's allow-list holds it, as a start reads it.
- */
-export const placementPreview =
-  ({
-    askedStart,
-    db,
-    machineName,
-    placementInput,
-    refusedHarness,
-    resolvedModel,
-    startModelOf,
-    taskAccounts,
-    unsignedHarness,
-  }: Pick<
-    HubContext,
-    | "askedStart"
-    | "db"
-    | "machineName"
-    | "placementInput"
-    | "refusedHarness"
-    | "resolvedModel"
-    | "startModelOf"
-    | "taskAccounts"
-    | "unsignedHarness"
-  >) =>
-  async (query: PlacementQuery) => {
-    /**
-     * A machine that refuses the harness refuses the start, and a task's
-     * allow-list that does not read whole refuses it; else that allow-list.
-     */
-    const allowedOrProblem = (
-      start: Pick<PlacementQuery, "machineId" | "projectId" | "taskId">,
-      harness: HarnessKind
-    ) => {
-      const refused = refusedHarness(start.machineId, harness);
-      if (refused) {
-        return problem(400, { code: "harness-refused", detail: refused });
-      }
-      // No account signed in for a harness each account signs in itself:
-      // its fix is an account's sign-in, on Accounts.
-      const unsigned = unsignedHarness(start.machineId, harness);
-      if (unsigned) {
-        return problem(400, { code: "not-placed", detail: unsigned });
-      }
-      const listed = taskAccounts(start.projectId, start.taskId);
-      return "unread" in listed
-        ? problem(409, {
-            code: "spawn-task-accounts-unread",
-            detail: spawnWords.taskAccountsUnread(listed.path, listed.unread),
-          })
-        : listed.accounts;
-    };
-    const started = await askedStart(query);
-    if (started instanceof ElysiaStatus) {
-      return started;
-    }
-    const allowed = allowedOrProblem(query, started.asked.harness);
-    if (allowed instanceof ElysiaStatus) {
-      return allowed;
-    }
-    // The model its start would run on: the one it picked, else the one
-    // the hub names for it (spawns.ts `placeSpawn`).
-    const named = startModelOf(
-      query.machineId,
-      started.asked,
-      { projectId: query.projectId, taskId: query.taskId },
-      started.own
-    );
-    if ("refusal" in named) {
-      return problem(400, { code: "not-placed", detail: named.refusal });
-    }
-    const asked = { ...started.asked, model: named.model };
-    const input = placementInput(
-      query.machineId,
-      asked,
-      { projectId: query.projectId, accounts: allowed },
-      query.forkOf
-        ? {
-            accountId:
-              db.getInstancesByIds([query.forkOf])[0]?.accountId ?? null,
-          }
-        : undefined
-    );
-    // The model named, or a bare id as pi resolves it, as the session
-    // would start on it: the screen names the session's provider by it.
-    const resolved =
-      resolvedModel(query.machineId, query.harness, asked.model) ?? asked.model;
-    if (!input) {
-      const said =
-        resolved === asked.model ? asked.model : `${asked.model} (${resolved})`;
-      return {
-        accountId: null,
-        strategy: "none",
-        why: `${said} is no account's model on ${machineName(query.machineId)}: it runs from the machine's own ${query.harness} store.`,
-        model: resolved,
-      } satisfies PlacementPreview;
-    }
-    // A model the hub named keeps off the accounts its start would
-    // (spawns.ts `keptOffBy`): out of credit for it, or not enabled.
-    const placed = placeAccount(
-      named.keptOff ? { ...input, ...named.keptOff } : input
-    );
-    if (!placed.ok) {
-      return problem(400, { code: "not-placed", detail: placed.refusal });
-    }
-    const { ok: _ok, ...explain } = placed;
-    return { ...explain, model: resolved } satisfies PlacementPreview;
-  };
-
 export const accountPlacementRoutes = ({
-  askedStart,
   db,
   knownProviders,
-  machineName,
-  placementInput,
-  refusedHarness,
-  resolvedModel,
-  startModelOf,
-  taskAccounts,
-  unsignedHarness,
-}: Pick<
-  HubContext,
-  | "askedStart"
-  | "db"
-  | "knownProviders"
-  | "machineName"
-  | "placementInput"
-  | "refusedHarness"
-  | "resolvedModel"
-  | "startModelOf"
-  | "taskAccounts"
-  | "unsignedHarness"
->) => {
-  const preview = placementPreview({
-    askedStart,
-    db,
-    machineName,
-    placementInput,
-    refusedHarness,
-    resolvedModel,
-    startModelOf,
-    taskAccounts,
-    unsignedHarness,
-  });
+  placementOf,
+}: Pick<HubContext, "db" | "knownProviders" | "placementOf">) => {
   /**
    * Why a routing save can't route `provider` by `choice`, or undefined when
    * it can. Spread and Soonest reset weigh the limits CawCo reads, so a
@@ -374,8 +207,9 @@ export const accountPlacementRoutes = ({
           };
         }
       )
-      // Which account a session would start on, and why: what the New
-      // session modal says beside "Auto".
+      // Which account a session would start on, and why, as its start would
+      // place it (spawns.ts `placementOf`): what the apps' New Session says
+      // beside "Auto".
       .get(
         "/api/accounts/placement",
         {
@@ -395,7 +229,7 @@ export const accountPlacementRoutes = ({
             cwd: t.Optional(t.String()),
           }),
         },
-        ({ query }) => preview(query)
+        ({ query }) => placementOf(query)
       )
   );
 };
