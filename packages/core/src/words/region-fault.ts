@@ -45,7 +45,7 @@ export const regionFaultWords = {
       what: "the changes",
       kept: "The files are unchanged on their machine.",
     },
-    session: { what: "this session's views" },
+    files: { what: "the files" },
     comment: { what: "this comment" },
     decision: { what: "this decision" },
     view: { what: "this view" },

@@ -736,7 +736,6 @@
       return workspace.leaves;
     },
     minSize: 12,
-    deck: true,
   };
 </script>
 
