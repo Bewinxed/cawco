@@ -142,6 +142,19 @@ export type MayStart = string[];
 /** The one word in a {@link MayStart} list that is every type; no type may be named it. */
 export const ANY_TYPE = "any";
 
+/**
+ * The delegate type a session the fleet starts runs as when its caller names
+ * none (hub work-items.ts `resolveSpawnType`); a task with none takes its
+ * stage's `runs:` first (hub dispatch.ts `typeOf`).
+ */
+export const DEFAULT_DELEGATE_TYPE = "medium";
+
+/** The types in `types` a session that may start `mayStart` may start, in their order. */
+export const startableTypes = <Type extends { name: string }>(
+  types: readonly Type[],
+  mayStart: readonly string[]
+): Type[] => types.filter((type) => mayStartType(mayStart, type.name));
+
 /** Whether a session that may start `mayStart` orchestrates: it may start any type. */
 export const startsAny = (mayStart: readonly string[]): boolean =>
   mayStart.includes(ANY_TYPE);

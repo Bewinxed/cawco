@@ -1057,7 +1057,7 @@ export interface HandoffActions {
     title: string,
     options: {
       spinOff?: boolean;
-      /** A delegate type; `medium` (work-items' DEFAULT_DELEGATE_TYPE) when omitted. */
+      /** A delegate type; core `DEFAULT_DELEGATE_TYPE` when omitted. */
       type?: string;
       /** Overrides the type's harness, resolved as delegate's (work-items' `resolveSpawnType`). */
       harness?: HarnessKind;
