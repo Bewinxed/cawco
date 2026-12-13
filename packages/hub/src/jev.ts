@@ -133,17 +133,61 @@ class JevRefused extends Schema.TaggedError<JevRefused>()("JevRefused", {
 
 /**
  * The fixable refusal the route last met, and the key it met it with: set
- * when an ask is refused for credit or its key, cleared when an ask on the
- * same key is answered. A new key or a new route starts with none.
+ * when an ask is refused for credit or its key; while it stands for the
+ * route and key asked on, no ask is sent ({@link askJev}). A new key or a
+ * new route starts with none, and {@link jevTryAgain} clears it.
  */
 let lastTrouble: { key: string; trouble: JevTrouble } | undefined;
 
 /**
  * What Settings says is wrong with Jev's route now, or null: the trouble the
- * last ask on `access`'s key met, while that key is still the route's.
+ * last ask on `access`'s route and key met, while they are still Jev's.
  */
 export const jevTrouble = (access: JevAccess | undefined): JevTrouble | null =>
-  access && lastTrouble?.key === access.key ? lastTrouble.trouble : null;
+  access &&
+  lastTrouble?.key === access.key &&
+  lastTrouble.trouble.route === access.route
+    ? lastTrouble.trouble
+    : null;
+
+/** Each fixable trouble as a held ask's log line says why it was not sent. */
+const TROUBLE_LOG: Readonly<Record<JevTroubleKind, string>> = {
+  credit: "its credit ran out (402)",
+  key: "it refused its key (401)",
+};
+
+/** How long Try again waits for Jev: the page waits on it. */
+const TRY_AGAIN_TIMEOUT_MS = 10_000;
+
+/**
+ * The person's Try again under Jev in Configure › Models: the standing
+ * trouble is let go and one ask goes out on `access`, so the page reads
+ * whether the route answers again; a refusal sets the trouble back. Its
+ * failure is logged here, and the trouble it sets is the answer.
+ */
+export const jevTryAgain = async (access: JevAccess): Promise<void> => {
+  lastTrouble = undefined;
+  try {
+    const asking = await askJev(
+      access,
+      { prompt: "Try again" },
+      {
+        answers: {
+          type: "boolean",
+          instructions: "Is `prompt` written in English?",
+        },
+      },
+      { timeoutMs: TRY_AGAIN_TIMEOUT_MS }
+    );
+    console.log(
+      `[jev] try again on route=${access.route}: ${asking.kind === "answered" ? `answered, cost=${jevCost(asking.value.usage)}` : jevUnanswered(asking.after)}`
+    );
+  } catch (error) {
+    console.warn(
+      `[jev] try again on route=${access.route} failed: ${error instanceof Error ? error.message : String(error)}`
+    );
+  }
+};
 
 /**
  * A failed ask in the route's words, by the AI SDK's error class: the status
@@ -198,7 +242,8 @@ const confidenceOf = (
  * Asks every question in one call on `access`'s route, within `timeoutMs`.
  * A throttled or failing-upstream answer (429, 5xx) is asked again with the
  * AI SDK's exponential backoff inside that time; still failing when it runs
- * out is unanswered. Every other failure throws with the route, the status
+ * out is unanswered. While {@link jevTrouble} stands for the route and key,
+ * nothing is sent and the ask throws at once. Every other failure throws with the route, the status
  * and the body as the API wrote them ({@link failureOf}).
  */
 export function askJev<
@@ -211,6 +256,19 @@ export function askJev<
   questions: Questions,
   options: { timeoutMs: number }
 ): Promise<Bounded<JevResult<Questions>>> {
+  // A route out of credit or refusing its key is not asked again until the
+  // key or route changes or the person presses Try again (jevTryAgain):
+  // every client (suggestions, meaning rules, fleet watch, placement) is
+  // refused here without a request, as the API would refuse it.
+  const standing = jevTrouble(access);
+  if (standing) {
+    return Promise.reject(
+      new JevRefused({
+        message: `${ROUTE_NAME[access.route]} not asked: ${TROUBLE_LOG[standing.kind]} at ${new Date(standing.at).toISOString()}; Try again under Jev in Configure › Models asks again`,
+        trouble: standing.kind,
+      })
+    );
+  }
   const model = createTypeSafeAi({
     apiKey: access.key,
     ...ROUTE_SETTINGS[access.route],
@@ -238,9 +296,6 @@ export function askJev<
         };
       }
       throw failure;
-    }
-    if (lastTrouble?.key === access.key) {
-      lastTrouble = undefined;
     }
     const { inputTokens, outputTokens } = result.usage;
     const costUsd = costForUsage(

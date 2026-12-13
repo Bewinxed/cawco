@@ -7,7 +7,7 @@ import { CAPABILITY_KINDS } from "@cawco/core/suggest";
 import { Elysia, problem, t } from "elysia";
 import { object, safeParse, string } from "valibot";
 import type { HubContext } from "../hub-context";
-import { jevAccess } from "../jev";
+import { jevAccess, jevTryAgain } from "../jev";
 
 import { suggest } from "../suggest";
 
@@ -63,6 +63,20 @@ export const modelAccessRoutes = ({
           `[jev] TypeSafe key removed: Jev takes ${view.route ? `route=${view.route}` : "no route (off)"}`
         );
         return view;
+      })
+      // Try again under Jev's trouble line: asks once more on a route that
+      // ran out of credit or refused its key, and answers what it met.
+      .post("/api/jev/try-again", async () => {
+        const access = jevAccess(db);
+        if (!access) {
+          return problem(409, {
+            code: "jev-off-set-typesafe",
+            detail:
+              "Jev is off. Set a TypeSafe key or connect OpenRouter in Settings first.",
+          });
+        }
+        await jevTryAgain(access);
+        return jevView();
       })
       .put(
         "/api/jev/suggest",
