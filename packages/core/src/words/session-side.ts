@@ -23,11 +23,17 @@ export const sessionSideWords = {
     count === 1 ? "1 file changed" : `${count} files changed`,
   /** The branch the changes are counted against. */
   against: (ref: string) => `against ${ref}`,
+  /** A file's state where it is not simply changed. */
+  fileAdded: "new file",
+  fileDeleted: "deleted",
+  /** The changed files' index, by their folders. */
+  index: "Changed files",
+  /** No file differs from the base. */
+  noneChanged: (ref: string) => `No files changed against ${ref}`,
   /** A file whose lines git doesn't count. */
   binary: "binary",
   binaryFile: "This file is binary: it has no lines to compare.",
   reading: "Reading the file…",
-  backToChanges: "Back to the changes",
   /** Expand's way back (Split `backLabel`). */
   backToConversation: "Back to conversation",
 };
