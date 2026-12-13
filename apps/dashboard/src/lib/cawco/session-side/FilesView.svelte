@@ -1,10 +1,11 @@
 <script lang="ts">
   /**
-   * The pane's Files tab: what the session made and what its conversation
-   * carried (FilesHere), filling the tab under the card's floating head,
-   * its name on the switch's line. The tab holds Files alone (the owner's
-   * pins, 2026-12-13: the plan's and the delegates' sections removed; a
-   * delegate folds under its session in the sidebar).
+   * The pane's Library tab: what the session made and what its
+   * conversation carried (FilesHere), its artifacts and its attachments,
+   * filling the tab under the card's floating head, its name on the
+   * switch's line (the owner's pick, 2026-12-13: "Library", as it holds more
+   * than files). Its one inset is the head's title's (`px-space-4`): every
+   * head, field and card inside starts on that line.
    */
   import { sessionSideWords as words } from "@cawco/core/words/session-side";
   import type { Snippet } from "svelte";
@@ -30,17 +31,17 @@
 </script>
 
 <SideSurface
-  label={words.files}
+  label={words.library}
   of="files"
   {onclose}
   placement={sheet ? "sheet" : "beside"}
   recessed={false}
   {switcher}
   switcherAt="end"
-  title={words.files}
+  title={words.library}
 >
   <div
-    class="flex min-h-0 flex-auto flex-col px-space-3 pt-side-room pb-space-3"
+    class="flex min-h-0 flex-auto flex-col px-space-4 pt-side-room pb-space-3"
     data-slot="files-view"
   >
     <FilesHere close={() => undefined} {instanceId} picked={onpicked} />

@@ -86,7 +86,7 @@
      `--card-min`, on the same edges, so a card here stands under one
      there, and the same card (ui/file-card). -->
 <ul
-  class="relative grid grid-cols-fill-card-min items-start gap-space-2 pb-space-6"
+  class="relative grid grid-cols-fill-card-min items-start gap-space-2"
   data-files-cards="attachments"
   style:--card-min="var(--spacing-artifact-card-min)"
 >

@@ -58,18 +58,11 @@
     Tabs,
     TabsList,
   } from "#lib/components/ui/fluid-tabs/index.js";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { Rail } from "#lib/components/ui/rail/index.js";
   import fileCardBones from "#lib/components/ui/skeleton/bones/files-artifact-card.bones.json";
   import artifactRowsBones from "#lib/components/ui/skeleton/bones/files-artifact-rows.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
-  import {
-    IconChevronDown,
-    IconLayers,
-    IconListRows,
-    IconPaperclip,
-    IconThumbnails,
-  } from "#lib/icons.js";
+  import { IconChevronDown, IconListRows, IconThumbnails } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import {
@@ -470,16 +463,12 @@
   };
 </script>
 
-<!-- The calcs every row and head reads. A row's inset from the lead column's
-     centre: its glyph's box, the lead's margin inside it; and the room a row
-     keeps at its end for Show in conversation (the kit's xs button and the
-     gap). Files' column: the search, then the regions or the segmented list,
-     filling what its card or its drawer gives it. -->
-<div
-  class="relative flex min-h-0 flex-1 flex-col"
-  style:--lead-pad="var(--lead-glyph-pad)"
-  style:--row-end="var(--spacing-files-list-row-end)"
->
+<!-- Files' column: the search, then the regions or the segmented list,
+     filling what its card or its drawer gives it. Every head, card and line
+     starts on the pane's one inset (the view's own, FilesView), and no layer
+     inside it pads again (the owner's pins, 2026-12-13: "can't tell header
+     from content", "terrible use of nested paddings"). -->
+<div class="relative flex min-h-0 flex-1 flex-col">
   {#if nothing}
     <!-- What the skeleton stood in for, in its reveal (reveal). -->
     <div data-files-empty class="flex min-h-0 flex-1 flex-col" in:reveal>
@@ -572,7 +561,7 @@
               <!-- The segment is the region's head: its switch stands over
                    the list at the same trailing edge. -->
               <div
-                class="flex min-h-control-sm flex-none items-center justify-end gap-space-3 pe-space-3"
+                class="flex min-h-control-sm flex-none items-center justify-end gap-space-3"
                 data-files-head
               >
                 {@render moreSign("artifacts")}
@@ -588,7 +577,7 @@
           >
             {#if (more.attachments ?? 0) > 0}
               <div
-                class="flex min-h-control-sm flex-none items-center justify-end pe-space-3"
+                class="flex min-h-control-sm flex-none items-center justify-end"
                 data-files-head
               >
                 {@render moreSign("attachments")}
@@ -631,25 +620,20 @@
                  the count, outside the heading, so the heading's name is its
                  own words. -->
             <div
-              class="flex min-h-control-sm flex-none items-center gap-space-3 ps-lead-pad pe-space-3"
+              class="flex min-h-control-sm flex-none items-center gap-space-3"
               data-files-head
             >
               <h3
-                class="type-label mark-line flex min-w-0 flex-auto items-center gap-space-3 text-tx"
+                class="type-label flex min-w-0 flex-auto items-baseline gap-space-2 text-tx"
                 id="{uid}-artifacts"
               >
-                <span
-                  class="grid w-row-compact flex-none place-items-center text-tx-2"
-                  data-box
-                  ><IconLayers aria-hidden="true" class="size-icon-16" /></span
-                >
                 <span
                   class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
                   >Artifacts</span
                 >
                 {#if artifactsCount}
                   <span
-                    class="num type-meta ms-auto flex-none whitespace-nowrap text-tx-2"
+                    class="num type-meta flex-none whitespace-nowrap text-tx-2"
                     data-files-head-count>{artifactsCount}</span
                   >
                 {/if}
@@ -664,33 +648,25 @@
                Session tab's views at rest. -->
           <section
             aria-labelledby="{uid}-attachments"
-            class="mt-space-2 flex min-h-0 flex-col border-t border-ui pt-space-2"
+            class="mt-space-2 flex min-h-0 flex-col border-t border-ui pt-space-3"
             data-files-region="attachments"
             data-files-rule
           >
             <div
-              class="flex min-h-control-sm flex-none items-center gap-space-3 ps-lead-pad pe-space-3"
+              class="flex min-h-control-sm flex-none items-center gap-space-3"
               data-files-head
             >
               <h3
-                class="type-label mark-line flex min-w-0 flex-auto items-center gap-space-3 text-tx"
+                class="type-label flex min-w-0 flex-auto items-baseline gap-space-2 text-tx"
                 id="{uid}-attachments"
               >
-                <span
-                  class="grid w-row-compact flex-none place-items-center text-tx-2"
-                  data-box
-                  ><IconPaperclip
-                    aria-hidden="true"
-                    class="size-icon-16"
-                  /></span
-                >
                 <span
                   class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
                   >Attachments</span
                 >
                 {#if attachmentsCount}
                   <span
-                    class="num type-meta ms-auto flex-none whitespace-nowrap text-tx-2"
+                    class="num type-meta flex-none whitespace-nowrap text-tx-2"
                     data-files-head-count>{attachmentsCount}</span
                   >
                 {/if}
@@ -785,7 +761,7 @@
         <!-- A region with nothing made offers to ask for it, on the same
              line, wrapping under the words when the line is short. -->
         <div
-          class="type-meta flex min-h-control-sm flex-wrap items-center justify-between gap-x-space-2 gap-y-space-1 px-space-3 wrap-anywhere text-tx-2"
+          class="type-meta flex min-h-control-sm flex-wrap items-center justify-between gap-x-space-2 gap-y-space-1 wrap-anywhere text-tx-2"
           in:reveal
         >
           <span>Nothing made yet</span>
@@ -799,7 +775,7 @@
         </div>
       {:else if artifacts && shownHits && cards.length === 0}
         <p
-          class="type-meta flex min-h-control-sm items-center px-space-3 wrap-anywhere text-tx-2"
+          class="type-meta flex min-h-control-sm items-center wrap-anywhere text-tx-2"
           data-files-none
           in:crossIn
         >
@@ -828,7 +804,7 @@
              skeleton past the wait's grace (SkeletonOf hands over in place). -->
         <div
           aria-busy={searching || undefined}
-          class="kit-edge-fade-block fade-len-row min-h-0 flex-auto -me-space-2 overflow-y-auto overscroll-contain pe-space-2 scrollbar-thin scrollbar-thumb-ui-2 scrollbar-track-transparent"
+          class="kit-edge-fade-block fade-len-row min-h-0 flex-auto -me-space-2 overflow-y-auto overscroll-contain pe-space-2 pb-space-4 scrollbar-thin scrollbar-thumb-ui-2 scrollbar-track-transparent"
           data-files-scroll
           data-files-wait={artifacts ? undefined : "artifacts"}
           id="{uid}-artifacts-scroll"
@@ -864,7 +840,7 @@
         <!-- The Empty Starts Work Rule's by-hand way: a person sends
              attachments, so the composer's own Attach is offered. -->
         <div
-          class="type-meta flex min-h-control-sm flex-wrap items-center justify-between gap-x-space-2 gap-y-space-1 px-space-3 wrap-anywhere text-tx-2"
+          class="type-meta flex min-h-control-sm flex-wrap items-center justify-between gap-x-space-2 gap-y-space-1 wrap-anywhere text-tx-2"
           in:reveal
         >
           <span>Nothing attached yet</span>
@@ -878,7 +854,7 @@
         </div>
       {:else if attachments && attachmentHits.length === 0}
         <p
-          class="type-meta flex min-h-control-sm items-center px-space-3 wrap-anywhere text-tx-2"
+          class="type-meta flex min-h-control-sm items-center wrap-anywhere text-tx-2"
           data-files-none
           in:crossIn
         >
@@ -888,14 +864,13 @@
         <!-- The cards' own scroll: their skeleton past the wait's grace, the
              cards as they land (SkeletonOf hands over in place). -->
         <div
-          class="kit-edge-fade-block fade-len-row min-h-0 flex-auto -me-space-2 overflow-y-auto overscroll-contain pe-space-2 scrollbar-thin scrollbar-thumb-ui-2 scrollbar-track-transparent"
+          class="kit-edge-fade-block fade-len-row min-h-0 flex-auto -me-space-2 overflow-y-auto overscroll-contain pe-space-2 pb-space-4 scrollbar-thin scrollbar-thumb-ui-2 scrollbar-track-transparent"
           data-files-scroll
           data-files-wait={attachments ? undefined : "attachments"}
           id="{uid}-attachments-scroll"
           in:reveal
           style:--card-min="var(--spacing-artifact-card-min)"
           {@attach measured("attachments", "[data-files-row]")}
-          {@attach highlight({ rows: "[data-files-row]", axis: "xy" })}
         >
           <!-- Its cards wait as one file card's bones (the artifacts'
                own, ui/file-card), a copy a column in the cards' own grid. -->

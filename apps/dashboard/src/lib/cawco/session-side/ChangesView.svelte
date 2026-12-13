@@ -6,8 +6,8 @@
    * with their checks; then every changed file's diff in one scroll, in the
    * order its tree stands (GitHub's Files changed, Zed's project diff), each
    * under a head that sticks while its diff passes (ChangedFile). Beside
-   * them where the pane is wide, under the summary where it is narrow, the
-   * files by the folder each stands in (a folder's whole path over its
+   * them where the pane is wide, over them where it is narrow (always open),
+   * the files by the folder each stands in (a folder's whole path over its
    * files, with what each added and removed), a press bringing a file's
    * diff to the top. What a folder holds against
    * its base is its machine's read (side-data.svelte.ts), read again each
@@ -17,15 +17,9 @@
   import { sessionSideWords as words } from "@cawco/core/words/session-side";
   import type { Snippet } from "svelte";
   import { Button } from "#lib/components/ui/button/index.js";
-  import * as Collapsible from "#lib/components/ui/collapsible/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import MiddleClip from "#lib/components/ui/middle-clip/middle-clip.svelte";
-  import {
-    IconChevronDown,
-    IconExternal,
-    IconFileCode,
-    IconFolder,
-  } from "#lib/icons.js";
+  import { IconExternal, IconFileCode, IconFolder } from "#lib/icons.js";
   import { motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { scrollMotion } from "#lib/platform/motion/keyed.svelte.js";
   import SideSurface from "../side/SideSurface.svelte";
@@ -76,8 +70,6 @@
   const against = $derived(read?.repo === true ? read.against : null);
 
   let review = $state<HTMLElement>();
-  /** The narrow pane's index, open while the person reads it. */
-  let indexOpen = $state(false);
   /** Brings file `path`'s diff to the top of the review. */
   const jump = (path: string) => {
     const section = review?.querySelector<HTMLElement>(
@@ -95,7 +87,6 @@
         behavior: scrollMotion(motionOk.current),
       });
     }
-    indexOpen = false;
   };
 </script>
 
@@ -115,7 +106,7 @@
 {#snippet index()}
   <ul
     aria-label={words.index}
-    class="kit-tree kit-tree-rail m-0 flex list-none flex-col p-0"
+    class="kit-tree kit-tree-rail m-0 -mx-space-2 flex list-none flex-col p-0"
     data-roots="touch"
   >
     {#each rows as { key, line, node } (key)}
@@ -185,15 +176,17 @@
   title={words.changes}
 >
   <!-- Wide, the tree stands in a column of its own beside the review, each
-       scrolling on its own; narrow, it folds under the summary. -->
+       scrolling on its own; narrow, it stands open over the diffs. Head,
+       rows and diffs start on the head's title's line (`px-space-4`, the
+       head's inset), and a row's pill reaches its own inset past it. -->
   <div class="@container/changes flex min-h-0 flex-auto" data-slot="changes">
     {#if data.files.length > 0}
       <nav
         aria-label={words.index}
-        class="hidden min-h-0 w-64 flex-none flex-col gap-space-2 overflow-y-auto overscroll-contain border-e border-ui ps-space-3 pe-space-2 pt-side-room pb-space-4 head-fade-scroller @phone/changes:flex"
+        class="hidden min-h-0 w-64 flex-none flex-col gap-space-2 overflow-y-auto overscroll-contain border-e border-ui ps-space-4 pe-space-3 pt-side-room pb-space-4 head-fade-scroller @phone/changes:flex"
       >
         <p
-          class="m-0 flex min-w-0 flex-wrap items-baseline gap-x-space-3 px-space-2 type-meta text-tx-2"
+          class="m-0 flex min-w-0 flex-wrap items-baseline gap-x-space-2 type-meta text-tx-2"
         >
           {@render summary()}
         </p>
@@ -202,14 +195,14 @@
     {/if}
     <div
       bind:this={review}
-      class="flex min-h-0 min-w-0 flex-auto flex-col gap-space-4 overflow-y-auto overscroll-contain px-space-3 pt-side-room pb-space-4 head-fade-scroller"
+      class="flex min-h-0 min-w-0 flex-auto flex-col gap-space-4 overflow-y-auto overscroll-contain px-space-4 pt-side-room pb-space-4 head-fade-scroller"
       data-slot="review"
     >
       {#if data.pulls.length > 0}
         <!-- Where the changes go: each request, its checks its mark. -->
         <ul
           aria-label={words.pulls}
-          class="m-0 flex list-none flex-col gap-space-1 p-0"
+          class="m-0 -mx-space-2 flex list-none flex-col gap-space-1 p-0"
         >
           {#each data.pulls as pull (pull.url)}
             {@const mark = pullMark(pull)}
@@ -245,34 +238,32 @@
         </ul>
       {/if}
       {#if data.files.length > 0}
-        <div class="@phone/changes:hidden">
-          <Collapsible.Root bind:open={indexOpen}>
-            <Collapsible.Trigger look="fold">
-              <IconChevronDown
-                aria-hidden="true"
-                class={[
-                  "size-icon-16 flex-none motion-safe:transition-[rotate] motion-safe:duration-(--duration-fast)",
-                  !indexOpen && "-rotate-90",
-                ]}
-              />
-              {@render summary()}
-            </Collapsible.Trigger>
-            <Collapsible.Content>
-              <div class="pt-space-1">{@render index()}</div>
-            </Collapsible.Content>
-          </Collapsible.Root>
-        </div>
+        <!-- Narrow, the files stand open over the diffs: which changed
+             and by how much, each a press to its diff, at a glance and
+             never behind a press (the owner, 2026-12-13: "gotta keep
+             scrolling to figure out what changed"). -->
+        <nav
+          aria-label={words.index}
+          class="flex flex-col gap-space-1 @phone/changes:hidden"
+        >
+          <p
+            class="m-0 flex min-w-0 flex-wrap items-baseline gap-x-space-2 type-meta text-tx-2"
+          >
+            {@render summary()}
+          </p>
+          {@render index()}
+        </nav>
         <div class="flex flex-col">
           {#each ordered as file (file.path)}
             <ChangedFile {file} {instanceId} />
           {/each}
         </div>
       {:else if data.changes?.failed}
-        <p class="m-0 px-space-2 type-meta text-danger" role="alert">
+        <p class="m-0 type-meta text-danger" role="alert">
           {data.changes.failed}
         </p>
       {:else if against}
-        <p class="m-0 px-space-2 type-meta text-tx-2">
+        <p class="m-0 type-meta text-tx-2">
           {words.noneChanged(against)}
         </p>
       {/if}

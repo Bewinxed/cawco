@@ -5,8 +5,8 @@
    * - the header leads with the Plan | Preview switch while both are there,
    *   then what is on show (`title`, `subtitle`): the words the switch does
    *   not already say, so "Preview" or "Plan" is never said twice; then the
-   *   pane's own controls (`actions`), Expand on a desk (expand.ts) and
-   *   Close, every one in the same button recipe and press;
+   *   pane's own controls (`actions`), Expand on a desk for the preview
+   *   (expand.ts) and Close, every one in the same button recipe and press;
    * - the well is the content's ground (`surface-well`), the card's whole
    *   width under the head: a page's (the preview's). Text that reads on
    *   the card itself (the plan's) stands on the card, with no well
@@ -85,6 +85,7 @@
     closing = false,
     closeFailed = false,
     recessed = true,
+    pageUnder = false,
     of,
     mode,
     well = $bindable(),
@@ -133,6 +134,8 @@
     closeFailed?: boolean;
     /** The content stands in the well; false: on the card itself. */
     recessed?: boolean;
+    /** A page in a frame runs under the head (the preview's): the head's edge effect stands at rest. */
+    pageUnder?: boolean;
     /** What the card holds, its hook (`data-side-card`): the pane's own name. */
     of?: "preview" | "task" | "file" | "changes" | "files";
     /**
@@ -146,8 +149,14 @@
     /** The well's content. */
     children: Snippet;
   } = $props();
-  /** The split's Expand, on a desk; none in a sheet or the artifact's own tab. */
-  const expand = sideExpand();
+  /**
+   * The split's Expand, on a desk, for the preview alone: a page is what
+   * wants the whole window (the owner's pin 31, 2026-12-13: "why is there an
+   * expand button for non-preview panes? never asked for this"); none in a
+   * sheet or the artifact's own tab.
+   */
+  const split = sideExpand();
+  const expand = $derived(of === "preview" ? split : undefined);
   const expanded = $derived(!!expand?.expanded);
 
   /** Expand, then the pane's controls, in head order: Expand leads the glass (the owner's pin on the Working area). */
@@ -635,7 +644,10 @@
        page under the head's height still in view, never a head's height of
        it hidden (the owner, 2026-12-12: "there's too much fade at the top
        of the preview too"). -->
-  <HeadFade tint={recessed ? "ground-below" : "ground-here"} />
+  <HeadFade
+    atRest={pageUnder}
+    tint={recessed ? "ground-below" : "ground-here"}
+  />
   <header
     data-slot="side-head"
     data-fitted={all.length > 0 || undefined}
