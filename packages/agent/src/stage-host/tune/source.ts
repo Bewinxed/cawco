@@ -447,6 +447,26 @@ const applies = (
   return chosen === undefined || chosen === null || chosen === value;
 };
 
+/** The object literals of an array literal (a config's `compoundVariants`), each as its properties. */
+const objectsIn = (list: Node | undefined): Map<string, Node>[] =>
+  list?.type === "ArrayExpression"
+    ? nodesAt(list, "elements")
+        .filter((one) => one.type === "ObjectExpression")
+        .map((one) => propertiesOf(one))
+    : [];
+
+/** Whether a compound's conditions (every key but `skipped`) are met by what is picked, else by default. */
+const meets = (
+  entries: Map<string, Node>,
+  picked: Map<string, string | null>,
+  defaulted: Map<string, string | null>,
+  skipped: string[]
+): boolean =>
+  [...entries].every(
+    ([key, value]) =>
+      skipped.includes(key) || applies(picked, defaulted, key, literalOf(value))
+  );
+
 /** A Tracer follows class expressions to the literals that hold one class. */
 export class Tracer {
   readonly hits: Hit[] = [];
@@ -791,6 +811,10 @@ export class Tracer {
   private async call(path: Path, node: Node): Promise<void> {
     const callee = nodeAt(node, "callee");
     const args = nodesAt(node, "arguments");
+    const slot = callee ? slotOf(path.code, callee) : null;
+    if (slot && (await this.slotCall(path, slot, args[0] ?? null))) {
+      return;
+    }
     if (callee?.type !== "Identifier") {
       this.stop(path, node);
       return;
@@ -806,6 +830,133 @@ export class Tracer {
       if (entry) {
         await this.expression(path, entry);
       }
+    }
+  }
+
+  /**
+   * A slot function of a `tv()` recipe's instance called (`looks.root()`,
+   * `root()` destructured from one): the slot's literals the instance's
+   * picks and the slot call's own reach, and a class the slot call passes.
+   * False where the instance is no slotted recipe's.
+   */
+  private async slotCall(
+    path: Path,
+    slot: { instance: Node; slot: string },
+    asked: Node | null
+  ): Promise<boolean> {
+    const name = nameOf(nodeAt(slot.instance, "callee")) ?? "";
+    const variants = await this.variantsCall(path, name);
+    const [config] = variants ? nodesAt(variants.config, "arguments") : [];
+    const fields =
+      config?.type === "ObjectExpression" ? propertiesOf(config) : null;
+    if (!(variants && fields?.has("slots"))) {
+      return false;
+    }
+    const [made] = nodesAt(slot.instance, "arguments");
+    const picked = new Map([...pickedOf(made ?? null), ...pickedOf(asked)]);
+    const defaults = fields.get("defaultVariants");
+    const defaulted = defaults ? pickedOf(defaults) : new Map();
+    await this.slotConfig(variants.path, fields, slot.slot, picked, defaulted);
+    const passed =
+      asked?.type === "ObjectExpression" ? propertiesOf(asked) : null;
+    const own = passed?.get("class") ?? passed?.get("className");
+    if (own) {
+      await this.expression(path, own);
+    }
+    return true;
+  }
+
+  /**
+   * One slot's literals in a slotted `tv()` config: `slots[slot]` (and
+   * `base` for the `base` slot); each picked variant value's class for the
+   * slot (an object of slots, or a string, which is the `base` slot's);
+   * each compound variant met (its `class` an object of slots or the base's
+   * string); each compound slot met that names the slot.
+   */
+  private async slotConfig(
+    path: Path,
+    fields: Map<string, Node>,
+    slot: string,
+    picked: Map<string, string | null>,
+    defaulted: Map<string, string | null>
+  ): Promise<void> {
+    const base = fields.get("base");
+    if (base && slot === "base") {
+      await this.expression(path, base);
+    }
+    await this.slotted(path, fields.get("slots"), slot);
+    const variants = fields.get("variants");
+    for (const [key, values] of variants?.type === "ObjectExpression"
+      ? propertiesOf(variants)
+      : []) {
+      for (const [value, classes] of values.type === "ObjectExpression"
+        ? propertiesOf(values)
+        : []) {
+        if (applies(picked, defaulted, key, value)) {
+          await this.slotted(
+            { ...path, picks: [...path.picks, `${key}: ${value}`] },
+            classes,
+            slot
+          );
+        }
+      }
+    }
+    for (const entries of objectsIn(fields.get("compoundVariants"))) {
+      if (meets(entries, picked, defaulted, ["class", "className"])) {
+        await this.slotted(
+          path,
+          entries.get("class") ?? entries.get("className"),
+          slot
+        );
+      }
+    }
+    await this.compoundSlots(
+      path,
+      fields.get("compoundSlots"),
+      slot,
+      picked,
+      defaulted
+    );
+  }
+
+  /** A slotted config's `compoundSlots`: each met that names the slot. */
+  private async compoundSlots(
+    path: Path,
+    list: Node | undefined,
+    slot: string,
+    picked: Map<string, string | null>,
+    defaulted: Map<string, string | null>
+  ): Promise<void> {
+    for (const entries of objectsIn(list)) {
+      const named = entries.get("slots");
+      const names =
+        named?.type === "ArrayExpression"
+          ? nodesAt(named, "elements").map((each) => literalOf(each))
+          : [];
+      const classes = entries.get("class") ?? entries.get("className");
+      if (
+        classes &&
+        names.includes(slot) &&
+        meets(entries, picked, defaulted, ["slots", "class", "className"])
+      ) {
+        await this.expression(path, classes);
+      }
+    }
+  }
+
+  /** A slotted config's class for `slot`: an object of slots' own key, or a string, which is the `base` slot's. */
+  private async slotted(
+    path: Path,
+    classes: Node | undefined,
+    slot: string
+  ): Promise<void> {
+    if (classes?.type === "ObjectExpression") {
+      const own = propertiesOf(classes).get(slot);
+      if (own) {
+        await this.expression(path, own);
+      }
+    } else if (classes && slot === "base") {
+      await this.expression(path, classes);
     }
   }
 
@@ -918,22 +1069,12 @@ export class Tracer {
     picked: Map<string, string | null>,
     defaulted: Map<string, string | null>
   ): Promise<void> {
-    if (compound?.type !== "ArrayExpression") {
-      return;
-    }
-    for (const one of nodesAt(compound, "elements")) {
-      if (one.type !== "ObjectExpression") {
-        continue;
-      }
-      const entries = propertiesOf(one);
+    for (const entries of objectsIn(compound)) {
       const classes = entries.get("class") ?? entries.get("className");
-      const meets = [...entries].every(
-        ([key, value]) =>
-          key === "class" ||
-          key === "className" ||
-          applies(picked, defaulted, key, literalOf(value))
-      );
-      if (classes && meets) {
+      if (
+        classes &&
+        meets(entries, picked, defaulted, ["class", "className"])
+      ) {
         await this.expression(path, classes);
       }
     }
@@ -997,7 +1138,9 @@ export type Binding =
       node: Node;
     }
   | { imported: string; kind: "import"; source: string }
-  | { fallback: Node | null; key: string; kind: "prop" };
+  | { fallback: Node | null; key: string; kind: "prop" }
+  /** A key destructured from a value (`const { root } = railVariants()`): the key and the value it is taken from. */
+  | { key: string; kind: "member"; of: Node };
 
 /** A statement as it declares: an export's declaration, else itself. */
 const declared = (statement: Node): Node =>
@@ -1085,6 +1228,41 @@ function importOf(code: Code, name: string): Binding | null {
   return null;
 }
 
+/**
+ * A slot function of a variants recipe's instance, as a call's callee
+ * names it: `looks.root` (`const looks = railVariants({ look })`),
+ * `railVariants({ look }).root`, or `root` destructured from an instance
+ * (`const { root } = railVariants()`). The instance's call and the slot's
+ * name; null for any other callee. Whether the instance's callee is a
+ * recipe is the caller's to read.
+ */
+export function slotOf(
+  code: Code,
+  callee: Node
+): { instance: Node; slot: string } | null {
+  let object: Node | null = null;
+  let slot: string | null = null;
+  if (callee.type === "MemberExpression" && !callee.computed) {
+    object = nodeAt(callee, "object");
+    slot = nameOf(nodeAt(callee, "property"));
+  } else if (callee.type === "Identifier") {
+    const bound = bindingOf(code, nameOf(callee) ?? "");
+    if (bound?.kind === "member") {
+      object = bound.of;
+      slot = bound.key;
+    }
+  }
+  if (object?.type === "Identifier") {
+    const bound = bindingOf(code, nameOf(object) ?? "");
+    object = bound?.kind === "value" ? unwrapRune(bound.node) : null;
+  }
+  return object?.type === "CallExpression" &&
+    nodeAt(object, "callee")?.type === "Identifier" &&
+    slot
+    ? { instance: object, slot }
+    : null;
+}
+
 /** Identifier `name`'s binding at the top level of `code`'s scripts; null where it is bound elsewhere (a function's parameter, a block's `each`). */
 export function bindingOf(code: Code, name: string): Binding | null {
   const imported = importOf(code, name);
@@ -1129,11 +1307,17 @@ function declaredProp(statement: Node, name: string): Binding | null {
   for (const declarator of nodesAt(statement, "declarations")) {
     const id = nodeAt(declarator, "id");
     const init = nodeAt(declarator, "init");
-    if (id?.type === "ObjectPattern" && isProps(init)) {
-      const prop = propBindings(id).find((one) => one.local === name);
-      if (prop) {
-        return { kind: "prop", key: prop.key, fallback: prop.fallback };
-      }
+    if (id?.type !== "ObjectPattern" || !init) {
+      continue;
+    }
+    const prop = propBindings(id).find(
+      (one) => one.local === name && one.key !== "..."
+    );
+    if (prop && isProps(init)) {
+      return { kind: "prop", key: prop.key, fallback: prop.fallback };
+    }
+    if (prop) {
+      return { kind: "member", key: prop.key, of: unwrapRune(init) };
     }
   }
   return null;
