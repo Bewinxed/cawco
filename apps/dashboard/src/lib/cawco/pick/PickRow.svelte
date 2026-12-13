@@ -70,8 +70,12 @@
     value?: string;
     /** The second line. */
     detail: string;
-    /** The tooltip's words under the name: the whole of what the row shortens. */
-    full: string;
+    /**
+     * What the row doesn't show, line by line: why it can't be picked, what
+     * its limit means. A line the row already draws (its name, its second
+     * line) is never said again.
+     */
+    full?: string;
     /** At its limit: the name muted, the second line in the status ink. */
     limited?: boolean;
     /** Its limit is being checked again: the live dot in the trailing slot. */
@@ -111,6 +115,27 @@
   } = $props();
 
   const glide = glideHere();
+  /** Its name or second line is cut short where it is drawn: read as the pointer or the focus reaches it. */
+  let cut = $state(false);
+  const readCut = (event: Event) => {
+    const row = event.currentTarget as HTMLElement;
+    cut = [...row.querySelectorAll<HTMLElement>("[data-cut]")].some(
+      (one) => one.scrollWidth > one.clientWidth
+    );
+  };
+  /**
+   * The tooltip: only what the row doesn't show (DESIGN.md, Should It
+   * Exist): the whole name and second line where either is cut short, and
+   * the lines of `full` the row doesn't draw. None at all otherwise.
+   */
+  const extra = $derived(
+    (full ?? "")
+      .split("\n")
+      .filter((line) => line && line !== name && line !== detail)
+  );
+  const tipLabel = $derived(
+    [...(cut ? [name, detail] : []), ...extra].filter(Boolean).join("\n")
+  );
   const hostNow = pickHost();
   const inMenu = $derived(hostNow() === "menu");
   /** A pick in a menu: `onpick` runs, and a row at its limit holds the menu open on it. */
@@ -145,7 +170,7 @@
     <span
       data-slot="name"
       class="min-w-0 truncate text-tx type-label group-aria-disabled:opacity-50 group-data-limited:text-tx-2"
-      ><bdi>{name}</bdi></span
+      data-cut><bdi>{name}</bdi></span
     >
     {#if detail && meter}
       <!-- The room as the account chip draws it (AccountSwitch): the ring
@@ -165,6 +190,7 @@
       <span
         data-slot="detail"
         class="min-w-0 truncate text-tx-2 tabular-nums type-meta group-data-limited:text-caution data-mono:type-code"
+        data-cut
         data-mono={mono || undefined}>{detail}</span
       >
     {/if}
@@ -190,12 +216,21 @@
      are its own. -->
 <div
   data-slot="pick-row"
+  onfocusin={readCut}
+  onpointerenter={readCut}
   class={tracks
     ? ["rows-grid items-center animate-(--row-anim)", className]
     : "row-cells"}
   style:--row-anim={animation}
 >
-  <Tip {glide} label={full} lazy side="right" title={name}>
+  <Tip
+    disabled={!tipLabel}
+    {glide}
+    label={tipLabel}
+    lazy
+    side="right"
+    title={name}
+  >
     {#snippet children(tip)}
       {#if inMenu}
         <ContextMenu.RadioItem
