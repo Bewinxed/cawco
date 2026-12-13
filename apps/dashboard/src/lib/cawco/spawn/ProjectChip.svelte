@@ -62,12 +62,14 @@
            it ends: a layer over the trigger's own touch area (its
            `hitbox`, drawn after it), which covered it under a finger, so
            a tap on the ✕ opened the popover instead. -->
+      <!-- A mark of the chip's (`mark-icon`), so it stands from the words as
+           the chevron it replaces does. -->
       <!-- biome-ignore lint/a11y/useSemanticElements: the clear control sits inside the chip trigger, which is already a button; buttons cannot nest -->
       <span
         data-slot="clear"
         class={[
           chipParts.remove,
-          "ns-check hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area z-1 -mr-space-1 inline-flex size-space-4 items-center justify-center",
+          "ns-check mark-icon hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area z-1 -mr-space-1 inline-flex size-space-4 items-center justify-center",
         ]}
         onclick={(event) => {
           event.stopPropagation();

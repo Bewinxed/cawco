@@ -202,7 +202,7 @@
   {@const level = filled(effortOff ? null : tools.effort)}
   <span
     aria-hidden="true"
-    class={["dm size-icon-16", EFFORT_INK[level]]}
+    class={["dm mark-icon size-icon-16", EFFORT_INK[level]]}
     data-box
     style:--loop-at={step.delay}
     {@attach restOffscreen}

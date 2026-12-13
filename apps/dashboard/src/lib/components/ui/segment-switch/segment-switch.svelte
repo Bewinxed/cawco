@@ -51,7 +51,16 @@
     class?: string;
   } = $props();
 
-  const { group, lens: lensLook, segment } = segmentedVariants();
+  const { group, lens: lensLook } = segmentedVariants();
+  /**
+   * A flipping switch's segment: its glyph and, picked, its word, centred
+   * in the room each side that the lens draws round them (a grid track, so
+   * the track's own inset is the one padding): a glyph alone square at the
+   * chips' height, glyph and word `space-3` from the lens's ends. It draws
+   * nothing itself; the lens draws the pick, and a press anywhere flips.
+   */
+  const SEGMENT =
+    "relative grid h-control-sm grid-cols-[var(--seg-room)_auto_var(--seg-room)] items-center font-sans text-base leading-none font-medium whitespace-nowrap text-tx-2 [--seg-room:var(--spacing-space-2)] data-[state=on]:text-tx data-[state=on]:[--seg-room:var(--spacing-space-3)] [&_svg]:pointer-events-none [&_svg]:size-icon-16 [&_svg]:shrink-0";
   const flips = $derived(options.length === 2);
   const picked = $derived(options.find((one) => one.value === value));
 
@@ -76,13 +85,18 @@
   <Icon class={option.ink} />
   {#if on}<span>{option.word}</span>{/if}
 {/snippet}
+{#snippet flipFace(option: SegmentOption, on: boolean)}
+  <span class="col-start-2 flex items-center gap-space-2"
+    >{@render face(option, on)}</span
+  >
+{/snippet}
 
 {#if flips}
   <!-- One button: what it is and holds is its name; each segment is
        drawing, out of the tab order, its tooltip for the pointer alone. -->
   <button
     aria-label={`${label}: ${picked?.name ?? ""}`}
-    class={cn(group(), "w-max flex-none", className)}
+    class={cn(group(), "w-max flex-none press-tint", className)}
     data-slot="segment-switch"
     onclick={() => {
       const other = options.find((one) => one.value !== value);
@@ -102,12 +116,9 @@
           <span
             {...drawing(tip)}
             aria-hidden="true"
-            class={cn(
-              segment(),
-              "[&_svg]:pointer-events-none [&_svg]:size-mark-size [&_svg]:shrink-0"
-            )}
+            class={SEGMENT}
             data-slot="segment-switch-segment"
-            data-state={on ? "on" : "off"}>{@render face(option, on)}</span
+            data-state={on ? "on" : "off"}>{@render flipFace(option, on)}</span
           >
         {/snippet}
       </Tip>
