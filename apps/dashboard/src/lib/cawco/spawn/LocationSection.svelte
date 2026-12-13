@@ -138,6 +138,7 @@
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { EmptyState } from "#lib/components/ui/empty/index.js";
   import {
     TabItem,
     Tabs,
@@ -212,7 +213,9 @@
   let path = $state("~");
   let folders = $state<FsEntry[]>([]);
   let listingFolders = $state(false);
+  /** The folder a listing of couldn't be had: its illustrated state, with Try again. */
   let listError = $state("");
+  let failedAt = $state("");
   let request = 0;
   const trailing = /\/+$/u;
   const rootPrefix = /^~\/?|^\//u;
@@ -245,10 +248,14 @@
           break;
         case "unanswered":
           // The listing on screen stands; this says why it did not move.
-          listError = didntAnswer(machineId, read, {
-            missed: spawnWords.location.listingMissed,
-            again: TRY_AGAIN,
-          });
+          console.warn(
+            didntAnswer(machineId, read, {
+              missed: spawnWords.location.listingMissed,
+              again: TRY_AGAIN,
+            })
+          );
+          failedAt = next;
+          listError = spawnWords.location.folderUnread(next);
           return;
         default:
           unhandled("read", read);
@@ -261,7 +268,9 @@
       if (id !== request) {
         return;
       }
-      listError = failureWords(cause);
+      console.warn(failureWords(cause));
+      failedAt = next;
+      listError = spawnWords.location.folderUnread(next);
     } finally {
       if (id === request) {
         listingFolders = false;
@@ -636,13 +645,19 @@
                     {spawnWords.location.loadingFolders}
                   </div>
                 {:else if listError}
-                  <div
-                    data-slot="location-section-empty"
-                    class="px-space-2 py-space-6 text-center wrap-anywhere text-danger type-meta"
-                    role="alert"
-                  >
-                    {listError}
-                  </div>
+                  <!-- Illustrated, meaningful, recoverable (L-adbeb0): Try
+                       again, or back to the folder that listed. -->
+                  <EmptyState
+                    actionSize="sm"
+                    kind="failed"
+                    retry={() => list(failedAt)}
+                    scene="page-missing"
+                    secondary={{
+                      label: spawnWords.location.backTo(path),
+                      onclick: () => list(path),
+                    }}
+                    title={listError}
+                  />
                 {:else}
                   {#each folders as folder (`${path}/${folder.name}`)}
                     <Button
