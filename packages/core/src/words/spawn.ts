@@ -568,6 +568,9 @@ export const spawnWords = {
   model: {
     harness: "Harness",
     notInstalledOn: (machine: string) => `Not installed on ${machine}`,
+    /** A harness the machine doesn't have, as the list's illustrated state names it. */
+    harnessNotOn: (harness: string, machine: string) =>
+      `${harness} isn't on ${machine}`,
     notInstalled: "Not installed",
     search: "Search or paste a model id…",
     clear: "Clear",
