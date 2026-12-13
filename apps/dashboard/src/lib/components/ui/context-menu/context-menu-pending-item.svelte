@@ -50,6 +50,7 @@
   bind:ref
 >
   <PendingContent
+    align="start"
     {icon}
     {label}
     pending={select.pending}
