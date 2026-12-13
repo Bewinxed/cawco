@@ -44,6 +44,7 @@
     online,
     relaunch,
     primary,
+    said = false,
   }: {
     block: HarnessBlock;
     machineId: string;
@@ -52,6 +53,8 @@
     primary?: PrimaryClaim;
     /** A session whose refused start goes again, with nothing to press, once this lands. */
     relaunch?: string;
+    /** Its surface says why already (an illustrated state's title): the block is its press alone. */
+    said?: boolean;
   } = $props();
 
   /** Why the press itself didn't reach the machine: said under it until the next press. */
@@ -144,7 +147,7 @@
           )}{/if}</span
       >
     </p>
-  {:else}
+  {:else if !said}
     <p
       data-slot="why"
       class="mark-line type-meta flex items-start gap-space-2 text-tx wrap-anywhere"
