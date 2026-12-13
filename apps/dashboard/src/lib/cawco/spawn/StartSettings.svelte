@@ -2,8 +2,8 @@
   import { spawnWords } from "@cawco/core/words/spawn";
   /**
    * How the session starts, on Start's line before it (SessionFooter
-   * `settings`): two toggle chips, the kit's option chip pressed or not
-   * (`aria-pressed`, its coral edge when on), one press flipping each.
+   * `settings`): two toggle chips, the setting chip of the chip row pressed
+   * or not (`aria-pressed`: `control` draws its coral edge when on), one press flipping each.
    * Ephemeral, off for a session that stays on the board; and a start
    * without its instruction files, memory, skills and hooks (core
    * `SpawnPayload.clean`), named by what it leaves out. Each one's sentence
@@ -32,7 +32,7 @@
     context?: boolean;
   } = $props();
 
-  const chip = chipVariants({ variant: "option", class: "flex-none" });
+  const chip = chipVariants({ variant: "setting", class: "flex-none" });
 </script>
 
 {#if lifetime}

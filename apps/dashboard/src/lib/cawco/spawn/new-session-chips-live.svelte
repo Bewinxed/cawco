@@ -65,9 +65,10 @@
   });
 </script>
 
-<!-- Its frame holds the room the form opens into under its trigger, so the
-     frame stands round the form drawn in the top layer. -->
-<div class="min-h-220 w-screen min-w-160 p-space-4 max-phone:min-w-0">
+<!-- The window the form opens in, whole: its states file crops each frame
+     to it, so the form's popovers and tooltips are drawn where they land,
+     placed against this window as the product places them. -->
+<div class="h-220 w-screen p-space-4" data-form-window>
   <button
     bind:this={anchor}
     class="rounded-sm bg-ui px-space-3 py-space-2"

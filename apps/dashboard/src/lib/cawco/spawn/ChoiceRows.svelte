@@ -14,28 +14,25 @@
 <script lang="ts" generics="T">
   import { iconTileVariants } from "#lib/components/ui/icon-tile/index.js";
   import { menuItemVariants } from "#lib/components/ui/menu-item/index.js";
+
   /**
    * A few options for one way a session starts, each a row with its tile, its
    * name and what it does, the chosen one ticked: a choice chip's popover
    * (ChoiceChip), and each group of the session options' (OptionsChip).
-   * `from` is the first row's place in the stagger of the surface it is in.
    */
-  import { staggered } from "#lib/platform/motion/curves.svelte.js";
 
   let {
     options,
     value,
     onpick,
-    from = 0,
   }: {
     options: readonly ChoiceOption<T>[];
     value: T;
     onpick: (value: T) => void;
-    from?: number;
   } = $props();
 </script>
 
-{#each options as option, index (option.name)}
+{#each options as option (option.name)}
   {@const Icon = option.icon}
   {@const on = option.value === value}
   <button
@@ -43,12 +40,11 @@
     aria-pressed={on}
     class={menuItemVariants({
       class:
-        "select-none ns-in press-tint relative flex min-h-control-lg w-full items-center gap-space-3 px-space-2 py-space-2 text-start text-tx",
+        "select-none press-tint relative flex min-h-control-lg w-full items-center gap-space-3 px-space-2 py-space-2 text-start text-tx",
     })}
     data-fh="1"
     data-menu-item
     onclick={() => onpick(option.value)}
-    style:--delay={staggered(from + index)}
     type="button"
   >
     <span
