@@ -643,9 +643,13 @@
         if (size === 0) {
           return;
         }
-        // The reader's width is kept; the floor holding it up in a narrow
-        // split is not, so a wider one opens at the width they chose.
-        if (resizing || size > (sideMin ?? 0) + 0.01) {
+        // The reader's width is kept, a size their hand set (the pointer's
+        // or a key's) and nothing else: the floor holding it up in a narrow
+        // split, or the width a tab stood at as the pane turned to another
+        // tab, is not, so each tab opens at its own kept or default width
+        // (the Files tab took Preview's width under its own name as the
+        // pane turned to it).
+        if (resizing || keyed) {
           keepWidth(size);
         }
       }}
