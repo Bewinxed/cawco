@@ -68,6 +68,7 @@
   import { previewWords } from "@cawco/core/words/preview";
   import { onMount, type Snippet, untrack } from "svelte";
   import {
+    BarCard,
     BarGlass,
     BarItem,
     BarMenu,
@@ -75,6 +76,7 @@
   } from "#lib/components/ui/bar-glass/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
+  import * as Popover from "#lib/components/ui/popover/index.js";
   import { floatingSurface } from "#lib/components/ui/popover/popover-content.svelte";
   import {
     IconAdaptLinear,
@@ -86,6 +88,7 @@
     IconCompare,
     IconCompareLinear,
     IconEye,
+    IconLayersMinimal,
     IconMaximize,
     IconMonitorLinear,
     IconMoon,
@@ -794,6 +797,8 @@
   let reduce = $state(false);
   /** The alignment guides over the drawing (the head's More): every edge, near-miss and spacing the stage page measures, at the width and scheme shown. */
   let guides = $state(false);
+  /** The guides draw every edge, baseline and spacing besides what is wrong (the head's More, under the guides while they are on). */
+  let everyGuide = $state(false);
   /** Fit: a width wider than the stage scaled to stand whole in it; off (his pick on 2026-12-06, "1:1 by default"), drawn 1:1, the page scrolling across it. */
   let fit = $state(false);
   const still = $derived(reduce || !motionOk.current);
@@ -802,6 +807,16 @@
   const PHONE_LINE = 640;
   /** The pane is a phone's width: the Map face is a list. */
   const narrow = $derived(surface > 0 && surface < PHONE_LINE);
+  /**
+   * The dials on the desk: a card risen out of the view's glass, hung from
+   * the item that opens them (BarCard `rises`), as the view's menus are;
+   * Tune's face and a phone's sheet hold them otherwise.
+   */
+  const dialsHung = $derived(rising === "dials" && !tuneUp && !narrow);
+  /** The dials shown or put away: their item's press, or a press outside their card or Escape while it stands. */
+  const toggleDials = () => {
+    rising = rising === "dials" ? null : "dials";
+  };
   /** The width the tools' full row needs on one line, px (PreviewTools `need`), as it last stood unfolded. */
   let toolsNeed = $state(0);
   let toolsFull = $state(0);
@@ -962,10 +977,11 @@
   // The guides as he set them, said again to every page that loads: a new page draws none until told.
   $effect(() => {
     const on = guides;
+    const all = everyGuide;
     const { loads } = link;
     untrack(() => {
       if (loads > 0) {
-        link.guides(on);
+        link.guides(on, all);
       }
     });
   });
@@ -1640,7 +1656,9 @@
   });
 </script>
 
-<!-- What rises over the drawing: the map, the move, or the dials. -->
+<!-- What rises over the drawing: the map, the move, or the dials (Tune's
+     face on the desk, a phone's sheet; on the desk they hang as a card,
+     `dialsCard`). -->
 {#snippet risingBody()}
   {#if review && kept}
     {#if rising === "map"}
@@ -2076,15 +2094,38 @@
   {/if}
 {/snippet}
 
+<!-- The dials' item, the trigger their card rises from (`dialsCard`);
+     while Tune is on it raises Tune's face instead. -->
 {#snippet dialsItem()}
-  <BarItem
-    icon={IconTuning}
-    label={words.dialsFace}
-    onclick={() => {
-      rising = rising === "dials" ? null : "dials";
-    }}
-    pressed={rising === "dials"}
-  />
+  <Popover.Root bind:open={() => dialsHung, toggleDials}>
+    <Popover.Trigger>
+      {#snippet child({ props })}
+        <BarItem
+          icon={IconTuning}
+          label={words.dialsFace}
+          open={dialsHung}
+          pressed={tuneUp && rising === "dials"}
+          {props}
+        />
+      {/snippet}
+    </Popover.Trigger>
+    {@render dialsCard()}
+  </Popover.Root>
+{/snippet}
+
+<!-- The dials' card, risen out of the glass it stands in: from the dials'
+     item, or folded, from the view's button whose menu opens them. -->
+{#snippet dialsCard()}
+  <!-- The kit popover's panel width and form inset (popover-content's
+       `panel`, `form`), the dials scrolling in it past its height. -->
+  <BarCard bare label={words.dialsFace} rises>
+    <div
+      class="flex max-h-150 w-95 max-w-layer-room min-h-0 flex-col p-space-3"
+      data-slot="dials-card"
+    >
+      {@render agentDials()}
+    </div>
+  </BarCard>
 {/snippet}
 
 {#snippet screenViewButton()}
@@ -2148,6 +2189,11 @@
         {/if}
       </BarMenu>
     </DropdownMenu.Root>
+    {#if tunable}
+      <Popover.Root bind:open={() => dialsHung, toggleDials}>
+        {@render dialsCard()}
+      </Popover.Root>
+    {/if}
   </BarGlass>
 {/snippet}
 
@@ -2162,6 +2208,12 @@
     ><IconAlignLeft /><span>{words.alignmentGuides}</span
     ></DropdownMenu.CheckboxItem
   >
+  {#if guides}
+    <DropdownMenu.CheckboxItem bind:checked={everyGuide}
+      ><IconLayersMinimal /><span>{words.everyGuide}</span
+      ></DropdownMenu.CheckboxItem
+    >
+  {/if}
 {/snippet}
 
 <!-- The stage's view, every control in sight over the stage's foot
@@ -2268,7 +2320,7 @@
                states' stepper in the middle (the state on show is the
                drawing's, never a back button: the owner's pin), the view
                trailing. -->
-      {#if rising && review && kept && !narrow}
+      {#if rising && review && kept && !narrow && !dialsHung}
         <!-- What rises over the drawing's foot, above the tools: the
                  map of every state (the owner's pick on pin 47: a card
                  over the drawing, never in its place), the move's

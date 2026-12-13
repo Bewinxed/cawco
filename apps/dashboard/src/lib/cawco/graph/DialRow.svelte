@@ -96,9 +96,11 @@
   data-dial-row={dial.name}
 >
   {#if dial.kind === "action"}
-    <!-- An action: its name is its button's, from the controls' edge. -->
+    <!-- An action: its name is its button's, which stands from the names'
+         edge, the heads' and the rows' one start, over the name's column
+         and the control's. -->
     <Button
-      class="col-start-2 justify-self-start"
+      class="col-span-2 justify-self-start"
       onclick={() => {
         presses += 1;
         onchange(presses);

@@ -148,18 +148,20 @@ import { differences, partsRead } from "./diff";
 import { tellHolder } from "./embed";
 import { forcedPlace } from "./forced";
 import { paintedBy } from "./ground";
-import { drawGuides, readLayout } from "./guides";
+import { type Covers, drawGuides, readLayout } from "./guides";
 import { harnessMarked, harnessWork } from "./harness";
 import { focusOfPage } from "./held-focus";
 import { stageScroll, stillPage } from "./held-scroll";
 import { cropHeld, holdCrop, drawnWidth as inkDrawnWidth } from "./ink";
 import {
+  floatsOf,
   grownBy,
   holdLayers,
   type LayersHeld,
   layersOf,
   layersOnPage,
-  paintedBoxes,
+  paintedBox,
+  standsOver,
   windowOf,
 } from "./layers";
 import {
@@ -2404,6 +2406,8 @@ export function bootStage(
 
   /** The guides are on: the panel's head turned them on, or a picture's read asked for them (`layout`). */
   let guidesOn = false;
+  /** They draw every edge, baseline and spacing besides what is wrong (the head's Every guide). */
+  let guidesAll = false;
   /** A read of the guides waiting its turn, after the drawing last changed. */
   let guidesDue: ReturnType<typeof setTimeout> | null = null;
   /** The drawing's every change read again while the guides are on: its args, a reach, a dial, its own motion. */
@@ -2421,36 +2425,65 @@ export function bootStage(
     }
     // Drawn in the drawing's own scheme: the colours' light-dark() reads it.
     guides.style.colorScheme = styleOf(drawing).colorScheme;
+    const floats = floatsOf(drawing);
     // Its tokens are the project's, read in the drawing's own document beside it.
-    const read = readLayout(frame, drawing, drawing, null, page.root);
-    drawGuides(guides, read);
-    hideUnderLayers();
+    const { read, owners, texts } = readLayout(
+      frame,
+      drawing,
+      floats.filter((one) => !drawing.contains(one)),
+      drawing,
+      null,
+      page.root
+    );
+    drawGuides(guides, {
+      read,
+      owners,
+      covers: coversOf(floats),
+      texts,
+      all: guidesAll,
+      zoom: Number(frame.style.zoom) || 1,
+    });
+    // The read's own probes came and went in the drawing: no change of the drawing's to read again.
+    guidesWatch.takeRecords();
     guides.toggleAttribute("hidden", false);
     return read;
   }
 
   /**
-   * The guides cut where a layer the story opened stands over the drawing
-   * (a popover in its width's document's top layer): the guides stand in
-   * the page over that document, and a layer stands over everything in its
-   * own, so what it covers draws no guide, as the person sees it.
+   * What stands over each element among `floats` (every float the story
+   * opened, a popover in its width's document's top layer and a menu opened
+   * from it): the guides stand in the page over that document, so each is
+   * drawn as far as the floats over its element let it show, as the person
+   * sees it. Over the drawing's own elements, every float; over a float's,
+   * each float standing over the one it stands in, none it stands in.
    */
-  function hideUnderLayers(): void {
+  function coversOf(floats: readonly HTMLElement[]): Covers {
     const at = frame.getBoundingClientRect();
     const zoomed = Number(frame.style.zoom) || 1;
-    const holes = paintedBoxes(layersOf(drawing), windowOf(drawing)).map(
-      (box) => {
-        const x = (box.left - at.left) / zoomed;
-        const y = (box.top - at.top) / zoomed;
-        const w = (box.right - box.left) / zoomed;
-        const h = (box.bottom - box.top) / zoomed;
-        return `M${x} ${y}h${w}v${h}h${-w}Z`;
-      }
-    );
-    guides.style.clipPath =
-      holes.length > 0
-        ? `path(evenodd, "M-1e5 -1e5H1e5V1e5H-1e5Z${holes.join("")}")`
-        : "";
+    const shownIn = windowOf(drawing);
+    const painted = floats.map((one) => {
+      const box = paintedBox(one, shownIn);
+      return box
+        ? {
+            x: (box.left - at.left) / zoomed,
+            y: (box.top - at.top) / zoomed,
+            w: (box.right - box.left) / zoomed,
+            h: (box.bottom - box.top) / zoomed,
+          }
+        : null;
+    });
+    return (el) => {
+      // Its own float: the innermost holding it, an inner one after its outer.
+      const own = floats.findLast((one) => one.contains(el)) ?? null;
+      return floats.flatMap((one, index) => {
+        const box = painted[index];
+        return box &&
+          !one.contains(el) &&
+          (own === null || standsOver(one, own))
+          ? [box]
+          : [];
+      });
+    };
   }
 
   /** The guides read again once the drawing has held still a moment: a change comes as many records at once. */
@@ -2464,17 +2497,27 @@ export function bootStage(
     }, GUIDES_QUIET_MS);
   }
 
-  /** The guides turned on or off (core `STAGE_GUIDES`). */
-  function showGuides(on: boolean): void {
+  /** The guides turned on or off, every one or what is wrong (core `STAGE_GUIDES`). */
+  function showGuides(on: boolean, all: boolean): void {
     guidesOn = on;
+    guidesAll = all;
     guidesWatch.disconnect();
+    const doc = drawing.ownerDocument;
+    for (const ended of ["animationend", "transitionend"] as const) {
+      doc.removeEventListener(ended, guidesSoon, true);
+    }
     if (on) {
-      guidesWatch.observe(drawing, {
+      // Its document's body: the drawing, and the layers it portals beside it.
+      guidesWatch.observe(doc.body, {
         subtree: true,
         childList: true,
         attributes: true,
         characterData: true,
       });
+      // A float that opens in motion is read again where its motion ends.
+      for (const ended of ["animationend", "transitionend"] as const) {
+        doc.addEventListener(ended, guidesSoon, true);
+      }
     }
     guidesNow();
   }
@@ -2560,7 +2603,7 @@ export function bootStage(
   window.addEventListener(STAGE_GUIDES, (event) => {
     const asking = stageGuidesOf(event.detail);
     if (asking) {
-      showGuides(asking.on);
+      showGuides(asking.on, asking.all);
     }
   });
 
@@ -2741,7 +2784,7 @@ export function bootStage(
     if (posed?.key !== key) {
       return null;
     }
-    showGuides(true);
+    showGuides(true, guidesAll);
     return guidesNow();
   }
 

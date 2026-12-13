@@ -265,9 +265,9 @@ export class StageLink {
     this.#post({ type: STAGE_LOAD, file });
   }
 
-  /** The alignment guides laid over the drawing, or taken off (core layout-guides.ts). */
-  guides(on: boolean): void {
-    this.#post({ type: STAGE_GUIDES, on });
+  /** The alignment guides laid over the drawing, or taken off (core layout-guides.ts): what is wrong, or with `all` every edge besides. */
+  guides(on: boolean, all: boolean): void {
+    this.#post({ type: STAGE_GUIDES, on, all });
   }
 
   /** The room the stage's floating head takes over the page's top, px. */

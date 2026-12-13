@@ -107,6 +107,12 @@ const SETTLE_MS = 600;
  * first and the ask is for a change no module of the page took. Ours.
  */
 const READ_AGAIN_MS = 1000;
+/** Device px to a CSS px in a picture with its alignment guides: their 1px lines and their labels' small mono face read sharp. The owner's ask: "render in a high resolution". */
+const LAYOUT_SCALE = 2;
+
+/** Device px to a CSS px a render draws at: a picture with its guides at {@link LAYOUT_SCALE}, so their hairlines and labels read sharp; any other at 1. */
+const scaleFor = (ask: RenderAsk): number => (ask.layout ? LAYOUT_SCALE : 1);
+
 /** The window a render opens in: the desk's. A state the stage can't hold whole at its own size grows it (frame-picture.ts `poseState`). */
 const VIEWPORT = { width: 1440, height: 900 };
 
@@ -882,6 +888,7 @@ async function drawAsked(
     await openContext(
       {
         viewport: opened.viewport,
+        deviceScaleFactor: scaleFor(ask),
         colorScheme: ask.state?.scheme ?? "light",
         // Chromium's touch emulation (CDP `Emulation.setTouchEmulationEnabled`): `(pointer: coarse)` and `(hover: none)` hold, measured.
         hasTouch: opened.touch,

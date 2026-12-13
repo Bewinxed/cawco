@@ -382,8 +382,10 @@ export const graphWords = {
   light: "Light",
   dark: "Dark",
   reduceMotion: "Reduce motion",
-  /** The head's More: the alignment guides over the drawing (stage guides.ts), each kind of edge in its colour, near-misses and off-token spacing in red. */
+  /** The head's More: the alignment guides over the drawing (stage guides.ts): what the read finds wrong, each numbered as its words number it. */
   alignmentGuides: "Alignment guides",
+  /** Under the guides while they are on: every text edge, baseline, surface edge and spacing drawn besides what is wrong. */
+  everyGuide: "Every guide",
   /** The view's Fit switch, off: a width wider than the stage is drawn 1:1 and scrolls; on, scaled to stand whole. */
   fitToPanel: "Fit to panel",
   /** A phone twin's name (stage-graph.ts `shownName`): its state's, the width a qualifier after a comma, so "Hub didn't answer" stays whole. */

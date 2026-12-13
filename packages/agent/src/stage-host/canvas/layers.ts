@@ -39,7 +39,7 @@ export interface Reach {
 const NONE: Reach = { top: 0, right: 0, bottom: 0, left: 0 };
 
 /** A box on screen by its edges. */
-interface Edges {
+export interface Edges {
   bottom: number;
   left: number;
   right: number;
@@ -81,21 +81,41 @@ function triggerBody(layer: HTMLElement): Element | null {
   return null;
 }
 
-/** The layers drawing `body` holds in place: each element in it fixed to the window (a popover its kit placed without a portal), outermost first. */
-function fixedIn(body: HTMLElement): HTMLElement[] {
+/** What the platform puts in a document's top layer, over every z-index of it: a shown popover and a modal dialog. */
+const TOP_LAYER = ":popover-open, :modal";
+
+/**
+ * Whether `el` floats over what it stands in: fixed to the window, or shown
+ * in its document's top layer (the dashboard kit shows every float of its
+ * there in place, kit top-layer.ts), where it stands whatever its position.
+ */
+const floats = (el: Element): el is HTMLElement =>
+  isA(el, "HTMLElement") &&
+  (styleOf(el).position === "fixed" || el.matches(TOP_LAYER));
+
+/** Whether `el` stands in its document's top layer, whose box escapes every ancestor's clip. */
+export const inTopLayer = (el: Element): boolean => el.matches(TOP_LAYER);
+
+/** The floats under `root` (itself left out): each outermost one, and with `nested`, each inside it too, in the tree's order (an outer one before those inside it). */
+function floatsUnder(root: Element, nested: boolean): HTMLElement[] {
   const found: HTMLElement[] = [];
   const walk = (el: Element) => {
     for (const child of el.children) {
-      if (isA(child, "HTMLElement") && styleOf(child).position === "fixed") {
+      const float = floats(child);
+      if (float) {
         found.push(child);
-      } else {
+      }
+      if (nested || !float) {
         walk(child);
       }
     }
   };
-  walk(body);
+  walk(root);
   return found;
 }
+
+/** The layers drawing `body` holds in place: each element in it that floats (a popover its kit shows in place, one fixed without a portal), outermost first. */
+const fixedIn = (body: HTMLElement): HTMLElement[] => floatsUnder(body, false);
 
 /**
  * The layers drawing `body` opened: each it holds fixed to the window, each
@@ -120,6 +140,50 @@ export function layersOf(body: HTMLElement): HTMLElement[] {
       return from ? from === body : alone;
     }),
   ];
+}
+
+/**
+ * Every float drawing `body` opened, outermost first: each of its layers
+ * ({@link layersOf}) and every float inside one at any depth (a menu opened
+ * from its popover), each after the float it stands in.
+ */
+export const floatsOf = (body: HTMLElement): HTMLElement[] =>
+  layersOf(body).flatMap((layer) => [layer, ...floatsUnder(layer, true)]);
+
+/**
+ * Whether float `float` stands over float `under`, two of one document: one
+ * opened inside another stands over it (the kit shows it again over the
+ * float it opened in, kit top-layer.ts `show`); of two apart, the one the
+ * browser hits first where their boxes meet, as it paints them; where they
+ * never meet, or neither is hit there, the later in the tree.
+ */
+export function standsOver(float: Element, under: Element): boolean {
+  if (under.contains(float)) {
+    return true;
+  }
+  if (float.contains(under)) {
+    return false;
+  }
+  const a = float.getBoundingClientRect();
+  const b = under.getBoundingClientRect();
+  const left = Math.max(a.left, b.left);
+  const top = Math.max(a.top, b.top);
+  const right = Math.min(a.right, b.right);
+  const bottom = Math.min(a.bottom, b.bottom);
+  if (right > left && bottom > top) {
+    const hit = float.ownerDocument
+      .elementsFromPoint((left + right) / 2, (top + bottom) / 2)
+      .find((one) => float.contains(one) || under.contains(one));
+    if (hit) {
+      return float.contains(hit);
+    }
+  }
+  return (
+    // biome-ignore lint/suspicious/noBitwiseOperators: compareDocumentPosition answers a bitmask
+    (under.compareDocumentPosition(float) &
+      Node.DOCUMENT_POSITION_FOLLOWING) !==
+    0
+  );
 }
 
 /** The viewport drawing `body`'s layers stand in, its width's document's, in the page's viewport. */
@@ -150,7 +214,7 @@ const cut = (a: Edges, b: Edges): Edges => ({
  * window is a backdrop, which stands over the window in the app too: it
  * counts for nothing, what it holds does.
  */
-function paintedBy(layer: HTMLElement, view: Edges): Edges | null {
+export function paintedBox(layer: HTMLElement, view: Edges): Edges | null {
   let box: Edges | null = null;
   const take = (edges: Edges) => {
     if (edges.right - edges.left <= 0 || edges.bottom - edges.top <= 0) {
@@ -197,12 +261,6 @@ function paintedBy(layer: HTMLElement, view: Edges): Edges | null {
   return box;
 }
 
-/** What each of `layers` paints in window `view`, a box each in the page's viewport; none for one that paints nothing there. */
-export const paintedBoxes = (
-  layers: readonly HTMLElement[],
-  view: Edges
-): Edges[] => layers.flatMap((layer) => paintedBy(layer, view) ?? []);
-
 /** How far what `layers` paint in window `view` reaches past `box` (on screen) on each side, screen px. */
 export function reachPast(
   box: Edges,
@@ -211,7 +269,7 @@ export function reachPast(
 ): Reach {
   const reach = { ...NONE };
   for (const layer of layers) {
-    const painted = paintedBy(layer, view);
+    const painted = paintedBox(layer, view);
     if (painted) {
       reach.top = Math.max(reach.top, box.top - painted.top);
       reach.right = Math.max(reach.right, painted.right - box.right);

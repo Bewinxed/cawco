@@ -152,7 +152,7 @@ html.cawco-stage-page.cawco-stage-screen .cawco-canvas { padding-block-start: 0;
 /* The alignment guides (guides.ts): a layer of the stage's own over the drawing, at its px, taking no press. One hue per kind of
    edge, a near-miss and an off-token spacing in red with its px, an on-token spacing washed green (theme.css --color-c-guide-*). */
 .cawco-guides { position: absolute; inset-block-start: 0; inset-inline-start: 0; inline-size: 100%; block-size: 100%;
-  overflow: visible; pointer-events: none; z-index: 1; }
+  overflow: visible; pointer-events: none; z-index: 1; font-size: var(--text-xs); }
 .cawco-guides[hidden] { display: none; }
 .cawco-guides line { stroke-width: 1px; shape-rendering: crispEdges; }
 .cawco-guides [data-kind="start"] { stroke: var(--color-label-cyan); }
@@ -162,16 +162,23 @@ html.cawco-stage-page.cawco-stage-screen .cawco-canvas { padding-block-start: 0;
 .cawco-guides rect[data-kind="surface"] { fill: none; stroke: var(--color-label-orange); stroke-width: 1px; }
 .cawco-guides rect[data-kind="on-token"] { fill: color-mix(in oklab, var(--color-success) 14%, transparent); }
 .cawco-guides rect[data-kind="off-token"] { fill: color-mix(in oklab, var(--color-danger) 30%, transparent); }
-/* A gap handed out of free room (an auto margin, space-between): off every token too, drawn as its outline alone, dashed, so a
-   wide stretch of it never floods the drawing red. */
-.cawco-guides rect[data-kind="free"] { fill: none; stroke: var(--color-danger); stroke-width: 1px;
-  stroke-dasharray: 4 3; }
 .cawco-guides line[data-kind="miss"] { stroke: var(--color-danger); stroke-width: var(--spacing-space-1); }
 /* An element whose ring, shadow or outline a clip cuts (guides.ts \`clippedEdges\`): its box outlined in the miss red, dashed. */
 .cawco-guides rect[data-kind="clipped"] { fill: none; stroke: var(--color-danger); stroke-width: 2px; stroke-dasharray: 2 2; }
-/* A px said over the drawing: the miss red, haloed in the page's ground so it reads over any line or word under it. */
-.cawco-guides text { font: var(--font-weight-normal) var(--text-sm) / var(--leading-sm) var(--font-sans); font-variant-numeric: tabular-nums; fill: var(--color-danger); text-anchor: middle;
-  dominant-baseline: central; paint-order: stroke; stroke: var(--color-bg); stroke-width: 3px; stroke-linejoin: round; }
+/* Two paddings stacked into one edge: the strip they make, washed in the miss red. */
+.cawco-guides rect[data-kind="stacked"] { fill: color-mix(in oklab, var(--color-danger) 22%, transparent); }
+/* A box carrying a radius or isolation it never draws: its box outlined, dashed, in the surface amber. */
+.cawco-guides rect[data-kind="inert"] { fill: none; stroke: var(--color-label-orange); stroke-width: 1px; stroke-dasharray: 4 3; }
+/* The first line under a chain of padded boxes: its box outlined in the miss red. */
+.cawco-guides rect[data-kind="chain"] { fill: none; stroke: var(--color-danger); stroke-width: 1px; }
+/* Lines one under another on more than one start: each start in the miss red. */
+.cawco-guides line[data-kind="starts"] { stroke: var(--color-danger); stroke-width: 2px; }
+/* A finding's label: its number and its numbers in the mono face, on the page's ground ringed in the miss red, its leader a
+   hairline to what it measures. Its size is set on it (guides.ts \`labelGuides\`), so it reads at its own size at any zoom. */
+.cawco-guides line[data-kind="leader"] { stroke: var(--color-danger); stroke-width: 1px; shape-rendering: auto; }
+.cawco-guides rect[data-kind="finding-back"] { fill: var(--color-bg); stroke: var(--color-danger); stroke-width: 1px; }
+.cawco-guides [data-kind="finding"] text { font-family: var(--font-mono); font-variant-numeric: tabular-nums; fill: var(--color-danger);
+  dominant-baseline: central; }
 /* A decision page's Preview (by=embed) and a map's card (by=map), drawn by the stage (stage.ts bootColumn): each story it
    names a drawing, one under another, each in its width's document, 1 CSS px per px. */
 html.cawco-column-page, html.cawco-column-page body { margin: 0; }

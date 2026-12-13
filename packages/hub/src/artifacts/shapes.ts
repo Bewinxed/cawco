@@ -29,6 +29,7 @@ import type {
 import type { MediaBuild } from "@cawco/core/stage-build";
 import type { MeasureAsk, MeasureRead } from "@cawco/core/stage-measure";
 import type { TuneKeep, TuneWritten } from "@cawco/core/stage-tune";
+import type { FindingSaid } from "@cawco/core/words/layout-guides";
 import type { Operation } from "rfc6902";
 import type { ArtifactRow } from "../db/artifacts";
 import type { StatementChange } from "../decision-program";
@@ -383,6 +384,8 @@ export interface ComponentRead extends ArtifactRead {
   hint: string;
   /** The frame's layout as its alignment guides read it, on a read with `layout`. */
   layout?: LayoutRead;
+  /** On a read with `layout` and `since`: the findings of the last read of the same frame, which its words compare against (only what came or went); null where the hub holds none. */
+  layoutBefore?: FindingSaid[] | null;
   /** The move a read with `measure` measured (core stage-measure.ts). */
   measured?: MeasureRead;
   moves?: ReturnType<typeof movesSaid>;
