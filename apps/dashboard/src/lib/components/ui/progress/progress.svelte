@@ -7,15 +7,16 @@
    * covers, and moves a column at a time as the value does. While the work
    * runs (above 0 and under the whole), the column at its leading edge
    * blinks like an idle mark's cursor, a 2s beat in step with every other
-   * live mark (motion/in-step), held offscreen (motion/rest.ts) and dark
-   * under reduced motion.
+   * live mark on the one dot clock (motion/dot-clock.ts), still while
+   * nobody sees it and dark under reduced motion.
    *
    * With `steps` it is as wide as its steps, one column each (a plan's
    * steps in a chip's trail), its width its content's rather than its
    * row's (`dm-bar-steps`, tokens/dot-matrix.css).
    */
   import { Progress as ProgressPrimitive } from "bits-ui";
-  import { inStep } from "#lib/platform/motion/in-step.svelte.js";
+  import { dotMark } from "#lib/platform/motion/dot-clock.js";
+  import { STRIPS } from "#lib/tokens/dot-matrix-frames.js";
   import { cn, type WithoutChildrenOrChild } from "#lib/utils.js";
 
   let {
@@ -33,7 +34,6 @@
 
   const share = $derived(Math.min(1, Math.max(0, (value ?? 0) / (max || 1))));
   const running = $derived(share > 0 && share < 1);
-  const step = inStep();
 </script>
 
 <ProgressPrimitive.Root
@@ -56,9 +56,9 @@
       <span
         class="dm-win dm-bar-edge"
         data-slot="progress-frontier"
-        style:--loop-at={step.delay}
+        {@attach dotMark([STRIPS["dm-bar-edge"]])}
       >
-        <span class="dm-strip loops" {@attach step.keep}></span>
+        <span class="dm-strip"></span>
       </span>
     {/if}
   </span>

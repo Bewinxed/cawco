@@ -41,10 +41,6 @@
  * still from its start (a mark mounted out of sight) has no start time to
  * read, and keeps the delay it mounted with; a mark in a pane put away is
  * read as it is shown (frameObserver `skipObserved`).
- *
- * The same read holds a stepped loop (a dot-matrix strip) flat between its
- * steps (held-steps.ts), so the engine restyles it only when its frame
- * changes, not in every frame the page renders.
  */
 import { HOUR_MS } from "@cawco/core/time";
 import type { Attachment } from "svelte/attachments";
@@ -53,7 +49,6 @@ import {
   frameObserver,
 } from "#lib/platform/frame-observer.js";
 import { drawsServed } from "#lib/platform/served-root/served-root.js";
-import { holdBetweenSteps } from "./held-steps";
 
 /** A mark's delay, as its element's `--loop-at` carries it to its `animation-delay`. */
 interface Step {
@@ -102,7 +97,6 @@ const markObserver = (): FrameObserver => {
     // Every report, not only first ones: a mark whose loop starts again
     // (`loopInStep`) is observed again to be read again.
     inside: (entries) => {
-      const holds: (() => void)[] = [];
       for (const { target } of entries) {
         const step = due.get(target);
         due.delete(target);
@@ -113,20 +107,9 @@ const markObserver = (): FrameObserver => {
         for (const loop of target.getAnimations()) {
           if (loop instanceof CSSAnimation) {
             take(loop, step);
-            const hold = holdBetweenSteps(loop);
-            if (hold) {
-              holds.push(hold);
-            }
           }
         }
       }
-      return holds.length > 0
-        ? () => {
-            for (const hold of holds) {
-              hold();
-            }
-          }
-        : undefined;
     },
   });
   return marks;

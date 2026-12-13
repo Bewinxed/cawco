@@ -23,10 +23,10 @@
           in a badge; `large`, 24px, a page's own wait. */
       box: { small: "size-icon-16", large: "size-icon-24" },
       /** In a glyph cell that shows it only while busy (`glyph-busy`),
-          fading in and out; held still while hidden. */
+          fading in and out. */
       reveal: {
         "glyph-busy":
-          "not-group-glyph-busy:[&_.dm-strip]:animation-paused opacity-0 group-glyph-busy:opacity-100 motion-safe:transition-opacity motion-safe:duration-(--duration-fast) motion-safe:ease-out",
+          "opacity-0 group-glyph-busy:opacity-100 motion-safe:transition-opacity motion-safe:duration-(--duration-fast) motion-safe:ease-out",
       },
     },
   });
