@@ -1,23 +1,19 @@
 <script lang="ts" module>
-  import { nameFields, type Part, type RingAccount } from "../usage/rings";
-
-  /** One account the chip offers. */
-  interface AccountOption {
-    color: string;
-    /** Out of reach for a new session: its limit is spent. */
-    disabled: boolean;
-    email: string | null;
-    id: string;
-    /** Its key, in a line: what is left and when it resets. */
-    line: Part[];
-    name: string;
-    nick: string | null;
-    /** Its rings, once it has a reading. */
-    ring: RingAccount | null;
-  }
+  import {
+    type Account,
+    accountNameAmong,
+    CLAUDE_PROVIDER,
+  } from "@cawco/core/accounts";
+  import { spawnWords } from "@cawco/core/words/spawn";
+  import { accountMark, markColour } from "../mark";
+  import { accountsStore } from "../stores/accounts.svelte";
+  import { usage } from "../usage/forecast.svelte";
+  import { fmt, nameFields, type Part } from "../usage/rings";
 
   /** The account a new session runs on: Auto (placement's pick) or one picked for it. */
   export interface AccountTool {
+    /** The accounts it offers, in their order. */
+    accounts: Account[];
     /**
      * Where Auto places it, and placement's sentence for why; `name` is
      * Auto's own, where the surface calls placement's pick by another
@@ -25,14 +21,46 @@
      */
     auto: { id: string | null; name?: string; why: string };
     onpick: (id: string | null) => void;
-    options: AccountOption[];
     /** The pick for this session; null: Auto. */
     value: string | null;
   }
+
+  /** An account as its row reads: its rings, and a key line of what is left. */
+  const optionOf = (one: Account) => {
+    const all = accountsStore.accounts?.accounts ?? [];
+    const ring = usage.claude?.accounts.find((r) => r.id === one.id) ?? null;
+    const { account } = spawnWords;
+    const left = (at: number | null) =>
+      at === null ? "" : fmt(at - usage.now);
+    let line: Part[] =
+      one.provider === CLAUDE_PROVIDER ? [account.noReading] : [];
+    if (ring?.state === "limit") {
+      line = [account.atLimit, { strong: left(ring.backAt) }];
+    } else if (one.neverBackup) {
+      line = [account.neverBackup];
+    } else if (ring?.binds) {
+      const { binds } = ring;
+      line = [
+        { strong: account.left(binds.left) },
+        binds.resetsAt === null
+          ? account.ofWindow(binds.noun)
+          : account.ofWindowResets(binds.noun, left(binds.resetsAt)),
+      ];
+    }
+    return {
+      id: one.id,
+      name: accountNameAmong(one, all),
+      nick: one.label,
+      email: one.email,
+      color: markColour(accountMark(one.hue)),
+      ring,
+      line,
+      disabled: ring?.state === "limit",
+    };
+  };
 </script>
 
 <script lang="ts">
-  import { spawnWords } from "@cawco/core/words/spawn";
   import { onMount } from "svelte";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import { menuItemVariants } from "#lib/components/ui/menu-item/index.js";
@@ -64,8 +92,9 @@
   // Its rings and lines read the accounts' forecast, whichever page it opens on.
   onMount(startForecast);
 
+  const options = $derived(tool.accounts.map(optionOf));
   const shown = $derived(
-    tool.options.find((option) => option.id === (tool.value ?? tool.auto.id))
+    options.find((option) => option.id === (tool.value ?? tool.auto.id))
   );
   const autoName = $derived(tool.auto.name ?? spawnWords.account.auto);
   const label = $derived(shown ? (shown.nick ?? shown.name) : autoName);
@@ -139,7 +168,7 @@
         class="size-icon-16 text-accent opacity-0 transition-[opacity] duration-(--duration-fast) ease-out group-aria-selected:opacity-100 motion-reduce:transition-off"
       />
     </button>
-    {#each tool.options as option (option.id)}
+    {#each options as option (option.id)}
       <button
         data-slot="option"
         aria-selected={tool.value === option.id}

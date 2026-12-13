@@ -1,35 +1,23 @@
 /**
- * Start, as the New Session form presses it: the start is parked as it
- * begins (spawn/parked) and runs there, whatever becomes of the form. It
- * goes with the picks as they stood at the press, read once before anything
- * is awaited. A spawn goes to each machine in turn, each after the folder
- * read the form already holds (folder-read.ts), and the batch stops at the
- * first refusal; a fork, a continuation and a move go as the one ask each
- * is. What the hub refuses comes back as the start's failure, in its words.
+ * Start, as the form presses it: parked as it begins (spawn/parked) and run
+ * there on the picks as they stood at the press, whatever becomes of the
+ * form. What the hub refuses comes back as the start's failure.
  */
 
 import { detach } from "@cawco/core/detach";
 import { spawnWords } from "@cawco/core/words/spawn";
 import { failureWords } from "#lib/platform/hub-read.js";
 import { newId } from "#lib/platform/id.js";
-import {
-  type ContinueSource,
-  continuationStageWords,
-  type SessionDraft,
-  startContinuation,
-} from "../continue.svelte";
+import type { ContinueSource, SessionDraft } from "../continue.svelte";
+import { continuationStageWords, startContinuation } from "../continue.svelte";
 import { answeredOr } from "../hub/control";
 import { startMove } from "../move.svelte";
 import { placedOn } from "../projects";
 import { rememberMachine, rememberSpawn } from "../spawnPrefs.svelte";
-import { boardStore } from "../stores/board.svelte";
 import { projectsStore } from "../stores/projects.svelte";
-import {
-  type ForkSource,
-  forkSession,
-  spawnSession,
-} from "../stores/session-start.svelte";
-import { folderRefusal, readFolder } from "./folder-read";
+import type { ForkSource } from "../stores/session-start.svelte";
+import { forkSession, spawnSession } from "../stores/session-start.svelte";
+import { folderRefusal, machineOf, readFolder } from "./folder-read";
 import { recordModelUse } from "./modelUse.svelte";
 import { placeOf } from "./new-session.svelte";
 import type { NewSessionDraft } from "./new-session-draft.svelte";
@@ -44,63 +32,47 @@ import {
   startedStart,
 } from "./parked.svelte";
 
-/** A move as Move it says yes to it, read at the press. */
-interface MoveAsked {
-  at: string | undefined;
-  from: string;
-  key: string | undefined;
-  project: string;
-  to: string;
-}
+const STARTING = continuationStageWords.starting;
 
-/** The run a start names, each only when there is one: its mode, model and effort. */
-const runOf = (picks: SessionDraft) => ({
-  ...(picks.permissionMode ? { permissionMode: picks.permissionMode } : {}),
-  ...(picks.usedModel && picks.usedModel !== "default"
-    ? { model: picks.usedModel }
-    : {}),
-  ...(picks.effort ? { effort: picks.effort } : {}),
+/** The run a start names, each part only when there is one. */
+const runOf = ({
+  permissionMode,
+  usedModel,
+  effort,
+  account,
+}: SessionDraft) => ({
+  permissionMode: permissionMode ?? undefined,
+  model: usedModel === "default" ? undefined : usedModel || undefined,
+  effort: effort ?? undefined,
+  account,
 });
-
-/** The prompt's images and attachments, each only when there are some. */
-const extrasOf = ({ extras }: SessionDraft) => ({
-  ...(extras.images ? { images: extras.images } : {}),
-  ...(extras.attachments ? { attachments: extras.attachments } : {}),
-});
-
+const bootstrapOf = ({ repo, baseCwd }: SessionDraft) =>
+  repo === undefined ? undefined : { repo, baseDir: baseCwd };
 /** A project a start on `machineId` belongs to: one with a place there. */
-const attachable = (
-  projectId: string | undefined,
-  machineId: string
-): string | undefined => {
+const attachable = ({ projectId }: SessionDraft, machineId: string) => {
   const project = projectId ? projectsStore.project(projectId) : null;
   return project && placedOn(project, machineId) ? project.id : undefined;
 };
-
-/** Why a start on `machineId` in `path` is refused there by its folder; "" when it goes. A machine not online is the hub's to judge. */
-async function folderHeld(machineId: string, path: string): Promise<string> {
-  const online = boardStore.machines.some(
-    (row) => row.machineId === machineId && row.status === "online"
-  );
-  return online
+/** Why `machineId` refuses the folder; one away is the hub's to judge. */
+const folderHeld = async (machineId: string, path: string) =>
+  machineOf(machineId)?.status === "online"
     ? folderRefusal(machineId, path, await readFolder(machineId, path))
     : "";
-}
 
-/** What a start leaves its form with, remembered for the next. */
 function remember(picks: SessionDraft): void {
-  recordModelUse(picks.harness, picks.usedModel);
+  const { harness, permissionMode, effort } = picks;
+  recordModelUse(harness, picks.usedModel);
   rememberSpawn({
-    harness: picks.harness,
+    harness,
     model: runOf(picks).model ?? "",
-    permissionMode: picks.permissionMode,
-    effort: picks.effort,
+    permissionMode,
+    effort,
   });
   rememberMachine(picks.machineIds);
 }
 
 async function spawnAll(id: string, picks: SessionDraft): Promise<void> {
-  // Each session's id, minted before it is asked for: a reload while the
+  // Each session's id is minted before it is asked for: a reload while the
   // hub answers finds it on the board (spawn/parked).
   const asks = picks.machineIds.map((machineId) => ({
     instanceId: newId(),
@@ -117,24 +89,15 @@ async function spawnAll(id: string, picks: SessionDraft): Promise<void> {
       failStart(id, refused);
       return;
     }
-    stageStart(id, continuationStageWords.starting);
+    stageStart(id, STARTING);
     askedFor(id, instanceId);
     const started = await spawnSession({
+      ...picks,
+      ...runOf(picks),
       instanceId,
       machineId,
-      cwd: picks.cwd,
-      prompt: picks.prompt,
-      extras: picks.extras,
-      harness: picks.harness,
-      ...runOf(picks),
-      scratch: picks.scratch,
-      ...(picks.clean ? { clean: true } : {}),
-      bootstrap:
-        picks.repo === undefined
-          ? undefined
-          : { repo: picks.repo, baseDir: picks.baseCwd },
-      projectId: attachable(picks.projectId, machineId),
-      ...(picks.account ? { account: picks.account } : {}),
+      bootstrap: bootstrapOf(picks),
+      projectId: attachable(picks, machineId),
     });
     const spawned = answeredOr(
       machineId,
@@ -148,17 +111,14 @@ async function spawnAll(id: string, picks: SessionDraft): Promise<void> {
   startedStart(id, first);
 }
 
-async function forkIt(
-  id: string,
-  source: ForkSource,
-  picks: SessionDraft
-): Promise<void> {
+async function forkIt(id: string, source: ForkSource, picks: SessionDraft) {
   askedFor(id);
+  const { prompt, extras } = picks;
   const forked = await forkSession({
     ...source,
     ...runOf(picks),
-    prompt: picks.prompt,
-    extras: picks.extras,
+    prompt,
+    extras,
   });
   if (forked.kind === "unchosen") {
     throw new Error(spawnWords.form.forkNeedsMode);
@@ -172,93 +132,42 @@ async function forkIt(
   startedStart(id, started);
 }
 
-/**
- * The hub summarises the source with the chosen summariser and starts the
- * new session with the form's picks, as a job it owns; the parked start
- * follows the job's stages.
- */
+/** The hub summarises the source and starts the new session, as its job. */
 async function continueIt(
   id: string,
   source: ContinueSource,
   picks: SessionDraft
-): Promise<void> {
+) {
   const [target = source.machineId] = picks.machineIds;
   const refused = await folderHeld(target, picks.baseCwd);
   if (refused) {
     failStart(id, refused);
     return;
   }
-  const projectId = attachable(picks.projectId, target);
   askedFor(id);
+  const { harness, model } = picks.summarizer;
   const job = await startContinuation(source, {
-    ...(picks.asks
-      ? { asksOnly: true }
-      : {
-          summarizer: {
-            harness: picks.summarizer.harness,
-            ...(picks.summarizer.model
-              ? { model: picks.summarizer.model }
-              : {}),
-          },
-        }),
+    asksOnly: picks.asks || undefined,
+    summarizer: picks.asks ? undefined : { harness, model: model || undefined },
     target: {
+      ...runOf(picks),
       machineId: target,
       cwd: picks.cwd,
       harness: picks.harness,
-      ...runOf(picks),
-      ...(picks.account ? { account: picks.account } : {}),
-      ...(picks.scratch ? { scratch: picks.scratch } : {}),
-      ...(picks.repo === undefined
-        ? {}
-        : { bootstrap: { repo: picks.repo, baseDir: picks.baseCwd } }),
-      ...(projectId ? { projectId } : {}),
+      scratch: picks.scratch,
+      bootstrap: bootstrapOf(picks),
+      projectId: attachable(picks, target),
     },
-    ...(picks.prompt.trim() ? { note: picks.prompt.trim() } : {}),
-    // They ride the new session's opening message; the summariser reads
-    // the note's words alone.
-    ...extrasOf(picks),
+    note: picks.prompt.trim() || undefined,
+    // They ride the new session's opening message; the summariser reads the
+    // note's words alone.
+    ...picks.extras,
   });
   followJob(id, job);
   if (!picks.asks) {
-    recordModelUse(picks.summarizer.harness, picks.summarizer.model);
+    recordModelUse(harness, model);
   }
   remember(picks);
-}
-
-/**
- * Move it: the hub moves the project to the machine and starts the session
- * there, as a job it owns; the yes said in the form goes with it.
- */
-async function moveIt(
-  id: string,
-  move: MoveAsked,
-  picks: SessionDraft,
-  readAgain: () => void
-): Promise<void> {
-  stageStart(id, continuationStageWords.starting);
-  askedFor(id);
-  try {
-    const started = await startMove(move.project, {
-      from: move.from,
-      machineId: move.to,
-      ...(move.at ? { path: move.at } : {}),
-      ...(move.key ? { approved: move.key } : {}),
-      spawn: {
-        harness: picks.harness,
-        ...runOf(picks),
-        ...(picks.account ? { account: picks.account } : {}),
-      },
-      ...(picks.prompt.trim() ? { prompt: picks.prompt } : {}),
-      ...extrasOf(picks),
-    });
-    remember(picks);
-    startedStart(id, started.targetInstanceId);
-  } catch (cause) {
-    // What moving does changed since it was read: read it again, so the
-    // step shows what a yes now covers.
-    readAgain();
-    throw cause;
-  }
 }
 
 /**
@@ -269,48 +178,64 @@ export function startSession(
   draft: NewSessionDraft,
   replacing: string | null
 ): string {
-  const picks: SessionDraft = {
-    ...draft.picks,
-    prompt: draft.prompt.text,
-    extras: draft.prompt.extras(),
-  };
-  const { continueFrom, fork, prefill, estimate, moveTo } = draft;
-  // The folder there is already the project's: the session starts in it.
-  if (draft.movedAlready && estimate) {
-    picks.baseCwd = estimate.path;
-    picks.cwd = estimate.path;
-  }
-  const move: MoveAsked | null =
-    draft.moving && moveTo && draft.projectId && draft.moveFrom
-      ? {
-          project: draft.projectId,
-          from: draft.moveFrom.id,
-          to: moveTo,
-          at: draft.moveAt,
-          key: estimate?.ask?.key,
-        }
-      : null;
   const id = newId();
+  const { continueFrom, fork, move } = draft;
+  const { text: prompt } = draft.prompt;
+  const picks = { ...draft.picks, prompt, extras: draft.prompt.extras() };
+  // The folder there is already the project's: the session starts in it.
+  if (move.already && move.estimate) {
+    picks.baseCwd = move.estimate.path;
+    picks.cwd = move.estimate.path;
+  }
+  // Move it: the hub moves the project and starts the session there, with
+  // the yes said in step 2, as read at the press.
+  const moving = move.moving &&
+    move.to &&
+    move.from &&
+    draft.projectId && {
+      project: draft.projectId,
+      from: move.from.id,
+      machineId: move.to,
+      path: move.at,
+      approved: move.estimate?.ask?.key,
+    };
   beginStart({
     id,
     draft: picks,
     content: $state.snapshot(draft.prompt.keep),
-    ...(continueFrom ? { continueFrom } : {}),
-    ...(prefill ? { prefill: placeOf(prefill) } : {}),
+    continueFrom,
+    prefill: placeOf(draft.prefill),
     replacing,
     stage:
       continueFrom && !picks.asks
         ? continuationStageWords.summarising
         : spawnWords.form.checkingFolder,
   });
-  const readAgain = () => draft.readEstimateAgain();
-  let run: Promise<void>;
+  let run: Promise<unknown>;
   if (continueFrom) {
     run = continueIt(id, continueFrom, picks);
   } else if (fork) {
     run = forkIt(id, fork, picks);
-  } else if (move) {
-    run = moveIt(id, move, picks, readAgain);
+  } else if (moving) {
+    const { project, ...asked } = moving;
+    stageStart(id, STARTING);
+    askedFor(id);
+    run = startMove(project, {
+      ...asked,
+      spawn: { harness: picks.harness, ...runOf(picks) },
+      prompt: prompt.trim() ? prompt : undefined,
+      ...picks.extras,
+    }).then(
+      (started) => {
+        remember(picks);
+        startedStart(id, started.targetInstanceId);
+      },
+      (cause: unknown) => {
+        // What a yes covers changed since it was read: read it again.
+        move.again();
+        throw cause;
+      }
+    );
   } else {
     run = spawnAll(id, picks);
   }
