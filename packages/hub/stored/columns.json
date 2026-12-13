@@ -14623,6 +14623,15 @@
       "red"
     ]
   },
+  "session_pulls.review": {
+    "type": "string",
+    "enum": [
+      "none",
+      "required",
+      "changes",
+      "approved"
+    ]
+  },
   "session_pulls.via": {
     "type": "string",
     "enum": [

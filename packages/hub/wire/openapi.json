@@ -63974,6 +63974,10 @@
             "description": "`owner/repo` as its forge names it.",
             "type": "string"
           },
+          "review": {
+            "$ref": "#/components/schemas/SessionPullReview",
+            "description": "Its review decision; null before it was read, or on a forge whose decision the hub does not read."
+          },
           "state": {
             "$ref": "#/components/schemas/SessionPullState",
             "description": "Null until the hub has read it."
@@ -64000,6 +64004,15 @@
           "green",
           "pending",
           "red"
+        ]
+      },
+      "SessionPullReview": {
+        "type": "string",
+        "enum": [
+          "approved",
+          "changes",
+          "none",
+          "required"
         ]
       },
       "SessionPullState": {

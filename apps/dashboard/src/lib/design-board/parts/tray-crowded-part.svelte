@@ -23,7 +23,7 @@
    * delegates in every state a chip says (the oldest waiting on a decision
    * page of its own, whose title is a whole sentence, one checked by the
    * Advisor, one with a question for me, one queued on files another owns,
-   * one at work, one failed) and the pull request it opened. On the idle
+   * one at work, one failed) and the two pull requests it opened. On the idle
    * session of the fleet, so the other trays on the page stay as they are.
    */
   const asker = SESSIONS.idle;
@@ -110,22 +110,39 @@
     unsent: 0,
   };
 
-  const PULL: SessionPull = {
-    checks: "red",
-    ownedAt: Date.now() - 50 * MINUTE_MS,
-    problem: null,
-    ref: "#48",
-    repo: "auvred/golar",
-    state: "open",
-    title: "Share one parse of each non-plugin file across programs",
-    url: "https://github.com/auvred/golar/pull/48",
-  };
+  /** The pull requests it opened: one whose checks failed, one on a repository with no CI waiting for review. */
+  const PULLS: SessionPull[] = [
+    {
+      checks: "red",
+      ownedAt: Date.now() - 50 * MINUTE_MS,
+      problem: null,
+      ref: "#48",
+      repo: "auvred/golar",
+      review: "required",
+      state: "open",
+      title: "Share one parse of each non-plugin file across programs",
+      url: "https://github.com/auvred/golar/pull/48",
+    },
+    {
+      checks: null,
+      ownedAt: Date.now() - 45 * MINUTE_MS,
+      problem: null,
+      ref: "#180",
+      repo: "CAMeL-Lab/camel_tools",
+      review: "none",
+      state: "open",
+      title: "Read diacritised input without dropping shadda",
+      url: "https://github.com/CAMeL-Lab/camel_tools/pull/180",
+    },
+  ];
 
   const owner = rowById(asker);
   if (owner) {
-    patchBoardRows([{ ...owner, pulls: [PULL] }], []);
+    patchBoardRows([{ ...owner, pulls: PULLS }], []);
   }
-  admit(`pull:${PULL.url}`, "none");
+  for (const pull of PULLS) {
+    admit(`pull:${pull.url}`, "none");
+  }
   for (const one of WORK) {
     takeWorkItem({ kind: "work_item", instanceId: asker, item: one });
     // At work before the page loaded: their chips are simply there.

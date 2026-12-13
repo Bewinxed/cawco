@@ -9040,6 +9040,50 @@ public enum OpenEnums {
         }
     }
 
+    /// `#/components/schemas/SessionPullReview`.
+    public enum SessionPullReview: OpenEnum {
+        case approved
+        case changes
+        case none
+        case required
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "approved": self = .approved
+            case "changes": self = .changes
+            case "none": self = .none
+            case "required": self = .required
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .approved: "approved"
+            case .changes: "changes"
+            case .none: "none"
+            case .required: "required"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.approved, .changes, .none, .required]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
     /// `#/components/schemas/SessionPullState`.
     public enum SessionPullState: OpenEnum {
         case closed

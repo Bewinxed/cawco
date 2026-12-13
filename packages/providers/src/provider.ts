@@ -387,11 +387,18 @@ export type ItemRead =
 export type ChecksState = "pending" | "green" | "red";
 
 /**
+ * A pull request's review decision as its forge last said it: none asked
+ * or given (`none`), a review its branch rules require, changes a reviewer
+ * requested, or approved (GitHub's `reviewDecision`).
+ */
+export type ReviewDecision = "none" | "required" | "changes" | "approved";
+
+/**
  * Where the follow of a pull request a session owns stands between reads
  * (the hub keeps it): the ETag of its last read, the version the mirror
  * holds (its updated-at, ms; null before it was first read, whose events
- * are then a baseline and none is raised), and the head commit and checks
- * the last read found.
+ * are then a baseline and none is raised), and the head commit, checks and
+ * review decision the last read found.
  */
 export interface FollowMark {
   checks: ChecksState | null;
@@ -399,18 +406,21 @@ export interface FollowMark {
   checksEtag: string | null;
   etag: string | null;
   head: string | null;
+  /** Its review decision; null before a follow read one. */
+  review: ReviewDecision | null;
   since: number | null;
   /** What the mirror holds of it, for an event raised while the request itself is unchanged. */
   snapshot: Pick<ItemSnapshot, "labels" | "state" | "title">;
 }
 
-/** What one follow of a pull request found: the request read as any item is, the events on it since its mark, and its head and checks now. */
+/** What one follow of a pull request found: the request read as any item is, the events on it since its mark, and its head, checks and review decision now. */
 export interface Followed {
   checks: ChecksState | null;
   checksEtag: string | null;
   events: SourceEvent[];
   head: string | null;
   read: ItemRead;
+  review: ReviewDecision | null;
 }
 
 /** Single-item reads: a link's item, or a tracker's issue, read now. */

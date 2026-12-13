@@ -2,6 +2,7 @@
   import { detach } from "@cawco/core/detach";
   import { FONT_SETS, type FontSet, HOUSE_SET } from "@cawco/core/font-sets";
   import { capHeight, labelWidth } from "@cawco/core/label-width";
+  import { OPEN_STANDINGS, pullStanding } from "@cawco/core/session-pulls";
   import { commonWords } from "@cawco/core/words/common";
   import { sessionPullWords } from "@cawco/core/words/session-pulls";
   import type { WorkItemState } from "@cawco/core/work-items";
@@ -46,11 +47,15 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import { GlyphSwap } from "#lib/components/ui/glyph-swap/index.js";
-  import type { GlyphStatus } from "#lib/components/ui/live-dot/glyph.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { floatingSurface } from "#lib/components/ui/popover/index.js";
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
-  import { IconClose, IconExternal, IconStop } from "#lib/icons.js";
+  import {
+    IconClose,
+    IconExternal,
+    IconPullRequest,
+    IconStop,
+  } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import {
     CURVE,
@@ -123,8 +128,8 @@
   const GAP = 8;
   const MORE = 52;
   /**
-   * A request's chip is as wide as its ref as drawn, which is never cut;
-   * the fold counts it, before it is drawn, as the ref's width in the font
+   * A request's chip is as wide as its ref as drawn, which is never cut,
+   * and its widest state word (`pullWordsWidth`); the fold counts it, before it is drawn, as the ref's width in the font
    * set's label face at `type-label`'s 14px (core `labelWidth`, the widest
    * a browser draws it), a hair over (`REF_SLACK`: a browser with subpixel
    * positioning sets each glyph to its 1/64px grid, a few hundredths past
@@ -155,7 +160,7 @@
   /**
    * A delegate's state words, as its chip says them after its title: what it
    * waits on (queued, a check), or how it ended; null while it simply runs,
-   * or for a request's chip, whose state is its mark. What it waits for is
+   * or for a request's chip, which says its own (`pullNote`). What it waits for is
    * in the few words the hub gives a chip ("behind Fix the tray", "waiting
    * to land"); the whole of it, the files or the landing ahead of it, is its
    * panel's and its row's under "+N" (`waitOf`), and how long its accessible
@@ -175,9 +180,17 @@
     return tone === "failed" || tone === "cancelled" ? tone : null;
   };
   const DIGIT = /\d/gu;
+  /** The widest word a request's chip says where it stands, in `set`'s faces, in px: its words' slot stands to it (`pullNote`). */
+  const pullWordsWidth = (set: FontSet): number =>
+    Math.max(
+      ...OPEN_STANDINGS.map((one) =>
+        labelWidth(sessionPullWords.standing[one], LABEL, set)
+      )
+    ) + REF_SLACK;
   /**
    * A chip's width on the row in `set`'s faces, in px, as the fold counts
-   * it: a request's ref whole; a delegate's title up to the cap while it
+   * it: a request's ref whole beside the widest word it can stand at
+   * (`pullWordsWidth`), so its chip holds one width as its state moves; a delegate's title up to the cap while it
    * says no state; with state words, its title to `TITLE_BESIDE` and its
    * state words whole (never cut: the chip stands to them, each figure
    * counted as a 0 and drawn tabular, `num`, so a clock's tick never moves
@@ -187,7 +200,7 @@
   const widthOf = (chip: Chip, set: FontSet, bare = false): number => {
     const title = labelWidth(chip.item.title, LABEL, set) + REF_SLACK;
     if (chip.item.pull) {
-      return Math.ceil(refChrome(set) + title);
+      return Math.ceil(refChrome(set) + title + GAP + pullWordsWidth(set));
     }
     const note = stateNoteOf(chip);
     if (note === null) {
@@ -694,43 +707,27 @@
     }
     return chip.tone;
   };
+  /** The standings a request's chip says in words: a read not made yet says none, and an empty cell would set the row's baseline (`pullNote`). */
+  const PULL_WORDS = OPEN_STANDINGS.filter(
+    (one) => sessionPullWords.standing[one] !== ""
+  );
   /**
-   * A request's mark: the status glyph of its checks while it is open
-   * (running, failed, passed, or none run), a draft's empty seat, a merged
-   * one's check and a closed one's in quiet ink, a read not made yet
-   * loading, a failed read a cross.
+   * A request's ink, by where it stands (core `pullStanding`), on its mark
+   * and its word alike: a reviewer's ask for changes waits on the person,
+   * failing checks or a failed read fail, running checks are live, an
+   * approval is done; waiting for review, a draft and a read not made yet
+   * are quiet. A merged or closed one ends as a delegate does (`mark`):
+   * the check, a closed one's in quiet ink.
    */
-  const pullDot = (
-    pull: NonNullable<TrayChild["pull"]>
-  ): { status: GlyphStatus; tone?: "muted" | "success" | "danger" } => {
-    switch (pull.state) {
-      case null:
-        return pull.problem === null
-          ? { status: "loading", tone: "muted" }
-          : { status: "failed" };
-      case "draft":
-        return { status: "away" };
-      case "merged":
-        return { status: "done" };
-      case "closed":
-        return { status: "done", tone: "muted" };
-      case "open":
-        break;
-      default:
-        return pull.state satisfies never;
-    }
-    switch (pull.checks) {
-      case "pending":
-        return { status: "working" };
-      case "red":
-        return { status: "failed" };
-      case "green":
-        return { status: "done" };
-      case null:
-        return { status: "idle" };
-      default:
-        return pull.checks satisfies never;
-    }
+  const PULL_INK: Record<(typeof OPEN_STANDINGS)[number], string> = {
+    reading: "text-tx-2",
+    unread: "text-danger",
+    changes: "text-needs",
+    failed: "text-danger",
+    draft: "text-tx-2",
+    checks: "text-live",
+    approved: "text-success",
+    review: "text-tx-2",
   };
   const hrefOf = (item: TrayChild) =>
     item.pull?.url ??
@@ -1171,8 +1168,19 @@
     {@attach land(() => (flies ? flightKey(item.instanceId) : undefined))}
   >
     {#if item.pull}
-      {@const dot = pullDot(item.pull)}
-      <LiveDot size="md" status={dot.status} tone={dot.tone} />
+      <!-- A request leads with the pull request's mark while it is open, in
+           the ink of where it stands; ended, with the check a finished
+           delegate's chip ends on. -->
+      {@const standing = pullStanding(item.pull)}
+      {#if standing === "merged" || standing === "closed"}
+        <LiveDot
+          size="md"
+          status="done"
+          tone={standing === "closed" ? "muted" : undefined}
+        />
+      {:else}
+        <IconPullRequest class="size-icon-16 block {PULL_INK[standing]}" />
+      {/if}
     {:else if tone === undefined}
       <AgentMark {agent} size="dot" state="idle" />
     {:else}
@@ -1237,6 +1245,27 @@
   {/if}
 {/snippet}
 
+<!-- Where a request stands, in one word in its mark's ink (core
+     `pullStanding`): every word it can say stands in one cell, the one it
+     says shown, so the chip holds the widest's width (`widthOf`) as its
+     state moves; ended, it says nothing more. Its whole state is its
+     panel's and its accessible name's. -->
+{#snippet pullNote(pull: NonNullable<TrayChild["pull"]>)}
+  {@const standing = pullStanding(pull)}
+  <span
+    data-slot="note"
+    class="grid flex-none items-baseline font-normal whitespace-nowrap"
+  >
+    {#each PULL_WORDS as one (one)}
+      <span
+        class="col-start-1 row-start-1 {PULL_INK[one]}"
+        class:invisible={one !== standing}
+        >{sessionPullWords.standing[one]}</span
+      >
+    {/each}
+  </span>
+{/snippet}
+
 <!-- A delegate's chip in the row: `at` is its place in the keyboard's order.
      It gives way to the row (`flex-initial min-w-0`), its words cut by an
      ellipsis: a lone chip has no fold (`foldStyle`) and stood at its cap,
@@ -1297,15 +1326,15 @@
       >
       <!-- A delegate's state words read whole, their figures tabular: the
            chip stands to them, its title held to `TITLE_BESIDE` beside them
-           and given way first (`widthOf`). A request's
-           state is its mark's glyph and its ink (failing checks, a failed
-           read); its words are its panel's and its accessible name's. -->
+           and given way first (`widthOf`). -->
       {#if note !== null}
         <span
           data-slot="note"
           class="num min-w-0 font-normal overflow-clip text-ellipsis whitespace-nowrap group-status-cancelled/chip:text-tx-2"
           >{note}</span
         >
+      {:else if item.pull}
+        {@render pullNote(item.pull)}
       {/if}
     </span>
   </button>
@@ -1334,15 +1363,18 @@
         data-status={chip.item.stalled || pullFailing(item) ? "failed" : tone}
         >{stateWords(chip)}</span
       >
-      <span
-        aria-hidden="true"
-        class="flex-none size-icon-16 grid place-items-center text-tx-2 status-done:text-success status-failed:text-danger"
-        data-delegate-tray-tone={tone}
-        data-box
-        data-status={tone}
-      >
-        {@render glyphOf(tone)}
-      </span>
+      <!-- A request's state is its mark's, at the row's start. -->
+      {#if !item.pull}
+        <span
+          aria-hidden="true"
+          class="flex-none size-icon-16 grid place-items-center text-tx-2 status-done:text-success status-failed:text-danger"
+          data-delegate-tray-tone={tone}
+          data-box
+          data-status={tone}
+        >
+          {@render glyphOf(tone)}
+        </span>
+      {/if}
       {@render rowEnd(item)}
     </div>
     {#if wait !== null}
@@ -1526,21 +1558,24 @@
                 class="flex-auto min-w-0 type-label text-tx overflow-clip text-ellipsis whitespace-nowrap"
                 >{item.title}</span
               >
-              <span
-                aria-label={stateWords(openChip)}
-                class="flex-none size-icon-16 grid place-items-center text-tx-2 status-done:text-success status-failed:text-danger"
-                data-delegate-tray-tone={tone}
-                data-box
-                data-status={tone}
-                role="img"
-              >
-                {@render glyphOf(tone)}
-              </span>
+              <!-- A request's state is its mark's and its words below. -->
+              {#if !item.pull}
+                <span
+                  aria-label={stateWords(openChip)}
+                  class="flex-none size-icon-16 grid place-items-center text-tx-2 status-done:text-success status-failed:text-danger"
+                  data-delegate-tray-tone={tone}
+                  data-box
+                  data-status={tone}
+                  role="img"
+                >
+                  {@render glyphOf(tone)}
+                </span>
+              {/if}
               {@render rowEnd(item)}
             </div>
             {#if item.pull}
               <!-- A request's panel: its title as its forge names it, and its
-                   state with its checks; its ref heads the panel. -->
+                   state with its review and its checks; its ref heads the panel. -->
               <p class="m-0 type-body text-tx line-clamp-2">
                 {item.pull.title || item.pull.url}
               </p>
