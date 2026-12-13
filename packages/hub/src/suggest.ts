@@ -113,9 +113,7 @@ export async function suggest(
   access: JevAccess,
   text: string,
   candidates: SuggestCandidate[]
-): Promise<
-  { suggestions: { id: string; noul: number }[] } | { error: string }
-> {
+): Promise<{ suggestions: { id: string; noul: number }[] } | { failed: true }> {
   // As many of the ranked candidates as Jev's window holds beside the
   // prompt (core prompt-budget.ts), the best first.
   const asked = fitItems(
@@ -149,6 +147,8 @@ export async function suggest(
     ])
   );
   let result: JevResult<typeof questions>;
+  // A suggestion that fails is quiet: no chips, its detail in this log. What
+  // the person can fix (credit, key) Settings says once (jev.ts `jevTrouble`).
   try {
     const asking = await askJev(access, { prompt: text }, questions, {
       timeoutMs: SUGGEST_TIMEOUT_MS,
@@ -157,18 +157,19 @@ export async function suggest(
       case "answered":
         result = asking.value;
         break;
-      case "unanswered": {
-        const words = jevUnanswered(asking.after);
-        console.warn(`[suggest] route=${access.route}: ${words}`);
-        return { error: words };
-      }
+      case "unanswered":
+        console.warn(
+          `[suggest] route=${access.route}: ${jevUnanswered(asking.after)}`
+        );
+        return { failed: true };
       default:
         unhandled("read", asking);
     }
   } catch (error) {
-    const words = error instanceof Error ? error.message : String(error);
-    console.warn(`[suggest] route=${access.route} failed: ${words}`);
-    return { error: words };
+    console.warn(
+      `[suggest] route=${access.route} failed: ${error instanceof Error ? error.message : String(error)}`
+    );
+    return { failed: true };
   }
   // Each paid Jev call logs its cost once, as jev-placement.ts `askRow` and
   // fleet-watch.ts do: the composer asks once per typing pause

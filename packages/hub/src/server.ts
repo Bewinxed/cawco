@@ -520,7 +520,7 @@ import {
 import { createInstalls } from "./installs";
 import { instanceTimes } from "./instance-out";
 import { createIntake } from "./intake";
-import { jevAccess } from "./jev";
+import { jevAccess, jevTrouble } from "./jev";
 import { createJevTasks, phoneRequestRoutes } from "./jev-tasks";
 import { joinRoutes } from "./join";
 import { streamLargeJson } from "./json-response";
@@ -3933,12 +3933,16 @@ export const createServer = (
   /**
    * What Settings shows of Jev: the route it takes now (jev.ts `jevAccess`;
    * null is off), the TypeSafe key's last four characters and when it was
-   * set while one is held, and the suggestions switch. Never the key.
+   * set while one is held, the suggestions switch, and what the route's API
+   * last refused that the person fixes here (jev.ts `jevTrouble`). Never the
+   * key.
    */
   const jevView = () => {
     const settings = db.getJevSettings();
+    const access = jevAccess(db);
     return {
-      route: jevAccess(db)?.route ?? null,
+      route: access?.route ?? null,
+      trouble: jevTrouble(access),
       typesafe: settings.typesafeKey
         ? {
             ends: keyTail(settings.typesafeKey),

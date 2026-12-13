@@ -12,6 +12,7 @@
   } from "@cawco/core/image-readiness";
   import { watchWords } from "@cawco/core/words/fleet-watch";
   import { imageSettingsWords } from "@cawco/core/words/image-settings";
+  import { jevTroubleWords } from "@cawco/core/words/jev";
   import { onMount } from "svelte";
   import Field from "#lib/cawco/config/Field.svelte";
   import SectionFrame from "#lib/cawco/config/SectionFrame.svelte";
@@ -29,7 +30,12 @@
   import { Input } from "#lib/components/ui/input/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { SectionHeader } from "#lib/components/ui/section-header/index.js";
-  import { IconGlobe, IconJev, IconRules } from "#lib/icons.js";
+  import {
+    IconChevronRight,
+    IconGlobe,
+    IconJev,
+    IconRules,
+  } from "#lib/icons.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { hub } from "#lib/platform/hub.js";
   import {
@@ -161,6 +167,19 @@
         break;
     }
     return "Jev is off. Save a TypeSafe key here, or connect OpenRouter above.";
+  });
+  /**
+   * What Jev's route last met that is fixed on this page (its credit ran
+   * out, or its key was refused), in words: the one place it is said, since
+   * a suggestion, a meaning rule or fleet watch that fails stays quiet.
+   */
+  const trouble = $derived(jev?.trouble ? jevTroubleWords(jev.trouble) : null);
+  /** The route line's mark: waits on the person while it is in trouble. */
+  const routeStatus = $derived.by(() => {
+    if (trouble) {
+      return "needs";
+    }
+    return jev?.route ? "done" : "idle";
   });
   /** The key's status lines' height, which their box glides to: read as it mounts, and a change in the next frame (frameSize). */
   let keyHeight = $state(0);
@@ -531,13 +550,36 @@
       data-testid="jev-route"
       data-tone={jev?.route ? "ok" : "off"}
     >
-      <LiveDot
-        data-slot="dot"
-        size="row"
-        status={jev?.route ? "done" : "idle"}
-      />
+      <LiveDot data-slot="dot" size="row" status={routeStatus} />
       <span>{routeLine}</span>
     </p>
+    {#if trouble}
+      <p
+        class="type-meta max-w-measure text-caution"
+        data-testid="jev-trouble"
+        role="status"
+        transition:unfold
+      >
+        {trouble.said}
+        {#if trouble.href}
+          <a
+            class="mark-line hitbox pointer-coarse:hitbox:touch-area pointer-fine:hitbox:pointer-area inline-flex items-center gap-space-1 type-meta whitespace-nowrap text-accent no-underline transition-[opacity] duration-(--duration-fast) ease-out hover:text-accent active:opacity-72"
+            href={trouble.href}
+            rel="noreferrer"
+            target="_blank"
+          >
+            <span>{trouble.fix}</span>
+            <IconChevronRight
+              aria-hidden="true"
+              class="size-icon-16"
+              data-box
+            />
+          </a>
+        {:else}
+          {trouble.fix}
+        {/if}
+      </p>
+    {/if}
     <Field id="typesafe-key" label="TypeSafe key">
       <Input
         autocomplete="off"

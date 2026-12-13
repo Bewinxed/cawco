@@ -6,7 +6,6 @@
   import { fade } from "svelte/transition";
   import transcriptSuggestionChipsBones from "#lib/components/ui/skeleton/bones/transcript-suggestion-chips.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
-  import { failureWords } from "#lib/platform/hub-read.js";
   import { dur, easeOut } from "#lib/platform/motion/curves.svelte.js";
   import {
     askSuggestions,
@@ -40,7 +39,6 @@
   const SHIMMER_AFTER_MS = 150;
 
   let ranked = $state<{ id: string; noul: number }[]>([]);
-  let failure = $state<string | null>(null);
   let slow = $state(false);
   let asked = "";
   let controller: AbortController | undefined;
@@ -91,11 +89,13 @@
       // A reply to words that are no longer in the composer is not an answer.
       if (text.trim() === draft) {
         ranked = answer;
-        failure = null;
       }
-    } catch (error) {
+    } catch {
+      // Suggestions are optional, so a failed ask is quiet: no chips, and
+      // no line. The hub logs why; what the person can fix (a provider's
+      // credit or key) Configure › Models says once, under Jev.
       if (!signal.aborted && text.trim() === draft) {
-        failure = failureWords(error);
+        ranked = [];
       }
     } finally {
       if (!signal.aborted) {
@@ -110,7 +110,6 @@
     settle();
     if (draft === "") {
       ranked = [];
-      failure = null;
       asked = "";
       return;
     }
@@ -164,19 +163,18 @@
      surface brief, The Composer Layer Rule). Past its width the line
      scrolls sideways. The row takes no pointer of its own; what is in it
      does. -->
-<!-- The hint and a failure line are bare text over the transcript, so a row
-     with anything in it lifts off the page on the transcript's own field: a
-     gradient in sRGB, which the theme's gradient utilities (oklab) would
-     repaint. -->
+<!-- Chips stand bare over the transcript, so a row with anything in it
+     lifts off the page on the transcript's own field: a gradient in sRGB,
+     which the theme's gradient utilities (oklab) would repaint. -->
 <div
   data-slot="suggest"
-  data-filled={shown.length > 0 || slow || !!failure || undefined}
+  data-filled={shown.length > 0 || slow || undefined}
   style:--suggest-lift={"linear-gradient(to top, var(--ground) 55%, var(--ground-clear))"}
   class="absolute inset-x-0 bottom-suggest-bottom flex flex-col justify-end h-14 pt-space-4 pointer-events-none data-filled:bg-(image:--suggest-lift)"
 >
-  <!-- Drawn only with something in it: chips, the shimmer of an answer on
-       its way, or a failure; laid out whether it is drawn or not. -->
-  {#if shown.length > 0 || slow || failure}
+  <!-- Drawn only with something in it: chips, or the shimmer of an answer
+       on its way; laid out whether it is drawn or not. -->
+  {#if shown.length > 0 || slow}
     <fieldset
       data-slot="track"
       style:--hit-gap-x="var(--spacing-space-2)"
@@ -187,27 +185,15 @@
       <legend class="sr-only flex-none pointer-events-auto"
         >Suggested skills, tools and MCP servers</legend
       >
-      {#if shown.length > 0 || slow}
-        <!-- While an ask is slow, the chips' own shape holds their place. -->
-        <SkeletonOf
-          label={waitWords.suggestions}
-          bones={transcriptSuggestionChipsBones}
-          place="transcript:suggestion-chips"
-          loading={slow && shown.length === 0}
-        >
-          <SuggestionChipRow chips={shown} onchoose={choose} />
-        </SkeletonOf>
-      {/if}
-      {#if failure}
-        <p
-          data-slot="suggest-fail"
-          class="m-0 text-tx-2 type-meta whitespace-nowrap flex-none pointer-events-auto"
-          role="status"
-          in:fade={{ duration: dur("--duration-slow"), easing: easeOut }}
-        >
-          Suggestions failed: {failure}
-        </p>
-      {/if}
+      <!-- While an ask is slow, the chips' own shape holds their place. -->
+      <SkeletonOf
+        label={waitWords.suggestions}
+        bones={transcriptSuggestionChipsBones}
+        place="transcript:suggestion-chips"
+        loading={slow && shown.length === 0}
+      >
+        <SuggestionChipRow chips={shown} onchoose={choose} />
+      </SkeletonOf>
     </fieldset>
   {/if}
   <p aria-live="polite" class="sr-only">{announced}</p>

@@ -77,7 +77,6 @@ typeOverrides:
     DelegateEventBaseStatus: OpenEnums.DelegateEventBaseStatus
     DelegateTypeEffort: OpenEnums.DelegateTypeEffort
     DelegateTypeRole: OpenEnums.DelegateTypeRole
-    DeleteApiJevTypesafeKey200Route: OpenEnums.DeleteApiJevTypesafeKey200Route
     DesignOfferStateAnswer: OpenEnums.DesignOfferStateAnswer
     DeviceKind: OpenEnums.DeviceKind
     DiscoveredSkillScope: OpenEnums.DiscoveredSkillScope
@@ -136,6 +135,8 @@ typeOverrides:
     Interaction: OpenEnums.Interaction
     IssueTracker: OpenEnums.IssueTracker
     ItemBlockKind: OpenEnums.ItemBlockKind
+    JevTroubleKind: OpenEnums.JevTroubleKind
+    JevTroubleRoute: OpenEnums.JevTroubleRoute
     KeepAliveTtl: OpenEnums.KeepAliveTtl
     LandsMode: OpenEnums.LandsMode
     LinkKind: OpenEnums.LinkKind
