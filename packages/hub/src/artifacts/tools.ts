@@ -15,7 +15,7 @@ import { PICTURE_LIMITS } from "@cawco/core/artifact-picture";
 import { SKELETON_TYPES } from "@cawco/core/canvas";
 import { COMMENT_LIMITS } from "@cawco/core/comments/model";
 import { ASKED_ELEMENT, OPTION_SET } from "@cawco/core/element-asks";
-import { PREVIEW_START_PATH } from "@cawco/core/preview/protocol";
+import { previewStartPathFault } from "@cawco/core/preview/protocol";
 import {
   DESIGN_MARKS,
   GRAPH_WIDTHS_SAID,
@@ -253,7 +253,17 @@ export const artifactCreate = {
       .describe("A dev server's port."),
     path: z
       .string()
-      .regex(PREVIEW_START_PATH)
+      // A check, not a pattern: a schema's pattern reaches every harness, and
+      // Antigravity refuses the whole toolbox for one its RE2 cannot compile.
+      .superRefine((path, ctx) => {
+        const fault = previewStartPathFault(path);
+        if (fault) {
+          ctx.addIssue({
+            code: "custom",
+            message: artifactToolWords.previewPath(path, fault),
+          });
+        }
+      })
       .optional()
       .describe("Its start page, like /settings."),
     at: z

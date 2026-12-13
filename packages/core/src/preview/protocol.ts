@@ -6,6 +6,27 @@
  */
 export const PREVIEW_START_PATH = /^\/(?!\/)\S*$/u;
 
+/** Which rule a start path breaks, or none: the check tools run, as their schemas carry no pattern a harness compiles. */
+export type PreviewStartPathFault = "slash" | "double" | "space";
+
+/** {@link PREVIEW_START_PATH} as string checks: `trim` treats exactly what `\s` matches as whitespace. */
+export const previewStartPathFault = (
+  path: string
+): PreviewStartPathFault | undefined => {
+  if (!path.startsWith("/")) {
+    return "slash";
+  }
+  if (path.startsWith("//")) {
+    return "double";
+  }
+  for (const ch of path) {
+    if (ch.trim() === "") {
+      return "space";
+    }
+  }
+  return undefined;
+};
+
 /**
  * What an artifact shows (Projects spec §5.10): a dev server on the
  * session's machine, a folder of files the hub keeps (each a preview), or a
