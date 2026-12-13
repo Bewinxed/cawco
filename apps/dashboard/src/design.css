@@ -51,6 +51,16 @@
   initial-value: 0px;
 }
 
+/* How much of the window's foot a software keyboard still covers past the
+   room the platform made, written on the boxes that hold the field being
+   typed in (platform/keyboard-overlap): not inherited, so a keyboard
+   settling restyles those boxes alone, as the inset does. */
+@property --keyboard-overlap {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 /* A surface not yet standing in view holds its lists' highlight layers off
    the compositor (ui/sheet SheetFrame `data-layers-held`; highlight.svelte.ts
    `LAYERS`): said on each highlight host alone, never inherited, and read
@@ -581,17 +591,19 @@
      screen's bottom carries data-safe-bottom and pads by var(--safe-bottom),
      not by env() (@property --safe-bottom, above). Under a finger, a box
      holding the field being typed in stands on the keyboard, so it pads by
-     none: Safari keeps env() while its keyboard is up, and the composer
-     stood a home indicator's height over it. Read off the focus itself, in
-     the frame the field takes it, and eased over the keyboard's rise
-     (about 250ms decelerating in the owner's recording) rather than
-     stepped before it. */
+     the keyboard's overlap alone (--keyboard-overlap, @property above):
+     Safari keeps env() while its keyboard is up, and the composer stood a
+     home indicator's height over it; and Safari's room for its keyboard
+     leaves its form accessory bar over the window's foot, which hid the
+     composer's foot. Read off the focus itself, in the frame the field
+     takes it, and eased over the keyboard's rise (about 250ms
+     decelerating in the owner's recording) rather than stepped before it. */
   [data-safe-bottom] {
     --safe-bottom: env(safe-area-inset-bottom);
   }
   @media (pointer: coarse) {
     [data-safe-bottom]:has(:read-write:focus) {
-      --safe-bottom: 0px;
+      --safe-bottom: var(--keyboard-overlap);
     }
   }
   @media (prefers-reduced-motion: no-preference) {
