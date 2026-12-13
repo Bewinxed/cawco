@@ -7,8 +7,10 @@
    * The machines to pick from (§1.4, §2.5): multi-select rows, then "Connect
    * a machine…" (`onconnect`), the one way a machine is added. The machines
    * chip's popover, and the where chip's Machine tab, are each this list.
+   * A picked row wears the selected wash, as the list's pill marks a single
+   * pick (several may be picked, so each row carries its own); no tick.
    */
-  import { IconAdd as Add, IconSuccess as Check } from "#lib/icons.js";
+  import { IconAdd as Add } from "#lib/icons.js";
   import { staggered } from "#lib/platform/motion/curves.svelte.js";
   import type { MachineItem } from "./ns-types";
 
@@ -68,10 +70,6 @@
       meta={[row.os, row.load, row.place]}
       name={row.name}
       presence={presenceOf(row)}
-    />
-    <Check
-      class="size-icon-16 flex-none text-tx in-aria-pressed:text-accent not-data-on:opacity-0 transition-[opacity] duration-(--duration-base) ease-out"
-      data-on={on || undefined}
     />
   </button>
 {/each}

@@ -54,9 +54,7 @@
   import AttachmentChips from "../transcript/AttachmentChips.svelte";
   import { keepDraft } from "../transcript/keep-draft.svelte";
   import { speakerName } from "../transcript/speaker";
-  import ContextChip from "./ContextChip.svelte";
   import ContinueSection from "./ContinueSection.svelte";
-  import LifetimeChip from "./LifetimeChip.svelte";
   import LocationChip from "./LocationChip.svelte";
   import MachinesChip from "./MachinesChip.svelte";
   import ModelSection from "./ModelSection.svelte";
@@ -66,7 +64,6 @@
   import { placeOf, type SpawnPrefill, spawning } from "./new-session.svelte";
   import { type Chip, NewSessionDraft } from "./new-session-draft.svelte";
   import type { MenuItem } from "./ns-types";
-  import OptionsChip from "./OptionsChip.svelte";
   import ProjectChip from "./ProjectChip.svelte";
   import PromptEditor from "./PromptEditor.svelte";
   import {
@@ -76,6 +73,7 @@
     parkKey,
   } from "./parked.svelte";
   import SessionFooter from "./SessionFooter.svelte";
+  import StartSettings from "./StartSettings.svelte";
   import { startSession } from "./start-session.svelte";
   import WhereChip from "./WhereChip.svelte";
 
@@ -96,11 +94,10 @@
   }: {
     open: boolean;
     /**
-     * How the composer's chips are laid out, while both are drawn for a
-     * pick: `address`, where it runs as one chip (WhereChip) with lifetime
-     * and context behind an icon control beside Attach, each shown as its
-     * chip once changed; `split`, the machine, project and location chips,
-     * with lifetime and context folded into one chip at the row's end.
+     * How the composer says where it runs, while both are drawn for a
+     * pick: `address`, one chip (WhereChip); `split`, the machine, project
+     * and location chips. Lifetime and the clean start stand on Start's
+     * line in both (StartSettings).
      */
     look?: "address" | "split";
     /** In the kit's bottom sheet, whose head is the kit's. */
@@ -369,7 +366,7 @@
     }
   }
   const head = sheetHeadVariants().head({
-    class: "gap-space-3 px-space-1 pt-space-1 pb-space-2",
+    class: "gap-space-3 pb-space-2",
   });
   /** The location's fields, which the location chip and the where chip's Location tab take alike. */
   const location = $derived({
@@ -401,14 +398,6 @@
     reading,
     repo: draft.repo ?? "",
   });
-  const setOptions = {
-    onlifetime: (value: boolean) => {
-      draft.spinOff = value;
-    },
-    onclean: (value: boolean) => {
-      draft.clean = value;
-    },
-  };
   const readingMorph = morph({ on: ["data-why", "data-two"] });
   const pair = $derived(draft.continuation?.carry === "summary");
 </script>
@@ -452,10 +441,10 @@
       "no-scrollbar kit-edge-fade-block group min-h-0 flex-initial overflow-auto",
       sheet
         ? "-mx-space-1 touch-pan-y overscroll-contain rounded-none bg-transparent px-space-1 pb-space-4"
-        : "rounded-lg px-space-1 pt-space-4 pb-space-6",
+        : "pt-space-4 desk:pt-space-2 pb-space-6 desk:pb-space-2",
       sheet && !move.step
         ? "pt-ns-body-top scroll-pt-ns-body-top head-fade-scroller"
-        : sheet && "pt-space-3",
+        : sheet && "pt-space-3", "desk:gap-space-1",
     ]}
     data-stepped={move.step || undefined}
     data-vaul-no-drag
@@ -534,29 +523,14 @@
                   selected={draft.machineIds}
                   startsIn={draft.sourceProject?.name}
                 />
-                <!-- Lifetime and context stand in the row only once changed. -->
-                {#if draft.spinOff}
-                  <LifetimeChip
-                    {...pop("lifetime")}
-                    ephemeral={draft.spinOff}
-                    onlifetime={setOptions.onlifetime}
-                  />
-                {/if}
-                {#if draft.clean && !continueFrom}
-                  <ContextChip
-                    {...pop("context")}
-                    clean={draft.clean}
-                    onclean={setOptions.onclean}
-                  />
-                {/if}
               {:else}
-                <!-- Where it runs, on a line of its own on a desk: a chip whose words
-                     change (the location's, between a folder and a repository)
+                <!-- Where it runs, beside Attach: a chip whose words change
+                     (the location's, between a folder and a repository)
                      gives way within it, cut short, and never moves another
                      chip to the next line. -->
                 <div
                   data-slot="where"
-                  class="flex min-w-0 basis-full items-center gap-space-2 *:shrink-0 *:last:min-w-0 *:last:shrink max-phone:flex-wrap"
+                  class="flex min-w-0 flex-1 items-center gap-space-2 *:shrink-0 *:last:min-w-0 *:last:shrink max-phone:flex-wrap"
                 >
                   <MachinesChip
                     {...pop("machines")}
@@ -585,29 +559,10 @@
                   {/if}
                   <LocationChip {...pop("location")} {...location} />
                 </div>
-                <!-- A continuation carries its context: only its lifetime is offered. -->
-                <OptionsChip
-                  {...pop("options")}
-                  clean={draft.clean}
-                  context={!continueFrom}
-                  ephemeral={draft.spinOff}
-                  look="chip"
-                  {...setOptions}
-                />
               {/if}
-              <span class="ms-auto inline-flex gap-space-2">
-                {#if look === "address" && !draft.fork}
-                  <OptionsChip
-                    {...pop("options")}
-                    clean={draft.clean}
-                    context={!continueFrom}
-                    ephemeral={draft.spinOff}
-                    look="icon"
-                    {...setOptions}
-                  />
-                {/if}
-                <AttachButton draft={message} />
-              </span>
+              <span class="ms-auto inline-flex"
+                ><AttachButton draft={message} /></span
+              >
             </div>
           </div>
         </InputGroup.Root>
@@ -752,7 +707,24 @@
       oncancel={busy && showing?.job ? cancelContinue : cancel}
       onstart={start}
       startLabel={draft.startLabel}
-    />
+    >
+      {#snippet settings()}
+        <!-- A fork carries its lifetime, a fork or a continuation its
+             context: neither is offered there. -->
+        <StartSettings
+          clean={draft.clean}
+          context={!(draft.fork || continueFrom)}
+          ephemeral={draft.spinOff}
+          lifetime={!draft.fork}
+          onclean={(value) => {
+            draft.clean = value;
+          }}
+          onlifetime={(value) => {
+            draft.spinOff = value;
+          }}
+        />
+      {/snippet}
+    </SessionFooter>
   </div>
 </div>
 

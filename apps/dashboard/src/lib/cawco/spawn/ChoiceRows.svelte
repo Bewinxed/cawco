@@ -20,7 +20,6 @@
    * (ChoiceChip), and each group of the session options' (OptionsChip).
    * `from` is the first row's place in the stagger of the surface it is in.
    */
-  import { IconSuccess as Check } from "#lib/icons.js";
   import { staggered } from "#lib/platform/motion/curves.svelte.js";
 
   let {
@@ -63,8 +62,5 @@
         >{option.desc}</span
       >
     </span>
-    {#if on}
-      <Check class="ns-check size-icon-16 flex-none text-accent" />
-    {/if}
   </button>
 {/each}

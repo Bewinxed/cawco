@@ -129,6 +129,7 @@
       gap="none"
       height="room"
       look="new-session"
+      pad="form"
       morphs={{ on: FORM_SIZES }}
       onCloseAutoFocus={(event) => {
         event.preventDefault();
