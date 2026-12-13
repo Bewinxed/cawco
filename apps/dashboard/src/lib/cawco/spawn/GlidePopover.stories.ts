@@ -29,6 +29,12 @@ export const Machines = {
   parameters: { viewport: 390 },
 };
 
+/** Every machine offline: the machines figure and Connect a machine. */
+export const MachinesOffline = {
+  args: { which: "offline", height: 420 },
+  parameters: { viewport: 390 },
+};
+
 /** The permission mode's popover: the permission list embedded, its fill under the chosen mode. */
 export const Permission = {
   args: { which: "permission" },

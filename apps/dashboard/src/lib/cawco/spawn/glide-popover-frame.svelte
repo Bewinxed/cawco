@@ -27,7 +27,7 @@
     height,
   }: {
     /** Which chip's popover stands open. */
-    which: "lifetime" | "project" | "machines" | "permission";
+    which: "lifetime" | "project" | "machines" | "offline" | "permission";
     /** The frame's least height, px: room for the popover under its chip. */
     height: number;
   } = $props();
@@ -98,9 +98,15 @@
       projectId="cockpit"
       projects={PROJECTS}
     />
-  {:else if which === "machines"}
+  {:else if which === "machines" || which === "offline"}
     <MachinesChip
-      machines={MACHINES}
+      machines={which === "offline"
+        ? MACHINES.map((one) => ({
+            ...one,
+            online: false,
+            load: spawnWords.machines.offline,
+          }))
+        : MACHINES}
       onchange={still}
       ontoggle={toggle}
       open

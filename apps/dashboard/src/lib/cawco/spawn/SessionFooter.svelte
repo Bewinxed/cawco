@@ -47,17 +47,16 @@
 
 <!-- One row on a desk: the start's settings, then why Start is held, then
      Start, all on Start's midline. Under a phone's width the settings keep
-     the first line and the reason with Start take the next (the group's
-     least width). -->
+     the first line and the reason with Start take the next. -->
 <div
-  class="flex flex-none flex-wrap items-center gap-space-2 pt-space-3 desk:pt-space-1 pb-space-1 desk:pb-space-1 hit-gap-x-space-2 coarse:gap-y-space-4"
+  class="flex flex-none flex-wrap items-center gap-space-2 pt-space-3 desk:pt-space-1 desk:pb-space-1 hit-gap-x-space-2 coarse:gap-y-space-4"
   data-ns-footer
   data-vaul-no-drag
 >
   {@render settings?.()}
   <div
     data-slot="start-line"
-    class="flex min-w-60 flex-1 items-center justify-end gap-space-2"
+    class="flex min-w-0 flex-1 items-center justify-end gap-space-2 max-phone:basis-full"
   >
     <!-- Stands whether or not it says anything, so the row never shifts as
          a reason comes and goes; the words change through MorphText (The

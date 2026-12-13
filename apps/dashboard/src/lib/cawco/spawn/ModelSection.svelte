@@ -155,7 +155,8 @@
   let listHarness = $state<HarnessKind>(untrack(() => harness));
   /**
    * The harness change's list swap (motion/list-swap). The list's box
-   * (`h-75`, 300px) shows five or six rows, never eight: the rows past
+   * (`h-75`, 300px; `h-52` in the phone's sheet, so the form fits its
+   * room with Start on screen) shows four to six rows, never eight: the rows past
    * those come in at rest under its edge, unseen. Each one's entrance was a
    * layer of its own, painted and composited on every frame of the form's
    * slide.
@@ -504,7 +505,7 @@
           <div
             data-slot="list"
             aria-label={spawnWords.model.list(harnessName(listHarness))}
-            class="fai-scroll kit-edge-fade-block relative grid h-75 content-box-start gap-space-1 overflow-x-hidden overflow-y-auto overscroll-y-auto p-space-2"
+            class="fai-scroll kit-edge-fade-block relative grid h-75 content-box-start max-phone:h-52 gap-space-1 overflow-x-hidden overflow-y-auto overscroll-y-auto p-space-2"
             id={`${uid}-models`}
             role="listbox"
             style:--row-cols={oneMaker ? ROW_COLS_UNLED : ROW_COLS}
@@ -556,19 +557,46 @@
               <!-- Coming in with a harness switch, it slides in as the first
                    row would, the old rows leaving as it comes; typed into
                    being (a search that matches nothing) it fades in. -->
+              <!-- Illustrated, meaningful, recoverable (L-adbeb0): a search
+                   that matches nothing clears; a list the hub couldn't
+                   read waits on its own retry; none reported says so. -->
               <div
                 data-slot="none"
-                class="type-meta grid place-items-center gap-space-2 px-space-3 py-space-6 text-center text-pretty text-tx-2"
+                class="px-space-2"
                 in:noneIn
                 out:crossOut
                 style:animation={swap.rowAnim(0)}
               >
-                {#if unread}
-                  {unread}
-                {:else if q}
-                  {spawnWords.model.noMatch(harnessName(listHarness), query)}
+                {#if q}
+                  <EmptyState
+                    actionSize="sm"
+                    clear={() => {
+                      query = "";
+                    }}
+                    kind="no-results"
+                    scene="session-missing"
+                    title={spawnWords.model.noMatch(
+                      harnessName(listHarness),
+                      query
+                    )}
+                  />
+                {:else if unread}
+                  <EmptyState
+                    kind="waiting"
+                    line={unread}
+                    scene="tools"
+                    title={spawnWords.model.unreadTitle(
+                      harnessName(listHarness)
+                    )}
+                  />
                 {:else}
-                  {spawnWords.model.noneReported(harnessName(listHarness))}
+                  <EmptyState
+                    kind="waiting"
+                    scene="tools"
+                    title={spawnWords.model.noneReported(
+                      harnessName(listHarness)
+                    )}
+                  />
                 {/if}
               </div>
             {/if}
