@@ -167,7 +167,7 @@
          the sheet's transform inline once it has landed. Asked for less
          motion, it fades in place. */
       "motion-safe:state-closed:not-data-rest:animate-sheet-out motion-safe:state-open:animate-sheet-in motion-reduce:state-closed:not-data-rest:animate-fade-out motion-reduce:state-closed:not-data-rest:anim-dur-fast motion-reduce:state-open:animate-fade-in motion-reduce:state-open:anim-dur-fast",
-      /* Its entrance or exit waits at its start until frames come in time
+      /* Its entrance or exit waits at its start until the next frame
          (SheetFrame `data-motion-waits`). `!`: the motion's own `animation`
          shorthand, later in the sheet at the same weight, sets the play
          state back to running. */

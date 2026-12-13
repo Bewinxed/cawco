@@ -46,6 +46,9 @@ const TO_SHOW = "data-to-show";
 const shownAt = new WeakMap<Element, number>();
 let shows = 0;
 
+/** A kept float at rest (shut, its exit played) says so on its own box (motion/rest). */
+const RESTS = "data-offscreen";
+
 /** Shown in the top layer, over every float shown before it, and the floats open inside it over it in turn. */
 function show(node: HTMLElement): void {
   node.removeAttribute(TO_SHOW);
@@ -90,7 +93,8 @@ function scrimUnder(surface: HTMLElement): HTMLElement | null {
  * after its kept sheet opens), so two raises, one each, left whichever came
  * last on top: a kept phone sidebar opened under its own scrim, dimmed,
  * every tap landing on the scrim. Only what is already in the top layer is
- * shown again, besides `node` itself.
+ * shown again, besides `node` itself, and not the float shown last, which
+ * stands over every other already.
  */
 function stand(node: HTMLElement): void {
   const scrim = node.hasAttribute(SCRIM) ? node : scrimUnder(node);
@@ -100,7 +104,7 @@ function stand(node: HTMLElement): void {
       continue;
     }
     const shown = one.matches(":popover-open");
-    if (one !== node && !shown) {
+    if ((one !== node && !shown) || (shown && shownAt.get(one) === shows)) {
       continue;
     }
     if (shown) {
@@ -133,9 +137,6 @@ export function underScrim(node: HTMLElement): boolean {
   return false;
 }
 
-/** A kept float at rest (shut, its exit played) says so on its own box (motion/rest). */
-const RESTS = "data-offscreen";
-
 /** Out of the top layer and back where it renders, no longer a popover: the platform's `[popover]:not(:popover-open)` is `display: none`, which would take a kept float out of the layout. */
 function leave(node: HTMLElement): void {
   if (node.matches(":popover-open")) {
@@ -152,7 +153,17 @@ function leave(node: HTMLElement): void {
  * back where it renders, unseen: shown as it mounted shut, it stood in the
  * top layer unseen for the page's life, and its show laid out the page
  * being hydrated (71ms of a conversation's load at a phone's width,
- * Chromium at 4x CPU).
+ * Chromium at 4x CPU). Kept in the top layer at rest instead, its box tree
+ * left standing from one open to the next, the phone's sidebar drew no text
+ * at all once opened and closed on the owner's iPhone (Safari, nightly
+ * 9374).
+ *
+ * The open that ends its rest places it with every float placed in the same
+ * flush (`placeOnceMounted`): its scrim, which mounts as it opens, first,
+ * then the sheet over it, each shown once. Shown at once as its rest ended,
+ * the sheet was shown, then its scrim over it, then the sheet again over
+ * that: its whole box tree built twice in the tap (160 to 230ms, then 40 to
+ * 120ms more, at 4x CPU in Chromium, 1,189 elements).
  */
 export const topLayer: Attachment<HTMLElement> = (node) => {
   if (held(node)) {
@@ -166,15 +177,20 @@ export const topLayer: Attachment<HTMLElement> = (node) => {
       stand(node);
     }
   };
-  placeOnceMounted({
+  const placed: Placing = {
+    node,
     shut: () => {
       if (!(node.hasAttribute(RESTS) || node.matches(":popover-open"))) {
         node.setAttribute(TO_SHOW, "");
       }
     },
     place,
-  });
-  const rests = new MutationObserver(place);
+  };
+  placeOnceMounted(placed);
+  // Its rest ending (an open) is placed with every float of the same flush
+  // (its scrim, mounting as it opens), the scrim first; its rest beginning
+  // takes it out of the top layer.
+  const rests = new MutationObserver(() => placeOnceMounted(placed));
   rests.observe(node, { attributes: true, attributeFilter: [RESTS] });
   return () => {
     placing.delete(place);
@@ -184,8 +200,9 @@ export const topLayer: Attachment<HTMLElement> = (node) => {
   };
 };
 
-/** A float mounted in the task now running: held unshown, then placed. */
+/** A float mounted, or leaving its rest, in the task now running: held unshown, then placed. */
 interface Placing {
+  node: HTMLElement;
   place: () => void;
   /** Held out of the page's style until its own show (`data-to-show`). */
   shut: () => void;
@@ -196,7 +213,8 @@ const placing = new Map<() => void, Placing>();
 
 /**
  * A float is placed once the flush that mounts it is done, with every
- * float mounted in that flush, in the order they mounted. `showPopover`
+ * float mounted in that flush, in the order they mounted, each scrim before
+ * the rest, so a surface is shown once, over its scrim. `showPopover`
  * brings the document's style and layout up to date: called as each float
  * mounted, between the writes that built the rest, it styled New Session's
  * sheet three times over as it was built (its surface, then its scrim, which
@@ -220,7 +238,14 @@ function placeOnceMounted(one: Placing): void {
         each.shut();
       }
       for (const each of now) {
-        each.place();
+        if (each.node.hasAttribute(SCRIM)) {
+          each.place();
+        }
+      }
+      for (const each of now) {
+        if (!each.node.hasAttribute(SCRIM)) {
+          each.place();
+        }
       }
     });
   }

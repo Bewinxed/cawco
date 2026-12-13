@@ -543,10 +543,15 @@
   html[data-shell] {
     overflow: hidden;
   }
-  /* A tap on a control is a click at once: no wait for a second tap that
-     would zoom. Panning and pinching stay the browser's; a control that
-     takes a gesture of its own says so with its own `touch-*`. */
+  /* A tap on a control, or on a scrim, which shuts what it stands under,
+     is a click at once: no wait for a second tap that would zoom. WebKit
+     waits for one wherever the page is not at its first scale (webkit.org
+     "More Responsive Tapping on iOS"), and the kit dismisses a layer on a
+     touch's click (bits-ui DismissibleLayer). Panning and pinching stay the
+     browser's; a control that takes a gesture of its own says so with its
+     own `touch-*`. */
   :where(
+    [data-kit-scrim],
     a[href],
     button,
     label,
