@@ -29,8 +29,8 @@
   Scrolled to the very top there is nothing under it and it is clear; it comes
   in over the first `--spacing-space-6` of scroll, written from where the
   scroller stands (head-scrub.ts). The pane marks the transcript's scroller in
-  scope (`timeline-scope-transcript-head` round it, Transcript's scroller
-  `scroll-timeline-transcript-head`). The fade-in is on each layer, never on the band:
+  scope (`head-fade-scope` round it, Transcript's scroller
+  `head-fade-scroller`). The fade-in is on each layer, never on the band:
   an ancestor below full opacity is a backdrop root, and the layers in it would
   have only each other to blur.
 -->
@@ -79,10 +79,7 @@
     <!-- The ground whole under the head, coming in as the ramp does. -->
     <div
       data-slot="layer"
-      class={[
-        "invisible absolute inset-x-0 top-0 h-solid opacity-0 head-fade-scrub",
-        tint,
-      ]}
+      class={["invisible absolute inset-x-0 top-0 h-solid opacity-0", tint]}
     ></div>
   {/if}
   <!-- Each layer clear while nothing is under it: at rest at the top, and
@@ -91,7 +88,7 @@
     <!-- The layer's blur and its slice (progressive-blur.ts). -->
     <div
       data-slot="layer"
-      class="invisible absolute inset-x-0 top-solid bottom-0 opacity-0 head-fade-scrub"
+      class="invisible absolute inset-x-0 top-solid bottom-0 opacity-0"
       style="-webkit-backdrop-filter: {layerBlur(
         layer
       )}; backdrop-filter: {layerBlur(layer)}; mask-image: {layerMask(layer)}"
@@ -101,7 +98,7 @@
   <div
     data-slot="layer"
     class={[
-      "invisible absolute inset-x-0 top-solid bottom-0 opacity-0 mask-head-tint head-fade-scrub",
+      "invisible absolute inset-x-0 top-solid bottom-0 opacity-0 mask-head-tint",
       tint,
     ]}
   ></div>

@@ -45,7 +45,7 @@
 <section
   {...rest}
   aria-label={label}
-  class="relative flex min-h-0 flex-1 flex-col timeline-scope-transcript-head"
+  class="relative flex min-h-0 flex-1 flex-col head-fade-scope"
   style:--side-room="var(--spacing-top-bar)"
 >
   <HeadFade band="var(--side-room)" tint="ground-here" />

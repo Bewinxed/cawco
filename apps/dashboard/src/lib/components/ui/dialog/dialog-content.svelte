@@ -235,10 +235,7 @@
         <div
           data-headed={headed || undefined}
           data-slot="body"
-          class={cn(
-            body.frame(),
-            headed && "overflow-clip timeline-scope-transcript-head"
-          )}
+          class={cn(body.frame(), headed && "overflow-clip head-fade-scope")}
           style:--dialog-room={headed ? `${room.height}px` : undefined}
         >
           <div
@@ -268,7 +265,7 @@
               tray.body(),
               body.grid(),
               headed &&
-                "pt-(--dialog-room) phone:pt-(--dialog-room) scroll-pt-(--dialog-room) scroll-timeline-transcript-head"
+                "pt-(--dialog-room) phone:pt-(--dialog-room) scroll-pt-(--dialog-room) head-fade-scroller"
             )}
           >
             {@render children?.()}

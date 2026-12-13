@@ -257,7 +257,7 @@
        Rule's `::after` reaches past a switch), so nothing scrolls short.
        It takes its rows' height, up to what the face has. -->
   <div
-    class="kit-edge-fade-block -m-space-1 min-h-0 min-w-0 flex-initial overflow-y-auto p-space-1 scroll-timeline-transcript-head coarse:pb-space-4"
+    class="kit-edge-fade-block -m-space-1 min-h-0 min-w-0 flex-initial overflow-y-auto p-space-1 head-fade-scroller coarse:pb-space-4"
     data-slot="dials-rows"
   >
     <!-- One grid for every section, so each control starts on one edge

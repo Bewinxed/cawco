@@ -414,11 +414,11 @@
 <!-- The task runs to its surface's top beneath the head floating over it
      (SideSurface's, or the page's): one scroller, its head and body
      together, padding its top by the head's room (`--side-room`) and the
-     timeline the head's scroll edge effect plays on. Review fills it
+     scroller the head's scroll edge effect follows. Review fills it
      whole, its stage band scrolling on its own, its decision at the foot. -->
 {#snippet content()}
   <div
-    class="@container/task-frame flex flex-auto flex-col min-h-0 overflow-y-auto overscroll-contain pt-side-room scroll-timeline-transcript-head"
+    class="@container/task-frame flex flex-auto flex-col min-h-0 overflow-y-auto overscroll-contain pt-side-room head-fade-scroller"
     data-task-pane={taskId}
     style:--pane-inline={page
       ? "var(--spacing-space-4)"

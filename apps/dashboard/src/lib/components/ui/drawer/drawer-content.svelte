@@ -221,8 +221,8 @@
    * grabber and the header are one stack laid over the surface's top, and the content runs to that top under it. The
    * stack's height is the sheet's `--sheet-room`, which the content's
    * scroller takes as its top padding (`scroller` in the kit's index), so its first
-   * line clears the head at rest, and names the scroll timeline the head's
-   * scroll edge effect plays on (`scroll-timeline-transcript-head`,
+   * line clears the head at rest, and is the scroller the head's scroll
+   * edge effect follows (`head-fade-scroller`,
    * HeadFade under the stack), so scrolled it blurs and fades in the band
    * under the head, the surface whole beneath the head itself (HeadFade
    * `solid`): what scrolls never stands under the title's words. Its scroll
@@ -320,7 +320,7 @@
       /* Floating its head, the content starts at the surface's top inset so
          what scrolls runs beneath the head on the 4px grid. */
       floats &&
-        "timeline-scope-transcript-head pt-space-2 [--sheet-room:var(--sheet-room-rest)]",
+        "head-fade-scope pt-space-2 [--sheet-room:var(--sheet-room-rest)]",
       floats &&
         !grabber &&
         "[--sheet-room-rest:var(--spacing-sheet-head-room-side)] data-[vaul-drawer-direction=bottom]:[--sheet-room-rest:var(--spacing-sheet-head-room)]",

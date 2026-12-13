@@ -1,0 +1,17 @@
+/* Planted: a scroll timeline and its range, a named one and its scope, a
+   view timeline, and the timeline written in the `animation` shorthand;
+   then what the rule allows. */
+.planted {
+  animation-timeline: scroll(self block);
+  animation-range: 0 var(--fade-len);
+  scroll-timeline: --planted block;
+  timeline-scope: --planted;
+  view-timeline-name: --planted-view;
+  animation: planted linear both view();
+}
+
+.allowed {
+  animation: planted var(--duration-base) var(--ease-out) both;
+  --fade-start: var(--fade-len);
+  overflow-y: auto;
+}

@@ -581,7 +581,7 @@
   data-slot="comment-rail"
   aria-label={said.comments}
   data-layout={layout}
-  class="relative flex min-h-0 w-xs max-w-full flex-col timeline-scope-transcript-head data-[layout=beside]:h-full data-[layout=beside]:pb-space-3 data-[layout=sheet]:w-full data-[layout=sheet]:flex-1"
+  class="relative flex min-h-0 w-xs max-w-full flex-col head-fade-scope data-[layout=beside]:h-full data-[layout=beside]:pb-space-3 data-[layout=sheet]:w-full data-[layout=sheet]:flex-1"
   style:--rail-head="{headHeight}px"
 >
   <!-- The bar and what stands under it (the lists, a composer or note
@@ -909,7 +909,7 @@
   <div
     data-slot="rows"
     data-fits={(layout === "sheet" && rowsFit) || undefined}
-    class="kit-edge-fade-block relative no-scrollbar min-h-0 flex-auto overflow-y-auto overscroll-contain pt-(--rail-head) scroll-timeline-transcript-head data-fits:touch-none"
+    class="kit-edge-fade-block relative no-scrollbar min-h-0 flex-auto overflow-y-auto overscroll-contain pt-(--rail-head) head-fade-scroller data-fits:touch-none"
     {@attach rowsRun}
     onscroll={(event) => {
       scroll = event.currentTarget.scrollTop;

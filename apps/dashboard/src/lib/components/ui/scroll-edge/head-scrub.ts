@@ -1,32 +1,38 @@
 import type { Attachment } from "svelte/attachments";
 import { frameObserver } from "#lib/platform/frame-observer.js";
 
-/** The scroller the head reads (`scroll-timeline-transcript-head`), within the box naming its timeline in scope. */
-const SCROLLER = ".scroll-timeline-transcript-head";
-const SCOPE = ".timeline-scope-transcript-head";
+/** The scrollers a head may follow: those marked `head-fade-scroller`, a variant's too. */
+const SCROLLERS = '[class*="head-fade-scroller"]';
+
+/** A length a custom property gives, in px: 0 where it says none. */
+const lengthOf = (node: Element, name: string): number =>
+  Number.parseFloat(getComputedStyle(node).getPropertyValue(name)) || 0;
 
 /**
  * A head's layers coming in over the first `--head-fade-run` of its
- * scroller's scroll (HeadFade), written from where the scroller stands: each
- * layer's opacity rises with the scroll over that run, and it is hidden
- * (`visibility`) where nothing has scrolled under it. The scroller is the
- * one in the head's scope (`timeline-scope-transcript-head`) marked
- * `scroll-timeline-transcript-head`; a head with no scope, or a scope with
- * no scroller yet, stays clear until one scrolls.
+ * scroller's scroll (HeadFade), written from where the scroller stands:
+ * each layer's opacity rises with the scroll over that run, and it is
+ * hidden (`visibility`) where nothing has scrolled under it.
+ *
+ * The scroller is found as a scroll timeline in scope once was: the nearest
+ * box round the head that says `--head-fade-scope` (`head-fade-scope`), and
+ * the scroller inside it that says `--head-fade-run`
+ * (`head-fade-scroller`). Each is read off its computed style, so a variant
+ * (Shell's `under:`) says it only where it holds. Both are found inside the
+ * size observer's delivery (no style or layout of their own), again as the
+ * head resizes; a head with no scope, or a scope with no scroller yet,
+ * stays clear until one scrolls under it.
  *
  * Run on the scroller's named scroll timeline instead, each layer was a
- * scroll-driven animation, and in WebKit one stood in every pane: a
- * scroll-driven animation, finished or not, kept the page re-resolving its
- * style, its container queries and three layouts with them every frame, at
- * rest too (the phone's session page: about 1ms of style and three layouts a
- * frame, about 40% of a core in the iOS 27.2 Simulator with nothing moving).
+ * scroll-driven animation, and in WebKit one in a page with container
+ * queries, finished or not, kept the page re-resolving its style, its
+ * container queries and three layouts with them every frame, at rest too
+ * (the phone's session page: about 1ms of style and three layouts a frame,
+ * about 40% of a core in the iOS 27.2 Simulator with nothing moving).
  */
 export const headScrub: Attachment<HTMLElement> = (band) => {
-  const scope = band.closest(SCOPE);
-  if (!scope) {
-    return;
-  }
-  /** The run the layers come in over, in px (`--head-fade-run`). */
+  /** The scroller followed, and the run its head comes in over, in px. */
+  let scroller: Element | null = null;
   let run = 0;
   /** What was last written: the layers' share of the run. */
   let shown = -1;
@@ -43,31 +49,53 @@ export const headScrub: Attachment<HTMLElement> = (band) => {
       layer.style.visibility = share > 0 ? "visible" : "";
     }
   };
-  /** Where the scroller stood, read in the delivery (no layout of its own). */
+  /** Where the scroller stood, read in the delivery. */
   let at = 0;
   const sizes = frameObserver(() => write(at), {
     read: () => {
-      const [first] = layers();
-      run = first
-        ? Number.parseFloat(
-            getComputedStyle(first).getPropertyValue("--head-fade-run")
-          ) || 0
-        : 0;
-      at = scope.querySelector<HTMLElement>(SCROLLER)?.scrollTop ?? 0;
+      let scope: Element | null = band.parentElement;
+      while (
+        scope &&
+        getComputedStyle(scope).getPropertyValue("--head-fade-scope") === ""
+      ) {
+        scope = scope.parentElement;
+      }
+      scroller = null;
+      run = 0;
+      for (const candidate of scope?.querySelectorAll(SCROLLERS) ?? []) {
+        const length = lengthOf(candidate, "--head-fade-run");
+        if (length > 0) {
+          scroller = candidate;
+          run = length;
+          break;
+        }
+      }
+      at = scroller?.scrollTop ?? 0;
     },
   });
   sizes.observe(band);
   sizes.readNext();
+  // Scroll events do not bubble: heard from above, in their capture. Where
+  // the scroller stands is read in the event and the layers written in the
+  // frame's callbacks, after every scroll listener, so none of them reads
+  // the page under the layers' new style.
+  let drawing = 0;
   const onscroll = (event: Event) => {
-    const { target } = event;
-    if (target instanceof HTMLElement && target.matches(SCROLLER)) {
-      at = target.scrollTop;
-      write(at);
+    if (scroller && event.target === scroller) {
+      at = scroller.scrollTop;
+      drawing ||= requestAnimationFrame(() => {
+        drawing = 0;
+        write(at);
+      });
     }
   };
-  scope.addEventListener("scroll", onscroll, { capture: true, passive: true });
+  document.addEventListener("scroll", onscroll, {
+    capture: true,
+    passive: true,
+  });
   return () => {
-    scope.removeEventListener("scroll", onscroll, { capture: true });
+    document.removeEventListener("scroll", onscroll, { capture: true });
+    cancelAnimationFrame(drawing);
     sizes.disconnect();
   };
 };

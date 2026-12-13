@@ -37,7 +37,7 @@
    * its agent is named Caw and his face marks its turns. The panel's bar
    * floats over its top (BarFloat): the transcript clears it at rest
    * (Transcript `headRoom`) and the bar draws the scroll edge under it, so
-   * the pane draws none of its own and leaves its scroll timeline to the
+   * the pane draws none of its own and leaves its head's scope to the
    * panel.
    */
   import { type Snippet, untrack } from "svelte";
@@ -2382,7 +2382,7 @@
       data-slot="transcript-slide"
       class={[
         "relative isolate flex min-h-0 flex-auto flex-col overflow-hidden",
-        !docked && "timeline-scope-transcript-head",
+        !docked && "head-fade-scope",
       ]}
       {@attach wave.attach}
     >

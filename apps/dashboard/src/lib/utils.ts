@@ -115,7 +115,7 @@ const twMergeConfig = {
       "translate-raw": [{ "translate-raw": arbitrary }],
       "clip-margin": [{ "clip-margin": [validators.isAny] }],
       "overflow-anchor": ["anchor-none"],
-      "scroll-timeline": ["scroll-timeline-transcript-head"],
+      "head-fade-scroller": ["head-fade-scroller"],
       // Recipes: each sets its own custom properties.
       "pane-tab-pads": ["pane-tab-pads"],
       "divider-chevron": ["divider-chevron"],
@@ -128,7 +128,7 @@ const twMergeConfig = {
       "tap-highlight": ["tap-highlight-none"],
       "touch-callout": ["touch-callout-none"],
       "content-visibility": ["content-visibility-hidden"],
-      "timeline-scope": ["timeline-scope-transcript-head"],
+      "head-fade-scope": ["head-fade-scope"],
       "writing-mode": ["writing-vertical-rl"],
       direction: ["dir-rtl"],
       "clip-path": [
@@ -194,7 +194,7 @@ const twMerge = extendTailwindMerge<
   | "translate-raw"
   | "clip-margin"
   | "overflow-anchor"
-  | "scroll-timeline"
+  | "head-fade-scroller"
   | "pane-tab-pads"
   | "divider-chevron"
   | "turn-pad"
@@ -205,7 +205,7 @@ const twMerge = extendTailwindMerge<
   | "touch-callout"
   | "content-visibility"
   | "contain-intrinsic-size"
-  | "timeline-scope"
+  | "head-fade-scope"
   | "writing-mode"
   | "direction"
   | "clip-path"

@@ -46,7 +46,7 @@
     class="relative w-(--frame-w)"
     style="--face-top: var(--spacing-bar-band); --frame-h: {`${height}px`}; --frame-w: {`${width}px`}"
   >
-    <div class="flex h-(--frame-h) flex-col timeline-scope-transcript-head">
+    <div class="flex h-(--frame-h) flex-col head-fade-scope">
       <!-- The room's head floats over the face as the graph's does: the rows
          run up beneath it, clear it at rest and fade under it. -->
       <HeadFade band="var(--face-top)" tint="ground-here" />
