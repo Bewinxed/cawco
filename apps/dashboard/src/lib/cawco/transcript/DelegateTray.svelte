@@ -556,14 +556,41 @@
    * chips once it is on its way out. A tick from before the tray mounted is
    * not its own: its first is the clock's next.
    *
-   * A tray whose session has made nobody keeps no clock: its tick reads
-   * no item and holds no chip, and the trays with nothing to list (every
-   * conversation's) woke the page four times a second at rest. It joins as
-   * its first child comes, and hears the clock from its next tick on, as it
-   * would have; every tray with a child ticks whether or not it is seen, so
-   * what one shows when it comes back is what it would have shown.
+   * A tray keeps the clock only while one of its children waits on time:
+   * one still to come into the row (`admitWaiting`, its card given
+   * `SETTLE` to come on screen first), a finished one counting out its
+   * hold (`holdFinished`), or one at work again after its chip went. A
+   * tray whose children are all in the row and at work has nothing a tick
+   * could change: kept on the clock, the board's trays of running
+   * delegates woke the page four times a second at rest, each tick a flush
+   * of its own (iOS 27.2 Simulator). A child turning (it finishes, it comes
+   * back, a new one is made) is a change the tray hears, which brings the
+   * clock back; it hears the clock from its next tick on, as it would have,
+   * whether or not it is seen, so what one shows when it comes back is what
+   * it would have shown.
    */
-  const ticking = $derived(items.length > 0);
+  const finished = (item: TrayChild): boolean =>
+    item.state === "done" ||
+    item.state === "cancelled" ||
+    item.state === "failed";
+  const atWork = (item: TrayChild): boolean =>
+    item.state === "starting" || item.state === "running";
+  const waitsOnTime = (item: TrayChild, now: number): boolean => {
+    if (left.has(item.id)) {
+      return atWork(item);
+    }
+    if (entered.has(item.instanceId)) {
+      return finished(item);
+    }
+    // Still to come in: while it may (`candidate`), and its card is off
+    // screen, where only a tick lets it in.
+    return candidate(item, now) && !cardVisible(item.instanceId);
+  };
+  // Read again on each tick (`trayBeat`): a child whose time has passed
+  // (finished longer ago than its hold) lets the clock go on the next one.
+  const ticking = $derived(
+    items.some((item) => waitsOnTime(item, trayBeat() ?? Date.now()))
+  );
   $effect(() => {
     if (ticking) {
       return joinTrayBeat();
