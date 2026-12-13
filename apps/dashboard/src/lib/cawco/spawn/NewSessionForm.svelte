@@ -464,12 +464,16 @@
         data-slot="prompt-sec"
         class="relative z-1 grid grid-cols-1 gap-space-2 motion-safe:animate-ns-sec"
       >
-        <div class="group-data-stepped:hidden">
-          <SectionHeader
-            hue="var(--color-label-cyan)"
-            label={continueFrom ? spawnWords.nextStep : spawnWords.prompt}
-          />
-        </div>
+        <!-- The prompt needs no heading of its own; a continuation's says
+             it is the next step, not a first prompt. -->
+        {#if continueFrom}
+          <div class="group-data-stepped:hidden">
+            <SectionHeader
+              hue="var(--color-label-cyan)"
+              label={spawnWords.nextStep}
+            />
+          </div>
+        {/if}
         <InputGroup.Root data-slot="composer" look="frame-lg">
           <div class="relative grid grid-cols-1">
             <div class="contents group-data-stepped:hidden">
