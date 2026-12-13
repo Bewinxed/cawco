@@ -117,7 +117,7 @@ import {
   unpadFoot,
 } from "./scrollers";
 import { steadyFrame } from "./steady-frame";
-import { overlayTop } from "./top-layer";
+import { coveredByFloat, onFloats, overlayTop } from "./top-layer";
 
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -168,6 +168,10 @@ cawco-pin-group {
   position-try-fallbacks: --cawco-pin-up-start, --cawco-pin-down-end, --cawco-pin-down-start;
   position-visibility: anchors-visible;
   position-visibility: anchor-visible;
+
+  &[data-covered] {
+    display: none;
+  }
 
   &[data-page] {
     inset-inline-start: auto;
@@ -1243,8 +1247,11 @@ export function startPins(deps: PinsDeps): Pins {
       )
     );
 
-  /** Each row's box on the page, by the element it stands on, and the anchor name that element takes for it. */
-  const rows = new Map<Anchorable, { box: HTMLElement; name: string }>();
+  /** Each row's box on the page, by the element it stands on, the anchor name that element takes for it, and the point it stands on there (fractions of its box, from its left and top). */
+  const rows = new Map<
+    Anchorable,
+    { box: HTMLElement; name: string; point: { x: number; y: number } }
+  >();
   /** The row of pills on the page as a whole, at the viewport's corner. */
   const pageRow = document.createElement("cawco-pin-group");
   pageRow.setAttribute("data-page", "");
@@ -1257,9 +1264,10 @@ export function startPins(deps: PinsDeps): Pins {
       nameOn(row.anchor, name);
       const box = row.anchor.ownerDocument.createElement("cawco-pin-group");
       box.style.setProperty("position-anchor", name);
-      kept = { box, name };
+      kept = { box, name, point: row.point };
       rows.set(row.anchor, kept);
     }
+    kept.point = row.point;
     const { box } = kept;
     const view = row.anchor.ownerDocument.defaultView ?? window;
     // A percentage in `anchor()` runs from the start side: the right in a right-to-left page.
@@ -1504,7 +1512,44 @@ export function startPins(deps: PinsDeps): Pins {
     letGoRows(new Set(drawn.map((row) => row.anchor)));
     forgetUnheld();
     followTransforms(drawn);
+    coverRows();
   };
+
+  /**
+   * Each row whose point a float of the page covers (a popover, a menu, a
+   * dialog, a scrim standing over its element: top-layer.ts
+   * `coveredByFloat`) hidden while it does, so no pill draws over what the
+   * float shows; a row on an element inside the float stands over it. The
+   * open thread's row, and the comment being written's, stand whatever
+   * covers them: the person is reading them now.
+   */
+  function coverRows(): void {
+    for (const [anchor, { box, point }] of rows) {
+      const kept = [...box.children].some(
+        (pill) =>
+          pill === draftPill ||
+          (tracked !== null && pill.getAttribute("data-pin-id") === tracked)
+      );
+      let underFloat = false;
+      if (!kept) {
+        const at = anchor.getBoundingClientRect();
+        const x = at.left + point.x * at.width;
+        const y = at.top + point.y * at.height;
+        underFloat = coveredByFloat(
+          anchor,
+          (float) =>
+            x >= float.left &&
+            x <= float.right &&
+            y >= float.top &&
+            y <= float.bottom
+        );
+      }
+      if (box.hasAttribute("data-covered") !== underFloat) {
+        box.toggleAttribute("data-covered", underFloat);
+      }
+    }
+  }
+  onFloats(coverRows);
 
   /** The kept pills no row holds now let go. */
   const forgetUnheld = () => {

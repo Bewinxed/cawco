@@ -46,7 +46,7 @@ import { readPins } from "@cawco/core/comments/model";
 import { artifact } from "./artifact";
 import type { InkChrome } from "./radial";
 import { steadyFrame } from "./steady-frame";
-import { overlayTop } from "./top-layer";
+import { coveredByFloat, onFloats, overlayTop } from "./top-layer";
 
 /** A ring's ping, as `getAnimations()` names it. */
 const PING = "cawco-change-ping";
@@ -341,10 +341,44 @@ export function startChanges(deps: ChangesDeps): Changes {
     }
     // Watched whether it has a box now or not: one without takes its ring when it gets one.
     watch(named);
+    cover();
     if (anchors.length + pinIds.length > 0 || lastSaid !== "") {
       tellStops();
     }
   }
+
+  /**
+   * Each ring a float of the page reaches over (a popover, a menu, a dialog,
+   * a scrim standing over its element: top-layer.ts `coveredByFloat`)
+   * hidden while it does, so no ring draws over what the float shows; a
+   * ring on an element inside the float stands over it.
+   */
+  function cover() {
+    if (drawn.size === 0) {
+      return;
+    }
+    const { offset, width } = look();
+    const out =
+      (Number.parseFloat(offset) || 3) + (Number.parseFloat(width) || 2);
+    for (const ring of drawn.values()) {
+      const at = ring.el?.getBoundingClientRect();
+      const covered =
+        !!(ring.el && at) &&
+        coveredByFloat(
+          ring.el,
+          (float) =>
+            at.left - out < float.right &&
+            at.right + out > float.left &&
+            at.top - out < float.bottom &&
+            at.bottom + out > float.top
+        );
+      const visibility = covered ? "hidden" : "";
+      if (ring.box.style.visibility !== visibility) {
+        ring.box.style.visibility = visibility;
+      }
+    }
+  }
+  onFloats(cover);
 
   /** Whether `a` and `b` are one stop: one is the other, holds it or is inside it. */
   const together = (a: Element, b: Element) => a.contains(b) || b.contains(a);
