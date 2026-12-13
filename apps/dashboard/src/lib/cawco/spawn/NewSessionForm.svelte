@@ -75,7 +75,6 @@
   import SessionFooter from "./SessionFooter.svelte";
   import StartSettings from "./StartSettings.svelte";
   import { startSession } from "./start-session.svelte";
-  import WhereChip from "./WhereChip.svelte";
 
   interface Notice {
     fix?: { slug: "accounts" | "cli-tools"; href: string };
@@ -90,16 +89,8 @@
     onclose,
     onexitcontinue,
     sheet = false,
-    look = "split",
   }: {
     open: boolean;
-    /**
-     * How the composer says where it runs, while both are drawn for a
-     * pick: `address`, one chip (WhereChip); `split`, the machine, project
-     * and location chips. Lifetime and the clean start stand on Start's
-     * line in both (StartSettings).
-     */
-    look?: "address" | "split";
     /** In the kit's bottom sheet, whose head is the kit's. */
     sheet?: boolean;
     prefill?: SpawnPrefill;
@@ -233,7 +224,7 @@
         held.words === draft.refusal?.words &&
         draft.refusal.about === "where"
       ) {
-        draft.popover = look === "address" ? "where" : "location";
+        draft.popover = "location";
       }
       return;
     }
@@ -517,22 +508,6 @@
                   {@render fixed(I.IconFolderOpen, tilde(draft.fork.cwd))}
                 </div>
                 {@render fixed(I.IconFire, spawnWords.lifetime.ephemeral)}
-              {:else if look === "address"}
-                <WhereChip
-                  {...pop("where")}
-                  home={draft.machine?.home}
-                  {location}
-                  machines={draft.machineItems}
-                  onclear={() => draft.clearProject()}
-                  oncreate={createProject}
-                  onpick={(row) => draft.pickProject(row)}
-                  ontoggle={(id) => draft.toggleMachine(id)}
-                  pressed={draft.pressed}
-                  projectId={draft.projectId}
-                  projects={draft.projectItems}
-                  selected={draft.machineIds}
-                  startsIn={draft.sourceProject?.name}
-                />
               {:else}
                 <!-- Where it runs, beside Attach: a chip whose words change
                      (the location's, between a folder and a repository)

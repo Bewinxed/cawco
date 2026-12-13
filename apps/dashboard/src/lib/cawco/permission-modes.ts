@@ -59,6 +59,12 @@ export function permissionModeLabel(mode: PermissionMode): string {
   return offered ? LABELS[offered] : mode;
 }
 
+/** `mode` in one word (New Session's model row); one the product does not offer by its own name. */
+export function permissionModeWord(mode: PermissionMode): string {
+  const offered = permissionModeNamed(mode);
+  return offered ? spawnWords.modeWords[offered] : mode;
+}
+
 /** What `mode` does on `harness`; empty for a harness with no modes. */
 export function permissionModeDescription(
   mode: PermissionMode,

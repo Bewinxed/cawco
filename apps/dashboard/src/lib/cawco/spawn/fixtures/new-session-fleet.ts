@@ -108,15 +108,27 @@ const CLAUDE_MODES: PermissionMode[] = [
   "fullSend",
 ];
 
+/**
+ * Each model's own effort scale, as its harness reports it: Opus and Fable
+ * reach Max through Extra high, Sonnet stops short of Extra high, Haiku
+ * takes none, GPT-5 on pi stops at High.
+ */
+const EVERY_LEVEL = ["low", "medium", "high", "xhigh", "max"];
+const SONNET_LEVELS = ["low", "medium", "high", "max"];
+const PI_LEVELS = ["low", "medium", "high"];
+
 const model = (
   value: string,
   displayName: string,
-  contextWindow: number
+  contextWindow: number,
+  efforts: string[]
 ): ModelInfo => ({
   value,
   displayName,
   description: "",
-  supportedEffortLevels: ["low", "medium", "high"],
+  ...(efforts.length
+    ? { supportsEffort: true, supportedEffortLevels: efforts }
+    : { supportsEffort: false }),
   contextWindow,
 });
 
@@ -125,20 +137,33 @@ const alias = (
   value: string,
   name: string,
   runs: string,
-  contextWindow: number
+  contextWindow: number,
+  efforts: string[]
 ): ModelInfo => ({
-  ...model(value, name, contextWindow),
+  ...model(value, name, contextWindow, efforts),
   resolvedModel: runs,
 });
 
 const CATALOG: ModelInfo[] = [
-  alias("default", "Default (recommended)", "claude-opus-5-5", 200_000),
-  alias("fable", "Fable 5.2", "claude-fable-5-2", 200_000),
-  alias("opus", "Opus 5.5", "claude-opus-5-5", 200_000),
-  alias("opus[1m]", "Opus 5.5", "claude-opus-5-5", 1_000_000),
-  alias("sonnet", "Sonnet 5.5", "claude-sonnet-5-5", 200_000),
-  alias("sonnet[1m]", "Sonnet 5.5", "claude-sonnet-5-5", 1_000_000),
-  alias("haiku", "Haiku 5.5", "claude-haiku-5-5", 200_000),
+  alias(
+    "default",
+    "Default (recommended)",
+    "claude-opus-5-5",
+    200_000,
+    EVERY_LEVEL
+  ),
+  alias("fable", "Fable 5.2", "claude-fable-5-2", 200_000, EVERY_LEVEL),
+  alias("opus", "Opus 5.5", "claude-opus-5-5", 200_000, EVERY_LEVEL),
+  alias("opus[1m]", "Opus 5.5", "claude-opus-5-5", 1_000_000, EVERY_LEVEL),
+  alias("sonnet", "Sonnet 5.5", "claude-sonnet-5-5", 200_000, SONNET_LEVELS),
+  alias(
+    "sonnet[1m]",
+    "Sonnet 5.5",
+    "claude-sonnet-5-5",
+    1_000_000,
+    SONNET_LEVELS
+  ),
+  alias("haiku", "Haiku 5.5", "claude-haiku-5-5", 200_000, []),
 ];
 
 const account = (
@@ -212,7 +237,7 @@ export function seedNewSession(): void {
       chosenModes: { claude: "acceptEdits" },
       harnesses: [
         report("claude", CLAUDE_MODES, true),
-        report("pi", [], false, [model("gpt-5", "GPT-5", 400_000)]),
+        report("pi", [], true, [model("gpt-5", "GPT-5", 400_000, PI_LEVELS)]),
         // Known to the daemon and not on the machine, as it reports one:
         // the list's place offers its Install.
         report("opencode", [], false, undefined, false),
@@ -242,12 +267,11 @@ export function seedNewSession(): void {
       accountId: one.id,
       models: CATALOG,
       defaultEfforts: {
-        "claude-opus-5-5": "high",
-        "claude-opus-5-5[1m]": "high",
-        "claude-fable-5-2": "high",
+        "claude-opus-5-5": "xhigh",
+        "claude-opus-5-5[1m]": "xhigh",
+        "claude-fable-5-2": "xhigh",
         "claude-sonnet-5-5": "medium",
         "claude-sonnet-5-5[1m]": "medium",
-        "claude-haiku-5-5": "low",
       },
     })),
     codexLeaving: [],

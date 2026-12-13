@@ -36,6 +36,7 @@
 - Status: `danger` failed, `caution` warns, `needs` waits on you (yellow), `success` done, `live` working. A label (`label-<hue>`) is a hue picked to tell things apart (accounts, columns, charts) and means nothing else.
 - The focus ring (`accent`) means focus. A text field shows focus by its caret and its frame's edge, with no ring.
 - The option chip is the one control that picks an answer. A setting that cannot change where it is shown is the same chip, sunk.
+- A setting of two or three answers, each one glyph, is the segment switch: each glyph in its own label hue, the picked one named beside it, the others by their tooltip. Two answers flip at a press anywhere on it.
 - A count shows only above zero, unless zero is itself the reading.
 - Text takes its role from what it does (`type-meta`, `type-code`, `type-body`, `type-label`, `type-title`, `type-kpi`). Emphasis is one step of weight or ink.
 - Every screen is drawn and checked in both schemes, at desk and phone width.
@@ -87,6 +88,6 @@
 
 ## Where the rest is
 - Tokens: `apps/dashboard/src/lib/tokens/theme.css` (a raw length or colour refused by `scripts/lint/design/raw-values.mjs` and `scripts/lint/no-raw-css-values.grit`, WCAG contrast checked by `scripts/token-contrast-check.ts`).
-- Components: `apps/dashboard/src/lib/components/ui` (`Row`/`RowList` subgrid rows, `OptionTiles` row-subgrid cards, `Facts` side-by-side facts, `Dialog`, `FluidTabs`, `IconToggle`).
+- Components: `apps/dashboard/src/lib/components/ui` (`Row`/`RowList` subgrid rows, `OptionTiles` row-subgrid cards, `Facts` side-by-side facts, `Dialog`, `FluidTabs`, `IconToggle`, `SegmentSwitch`).
 - Board: `apps/dashboard/src/lib/design-board/`, showing roles, scales, and core kit components in both schemes.
 - Checks: `bun run check`.

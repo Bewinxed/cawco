@@ -39,7 +39,6 @@
     continueFrom,
     onclose,
     onexitcontinue,
-    look,
   }: {
     open: boolean;
     /** The trigger it hangs from; none, and it hangs from the rail's Start session. */
@@ -53,8 +52,6 @@
     onclose: () => void;
     /** The operator deleted the source chip: the form stays open as a plain New Session. */
     onexitcontinue?: () => void;
-    /** The composer chips' layout while both are drawn for a pick (NewSessionForm `look`). */
-    look?: "address" | "split";
   } = $props();
 
   /**
@@ -98,7 +95,6 @@
   <NewSessionDialog
     {anchor}
     {continueFrom}
-    {look}
     {onclose}
     {onexitcontinue}
     {open}
@@ -155,7 +151,6 @@
       {#key spawning.opening}
         <NewSessionForm
           {continueFrom}
-          {look}
           {onclose}
           {onexitcontinue}
           {open}
