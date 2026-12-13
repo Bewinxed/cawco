@@ -79,7 +79,7 @@
     IconTailnetHttps,
     IconTick,
   } from "#lib/icons.js";
-  import { dueText } from "#lib/platform/due-text.svelte.js";
+  import { dueText, dueValue } from "#lib/platform/due-text.svelte.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { isTyping } from "#lib/utils/typing.js";
   import CopyBox from "../CopyBox.svelte";
@@ -99,11 +99,7 @@
   } from "../stores/offers.svelte";
   import { relayStore } from "../stores/relay.svelte";
   import { capLine } from "../usage";
-  import {
-    clock,
-    type NeedsItem,
-    type ProjectMarking,
-  } from "./home-state.svelte";
+  import type { NeedsItem, ProjectMarking } from "./home-state.svelte";
   import NeedsMeta from "./NeedsMeta.svelte";
   import NeedsRow from "./NeedsRow.svelte";
   import { answersHere } from "./needs-answer.svelte";
@@ -273,7 +269,10 @@
       // The hub stores what it serialised; shown as stored if it ever is not JSON.
     }
     return {
-      when: whenOf(action.state, action.runAt, action.startedAt, clock.now),
+      // Its words turn once, as its run falls due: drawn again then alone.
+      when: dueValue((now) =>
+        whenOf(action.state, action.runAt, action.startedAt, now)
+      ),
       through: `${action.service} as ${action.account} on ${action.connection}`,
       tool: action.tool,
       args,

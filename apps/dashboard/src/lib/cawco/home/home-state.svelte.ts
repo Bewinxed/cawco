@@ -45,6 +45,7 @@ import { presenceWords } from "@cawco/core/words/presence";
 import { STREAM_RELAY_WORDS } from "@cawco/core/words/stream-relay";
 import { tailnetWords } from "@cawco/core/words/tailnet";
 import { untrack } from "svelte";
+import { dueValue } from "#lib/platform/due-text.svelte.js";
 import { hub } from "#lib/platform/hub.js";
 import {
   HUB_UNREACHABLE,
@@ -62,7 +63,7 @@ import { connectionStore, type HubState } from "../hub/socket.svelte";
 import { pairingRequests, waitingMachines } from "../hub-auth.svelte";
 import { askOpens, isDelegateOf, landingOf, movedAt } from "../landing";
 import { type BoardRow, conversationHref } from "../links";
-import { machineVerdict } from "../machine-verdict";
+import { machineVerdict, syncWordsAt } from "../machine-verdict";
 import { type MarkHue, markHue } from "../mark";
 import { asksHere, onPhone, person, rowAsks } from "../person.svelte";
 import { stageLabel } from "../project-tasks";
@@ -985,9 +986,17 @@ function exceptionOf(
   if (machine.status !== "online") {
     return "unreachable";
   }
+  // Its sync's words are read off the time on their own due time
+  // (`dueValue`): a sync gone unanswered, how long since it last synced. On
+  // the home's 15 s clock, every machine's verdict, and every exception
+  // drawn from them, was made again on each tick.
   const verdict =
     boardStore.servedVerdictOf(machine.machineId) ??
-    machineVerdict(machine, clock.now);
+    machineVerdict(
+      machine,
+      Date.now(),
+      dueValue((now) => syncWordsAt(machine, now))
+    );
   return (
     verdict.sync ??
     verdict.blocked ??
