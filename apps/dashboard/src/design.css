@@ -912,11 +912,9 @@
   :where(:root[data-at-rest]) .loops,
   :where(:root[data-at-rest]) .loops::before,
   :where(:root[data-at-rest]) .loops::after,
-  :where(:root[data-at-rest]) .dm-once::after,
   :where([inert]:not([data-leaving])) .loops,
   :where([inert]:not([data-leaving])) .loops::before,
   :where([inert]:not([data-leaving])) .loops::after,
-  :where([inert]:not([data-leaving])) .dm-once::after,
   :where([data-offscreen]) {
     animation-play-state: paused;
   }
@@ -933,15 +931,12 @@
      inert surface's (above) are held, not dropped: the tab restyles nothing
      while hidden, and the inert surface is in view, where a loop dropped
      would jump to its rest.
-     A settled dot-matrix mark (`dm-once`) carries no `loops`, its once wave
-     being an entrance, but its lit squares breathe in a loop of their own
-     (dot-matrix.css `dm-settled`, on its `::after`), which goes the same way:
-     left running, the design board's 28 settled marks off screen restyled
-     on every frame of a scroll (10,164 recalcs in 6 s). */
+     The dot-matrix marks run no CSS loop: the dot clock
+     (motion/dot-clock.ts) steps them, and holds them where these rules
+     hold a loop. */
   :where([data-offscreen]) .loops,
   :where([data-offscreen]) .loops::before,
-  :where([data-offscreen]) .loops::after,
-  :where([data-offscreen]) .dm-once::after {
+  :where([data-offscreen]) .loops::after {
     animation: none;
   }
 

@@ -8,10 +8,17 @@
  * committed file is not what the frames make.
  *
  * Each animated piece is a strip of its distinct frames, one under the
- * next, in a window one frame in size: the strip steps by `transform` from
- * frame to frame (`steps(1, end)` at each stop), a frame a whole number of
- * its grid's pitches, so a frame costs the compositor a move and the page
- * no paint or layout. The strip draws two masks over the element's own ink:
+ * next, in a window one frame in size, a frame a whole number of its
+ * grid's pitches down. What moves it is the one dot clock
+ * (motion/dot-clock.ts), never a CSS animation: it reads each strip's
+ * timeline from the frame tables written beside the stylesheets
+ * (tokens/dot-matrix-frames.ts, tokens/agent-mark-frames.ts), wakes at the
+ * next change of any mark on show and writes that mark's frame as its one
+ * `transform`, so between changes neither the page nor the compositor does
+ * any work. A running CSS loop never rests: the compositor drew every
+ * display frame while one ran (Chromium, WebKit's threaded compositor),
+ * and where Core Animation can't run a stepped one (iOS) the page restyled
+ * it at each step. The strip draws two masks over the element's own ink:
  * the lit squares at their levels, and under them the unlit squares at the
  * ink's `--dot-off` share (theme.css), each frame drawing its own, read from
  * its grid's atlas (lib/dot-matrix/atlas.ts, a PNG in a data URL, so it
@@ -43,9 +50,10 @@ import { writeOrCheck } from "./lib/generated";
 
 const OUT = "src/lib/tokens/dot-matrix.css";
 const MARKS = "src/lib/tokens/agent-mark.css";
+const OUT_FRAMES = "src/lib/tokens/dot-matrix-frames.ts";
+const MARKS_FRAMES = "src/lib/tokens/agent-mark-frames.ts";
 
 const fixed = (v: number, digits = 3) => Number(v.toFixed(digits));
-const percent = (v: number) => `${fixed(v * 100, 4)}%`;
 
 /**
  * A stylesheet's atlases, one for each grid its strips stand on, and the
@@ -92,10 +100,83 @@ class SheetAtlas {
   }
 }
 
+/**
+ * A frame table: each strip's step down its strip and its timeline, by its
+ * class, the timelines written once each (a mark's sizes share one), as a
+ * module the dot clock reads.
+ */
+class FrameTable {
+  readonly #lines = new Map<string, string>();
+  readonly #strips: [string, number, string][] = [];
+
+  /** Strip `id`, a frame `step` px under the last, playing `line`. */
+  add(id: string, step: number, line: DotLine): void {
+    const text = lineText(line);
+    let name = this.#lines.get(text);
+    if (name === undefined) {
+      name = `L${this.#lines.size}`;
+      this.#lines.set(text, name);
+    }
+    this.#strips.push([id, step, name]);
+  }
+
+  ts(extra: string[] = []): string {
+    return [
+      ...HEAD_TS,
+      'import type { DotLine, DotStrip } from "#lib/platform/motion/dot-clock.js";',
+      "",
+      ...[...this.#lines].map(
+        ([text, name]) => `const ${name}: DotLine = ${text};`
+      ),
+      "",
+      ...extra,
+      "/** Each strip's step down its strip, in px, and its timeline, by its class. */",
+      "export const STRIPS: Readonly<Record<string, DotStrip>> = {",
+      ...this.#strips.map(
+        ([id, step, name]) => `  "${id}": { step: ${step}, line: ${name} },`
+      ),
+      "};",
+      "",
+    ].join("\n");
+  }
+}
+
+/**
+ * A timeline as the dot clock reads it (motion/dot-clock.ts `DotLine`):
+ * its loop's length, and from each moment in it (`at`, ms) the value it
+ * shows (`v`: a frame's place in its strip, or a level).
+ */
+interface DotLine {
+  at: number[];
+  /** Plays once from its start and holds its last value. */
+  once?: true;
+  /** Where in its loop it starts, as a share of the loop: a list of them never beats in unison. */
+  phase?: number;
+  t: number;
+  v: number[];
+}
+
+const lineText = (line: DotLine): string => {
+  const parts = [
+    `t: ${line.t}`,
+    `at: [${line.at.join(", ")}]`,
+    `v: [${line.v.join(", ")}]`,
+  ];
+  if (line.once) {
+    parts.push("once: true");
+  }
+  if (line.phase) {
+    parts.push(`phase: ${line.phase}`);
+  }
+  return `{ ${parts.join(", ")} }`;
+};
+
 /** The atlases' width, in cells: a shelf holds a few strips side by side. */
 const ATLAS_CELLS = 40;
 const MARKS_ATLAS = new SheetAtlas();
 const SHARED_ATLAS = new SheetAtlas();
+const MARKS_TABLE = new FrameTable();
+const SHARED_TABLE = new FrameTable();
 
 interface StripSpec {
   /** The atlas its masks are drawn in: its stylesheet's. */
@@ -104,10 +185,8 @@ interface StripSpec {
   cols: number;
   frames: Frame[];
   geometry: Geometry;
-  /** Its class, and its keyframes' name. */
+  /** Its class, and its frame table's key. */
   id: string;
-  /** Keeps moving under reduced motion. */
-  keep?: boolean;
   /** Plays once and holds its last frame. */
   once?: boolean;
   /** Where in its loop it starts, as a share of the loop: a list of them never beats in unison. */
@@ -121,6 +200,8 @@ interface StripSpec {
   rows: number;
   /** Its silhouette: a cell of it keeps no unlit square under it while it is lit. */
   shape: Levels;
+  /** The frame table its timeline is written in: its stylesheet's. */
+  table: FrameTable;
   /** Draws its unlit squares (a piece over a track that has its own does not). */
   unlit?: boolean;
 }
@@ -136,8 +217,9 @@ interface Made {
 }
 
 /**
- * A strip's rules: its window's size, its masks, its custom properties and
- * its keyframes, each stop a frame's place in the strip, held to the next.
+ * A strip's rules (its window's size, its masks, its custom properties)
+ * and its timeline in its frame table: from each moment its frame changes,
+ * the frame's place in the strip, held to the next.
  */
 function strip(spec: StripSpec): Made {
   const { cols, rows, geometry: g } = spec;
@@ -202,32 +284,36 @@ function strip(spec: StripSpec): Made {
       `  --dm-unlit-at: ${placed(atlas.place(cols, rows * count, [{ alpha: 255, cells: unlit }]))};`
     );
   }
-  const keyframes: string[] = [];
   if (count > 1) {
-    props.push(`  --dm-time: ${fixed(time, 0)}ms;`, `  --dm-anim: ${spec.id};`);
-    if (spec.phase) {
-      props.push(`  --dm-phase: ${spec.phase};`);
-    }
-    // A stop that shows the frame the one before it holds says nothing:
-    // that one's `steps(1, end)` already holds its frame through to the
-    // next stop that moves. Written out, the agent marks' held frames were
-    // half of agent-mark.css, which every page's stylesheet carries.
+    // A moment that shows the frame the one before it holds says nothing:
+    // the clock holds a frame until the next moment that changes it.
     let t = 0;
-    const stops: string[] = [];
+    const moments: number[] = [];
+    const v: number[] = [];
     order.forEach((frame, i) => {
       if (i === 0 || frame !== order[i - 1]) {
-        stops.push(
-          `  ${percent(t / time)} { transform: ${shift(frame)}; animation-timing-function: steps(1, end); }`
-        );
+        moments.push(fixed(t, 3));
+        v.push(frame);
       }
       t += spec.frames[i]?.d ?? 0;
     });
-    const end = spec.once ? (order.at(-1) ?? 0) : (order[0] ?? 0);
-    stops.push(`  100% { transform: ${shift(end)}; }`);
-    keyframes.push(`@keyframes ${spec.id} {`, ...stops, "}");
+    const line: DotLine = { t: fixed(time, 3), at: moments, v };
+    if (spec.once) {
+      // Played once, it holds its last frame from the loop's end on.
+      const last = order.at(-1) ?? 0;
+      if (v.at(-1) !== last) {
+        moments.push(fixed(time, 3));
+        v.push(last);
+      }
+      line.once = true;
+    }
+    if (spec.phase) {
+      line.phase = spec.phase;
+    }
+    spec.table.add(spec.id, step, line);
   }
   return {
-    css: [`.${spec.id} {`, ...props, "}", ...keyframes],
+    css: [`.${spec.id} {`, ...props, "}"],
     frames: count,
     time: count > 1 ? fixed(time, 0) : 0,
     w,
@@ -304,6 +390,7 @@ const agentCss = (["dot", "row", "list"] as const).flatMap((size) =>
         `Agent mark, ${size}, ${agent.key}, ${state}`,
         strip({
           atlas: MARKS_ATLAS,
+          table: MARKS_TABLE,
           id: `dm-a-${size}-${agent.key}-${state}`,
           cols: 5,
           rows: 5,
@@ -329,6 +416,7 @@ const readerCss = take(
   "Reader mark, dot",
   strip({
     atlas: MARKS_ATLAS,
+    table: MARKS_TABLE,
     id: "dm-you-dot",
     cols: 5,
     rows: 5,
@@ -358,6 +446,7 @@ const glyphCss = GLYPH_GRIDS.flatMap(({ name, n, geometry }) =>
       `Status glyph, ${n}×${n} ${name === "5d" ? "dot" : "row"}, ${status}`,
       strip({
         atlas: SHARED_ATLAS,
+        table: SHARED_TABLE,
         id: `dm-${name}-${status}`,
         cols: n,
         rows: n,
@@ -426,6 +515,7 @@ const barCss = [
     "Progress bar's leading edge",
     strip({
       atlas: SHARED_ATLAS,
+      table: SHARED_TABLE,
       id: "dm-bar-edge",
       cols: 1,
       rows: 2,
@@ -471,23 +561,15 @@ const SHARED = [
   "  position: relative;",
   "  flex: none;",
   "}",
-  "/* The strip, stepped by transform; a loop stands where the wall clock",
-  "   does in it (`--loop-at`, motion/in-step), at its own phase. A running",
-  "   loop has its compositor layer for as long as it runs; one that stands",
-  "   still (away, out of view, less motion) is drawn with the page: kept",
-  "   on a layer of its own (`will-change`), each still mark put everything",
-  "   drawn after it on a layer too. */",
+  "/* The strip, its frame chosen by the dot clock (motion/dot-clock.ts)",
+  "   as its own `transform`, written only when its frame changes (in",
+  "   WebKit on a layer of its own while it moves: the clock's `LAYERED`). */",
   ".dm-strip {",
   "  position: absolute;",
   "  left: 0;",
   "  top: 0;",
   "  inline-size: 100%;",
   "  block-size: calc(var(--dm-frames) * var(--dm-step));",
-  "  animation-name: var(--dm-anim, none);",
-  "  animation-duration: var(--dm-time, 0s);",
-  "  animation-iteration-count: infinite;",
-  "  animation-fill-mode: both;",
-  "  animation-delay: calc(var(--loop-at, 0s) - var(--dm-time, 0s) * var(--dm-phase, 0));",
   "}",
   ".dm-strip::before,",
   ".dm-strip::after {",
@@ -510,22 +592,14 @@ const SHARED = [
   "  background-color: currentColor;",
   "  mask-position: var(--dm-lit-at), 0 0;",
   "}",
-  ".dm-once {",
-  "  animation-iteration-count: 1;",
-  "  animation-delay: 0s;",
-  "}",
   "/* Settled: a done or failed mark, once its wave has landed, breathes its",
-  "   lit squares on a long beat, quieter than any status at work: opacity",
-  "   alone, on the compositor, from the moment the wave ends (the owner's",
-  '   pin on the still check and cross: "there should be an animation for',
-  '   check and cross too, more subtle"). */',
+  "   lit squares on a long beat, quieter than any status at work (the",
+  "   owner's pin on the still check and cross: \"there should be an",
+  '   animation for check and cross too, more subtle"): their opacity, the',
+  "   dot clock's `--dm-breath` on the strip, in the language's twentieths",
+  "   (the frame tables' `SETTLED`). */",
   ".dm-once::after {",
-  "  animation: dm-settled calc(var(--duration-loop) * 3) var(--ease-in-out) var(--dm-time, 0s) infinite alternate both;",
-  "}",
-  "@keyframes dm-settled {",
-  "  to {",
-  "    opacity: 0.6;",
-  "  }",
+  "  opacity: var(--dm-breath, 1);",
   "}",
   "/* Each grid from the least box it fits in. */",
   ...GLYPH_GRIDS.flatMap((grid, i) => {
@@ -553,16 +627,89 @@ const SHARED = [
     ];
   }),
   "/* Less motion: each holds its rest frame, but an indeterminate spinner",
-  "   keeps turning (The Reduced Motion Rule). */",
+  "   keeps turning (The Reduced Motion Rule): the clock leaves a still",
+  "   one's strip to this rule. */",
   "@media (prefers-reduced-motion: reduce) {",
   "  .dm-strip:not(.dm-keep) {",
-  "    animation: none;",
   "    transform: var(--dm-rest);",
   "  }",
-  "  .dm-once::after {",
-  "    animation: none;",
-  "  }",
   "}",
+];
+
+// ───────────────────────────── the settled breath
+
+/** A theme token's value, as theme.css writes it. */
+async function token(name: string): Promise<string> {
+  const theme = await Bun.file(
+    `${import.meta.dir}/../src/lib/tokens/theme.css`
+  ).text();
+  const found = theme.match(new RegExp(`${name}:\\s*([^;]+);`, "u"));
+  if (!found?.[1]) {
+    throw new Error(`theme.css has no ${name}`);
+  }
+  return found[1].trim();
+}
+
+/** A `cubic-bezier()`'s progress at time share `x`, solved by bisection. */
+const CUBIC_BEZIER = /cubic-bezier\(([^)]+)\)/u;
+
+function bezier(curve: string): (x: number) => number {
+  const n = curve.match(CUBIC_BEZIER)?.[1]?.split(",").map(Number);
+  if (n?.length !== 4) {
+    throw new Error(`not a cubic-bezier: ${curve}`);
+  }
+  const [x1 = 0, y1 = 0, x2 = 1, y2 = 1] = n;
+  const point = (a: number, b: number, u: number) =>
+    3 * a * u * (1 - u) ** 2 + 3 * b * u ** 2 * (1 - u) + u ** 3;
+  return (x) => {
+    let lo = 0;
+    let hi = 1;
+    for (let i = 0; i < 60; i += 1) {
+      const mid = (lo + hi) / 2;
+      if (point(x1, x2, mid) < x) {
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    return point(y1, y2, (lo + hi) / 2);
+  };
+}
+
+/**
+ * A settled mark's breath: its lit squares from whole down to 0.6 and back,
+ * each leg three loops long (`--duration-loop`) on `--ease-in-out`, the
+ * way back on the curve run backwards (an `alternate` loop), its level in
+ * the language's twentieths, so it changes a few times a second.
+ */
+const SETTLED = await (async (): Promise<DotLine> => {
+  const leg = 3 * Number.parseFloat(await token("--duration-loop"));
+  const ease = bezier(await token("--ease-in-out"));
+  const FLOOR = 0.6;
+  const level = (t: number) => {
+    const p = t < leg ? ease(t / leg) : ease(1 - (t - leg) / leg);
+    return fine(1 - (1 - FLOOR) * p);
+  };
+  // Each change found to a hundredth of a millisecond.
+  const moments: number[] = [0];
+  const v: number[] = [level(0)];
+  const STEP = 0.01;
+  for (let t = STEP; t < 2 * leg; t += STEP) {
+    const now = level(t);
+    if (now !== v.at(-1)) {
+      moments.push(fixed(t, 2));
+      v.push(now);
+    }
+  }
+  return { t: 2 * leg, at: moments, v };
+})();
+
+const HEAD_TS = [
+  "/* Generated by `bun run dot-matrix` (scripts/dot-matrix.ts) from the",
+  "   language's frames: each strip's timeline, as the dot clock",
+  "   (motion/dot-clock.ts) plays it. Do not edit: change the frames, or the",
+  "   script, and rebuild. */",
+  "",
 ];
 
 const HEAD = [
@@ -602,6 +749,17 @@ const marks = await formatText(
   ].join("\n")
 );
 
+const HEAD_FRAMES_EXTRA = [
+  "/** A settled mark's breath (dot-matrix.css `.dm-once::after`): its lit squares' opacity, from the end of its wave. */",
+  `export const SETTLED: DotLine = ${lineText(SETTLED)};`,
+  "",
+];
+const sharedFrames = await formatText(
+  OUT_FRAMES,
+  SHARED_TABLE.ts(HEAD_FRAMES_EXTRA)
+);
+const marksFrames = await formatText(MARKS_FRAMES, MARKS_TABLE.ts());
+
 if (process.argv.includes("--table")) {
   for (const one of made) {
     console.log(
@@ -622,5 +780,20 @@ await writeOrCheck({
   name: "dot-matrix",
   out: MARKS,
   standing: `the agent marks' strips, as the language's frames make them (${made.length} strips in all)`,
+  stale: "is unlike what the frames make",
+});
+await writeOrCheck({
+  made: sharedFrames,
+  name: "dot-matrix",
+  out: OUT_FRAMES,
+  standing:
+    "the glyphs' and the bar's timelines, as the language's frames make them",
+  stale: "is unlike what the frames make",
+});
+await writeOrCheck({
+  made: marksFrames,
+  name: "dot-matrix",
+  out: MARKS_FRAMES,
+  standing: "the agent marks' timelines, as the language's frames make them",
   stale: "is unlike what the frames make",
 });
