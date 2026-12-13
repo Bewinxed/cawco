@@ -179,9 +179,18 @@ function triggerOf(surface: HTMLElement): Element | null {
 
 /* ----------------------------------------------------- the pointer's point */
 
-/** Where the last context menu was asked for: a right press, or a finger's long press. */
+/**
+ * Where the last context menu was asked for: a right press or the menu key
+ * (`contextmenu`), or a finger or pen pressed on a context menu's trigger,
+ * where bits-ui's long press opens it if the press is held
+ * (`ContextMenuTriggerState`, patches/bits-ui). A menu takes it as it
+ * opens (`seek`). A `contextmenu` while a menu stands open asks it again
+ * (a second right press moves it there); a press asks nothing of a menu
+ * already open, so a finger's tap on an open menu's item leaves the menu
+ * standing where it opened.
+ */
 let pointer: { x: number; y: number } | null = null;
-/** Every open-at-the-pointer layer's point, moved with each new ask. */
+/** Every open-at-the-pointer layer's point, moved with each `contextmenu`. */
 const points = new Set<HTMLElement>();
 let heard = false;
 
@@ -190,20 +199,26 @@ function hearPointer(): void {
     return;
   }
   heard = true;
-  const at = (event: MouseEvent) => {
-    pointer = { x: event.clientX, y: event.clientY };
-    for (const point of points) {
-      setPoint(point);
-    }
-  };
   const options = { capture: true, passive: true } as const;
-  document.addEventListener("contextmenu", at, options);
+  document.addEventListener(
+    "contextmenu",
+    (event) => {
+      pointer = { x: event.clientX, y: event.clientY };
+      for (const point of points) {
+        setPoint(point);
+      }
+    },
+    options
+  );
   document.addEventListener(
     "pointerdown",
     (event) => {
-      // bits-ui opens a finger's context menu at its long press's start.
-      if (event.pointerType === "touch") {
-        at(event);
+      if (
+        event.pointerType !== "mouse" &&
+        event.target instanceof Element &&
+        event.target.closest("[data-context-menu-trigger]")
+      ) {
+        pointer = { x: event.clientX, y: event.clientY };
       }
     },
     options
@@ -803,6 +818,7 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       const named = given(place);
       if (place.atPointer) {
         point ??= makePoint(layer);
+        setPoint(point);
         hold(point);
       } else if (named === undefined) {
         hold(surface ? triggerOf(surface) : null);

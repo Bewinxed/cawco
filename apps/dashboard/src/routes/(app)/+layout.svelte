@@ -29,7 +29,6 @@
   import { restWhenHidden } from "#lib/platform/motion/rest.js";
   import { leaving, plan, route } from "#lib/platform/motion/route.svelte.js";
   import { departAll } from "#lib/platform/motion/share.svelte.js";
-  import { enableLongPressMenus } from "#lib/utils/longpress.js";
   import { browser } from "$app/env";
   import { onNavigate } from "$app/navigation";
   import type { LayoutServerData } from "./$types";
@@ -100,8 +99,6 @@
   // reload, "running on N machines" leaving by itself. The notice itself is
   // a row of Caw's panel.
   onMount(startUpdateWatch);
-  // iOS has no right-click; a held press is its context menu.
-  onMount(enableLongPressMenus);
   // A hidden tab runs no loop on its page; its icon, still seen, keeps Caw's
   // plea while something needs the operator.
   onMount(restWhenHidden);
