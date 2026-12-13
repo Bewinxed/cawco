@@ -4427,9 +4427,13 @@
 
   /* While what it stands on is out of sight (`data-anchor-out`,
      anchored.svelte.ts `inSight`), it is unseen and takes no press, and is
-     back as its anchor comes back into sight. */
+     back as its anchor comes back into sight. Unseen by its opacity, so a
+     field in it keeps the focus and the keyboard stays up, as Chromium's
+     own hiding keeps it (`position-visibility`); `visibility: hidden` took
+     the focus from the field (Mobile Safari 27.2, Chromium), and the
+     keyboard fell as the form under it scrolled. */
   [data-kit-layer][data-anchor-out] {
-    visibility: hidden;
+    opacity: 0;
   }
   [data-kit-layer][data-anchor-out] * {
     pointer-events: none !important;
