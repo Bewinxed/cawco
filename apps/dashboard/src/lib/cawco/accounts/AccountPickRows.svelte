@@ -18,12 +18,12 @@
   import type { Account } from "@cawco/core/accounts";
   import { detach } from "@cawco/core/detach";
   import { limitPickWords } from "@cawco/core/words/limit-picks";
+  import { dueValue } from "#lib/platform/due-text.svelte.js";
   import { accountMark, markColour } from "../mark";
   import PickList from "../pick/PickList.svelte";
   import PickRow from "../pick/PickRow.svelte";
   import { usageStore } from "../stores/usage.svelte";
   import { forcePast, pickPastLimit } from "./limit-checks.svelte";
-  import { minuteClock } from "./minute-clock.svelte";
   import { nameOf } from "./model.svelte";
   import { limitRowOf, meterOf } from "./room";
   import { roomOf } from "./room-of";
@@ -49,8 +49,17 @@
     note?: (id: string) => string | null;
   } = $props();
 
-  /** The clock the rooms are read against, a minute at a time. */
-  const clock = minuteClock();
+  /**
+   * An account's room as its row draws it: its limit's line and its meter,
+   * drawn again when either would change (a reset falling due, its room
+   * counting down), on its own due time (`dueValue`), never on one clock
+   * every row reads.
+   */
+  const roomRead = (key: string, id: string) =>
+    dueValue((now) => {
+      const room = roomOf(usageStore.accountLimits[id], null, now);
+      return { limit: limitRowOf(key, room, now), meter: meterOf(room) };
+    });
 </script>
 
 <PickList label="Account" menu={menu ? { value: picked ?? "" } : undefined}>
@@ -70,12 +79,8 @@
   {/if}
   {#each accounts as account (account.id)}
     {@const key = `account:${account.id}`}
-    {@const room = roomOf(
-      usageStore.accountLimits[account.id],
-      null,
-      clock.now
-    )}
-    {@const limit = limitRowOf(key, room, clock.now)}
+    {@const read = roomRead(key, account.id)}
+    {@const limit = read.limit}
     {@const said = note?.(account.id) ?? null}
     <PickRow
       checking={limit.checking}
@@ -94,7 +99,7 @@
         .filter(Boolean)
         .join("\n")}
       limited={limit.limited}
-      meter={said === null ? meterOf(room) : null}
+      meter={said === null ? read.meter : null}
       name={nameOf(account)}
       onpick={() => {
         if (limit.limited) {

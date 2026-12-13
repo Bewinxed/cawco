@@ -12,7 +12,9 @@
  * rail's 16ms refresh it set off (iOS 27.2 Simulator).
  *
  * `format(at, now)` must only ever move on as `now` grows (each text,
- * once passed, never comes back): the next change is searched for.
+ * once passed, never comes back): the next change is searched for. The
+ * same holds anything else read off the time (`dueValue`): a deadline
+ * passing, a machine's sync gone unanswered, a limit's reset.
  */
 import { createSubscriber } from "svelte/reactivity";
 
@@ -47,17 +49,17 @@ function wakeAt(due: number): () => void {
   return subscribe;
 }
 
-/** The first moment after `now`, to the second, at which `format` says other words for `at`. */
-function nextChange(
-  at: number,
+/** The first moment after `now`, to the second, at which `key(read(…))` says otherwise. */
+function nextChange<T>(
   now: number,
-  format: (at: number, now: number) => string
+  read: (now: number) => T,
+  key: (value: T) => string
 ): number {
-  const words = format(at, now);
+  const said = key(read(now));
   let low = now;
   let high = now + 1000;
-  // Out until the words differ, then back in to the second they first do.
-  while (format(at, high) === words) {
+  // Out until it says otherwise, then back in to the second it first does.
+  while (key(read(high)) === said) {
     if (high - now >= FURTHEST) {
       return now + FURTHEST;
     }
@@ -66,7 +68,7 @@ function nextChange(
   }
   while (high - low > 1000) {
     const mid = low + Math.floor((high - low) / 2000) * 1000;
-    if (format(at, mid) === words) {
+    if (key(read(mid)) === said) {
       low = mid;
     } else {
       high = mid;
@@ -75,13 +77,30 @@ function nextChange(
   return high;
 }
 
+/**
+ * `read(now)` for now, its reader drawn again once what it reads would
+ * change (`key`, its words by default): anything read off the time, an
+ * age, a deadline passing, a limit's reset counting down. `read` must only
+ * ever move on as `now` grows (each value, once passed, never comes back),
+ * and read nothing else that changes with time.
+ */
+export function dueValue<T>(
+  read: (now: number) => T,
+  key: (value: T) => string = (value) => String(JSON.stringify(value))
+): T {
+  const now = Date.now();
+  const due = Math.ceil(nextChange(now, read, key) / GRAIN) * GRAIN;
+  wakeAt(due)();
+  return read(now);
+}
+
 /** `format(at, now)` for now, its reader drawn again once the words change. */
 export function dueText(
   at: number,
   format: (at: number, now: number) => string
 ): string {
-  const now = Date.now();
-  const due = Math.ceil(nextChange(at, now, format) / GRAIN) * GRAIN;
-  wakeAt(due)();
-  return format(at, now);
+  return dueValue(
+    (now) => format(at, now),
+    (words) => words
+  );
 }

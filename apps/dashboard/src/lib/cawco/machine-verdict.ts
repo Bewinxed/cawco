@@ -17,10 +17,21 @@ import { signInWarning } from "./machine";
 import type { MachineVerdict } from "./served-board";
 import { span } from "./span";
 
-/** {@link MachineVerdict} of `machine`, its ages read at `now`. */
-export function machineVerdict(
+/** What `machine`'s sync says at `now` (the one part of its verdict read off the time); null when all is well. */
+export const syncWordsAt = (
   machine: Omit<AgentRow, "lastSeenAt">,
   now: number
+): string | null => syncNotice(machineSync(machine, now), span);
+
+/**
+ * {@link MachineVerdict} of `machine`, its sync's words as said at `now`,
+ * or as `sync` hands them in (the page reads them on their own due time,
+ * home-state `exceptionOf`).
+ */
+export function machineVerdict(
+  machine: Omit<AgentRow, "lastSeenAt">,
+  now: number,
+  sync: string | null = syncWordsAt(machine, now)
 ): MachineVerdict {
   const blocks = machineBlocksOf(machine);
   // The sign-ins of the harnesses whose machine sign-in is a store of
@@ -49,7 +60,7 @@ export function machineVerdict(
       : "sync failed";
   }
   return {
-    sync: syncNotice(machineSync(machine, now), span),
+    sync,
     blocked: blocks.length > 0 ? blocks.map(harnessWords.row).join(". ") : null,
     signIn: signIn || null,
     faults,
