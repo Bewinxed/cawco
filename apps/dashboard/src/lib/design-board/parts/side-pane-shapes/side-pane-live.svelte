@@ -180,12 +180,12 @@
   }
   // The pane as the story opens it.
   const TAB = {
-    open: "session",
+    open: "files",
     preview: "preview",
     diff: "changes",
-    quiet: "session",
-    collapsed: "session",
-    caw: "session",
+    quiet: "files",
+    collapsed: "files",
+    caw: "files",
   } as const;
   keepPane(ID, {
     tab: TAB[scene],

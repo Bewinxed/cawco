@@ -9,9 +9,6 @@
  *   `CONTROL_FOLDER_FILE_SIDES`), again each time a turn of it ends;
  * - where they go: the pull and merge requests it opened, on its row
  *   (`pulls`), with their checks;
- * - its plan (stores/plans.svelte.ts);
- * - its delegates and the sessions it started (stores/delegates.svelte.ts
- *   `trayOf`).
  */
 import { detach } from "@cawco/core/detach";
 import {
@@ -26,11 +23,8 @@ import { SvelteMap } from "svelte/reactivity";
 import { failureWords } from "#lib/platform/hub-read.js";
 import { artifactsOf, attachmentsOf, followFiles } from "../files/files.svelte";
 import { didntAnswer } from "../hub/control";
-import { planShows } from "../plan";
 import { rowById } from "../stores/board.svelte";
-import { delegatesStore, type TrayChild } from "../stores/delegates.svelte";
 import { machineControl } from "../stores/machines";
-import { plansStore } from "../stores/plans.svelte";
 import { previewsStore } from "../stores/previews.svelte";
 import { TRY_AGAIN } from "../unanswered";
 
@@ -163,12 +157,6 @@ export function sideData(instanceId: () => string) {
       (a, b) => b.ownedAt - a.ownedAt
     )
   );
-  const plan = $derived(plansStore.planOf(instanceId()));
-  const planned = $derived(planShows(plan));
-  /** Its delegates and the sessions it started, oldest first. */
-  const delegates = $derived<TrayChild[]>(
-    delegatesStore.trayOf(instanceId()).filter((child) => !child.pull)
-  );
   /** How many artifacts and attachments it has, once both are read; null before. */
   const made = $derived.by(() => {
     const artifacts = artifactsOf(instanceId())?.list;
@@ -190,15 +178,6 @@ export function sideData(instanceId: () => string) {
     get pulls() {
       return pulls;
     },
-    get plan() {
-      return plan;
-    },
-    get planShows() {
-      return planned;
-    },
-    get delegates() {
-      return delegates;
-    },
     get made() {
       return made;
     },
@@ -206,9 +185,9 @@ export function sideData(instanceId: () => string) {
     get hasChanges() {
       return files.length > 0 || pulls.length > 0;
     },
-    /** Session has anything to show: what it made, its plan, its delegates. */
-    get hasSession() {
-      return (made ?? 0) > 0 || planned || delegates.length > 0;
+    /** Files has anything to show: what it made, or what its conversation carried. */
+    get hasFiles() {
+      return (made ?? 0) > 0;
     },
   };
 }

@@ -35,7 +35,6 @@
     leave = close,
     picked = close,
     segmented = false,
-    onwant,
   }: {
     /** The session whose files these are; the conversation on screen's (`files.session`) where none is given. */
     instanceId?: string;
@@ -46,8 +45,6 @@
     leave?: () => void;
     /** One list at a time under the segmented control (the phone's drawer). */
     segmented?: boolean;
-    /** The height Files would stand at whole, as it changes (FilesList `onwant`). */
-    onwant?: (px: number) => void;
   } = $props();
 
   const instanceId = $derived(given ?? files.session);
@@ -152,7 +149,6 @@
       onattach={attach}
       onpick={pick}
       onshow={show}
-      {onwant}
       {pickRefused}
       {segmented}
     />

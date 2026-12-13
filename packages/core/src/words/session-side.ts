@@ -1,8 +1,8 @@
 /**
  * What a conversation's own pane says (tsk-710): the pane beside a
  * conversation that holds what its session has besides its conversation:
- * its preview, its changes and where they go, what it made, its plan and
- * its delegates, and a task stood beside it.
+ * its preview, its changes and where they go, its files, and a task stood
+ * beside it.
  */
 export const sessionSideWords = {
   /** The pane's switch, read out. */
@@ -13,15 +13,11 @@ export const sessionSideWords = {
   /** Its tabs. */
   preview: "Preview",
   changes: "Changes",
-  session: "Session",
+  files: "Files",
   task: "Task",
-  /** The Session tab's views. */
-  made: "Files",
-  plan: "Plan",
-  delegates: "Delegates",
   /** Where the changes go. */
   pulls: "Pull requests",
-  files: "Files changed",
+  changedFiles: "Files changed",
   /** How many files changed, over the tree. */
   filesChanged: (count: number) =>
     count === 1 ? "1 file changed" : `${count} files changed`,

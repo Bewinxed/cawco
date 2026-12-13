@@ -29,7 +29,7 @@
   import TreeLine from "../TreeLine.svelte";
   import { flatTree, lineAttrs } from "../tree-lines";
   import { type ChangedNode, changedTree } from "./changed-tree";
-  import { pullMark } from "./child-state";
+  import { pullMark } from "./pull-mark";
   import { changesOpen, fileSides, type SideData } from "./side-data.svelte";
 
   let {
@@ -220,7 +220,10 @@
           </ul>
         {/if}
         {#if data.files.length > 0}
-          <section aria-label={words.files} class="flex flex-col gap-space-2">
+          <section
+            aria-label={words.changedFiles}
+            class="flex flex-col gap-space-2"
+          >
             <p
               class="m-0 flex items-baseline gap-space-3 px-space-2 type-meta text-tx-2"
             >

@@ -3,8 +3,7 @@
    * What a drop hovering a group would do, as the box it would fill: half
    * the group when a split is on offer, the whole of it when the drop would
    * join its tabs, nothing when no drop is over it (dnd.svelte.ts
-   * `dropHint`). The workspace's groups (PaneLeaf) and a conversation's
-   * views (session-side ViewGroup) draw the same one. Graphite and a
+   * `dropHint`), as the workspace's groups (PaneLeaf) draw it. Graphite and a
    * hairline, never the accent: a drop preview is structure being
    * proposed, not something asking for the person.
    */

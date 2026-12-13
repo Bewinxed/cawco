@@ -112,7 +112,6 @@
     onask,
     onattach,
     pickRefused = null,
-    onwant,
   }: {
     /** The session whose files these are. */
     instanceId: string;
@@ -132,13 +131,6 @@
      * The Work Outlives Its Surface Rule).
      */
     pickRefused?: { reason: string; again: () => unknown } | null;
-    /**
-     * The height Files would stand at with both regions whole, in px, as
-     * it changes: what it stands at now, each region's scroll taking the
-     * height of what it holds (a pane that gives Files its content's height
-     * first, the Session tab's).
-     */
-    onwant?: (px: number) => void;
   } = $props();
 
   /**
@@ -381,30 +373,6 @@
       more[region] = past;
     }
   };
-  /** Files' column, whose whole height `onwant` reads. */
-  let column = $state<HTMLElement>();
-  /** The height of what a region's scroll holds, its padding at its foot included. */
-  const heldOf = (scroller: HTMLElement): number => {
-    const top = scroller.getBoundingClientRect().top - scroller.scrollTop;
-    let bottom = 0;
-    for (const child of scroller.children) {
-      bottom = Math.max(bottom, child.getBoundingClientRect().bottom - top);
-    }
-    return bottom + Number.parseFloat(getComputedStyle(scroller).paddingBottom);
-  };
-  /** What Files would stand at whole: its height now, each region's scroll at what it holds. */
-  const reportWant = () => {
-    if (!(onwant && column)) {
-      return;
-    }
-    let px = column.offsetHeight;
-    for (const scroller of column.querySelectorAll<HTMLElement>(
-      "[data-files-scroll]"
-    )) {
-      px += heldOf(scroller) - scroller.clientHeight;
-    }
-    onwant(Math.ceil(px));
-  };
   /** A region's scroll, measured as it scrolls and resizes: how many of its items stand past its foot (the "N more" sign). */
   const measured =
     (region: string, items: string): Attachment<HTMLElement> =>
@@ -422,7 +390,6 @@
           }
         }
         writeMore(region, past);
-        reportWant();
       };
       // Measured now, so the first frame painted has its sign; a resize or
       // a list that changed in the next frame's callbacks (frameObserver):
@@ -509,7 +476,6 @@
      gap). Files' column: the search, then the regions or the segmented list,
      filling what its card or its drawer gives it. -->
 <div
-  bind:this={column}
   class="relative flex min-h-0 flex-1 flex-col"
   style:--lead-pad="var(--lead-glyph-pad)"
   style:--row-end="var(--spacing-files-list-row-end)"
