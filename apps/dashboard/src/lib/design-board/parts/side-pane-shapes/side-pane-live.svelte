@@ -11,7 +11,14 @@
   import { http } from "msw";
   import { standHub } from "#lib/cawco/hub/hub-fixture.js";
   import { SESSIONS, seedParts } from "../fleet";
-  import { ARTIFACTS, ATTACHMENTS, changesOf, sidesOf } from "./side-fixture";
+  import {
+    ARTIFACTS,
+    ATTACHMENTS,
+    changesOf,
+    NOTES,
+    NOTES_REF,
+    sidesOf,
+  } from "./side-fixture";
   import { sideScenario } from "./side-scenario.svelte";
 
   // The parts' fleet, once a page (fleet.ts).
@@ -27,8 +34,9 @@
    * No hub stands behind a states file: the page stands on the story's hub
    * (hub-fixture.ts), which answers what the pane reads of it: where the
    * preview is served (this page's own port, which serves its app's page,
-   * routes/dev/sidebar-rows), the frame's reach check and pass, and the
-   * folder's changes as its machine answers them. What the session made, as the hub lists it, is answered
+   * routes/dev/sidebar-rows), the frame's reach check and pass, the bytes
+   * of the file its agent attached, and the folder's changes as its
+   * machine answers them. What the session made, as the hub lists it, is answered
    * as each story opens (files-fixture.ts `answerFilesOf`).
    */
   detach(
@@ -51,6 +59,8 @@
         http.post("*/api/preview-ticket", () =>
           Response.json({ ticket: "session-pane" })
         ),
+        // The notes file's bytes, as the hub serves an attached file.
+        http.get(`*${NOTES_REF}`, () => new Response(NOTES)),
       ],
     }),
     "story hub"

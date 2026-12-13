@@ -3348,15 +3348,9 @@
   --spacing-seam-head-floor: calc(
     var(--spacing-control-sm) + var(--spacing-region-seam)
   );
-  /* cawco/files/FilesList.svelte: a region's floor, its head and a row over the seam */
-  --spacing-seam-one-floor: calc(
-    var(--spacing-control-sm) + var(--spacing-control-lg) +
-      var(--spacing-region-seam)
-  );
-  /* cawco/files/FilesList.svelte: a region's floor, its head and two rows over the seam */
-  --spacing-seam-two-floor: calc(
-    var(--spacing-control-sm) + 2 * var(--spacing-control-lg) +
-      var(--spacing-region-seam)
+  /* cawco/files/FilesList.svelte: a region's floor, its head and a card over the seam (the artifacts' cards floor, `--spacing-files-list-cards-floor`, and the seam) */
+  --spacing-seam-cards-floor: calc(
+    var(--spacing-files-list-cards-floor) + var(--spacing-region-seam)
   );
   /* cawco/home/UpdateCard.svelte: Show changes' end pad, hung by space-3 past its edge and the chevron's side bearing */
   --spacing-update-toggle-end: calc(

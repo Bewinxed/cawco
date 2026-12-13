@@ -4,8 +4,12 @@
 
   /** Its callers' looks, each as they drew it: the line in the hairline
       ink, the control's under the pointer and the muted ink while it is
-      dragged, its colour easing over --duration-fast. A pane grid's marks the drag with paneforge's
-      keyboard or pointer state, and eases only with motion. A split's
+      dragged, its colour easing over --duration-fast. A pane grid's is the
+      house hairline at rest, the one kind of divider its views stand
+      between, and thickens under the pointer to its grip's width (its
+      `after`, the hit area, filled in the hover ink), so it reads as
+      draggable on approach; it marks the drag with paneforge's keyboard or
+      pointer state, and eases only with motion. A split's
       side handle draws no line, its surface floating on its own edge: its
       hit area straddles the card's leading edge, the split's inset
       (space-4, Split) past the pane's. A split's
@@ -20,7 +24,7 @@
       look: {
         split:
           "z-1 bg-transparent after:w-space-3 after:left-split-grip-at data-hidden:hidden data-expanded:after:left-px data-expanded:after:w-1.5 data-expanded:after:translate-x-0",
-        grid: "bg-ui not-active-keyboard:not-active-pointer:hover:bg-ui-2 active-keyboard:bg-tx-2 active-pointer:bg-tx-2 motion-safe:transition-[background-color] motion-safe:duration-(--duration-fast) motion-safe:ease-out motion-reduce:transition-off",
+        grid: "z-1 bg-ui after:rounded-pill not-active-keyboard:not-active-pointer:hover:bg-ui-2 not-active-keyboard:not-active-pointer:hover:after:bg-ui-2 active-keyboard:bg-tx-2 active-pointer:bg-tx-2 motion-safe:transition-[background-color] motion-safe:duration-(--duration-fast) motion-safe:ease-out motion-safe:after:transition-[background-color] motion-safe:after:duration-(--duration-fast) motion-safe:after:ease-out motion-reduce:transition-off",
       },
       /** Put away on the narrow side of the app's line (`narrow:`): a grid's group the deck does not show while the server's paint stands (PaneGrid `sides`). */
       narrowAway: { true: "narrow:hidden" },
