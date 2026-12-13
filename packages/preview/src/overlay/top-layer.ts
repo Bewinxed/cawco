@@ -28,6 +28,15 @@
  * overlay's box is shown again over it. A `beforetoggle` is not
  * composed, so a float shown inside a shadow root of the page is not heard.
  *
+ * Over the page's floats, a mark of the overlay's on an element a float
+ * covers would draw over what the float shows: a pin's pill, a change's
+ * ring. So the floats each document shows are kept in the order they
+ * stand in its top layer, from the same `beforetoggle`, and each layer asks
+ * whether one covers its mark's element ({@link coveredByFloat}), by the
+ * floats' boxes and its own, no hit test, and hides the mark while one
+ * does. It asks again as a float opens, closes, changes size, or its page
+ * scrolls or resizes ({@link onFloats}).
+ *
  * The box is laid out where the document's own origin is, with no size of
  * its own: absolutely positioned, which a box in the top layer keeps, so
  * its containing block is the initial one, as the layers' was when they
@@ -48,6 +57,123 @@ const TOP_STYLE =
 
 /** Each document's box, made the first time a layer of the overlay stands there. */
 const tops = new WeakMap<Document, HTMLElement>();
+
+/**
+ * The page's floats each document has shown in its top layer, in the order
+ * shown (the last stands over the rest), the overlay's own box apart: kept
+ * from each `beforetoggle` that opens or closes one ({@link hearTopLayer}),
+ * read as still open where read ({@link floatsIn}).
+ */
+const shown = new WeakMap<Document, Element[]>();
+
+/**
+ * What each document's open floats are watched by: their size (one
+ * resized, or taken off the page) and their own attributes (one a script
+ * moved by its style or its class).
+ */
+const watched = new WeakMap<
+  Document,
+  { moved: MutationObserver; sized: ResizeObserver }
+>();
+
+/** Who hears that a float opened, closed, moved or changed size ({@link onFloats}). */
+const floatsHeard = new Set<() => void>();
+let floatsDue = false;
+
+/** Every listener of {@link onFloats} told, once, in the next frame: by then a float opened has its place and one closed is gone. */
+function floatsChanged(view: Window): void {
+  if (floatsDue) {
+    return;
+  }
+  floatsDue = true;
+  view.requestAnimationFrame(() => {
+    floatsDue = false;
+    for (const heard of floatsHeard) {
+      heard();
+    }
+  });
+}
+
+/**
+ * `heard` called in the frame after a page's float in any document the
+ * overlay stands in opens, closes, changes size or an attribute of its own
+ * (a script moving it), or its page scrolls or resizes while one is open:
+ * what it covers may have changed.
+ */
+export function onFloats(heard: () => void): void {
+  floatsHeard.add(heard);
+}
+
+/** The page's floats open in `doc`'s top layer now, in the order they stand there, the last over the rest; its fullscreen element last. */
+function floatsIn(doc: Document): Element[] {
+  const open = (shown.get(doc) ?? []).filter(
+    (float) =>
+      float.isConnected &&
+      (float.matches(":popover-open") || float.matches(":modal"))
+  );
+  const full = doc.fullscreenElement;
+  return full && !open.includes(full) ? [...open, full] : open;
+}
+
+/** Whether `holder` holds `node`, through the shadow roots between them. */
+function holds(holder: Element, node: Node): boolean {
+  for (let at: Node | null = node; at;) {
+    if (at === holder) {
+      return true;
+    }
+    at = at instanceof ShadowRoot ? at.host : at.parentNode;
+  }
+  return false;
+}
+
+/**
+ * Whether a float of the page covers `el` where `hits` says: a float
+ * standing over the one `el` stands in, or over the page where it stands in
+ * none, whose box on screen `hits` (in the viewport px of `el`'s document).
+ * A float `el` stands inside, or one under that, covers nothing of it.
+ * Rects only: no hit test.
+ */
+export function coveredByFloat(
+  el: Element,
+  hits: (float: DOMRect) => boolean
+): boolean {
+  const floats = floatsIn(el.ownerDocument);
+  let own = -1;
+  for (const [at, float] of floats.entries()) {
+    if (holds(float, el)) {
+      own = at;
+    }
+  }
+  return floats.slice(own + 1).some((float) => {
+    const box = float.getBoundingClientRect();
+    return box.width > 0 && box.height > 0 && hits(box);
+  });
+}
+
+/** `doc`'s float `float` opening (`open`) or closing, kept in its order, watched for its size while open. */
+function keepFloat(doc: Document, float: Element, open: boolean): void {
+  const order = (shown.get(doc) ?? []).filter(
+    (one) => one !== float && one.isConnected
+  );
+  if (open) {
+    order.push(float);
+  }
+  shown.set(doc, order);
+  const watch = watched.get(doc);
+  if (!watch) {
+    return;
+  }
+  if (open) {
+    watch.sized.observe(float);
+  } else {
+    watch.sized.unobserve(float);
+  }
+  // A mutation observer lets go of no one target: watched again, the open ones alone.
+  watch.moved.disconnect();
+  for (const one of order) {
+    watch.moved.observe(one, { attributes: true });
+  }
+}
 
 /** The element focus stands on now in `doc`, through every open shadow root. */
 function focusedIn(doc: Document): Element | null {
@@ -115,6 +241,17 @@ function place(top: HTMLElement): void {
 function hearTopLayer(top: HTMLElement): void {
   const doc = top.ownerDocument;
   const view = doc.defaultView ?? window;
+  watched.set(doc, {
+    moved: new view.MutationObserver(() => floatsChanged(view)),
+    sized: new view.ResizeObserver(() => floatsChanged(view)),
+  });
+  shown.set(doc, []);
+  // The floats open before the overlay heard: their order is the tree's.
+  for (const float of doc.querySelectorAll(":popover-open, dialog:modal")) {
+    if (float !== top) {
+      keepFloat(doc, float, true);
+    }
+  }
   let due = false;
   const later = () => {
     if (due) {
@@ -129,13 +266,31 @@ function hearTopLayer(top: HTMLElement): void {
   doc.addEventListener(
     "beforetoggle",
     (event) => {
-      if (event.target !== top && (event as ToggleEvent).newState === "open") {
+      const target = event.target as Element | null;
+      if (target === top || target?.nodeType !== Node.ELEMENT_NODE) {
+        return;
+      }
+      const opens = (event as ToggleEvent).newState === "open";
+      keepFloat(doc, target, opens);
+      floatsChanged(view);
+      if (opens) {
         later();
       }
     },
     { capture: true }
   );
-  doc.addEventListener("fullscreenchange", later);
+  doc.addEventListener("fullscreenchange", () => {
+    later();
+    floatsChanged(view);
+  });
+  // A float anchored to the page moves as it scrolls or resizes.
+  const moved = () => {
+    if (floatsIn(doc).length > 0) {
+      floatsChanged(view);
+    }
+  };
+  view.addEventListener("scroll", moved, { capture: true, passive: true });
+  view.addEventListener("resize", moved, { passive: true });
 }
 
 /**
