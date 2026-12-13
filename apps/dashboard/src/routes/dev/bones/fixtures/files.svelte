@@ -38,7 +38,7 @@
     kind: "PNG",
     who: "You",
     at: Date.parse(AT),
-    picture: null,
+    preview: null,
     open: { kind: "file", href: null },
   };
   const ATTACHMENT_ROWS: AttachmentRow[] = [
@@ -93,7 +93,7 @@
     CARD_BOX,
   } from "#lib/cawco/files/ArtifactCardBody.svelte";
   import ArtifactCards from "#lib/cawco/files/ArtifactCards.svelte";
-  import AttachmentRows from "#lib/cawco/files/AttachmentRows.svelte";
+  import AttachmentCards from "#lib/cawco/files/AttachmentCards.svelte";
   import PinRow from "#lib/cawco/preview/PinRow.svelte";
   import SideSurface from "#lib/cawco/side/SideSurface.svelte";
   import {
@@ -120,11 +120,12 @@
   <ArtifactCards cards={ARTIFACT_ROWS} onpick={noop} view="list" />
 {/snippet}
 {#snippet attachmentRows()}
-  <AttachmentRows files={ATTACHMENT_ROWS} onopen={noop} onshow={noop} />
+  <AttachmentCards files={ATTACHMENT_ROWS} onopen={noop} onshow={noop} />
 {/snippet}
 
 <Piece name="files-artifact-rows">{@render filesColumn(artifactRows)}</Piece>
-<Piece name="files-attachment-rows">{@render filesColumn(attachmentRows)}</Piece
+<Piece name="files-attachment-cards"
+  >{@render filesColumn(attachmentRows)}</Piece
 >
 <Piece name="files-comment-rows">
   <div class="px-space-2 py-space-2">

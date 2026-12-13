@@ -382,6 +382,7 @@
 :where(.after\:opacity-0)::after,
 :where(.after\:pointer-events-none)::after,
 :where(.after\:rounded-inherit)::after,
+:where(.after\:rounded-pill)::after,
 :where(.after\:rounded-sm)::after,
 :where(.after\:text-transparent)::after,
 :where(.after\:w-space-1)::after,
@@ -417,9 +418,16 @@
 :where(.katex .katex-stretchy)::after,
 :where(.katex .katex-version)::after,
 :where(.milkdown .milkdown-table-block .cell-handle .button-group)::after,
+:where(.motion-safe\:after\:duration-\(--duration-fast\))::after,
 :where(.motion-safe\:after\:duration-\(--duration-slow\))::after,
 :where(.motion-safe\:after\:ease-out)::after,
+:where(.motion-safe\:after\:transition-\[background-color\])::after,
 :where(.motion-safe\:after\:transition-\[opacity\])::after,
+:where(
+  .not-active-keyboard\:not-active-pointer\:hover\:after\:bg-ui-2:not(
+      [data-active="keyboard"]
+    ):not([data-active="pointer"]):hover
+)::after,
 :where(
   .not-data-lifted\:data-grouped\:after\:opacity-100:not(
       [data-lifted]

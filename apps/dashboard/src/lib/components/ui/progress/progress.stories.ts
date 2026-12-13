@@ -22,3 +22,13 @@ export const NearlyDone = { args: { value: 94 } };
 
 /** Done: every column lit, the leading edge at rest. */
 export const Done = { args: { value: 100 } };
+
+/** A plan four steps into seven: a segment a step, the fifth under way. */
+export const PlanSteps = {
+  args: { max: 7, value: 4, steps: 7, segmented: true },
+};
+
+/** A plan of twenty-four steps, nine done: the segments narrow to fit the row. */
+export const ManySteps = {
+  args: { max: 24, value: 9, steps: 24, segmented: true },
+};
