@@ -1,16 +1,16 @@
 /**
  * Recent and older: the one rule for how many rows a parent lists under it,
  * whatever the parent is (a project and its sessions, a session and its
- * delegates, a delegate and its own). It lists what is recent — running or
- * waiting on the reader, any row with one such under it, and what moved
- * within the parent's `window` — topped up from the newest of the rest until
- * it lists OLDER_ROWS rows, and folds what remains under one "N older" row
- * (OlderRows), unless only one remains: a fold that would hide one row lists
- * it instead, at the same height.
+ * delegates, a delegate and its own). It lists what is pressing — running
+ * or waiting on the reader, or any row with one such under it — topped up
+ * from the newest of the rest until it lists OLDER_ROWS rows, and folds what
+ * remains under one "N older" row (OlderRows), unless only one remains: a
+ * fold that would hide one row lists it instead, at the same height.
  *
- * The window is the parent's. A session's delegates have none
- * (DELEGATE_WINDOW): one session starts a hundred in a day, and a day's
- * worth listed whole is the four thousand pixels of rail the fold is for.
+ * Nothing is listed for having moved lately: one session starts a hundred
+ * delegates in a day, and a day's worth listed whole is the four thousand
+ * pixels of rail the fold is for. So the rule reads no clock, and the time
+ * passing draws no list again.
  */
 
 import type { BoardRow } from "./links";
@@ -18,8 +18,6 @@ import { sessionStatus } from "./session-status";
 import { asksStore } from "./stores/asks.svelte";
 import { boardStore } from "./stores/board.svelte";
 
-/** A session lists its newest delegates, however lately the rest moved. */
-export const DELEGATE_WINDOW = 0;
 /** Rows a parent lists unfolded, and its older box shows before it scrolls. */
 export const OLDER_ROWS = 6;
 
@@ -27,7 +25,6 @@ export const OLDER_ROWS = 6;
 export interface Reading {
   /** When a row last moved. */
   lastAt: (row: BoardRow) => number;
-  now: number;
   /** The rows running now ({@link runningIds}). */
   running: ReadonlySet<string>;
 }
@@ -45,19 +42,14 @@ export const runningIds = (): Set<string> =>
 export function listedOf(
   rows: BoardRow[],
   under: (row: BoardRow) => readonly BoardRow[],
-  { lastAt, now, running }: Reading,
-  window: number
+  { lastAt, running }: Reading
 ): Set<string> {
   const pressing = (row: BoardRow): boolean =>
     running.has(row.id) || asksStore.activityOf(row.id) === "blocked";
   const listed = new Set<string>();
   const rest: BoardRow[] = [];
   for (const row of rows) {
-    if (
-      pressing(row) ||
-      now - lastAt(row) < window ||
-      under(row).some(pressing)
-    ) {
+    if (pressing(row) || under(row).some(pressing)) {
       listed.add(row.id);
     } else {
       rest.push(row);

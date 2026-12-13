@@ -6,7 +6,7 @@
  */
 import { topsIn } from "@cawco/core/project-membership";
 import type { BoardRow } from "../links";
-import { DELEGATE_WINDOW, listedOf, type Reading } from "../older";
+import { listedOf, type Reading } from "../older";
 import { tree } from "../tree";
 import { lastAt } from "./home-state.svelte";
 
@@ -52,8 +52,7 @@ export function branchOf(
     const listed = listedOf(
       node.children.map((child) => child.row),
       (child) => byId.get(child.id)?.under ?? [],
-      reading,
-      DELEGATE_WINDOW
+      reading
     );
     for (const child of node.children) {
       (listed.has(child.row.id) ? node.recent : node.older).push(child);

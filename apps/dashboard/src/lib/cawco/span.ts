@@ -13,3 +13,6 @@ export function span(ms: number): string {
   }
   return `${Math.floor(hours / 24)}d`;
 }
+
+/** How long since `at`, as `span` says it, at `now`: a label's words for `dueText`. */
+export const waitSpan = (at: number, now: number): string => span(now - at);

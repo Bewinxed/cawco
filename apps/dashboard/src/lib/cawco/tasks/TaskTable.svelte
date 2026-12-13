@@ -17,6 +17,7 @@
   import { Elevated } from "#lib/components/ui/elevated/index.js";
   import * as Table from "#lib/components/ui/table/index.js";
   import { IconChevronDown, IconChevronUp, IconNeedsYou } from "#lib/icons.js";
+  import { dueText } from "#lib/platform/due-text.svelte.js";
   import { plainClick } from "#lib/platform/plain-click.js";
   import { formatAgeShort } from "#lib/utils/time.js";
   /**
@@ -36,7 +37,6 @@
    * ledger shows them; the head's tick picks every row shown, or none. The
    * tick stands over the row's link, so a press on it never opens the task.
    */
-  import { clock } from "../home/home-state.svelte";
   import TodoCount from "./TodoCount.svelte";
 
   let {
@@ -387,7 +387,7 @@
                   class="num"
                   datetime={new Date(at).toISOString()}
                   title={new Date(at).toLocaleString()}
-                  >{formatAgeShort(at, clock.now)}</time
+                  >{dueText(at, formatAgeShort)}</time
                 >
               {/if}
             </Table.Cell>

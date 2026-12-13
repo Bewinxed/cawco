@@ -35,6 +35,7 @@
   import pickersRecentListBones from "#lib/components/ui/skeleton/bones/pickers-recent-list.bones.json";
   import pickersRecentListEmptyBones from "#lib/components/ui/skeleton/bones/pickers-recent-list.empty.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
+  import { dueText } from "#lib/platform/due-text.svelte.js";
   import { formatAgeShort, formatDistanceToNow } from "#lib/utils/time.js";
   import {
     type BranchOptions,
@@ -68,7 +69,6 @@
   } from "./grouping.svelte";
   import {
     archive,
-    clock,
     home,
     instanceTitle,
     lastAt,
@@ -142,7 +142,7 @@
 
   /** A row's age: when it last moved (a stored transcript, when its file last changed). */
   const ageAt = (at: number): string =>
-    at === 0 ? "" : formatAgeShort(at, clock.now);
+    at === 0 ? "" : dueText(at, formatAgeShort);
   const hintAt = (at: number): string =>
     at === 0
       ? "No activity recorded"
@@ -158,7 +158,6 @@
   /** What the older rule reads of the fleet. */
   const heldReading = railHeld<Reading>(() => ({
     lastAt,
-    now: clock.now,
     running: runningIds(),
   }));
   const reading = $derived(heldReading());

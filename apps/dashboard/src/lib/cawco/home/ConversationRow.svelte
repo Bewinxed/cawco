@@ -13,11 +13,12 @@
    */
   import { questionsOf } from "@cawco/core/question";
   import { needsRowWords } from "@cawco/core/words/needs-rows";
+  import { dueText } from "#lib/platform/due-text.svelte.js";
   import { rowHref } from "../links";
   import SessionMark from "../SessionMark.svelte";
   import { sessionMarkOf } from "../session-status";
-  import { span } from "../span";
-  import { type ConversationItem, clock } from "./home-state.svelte";
+  import { waitSpan } from "../span";
+  import type { ConversationItem } from "./home-state.svelte";
   import NeedsMeta from "./NeedsMeta.svelte";
   import NeedsRow from "./NeedsRow.svelte";
   import { answersHere } from "./needs-answer.svelte";
@@ -71,7 +72,7 @@
   share="pane:{item.instanceId}"
   title={item.title}
   {want}
-  wait={span(clock.now - item.raisedAt)}
+  wait={dueText(item.raisedAt, waitSpan)}
 >
   {#snippet lead()}
     <SessionMark {...sessionMarkOf(item.instanceId)} />

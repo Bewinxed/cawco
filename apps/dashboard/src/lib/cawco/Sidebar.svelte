@@ -47,6 +47,7 @@
     IconSettings,
     IconSun,
   } from "#lib/icons.js";
+  import { dueText } from "#lib/platform/due-text.svelte.js";
   import { type IdleBuild, whenIdle } from "#lib/platform/idle-build.svelte.js";
   import { track } from "#lib/platform/track.js";
   import { theme, toggleTheme } from "#lib/theme.svelte.js";
@@ -82,7 +83,6 @@
   } from "./home/grouping.svelte";
   import Home from "./home/Home.svelte";
   import {
-    clock,
     home,
     instanceTitle,
     isDelegate,
@@ -103,13 +103,7 @@
   import { machinesOnline } from "./MachinesButton.svelte";
   import MachinesList from "./MachinesList.svelte";
   import OlderRows, { olderOut } from "./OlderRows.svelte";
-  import {
-    DELEGATE_WINDOW,
-    failedIn,
-    listedOf,
-    type Reading,
-    runningIds,
-  } from "./older";
+  import { failedIn, listedOf, type Reading, runningIds } from "./older";
   import { openTrees, type TreeList } from "./open-trees.svelte";
   import PresenceMenu from "./PresenceMenu.svelte";
   import ProjectMark from "./ProjectMark.svelte";
@@ -253,8 +247,8 @@
 
   /**
    * The closed rail reads what it holds again once something it is read
-   * from has changed (the board's rows, the projects, what waits on you,
-   * the minute), in idle time and a second apart at most, so the open
+   * from has changed (the board's rows, the projects, what waits on you),
+   * in idle time and a second apart at most, so the open
    * takes in what changed since alone (rail-build `railHeld`).
    */
   function refreshHeld(): void {
@@ -287,8 +281,7 @@
       boardStore.listedInstances,
       boardStore.olderInstances,
       projectsStore.projects,
-      asksStore.waitingCount,
-      clock.now
+      asksStore.waitingCount
     );
     untrack(refreshHeld);
   });
@@ -406,14 +399,13 @@
   /** What the older rule reads of the fleet (older.ts). */
   const heldReading = railHeld<Reading>(() => ({
     lastAt,
-    now: clock.now,
     running: runningIds(),
   }));
   const reading = $derived(heldReading());
   /** A session row's age, as Recent says it. */
   const ageOf = (row: BoardRow): string => {
     const at = lastAt(row);
-    return at === 0 ? "" : formatAgeShort(at, clock.now);
+    return at === 0 ? "" : dueText(at, formatAgeShort);
   };
   const ageHint = (row: BoardRow): string => {
     const at = lastAt(row);
@@ -568,7 +560,7 @@
       return running;
     }
     const underOf = (row: BoardRow) => delegatesOf.get(row.id) ?? [];
-    const listed = listedOf(standing, underOf, reading, DELEGATE_WINDOW);
+    const listed = listedOf(standing, underOf, reading);
     const trees = standing.map((row) => branchOf(row, underOf(row), reading));
     const older = trees.filter((tree) => !listed.has(tree.row.id));
     return [

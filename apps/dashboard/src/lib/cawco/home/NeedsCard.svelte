@@ -79,6 +79,7 @@
     IconTailnetHttps,
     IconTick,
   } from "#lib/icons.js";
+  import { dueText } from "#lib/platform/due-text.svelte.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { isTyping } from "#lib/utils/typing.js";
   import CopyBox from "../CopyBox.svelte";
@@ -89,7 +90,7 @@
   import RowFault from "../RowFault.svelte";
   import SessionMark from "../SessionMark.svelte";
   import { sessionMarkOf } from "../session-status";
-  import { span } from "../span";
+  import { waitSpan } from "../span";
   import { decideAction } from "../stores/needs.svelte";
   import {
     answerDesignOffer,
@@ -539,7 +540,7 @@
     share="pane:{item.key}"
     title={item.title}
     want={leanWant}
-    wait={item.raisedAt === undefined ? null : span(clock.now - item.raisedAt)}
+    wait={item.raisedAt === undefined ? null : dueText(item.raisedAt, waitSpan)}
   >
     {#snippet lead()}
       {#if item.kind === "watch"}
