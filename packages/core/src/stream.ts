@@ -638,12 +638,15 @@ import type { TailnetServing } from "./tailnet-https";
  *    delegate puts to the person marks the conversation at the top of its
  *    chain alone (core activity.ts `shownNeedingYou`). A page built for
  *    128 reads the count, so it reloads first.
+ * 130: a project's row drops `newestTask`: a project's Caw is named by its
+ *    own title as every session is. A page built for 129 reads it, so it
+ *    reloads first.
  *
  * Two things hold across every version, because an older page finds its way
  * out through them: the snapshot is `kind: "instances"`, and it carries
  * `protocol`.
  */
-export const WIRE_PROTOCOL = 129;
+export const WIRE_PROTOCOL = 130;
 
 /**
  * The dashboard socket's address parameter a page names the board it holds

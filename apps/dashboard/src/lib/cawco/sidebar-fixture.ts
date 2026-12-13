@@ -5,18 +5,13 @@
  * the sidebar's states file (sidebar-live.svelte) and the design board's
  * Sidebar section, which draws that file's frames.
  *
- * Five projects across three areas, one with a long name; three machines,
+ * Four projects across three areas, one with a long name; three machines,
  * nimbus-build-02 away; sessions in every state the rail draws (working,
  * thinking, needs you, your turn unread and read, failed, on a machine
  * that is away), one with delegates under it (working, thinking, done,
  * failed, and two older ones folded into its "older" row), older sessions
  * in Recent's Older and behind the board (the hub's stored rows), and one
- * conversation open in front. Five projects' Caws stand in Recent, each
- * row saying what that Caw is on (caw-title.ts `cawTitle`): one by the
- * focus it set, one by the delegate it runs (Arabic linter, a project with
- * only its folder on the hub, as the owner's was on 2026-12-13), one by the
- * ask it waits on you with, one by its project's newest task, and one with
- * nothing on.
+ * conversation open in front.
  */
 
 import type { PermissionRequestFrame } from "@cawco/core/frames";
@@ -78,16 +73,7 @@ const PROJECTS: [id: string, name: string, area: string, machine: string][] = [
     BUILD,
   ],
   ["p-evals", "agent-evals", "area-research", NIMBUS],
-  ["p-arabic", "Arabic linter", "area-research", BUILD],
 ];
-
-/** The projects whose only place is their folder on the hub: no checkout on a machine. */
-const HUB_ONLY = new Set(["p-arabic"]);
-
-/** Each project's newest task, as the hub's index has it (core `ProjectRow.newestTask`); none for the rest. */
-const NEWEST_TASK: Record<string, string> = {
-  "p-evals": "Rerun the long-context suite on the new judge",
-};
 
 /** A project as `/api/projects` answers it, its one checkout on `machineId`. */
 const project = (
@@ -95,15 +81,13 @@ const project = (
   now: number
 ): ProjectRow => {
   const createdAt = new Date(now - 40 * DAY_MS).toISOString();
-  const hubOnly = HUB_ONLY.has(id);
-  const caw = CAWS.find((one) => one.project === id);
   return {
     account: null,
     accountAtLimit: "wait",
     areaId,
     cawHarness: "claude",
     cawModel: null,
-    conversationInstanceId: caw ? idOf(caw.n) : null,
+    conversationInstanceId: null,
     createdAt,
     eventsOn: true,
     id,
@@ -118,19 +102,18 @@ const project = (
         createdAt,
         found: true,
         id: `${id}-place`,
-        isPrimary: !hubOnly,
-        kind: hubOnly ? "hub" : "checkout",
+        isPrimary: true,
+        kind: "checkout",
         locateTo: null,
-        machineId: hubOnly ? "hub" : machineId,
+        machineId,
         made: false,
         missing: false,
-        path: hubOnly ? `projects/${id}` : `/srv/${id.slice(2)}`,
+        path: `/srv/${id.slice(2)}`,
         projectId: id,
         within: [],
       },
     ],
-    primaryPlaceId: hubOnly ? null : `${id}-place`,
-    newestTask: NEWEST_TASK[id] ?? null,
+    primaryPlaceId: `${id}-place`,
   };
 };
 
@@ -241,90 +224,6 @@ const SESSIONS: Seed[] = [
     ago: 8 * DAY_MS,
   },
 ];
-
-/**
- * The projects' Caws, each its project's conversation, asleep and written
- * to: `title` as the hub holds it ("Caw" until it names its focus), and
- * the delegate it runs, if any.
- */
-const CAWS: {
-  ago: number;
-  /** The question it waits on you with, if any. */
-  asks?: string;
-  n: number;
-  project: string;
-  runs?: { n: number; title: string };
-  title: string;
-}[] = [
-  {
-    n: 50,
-    project: "p-cockpit",
-    title: "Plan the rail's move to the kit",
-    ago: 20 * MINUTE_MS,
-  },
-  {
-    n: 51,
-    project: "p-arabic",
-    title: "Caw",
-    ago: 9 * HOUR_MS,
-    runs: { n: 55, title: "Measure Arabic encoders for reader" },
-  },
-  { n: 52, project: "p-evals", title: "Caw", ago: 3 * HOUR_MS },
-  {
-    n: 54,
-    project: "p-northwind",
-    title: "Caw",
-    ago: 50 * MINUTE_MS,
-    asks: "Which ledger should the old invoices move to?",
-  },
-  { n: 53, project: "p-landing", title: "Caw", ago: 2 * HOUR_MS },
-];
-
-/** Each Caw's row, and the delegate it runs, as the hub files them. */
-function cawsOf(now: number): InstanceRow[] {
-  return CAWS.flatMap((caw) => {
-    const row: InstanceRow = {
-      ...rowOf(
-        {
-          n: caw.n,
-          harness: "claude",
-          title: caw.title,
-          project: caw.project,
-          doing: "read",
-          ago: caw.ago,
-        },
-        now
-      ),
-      origin: "project",
-      ...(HUB_ONLY.has(caw.project)
-        ? { cwd: `/home/dev/.local/share/cawco/projects/${caw.project}` }
-        : {}),
-    };
-    if (!caw.runs) {
-      return [row];
-    }
-    const delegate: InstanceRow = {
-      ...rowOf(
-        {
-          n: caw.runs.n,
-          harness: "claude",
-          title: caw.runs.title,
-          project: caw.project,
-          doing: "working",
-          ago: 0,
-        },
-        now
-      ),
-      cwd: row.cwd,
-      origin: "delegate",
-      parentInstanceId: row.id,
-      wroteAt: null,
-      createdAt: now - 40 * MINUTE_MS,
-      updatedAt: now - MINUTE_MS,
-    };
-    return [{ ...row, runningDelegates: 1 }, delegate];
-  });
-}
 
 /** The harness the fleet's session `id` runs on (the parts' fixtures name it by its id). */
 export const harnessOf = (id: string): HarnessKind =>
@@ -496,55 +395,6 @@ const ask = (instanceId: string, now: number): PermissionRequestFrame => ({
   },
 });
 
-/** The question a Caw waits on you with. */
-const cawAsk = (
-  instanceId: string,
-  question: string,
-  now: number
-): PermissionRequestFrame => ({
-  kind: "permission_request",
-  instanceId,
-  requestId: `sidebar-caw-ask-${instanceId}`,
-  harness: "claude",
-  input: {
-    questions: [
-      {
-        question,
-        header: "Ledger",
-        multiSelect: false,
-        options: [
-          { label: "The new ledger", description: "Move every open invoice" },
-          {
-            label: "Keep them where they are",
-            description: "Move only new ones",
-          },
-        ],
-      },
-    ],
-  },
-  toolName: "AskUserQuestion",
-  raisedAt: now - 12 * MINUTE_MS,
-  presentation: {
-    asker: "Caw",
-    changes: [],
-    fields: [],
-    summary: question,
-  },
-});
-
-/** The asks waiting on you: the session that needs you's, and each Caw's question. */
-function askAll(now: number): void {
-  const needs = SESSIONS.find((seed) => seed.doing === "needs");
-  if (needs) {
-    takePermissionRequest(ask(idOf(needs.n), now));
-  }
-  for (const caw of CAWS) {
-    if (caw.asks) {
-      takePermissionRequest(cawAsk(idOf(caw.n), caw.asks, now));
-    }
-  }
-}
-
 let seeded = false;
 
 /**
@@ -579,7 +429,6 @@ export function seedSidebar(): void {
       row.id === OPEN_SESSION ? { ...row, runningDelegates: 2 } : row
     ),
     ...delegates.map((one) => one.row),
-    ...cawsOf(now),
   ];
   const moved = adoptRows(rows);
   if (moved) {
@@ -596,11 +445,7 @@ export function seedSidebar(): void {
   for (const row of rows) {
     const seed = SESSIONS.find((one) => idOf(one.n) === row.id);
     const doing =
-      seed?.doing ??
-      delegates.find((one) => one.row.id === row.id)?.doing ??
-      (CAWS.some((caw) => caw.runs && idOf(caw.runs.n) === row.id)
-        ? "working"
-        : undefined);
+      seed?.doing ?? delegates.find((one) => one.row.id === row.id)?.doing;
     if (row.status === "running" && doing) {
       const at =
         doing === "working" || doing === "thinking"
@@ -609,7 +454,10 @@ export function seedSidebar(): void {
       takePulse(row.id, pulse(row.id, doing, at));
     }
   }
-  askAll(now);
+  const needs = SESSIONS.find((seed) => seed.doing === "needs");
+  if (needs) {
+    takePermissionRequest(ask(idOf(needs.n), now));
+  }
 
   // The open conversation, in front: the rail marks its row.
   Object.assign(page, {

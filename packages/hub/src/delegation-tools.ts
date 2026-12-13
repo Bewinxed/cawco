@@ -1617,11 +1617,11 @@ const BLOCKS =
   "Blocks: a block is a small UI drawn inline in this chat's transcript, between your reply's paragraphs, and read on a desk and on a phone. When a reply compares options, tracks many items, or shows figures, a chart or a diagram, draw it as a block in place of a markdown table. Prose stays prose. A block shows a page or a design live with Preview, and asks a quick choice with a Pick, each option under what shows it, answered where it is drawn as an ask is; a choice a task waits on by its handle goes on a decision page. Load the inline-block skill before your first block.";
 
 /**
- * How a project's Caw names itself: by its focus, the one line its row in
- * the sidebar says beside Caw's mark, under its project's name (the
- * dashboard's caw-title.ts `cawTitle`; set_title refuses "Caw" and the project's name,
- * session-calls.ts `cawTitleProblem`). The owner's pick, 2026-12-13: the
- * row says what Caw is on now.
+ * How a project's Caw names itself: by its focus, set with set_title as any
+ * session names itself, and shown as is wherever a session's name shows,
+ * beside Caw's mark under its project's name (set_title refuses "Caw" and
+ * the project's name, session-calls.ts `cawTitleProblem`). The owner's pick,
+ * 2026-12-13: the row says what Caw is on now.
  */
 const CAW_TITLE =
   "This session is its project's Caw. Its title is its focus, what you are on now, read in the sidebar beside Caw's mark under the project's name: as a turn starts on an ask, task or report that moves your focus, call set_title with the new one, like 'Measure Arabic encoders for reader'.";

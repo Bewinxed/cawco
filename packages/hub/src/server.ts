@@ -9331,19 +9331,6 @@ export const createServer = (
     "designApproval",
     () => Promise.resolve(undefined)
   );
-  /**
-   * A write to the task index, and every dashboard told to read the
-   * projects again when it moved a project's newest task (its title, or
-   * which one it is): a project's row carries it (core `ProjectRow.newestTask`).
-   */
-  const tasksMoved = (projectIds: readonly string[], write: () => void) => {
-    const ids = [...new Set(projectIds)];
-    const before = ids.map((id) => db.newestTaskTitle(id));
-    write();
-    if (ids.some((id, at) => db.newestTaskTitle(id) !== before[at])) {
-      projectsChanged();
-    }
-  };
   const tasks = createTasks({
     // The routines (routines.ts), made further down: a task's routine and its runs, and a session's move of one to done.
     routines: () => leadRunsPort.now(),
@@ -9370,13 +9357,8 @@ export const createServer = (
     index: db.taskIndex,
     lifetime,
     waiters: db.taskWaiters,
-    put: (rows) =>
-      tasksMoved(
-        rows.map((row) => row.projectId),
-        () => db.putTaskIndex(rows)
-      ),
-    drop: (projectId, paths) =>
-      tasksMoved([projectId], () => db.dropTaskIndex(projectId, paths)),
+    put: db.putTaskIndex,
+    drop: db.dropTaskIndex,
     links: (projectId, taskId) => {
       const held = db.trackers.held(projectId, taskId);
       // The sync's own problem is its record link's, never the item's: a

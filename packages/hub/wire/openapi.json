@@ -59601,10 +59601,6 @@
           "name": {
             "type": "string"
           },
-          "newestTask": {
-            "description": "The title of its newest task (the highest id), null with none: what a\nCaw with no focus of its own stands for in the sidebar (the dashboard's\ncaw-title.ts `cawTitle`). Read again on `projects.changed`, which the hub sends as it\nchanges (server.ts `tasksMoved`). Absent from a hub before it.",
-            "type": "string"
-          },
           "outsiders": {
             "$ref": "#/components/schemas/OutsiderRule",
             "description": "What an issue or comment from an outsider does (hub outsiders.ts): held in Needs you, or a session started."
@@ -80811,9 +80807,6 @@
             "type": "string"
           },
           "name": {
-            "type": "string"
-          },
-          "newestTask": {
             "type": "string"
           },
           "onCap": {
@@ -103704,9 +103697,6 @@
               "type": "string"
             },
             "name": {
-              "type": "string"
-            },
-            "newestTask": {
               "type": "string"
             },
             "onCap": {
@@ -128169,9 +128159,6 @@
             "type": "string"
           },
           "name": {
-            "type": "string"
-          },
-          "newestTask": {
             "type": "string"
           },
           "onCap": {
@@ -173609,9 +173596,6 @@
           "name": {
             "type": "string"
           },
-          "newestTask": {
-            "type": "string"
-          },
           "onCap": {
             "$ref": "#/components/schemas/OnCap"
           },
@@ -183359,9 +183343,6 @@
           "name": {
             "type": "string"
           },
-          "newestTask": {
-            "type": "string"
-          },
           "onCap": {
             "$ref": "#/components/schemas/OnCap"
           },
@@ -183942,9 +183923,6 @@
             "type": "string"
           },
           "name": {
-            "type": "string"
-          },
-          "newestTask": {
             "type": "string"
           },
           "onCap": {
@@ -237358,9 +237336,6 @@
             "type": "string"
           },
           "name": {
-            "type": "string"
-          },
-          "newestTask": {
             "type": "string"
           },
           "onCap": {
