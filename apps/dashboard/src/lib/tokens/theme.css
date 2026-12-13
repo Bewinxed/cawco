@@ -296,15 +296,16 @@
     var(--spacing-control-md) + 2 * var(--spacing-bar-inset)
   );
   /* The window's top bar (Shell): its height, which what floats under it
-     clears; and the room over its glass, centred in it on a desk (its
-     phone tabs' centre line, off the grid, is `--top-bar-tabs` below). */
+     clears, its items' own on a desk (below, at the desk's width); and the
+     room over its glass on a phone (its tabs' centre line, off the grid, is
+     `--top-bar-tabs` below). */
   --spacing-top-bar: var(--spacing-control-lg);
   /* Every item the desk's top bar holds outside a glass, the session tabs
      and its word actions (TopBarItem), one height, centred on the bar. */
   --spacing-top-bar-item: var(--spacing-control-sm);
-  /* The desk bar's room over its items: the tabs stand on its floor, and
-     everything else on the bar (the sidebar toggle, the brand, Start
-     session) centres on the tabs' line, this far down. */
+  /* The bar's room over its items: none on a desk, where the bar is its
+     items' height; everything on the bar (the sidebar toggle, the brand,
+     Start session) centres on the tabs' line, this far down. */
   --spacing-top-bar-drop: calc(
     var(--spacing-top-bar) - var(--spacing-top-bar-item)
   );
@@ -2397,6 +2398,17 @@
     --top-bar-tabs: calc(
       var(--spacing-top-bar) - var(--spacing-control-md) / 2
     );
+  }
+  /* A desk's top bar is as tall as its row: its items (the session tabs,
+     the sidebar's toggle and the brand, Files, Ask Caw) fill it, centred,
+     with no room over them (the owner, 2026-12-13: "plenty of space in the
+     top bar above it for absolutely no reason"). A phone's keeps its
+     glass's room. */
+  @media (width >= 900px) {
+    :root,
+    [data-tokens] {
+      --spacing-top-bar: var(--spacing-top-bar-item);
+    }
   }
   /* The body size the type scale is worked from (`--text-base`, @theme
      above), and where its steps are worked again:

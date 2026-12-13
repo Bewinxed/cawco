@@ -10,7 +10,7 @@
  * (motion/keyed; DESIGN.md, The Frequency Rule).
  */
 
-export type GlassCard = "caw" | "machines" | "jump" | "files";
+export type GlassCard = "caw" | "machines" | "jump";
 
 class BarGlass {
   /** The card asked for: what the glass's card shows, or null for shut. */

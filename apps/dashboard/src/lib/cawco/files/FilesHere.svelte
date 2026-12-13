@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
-   * The conversation on screen's Files list, where it stands (the bar's card,
-   * FilesFace; the phone's drawer, FilesSheet), and what its rows do there.
+   * A conversation's Files list, where it stands (the pane's Files tab,
+   * FilesView), and what its rows do there.
    * Choosing an artifact shows it in the session's own panel and Files goes
    * (`close`); chosen from the keyboard, the focus goes on to the panel's
    * name. The artifact the hub would not show is said over the list, with
@@ -25,19 +25,18 @@
     type AttachmentRow,
     askForAPage,
     attachToSession,
-    files,
     focusPanelName,
   } from "./files.svelte";
 
   let {
-    instanceId: given,
+    instanceId,
     close,
     leave = close,
     picked = close,
     segmented = false,
   }: {
-    /** The session whose files these are; the conversation on screen's (`files.session`) where none is given. */
-    instanceId?: string;
+    /** The session whose files these are. */
+    instanceId: string;
     close: () => void;
     /** An artifact chosen has been shown in the session's panel; `close` unless said. */
     picked?: () => void;
@@ -47,7 +46,6 @@
     segmented?: boolean;
   } = $props();
 
-  const instanceId = $derived(given ?? files.session);
   const pickKey = $derived(`files-pick:${instanceId}`);
   const pickRefused = $derived.by(() => {
     const said = refusals.get(pickKey);
@@ -141,16 +139,14 @@
   }
 </script>
 
-{#if instanceId}
-  {#key instanceId}
-    <FilesList
-      {instanceId}
-      onask={ask}
-      onattach={attach}
-      onpick={pick}
-      onshow={show}
-      {pickRefused}
-      {segmented}
-    />
-  {/key}
-{/if}
+{#key instanceId}
+  <FilesList
+    {instanceId}
+    onask={ask}
+    onattach={attach}
+    onpick={pick}
+    onshow={show}
+    {pickRefused}
+    {segmented}
+  />
+{/key}

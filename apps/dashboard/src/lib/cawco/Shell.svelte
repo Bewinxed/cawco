@@ -85,11 +85,10 @@
   import { continuing } from "./continue.svelte";
   import DeskRail from "./DeskRail.svelte";
   import EdgePull from "./EdgePull.svelte";
-  import FilesSheet from "./files/FilesSheet.svelte";
-  import { files, filesCount, followFiles } from "./files/files.svelte";
   import { findIn } from "./find/conversation-find.svelte";
   import GlassCard from "./GlassCard.svelte";
   import HubBand from "./HubBand.svelte";
+  import CawFace from "./home/CawFace.svelte";
   import { deviceRatio } from "./home/device-ratio.svelte";
   import { askCount, home } from "./home/home-state.svelte";
   import { peekBeside } from "./home/peek.svelte";
@@ -1463,36 +1462,6 @@
   });
 
   /**
-   * Files follows the conversation on screen:
-   * the bar's item and the phone's sidebar row count it, and its card and
-   * its drawer hold it. None closes the drawer.
-   */
-  const filesSession = $derived(
-    onSession && workspace.activeSessionId ? workspace.activeSessionId : null
-  );
-  $effect(() => {
-    const id = filesSession;
-    untrack(() => {
-      if (files.session !== id) {
-        files.sheet = files.sheet && id !== null;
-      }
-      files.session = id;
-    });
-  });
-  $effect(() => {
-    followFiles(files.session);
-  });
-  // Files is a card of the wide bar's glass, and a drawer on a phone: one
-  // asked for across the drawer's line goes where that width keeps it.
-  $effect(() => {
-    if (railed === false && barGlass.open === "files") {
-      untrack(() => {
-        barGlass.open = null;
-        files.sheet = true;
-      });
-    }
-  });
-  /**
    * Add machine's window, opened from the machines in the phone's sheet (a
    * way in, an install's row): the sheet goes as its drawer rises, and the
    * window gives the focus back to what invoked the sheet, the burger.
@@ -1532,13 +1501,6 @@
       }
     });
   });
-
-  /** Files' drawer, from the sidebar's row: the sidebar goes as it rises. */
-  function openFilesSheet() {
-    files.returnTo = burger;
-    railOpen = false;
-    files.sheet = true;
-  }
 
   /**
    * What the bar names: the page's own name where it has one (a
@@ -1983,7 +1945,7 @@
            and the glass takes its own back, as the toggle does. -->
       <div
         data-slot="right"
-        class="relative ms-auto flex min-w-0 items-center desk:self-stretch desk:items-end group-data-hosting/top:flex-none group-data-hosting/top:ps-space-3 max-desk:self-stretch max-desk:group-data-hosting/top:flex-initial max-desk:group-data-hosting/top:ps-0 coarse:portrait:group-data-hosting/top:flex-initial coarse:portrait:group-data-hosting/top:ps-0 max-desk:group-data-floating/top:[&>*]:pointer-events-auto group-data-under/top:[&>*]:pointer-events-auto"
+        class="relative ms-auto flex min-w-0 items-center desk:self-stretch group-data-hosting/top:flex-none group-data-hosting/top:ps-space-3 max-desk:self-stretch max-desk:group-data-hosting/top:flex-initial max-desk:group-data-hosting/top:ps-0 coarse:portrait:group-data-hosting/top:flex-initial coarse:portrait:group-data-hosting/top:ps-0 max-desk:group-data-floating/top:[&>*]:pointer-events-auto group-data-under/top:[&>*]:pointer-events-auto"
       >
         <!-- On a desk the bar's end holds quiet words at the tabs' height
              (TopBarItem): Files, while a conversation is on screen, its
@@ -1999,15 +1961,11 @@
              (`railed` null) both are drawn and the stylesheet shows one. -->
         {#if railed !== false}
           <div class="hidden desk:contents">
-            <!-- On the bar's floor, as the tabs stand, at their height. -->
-            {#if filesSession}
-              <TopBarItem
-                count={filesCount(filesSession) ?? 0}
-                label={shellWords.files}
-                onclick={() => barGlass.toggle("files")}
-                opens="files"
-              />
-            {/if}
+            <!-- At the tabs' height, centred on the bar's one row. -->
+            <!-- Caw's face, his compacted head as the phone's glass shows
+                 it, and what waits on the person counted after it; no
+                 words (the owner, 2026-12-13: "IT SHOULDN'T SAY SHIT"),
+                 its name a reader's. -->
             <TopBarItem
               controls="caw-column"
               count={askCount(home.needs)}
@@ -2015,7 +1973,11 @@
               onclick={() => {
                 cawPanel.open = !cawPanel.open;
               }}
-            />
+            >
+              {#snippet face()}
+                <CawFace size={24} status="compacted" />
+              {/snippet}
+            </TopBarItem>
             {@render paneToggle()}
           </div>
         {/if}
@@ -2156,7 +2118,6 @@
                   build={railBuild}
                   held={!railOpen}
                   {narrow}
-                  onfiles={openFilesSheet}
                   onsearch={() => fromSheet("jump")}
                   sheet
                 />
@@ -2183,18 +2144,18 @@
       >
         {#if railed === false}
           <!-- The screen's left edge, where a finger pulls the sidebar out,
-             and its right edge, where one pulls Files out of a
-             conversation, the same gesture mirrored. -->
+             and its right edge, where one pulls the conversation's own pane
+             up (its Preview, Changes and Files), the same gesture mirrored. -->
           <EdgePull
             onpull={() => {
               railOpen = true;
             }}
             side="left"
           />
-          {#if files.session}
+          {#if paneInFront && !paneInFront.open}
             <EdgePull
               onpull={() => {
-                files.sheet = true;
+                paneInFront?.toggle();
               }}
               side="right"
             />
@@ -2322,7 +2283,7 @@
   </div>
 
   <!-- The hanging cards' layer (hang-layer): the glass's one card (Caw's
-       panel, the machines, Jump or Files; bar-glass), drawn in it; the
+       panel, the machines or Jump; bar-glass), drawn in it; the
        session card stands where its tab opens it (PaneTabs), in this
        shell's container (`hang-layer-screen` says its height there). They
        take their form from a `shell` container as the glass does (HangCard
@@ -2340,10 +2301,6 @@
   >
     <GlassCard />
   </div>
-  {#if railed === false}
-    <!-- Files on a phone: the house bottom drawer. -->
-    <FilesSheet />
-  {/if}
   <!-- One Add machine window for every entry that adds one, and every
        install's row that opens it again (connect/installs.svelte.ts). -->
   <ConnectWindow />

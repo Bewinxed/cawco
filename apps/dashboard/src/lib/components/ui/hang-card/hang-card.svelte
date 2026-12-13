@@ -182,14 +182,12 @@
   import { outlineLayer } from "./hang-outline.js";
 
   /** The glass card's faces (GlassCard's `Card`), the session card, and a card of settings rows (the design graph's view). */
-  type Frame = "caw" | "machines" | "jump" | "files" | "details" | "settings";
+  type Frame = "caw" | "machines" | "jump" | "details" | "settings";
   /**
    * Each face's frame, read off what its custom properties hold (on the card,
    * below): Caw's panel `c-panel-w` wide with its rows `--spacing-space-2` in; the
    * machines `c-machines-w`; Jump `c-find-w` wide and its foot clear of the
-   * screen's, a full sheet on a phone; Files as Caw's panel, its rows
-   * `--spacing-space-2` in, as tall as what it holds up to his panel's height or the
-   * room under the glass; a card of settings as wide as its rows hold,
+   * screen's, a full sheet on a phone; a card of settings as wide as its rows hold,
    * padded by them, never past the screen less its edges. Each stands `c-pop-edge` in from the screen's edge
    * on either side (DESIGN.md, Breakpoints: popovers widen to the viewport
    * less 24px); on a phone each keeps the bar's `c-bar-phone-edge` on
@@ -211,7 +209,6 @@
     caw: "w-frame-w @max-desk/shell:w-frame-w-narrow gap-0 p-space-2",
     machines: "w-frame-w gap-0",
     jump: "w-frame-w max-h-frame-h gap-0 p-0 @max-desk/shell:h-frame-h @max-desk/shell:w-frame-w-narrow",
-    files: "flex w-frame-w max-h-frame-h flex-col gap-0 p-space-2",
     settings: "w-max max-w-frame-w gap-0 p-0",
     details:
       "flex max-h-hang-details-h overflow-hidden overscroll-contain p-0 @max-phone/shell:max-h-hang-details-h-phone",
@@ -235,10 +232,6 @@
       w: `min(calc(var(--spacing) * 130), ${ROOM})`,
       narrow: ROOM_NARROW,
       h: "calc(100dvh - var(--spacing-control-lg) - var(--spacing-space-6))",
-    },
-    files: {
-      w: `min(calc(var(--spacing) * 95), ${ROOM})`,
-      h: "min(calc(var(--spacing) * 160), calc(85dvh - 2px))",
     },
     details: {},
     settings: { w: ROOM },
