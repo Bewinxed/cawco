@@ -135,7 +135,7 @@
 </script>
 
 <div
-  class="@container/shell contain-layout relative flex h-40 w-full flex-col text-tx"
+  class="contain-layout relative flex h-40 w-full flex-col text-tx"
   data-hang-layer={layer.id}
   {@attach hover}
 >

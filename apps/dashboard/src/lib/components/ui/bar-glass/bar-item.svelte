@@ -47,7 +47,7 @@
            ring over his own box, as the sidebar toggle's is, and a finger's
            44px area from the glass's leading edge across the bar's margin to
            the screen's edge, as the toggle's starts at the other. */
-        head: "grid w-glass-item place-items-center p-0 tap-highlight-none @max-desk/shell:focus-inset @max-desk/shell:coarse:after:start-0 @max-desk/shell:coarse:after:end-auto @max-desk/shell:coarse:after:top-caw-hit-top @max-desk/shell:coarse:after:bottom-auto @max-desk/shell:coarse:after:size-control-lg",
+        head: "grid w-glass-item place-items-center p-0 tap-highlight-none max-desk:focus-inset max-desk:coarse:after:start-0 max-desk:coarse:after:end-auto max-desk:coarse:after:top-caw-hit-top max-desk:coarse:after:bottom-auto max-desk:coarse:after:size-control-lg",
       },
       /** A title's lines: one, the bar item's height, or two (`two`, the title over its description), its box growing with them and its corners a card's, never a tall capsule. */
       lines: {
@@ -60,11 +60,11 @@
         attn: "[&>[data-slot=bar-symbol]]:text-caution",
         fail: "[&>[data-slot=bar-symbol]]:text-danger",
       },
-      /** Drawn only from the phone breakpoint up (`wide`), or only on the desk's glass, gone from the phone's (`desk`: the shell container's desk line). */
+      /** Drawn only from the phone breakpoint up (`wide`), or only on the desk's glass, gone from the phone's (`desk`: the window's desk line). */
       layout: {
         all: "",
         wide: "max-phone:hidden",
-        desk: "@max-desk/shell:hidden",
+        desk: "max-desk:hidden",
       },
     },
     compoundVariants: [

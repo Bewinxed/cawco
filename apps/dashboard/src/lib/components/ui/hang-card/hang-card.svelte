@@ -40,10 +40,9 @@
    * `glass`: from the top bar's glass. Its shadow is the picture the Shell
    * draws once (motion/hung-shadow) as its border-image, under its own
    * surface (the `hung-surface` element); its box-shadow keeps its ring.
-   * A phone is the `shell` container under the desk line (`@max-desk/shell`,
-   * as BarGlass reads it), never the window's: the card stands inside the
-   * shell it hangs in, so it takes its form from that shell's width in the
-   * app, in a canvas frame and in an embed alike.
+   * A phone is the window under the desk line (`max-desk`, as BarGlass
+   * reads it): the Shell is as wide as the window, and a canvas frame is a
+   * window of its own width, so the card takes the same form in each.
    *
    * A card rehearsing its next face (GlassCard's `data-rehearsing`) is laid
    * out unseen.
@@ -140,9 +139,9 @@
    * of the ladder's `--float-shadow` the Shell draws once (motion/hung-shadow), its
    * ring still its own box-shadow,
    * over its own surface (`hung-surface`). It is drawn where it is
-   * mounted, as every float is (ui/top-layer), so it stands in the `shell` container its site
-   * gives it (the Shell's layer, a states frame's) and takes its form from
-   * that shell's width.
+   * mounted, as every float is (ui/top-layer), on the layer its site gives
+   * it (the Shell's, a states frame's), and takes its form from the
+   * window's width.
    */
   import {
     type ContextMenu as ContextMenuPrimitive,
@@ -194,33 +193,31 @@
    * on either side (DESIGN.md, Breakpoints: popovers widen to the viewport
    * less 24px); on a phone each keeps the bar's `c-bar-phone-edge` on
    * either side, its trailing edge under Caw's glass's. The screen
-   * is the `shell` container the card stands in (Shell's, or a states
-   * frame's): its width `100cqi` and its phone `@max-desk/shell`, so a
-   * frame of a phone's width draws the phone's card on a desk's page.
+   * is the window: its width `100vw` and its phone `max-desk`, so a frame
+   * of a phone's width (a window of its own) draws the phone's card.
    *
    * The session card (`details`, PaneTabs) holds its own head and body to
    * its edge and scrolls inside them: no padding, its overflow clipped and
    * contained, never taller than its cap or the room bits-ui measures under
    * its tab, and on a phone than the screen under the bar less its margins
-   * and the safe area. Its screen is the `shell` container round where it
-   * opens (the Shell's, a frame's hang layer): a phone is that container
-   * under the phone line (`@max-phone/shell`), and its height its
-   * `--shell-h`.
+   * and the safe area. Its screen is the window: a phone is the window
+   * under the phone line (`max-phone`), and its height the `--shell-h` of
+   * the layer round where it opens (the Shell's, a frame's hang layer).
    */
   const FRAMES: Record<Frame, string> = {
-    caw: "w-frame-w @max-desk/shell:w-frame-w-narrow gap-0 p-space-2",
+    caw: "w-frame-w max-desk:w-frame-w-narrow gap-0 p-space-2",
     machines: "w-frame-w gap-0",
-    jump: "w-frame-w max-h-frame-h gap-0 p-0 @max-desk/shell:h-frame-h @max-desk/shell:w-frame-w-narrow",
+    jump: "w-frame-w max-h-frame-h gap-0 p-0 max-desk:h-frame-h max-desk:w-frame-w-narrow",
     files: "flex w-frame-w max-h-frame-h flex-col gap-0 p-space-2",
     settings: "w-max max-w-frame-w gap-0 p-0",
     details:
-      "flex max-h-hang-details-h overflow-hidden overscroll-contain p-0 @max-phone/shell:max-h-hang-details-h-phone",
+      "flex max-h-hang-details-h overflow-hidden overscroll-contain p-0 max-phone:max-h-hang-details-h-phone",
   };
-  /** The shell less a floating card's edge each side. */
-  const ROOM = "calc(100cqi - 2 * var(--spacing-space-3))";
-  /** The shell less the phone bar's edge each side and the trailing safe area. */
+  /** The window less a floating card's edge each side. */
+  const ROOM = "calc(100vw - 2 * var(--spacing-space-3))";
+  /** The window less the phone bar's edge each side and the trailing safe area. */
   const ROOM_NARROW =
-    "calc(100cqi - 2 * var(--spacing-space-3) - env(safe-area-inset-right, 0px))";
+    "calc(100vw - 2 * var(--spacing-space-3) - env(safe-area-inset-right, 0px))";
   /** The numbers each face's frame reads (`--frame-w`, `--frame-w-narrow`, `--frame-h`). */
   const FRAME_SIZES: Record<
     Frame,

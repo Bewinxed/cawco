@@ -385,8 +385,8 @@
      Both are the kit's floating surfaces, detached a step under the tab's
      whole box (`.tab`), however they were opened: the card is the
      popover's, the menu the context menu's. The card renders where it opens,
-     in the top layer, and takes its form from the `shell` container round
-     it (the Shell's, `--shell-h` its height). */
+     in the top layer, and takes its form from the window's width, its
+     height the `--shell-h` of the Shell round it. */
   /** The tab's box, the card's anchor, by the tab's id. */
   function anchorOf(id: string): HTMLElement | null {
     return (
@@ -1447,8 +1447,8 @@
   }}
   open={detailsOpen}
 >
-  <!-- Where it opens (ui/top-layer), its screen the `shell` container round
-       it (the Shell's, or a frame's hang layer). 416px wide, the screen less its margins on a phone;
+  <!-- Where it opens (ui/top-layer), its screen the window, its height
+       the layer's round it (the Shell's, or a frame's hang layer). 416px wide, the screen less its margins on a phone;
        never taller than its cap, and its layer caps it where it would run
        past the screen's foot. -->
   <Popover.Content

@@ -15,8 +15,8 @@
    * rows where SessionDetails stands, so no store is read; or, given
    * `children`, the card a bench draws in it (the real SessionDetails on
    * its bench's stores, accounts/limit-picker-bench). The frame is the
-   * card's hang layer (hang-layer): a `shell` container of the width asked
-   * for, its height said as `--shell-h`, the card drawn in it where it opens,
+   * card's hang layer (hang-layer): as wide as asked (its window's width),
+   * its height said as `--shell-h`, the card drawn in it where it opens,
    * as the app draws it in the Shell's. Its form is the frame's: the desk's
    * 416px card at 1440, the phone's margin to margin at 390, its height held
    * under the phone's screen.
@@ -33,7 +33,7 @@
     rows = [],
     children,
   }: {
-    /** The frame's width, px: the shell container's. */
+    /** The frame's width, px: its window's. */
     width: number;
     /** The frame's height, px: the screen the card hangs in. */
     height: number;
@@ -73,7 +73,7 @@
 <div
   bind:this={shell}
   data-layer-frame
-  class="@container/shell contain-layout relative w-(--frame-w) h-(--frame-h) ground-here"
+  class="contain-layout relative w-(--frame-w) h-(--frame-h) ground-here"
   data-hang-layer={layer.id}
   style:--frame-h={`${height}px`}
   style:--frame-w={`${width}px`}

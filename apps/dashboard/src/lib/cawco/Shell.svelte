@@ -1654,10 +1654,12 @@
        on an iPhone (the owner's recording, 2026-12-11), so the app stood
        shifted down with black above it once the keyboard had gone. Out of
        the page's flow, it never makes the page taller than the window, so
-       no scroll is left once a keyboard goes. As wide as the window, it is
-       the `shell` container the bar's glass takes its form from (BarGlass
-       `@max-desk/shell`): the bar beside a docked rail is narrower than
-       the window, so it could not be. `data-first-paint` while it still
+       no scroll is left once a keyboard goes. As wide as the window, so the
+       bar's glass takes its form from the window's width (BarGlass
+       `max-desk`), never the bar's: the bar beside a docked rail is
+       narrower than the window. It is no size container: in WebKit every
+       style change inside one re-resolved its queries and laid the page out
+       three times. `data-first-paint` while it still
        draws the server's answers (first-render.svelte.ts), until the
        release a frame after mount; `data-first-render` from that release
        on, the page drawing its own answers (what the probe kit's page-ready
@@ -1670,7 +1672,7 @@
     data-under-wide={underSides?.wide || undefined}
     data-under-drawer={underSides?.drawer || undefined}
     data-under-upright={underSides?.upright || undefined}
-    class="@container/shell hang-layer-screen fixed inset-x-0 top-0 flex flex-col h-dvh ground-here overflow-hidden under:head-fade-scope"
+    class="hang-layer-screen fixed inset-x-0 top-0 flex flex-col h-dvh ground-here overflow-hidden under:head-fade-scope"
   >
     <!-- The bar: the comp's height (`--spacing-top-bar`, so what floats under
          it lands under it); hosted tabs stand on its floor. The
@@ -2263,18 +2265,18 @@
   <!-- The hanging cards' layer (hang-layer): the glass's one card (Caw's
        panel, the machines, Jump or Files; bar-glass), drawn in it; the
        session card stands where its tab opens it (PaneTabs), in this
-       shell's container (`hang-layer-screen` says its height there). They
-       take their form from a `shell` container as the glass does (HangCard
-       `@max-desk/shell`, `@max-phone/shell`, `100cqi`): this layer, as wide
-       as the shell above, its height the window's (`--shell-h`). Not inside
-       the shell itself: a container is a stacking context, so a held toast
+       shell's layer (`hang-layer-screen` says its height there). They take
+       their form from the window's width as the glass does (HangCard
+       `max-desk`, `max-phone`, `100vw`), on this layer, as wide as the
+       shell above, its height the window's (`--shell-h`). Not inside the
+       shell itself: the shell is a stacking context, so a held toast
        or a sheet on the page's own layers would stand over a card there;
        here they stand on the hang layer, over those and under every
        floating surface, so a list opened from a card stands over it and over
        the session card's outline (hang-outline), at the window's origin, so
        their place is the window's. -->
   <div
-    class="@container/shell hang-layer-screen fixed inset-x-0 top-0 z-(--layer-hang)"
+    class="hang-layer-screen fixed inset-x-0 top-0 z-(--layer-hang)"
     data-hang-layer={hangLayerOf.id}
   >
     <GlassCard />

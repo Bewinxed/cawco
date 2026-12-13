@@ -1,8 +1,8 @@
 /**
  * The top bar's glass (Component Story Format 3, live components): the kit's
- * BarGlass in a `shell` container frame (bar-glass-frame), with a stand-in
- * head where Caw's stands and no store read. Its form is the frame's width,
- * not the page's: the desk capsule at 1440, Caw's own glass at 390. Then a
+ * BarGlass in a frame of its own (bar-glass-frame), with a stand-in
+ * head where Caw's stands and no store read. Its form is the window's
+ * width, each story's viewport: the desk capsule at 1440, Caw's own glass at 390. Then a
  * head's floating group (bar-group-frame), each story a set of controls
  * standing in its glass, so the canvas forces hover, pressed and focus on
  * each item in its place: the corners facing the glass's ends take its

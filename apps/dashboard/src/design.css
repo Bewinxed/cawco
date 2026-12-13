@@ -1056,13 +1056,13 @@
 
 /* Caw's head's side in the bar (NeedsCaw): the icon a wide bar's group
    pairs with its labels, and on the phone's glass his own glass less its
-   margin, as the glass's form follows the shell container (BarGlass
-   `@max-desk/shell`). Set by the stylesheet, so his box and its offsets
+   margin, as the glass's form follows the window (BarGlass
+   `max-desk`). Set by the stylesheet, so his box and its offsets
    stand at their size from the first paint, before the script has read it. */
 @utility caw-head-side {
   --side: var(--spacing-icon-16);
-  /* `@max-desk/shell`: the shell container under the desk width. */
-  @container shell (width < --theme(--container-desk)) {
+  /* `max-desk`: the window under the desk width. */
+  @media (width < --theme(--breakpoint-desk)) {
     --side: var(--spacing-space-6);
   }
 }

@@ -27,7 +27,7 @@
   let open = $state(true);
 </script>
 
-<div class="@container/shell w-full p-space-4 contain-layout">
+<div class="w-full p-space-4 contain-layout">
   <section
     bind:this={panel}
     style:--side-room="var(--spacing-bar-band)"

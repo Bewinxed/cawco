@@ -1,16 +1,16 @@
 <script lang="ts">
   /**
-   * BarGlass in a frame of its own (its states file's): a `shell` container
-   * of the width asked for, or the frame's own without one, the bar's
+   * BarGlass in a frame of its own (its states file's): a box of the width
+   * asked for (its window's), or the frame's own without one, the bar's
    * trailing edge in it, and stand-ins for
    * what the bar hands the glass, so no store is read. The head is a circle
    * in an item's box where Caw's head stands; Jump's glyph is the one
    * control, gone on the phone as the bar's is.
    *
    * What hangs from the glass (`children`, HangCard's frame) stands in the
-   * same shell, drawn in place: the shell is its fixed place's box
-   * (`contain: layout`, which a container has already, so the card's fixed
-   * box stands in it), as tall as `height` asks.
+   * same box, drawn in place: the box is its fixed place's
+   * (`contain: layout`, so the card's fixed box stands in it), as tall as
+   * `height` asks.
    */
   import type { Snippet } from "svelte";
   import { IconSearch, IconServer } from "#lib/icons.js";
@@ -27,12 +27,12 @@
   }: {
     /** Caw's head pressed: what hangs from the glass opens or folds; its state, `expanded`. None: the head is a stand-in that does nothing. */
     caw?: { expanded: boolean; onclick: () => void };
-    /** The frame's width, px: the shell container's. None: the room it is given, so the glass takes the form the app gives it at the frame's width. */
+    /** The frame's width, px: its window's. None: the room it is given, so the glass takes the form the app gives it at the frame's width. */
     width?: number;
     /** The frame's least height, px: room for what hangs from the glass. */
     height?: number;
     joined?: boolean;
-    /** The shell container. */
+    /** The frame's box, the card's fixed place. */
     shell?: HTMLElement | null;
     /** What hangs from the glass, in the shell. */
     children?: Snippet;
@@ -42,16 +42,14 @@
 <div
   bind:this={shell}
   class={[
-    "@container/shell contain-layout min-h-(--frame-h) pbe-space-8",
+    "contain-layout min-h-(--frame-h) pbe-space-8",
     width === undefined ? "w-full" : "w-(--frame-w)",
   ]}
   style:--frame-h={height === undefined ? undefined : `${height}px`}
   style:--frame-w={width === undefined ? undefined : `${width}px`}
 >
-  <div
-    class="flex h-control-lg items-center pe-space-6 @max-desk/shell:pe-space-3"
-  >
-    <div class="ms-auto flex min-w-0 items-center @max-desk/shell:self-stretch">
+  <div class="flex h-control-lg items-center pe-space-6 max-desk:pe-space-3">
+    <div class="ms-auto flex min-w-0 items-center max-desk:self-stretch">
       <BarGlass {joined}>
         {#snippet head()}
           <BarItem

@@ -32,10 +32,10 @@
    * glyph's is (on a page with no tabs, the line the two share), standing a
    * neck (`--caw-neck`) clear of the row's floor.
    *
-   * Its form follows the shell, not the window: the phone form answers to
-   * the `shell` container (`@max-desk/shell`, the shell's root, as wide as
-   * the window), so a frame of any width draws the form its own width
-   * would. It knows nothing of the stores: what it holds arrives as
+   * Its form follows the window: the phone form answers to the window
+   * under the desk line (`max-desk`; the Shell is as wide as the window,
+   * and a canvas frame is a window of its own width), so a frame of any
+   * width draws the form its own width would. It knows nothing of the stores: what it holds arrives as
    * `children` (the bar's controls) and `head` (Caw's head), its states as
    * props (`joined`, bar-glass). A host's own attributes land on the
    * glass's element: a primitive's list props (a tablist's role, its id and
@@ -158,7 +158,7 @@
     // (`--bar-room`: centred in the bar on a desk, `--tools-top` down on a
     // phone), where a counted item's badge stops its lift (BarItem).
     form === "bar" &&
-      "[--bar-room:var(--spacing-top-bar-glass)] @max-desk/shell:[--bar-room:var(--tools-top)] @max-desk/shell:self-start @max-desk/shell:h-control-sm @max-desk/shell:mt-tools-top @max-desk/shell:p-0 @max-desk/shell:rounded-tools-round @max-desk/shell:rounded-e-none @max-desk/shell:caw-neck-(--tools-neck) @max-desk/shell:[&_[data-bar-item]]:rounded-e-none @max-desk/shell:[&_[data-bar-item]]:w-control-sm @max-desk/shell:[&_[data-bar-item]]:min-w-control-sm @max-desk/shell:[&_[data-bar-item]]:h-control-sm",
+      "[--bar-room:var(--spacing-top-bar-glass)] max-desk:[--bar-room:var(--tools-top)] max-desk:self-start max-desk:h-control-sm max-desk:mt-tools-top max-desk:p-0 max-desk:rounded-tools-round max-desk:rounded-e-none max-desk:caw-neck-(--tools-neck) max-desk:[&_[data-bar-item]]:rounded-e-none max-desk:[&_[data-bar-item]]:w-control-sm max-desk:[&_[data-bar-item]]:min-w-control-sm max-desk:[&_[data-bar-item]]:h-control-sm",
   ]}
   bind:this={node}
   {@attach (glass) => (form === "title" ? undefined : placeItems(glass))}
@@ -194,7 +194,7 @@
         ? "-inset-bs-px inset-be-0 -scale-y-100"
         : "inset-bs-0 -inset-be-px",
       form === "bar" &&
-        "@max-desk/shell:-inset-be-caw-neck @max-desk/shell:[--r:var(--tools-round)] @max-desk/shell:clip-path-(--join-edge-phone) @max-desk/shell:before:clip-join-phone",
+        "max-desk:-inset-be-caw-neck max-desk:[--r:var(--tools-round)] max-desk:clip-path-(--join-edge-phone) max-desk:before:clip-join-phone",
     ]}
     style:--f="var(--flare)"
     style:--h="var(--spacing-join-h)"
