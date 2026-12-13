@@ -134,3 +134,19 @@ export function answerFilesOf(
 ): void {
   ANSWERED.set(id, { made, carried });
 }
+
+/**
+ * A text file the hub keeps by the hash of its bytes, as an attachment's
+ * `ref` names it (`/api/files/<sha256>`), and the handler that serves its
+ * bytes there, for a story's hub to answer (hub/hub-fixture.ts `http`).
+ */
+export function servedText(
+  hash: string,
+  text: string
+): { handler: RequestHandler; ref: string } {
+  const ref = hubPath(hub.api.files({ hash }));
+  return {
+    ref,
+    handler: http.get(`*${ref}`, () => HttpResponse.text(text)),
+  };
+}
