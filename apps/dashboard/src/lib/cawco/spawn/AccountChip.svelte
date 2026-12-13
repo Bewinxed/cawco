@@ -110,11 +110,15 @@
 >
   {#snippet trigger()}
     {#if shown}
-      <span
-        data-slot="dot"
-        class="size-space-2 flex-none rounded-pill bg-(--c)"
-        style:--c={shown.color}
-      ></span>
+      <!-- The dot in a glyph's cell (`mark-icon`), so it stands from the
+           words as a glyph does on every chip. -->
+      <span class="mark-icon size-icon-16" data-box
+        ><span
+          data-slot="dot"
+          class="size-space-2 flex-none rounded-pill bg-(--c)"
+          style:--c={shown.color}
+        ></span></span
+      >
     {/if}
     <span data-slot="chip-label" data-account-chip>{label}</span>
     <Down data-slot="chevron" />

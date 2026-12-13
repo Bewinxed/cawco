@@ -122,10 +122,14 @@
     {:else}
       <FolderOpen class="text-label-orange" />
     {/if}
-    <!-- A folder is a path, set in the mono face; a repository is a name. -->
+    <!-- A folder is a path, set in the mono face; a repository is a name.
+         The path stands on the chips' baseline: on the chip's own line
+         height, its capitals' middle where the chip's words have theirs,
+         then lowered by half what their cap height has over its own (the
+         root's face is the chip's). -->
     <span
       data-slot="chip-label"
-      class="min-w-0 truncate data-mono:type-code"
+      class="min-w-0 truncate data-mono:type-code data-mono:leading-(--text-base)! data-mono:translate-y-mono-drop"
       data-mono={(mode === "dir" && !empty) || undefined}
       title={mode === "repo" ? picked : dir}
       {@attach morph({ width: true, on: ["data-mono"] })}

@@ -163,9 +163,11 @@
     class="col-start-2 grid size-icon-16 place-items-center group-aria-disabled:opacity-50"
     >{@render lead()}</span
   >
+  <!-- The words end a step short of the next column: a gutter between the
+       row's columns (its margin), the row's own padding its one inset. -->
   <span
     data-slot="text"
-    class="col-start-4 grid min-w-0 grid-cols-1 pe-space-2"
+    class="col-start-4 grid min-w-0 grid-cols-1 me-space-2"
   >
     <span
       data-slot="name"
