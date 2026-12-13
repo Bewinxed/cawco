@@ -270,7 +270,14 @@ export function seedNewSession(): void {
     catalogs: accounts.map((one) => ({
       accountId: one.id,
       models: CATALOG,
-      defaultEfforts: { "claude-opus-5-5": "high" },
+      defaultEfforts: {
+        "claude-opus-5-5": "high",
+        "claude-opus-5-5[1m]": "high",
+        "claude-fable-5-2": "high",
+        "claude-sonnet-5-5": "medium",
+        "claude-sonnet-5-5[1m]": "medium",
+        "claude-haiku-5-5": "low",
+      },
     })),
     codexLeaving: [],
     codexSignins: [],

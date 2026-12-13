@@ -248,9 +248,7 @@
           <NsPopover
             align="end"
             id={`${id}-effort`}
-            label={spawnWords.effort.chip(
-              tools.effort ?? spawnWords.effort.default
-            )}
+            label={effortName}
             onchange={(value) => {
               pop = value ? "effort" : null;
             }}

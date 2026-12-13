@@ -457,16 +457,31 @@ export class NewSessionDraft {
       ? null
       : (this.modePick ??
           this.machine?.chosenModes?.[this.harness] ??
-          spawnPrefs.permissionMode)
+          spawnPrefs.permissionMode ??
+          this.#harnessDefault)
+  );
+  /**
+   * With nothing carried in or remembered, the harness's own default mode
+   * (Ask first), shown on the chip and sent, so a first start is never held
+   * on a mode nobody was asked about.
+   */
+  readonly #harnessDefault = $derived(
+    permissionModesFor(this.harness).some(({ value }) => value === "default")
+      ? ("default" as const)
+      : null
   );
   /** The mode the hub would start it in: Bypass for an Auto the harness lacks. */
   readonly settledMode = $derived(this.#here?.mode ?? this.mode);
   readonly autoElsewhere = $derived(
     this.mode === "auto" && this.settledMode !== "auto"
   );
-  /** The picker's modes, each the machine refuses disabled with why. */
+  /**
+   * The picker's modes, each the machine refuses disabled with why: none
+   * only on a harness that reports none (pi). With none chosen yet the
+   * picker still offers them, its chip saying the harness's default.
+   */
   readonly modes = $derived(
-    this.mode === null
+    this.#report?.permissionModes.length === 0
       ? []
       : permissionModesFor(this.harness).map(({ value }) => {
           const reason = this.#here?.modeRefusals[value];
@@ -482,11 +497,16 @@ export class NewSessionDraft {
     this.modePick = mode;
     this.pickedHere = true;
   }
-  /** The model's row, and the efforts it reaches. */
+  /**
+   * The model's row, and the efforts it reaches: its own scale, unless the
+   * harness on the machine picked says it takes none. Before a machine is
+   * picked the model's scale stands, so the chip never drops out and back.
+   */
   readonly selected = $derived(pickedModel(this.harness, this.model));
   readonly efforts = $derived(
     EFFORT_OPTIONS.map(({ value }) => value).filter(
-      (level) => this.#report?.effort && this.selected?.effort.includes(level)
+      (level) =>
+        this.#report?.effort !== false && this.selected?.effort.includes(level)
     )
   );
   readonly effortOff = $derived(
