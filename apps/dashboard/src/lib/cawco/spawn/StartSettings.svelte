@@ -2,17 +2,23 @@
   import { spawnWords } from "@cawco/core/words/spawn";
   /**
    * How the session starts, on Start's line before it (SessionFooter
-   * `settings`): two toggle chips, the setting chip of the chip row pressed
-   * or not (`aria-pressed`: `control` draws its coral edge when on), one press flipping each.
-   * Ephemeral, off for a session that stays on the board; and a start
-   * without its instruction files, memory, skills and hooks (core
-   * `SpawnPayload.clean`), named by what it leaves out. Each one's sentence
-   * is a short tooltip. A fork carries its lifetime and a fork or a
-   * continuation its context, so each stands only where it is offered.
+   * `settings`): two icon switchers, the kit's segmented control
+   * (ToggleGroup, its groove and gliding lens) at the chips' height, each
+   * segment a glyph alone with its own tooltip and the same words as its
+   * name. Lifetime: Persistent (a database) or Ephemeral (an hourglass).
+   * Memory: with its instruction files, memory, skills and hooks (a book)
+   * or without them (a leaf, core `SpawnPayload.clean`). A fork carries its
+   * lifetime and a fork or a continuation its memory, so each stands only
+   * where it is offered.
    */
-  import { chipVariants } from "#lib/components/ui/chip/index.js";
+  import * as ToggleGroup from "#lib/components/ui/toggle-group/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
-  import { IconFire as Fire, IconLeaf as Leaf } from "#lib/icons.js";
+  import {
+    IconBook as Book,
+    IconDatabase as Database,
+    IconHourglass as Hourglass,
+    IconLeaf as Leaf,
+  } from "#lib/icons.js";
 
   let {
     ephemeral,
@@ -28,44 +34,68 @@
     onclean: (clean: boolean) => void;
     /** Lifetime is offered (not a fork's). */
     lifetime?: boolean;
-    /** The clean start is offered (neither a fork's nor a continuation's). */
+    /** Memory is offered (neither a fork's nor a continuation's). */
     context?: boolean;
   } = $props();
 
-  const chip = chipVariants({ variant: "setting", class: "flex-none" });
+  const { options } = spawnWords;
+  const LIFETIME = [
+    { value: "persistent", name: options.persistent, icon: Database },
+    { value: "ephemeral", name: options.ephemeral, icon: Hourglass },
+  ];
+  const MEMORY = [
+    { value: "memory", name: options.withMemory, icon: Book },
+    { value: "clean", name: options.noMemory, icon: Leaf },
+  ];
 </script>
 
+{#snippet switcher(
+  label: string,
+  value: string,
+  segments: typeof LIFETIME,
+  onpick: (next: string) => void
+)}
+  <ToggleGroup.Root
+    aria-label={label}
+    class="flex-none"
+    onValueChange={(next) => {
+      if (next) {
+        onpick(next);
+      }
+    }}
+    type="single"
+    {value}
+  >
+    {#each segments as segment (segment.value)}
+      {@const Icon = segment.icon}
+      <Tip label={segment.name}>
+        {#snippet children(tip)}
+          <ToggleGroup.Item
+            {...tip}
+            aria-label={segment.name}
+            value={segment.value}
+          >
+            <Icon />
+          </ToggleGroup.Item>
+        {/snippet}
+      </Tip>
+    {/each}
+  </ToggleGroup.Root>
+{/snippet}
+
 {#if lifetime}
-  <Tip label={spawnWords.options.ephemeralTip}>
-    {#snippet children(tip)}
-      <button
-        {...tip}
-        aria-pressed={ephemeral}
-        class={chip}
-        data-slot="ephemeral"
-        onclick={() => onlifetime(!ephemeral)}
-        type="button"
-      >
-        <Fire class="text-label-orange" />
-        <span>{spawnWords.lifetime.ephemeral}</span>
-      </button>
-    {/snippet}
-  </Tip>
+  {@render switcher(
+    options.lifetime,
+    ephemeral ? "ephemeral" : "persistent",
+    LIFETIME,
+    (next) => onlifetime(next === "ephemeral")
+  )}
 {/if}
 {#if context}
-  <Tip label={spawnWords.options.cleanTip}>
-    {#snippet children(tip)}
-      <button
-        {...tip}
-        aria-pressed={clean}
-        class={chip}
-        data-slot="clean"
-        onclick={() => onclean(!clean)}
-        type="button"
-      >
-        <Leaf class="text-label-yellow" />
-        <span>{spawnWords.options.cleanStart}</span>
-      </button>
-    {/snippet}
-  </Tip>
+  {@render switcher(
+    options.memory,
+    clean ? "clean" : "memory",
+    MEMORY,
+    (next) => onclean(next === "clean")
+  )}
 {/if}
