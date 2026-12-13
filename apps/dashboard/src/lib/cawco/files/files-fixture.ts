@@ -109,18 +109,18 @@ const ANSWERED = new Map<
   string,
   { carried: SessionAttachments; made: ArtifactSummary[] }
 >();
-/** Any session's route, its id a path parameter. */
+/** Any session's route, its id a path parameter (its `~path` as written: `hubPath` would encode the colon). */
 const ANY = hub.api.instances({ id: ":id" });
 /**
  * The hub's routes Files reads, answered for the sessions `answerFilesOf`
  * names; any other session's read goes on to the handlers after these.
  */
 export const FILES_OF: RequestHandler[] = [
-  http.get(`*${hubPath(ANY.artifacts.files)}`, ({ params }) => {
+  http.get(`*${ANY.artifacts.files["~path"]}`, ({ params }) => {
     const answered = ANSWERED.get(String(params.id));
     return answered ? HttpResponse.json(answered.made) : undefined;
   }),
-  http.get(`*${hubPath(ANY.attachments)}`, ({ params }) => {
+  http.get(`*${ANY.attachments["~path"]}`, ({ params }) => {
     const answered = ANSWERED.get(String(params.id));
     return answered ? HttpResponse.json(answered.carried) : undefined;
   }),
