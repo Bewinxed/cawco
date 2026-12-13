@@ -33,6 +33,7 @@
 
 <script lang="ts">
   import { spawnWords } from "@cawco/core/words/spawn";
+  import { onMount } from "svelte";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import { menuItemVariants } from "#lib/components/ui/menu-item/index.js";
   /**
@@ -44,6 +45,7 @@
    */
   import { IconSuccess as Check, IconChevronDown as Down } from "#lib/icons.js";
   import AccountName from "../accounts/AccountName.svelte";
+  import { startForecast } from "../usage/forecast.svelte";
   import Rings from "../usage/Rings.svelte";
   import Words from "../usage/Words.svelte";
   import NsPopover from "./NsPopover.svelte";
@@ -59,6 +61,8 @@
     open: boolean;
     onchange: (open: boolean) => void;
   } = $props();
+  // Its rings and lines read the accounts' forecast, whichever page it opens on.
+  onMount(startForecast);
 
   const shown = $derived(
     tool.options.find((option) => option.id === (tool.value ?? tool.auto.id))

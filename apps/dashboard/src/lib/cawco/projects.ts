@@ -1,3 +1,4 @@
+import { holdingCheckout } from "@cawco/core/machine-starts";
 import { primaryPlaceOf } from "@cawco/core/project-membership";
 import type { ProjectPlace, ProjectRow } from "@cawco/core/project-row";
 
@@ -35,24 +36,22 @@ export function checkoutOn(
  * has stood there (`found`): a start there never makes it again, and is
  * refused while it is gone (hub launches.ts `placeHolding`).
  */
-export function foundCheckoutAt(
+export const foundCheckoutAt = (
   projects: readonly ProjectRow[],
   machineId: string,
   path: string
-): ProjectPlace | undefined {
-  const slash = (one: string): string => (one.endsWith("/") ? one : `${one}/`);
-  const at = slash(path);
-  return projects
-    .flatMap((project) => project.places)
-    .filter(
-      (place) =>
-        place.kind === "checkout" &&
-        place.found &&
-        place.machineId === machineId &&
-        at.startsWith(slash(place.path))
-    )
-    .sort((a, b) => b.path.length - a.path.length)[0];
-}
+): ProjectPlace | undefined =>
+  holdingCheckout(
+    projects
+      .flatMap((project) => project.places)
+      .filter(
+        (place) =>
+          place.kind === "checkout" &&
+          place.found &&
+          place.machineId === machineId
+      ),
+    path
+  );
 
 /** Whether a session on `machineId` can be one of the project's: it has a place there. */
 export const placedOn = (project: ProjectRow, machineId: string): boolean =>

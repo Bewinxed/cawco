@@ -129,6 +129,23 @@
     }
     return out;
   }
+  /**
+   * The prompt takes the keys, caret after what is written: a frame opened
+   * from a trigger starts the form here. `typed`: keys pressed before it
+   * could take them (platform/keys-ahead), written in at the caret.
+   */
+  export function focus({ typed = "" }: { typed?: string } = {}): void {
+    if (!element) {
+      return;
+    }
+    element.focus({ preventScroll: true });
+    const selection = window.getSelection();
+    selection?.selectAllChildren(element);
+    selection?.collapseToEnd();
+    if (typed) {
+      document.execCommand("insertText", false, typed);
+    }
+  }
   const text = () =>
     (element ? serialize(element) : "").replace(/ /gu, " ").trim();
 

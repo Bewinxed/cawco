@@ -236,7 +236,7 @@ import type {
   KeptSend as KeptSendType,
   SendExtras as SendExtrasType,
 } from "./send-store";
-import type { ModelUse as ModelUseType } from "./spawn/modelUse.svelte";
+import type { ModelUse as ModelUseType } from "./spawn/model-entries";
 import type {
   KeptForm as KeptFormType,
   SpawnPrefill as SpawnPrefillType,

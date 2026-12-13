@@ -66,7 +66,7 @@ Every value is a root token or a line named in PRESERVE.md §4, "Opening choreog
 
 ## 7. Submission
 
-- Snapshot every submission input before asynchronous work. Closing invalidates the submission generation. Recheck the generation after each location verification, each spawn, and before leaving.
+- Snapshot every submission input before asynchronous work (`startSession` reads the draft once, at the press). A read whose key has changed since it was asked never lands (`KeyedRead`).
 - Each chosen machine is verified, then spawned, in order; the first failure stops the batch and its reason shows in the reading slot.
 - `spawnSession` sends the spawn frame, then a separate prompt frame when the prompt is not empty. Store preferences and model use after spawning.
 - A continuation is one hub job: the dialog follows its stages and leaves for the new session once it starts. Closing hands it to the tab; Cancel stops it.

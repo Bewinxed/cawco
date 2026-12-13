@@ -93,7 +93,7 @@ function reported(): HarnessModel[] {
       }
     }
   }
-  return [...rows, ...accountRows()];
+  return [...rows, ...accountRows(), ...keptRows()];
 }
 
 /** The provider of account `accountId`, as the hub's accounts say; empty when it is not known. */
@@ -134,6 +134,31 @@ function accountRows(): HarnessModel[] {
         };
       });
     });
+}
+
+/**
+ * Every account catalog the hub keeps, bound to no machine: what a list
+ * offers before a machine is chosen, or while no account reads signed in
+ * anywhere. A machine filter never matches them (their machine is none), so
+ * what a chosen machine runs is still its own sign-ins' rows.
+ */
+function keptRows(): HarnessModel[] {
+  return (accountsStore.accounts?.catalogs ?? []).flatMap((kept) => {
+    const harness = catalogHarnessOf(providerOfAccount(kept.accountId));
+    return harness
+      ? kept.models.map((model) => {
+          const learned =
+            kept.defaultEfforts[model.resolvedModel ?? model.value];
+          return {
+            ...model,
+            ...(isEffortLevel(learned) ? { defaultEffort: learned } : {}),
+            harness,
+            machineId: "",
+            accountId: kept.accountId,
+          };
+        })
+      : [];
+  });
 }
 
 /**

@@ -264,6 +264,16 @@ export const spawnWords = {
    */
   /** A start named a permission mode CawCo has no word for at all. */
   modeUnknown: (mode: string) => `"${mode}" is not a permission mode.`,
+  /** A harness with no permission modes asked for one (core harness/mode-refusal.ts). */
+  modeNone: (harness: string, mode: string) =>
+    `${harness} has no permission modes, so no ${harness} session can run in ${mode}.`,
+  /** A mode the machine's harness doesn't take (core harness/mode-refusal.ts). */
+  modeNotTaken: (
+    machine: string,
+    harness: string,
+    mode: string,
+    takes: string
+  ) => `${machine}'s ${harness} doesn't take ${mode}. It takes ${takes}.`,
   /** The hub's line as a start asked Auto of a harness without it, which runs it in Bypass (hub launches.ts `modeOf`). */
   autoElsewhereLine: (harness: string, machine: string) =>
     `[hub] ${harness} on ${machine} has no Auto mode; its session starts in Bypass`,
@@ -542,9 +552,10 @@ export const spawnWords = {
     noMatch: (harness: string, query: string) =>
       `No ${harness} models match "${query}"`,
     noneReported: (harness: string) => `No ${harness} models reported yet`,
-    /** The empty list before a machine is chosen: a model is a machine's. */
-    chooseMachine: (harness: string) =>
-      `Choose a machine to see its ${harness} models`,
+    /** A model the chosen machine does not run, on its row. */
+    notOn: (machine: string) => `Not on ${machine}`,
+    /** A model the account the session runs on does not offer, on its row. */
+    notOnAccount: (account: string) => `Not on ${account}`,
   },
 
   /** The rows of starts the form left running (spawn/parked). */

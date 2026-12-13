@@ -11,7 +11,6 @@
  * alone has Auto; pi has no modes and is offered none. Claude Code's
  * `dontAsk` is offered nowhere; a session that reports it is named by it.
  */
-import type { HarnessReport } from "@cawco/core/harness";
 import type { FullSendCopy } from "@cawco/core/harness/descriptor";
 import { descriptorOf, type HarnessKind } from "@cawco/core/harness/kinds";
 import {
@@ -22,7 +21,6 @@ import {
 } from "@cawco/core/harness/modes";
 import { traitsOf } from "@cawco/core/harness/traits";
 import { spawnWords } from "@cawco/core/words/spawn";
-import { speakerName } from "./transcript/speaker";
 
 export interface PermissionModeOption {
   description: string;
@@ -99,29 +97,6 @@ export function bypasses(mode: PermissionMode | null | undefined): boolean {
  */
 export function unpickedMode(mode: PermissionMode): PermissionMode {
   return mode === "fullSend" ? "bypassPermissions" : mode;
-}
-
-/**
- * Why `mode` cannot go out to `machine`'s `harness`, or null when it can: the
- * machine has not reported that harness yet, so which modes it takes is not
- * known, or it reports modes and this is not one of them. A harness that
- * reports none (pi) is sent none, so nothing stops it. A mode is never
- * swapped for another one here: a start goes out on the mode its person
- * chose, or not at all.
- */
-export function modeRefusal(
-  machine: string,
-  harness: HarnessKind,
-  mode: PermissionMode,
-  report: HarnessReport | undefined
-): string | null {
-  if (!report) {
-    return `${machine} hasn't reported its ${speakerName(harness)} yet, so which permission modes it takes isn't known.`;
-  }
-  const taken = report.capabilities.permissionModes;
-  return taken.length === 0 || taken.includes(mode)
-    ? null
-    : `${machine}'s ${speakerName(harness)} doesn't take ${permissionModeLabel(mode)}. Pick a mode it takes.`;
 }
 
 /** Full Send's words for `harness`; null where it is not offered. */

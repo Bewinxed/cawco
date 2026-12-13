@@ -16,9 +16,10 @@
    * it closes.
    */
   import type { HarnessKind } from "@cawco/core/harness/kinds";
+  import { modeRefusal } from "@cawco/core/harness/mode-refusal";
   import type { PermissionMode } from "@cawco/core/harness/modes";
 
-  import { modeRefusal, permissionModesFor } from "../permission-modes";
+  import { permissionModesFor } from "../permission-modes";
   import NsPopover from "../spawn/NsPopover.svelte";
   import PermissionSection from "../spawn/PermissionSection.svelte";
   import { boardStore } from "../stores/board.svelte";
@@ -55,12 +56,12 @@
         machine?.hostname ?? machineId,
         harness,
         mode.value,
-        report
+        report?.capabilities.permissionModes
       );
       return {
         value: mode.value,
-        disabled: refused !== null,
-        reason: refused ?? undefined,
+        disabled: refused !== undefined,
+        reason: refused,
       };
     })
   );

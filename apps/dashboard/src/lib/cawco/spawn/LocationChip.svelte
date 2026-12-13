@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { detach } from "@cawco/core/detach";
   import { isGitUrl, repoIdentity, repoPath } from "@cawco/core/protocol";
   import { spawnWords } from "@cawco/core/words/spawn";
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
@@ -20,12 +21,14 @@
     type LocationFields,
   } from "./LocationSection.svelte";
   import NsPopover from "./NsPopover.svelte";
+  import { readRepos } from "./RepoPicker.svelte";
 
   let {
     open,
     onchange,
     oncommit,
     onclosefocus,
+    asked = false,
     mode,
     onmode,
     dir,
@@ -45,8 +48,18 @@
     oncommit: () => void;
     /** Where focus goes as the popover closes (NsPopover `onclosefocus`). */
     onclosefocus: () => boolean;
+    /** Start was pressed with the folder holding it: the popover opens on the folder's field. */
+    asked?: boolean;
   } & LocationFields = $props();
 
+  // The machine's repositories are asked for as the chip stands: its gh
+  // takes 1.7s to answer, and the popover, built at its first press, finds
+  // them there (RepoPicker `readRepos`).
+  $effect(() => {
+    if (machineId) {
+      detach(readRepos(machineId), "repositories");
+    }
+  });
   const picked = $derived(isGitUrl(repo) ? repo.trim() : "");
   const onGithub = $derived(
     !picked || repoIdentity(picked).startsWith("github.com/")
@@ -98,6 +111,7 @@
     <Down data-slot="chevron" />
   {/snippet}
   <LocationSection
+    {asked}
     {dir}
     {informational}
     {locked}

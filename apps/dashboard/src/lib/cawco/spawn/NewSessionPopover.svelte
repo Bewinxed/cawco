@@ -26,7 +26,11 @@
   import type { ContinueSource } from "../continue.svelte";
   import NewSessionDialog from "./NewSessionDialog.svelte";
   import NewSessionForm from "./NewSessionForm.svelte";
-  import { FORM_SIZES, type SpawnPrefill } from "./new-session.svelte";
+  import {
+    FORM_SIZES,
+    type SpawnPrefill,
+    spawning,
+  } from "./new-session.svelte";
 
   let {
     open,
@@ -100,7 +104,7 @@
   <Popover
     onOpenChange={(value) => {
       if (!value) {
-        form?.close();
+        onclose();
       }
     }}
     {open}
@@ -142,14 +146,17 @@
       width="room"
       bind:ref={card}
     >
-      <NewSessionForm
-        {continueFrom}
-        {onclose}
-        {onexitcontinue}
-        {open}
-        {prefill}
-        bind:this={form}
-      />
+      <!-- Each opening a new form: what it opens on is read as it is made. -->
+      {#key spawning.opening}
+        <NewSessionForm
+          {continueFrom}
+          {onclose}
+          {onexitcontinue}
+          {open}
+          {prefill}
+          bind:this={form}
+        />
+      {/key}
     </PopoverContent>
   </Popover>
 {/if}

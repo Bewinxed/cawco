@@ -2,6 +2,7 @@
   import type { FsEntry } from "@cawco/core/protocol";
   import { unhandled } from "@cawco/core/unhandled";
   import { machineFs } from "../stores/machines";
+  import { readFolder } from "./folder-read";
 
   /** Where a session works, as the Location form edits it. */
   export interface LocationFields {
@@ -30,25 +31,22 @@
     | { kind: "clones" | "uses" | "other"; repo: string; target: string }
     | { kind: "missing"; path: string };
 
-  /** A folder's listing, or that it is not there; unread when the machine did not say. */
+  /** A folder's listing, or that it is not there; unread when the machine did not say (the form's one read, folder-read.ts). */
   async function listing(
     machineId: string,
     path: string
   ): Promise<FsEntry[] | "missing" | "unread"> {
-    try {
-      const read = await machineFs(machineId, "list", path);
-      switch (read.kind) {
-        case "answered":
-          return read.value;
-        case "unanswered":
-          return "unread";
-        default:
-          return unhandled("read", read);
-      }
-    } catch (cause) {
-      return cause instanceof Error && cause.message.startsWith("ENOENT:")
-        ? "missing"
-        : "unread";
+    const read = await readFolder(machineId, path);
+    switch (read.kind) {
+      case "listed":
+        return read.entries;
+      case "missing":
+        return "missing";
+      case "unanswered":
+      case "unreadable":
+        return "unread";
+      default:
+        return unhandled("folder", read);
     }
   }
 
@@ -194,7 +192,10 @@
     informational = false,
     oncommit,
     shown = true,
+    asked = false,
   }: LocationFields & {
+    /** The folder holds Start: its field takes the focus as the popover opens. */
+    asked?: boolean;
     /**
      * The location is set: Enter in the search or the path box, or "Use
      * this folder". The popover holding the form closes on it, and the next
@@ -506,6 +507,7 @@
             aria-invalid={reading && !informational ? true : undefined}
             aria-labelledby={`${uid}-path`}
             autocapitalize="off"
+            data-autofocus={(asked && mode === "dir") || undefined}
             class="min-h-control-sm min-w-0 flex-1 p-0 type-body coarse:text-input-floor font-(family-name:--font-mono) text-tx placeholder:text-tx-2 max-phone:min-h-control-lg"
             id="session-dir"
             oninput={(event) => ondir(event.currentTarget.value)}
