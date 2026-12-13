@@ -22,6 +22,7 @@
  *    (tune.ts).
  */
 
+import { isA, styleOf } from "@cawco/core/realm";
 import type { TuneDeclared } from "@cawco/core/stage-tune";
 
 /** The probe: an unregistered custom property (condition 1). */
@@ -156,10 +157,10 @@ const writtenName = (style: CSSStyleDeclaration, longhand: string): string =>
 /** A sheet's file: Vite's dev id on its `<style>`, a link's address, else none. */
 const sheetName = (sheet: CSSStyleSheet): string | null => {
   const node = sheet.ownerNode;
-  if (node instanceof HTMLElement) {
+  if (isA(node, "HTMLElement")) {
     return (
       node.dataset.viteDevId ??
-      (node instanceof HTMLLinkElement ? node.href : null) ??
+      (isA(node, "HTMLLinkElement") ? node.href : null) ??
       null
     );
   }
@@ -222,7 +223,7 @@ const sheetsOf = (el: Element): CSSStyleSheet[] => {
 
 /** Whether a sheet is the tuner's own (its previews): never a candidate. */
 const own = (sheet: CSSStyleSheet): boolean =>
-  sheet.ownerNode instanceof HTMLElement &&
+  isA(sheet.ownerNode, "HTMLElement") &&
   "cawcoTuneSheet" in sheet.ownerNode.dataset;
 
 /** Whether a rule is a style rule's nested declarations (its bare declarations after a nested rule): read by its kind's name, so an engine without the kind meets none. */
@@ -272,11 +273,12 @@ interface SheetIndex {
   unread: string[];
 }
 
-const sheetCache = new WeakMap<Document, SheetIndex>();
+/** Each document's rule index, read once per sheets' change. */
+let sheetCache = new WeakMap<Document, SheetIndex>();
 
-/** Drops the cached rule index after a stylesheet mutation or Vite CSS update. */
-export function invalidateCascade(doc: Document = document): void {
-  sheetCache.delete(doc);
+/** Drops every document's cached rule index after a stylesheet mutation or Vite CSS update: a width's document updates as the page does. */
+export function invalidateCascade(): void {
+  sheetCache = new WeakMap();
 }
 
 /** Builds a property-keyed index of every non-Tune CSS rule in `doc` in one pass. */
@@ -294,11 +296,11 @@ class IndexWalk {
       }
       if (isNestedDeclarations(rule)) {
         this.indexNested(rule, container, index, at);
-      } else if (rule instanceof CSSStyleRule) {
+      } else if (isA(rule, "CSSStyleRule")) {
         this.indexStyle(rule, container, index, at);
-      } else if (rule instanceof CSSImportRule) {
+      } else if (isA(rule, "CSSImportRule")) {
         this.imported(rule, at);
-      } else if (rule instanceof CSSGroupingRule) {
+      } else if (isA(rule, "CSSGroupingRule")) {
         this.group(rule, at);
       }
     }
@@ -397,10 +399,7 @@ class IndexWalk {
 
   private group(rule: CSSGroupingRule, at: Where): void {
     const prelude = preludeOf(rule);
-    const scopes =
-      typeof CSSScopeRule !== "undefined" && rule instanceof CSSScopeRule
-        ? [...at.scopes, rule]
-        : at.scopes;
+    const scopes = isA(rule, "CSSScopeRule") ? [...at.scopes, rule] : at.scopes;
     this.visit(rule, {
       ...at,
       scopes,
@@ -573,7 +572,7 @@ function probeInsertFor(
       text: declaration,
     };
   }
-  if (one.rule instanceof CSSStyleRule && one.rule.cssRules.length > 0) {
+  if (isA(one.rule, "CSSStyleRule") && one.rule.cssRules.length > 0) {
     return {
       list: one.rule,
       listId: listIdOf(one.rule),
@@ -660,7 +659,7 @@ export function winnersBatch(queries: readonly WinnerQuery[]): Won[] {
   const styleFor = (el: Element): CSSStyleDeclaration => {
     let style = styles.get(el);
     if (!style) {
-      style = getComputedStyle(el);
+      style = styleOf(el);
       styles.set(el, style);
     }
     return style;
@@ -733,7 +732,7 @@ export function namesOf(el: Element, longhand: string): string[] {
   if (!(box || corner)) {
     return [longhand];
   }
-  const logical = logicalSides(getComputedStyle(el));
+  const logical = logicalSides(styleOf(el));
   if (box) {
     return [longhand, `${box[1]}-${logical[box[2] ?? ""] ?? ""}`];
   }

@@ -93,7 +93,6 @@ const SPACE = /\s+/gu;
 const COMBINATOR_SPACE = /\s*([>+~,])\s*/gu;
 const RELATIVE_IMPORT = /@import\s+(?:url\()?\s*["'](\.{1,2}\/[^"']+)["']/gu;
 const BLOCK_COMMENT = /\/\*[\s\S]*?\*\//gu;
-const FRAME_CONTAINER = /^@container\s+cawco-width\s+/u;
 const LEADING_SPACE = /^[ \t]*/u;
 const ONE_SPACE = /\s/u;
 
@@ -107,9 +106,9 @@ const sameSelector = (selector: string): string =>
     .replace(SPACE, " ")
     .trim();
 
-/** A group rule as both sides compare it: a frame's container query is the media query it stands for. */
+/** A group rule as both sides compare it: white space one space. */
 const sameCondition = (condition: string): string =>
-  condition.replace(FRAME_CONTAINER, "@media ").replace(SPACE, " ").trim();
+  condition.replace(SPACE, " ").trim();
 
 interface IndexedSheet {
   byKey: Map<string, { conditions: string[]; node: CssNode }[]>;

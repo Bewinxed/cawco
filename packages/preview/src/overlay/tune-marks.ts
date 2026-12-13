@@ -15,6 +15,7 @@
  *   with live curved-corner / proportional-spacing previews and one-click Reset.
  */
 
+import { isA, SizeWatch, styleOf } from "@cawco/core/realm";
 import {
   GRIP_FIELD,
   manualStep,
@@ -26,6 +27,7 @@ import {
   validManualValue,
 } from "@cawco/core/stage-tune";
 import { tuneFaceWords, tuneWords } from "@cawco/core/words/tune";
+import { inTop, rectOf } from "./frames";
 
 /** Pointer travel in px per design-system step while dragging a handle. */
 const STEP_PX = 12;
@@ -638,7 +640,7 @@ const cornerRadiiOf = (
 };
 
 const scaleOf = (el: Element, rect: DOMRect): number =>
-  el instanceof HTMLElement && el.offsetWidth > 0
+  isA(el, "HTMLElement") && el.offsetWidth > 0
     ? rect.width / el.offsetWidth
     : 1;
 
@@ -648,7 +650,7 @@ const figurePx = (value: string): string => {
 };
 
 const isFlowElement = (el: Element): boolean => {
-  const style = getComputedStyle(el);
+  const style = styleOf(el);
   return (
     style.display !== "none" &&
     style.position !== "absolute" &&
@@ -667,14 +669,14 @@ const flowBoxOf = (node: ChildNode): FlowBox | null => {
     if (!isFlowElement(child)) {
       return null;
     }
-    const rect = child.getBoundingClientRect();
+    const rect = rectOf(child);
     if (rect.width <= 0.5 || rect.height <= 0.5) {
       return null;
     }
     const cap = Math.min(rect.width, rect.height) / 2;
     const radius = Math.min(
       cap,
-      firstRadiusPx(getComputedStyle(child), scaleOf(child, rect))
+      firstRadiusPx(styleOf(child), scaleOf(child, rect))
     );
     return { rect, radius };
   }
@@ -682,9 +684,9 @@ const flowBoxOf = (node: ChildNode): FlowBox | null => {
     node.nodeType === Node.TEXT_NODE &&
     (node.textContent?.trim().length ?? 0) > 0
   ) {
-    const range = document.createRange();
+    const range = (node.ownerDocument ?? document).createRange();
     range.selectNodeContents(node);
-    const rect = range.getBoundingClientRect();
+    const rect = inTop(node, range.getBoundingClientRect());
     return rect.width > 0.5 && rect.height > 0.5 ? { rect, radius: 0 } : null;
   }
   return null;
@@ -1698,8 +1700,8 @@ export function tuneMarks(
 
   const paintChosen = (one: Marking) => {
     // Read all layout and computed styles before any DOM writes to avoid forced sync reflow.
-    const rect = one.el.getBoundingClientRect();
-    const style = getComputedStyle(one.el);
+    const rect = rectOf(one.el);
+    const style = styleOf(one.el);
     const scale = scaleOf(one.el, rect);
     const pad = padOf(style);
     const margin = marginOf(style);
@@ -1712,7 +1714,7 @@ export function tuneMarks(
     }
     gapGeo = measureGaps(one.el);
     const others = one.reach.filter((el) => el !== one.el && el.isConnected);
-    const otherRects = others.map((el) => el.getBoundingClientRect());
+    const otherRects = others.map(rectOf);
 
     place(edge, rect, radius);
     const active = held ?? pointed ?? openPop?.handle ?? null;
@@ -1745,12 +1747,8 @@ export function tuneMarks(
   };
 
   const paintReading = (target: { el: Element; name: string }) => {
-    const rect = target.el.getBoundingClientRect();
-    place(
-      edge,
-      rect,
-      radiusOf(getComputedStyle(target.el), scaleOf(target.el, rect))
-    );
+    const rect = rectOf(target.el);
+    place(edge, rect, radiusOf(styleOf(target.el), scaleOf(target.el, rect)));
     placeTag(rect);
     if (!selectionShown) {
       flush(edge);
@@ -1796,9 +1794,9 @@ export function tuneMarks(
       hovered?.isConnected && hovered !== marking?.el && hovered !== reading?.el
     );
     if (hovered && showHover) {
-      const hoverRect = hovered.getBoundingClientRect();
+      const hoverRect = rectOf(hovered);
       const hoverRadius = radiusOf(
-        getComputedStyle(hovered),
+        styleOf(hovered),
         scaleOf(hovered, hoverRect)
       );
       if (hoverShown) {
@@ -1992,8 +1990,10 @@ export function tuneMarks(
       });
     }
   };
-  const onDocMove = (event: PointerEvent) => {
-    pointer = { x: event.clientX, y: event.clientY };
+  /** Where the pointer stands in the top viewport, from an event of `view`'s own: a frame's point mapped through each frame it stands in (frames.ts). */
+  const onDocMove = (view: Window, event: PointerEvent) => {
+    const at = inTop(view.document, new DOMRect(event.clientX, event.clientY));
+    pointer = { x: at.x, y: at.y };
     if (marking) {
       scheduleProximity();
     }
@@ -2010,16 +2010,14 @@ export function tuneMarks(
     }
   };
   let observedEl: Element | null = null;
-  const resizeObserver =
-    typeof ResizeObserver === "undefined"
-      ? null
-      : new ResizeObserver(() => {
-          if (marking || reading) {
-            repaint();
-          }
-        });
+  // Each element watched by an observer of its own window's: a width's document's element by its frame's (core realm.ts).
+  const resizeObserver = new SizeWatch(() => {
+    if (marking || reading) {
+      repaint();
+    }
+  });
   const observeTarget = (el: Element | null) => {
-    if (!resizeObserver || observedEl === el) {
+    if (observedEl === el) {
       return;
     }
     if (observedEl) {
@@ -2030,15 +2028,39 @@ export function tuneMarks(
       resizeObserver.observe(el);
     }
   };
-  window.addEventListener("pointerdown", onDocDown, { capture: true });
-  window.addEventListener("keydown", onDocKey, { capture: true });
-  window.addEventListener("pointermove", onDocMove, { passive: true });
-  window.addEventListener("scroll", onViewportChange, {
-    capture: true,
-    passive: true,
-  });
-  window.addEventListener("resize", onViewportChange, { passive: true });
-  document.documentElement.addEventListener("pointerleave", onDocLeave);
+  /** Every window's listeners, let go together. */
+  const heard = new AbortController();
+  /** The documents heard: each once, a frame's new document as it loads. */
+  const heardDocs = new WeakSet<Document>();
+  /**
+   * The person heard in `view`: this window, and each same-origin frame's
+   * the marks reach (a design graph's width documents), whose presses,
+   * keys, pointer, scroll and size never reach this one's listeners.
+   */
+  const hear = (view: Window) => {
+    if (heardDocs.has(view.document)) {
+      return;
+    }
+    heardDocs.add(view.document);
+    const { signal } = heard;
+    const move = (event: PointerEvent) => onDocMove(view, event);
+    view.addEventListener("pointerdown", onDocDown, { capture: true, signal });
+    view.addEventListener("keydown", onDocKey, { capture: true, signal });
+    view.addEventListener("pointermove", move, { passive: true, signal });
+    view.addEventListener("scroll", onViewportChange, {
+      capture: true,
+      passive: true,
+      signal,
+    });
+    view.addEventListener("resize", onViewportChange, {
+      passive: true,
+      signal,
+    });
+    view.document.documentElement.addEventListener("pointerleave", onDocLeave, {
+      signal,
+    });
+  };
+  hear(window);
 
   return {
     hover(el: Element | null) {
@@ -2109,9 +2131,11 @@ export function tuneMarks(
       }
       paint();
     },
+    /** The person heard in another window too ({@link hear}). */
+    hear,
     destroy() {
       observeTarget(null);
-      resizeObserver?.disconnect();
+      resizeObserver.disconnect();
       if (frame) {
         cancelAnimationFrame(frame);
         frame = 0;
@@ -2121,12 +2145,7 @@ export function tuneMarks(
         proximityFrame = 0;
       }
       ghostLayer.replaceChildren();
-      window.removeEventListener("pointerdown", onDocDown, { capture: true });
-      window.removeEventListener("keydown", onDocKey, { capture: true });
-      window.removeEventListener("pointermove", onDocMove);
-      window.removeEventListener("scroll", onViewportChange, { capture: true });
-      window.removeEventListener("resize", onViewportChange);
-      document.documentElement.removeEventListener("pointerleave", onDocLeave);
+      heard.abort();
     },
   };
 }

@@ -5,6 +5,7 @@
  * of Tune (the dashboard's TuneScreen) choose by this one rule.
  */
 
+import { isA } from "@cawco/core/realm";
 import type { TuneCall, TuneStamp } from "@cawco/core/stage-tune";
 
 /** A stamped element's place (`data-insp-path="<file>:<line>:<column>:<tag>"`). */
@@ -181,13 +182,13 @@ const wordsOf = (el: Element): string => {
     return label;
   }
   const leaf = [...el.children].every(
-    (child) => child instanceof SVGElement || !child.textContent?.trim()
+    (child) => isA(child, "SVGElement") || !child.textContent?.trim()
   );
   if (!(leaf || el.matches(INTERACTIVE))) {
     return "";
   }
   const line =
-    (el instanceof HTMLElement ? el.innerText : (el.textContent ?? ""))
+    (isA(el, "HTMLElement") ? el.innerText : (el.textContent ?? ""))
       .trim()
       .split("\n")[0]
       ?.trim() ?? "";
