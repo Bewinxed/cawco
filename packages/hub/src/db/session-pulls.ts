@@ -18,6 +18,7 @@ import {
   FORGE_IDS,
   type ItemRef,
   type ProviderId,
+  type ReviewDecision,
 } from "@cawco/providers/provider";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
@@ -31,6 +32,7 @@ export interface PullMark {
   checks: ChecksState | null;
   checksEtag: string | null;
   head: string | null;
+  review: ReviewDecision | null;
 }
 
 /** What the board and a session's own reads say of a request's state: a pull request's alone. */
@@ -109,6 +111,7 @@ export const sessionPullsDb = (db: BunSQLiteDatabase): SessionPullsDb => ({
         title: item.title,
         state: pullState(item.state),
         checks: pull.checks,
+        review: pull.review,
         ownedAt: pull.ownedAt.getTime(),
         problem: item.problem,
       };
@@ -156,6 +159,7 @@ export const sessionPullsDb = (db: BunSQLiteDatabase): SessionPullsDb => ({
         head: sessionPulls.head,
         checks: sessionPulls.checks,
         checksEtag: sessionPulls.checksEtag,
+        review: sessionPulls.review,
       })
       .from(sessionPulls)
       .where(eq(sessionPulls.itemId, itemId))

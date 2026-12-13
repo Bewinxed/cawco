@@ -70,7 +70,11 @@ import {
   TRIGGER_HOLDS,
 } from "@cawco/core/routine-kinds";
 import { SEND_STATES } from "@cawco/core/session-messages";
-import { CHECKS_STATES, PULL_VIA } from "@cawco/core/session-pulls";
+import {
+  CHECKS_STATES,
+  PULL_VIA,
+  REVIEW_DECISIONS,
+} from "@cawco/core/session-pulls";
 import {
   AccountKindSchema,
   AccountMoveSchema,
@@ -7161,8 +7165,8 @@ export const taskLinks = sqliteTable(
  * under the project the session's records live in, so that project's poll
  * of the forge follows it (links.ts `readLinks`) while it is open and its
  * session is not archived, and each real update on it goes to this session
- * (event-routes.ts). `head`, `checks` and `checks_etag` are where its follow
- * stands (providers `FollowMark`); `moved_at` is when the follow last found
+ * (event-routes.ts). `head`, `checks`, `checks_etag` and `review` are where
+ * its follow stands (providers `FollowMark`); `moved_at` is when the follow last found
  * it changed, which lays its session's row on the board again.
  */
 export const sessionPulls = sqliteTable(
@@ -7182,6 +7186,8 @@ export const sessionPulls = sqliteTable(
     checks: storedEnum(z.enum(CHECKS_STATES))("checks"),
     /** The ETags of its checks' last read (providers github/items.ts). */
     checksEtag: text("checks_etag"),
+    /** Its review decision as the last follow read it; null before one did. */
+    review: storedEnum(z.enum(REVIEW_DECISIONS))("review"),
     movedAt: timestamp("moved_at"),
   },
   (table) => [

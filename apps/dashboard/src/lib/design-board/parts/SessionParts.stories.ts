@@ -56,13 +56,13 @@ export const DelegateTray = { component: TrayPart };
 /** Task attempts' chips while the project's Advisor checks them: one being checked, one fixing an unmet criterion, one at work. */
 export const DelegateTrayChecked = { component: TrayCheckedPart };
 
-/** A crowded tray: six delegates in every state a chip says, the oldest waiting on a decision page whose title is a sentence, and a pull request; as many as the row fits, the rest behind "+N". */
+/** A crowded tray: six delegates in every state a chip says, the oldest waiting on a decision page whose title is a sentence, and two pull requests; as many as the row fits, the rest behind "+N". */
 export const DelegateTrayCrowded = { component: TrayCrowdedPart };
 
 /** A tray whose first chip is a delegate queued behind another's files: it names the work it waits for, the files are its panel's. */
 export const DelegateTrayQueued = { component: TrayQueuedPart };
 
-/** The tray with the pull requests a session opened: each named by its whole ref, one with failing checks, a draft. */
+/** The trays with the pull requests a session opened, each named by its whole ref and where it stands: waiting for review, changes requested, approved, checks running, checks failed, a draft; and one not read yet beside one the hub could not read. */
 export const DelegateTrayPulls = { component: TrayPullsPart };
 
 /** Every inline chip a conversation draws, one kind to a line: sessions, machines, a project, a file, a task and its to-do, a plan and its step, artifacts, a pin, a change, a decision, a routine, a workspace and a commit. */

@@ -24,6 +24,7 @@ import type {
   Items,
   MirroredRef,
   MirrorState,
+  ReviewDecision,
   SourceEvent,
 } from "../provider";
 import { type ProviderFailure, refusedWith, request } from "../read-stop";
@@ -54,6 +55,65 @@ const DISCUSSION_QUERY = `query CawcoDiscussion($owner: String!, $name: String!,
     }
   }
 }`;
+
+/**
+ * One pull request's review decision (docs.github.com/en/graphql/reference/objects#pullrequest
+ * `reviewDecision`, "The current status of this pull request with respect
+ * to code review"): GraphQL's alone, REST has no field for it.
+ */
+const REVIEW_QUERY = `query CawcoReviewDecision($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) { reviewDecision }
+  }
+}`;
+
+/** GitHub's `PullRequestReviewDecision` values. */
+const GITHUB_DECISIONS = [
+  "APPROVED",
+  "CHANGES_REQUESTED",
+  "REVIEW_REQUIRED",
+] as const;
+
+/** Each of {@link GITHUB_DECISIONS} as the hub keeps it. */
+const REVIEW_DECISIONS: Record<
+  (typeof GITHUB_DECISIONS)[number],
+  ReviewDecision
+> = {
+  APPROVED: "approved",
+  CHANGES_REQUESTED: "changes",
+  REVIEW_REQUIRED: "required",
+};
+
+/** {@link REVIEW_QUERY}'s answer: a null decision is none asked or given. */
+const reviewAnswerSchema = Schema.Struct({
+  repository: Schema.NullOr(
+    Schema.Struct({
+      pullRequest: Schema.NullOr(
+        Schema.Struct({
+          reviewDecision: Schema.NullOr(Schema.Literals(GITHUB_DECISIONS)),
+        })
+      ),
+    })
+  ),
+});
+
+/**
+ * A request's review decision from {@link REVIEW_QUERY}'s answer; undefined
+ * when the answer names no pull request or a decision GitHub added since.
+ */
+const reviewDecisionOf = (answer: unknown): ReviewDecision | undefined => {
+  const read = Schema.decodeUnknownResult(reviewAnswerSchema)(answer);
+  if (!Result.isSuccess(read)) {
+    return;
+  }
+  const pull = read.success.repository?.pullRequest;
+  if (!pull) {
+    return;
+  }
+  return pull.reviewDecision === null
+    ? "none"
+    : REVIEW_DECISIONS[pull.reviewDecision];
+};
 
 /** A discussion as {@link DISCUSSION_QUERY} answers it. */
 interface DiscussionRead {
@@ -599,6 +659,7 @@ const goneOf = (mark: FollowMark): Followed => ({
   head: mark.head,
   checks: mark.checks,
   checksEtag: mark.checksEtag,
+  review: mark.review,
 });
 
 /**
@@ -673,6 +734,32 @@ const followChecks = Effect.fnUntraced(function* (
 });
 
 /**
+ * An open request's review decision, read again where a review could have
+ * moved it: when the request read whole (a review submitted moves its
+ * ETag, as {@link readReviews} counts on), or the mark holds none yet.
+ * Read apart from the request, so a refusal of it keeps the mark's and
+ * leaves the follow standing.
+ */
+const followReview = (
+  at: ReadAt,
+  mark: FollowMark,
+  wholeRead: boolean
+): Effect.Effect<ReviewDecision | null> =>
+  wholeRead || mark.review === null
+    ? ask(at, (signal) =>
+        at.octokit.graphql<unknown>(REVIEW_QUERY, {
+          owner: at.owner,
+          name: at.repo,
+          number: Number(at.item.key),
+          request: { signal },
+        })
+      ).pipe(
+        Effect.map((answer) => reviewDecisionOf(answer) ?? mark.review),
+        Effect.orElseSucceed(() => mark.review)
+      )
+    : Effect.succeed(mark.review);
+
+/**
  * A pull request a session owns, followed (provider spec §2.3 `follow`):
  * the request read with its ETag, a 304 costing no rate limit, unless the
  * follow never read its head, which a 304 would leave unread. Read whole,
@@ -681,7 +768,8 @@ const followChecks = Effect.fnUntraced(function* (
  * a bot's are left out, and so is its opening, which its owner made. Its
  * head commit's checks are read on every follow while it is open, each of
  * their two reads conditional on its ETag; checks that ended (green or red)
- * on a head or a state the mark did not hold are an event. A first follow
+ * on a head or a state the mark did not hold are an event. Its review
+ * decision is read while it is open ({@link followReview}). A first follow
  * (the mark holds no version) is a baseline: it raises nothing.
  */
 const followPull = Effect.fnUntraced(function* (
@@ -711,10 +799,14 @@ const followPull = Effect.fnUntraced(function* (
   const head = whole?.head ?? mark.head;
   const state = whole?.state ?? mark.snapshot.state;
   const pull = whole?.pull ?? factsOf(item, mark);
+  const open = state === "open" || state === "draft";
   const checks =
-    head && (state === "open" || state === "draft")
+    head && open
       ? yield* followChecks(at, mark, head, pull)
       : { checks: mark.checks, checksEtag: mark.checksEtag, events: [] };
+  const review = open
+    ? yield* followReview(at, mark, whole !== null)
+    : mark.review;
   const followed: Followed = {
     read: whole?.read ?? { kind: "unchanged" },
     events: [...(whole?.events ?? []), ...checks.events].filter(
@@ -723,6 +815,7 @@ const followPull = Effect.fnUntraced(function* (
     head,
     checks: checks.checks,
     checksEtag: checks.checksEtag,
+    review,
   };
   return followed;
 });

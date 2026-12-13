@@ -523,15 +523,16 @@ export const createLinks = ({ db, linksMoved, tasks }: LinksDeps) => {
     if (Result.isFailure(followed)) {
       return { events: [], outcome: Result.fail(followed.failure) };
     }
-    const { read, events, head, checks, checksEtag } = followed.success;
+    const { read, events, head, checks, checksEtag, review } = followed.success;
     const shown =
       checks !== mark.checks ||
+      review !== mark.review ||
       (read.kind === "read" &&
         (read.revision.snapshot.state !== item.state ||
           read.revision.snapshot.title !== item.title));
     return {
       events,
-      marked: { mark: { head, checks, checksEtag }, moved: shown },
+      marked: { mark: { head, checks, checksEtag, review }, moved: shown },
       outcome: Result.succeed(read),
     };
   };

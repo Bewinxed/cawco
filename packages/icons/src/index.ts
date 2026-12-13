@@ -239,8 +239,11 @@ export { default as IconCompare } from "~icons/solar/git-diff-bold-duotone";
 export { default as IconCompareLinear } from "~icons/solar/git-diff-linear";
 /** Fork, Spin off: a session forked from another (the bare cut, no enclosure). */
 export { default as IconFork } from "~icons/solar/git-fork-bold-duotone";
-/** Where finished work goes: its branch, with a pull request. */
-export { default as IconLandPullRequest } from "~icons/solar/git-pull-request-bold-duotone";
+/** A pull or merge request (a session's own, on its tray); where finished work goes: its branch, with one. */
+export {
+  default as IconPullRequest,
+  default as IconLandPullRequest,
+} from "~icons/solar/git-pull-request-bold-duotone";
 export {
   default as IconGlobe,
   default as IconToolWeb,

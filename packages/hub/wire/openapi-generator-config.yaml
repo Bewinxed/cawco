@@ -211,6 +211,7 @@ typeOverrides:
     SendState: OpenEnums.SendState
     SessionOrigin: OpenEnums.SessionOrigin
     SessionPullChecks: OpenEnums.SessionPullChecks
+    SessionPullReview: OpenEnums.SessionPullReview
     SessionPullState: OpenEnums.SessionPullState
     SessionPulseActivity: OpenEnums.SessionPulseActivity
     SetChangeTableChange: OpenEnums.SetChangeTableChange
