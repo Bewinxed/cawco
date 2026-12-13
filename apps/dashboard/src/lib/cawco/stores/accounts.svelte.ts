@@ -18,7 +18,6 @@ import type {
   AccountSignin,
   AccountSigninResult,
   PendingAccountSignin,
-  PlacementPreview,
   ProviderAccountReading,
   ProviderChoice,
   ProviderForecast,
@@ -33,12 +32,7 @@ import type { AgyAccountRecord } from "@cawco/core/harness/agy-account";
 import type { UsageLimitsResponse } from "@cawco/core/usage/types";
 import { accountsWords } from "@cawco/core/words/accounts";
 import { hub } from "#lib/platform/hub.js";
-import {
-  hubAsk,
-  hubData,
-  hubFailure,
-  hubRefusal,
-} from "#lib/platform/hub-read.js";
+import { hubData } from "#lib/platform/hub-read.js";
 import { page as servedPage } from "$app/state";
 import { load } from "../hub/load";
 import { equal } from "./same";
@@ -405,66 +399,6 @@ export const sendAccountKey = (
         .key.post({ ...(key === undefined ? {} : { key }), machineIds })
     )
   );
-
-/** The Configure page a refused start is put right on, by the hub's code for why. */
-type PlacementFix = "accounts" | "cli-tools";
-
-/**
- * A start placement refuses, in the hub's words, and the Configure page its
- * fix is on: no account can take it (`not-placed`), sign one in on
- * Accounts; the machine refuses the harness's CLI (`harness-refused`),
- * install or update it on Command-line tools. Null for a refusal no page
- * puts right (a harness CawCo does not run, a machine that could not say
- * which model pi starts on).
- */
-export class PlacementRefused extends Error {
-  readonly fix: PlacementFix | null;
-  constructor(words: string, fix: PlacementFix | null) {
-    super(words);
-    this.name = "PlacementRefused";
-    this.fix = fix;
-  }
-}
-
-/** Where the fix is for the hub's placement refusal `code` ({@link PlacementRefused}). */
-const placementFix = (code: string | undefined): PlacementFix | null => {
-  if (code === "not-placed") {
-    return "accounts";
-  }
-  return code === "harness-refused" ? "cli-tools" : null;
-};
-
-/**
- * Which account a session would start on, why, and the model it was read for
- * as the session would start on it in `cwd` (`/api/accounts/placement`).
- * Undefined when it cannot be read; a refusal is thrown in the hub's words
- * with where its fix is ({@link PlacementRefused}): no account can take it
- * or the machine refuses the harness's CLI (400), or the machine could not
- * say which model pi starts on in that folder (502, its failure; 504, it did
- * not answer in time), any of which refuses the start too.
- */
-export async function placementFor(query: {
-  /** The account the start names (an OpenAI API key a ChatGPT session's offer prefilled); absent: placed as any start is. */
-  account?: string;
-  cwd?: string;
-  harness: string;
-  machineId: string;
-  model?: string;
-  projectId?: string;
-}): Promise<PlacementPreview | undefined> {
-  const answer = await hubAsk(hub.api.accounts.placement.get({ query }));
-  if (!answer.ok) {
-    const { status } = answer.refused.error;
-    if (status === 400 || status === 502 || status === 504) {
-      throw new PlacementRefused(
-        hubRefusal(answer.refused).message,
-        placementFix(hubFailure(answer.refused).code)
-      );
-    }
-    return undefined;
-  }
-  return answer.value;
-}
 
 /** The hub's accounts and the providers the fleet can sign in to; null until read. */
 /**

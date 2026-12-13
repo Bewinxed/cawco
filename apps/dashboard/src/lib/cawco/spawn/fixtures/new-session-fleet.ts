@@ -5,8 +5,9 @@
  * /srv/cockpit, caw-landing on studio-mac), each online machine reporting
  * its harnesses, two Claude accounts signed in on build-box with their
  * catalog, and the hub (hub-fixture.ts) answering what the form asks: the
- * folders each machine holds, placement, a folder's `/` commands, a move's
- * estimate, a continuation's sizing, and every start.
+ * folders each machine holds, the check of a start (its folder, mode,
+ * placement and a move's estimate), a folder's `/` commands, a
+ * continuation's sizing, and every start.
  */
 
 import {
@@ -16,15 +17,26 @@ import {
 } from "@cawco/core/accounts";
 import type { HarnessCapabilities, HarnessReport } from "@cawco/core/harness";
 import type { HarnessKind, ModelInfo } from "@cawco/core/harness/kinds";
+import { modeRefusal } from "@cawco/core/harness/mode-refusal";
 import type { PermissionMode } from "@cawco/core/harness/modes";
+import { modeOn } from "@cawco/core/harness/modes";
 import type { MoveEstimate } from "@cawco/core/move";
+import { isGitUrl } from "@cawco/core/protocol";
+import type {
+  MachineCheck,
+  StartAsk,
+  StartCheck,
+  StartRefusal,
+} from "@cawco/core/start-check";
 import { DAY_MS } from "@cawco/core/time";
+import { spawnWords } from "@cawco/core/words/spawn";
 import { HttpResponse, http } from "msw";
 import type { StoryHub } from "../../hub/hub-fixture";
 import { projectRows } from "../../sidebar-fixture";
 import { accountsState } from "../../stores/accounts.svelte";
 import {
   boardState,
+  boardStore,
   holdMachines,
   type Machine,
 } from "../../stores/board.svelte";
@@ -234,6 +246,106 @@ const ESTIMATE: MoveEstimate = {
   },
 } as unknown as MoveEstimate;
 
+/** A machine of this fleet as a check reads it: its name, and the modes its harness takes. */
+const machineAsked = (machineId: string, harness: string) => {
+  const row = boardStore.machines.find((one) => one.machineId === machineId);
+  const host = row?.hostname ?? machineId;
+  const modes =
+    row?.harnesses?.find((one) => one.harness === harness)?.capabilities
+      .permissionModes ?? [];
+  return { host, modes, online: row?.status === "online" };
+};
+
+/** The mode a start asked runs in on `modes`, or why it doesn't. */
+const modeAsked = (
+  named: PermissionMode | undefined,
+  modes: readonly PermissionMode[],
+  refusals: Partial<Record<PermissionMode, string>>,
+  unchosen: string
+): { mode: PermissionMode | null } | StartRefusal => {
+  if (modes.length === 0) {
+    return { mode: null };
+  }
+  if (!named) {
+    return { about: "mode", mode: "unchosen", words: unchosen };
+  }
+  const mode = modeOn(named, modes);
+  const refused = refusals[mode];
+  return refused
+    ? { about: "mode", mode: "refused", words: refused }
+    : { mode };
+};
+
+/**
+ * What the hub's check of a start says on this fleet (hub server.ts
+ * `checkStarts`), in the press's order: a folder named and a git URL, the
+ * mode, the folder on the machine, placement, the machine taking starts.
+ */
+const machineChecked = (
+  machineId: string,
+  { start, move }: StartAsk
+): MachineCheck => {
+  const harness = start.harness ?? "claude";
+  const { host, modes, online } = machineAsked(machineId, harness);
+  const modeRefusals = Object.fromEntries(
+    CLAUDE_MODES.flatMap((one) => {
+      const why = modeRefusal(host, harness, one, modes);
+      return why ? [[one, why]] : [];
+    })
+  );
+  const cwd = start.cwd ?? "";
+  const listed = move || FOLDERS[machineId]?.includes(cwd);
+  const unchosen = spawnWords.modeUnchosen(harness, host);
+  const settled = modeAsked(
+    start.permissionMode,
+    modes,
+    modeRefusals,
+    unchosen
+  );
+  const refusals: (StartRefusal | false)[] = [
+    !cwd && { about: "where", words: spawnWords.form.enterDirectory },
+    Boolean(start.bootstrap && !isGitUrl(start.bootstrap.repo)) && {
+      about: "where",
+      words: spawnWords.held.repo,
+    },
+    "words" in settled && settled,
+    !listed &&
+      cwd.includes("unreadable") && {
+        about: "folder",
+        words: spawnWords.form.dirUnreadable(host),
+      },
+    start.model === "claude-haiku-5-5" && {
+      about: "start",
+      fix: "accounts",
+      words: "No Claude account here offers Haiku 5.5.",
+    },
+    !online && {
+      about: "machine",
+      words: spawnWords.form.machineOffline(host),
+    },
+  ];
+  const refusal = refusals.find((one) => one !== false);
+  if (refusal || "words" in settled) {
+    return { machineId, modeRefusals, refusal: refusal || undefined };
+  }
+  return {
+    machineId,
+    modeRefusals,
+    mode: settled.mode,
+    ...(listed ? {} : { makesFolder: true }),
+    placement: {
+      accountId: "acct-work",
+      model: start.model ?? "default",
+      why: "Work has the most room this week.",
+    },
+  };
+};
+
+const checkOf = (ask: StartAsk): StartCheck => ({
+  machines: ask.machineIds.map((machineId) => machineChecked(machineId, ask)),
+  ...(ask.move ? { move: ESTIMATE } : {}),
+});
+
 /** The hub the form stands on: every read answered, every start taken. */
 export const newSessionHub: StoryHub = {
   fs: (machineId, op, path) => {
@@ -250,24 +362,9 @@ export const newSessionHub: StoryHub = {
     return { ok: true };
   },
   http: [
-    http.get("*/api/accounts/placement", ({ request }) => {
-      const url = new URL(request.url);
-      if (url.searchParams.get("model") === "claude-haiku-5-5") {
-        return HttpResponse.json(
-          {
-            title: "No account can start it",
-            detail: "No Claude account here offers Haiku 5.5.",
-            code: "not-placed",
-          },
-          { status: 400 }
-        );
-      }
-      return HttpResponse.json({
-        accountId: "acct-work",
-        model: url.searchParams.get("model") ?? "default",
-        why: "Work has the most room this week.",
-      });
-    }),
+    http.post("*/api/starts/check", async ({ request }) =>
+      HttpResponse.json(checkOf((await request.json()) as StartAsk))
+    ),
     http.get("*/api/agents/:id/commands", () =>
       HttpResponse.json([
         { name: "review", description: "Review the diff", argumentHint: "" },
@@ -278,9 +375,6 @@ export const newSessionHub: StoryHub = {
           kind: "skill",
         },
       ])
-    ),
-    http.get("*/api/projects/:id/move-estimate", () =>
-      HttpResponse.json(ESTIMATE)
     ),
     http.post("*/api/projects/:id/moves", async ({ request }) => {
       asked.push({ verb: "move", machineId: "", body: await request.json() });

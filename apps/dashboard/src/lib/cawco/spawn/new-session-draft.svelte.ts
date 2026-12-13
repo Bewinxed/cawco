@@ -5,22 +5,21 @@
  */
 
 import { accountNameAmong, providerOf } from "@cawco/core/accounts";
-import { cleanStartRefusal } from "@cawco/core/harness";
 import type { EffortLevel, HarnessKind } from "@cawco/core/harness/kinds";
 import { HARNESSES } from "@cawco/core/harness/kinds";
-import { modeRefusal } from "@cawco/core/harness/mode-refusal";
-import { modeOn, type PermissionMode } from "@cawco/core/harness/modes";
+import type { PermissionMode } from "@cawco/core/harness/modes";
 import { traitsOf } from "@cawco/core/harness/traits";
-import { machinePath } from "@cawco/core/machine-path";
-import { takesStarts } from "@cawco/core/machine-starts";
 import { moveSize } from "@cawco/core/move";
-import { isGitUrl, repoLeaf } from "@cawco/core/protocol";
+import { repoLeaf } from "@cawco/core/protocol";
+import type { StartCheck, StartRefusal } from "@cawco/core/start-check";
 import { commonWords } from "@cawco/core/words/common";
 import { spawnWords } from "@cawco/core/words/spawn";
 import {
   machineHue,
   machineIcon,
 } from "#lib/components/ui/machine-row/index.js";
+import { hub } from "#lib/platform/hub.js";
+import { hubData } from "#lib/platform/hub-read.js";
 import type { ContinueSource, SessionDraft } from "../continue.svelte";
 import { EFFORT_OPTIONS } from "../effort-levels";
 import { harnessBlockOf } from "../harness-block.svelte";
@@ -38,26 +37,50 @@ import {
 } from "../projects";
 import { folderCommands } from "../slash-commands";
 import { rememberedMachine, spawnPrefs } from "../spawnPrefs.svelte";
-import { accountsStore, placementFor } from "../stores/accounts.svelte";
+import { accountsStore } from "../stores/accounts.svelte";
 import { boardStore } from "../stores/board.svelte";
 import { projectsStore } from "../stores/projects.svelte";
 import { ComposerDraft } from "../transcript/composer-draft.svelte";
 import { Continuation } from "./ContinueSection.svelte";
-import {
-  folderRefusal,
-  hostOf,
-  machineOf,
-  readFolder,
-  tilde,
-} from "./folder-read";
 import { Move } from "./MoveStep.svelte";
+import { hostOf, machineOf, tilde } from "./machine-rows";
 import type { ModelEntry } from "./model-entries";
 import { pickedModel } from "./modelUse.svelte";
-import { LOCATION_SETTLE_MS, type SpawnPrefill } from "./new-session.svelte";
+import type { SpawnPrefill } from "./new-session.svelte";
 import type { MachineItem, ProjectItem } from "./ns-types";
 import { effortNotExposed } from "./ToolChips.svelte";
 
 const TRAILING = /\/+$/u;
+/** Where the form says what the check refuses: beside Start, on the reading line, or in a notice. */
+const SAID: Record<StartRefusal["about"] | "unchosen" | "refused", Hold["at"]> =
+  {
+    where: "foot",
+    clean: "foot",
+    unchosen: "foot",
+    folder: "line",
+    machine: "line",
+    refused: "notice",
+    start: "notice",
+    mode: "notice",
+  };
+
+/** What a start names, as the hub's press and its check read it. */
+export const startOf = (picks: SessionDraft) => ({
+  harness: picks.harness,
+  cwd: picks.cwd || undefined,
+  model:
+    picks.usedModel === "default" ? undefined : picks.usedModel || undefined,
+  permissionMode: picks.permissionMode ?? undefined,
+  effort: picks.effort ?? undefined,
+  account: picks.account,
+  scratch: picks.scratch,
+  clean: picks.clean,
+  bootstrap:
+    picks.repo === undefined
+      ? undefined
+      : { repo: picks.repo, baseDir: picks.baseCwd },
+  projectId: picks.projectId,
+});
 
 export type Chip = "machines" | "project" | "location" | "lifetime" | "context";
 /** Why Start is held, said on the reading line, beside Start, or where shown. */
@@ -317,62 +340,61 @@ export class NewSessionDraft {
       : listed;
   });
 
-  /** Why the folder is no folder a machine can start in (core `machinePath`). */
-  readonly pathHold = $derived.by((): string => {
-    if (!this.cwd.trim()) {
-      return spawnWords.form.enterDirectory;
-    }
-    try {
-      for (const id of this.machineIds) {
-        machinePath(machineOf(id)?.home, this.cwd, hostOf(id));
-      }
-      return "";
-    } catch (refused) {
-      return refused instanceof Error ? refused.message : String(refused);
-    }
-  });
-  /** What each online machine says of the folder; Start waits for the same read. */
-  readonly #folders = new KeyedRead(
+  /**
+   * The hub's check of this start: its press's own checks run alone on
+   * each machine (hub server.ts `checkStarts`), and a move's estimate.
+   */
+  readonly check = new KeyedRead(
     () => {
-      const path = this.cwd.trim();
-      const ids = this.machineIds.filter(
-        (id) => machineOf(id)?.status === "online"
-      );
-      return ids.length && path && !this.move.to && !this.pathHold
-        ? { ids, path }
+      const { machineIds, move, projectId } = this;
+      const moves = move.to &&
+        projectId && { project: projectId, from: move.from?.id, path: move.at };
+      const ask = {
+        machineIds,
+        start: startOf(this.picks),
+        move: moves || undefined,
+      };
+      // Asked again as the hub comes back, a machine comes or goes, and the
+      // hub's accounts move (Auto never names an account since run out).
+      const online = machineIds.map((id) => machineOf(id)?.status === "online");
+      const view = accountsStore.accounts;
+      const hubLinked = connectionStore.hub === "connected";
+      return machineIds.length
+        ? { ask, online, hubLinked, view: view ? identity(view) : 0 }
         : null;
     },
-    ({ ids, path }) =>
-      Promise.all(
-        ids.map(async (id) => ({ id, read: await readFolder(id, path) }))
-      ),
-    LOCATION_SETTLE_MS
+    ({ ask }, signal) =>
+      hubData(hub.api.starts.check.post(ask, { fetch: { signal } })),
+    ASK_SETTLE_MS
   );
-  get folderReading(): boolean {
-    return this.#folders.pending;
+  /** The check's answer; the last stands while the next is read. */
+  get checked(): StartCheck | undefined {
+    return this.check.value ?? this.check.last;
   }
-  /** The folder's word on the reading line: why it holds Start, or that Start makes it. */
-  readonly folderLine = $derived.by(() => {
-    const reads = this.#folders.value ?? [];
-    const path = this.cwd.trim();
-    const refused =
-      reads
-        .map(({ id, read }) => folderRefusal(id, path, read))
-        .find(Boolean) || this.#folders.error;
-    const missing = reads.filter(({ read }) => read.kind === "missing");
-    if (refused || !missing.length) {
-      return { words: refused ?? "", held: Boolean(refused) };
-    }
-    const hosts = missing.map(({ id }) => hostOf(id)).join(", ");
-    return { words: spawnWords.form.folderMissing(hosts), held: false };
-  });
+  get #here() {
+    return this.checked?.machines[0];
+  }
+  /** The first thing the press would refuse, on any machine. */
+  get refusal(): StartRefusal | undefined {
+    return this.checked?.machines.find((one) => one.refusal)?.refusal;
+  }
+  /** That Start makes the folder, on the machines without it. */
+  get folderNote(): string {
+    const hosts = this.checked?.machines
+      .filter((one) => one.makesFolder)
+      .map((one) => hostOf(one.machineId));
+    return hosts?.length ? spawnWords.form.folderMissing(hosts.join(", ")) : "";
+  }
   /** The `/` menu: what a session here opens with, once the folder is there. */
   readonly #commands = new KeyedRead(() => {
     const [machineId] = this.machineIds;
-    const read = this.#folders.value?.find(({ id }) => id === machineId)?.read;
+    const here = this.#here;
+    const away = ["where", "folder", "machine"].includes(
+      here?.refusal?.about ?? ""
+    );
     const { harness, model } = this;
     const account = traitsOf(harness).accountDir ? this.#placed : null;
-    return machineId && read?.kind === "listed"
+    return machineId && here && !(away || here.makesFolder || this.move.to)
       ? { machineId, harness, cwd: this.cwd.trim(), account, model }
       : null;
   }, folderCommands);
@@ -425,46 +447,34 @@ export class NewSessionDraft {
     this.machine?.harnesses?.find((row) => row.harness === this.harness)
       ?.capabilities
   );
-  /** A harness that reports no permission modes (pi): none picked, none sent. */
-  readonly #modeless = $derived(this.#report?.permissionModes.length === 0);
-  /** The mode carried in, else the last: the hub's for the harness there, else this browser's. */
-  readonly #carried = $derived(
-    this.modePick ??
-      this.machine?.chosenModes?.[this.harness] ??
-      spawnPrefs.permissionMode
-  );
-  /** The mode it starts in: Bypass for an Auto the harness lacks (core `modeOn`). */
+  /**
+   * The mode it is asked in: the one carried in, else the person's last
+   * (the hub's for the harness there, else this browser's); none on a
+   * harness that reports none (pi), as every start sends it.
+   */
   readonly mode = $derived(
-    this.#modeless || !this.#carried
+    this.#report?.permissionModes.length === 0
       ? null
-      : modeOn(
-          this.#carried,
-          this.#report?.permissionModes ??
-            traitsOf(this.harness).permissionModes
-        )
+      : (this.modePick ??
+          this.machine?.chosenModes?.[this.harness] ??
+          spawnPrefs.permissionMode)
   );
+  /** The mode the hub would start it in: Bypass for an Auto the harness lacks. */
+  readonly settledMode = $derived(this.#here?.mode ?? this.mode);
   readonly autoElsewhere = $derived(
-    !this.#modeless && this.#carried === "auto" && this.mode !== "auto"
+    this.mode === "auto" && this.settledMode !== "auto"
   );
-  readonly #refused = (mode: string) =>
-    this.machine &&
-    modeRefusal(
-      this.machineName,
-      this.harness,
-      mode,
-      this.#report?.permissionModes
-    );
+  /** The picker's modes, each the machine refuses disabled with why. */
   readonly modes = $derived(
-    this.#modeless
+    this.mode === null
       ? []
       : permissionModesFor(this.harness).map(({ value }) => {
-          const reason = this.#refused(value);
+          const reason = this.#here?.modeRefusals[value];
           return { value, disabled: reason !== undefined, reason };
         })
   );
   readonly fullSend = $derived(
-    this.modes.some((one) => one.value === "fullSend" && !one.disabled) &&
-      this.mode === "fullSend"
+    this.settledMode === "fullSend" && !this.#here?.modeRefusals.fullSend
       ? fullSendCopy(this.harness)?.warning
       : undefined
   );
@@ -495,32 +505,9 @@ export class NewSessionDraft {
       target?.harness === this.harness && target.model === this.model;
     return stands ? target.account : undefined;
   });
-  /** Where Auto would start it, asked again as the hub's accounts move. */
-  readonly placement = new KeyedRead(
-    () => {
-      const view = accountsStore.accounts;
-      const [machineId] = this.machineIds;
-      return machineId && view
-        ? {
-            view: identity(view),
-            harness: this.harness,
-            machineId,
-            account: this.#prefilled,
-            model: this.model || undefined,
-            cwd: this.workdir || undefined,
-            projectId: this.projectId,
-          }
-        : null;
-    },
-    ({ view: _view, ...query }) => placementFor(query),
-    ASK_SETTLE_MS
-  );
-  /** Auto's account and why; the last kept until the next lands. */
+  /** Auto's account and why, as the check places it on the first machine. */
   get preview() {
-    const read = this.placement;
-    return this.machineIds[0] && !read.error
-      ? (read.value ?? read.last)
-      : undefined;
+    return this.#here?.placement;
   }
   /** The provider's accounts signed in on the machine, when it has two or more. */
   readonly accounts = $derived.by(() => {
@@ -544,11 +531,9 @@ export class NewSessionDraft {
     );
     return own.length < 2 ? [] : own.sort((a, b) => a.order - b.order);
   });
-  /** The account a start names: one picked that the chip offers, or the offer's. */
+  /** The account a start names: the one picked, or the offer's. */
   get account(): string | undefined {
-    const picked = this.accountPick;
-    const offered = picked && this.accounts.some((one) => one.id === picked);
-    return offered ? picked : this.#prefilled;
+    return this.accountPick ?? this.#prefilled;
   }
   readonly #placed = $derived(
     this.accountPick ?? this.preview?.accountId ?? null
@@ -571,12 +556,9 @@ export class NewSessionDraft {
       : undefined;
   };
 
-  /** Everything that holds Start before anything is sent, in the order said. */
+  /** Everything that holds Start, in the order said: what this page knows, then the hub's check. */
   readonly holds = $derived.by((): Hold[] => {
-    const offline = this.machineIds
-      .map(machineOf)
-      .find((row) => row && !takesStarts(presence(row), Date.now()));
-    const { move, repo, prompt, folderLine } = this;
+    const { move, prompt, refusal } = this;
     const all: [Hold["at"], unknown][] = [
       [
         "line",
@@ -585,15 +567,9 @@ export class NewSessionDraft {
       ["foot", prompt.uploading && spawnWords.held.uploading],
       ["foot", prompt.unready && spawnWords.form.notUploaded],
       ["foot", !this.machineIds.length && spawnWords.held.machine],
-      ["line", offline && spawnWords.form.machineOffline(offline.hostname)],
-      ["foot", repo !== undefined && !isGitUrl(repo) && spawnWords.held.repo],
-      ["foot", !move.to && this.pathHold],
-      ["line", folderLine.held && folderLine.words],
+      ["line", this.check.error],
+      [SAID[refusal?.mode ?? refusal?.about ?? "start"], refusal?.words],
       move.hold,
-      ["foot", !(this.#modeless || this.mode) && spawnWords.held.mode],
-      ["notice", this.placement.error],
-      ["notice", this.mode && this.#refused(this.mode)],
-      ["foot", this.picks.clean && cleanStartRefusal(this.harness)],
       ["shown", this.continuation?.held],
     ];
     return all.flatMap(([at, words]) =>
@@ -647,12 +623,3 @@ export class NewSessionDraft {
     };
   }
 }
-
-/** A machine's link as a start meets it (core `takesStarts`). */
-const presence = (row: {
-  status: string;
-  reconnectingUntil?: number | null;
-}) => ({
-  linked: row.status === "online",
-  awayUntil: row.reconnectingUntil ?? null,
-});

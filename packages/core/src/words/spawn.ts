@@ -347,8 +347,9 @@ export const spawnWords = {
     placeMissing: (machines: string) =>
       `The project's folder is missing on ${machines}. Put it back there, or pick another folder.`,
     enterDirectory: "Enter the directory this session should work in.",
-    /** What a machine that didn't answer leaves unknown (`didntAnswer`). */
-    folderUnknown: "whether the folder is there is not known",
+    /** A machine that didn't say what the folder is, at a start's check or its press. */
+    folderUnanswered: (machine: string) =>
+      `${machine} didn't say whether the folder is there. Try again.`,
     startUnknown: "whether the session started is not known",
     forkUnknown: "whether the fork started is not known",
     forkWhere: (harness: string, machine: string, folder: string) =>

@@ -185,6 +185,7 @@ import type {
   FolderLook,
   FolderLookAsk,
   FolderRemoved,
+  FolderState,
   HostOutputs,
   HostScratchAsk,
   InputPiece,
@@ -344,6 +345,7 @@ interface ControlTable {
   folderMoveRemove: Entry<[ask: FolderMoveRemoveAsk], FolderMoveRemoved>;
   folderMoveRename: Entry<[ask: FolderMoveRenameAsk], FolderMoveRenamed>;
   folderSessionsCarry: Entry<[ask: FolderCarryAsk], FolderCarried>;
+  folderState: Entry<[path: string], FolderState>;
   foldersStand: Entry<[paths: string[]], boolean[]>;
   forgetAccount: Unread<[account: string, into?: string | null]>;
   forgetCodexLogin: Unread<[account: string]>;

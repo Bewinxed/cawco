@@ -97,6 +97,7 @@ import type {
   SessionMessage,
 } from "@cawco/core/session-messages";
 import type { StageFrame } from "@cawco/core/stage";
+import type { StartAsk, StartCheck } from "@cawco/core/start-check";
 import type {
   TranscriptPage,
   TranscriptWhere,
@@ -309,7 +310,8 @@ export interface ClosureContext {
   accountStartRefusal: (
     machineId: string,
     row: Parameters<ClosureContext["launchAccount"]>[1],
-    session: string
+    session: string,
+    use?: AccountUse
   ) => string | undefined;
   accountsMoved: () => void;
   accountToPlace: (
@@ -442,6 +444,8 @@ export interface ClosureContext {
   ) => SentMessageRow;
   checkRefused: (accountId: string) => Promise<RefusalVerdict>;
   checkSources: () => Promise<void>;
+  /** New Session's check of a start: its press's checks run alone (server.ts `checkStarts`). */
+  checkStarts: (ask: StartAsk) => Promise<StartCheck>;
   claimAccount: (
     machineId: string,
     row: Parameters<ClosureContext["accountToPlace"]>[1]

@@ -522,6 +522,7 @@ const SCHEMAS = {
     object({ kind: picklist(["place", "carry"]), path: text }),
   ]),
   foldersStand: tuple([array(absolute)]),
+  folderState: tuple([absolute]),
   folderLook: tuple([object({ path: absolute, placeId: named, was: text })]),
   cloneHolding: tuple([named]),
   placePush: tuple([absolute, named, maybe(boolean())]),

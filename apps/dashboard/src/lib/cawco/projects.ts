@@ -1,4 +1,3 @@
-import { holdingCheckout } from "@cawco/core/machine-starts";
 import { primaryPlaceOf } from "@cawco/core/project-membership";
 import type { ProjectPlace, ProjectRow } from "@cawco/core/project-row";
 
@@ -29,29 +28,6 @@ export function checkoutOn(
   );
   return checkouts.find((place) => place.isPrimary) ?? checkouts[0];
 }
-
-/**
- * The checkout of any of `projects` on `machineId` whose folder `path`
- * (absolute) is or is inside, the deepest where they nest, once its folder
- * has stood there (`found`): a start there never makes it again, and is
- * refused while it is gone (hub launches.ts `placeHolding`).
- */
-export const foundCheckoutAt = (
-  projects: readonly ProjectRow[],
-  machineId: string,
-  path: string
-): ProjectPlace | undefined =>
-  holdingCheckout(
-    projects
-      .flatMap((project) => project.places)
-      .filter(
-        (place) =>
-          place.kind === "checkout" &&
-          place.found &&
-          place.machineId === machineId
-      ),
-    path
-  );
 
 /** Whether a session on `machineId` can be one of the project's: it has a place there. */
 export const placedOn = (project: ProjectRow, machineId: string): boolean =>

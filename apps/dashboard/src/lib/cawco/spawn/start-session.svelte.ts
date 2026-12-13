@@ -1,7 +1,8 @@
 /**
  * Start, as the form presses it: parked as it begins (spawn/parked) and run
  * there on the picks as they stood at the press, whatever becomes of the
- * form. What the hub refuses comes back as the start's failure.
+ * form. The hub runs its checks at the press (the ones the form's check
+ * ran); what it refuses comes back as the start's failure.
  */
 
 import { detach } from "@cawco/core/detach";
@@ -17,10 +18,9 @@ import { rememberMachine, rememberSpawn } from "../spawnPrefs.svelte";
 import { projectsStore } from "../stores/projects.svelte";
 import type { ForkSource } from "../stores/session-start.svelte";
 import { forkSession, spawnSession } from "../stores/session-start.svelte";
-import { folderRefusal, machineOf, readFolder } from "./folder-read";
 import { recordModelUse } from "./modelUse.svelte";
 import { placeOf } from "./new-session.svelte";
-import type { NewSessionDraft } from "./new-session-draft.svelte";
+import { type NewSessionDraft, startOf } from "./new-session-draft.svelte";
 import {
   askedFor,
   beginStart,
@@ -34,30 +34,16 @@ import {
 
 const STARTING = continuationStageWords.starting;
 
-/** The run a start names, each part only when there is one. */
-const runOf = ({
-  permissionMode,
-  usedModel,
-  effort,
-  account,
-}: SessionDraft) => ({
-  permissionMode: permissionMode ?? undefined,
-  model: usedModel === "default" ? undefined : usedModel || undefined,
-  effort: effort ?? undefined,
-  account,
-});
-const bootstrapOf = ({ repo, baseCwd }: SessionDraft) =>
-  repo === undefined ? undefined : { repo, baseDir: baseCwd };
+/** The run a start names: its mode, model, effort and account. */
+const runOf = (picks: SessionDraft) => {
+  const { permissionMode, model, effort, account } = startOf(picks);
+  return { permissionMode, model, effort, account };
+};
 /** A project a start on `machineId` belongs to: one with a place there. */
 const attachable = ({ projectId }: SessionDraft, machineId: string) => {
   const project = projectId ? projectsStore.project(projectId) : null;
   return project && placedOn(project, machineId) ? project.id : undefined;
 };
-/** Why `machineId` refuses the folder; one away is the hub's to judge. */
-const folderHeld = async (machineId: string, path: string) =>
-  machineOf(machineId)?.status === "online"
-    ? folderRefusal(machineId, path, await readFolder(machineId, path))
-    : "";
 
 function remember(picks: SessionDraft): void {
   const { harness, permissionMode, effort } = picks;
@@ -83,20 +69,14 @@ async function spawnAll(id: string, picks: SessionDraft): Promise<void> {
   planAsks(id, asks);
   let first = "";
   for (const { instanceId, machineId } of asks) {
-    stageStart(id, spawnWords.form.checkingFolder);
-    const refused = await folderHeld(machineId, picks.baseCwd);
-    if (refused) {
-      failStart(id, refused);
-      return;
-    }
-    stageStart(id, STARTING);
     askedFor(id, instanceId);
     const started = await spawnSession({
-      ...picks,
-      ...runOf(picks),
+      ...startOf(picks),
+      cwd: picks.cwd,
+      prompt: picks.prompt,
+      extras: picks.extras,
       instanceId,
       machineId,
-      bootstrap: bootstrapOf(picks),
       projectId: attachable(picks, machineId),
     });
     const spawned = answeredOr(
@@ -139,23 +119,16 @@ async function continueIt(
   picks: SessionDraft
 ) {
   const [target = source.machineId] = picks.machineIds;
-  const refused = await folderHeld(target, picks.baseCwd);
-  if (refused) {
-    failStart(id, refused);
-    return;
-  }
+  // A continuation carries its conversation: never clean.
+  const { clean: _never, ...start } = startOf(picks);
   askedFor(id);
   const { harness, model } = picks.summarizer;
   const job = await startContinuation(source, {
     asksOnly: picks.asks || undefined,
     summarizer: picks.asks ? undefined : { harness, model: model || undefined },
     target: {
-      ...runOf(picks),
+      ...start,
       machineId: target,
-      cwd: picks.cwd,
-      harness: picks.harness,
-      scratch: picks.scratch,
-      bootstrap: bootstrapOf(picks),
       projectId: attachable(picks, target),
     },
     note: picks.prompt.trim() || undefined,

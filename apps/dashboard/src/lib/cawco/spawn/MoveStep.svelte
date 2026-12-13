@@ -1,16 +1,17 @@
 <script lang="ts" module>
   import { holdingCheckout } from "@cawco/core/machine-starts";
-  import { moveSize } from "@cawco/core/move";
+  import { type MoveEstimate, moveSize } from "@cawco/core/move";
+  import type { StartCheck } from "@cawco/core/start-check";
   import { spawnWords } from "@cawco/core/words/spawn";
   import { track } from "#lib/platform/track.js";
-  import { connectionStore } from "../hub/socket.svelte";
-  import { ASK_SETTLE_MS, KeyedRead } from "../keyed-read.svelte";
-  import { moveEstimate } from "../move.svelte";
   import { checkoutOf, checkoutOn, type ProjectRow } from "../projects";
-  import { hostOf, machineOf, tilde } from "./folder-read";
+  import { hostOf, tilde } from "./machine-rows";
 
   /** What a move reads of the form. */
   interface Where {
+    /** The hub's check of the start, which reads the move's estimate. */
+    readonly check: { again: () => void };
+    readonly checked: StartCheck | undefined;
     readonly continueFrom: unknown;
     readonly cwd: string;
     readonly machineIds: string[];
@@ -85,33 +86,18 @@
         this.checkouts.find((one) => one.id === this.fromPick) ??
         (this.#draft.project && checkoutOf(this.#draft.project))
     );
-    readonly #estimate = new KeyedRead(
-      () => {
-        const { to, from } = this;
-        const project = this.#draft.project?.id;
-        const online = (id: string) => machineOf(id)?.status === "online";
-        return project && to && from && connectionStore.hub === "connected"
-          ? {
-              project,
-              to,
-              from: from.id,
-              at: this.at,
-              on: [online(to), online(from.machineId)],
-            }
-          : null;
-      },
-      async ({ project, to, from, at }, signal) => ({
-        project,
-        estimate: await moveEstimate(project, to, { from, path: at }, signal),
-      }),
-      ASK_SETTLE_MS
-    );
-    get estimate() {
-      return this.#estimate.value?.estimate;
+    /** The hub's estimate of the move, as the start's check read it. */
+    get estimate(): MoveEstimate | undefined {
+      const move = this.to ? this.#draft.checked?.move : undefined;
+      return move && !("error" in move) ? move : undefined;
+    }
+    get #error(): string | undefined {
+      const move = this.#draft.checked?.move;
+      return move && "error" in move ? move.error : undefined;
     }
     /** What a yes covers changed since it was read: read it again. */
     again(): void {
-      this.#estimate.again();
+      this.#draft.check.again();
     }
     readonly moving = $derived(
       Boolean(
@@ -134,10 +120,10 @@
     );
     /** What a clone of the project fetches, from any estimate of it. */
     readonly bytes = $derived.by(() => {
-      const { last } = this.#estimate;
-      const sized =
-        last?.project === this.#draft.project?.id ? last?.estimate : undefined;
-      return sized?.needed ? sized.bytes + sized.lfsBytes : undefined;
+      const sized = this.#draft.checked?.move;
+      return sized && "needed" in sized && sized.needed
+        ? sized.bytes + sized.lfsBytes
+        : undefined;
     });
     /** What Move & start does first and what it fetches, or why it can't. */
     readonly reading = $derived.by((): string => {
@@ -147,9 +133,7 @@
         return "";
       }
       if (!estimate || estimate.refused) {
-        return (
-          this.#estimate.error ?? estimate?.refused ?? spawnWords.form.reading
-        );
+        return this.#error ?? estimate?.refused ?? spawnWords.form.reading;
       }
       const bytes = estimate.bytes + estimate.lfsBytes;
       const size = bytes > 0 ? ` (${moveSize(bytes)})` : "";
@@ -163,7 +147,7 @@
     });
     /** A move that can't run yet holds Start: its refusal on the line, its reading where shown. */
     get hold(): ["line" | "shown", string | false] {
-      const refused = this.#estimate.error || this.estimate?.refused;
+      const refused = this.#error || this.estimate?.refused;
       return [
         refused ? "line" : "shown",
         this.to !== null && !(this.moving || this.already) && this.reading,

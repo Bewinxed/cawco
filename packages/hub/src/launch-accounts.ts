@@ -514,9 +514,10 @@ export const createLaunchAccounts = (ctx: LaunchAccountsContext) => {
   const accountStartRefusal = (
     machineId: string,
     row: Parameters<typeof launchAccount>[1],
-    session: string
+    session: string,
+    use: AccountUse = "claim"
   ): string | undefined => {
-    const launch = launchAccount(machineId, row, session, "claim");
+    const launch = launchAccount(machineId, row, session, use);
     return "refusal" in launch ? launch.refusal : undefined;
   };
 

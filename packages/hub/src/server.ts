@@ -167,6 +167,7 @@ import {
   CONFIGURE_BINARY_UPDATES,
   deletesSession,
   ENDED_STATUSES,
+  isGitUrl,
   OVER_STATUSES,
   resumedKey,
 } from "@cawco/core/protocol";
@@ -222,6 +223,12 @@ import {
   STAGE_BUILD_FILES,
 } from "@cawco/core/stage-build";
 import { STAGE_TUNE, tuneAskOf } from "@cawco/core/stage-tune";
+import type {
+  MachineCheck,
+  StartAsk,
+  StartCheck,
+  StartRefusal,
+} from "@cawco/core/start-check";
 import {
   FleetSyncReportSchema,
   HookDraftSchema,
@@ -291,6 +298,7 @@ import { triggerWords } from "@cawco/core/words/triggers";
 import { updatesWords } from "@cawco/core/words/updates";
 import { workWords } from "@cawco/core/words/work";
 import {
+  CONTROL_FOLDER_STATE,
   CONTROL_INPUTS_ADMIT,
   CONTROL_INPUTS_READ,
   CONTROL_REPO_ROOT,
@@ -501,7 +509,7 @@ import { HubLayer } from "./hub-layer";
 import { HubRecord } from "./hub-record";
 import { hubRestarts } from "./hub-restart";
 import { hubHttpUrl } from "./hub-self";
-import type { AuthSocket, Forwarded } from "./hub-shapes";
+import type { AccountUse, AuthSocket, Forwarded } from "./hub-shapes";
 import { createHubTools, installBuild } from "./hub-tools";
 import {
   BROWSER_ORIGIN,
@@ -750,6 +758,7 @@ import { projectRoutes } from "./routes/projects";
 import { pulseRoutes } from "./routes/pulses";
 import { ruleActivityRoutes, ruleRoutes } from "./routes/rules";
 import { sessionIdentityRoutes } from "./routes/session-identities";
+import { startCheckRoutes } from "./routes/start-check";
 import { toolRoutes } from "./routes/tools";
 import { trashRoutes } from "./routes/trash";
 import { usabilityFeedbackRoutes } from "./routes/usability-feedback";
@@ -1829,6 +1838,7 @@ export const createServer = (
     keepCodex: () => keepCodex,
     signOutMachine: () => signOutMachine,
     askedStart: () => askedStart,
+    checkStarts: () => checkStarts,
     checkRefused: () => checkRefused,
     completeOn: () => completeOn,
     finishJoined: () => finishJoined,
@@ -2164,8 +2174,10 @@ export const createServer = (
     launches,
     launchingOn,
     modeOf,
+    modeRefusal,
     noteSessionSettings,
     openInstance,
+    placeHolding,
     reviveMode,
     rowNamed,
     sessionModeRefusal,
@@ -13076,7 +13088,7 @@ export const createServer = (
    * {@link projectOfStart} gives it.
    */
   const dashboardStartOf = (
-    message: ClientEnvelope<"spawn">,
+    message: Pick<ClientEnvelope<"spawn">, "machineId" | "payload">,
     cwd: string
   ): {
     origin: SessionOrigin;
@@ -13123,30 +13135,6 @@ export const createServer = (
     noteRespawn(instanceId, message.requestId, message.payload);
   };
 
-  /**
-   * Who a dashboard's start is and where it begins: its origin and parent,
-   * its project (a row keeps the one it opened in, and its machine is handed
-   * that one, as every revive hands it the row's, `revivePayloadOf`), and
-   * its starting set ({@link startingSetOf}); undefined once refused, its
-   * words sent.
-   */
-  const dashboardBegins = (
-    ws: ClientSocket,
-    message: ClientEnvelope<"spawn">,
-    before: { projectId?: string | null } | undefined,
-    payload: NamedSpawn
-  ) => {
-    const start = dashboardStartOf(message, payload.cwd);
-    const projectId = before?.projectId ?? start.projectId;
-    const begins = startingSetOf({ ...payload, projectId });
-    if ("refusal" in begins) {
-      console.warn(spawnWords.refusedLine(begins.refusal));
-      sendToClient(ws, failure(message, begins.refusal));
-      return;
-    }
-    return { ...start, projectId, startingSet: begins.startingSet };
-  };
-
   /** Whether `machineId` takes a start now (core `takesStarts`): linked, or inside its reconnect window. */
   const takesStartsNow = (machineId: string): boolean => {
     const presence = machinePresence(machineId);
@@ -13160,68 +13148,313 @@ export const createServer = (
   };
 
   /**
-   * A dashboard's start, from its permission mode on: launch directory,
-   * account, the row, and the start itself ({@link sendDashboardStart}).
+   * What `machineId` says of the folder a new start names (core
+   * `CONTROL_FOLDER_STATE`); undefined where it isn't asked (no link, a path
+   * that is none) or can't say (an agent that predates the read).
+   */
+  const startFolder = async (machineId: string, cwd: string) => {
+    const path = db.machinePathOn(machineId, cwd);
+    if (
+      !cwd.trim() ||
+      path instanceof MachinePathRefused ||
+      !registry.agent(machineId)
+    ) {
+      return;
+    }
+    const answer = await hubRead(
+      machineId,
+      CONTROL_FOLDER_STATE,
+      [path],
+      "a start's folder"
+    );
+    if (answer.kind === "unanswered") {
+      return "unanswered" as const;
+    }
+    return answer.value.ok ? answer.value.result : undefined;
+  };
+
+  /**
+   * What a start reads of its machine before its checks, which run in one
+   * synchronous step with its row's write: pi's own default model, and for
+   * a new session what the machine says of its folder (a row runs in the
+   * launch directory its machine already holds).
+   */
+  const startReads = async (
+    machineId: string,
+    asked: NamedSpawn,
+    folder: boolean
+  ) => {
+    const [own, state] = await Promise.all([
+      ownDefaultOf(machineId, asked),
+      folder ? startFolder(machineId, asked.cwd) : undefined,
+    ]);
+    return { own, folder: state };
+  };
+
+  /** A start's refusal, with what it is about (core `StartRefusal`) and the mode ask a page puts right. */
+  interface StartHeld {
+    ask?: ModeAsk;
+    refused: StartRefusal;
+  }
+  const heldFor = (
+    about: StartRefusal["about"],
+    words: string,
+    more: Omit<StartRefusal, "about" | "words"> = {}
+  ): StartHeld => ({ refused: { about, words, ...more } });
+
+  /** Why a new start names no folder to start in: none at all, or a repository with no git URL. */
+  const whereRefusal = (asked: NamedSpawn): string | undefined => {
+    if (!asked.cwd.trim()) {
+      return spawnWords.form.enterDirectory;
+    }
+    return asked.bootstrap && !isGitUrl(asked.bootstrap.repo)
+      ? spawnWords.held.repo
+      : undefined;
+  };
+
+  /** `settleMode`'s refusal, as what it is about: a model is placement's to fix. */
+  const settledRefusal = ({
+    refusal,
+    ask,
+    about,
+  }: {
+    refusal: string;
+    ask?: ModeAsk;
+    about?: "clean" | "model" | "where";
+  }): StartHeld => {
+    if (about) {
+      return about === "model"
+        ? heldFor("start", refusal, { fix: "accounts" })
+        : heldFor(about, refusal);
+    }
+    const mode = ask && !ask.refused ? "unchosen" : "refused";
+    return {
+      ...heldFor("mode", refusal, { mode }),
+      ...(ask ? { ask } : {}),
+    };
+  };
+
+  /**
+   * Why a new start's folder refuses it, as its machine read it: it can't be
+   * read, the machine didn't say, or it is a checkout's that has gone, which
+   * is never made again (launches.ts `placeHolding`).
+   */
+  const folderHeld = (
+    machineId: string,
+    folder: Awaited<ReturnType<typeof startFolder>>,
+    cwd: string
+  ): string | undefined => {
+    const host = machineName(machineId);
+    if (folder === "unreadable") {
+      return spawnWords.form.dirUnreadable(host);
+    }
+    if (folder === "unanswered") {
+      return spawnWords.form.folderUnanswered(host);
+    }
+    return folder === "missing" && placeHolding(machineId, cwd).place
+      ? spawnWords.form.placeMissing(host)
+      : undefined;
+  };
+
+  /** Placement's refusal of a start, with its fix: the harness's CLI, else Accounts. */
+  const placementHeld = (
+    machineId: string,
+    harness: HarnessKind,
+    { refusal, status }: { refusal: string; status?: number }
+  ): StartHeld => {
+    const cli = refusedHarness(machineId, harness) !== undefined;
+    const fix = cli ? "cli-tools" : "accounts";
+    return heldFor("start", refusal, status ? {} : { fix });
+  };
+
+  /**
+   * A dashboard start's checks, in the press's order: a folder named and a
+   * git URL, its mode, model and directory (`settleMode`), what its machine
+   * says of the folder (a checkout's that has gone is never made again,
+   * launches.ts `placeHolding`), its launch directory, the account it is
+   * placed on, its machine taking starts (core `takesStarts`: one inside its
+   * reconnect window takes it on its register, {@link startHold}), and its
+   * project's starting set. Or the first refusal, with what it is about
+   * (core `StartRefusal`). The press runs them and opens the row in the same
+   * step, claiming the account; a check of the start ({@link checkStarts})
+   * runs them alone and claims nothing.
+   */
+  const startChecks = (
+    start: Pick<ClientEnvelope<"spawn">, "machineId" | "payload"> & {
+      instanceId: string;
+    },
+    asked: NamedSpawn,
+    { own, folder }: Awaited<ReturnType<typeof startReads>>,
+    use: AccountUse
+  ) => {
+    const { machineId, instanceId } = start;
+    if (own instanceof ElysiaStatus) {
+      return heldFor("start", own.response.detail);
+    }
+    const where = whereRefusal(asked);
+    if (where) {
+      return heldFor("where", where);
+    }
+    const before = rowNamed(instanceId);
+    const settled = settleMode(machineId, asked, reviveMode(before));
+    if ("refusal" in settled) {
+      return settledRefusal(settled);
+    }
+    const held = folderHeld(machineId, folder, settled.payload.cwd);
+    if (held) {
+      return heldFor("folder", held);
+    }
+    const launched = atLaunchDir(instanceId, settled.payload);
+    if ("refusal" in launched) {
+      return heldFor("start", launched.refusal);
+    }
+    const placing = { ...launched.payload, instanceId };
+    const placed = placeSpawn(machineId, placing, {}, own, use);
+    if ("refusal" in placed) {
+      return placementHeld(machineId, asked.harness, placed);
+    }
+    if (!takesStartsNow(machineId)) {
+      return heldFor("machine", machineFault(machineId, "offline"));
+    }
+    // On the model placement named: the harness is handed it.
+    const payload = { ...launched.payload, model: placed.model };
+    const { origin, parent, ...named } = dashboardStartOf(start, payload.cwd);
+    // A row keeps the project it opened in, and its machine is handed that
+    // one, as every revive hands it the row's (`revivePayloadOf`).
+    const projectId = before?.projectId ?? named.projectId;
+    const begins = startingSetOf({ ...payload, projectId });
+    if ("refusal" in begins) {
+      return heldFor("start", begins.refusal);
+    }
+    const { startingSet } = begins;
+    const makesFolder = folder === "missing";
+    return {
+      before,
+      settled,
+      placed,
+      payload,
+      origin,
+      parent,
+      projectId,
+      startingSet,
+      makesFolder,
+    };
+  };
+
+  /**
+   * What New Session's start would meet on each machine it goes to, its
+   * press's checks run alone ({@link startChecks}, claiming nothing), each
+   * mode the machine refuses, and the move a start that moves its project
+   * first would make (`POST /api/starts/check`). The form holds and says
+   * what this says, so it holds exactly what the press would.
+   */
+  const checkStarts = async ({
+    machineIds,
+    start,
+    move,
+  }: StartAsk): Promise<StartCheck> => {
+    const machines = await Promise.all(
+      machineIds.map(async (machineId): Promise<MachineCheck> => {
+        const instanceId = crypto.randomUUID();
+        const payload = { ...start, cwd: start.cwd ?? "", instanceId };
+        const asked = namedSpawn(payload);
+        if ("refusal" in asked) {
+          const refusal = { about: "start" as const, words: asked.refusal };
+          return { machineId, modeRefusals: {}, refusal };
+        }
+        const modeRefusals = Object.fromEntries(
+          traitsOf(asked.harness).permissionModes.flatMap((mode) => {
+            const why = modeRefusal(machineId, asked.harness, mode);
+            return why ? [[mode, why]] : [];
+          })
+        );
+        // A move makes the folder: there is none to read yet.
+        const reads = await startReads(machineId, asked, !move);
+        const checked = startChecks(
+          { machineId, instanceId, payload },
+          asked,
+          reads,
+          "ask"
+        );
+        if ("refused" in checked) {
+          return { machineId, modeRefusals, refusal: checked.refused };
+        }
+        const { settled, placed } = checked;
+        return {
+          machineId,
+          modeRefusals,
+          mode:
+            settled.permissionMode === null
+              ? null
+              : permissionModeNamed(settled.permissionMode),
+          ...(checked.makesFolder ? { makesFolder: true } : {}),
+          placement: {
+            model: placed.model,
+            ...(placed.accountId ? { accountId: placed.accountId } : {}),
+            ...(placed.why ? { why: placed.why } : {}),
+          },
+        };
+      })
+    );
+    const [target] = machineIds;
+    if (!(move && target)) {
+      return { machines };
+    }
+    const estimated = await moves.estimate(move.project, target, {
+      ...(move.from ? { from: move.from } : {}),
+      ...(move.path ? { path: move.path } : {}),
+    });
+    return {
+      machines,
+      move:
+        estimated instanceof ElysiaStatus
+          ? { error: estimated.response.detail }
+          : estimated,
+    };
+  };
+
+  /**
+   * A dashboard's start: its checks ({@link startChecks}), then, in the same
+   * step, its row and the start itself ({@link sendDashboardStart}).
    */
   const startFromDashboard = (
     ws: ClientSocket,
     message: ClientEnvelope<"spawn">,
     asked: NamedSpawn,
-    own: Awaited<ReturnType<typeof ownDefaultOf>>
+    reads: Awaited<ReturnType<typeof startReads>>
   ): void => {
-    if (own instanceof ElysiaStatus) {
-      console.warn(spawnWords.refusedLine(own.response.detail));
-      sendToClient(ws, failure(message, own.response.detail));
-      return;
-    }
-    // A session the hub has a row for is started again (a relaunch, a
-    // rewind): one that names no mode runs on its own, else the person's last.
-    const before = rowNamed(message.instanceId);
-    const settled = settleMode(message.machineId, asked, reviveMode(before));
-    if ("refusal" in settled) {
-      console.warn(spawnWords.refusedLine(settled.refusal));
-      sendToClient(ws, refusedStart(message, settled));
-      return;
-    }
-    const launched = atLaunchDir(message.instanceId, settled.payload);
-    if ("refusal" in launched) {
-      console.warn(spawnWords.refusedLine(launched.refusal));
-      sendToClient(ws, failure(message, launched.refusal));
-      return;
-    }
-    const placed = message.instanceId
-      ? placeSpawn(
-          message.machineId,
-          { ...launched.payload, instanceId: message.instanceId },
-          {},
-          own
-        )
-      : undefined;
-    if (placed && "refusal" in placed) {
-      console.warn(spawnWords.refusedLine(placed.refusal));
-      sendToClient(ws, failure(message, placed.refusal));
-      return;
-    }
-    // A machine inside its reconnect window takes the start on its register
-    // ({@link startHold}); only one with no link and no window is offline.
-    if (!(placed && message.instanceId && takesStartsNow(message.machineId))) {
+    const { instanceId } = message;
+    if (!instanceId) {
       sendToClient(
         ws,
         failure(message, machineFault(message.machineId, "offline"))
       );
       return;
     }
-    // On the model placement named: the harness is handed it.
-    const payload = { ...launched.payload, model: placed.model };
-    const begins = dashboardBegins(ws, message, before, payload);
-    if (!begins) {
+    const checked = startChecks(
+      { ...message, instanceId },
+      asked,
+      reads,
+      "claim"
+    );
+    if ("refused" in checked) {
+      const refusal = checked.refused.words;
+      console.warn(spawnWords.refusedLine(refusal));
+      sendToClient(
+        ws,
+        refusedStart(message, {
+          refusal,
+          ...(checked.ask ? { ask: checked.ask } : {}),
+        })
+      );
       return;
     }
-    const { origin, parent, projectId } = begins;
-    noteDashboardStart(message, message.instanceId, asked, before);
+    const { before, settled, placed, payload, origin, parent, projectId } =
+      checked;
+    noteDashboardStart(message, instanceId, asked, before);
     // Brought back by the operator: nothing of the stop is left to carry.
     openInstance({
-      id: message.instanceId,
+      id: instanceId,
       machineId: message.machineId,
       cwd: payload.cwd,
       sessionId: resumedKey(message.payload),
@@ -13241,18 +13474,18 @@ export const createServer = (
       // its first spawn alone, `db.openInstance`).
       clean: payload.clean === true,
       // A person's start in a project takes its project's starting set.
-      startingSet: begins.startingSet,
+      startingSet: checked.startingSet,
       ...parent,
       ...openedAccount(payload, placed),
       ...forkedFromOf(payload),
     });
-    sendDashboardStart(ws, message, message.instanceId, {
+    sendDashboardStart(ws, message, instanceId, {
       ...payload,
       projectId,
     });
     // A conversation that starts here: its first turn is its name.
     if (awaitsItsName(message.payload)) {
-      awaitingFirstTurn.add(message.instanceId);
+      awaitingFirstTurn.add(instanceId);
     }
   };
 
@@ -13640,6 +13873,8 @@ export const createServer = (
       accountRoutes(ctx),
 
       accountPlacementRoutes(ctx),
+
+      startCheckRoutes(ctx),
 
       new Elysia().use([accountSigninRoutes(ctx), accountHomeLoginRoutes(ctx)]),
     ]),
@@ -14401,16 +14636,12 @@ export const createServer = (
       ...(named ? { model: named } : {}),
       ...(known?.mayStart ? { mayStart: known.mayStart } : {}),
     };
-    // pi's own pick in the session's directory, which its machine
-    // answers, is the first model a start that picks none is tried on;
-    // every other start goes on in this same step.
-    if (asksPiDefault(spawning)) {
-      ownDefaultOf(message.machineId, spawning)
-        .then((own) => startFromDashboard(ws, message, spawning, own))
-        .catch((error: unknown) => dashboardThrew(ws, message, error));
-    } else {
-      startFromDashboard(ws, message, spawning, undefined);
-    }
+    // What its machine says first: pi's own pick in the session's
+    // directory, the first model a start that picks none is tried on, and
+    // for a new session its folder.
+    startReads(message.machineId, spawning, known === undefined)
+      .then((reads) => startFromDashboard(ws, message, spawning, reads))
+      .catch((error: unknown) => dashboardThrew(ws, message, error));
   };
 
   /**
