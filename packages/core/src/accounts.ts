@@ -1003,7 +1003,8 @@ export interface PlacementExplain {
 }
 
 /**
- * What the placement preview answers (`GET /api/accounts/placement`): the
+ * What the placement answer says (`GET /api/accounts/placement`, hub
+ * spawns.ts `placementOf`: the press's own placement, claiming nothing): the
  * placement, and the model it was read for as the session would start on it
  * there (`provider/id`; pi's `default` as pi picks it in the session's
  * directory, a bare id as the machine resolves it), so a screen names the

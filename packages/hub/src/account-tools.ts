@@ -4,8 +4,7 @@
  * named. Every figure is the router's own: the facts a decision reads
  * (limit-decision.ts `factsOf`, through at-limit.ts `outlook`), the one
  * decision run on them and nothing carried out (decide.ts `decide`), and
- * the placement a start takes (routes/account-placement.ts
- * `placementPreview`). A move is a person's move (hand-move.ts), decided as
+ * the placement a start takes (spawns.ts `placementOf`). A move is a person's move (hand-move.ts), decided as
  * one (trigger `hand`). Nothing here routes around the router.
  */
 
@@ -52,7 +51,7 @@ import { sessionLabel } from "./labels";
 import { endedWorkOf, type LimitRow, type Outlook } from "./limit-decision";
 import { answered, defineTool } from "./mcp-tool";
 import { namedIn } from "./placement";
-import type { placementPreview } from "./routes/account-placement";
+import type { createSpawns } from "./spawns";
 
 /** The account tools, by name: what a call is routed by (delegation-mcp.ts). */
 export const ACCOUNT_TOOLS: ReadonlySet<string> = new Set(ACCOUNT_TOOL_NAMES);
@@ -76,7 +75,7 @@ export interface AccountToolsDeps {
   /** What the router would do with a session now (at-limit.ts `outlook`). */
   outlook: (instanceId: string) => Outlook | undefined;
   /** Which account a start would go on (routes/account-placement.ts). */
-  placement: ReturnType<typeof placementPreview>;
+  placement: ReturnType<typeof createSpawns>["placementOf"];
 }
 
 /** One window as `account_read` gives it: the router's fact. */
