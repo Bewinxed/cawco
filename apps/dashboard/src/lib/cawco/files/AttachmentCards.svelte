@@ -183,7 +183,8 @@
     <Facts class="min-w-0" line="one">
       <span>{file.kind}</span>
       <span>{file.who}</span>
-      {#if file.at !== null}<span class="num">{formatAgeShort(file.at)}</span
+      {#if file.at !== null}<span class="num flex-none"
+          >{formatAgeShort(file.at)}</span
         >{/if}
     </Facts>
   </span>

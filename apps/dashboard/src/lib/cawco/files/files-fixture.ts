@@ -10,6 +10,7 @@ import { HOUR_MS, MINUTE_MS } from "@cawco/core/time";
 import { hubPath } from "@cawco/hub/client";
 import { HttpResponse, http, type RequestHandler } from "msw";
 import { hub } from "#lib/platform/hub.js";
+import statusRows from "../transcript/block-fixtures/status-rows-24-light.png?url";
 
 const now = Date.now();
 const ago = (ms: number) => new Date(now - ms).toISOString();
@@ -83,10 +84,12 @@ const NO_ATTACHMENTS: SessionAttachments = {
 export const SESSIONS = {
   one: "737fdc24-one-preview",
   mixed: "737fdc24-several",
+  carried: "737fdc24-carried",
 } as const;
 const MADE: Record<string, ArtifactSummary[]> = {
   [SESSIONS.one]: ONE,
   [SESSIONS.mixed]: MIXED,
+  [SESSIONS.carried]: MIXED,
 };
 
 /** The hub's routes Files reads, answered for each session above. */
@@ -98,7 +101,7 @@ export const FILES_HUB: RequestHandler[] = Object.entries(MADE).flatMap(
         HttpResponse.json(made)
       ),
       http.get(`*${hubPath(route.attachments)}`, () =>
-        HttpResponse.json(NO_ATTACHMENTS)
+        HttpResponse.json(id === SESSIONS.carried ? CARRIED : NO_ATTACHMENTS)
       ),
     ];
   }
@@ -140,7 +143,7 @@ export function answerFilesOf(
  * `ref` names it (`/api/files/<sha256>`), and the handler that serves its
  * bytes there, for a story's hub to answer (hub/hub-fixture.ts `http`).
  */
-export function servedText(
+function servedText(
   hash: string,
   text: string
 ): { handler: RequestHandler; ref: string } {
@@ -150,3 +153,70 @@ export function servedText(
     handler: http.get(`*${ref}`, () => HttpResponse.text(text)),
   };
 }
+
+const NOTES_TEXT = `# Rail spacing
+
+Every row in Recent and Projects reads railColumns(depth).
+
+- lead column: 28px, the mark centred in it
+- tick ends one gap before the tile it reaches
+- age column holds its x at 244 on every row
+
+Open: the machines list draws a status dot, not a mark.
+`;
+/** The notes file the agent attached, as the hub serves its bytes. */
+export const NOTES = servedText(
+  "5f1c0a9e7d3b42c8a6e1f0b9d2c4e7a1835b6c9d0e2f4a7b1c3d5e8f0a2b4c6d",
+  NOTES_TEXT
+);
+
+/** What a session's conversation carried, as the hub lists it (`listAttachments`): a picture, a pasted text, a notes file the hub serves, and an audit whose bytes the hub never held, its name long. */
+export const CARRIED: SessionAttachments = {
+  harness: "claude",
+  attachments: [
+    {
+      id: "m-41:0",
+      at: ago(52 * MINUTE_MS),
+      kind: "image",
+      mediaType: "image/png",
+      messageId: "m-41",
+      name: "Picture 1",
+      src: statusRows,
+      who: "person",
+    },
+    {
+      id: "m-33:0",
+      at: ago(68 * MINUTE_MS),
+      kind: "text",
+      mediaType: "text/plain",
+      messageId: "m-33",
+      name: "Pasted text, 412 chars",
+      content: `SessionRow.svelte:41  title x 64, siblings 64
+GroupParent.svelte:88  title x 60, siblings 64  <- off by 4
+TreeTick.svelte:23     tick ends at 52, tile at 56
+MachineRow.svelte:17   dot at 22, marks at 16`,
+      who: "person",
+    },
+    {
+      id: "m-12:0",
+      at: ago(2 * HOUR_MS),
+      kind: "file",
+      mediaType: "text/markdown",
+      messageId: "m-12",
+      name: "rail-spacing-notes.md",
+      ref: NOTES.ref,
+      size: 2840,
+      who: "agent",
+    },
+    {
+      id: "m-7:0",
+      at: ago(26 * HOUR_MS),
+      kind: "file",
+      mediaType: "application/pdf",
+      messageId: "m-7",
+      name: "northwind-sidebar-audit-before-the-row-grid-migration.pdf",
+      size: 184_320,
+      who: "person",
+    },
+  ],
+};

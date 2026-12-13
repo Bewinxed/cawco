@@ -13,12 +13,15 @@
     session,
     view = "thumbnails",
     segmented = false,
+    whole = false,
   }: {
     /** The session whose Files these are (files-fixture `SESSIONS`). */
     session: string;
     /** The artifacts as thumbnails or a list, as the person last picked. */
     view?: ArtifactsView;
     segmented?: boolean;
+    /** Files at the height of all it holds, every card in sight, its regions scrolling nowhere. */
+    whole?: boolean;
   } = $props();
   // The page's workspace started as the app starts it, before FilesList
   // reads a conversation.
@@ -29,7 +32,7 @@
   const none = () => undefined;
 </script>
 
-<div class="flex h-120 min-h-0 flex-col p-space-2">
+<div class={["flex min-h-0 flex-col p-space-2", whole ? "h-auto" : "h-120"]}>
   <FilesList
     instanceId={session}
     onask={none}

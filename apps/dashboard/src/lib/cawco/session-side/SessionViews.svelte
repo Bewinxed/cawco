@@ -69,17 +69,23 @@
   const underHead = $derived(sheet ? null : topEnd(tree.shown ?? undefined));
 
   /*
-   * The room each view takes until the person arranges the tab (the owner's
-   * pin, 2026-12-12: Files "so small it's useless"): Plan and Delegates
-   * stand at the height of what they hold, each at most a fifth of the
-   * tab, past which they scroll; Files, the view the tab stands first, takes
-   * the rest, so it gives up room last. Drawn once their heights are read.
+   * The room each view takes until the person arranges the tab: Files, the
+   * view the tab stands first, takes the height of what it holds first
+   * (the owner's pins, 2026-12-12: Files "so small it's useless", and
+   * 2026-12-13: the regions scrolled with room to spare), Plan and
+   * Delegates no less than their floors; what is left goes to Plan and
+   * Delegates up to the height of what they hold, past which they scroll,
+   * and any room still over to Files. Drawn once their heights are read.
    */
   let room = $state(0);
-  const naturals = $state<{ plan: number; delegates: number }>({
+  const naturals = $state<{ files: number; plan: number; delegates: number }>({
+    files: 0,
     plan: 0,
     delegates: 0,
   });
+  const noteFiles = (px: number) => {
+    naturals.files = px;
+  };
   const notePlan = (px: number) => {
     naturals.plan = px;
   };
@@ -89,8 +95,6 @@
   /** The narrowest a view stands at, and the tree above Delegates, in percent (the panes' `minSize`s). */
   const FLOOR = 15;
   const TREE_FLOOR = 20;
-  /** The most of the tab Plan or Delegates takes before it scrolls. */
-  const MOST = 0.2;
   $effect(() => {
     const files = (data.made ?? 0) > 0;
     const plan = data.planShows;
@@ -98,18 +102,44 @@
       tree.fit = null;
       return;
     }
-    const fitted = (natural: number) => Math.min(natural, room * MOST);
-    const del = delegates ? fitted(naturals.delegates) : 0;
-    const planPx = plan ? fitted(naturals.plan) : 0;
-    if ((delegates && del === 0) || (plan && planPx === 0)) {
+    if (
+      naturals.files === 0 ||
+      (plan && naturals.plan === 0) ||
+      (delegates && naturals.delegates === 0)
+    ) {
       return;
+    }
+    const floor = (room * FLOOR) / 100;
+    const planWant = plan ? Math.max(floor, naturals.plan) : 0;
+    const delWant = delegates ? Math.max(floor, naturals.delegates) : 0;
+    // Files first, short of the others' floors; then the others, each up
+    // to what it holds, the one that holds less giving the other its rest.
+    const filesPx = Math.min(
+      naturals.files,
+      room - (plan ? floor : 0) - (delegates ? floor : 0)
+    );
+    const left = room - filesPx;
+    let planPx = 0;
+    let delPx = 0;
+    if (planWant + delWant <= left) {
+      planPx = planWant;
+      delPx = delWant;
+    } else if (plan && delegates) {
+      planPx = Math.min(planWant, Math.max(left / 2, left - delWant));
+      delPx = left - planPx;
+    } else {
+      planPx = plan ? left : 0;
+      delPx = delegates ? left : 0;
     }
     // Held to the panes' own floors (their `minSize`s), so paneforge lays
     // the fit out as given and never clamps it into a share of its own.
-    const above = room - del;
-    const planShare = Math.max(FLOOR, (planPx / above) * 100);
+    const above = room - delPx;
+    const planShare = Math.min(
+      100 - FLOOR,
+      Math.max(FLOOR, (planPx / above) * 100)
+    );
     tree.fit = {
-      pin: Math.min(100 - TREE_FLOOR, Math.max(FLOOR, (del / room) * 100)),
+      pin: Math.min(100 - TREE_FLOOR, Math.max(FLOOR, (delPx / room) * 100)),
       files: 100 - planShare,
       plan: planShare,
     };
@@ -133,6 +163,17 @@
     }
   });
 
+  /** Where a group alone of its view says its height: Files, or Plan. */
+  const naturalOf = (leaf: LeafNode) => {
+    if (leaf.tabs.length !== 1) {
+      return;
+    }
+    if (leaf.tabs[0] === "made") {
+      return noteFiles;
+    }
+    return leaf.tabs[0] === "plan" ? notePlan : undefined;
+  };
+
   const NAMES: Record<SessionView, string> = {
     made: words.made,
     plan: words.plan,
@@ -140,9 +181,14 @@
   };
 </script>
 
-{#snippet viewOf(view: SessionView)}
+{#snippet viewOf(view: SessionView, want: (px: number) => void)}
   {#if view === "made"}
-    <FilesHere close={() => undefined} {instanceId} picked={onpicked} />
+    <FilesHere
+      close={() => undefined}
+      {instanceId}
+      onwant={want}
+      picked={onpicked}
+    />
   {:else if view === "plan"}
     {#if data.plan}
       <PlanView plan={data.plan} />
@@ -177,9 +223,8 @@
     {leaf}
     underHead={leaf.id === underHead}
     names={NAMES}
-    onnatural={leaf.tabs.length === 1 && leaf.tabs[0] === "plan"
-      ? notePlan
-      : undefined}
+    fills={leaf.tabs.length === 1 && leaf.tabs[0] === "made"}
+    onnatural={naturalOf(leaf)}
     trail={headTrail}
     {tree}
     view={viewOf}
