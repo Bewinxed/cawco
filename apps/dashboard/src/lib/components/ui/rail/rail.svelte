@@ -9,7 +9,10 @@
    */
   const railVariants = tv({
     slots: {
-      root: "group/rail relative",
+      /* Its own stacking context (the highlight isolates it), raised over
+         its neighbours: its tip hangs past its edge onto what stands beside
+         it (a list), which would otherwise paint over it. */
+      root: "group/rail relative z-1",
       item: "press-tint relative grid select-none place-items-center sc-concentric-sm border-none border-current bg-transparent p-0 text-tx-2 hitbox pointer-coarse:hitbox:touch-area disabled:cursor-not-allowed disabled:opacity-50 aria-checked:text-tx",
     },
     variants: {

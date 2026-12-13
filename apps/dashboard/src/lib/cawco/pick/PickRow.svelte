@@ -51,6 +51,7 @@
     limited = false,
     checking = false,
     picked,
+    pilled = false,
     disabled = false,
     mono = false,
     force,
@@ -74,6 +75,8 @@
     checking?: boolean;
     /** The one the session shows: the check. */
     picked: boolean;
+    /** Its list marks the pick with its selection pill (highlight.svelte.ts), so the row draws no check of its own. */
+    pilled?: boolean;
     disabled?: boolean;
     /** The second line is an id, set in the mono face. */
     mono?: boolean;
@@ -158,7 +161,7 @@
   >
     {#if checking}
       <LiveDot size="row" />
-    {:else if picked}
+    {:else if picked && !pilled}
       <span class="grid" transition:fadeCheck
         ><IconCheck aria-hidden="true" class="size-icon-16 text-accent" /></span
       >

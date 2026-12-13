@@ -119,7 +119,7 @@
      * read: `data-tool` (a tool's chip, which a tools row sizes),
      * `data-account-chip` (the account's, which keeps its chevron).
      */
-    triggerData?: Partial<Record<`data-${string}`, true>>;
+    triggerData?: Partial<Record<`data-${string}`, true>> & { title?: string };
     /** What the trigger opens, when it is not a dialog. */
     haspopup?: "listbox" | "menu";
     /** The rows the hover ghost glides between (components/ui/highlight). */

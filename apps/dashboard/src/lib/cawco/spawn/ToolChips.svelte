@@ -1,6 +1,6 @@
 <script lang="ts" module>
   import type { EffortLevel, HarnessKind } from "@cawco/core/harness/kinds";
-  import { harnessName } from "@cawco/core/harness/kinds";
+  import { EFFORT_LEVELS, harnessName } from "@cawco/core/harness/kinds";
   import type { PermissionMode } from "@cawco/core/harness/modes";
   import { spawnWords } from "@cawco/core/words/spawn";
 
@@ -52,16 +52,14 @@
     type ChipSize,
     chipVariants,
   } from "#lib/components/ui/chip/index.js";
-  import {
-    IconChevronDown as Down,
-    IconShield,
-    IconTuning as Tuning,
-  } from "#lib/icons.js";
+  import { IconShield } from "#lib/icons.js";
   import {
     crossIn,
     crossOut,
     dur,
   } from "#lib/platform/motion/curves.svelte.js";
+  import { inStep } from "#lib/platform/motion/in-step.svelte.js";
+  import { restOffscreen } from "#lib/platform/motion/rest.js";
   import EffortPips from "./EffortPips.svelte";
   import NsPopover from "./NsPopover.svelte";
   import NsPopoverGroup from "./NsPopoverGroup.svelte";
@@ -88,9 +86,21 @@
     size?: ChipSize;
   } = $props();
   let pop = $state<"effort" | "permission" | null>(null);
-  const look = $derived(
-    tools.permission ? permissionLook(tools.permission, tools.harness) : null
+  /**
+   * The mode it runs in: the one chosen, else the harness's own default
+   * (Ask first), which is what it starts in when none is sent.
+   */
+  const shownMode = $derived(
+    tools.permission ??
+      (tools.modes.some((one) => one.value === "default") ? "default" : null)
   );
+  const look = $derived(
+    shownMode ? permissionLook(shownMode, tools.harness) : null
+  );
+  /** A level as the chip says it: "high" is "High". */
+  const levelWord = (level: string) =>
+    level.charAt(0).toUpperCase() + level.slice(1);
+
   /**
    * A session or form in Full Send says so on its chip, editable or not, in
    * the consequential grant's warning tint (DESIGN.md, The Consequential
@@ -106,14 +116,43 @@
   const effortPicker = $derived(
     !(readonly || effortOff) && tools.efforts.length > 0
   );
-  /** A setting chip at this row's size; Full Send's in the grant's tone. */
-  const chip = $derived(chipVariants({ variant: "setting", size }));
+  /**
+   * A setting chip at this row's size, its mark alone: the level or the
+   * mode is the mark, its name the tooltip's and the popover's. Square, so
+   * it keeps one width whatever it holds. Full Send's in the grant's tone.
+   */
+  const MARK_ONLY =
+    "w-control-sm justify-center px-0 not-has-[[data-slot=lead]]:ps-0";
+  const chip = $derived(
+    chipVariants({ variant: "setting", size, class: MARK_ONLY })
+  );
   const permissionChipClass = $derived(
     chipVariants({
       variant: "setting",
       size,
       tone: fullSend ? "grant" : undefined,
+      class: MARK_ONLY,
     })
+  );
+  /** Each level's ink, cool to hot: none, low, medium, high, xhigh, max. */
+  const EFFORT_INK = [
+    "text-tx-2",
+    "text-label-cyan",
+    "text-label-green",
+    "text-label-yellow",
+    "text-label-orange",
+    "text-label-red",
+  ] as const;
+  const step = inStep();
+  /** How many of the scale's rows a level fills: low one, max all five. */
+  const filled = (level: EffortLevel | null) =>
+    level ? EFFORT_LEVELS.indexOf(level) + 1 : 0;
+  const effortName = $derived(
+    effortOff
+      ? `${effortOff.label}: ${effortOff.reason}`
+      : spawnWords.effort.chip(
+          tools.effort ? levelWord(tools.effort) : spawnWords.effort.default
+        )
   );
   /** Apply the level now, but keep the picker open while the chip settles on it (--duration-slow). */
   let closeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -127,29 +166,40 @@
   $effect(() => () => clearTimeout(closeTimer));
 </script>
 
+<!-- The level on the status glyphs' 5×5 dot matrix (dot-matrix.ts
+     `effortCss`): rows lit from the bottom as far as the level reaches, the
+     top lit row blinking on the idle cursor's beat, in the level's own ink;
+     none lit where the model has no level. -->
 {#snippet effortChip()}
-  <Tuning class="text-label-orange" />
-  <span data-slot="chip-label" class="capitalize"
-    >{tools.effort ?? spawnWords.effort.default}</span
+  {@const level = filled(effortOff ? null : tools.effort)}
+  <span
+    aria-hidden="true"
+    class={["dm size-icon-16", EFFORT_INK[level]]}
+    data-box
+    style:--loop-at={step.delay}
+    {@attach restOffscreen}
   >
+    {#each ["5d", "5"] as grid (grid)}
+      <span class="dm-win dm-at-{grid} dm-{grid}-effort-{level}">
+        <span class={["dm-strip", level > 0 && "loops"]} {@attach step.keep}
+        ></span>
+      </span>
+    {/each}
+  </span>
 {/snippet}
-<!-- The level as plain text, or why there is none: never a picker. -->
+<!-- The level where it can't change here: never a picker. A model with no
+     level to show (none on its scale, or a harness that hides it) has no
+     chip at all: an unlit scale read as a level of nothing. -->
 {#snippet effortStatic()}
-  {#if effortOff}
+  {#if !effortOff}
     <span
       data-tool
-      aria-disabled="true"
+      aria-disabled={effortOff ? "true" : undefined}
+      aria-label={effortName}
       class={chip}
-      data-variant={readonly ? "static" : undefined}
-      title={effortOff.reason}
-    >
-      <Tuning class="text-label-orange" />
-      <span data-slot="chip-label">{effortOff.label}</span>
-      <span class="sr-only">: {effortOff.reason}</span>
-    </span>
-  {:else}
-    <span data-tool data-variant="static" class={chip}
-      >{@render effortChip()}</span
+      data-variant="static"
+      role="img"
+      title={effortName}>{@render effortChip()}</span
     >
   {/if}
 {/snippet}
@@ -157,10 +207,8 @@
   {#if look}
     {@const Icon = look.icon}
     <Icon style={`color:${look.hue}`} />
-    <span data-slot="chip-label">{look.name}</span>
   {:else}
     <IconShield class="text-tx-2" />
-    <span data-slot="chip-label">{UNCHOSEN_MODE}</span>
   {/if}
 {/snippet}
 
@@ -180,7 +228,8 @@
           data-tool
           data-variant="static"
           class={permissionChipClass}
-          title={look?.desc || undefined}>{@render permissionChip()}</span
+          title={look ? spawnWords.permissionMode(look.name) : undefined}
+          >{@render permissionChip()}</span
         >
       {/if}
     </span>
@@ -207,12 +256,11 @@
             }}
             open={pop === "effort"}
             triggerClass={chip}
-            triggerData={{ "data-tool": true }}
+            triggerData={{ "data-tool": true, title: effortName }}
             width={300}
           >
             {#snippet trigger()}
               {@render effortChip()}
-              <Down data-slot="chevron" />
             {/snippet}
             <div class="p-space-2">
               <EffortPips
@@ -237,12 +285,14 @@
             }}
             open={pop === "permission"}
             triggerClass={permissionChipClass}
-            triggerData={{ "data-tool": true }}
+            triggerData={{
+              "data-tool": true,
+              title: spawnWords.permissionMode(look?.name ?? UNCHOSEN_MODE),
+            }}
             width={340}
           >
             {#snippet trigger()}
               {@render permissionChip()}
-              <Down data-slot="chevron" />
             {/snippet}
             <PermissionSection
               embedded
@@ -253,7 +303,7 @@
                 return tools.onpermission(mode);
               }}
               restarts={tools.restartsOnFullSend}
-              value={tools.permission}
+              value={shownMode}
             />
           </NsPopover>
         {/if}

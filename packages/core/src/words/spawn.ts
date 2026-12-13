@@ -434,18 +434,16 @@ export const spawnWords = {
     persistent: "Persistent",
     persistentDesc: "Stays on the board after its task, to pick up again.",
     ephemeral: "Ephemeral",
-    ephemeralDesc: "A spin-off: ends and clears itself when the task is done.",
+    ephemeralDesc: "Ends and clears itself when its task is done.",
   },
 
   /** The context chip: start with the instruction context, or clean (core `SpawnPayload.clean`). */
   context: {
     chip: (name: string) => `Context: ${name}`,
     full: "Full context",
-    fullDesc:
-      "Its instruction files, memory, skills and hooks, as every session.",
+    fullDesc: "Its instruction files, memory, skills and hooks.",
     clean: "Clean",
-    cleanDesc:
-      "Starts without instructions, memory or skills: its prompt and CawCo's tools alone.",
+    cleanDesc: "Starts with its prompt and CawCo's tools alone.",
     /** The session's own mark, where its other start facts show. */
     mark: "Clean start",
   },
