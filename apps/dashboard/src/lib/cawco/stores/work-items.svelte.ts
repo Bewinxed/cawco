@@ -28,7 +28,7 @@ export const workItemsState = $state<{
 /**
  * A conversation's delegates as its page's server load read them, with
  * the first screen ((app)/session/[[id]]/+page.server.ts): `parent`'s work
- * items, which its own pane lists (session-side DelegatesView).
+ * items, drawn where its delegates stand (the sidebar folds them under it).
  */
 export interface ServedTray {
   items: WorkItemSummary[];

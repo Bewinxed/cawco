@@ -4,8 +4,8 @@
    * conversation, one tab at a time, each the house's side card
    * (SideSurface) whose head is the pane's one bar, ending in the pane's
    * switch: the preview, live and whole (PreviewPane); its changes, where
-   * they go and what they are (ChangesView); what it made, its plan and
-   * its delegates (SessionViews); and a task stood beside it while one is
+   * they go and what they are (ChangesView); its files, what it made and
+   * what its conversation carried (FilesView); and a task stood beside it while one is
    * (TaskPane, tasks/beside.svelte.ts). A tab is built the first time it is
    * shown and kept, so a page in the preview stays loaded behind another
    * tab; the tab shown comes in on a cross-fade. SideSplit stands it beside
@@ -16,7 +16,7 @@
   import RegionBoundary from "../RegionBoundary.svelte";
   import FailedSurface from "../side/FailedSurface.svelte";
   import ChangesView from "./ChangesView.svelte";
-  import SessionViews from "./SessionViews.svelte";
+  import FilesView from "./FilesView.svelte";
   import type { SideData } from "./side-data.svelte";
   import type { SideTab } from "./side-state.svelte";
 
@@ -46,7 +46,7 @@
     task?: Snippet<[Snippet, boolean]>;
     /** Puts the pane away: the sheet's Close. */
     onclose?: () => void;
-    /** An artifact chosen in Made has been shown. */
+    /** An artifact chosen in Files has been shown. */
     onpicked: () => void;
     /** A tab stopped on a render error, its card's Close pressed: what it held goes. */
     closeFailed: (tab: SideTab) => void;
@@ -64,7 +64,7 @@
   const SLOTS: Record<SideTab, Snippet> = {
     preview: previewSlot,
     changes: changesSlot,
-    session: sessionSlot,
+    files: filesSlot,
     task: taskSlot,
   };
 
@@ -81,7 +81,7 @@
 
 {#snippet previewSlot()}{@render slot("preview")}{/snippet}
 {#snippet changesSlot()}{@render slot("changes")}{/snippet}
-{#snippet sessionSlot()}{@render slot("session")}{/snippet}
+{#snippet filesSlot()}{@render slot("files")}{/snippet}
 {#snippet taskSlot()}{@render slot("task")}{/snippet}
 
 {#snippet tabBody(tab: SideTab)}
@@ -95,14 +95,13 @@
       {sheet}
       switcher={changesSlot}
     />
-  {:else if tab === "session"}
-    <SessionViews
-      {data}
+  {:else if tab === "files"}
+    <FilesView
       instanceId={viewId}
       {onclose}
       {onpicked}
       {sheet}
-      switcher={sessionSlot}
+      switcher={filesSlot}
     />
   {:else if task}
     {@render task(taskSlot, sheet)}
@@ -114,7 +113,7 @@
   data-side-tab={shown}
   data-slot="session-side"
 >
-  {#each ["preview", "changes", "session", "task"] as const as tab (tab)}
+  {#each ["preview", "changes", "files", "task"] as const as tab (tab)}
     {#if isBuilt(tab)}
       <div
         class="flex min-h-0 min-w-0 flex-auto flex-col"

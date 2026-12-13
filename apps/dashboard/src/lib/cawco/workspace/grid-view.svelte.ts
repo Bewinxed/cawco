@@ -135,9 +135,8 @@ const boxes = new SvelteMap<string, HTMLElement>();
 
 /**
  * What a tree of groups is drawing (PaneGrid): the tree `read` gives, or the
- * one that just closed while its leaving group runs to nothing. One for the
- * workspace's grid (`gridView`), one for each pane of views
- * (session-side/views-tree.svelte.ts).
+ * one that just closed while its leaving group runs to nothing: the
+ * workspace's grid's (`gridView`).
  */
 export class GridView {
   /** What was last drawn, to tell what a change took away. */

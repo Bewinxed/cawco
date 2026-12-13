@@ -354,7 +354,7 @@ const WORKSPACE_DROPS: DropTree = {
  * drop splits against it; anywhere in the middle it joins that group's
  * tabs.
  */
-export function treeDropTarget(
+function treeDropTarget(
   node: HTMLElement,
   params: { leafId: string; tree: DropTree }
 ) {
@@ -435,40 +435,6 @@ export function paneDropTarget(node: HTMLElement, leafId: string) {
     ...target,
     update: (next: string) =>
       target.update({ leafId: next, tree: WORKSPACE_DROPS }),
-  };
-}
-
-/**
- * Makes `node` something a tab of a tree other than the workspace's can be
- * dragged from (a conversation's view, by its head): `kind` names the tree
- * whose groups take it (`DropTree.read`), `from` the group it stands in.
- */
-export function dragTab(
-  node: HTMLElement,
-  params: { kind: string; tab: string; from: string }
-) {
-  let current = params;
-  if (coarse()) {
-    return {
-      update: (next: typeof params) => {
-        current = next;
-      },
-    };
-  }
-  const cleanup = combine(
-    bareDrag(node),
-    draggable({
-      element: node,
-      getInitialData: (): Record<string, unknown> => ({ ...current }),
-      getInitialDataForExternal: internalData,
-      onDrop: clearHints,
-    })
-  );
-  return {
-    update: (next: typeof params) => {
-      current = next;
-    },
-    destroy: cleanup,
   };
 }
 

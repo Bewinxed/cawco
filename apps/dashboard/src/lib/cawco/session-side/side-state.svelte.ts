@@ -22,7 +22,7 @@ import {
 const KEY = "cawco-side-pane";
 
 /** The pane's tabs, in the switch's order. */
-export const SIDE_TABS = ["preview", "changes", "session", "task"] as const;
+export const SIDE_TABS = ["preview", "changes", "files", "task"] as const;
 export type SideTab = (typeof SIDE_TABS)[number];
 
 const KeptPaneShape = z.object({
@@ -73,7 +73,7 @@ export const sideToggles = new SvelteMap<string, SideToggle>();
 /**
  * The name a tab of conversation `viewId`'s pane keeps its width under
  * (Split `keep`): each tab its own, so Preview stands as wide as the
- * person left it and Session as narrow; Preview's is the name the
+ * person left it and Files as narrow; Preview's is the name the
  * conversation's preview kept its width under before it had tabs.
  */
 export const sideKeepOf = (viewId: string, tab: SideTab): string =>
@@ -88,7 +88,7 @@ export const sideKeepOf = (viewId: string, tab: SideTab): string =>
 export const SIDE_WIDTHS: Record<SideTab, number> = {
   preview: 55,
   changes: 45,
-  session: 30,
+  files: 30,
   task: SPLIT_DEFAULT_WIDTH,
 };
 
