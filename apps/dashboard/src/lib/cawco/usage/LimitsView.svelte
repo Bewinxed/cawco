@@ -26,6 +26,7 @@
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { IconKey, IconRefresh } from "#lib/icons.js";
   import AccountName from "../accounts/AccountName.svelte";
+  import { cawTitleOf } from "../caw-title.svelte";
   import OpenCodeLogo from "../OpenCodeLogo.svelte";
   import { projectsStore } from "../stores/projects.svelte";
   import { money } from "../usage";
@@ -68,8 +69,9 @@
     spend: { all: number; today: number; week: number } | null;
   } = $props();
 
+  /** A project's Caw by what it is on now (caw-title.ts); any other session by its own. */
   const titleOf = (row: InstanceRow) =>
-    row.title ?? row.derivedTitle ?? "untitled session";
+    cawTitleOf(row) ?? row.title ?? row.derivedTitle ?? "untitled session";
   const projectOf = (row: InstanceRow) =>
     row.projectId ? (projectsStore.project(row.projectId)?.name ?? null) : null;
   const tokens = (row: InstanceRow) => {

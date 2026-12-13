@@ -78,7 +78,7 @@ export interface ProjectRow {
   /**
    * The title of its newest task (the highest id), null with none: what a
    * Caw with no focus of its own stands for in the sidebar (the dashboard's
-   * `railTitle`). Read again on `projects.changed`, which the hub sends as it
+   * caw-title.ts `cawTitle`). Read again on `projects.changed`, which the hub sends as it
    * changes (server.ts `tasksMoved`). Absent from a hub before it.
    */
   newestTask?: string | null;

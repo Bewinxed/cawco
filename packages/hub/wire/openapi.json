@@ -59602,7 +59602,7 @@
             "type": "string"
           },
           "newestTask": {
-            "description": "The title of its newest task (the highest id), null with none: what a\nCaw with no focus of its own stands for in the sidebar (the dashboard's\n`railTitle`). Read again on `projects.changed`, which the hub sends as it\nchanges (server.ts `tasksMoved`). Absent from a hub before it.",
+            "description": "The title of its newest task (the highest id), null with none: what a\nCaw with no focus of its own stands for in the sidebar (the dashboard's\ncaw-title.ts `cawTitle`). Read again on `projects.changed`, which the hub sends as it\nchanges (server.ts `tasksMoved`). Absent from a hub before it.",
             "type": "string"
           },
           "outsiders": {

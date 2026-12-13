@@ -6,6 +6,7 @@ import { type Named, named } from "@cawco/core/named";
 import { designOf } from "@cawco/core/stage";
 import { resolveSessionTitle } from "@cawco/core/title";
 import { previewWords } from "@cawco/core/words/preview";
+import { sessionTitle } from "../session-names.svelte";
 import { paneFleet } from "./pane-fleet";
 
 export interface PaneSubjectDeps {
@@ -66,11 +67,12 @@ export class PaneSubject {
       return previewWords.unnamed.session;
     }
     return named(
-      resolveSessionTitle({
-        title: this.owner.title,
-        cwd: this.owner.cwd,
-        id: this.owner.id,
-      })
+      sessionTitle(this.owner.id) ??
+        resolveSessionTitle({
+          title: this.owner.title,
+          cwd: this.owner.cwd,
+          id: this.owner.id,
+        })
     );
   });
 

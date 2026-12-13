@@ -70,9 +70,9 @@
   import {
     archive,
     home,
+    instanceTitle,
     lastAt,
     projectOfRow,
-    railTitle,
   } from "./home-state.svelte";
   import OlderDelegates from "./OlderDelegates.svelte";
   import {
@@ -361,7 +361,7 @@
           quiet={!(entry?.status === "needs" || entry?.unread)}
           regroup="regroup:session:{row.id}"
           {stale}
-          title={railTitle(row)}
+          title={instanceTitle(row)}
           trail={ageOf(row)}
           word={entry ? WORD[entry.status] : undefined}
         />
