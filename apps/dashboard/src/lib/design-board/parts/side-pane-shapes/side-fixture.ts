@@ -22,8 +22,7 @@ import type {
 } from "@cawco/core/session/controls";
 import type { SessionPull } from "@cawco/core/session-pulls";
 import { HOUR_MS, MINUTE_MS } from "@cawco/core/time";
-import { hubPath } from "@cawco/hub/client";
-import { hub } from "#lib/platform/hub.js";
+import { servedText } from "#lib/cawco/files/files-fixture.js";
 import statusRows from "../../../cawco/transcript/block-fixtures/status-rows-24-light.png?url";
 
 const now = Date.now();
@@ -246,13 +245,7 @@ export const ARTIFACTS: ArtifactSummary[] = [
   artifact("ar-sheet", "browser", "The sidebar sheet at 390px", HOUR_MS),
 ];
 
-/** The notes file the agent attached, as the hub serves its bytes (`/api/files/<sha256>`). */
-export const NOTES_REF = hubPath(
-  hub.api.files({
-    hash: "5f1c0a9e7d3b42c8a6e1f0b9d2c4e7a1835b6c9d0e2f4a7b1c3d5e8f0a2b4c6d",
-  })
-);
-export const NOTES = `# Rail spacing
+const NOTES_TEXT = `# Rail spacing
 
 Every row in Recent and Projects reads railColumns(depth).
 
@@ -262,6 +255,11 @@ Every row in Recent and Projects reads railColumns(depth).
 
 Open: the machines list draws a status dot, not a mark.
 `;
+/** The notes file the agent attached, as the hub serves its bytes. */
+export const NOTES = servedText(
+  "5f1c0a9e7d3b42c8a6e1f0b9d2c4e7a1835b6c9d0e2f4a7b1c3d5e8f0a2b4c6d",
+  NOTES_TEXT
+);
 
 /** What its conversation carried, as the hub lists it (`listAttachments`). */
 export const ATTACHMENTS: SessionAttachments = {
@@ -297,7 +295,7 @@ MachineRow.svelte:17   dot at 22, marks at 16`,
       mediaType: "text/markdown",
       messageId: "m-12",
       name: "rail-spacing-notes.md",
-      ref: NOTES_REF,
+      ref: NOTES.ref,
       size: 2840,
       who: "agent",
     },
