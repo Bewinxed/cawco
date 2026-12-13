@@ -115,7 +115,7 @@ const model = (
   contextWindow,
 });
 
-/** Claude Code's list as it reports it: aliases, each with the model it runs (`resolvedModel`), its 1M-context variants, and its default. */
+/** Claude Code's list: aliases, each named for the model it runs (`resolvedModel`; Claude Code puts that name in its description, which the fixture leaves out), its 1M-context variants, and its default. */
 const alias = (
   value: string,
   name: string,
@@ -128,12 +128,12 @@ const alias = (
 
 const CATALOG: ModelInfo[] = [
   alias("default", "Default (recommended)", "claude-opus-5-5", 200_000),
-  alias("fable", "Fable", "claude-fable-5-2", 200_000),
-  alias("opus", "Opus", "claude-opus-5-5", 200_000),
-  alias("opus[1m]", "Opus", "claude-opus-5-5", 1_000_000),
-  alias("sonnet", "Sonnet", "claude-sonnet-5-5", 200_000),
-  alias("sonnet[1m]", "Sonnet", "claude-sonnet-5-5", 1_000_000),
-  alias("haiku", "Haiku", "claude-haiku-5-5", 200_000),
+  alias("fable", "Fable 5.2", "claude-fable-5-2", 200_000),
+  alias("opus", "Opus 5.5", "claude-opus-5-5", 200_000),
+  alias("opus[1m]", "Opus 5.5", "claude-opus-5-5", 1_000_000),
+  alias("sonnet", "Sonnet 5.5", "claude-sonnet-5-5", 200_000),
+  alias("sonnet[1m]", "Sonnet 5.5", "claude-sonnet-5-5", 1_000_000),
+  alias("haiku", "Haiku 5.5", "claude-haiku-5-5", 200_000),
 ];
 
 const account = (
