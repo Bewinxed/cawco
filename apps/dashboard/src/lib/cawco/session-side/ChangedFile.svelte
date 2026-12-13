@@ -32,6 +32,12 @@
   const name = $derived(file.path.slice(slash + 1));
   /** Folded away by the person. */
   let folded = $state(false);
+  /**
+   * Its diff's rows before they are read: what it added and removed, the
+   * context the diff keeps round each run (3 a side, one run taken), and the
+   * box's head.
+   */
+  const heldRows = $derived((file.added ?? 0) + (file.removed ?? 0) + 8);
   /** It has come within a screen of the view: its sides are read. */
   let near = $state(false);
 
@@ -115,7 +121,12 @@
         <p class="m-0 px-space-2 type-meta text-tx-2">{words.binaryFile}</p>
       {:else if near}
         {#await fileSides(instanceId, file)}
-          <p class="m-0 px-space-2 type-meta text-tx-2">{words.reading}</p>
+          <div
+            aria-label={words.reading}
+            class="diff-held rounded-sm bg-ui"
+            role="status"
+            style:--held-rows={heldRows}
+          ></div>
         {:then sides}
           {#if sides.binary}
             <p class="m-0 px-space-2 type-meta text-tx-2">
@@ -135,8 +146,15 @@
           </p>
         {/await}
       {:else}
-        <!-- Until it comes near, it says it waits to be read. -->
-        <p class="m-0 px-space-2 type-meta text-tx-2">{words.reading}</p>
+        <!-- Until it comes near, its rows' room, worked from what it added
+             and removed and the context round them, so the scroll stands
+             still as the diffs above it arrive. -->
+        <div
+          aria-label={words.reading}
+          class="diff-held rounded-sm bg-ui"
+          role="status"
+          style:--held-rows={heldRows}
+        ></div>
       {/if}
     </div>
   {/if}

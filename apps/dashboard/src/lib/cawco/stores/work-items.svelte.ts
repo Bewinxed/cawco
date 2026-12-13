@@ -49,7 +49,7 @@ const servedRecords = new WeakMap<
  * is the page's, shared by every request there); in the page, the store's,
  * which starts from that same read (`seedWorkItems`).
  */
-export function workItemsNow(): Record<string, WorkItemSummary> {
+function workItemsNow(): Record<string, WorkItemSummary> {
   if (browser) {
     return workItemsState.workItems;
   }
