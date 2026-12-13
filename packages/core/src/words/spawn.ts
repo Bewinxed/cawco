@@ -454,12 +454,15 @@ export const spawnWords = {
     location: "Location",
   },
 
-  /** How the session starts, on Start's line before it: two toggle chips, each with its tooltip. */
+  /** How the session starts, on Start's line before it: two icon switchers, each segment named by its tooltip. */
   options: {
-    ephemeralTip: "Ends when its task is done",
-    /** The chip that starts the session without its instructions (core `SpawnPayload.clean`): named by what it leaves out. */
-    cleanStart: "No memory",
-    cleanTip: "Skips instruction files, memory, skills and hooks",
+    lifetime: "Lifetime",
+    persistent: "Persistent: stays after its task",
+    ephemeral: "Ephemeral: ends when its task is done",
+    memory: "Memory",
+    withMemory: "With memory",
+    /** No instruction files, memory, skills or hooks (core `SpawnPayload.clean`). */
+    noMemory: "No memory: skips instructions, memory, skills",
   },
 
   /** The machines chip and its rows. */
