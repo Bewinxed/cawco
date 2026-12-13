@@ -9,6 +9,8 @@
  * would be drawn after it, and the groups rebuilt at their default shares.
  */
 
+import type { Attachment } from "svelte/attachments";
+import { SvelteMap } from "svelte/reactivity";
 import { motionOk } from "#lib/platform/motion/curves.svelte.js";
 import { browser } from "$app/env";
 import {
@@ -148,6 +150,16 @@ function signature(node: PaneNode): string {
     : `${node.id}${node.dir}(${node.kids.map(signature).join(",")})`;
 }
 
+/**
+ * Each group's box as it stands in the page, by its id, from the moment it
+ * mounts (PaneLeaf, `gridView.box`). The top bar's columns observe these
+ * (Shell `followPanes`): looked up in the document as the bar's effect ran,
+ * a group the bar's column came before (the bar mounts ahead of the grid)
+ * was never found, never observed, and its column stood where it was first
+ * written through every rail drag, until a click ran the effect again.
+ */
+const boxes = new SvelteMap<string, HTMLElement>();
+
 const drawn = $derived<PaneNode>(ghost?.tree ?? workspace.root);
 const tops = $derived(topLeaves(drawn));
 
@@ -162,6 +174,21 @@ export const gridView = {
   /** The groups the top bar carries the tabs of. */
   get tops() {
     return tops;
+  },
+  /** A group's box, once it has mounted: read in an effect, it runs again as the box comes or goes. */
+  boxOf(leafId: string): HTMLElement | undefined {
+    return boxes.get(leafId);
+  },
+  /** Keeps a group's box (`boxOf`) for as long as it is mounted. */
+  box(leafId: string): Attachment<HTMLElement> {
+    return (node) => {
+      boxes.set(leafId, node);
+      return () => {
+        if (boxes.get(leafId) === node) {
+          boxes.delete(leafId);
+        }
+      };
+    };
   },
   /** Whether a group takes its tabs from the top bar. */
   hosts(leafId: string): boolean {
