@@ -26,8 +26,31 @@
     ref = $bindable(null),
     class: className,
     box,
+    child: callerChild,
+    children,
+    onpointerdown,
+    onpointermove,
+    onpointerup,
+    onpointercancel,
     ...restProps
   }: ContextMenuPrimitive.TriggerProps & ContextMenuTriggerLooks = $props();
+
+  /**
+   * bits-ui's trigger props with its pointer handlers swapped for the
+   * caller's own. Those handlers are bits-ui's touch long press, a second
+   * timer (700ms) behind the app's (utils/longpress, 500ms), which opens
+   * the menu with no `contextmenu`, at a point the menu's layer never
+   * hears, and lets the lift fall through as a tap on the row. A held
+   * finger is utils/longpress's alone; a right press, the menu key and
+   * the `contextmenu` a long press sends stay bits-ui's.
+   */
+  const held = (props: Record<string, unknown>): Record<string, unknown> => ({
+    ...props,
+    onpointerdown,
+    onpointermove,
+    onpointerup,
+    onpointercancel,
+  });
 </script>
 
 <ContextMenuPrimitive.Trigger
@@ -35,4 +58,12 @@
   data-slot="context-menu-trigger"
   bind:ref
   {...restProps}
-/>
+>
+  {#snippet child({ props })}
+    {#if callerChild}
+      {@render callerChild({ props: held(props) })}
+    {:else}
+      <div {...held(props)}>{@render children?.()}</div>
+    {/if}
+  {/snippet}
+</ContextMenuPrimitive.Trigger>

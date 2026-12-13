@@ -5,7 +5,9 @@
  * fires `contextmenu` in the browsers that matter, so the menus simply do not
  * exist there. A stationary press held for {@link HOLD_MS} synthesises the
  * `contextmenu` event at the finger's coordinates, and bits-ui takes it from
- * there exactly as if a mouse had right-clicked.
+ * there exactly as if a mouse had right-clicked; the menu's layer stands at
+ * that point (anchored.svelte.ts). It is the one long press: the kit's
+ * trigger leaves bits-ui's own touch timer unwired (context-menu-trigger).
  *
  * Document-level and installed once: every menu — machines, sessions, stored
  * sessions, whatever is added later — gets the behaviour without wiring.

@@ -179,7 +179,13 @@ function triggerOf(surface: HTMLElement): Element | null {
 
 /* ----------------------------------------------------- the pointer's point */
 
-/** Where the last context menu was asked for: a right press, or a finger's long press. */
+/**
+ * Where the last context menu was asked for: a right press, the menu key,
+ * or a finger's long press, which asks with a `contextmenu` at the point
+ * the finger went down (utils/longpress). Only an ask moves it: a press
+ * that is no ask, a finger's tap on an open menu's item above all, leaves
+ * the menu standing where it opened.
+ */
 let pointer: { x: number; y: number } | null = null;
 /** Every open-at-the-pointer layer's point, moved with each new ask. */
 const points = new Set<HTMLElement>();
@@ -190,23 +196,15 @@ function hearPointer(): void {
     return;
   }
   heard = true;
-  const at = (event: MouseEvent) => {
-    pointer = { x: event.clientX, y: event.clientY };
-    for (const point of points) {
-      setPoint(point);
-    }
-  };
-  const options = { capture: true, passive: true } as const;
-  document.addEventListener("contextmenu", at, options);
   document.addEventListener(
-    "pointerdown",
+    "contextmenu",
     (event) => {
-      // bits-ui opens a finger's context menu at its long press's start.
-      if (event.pointerType === "touch") {
-        at(event);
+      pointer = { x: event.clientX, y: event.clientY };
+      for (const point of points) {
+        setPoint(point);
       }
     },
-    options
+    { capture: true, passive: true }
   );
 }
 
