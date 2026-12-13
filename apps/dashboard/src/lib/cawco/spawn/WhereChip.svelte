@@ -181,17 +181,17 @@
       <Server class="text-label-cyan" />
       <span data-slot="chip-label" class="shrink-0">{machineName}</span>
       {#if projectName}
-        <Files class="ms-space-1 text-label-orange" />
+        <Files class="text-label-orange" />
         <span data-slot="chip-label" class="shrink-0">{projectName}</span>
       {/if}
       {#if place.empty}
-        <NeedsDot class="ms-space-1" failed={location.asked} />
+        <NeedsDot failed={location.asked} />
       {:else if location.mode === "repo" && place.onGithub}
-        <ProviderLogo class="ms-space-1" provider="github" />
+        <ProviderLogo provider="github" />
       {:else if location.mode === "repo"}
-        <FolderGit class="ms-space-1 text-label-orange" />
+        <FolderGit class="text-label-orange" />
       {:else}
-        <FolderOpen class="ms-space-1 text-label-orange" />
+        <FolderOpen class="text-label-orange" />
       {/if}
       <!-- A folder is a path, set in the mono face; a repository is a name. -->
       <span
