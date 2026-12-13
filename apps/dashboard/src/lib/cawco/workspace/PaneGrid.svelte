@@ -142,9 +142,11 @@
   };
   // The deck as it last stood still (deck.svelte.ts `deckRest`), kept by
   // the root grid. A focus moved with no hand moving (a group chosen in the
-  // rail) turns it before the flush that draws the move, in one pass; one a
-  // hand moved turns it once the hand has set the deck down and the page is
-  // idle, so neither the release nor the set-down frame restyles a group.
+  // rail) turns it before the flush that draws the move, in one pass. One a
+  // hand moved gives the card landed on its input as the hand sets the deck
+  // down (`landed`), and puts the card it left out of reach once the page
+  // is idle (`focus`): the release frame restyles no group, and the outgoing
+  // card's restyle is paid once nothing is moving.
   if (!nested) {
     $effect.pre(() => {
       const focus = workspace.focusedLeafId;
@@ -154,18 +156,22 @@
         }
         if (deckRest.focus === null || !swiping.now) {
           deckRest.focus = focus;
+          deckRest.landed = focus;
           return;
         }
-        whenStill(() =>
+        whenStill(() => {
+          deckRest.landed = workspace.focusedLeafId;
           whenIdle(() => {
             deckRest.focus = workspace.focusedLeafId;
-          })
-        );
+          });
+        });
       });
     });
   }
   /** The focused group as the deck last stood still. */
   const restFocus = $derived(deckRest.focus ?? workspace.focusedLeafId);
+  /** The group the deck was last set down on: its card takes input. */
+  const landedFocus = $derived(deckRest.landed ?? workspace.focusedLeafId);
 
   /** The page dots, and each dot, come and go as a fade at the control tier. */
   function fadeDots(_node: Element): TransitionConfig {
@@ -310,7 +316,9 @@
           undefined}
         data-deck-card={leaf.id}
         data-delta={delta ?? undefined}
-        inert={deck === true && leaf.id !== restFocus}
+        inert={deck === true &&
+          leaf.id !== landedFocus &&
+          leaf.id !== restFocus}
       >
         <div
           data-pane-lift
