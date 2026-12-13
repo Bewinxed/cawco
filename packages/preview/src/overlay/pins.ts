@@ -596,6 +596,36 @@ export function startPins(deps: PinsDeps): Pins {
   /** The focused pin was reached by the keyboard: its pill wears the focus ring, until a press. */
   let keyed = false;
   let tracked: string | null = null;
+  /** The pill the pointer rests on: counted only while it stands, since a pill taken off under the pointer hears no pointerleave. */
+  let pillUnder: HTMLElement | null = null;
+  /** The pin whose row in the host's list the pointer or the keyboard rests on (`hover`). */
+  let rowUnder: string | null = null;
+  /**
+   * The pin whose element is chosen now: the one the pointer rests on, else
+   * the open thread's, else the one the keyboard stepped to while it stays
+   * there. None at rest: a pin closed, or only focused by a press, marks
+   * nothing on the page, so the page stays readable under its pins.
+   */
+  const chosen = (): string | null =>
+    (pillUnder?.isConnected ? pillUnder.getAttribute("data-pin-id") : null) ??
+    rowUnder ??
+    tracked ??
+    (keyed ? focused : null);
+  /** Whether the pins chose an element last ({@link outlineChosen}), so a pin let go takes its outline with it. */
+  let outlined = false;
+  /**
+   * The chosen pin's element outlined (page.ts `outline`), where it stands
+   * now; when none is chosen, the outline the pins drew taken off, and any
+   * other left as it stands (a change's step). `lead` as `outline` takes it.
+   */
+  const outlineChosen = (lead?: boolean) => {
+    const id = chosen();
+    if (id === null && !outlined) {
+      return;
+    }
+    outlined = id !== null;
+    deps.outline(id ? (placed.get(id)?.el ?? null) : null, lead);
+  };
   let live = new Set<string>();
   let unread = new Set<string>();
   /** When each unread answer's dot began its echo (`performance.now()`): its three loops run from there. */
@@ -929,7 +959,8 @@ export function startPins(deps: PinsDeps): Pins {
       if (!where) {
         return;
       }
-      deps.outline(where.el, true);
+      pillUnder = pill;
+      outlineChosen(true);
       // Where the open thread's card is told it stands (`tell`): the thread
       // the rest draws is the card a press keeps, standing where it will.
       deps.post("cawco:peek", {
@@ -939,7 +970,10 @@ export function startPins(deps: PinsDeps): Pins {
       });
     });
     pill.addEventListener("pointerleave", () => {
-      deps.outline(focused ? (placed.get(focused)?.el ?? null) : null, false);
+      if (pillUnder === pill) {
+        pillUnder = null;
+      }
+      outlineChosen(false);
       deps.post("cawco:peek", { id: null });
     });
     pill.addEventListener("click", (event) => {
@@ -1320,9 +1354,7 @@ export function startPins(deps: PinsDeps): Pins {
     if (settled()) {
       settle(moves, gone);
     }
-    if (focused) {
-      deps.outline(placed.get(focused)?.el ?? null);
-    }
+    outlineChosen();
     tell();
   }
 
@@ -1516,9 +1548,7 @@ export function startPins(deps: PinsDeps): Pins {
       frame = requestAnimationFrame(() => {
         frame = 0;
         tell();
-        if (focused) {
-          deps.outline(placed.get(focused)?.el ?? null);
-        }
+        outlineChosen();
       });
     }
   };
@@ -1539,6 +1569,8 @@ export function startPins(deps: PinsDeps): Pins {
         pill.removeAttribute("data-keyed");
         pillLooks.delete(pill);
       }
+      // The keyboard's pin is let go with its ring: the press chooses now.
+      outlineChosen();
     },
     { capture: true, passive: true }
   );
@@ -1858,22 +1890,18 @@ export function startPins(deps: PinsDeps): Pins {
       focused = id;
       keyed = byKey && id !== null;
       const stale = staleInset();
-      const el: Element | null = id ? (placed.get(id)?.el ?? null) : null;
       if (scroll && id) {
         reveal(id, instant);
       }
-      deps.outline(el, true);
+      outlineChosen(true);
       if (before !== id || ringed !== keyed || stale) {
         // Its pill takes, or gives back, the focus ring.
         draw();
       }
     },
     hover: (id) => {
-      if (id) {
-        deps.outline(placed.get(id)?.el ?? null, true);
-      } else {
-        deps.outline(focused ? (placed.get(focused)?.el ?? null) : null, false);
-      }
+      rowUnder = id;
+      outlineChosen(id !== null);
     },
     cover: (boxes) => {
       covered = boxes;
@@ -1907,6 +1935,9 @@ export function startPins(deps: PinsDeps): Pins {
     track: (id) => {
       const before = tracked;
       tracked = id;
+      // A thread closed takes its element's outline with it now, before the
+      // page paints its target again (page.ts `cawco:track-pin`).
+      outlineChosen();
       // A thread that closed or gave way to another takes back the room made for its pin.
       const stale = staleInset();
       if (before === id) {
