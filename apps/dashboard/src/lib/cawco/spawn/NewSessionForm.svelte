@@ -443,8 +443,10 @@
         ? "-mx-space-1 touch-pan-y overscroll-contain rounded-none bg-transparent px-space-1 pb-space-4"
         : // Its children's rings and shadows reach past their boxes: the
           // scroller's inset holds them, given back by an equal margin, so
-          // every section keeps the surface's one edge.
-          "-mx-space-1 px-space-1 pt-space-4 desk:pt-space-2 pb-space-6 desk:pb-space-2",
+          // every section keeps the surface's one edge (at its foot the
+          // space-2 the eye reads, tuned by the owner, is space-3 less the
+          // space-1 given back).
+          "-mx-space-1 px-space-1 pt-space-4 desk:pt-space-2 pb-space-6 desk:-mb-space-1 desk:pb-space-3",
       sheet && !move.step
         ? "pt-ns-body-top scroll-pt-ns-body-top head-fade-scroller"
         : sheet && "pt-space-3",
