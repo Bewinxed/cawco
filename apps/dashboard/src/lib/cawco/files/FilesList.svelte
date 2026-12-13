@@ -6,9 +6,10 @@
    * artifacts and its attachments, both in sight the moment it opens, each
    * under its own head (its glyph, its name, its count) and each scrolling
    * on its own, so neither hides below the other (owner: "each section
-   * should scroll within"); the two part on the vermillion hairline Caw's
-   * panel parts its sections with (owner: "use icons for sections and
-   * separate them with vermillion"). While a region holds more than it
+   * should scroll within"); the two part on the house hairline, the `ui`
+   * edge every divider round them draws, the Session tab's resize handles
+   * included (owner, 2026-12-13: "why do we have two kinds of dividers?").
+   * While a region holds more than it
    * shows, a sign at its foot says how many more, and a press scrolls them
    * into view.
    *
@@ -23,15 +24,16 @@
    * as it opens; the rest after them, newest first.
    *
    * The artifacts are a masonry of their thumbnails (ArtifactCards), or one
-   * row each in the attachments' shape, as the person picks in the
+   * row each, as the person picks in the
    * Artifacts head (owner: "i want to be able to toggle this to list or
    * thumbnails"): the house rail (motion/Rail), Thumbnails | List by their
    * icons, at the head's trailing edge, kept in this browser
    * (files.svelte.ts `artifactsView`), so the bar's card, the drawer and the
    * float all open on it. On the drawer, whose segments are the heads, it
    * stands over the artifacts at the same trailing edge. An
-   * attachment row leads with its picture or its file's glyph, its name over
-   * "kind · who · age", and ends on Show in conversation. The search is the
+   * attachment is a card in the artifacts' lanes (AttachmentCards): its
+   * preview over its glyph, its name and "kind · who · age", Show in
+   * conversation on the preview's corner. The search is the
    * finder's own field (FindField): artifacts by the hub's search (their
    * names, and the words on their pages, by the find engine's matcher),
    * attachments by the same matcher here; a region nothing matches says so
@@ -59,7 +61,7 @@
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { Rail } from "#lib/components/ui/rail/index.js";
   import artifactRowsBones from "#lib/components/ui/skeleton/bones/files-artifact-rows.bones.json";
-  import attachmentRowsBones from "#lib/components/ui/skeleton/bones/files-attachment-rows.bones.json";
+  import attachmentCardsBones from "#lib/components/ui/skeleton/bones/files-attachment-cards.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import {
     IconChevronDown,
@@ -87,7 +89,7 @@
   import { previewsStore } from "../stores/previews.svelte";
   import { sessionsStore } from "../stores/sessions.svelte";
   import ArtifactCards from "./ArtifactCards.svelte";
-  import AttachmentRows from "./AttachmentRows.svelte";
+  import AttachmentCards from "./AttachmentCards.svelte";
   import {
     type ArtifactCard,
     type ArtifactsView,
@@ -355,8 +357,9 @@
     }
     return cards.length > 0 || artifactsGhost ? "cards" : "own";
   });
+  /** The attachments' floor is their head and a card, over the seam. */
   const attachmentsFloor = $derived(
-    floor(attachmentsGhost ? 2 : attachmentHits.length)
+    attachmentHits.length > 0 || attachmentsGhost ? "cards" : "own"
   );
 
   /* ── Each region's own scroll ───────────────────────────────────── */
@@ -596,7 +599,7 @@
              alone, so both heads stay in sight and the rows scroll under
              them. A card's height: a landscape thumbnail and its two lines. -->
         <div
-          class="grid min-h-0 flex-1 grid-rows-(--region-rows) content-box-start short-window:artifacts-floor-cards:artifacts-min-(--spacing-control-sm) short-window:artifacts-floor-one:artifacts-min-(--spacing-control-sm) short-window:artifacts-floor-two:artifacts-min-(--spacing-control-sm) short-window:attachments-floor-one:attachments-min-(--seam-head-floor) short-window:attachments-floor-two:attachments-min-(--seam-head-floor) tall-window:artifacts-floor-cards:artifacts-min-(--cards-floor) tall-window:artifacts-floor-one:artifacts-min-(--row-floor) tall-window:artifacts-floor-two:artifacts-min-(--rows-floor) tall-window:attachments-floor-one:attachments-min-(--one-floor) tall-window:attachments-floor-two:attachments-min-(--two-floor)"
+          class="grid min-h-0 flex-1 grid-rows-(--region-rows) content-box-start short-window:artifacts-floor-cards:artifacts-min-(--spacing-control-sm) short-window:artifacts-floor-one:artifacts-min-(--spacing-control-sm) short-window:artifacts-floor-two:artifacts-min-(--spacing-control-sm) short-window:attachments-floor-cards:attachments-min-(--seam-head-floor) tall-window:artifacts-floor-cards:artifacts-min-(--cards-floor) tall-window:artifacts-floor-one:artifacts-min-(--row-floor) tall-window:artifacts-floor-two:artifacts-min-(--rows-floor) tall-window:attachments-floor-cards:attachments-min-(--seam-cards-floor)"
           data-artifacts-floor={artifactsFloor}
           data-attachments-floor={attachmentsFloor}
           style:--region-rows={"minmax(var(--artifacts-min, min-content), auto) minmax(var(--attachments-min, min-content), auto)"}
@@ -605,8 +608,7 @@
           style:--cards-floor={"var(--spacing-files-list-cards-floor)"}
           style:--rows-floor={"var(--spacing-files-list-rows-floor)"}
           style:--row-floor={"var(--spacing-files-list-row-floor)"}
-          style:--two-floor="var(--spacing-seam-two-floor)"
-          style:--one-floor="var(--spacing-seam-one-floor)"
+          style:--seam-cards-floor="var(--spacing-seam-cards-floor)"
         >
           <section
             aria-labelledby="{uid}-artifacts"
@@ -647,12 +649,12 @@
             </div>
             {@render artifactsBody()}
           </section>
-          <!-- The regions part on Caw's panel's vermillion hairline: 1px of
-               `brand-solid`, whole (tokens: "Caw's panel's hairline between
-               its sections is brand-solid whole"). -->
+          <!-- The regions part on the house hairline: 1px of the `ui`
+               edge, the ink and weight of the resize handles between the
+               Session tab's views at rest. -->
           <section
             aria-labelledby="{uid}-attachments"
-            class="mt-space-2 flex min-h-0 flex-col border-t border-accent pt-space-2"
+            class="mt-space-2 flex min-h-0 flex-col border-t border-ui pt-space-2"
             data-files-region="attachments"
             data-files-rule
           >
@@ -865,8 +867,8 @@
           {filesWords.noAttachmentsMatch(asked)}
         </p>
       {:else if attachments || attachmentsGhost}
-        <!-- The rows' own scroll: their skeleton past the wait's grace, the
-             rows as they land (SkeletonOf hands over in place). -->
+        <!-- The cards' own scroll: their skeleton past the wait's grace, the
+             cards as they land (SkeletonOf hands over in place). -->
         <div
           class="kit-edge-fade-block fade-len-row min-h-0 flex-auto -me-space-2 overflow-y-auto overscroll-contain pe-space-2 scrollbar-thin scrollbar-thumb-ui-2 scrollbar-track-transparent"
           data-files-scroll
@@ -874,16 +876,16 @@
           id="{uid}-attachments-scroll"
           in:reveal
           {@attach measured("attachments", "[data-files-row]")}
-          {@attach highlight({ rows: "[data-files-row]" })}
+          {@attach highlight({ rows: "[data-files-row]", axis: "xy" })}
         >
           <SkeletonOf
             label={waitWords.attachments}
-            bones={attachmentRowsBones}
+            bones={attachmentCardsBones}
             loading={attachments === null}
-            place="files:attachment-rows"
+            place="files:attachment-cards"
             typical={{ count: 2 }}
           >
-            <AttachmentRows
+            <AttachmentCards
               files={attachmentHits}
               onopen={openAttachment}
               {onshow}

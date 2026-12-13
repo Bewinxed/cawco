@@ -170,6 +170,17 @@ type AttachmentOpen =
   | { kind: "text"; content: string }
   | { kind: "file"; href: string | null };
 
+/**
+ * What an attachment's card shows of it: its picture, the first lines of a
+ * text it carried, a text file's first lines as the hub serves its bytes
+ * (attachment-head.ts), or nothing, where the card stands as its glyph.
+ */
+type AttachmentPreview =
+  | { kind: "picture"; src: string }
+  | { kind: "lines"; text: string }
+  | { kind: "served"; href: string }
+  | null;
+
 export interface AttachmentRow {
   /** When its message was, epoch ms; null when the harness gave no time. */
   at: number | null;
@@ -181,8 +192,8 @@ export interface AttachmentRow {
   messageId: string;
   name: string;
   open: AttachmentOpen;
-  /** The picture itself, for an image. */
-  picture: string | null;
+  /** What its card shows of it. */
+  preview: AttachmentPreview;
   /** Who sent it: "You", or the agent by its harness's name. */
   who: string;
 }
@@ -209,8 +220,49 @@ const kindOf = (name: string, mediaType: string): string => {
     return KIND_OF_EXTENSION[extension] ?? extension.toUpperCase();
   }
   const sub = mediaType.split("/")[1]?.split("+")[0];
+  if (sub === "plain") {
+    return "Text";
+  }
   return sub ? sub.toUpperCase() : "File";
 };
+
+/** The extensions of a file read as text: words, data and code. */
+const TEXT_EXTENSIONS = new Set([
+  "md",
+  "markdown",
+  "txt",
+  "json",
+  "jsonl",
+  "csv",
+  "tsv",
+  "log",
+  "yaml",
+  "yml",
+  "toml",
+  "xml",
+  "html",
+  "css",
+  "ts",
+  "tsx",
+  "js",
+  "jsx",
+  "mjs",
+  "py",
+  "rs",
+  "go",
+  "swift",
+  "svelte",
+  "sh",
+  "sql",
+]);
+/** The application media types whose bytes are text: data and code. */
+const TEXT_APPLICATION =
+  /^application\/(json|xml|javascript|typescript|x-yaml|yaml|toml|x-sh|sql)\b/;
+/** A file whose bytes read as text, by its media type or its extension. */
+const readsAsText = (name: string, mediaType: string): boolean =>
+  mediaType.startsWith("text/") ||
+  TEXT_APPLICATION.test(mediaType) ||
+  TEXT_EXTENSIONS.has(extensionOf(name));
 
 /** A file's hub address (`/api/files/<sha256>`), when its line named the whole hash. */
 const fileHref = (ref: string | undefined): string | null =>
@@ -228,6 +280,14 @@ const rowOf = (attachment: SessionAttachment, agent: string): AttachmentRow => {
   } else if (attachment.kind === "text") {
     open = { kind: "text", content: attachment.content ?? "" };
   }
+  let preview: AttachmentPreview = null;
+  if (open.kind === "image") {
+    preview = { kind: "picture", src: open.src };
+  } else if (open.kind === "text") {
+    preview = open.content ? { kind: "lines", text: open.content } : null;
+  } else if (open.href && readsAsText(attachment.name, attachment.mediaType)) {
+    preview = { kind: "served", href: open.href };
+  }
   return {
     id: attachment.id,
     messageId: attachment.messageId,
@@ -238,7 +298,7 @@ const rowOf = (attachment: SessionAttachment, agent: string): AttachmentRow => {
         : kindOf(attachment.name, attachment.mediaType),
     who: attachment.who === "person" ? "You" : agent,
     at: Number.isFinite(at) ? at : null,
-    picture: attachment.kind === "image" ? (attachment.src ?? null) : null,
+    preview,
     open,
   };
 };
