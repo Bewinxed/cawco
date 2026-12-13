@@ -5,6 +5,7 @@
 import { estimateTokens } from "@cawco/core/continuation";
 import {
   ANY_TYPE,
+  DEFAULT_DELEGATE_TYPES,
   SESSION_ROLES,
   type SessionRole,
 } from "@cawco/core/delegate-types";
@@ -83,10 +84,14 @@ export const measureRoles = (): RoleSize[] =>
 export const listRoleTools = (): RoleTools[] =>
   SESSION_ROLES.map((role) => {
     const row = sampleOf(role);
-    // The most a role is listed: usability feedback on.
+    // The most a role is listed: usability feedback on, and the `type`
+    // parameters written from the types a new fleet is seeded with.
     const listed = listedTools(
       row,
-      withFeedback(definedTools(toolViewOf(row, undefined)), true),
+      withFeedback(
+        definedTools(toolViewOf(row, undefined, DEFAULT_DELEGATE_TYPES)),
+        true
+      ),
       []
     );
     // What the model reads: a tool's `_meta` (its always-load marks) is

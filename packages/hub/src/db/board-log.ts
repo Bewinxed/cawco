@@ -25,7 +25,7 @@ export type BoardChangeKind =
 /**
  * What a write moved in a session's MCP tool list (delegation-mcp.ts
  * `listingKey`): `tools`, an input of one session's own (its id); `tool_inputs`,
- * one every list may read (a fleet delegate type's connections, by the
+ * one every list may read (a fleet delegate type, or its connections, by the
  * type's name).
  */
 export type ToolChangeKind = "tools" | "tool_inputs";
@@ -361,6 +361,16 @@ const LOGGED: readonly Logged[] = [
     key: "instance_id",
     kind: "tools",
     columns: ["lands", "workspace_id", "instance_id"],
+  },
+  // A fleet delegate type's words, which the `type` parameters list
+  // (delegation-tools.ts `typeParameter`): a type made, removed, or its
+  // description, model or effort changed.
+  {
+    name: "tools_types",
+    table: "delegate_types",
+    key: "name",
+    kind: "tool_inputs",
+    columns: ["description", "model", "effort"],
   },
   // A fleet delegate type's connections, which a session of the type is
   // granted (connections.ts `granted`).

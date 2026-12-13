@@ -1,8 +1,10 @@
 import type { ArtifactPick } from "@cawco/core/artifact-kinds";
 import { DECIDES_RULE, type Kind } from "@cawco/core/decides";
 import {
+  DEFAULT_DELEGATE_TYPE,
   type MayStart,
   spawningToolAllowed,
+  startableTypes,
   startsAny,
 } from "@cawco/core/delegate-types";
 import type { MachineWriteOp } from "@cawco/core/git-post";
@@ -26,7 +28,7 @@ import { REACH_RIGHTS } from "@cawco/core/reach-rights";
 import { REFERENCE_GUIDANCE } from "@cawco/core/references";
 import { kindsLine } from "@cawco/core/words/decides-lines";
 import { reachWords } from "@cawco/core/words/reach";
-import { workWords } from "@cawco/core/words/work";
+import { type TypeChoice, workWords } from "@cawco/core/words/work";
 import { ElysiaStatus, problem } from "elysia";
 import { z } from "zod";
 import {
@@ -363,6 +365,13 @@ export interface ToolView {
   readonly lands?: ItemEnd;
   /** The delegate types THIS session may start (core `MayStart`): its row's list. */
   readonly mayStart: MayStart;
+  /**
+   * The delegate types this session's calls resolve against, in the order
+   * list_delegate_types reads them: its project's catalog (its own types
+   * shadowing the fleet's), the fleet's for a session in none and for shared
+   * discovery. The `type` parameters are written from them ({@link typeParameter}).
+   */
+  readonly types: readonly TypeChoice[];
   /** Delegate role: the session runs a work item, so finish_item is offered. */
   readonly workItem?: boolean;
 }
@@ -409,9 +418,25 @@ const componentChange = (
   COMPONENT_FIELDS.some((key) => change[key] !== undefined) ||
   ((change.html !== undefined || change.dir !== undefined) && isDesign());
 
+/**
+ * The `type` parameter of delegate and start_session: the types `view`'s
+ * session may start, each with what it runs and its own description, and
+ * what runs with none named (work-items.ts `resolveSpawnType`), unless that
+ * is a type it may not start, which `mayStartRefusal` refuses.
+ */
+export const typeParameter = (view: Pick<ToolView, "mayStart" | "types">) => {
+  const startable = startableTypes(view.types, view.mayStart);
+  return workWords.typeParameter(
+    startable,
+    startable.some((type) => type.name === DEFAULT_DELEGATE_TYPE)
+      ? `\`${DEFAULT_DELEGATE_TYPE}\``
+      : undefined
+  );
+};
+
 export const listDelegateTypesTool = catalogTool(
   "list_delegate_types",
-  "Delegate types you can start, each with what it is for and what it runs. Use it once a session, before choosing a `type` for delegate or start_session.",
+  "Delegate types you can start, each with its whole settings: what it is for, what it runs, its skills, denied tools, connections and the types it may start. The `type` parameter of delegate, start_session and task_create already lists each type's description; use this for the rest.",
   {},
   (_asked, _format, bound) => bound.actions.listDelegateTypes(),
   delegateTypesWords
@@ -675,15 +700,12 @@ export function handoffTools(view: ToolView) {
           .boolean()
           .optional()
           .describe("Throwaway: its transcript goes when it is discarded."),
-        type: z
-          .string()
-          .optional()
-          .describe("From list_delegate_types; default 'medium'."),
+        type: z.string().optional().describe(typeParameter(view)),
         harness: z
           .enum(HARNESSES)
           .optional()
           .describe(
-            "Overrides the type's. Without a type, a harness other than the 'medium' type's needs a model."
+            `Overrides the type's. Without a type, a harness other than the '${DEFAULT_DELEGATE_TYPE}' type's needs a model.`
           ),
         model: z.string().optional().describe("Overrides the type's model."),
         account: accountParameter(),
@@ -734,7 +756,7 @@ export function handoffTools(view: ToolView) {
             "The full brief; unless forked, all the delegate sees. Write it for an engineer who cannot see this conversation: the goal and what done looks like, what you know and where, the person's constraints, the checks it must pass."
           ),
         title: sessionTitle(),
-        type: z.string().optional().describe(workWords.typeChoice),
+        type: z.string().optional().describe(typeParameter(view)),
         harness: z
           .enum(HARNESSES)
           .optional()

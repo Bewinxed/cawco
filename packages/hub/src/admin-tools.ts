@@ -506,7 +506,7 @@ export function adminTools() {
     ...admin(
       "delegate_types",
       {
-        read: "The fleet's delegate types with their whole settings, which a `delegate` call's `type` resolves against. Use it before changing a type; to pick one to delegate to, use list_delegate_types.",
+        read: "The fleet's delegate types with their whole settings, which a `delegate` call's `type` resolves against. Use it before changing a type; to pick one to delegate to, read the `type` parameter of delegate, which lists each with its description.",
         write:
           "Changes the fleet's delegate types. Use it when the person asks for a type made or changed.",
         writeActions: "put: add or replace `name`. delete: remove it.",

@@ -2,13 +2,18 @@ import { createHash } from "node:crypto";
 import { unwatchFile, watchFile } from "node:fs";
 import { isAdminWrite, PROJECT_SETTINGS } from "@cawco/core/asks";
 import type { Kind } from "@cawco/core/decides";
-import { ANY_TYPE, parseConnectionTool } from "@cawco/core/delegate-types";
+import {
+  ANY_TYPE,
+  type DelegateType,
+  parseConnectionTool,
+} from "@cawco/core/delegate-types";
 import { HARNESS_PLUGINS } from "@cawco/core/harness/kinds";
 import { LONG_CALLS } from "@cawco/core/long-calls";
 import { syncSection } from "@cawco/core/loop-watch";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { type VerifiedCheck, verifiedCheckOf } from "@cawco/core/triggers";
 import { USABILITY_FEEDBACK_TOOL } from "@cawco/core/words/usability-feedback";
+import type { TypeChoice } from "@cawco/core/words/work";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import {
@@ -157,6 +162,12 @@ const viewKey = (view: ToolView): string =>
     view.mayStart,
     view.lands ?? null,
     view.workItem ?? false,
+    view.types.map((type) => [
+      type.name,
+      type.model,
+      type.effort ?? null,
+      type.description,
+    ]),
   ]);
 
 /** The listing every unbound connection shares: OpenCode's discovery, the superset. */
@@ -292,12 +303,14 @@ const PROJECT_ONLY: ReadonlySet<string> = new Set([
 
 /**
  * What listing `actor`'s tools reads of it ({@link ToolView}), the item's end
- * it lands at being `lands`. With no session, OpenCode's shared discovery:
- * every tool a session may be listed.
+ * it lands at being `lands` and the delegate types its calls resolve against
+ * being `types`. With no session, OpenCode's shared discovery: every tool a
+ * session may be listed.
  */
 export const toolViewOf = (
   actor: InstanceRow | undefined,
-  lands: ItemEnd | undefined
+  lands: ItemEnd | undefined,
+  types: readonly TypeChoice[]
 ): ToolView => ({
   // A connection with no session is OpenCode's shared discovery
   // ({@link requestBinding}).
@@ -307,6 +320,12 @@ export const toolViewOf = (
   mayStart: actor ? actor.mayStart : [ANY_TYPE],
   lands,
   workItem: !actor || !!actor.workItemId,
+  types: types.map(({ name, model, effort, description }) => ({
+    name,
+    model,
+    description,
+    ...(effort ? { effort } : {}),
+  })),
 });
 
 /** The names of the fleet watch's tools, which a session is listed while the watch runs. */
@@ -363,7 +382,7 @@ export const definedTools = (
 ): ToolDefinition[] => [
   ...handoff(view),
   ...admin,
-  ...taskTools(undefined),
+  ...taskTools(undefined, view.types),
   projectFromSessionTool(),
   projectSettingsListed,
   ...CAW_DEFINITIONS,
@@ -388,7 +407,7 @@ const cawcoToolNames = (
   handoff: ToolFactory = handoffTools,
   admin: ReturnType<typeof adminTools> = adminTools()
 ): string[] => [
-  ...definedTools(toolViewOf(undefined, undefined), handoff, admin).map(
+  ...definedTools(toolViewOf(undefined, undefined, []), handoff, admin).map(
     (tool) => tool.name
   ),
   ...ASK_TOOLS,
@@ -728,6 +747,27 @@ export function createDelegationMcp(options: {
     });
   }
 
+  /**
+   * The delegate types `actor`'s calls resolve against, as
+   * list_delegate_types reads them: its project's catalog, the fleet's for a
+   * session in none and for shared discovery; none for a project the hub no
+   * longer keeps, where every start is refused too. Read once per project
+   * until a type's change makes every listing again
+   * ({@link toolInputsChanged}), which forgets them.
+   */
+  const typesRead = new Map<string, DelegateType[]>();
+  const typesOf = (actor: InstanceRow | undefined): DelegateType[] => {
+    const projectId = actor?.projectId ?? undefined;
+    const key = projectId ?? "";
+    let types = typesRead.get(key);
+    if (!types) {
+      const catalog = options.sessionCalls.delegateTypes(projectId);
+      types = catalog instanceof ElysiaStatus ? [] : catalog.types;
+      typesRead.set(key, types);
+    }
+    return types;
+  };
+
   /** How the work item a session runs lands, when it runs one. */
   const landsOf = (actor: InstanceRow | undefined): ItemEnd | undefined =>
     actor?.workItemId ? options.workItemLands?.(actor.workItemId) : undefined;
@@ -738,7 +778,7 @@ export function createDelegationMcp(options: {
    * tool a session may be listed.
    */
   const viewOf = (actor: InstanceRow | undefined): ToolView =>
-    toolViewOf(actor, landsOf(actor));
+    toolViewOf(actor, landsOf(actor), typesOf(actor));
 
   /** `view`'s tools as built once ({@link builtFor}). */
   const builtOf = (view: ToolView) => {
@@ -1588,6 +1628,10 @@ export function createDelegationMcp(options: {
    */
   const toolInputsChanged = (): void => {
     listings.clear();
+    // A delegate type's words are part of a view: the catalogs read and
+    // the views built of them go.
+    typesRead.clear();
+    builtFor.clear();
     triageNow = undefined;
     feedbackNow = undefined;
     owedAll = true;

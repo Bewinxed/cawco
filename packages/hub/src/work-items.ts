@@ -44,6 +44,7 @@ import {
 import { cawcoToolOf } from "@cawco/core/cawco-tools";
 import type { DelegateType, SessionRole } from "@cawco/core/delegate-types";
 import {
+  DEFAULT_DELEGATE_TYPE,
   type MayStart,
   mayStartType,
   narrowMayStart,
@@ -376,9 +377,6 @@ const counted = (count: number, one: string): string =>
 
 /** Statuses of a session whose process its machine confirmed gone. */
 const GONE: ReadonlySet<string> = new Set(["stopped", "discarded"]);
-
-/** The delegate type a session the fleet starts runs as when its caller names none. */
-const DEFAULT_DELEGATE_TYPE = "medium";
 
 /**
  * What a session the fleet starts runs on — `delegate`'s and

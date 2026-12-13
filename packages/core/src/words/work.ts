@@ -3,19 +3,39 @@
  */
 
 import { quote } from "@cawco/providers/quote";
+import type { DelegateType } from "../delegate-types";
+
+/** What the `type` parameter says of one delegate type: its name, what it runs, and its own description. */
+export type TypeChoice = Pick<
+  DelegateType,
+  "name" | "model" | "effort" | "description"
+>;
 
 export const workWords = {
   /**
-   * The `type` parameter of delegate and task_create: how to pick it, read at
-   * the moment of picking (Anthropic's effort guidance for Opus 5.5, the
-   * owner's word of 13 Dec: "put it in the tool").
+   * The `type` parameter of delegate, start_session and task_create, read at
+   * the moment of picking (the owner's word of 13 Dec: every type says what
+   * it is and when to use it, so the parameter carries those words): one
+   * general rule, what runs when none is named (`fallback`; undefined when
+   * the default is no type this session may start, so a start must name
+   * one), then each type in `types` with the model and effort it runs and
+   * its own description.
    */
-  typeChoice:
-    "The delegate type, from list_delegate_types; each names its model and effort. " +
-    "Start at `medium`: Anthropic's default for Opus 5.5, which at `medium` beats Opus 5 at `high` on coding. " +
-    "A Sonnet type (`reader`, `research`, `browser`, `low`) for what its description names: reading sweeps and inventories, web research, browser checks, mechanical edits a settled brief spells out. " +
-    "`high` only when a `medium` run of this work came back wrong or the work is a kind `high`'s description lists; `xhigh` or `max` only after `high` missed. " +
-    "Default: Jev's pick, else `medium`.",
+  typeParameter: (
+    types: readonly TypeChoice[],
+    fallback: string | undefined
+  ) =>
+    types.length === 0
+      ? "The delegate type: none is configured for this session."
+      : [
+          fallback === undefined
+            ? "The delegate type, one of these; the default type is none this session may start, so name one. Pick the type whose description fits the work."
+            : `The delegate type. Pick the type whose description fits the work. With none named, the default type runs: ${fallback}. Choose a type above the default only where its own description says it fits.`,
+          ...types.map(
+            (type) =>
+              `- \`${type.name}\` (${type.model}${type.effort ? `, ${type.effort} effort` : ""}): ${type.description.replace(/\s+/gu, " ").trim()}`
+          ),
+        ].join("\n"),
   /** The line a started delegate's reply opens its settings with: the type, model and effort it runs as. */
   ranAs: (
     type: string | undefined,

@@ -22,6 +22,8 @@
  * on a run answers keep, stop or ask (`routine`), a conversation's naming
  * its `run`. The role that makes no routines is refused a trigger.
  */
+
+import { DEFAULT_DELEGATE_TYPE } from "@cawco/core/delegate-types";
 import {
   type AttemptResult,
   RESULT_ARTIFACT_KINDS,
@@ -49,7 +51,7 @@ import { durationMs, timeHandle } from "@cawco/core/wait-targets";
 import { withoutUndefined } from "@cawco/core/without-undefined";
 import { routineToolWords } from "@cawco/core/words/routines";
 import { stepWaitWords } from "@cawco/core/words/step-waits";
-import { workWords } from "@cawco/core/words/work";
+import { type TypeChoice, workWords } from "@cawco/core/words/work";
 import { linkOfUrl } from "@cawco/providers/registry";
 import { ElysiaStatus, problem } from "elysia";
 import { z } from "zod";
@@ -800,7 +802,7 @@ const TASK_CREATE_SHAPE = {
     .string()
     .optional()
     .describe("The stage it is filed in; default the project's first."),
-  type: z.string().optional().describe(workWords.typeChoice),
+  type: z.string().optional(),
   waits_on: z
     .array(z.string())
     .optional()
@@ -825,10 +827,31 @@ const TASK_CREATE_SHAPE = {
 };
 
 /**
- * The task tools, bound to the calling session; with no context, the same
- * definitions for discovery, whose handlers refuse.
+ * task_create's shape, its `type` written from `types`: the catalog the
+ * session's project resolves a task's type against (delegation-tools.ts
+ * `ToolView.types`), and what runs with none named (dispatch.ts `typeOf`,
+ * then work-items.ts `resolveSpawnType`).
  */
-export function taskTools(context: TaskToolContext | undefined) {
+const taskCreateShape = (types: readonly TypeChoice[]) => ({
+  ...TASK_CREATE_SHAPE,
+  type: TASK_CREATE_SHAPE.type.describe(
+    workWords.typeParameter(
+      types,
+      `its stage's \`runs:\` type, else \`${DEFAULT_DELEGATE_TYPE}\``
+    )
+  ),
+});
+
+/**
+ * The task tools, bound to the calling session; with no context, the same
+ * definitions for discovery, whose handlers refuse. `types` writes
+ * task_create's `type` ({@link taskCreateShape}); a call's validation reads
+ * no description, so a call path leaves it out.
+ */
+export function taskTools(
+  context: TaskToolContext | undefined,
+  types: readonly TypeChoice[] = []
+) {
   /**
    * The calling session's project, its tasks and how it acts on them;
    * refused in discovery, and for a session in no project unless `filing`.
@@ -1305,7 +1328,7 @@ export function taskTools(context: TaskToolContext | undefined) {
     tool(
       "task_create",
       "Tasks filed on your project's board: work that must outlive this conversation or run without you. Use it for follow-up work you find, or work to run later or elsewhere. As you choose its title, look on the board (task_read) for an open task that already covers the work, and add to that one instead; a task tracking the same issue or pull request, or the same fleet-watch cause, as an open one is refused.",
-      TASK_CREATE_SHAPE,
+      taskCreateShape(types),
       async (input, format) =>
         routineAsked(input)
           ? await routineMade(input, format)
