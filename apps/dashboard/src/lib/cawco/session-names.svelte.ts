@@ -24,6 +24,7 @@ import type { FindConversation } from "@cawco/core/find";
 import { resolveSessionTitle } from "@cawco/core/title";
 import { SvelteMap } from "svelte/reactivity";
 import { browser } from "$app/env";
+import { cawTitleOf } from "./caw-title.svelte";
 import { findSessions } from "./find/find-client";
 import { age, rowOf } from "./find/find-rows";
 import { boardStore } from "./stores/board.svelte";
@@ -213,7 +214,10 @@ export function sessionTitle(name: string): string | null {
   const id = sessionNamed(name) ?? name;
   const row = boardStore.instanceIndex.byId.get(id);
   if (row) {
-    return resolveSessionTitle({ title: row.title, cwd: row.cwd, id: row.id });
+    return (
+      cawTitleOf(row) ??
+      resolveSessionTitle({ title: row.title, cwd: row.cwd, id: row.id })
+    );
   }
   return answered.get(id)?.title ?? null;
 }

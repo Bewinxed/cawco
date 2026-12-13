@@ -7,6 +7,7 @@
 
 import { resolveSessionTitle } from "@cawco/core/title";
 import type { HubRead } from "#lib/platform/hub-read.js";
+import { cawTitleOf } from "./caw-title.svelte";
 import { sessionAnswer, sessionTitle } from "./session-names.svelte";
 import { boardStore } from "./stores/board.svelte";
 import { sessionsStore } from "./stores/sessions.svelte";
@@ -37,6 +38,11 @@ export function sessionName(
   cwdFallback?: string
 ): SessionName {
   const row = boardStore.instanceIndex.byId.get(id);
+  // A project's Caw is named by what it is on now (caw-title.svelte.ts).
+  const caw = row ? cawTitleOf(row) : null;
+  if (caw) {
+    return { label: caw, named: true };
+  }
   const view = sessionsStore.session(id);
   const ctx = contextOf(id);
   // A session the board does not hold is named as the hub's names have it
