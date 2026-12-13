@@ -9,6 +9,9 @@
    */
   export const PICK_ROW_COLS =
     "var(--spacing-space-3) var(--spacing-icon-16) var(--spacing-space-3) minmax(0, 1fr) auto var(--spacing-icon-16) var(--spacing-space-3)";
+  /** The same tracks with the lead's mark and its gap closed to nothing: a list whose marks would all be one. */
+  export const PICK_ROW_COLS_UNLED =
+    "var(--spacing-space-3) 0px 0px minmax(0, 1fr) auto var(--spacing-icon-16) var(--spacing-space-3)";
 </script>
 
 <script lang="ts">

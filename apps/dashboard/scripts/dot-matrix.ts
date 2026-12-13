@@ -372,6 +372,39 @@ const glyphCss = GLYPH_GRIDS.flatMap(({ name, n, geometry }) =>
   })
 );
 
+// ───────────────────────────── the effort level
+
+/**
+ * A model's effort as a level on the glyphs' 5×5: as many rows lit from the
+ * bottom as the level reaches (low one, max all five), the top lit row
+ * blinking on the idle cursor's beat; none lit for no level.
+ */
+const EFFORT_STEPS = [0, 1, 2, 3, 4, 5] as const;
+const effortCss = GLYPH_GRIDS.flatMap(({ name, n, geometry }) =>
+  EFFORT_STEPS.flatMap((level) => {
+    const lit = ones(n * n).map((_, i) =>
+      Math.floor(i / n) >= n - level ? 1 : 0
+    );
+    const top = level
+      ? Array.from({ length: n }, (_, c) => (n - level) * n + c)
+      : [];
+    return take(
+      `Effort level ${level}, ${n}×${n} ${name === "5d" ? "dot" : "row"}`,
+      strip({
+        atlas: SHARED_ATLAS,
+        id: `dm-${name}-effort-${level}`,
+        cols: n,
+        rows: n,
+        geometry,
+        frames: level ? blink(lit, top) : [{ d: 1, l: lit }],
+        shape: ones(n * n),
+        rest: lit,
+        ramp: true,
+      })
+    );
+  })
+);
+
 // ───────────────────────────── the progress bar
 
 const BAR = GEOMETRY.row;
@@ -584,6 +617,7 @@ const shared = await formatText(
     ...fitCss,
     ...readerCss,
     ...glyphCss,
+    ...effortCss,
     ...barCss,
     "}",
     "",

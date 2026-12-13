@@ -48,7 +48,7 @@
   import HarnessLogo from "../HarnessLogo.svelte";
   import type { HarnessBlock as HarnessBlockData } from "../harness-block.svelte";
   import { models, rememberModel } from "../models.svelte";
-  import { PICK_ROW_COLS } from "../pick/PickList.svelte";
+  import { PICK_ROW_COLS, PICK_ROW_COLS_UNLED } from "../pick/PickList.svelte";
   import PickRow from "../pick/PickRow.svelte";
   import { providerOf } from "../provider";
   import { boardStore } from "../stores/board.svelte";
@@ -268,7 +268,11 @@
     _: unknown,
     options: { direction?: "in" | "out" | "both" }
   ) => {
-    if (node.offsetTop === 0) {
+    // Beside the name (a desk, where the row doesn't wrap) the line is the
+    // row's own: folding it there set it a whole line's basis on a line it
+    // shares, and the name was squeezed to nothing while the chips moved.
+    const parent = node.parentElement;
+    if (!parent || getComputedStyle(parent).flexWrap === "nowrap") {
       return { duration: 0 };
     }
     const fold = unfold(node, {}, options);
@@ -316,6 +320,23 @@
   const listed = $derived(listedModels(listHarness, recent));
   const use = $derived(listed.use);
   const entries = $derived(listed.entries);
+  /**
+   * The maker's mark would only repeat down the list, so the lead column
+   * closes and the marks fade: a harness that runs one maker's models
+   * (Claude Code's are all Anthropic's) listing models of one maker. A
+   * harness that holds a sign-in per provider (pi, OpenCode) runs any
+   * provider's, so its mark says which one even on a list of one. The
+   * harness's own default row names no maker and does not count.
+   */
+  const oneMaker = $derived.by(() => {
+    const login = descriptorOf(listHarness);
+    if (login.homeLogin === "credentials" && login.soleProvider === null) {
+      return false;
+    }
+    return (
+      new Set(entries.flatMap((entry) => providerOf(entry.id) ?? [])).size <= 1
+    );
+  });
   /** Each chosen machine's models, by the id an entry carries. */
   const runsOn = $derived(
     machineIds.map((id) => ({
@@ -522,10 +543,13 @@
             class="fai-scroll kit-edge-fade-block relative grid h-75 content-box-start gap-space-1 overflow-x-hidden overflow-y-auto overscroll-y-auto p-space-1"
             id={`${uid}-models`}
             role="listbox"
-            style:--row-cols={PICK_ROW_COLS}
+            style:--row-cols={oneMaker ? PICK_ROW_COLS_UNLED : PICK_ROW_COLS}
             tabindex="-1"
             bind:this={list}
-            {@attach highlight({ rows: "[data-pick-row]" })}
+            {@attach highlight({
+              rows: "[data-model-row]:not([data-off])",
+              selected: "[data-model-row][data-active]",
+            })}
           >
             {#if swap.leaving.length}
               <div
@@ -578,12 +602,26 @@
             {/if}
             {#each rows as entry, i (`${swap.gen}:${entry.id}`)}
               {@const picked = entry.id === selectedId}
+              {@const off = Boolean(
+                unavailable?.(entry) ??
+                (entry.isCustom ? undefined : offHere(entry))
+              )}
               <!-- A row, and on the chosen one its run settings, in its flow: at
-               the row's end while the row holds its name beside them, on a
-               line of their own under it where it cannot (a phone). -->
+               the row's end on a desk, the name giving way to them (cut, its
+               whole in the tooltip); on a line of their own under it on a
+               phone. -->
+              <!-- The row with its chips is one row to the list: the hover
+                   ghost and the selection pill stand under both. While a
+                   harness's rows slide in, the pill waits for them
+                   (`data-active`): standing at once, it was a bare block
+                   the rows arrived onto. -->
               <div
                 data-slot="option"
-                class="relative flex flex-wrap items-center justify-end"
+                class="relative flex items-center justify-end rounded-sm max-phone:flex-wrap"
+                data-model-row
+                data-off={off || undefined}
+                data-picked={picked || undefined}
+                data-active={(picked && swap.phase !== "in") || undefined}
                 style:animation={swap.rowAnim(i)}
               >
                 {@render row(entry, true)}
@@ -683,15 +721,21 @@
       }
     }}
     picked={live && entry.id === selectedId}
+    pilled
     tracks
-    class="min-w-0 shrink grow basis-48"
+    class="min-w-0 shrink grow basis-48 motion-safe:transition-[grid-template-columns] motion-safe:duration-(--duration-base) motion-safe:ease-out"
   >
     {#snippet lead()}
-      {#if providerOf(entry.id)}
-        <ProviderLogo model={entry.id} size="control" />
-      {:else}
-        <HarnessLogo harness={listHarness} />
-      {/if}
+      <span
+        class="grid place-items-center transition-opacity duration-(--duration-fast) ease-out data-gone:opacity-0"
+        data-gone={oneMaker || undefined}
+      >
+        {#if providerOf(entry.id)}
+          <ProviderLogo model={entry.id} size="control" />
+        {:else}
+          <HarnessLogo harness={listHarness} />
+        {/if}
+      </span>
     {/snippet}
   </PickRow>
 {/snippet}

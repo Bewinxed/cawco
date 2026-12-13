@@ -1642,6 +1642,11 @@
 @utility control-sunk {
   --control-fill: var(--ground-down);
   --control-lift: var(--sunk);
+  /* No transparent border band: an inset shade starts inside the border,
+     and the edge's ring stands outside it, so with the band between them
+     the recess drew two edges a pixel apart. With none, the shade starts
+     under the ring, one edge (the size kept: mark-h takes no edge off). */
+  --box-edge: 0px;
 }
 
 /* A setting that cannot change where it is shown: sunk, steady. */

@@ -21,6 +21,7 @@
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import { sheetHeadVariants } from "#lib/components/ui/drawer/sheet-head.js";
   import * as InputGroup from "#lib/components/ui/input-group/index.js";
+  import { LayerClose } from "#lib/components/ui/layer-close/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import { SectionHeader } from "#lib/components/ui/section-header/index.js";
@@ -378,13 +379,12 @@
       </div>
     {/if}
   {:else}
-    <!-- Close leads the head; in step 2 Back does, and Close ends it. -->
+    <!-- A dialog keeps its one Close last on the head's line (DESIGN.md,
+         the kit's LayerClose); in step 2 Back leads it. -->
     <div data-slot="head" class={head} inert={busy}>
       <div class="flex min-w-0 items-center gap-space-3">
         {#if move.step}
           {@render glass(I.IconChevronLeft, spawnWords.form.back, back, "Esc")}
-        {:else}
-          {@render glass(I.IconClose, spawnWords.form.close, onclose, "Esc")}
         {/if}
         <h2
           data-slot="title"
@@ -394,18 +394,16 @@
           <MorphText text={draft.title} wrap={move.step} />
         </h2>
       </div>
-      {#if move.step}
-        {@render glass(I.IconClose, spawnWords.form.close, onclose)}
-      {/if}
+      <LayerClose props={{ onclick: onclose, "data-vaul-no-drag": true }} />
     </div>
   {/if}
   <div
     data-slot="body"
     class={[
-      "fai-scroll kit-edge-fade-block group min-h-0 flex-initial overflow-auto",
+      "no-scrollbar kit-edge-fade-block group min-h-0 flex-initial overflow-auto",
       sheet
         ? "-mx-space-1 touch-pan-y overscroll-contain rounded-none bg-transparent px-space-1 pb-space-4"
-        : "rounded-lg px-space-4 pt-space-4 pb-space-6",
+        : "rounded-lg px-space-1 pt-space-4 pb-space-6",
       sheet && !move.step
         ? "pt-ns-body-top scroll-pt-ns-body-top head-fade-scroller"
         : sheet && "pt-space-3",
@@ -454,70 +452,88 @@
             >
               {#if draft.fork}
                 <!-- A fork runs where its conversation is: said, not offered. -->
-                {@render fixed(
-                  I.IconServerSquare,
-                  draft.machineName,
-                  draft.machineName,
-                  "text-label-cyan"
-                )}
-                {@render fixed(I.IconFolderOpen, tilde(draft.fork.cwd))}
+                <!-- Where it runs, on a line of its own on a desk: a chip whose words
+                     change (the location's, between a folder and a repository)
+                     gives way within it, cut short, and never moves another
+                     chip to the next line. -->
+                <div
+                  data-slot="where"
+                  class="flex min-w-0 basis-full items-center gap-space-2 *:shrink-0 *:last:min-w-0 *:last:shrink max-phone:flex-wrap"
+                >
+                  {@render fixed(
+                    I.IconServerSquare,
+                    draft.machineName,
+                    draft.machineName,
+                    "text-label-cyan"
+                  )}
+                  {@render fixed(I.IconFolderOpen, tilde(draft.fork.cwd))}
+                </div>
                 {@render fixed(I.IconFire, spawnWords.lifetime.ephemeral)}
               {:else}
-                <MachinesChip
-                  {...pop("machines")}
-                  machines={draft.machineItems}
-                  ontoggle={(id) => draft.toggleMachine(id)}
-                  pressed={draft.pressed}
-                  selected={draft.machineIds}
-                />
-                {#if draft.sourceProject}
-                  {@const source = draft.sourceProject.name}
-                  {@render fixed(
-                    I.IconToolFiles,
-                    spawnWords.form.startsIn(source),
-                    spawnWords.form.startsInWhy(source)
-                  )}
-                {:else}
-                  <ProjectChip
-                    {...pop("project")}
-                    home={draft.machine?.home}
-                    onclear={() => draft.clearProject()}
-                    oncreate={createProject}
-                    onpick={(row) => draft.pickProject(row)}
-                    projectId={draft.projectId}
-                    projects={draft.projectItems}
+                <!-- Where it runs, on a line of its own on a desk: a chip whose words
+                     change (the location's, between a folder and a repository)
+                     gives way within it, cut short, and never moves another
+                     chip to the next line. -->
+                <div
+                  data-slot="where"
+                  class="flex min-w-0 basis-full items-center gap-space-2 *:shrink-0 *:last:min-w-0 *:last:shrink max-phone:flex-wrap"
+                >
+                  <MachinesChip
+                    {...pop("machines")}
+                    machines={draft.machineItems}
+                    ontoggle={(id) => draft.toggleMachine(id)}
+                    pressed={draft.pressed}
+                    selected={draft.machineIds}
                   />
-                {/if}
-                <LocationChip
-                  {...pop("location")}
-                  asked={draft.pressed && draft.refusal?.about === "where"}
-                  dir={move.to ? move.destination : draft.cwd}
-                  {informational}
-                  locked={move.to ? !move.unlocked : draft.locked}
-                  machineId={draft.machineIds[0] ?? ""}
-                  machineName={draft.machine?.hostname ?? ""}
-                  mode={draft.repo === undefined ? "dir" : "repo"}
-                  oncommit={() => {
-                    promptNext = true;
-                    draft.popover = null;
-                  }}
-                  onclosefocus={() => {
-                    const back = promptNext;
-                    promptNext = false;
-                    if (back) {
-                      focusPrompt();
-                    }
-                    return back;
-                  }}
-                  ondir={(value) => draft.setFolder(value)}
-                  onmode={(value) => draft.setSource(value)}
-                  onoverride={() => draft.unlock()}
-                  onrepo={(value) => {
-                    draft.repo = value;
-                  }}
-                  {reading}
-                  repo={draft.repo ?? ""}
-                />
+                  {#if draft.sourceProject}
+                    {@const source = draft.sourceProject.name}
+                    {@render fixed(
+                      I.IconToolFiles,
+                      spawnWords.form.startsIn(source),
+                      spawnWords.form.startsInWhy(source)
+                    )}
+                  {:else}
+                    <ProjectChip
+                      {...pop("project")}
+                      home={draft.machine?.home}
+                      onclear={() => draft.clearProject()}
+                      oncreate={createProject}
+                      onpick={(row) => draft.pickProject(row)}
+                      projectId={draft.projectId}
+                      projects={draft.projectItems}
+                    />
+                  {/if}
+                  <LocationChip
+                    {...pop("location")}
+                    asked={draft.pressed && draft.refusal?.about === "where"}
+                    dir={move.to ? move.destination : draft.cwd}
+                    {informational}
+                    locked={move.to ? !move.unlocked : draft.locked}
+                    machineId={draft.machineIds[0] ?? ""}
+                    machineName={draft.machine?.hostname ?? ""}
+                    mode={draft.repo === undefined ? "dir" : "repo"}
+                    oncommit={() => {
+                      promptNext = true;
+                      draft.popover = null;
+                    }}
+                    onclosefocus={() => {
+                      const back = promptNext;
+                      promptNext = false;
+                      if (back) {
+                        focusPrompt();
+                      }
+                      return back;
+                    }}
+                    ondir={(value) => draft.setFolder(value)}
+                    onmode={(value) => draft.setSource(value)}
+                    onoverride={() => draft.unlock()}
+                    onrepo={(value) => {
+                      draft.repo = value;
+                    }}
+                    {reading}
+                    repo={draft.repo ?? ""}
+                  />
+                </div>
                 <LifetimeChip
                   {...pop("lifetime")}
                   ephemeral={draft.spinOff}
