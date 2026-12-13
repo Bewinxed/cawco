@@ -1,46 +1,144 @@
-<script lang="ts">
-  /**
-   * A continuation's own part of the New Session form: what the new session
-   * opens on (a summary, or the messages the session was asked alone), sized
-   * by the hub, and who writes the summary, beside the model it continues
-   * on (`children`). A model that won't fit what it reads, or leave the
-   * opening room, is marked on its row. Without a continuation, the model
-   * alone.
-   */
+<script lang="ts" module>
+  import {
+    contextFitRefusal,
+    TARGET_HEADROOM_TOKENS as HEADROOM,
+    SUMMARISER_OUTPUT_RESERVE_TOKENS as SUMMARY_RESERVE,
+  } from "@cawco/core/continuation";
+  import type { HarnessKind } from "@cawco/core/harness/kinds";
   import { spawnWords } from "@cawco/core/words/spawn";
-  import type { Snippet } from "svelte";
+  import { hub } from "#lib/platform/hub.js";
+  import { awayOf, hubData, hubRefusal } from "#lib/platform/hub-read.js";
+  import type { ContinueSource, SessionDraft } from "../continue.svelte";
+  import { KeyedRead } from "../keyed-read.svelte";
+  import { loadModelWindows } from "../models.svelte";
+  import { spawnPrefs } from "../spawnPrefs.svelte";
+  import type { ModelEntry } from "./model-entries";
+  import { pickedModel } from "./modelUse.svelte";
+
+  /** A continuation: what the new session opens on, sized by the hub, and who summarises it. */
+  export class Continuation {
+    /** The model it continues on. */
+    readonly #target: () => ModelEntry | undefined;
+    carry = $state<"summary" | "asks">("summary");
+    summarizer = $state({
+      harness: spawnPrefs.harness as HarnessKind,
+      model: "",
+    });
+    readonly #sizing: KeyedRead<{ id: string; asks: boolean }, Sizing>;
+
+    constructor(
+      target: () => ModelEntry | undefined,
+      source: ContinueSource,
+      kept?: SessionDraft
+    ) {
+      this.#target = target;
+      this.carry = kept?.asks ? "asks" : "summary";
+      this.summarizer = kept?.summarizer ?? this.summarizer;
+      this.#sizing = new KeyedRead(
+        () => ({ id: source.instanceId, asks: this.carry === "asks" }),
+        async ({ id, asks }) => {
+          const [sized] = await Promise.all([
+            hubData(
+              hub.api
+                .instances({ id })
+                .continue.get({ query: { asks: asks || undefined } }),
+              (no) => awayOf(no) ?? hubRefusal(no)
+            ) as Promise<Sizing>,
+            loadModelWindows(),
+          ]);
+          return sized;
+        }
+      );
+    }
+
+    get sized() {
+      return this.#sizing.value;
+    }
+    get away() {
+      return this.#sizing.away;
+    }
+    /** Why a model can't summarise it: it would not fit what it reads. */
+    summarizerRefusal = (entry: ModelEntry) =>
+      this.sized?.summariseInputTokens
+        ? contextFitRefusal(
+            entry.contextWindow,
+            this.sized.summariseInputTokens + SUMMARY_RESERVE
+          )
+        : undefined;
+    /** Why a model can't continue it: its opening would leave no room. */
+    targetRefusal = (entry: ModelEntry) =>
+      this.sized &&
+      contextFitRefusal(
+        entry.contextWindow,
+        this.sized.openingTokens + HEADROOM
+      );
+    /** Why it can't go as picked: unsized, or a model that won't fit. */
+    get held(): string {
+      const { sized } = this;
+      const target = this.#target();
+      if (!(sized && target) || this.#sizing.error) {
+        return this.#sizing.error ?? spawnWords.form.readingContext;
+      }
+      const { harness, model } = this.summarizer;
+      const summarizer = pickedModel(harness, model);
+      return (
+        this.targetRefusal(target) ||
+        (this.carry === "summary" &&
+          summarizer &&
+          this.summarizerRefusal(summarizer)) ||
+        ""
+      );
+    }
+  }
+
+  interface Sizing {
+    asks: number;
+    liveContextTokens: number;
+    openingTokens: number;
+    summariseInputTokens: number;
+  }
+  const tokens = (count: number) =>
+    count < 1000 ? String(count) : `${Math.round(count / 1000)}k`;
+</script>
+
+<script lang="ts">
+  import type { ComponentProps, Snippet } from "svelte";
   import { staggered } from "#lib/platform/motion/curves.svelte.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import Choice from "../config/Choice.svelte";
   import MachineAway from "../MachineAway.svelte";
   import ModelSection from "./ModelSection.svelte";
-  import { getDraft } from "./new-session-draft.svelte";
 
   let {
+    going,
+    runsOn,
     onleave,
     children,
   }: {
+    going: Continuation | undefined;
+    /** Where it runs, as the model list says it. */
+    runsOn: Pick<
+      ComponentProps<typeof ModelSection>,
+      "installed" | "machineIds" | "machineName" | "refusal" | "unsigned"
+    >;
     onleave: () => void;
     children: Snippet;
   } = $props();
-  const draft = getDraft();
-  const tokens = (count: number) =>
-    count < 1000 ? String(count) : `${Math.round(count / 1000)}k`;
   /** The line over the pickers: what the continuation carries, sized. */
   const sizing = $derived.by(() => {
-    const sized = draft.continueEstimate;
+    const sized = going?.sized;
     if (!sized) {
       return spawnWords.form.readingContext;
     }
     const from = `${spawnWords.currentContext} ${tokens(sized.liveContextTokens)} →`;
-    return draft.carry === "asks"
+    return going?.carry === "asks"
       ? `${from} ${spawnWords.form.yourMessages(sized.asks)}, ${tokens(sized.openingTokens)}`
       : `${from} ${tokens(sized.summariseInputTokens)} ${spawnWords.form.toSummarise}`;
   });
-  const pair = $derived(draft.carry === "summary");
+  const pair = $derived(going?.carry === "summary");
 </script>
 
-{#if draft.continueFrom}
+{#if going}
   <div
     class="flex flex-wrap items-center gap-x-space-4 gap-y-space-2"
     in:unfold|global
@@ -49,50 +147,42 @@
     <Choice
       label={spawnWords.form.opensOn}
       onchange={(next) => {
-        if (next === "summary" || next === "asks") {
-          draft.carry = next;
-        }
+        going.carry = next === "asks" ? "asks" : "summary";
       }}
       options={[
         { value: "summary", label: spawnWords.form.fromSummary },
         { value: "asks", label: spawnWords.form.fromAsks },
       ]}
-      value={draft.carry}
+      value={going.carry}
     />
     <p aria-live="polite" class="type-meta m-0 text-tx-2 num">{sizing}</p>
-    <MachineAway away={draft.continueAway} />
+    <MachineAway away={going.away} />
   </div>
-  <div
-    class="data-pair:grid data-pair:grid-cols-2 data-pair:gap-space-4 max-phone:data-pair:grid-cols-1"
-    data-pair={pair || undefined}
-  >
-    {#if pair}
-      <div
-        class="grid gap-space-2 motion-safe:animate-ns-sec"
-        style:--delay={staggered(1)}
-      >
-        <ModelSection
-          harness={draft.summarizer.harness}
-          installed={draft.installed}
-          label={spawnWords.form.summariseWith}
-          machineIds={draft.machineIds}
-          machineName={draft.machineName}
-          model={draft.summarizer.model}
-          onharness={(harness) => {
-            draft.summarizer = { harness, model: "" };
-          }}
-          {onleave}
-          onmodel={(model) => {
-            draft.summarizer = { ...draft.summarizer, model };
-          }}
-          refusal={draft.harnessRefusal}
-          unavailable={draft.summarizerRefusal}
-          unsigned={draft.offer.unsigned}
-        />
-      </div>
-    {/if}
-    {@render children()}
-  </div>
-{:else}
-  {@render children()}
 {/if}
+<div
+  class="data-pair:grid data-pair:grid-cols-2 data-pair:gap-space-4 max-phone:data-pair:grid-cols-1"
+  data-pair={pair || undefined}
+>
+  {#if going && pair}
+    <div
+      class="grid gap-space-2 motion-safe:animate-ns-sec"
+      style:--delay={staggered(1)}
+    >
+      <ModelSection
+        {...runsOn}
+        harness={going.summarizer.harness}
+        label={spawnWords.form.summariseWith}
+        model={going.summarizer.model}
+        onharness={(harness) => {
+          going.summarizer = { harness, model: "" };
+        }}
+        {onleave}
+        onmodel={(model) => {
+          going.summarizer.model = model;
+        }}
+        unavailable={going.summarizerRefusal}
+      />
+    </div>
+  {/if}
+  {@render children()}
+</div>

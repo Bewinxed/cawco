@@ -61,3 +61,12 @@ export function listedModels(
   };
   return { entries: deriveModelEntries(rows, use), use };
 }
+
+/** The row a pick of `model` names; with none, the harness's default. */
+export const pickedModel = (
+  harness: HarnessKind,
+  model: string
+): ModelEntry | undefined =>
+  listedModels(harness).entries.find((row) =>
+    model ? row.id === model : row.isDefault
+  );
