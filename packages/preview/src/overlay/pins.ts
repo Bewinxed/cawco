@@ -37,7 +37,7 @@
  * too ({@link PILL_SHEET}); a pin on ink stands past its group's top-right
  * corner, anchored to the element the group stands on. A browser whose
  * anchors don't follow their transforms (Firefox, Safari 26:
- * core anchor-names.ts `anchorsFollowTransforms`) has each pill moved by the
+ * core anchor-names.ts `needsShifts`) has each pill moved by the
  * distance its element's transforms move it, measured as the page changes.
  *
  * Every pin is placed again from its anchor whenever the page changes (core
@@ -1299,7 +1299,7 @@ export function startPins(deps: PinsDeps): Pins {
   /**
    * In a browser whose anchors stand where their element is laid out, not
    * where its transforms draw it (core anchor-names.ts
-   * `anchorsFollowTransforms`), each row moved by as far as its element's
+   * `needsShifts`), each row moved by as far as its element's
    * transforms move its point (core anchor-names.ts `transformShifts`).
    * Every other browser lays every row by CSS alone.
    */

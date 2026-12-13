@@ -187,19 +187,29 @@ export function nameOff(el: Anchorable, name: string): void {
   }
 }
 
-/** Whether a box on an anchor follows the anchor's transform, as measured once ({@link anchorsFollowTransforms}). */
-let followsTransforms: boolean | null = null;
+/** Whether a box on an anchor must be moved by its anchor's transforms, as measured once ({@link needsShifts}). */
+let shifting: boolean | null = null;
 
 /**
- * Whether this browser lays a box on its anchor where the anchor is drawn,
- * its transforms with it (Chromium, Safari 27), or where it is laid out
- * before them (Firefox, Safari 26). Measured once, in `into` (a layer of the
- * caller's own, so the page hears nothing): a fixed anchor moved 100px by a
- * transform, and a box standing on its left edge.
+ * Whether this browser lays a box on its anchor where the anchor is laid
+ * out before its transforms (Firefox, Safari 26), so the box must be moved
+ * by them, not where they draw it (Chromium, Safari 27). Measured once, in
+ * `into` (a layer of the caller's own, so the page hears nothing): a fixed
+ * anchor moved 100px by a transform, and a box standing on its left edge.
+ *
+ * A browser with no anchor positioning (Safari before 26) stands no box on
+ * an anchor, so none is moved: its probe, at no anchor, read a shift that
+ * meant nothing, and a layer written with it was placed again on every
+ * frame (iOS 18.5 Simulator, 2026-12-13: an idle conversation drew 2.4
+ * frames a second, each probe in the body restyling the whole page).
  */
-function anchorsFollowTransforms(into: Element): boolean {
-  if (followsTransforms !== null) {
-    return followsTransforms;
+function needsShifts(into: Element): boolean {
+  if (shifting !== null) {
+    return shifting;
+  }
+  if (!CSS.supports("anchor-name", "--probe")) {
+    shifting = false;
+    return shifting;
   }
   const doc = into.ownerDocument;
   const name = anchorName();
@@ -210,13 +220,13 @@ function anchorsFollowTransforms(into: Element): boolean {
   const box = doc.createElement("div");
   box.style.cssText = `${hidden};position-anchor:${name};left:anchor(left)`;
   into.append(anchor, box);
-  followsTransforms =
+  shifting =
     Math.abs(
       box.getBoundingClientRect().left - anchor.getBoundingClientRect().left
-    ) < 1;
+    ) >= 1;
   anchor.remove();
   box.remove();
-  return followsTransforms;
+  return shifting;
 }
 
 /** A point on an anchor's box, as fractions of its width from its left and its height from its top. */
@@ -237,7 +247,7 @@ const probeStyle = (name: string): string =>
 
 /**
  * In a browser whose anchors stand where their element is laid out, not
- * where its transforms draw it ({@link anchorsFollowTransforms}), how far
+ * where its transforms draw it ({@link needsShifts}), how far
  * each element's transforms move its `point`: the box standing on it moves
  * by as much. A probe on each name reads where its element is laid out, all
  * in one layout, beside where the element is drawn; every probe is gone
@@ -249,7 +259,7 @@ export function transformShifts(
   stands: readonly { anchor: Element; name: string; point: AnchorPoint }[],
   into: (anchor: Element) => Element
 ): AnchorShift[] {
-  if (stands.length === 0 || anchorsFollowTransforms(into(stands[0].anchor))) {
+  if (stands.length === 0 || !needsShifts(into(stands[0].anchor))) {
     return stands.map(() => ({ x: 0, y: 0 }));
   }
   const probes = stands.map(({ anchor, name }) => {
