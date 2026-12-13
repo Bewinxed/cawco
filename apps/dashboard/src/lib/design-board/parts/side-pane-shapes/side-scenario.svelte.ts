@@ -7,6 +7,13 @@
  * declares no prop for it.
  */
 export type SideScene =
-  "open" | "preview" | "diff" | "quiet" | "collapsed" | "caw";
+  | "open"
+  | "preview"
+  | "diff"
+  | "many"
+  | "clean"
+  | "quiet"
+  | "collapsed"
+  | "caw";
 
 export const sideScenario = $state<{ scene: SideScene }>({ scene: "open" });

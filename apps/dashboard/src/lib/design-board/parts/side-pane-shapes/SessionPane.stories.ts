@@ -30,11 +30,27 @@ export const OnPreview = {
   },
 };
 
-/** One changed file's diff open in the pane. */
-export const OnDiff = {
+/** What the session changed, every file's diff in one scroll under its pull request. */
+export const OnChanges = {
   async beforeEach() {
     const { sideScenario } = await import("./side-scenario.svelte");
     sideScenario.scene = "diff";
+  },
+};
+
+/** A change of forty-odd files across the app, one of them rewritten long. */
+export const ManyChanges = {
+  async beforeEach() {
+    const { sideScenario } = await import("./side-scenario.svelte");
+    sideScenario.scene = "many";
+  },
+};
+
+/** Its pull request open, and no file differs from the base any more. */
+export const NoFilesChanged = {
+  async beforeEach() {
+    const { sideScenario } = await import("./side-scenario.svelte");
+    sideScenario.scene = "clean";
   },
 };
 

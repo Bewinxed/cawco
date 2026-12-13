@@ -166,29 +166,151 @@ const FILES: FileFixture[] = [
   },
 ];
 
+/**
+ * A long change: the sidebar's tree rewritten whole, a few hundred lines
+ * either side, for the review's long diff.
+ */
+const TREE_LONG_BEFORE = Array.from(
+  { length: 180 },
+  (_, i) =>
+    `  const row${i} = rows[${i}] ?? null; // depth ${i % 4}, ${i % 3 === 0 ? "folder" : "session"}`
+).join("\n");
+const TREE_LONG_AFTER = Array.from({ length: 210 }, (_, i) =>
+  i % 5 === 0
+    ? `  const lead${i} = railColumns(${i % 4}); // the lead column at depth ${i % 4}`
+    : `  const row${i} = rows[${i}] ?? null; // depth ${i % 4}, ${i % 3 === 0 ? "folder" : "session"}`
+).join("\n");
+
+/** Where a large change set's files stand, by folder, and what each is called. */
+const BIG_FOLDERS: [string, string[]][] = [
+  [
+    `${APP}/sidebar`,
+    [
+      "SidebarTree.svelte",
+      "SidebarHead.svelte",
+      "SidebarFoot.svelte",
+      "RecentRows.svelte",
+      "ProjectRows.svelte",
+      "MachineRows.svelte",
+      "row-grid.ts",
+      "row-depth.ts",
+      "sidebar-keys.svelte.ts",
+      "sidebar-scroll.ts",
+    ],
+  ],
+  [
+    `${APP}/home`,
+    [
+      "GroupParent.svelte",
+      "GroupChild.svelte",
+      "HomeRail.svelte",
+      "HomeTiles.svelte",
+      "tile-order.ts",
+    ],
+  ],
+  [
+    `${APP}/transcript`,
+    [
+      "MessageRow.svelte",
+      "ToolGroup.svelte",
+      "Delegate.svelte",
+      "SystemLine.svelte",
+      "turn-lead.ts",
+      "who-mark.svelte",
+    ],
+  ],
+  [
+    "apps/dashboard/src/lib/components/ui/row",
+    ["row.svelte", "row-list.svelte", "row-cells.ts", "row.stories.ts"],
+  ],
+  [
+    "apps/dashboard/src/lib/tokens",
+    ["theme.css", "variants.css", "dot-matrix.css"],
+  ],
+  [
+    "packages/core/src/words",
+    ["sidebar.ts", "rail.ts", "home.ts", "machines.ts"],
+  ],
+  [
+    "packages/core/src",
+    ["rail-columns.ts", "tree-depth.ts", "session-order.ts"],
+  ],
+  [
+    "apps/dashboard/src/routes/dev/sidebar-rows",
+    ["+page.svelte", "+page.ts", "fixtures.ts"],
+  ],
+  ["design", ["DESIGN.md"]],
+  ["apps/dashboard/.impeccable/surfaces", ["sidebar.md", "home.md"]],
+];
+
+/** A large change set: forty-odd files across the app, one of them rewritten long. */
+const BIG: FileFixture[] = BIG_FOLDERS.flatMap(([folder, names], f) =>
+  names.map((name, n): FileFixture => {
+    const path = `${folder}/${name}`;
+    if (name === "SidebarTree.svelte") {
+      return {
+        path,
+        status: "modified",
+        added: 210,
+        removed: 180,
+        before: TREE_LONG_BEFORE,
+        after: TREE_LONG_AFTER,
+      };
+    }
+    const added = ((f * 7 + n * 3) % 11) + 1;
+    const removed = (f * 5 + n * 2) % 7;
+    const before = Array.from(
+      { length: 6 + removed },
+      (_, i) => `// ${name}: line ${i + 1} as it stood`
+    ).join("\n");
+    const after = Array.from({ length: 6 + added }, (_, i) =>
+      i < 6
+        ? `// ${name}: line ${i + 1} as it stood`
+        : `// ${name}: line ${i + 1}, on the row grid`
+    ).join("\n");
+    return {
+      path,
+      status: (f + n) % 9 === 0 ? "added" : "modified",
+      added,
+      removed: (f + n) % 9 === 0 ? 0 : removed,
+      before: (f + n) % 9 === 0 ? "" : before,
+      after,
+    };
+  })
+);
+
+/** Which change set the folder answers with: the working session's, a quiet one's, a large one, or none against its base. */
+export type ChangeSet = "working" | "quiet" | "big" | "clean";
+const SETS: Record<ChangeSet, FileFixture[]> = {
+  working: FILES,
+  quiet: FILES.slice(3, 4),
+  big: BIG,
+  clean: [],
+};
+
 /** The folder's changes as its machine answers them (`CONTROL_FOLDER_CHANGES`). */
-export const changesOf = (quiet: boolean): FolderChanges => ({
+export const changesOf = (set: ChangeSet): FolderChanges => ({
   repo: true,
   base: "9f3c2e1a7b",
   against: "origin/main",
   branch: "cawco/sidebar-row-grid",
-  files: (quiet ? FILES.slice(3, 4) : FILES).map(
-    ({ path, status, added, removed }) => ({ path, status, added, removed })
-  ),
+  files: SETS[set].map(({ path, status, added, removed }) => ({
+    path,
+    status,
+    added,
+    removed,
+  })),
 });
 
 /** One file's two sides as its machine answers them (`CONTROL_FOLDER_FILE_SIDES`). */
 export const sidesOf = (path: string): FolderFileSides => {
-  const file = FILES.find((one) => one.path === path);
+  const file = [...FILES, ...BIG].find((one) => one.path === path);
   return {
     binary: false,
     before: file?.before ?? "",
     after: file?.after ?? "",
   };
 };
-
-/** The file the diff scene opens. */
-export const DIFF_PATH = FILES[0]?.path ?? "";
 
 const artifact = (
   id: string,

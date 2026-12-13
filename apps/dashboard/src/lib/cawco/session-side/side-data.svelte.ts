@@ -98,12 +98,6 @@ export function followSide(instanceId: string): void {
   detach(readChanges(instanceId, row.machineId, row.cwd), "read changes");
 }
 
-/**
- * The changed file whose diff fills each conversation's Changes, by its
- * path: kept while the person moves between the pane's tabs.
- */
-export const changesOpen = new SvelteMap<string, string>();
-
 /** One changed file's two sides, read when its diff is opened; cached by the base and the read it came from. */
 const sideReads = new Map<string, Promise<FolderFileSides>>();
 
