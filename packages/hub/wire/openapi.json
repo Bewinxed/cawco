@@ -34690,6 +34690,162 @@
         }
       }
     },
+    "/api/starts/check": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "machineIds": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "move": {
+                    "type": "object",
+                    "properties": {
+                      "from": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "path": {
+                        "pattern": "^(/|~/)",
+                        "type": "string"
+                      },
+                      "project": {
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "project"
+                    ]
+                  },
+                  "start": {
+                    "type": "object",
+                    "properties": {
+                      "account": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "bootstrap": {
+                        "type": "object",
+                        "properties": {
+                          "baseDir": {
+                            "type": "string"
+                          },
+                          "repo": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "baseDir",
+                          "repo"
+                        ]
+                      },
+                      "clean": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "cwd": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "effort": {
+                        "enum": [
+                          "high",
+                          "low",
+                          "max",
+                          "medium",
+                          "xhigh"
+                        ],
+                        "type": "string"
+                      },
+                      "harness": {
+                        "enum": [
+                          "agy",
+                          "claude",
+                          "codex",
+                          "opencode",
+                          "pi"
+                        ],
+                        "type": "string"
+                      },
+                      "model": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "permissionMode": {
+                        "enum": [
+                          "acceptEdits",
+                          "auto",
+                          "bypassPermissions",
+                          "default",
+                          "dontAsk",
+                          "fullSend",
+                          "plan"
+                        ],
+                        "type": "string"
+                      },
+                      "projectId": {
+                        "type": "string"
+                      },
+                      "scratch": {
+                        "type": "object",
+                        "properties": {
+                          "baseCwd": {
+                            "type": "string"
+                          },
+                          "worktree": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    },
+                    "required": [
+                      "harness"
+                    ]
+                  }
+                },
+                "required": [
+                  "machineIds",
+                  "start"
+                ]
+              }
+            }
+          }
+        },
+        "operationId": "postApiStartsCheck",
+        "responses": {
+          "200": {
+            "description": "postApiStartsCheck 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartCheck"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "postApiStartsCheck 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiStartsCheck422"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/stored": {
       "get": {
         "operationId": "getApiStored",
@@ -52236,6 +52392,76 @@
           "udp+tcp"
         ]
       },
+      "MachineCheck": {
+        "description": "What one machine's press would do.",
+        "type": "object",
+        "properties": {
+          "machineId": {
+            "type": "string"
+          },
+          "makesFolder": {
+            "description": "Nothing stands at the folder: the start makes it.",
+            "type": "boolean"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/BlockMetadataPermissionMode",
+            "description": "The mode it would start in: an Auto its harness lacks runs as Bypass."
+          },
+          "modeRefusals": {
+            "type": "object",
+            "properties": {
+              "acceptEdits": {
+                "type": "string"
+              },
+              "auto": {
+                "type": "string"
+              },
+              "bypassPermissions": {
+                "type": "string"
+              },
+              "default": {
+                "type": "string"
+              },
+              "dontAsk": {
+                "type": "string"
+              },
+              "fullSend": {
+                "type": "string"
+              },
+              "plan": {
+                "type": "string"
+              }
+            },
+            "description": "Why the machine won't take each mode of the harness it refuses."
+          },
+          "placement": {
+            "description": "The account Auto places it on, and why; none while it is refused.",
+            "type": "object",
+            "properties": {
+              "accountId": {
+                "type": "string"
+              },
+              "model": {
+                "type": "string"
+              },
+              "why": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "model"
+            ]
+          },
+          "refusal": {
+            "$ref": "#/components/schemas/StartRefusal",
+            "description": "The first thing the press would refuse a start for, and what it is about."
+          }
+        },
+        "required": [
+          "machineId",
+          "modeRefusals"
+        ]
+      },
       "MachineFacts": {
         "description": "A machine's facts: what it is and what the person set on it. One of the\nthree collections a machine travels in on the board (core frames.ts\n`BoardChanges`): a beat that reports nothing new moves none of them.",
         "type": "object",
@@ -65455,6 +65681,89 @@
             ]
           }
         }
+      },
+      "StartCheck": {
+        "type": "object",
+        "properties": {
+          "machines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MachineCheck"
+            }
+          },
+          "move": {
+            "description": "The move a start that moves the project first would make, or why it can't be read.",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MoveEstimate"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "error": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "error"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "machines"
+        ]
+      },
+      "StartRefusal": {
+        "description": "The first thing the press would refuse a start for, and what it is about.",
+        "type": "object",
+        "properties": {
+          "about": {
+            "$ref": "#/components/schemas/StartRefusalAbout",
+            "description": "The folder named (no path, no git URL, none on the machine), what the\nmachine says of it, the machine away, the mode, a clean start, or the\nstart itself (its model, account, harness or project)."
+          },
+          "fix": {
+            "$ref": "#/components/schemas/StartRefusalFix",
+            "description": "The Configure page that puts it right: the harness's CLI, or Accounts."
+          },
+          "mode": {
+            "$ref": "#/components/schemas/StartRefusalMode",
+            "description": "For the mode: none was chosen, or the machine refuses the one asked."
+          },
+          "words": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "about",
+          "words"
+        ]
+      },
+      "StartRefusalAbout": {
+        "type": "string",
+        "enum": [
+          "clean",
+          "folder",
+          "machine",
+          "mode",
+          "start",
+          "where"
+        ]
+      },
+      "StartRefusalFix": {
+        "type": "string",
+        "enum": [
+          "accounts",
+          "cli-tools"
+        ]
+      },
+      "StartRefusalMode": {
+        "type": "string",
+        "enum": [
+          "refused",
+          "unchosen"
+        ]
       },
       "StartingSet": {
         "description": "What a session starts with (tsk-329): an allowlist of skills, each named\nas a session's listing names it (a plugin's as `plugin:skill`), and of MCP\nservers by their fleet name. The hub adds CawCo's own skills and server to\nevery set (hub starting-set.ts), so a type names neither. A session's set\nis fixed as it starts: a later change applies to sessions started after it.",
@@ -227748,6 +228057,106 @@
         ]
       },
       "postApiSeen422": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "unknown-fields"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "description": "A route's 422: the exported `ValidationErrorResponse`, spelled out (and\npinned equal in `test/types`) because a consumer's d.ts prints a reference\nto it as an `import()`, which a d.ts reader such as `fromTypes` can't\nfollow. Not exported, so it prints inline. A mapped copy would print\n`detail?: string | undefined`",
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "validation"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "errors": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": {},
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "expected": {},
+              "found": {},
+              "on": {
+                "type": "string"
+              },
+              "property": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string",
+                "enum": [
+                  "Validation Error"
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "validation"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "on",
+              "status",
+              "title",
+              "type"
+            ]
+          }
+        ]
+      },
+      "postApiStartsCheck422": {
         "anyOf": [
           {
             "type": "object",

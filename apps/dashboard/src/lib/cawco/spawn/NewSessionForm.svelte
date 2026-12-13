@@ -47,7 +47,6 @@
   } from "../continue.svelte";
   import { conversationHref } from "../links";
   import { markColour, markHue } from "../mark";
-  import { PlacementRefused } from "../stores/accounts.svelte";
   import { boardStore } from "../stores/board.svelte";
   import { projectAtFolder } from "../stores/projects.svelte";
   import AttachButton from "../transcript/AttachButton.svelte";
@@ -56,12 +55,12 @@
   import { speakerName } from "../transcript/speaker";
   import ContextChip from "./ContextChip.svelte";
   import ContinueSection from "./ContinueSection.svelte";
-  import { hostOf, tilde } from "./folder-read";
   import LifetimeChip from "./LifetimeChip.svelte";
   import LocationChip from "./LocationChip.svelte";
   import MachinesChip from "./MachinesChip.svelte";
   import ModelSection from "./ModelSection.svelte";
   import MoveStep from "./MoveStep.svelte";
+  import { hostOf, tilde } from "./machine-rows";
   import NsPopoverGroup from "./NsPopoverGroup.svelte";
   import { placeOf, type SpawnPrefill, spawning } from "./new-session.svelte";
   import { type Chip, NewSessionDraft } from "./new-session-draft.svelte";
@@ -78,7 +77,7 @@
   import { startSession } from "./start-session.svelte";
 
   interface Notice {
-    fix?: { slug: NonNullable<PlacementRefused["fix"]>; href: string };
+    fix?: { slug: "accounts" | "cli-tools"; href: string };
     icon: Component;
     line?: string;
     title: string;
@@ -160,19 +159,16 @@
   const reading = $derived(
     failure ||
       lineHold?.words ||
-      (move.to ? move.reading : draft.folderLine.words) ||
-      (draft.folderReading ? spawnWords.form.reading : "")
+      (move.to ? move.reading : draft.folderNote) ||
+      (draft.check.pending && !draft.checked ? spawnWords.form.reading : "")
   );
   const informational = $derived(!(failure || lineHold));
   /** Beside Start: why the hub won't take it here and the page that fixes it, Auto as Bypass, Full Send. */
   const notices = $derived.by(() => {
     const list: Notice[] = [];
     const held = holdAt("notice");
-    const { cause, error: refused } = draft.placement;
-    const slug =
-      cause instanceof PlacementRefused && held?.words === refused
-        ? cause.fix
-        : null;
+    const { refusal } = draft;
+    const slug = held?.words === refusal?.words ? refusal?.fix : undefined;
     const tool = `cli-tools#tool-${descriptorOf(draft.harness).tool}`;
     if (slug) {
       const href = `/config/${slug === "cli-tools" ? tool : slug}`;
@@ -224,7 +220,10 @@
     draft.pressed = true;
     const [held] = draft.holds;
     if (held) {
-      if (held.at === "foot" && held.words === draft.pathHold) {
+      if (
+        held.words === draft.refusal?.words &&
+        draft.refusal.about === "where"
+      ) {
         draft.popover = "location";
       }
       return;
@@ -491,7 +490,7 @@
                 {/if}
                 <LocationChip
                   {...pop("location")}
-                  asked={draft.pressed && draft.pathHold !== ""}
+                  asked={draft.pressed && draft.refusal?.about === "where"}
                   dir={move.to ? move.destination : draft.cwd}
                   {informational}
                   locked={move.to ? !move.unlocked : draft.locked}
@@ -635,7 +634,7 @@
                 },
                 harness: draft.harness,
                 modes: draft.modes,
-                permission: draft.mode,
+                permission: draft.settledMode,
                 onpermission: (value) => draft.pickMode(value),
               }}
               unavailable={(entry) =>

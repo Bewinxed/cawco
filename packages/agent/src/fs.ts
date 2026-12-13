@@ -16,6 +16,7 @@ import type { FsEntry, FsMedia, FsPayload } from "@cawco/core/protocol";
 import { MEDIA_LIMIT_BYTES } from "@cawco/core/protocol";
 import { writeStateFile } from "@cawco/core/state-file";
 import { unhandled } from "@cawco/core/unhandled";
+import type { FolderState } from "@cawco/core/workspace/controls";
 
 /**
  * `~` is the shell's, not a path: anything handed a literal `~` — a spawn's
@@ -54,6 +55,14 @@ const safePath = (path: string): string => {
   }
   return resolved;
 };
+
+/** What a new session's folder is to its start (core `CONTROL_FOLDER_STATE`). */
+export const folderState = (path: string): Promise<FolderState> =>
+  readdir(path).then(
+    (): FolderState => "listed",
+    (cause: NodeJS.ErrnoException): FolderState =>
+      cause.code === "ENOENT" ? "missing" : "unreadable"
+  );
 
 const list = async (path: string): Promise<FsEntry[]> => {
   const names = await readdir(path);

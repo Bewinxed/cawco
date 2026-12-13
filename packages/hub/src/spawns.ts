@@ -48,7 +48,12 @@ import type { DbShape } from "./db/index";
 import type { InstanceKind } from "./db/stored-types";
 import { folderMoveHold } from "./folder-move-holds";
 import { handleId, isHandle } from "./handles";
-import type { Located, SessionLocation, SettledSpawn } from "./hub-shapes";
+import type {
+  AccountUse,
+  Located,
+  SessionLocation,
+  SettledSpawn,
+} from "./hub-shapes";
 import type { LabelledRow } from "./labels";
 import { sessionLabel } from "./labels";
 import type { createLaunches } from "./launches";
@@ -144,6 +149,8 @@ export interface Started {
   accountId?: string;
   hubModel: boolean;
   model: string;
+  /** Placement's sentence for the account it chose. */
+  why?: string;
 }
 
 /** Why a start that names no harness is refused. */
@@ -761,8 +768,12 @@ export const createSpawns = (ctx: SpawnsContext) => {
     machineId: string,
     payload: NamedSpawn,
     task: { projectId?: string | null; taskId?: string | null } = {},
-    own?: OwnDefault
+    own?: OwnDefault,
+    /** `ask`: a check of the start, which claims no account (server.ts `startChecks`). */
+    use: AccountUse = "claim"
   ): Started | { refusal: string; status?: 404 | 409 } => {
+    const on: typeof runsOn = (onMachine, spawn, chosen) =>
+      runsOn(onMachine, spawn, chosen, use);
     // Checked here, in the same synchronous step as the row's write that
     // follows: a project deleted after it was picked refuses the start.
     if (payload.projectId && !ctx.db.project(payload.projectId)) {
@@ -800,16 +811,16 @@ export const createSpawns = (ctx: SpawnsContext) => {
     const held = accountHeld(payload);
     const model = pickedModel(payload.model) ?? conversationModel(payload);
     if (!model) {
-      return modelFor(machineId, payload, task, own, held, runsOn);
+      return modelFor(machineId, payload, task, own, held, on);
     }
     const asked = { ...payload, model };
     if (held) {
-      return withModel(runsOn(machineId, asked, held), model);
+      return withModel(on(machineId, asked, held), model);
     }
     const placed = placedNew(machineId, asked, task);
     return "refusal" in placed
       ? placed
-      : withModel(runsOn(machineId, asked, placed), model);
+      : withModel(on(machineId, asked, placed), model);
   };
 
   /** `chosen` with the model it runs on, the start's or its conversation's, or its refusal as it is. */
@@ -825,11 +836,12 @@ export const createSpawns = (ctx: SpawnsContext) => {
    * there to run in, so the start is refused. This claims the account a
    * row with none is placed on ({@link ClosureContext.accountStartRefusal}).
    */
-  const runsOn = (
+  const runsOn = <T extends { accountId?: string }>(
     machineId: string,
     payload: NamedSpawn,
-    chosen: { accountId?: string }
-  ): { accountId?: string } | { refusal: string } => {
+    chosen: T,
+    use: AccountUse = "claim"
+  ): T | { refusal: string } => {
     const [row] = ctx.db.getInstancesByIds([payload.instanceId]);
     const refusal = ctx.accountStartRefusal(
       machineId,
@@ -838,7 +850,8 @@ export const createSpawns = (ctx: SpawnsContext) => {
         harness: payload.harness,
         model: payload.model,
       },
-      row ? ctx.sessionName(row) : payload.title || "this session"
+      row ? ctx.sessionName(row) : payload.title || "this session",
+      use
     );
     return refusal ? { refusal } : chosen;
   };
@@ -1309,7 +1322,9 @@ export const createSpawns = (ctx: SpawnsContext) => {
     payload: NamedSpawn,
     task: { projectId?: string | null; taskId?: string | null },
     hubPicked = false
-  ): { accountId?: string } | { refusal: string; status?: 409 } => {
+  ):
+    | { accountId?: string; why?: string }
+    | { refusal: string; status?: 409 } => {
     const allowed = taskAccounts(
       payload.projectId ?? task.projectId,
       task.taskId
@@ -1367,7 +1382,7 @@ export const createSpawns = (ctx: SpawnsContext) => {
     machineId: string,
     payload: SpawnPayload,
     input: Parameters<typeof placeAccount>[0]
-  ): { accountId?: string } | { refusal: string } => {
+  ): { accountId?: string; why?: string } | { refusal: string } => {
     if (ctx.startsOnHomeLogin(machineId, payload)) {
       return {};
     }
@@ -1375,7 +1390,9 @@ export const createSpawns = (ctx: SpawnsContext) => {
     if (!placed.ok) {
       return { refusal: `${placed.refusal} Nothing was started.` };
     }
-    return placed.accountId ? { accountId: placed.accountId } : {};
+    return placed.accountId
+      ? { accountId: placed.accountId, why: placed.why }
+      : {};
   };
 
   /**

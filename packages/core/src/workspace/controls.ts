@@ -143,6 +143,17 @@ export const CONTROL_REMOVE_FOLDER_REFUSAL = "removeFolderRefusal";
 export const CONTROL_FOLDERS_STAND = "foldersStand";
 
 /**
+ * What a machine says of the folder a new session is to start in: it lists
+ * (`listed`), nothing stands there (`missing`: the start makes it, unless a
+ * checkout's folder stood there), or it can't be read (`unreadable`). What
+ * the hub reads of it before a dashboard start, at the press and in its
+ * check (hub start-checks). Reads only. Args `[path]`; answers
+ * {@link FolderState}. Machine-scoped.
+ */
+export const CONTROL_FOLDER_STATE = "folderState";
+export type FolderState = "listed" | "missing" | "unreadable";
+
+/**
  * What a machine can tell of a folder a project's checkout is to point at
  * (hub project-locate.ts, Locate folder): whether a folder stands at `path`,
  * whether it is the folder this machine last saw at the checkout's folder

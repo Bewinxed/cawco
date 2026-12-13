@@ -2,7 +2,6 @@
   import type { FsEntry } from "@cawco/core/protocol";
   import { unhandled } from "@cawco/core/unhandled";
   import { machineFs } from "../stores/machines";
-  import { readFolder } from "./folder-read";
 
   /** Where a session works, as the Location form edits it. */
   export interface LocationFields {
@@ -31,22 +30,25 @@
     | { kind: "clones" | "uses" | "other"; repo: string; target: string }
     | { kind: "missing"; path: string };
 
-  /** A folder's listing, or that it is not there; unread when the machine did not say (the form's one read, folder-read.ts). */
+  /** A folder's listing, or that it is not there; unread when the machine did not say. */
   async function listing(
     machineId: string,
     path: string
   ): Promise<FsEntry[] | "missing" | "unread"> {
-    const read = await readFolder(machineId, path);
-    switch (read.kind) {
-      case "listed":
-        return read.entries;
-      case "missing":
-        return "missing";
-      case "unanswered":
-      case "unreadable":
-        return "unread";
-      default:
-        return unhandled("folder", read);
+    try {
+      const read = await machineFs(machineId, "list", path);
+      switch (read.kind) {
+        case "answered":
+          return read.value;
+        case "unanswered":
+          return "unread";
+        default:
+          return unhandled("read", read);
+      }
+    } catch (cause) {
+      return cause instanceof Error && cause.message.startsWith("ENOENT:")
+        ? "missing"
+        : "unread";
     }
   }
 

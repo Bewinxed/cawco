@@ -229,6 +229,9 @@ typeOverrides:
     StageToolchain: OpenEnums.StageToolchain
     StagesSource: OpenEnums.StagesSource
     StagesTemplate: OpenEnums.StagesTemplate
+    StartRefusalAbout: OpenEnums.StartRefusalAbout
+    StartRefusalFix: OpenEnums.StartRefusalFix
+    StartRefusalMode: OpenEnums.StartRefusalMode
     StreamRelayState: OpenEnums.StreamRelayState
     SuggestionGlyph: OpenEnums.SuggestionGlyph
     SuggestionPlace: OpenEnums.SuggestionPlace

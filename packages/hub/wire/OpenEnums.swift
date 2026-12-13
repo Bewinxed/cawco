@@ -9886,6 +9886,132 @@ public enum OpenEnums {
         }
     }
 
+    /// `#/components/schemas/StartRefusalAbout`.
+    public enum StartRefusalAbout: OpenEnum {
+        case clean
+        case folder
+        case machine
+        case mode
+        case start
+        case _where
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "clean": self = .clean
+            case "folder": self = .folder
+            case "machine": self = .machine
+            case "mode": self = .mode
+            case "start": self = .start
+            case "where": self = ._where
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .clean: "clean"
+            case .folder: "folder"
+            case .machine: "machine"
+            case .mode: "mode"
+            case .start: "start"
+            case ._where: "where"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.clean, .folder, .machine, .mode, .start, ._where]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
+    /// `#/components/schemas/StartRefusalFix`.
+    public enum StartRefusalFix: OpenEnum {
+        case accounts
+        case cliTools
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "accounts": self = .accounts
+            case "cli-tools": self = .cliTools
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .accounts: "accounts"
+            case .cliTools: "cli-tools"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.accounts, .cliTools]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
+    /// `#/components/schemas/StartRefusalMode`.
+    public enum StartRefusalMode: OpenEnum {
+        case refused
+        case unchosen
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "refused": self = .refused
+            case "unchosen": self = .unchosen
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .refused: "refused"
+            case .unchosen: "unchosen"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.refused, .unchosen]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
     /// `#/components/schemas/StreamRelayState`.
     public enum StreamRelayState: OpenEnum {
         case failed

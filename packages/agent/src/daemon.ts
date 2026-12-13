@@ -188,6 +188,7 @@ import { announcingParts, clientLine } from "@cawco/core/wire";
 import {
   CONTROL_CLONE_HOLDING,
   CONTROL_FOLDER_LOOK,
+  CONTROL_FOLDER_STATE,
   CONTROL_FOLDERS_STAND,
   CONTROL_HOST_OUTPUTS,
   CONTROL_HOST_SCRATCH_REMOVE,
@@ -313,6 +314,7 @@ import {
   folderMoveRename,
 } from "./folder-move";
 import { gitPost } from "./forges/forge";
+import { folderState } from "./fs";
 import { setHubCredential } from "./git/hub-credential";
 import { setHubGitOrigins } from "./git-credential";
 import { type Harness, isServerHarness } from "./harness";
@@ -3570,6 +3572,10 @@ const startDaemon = (rediscover = false) =>
     // one standing is recorded as seen there (seen-folders.ts).
     supervisor.declareControl(CONTROL_FOLDERS_STAND, (paths) =>
       foldersStand(paths)
+    );
+    // What a new session's folder is to its start: read only.
+    supervisor.declareControl(CONTROL_FOLDER_STATE, (path) =>
+      folderState(path)
     );
     // What this machine can tell of a folder a checkout is to point at: read only.
     supervisor.declareControl(

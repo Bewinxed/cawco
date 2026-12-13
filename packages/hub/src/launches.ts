@@ -778,26 +778,34 @@ export const createLaunches = (ctx: LaunchesContext) => {
     fallback?: string | null
   ):
     | { payload: SettledSpawn; permissionMode: string | null }
-    | { refusal: string; ask?: ModeAsk } => {
+    | {
+        refusal: string;
+        ask?: ModeAsk;
+        /** What it refuses: a clean start, the model, the folder; else the mode. */
+        about?: "clean" | "model" | "where";
+      } => {
     const { harness } = payload;
     // A clean start on a harness that can't start one is refused, never
     // started half clean (core `cleanStartRefusal`).
     const unclean = payload.clean ? cleanStartRefusal(harness) : undefined;
     if (unclean) {
-      return { refusal: unclean };
+      return { refusal: unclean, about: "clean" };
     }
     const unlisted = resumedKey(payload)
       ? undefined
       : ctx.modelRefusal(machineId, harness, payload.model);
     if (unlisted) {
-      return { refusal: unlisted };
+      return { refusal: unlisted, about: "model" };
     }
     let paths: Pick<SettledSpawn, "cwd" | "bootstrap" | "scratch">;
     try {
       paths = spawnPaths(machineId, payload);
     } catch (error) {
       if (error instanceof MachinePathRefused) {
-        return { refusal: `${error.message} Nothing was started.` };
+        return {
+          refusal: `${error.message} Nothing was started.`,
+          about: "where",
+        };
       }
       throw error;
     }
@@ -1092,6 +1100,8 @@ export const createLaunches = (ctx: LaunchesContext) => {
     bounded,
     settleMode,
     modeOf,
+    modeRefusal,
+    placeHolding,
     reviveMode,
     rowNamed,
     sessionModeRefusal,
