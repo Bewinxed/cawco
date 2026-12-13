@@ -795,16 +795,15 @@
       {:else if artifacts || artifactsGhost}
         <!-- Each region's own scroll, with the house fade at its foot while
              more is below, at its full length on every width as Caw's panel
-             has it. It pads its end into an equal negative margin (The 44
-             Touch Rule), by the pane's own inset (`--spacing-space-2`),
-             so a row's Show in conversation keeps its touch area in the
-             scroller's own box, the cards and rows still end on their head's
-             trailing edge, and the scroller (and its scrollbar) ends on the
-             card's edge, never past it. The list's rows wait as their
+             has it. It pads its sides and its top into an equal negative
+             margin (The 44 Touch Rule), so a row's Show in conversation
+             keeps its touch area in the scroller's own box, a card's edge,
+             shadow and selection ring are never cut, and the cards and rows
+             still start and end on their head's edges. The list's rows wait as their
              skeleton past the wait's grace (SkeletonOf hands over in place). -->
         <div
           aria-busy={searching || undefined}
-          class="kit-edge-fade-block fade-len-row min-h-0 flex-auto -me-space-2 overflow-y-auto overscroll-contain pe-space-2 pb-space-4 scrollbar-thin scrollbar-thumb-ui-2 scrollbar-track-transparent"
+          class="kit-edge-fade-block fade-len-row min-h-0 flex-auto -mx-space-2 -mt-space-1 overflow-y-auto overscroll-contain px-space-2 pt-space-1 pb-space-4 scrollbar-thin scrollbar-thumb-ui-2 scrollbar-track-transparent"
           data-files-scroll
           data-files-wait={artifacts ? undefined : "artifacts"}
           id="{uid}-artifacts-scroll"
@@ -864,7 +863,7 @@
         <!-- The cards' own scroll: their skeleton past the wait's grace, the
              cards as they land (SkeletonOf hands over in place). -->
         <div
-          class="kit-edge-fade-block fade-len-row min-h-0 flex-auto -me-space-2 overflow-y-auto overscroll-contain pe-space-2 pb-space-4 scrollbar-thin scrollbar-thumb-ui-2 scrollbar-track-transparent"
+          class="kit-edge-fade-block fade-len-row min-h-0 flex-auto -mx-space-2 -mt-space-1 overflow-y-auto overscroll-contain px-space-2 pt-space-1 pb-space-4 scrollbar-thin scrollbar-thumb-ui-2 scrollbar-track-transparent"
           data-files-scroll
           data-files-wait={attachments ? undefined : "attachments"}
           id="{uid}-attachments-scroll"

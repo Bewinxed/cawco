@@ -87,7 +87,7 @@
       "group/card surface-flow relative isolate block aspect-4/3 w-full min-w-0 overflow-clip rounded-lg text-start text-tx no-underline select-none focus-inset",
       "before:pointer-events-none before:absolute before:inset-0 before:z-2 before:rounded-inherit before:bg-transparent",
       as !== "span" &&
-        "motion-safe:before:transition-[background-color] before:duration-(--duration-fast) before:ease-out hover:before:bg-over-tile active:before:bg-over-tile-press aria-selected:outline-2 aria-selected:outline-offset-2 aria-selected:outline-accent",
+        "motion-safe:before:transition-[background-color] before:duration-(--duration-fast) before:ease-out hover:before:bg-over-tile active:before:bg-over-tile-press aria-selected:outline-2 aria-selected:-outline-offset-2 aria-selected:outline-accent",
       as === "span" && "cursor-default",
       className
     )
