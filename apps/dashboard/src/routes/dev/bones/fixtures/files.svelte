@@ -89,10 +89,8 @@
    * frame's height.
    */
   import { commentWords } from "@cawco/core/words/comments";
-  import ArtifactCardBody, {
-    CARD_BOX,
-  } from "#lib/cawco/files/ArtifactCardBody.svelte";
   import ArtifactCards from "#lib/cawco/files/ArtifactCards.svelte";
+  import ArtifactFileCard from "#lib/cawco/files/ArtifactFileCard.svelte";
   import AttachmentCards from "#lib/cawco/files/AttachmentCards.svelte";
   import PinRow from "#lib/cawco/preview/PinRow.svelte";
   import SideSurface from "#lib/cawco/side/SideSurface.svelte";
@@ -153,15 +151,10 @@
   </div>
 </Piece>
 
-<!-- One card of the artifacts' masonry, alone: its skeleton draws a copy a
-     lane (ArtifactCards' `ghosts`), each lane as narrow as `--card-min`. -->
+<!-- One of the artifacts' cards, alone: its skeleton draws a copy a column
+     (ArtifactCards' `ghosts`), each column as narrow as `--card-min`. -->
 <Piece name="files-artifact-card" narrowest={148}>
-  <div class={CARD_BOX}>
-    <ArtifactCardBody
-      card={{ artifact: ARTIFACT, within: null }}
-      view="thumbnails"
-    />
-  </div>
+  <ArtifactFileCard card={{ artifact: ARTIFACT, within: null }} />
 </Piece>
 
 <!-- The page to come, edge to edge in the box it will fill: a preview's
