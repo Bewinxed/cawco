@@ -9,9 +9,15 @@
  *
  * Each animated piece is a strip of its distinct frames, one under the
  * next, in a window one frame in size: the strip steps by `transform` from
- * frame to frame (`steps(1, end)` at each stop), a frame a whole number of
- * its grid's pitches, so a frame costs the compositor a move and the page
- * no paint or layout. The strip draws two masks over the element's own ink:
+ * frame to frame, a frame a whole number of its grid's pitches, so a frame
+ * costs the compositor a move and the page no paint, layout or style. Each
+ * frame is held by a stop where it starts and a stop where the next one
+ * starts, less `HOLD` of the loop, the two between them moving it at once
+ * (`linear`, over a millionth of the loop: two microseconds of a two-second
+ * loop, which no frame of the screen lands in). Held by a step easing at
+ * each stop (`steps(1, end)`) instead, WebKit ran no mark on the
+ * compositor: it styled every one of them in every frame, at rest too, the
+ * phone's board at about 27% of a core for 15 marks (iOS 27.2 Simulator). The strip draws two masks over the element's own ink:
  * the lit squares at their levels, and under them the unlit squares at the
  * ink's `--dot-off` share (theme.css), each frame drawing its own, read from
  * its grid's atlas (lib/dot-matrix/atlas.ts, a PNG in a data URL, so it
@@ -45,6 +51,12 @@ const OUT = "src/lib/tokens/dot-matrix.css";
 const MARKS = "src/lib/tokens/agent-mark.css";
 
 const fixed = (v: number, digits = 3) => Number(v.toFixed(digits));
+/**
+ * How long before the next frame a frame is held to, as a share of the
+ * loop: the least step a stop's percentage is written to (`percent`, four
+ * places), so the move between two frames is as short as the sheet says.
+ */
+const HOLD = 0.000_001;
 const percent = (v: number) => `${fixed(v * 100, 4)}%`;
 
 /**
@@ -208,21 +220,29 @@ function strip(spec: StripSpec): Made {
     if (spec.phase) {
       props.push(`  --dm-phase: ${spec.phase};`);
     }
-    // A stop that shows the frame the one before it holds says nothing:
-    // that one's `steps(1, end)` already holds its frame through to the
-    // next stop that moves. Written out, the agent marks' held frames were
-    // half of agent-mark.css, which every page's stylesheet carries.
+    // A frame the one before it shows is no change: it is held through
+    // with it, from the first of them to the next frame that moves. Written
+    // out, the agent marks' held frames were half of agent-mark.css, which
+    // every page's stylesheet carries.
     let t = 0;
-    const stops: string[] = [];
+    const changes: { at: number; frame: number }[] = [];
     order.forEach((frame, i) => {
       if (i === 0 || frame !== order[i - 1]) {
-        stops.push(
-          `  ${percent(t / time)} { transform: ${shift(frame)}; animation-timing-function: steps(1, end); }`
-        );
+        changes.push({ at: t / time, frame });
       }
       t += spec.frames[i]?.d ?? 0;
     });
     const end = spec.once ? (order.at(-1) ?? 0) : (order[0] ?? 0);
+    const stops: string[] = [];
+    changes.forEach(({ at: from, frame }, i) => {
+      const until = changes[i + 1]?.at ?? 1;
+      stops.push(`  ${percent(from)} { transform: ${shift(frame)}; }`);
+      if (!(until === 1 && frame === end)) {
+        stops.push(
+          `  ${percent(until - HOLD)} { transform: ${shift(frame)}; }`
+        );
+      }
+    });
     stops.push(`  100% { transform: ${shift(end)}; }`);
     keyframes.push(`@keyframes ${spec.id} {`, ...stops, "}");
   }
@@ -487,6 +507,7 @@ const SHARED = [
   "  animation-duration: var(--dm-time, 0s);",
   "  animation-iteration-count: infinite;",
   "  animation-fill-mode: both;",
+  "  animation-timing-function: linear;",
   "  animation-delay: calc(var(--loop-at, 0s) - var(--dm-time, 0s) * var(--dm-phase, 0));",
   "}",
   ".dm-strip::before,",
