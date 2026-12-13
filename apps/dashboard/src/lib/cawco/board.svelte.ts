@@ -37,6 +37,10 @@ export class Keyed<T> implements ReadonlyMap<string, T> {
   readonly #plain = new Map<string, T>();
   /** Moved by every change: what a walk reads. */
   #version = $state(0);
+  /** Moved only as a key comes or goes: what the keys in order read. */
+  #keyed = $state(0);
+  /** The keys in order, as they were at `#keyed`'s count. */
+  #ordered: { at: number; keys: readonly string[] } | null = null;
 
   get(key: string): T | undefined {
     return this.#cells[key]?.value;
@@ -76,8 +80,12 @@ export class Keyed<T> implements ReadonlyMap<string, T> {
 
   /** Holds `value` under `key`; its readers wake only when it is another value. */
   set(key: string, value: T): void {
-    if (this.#plain.has(key) && this.#plain.get(key) === value) {
+    const held = this.#plain.has(key);
+    if (held && this.#plain.get(key) === value) {
       return;
+    }
+    if (!held) {
+      this.#keyed += 1;
     }
     this.#plain.set(key, value);
     this.#cells[key] = new Held(value);
@@ -90,6 +98,20 @@ export class Keyed<T> implements ReadonlyMap<string, T> {
     }
     delete this.#cells[key];
     this.#version += 1;
+    this.#keyed += 1;
+  }
+
+  /**
+   * Every key, in code-unit order, made again only as a key comes or goes:
+   * what a search by a key's start reads (session-names `heldId`), woken
+   * by no change of a value.
+   */
+  orderedKeys(): readonly string[] {
+    const at = this.#keyed;
+    if (this.#ordered?.at !== at) {
+      this.#ordered = { at, keys: [...this.#plain.keys()].sort() };
+    }
+    return this.#ordered.keys;
   }
 
   /** The unwatched map, read through the version so a walk wakes on every change (it never falls below 0). */

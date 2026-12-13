@@ -43,6 +43,7 @@
   import { instanceForSession } from "#lib/cawco/links.js";
   import MachinesEmpty from "#lib/cawco/MachinesEmpty.svelte";
   import { presenceWorkspace } from "#lib/cawco/presence.js";
+  import { setKeptRail } from "#lib/cawco/rail-build.svelte.js";
   import { boardStore } from "#lib/cawco/stores/board.svelte.js";
   import { continuationsStore } from "#lib/cawco/stores/continuations.svelte.js";
   import { projectsStore } from "#lib/cawco/stores/projects.svelte.js";
@@ -603,6 +604,20 @@
   let groupsHidden = $state(untrack(() => onBoard));
   /** The server's paint, each side shown by the stylesheet (`narrowOnBoard`), until the page asks the line: the first answer then is set, never slid to. */
   const sides = $derived(homePage === null);
+  /*
+   * The board stays built under a conversation on a phone, unseen and inert,
+   * and its lists hold still meanwhile (rail-build `railHeld`), read again
+   * as it slides back in (`push` shows it first): derived again at every
+   * change of the board, its Recent, every session the person started, was
+   * made again and sorted for a list nobody saw (7 to 14ms of each session
+   * the hub moved, at 4x CPU in Chromium).
+   */
+  setKeptRail({
+    get held() {
+      return !sides && boardHidden;
+    },
+    fresh: 0,
+  });
   let pushing: Animation[] = [];
 
   /** A surface's drawn transform and opacity, a slide in flight included. */

@@ -1717,7 +1717,7 @@ export interface AvailableCommand {
  */
 export const classifyCommand = (
   command: { kind?: AvailableCommand["type"]; name: string },
-  skills: readonly string[]
+  skills: ReadonlySet<string>
 ): AvailableCommand["type"] => {
   if (command.kind) {
     return command.kind;
@@ -1726,7 +1726,7 @@ export const classifyCommand = (
   if (name.startsWith("mcp__")) {
     return "mcp";
   }
-  if (skills.includes(name)) {
+  if (skills.has(name)) {
     return "skill";
   }
   if (name.includes(":")) {

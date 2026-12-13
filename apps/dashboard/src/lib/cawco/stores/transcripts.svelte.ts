@@ -20,7 +20,7 @@ import type {
 import type { SubagentState } from "#lib/utils/flow-types.js";
 import { browser } from "$app/env";
 import { noteChange } from "../repeated-keys";
-import { detailsOf } from "../slash-commands";
+import { detailsOf, sameCommands } from "../slash-commands";
 import { warmCompactionMark } from "../transcript/compaction-mark";
 import { holdsCompaction } from "../transcript/rows";
 import type { Message } from "../types";
@@ -342,12 +342,18 @@ function applyFacts(
   }
   if (facts.commands) {
     const { names, skills, detailed } = facts.commands;
-    target.commands = {
+    const next = {
       ...target.commands,
       ...(names.length > 0 ? { names } : {}),
       ...(skills.length > 0 ? { skills } : {}),
       ...(detailed ? { detailed: detailsOf(detailed) } : {}),
     };
+    // The same menu again (every turn's `init` carries it) keeps the one
+    // held: written anew, the conversation's `/` menu was made again from
+    // it, a few hundred names sorted, on every message the hub sent.
+    if (!sameCommands(target.commands, next)) {
+      target.commands = next;
+    }
   }
   if (facts.tooling) {
     target.tooling = facts.tooling;
