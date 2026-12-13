@@ -164,12 +164,7 @@
     IconChevronUp as Up,
   } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import {
-    CURVE,
-    dur,
-    numberOf,
-    staggered,
-  } from "#lib/platform/motion/curves.svelte.js";
+  import { CURVE, dur, numberOf } from "#lib/platform/motion/curves.svelte.js";
   import { folds, unfold } from "#lib/platform/motion/fold.svelte.js";
   import { didntAnswer } from "../hub/control";
   import { TRY_AGAIN } from "../unanswered";
@@ -523,41 +518,37 @@
             value={dir}
           />
           {#if locked}
-            <span class="flex flex-none ns-in"
-              ><Badge size="cell" variant="live"
-                >{spawnWords.location.fromProject}</Badge
-              ></span
+            <Badge class="flex-none" size="cell" variant="live"
+              >{spawnWords.location.fromProject}</Badge
             >
-            <span class="flex flex-none ns-in" style:--delay={staggered(1)}>
-              <Button
-                onclick={onoverride}
-                size="sm"
-                tone="quiet"
-                variant="ghost"
-              >
-                {spawnWords.location.override}
-              </Button>
-            </span>
+            <Button
+              class="flex-none"
+              onclick={onoverride}
+              size="sm"
+              tone="quiet"
+              variant="ghost"
+            >
+              {spawnWords.location.override}
+            </Button>
           {:else}
-            <span class="flex flex-none ns-in">
-              <Button
-                aria-expanded={browsing}
-                disabled={!machineId}
-                id="session-browse"
-                onclick={toggleBrowse}
-                size="sm"
-                variant="neutral"
-              >
-                {#if browsing}
-                  <Up class="size-icon-16 flex-none text-tx-2" /><span
-                    >{spawnWords.location.close}</span
-                  >
-                {:else}
-                  <Search class="size-icon-16 flex-none text-tx-2" />
-                  <span>{spawnWords.location.browse}</span>
-                {/if}
-              </Button>
-            </span>
+            <Button
+              class="flex-none"
+              aria-expanded={browsing}
+              disabled={!machineId}
+              id="session-browse"
+              onclick={toggleBrowse}
+              size="sm"
+              variant="neutral"
+            >
+              {#if browsing}
+                <Up class="size-icon-16 flex-none text-tx-2" /><span
+                  >{spawnWords.location.close}</span
+                >
+              {:else}
+                <Search class="size-icon-16 flex-none text-tx-2" />
+                <span>{spawnWords.location.browse}</span>
+              {/if}
+            </Button>
           {/if}
         </div>
         <div inert={!browsing} {@attach folds(() => browsing, PANEL)}>

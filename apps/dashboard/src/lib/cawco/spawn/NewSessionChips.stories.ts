@@ -12,7 +12,7 @@ export default {
   title: "Spawn/New Session chips",
   component: NewSessionChipsLive,
   args: { look: "split", scenario: "project", again: 0 },
-  parameters: { viewport: 1440 },
+  parameters: { viewport: 1440, crop: { selector: "[data-form-window]" } },
   // The fleet seeded and the hub reached before the form mounts, so it
   // opens in its first frame.
   async beforeEach() {
@@ -38,5 +38,5 @@ export const Changed = { args: { scenario: "spin-off" } };
 /** On a phone: the form as its bottom sheet, opened from cockpit. */
 export const Phone = {
   args: { scenario: "project" },
-  parameters: { viewport: 390 },
+  parameters: { viewport: 390, crop: { selector: "[data-form-window]" } },
 };

@@ -207,7 +207,7 @@
     {/if}
     <Down data-slot="chevron" />
   {/snippet}
-  <div data-slot="where-tabs" class="ns-in px-space-1 pt-space-1 pb-space-2">
+  <div data-slot="where-tabs" class="px-space-1 pt-space-1 pb-space-2">
     <Tabs
       onValueChange={(next) => {
         tab = next as Tab;

@@ -441,10 +441,14 @@
       "no-scrollbar kit-edge-fade-block group min-h-0 flex-initial overflow-auto",
       sheet
         ? "-mx-space-1 touch-pan-y overscroll-contain rounded-none bg-transparent px-space-1 pb-space-4"
-        : "pt-space-4 desk:pt-space-2 pb-space-6 desk:pb-space-2",
+        : // Its children's rings and shadows reach past their boxes: the
+          // scroller's inset holds them, given back by an equal margin, so
+          // every section keeps the surface's one edge.
+          "-mx-space-1 px-space-1 pt-space-4 desk:pt-space-2 pb-space-6 desk:pb-space-2",
       sheet && !move.step
         ? "pt-ns-body-top scroll-pt-ns-body-top head-fade-scroller"
-        : sheet && "pt-space-3", "desk:gap-space-1",
+        : sheet && "pt-space-3",
+      "desk:gap-space-1",
     ]}
     data-stepped={move.step || undefined}
     data-vaul-no-drag
@@ -485,7 +489,7 @@
             </div>
             <div
               data-slot="chips"
-              class="flex flex-wrap items-center gap-space-2 px-space-3 pt-space-2 pb-space-3 hit-gap-x-space-2 hit-gap-y-space-2 coarse:gap-y-space-4 coarse:hit-gap-y-space-4"
+              class="flex flex-wrap items-center gap-space-2 px-space-4 pt-space-2 pb-space-3 hit-gap-x-space-2 hit-gap-y-space-2 coarse:gap-y-space-4 coarse:hit-gap-y-space-4"
               inert={move.step}
             >
               {#if draft.fork}
@@ -587,12 +591,11 @@
         </p>
         <MoveStep {move} />
       </section>
-      <hr
-        class="mt-space-4 mb-0 mx-0 h-px border-0 bg-ui group-data-stepped:hidden"
-      />
+      <!-- The rule between the prompt and the model is the stack's own top
+           edge, a token's room either side. -->
       <div
         data-slot="stack"
-        class="mt-space-4 grid gap-space-4 group-data-stepped:hidden"
+        class="mt-space-4 grid gap-space-4 border-t border-ui pt-space-4 group-data-stepped:hidden"
       >
         {#if move.choice.length > 0 && move.from}
           <div in:unfold|global out:unfold>
