@@ -77,6 +77,7 @@
     doneLabel,
     failedLabel,
     words = [],
+    align = "center",
   }: {
     label?: string;
     /** The icon in the slot at rest. */
@@ -124,6 +125,15 @@
      * widest of them and the button never changes width as its words do.
      */
     words?: readonly string[];
+    /**
+     * Where the slot and the words drawn stand in the label's cell, which
+     * is as wide as its widest wording: centred in it (a button, whose
+     * content is centred), or at its start (a menu item, whose mark and
+     * words stand on the same lines as its siblings', every wording
+     * starting where the drawn one does, and an empty slot keeping its
+     * room as an unmarked row's inset does).
+     */
+    align?: "center" | "start";
   } = $props();
 
   const failed = $derived(failedFlag || Boolean(reason));
@@ -383,9 +393,9 @@
              holding the cell as wide as the widest
              (DESIGN.md, Buttons: Pending). The slot and the wording drawn
              stand over them as one row, centred in the cell by the row's
-             own layout, the words morphing into the next (MorphText,
-             torph: shared letters stay and slide, the rest leave and
-             arrive). The row takes no width of its own (`contain`), so a
+             own layout (at its start in a menu, `align`), the words
+             morphing into the next (MorphText, torph: shared letters stay
+             and slide, the rest leave and arrive). The row takes no width of its own (`contain`), so a
              morph's box never widens the cell; the row's items share the
              unseen wordings' baseline. -->
         <span class="inline-grid items-baseline" data-slot="words"
@@ -396,7 +406,12 @@
                 beside && "ps-slot-room",
               ]}>{one.text}</span
             >{/each}<span
-            class="col-start-1 row-start-1 flex items-baseline justify-center transition-[translate] duration-(--duration-slow) ease-spring contain-inline-size motion-reduce:transition-off data-slot-empty:-translate-x-[calc((1cap+var(--btn-gap))/2)] rtl:data-slot-empty:translate-x-[calc((1cap+var(--btn-gap))/2)]"
+            class={[
+              "col-start-1 row-start-1 flex items-baseline contain-inline-size",
+              align === "start"
+                ? "justify-start"
+                : "justify-center transition-[translate] duration-(--duration-slow) ease-spring motion-reduce:transition-off data-slot-empty:-translate-x-[calc((1cap+var(--btn-gap))/2)] rtl:data-slot-empty:translate-x-[calc((1cap+var(--btn-gap))/2)]",
+            ]}
             data-slot-empty={(beside && shows === null) || undefined}
             >{#if beside}{@render slot(true)}{/if}<span
               ><MorphText {clock} text={drawnText} /></span
