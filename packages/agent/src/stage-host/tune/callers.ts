@@ -268,6 +268,30 @@ export function callersOf(
   return pending;
 }
 
+/** The names a declarator's target binds: an identifier's, or each of a destructuring's (`const { root, item: itemLook } = railVariants()`). */
+function boundNames(id: Node | null): string[] {
+  if (id?.type === "Identifier") {
+    const name = nameOf(id);
+    return name ? [name] : [];
+  }
+  if (id?.type === "ObjectPattern") {
+    return nodesAt(id, "properties").flatMap((property) =>
+      boundNames(
+        property.type === "RestElement"
+          ? nodeAt(property, "argument")
+          : nodeAt(property, "value")
+      )
+    );
+  }
+  if (id?.type === "ArrayPattern") {
+    return nodesAt(id, "elements").flatMap((one) => boundNames(one));
+  }
+  if (id?.type === "AssignmentPattern") {
+    return boundNames(nodeAt(id, "left"));
+  }
+  return [];
+}
+
 /** Top-level variable bindings derived directly or transitively from `name`. */
 function derivedBindings(code: Code, name: string): Set<string> {
   const names = new Set([name]);
@@ -286,16 +310,18 @@ function derivedBindings(code: Code, name: string): Set<string> {
   while (grew) {
     grew = false;
     for (const declarator of declarators) {
-      const id = nodeAt(declarator, "id");
       const init = nodeAt(declarator, "init");
-      const local = id?.type === "Identifier" ? nameOf(id) : null;
+      const fresh = boundNames(nodeAt(declarator, "id")).filter(
+        (local) => !names.has(local)
+      );
       if (
-        local &&
-        !names.has(local) &&
+        fresh.length > 0 &&
         init &&
         [...names].some((each) => mentions(code, init, each))
       ) {
-        names.add(local);
+        for (const local of fresh) {
+          names.add(local);
+        }
         grew = true;
       }
     }

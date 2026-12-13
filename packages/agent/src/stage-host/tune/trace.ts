@@ -84,6 +84,7 @@ import {
   resolveExport,
   type Shared,
   type SvelteParse,
+  slotOf,
   Tracer,
   tagNameOf,
   textOf,
@@ -1359,13 +1360,16 @@ const attributeExpression = (attribute: Node | undefined): Node | null => {
     : null;
 };
 
-/** Whether a call is a variants recipe's: bound to `tv()` or `cva()`, or imported under a recipe's name (`chipVariants`). */
+/** Whether a call is a variants recipe's: bound to `tv()` or `cva()`, or imported under a recipe's name (`chipVariants`); or a slot function of a recipe's instance (`looks.root()`), which takes the same `{ class }`. */
 const isVariantsCall = (code: Code, callee: Node): boolean => {
   const bound =
     callee.type === "Identifier" ? bindingOf(code, nameOf(callee) ?? "") : null;
+  const slot = slotOf(code, callee);
+  const recipe = slot ? nodeAt(slot.instance, "callee") : null;
   return (
     (bound?.kind === "value" && variantsMaker(bound.node) !== null) ||
-    (bound?.kind === "import" && VARIANTS_NAME.test(nameOf(callee) ?? ""))
+    (bound?.kind === "import" && VARIANTS_NAME.test(nameOf(callee) ?? "")) ||
+    (recipe !== null && isVariantsCall(code, recipe))
   );
 };
 
