@@ -386,7 +386,7 @@
   {/if}
   <InputGroup.Root data-slot="picker" look="frame">
     <div
-      class="model-rail-gap relative grid rounded-sm rail-step-(--rail-step-fine) coarse:rail-step-(--spacing-control-lg) data-railed:grid-cols-(--cols)"
+      class="model-rail-gap relative grid rail-step-(--rail-step-fine) coarse:rail-step-(--spacing-control-lg) data-railed:grid-cols-(--cols)"
       data-railed={!runtime || undefined}
       style:--cols="auto minmax(0, 1fr)"
       style:--rail-step-fine={"var(--spacing-model-section-rail-step-fine)"}

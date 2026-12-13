@@ -471,7 +471,7 @@
           />
         </div>
         <InputGroup.Root data-slot="composer" look="frame-lg">
-          <div class="relative grid grid-cols-1 rounded-inherit">
+          <div class="relative grid grid-cols-1">
             <div class="contents group-data-stepped:hidden">
               <PromptEditor
                 lead={continueFrom && {
@@ -701,36 +701,34 @@
       </A.Alert>
     </div>
   {/each}
-  <div class="contents" data-vaul-no-drag>
-    <SessionFooter
-      {busy}
-      busyLabel={showing?.stage || continuationStageWords.starting}
-      cancellable={busy && Boolean(showing?.job)}
-      disabled={draft.holds.length > 0}
-      failed={failure !== ""}
-      held={busy ? "" : (holdAt("foot")?.words ?? "")}
-      oncancel={busy && showing?.job ? cancelContinue : cancel}
-      onstart={start}
-      startLabel={draft.startLabel}
-    >
-      {#snippet settings()}
-        <!-- A fork carries its lifetime, a fork or a continuation its
-             context: neither is offered there. -->
-        <StartSettings
-          clean={draft.clean}
-          context={!(draft.fork || continueFrom)}
-          ephemeral={draft.spinOff}
-          lifetime={!draft.fork}
-          onclean={(value) => {
-            draft.clean = value;
-          }}
-          onlifetime={(value) => {
-            draft.spinOff = value;
-          }}
-        />
-      {/snippet}
-    </SessionFooter>
-  </div>
+  <SessionFooter
+    {busy}
+    busyLabel={showing?.stage || continuationStageWords.starting}
+    cancellable={busy && Boolean(showing?.job)}
+    disabled={draft.holds.length > 0}
+    failed={failure !== ""}
+    held={busy ? "" : (holdAt("foot")?.words ?? "")}
+    oncancel={busy && showing?.job ? cancelContinue : cancel}
+    onstart={start}
+    startLabel={draft.startLabel}
+  >
+    {#snippet settings()}
+      <!-- A fork carries its lifetime, a fork or a continuation its
+           context: neither is offered there. -->
+      <StartSettings
+        clean={draft.clean}
+        context={!(draft.fork || continueFrom)}
+        ephemeral={draft.spinOff}
+        lifetime={!draft.fork}
+        onclean={(value) => {
+          draft.clean = value;
+        }}
+        onlifetime={(value) => {
+          draft.spinOff = value;
+        }}
+      />
+    {/snippet}
+  </SessionFooter>
 </div>
 
 {#snippet glass(
