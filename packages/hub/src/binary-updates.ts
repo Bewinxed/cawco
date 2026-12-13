@@ -361,15 +361,20 @@ export function createBinaryUpdates(options: Options) {
     // after) would answer what the host held then.
     const found = await look();
     // Every online machine looks now, as it does when the policy changes,
-    // rather than at its next poll a minute on: a person who asked for a
-    // check sees each machine's answer to what it found. One that does not
-    // answer (restarting) looks at its own next poll; the check stands.
+    // rather than at its next poll a minute on; each one's answer reaches the
+    // person through its own update state. The check answers what the hub
+    // found without waiting on them: a machine the hub still counts online
+    // that does not answer (asleep, its lid shut, restarting) held every
+    // check for its 30 s timeout, past ship's announce, and looks at its own
+    // next poll anyway.
     const policy = policyNow();
-    await Promise.allSettled(
-      options
-        .online()
-        .map(({ machineId }) => options.configure(machineId, policy))
-    );
+    for (const { machineId } of options.online()) {
+      options.configure(machineId, policy).catch((error: unknown) => {
+        console.warn(
+          `[updates] ${machineId} did not take the check's look: ${error instanceof Error ? error.message : String(error)}`
+        );
+      });
+    }
     return {
       version: found.manifest.version,
       sequence: found.manifest.sequence,
