@@ -5,6 +5,7 @@
  */
 
 import type { SuggestCandidate } from "@cawco/core/suggest";
+import type { JevTrouble } from "@cawco/core/words/jev";
 import { hub } from "#lib/platform/hub.js";
 import {
   hubData,
@@ -28,6 +29,8 @@ export interface OpenRouterState {
 export interface JevState {
   route: "typesafe" | "openrouter" | null;
   suggestWhileTyping: boolean;
+  /** What the route's API last refused that is fixed in Settings (credit, key). */
+  trouble: JevTrouble | null;
   typesafe: { ends: string; setAt: number | null } | null;
 }
 

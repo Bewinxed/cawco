@@ -105,6 +105,7 @@ import type {
   WindowAsk,
 } from "@cawco/core/transcript-types";
 import type { UsageSpend } from "@cawco/core/usage/types";
+import type { JevTrouble } from "@cawco/core/words/jev";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import type { problem } from "elysia";
 import type { Admission } from "./admission";
@@ -692,6 +693,7 @@ export interface ClosureContext {
   isHubMachine: (id: string) => Promise<boolean>;
   jevView: () => {
     route: ("typesafe" | "openrouter") | null;
+    trouble: JevTrouble | null;
     typesafe: { ends: string; setAt: number | null } | null;
     suggestWhileTyping: boolean;
   };

@@ -26,6 +26,7 @@ import { createTypeSafeAi } from "@ai-sdk/typesafe-ai";
 import { type Bounded, readWithin } from "@cawco/core/bounded";
 import { secondsOf } from "@cawco/core/time";
 import { costForUsage } from "@cawco/core/usage/pricing";
+import type { JevTrouble, JevTroubleKind } from "@cawco/core/words/jev";
 import {
   APICallError,
   type Experimental_DecisionQuestion,
@@ -35,6 +36,7 @@ import {
   experimental_decide,
   RetryError,
 } from "ai";
+import { Schema } from "effect";
 import type { DbShape } from "./db";
 import type { JevResult } from "./jev-types";
 
@@ -108,6 +110,42 @@ export const jevCost = (usage: JevResult["usage"]): string =>
   usage.costUsd === undefined ? "cost not known" : `$${usage.costUsd}`;
 
 /**
+ * What a refusing status means for the person, by HTTP's own meaning of it:
+ * 402 Payment Required is the route's credit run out, 401 Unauthorized its
+ * key refused. Both are fixed in Settings; any other status is not theirs to
+ * fix, and has no kind.
+ */
+const TROUBLE_OF_STATUS: Readonly<Record<number, JevTroubleKind>> = {
+  401: "key",
+  402: "credit",
+};
+
+/**
+ * The route's API refused the ask. `message` is the status and the body as
+ * the API wrote them, for the log; `trouble` is what the person can fix,
+ * when the status says one ({@link TROUBLE_OF_STATUS}).
+ */
+class JevRefused extends Schema.TaggedError<JevRefused>()("JevRefused", {
+  message: Schema.String,
+  trouble: Schema.optional(Schema.Literals(["credit", "key"])),
+  cause: Schema.optional(Schema.Unknown),
+}) {}
+
+/**
+ * The fixable refusal the route last met, and the key it met it with: set
+ * when an ask is refused for credit or its key, cleared when an ask on the
+ * same key is answered. A new key or a new route starts with none.
+ */
+let lastTrouble: { key: string; trouble: JevTrouble } | undefined;
+
+/**
+ * What Settings says is wrong with Jev's route now, or null: the trouble the
+ * last ask on `access`'s key met, while that key is still the route's.
+ */
+export const jevTrouble = (access: JevAccess | undefined): JevTrouble | null =>
+  access && lastTrouble?.key === access.key ? lastTrouble.trouble : null;
+
+/**
  * A failed ask in the route's words, by the AI SDK's error class: the status
  * and body the API answered, or the questions Jev declined. Retries spent
  * are read through to their last failure. Anything else (an abort among
@@ -118,10 +156,14 @@ const failureOf = (route: JevRoute, error: unknown): unknown => {
     return failureOf(route, error.lastError);
   }
   if (APICallError.isInstance(error)) {
-    return new Error(
-      `${ROUTE_NAME[route]} answered ${error.statusCode ?? "no status"}: ${error.responseBody ?? error.message}`,
-      { cause: error }
-    );
+    return new JevRefused({
+      message: `${ROUTE_NAME[route]} answered ${error.statusCode ?? "no status"}: ${error.responseBody ?? error.message}`,
+      ...(error.statusCode !== undefined &&
+      TROUBLE_OF_STATUS[error.statusCode] !== undefined
+        ? { trouble: TROUBLE_OF_STATUS[error.statusCode] }
+        : {}),
+      cause: error,
+    });
   }
   if (Experimental_DecisionRefusalError.isInstance(error)) {
     return new Error(
@@ -184,7 +226,21 @@ export function askJev<
         abortSignal: deadline,
       });
     } catch (error) {
-      throw failureOf(access.route, error);
+      const failure = failureOf(access.route, error);
+      if (failure instanceof JevRefused && failure.trouble) {
+        lastTrouble = {
+          key: access.key,
+          trouble: {
+            kind: failure.trouble,
+            route: access.route,
+            at: Date.now(),
+          },
+        };
+      }
+      throw failure;
+    }
+    if (lastTrouble?.key === access.key) {
+      lastTrouble = undefined;
     }
     const { inputTokens, outputTokens } = result.usage;
     const costUsd = costForUsage(

@@ -44256,13 +44256,6 @@
           "worker"
         ]
       },
-      "DeleteApiJevTypesafeKey200Route": {
-        "type": "string",
-        "enum": [
-          "openrouter",
-          "typesafe"
-        ]
-      },
       "DesignCard": {
         "description": "A component in the library, as the map answers it: counts, or its card.",
         "type": "object",
@@ -51866,6 +51859,42 @@
           "account",
           "machine",
           "type"
+        ]
+      },
+      "JevTrouble": {
+        "description": "The fixable refusal Jev's route last met, and when.",
+        "type": "object",
+        "properties": {
+          "at": {
+            "description": "When the refusal came, epoch ms.",
+            "type": "number"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/JevTroubleKind"
+          },
+          "route": {
+            "$ref": "#/components/schemas/JevTroubleRoute"
+          }
+        },
+        "required": [
+          "at",
+          "kind",
+          "route"
+        ]
+      },
+      "JevTroubleKind": {
+        "description": "What the route's API refused for: its credit ran out (402), or its key (401).",
+        "type": "string",
+        "enum": [
+          "credit",
+          "key"
+        ]
+      },
+      "JevTroubleRoute": {
+        "type": "string",
+        "enum": [
+          "openrouter",
+          "typesafe"
         ]
       },
       "JoinAddress": {
@@ -79800,10 +79829,13 @@
         "type": "object",
         "properties": {
           "route": {
-            "$ref": "#/components/schemas/DeleteApiJevTypesafeKey200Route"
+            "$ref": "#/components/schemas/JevTroubleRoute"
           },
           "suggestWhileTyping": {
             "type": "boolean"
+          },
+          "trouble": {
+            "$ref": "#/components/schemas/JevTrouble"
           },
           "typesafe": {
             "type": "object",
@@ -102797,10 +102829,13 @@
         "type": "object",
         "properties": {
           "route": {
-            "$ref": "#/components/schemas/DeleteApiJevTypesafeKey200Route"
+            "$ref": "#/components/schemas/JevTroubleRoute"
           },
           "suggestWhileTyping": {
             "type": "boolean"
+          },
+          "trouble": {
+            "$ref": "#/components/schemas/JevTrouble"
           },
           "typesafe": {
             "type": "object",
@@ -237125,10 +237160,13 @@
         "type": "object",
         "properties": {
           "route": {
-            "$ref": "#/components/schemas/DeleteApiJevTypesafeKey200Route"
+            "$ref": "#/components/schemas/JevTroubleRoute"
           },
           "suggestWhileTyping": {
             "type": "boolean"
+          },
+          "trouble": {
+            "$ref": "#/components/schemas/JevTrouble"
           },
           "typesafe": {
             "type": "object",

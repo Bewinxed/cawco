@@ -11,6 +11,9 @@ import { jevAccess } from "../jev";
 
 import { suggest } from "../suggest";
 
+/** A failed suggestion's detail: optional, so the caller shows nothing of it. */
+const SUGGEST_FAILED = "No suggestions this time. The hub's log has why.";
+
 /** OpenRouter's answer to a PKCE code exchange: the account's key. */
 const OpenRouterKey = object({ key: string() });
 
@@ -101,10 +104,11 @@ export const modelAccessRoutes = ({
             });
           }
           const result = await suggest(db, access, body.text, body.candidates);
-          if ("error" in result) {
+          if ("failed" in result) {
+            // The provider's words stay in the hub's log (suggest.ts).
             return problem(502, {
               code: "suggest-failed",
-              detail: result.error,
+              detail: SUGGEST_FAILED,
             });
           }
           return result;
