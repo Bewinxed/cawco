@@ -1,0 +1,167 @@
+/**
+ * The overlay's place over the page: one box per document, `cawco-top`,
+ * that holds every layer the overlay draws there (its host, the ink, the
+ * pins and their room, the changes' rings) and stands in that document's
+ * top layer, shown there as a manual popover (the HTML `popover`
+ * attribute) and shown again over each box the page puts there after it.
+ *
+ * A page's floats stand in the top layer too: a popover, a menu, a dialog,
+ * a sheet (the dashboard kit shows every one of its floats there, kit
+ * top-layer.ts), and an element in fullscreen. The top layer paints over
+ * every z-index of the document, so an overlay layer outside it, however
+ * high its z-index, drew under every open float: Comment's tint and label,
+ * Tune's marks and every pin on an element inside the New Session popover
+ * stood unseen under it. A box positioned by an anchor is laid out against
+ * an anchor in the top layer only from a later place in it
+ * (css-anchor-position-1, "acceptable anchor element"), so the anchored
+ * ones stood at the viewport's corner as well. Over every float the page
+ * opened before it, each layer anchors to what stands inside one and draws
+ * over it.
+ *
+ * The platform has no way to move a box up the top layer but to take it out
+ * and show it again, which puts it last, over everything there (the kit
+ * raises a float over the one it opened in the same way, kit top-layer.ts
+ * `stand`). Each box the page shows is heard as it is about to show
+ * (`beforetoggle`, which a popover and a dialog fire alike, heard in capture
+ * at the document since it bubbles from neither), and an element going
+ * fullscreen by `fullscreenchange`; before the next frame paints, the
+ * overlay's box is shown again over it. A `beforetoggle` is not
+ * composed, so a float shown inside a shadow root of the page is not heard.
+ *
+ * The box is laid out where the document's own origin is, with no size of
+ * its own: absolutely positioned, which a box in the top layer keeps, so
+ * its containing block is the initial one, as the layers' was when they
+ * stood in the root. A layer positioned absolutely in it stands where it
+ * stood and scrolls with the page; a fixed one stands on the viewport. It
+ * starts from `all: initial`, so no rule of the page's on `[popover]`,
+ * `:popover-open` or `::backdrop` reaches it or what it holds.
+ */
+
+/** The box's tag: the overlay's own (ink.ts `OVERLAY_OWN`). */
+export const TOP_TAG = "cawco-top";
+
+/** No backdrop of the box's own, whatever a rule of the page's on `::backdrop` draws for the page's floats. */
+const TOP_SHEET = `${TOP_TAG}::backdrop { all: initial !important; }`;
+
+const TOP_STYLE =
+  "all:initial!important;display:block!important;position:absolute!important;inset:0 auto auto 0!important;width:0!important;height:0!important;overflow:visible!important;color-scheme:light dark!important";
+
+/** Each document's box, made the first time a layer of the overlay stands there. */
+const tops = new WeakMap<Document, HTMLElement>();
+
+/** The element focus stands on now in `doc`, through every open shadow root. */
+function focusedIn(doc: Document): Element | null {
+  let at: Element | null = doc.activeElement;
+  while (at?.shadowRoot?.activeElement) {
+    at = at.shadowRoot.activeElement;
+  }
+  return at;
+}
+
+/**
+ * `top` shown over every box in its document's top layer: taken out and
+ * shown again, last. Focus inside it stays where it stood: a popover taken
+ * out may hand focus back to where it was before it showed.
+ */
+function raise(top: HTMLElement): void {
+  if (!top.isConnected) {
+    return;
+  }
+  const doc = top.ownerDocument;
+  const focused = focusedIn(doc);
+  const kept =
+    focused && top.contains(doc.activeElement)
+      ? (focused as HTMLElement)
+      : null;
+  if (top.matches(":popover-open")) {
+    top.hidePopover();
+  }
+  top.showPopover();
+  if (kept && focusedIn(doc) !== kept) {
+    kept.focus?.({ preventScroll: true });
+  }
+}
+
+/**
+ * `top` in its document's root, after the body (a fixed box anchors only to
+ * what comes before it in the tree, css-anchor-position-1 §3.2), and shown
+ * in the top layer: moved, a popover leaves the top layer, so it is shown
+ * again. Where it stands so already, nothing is done.
+ */
+function place(top: HTMLElement): void {
+  const doc = top.ownerDocument;
+  const root = doc.documentElement;
+  const { body } = doc;
+  if (
+    top.parentNode !== root ||
+    (body?.parentNode === root &&
+      // biome-ignore lint/suspicious/noBitwiseOperators: compareDocumentPosition answers a bitmask
+      top.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING)
+  ) {
+    root.append(top);
+  }
+  if (!top.matches(":popover-open")) {
+    raise(top);
+  }
+}
+
+/**
+ * The page's boxes heard as each comes into `top`'s document's top layer,
+ * and `top` raised over them before the next frame paints: by then the
+ * page has shown the box, whether its script called for it or a button's
+ * `popovertarget` did with no script of the page's running (a microtask
+ * would run before that box's own show, as the event's listener returns).
+ */
+function hearTopLayer(top: HTMLElement): void {
+  const doc = top.ownerDocument;
+  const view = doc.defaultView ?? window;
+  let due = false;
+  const later = () => {
+    if (due) {
+      return;
+    }
+    due = true;
+    view.requestAnimationFrame(() => {
+      due = false;
+      raise(top);
+    });
+  };
+  doc.addEventListener(
+    "beforetoggle",
+    (event) => {
+      if (event.target !== top && (event as ToggleEvent).newState === "open") {
+        later();
+      }
+    },
+    { capture: true }
+  );
+  doc.addEventListener("fullscreenchange", later);
+}
+
+/**
+ * The overlay's box in `doc`'s top layer, that its layers there are put in,
+ * after the body and shown: made and heard the first time it is asked for,
+ * and placed again each time (a morph may have made the body again).
+ */
+export function overlayTop(doc: Document): HTMLElement {
+  const held = tops.get(doc);
+  if (held) {
+    place(held);
+    return held;
+  }
+  const top = doc.createElement(TOP_TAG);
+  top.style.cssText = TOP_STYLE;
+  top.popover = "manual";
+  const sheet = doc.createElement("style");
+  sheet.textContent = TOP_SHEET;
+  top.append(sheet);
+  tops.set(doc, top);
+  place(top);
+  hearTopLayer(top);
+  if (doc.readyState === "loading") {
+    doc.addEventListener("DOMContentLoaded", () => place(top), {
+      once: true,
+    });
+  }
+  return top;
+}

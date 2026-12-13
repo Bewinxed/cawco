@@ -85,6 +85,7 @@ import type { Pins } from "./pins-types";
 import type { InkChrome, Pick } from "./radial";
 import { scrollerRound, scrollsContent } from "./scrollers";
 import { steadyFrame } from "./steady-frame";
+import { overlayTop, TOP_TAG } from "./top-layer";
 
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -427,7 +428,7 @@ const holding = new Set<SVGSVGElement>();
  * page's: a pill painted in its layer, read as the page's, placed every
  * mark again on the next frame, which painted the pill again, every frame.
  */
-export const OVERLAY_OWN = `cawco-overlay, svg[data-cawco-ink], svg[data-cawco-pins], cawco-pins, svg[data-cawco-changes], [${STAND_INS}]`;
+export const OVERLAY_OWN = `${TOP_TAG}, cawco-overlay, svg[data-cawco-ink], svg[data-cawco-pins], cawco-pins, [data-cawco-changes], [${STAND_INS}]`;
 /** Whether `node` is the overlay's own or stands in it (a node of a frame's document included). */
 export const ownNode = (node: Node | null): boolean => {
   const el =
@@ -618,7 +619,7 @@ export function startInk(deps: InkDeps): Ink {
   layer.setAttribute("aria-hidden", "true");
   layer.style.cssText =
     "position:absolute;left:0;top:0;z-index:2147483646;overflow:hidden;pointer-events:none;margin:0;padding:0;border:0";
-  document.documentElement.append(layer);
+  overlayTop(document).append(layer);
 
   const onCanvas = () => artifact.kind() === "canvas";
   /** Whether a pen inks here now: a page with a doc to keep it. */

@@ -67,7 +67,8 @@ import {
  * paint, no long task and no more in flight than that for `settleMs`. A
  * request that ends is no change of the page's: a page that polls every
  * half second, or holds a stream open, still reads ready. What the overlay
- * paints, inside `cawco-overlay`, and its requests to `/__cawco/` (its
+ * paints, inside its box `cawco-top` (an overlay served before the box, inside
+ * `cawco-overlay`), and its requests to `/__cawco/` (its
  * doc's sync) are the hub's, never the page's.
  */
 const watchReadiness = `(() => {
@@ -76,7 +77,7 @@ const watchReadiness = `(() => {
   window.__cawcoPending = 0;
   window.__cawcoChangedAt = performance.now();
   const changed = () => { window.__cawcoChangedAt = performance.now(); };
-  const ours = (node) => !!node?.closest?.("cawco-overlay");
+  const ours = (node) => !!node?.closest?.("cawco-top, cawco-overlay");
   new PerformanceObserver((list) => {
     for (const entry of list.getEntries()) {
       if (!ours(entry.element)) { window.__cawcoPainted = true; changed(); }
