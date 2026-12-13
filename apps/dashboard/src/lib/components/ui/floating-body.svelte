@@ -28,7 +28,7 @@
    * caller's own `child` stands in for them, handed the box as
    * `wrapperProps`. `inertClosed`: closing, it takes no focus either (a
    * menu whose item gave the focus away). `attach`: what the surface itself
-   * carries.
+   * carries while it is open, let go as it closes.
    */
   import type { Snippet } from "svelte";
   import type { Attachment } from "svelte/attachments";
@@ -67,7 +67,7 @@
         {...own(snippet.props)}
         inert={inertClosed ? !snippet.open : undefined}
         style:pointer-events={pressable(snippet.open)}
-        {@attach attach}
+        {@attach snippet.open ? attach : undefined}
       >
         {@render children?.()}
       </div>

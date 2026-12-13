@@ -284,7 +284,14 @@
   let entered = $state(false);
   const tweens = $derived(entered || !!callerChild || motion === "hang");
 
-  /** Each open's surface: it has come in once its own opacity transition ends. */
+  /**
+   * Each open's surface (FloatingBody carries it while open): it has come
+   * in once its own opacity transition ends, and is no longer in as it
+   * closes. Still in while it closed, its morph heard the close's own
+   * `data-state` and read the leaving surface's size in the press's task,
+   * a forced layout for a tween never drawn (PopoverInCard's Details
+   * press: 4 forced layouts and a dropped frame at 4x).
+   */
   function comesIn(node: HTMLElement) {
     entered = false;
     const done = (event: TransitionEvent) => {
@@ -295,6 +302,7 @@
     node.addEventListener("transitionend", done);
     node.addEventListener("transitioncancel", done);
     return () => {
+      entered = false;
       node.removeEventListener("transitionend", done);
       node.removeEventListener("transitioncancel", done);
     };
