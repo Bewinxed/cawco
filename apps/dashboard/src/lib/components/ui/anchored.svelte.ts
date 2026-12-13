@@ -11,7 +11,9 @@
  * the element named for it: the site's (`customAnchor`), the pointer's
  * point for a context menu (`atPointer`), else the control bits-ui points
  * at the surface while it is open (`aria-controls`, a tooltip's
- * `aria-describedby`). It stands on its preferred side
+ * `aria-describedby`). It stands on that anchor's part inside its room
+ * (`makeSeat`), so an anchor half out of the viewport never carries the
+ * layer out with it. It stands on its preferred side
  * (`position-area`), `sideOffset` off its anchor and `collisionPadding`
  * clear of the viewport's edges, as margins; where that does not hold it,
  * it turns to the other side, then the other end, in that order
@@ -307,6 +309,42 @@ function makeProxy(
       box.remove();
       nameOff(x, across);
       nameOff(y, along);
+    },
+  };
+}
+
+/**
+ * The box a layer stands on: its anchor's part inside the layer's room (the
+ * viewport, or the frame that holds it), `gutter` in from each edge, by
+ * anchor positioning on the anchor named `of`; named `name` itself, for the
+ * layer to stand on. Just before the layer, as a point is.
+ *
+ * The position-area grid runs to its anchor's edge where the anchor runs
+ * past its room (CSS Anchor Positioning 1, "Resolving the Position Area
+ * Grid"), so a layer on an anchor half out of the viewport had an area half
+ * out of it too, never overflowed it, and tried none of its fallbacks: a
+ * session tab scrolled half past the phone's right edge opened its menu
+ * 57px past it (iOS 27.2, 402px wide). On the part kept inside, its area
+ * ends at the room's edge, and a layer too wide for it turns.
+ *
+ * It stands on its anchor as a layer does, so it is hidden while its
+ * anchor is out of sight (`position-visibility`), and the layer with it
+ * (an anchor box that is not visible hides what stands on it, `makePoint`).
+ */
+function makeSeat(
+  layer: HTMLElement,
+  of: string,
+  name: string
+): { box: HTMLElement; keep: (gutter: number) => void } {
+  const box = document.createElement("div");
+  box.dataset.kitPoint = "";
+  layer.before(box);
+  return {
+    box,
+    keep: (gutter) => {
+      const kept = (edge: LayerSide) =>
+        `${edge}:clamp(${gutter}px, anchor(${edge}), calc(100% - ${gutter}px))`;
+      box.style.cssText = `position:fixed;pointer-events:none;margin:0;position-anchor:${of};anchor-name:${name};${kept("top")};${kept("right")};${kept("bottom")};${kept("left")}`;
     },
   };
 }
@@ -712,13 +750,16 @@ const aimOf = (place: Placement, anchor: DOMRect): DOMRect =>
  */
 function anchored(placement: () => Placement): Attachment<HTMLElement> {
   return (layer) => {
+    // Its anchor's name, and the name of the box it stands on: its
+    // anchor's part inside its room (`makeSeat`).
     const name = anchorName(KIND);
-    layer.style.setProperty("position-anchor", name);
+    const seated = anchorName(KIND);
+    layer.style.setProperty("position-anchor", seated);
     // What it points at, named for the tries that stand beside it
-    // (`beside`, design.css `--kit-beside-*`); its own anchor where it
-    // points at no other element.
+    // (`beside`, design.css `--kit-beside-*`); where it points at no other
+    // element, what it stands on.
     const aim = anchorName(KIND);
-    layer.style.setProperty("--kit-aim", name);
+    layer.style.setProperty("--kit-aim", seated);
     $effect(() => {
       const at = placement().pointsAt;
       const el = at ? found(at) : null;
@@ -729,7 +770,7 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       layer.style.setProperty("--kit-aim", aim);
       return () => {
         nameOff(el, aim);
-        layer.style.setProperty("--kit-aim", name);
+        layer.style.setProperty("--kit-aim", seated);
       };
     });
     let anchor: Anchorable | null = null;
@@ -746,11 +787,29 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       move: (at: AnchorSpot) => void;
       within: Element;
     } | null = null;
+    let seat: ReturnType<typeof makeSeat> | null = null;
+    /** Its gutter, as the site says it now: how far in from its room's edges its seat is kept. */
+    let gutter = untrack(placement).collisionPadding ?? 0;
     let wasOpen = false;
     /** The side it took at its last placing. */
     let took: LayerSide | null = null;
     /** Its anchor stood in the screen's lower half at its last placing (`Placement.above`). */
     let roomAbove: boolean | undefined;
+
+    /**
+     * Its seat, made at its first anchor, right before the layer: after a
+     * point, a spot or a pair it stands on, laid out before it, as a fixed
+     * anchor of a fixed box must be.
+     */
+    const seatBefore = () => {
+      if (!seat) {
+        seat = makeSeat(layer, name, seated);
+        seat.keep(gutter);
+      }
+      if (seat.box.nextElementSibling !== layer) {
+        layer.before(seat.box);
+      }
+    };
 
     const hold = (next: Element | null, glide = false) => {
       const el = next && anchorable(next) ? next : null;
@@ -763,6 +822,9 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
           : null;
       rename(anchor, el, name);
       anchor = el;
+      if (el) {
+        seatBefore();
+      }
       if (from && el) {
         glideFrom(layer, from);
       }
@@ -987,10 +1049,13 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
     // Its place and its margins, as the site says them now, on the side
     // with more room as last read.
     $effect(() => {
-      const style = placeStyle({ ...placement(), above: roomAbove });
+      const place = placement();
+      const style = placeStyle({ ...place, above: roomAbove });
       for (const [property, value] of Object.entries(style)) {
         layer.style.setProperty(property, value);
       }
+      gutter = place.collisionPadding ?? 0;
+      seat?.keep(gutter);
     });
 
     // The anchor the site names, again whenever it names another: a layer
@@ -1147,6 +1212,7 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       }
       proxy?.drop();
       spot?.drop();
+      seat?.box.remove();
     };
   };
 }
