@@ -457,6 +457,11 @@ export const spawnWords = {
   /** How the session starts, on Start's line before it: two icon switchers, each segment named by its tooltip. */
   options: {
     lifetime: "Lifetime",
+    /** Each segment's word, shown while it is picked. */
+    persistentName: "Persistent",
+    ephemeralName: "Ephemeral",
+    withMemoryName: "Memory",
+    noMemoryName: "No memory",
     persistent: "Persistent: stays after its task",
     ephemeral: "Ephemeral: ends when its task is done",
     memory: "Memory",
@@ -563,7 +568,7 @@ export const spawnWords = {
   model: {
     harness: "Harness",
     notInstalledOn: (machine: string) => `Not installed on ${machine}`,
-    notInstalled: "not installed",
+    notInstalled: "Not installed",
     search: "Search or paste a model id…",
     clear: "Clear",
     list: (harness: string) => `${harness} models`,

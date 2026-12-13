@@ -151,20 +151,6 @@
     id,
     name: descriptorOf(id).words.name,
   }));
-  const VENDOR: Record<string, string> = {
-    anthropic: "Anthropic",
-    openai: "OpenAI",
-    google: "Google",
-    deepseek: "DeepSeek",
-    moonshot: "Moonshot AI",
-    qwen: "Qwen",
-    xai: "xAI",
-    zhipu: "Z.ai",
-    minimax: "MiniMax",
-    mistral: "Mistral",
-    meta: "Meta",
-    nvidia: "NVIDIA",
-  };
   const harnessName = (kind: HarnessKind) =>
     TABS.find((tab) => tab.id === kind)?.name ?? kind;
   let listHarness = $state<HarnessKind>(untrack(() => harness));
@@ -363,7 +349,6 @@
   /** Why the harness lists nothing to pick here, when its list is unread. */
   const unread = $derived(models.unread(listHarness));
   const noResults = $derived(rows.length === 0 && !showCustomRow);
-  const vendor = (id: string) => VENDOR[providerOf(id) ?? ""] ?? "";
   function pick(entry: ModelEntry) {
     if (entry.isCustom) {
       rememberModel(entry.id, listHarness);
@@ -445,8 +430,7 @@
           {/snippet}
           {#snippet tipExtra(tab: (typeof railItems)[number])}
             {#if tab.off}
-              <span
-                class="type-label leading-none tracking-caps uppercase opacity-60"
+              <span class="type-meta text-tx-2"
                 >{tab.unsigned
                   ? accountsWords.machines.state["signed-out"]
                   : spawnWords.model.notInstalled}</span
@@ -555,7 +539,6 @@
               <div in:crossIn out:crossOut>
                 <PickRow
                   detail={query}
-                  full={query}
                   mono
                   name={spawnWords.model.custom}
                   onpick={pickCustom}
@@ -671,13 +654,7 @@
           onforce: () => onforce(entry.id),
         }
       : undefined}
-    full={[
-      `${entry.id}${vendor(entry.id) ? ` by ${vendor(entry.id)}` : ""}`,
-      reason || limit ? detail : null,
-      limit?.why,
-    ]
-      .filter(Boolean)
-      .join("\n")}
+    full={limit?.why ?? undefined}
     limited={Boolean(limit?.limited)}
     mono={!(reason || limit)}
     name={entry.name}
