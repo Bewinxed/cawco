@@ -154,13 +154,16 @@
 
 <!-- How far the plan has got, on its head after its name (the owner's
      pin, 2026-12-12: "why wouldn't u put this progress bar in the same line
-     as the header?"). -->
+     as the header?"), a segment a step (the owner's pin, 2026-12-13: "the
+     progress bar is continuous despite this being a "stepped" progress?"). -->
 {#snippet headTrail(view: SessionView)}
   {#if view === "plan" && progress}
     <Progress
       aria-label={words.plan}
       class="min-w-0 flex-auto"
       max={progress.total}
+      segmented
+      steps={progress.total}
       value={progress.done}
     />
     <span class="flex-none num type-meta text-tx-2"
