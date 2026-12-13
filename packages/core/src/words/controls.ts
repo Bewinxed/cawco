@@ -11,7 +11,10 @@ export const controlWords = {
   /** A `control` envelope whose payload is no control. */
   payloadRefused: (why: string) =>
     `A control was refused before it ran: its payload is not a control (${why}). Nothing ran.`,
-  /** A machine's answer to a call that is not the call's reply, by the fields that broke it. */
+  /** A machine's answer that is not the call's reply, as the person reads it: what didn't happen, and the way on. */
+  replyUnread: (machine: string) =>
+    `${machine}'s answer came back incomplete, so nothing changed. Try again.`,
+  /** A machine's answer to a call that is not the call's reply, by the fields that broke it: the log's line. */
   replyMalformed: (call: string, fields: string) =>
     `The machine answered ${call} with something that is not its answer (${fields}). Nothing it said was taken; ask again.`,
   /** What an argument or an answer is meant to be, as a refusal of one that is not names it. */

@@ -21,18 +21,20 @@ import { type MissedRead, TRY_AGAIN, unansweredWords } from "../unanswered";
 import { ask, type LeftOut, send } from "./socket.svelte";
 
 /**
- * `result`, a machine's answer to `call`, read by `schema` (core
+ * `result`, machine `machineId`'s answer to `call`, read by `schema` (core
  * control-replies.ts, the hub's own reading of it): its value, or thrown in
- * words when it is not one.
+ * the person's words when it is not one. Which fields broke it is the log's,
+ * never the screen's.
  */
 export const readReply = <T>(
   schema: z.ZodType<T>,
   call: string,
-  result: unknown
+  result: unknown,
+  machineId: string
 ): T => {
   const read = schema.safeParse(result);
   if (!read.success) {
-    throw new Error(
+    console.warn(
       controlWords.replyMalformed(
         call,
         read.error.issues
@@ -40,6 +42,7 @@ export const readReply = <T>(
           .join(", ")
       )
     );
+    throw new Error(controlWords.replyUnread(machineName(machineId)));
   }
   return read.data;
 };
@@ -95,7 +98,7 @@ export function askMachine<K extends ControlName>(
         requestId,
         payload,
       }),
-    (result) => readReply(CONTROL_REPLIES[method], method, result)
+    (result) => readReply(CONTROL_REPLIES[method], method, result, machineId)
   );
 }
 

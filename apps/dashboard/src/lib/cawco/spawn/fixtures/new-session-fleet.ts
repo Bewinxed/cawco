@@ -41,6 +41,10 @@ import {
   type Machine,
 } from "../../stores/board.svelte";
 import { projectsState } from "../../stores/projects.svelte";
+import { lookupOf, reposOf } from "./location-mock";
+
+/** How long a machine's gh takes to say what a pasted URL's repository is. */
+const LOOKUP_MS = 600;
 
 const STUDIO = "m-studio-mac";
 export const BUILD = "m-build-box";
@@ -139,12 +143,13 @@ const CATALOG: ModelInfo[] = [
 const account = (
   id: string,
   label: string,
+  email: string,
   hue: Account["hue"],
   order: number
 ): Account => ({
   atPlanLimit: "move",
   createdAt: Date.now() - 40 * DAY_MS,
-  email: `${id}@example.dev`,
+  email,
   hue,
   id,
   identity: null,
@@ -215,8 +220,14 @@ export function seedNewSession(): void {
   projectsState.projectsRead = true;
   boardState.fleetRead = true;
   const accounts = [
-    account("acct-personal", "Personal", "violet", 0),
-    account("acct-work", "Work", "cyan", 1),
+    account(
+      "acct-personal",
+      "Personal",
+      "robin.vale@fastmail.com",
+      "violet",
+      0
+    ),
+    account("acct-work", "Work", "robin@heronworks.ai", "cyan", 1),
   ];
   accountsState.accounts = {
     access: [],
@@ -369,6 +380,19 @@ const checkOf = (ask: StartAsk): StartCheck => ({
 
 /** The hub the form stands on: every read answered, every start taken. */
 export const newSessionHub: StoryHub = {
+  // Each machine's gh, as the location popover's repository picker reads
+  // it: the scratch repositories across two owners, private and public, a
+  // long name among them (location-mock.ts).
+  control: (machineId, method, args) => {
+    switch (method) {
+      case "ghRepos":
+        return reposOf(machineId);
+      case "ghRepo":
+        return lookupOf(String(args[0]), LOOKUP_MS);
+      default:
+        return null;
+    }
+  },
   fs: (machineId, op, path) => {
     if (op === "list" && FOLDERS[machineId]?.includes(path)) {
       return [{ name: "src", kind: "dir", size: 0 }];

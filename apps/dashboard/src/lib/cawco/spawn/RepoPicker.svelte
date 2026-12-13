@@ -73,7 +73,7 @@
   type Listing =
     | { kind: "reading" }
     | { kind: "read"; answer: MachineRepos }
-    | { kind: "unread"; words: string };
+    | { kind: "unread" };
 
   /** One owner of the listed repositories. */
   interface Owner {
@@ -326,6 +326,7 @@
   import { createVirtualizer, elementScroll } from "@tanstack/svelte-virtual";
   import { untrack } from "svelte";
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
+  import { Button } from "#lib/components/ui/button/index.js";
   import * as Command from "#lib/components/ui/command/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import * as InputGroup from "#lib/components/ui/input-group/index.js";
@@ -436,9 +437,12 @@
   /** Where the first of the swap's leaving rows stood in the list, px: the rows in view leave, from there. */
   let leftFrom = $state(0);
 
+  /** Presses of Try again: each reads the machine's repositories again. */
+  let tries = $state(0);
   $effect(() => {
     const id = machineId;
-    const held = lastRead.get(id);
+    // Try again reads afresh: the list read before doesn't stand for it.
+    const held = tries > 0 ? undefined : lastRead.get(id);
     listing = held ? { kind: "read", answer: held } : { kind: "reading" };
     if (!id) {
       return;
@@ -458,13 +462,15 @@
           case "unanswered":
             // A list read before stands; this says why it did not move.
             if (!held) {
-              listing = {
-                kind: "unread",
-                words: didntAnswer(id, read, {
+              // Why the list didn't come is the log's; the person reads
+              // what didn't happen and what to do here.
+              console.warn(
+                didntAnswer(id, read, {
                   missed: spawnWords.location.reposMissed,
                   again: TRY_AGAIN,
-                }),
-              };
+                })
+              );
+              listing = { kind: "unread" };
             }
             return;
           default:
@@ -473,7 +479,8 @@
       })
       .catch((cause: unknown) => {
         if (!(stale || held)) {
-          listing = { kind: "unread", words: failureWords(cause) };
+          console.warn(failureWords(cause));
+          listing = { kind: "unread" };
         }
       });
     return () => {
@@ -489,7 +496,7 @@
   /** Why there is no list to show, in a sentence; "" while there is one, or while it is read. */
   const why = $derived.by(() => {
     if (listing.kind === "unread") {
-      return listing.words;
+      return spawnWords.location.reposUnread(machineName);
     }
     if (listing.kind === "reading") {
       return "";
@@ -1251,6 +1258,16 @@
       >
         {#if why}
           {why}
+          {#if listing.kind === "unread"}
+            <Button
+              class="ms-space-2"
+              onclick={() => {
+                tries += 1;
+              }}
+              size="sm"
+              variant="neutral">{spawnWords.location.tryAgain}</Button
+            >
+          {/if}
         {:else}
           {spawnWords.location.noMatch(typed)}
         {/if}
