@@ -38,6 +38,7 @@ import {
   TUNE_READING,
   TUNE_SELECT,
   TUNE_SELECTED,
+  type TuneBeaten,
   type TuneChange,
   type TuneCovers,
   type TuneGripped,
@@ -104,6 +105,12 @@ export interface TuneReachSum {
   graph: number;
   /** The most elements one moves in the chosen element's frame. */
   here: number;
+}
+
+/** The widths a change on the face covers, and a wider class of the element's that wins inside them. */
+export interface TuneWidths {
+  beaten: TuneBeaten | null;
+  covers: TuneCovers;
 }
 
 /** What the face says under its foot after a keep or an ask. */
@@ -300,8 +307,8 @@ export class TuneSession {
     new Set(this.#keepings().map((one) => `${one.at}|${one.key}`)).size
   );
 
-  /** The widths a change on the face covers: the first moved field's, else the element's first value's. */
-  readonly covers = $derived.by((): TuneCovers | null => {
+  /** The widths a change on the face covers, as the source it writes says: the first moved field's, else the element's first value's. */
+  readonly widths = $derived.by((): TuneWidths | null => {
     const one = this.element;
     if (!one) {
       return null;
@@ -314,7 +321,11 @@ export class TuneSession {
           one.fields[fieldKey(read.property, part.field)] !== undefined
       )
     );
-    return (moved ?? parts[0])?.covers ?? null;
+    const shown = moved ?? parts[0];
+    const found = shown ? this.#sourceOf(one, shown) : null;
+    return found && "source" in found
+      ? { covers: found.source.covers, beaten: found.source.beaten }
+      : null;
   });
 
   /* The tool ------------------------------------------------------------ */

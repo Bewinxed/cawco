@@ -26,6 +26,7 @@ import {
   TUNE_READING,
   TUNE_SELECTED,
   type TuneAsk,
+  type TuneBeaten,
   type TuneChange,
   type TuneChecked,
   type TuneCovers,
@@ -945,6 +946,8 @@ interface KeptCheck {
   ask: number;
   at: number;
   changes: {
+    /** A wider class that wins over it: an element carrying it keeps that class's value from its width. */
+    beaten: TuneBeaten | null;
     change: TuneChange;
     /** The widths it reaches: an element drawn at another keeps its own value. */
     covers: TuneCovers;
@@ -955,12 +958,17 @@ interface KeptCheck {
   id: string;
 }
 
-/** Whether `el` is drawn at a width `covers` reaches ({@link widthOf}). */
-const coveredAt = (el: Element, covers: TuneCovers): boolean => {
+/** Whether a change reaches `el` as drawn ({@link widthOf}): at a width it covers, and not where a wider class `el` carries wins over it. */
+const reachedAt = (
+  el: Element,
+  covers: TuneCovers,
+  beaten: TuneBeaten | null
+): boolean => {
   const at = widthOf(el);
   return (
     (covers.from === null || at >= covers.from) &&
-    (covers.to === null || at < covers.to)
+    (covers.to === null || at < covers.to) &&
+    !(beaten && at >= beaten.from && el.classList.contains(beaten.by))
   );
 };
 
@@ -977,6 +985,18 @@ const coversOf = (value: unknown): TuneCovers | null => {
   return bound(read.from) && bound(read.to)
     ? { from: read.from, to: read.to }
     : null;
+};
+
+/** The wider class a saved check's change loses to, read back: null for none, undefined in no shape it saves. */
+const beatenOf = (value: unknown): TuneBeaten | null | undefined => {
+  if (value === null) {
+    return null;
+  }
+  const read =
+    typeof value === "object" ? (value as Record<string, unknown>) : {};
+  return typeof read.by === "string" && typeof read.from === "number"
+    ? { by: read.by, from: read.from }
+    : undefined;
 };
 
 /** A kept change's check as the page saved it before a reload, read back; null for none or one in no shape it saves. */
@@ -1008,14 +1028,17 @@ function keptCheckOf(text: string | null): KeptCheck | null {
         : {};
     const change = tuneChangeOf(entry.change);
     const covers = coversOf(entry.covers);
+    const beaten = beatenOf(entry.beaten);
     const stamps = Array.isArray(entry.stamps)
       ? entry.stamps.filter((key): key is string => typeof key === "string")
       : [];
     return change &&
       covers &&
+      beaten !== undefined &&
       typeof entry.expected === "string" &&
       typeof entry.longhand === "string"
       ? {
+          beaten,
           change,
           covers,
           expected: entry.expected,
@@ -1382,6 +1405,8 @@ export function startTune(deps: TuneDeps) {
           (file) => !index.files.has(fileFrom(file, one.traced.root))
         ),
         note: source.note,
+        covers: source.covers,
+        beaten: source.beaten,
       });
     }
     if (sources.length > 0) {
@@ -1426,7 +1451,6 @@ export function startTune(deps: TuneDeps) {
       off: traced.off,
       set: traced.set,
       inherited: read.winner.chain[traced.link]?.holder?.name ?? null,
-      covers: traced.covers,
       scopes: { line: scope("line"), every: scope("every") },
     };
   };
@@ -2231,11 +2255,11 @@ export function startTune(deps: TuneDeps) {
     const root = [...chosen.values()][0]?.traced.root ?? "";
     const index = indexOf(root);
     return check.changes.map(
-      ({ change, covers, expected, longhand, stamps }) => {
+      ({ beaten, change, covers, expected, longhand, stamps }) => {
         // Its lines draw at every width; at a width it doesn't reach, an element keeps its own value.
         const reach = stamps
           .flatMap((key) => index.byStamp.get(key) ?? [])
-          .filter((el) => coveredAt(el, covers));
+          .filter((el) => reachedAt(el, covers, beaten));
         const missed = reach.filter(
           (el) => styleOf(el).getPropertyValue(longhand) !== expected
         ).length;
@@ -2291,12 +2315,13 @@ export function startTune(deps: TuneDeps) {
           return [];
         }
         // Elements drawn at widths the change doesn't cover keep their own value.
-        const { covers } = part.traced;
+        const { beaten, covers } = source;
         const reach = reachOf(one, part, source, index).filter((el) =>
-          coveredAt(el, covers)
+          reachedAt(el, covers, beaten)
         );
         return [
           {
+            beaten,
             change,
             covers,
             expected,

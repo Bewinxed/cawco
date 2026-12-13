@@ -132,7 +132,7 @@
   {/if}
 
   <TuneFoot
-    covers={session.covers}
+    widths={session.widths}
     keeping={session.keeping}
     onkeep={() => session.keep()}
     onresetall={() => session.resetAll()}

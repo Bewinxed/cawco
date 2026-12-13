@@ -28,6 +28,7 @@ import {
   stampKey,
   TUNE_SIDES,
   type TuneAsk,
+  type TuneBeaten,
   type TuneCall,
   type TuneCovers,
   type TuneHolder,
@@ -237,19 +238,19 @@ const NO_BAND: Band = {
 };
 
 /**
- * Where a change from breakpoint `from` px up stops, mobile-first: the
- * narrowest wider breakpoint at which another of `owner`'s classes sets the
+ * Where a class written from breakpoint `from` px up stops, mobile-first:
+ * the narrowest of `owner`'s classes of a wider breakpoint that sets the
  * part's property in the same states (`rest`, {@link ClassVariants}), as
- * Tailwind reads what each class writes. Null where none does: it reaches
- * the widest.
+ * Tailwind reads what each class writes, and the width it wins from. Null
+ * where none does: the class reaches the widest.
  */
-function overriddenAbove(
+function widerClass(
   ctx: Ctx,
   owner: Owner,
   winner: TuneWinner,
   from: number,
   rest: string
-): number | null {
+): TuneBeaten | null {
   const { tw } = ctx;
   if (!tw) {
     return null;
@@ -258,7 +259,7 @@ function overriddenAbove(
     longhandOf(winner.property, side)
   );
   const pxOf = new Map(tw.breakpoints.map((one) => [one.name, one.px]));
-  let at: number | null = null;
+  let at: TuneBeaten | null = null;
   for (const token of owner.classes) {
     const variants = variantsOf(tw, token);
     const [name] = variants?.widths ?? [];
@@ -268,16 +269,24 @@ function overriddenAbove(
       variants.widths.length === 1 &&
       px !== undefined &&
       px > from &&
-      (at === null || px < at) &&
+      (at === null || px < at.from) &&
       (writtenBy(tw, token) ?? []).some((one) =>
         longhands.some((longhand) => reaches(one.property, longhand))
       )
     ) {
-      at = px;
+      at = { by: token, from: px };
     }
   }
   return at;
 }
+
+/** The layers Tailwind declares before its utilities (`@layer theme, base, components, utilities`): a rule in one loses to any utility class. */
+const UNDER_UTILITIES = new Set(["theme", "base", "components"]);
+const LAYER = /^@layer\s+([\w-]+)\s*$/u;
+
+/** Whether a rule standing in `conditions` (its group rules, outermost first) is in a layer Tailwind orders under its utilities. */
+const underUtilities = (conditions: string[]): boolean =>
+  conditions.some((one) => UNDER_UTILITIES.has(one.match(LAYER)?.[1] ?? ""));
 
 /**
  * The band a change at the asked width covers, for a value set at every
@@ -297,7 +306,7 @@ function bandAt(ctx: Ctx, owner: Owner, winner: TuneWinner): Band {
     return {
       covers: {
         from: under.px,
-        to: overriddenAbove(ctx, owner, winner, under.px, PLAIN),
+        to: widerClass(ctx, owner, winner, under.px, PLAIN)?.from ?? null,
       },
       kind: "up",
       name: under.name,
@@ -326,7 +335,9 @@ function bandWritten(
     return at && variants
       ? {
           from: at.px,
-          to: overriddenAbove(ctx, setter.owner, winner, at.px, variants.rest),
+          to:
+            widerClass(ctx, setter.owner, winner, at.px, variants.rest)?.from ??
+            null,
         }
       : null;
   }
@@ -938,6 +949,7 @@ async function tracePart(ctx: Ctx, winner: TuneWinner): Promise<PartTraced> {
       setter: fallbackSetter,
       steps,
       band: fallbackBand,
+      covers: fallbackBand.covers,
       token: winner.chain[0]?.token ?? null,
       from: shown,
     };
@@ -949,7 +961,6 @@ async function tracePart(ctx: Ctx, winner: TuneWinner): Promise<PartTraced> {
         set: shown,
         step: null,
         off: null,
-        covers: line.writable ? fallbackBand.covers : NO_BAND.covers,
         scopes: { line, every: refused },
       },
     };
@@ -963,7 +974,16 @@ async function tracePart(ctx: Ctx, winner: TuneWinner): Promise<PartTraced> {
   const shown = shownSet(setter);
   const off =
     onStep || setter.kind === "default" ? null : offOf(setter, winner.sides);
-  const part: Part = { ctx, winner, setter, steps, band, token, from: shown };
+  const part: Part = {
+    ctx,
+    winner,
+    setter,
+    steps,
+    band,
+    covers,
+    token,
+    from: shown,
+  };
   const every = await scoped(() => everyScope(part));
   const line = await scoped(() => lineScope(part, every));
   return {
@@ -973,7 +993,6 @@ async function tracePart(ctx: Ctx, winner: TuneWinner): Promise<PartTraced> {
       set: shown,
       step: onStep ? token : null,
       off,
-      covers,
       scopes: { line, every },
     },
   };
@@ -1025,6 +1044,8 @@ async function scoped(
 /** One part as its scopes are traced. */
 interface Part {
   band: Band;
+  /** The widths a class written for it covers ({@link TuneSource}'s `covers`); a rule it writes says its own. */
+  covers: TuneCovers;
   ctx: Ctx;
   from: string;
   setter: Setter;
@@ -1602,6 +1623,8 @@ async function hitSource(
     reach,
     files,
     note: said.length > 0 ? words.whileHolds(said.join(" && ")) : null,
+    covers: part.covers,
+    beaten: null,
     preview,
     plan: planText(plan),
   };
@@ -1712,6 +1735,15 @@ function ruleSource(
       longhandOf(winner.property, side)
     );
     const { indent } = found;
+    // What it covers is its condition as written; a wider class of the element's stops it only from a layer Tailwind orders under its utilities.
+    const covers: TuneCovers =
+      band.kind === "up"
+        ? { from: band.px, to: null }
+        : { from: null, to: band.px };
+    const beaten =
+      band.kind === "up" && underUtilities(found.conditions)
+        ? widerClass(ctx, setter.owner, winner, band.px, PLAIN)
+        : null;
     const write = `\n${indent}@media ${condition} {\n${indent}  ${found.rule.selector} {\n${longhands.map((one) => `${indent}    ${one}: {step};`).join("\n")}\n${indent}  }\n${indent}}`;
     const plan: TunePlan = {
       tailwind: twEntry(ctx),
@@ -1736,6 +1768,8 @@ function ruleSource(
       reach: { kind: "rule" },
       files: [fromRoot(ctx.host.root, found.file)],
       note: null,
+      covers,
+      beaten,
       preview: {
         kind: "after",
         replaces: null,
@@ -1746,11 +1780,7 @@ function ruleSource(
           ])
         ),
         css: {},
-        // The condition it writes: a rule of the file's own, which no class of the element's stops.
-        band:
-          band.kind === "up"
-            ? { from: band.px, to: null }
-            : { from: null, to: band.px },
+        band: covers,
       },
       plan: planText(plan),
     };
@@ -1778,6 +1808,8 @@ function ruleSource(
     reach: { kind: "rule" },
     files: [fromRoot(ctx.host.root, found.file)],
     note: null,
+    covers: part.covers,
+    beaten: null,
     preview: {
       kind: "in-place",
       replaces: null,
@@ -1834,6 +1866,8 @@ function inlineSource(
     reach: { kind: "stamp", stamp: setter.owner.stamp, signature: [] },
     files: [setter.owner.stamp.file],
     note: null,
+    covers: part.covers,
+    beaten: null,
     preview: {
       kind: "inline",
       replaces: null,
@@ -2277,6 +2311,8 @@ async function addedSource(
     reach: { kind: "stamp", stamp: owner.stamp, signature: [] },
     files: [owner.stamp.file],
     note: null,
+    covers: part.covers,
+    beaten: null,
     preview: {
       kind: "utilities",
       replaces: null,
@@ -2405,6 +2441,8 @@ async function callSiteSource(
     reach: { kind: "call", call: stamp },
     files: [call.call.file],
     note: null,
+    covers: part.covers,
+    beaten: null,
     preview: {
       kind: "utilities",
       replaces: null,
@@ -2461,6 +2499,8 @@ function styleSource(part: Part, code: Code, element: Node): TuneSource {
     reach: { kind: "stamp", stamp: ctx.ask.stamp, signature: [] },
     files: [ctx.ask.stamp.file],
     note: null,
+    covers: part.covers,
+    beaten: null,
     preview: {
       kind: "inline",
       replaces: null,
