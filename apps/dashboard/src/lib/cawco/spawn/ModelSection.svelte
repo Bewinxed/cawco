@@ -173,6 +173,8 @@
     }
   );
   let query = $state("");
+  /** Whether the rows leaving were drawn with their lead column closed. */
+  let leavingUnled = $state(false);
   let list = $state<HTMLDivElement>();
   /**
    * The rail (motion/Rail) shows marks only; the name rides one label that
@@ -244,6 +246,9 @@
     fallback: (node) => crossIn(node),
   });
   const TOOLS = { key: "tools" };
+  /** What stands in the list's place: the swap's own slide while a harness's rows come in, else a fade. */
+  const noneIn = (node: HTMLElement) =>
+    swap.phase === "in" && motionOk.current ? { duration: 0 } : crossIn(node);
   const toolsIn = (node: HTMLElement) =>
     motionOk.current ? receive(node, TOOLS) : crossIn(node);
   const toolsOut = (node: HTMLElement) => {
@@ -302,6 +307,9 @@
     // layer above it, so the two staggers overlap. Swapping only after the
     // exit finished left a dead beat between them, and it also froze `pick`
     // for the whole of that wait.
+    // The rows leaving keep the lead they were drawn with: read from the
+    // harness coming in, their makers' marks flashed in as they left.
+    leavingUnled = untrack(() => oneMaker);
     swap.swap(
       untrack(() => rows),
       HARNESSES.indexOf(next) > HARNESSES.indexOf(untrack(() => listHarness))
@@ -557,10 +565,13 @@
                 class="pointer-events-none absolute top-space-1 right-space-1 left-space-1 grid content-box-start gap-space-1"
                 data-leaving
                 inert
+                style:--row-cols={leavingUnled
+                  ? PICK_ROW_COLS_UNLED
+                  : PICK_ROW_COLS}
               >
                 {#each swap.leaving as entry (entry.id)}
                   <div style:animation={swap.leaveAnim()}>
-                    {@render row(entry, false)}
+                    {@render row(entry, false, leavingUnled)}
                   </div>
                 {/each}
               </div>
@@ -585,11 +596,15 @@
                 </PickRow>
               </div>
             {:else if noResults}
+              <!-- Coming in with a harness switch, it slides in as the first
+                   row would, the old rows leaving as it comes; typed into
+                   being (a search that matches nothing) it fades in. -->
               <div
                 data-slot="none"
                 class="type-meta grid place-items-center gap-space-2 px-space-3 py-space-6 text-center text-pretty text-tx-2"
-                in:crossIn
+                in:noneIn
                 out:crossOut
+                style:animation={swap.rowAnim(0)}
               >
                 {#if unread}
                   {unread}
@@ -655,8 +670,9 @@
           <div
             data-slot="off"
             class="absolute inset-0 overflow-y-auto px-space-3"
-            in:crossIn
+            in:noneIn
             out:crossOut
+            style:animation={swap.rowAnim(0)}
           >
             {#if fix.block && refusal}
               <!-- Its press in the neutral role: Start is the form's one
@@ -687,7 +703,7 @@
      its maker's mark, its name, and its second line: why it can't be picked,
      the limit it is at on the account it would run on (`limitOf`), or its
      id. -->
-{#snippet row(entry: ModelEntry, live: boolean)}
+{#snippet row(entry: ModelEntry, live: boolean, unled = oneMaker)}
   {@const reason =
     unavailable?.(entry) ?? (entry.isCustom ? undefined : offHere(entry))}
   {@const limit = reason ? undefined : limitOf?.(entry.id)}
@@ -728,7 +744,7 @@
     {#snippet lead()}
       <span
         class="grid place-items-center transition-opacity duration-(--duration-fast) ease-out data-gone:opacity-0"
-        data-gone={oneMaker || undefined}
+        data-gone={unled || undefined}
       >
         {#if providerOf(entry.id)}
           <ProviderLogo model={entry.id} size="control" />
