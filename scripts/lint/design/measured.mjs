@@ -191,6 +191,7 @@ export const MEASURED = {
   "src/lib/cawco/waiting/preview/SessionWaitingFixture.svelte": ["--fixture-h"],
   "src/lib/cawco/workspace/DockComposer.svelte": ["--transcript-share"],
   "src/lib/cawco/workspace/fixtures/WorkingAreaFrame.svelte": ["--share"],
+  "src/lib/components/ui/bar-glass/bar-card.svelte": ["--beside-most"],
   "src/lib/components/ui/bar-glass/bar-glass-frame.svelte": [
     "--frame-h",
     "--frame-w",

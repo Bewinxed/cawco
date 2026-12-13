@@ -85,14 +85,15 @@
   };
 </script>
 
-<!-- The open thread, joined to the card's leading edge (BarCard `beside`):
-     padded and scrolling as the floating thread is (PinFloat's surface),
-     its rows scrolling, the card never sideways. -->
+<!-- The open thread, joined to the card's leading edge (BarCard `beside`),
+     kept whole inside the side card it hangs in (`bounds`): padded and
+     scrolling as the floating thread is (PinFloat's surface), its rows
+     scrolling, the card never sideways, as wide as the room it is given. -->
 {#snippet joined()}
   {#if thread}
     {#key threadKey}
       <div
-        class="flex w-xs min-h-0 flex-col gap-space-2 overflow-x-hidden overflow-y-auto overscroll-contain py-space-3"
+        class="flex w-xs max-w-full min-h-0 flex-col gap-space-2 overflow-x-hidden overflow-y-auto overscroll-contain py-space-3"
         data-slot="thread-card"
       >
         {@render thread()}
@@ -111,6 +112,7 @@
     bare
     beside={thread ? joined : null}
     besideLabel={thread ? threadLabel : undefined}
+    bounds={panel}
     escapeKeydownBehavior="ignore"
     interactOutsideBehavior="ignore"
     {label}
