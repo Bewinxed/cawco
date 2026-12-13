@@ -14,7 +14,7 @@
   let { children }: { children: Snippet } = $props();
 </script>
 
-<div class="@container/shell contain-layout pbe-space-8">
+<div class="contain-layout pbe-space-8">
   <header
     class="flex h-control-lg items-center justify-end gap-space-1 ground-here pe-space-3 ps-space-3"
   >

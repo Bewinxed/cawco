@@ -71,7 +71,7 @@
 {/snippet}
 
 <div
-  class="@container/shell contain-layout w-(--frame-w) pbe-space-8"
+  class="contain-layout w-(--frame-w) pbe-space-8"
   style:--frame-w={`${width}px`}
 >
   <header

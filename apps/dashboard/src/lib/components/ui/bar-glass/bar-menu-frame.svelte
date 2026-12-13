@@ -66,7 +66,7 @@
 {/snippet}
 
 <div
-  class="@container/shell relative min-h-(--frame-h) w-full contain-layout p-space-3"
+  class="relative min-h-(--frame-h) w-full contain-layout p-space-3"
   style:--frame-h={`${height}px`}
 >
   <div

@@ -90,8 +90,8 @@
 
   /**
    * His head's side, px: the compacted still fills it, drawn at that size.
-   * The face's box takes it from the glass's form, which follows the shell
-   * container (BarGlass `@max-desk/shell`), not the window: in the wide
+   * The face's box takes it from the glass's form, which follows the
+   * window's width (BarGlass `max-desk`): in the wide
    * bar's group the icon its label pairs with (`icon-16`), on the phone's glass his own
    * glass less the same 4px margin (`--spacing-space-6`). The script
    * reads the box back (`faceSide`), since a container query is the
@@ -619,7 +619,7 @@
     data-slot="rim"
     data-foot={low || undefined}
     aria-hidden="true"
-    class="pointer-events-none absolute start-1/2 top-1/2 size-control-md -translate-1/2 overflow-visible @max-desk/shell:hidden data-foot:transition-[opacity] data-foot:duration-(--duration-base) data-foot:ease-out group-data-joined/tools:data-foot:opacity-0 group-data-joined/tools:data-foot:duration-(--duration-slow)"
+    class="pointer-events-none absolute start-1/2 top-1/2 size-control-md -translate-1/2 overflow-visible max-desk:hidden data-foot:transition-[opacity] data-foot:duration-(--duration-base) data-foot:ease-out group-data-joined/tools:data-foot:opacity-0 group-data-joined/tools:data-foot:duration-(--duration-slow)"
     data-count={count}
     viewBox="0 0 {RING_BOX} {RING_BOX}"
   >
@@ -660,7 +660,7 @@
     data-slot="rim"
     data-foot={low || undefined}
     aria-hidden="true"
-    class="pointer-events-none absolute start-1/2 top-1/2 hidden size-control-sm -translate-1/2 overflow-visible @max-desk/shell:block data-foot:transition-[opacity] data-foot:duration-(--duration-base) data-foot:ease-out group-data-joined/tools:data-foot:opacity-0 group-data-joined/tools:data-foot:duration-(--duration-slow)"
+    class="pointer-events-none absolute start-1/2 top-1/2 hidden size-control-sm -translate-1/2 overflow-visible max-desk:block data-foot:transition-[opacity] data-foot:duration-(--duration-base) data-foot:ease-out group-data-joined/tools:data-foot:opacity-0 group-data-joined/tools:data-foot:duration-(--duration-slow)"
     data-count={count}
     viewBox="{STAND_INSET} {STAND_INSET} {STAND_BOX} {STAND_BOX}"
   >

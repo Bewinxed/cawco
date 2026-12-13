@@ -1,11 +1,11 @@
 <script lang="ts">
   /**
-   * Caw's card hung open from the top bar's glass, in a `shell` container
-   * frame of the width asked for (bar-glass-frame), drawn in place as the
+   * Caw's card hung open from the top bar's glass, in a frame of the width
+   * asked for (bar-glass-frame), drawn in place as the
    * Shell draws it: the card (`glass`, `frame="caw"`) holds `children`, and
    * `page` stands under the bar behind it. Caw's head opens and folds the
-   * card when `oncaw` is given. Its form is the frame's shell, never the
-   * page's: the desk's card at a desk's width, the phone's at a phone's,
+   * card when `oncaw` is given. Its form is the window's (a canvas frame is
+   * a window of its own width): the desk's card at a desk's width, the phone's at a phone's,
    * its trailing side square on the screen's edge.
    */
   import type { Snippet } from "svelte";
@@ -22,7 +22,7 @@
     page,
     children,
   }: {
-    /** The frame's width, px: the shell container's. */
+    /** The frame's width, px: its window's. */
     width: number;
     /** The frame's least height, px: room for the card under the bar. */
     height: number;

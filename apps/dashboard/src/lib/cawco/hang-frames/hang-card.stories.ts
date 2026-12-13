@@ -1,8 +1,8 @@
 /**
  * The hanging card (Component Story Format 3, live components): Caw's
- * card hung open from the top bar's glass, in a `shell` container frame
+ * card hung open from the top bar's glass, in a frame of its own
  * (hang-card-frame), with stand-in rows and no store read. Its form is the
- * frame's width, not the page's: the desk's card, `c-panel-w` wide under
+ * window's width, each story's viewport: the desk's card, `c-panel-w` wide under
  * the glass, at 1440; the phone's, the screen less the bar's leading edge,
  * square on the trailing edge, at 390. And the session card hung from its
  * tab (hang-card-tab-frame), the frame its hang layer: 416px at

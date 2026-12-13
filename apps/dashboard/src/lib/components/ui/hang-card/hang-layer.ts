@@ -1,11 +1,10 @@
 /**
  * The layer a hanging card stands in, given by whatever draws the card's
  * screen: the Shell's (as wide as the window, on the floating layer), or a
- * states frame's (its own box). It is a `shell` container (HangCard's frame
- * rules read its width, `@max-phone/shell`, `100cqi`), and says its height
- * as `--shell-h`, which a container query can't, so it has to say it
- * itself: the window's `100dvh` in the Shell, the frame's own height in a
- * frame. The room a card is placed in is the layer's box (`room`), never
+ * states frame's (its own box). Its width is the window's, which HangCard's
+ * frame rules read (`max-phone`, `100vw`: a states frame is a window of its
+ * own width), and it says its height as `--shell-h`: the window's `100dvh`
+ * in the Shell, the frame's own height in a frame. The room a card is placed in is the layer's box (`room`), never
  * the window. A unique selector each, so a canvas's frames each keep their
  * own.
  */
