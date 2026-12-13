@@ -19051,6 +19051,43 @@
         }
       }
     },
+    "/api/jev/try-again": {
+      "post": {
+        "operationId": "postApiJevTryAgain",
+        "responses": {
+          "200": {
+            "description": "postApiJevTryAgain 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiJevTryAgain200"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "postApiJevTryAgain 409",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiJevTryAgain409"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "postApiJevTryAgain 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiJevTryAgain422"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/jev/typesafe-key": {
       "put": {
         "requestBody": {
@@ -170852,6 +170889,109 @@
               "type"
             ]
           }
+        ]
+      },
+      "postApiJevTryAgain200": {
+        "type": "object",
+        "properties": {
+          "route": {
+            "$ref": "#/components/schemas/JevTroubleRoute"
+          },
+          "suggestWhileTyping": {
+            "type": "boolean"
+          },
+          "trouble": {
+            "$ref": "#/components/schemas/JevTrouble"
+          },
+          "typesafe": {
+            "type": "object",
+            "properties": {
+              "ends": {
+                "type": "string"
+              },
+              "setAt": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "ends"
+            ]
+          }
+        },
+        "required": [
+          "suggestWhileTyping"
+        ]
+      },
+      "postApiJevTryAgain409": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "jev-off-set-typesafe"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              409
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "postApiJevTryAgain422": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "unknown-fields"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              422
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
         ]
       },
       "postApiLfsRefusalsDismiss200": {

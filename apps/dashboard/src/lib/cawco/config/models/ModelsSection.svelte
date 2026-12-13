@@ -174,6 +174,26 @@
    * a suggestion, a meaning rule or fleet watch that fails stays quiet.
    */
   const trouble = $derived(jev?.trouble ? jevTroubleWords(jev.trouble) : null);
+  let tryingAgain = $state(false);
+
+  /**
+   * Asks Jev once more on a route in trouble (hub `POST
+   * /api/jev/try-again`): while the trouble stands no ask is sent, so this
+   * is how the route is tried after credit is added. The answer is Jev's
+   * view: the trouble gone, or set again by the refusal.
+   */
+  async function tryAgain() {
+    tryingAgain = true;
+    jevError = null;
+    const answer = await hubAsk(hub.api.jev["try-again"].post());
+    if (answer.ok) {
+      takeJev(answer.value);
+    } else {
+      jevError = `Jev was not asked again. ${hubSaid(answer.refused)}.`;
+    }
+    tryingAgain = false;
+  }
+
   /** The route line's mark: waits on the person while it is in trouble. */
   const routeStatus = $derived.by(() => {
     if (trouble) {
@@ -554,31 +574,48 @@
       <span>{routeLine}</span>
     </p>
     {#if trouble}
-      <p
-        class="type-meta max-w-measure text-caution"
-        data-testid="jev-trouble"
-        role="status"
+      <div
+        data-slot="trouble"
+        class="flex flex-wrap items-center gap-space-2"
         transition:unfold
       >
-        {trouble.said}
-        {#if trouble.href}
-          <a
-            class="mark-line hitbox pointer-coarse:hitbox:touch-area pointer-fine:hitbox:pointer-area inline-flex items-center gap-space-1 type-meta whitespace-nowrap text-accent no-underline transition-[opacity] duration-(--duration-fast) ease-out hover:text-accent active:opacity-72"
-            href={trouble.href}
-            rel="noreferrer"
-            target="_blank"
-          >
-            <span>{trouble.fix}</span>
-            <IconChevronRight
-              aria-hidden="true"
-              class="size-icon-16"
-              data-box
-            />
-          </a>
-        {:else}
-          {trouble.fix}
-        {/if}
-      </p>
+        <p
+          class="type-meta max-w-measure text-caution"
+          data-testid="jev-trouble"
+          role="status"
+        >
+          {trouble.said}
+          {#if !trouble.href}
+            {trouble.fix}
+          {/if}
+        </p>
+        <div data-slot="actions" class="flex items-center gap-space-2">
+          {#if trouble.href}
+            <a
+              class="mark-line hitbox pointer-coarse:hitbox:touch-area pointer-fine:hitbox:pointer-area inline-flex items-center gap-space-1 type-meta whitespace-nowrap text-accent no-underline transition-[opacity] duration-(--duration-fast) ease-out hover:text-accent active:opacity-72"
+              href={trouble.href}
+              rel="noreferrer"
+              target="_blank"
+            >
+              <span>{trouble.fix}</span>
+              <IconChevronRight
+                aria-hidden="true"
+                class="size-icon-16"
+                data-box
+              />
+            </a>
+          {/if}
+          <Button
+            disabled={savingKey || removingKey}
+            label="Try again"
+            onclick={tryAgain}
+            pending={tryingAgain}
+            pendingLabel="Trying again…"
+            size="sm"
+            variant="neutral"
+          />
+        </div>
+      </div>
     {/if}
     <Field id="typesafe-key" label="TypeSafe key">
       <Input
