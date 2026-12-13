@@ -1,7 +1,7 @@
 /**
- * A stepped loop (a dot-matrix strip: every keyframe but the last eases
- * `steps(1, end)`, so what it draws changes only at its keyframes) told so
- * as its own progress: its effect eases on a `linear()` that holds flat
+ * A stepped loop (a dot-matrix strip: each frame held between a keyframe
+ * where it starts and one where the next starts, so what it draws changes
+ * only there) told so as its own progress: its effect eases on a `linear()` that holds flat
  * across each keyframe's span and jumps at the next, so the strip it draws
  * is the same at every instant, and the engine restyles it only when its
  * frame changes.
@@ -29,37 +29,79 @@
  * between them, and is left as it is.
  */
 
-/** A keyframe's easing that holds its value until the next keyframe. */
-const HOLDS = /^(?:step-end|steps\(1(?:, (?:jump-)?end)?\))$/u;
+/** How far apart two keyframes may stand and still be one step between frames, as a share of the loop (dot-matrix.ts `HOLD`, with room). */
+const STEP = 0.000_01;
+
+/** A keyframe's values, its offset and easing aside: what it draws. */
+const valuesOf = (frame: ComputedKeyframe): string =>
+  JSON.stringify(
+    Object.entries(frame).filter(
+      ([name]) =>
+        !["offset", "computedOffset", "easing", "composite"].includes(name)
+    )
+  );
 
 /** Each stepped loop's held easing, by its keyframes' name; null for one that moves between them. */
 const held = new Map<string, string | null>();
 
 /**
- * The easing that holds `keyframes` flat across each one's span: the middle
- * of the span, which the keyframes' own step-end easing draws as the span's
- * value, and progress 1 at the end, the last keyframe's value, where a loop
- * that plays once stands when it has finished.
+ * The easing that holds `keyframes` flat across each frame's span: a
+ * stepped loop's keyframes come in pairs, a frame where it starts and the
+ * same frame where the next one starts (less dot-matrix.ts's `HOLD`), the
+ * move between them shorter than any screen's frame. The middle of each
+ * frame's span draws that frame; progress 1 at the end, the last
+ * keyframe's value, where a loop that plays once stands when it has
+ * finished. A loop that moves between its keyframes is none of this.
  */
 function heldEasing(keyframes: ComputedKeyframe[]): string | null {
-  if (
-    keyframes.length < 2 ||
-    !keyframes.slice(0, -1).every((frame) => HOLDS.test(frame.easing ?? ""))
-  ) {
+  /** Each frame's span: where it starts, and where the next one does. */
+  const spans: { from: number; to: number }[] = [];
+  let i = 0;
+  while (i < keyframes.length - 1) {
+    const first = keyframes[i];
+    let last = i;
+    while (
+      last + 1 < keyframes.length &&
+      valuesOf(keyframes[last + 1]) === valuesOf(first)
+    ) {
+      last += 1;
+    }
+    const next = keyframes[last + 1];
+    if (!next) {
+      // A loop that plays once holds its last frame to its end.
+      spans.push({ from: first.computedOffset, to: 1 });
+      break;
+    }
+    // The frame's hold ends where the next one starts, or it moves between.
+    if (
+      last === i ||
+      next.computedOffset - keyframes[last].computedOffset > STEP
+    ) {
+      return null;
+    }
+    spans.push({ from: first.computedOffset, to: next.computedOffset });
+    i = last + 1;
+  }
+  if (spans.length === 0) {
     return null;
   }
-  const points: string[] = [];
-  for (const [i, frame] of keyframes.slice(0, -1).entries()) {
-    const from = frame.computedOffset;
-    const to = keyframes[i + 1].computedOffset;
-    if (to > from) {
-      const middle = (from + to) / 2;
-      points.push(`${middle} ${from * 100}%`, `${middle} ${to * 100}%`);
-    }
-  }
+  const points = spans.flatMap(({ from, to }) => {
+    const middle = (from + to) / 2;
+    return [`${middle} ${from * 100}%`, `${middle} ${to * 100}%`];
+  });
   points.push("1 100%");
   return `linear(${points.join(", ")})`;
 }
+
+/**
+ * WebKit runs no animation eased on a `linear()` on its compositor: held so,
+ * every mark was styled in every frame, at rest too (the phone's board, 15
+ * marks: 5.4s of CPU in 20s, iOS 27.2 Simulator). Its loops are left
+ * linear there, which it runs on the compositor and styles in no frame.
+ * `GestureEvent` is WebKit's own (Safari on iOS and macOS).
+ */
+const easesOnCompositor = (): boolean =>
+  typeof window === "undefined" || !("GestureEvent" in window);
 
 /**
  * The write that holds `loop` between its steps, or nothing for a loop that
@@ -69,7 +111,7 @@ function heldEasing(keyframes: ComputedKeyframe[]): string | null {
  */
 export function holdBetweenSteps(loop: CSSAnimation): (() => void) | null {
   const { effect } = loop;
-  if (!(effect instanceof KeyframeEffect)) {
+  if (!(effect instanceof KeyframeEffect && easesOnCompositor())) {
     return null;
   }
   const name = loop.animationName;

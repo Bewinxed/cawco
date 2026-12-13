@@ -48,6 +48,7 @@
     animation-duration: var(--dm-time, 0s);
     animation-iteration-count: infinite;
     animation-fill-mode: both;
+    animation-timing-function: linear;
     animation-delay: calc(
       var(--loop-at, 0s) - var(--dm-time, 0s) * var(--dm-phase, 0)
     );
@@ -253,19 +254,27 @@
   @keyframes dm-5d-idle {
     0% {
       transform: translateY(0px);
-      animation-timing-function: steps(1, end);
+    }
+    62.4999% {
+      transform: translateY(0px);
     }
     62.5% {
       transform: translateY(-15px);
-      animation-timing-function: steps(1, end);
+    }
+    64.9999% {
+      transform: translateY(-15px);
     }
     65% {
       transform: translateY(-30px);
-      animation-timing-function: steps(1, end);
+    }
+    97.4999% {
+      transform: translateY(-30px);
     }
     97.5% {
       transform: translateY(-15px);
-      animation-timing-function: steps(1, end);
+    }
+    99.9999% {
+      transform: translateY(-15px);
     }
     100% {
       transform: translateY(0px);
@@ -294,67 +303,99 @@
   @keyframes dm-5d-working {
     0% {
       transform: translateY(0px);
-      animation-timing-function: steps(1, end);
+    }
+    6.2499% {
+      transform: translateY(0px);
     }
     6.25% {
       transform: translateY(-15px);
-      animation-timing-function: steps(1, end);
+    }
+    12.4999% {
+      transform: translateY(-15px);
     }
     12.5% {
       transform: translateY(-30px);
-      animation-timing-function: steps(1, end);
+    }
+    18.7499% {
+      transform: translateY(-30px);
     }
     18.75% {
       transform: translateY(-45px);
-      animation-timing-function: steps(1, end);
+    }
+    24.9999% {
+      transform: translateY(-45px);
     }
     25% {
       transform: translateY(-60px);
-      animation-timing-function: steps(1, end);
+    }
+    31.2499% {
+      transform: translateY(-60px);
     }
     31.25% {
       transform: translateY(-75px);
-      animation-timing-function: steps(1, end);
+    }
+    37.4999% {
+      transform: translateY(-75px);
     }
     37.5% {
       transform: translateY(-90px);
-      animation-timing-function: steps(1, end);
+    }
+    43.7499% {
+      transform: translateY(-90px);
     }
     43.75% {
       transform: translateY(-105px);
-      animation-timing-function: steps(1, end);
+    }
+    49.9999% {
+      transform: translateY(-105px);
     }
     50% {
       transform: translateY(-120px);
-      animation-timing-function: steps(1, end);
+    }
+    56.2499% {
+      transform: translateY(-120px);
     }
     56.25% {
       transform: translateY(-135px);
-      animation-timing-function: steps(1, end);
+    }
+    62.4999% {
+      transform: translateY(-135px);
     }
     62.5% {
       transform: translateY(-150px);
-      animation-timing-function: steps(1, end);
+    }
+    68.7499% {
+      transform: translateY(-150px);
     }
     68.75% {
       transform: translateY(-165px);
-      animation-timing-function: steps(1, end);
+    }
+    74.9999% {
+      transform: translateY(-165px);
     }
     75% {
       transform: translateY(-180px);
-      animation-timing-function: steps(1, end);
+    }
+    81.2499% {
+      transform: translateY(-180px);
     }
     81.25% {
       transform: translateY(-195px);
-      animation-timing-function: steps(1, end);
+    }
+    87.4999% {
+      transform: translateY(-195px);
     }
     87.5% {
       transform: translateY(-210px);
-      animation-timing-function: steps(1, end);
+    }
+    93.7499% {
+      transform: translateY(-210px);
     }
     93.75% {
       transform: translateY(-225px);
-      animation-timing-function: steps(1, end);
+    }
+    99.9999% {
+      transform: translateY(-225px);
     }
     100% {
       transform: translateY(0px);
@@ -374,99 +415,147 @@
   @keyframes dm-5d-thinking {
     0% {
       transform: translateY(0px);
-      animation-timing-function: steps(1, end);
+    }
+    4.3623% {
+      transform: translateY(0px);
     }
     4.3624% {
       transform: translateY(-15px);
-      animation-timing-function: steps(1, end);
+    }
+    7.5502% {
+      transform: translateY(-15px);
     }
     7.5503% {
       transform: translateY(-30px);
-      animation-timing-function: steps(1, end);
+    }
+    12.9194% {
+      transform: translateY(-30px);
     }
     12.9195% {
       transform: translateY(-45px);
-      animation-timing-function: steps(1, end);
+    }
+    16.4429% {
+      transform: translateY(-45px);
     }
     16.443% {
       transform: translateY(-60px);
-      animation-timing-function: steps(1, end);
+    }
+    19.2952% {
+      transform: translateY(-60px);
     }
     19.2953% {
       transform: translateY(-75px);
-      animation-timing-function: steps(1, end);
+    }
+    25.3355% {
+      transform: translateY(-75px);
     }
     25.3356% {
       transform: translateY(-90px);
-      animation-timing-function: steps(1, end);
+    }
+    29.1945% {
+      transform: translateY(-90px);
     }
     29.1946% {
       transform: translateY(-105px);
-      animation-timing-function: steps(1, end);
+    }
+    32.5502% {
+      transform: translateY(-105px);
     }
     32.5503% {
       transform: translateY(-120px);
-      animation-timing-function: steps(1, end);
+    }
+    37.5838% {
+      transform: translateY(-120px);
     }
     37.5839% {
       transform: translateY(-135px);
-      animation-timing-function: steps(1, end);
+    }
+    40.6039% {
+      transform: translateY(-135px);
     }
     40.604% {
       transform: translateY(-150px);
-      animation-timing-function: steps(1, end);
+    }
+    46.3086% {
+      transform: translateY(-150px);
     }
     46.3087% {
       transform: translateY(-165px);
-      animation-timing-function: steps(1, end);
+    }
+    49.9999% {
+      transform: translateY(-165px);
     }
     50% {
       transform: translateY(-180px);
-      animation-timing-function: steps(1, end);
+    }
+    54.3623% {
+      transform: translateY(-180px);
     }
     54.3624% {
       transform: translateY(-195px);
-      animation-timing-function: steps(1, end);
+    }
+    57.5502% {
+      transform: translateY(-195px);
     }
     57.5503% {
       transform: translateY(-210px);
-      animation-timing-function: steps(1, end);
+    }
+    62.9194% {
+      transform: translateY(-210px);
     }
     62.9195% {
       transform: translateY(-225px);
-      animation-timing-function: steps(1, end);
+    }
+    66.4429% {
+      transform: translateY(-225px);
     }
     66.443% {
       transform: translateY(-240px);
-      animation-timing-function: steps(1, end);
+    }
+    69.2952% {
+      transform: translateY(-240px);
     }
     69.2953% {
       transform: translateY(-255px);
-      animation-timing-function: steps(1, end);
+    }
+    75.3355% {
+      transform: translateY(-255px);
     }
     75.3356% {
       transform: translateY(-270px);
-      animation-timing-function: steps(1, end);
+    }
+    79.1945% {
+      transform: translateY(-270px);
     }
     79.1946% {
       transform: translateY(-285px);
-      animation-timing-function: steps(1, end);
+    }
+    82.5502% {
+      transform: translateY(-285px);
     }
     82.5503% {
       transform: translateY(-300px);
-      animation-timing-function: steps(1, end);
+    }
+    87.5838% {
+      transform: translateY(-300px);
     }
     87.5839% {
       transform: translateY(-315px);
-      animation-timing-function: steps(1, end);
+    }
+    90.6039% {
+      transform: translateY(-315px);
     }
     90.604% {
       transform: translateY(-330px);
-      animation-timing-function: steps(1, end);
+    }
+    96.3086% {
+      transform: translateY(-330px);
     }
     96.3087% {
       transform: translateY(-345px);
-      animation-timing-function: steps(1, end);
+    }
+    99.9999% {
+      transform: translateY(-345px);
     }
     100% {
       transform: translateY(0px);
@@ -486,67 +575,99 @@
   @keyframes dm-5d-loading {
     0% {
       transform: translateY(0px);
-      animation-timing-function: steps(1, end);
+    }
+    6.2499% {
+      transform: translateY(0px);
     }
     6.25% {
       transform: translateY(-15px);
-      animation-timing-function: steps(1, end);
+    }
+    12.4999% {
+      transform: translateY(-15px);
     }
     12.5% {
       transform: translateY(-30px);
-      animation-timing-function: steps(1, end);
+    }
+    18.7499% {
+      transform: translateY(-30px);
     }
     18.75% {
       transform: translateY(-45px);
-      animation-timing-function: steps(1, end);
+    }
+    24.9999% {
+      transform: translateY(-45px);
     }
     25% {
       transform: translateY(-60px);
-      animation-timing-function: steps(1, end);
+    }
+    31.2499% {
+      transform: translateY(-60px);
     }
     31.25% {
       transform: translateY(-75px);
-      animation-timing-function: steps(1, end);
+    }
+    37.4999% {
+      transform: translateY(-75px);
     }
     37.5% {
       transform: translateY(-90px);
-      animation-timing-function: steps(1, end);
+    }
+    43.7499% {
+      transform: translateY(-90px);
     }
     43.75% {
       transform: translateY(-105px);
-      animation-timing-function: steps(1, end);
+    }
+    49.9999% {
+      transform: translateY(-105px);
     }
     50% {
       transform: translateY(-120px);
-      animation-timing-function: steps(1, end);
+    }
+    56.2499% {
+      transform: translateY(-120px);
     }
     56.25% {
       transform: translateY(-135px);
-      animation-timing-function: steps(1, end);
+    }
+    62.4999% {
+      transform: translateY(-135px);
     }
     62.5% {
       transform: translateY(-150px);
-      animation-timing-function: steps(1, end);
+    }
+    68.7499% {
+      transform: translateY(-150px);
     }
     68.75% {
       transform: translateY(-165px);
-      animation-timing-function: steps(1, end);
+    }
+    74.9999% {
+      transform: translateY(-165px);
     }
     75% {
       transform: translateY(-180px);
-      animation-timing-function: steps(1, end);
+    }
+    81.2499% {
+      transform: translateY(-180px);
     }
     81.25% {
       transform: translateY(-195px);
-      animation-timing-function: steps(1, end);
+    }
+    87.4999% {
+      transform: translateY(-195px);
     }
     87.5% {
       transform: translateY(-210px);
-      animation-timing-function: steps(1, end);
+    }
+    93.7499% {
+      transform: translateY(-210px);
     }
     93.75% {
       transform: translateY(-225px);
-      animation-timing-function: steps(1, end);
+    }
+    99.9999% {
+      transform: translateY(-225px);
     }
     100% {
       transform: translateY(0px);
@@ -566,43 +687,63 @@
   @keyframes dm-5d-sending {
     0% {
       transform: translateY(0px);
-      animation-timing-function: steps(1, end);
+    }
+    9.9999% {
+      transform: translateY(0px);
     }
     10% {
       transform: translateY(-15px);
-      animation-timing-function: steps(1, end);
+    }
+    19.9999% {
+      transform: translateY(-15px);
     }
     20% {
       transform: translateY(-30px);
-      animation-timing-function: steps(1, end);
+    }
+    29.9999% {
+      transform: translateY(-30px);
     }
     30% {
       transform: translateY(-45px);
-      animation-timing-function: steps(1, end);
+    }
+    39.9999% {
+      transform: translateY(-45px);
     }
     40% {
       transform: translateY(-60px);
-      animation-timing-function: steps(1, end);
+    }
+    49.9999% {
+      transform: translateY(-60px);
     }
     50% {
       transform: translateY(-75px);
-      animation-timing-function: steps(1, end);
+    }
+    59.9999% {
+      transform: translateY(-75px);
     }
     60% {
       transform: translateY(-90px);
-      animation-timing-function: steps(1, end);
+    }
+    69.9999% {
+      transform: translateY(-90px);
     }
     70% {
       transform: translateY(-105px);
-      animation-timing-function: steps(1, end);
+    }
+    79.9999% {
+      transform: translateY(-105px);
     }
     80% {
       transform: translateY(-120px);
-      animation-timing-function: steps(1, end);
+    }
+    89.9999% {
+      transform: translateY(-120px);
     }
     90% {
       transform: translateY(-135px);
-      animation-timing-function: steps(1, end);
+    }
+    99.9999% {
+      transform: translateY(-135px);
     }
     100% {
       transform: translateY(0px);
@@ -622,35 +763,51 @@
   @keyframes dm-5d-connecting {
     0% {
       transform: translateY(0px);
-      animation-timing-function: steps(1, end);
+    }
+    6.739% {
+      transform: translateY(0px);
     }
     6.7391% {
       transform: translateY(-15px);
-      animation-timing-function: steps(1, end);
+    }
+    13.4782% {
+      transform: translateY(-15px);
     }
     13.4783% {
       transform: translateY(-30px);
-      animation-timing-function: steps(1, end);
+    }
+    35.1086% {
+      transform: translateY(-30px);
     }
     35.1087% {
       transform: translateY(-45px);
-      animation-timing-function: steps(1, end);
+    }
+    49.9999% {
+      transform: translateY(-45px);
     }
     50% {
       transform: translateY(-60px);
-      animation-timing-function: steps(1, end);
+    }
+    56.739% {
+      transform: translateY(-60px);
     }
     56.7391% {
       transform: translateY(-75px);
-      animation-timing-function: steps(1, end);
+    }
+    63.4782% {
+      transform: translateY(-75px);
     }
     63.4783% {
       transform: translateY(-30px);
-      animation-timing-function: steps(1, end);
+    }
+    85.1086% {
+      transform: translateY(-30px);
     }
     85.1087% {
       transform: translateY(-45px);
-      animation-timing-function: steps(1, end);
+    }
+    99.9999% {
+      transform: translateY(-45px);
     }
     100% {
       transform: translateY(0px);
@@ -670,19 +827,27 @@
   @keyframes dm-5d-needs {
     0% {
       transform: translateY(0px);
-      animation-timing-function: steps(1, end);
+    }
+    62.4999% {
+      transform: translateY(0px);
     }
     62.5% {
       transform: translateY(-15px);
-      animation-timing-function: steps(1, end);
+    }
+    64.9999% {
+      transform: translateY(-15px);
     }
     65% {
       transform: translateY(-30px);
-      animation-timing-function: steps(1, end);
+    }
+    97.4999% {
+      transform: translateY(-30px);
     }
     97.5% {
       transform: translateY(-45px);
-      animation-timing-function: steps(1, end);
+    }
+    99.9999% {
+      transform: translateY(-45px);
     }
     100% {
       transform: translateY(0px);
@@ -702,119 +867,177 @@
   @keyframes dm-5d-queued {
     0% {
       transform: translateY(0px);
-      animation-timing-function: steps(1, end);
+    }
+    2.5367% {
+      transform: translateY(0px);
     }
     2.5368% {
       transform: translateY(-15px);
-      animation-timing-function: steps(1, end);
+    }
+    5.0735% {
+      transform: translateY(-15px);
     }
     5.0736% {
       transform: translateY(-30px);
-      animation-timing-function: steps(1, end);
+    }
+    7.6104% {
+      transform: translateY(-30px);
     }
     7.6105% {
       transform: translateY(-45px);
-      animation-timing-function: steps(1, end);
+    }
+    10.1472% {
+      transform: translateY(-45px);
     }
     10.1473% {
       transform: translateY(-60px);
-      animation-timing-function: steps(1, end);
+    }
+    17.7577% {
+      transform: translateY(-60px);
     }
     17.7578% {
       transform: translateY(-75px);
-      animation-timing-function: steps(1, end);
+    }
+    20.2945% {
+      transform: translateY(-75px);
     }
     20.2946% {
       transform: translateY(-90px);
-      animation-timing-function: steps(1, end);
+    }
+    22.8313% {
+      transform: translateY(-90px);
     }
     22.8314% {
       transform: translateY(-105px);
-      animation-timing-function: steps(1, end);
+    }
+    25.3681% {
+      transform: translateY(-105px);
     }
     25.3682% {
       transform: translateY(-120px);
-      animation-timing-function: steps(1, end);
+    }
+    27.905% {
+      transform: translateY(-120px);
     }
     27.9051% {
       transform: translateY(-135px);
-      animation-timing-function: steps(1, end);
+    }
+    35.5154% {
+      transform: translateY(-135px);
     }
     35.5155% {
       transform: translateY(-150px);
-      animation-timing-function: steps(1, end);
+    }
+    38.0523% {
+      transform: translateY(-150px);
     }
     38.0524% {
       transform: translateY(-165px);
-      animation-timing-function: steps(1, end);
+    }
+    40.5891% {
+      transform: translateY(-165px);
     }
     40.5892% {
       transform: translateY(-180px);
-      animation-timing-function: steps(1, end);
+    }
+    43.1259% {
+      transform: translateY(-180px);
     }
     43.126% {
       transform: translateY(-195px);
-      animation-timing-function: steps(1, end);
+    }
+    45.6627% {
+      transform: translateY(-195px);
     }
     45.6628% {
       transform: translateY(-210px);
-      animation-timing-function: steps(1, end);
+    }
+    53.2732% {
+      transform: translateY(-210px);
     }
     53.2733% {
       transform: translateY(-225px);
-      animation-timing-function: steps(1, end);
+    }
+    55.81% {
+      transform: translateY(-225px);
     }
     55.8101% {
       transform: translateY(-240px);
-      animation-timing-function: steps(1, end);
+    }
+    58.3469% {
+      transform: translateY(-240px);
     }
     58.347% {
       transform: translateY(-255px);
-      animation-timing-function: steps(1, end);
+    }
+    60.8837% {
+      transform: translateY(-255px);
     }
     60.8838% {
       transform: translateY(-270px);
-      animation-timing-function: steps(1, end);
+    }
+    63.4205% {
+      transform: translateY(-270px);
     }
     63.4206% {
       transform: translateY(-285px);
-      animation-timing-function: steps(1, end);
+    }
+    71.031% {
+      transform: translateY(-285px);
     }
     71.0311% {
       transform: translateY(-300px);
-      animation-timing-function: steps(1, end);
+    }
+    73.5678% {
+      transform: translateY(-300px);
     }
     73.5679% {
       transform: translateY(-315px);
-      animation-timing-function: steps(1, end);
+    }
+    76.1046% {
+      transform: translateY(-315px);
     }
     76.1047% {
       transform: translateY(-330px);
-      animation-timing-function: steps(1, end);
+    }
+    78.6415% {
+      transform: translateY(-330px);
     }
     78.6416% {
       transform: translateY(-345px);
-      animation-timing-function: steps(1, end);
+    }
+    81.1783% {
+      transform: translateY(-345px);
     }
     81.1784% {
       transform: translateY(-360px);
-      animation-timing-function: steps(1, end);
+    }
+    91.8575% {
+      transform: translateY(-360px);
     }
     91.8576% {
       transform: translateY(-375px);
-      animation-timing-function: steps(1, end);
+    }
+    92.8804% {
+      transform: translateY(-375px);
     }
     92.8805% {
       transform: translateY(-390px);
-      animation-timing-function: steps(1, end);
+    }
+    93.9033% {
+      transform: translateY(-390px);
     }
     93.9034% {
       transform: translateY(-405px);
-      animation-timing-function: steps(1, end);
+    }
+    94.9263% {
+      transform: translateY(-405px);
     }
     94.9264% {
       transform: translateY(-420px);
-      animation-timing-function: steps(1, end);
+    }
+    99.9999% {
+      transform: translateY(-420px);
     }
     100% {
       transform: translateY(0px);
@@ -834,15 +1057,18 @@
   @keyframes dm-5d-done {
     0% {
       transform: translateY(0px);
-      animation-timing-function: steps(1, end);
+    }
+    25.2136% {
+      transform: translateY(0px);
     }
     25.2137% {
       transform: translateY(-15px);
-      animation-timing-function: steps(1, end);
+    }
+    27.8845% {
+      transform: translateY(-15px);
     }
     27.8846% {
       transform: translateY(-30px);
-      animation-timing-function: steps(1, end);
     }
     100% {
       transform: translateY(-30px);
@@ -862,27 +1088,36 @@
   @keyframes dm-5d-failed {
     0% {
       transform: translateY(0px);
-      animation-timing-function: steps(1, end);
+    }
+    19.8717% {
+      transform: translateY(0px);
     }
     19.8718% {
       transform: translateY(-15px);
-      animation-timing-function: steps(1, end);
+    }
+    22.5426% {
+      transform: translateY(-15px);
     }
     22.5427% {
       transform: translateY(-30px);
-      animation-timing-function: steps(1, end);
+    }
+    27.8845% {
+      transform: translateY(-30px);
     }
     27.8846% {
       transform: translateY(-45px);
-      animation-timing-function: steps(1, end);
+    }
+    30.5555% {
+      transform: translateY(-45px);
     }
     30.5556% {
       transform: translateY(-60px);
-      animation-timing-function: steps(1, end);
+    }
+    35.8973% {
+      transform: translateY(-60px);
     }
     35.8974% {
       transform: translateY(-75px);
-      animation-timing-function: steps(1, end);
     }
     100% {
       transform: translateY(-75px);
@@ -902,19 +1137,27 @@
   @keyframes dm-5-idle {
     0% {
       transform: translateY(0px);
-      animation-timing-function: steps(1, end);
+    }
+    62.4999% {
+      transform: translateY(0px);
     }
     62.5% {
       transform: translateY(-20px);
-      animation-timing-function: steps(1, end);
+    }
+    64.9999% {
+      transform: translateY(-20px);
     }
     65% {
       transform: translateY(-40px);
-      animation-timing-function: steps(1, end);
+    }
+    97.4999% {
+      transform: translateY(-40px);
     }
     97.5% {
       transform: translateY(-20px);
-      animation-timing-function: steps(1, end);
+    }
+    99.9999% {
+      transform: translateY(-20px);
     }
     100% {
       transform: translateY(0px);
@@ -943,67 +1186,99 @@
   @keyframes dm-5-working {
     0% {
       transform: translateY(0px);
-      animation-timing-function: steps(1, end);
+    }
+    6.2499% {
+      transform: translateY(0px);
     }
     6.25% {
       transform: translateY(-20px);
-      animation-timing-function: steps(1, end);
+    }
+    12.4999% {
+      transform: translateY(-20px);
     }
     12.5% {
       transform: translateY(-40px);
-      animation-timing-function: steps(1, end);
+    }
+    18.7499% {
+      transform: translateY(-40px);
     }
     18.75% {
       transform: translateY(-60px);
-      animation-timing-function: steps(1, end);
+    }
+    24.9999% {
+      transform: translateY(-60px);
     }
     25% {
       transform: translateY(-80px);
-      animation-timing-function: steps(1, end);
+    }
+    31.2499% {
+      transform: translateY(-80px);
     }
     31.25% {
       transform: translateY(-100px);
-      animation-timing-function: steps(1, end);
+    }
+    37.4999% {
+      transform: translateY(-100px);
     }
     37.5% {
       transform: translateY(-120px);
-      animation-timing-function: steps(1, end);
+    }
+    43.7499% {
+      transform: translateY(-120px);
     }
     43.75% {
       transform: translateY(-140px);
-      animation-timing-function: steps(1, end);
+    }
+    49.9999% {
+      transform: translateY(-140px);
     }
     50% {
       transform: translateY(-160px);
-      animation-timing-function: steps(1, end);
+    }
+    56.2499% {
+      transform: translateY(-160px);
     }
     56.25% {
       transform: translateY(-180px);
-      animation-timing-function: steps(1, end);
+    }
+    62.4999% {
+      transform: translateY(-180px);
     }
     62.5% {
       transform: translateY(-200px);
-      animation-timing-function: steps(1, end);
+    }
+    68.7499% {
+      transform: translateY(-200px);
     }
     68.75% {
       transform: translateY(-220px);
-      animation-timing-function: steps(1, end);
+    }
+    74.9999% {
+      transform: translateY(-220px);
     }
     75% {
       transform: translateY(-240px);
-      animation-timing-function: steps(1, end);
+    }
+    81.2499% {
+      transform: translateY(-240px);
     }
     81.25% {
       transform: translateY(-260px);
-      animation-timing-function: steps(1, end);
+    }
+    87.4999% {
+      transform: translateY(-260px);
     }
     87.5% {
       transform: translateY(-280px);
-      animation-timing-function: steps(1, end);
+    }
+    93.7499% {
+      transform: translateY(-280px);
     }
     93.75% {
       transform: translateY(-300px);
-      animation-timing-function: steps(1, end);
+    }
+    99.9999% {
+      transform: translateY(-300px);
     }
     100% {
       transform: translateY(0px);
@@ -1023,99 +1298,147 @@
   @keyframes dm-5-thinking {
     0% {
       transform: translateY(0px);
-      animation-timing-function: steps(1, end);
+    }
+    4.3623% {
+      transform: translateY(0px);
     }
     4.3624% {
       transform: translateY(-20px);
-      animation-timing-function: steps(1, end);
+    }
+    7.5502% {
+      transform: translateY(-20px);
     }
     7.5503% {
       transform: translateY(-40px);
-      animation-timing-function: steps(1, end);
+    }
+    12.9194% {
+      transform: translateY(-40px);
     }
     12.9195% {
       transform: translateY(-60px);
-      animation-timing-function: steps(1, end);
+    }
+    16.4429% {
+      transform: translateY(-60px);
     }
     16.443% {
       transform: translateY(-80px);
-      animation-timing-function: steps(1, end);
+    }
+    19.2952% {
+      transform: translateY(-80px);
     }
     19.2953% {
       transform: translateY(-100px);
-      animation-timing-function: steps(1, end);
+    }
+    25.3355% {
+      transform: translateY(-100px);
     }
     25.3356% {
       transform: translateY(-120px);
-      animation-timing-function: steps(1, end);
+    }
+    29.1945% {
+      transform: translateY(-120px);
     }
     29.1946% {
       transform: translateY(-140px);
-      animation-timing-function: steps(1, end);
+    }
+    32.5502% {
+      transform: translateY(-140px);
     }
     32.5503% {
       transform: translateY(-160px);
-      animation-timing-function: steps(1, end);
+    }
+    37.5838% {
+      transform: translateY(-160px);
     }
     37.5839% {
       transform: translateY(-180px);
-      animation-timing-function: steps(1, end);
+    }
+    40.6039% {
+      transform: translateY(-180px);
     }
     40.604% {
       transform: translateY(-200px);
-      animation-timing-function: steps(1, end);
+    }
+    46.3086% {
+      transform: translateY(-200px);
     }
     46.3087% {
       transform: translateY(-220px);
-      animation-timing-function: steps(1, end);
+    }
+    49.9999% {
+      transform: translateY(-220px);
     }
     50% {
       transform: translateY(-240px);
-      animation-timing-function: steps(1, end);
+    }
+    54.3623% {
+      transform: translateY(-240px);
     }
     54.3624% {
       transform: translateY(-260px);
-      animation-timing-function: steps(1, end);
+    }
+    57.5502% {
+      transform: translateY(-260px);
     }
     57.5503% {
       transform: translateY(-280px);
-      animation-timing-function: steps(1, end);
+    }
+    62.9194% {
+      transform: translateY(-280px);
     }
     62.9195% {
       transform: translateY(-300px);
-      animation-timing-function: steps(1, end);
+    }
+    66.4429% {
+      transform: translateY(-300px);
     }
     66.443% {
       transform: translateY(-320px);
-      animation-timing-function: steps(1, end);
+    }
+    69.2952% {
+      transform: translateY(-320px);
     }
     69.2953% {
       transform: translateY(-340px);
-      animation-timing-function: steps(1, end);
+    }
+    75.3355% {
+      transform: translateY(-340px);
     }
     75.3356% {
       transform: translateY(-360px);
-      animation-timing-function: steps(1, end);
+    }
+    79.1945% {
+      transform: translateY(-360px);
     }
     79.1946% {
       transform: translateY(-380px);
-      animation-timing-function: steps(1, end);
+    }
+    82.5502% {
+      transform: translateY(-380px);
     }
     82.5503% {
       transform: translateY(-400px);
-      animation-timing-function: steps(1, end);
+    }
+    87.5838% {
+      transform: translateY(-400px);
     }
     87.5839% {
       transform: translateY(-420px);
-      animation-timing-function: steps(1, end);
+    }
+    90.6039% {
+      transform: translateY(-420px);
     }
     90.604% {
       transform: translateY(-440px);
-      animation-timing-function: steps(1, end);
+    }
+    96.3086% {
+      transform: translateY(-440px);
     }
     96.3087% {
       transform: translateY(-460px);
-      animation-timing-function: steps(1, end);
+    }
+    99.9999% {
+      transform: translateY(-460px);
     }
     100% {
       transform: translateY(0px);
@@ -1135,67 +1458,99 @@
   @keyframes dm-5-loading {
     0% {
       transform: translateY(0px);
-      animation-timing-function: steps(1, end);
+    }
+    6.2499% {
+      transform: translateY(0px);
     }
     6.25% {
       transform: translateY(-20px);
-      animation-timing-function: steps(1, end);
+    }
+    12.4999% {
+      transform: translateY(-20px);
     }
     12.5% {
       transform: translateY(-40px);
-      animation-timing-function: steps(1, end);
+    }
+    18.7499% {
+      transform: translateY(-40px);
     }
     18.75% {
       transform: translateY(-60px);
-      animation-timing-function: steps(1, end);
+    }
+    24.9999% {
+      transform: translateY(-60px);
     }
     25% {
       transform: translateY(-80px);
-      animation-timing-function: steps(1, end);
+    }
+    31.2499% {
+      transform: translateY(-80px);
     }
     31.25% {
       transform: translateY(-100px);
-      animation-timing-function: steps(1, end);
+    }
+    37.4999% {
+      transform: translateY(-100px);
     }
     37.5% {
       transform: translateY(-120px);
-      animation-timing-function: steps(1, end);
+    }
+    43.7499% {
+      transform: translateY(-120px);
     }
     43.75% {
       transform: translateY(-140px);
-      animation-timing-function: steps(1, end);
+    }
+    49.9999% {
+      transform: translateY(-140px);
     }
     50% {
       transform: translateY(-160px);
-      animation-timing-function: steps(1, end);
+    }
+    56.2499% {
+      transform: translateY(-160px);
     }
     56.25% {
       transform: translateY(-180px);
-      animation-timing-function: steps(1, end);
+    }
+    62.4999% {
+      transform: translateY(-180px);
     }
     62.5% {
       transform: translateY(-200px);
-      animation-timing-function: steps(1, end);
+    }
+    68.7499% {
+      transform: translateY(-200px);
     }
     68.75% {
       transform: translateY(-220px);
-      animation-timing-function: steps(1, end);
+    }
+    74.9999% {
+      transform: translateY(-220px);
     }
     75% {
       transform: translateY(-240px);
-      animation-timing-function: steps(1, end);
+    }
+    81.2499% {
+      transform: translateY(-240px);
     }
     81.25% {
       transform: translateY(-260px);
-      animation-timing-function: steps(1, end);
+    }
+    87.4999% {
+      transform: translateY(-260px);
     }
     87.5% {
       transform: translateY(-280px);
-      animation-timing-function: steps(1, end);
+    }
+    93.7499% {
+      transform: translateY(-280px);
     }
     93.75% {
       transform: translateY(-300px);
-      animation-timing-function: steps(1, end);
+    }
+    99.9999% {
+      transform: translateY(-300px);
     }
     100% {
       transform: translateY(0px);
@@ -1215,43 +1570,63 @@
   @keyframes dm-5-sending {
     0% {
       transform: translateY(0px);
-      animation-timing-function: steps(1, end);
+    }
+    9.9999% {
+      transform: translateY(0px);
     }
     10% {
       transform: translateY(-20px);
-      animation-timing-function: steps(1, end);
+    }
+    19.9999% {
+      transform: translateY(-20px);
     }
     20% {
       transform: translateY(-40px);
-      animation-timing-function: steps(1, end);
+    }
+    29.9999% {
+      transform: translateY(-40px);
     }
     30% {
       transform: translateY(-60px);
-      animation-timing-function: steps(1, end);
+    }
+    39.9999% {
+      transform: translateY(-60px);
     }
     40% {
       transform: translateY(-80px);
-      animation-timing-function: steps(1, end);
+    }
+    49.9999% {
+      transform: translateY(-80px);
     }
     50% {
       transform: translateY(-100px);
-      animation-timing-function: steps(1, end);
+    }
+    59.9999% {
+      transform: translateY(-100px);
     }
     60% {
       transform: translateY(-120px);
-      animation-timing-function: steps(1, end);
+    }
+    69.9999% {
+      transform: translateY(-120px);
     }
     70% {
       transform: translateY(-140px);
-      animation-timing-function: steps(1, end);
+    }
+    79.9999% {
+      transform: translateY(-140px);
     }
     80% {
       transform: translateY(-160px);
-      animation-timing-function: steps(1, end);
+    }
+    89.9999% {
+      transform: translateY(-160px);
     }
     90% {
       transform: translateY(-180px);
-      animation-timing-function: steps(1, end);
+    }
+    99.9999% {
+      transform: translateY(-180px);
     }
     100% {
       transform: translateY(0px);
@@ -1271,35 +1646,51 @@
   @keyframes dm-5-connecting {
     0% {
       transform: translateY(0px);
-      animation-timing-function: steps(1, end);
+    }
+    6.739% {
+      transform: translateY(0px);
     }
     6.7391% {
       transform: translateY(-20px);
-      animation-timing-function: steps(1, end);
+    }
+    13.4782% {
+      transform: translateY(-20px);
     }
     13.4783% {
       transform: translateY(-40px);
-      animation-timing-function: steps(1, end);
+    }
+    35.1086% {
+      transform: translateY(-40px);
     }
     35.1087% {
       transform: translateY(-60px);
-      animation-timing-function: steps(1, end);
+    }
+    49.9999% {
+      transform: translateY(-60px);
     }
     50% {
       transform: translateY(-80px);
-      animation-timing-function: steps(1, end);
+    }
+    56.739% {
+      transform: translateY(-80px);
     }
     56.7391% {
       transform: translateY(-100px);
-      animation-timing-function: steps(1, end);
+    }
+    63.4782% {
+      transform: translateY(-100px);
     }
     63.4783% {
       transform: translateY(-40px);
-      animation-timing-function: steps(1, end);
+    }
+    85.1086% {
+      transform: translateY(-40px);
     }
     85.1087% {
       transform: translateY(-60px);
-      animation-timing-function: steps(1, end);
+    }
+    99.9999% {
+      transform: translateY(-60px);
     }
     100% {
       transform: translateY(0px);
@@ -1319,19 +1710,27 @@
   @keyframes dm-5-needs {
     0% {
       transform: translateY(0px);
-      animation-timing-function: steps(1, end);
+    }
+    62.4999% {
+      transform: translateY(0px);
     }
     62.5% {
       transform: translateY(-20px);
-      animation-timing-function: steps(1, end);
+    }
+    64.9999% {
+      transform: translateY(-20px);
     }
     65% {
       transform: translateY(-40px);
-      animation-timing-function: steps(1, end);
+    }
+    97.4999% {
+      transform: translateY(-40px);
     }
     97.5% {
       transform: translateY(-60px);
-      animation-timing-function: steps(1, end);
+    }
+    99.9999% {
+      transform: translateY(-60px);
     }
     100% {
       transform: translateY(0px);
@@ -1351,119 +1750,177 @@
   @keyframes dm-5-queued {
     0% {
       transform: translateY(0px);
-      animation-timing-function: steps(1, end);
+    }
+    2.5367% {
+      transform: translateY(0px);
     }
     2.5368% {
       transform: translateY(-20px);
-      animation-timing-function: steps(1, end);
+    }
+    5.0735% {
+      transform: translateY(-20px);
     }
     5.0736% {
       transform: translateY(-40px);
-      animation-timing-function: steps(1, end);
+    }
+    7.6104% {
+      transform: translateY(-40px);
     }
     7.6105% {
       transform: translateY(-60px);
-      animation-timing-function: steps(1, end);
+    }
+    10.1472% {
+      transform: translateY(-60px);
     }
     10.1473% {
       transform: translateY(-80px);
-      animation-timing-function: steps(1, end);
+    }
+    17.7577% {
+      transform: translateY(-80px);
     }
     17.7578% {
       transform: translateY(-100px);
-      animation-timing-function: steps(1, end);
+    }
+    20.2945% {
+      transform: translateY(-100px);
     }
     20.2946% {
       transform: translateY(-120px);
-      animation-timing-function: steps(1, end);
+    }
+    22.8313% {
+      transform: translateY(-120px);
     }
     22.8314% {
       transform: translateY(-140px);
-      animation-timing-function: steps(1, end);
+    }
+    25.3681% {
+      transform: translateY(-140px);
     }
     25.3682% {
       transform: translateY(-160px);
-      animation-timing-function: steps(1, end);
+    }
+    27.905% {
+      transform: translateY(-160px);
     }
     27.9051% {
       transform: translateY(-180px);
-      animation-timing-function: steps(1, end);
+    }
+    35.5154% {
+      transform: translateY(-180px);
     }
     35.5155% {
       transform: translateY(-200px);
-      animation-timing-function: steps(1, end);
+    }
+    38.0523% {
+      transform: translateY(-200px);
     }
     38.0524% {
       transform: translateY(-220px);
-      animation-timing-function: steps(1, end);
+    }
+    40.5891% {
+      transform: translateY(-220px);
     }
     40.5892% {
       transform: translateY(-240px);
-      animation-timing-function: steps(1, end);
+    }
+    43.1259% {
+      transform: translateY(-240px);
     }
     43.126% {
       transform: translateY(-260px);
-      animation-timing-function: steps(1, end);
+    }
+    45.6627% {
+      transform: translateY(-260px);
     }
     45.6628% {
       transform: translateY(-280px);
-      animation-timing-function: steps(1, end);
+    }
+    53.2732% {
+      transform: translateY(-280px);
     }
     53.2733% {
       transform: translateY(-300px);
-      animation-timing-function: steps(1, end);
+    }
+    55.81% {
+      transform: translateY(-300px);
     }
     55.8101% {
       transform: translateY(-320px);
-      animation-timing-function: steps(1, end);
+    }
+    58.3469% {
+      transform: translateY(-320px);
     }
     58.347% {
       transform: translateY(-340px);
-      animation-timing-function: steps(1, end);
+    }
+    60.8837% {
+      transform: translateY(-340px);
     }
     60.8838% {
       transform: translateY(-360px);
-      animation-timing-function: steps(1, end);
+    }
+    63.4205% {
+      transform: translateY(-360px);
     }
     63.4206% {
       transform: translateY(-380px);
-      animation-timing-function: steps(1, end);
+    }
+    71.031% {
+      transform: translateY(-380px);
     }
     71.0311% {
       transform: translateY(-400px);
-      animation-timing-function: steps(1, end);
+    }
+    73.5678% {
+      transform: translateY(-400px);
     }
     73.5679% {
       transform: translateY(-420px);
-      animation-timing-function: steps(1, end);
+    }
+    76.1046% {
+      transform: translateY(-420px);
     }
     76.1047% {
       transform: translateY(-440px);
-      animation-timing-function: steps(1, end);
+    }
+    78.6415% {
+      transform: translateY(-440px);
     }
     78.6416% {
       transform: translateY(-460px);
-      animation-timing-function: steps(1, end);
+    }
+    81.1783% {
+      transform: translateY(-460px);
     }
     81.1784% {
       transform: translateY(-480px);
-      animation-timing-function: steps(1, end);
+    }
+    91.8575% {
+      transform: translateY(-480px);
     }
     91.8576% {
       transform: translateY(-500px);
-      animation-timing-function: steps(1, end);
+    }
+    92.8804% {
+      transform: translateY(-500px);
     }
     92.8805% {
       transform: translateY(-520px);
-      animation-timing-function: steps(1, end);
+    }
+    93.9033% {
+      transform: translateY(-520px);
     }
     93.9034% {
       transform: translateY(-540px);
-      animation-timing-function: steps(1, end);
+    }
+    94.9263% {
+      transform: translateY(-540px);
     }
     94.9264% {
       transform: translateY(-560px);
-      animation-timing-function: steps(1, end);
+    }
+    99.9999% {
+      transform: translateY(-560px);
     }
     100% {
       transform: translateY(0px);
@@ -1483,15 +1940,18 @@
   @keyframes dm-5-done {
     0% {
       transform: translateY(0px);
-      animation-timing-function: steps(1, end);
+    }
+    25.2136% {
+      transform: translateY(0px);
     }
     25.2137% {
       transform: translateY(-20px);
-      animation-timing-function: steps(1, end);
+    }
+    27.8845% {
+      transform: translateY(-20px);
     }
     27.8846% {
       transform: translateY(-40px);
-      animation-timing-function: steps(1, end);
     }
     100% {
       transform: translateY(-40px);
@@ -1511,27 +1971,36 @@
   @keyframes dm-5-failed {
     0% {
       transform: translateY(0px);
-      animation-timing-function: steps(1, end);
+    }
+    19.8717% {
+      transform: translateY(0px);
     }
     19.8718% {
       transform: translateY(-20px);
-      animation-timing-function: steps(1, end);
+    }
+    22.5426% {
+      transform: translateY(-20px);
     }
     22.5427% {
       transform: translateY(-40px);
-      animation-timing-function: steps(1, end);
+    }
+    27.8845% {
+      transform: translateY(-40px);
     }
     27.8846% {
       transform: translateY(-60px);
-      animation-timing-function: steps(1, end);
+    }
+    30.5555% {
+      transform: translateY(-60px);
     }
     30.5556% {
       transform: translateY(-80px);
-      animation-timing-function: steps(1, end);
+    }
+    35.8973% {
+      transform: translateY(-80px);
     }
     35.8974% {
       transform: translateY(-100px);
-      animation-timing-function: steps(1, end);
     }
     100% {
       transform: translateY(-100px);
@@ -1603,19 +2072,27 @@
   @keyframes dm-bar-edge {
     0% {
       transform: translateY(0px);
-      animation-timing-function: steps(1, end);
+    }
+    62.4999% {
+      transform: translateY(0px);
     }
     62.5% {
       transform: translateY(-8px);
-      animation-timing-function: steps(1, end);
+    }
+    64.9999% {
+      transform: translateY(-8px);
     }
     65% {
       transform: translateY(-16px);
-      animation-timing-function: steps(1, end);
+    }
+    97.4999% {
+      transform: translateY(-16px);
     }
     97.5% {
       transform: translateY(-24px);
-      animation-timing-function: steps(1, end);
+    }
+    99.9999% {
+      transform: translateY(-24px);
     }
     100% {
       transform: translateY(0px);
