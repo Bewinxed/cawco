@@ -49,6 +49,7 @@ import { durationMs, timeHandle } from "@cawco/core/wait-targets";
 import { withoutUndefined } from "@cawco/core/without-undefined";
 import { routineToolWords } from "@cawco/core/words/routines";
 import { stepWaitWords } from "@cawco/core/words/step-waits";
+import { workWords } from "@cawco/core/words/work";
 import { linkOfUrl } from "@cawco/providers/registry";
 import { ElysiaStatus, problem } from "elysia";
 import { z } from "zod";
@@ -799,7 +800,7 @@ const TASK_CREATE_SHAPE = {
     .string()
     .optional()
     .describe("The stage it is filed in; default the project's first."),
-  type: z.string().optional().describe("The delegate type to run it."),
+  type: z.string().optional().describe(workWords.typeChoice),
   waits_on: z
     .array(z.string())
     .optional()

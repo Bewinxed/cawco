@@ -4641,6 +4641,11 @@ export const createWorkItems = ({
               held
             )
           : `Started ${sessionLink(instanceId, request.title)}, ${label}: `) +
+        workWords.ranAs(
+          settings.type?.name,
+          settings.model ?? settings.type?.model,
+          settings.effort ?? settings.type?.effort
+        ) +
         (settings.forkOf
           ? `a fork of this conversation on ${harness}${settings.model ? ` (${settings.model})` : ""}, starting with every turn of yours so far, `
           : `a fresh ${harness} session, `) +

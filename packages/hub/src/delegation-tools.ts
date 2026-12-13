@@ -26,6 +26,7 @@ import { REACH_RIGHTS } from "@cawco/core/reach-rights";
 import { REFERENCE_GUIDANCE } from "@cawco/core/references";
 import { kindsLine } from "@cawco/core/words/decides-lines";
 import { reachWords } from "@cawco/core/words/reach";
+import { workWords } from "@cawco/core/words/work";
 import { ElysiaStatus, problem } from "elysia";
 import { z } from "zod";
 import {
@@ -733,12 +734,7 @@ export function handoffTools(view: ToolView) {
             "The full brief; unless forked, all the delegate sees. Write it for an engineer who cannot see this conversation: the goal and what done looks like, what you know and where, the person's constraints, the checks it must pass."
           ),
         title: sessionTitle(),
-        type: z
-          .string()
-          .optional()
-          .describe(
-            "From list_delegate_types: sets harness, model, effort and skills. Default: CawCo's Jev model's pick, else 'medium'."
-          ),
+        type: z.string().optional().describe(workWords.typeChoice),
         harness: z
           .enum(HARNESSES)
           .optional()
