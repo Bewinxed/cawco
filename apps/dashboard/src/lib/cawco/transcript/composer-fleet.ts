@@ -20,6 +20,7 @@ import {
   retryRelaunch,
 } from "../harness-block.svelte";
 import CawFace from "../home/CawFace.svelte";
+import { paneSaid } from "../pane-said.svelte";
 import SkillChip from "../SkillChip.svelte";
 import { boardStore } from "../stores/board.svelte";
 import { replaceQueued } from "../stores/commands.svelte";
@@ -81,6 +82,7 @@ export const composerFleet = {
   },
   mcpServersStore,
   mcpSignInIntent,
+  paneSaid,
   readOlderPage,
   relaunchRefusalOf,
   relaunchUnblocked,

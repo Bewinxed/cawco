@@ -153,7 +153,7 @@ export const handle: Handle = async ({ event, resolve }) => {
   // the browser whether the page is going by loading a data image
   // (lib/cawco/leaving.ts, `loadsRefused`), and a refused ask holds the read.
   response.headers.set("content-security-policy", "frame-ancestors 'self'");
-  // A route that keeps no opener at all (an artifact's own tab, routes/artifact) says so itself.
+  // A route that keeps no opener at all (an artifact's link, routes/artifact) says so itself.
   if (!response.headers.has("cross-origin-opener-policy")) {
     const policy = openerPolicyFor(event.request.headers.get("sec-fetch-site"));
     if (policy) {

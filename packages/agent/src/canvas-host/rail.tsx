@@ -416,6 +416,7 @@ function Item({
 export function Rail({
   api,
   docked,
+  handsBack,
   onPick,
   onRefuse,
   reduced,
@@ -425,6 +426,8 @@ export function Rail({
   api: ExcalidrawImperativeAPI;
   /** The host stands the canvas in its artifact panel: Dock reads Undock, and Remove is not offered. */
   docked: boolean;
+  /** A composer where it stands takes the canvas back: Dock or Undock, and Done. None in an artifact's own tab. */
+  handsBack: boolean;
   /** A tool picked here: the pencil's swap, if one stands, ends. */
   onPick: () => void;
   /** A picked file the canvas won't take, said over its grid. */
@@ -574,12 +577,16 @@ export function Rail({
           <Item action="zoom:actual" glyph="actualSize" label="Actual size" />
           <Item action="zoom:fit" glyph="fit" label="Zoom to fit" />
         </MenuBox>
-        <Box
-          action={docked ? "host:undock" : "host:dock"}
-          glyph="dock"
-          label={docked ? "Undock" : "Dock"}
-        />
-        <Box action="host:done" glyph="done" label="Done" />
+        {handsBack ? (
+          <>
+            <Box
+              action={docked ? "host:undock" : "host:dock"}
+              glyph="dock"
+              label={docked ? "Undock" : "Dock"}
+            />
+            <Box action="host:done" glyph="done" label="Done" />
+          </>
+        ) : null}
         {/* Remove takes the canvas out of the message, which only the composer's holds. */}
         {docked ? null : (
           <Box action="host:remove" glyph="remove" label="Remove" />

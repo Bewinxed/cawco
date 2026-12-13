@@ -108,7 +108,7 @@
   import ThreadSheet from "../preview/ThreadSheet.svelte";
   import Dials from "./Dials.svelte";
   import type { DialValue, DialValues, GraphDial } from "./dials";
-  import { directionsAsked } from "./direction-open.svelte";
+  import { directionsAsked } from "./directions-asked.svelte";
   import { figureOf, pageLang } from "./figures";
   import type { GraphHead } from "./graph-head";
   import { keepUnder, keptUnder } from "./kept";
@@ -161,7 +161,7 @@
   }: {
     /** The line to the stage page: what it said, and what the graph asks of it. */
     link: StageLink;
-    /** The artifact the graph draws: a pick card's open asks it for a direction by it (direction-open.svelte.ts). */
+    /** The artifact the graph draws: a pick card's open asks it for a direction by it (directions-asked.svelte.ts). */
     artifactId?: string;
     /** The props of the state on the stage, as its sheet's page says them, and their writes: the Dials card lists them under the agent's dials. */
     inspector?: SheetInspector | null;

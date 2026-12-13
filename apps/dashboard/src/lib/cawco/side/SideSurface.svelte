@@ -127,7 +127,8 @@
     actions?: Snippet;
     /** The pane's own controls, before Expand and Close, standing by the head's priority rule (head.ts). */
     items?: HeadItem[];
-    onclose: () => void | Promise<void>;
+    /** Close: the card goes from beside the page. None where nothing stands beside it to return to (an artifact's own tab), and no Close is drawn. */
+    onclose?: () => void | Promise<void>;
     closing?: boolean;
     closeFailed?: boolean;
     /** The content stands in the well; false: on the card itself. */
@@ -582,7 +583,7 @@
       label="Close"
       onclick={() => {
         if (!closing) {
-          onclose();
+          onclose?.();
         }
       }}
       tone={closeFailed ? "fail" : "muted"}
@@ -639,7 +640,7 @@
     class="absolute inset-x-0 top-0 z-2 flex h-side-room items-center gap-space-1 px-bar-inset data-[placement=sheet]:pt-space-3 opacity-(--head-shown) hit-gap-x-space-1 coarse:data-fitted:gap-space-2 coarse:data-fitted:hit-gap-x-space-2"
     bind:this={head}
   >
-    {#if placement === "sheet"}
+    {#if placement === "sheet" && onclose}
       {@render closeGlass()}
     {/if}
     {#if switcher && switcherAt === "start"}
@@ -741,7 +742,7 @@
     {#if switcher && switcherAt === "end"}
       {@render switcher()}
     {/if}
-    {#if placement === "beside"}
+    {#if placement === "beside" && onclose}
       {@render closeGlass()}
     {/if}
   </header>

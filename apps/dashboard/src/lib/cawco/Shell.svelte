@@ -603,9 +603,11 @@
   /**
    * The shell's shortcuts (core `SHELL_SHORTCUTS`), from the dashboard's own
    * keys or forwarded from an artifact's page (shell-shortcut.ts): whether
-   * it acted.
+   * it acted. Each is a key, so a card it opens takes the focus with its
+   * ring.
    */
   function act(name: ShellShortcut): boolean {
+    barGlass.byPointer = false;
     switch (name) {
       case "new-session":
         newSession();

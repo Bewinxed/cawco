@@ -36,8 +36,11 @@ export class PaneCanvas {
     y: number;
   } | null>(null);
 
-  /** This session's composer can take the canvas back. */
-  readonly canUndock = $derived.by(() => this.#deps.paneSubject.isCanvas);
+  /** This session's composer can take the canvas back: a page that holds the app's conversations. */
+  readonly canUndock = $derived.by(
+    () =>
+      this.#deps.paneSubject.isCanvas && this.#deps.paneSubject.fleet.composers
+  );
   constructor(deps: PaneCanvasDeps) {
     this.#deps = deps;
     $effect(() => {
@@ -56,8 +59,13 @@ export class PaneCanvas {
         this.stage = one;
         one.slots.panel = slot;
         one.actions.panel = {
-          undock: () => this.giveBack(false),
-          done: () => this.giveBack(true),
+          // Undock and Done hand it to the session's composer, where one can take it.
+          ...(this.canUndock
+            ? {
+                undock: () => this.giveBack(false),
+                done: () => this.giveBack(true),
+              }
+            : {}),
           // A Comment on the canvas's ink opens this panel's composer, as a page's does.
           composer: (data) => this.#deps.composer(data),
         };

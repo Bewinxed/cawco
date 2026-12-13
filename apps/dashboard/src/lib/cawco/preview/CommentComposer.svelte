@@ -45,6 +45,7 @@
     onsubmit,
     onhold,
     onchange,
+    waits = false,
   }: {
     draft: ComposerDraft;
     /** What the send glyph does here, as its label and tooltip. */
@@ -68,6 +69,8 @@
     onhold?: (text: string) => void;
     /** The draft's words or chips moved: the pane keeps them. */
     onchange?: () => void;
+    /** The comments' link to the hub is down: what is sent waits on the device, and the hint says so. */
+    waits?: boolean;
   } = $props();
 
   // The field is asked for once, as the composer opens.
@@ -190,5 +193,6 @@
     {placeholder}
     {sendError}
     {sending}
+    {waits}
   />
 </div>

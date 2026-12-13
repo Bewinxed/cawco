@@ -3,11 +3,6 @@
  */
 import type { Pin } from "@cawco/core/comments/model";
 import { untrack } from "svelte";
-import {
-  type MarkdownFleet,
-  markdownFleetAbove,
-  provideMarkdownFleet,
-} from "../markdown-fleet";
 import { afterPaint } from "../workspace/warm.svelte";
 import type { CommentDrafts } from "./comment-drafts.svelte";
 import { commentAttachments, NEXT_COMMENT } from "./comment-rows";
@@ -33,43 +28,26 @@ export class CommentKit {
    * The comment kit: the composer, the thread and their drafts, loaded once
    * the frame has settled (its page up, or its down page standing), or as soon as a composer or a thread is
    * asked for. They are the conversation's code (the chat composer, the
-   * transcript's pieces), which an artifact's own tab never loads at first
-   * paint (scripts/page-imports-check.ts).
+   * transcript's turns), which no pane loads before its first frame.
    */
   kit = $state.raw<{
     CommentComposer: typeof import("./CommentComposer.svelte").default;
     PinCard: typeof import("./PinCard.svelte").default;
     commentDrafts: typeof import("./comment-drafts.svelte").commentDrafts;
-    /** The open questions of a pin's thread and how each is answered (the asks store's, the conversation's code). */
-    pinQuestions: typeof import("./pin-questions").pinQuestions;
   } | null>(null);
 
   kitLoading: Promise<void> | null = null;
-
-  /**
-   * What a thread's markdown reads of the fleet (markdown-fleet.ts): the
-   * app's, under the app; on an artifact's own tab, the live one, loaded
-   * with the kit, so a thread's references draw as they do in the app from
-   * its first frame.
-   */
-  readonly markdownAbove = markdownFleetAbove();
-
-  ownMarkdown = $state.raw<MarkdownFleet | undefined>(undefined);
 
   loadKit = (): Promise<void> => {
     this.kitLoading ??= Promise.all([
       import("./CommentComposer.svelte"),
       import("./PinCard.svelte"),
       import("./comment-drafts.svelte"),
-      import("./pin-questions"),
-      this.markdownAbove ? null : import("../markdown-live"),
-    ]).then(([composer, card, kept, questions, markdown]) => {
-      this.ownMarkdown = markdown?.liveMarkdown;
+    ]).then(([composer, card, kept]) => {
       this.kit = {
         CommentComposer: composer.default,
         PinCard: card.default,
         commentDrafts: kept.commentDrafts,
-        pinQuestions: questions.pinQuestions,
       };
     });
     return this.kitLoading;
@@ -92,9 +70,6 @@ export class CommentKit {
   });
   constructor(deps: CommentKitDeps) {
     this.#deps = deps;
-    if (!this.markdownAbove) {
-      provideMarkdownFleet(() => this.ownMarkdown);
-    }
     $effect(() => {
       if (this.#deps.previewFrame.settled) {
         return untrack(() => afterPaint(this.loadKit));

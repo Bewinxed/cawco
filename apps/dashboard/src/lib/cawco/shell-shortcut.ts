@@ -1,6 +1,5 @@
 import type { ShellShortcut } from "@cawco/core/shell-shortcuts";
 import { landKey } from "#lib/platform/motion/keyed.svelte.js";
-import { barGlass } from "./bar-glass.svelte";
 
 /**
  * The shell's shortcuts (core `SHELL_SHORTCUTS`) run from one place: the
@@ -30,7 +29,6 @@ export function shellShortcutsAre(
  * ring, as from the dashboard's own keys.
  */
 export function runShellShortcut(name: ShellShortcut): boolean {
-  barGlass.byPointer = false;
   landKey();
   return actions?.(name) ?? false;
 }

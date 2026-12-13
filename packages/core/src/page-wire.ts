@@ -246,8 +246,12 @@ export interface FrameSaysBodies {
   "cawco:pencil-double-tap": Bare;
   /** The page draws its picture now and posts it. */
   "cawco:picture": Bare;
-  /** Where the host stands the canvas: docked in the artifact panel or not. */
-  "cawco:place": { docked?: boolean; inset?: FrameInset };
+  /**
+   * Where the host stands the canvas: docked in the artifact panel or not;
+   * and whether a composer there takes it back (`handsBack`, unsaid as
+   * true): an artifact's own tab holds none, so no Dock, Undock or Done.
+   */
+  "cawco:place": { docked?: boolean; handsBack?: boolean; inset?: FrameInset };
   "cawco:release": Bare;
   "cawco:story-args": { args: Record<string, unknown> | null; story: string };
   "cawco:story-select": { story: string | null };
@@ -314,7 +318,7 @@ export type FrameHeard = Extract<
 /**
  * What a frame said, read: the message and the fields of it that are read,
  * or null for any other value. A hello or a place is read to its theme or
- * docked flag: the rest of either is the overlay's.
+ * its docked and hands-back flags: the rest of either is the overlay's.
  */
 export function frameSaid(value: unknown): FrameHeard | null {
   if (!isRecord(value)) {
@@ -334,7 +338,11 @@ export function frameSaid(value: unknown): FrameHeard | null {
       return theme ? { type: "cawco:theme", theme } : null;
     }
     case "cawco:place":
-      return { type: "cawco:place", docked: value.docked === true };
+      return {
+        type: "cawco:place",
+        docked: value.docked === true,
+        handsBack: value.handsBack !== false,
+      };
     case "cawco:picture":
       return { type: "cawco:picture" };
     case "cawco:pencil-double-tap":

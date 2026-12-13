@@ -2259,6 +2259,14 @@ public enum Words {
 
         public static let tabBack = "Open the dashboard"
 
+        /// An artifact's own tab asked for a browser, whose stream reaches only its session's panel: its heading, its line, and the session's link under it.
+        public static let tabBrowserTitle = "This browser opens beside its session"
+
+        public static let tabBrowserLine = "Watch it or take it over from its session."
+
+        /// A page in its own tab asked to open one of its links (a task, a session, a card of another page): it opens from the dashboard.
+        public static let tabLinkElsewhere = "It was not opened: it opens from the dashboard."
+
         /// The state's way back: the page loaded afresh.
         public static let tryAgain = "Try again"
 

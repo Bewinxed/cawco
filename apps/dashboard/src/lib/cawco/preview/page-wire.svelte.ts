@@ -111,10 +111,15 @@ export class PageWire {
 
   constructor(deps: PageWireDeps) {
     this.#deps = deps;
-    this.links = new FrameLinks(deps.previewFrame.post, deps.instanceId, () => {
-      const { artifact } = deps.paneSubject;
-      return artifact?.kind === "page" ? artifact.id : null;
-    });
+    this.links = new FrameLinks(
+      deps.previewFrame.post,
+      deps.instanceId,
+      () => {
+        const { artifact } = deps.paneSubject;
+        return artifact?.kind === "page" ? artifact.id : null;
+      },
+      deps.paneSubject.fleet.links
+    );
   }
 
   /** What the stage's readers drop from `message` for being past their bounds (core `stageLeftOut`), said on the pane's line. */

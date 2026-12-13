@@ -1,11 +1,12 @@
 /**
- * An artifact's own tab (Projects spec §5.10): its address on the dashboard,
- * `/artifact/<id>`, which every link to it names (the panel's Open in new
- * tab, a pin's Copy link, a task's result, a stale page's way back, the
- * hub's notices), sends the browser on to the artifact's own served
- * address, where nothing of the dashboard loads: the page and its assets,
- * the overlay, and its doc's socket. The overlay draws the comment tools
- * there itself (preview overlay/alone.ts).
+ * An artifact's link (Projects spec §5.10): its address on the dashboard,
+ * `/artifact/<id>`, which every link to it names (a pin's Copy link, the
+ * app's too, a task's result, a stale page's way back, the hub's notices),
+ * sends the browser on to the artifact's own served address, where nothing
+ * of the dashboard loads: the page and its assets, the overlay, and its
+ * doc's socket. The overlay draws the comment tools there itself (preview
+ * overlay/alone.ts). The panel's Open in new tab opens the pane itself in
+ * a tab instead (routes/preview/[id]): its head and all its tools.
  *
  * The hub names where it opens (`GET /api/artifacts/:artifact/tab`: the
  * origin its panel's frame loads, its place there, and a ticket into that

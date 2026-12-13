@@ -62,7 +62,7 @@
   import FindLine from "../find/FindLine.svelte";
   import MentionField from "../find/MentionField.svelte";
   import { carriesFiles } from "../internal-drag";
-  import { type PaneSaid, paneSaid } from "../pane-said.svelte";
+  import type { PaneSaid } from "../pane-said.svelte";
   import { measureRoom } from "../presence";
   import type { SendExtras } from "../send-store";
   import { skillsOf } from "../skill-chips";
@@ -133,6 +133,7 @@
     flush = false,
     fleet,
     find,
+    waits = false,
   }: {
     /**
      * The conversation's half-written message. The composer draws it and
@@ -296,6 +297,12 @@
      * `/mcp auth` need. None on a comment's reply, which loads none of it.
      */
     fleet?: ComposerFleet;
+    /**
+     * What is sent here waits, its way to the agent lost, where no
+     * conversation's fleet says so (a comment, whose doc's link its pane
+     * watches): the field's hint says it waits.
+     */
+    waits?: boolean;
   } = $props();
 
   // The suggestions switch, read once a composer with chips to show asks.
@@ -341,12 +348,15 @@
    * already has.
    */
   const said = $derived(
-    paneSaid(fleet?.sessionsStore.session(showing) ?? undefined)
+    fleet
+      ? fleet.paneSaid(fleet.sessionsStore.session(showing) ?? undefined)
+      : null
   );
   /** The field's hint: the full words where its own width holds them, else their first part. */
   const fieldHint = new FieldHint({
     label: () => label,
-    placeholder: () => (said?.lost ? paneSaidWords.waits : placeholder),
+    placeholder: () =>
+      said?.lost || waits ? paneSaidWords.waits : placeholder,
   });
   /** The suggestion row, for Tab and Shift+Tab. */
   let chips = $state<ReturnType<ComposerFleet["SuggestionChips"]>>();

@@ -10,6 +10,8 @@ import type { NeutralSessionInfo } from "@cawco/core/session-messages";
 import type { FolderReader } from "#lib/components/features/DirectoryPicker.svelte";
 import { didntAnswer } from "../hub/control";
 import { conversationHref } from "../links";
+import { openReference } from "../reference-open.svelte";
+import { followReference, referenceFace } from "../references";
 import { asksStore } from "../stores/asks.svelte";
 import { boardStore } from "../stores/board.svelte";
 import { browsersStore } from "../stores/browsers.svelte";
@@ -22,6 +24,7 @@ import { paneDrafts } from "../transcript/composer-draft.svelte";
 import { speakerName } from "../transcript/speaker";
 import { TRY_AGAIN } from "../unanswered";
 import type { PaneFleet, PaneMachine } from "./pane-fleet";
+import { pinQuestions } from "./pin-questions";
 
 /** A machine's folders over the app's socket, opening on where it was working last. */
 const fleetFolders: FolderReader = {
@@ -109,6 +112,7 @@ export const fleetPane: PaneFleet = {
   },
   preview: (instanceId) => previewsStore.previews[instanceId],
   session: (instanceId) => boardStore.instanceIndex.byId.get(instanceId),
+  threadQuestions: pinQuestions,
   get machines() {
     return machines;
   },
@@ -129,4 +133,13 @@ export const fleetPane: PaneFleet = {
       : undefined;
   },
   folders: fleetFolders,
+  browserView: () => import("./BrowserView.svelte"),
+  composers: true,
+  // A page's references read and open as their chips do in a conversation.
+  links: {
+    faces: () => Promise.resolve(referenceFace),
+    follow: followReference,
+    openArtifact: (artifactId, here) =>
+      openReference(artifactId, { top: true }, here),
+  },
 };

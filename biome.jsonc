@@ -784,6 +784,8 @@
       "includes": [
         "apps/dashboard/src/**/preview/**",
         "!apps/dashboard/src/lib/cawco/preview/**",
+        // An artifact's own tab, a route of the app's (routes/preview/[id]).
+        "!apps/dashboard/src/routes/preview/**",
         "scripts/**/preview/**",
       ],
       "linter": {

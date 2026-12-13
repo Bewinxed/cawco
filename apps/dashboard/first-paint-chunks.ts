@@ -17,8 +17,8 @@
  * - `base`: every route, by Kit's runtime entries and the root layout;
  * - every other layout (`(app)`, `(app)/config`), by itself, for the pages
  *   under it;
- * - each page outside every route group (a project's custom view in the
- *   app's web view), by itself: what a group's
+ * - each page outside every route group (an artifact's own tab, a
+ *   project's custom view in the app's web view), by itself: what a group's
  *   layout shares with one goes in a chunk named for both, so a bare page
  *   never loads the shell's chunk. The owner's rule for those: "an artifact
  *   shouldn't load anything that is not needed for the preview/artifact".
@@ -31,6 +31,16 @@
  * with the automatic splitting, so routes still load lazily and a lazy editor
  * or diagram library is fetched only when drawn. The `/dev/*` routes are no
  * family: they load whatever they share, the shell included.
+ *
+ * A bare page loads what it imports on demand too (an artifact's own tab,
+ * its comment kit once the page settles): a module it reaches only through
+ * a dynamic import, that a layout's first paint loads, goes in a chunk named
+ * for both and `lazy`, which the layout's pages load at first paint and the
+ * bare page as it imports it. In the layout's own chunk it would bring that
+ * chunk, the shell's stores with it, into the bare page. Its chunk is one
+ * page count above the layout's, so the layout's chunk gives it up, and
+ * what it imports is the layout's first paint and the bare page's reach
+ * alike, so nothing of the shell's joins it.
  *
  * A module's dependencies are loaded by every page that loads it, so each
  * lies in a chunk loaded by at least the same pages. The group whose chunk
@@ -181,9 +191,11 @@ const placerOf = (
 /** The module graph as the build has it, the parts read here. */
 interface Graph {
   getModuleIds: () => IterableIterator<string>;
-  getModuleInfo: (
-    id: string
-  ) => { importedIds: readonly string[]; isEntry: boolean } | null;
+  getModuleInfo: (id: string) => {
+    dynamicallyImportedIds: readonly string[];
+    importedIds: readonly string[];
+    isEntry: boolean;
+  } | null;
 }
 
 /**
@@ -243,6 +255,53 @@ const loadersOf = (
     }
   }
   return loaders;
+};
+
+/** Every module `ids` reach, through static imports alone or through dynamic ones too. */
+const reachOf = (
+  graph: Graph,
+  ids: readonly string[],
+  dynamic: boolean
+): Set<string> => {
+  const seen = new Set<string>();
+  const stack = [...ids];
+  while (stack.length > 0) {
+    const id = stack.pop() as string;
+    if (seen.has(id)) {
+      continue;
+    }
+    seen.add(id);
+    const info = graph.getModuleInfo(id);
+    stack.push(...(info?.importedIds ?? []));
+    if (dynamic) {
+      stack.push(...(info?.dynamicallyImportedIds ?? []));
+    }
+  }
+  return seen;
+};
+
+/** What the bare pages (no layout but the root's over them) reach only through a dynamic import, with the pages that do. */
+const bareLazyOf = (
+  graph: Graph,
+  roots: Map<string, string[]>
+): Map<string, Set<string>> => {
+  const layouts = [...roots.keys()].filter(
+    (family) => family !== BASE && !family.startsWith(PAGE)
+  );
+  const lazy = new Map<string, Set<string>>();
+  for (const [family, ids] of roots) {
+    const page = family.startsWith(PAGE) ? family.slice(PAGE.length) : null;
+    if (page === null || layouts.some((layout) => covers(layout, page))) {
+      continue;
+    }
+    const first = reachOf(graph, ids, false);
+    for (const id of reachOf(graph, ids, true)) {
+      if (!first.has(id)) {
+        lazy.set(id, (lazy.get(id) ?? new Set()).add(family));
+      }
+    }
+  }
+  return lazy;
 };
 
 export const firstPaintChunks = (routesDir: string): Plugin => {
@@ -318,9 +377,16 @@ export const firstPaintChunks = (routesDir: string): Plugin => {
         this.error("first-paint chunks: Kit's runtime entries were not found");
       }
       const place = placerOf([...roots.keys()], pages, entries);
+      const bareLazy = bareLazyOf(this, roots);
       for (const [id, loaders] of loadersOf(this, roots)) {
         const chunk = place(loaders);
-        if (chunk) {
+        const lazy = bareLazy.get(id);
+        if (chunk && chunk.name !== BASE && lazy) {
+          chunkOf.set(id, {
+            name: `${chunk.name}_lazy-${chunkName(lazy)}`,
+            pages: chunk.pages + 1,
+          });
+        } else if (chunk) {
           chunkOf.set(id, chunk);
         }
       }

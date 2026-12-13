@@ -458,8 +458,9 @@
     parent={null}
     pin={shown}
     {problem}
-    {...pinQuestions(shown)}
+    questions={pinQuestions(shown)}
     {sheet}
+    waits={sync.state === "lost"}
   />
 {/snippet}
 

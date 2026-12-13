@@ -8,35 +8,30 @@
  * change to its doc, which a revision is). An artifact that keeps no
  * program has none, so its frame is said no faces and opens nothing here.
  *
- * Each reference has its face said to the frame as the dashboard reads it
- * now (references.ts `referenceFace`), again whenever one changes. The
- * frame's two asks to open are answered on one path ({@link heard}): a
- * reference opens as its chip pressed here opens (`followReference`; a
- * task or a to-do beside the conversation the page stands in, read from
- * its context as the class is made), an
- * artifact where a chip of it opens (`openReference`), from the panel of
- * `here`; a reference or an artifact outside the page's links is refused
- * with a sentence.
+ * Each reference has its face said to the frame as the pane's host reads
+ * it now (pane-fleet.ts `PaneLinks.faces`), again whenever one changes. The
+ * frame's two asks to open are answered on one path ({@link heard}), by the
+ * host: a reference opens as its chip pressed there opens (`follow`; a task
+ * or a to-do beside the conversation the page stands in, read from its
+ * context as the class is made), an artifact where a chip of it opens
+ * (`openArtifact`), from the panel of `here`; a reference or an artifact
+ * outside the page's links is refused with a sentence.
  *
- * The registry loads once the page names a reference, and the opener on a
- * press: the artifact's own tab never reaches the conversation's code
- * (page-imports-check.ts), and a page that names none never loads it.
+ * The host's faces load once the page names a reference: a page that names
+ * none never loads them.
  */
 import { isRecord } from "@cawco/core/is-record";
-import { type PageLinks, REFERENCE_FACES } from "@cawco/core/reference-faces";
+import {
+  type PageLinks,
+  REFERENCE_FACES,
+  type ReferenceFace,
+} from "@cawco/core/reference-faces";
 import { decisionsWords } from "@cawco/core/words/decisions";
 import { untrack } from "svelte";
 import { artifactLinks } from "../artifact-api";
 import { besideHere } from "../tasks/beside-here";
+import type { PaneLinks } from "./pane-fleet";
 import { previewOpenArtifact, previewOpenReference } from "./wire";
-
-type Registry = typeof import("../references");
-
-let loading: Promise<Registry> | null = null;
-const registry = (): Promise<Registry> => {
-  loading ??= import("../references");
-  return loading;
-};
 
 /** What the frame says that asks for the links to be read again: its overlay joined, its doc changed. */
 const READ_AGAIN = new Set(["cawco:ready", "cawco:doc"]);
@@ -52,7 +47,8 @@ interface Opening {
 export class FrameLinks {
   /** The page's links, for the artifact they were read for. */
   #links = $state.raw<(PageLinks & { artifact: string }) | null>(null);
-  #registry = $state.raw<Registry | null>(null);
+  /** Each reference's face as the host reads it, once the page names one and the host reads faces. */
+  #faceOf = $state.raw<((href: string) => ReferenceFace | null) | null>(null);
   /** The faces last said, as JSON: the same faces are not said twice. */
   #said = "";
   /** Whether a read of the links is out, and whether another was asked meanwhile. */
@@ -65,33 +61,36 @@ export class FrameLinks {
   /** The conversation the page stands in, which a task chip in it stands its task beside; none in an artifact's own tab. */
   readonly #beside = besideHere();
   readonly #artifact: () => string | null;
+  readonly #host: PaneLinks;
 
   /**
    * Made where a component starts (its context is read then), for the
    * artifact `artifact` names (its host's own word, never the frame's): its
-   * faces are said while it stands.
+   * faces are said while it stands, and its asks opened by `host`.
    */
   constructor(
     post: (message: object) => void,
     here: () => string | undefined,
-    artifact: () => string | null
+    artifact: () => string | null,
+    host: PaneLinks
   ) {
     this.#post = post;
     this.#here = here;
     this.#artifact = artifact;
+    this.#host = host;
     $effect(() => {
       if (this.#artifact()) {
         untrack(() => this.#read());
       }
     });
     $effect(() => {
-      const read = this.#registry;
+      const faceOf = this.#faceOf;
       const links = this.#links;
-      if (!(read && links) || links.artifact !== this.#artifact()) {
+      if (!(faceOf && links) || links.artifact !== this.#artifact()) {
         return;
       }
       const faces = Object.fromEntries(
-        links.references.map((href) => [href, read.referenceFace(href)])
+        links.references.map((href) => [href, faceOf(href)])
       );
       const said = JSON.stringify(faces);
       if (said === this.#said) {
@@ -118,8 +117,8 @@ export class FrameLinks {
       // A frame loaded again hears every face again.
       this.#said = "";
       this.#links = { ...links, artifact };
-      if (links.references.length > 0) {
-        this.#registry = await registry();
+      if (links.references.length > 0 && this.#host.faces) {
+        this.#faceOf = await this.#host.faces();
       }
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error);
@@ -141,12 +140,8 @@ export class FrameLinks {
         id: reference.id,
         linked: (links) => links.references.includes(reference.href),
         refusal: decisionsWords.referenceNotOnPage,
-        open: async () =>
-          (await registry()).followReference(
-            reference.href,
-            this.#here(),
-            this.#beside?.()
-          ),
+        open: () =>
+          this.#host.follow(reference.href, this.#here(), this.#beside?.()),
       };
     }
     const artifact = previewOpenArtifact(data);
@@ -155,12 +150,7 @@ export class FrameLinks {
         id: artifact.id,
         linked: (links) => links.artifacts.includes(artifact.artifact),
         refusal: decisionsWords.artifactNotOnPage,
-        open: async () =>
-          (await import("../reference-open.svelte")).openReference(
-            artifact.artifact,
-            { top: true },
-            this.#here()
-          ),
+        open: () => this.#host.openArtifact(artifact.artifact, this.#here()),
       };
     }
     return null;
