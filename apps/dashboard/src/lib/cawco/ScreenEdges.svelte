@@ -7,9 +7,10 @@
    * controls", and "needs at least 5px of the strip visible to pick up its
    * color" (joshpuckett.me/seamless-mobile-safari). So each edge is a fixed,
    * full-width strip that presses nothing, outside every transformed box
-   * (the root layout draws it straight into the body), 12px tall or the
-   * safe area's depth if that is more, and set 7px past the screen's edge
-   * so 5px of it shows (Joe Bell's refinement there). The document's own
+   * (the root layout draws it straight into the body), 16px tall or the
+   * safe area's depth if that is more, and set 8px past the screen's edge
+   * so 8px of its box stands on screen (Joe Bell's refinement there; the
+   * mask below decides what of it paints). The document's own
    * backgrounds are the same two colours (html the top, body the bottom),
    * and `theme-color` the top.
    *
@@ -20,9 +21,12 @@
    * nothing. Where a page scrolls under the screen's foot (a transcript),
    * the fade would also stand over the composer's glass above it.
    *
-   * The top strip paints only above the safe area, where the status bar is,
-   * through a mask; at a desk (no inset) that is the 7px past the screen's
-   * edge, so it draws nothing over the bar's glass. It keeps its whole box
+   * Each strip paints only past the safe area's line, through a mask: the
+   * top above it, where the status bar is, and the foot below it, where the
+   * home indicator is. At a desk (no inset) that is the part set past the
+   * screen's edge, so neither draws over the bar's glass or the band of
+   * panes, dividers and sidebar along the window's foot (the owner,
+   * 2026-12-13: "even the dividers stop at it"). Each keeps its whole box
    * and its colour, because that is what WebKit reads: "a horizontal
    * candidate must cover at least 90 percent of the viewport width", and the
    * direct read of its computed colour needs both border-box sides over
@@ -143,6 +147,6 @@
   data-slot="edge-bottom"
   data-screen-edge
   aria-hidden="true"
-  class="fixed inset-x-0 -bottom-space-2 z-(--layer-edge-fade) h-edge-bottom pointer-events-none opacity-(--edge-shown) bg-(--edge-bottom-background) transition-[background-color,opacity] duration-(--edge-bottom-durs) ease-out"
+  class="fixed inset-x-0 -bottom-space-2 z-(--layer-edge-fade) h-edge-bottom pointer-events-none edge-mask-bottom opacity-(--edge-shown) bg-(--edge-bottom-background) transition-[background-color,opacity] duration-(--edge-bottom-durs) ease-out"
   style:--edge-bottom-durs="var(--edge-bottom-fade), var(--edge-show-fade)"
 ></div>

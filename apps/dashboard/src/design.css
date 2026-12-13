@@ -1918,11 +1918,19 @@
 @utility rail-hang {
   margin-inline-start: var(--x-hang);
 }
-/* ScreenEdges' top strip paints only above the safe area. */
+/* ScreenEdges' strips paint only past the safe area's line: above it at the
+   top, below it at the foot. */
 @utility edge-mask-top {
   mask-image: linear-gradient(
     to bottom,
     var(--color-tx) calc(var(--spacing-space-2) + env(safe-area-inset-top)),
+    transparent 0
+  );
+}
+@utility edge-mask-bottom {
+  mask-image: linear-gradient(
+    to top,
+    var(--color-tx) calc(var(--spacing-space-2) + env(safe-area-inset-bottom)),
     transparent 0
   );
 }
