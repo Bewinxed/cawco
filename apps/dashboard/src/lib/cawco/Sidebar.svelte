@@ -40,7 +40,6 @@
   import {
     IconArchive,
     IconBox,
-    IconFiles,
     IconMoon,
     IconPlus,
     IconSearch,
@@ -69,7 +68,6 @@
   } from "./config/sections";
   import FolderMenu from "./FolderMenu.svelte";
   import FontMenu from "./FontMenu.svelte";
-  import { files, filesCount } from "./files/files.svelte";
   import { areaIdOf, areas } from "./home/areas.svelte";
   import GroupMenu from "./home/GroupMenu.svelte";
   import GroupParent from "./home/GroupParent.svelte";
@@ -139,7 +137,6 @@
     build,
     held = false,
     onsearch,
-    onfiles,
     narrow,
     sheet = false,
     scroller,
@@ -154,8 +151,6 @@
     held?: boolean;
     /** Opens Jump, from the phone's Search field (Shell owns the palette). */
     onsearch?: () => void;
-    /** Opens Files for the conversation on screen, from its row (Shell owns its drawer and its card). */
-    onfiles?: () => void;
     /** The Shell's live narrow answer: a phone opens Configure on its list. */
     narrow: boolean | null;
     /**
@@ -1004,32 +999,6 @@
           <div {@attach highlight(PILL)}>
             <HighlightRoot />
             <Sidebar.Menu aria-label="Places" gap="tight">
-              {#if onfiles && files.session}
-                {@const count = filesCount(files.session)}
-                <Sidebar.MenuItem>
-                  <Sidebar.MenuButton isActive={false} row="nav">
-                    {#snippet child({ props })}
-                      <button
-                        {...props}
-                        class="select-none {props.class} mark-line"
-                        aria-label={count
-                          ? shellWords.filesCounted(count)
-                          : shellWords.files}
-                        data-sidebar-files
-                        onclick={() => onfiles()}
-                        type="button"
-                      >
-                        <IconFiles class="size-icon-16" data-box /><span
-                          >{shellWords.files}</span
-                        >
-                      </button>
-                    {/snippet}
-                  </Sidebar.MenuButton>
-                  {#if count}
-                    <Sidebar.MenuBadge>{count}</Sidebar.MenuBadge>
-                  {/if}
-                </Sidebar.MenuItem>
-              {/if}
               <Sidebar.MenuItem>
                 <!-- The board is the place while it is on screen; with a
                    conversation or a project open, its row is the one
