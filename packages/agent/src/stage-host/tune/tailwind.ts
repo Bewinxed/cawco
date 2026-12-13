@@ -353,13 +353,36 @@ export const baseOf = (
   };
 };
 
-/** The width variants a class carries, by name: the breakpoints among its variants. */
-export const widthVariantsOf = (tw: Tailwind, candidate: string): string[] => {
+/** A class's variants: the breakpoints among them, by name, and every other as one key, which two classes share when they apply in the same states. */
+export interface ClassVariants {
+  /** The other variants (`hover`, `dark`), as one key; {@link PLAIN} for none. */
+  rest: string;
+  widths: string[];
+}
+
+/** The key of a class with no variant but its breakpoints: one Tune writes from a band (`md:{step}`). */
+export const PLAIN = "[]";
+
+/** A class's variants ({@link ClassVariants}); null for a class Tailwind does not make. */
+export const variantsOf = (
+  tw: Tailwind,
+  candidate: string
+): ClassVariants | null => {
   const [parsed] = parseCandidate(tw, candidate);
+  if (!parsed) {
+    return null;
+  }
   const names = cacheOf(tw).breakpointsSet;
-  return (parsed?.variants ?? [])
-    .map((one) => one.root ?? "")
-    .filter((one) => names.has(one));
+  const widths: string[] = [];
+  const rest: string[] = [];
+  for (const one of parsed.variants) {
+    if (one.root && names.has(one.root)) {
+      widths.push(one.root);
+    } else {
+      rest.push(JSON.stringify(one));
+    }
+  }
+  return { widths, rest: JSON.stringify(rest.sort()) };
 };
 
 /**

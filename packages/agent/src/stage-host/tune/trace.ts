@@ -90,12 +90,13 @@ import {
 import {
   baseOf,
   cssOfMany,
+  PLAIN,
   reaches,
   stepClass,
   type Tailwind,
   tailwindAt,
   tokenOf,
-  widthVariantsOf,
+  variantsOf,
   writtenAfter,
   writtenBy,
 } from "./tailwind";
@@ -235,8 +236,57 @@ const NO_BAND: Band = {
   px: 0,
 };
 
-/** The band a change at the asked width covers, for a value set at every width (story 8: mobile-first at the project's breakpoint). */
-function bandAt(ctx: Ctx): Band {
+/**
+ * Where a change from breakpoint `from` px up stops, mobile-first: the
+ * narrowest wider breakpoint at which another of `owner`'s classes sets the
+ * part's property in the same states (`rest`, {@link ClassVariants}), as
+ * Tailwind reads what each class writes. Null where none does: it reaches
+ * the widest.
+ */
+function overriddenAbove(
+  ctx: Ctx,
+  owner: Owner,
+  winner: TuneWinner,
+  from: number,
+  rest: string
+): number | null {
+  const { tw } = ctx;
+  if (!tw) {
+    return null;
+  }
+  const longhands = winner.sides.map((side) =>
+    longhandOf(winner.property, side)
+  );
+  const pxOf = new Map(tw.breakpoints.map((one) => [one.name, one.px]));
+  let at: number | null = null;
+  for (const token of owner.classes) {
+    const variants = variantsOf(tw, token);
+    const [name] = variants?.widths ?? [];
+    const px = name === undefined ? undefined : pxOf.get(name);
+    if (
+      variants?.rest === rest &&
+      variants.widths.length === 1 &&
+      px !== undefined &&
+      px > from &&
+      (at === null || px < at) &&
+      (writtenBy(tw, token) ?? []).some((one) =>
+        longhands.some((longhand) => reaches(one.property, longhand))
+      )
+    ) {
+      at = px;
+    }
+  }
+  return at;
+}
+
+/**
+ * The band a change at the asked width covers, for a value set at every
+ * width (story 8: mobile-first at the project's breakpoint): from the
+ * breakpoint at or under it up to where another of `owner`'s classes sets
+ * the property, or under the narrowest, where the breakpoint keeps the old
+ * value.
+ */
+function bandAt(ctx: Ctx, owner: Owner, winner: TuneWinner): Band {
   const points = ctx.tw?.breakpoints ?? [];
   const [first] = points;
   if (!first) {
@@ -244,9 +294,11 @@ function bandAt(ctx: Ctx): Band {
   }
   const under = points.filter((one) => one.px <= ctx.ask.width).at(-1);
   if (under) {
-    const next = points.find((one) => one.px > under.px);
     return {
-      covers: { from: under.px, to: next?.px ?? null },
+      covers: {
+        from: under.px,
+        to: overriddenAbove(ctx, owner, winner, under.px, PLAIN),
+      },
       kind: "up",
       name: under.name,
       px: under.px,
@@ -260,16 +312,21 @@ function bandAt(ctx: Ctx): Band {
   };
 }
 
-/** The band a written width condition already covers (`desk:` on a class, `@media (width >= 900px)` round a rule); null where none does. */
-function bandWritten(ctx: Ctx, setter: Setter): TuneCovers | null {
+/** The band a written width condition already covers (`desk:` on a class, from its breakpoint up to where a wider class of the element's sets the property; `@media (width >= 900px)` round a rule); null where none does. */
+function bandWritten(
+  ctx: Ctx,
+  setter: Setter,
+  winner: TuneWinner
+): TuneCovers | null {
   const points = ctx.tw?.breakpoints ?? [];
   if (setter.kind === "class" && ctx.tw) {
-    const [name] = widthVariantsOf(ctx.tw, setter.token);
+    const variants = variantsOf(ctx.tw, setter.token);
+    const [name] = variants?.widths ?? [];
     const at = points.find((one) => one.name === name);
-    return at
+    return at && variants
       ? {
           from: at.px,
-          to: points.find((one) => one.px > at.px)?.px ?? null,
+          to: overriddenAbove(ctx, setter.owner, winner, at.px, variants.rest),
         }
       : null;
   }
@@ -872,7 +929,7 @@ async function tracePart(ctx: Ctx, winner: TuneWinner): Promise<PartTraced> {
       link: fallbackLink,
       owner: ownerOf(ctx, null),
     };
-    const fallbackBand = bandAt(ctx);
+    const fallbackBand = bandAt(ctx, fallbackSetter.owner, winner);
     const shown =
       winner.chain[0]?.set.kind === "rule" ? winner.chain[0].set.selector : "";
     const fallbackPart: Part = {
@@ -900,8 +957,8 @@ async function tracePart(ctx: Ctx, winner: TuneWinner): Promise<PartTraced> {
   const { setter, token } = placedSetter;
   const steps = stepsOf(ctx.host.root, scale, token, ctx.tw, ctx.ask.declared);
   const onStep = token !== null && steps.some((one) => one.token === token);
-  const written = bandWritten(ctx, setter);
-  const band = written ? NO_BAND : bandAt(ctx);
+  const written = bandWritten(ctx, setter, winner);
+  const band = written ? NO_BAND : bandAt(ctx, setter.owner, winner);
   const covers = written ?? band.covers;
   const shown = shownSet(setter);
   const off =
@@ -1689,7 +1746,11 @@ function ruleSource(
           ])
         ),
         css: {},
-        band: band.covers,
+        // The condition it writes: a rule of the file's own, which no class of the element's stops.
+        band:
+          band.kind === "up"
+            ? { from: band.px, to: null }
+            : { from: null, to: band.px },
       },
       plan: planText(plan),
     };
