@@ -772,7 +772,7 @@
       class={wellVariants({
         flush: true,
         class:
-          "relative flex min-h-0 flex-1 in-data-split-flush:rounded-none! in-data-split-flush:shadow-none!",
+          "relative flex min-h-0 flex-1 in-data-split-flush:rounded-none! in-data-split-flush:shadow-none! in-data-preview-sheet:rounded-none! in-data-preview-sheet:shadow-none!",
       })}
       data-slot="well-row"
     >
