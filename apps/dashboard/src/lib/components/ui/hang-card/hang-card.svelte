@@ -849,7 +849,6 @@
         data-hang={rises ? "rises" : ""}
         data-offscreen={(forceMount && !drawn(props)) || undefined}
         class="data-offscreen:invisible"
-        style:pointer-events={pressable(open)}
       >
         {#if clipped}
           <!-- Under the card, so the card paints over all of it but what

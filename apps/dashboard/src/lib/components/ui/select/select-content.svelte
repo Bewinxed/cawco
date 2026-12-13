@@ -87,7 +87,7 @@
 >
   {#snippet child({ props, open })}
     {#if forceMount || drawn(props)}
-      <div {...layer} style:pointer-events={pressable(open)}>
+      <div {...layer}>
         <div {...own(props)} style:pointer-events={pressable(open)}>
           <SelectScrollUpButton />
           <SelectPrimitive.Viewport

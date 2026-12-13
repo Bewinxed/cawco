@@ -259,7 +259,6 @@
             data-offscreen={!seen || undefined}
             data-anchor-glide={morphing || undefined}
             inert={!seen}
-            style:pointer-events={pressable(open)}
           >
             <!-- The label names what the trigger holds, so it changes as the
                  reader types or picks inside the surface. It is set here, on
