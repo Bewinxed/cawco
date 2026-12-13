@@ -232,12 +232,13 @@ function setPoint(point: HTMLElement): void {
  * box comes first in tree order).
  *
  * It and the boxes a spot or a pair stands (`makeSpot`, `makeProxy`) draw
- * nothing of their own, and stay visible: a layer is hidden while its anchor
- * is not visible (`position-visibility`'s initial `anchors-visible`, design.css
- * `[data-kit-layer]`), and an anchor box with `visibility: hidden` counts as
- * not visible. Hidden, every context menu opened and stood open, unseen and
- * taking no press (measured on Chrome 159: the menu's item read
- * `elementFromPoint` as the row under it until the point was made visible).
+ * nothing of their own, and stay visible: an anchor box with `visibility:
+ * hidden` counts as not visible, and Chromium hides a layer whose anchor is
+ * not visible (`position-visibility`'s initial `anchors-visible`). Hidden,
+ * every context menu opened and stood open, unseen and taking no press
+ * (measured on Chrome 159: the menu's item read `elementFromPoint` as the
+ * row under it until the point was made visible). A point is fixed, so no
+ * scroll takes it out of sight (`inSight`).
  */
 function makePoint(layer: HTMLElement): HTMLElement {
   hearPointer();
@@ -321,9 +322,10 @@ function makeProxy(
  * 57px past it (iOS 27.2, 402px wide). On the part kept inside, its area
  * ends at the room's edge, and a layer too wide for it turns.
  *
- * It stands on its anchor as a layer does, so it is hidden while its
- * anchor is out of sight (`position-visibility`), and the layer with it
- * (an anchor box that is not visible hides what stands on it, `makePoint`).
+ * It stands on its anchor as a layer does, so where the engine hides a box
+ * whose anchor is out of sight (`position-visibility`, Chromium) it hides
+ * the seat, and the layer with it (`makePoint`). Every engine's layer is
+ * hidden by the kit then too (`inSight`).
  */
 function makeSeat(
   layer: HTMLElement,
@@ -582,6 +584,14 @@ function hearScroll(): void {
   );
 }
 
+/**
+ * Whether what a layer stands on is in sight: each element the observer
+ * last reported, by whether it intersects the viewport through every box
+ * that clips it. A layer is in sight while all of them are.
+ */
+const allSeen = (seen: Map<Element, boolean>): boolean =>
+  [...seen.values()].every(Boolean);
+
 /** An `overflow` that scrolls what the box holds. */
 const SCROLLS = /auto|scroll/u;
 
@@ -591,8 +601,8 @@ const SCROLLS = /auto|scroll/u;
  * frames, then let go.
  *
  * Mobile Safari (iOS 27.2) leaves a layer's scrolling contents unpainted
- * after the phone turns while the layer is hidden for its anchor
- * (`position-visibility`): the turn's first layout, before any script,
+ * after the phone turns while the layer is hidden for its anchor (by the
+ * engine, `position-visibility`, and the kit, `inSight`): the turn's first layout, before any script,
  * lays the window out at its new size with the anchor out of sight in what
  * scrolls it (New Session's chips, past the foot of a landscape sheet), so
  * the layer is hidden; brought back into sight (`resized`), the layer draws
@@ -876,6 +886,74 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
     let roomAbove: boolean | undefined;
 
     /**
+     * The elements in the page whose place its anchor takes: a spot's
+     * element, a pair's two, else its anchor; none for a point, which is
+     * fixed and never scrolls out of sight.
+     */
+    const standsOn = (): Element[] => {
+      if (!anchor || anchor === point) {
+        return [];
+      }
+      if (spot && anchor === spot.box) {
+        return [spot.within];
+      }
+      if (proxy && anchor === proxy.box) {
+        return [proxy.x, proxy.y];
+      }
+      return [anchor];
+    };
+
+    /**
+     * While it stands open, it is hidden and takes no press whenever what it
+     * stands on is out of sight: scrolled out of what clips it, or out of
+     * the viewport (`data-anchor-out`, design.css), and shown again as it
+     * comes back. An IntersectionObserver with the viewport for its root
+     * clips its target by every box between them, so one observer answers
+     * for every scroller round the anchor, and the engine does the watching
+     * off the main thread. The platform's own rule (`position-visibility:
+     * anchors-visible`) hides it in Chromium too, which agrees: a box clipped
+     * out of its scroller is out of the viewport's sight through it. Mobile
+     * Safari (iOS 27.2) left a tab's menu shown and pressed after its tab
+     * scrolled out of the strip, with `anchors-visible` computed (WebKit
+     * 323302 is that of the document's own scroll).
+     */
+    let sight: { observer: IntersectionObserver; on: Element[] } | null = null;
+    const unwatch = () => {
+      sight?.observer.disconnect();
+      sight = null;
+      delete layer.dataset.anchorOut;
+    };
+    const inSight = () => {
+      const on = standsOn();
+      if (
+        sight &&
+        sight.on.length === on.length &&
+        sight.on.every((el, i) => el === on[i])
+      ) {
+        return;
+      }
+      unwatch();
+      if (on.length === 0) {
+        return;
+      }
+      const seen = new Map<Element, boolean>();
+      const observer = new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+          seen.set(entry.target, entry.isIntersecting);
+        }
+        if (seen.size === on.length && !allSeen(seen)) {
+          layer.dataset.anchorOut = "";
+        } else {
+          delete layer.dataset.anchorOut;
+        }
+      });
+      for (const el of on) {
+        observer.observe(el);
+      }
+      sight = { observer, on };
+    };
+
+    /**
      * Its seat, made at its first anchor, right before the layer: after a
      * point, a spot or a pair it stands on, laid out before it, as a fixed
      * anchor of a fixed box must be.
@@ -905,8 +983,7 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
         if (!anchor || layer.contains(target)) {
           return false;
         }
-        const on = [anchor, spot?.within, proxy?.x, proxy?.y];
-        return on.some((el) => el && target.contains(el));
+        return [anchor, ...standsOn()].some((el) => target.contains(el));
       },
       follow: () => {
         if (!(wasOpen && anchor && seat)) {
@@ -916,6 +993,16 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
         layer.before(seat.box);
         ask(false);
       },
+    };
+
+    /** A new anchor taken: its seat before the layer, and, open, its sight watched. */
+    const standOn = (el: Element | null) => {
+      if (el) {
+        seatBefore();
+      }
+      if (wasOpen || isOpen(surfaceOf(layer))) {
+        inSight();
+      }
     };
 
     const hold = (next: Element | null, glide = false) => {
@@ -929,9 +1016,7 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
           : null;
       rename(anchor, el, name);
       anchor = el;
-      if (el) {
-        seatBefore();
-      }
+      standOn(el);
       if (from && el) {
         glideFrom(layer, from);
       }
@@ -1200,8 +1285,8 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
      * the phone turning. It is placed again on the room there is now; and
      * where a field in it holds the focus, its anchor is first brought back
      * into sight in what scrolls it, so it stays shown (a layer whose anchor
-     * is out of sight is hidden, `position-visibility`) with the field the
-     * person types in. A sheet held to the window's visible height shrank
+     * is out of sight is hidden, `inSight`) with the field the person types
+     * in. A sheet held to the window's visible height shrank
      * under the keyboard and its chip fell out of its body's sight: the
      * layer was hidden, and what was typed went into a field nobody saw.
      * A turn also has what it scrolls made again (`renewScrollers`).
@@ -1212,8 +1297,8 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       }
       const focused = document.activeElement;
       if (focused && layer.contains(focused)) {
-        const sight = spot?.box === anchor ? spot.within : anchor;
-        bringIntoView(sight);
+        const [within] = standsOn();
+        bringIntoView(within ?? anchor);
       }
       ask(false);
       if (turned) {
@@ -1235,10 +1320,12 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
         hearResize();
         followers.add(follower);
         hearScroll();
+        inSight();
       } else if (!open) {
         resizes.delete(resized);
         followers.delete(follower);
         moved.delete(follower);
+        unwatch();
       }
       wasOpen = open;
     };
@@ -1294,6 +1381,7 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       resizes.delete(resized);
       followers.delete(follower);
       moved.delete(follower);
+      unwatch();
       sized.disconnect();
       states.disconnect();
       if (anchor) {

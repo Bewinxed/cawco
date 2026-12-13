@@ -4353,9 +4353,10 @@
    standing on its anchor by CSS anchor positioning, the script writing only
    its area, margins and fallbacks. Hidden while its anchor is out of sight
    (a trigger scrolled out of its scroller), as a layer cut off from what
-   opened it: `position-visibility`'s initial value in every engine
-   (Chromium and WebKit spell it `anchor-visible`, Firefox
-   `anchors-visible`), so it is left unwritten. Its surface fills it as a column, so a cap on the box (the
+   opened it: the kit's own watch (`data-anchor-out` below), on every
+   engine. `position-visibility`'s initial value says the same where an
+   engine keeps it (Chromium; Mobile Safari 27.2 left a tab's menu shown),
+   so it is left unwritten. Its surface fills it as a column, so a cap on the box (the
    fallbacks below) caps the surface, which scrolls what it holds. It
    renders where it opens, in the top layer (ui/top-layer). */
 @layer components {
@@ -4421,6 +4422,16 @@
      menu. Its surface carries `pointer-events` inline (floating-presence
      `pressable`), which yields only to an important one. */
   [data-kit-layer][data-placing] * {
+    pointer-events: none !important;
+  }
+
+  /* While what it stands on is out of sight (`data-anchor-out`,
+     anchored.svelte.ts `inSight`), it is unseen and takes no press, and is
+     back as its anchor comes back into sight. */
+  [data-kit-layer][data-anchor-out] {
+    visibility: hidden;
+  }
+  [data-kit-layer][data-anchor-out] * {
     pointer-events: none !important;
   }
 
