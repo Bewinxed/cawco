@@ -57,6 +57,9 @@
     force,
     meter = null,
     tracks = false,
+    tools,
+    settled,
+    animation,
     class: className,
     onpick,
   }: {
@@ -92,6 +95,18 @@
     tracks?: boolean;
     /** Its box's place in the list around it, with `tracks`. */
     class?: string;
+    /**
+     * Controls of the picked row's own (a model's effort and mode chips),
+     * in the row's trailing tracks over its option, so the row stays one box
+     * under one highlight; their presses are theirs, never a pick. On a
+     * phone they take a line of their own under the name, the option
+     * reaching round them.
+     */
+    tools?: Snippet;
+    /** The pick has settled where its list's selection pill may stand (`data-active`): a list whose rows slide in keeps it off until they land. */
+    settled?: boolean;
+    /** Its box's `animation`, with `tracks`: a list's entrance or leave per row. */
+    animation?: string;
     onpick: () => void;
   } = $props();
 
@@ -175,7 +190,10 @@
      are its own. -->
 <div
   data-slot="pick-row"
-  class={tracks ? ["rows-grid items-center", className] : "row-cells"}
+  class={tracks
+    ? ["rows-grid items-center animate-(--row-anim)", className]
+    : "row-cells"}
+  style:--row-anim={animation}
 >
   <Tip {glide} label={full} lazy side="right" title={name}>
     {#snippet children(tip)}
@@ -205,7 +223,8 @@
           aria-busy={checking || undefined}
           aria-disabled={disabled || undefined}
           aria-selected={picked}
-          class={OPTION}
+          class={[OPTION, tools && "max-phone:row-span-2"]}
+          data-active={settled || undefined}
           data-limited={limited || undefined}
           data-pick-row
           {disabled}
@@ -218,6 +237,14 @@
       {/if}
     {/snippet}
   </Tip>
+  {#if tools}
+    <div
+      data-slot="tools"
+      class="relative col-start-5 col-end-7 row-start-1 flex items-center justify-end max-phone:col-start-4 max-phone:row-start-2 max-phone:pb-space-2"
+    >
+      {@render tools()}
+    </div>
+  {/if}
   {#if force && inMenu}
     <ContextMenu.Item onSelect={force.onforce}>
       {#snippet child({ props })}
