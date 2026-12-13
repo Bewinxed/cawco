@@ -460,6 +460,28 @@ const SCOPE = union([
 ]);
 export type TuneScopeTraced = InferOutput<typeof SCOPE>;
 
+/**
+ * Remove at a scope, as the host traced it: the declaration that gives the
+ * element the value (the winning one, its chain's first link) deleted from
+ * every place in source that writes it for the scope (`plan`, a
+ * {@link TuneRemovePlan}), or why it can't be. `alone` names the part's
+ * sides that can each go without the others (a shorthand split into the
+ * sides that stay); `reach` who the deletion moves, each place's.
+ */
+const REMOVE_TRACED = union([
+  object({
+    removable: literal(true),
+    at: string(),
+    alone: array(picklist(TUNE_SIDE_NAMES)),
+    covers: COVERS,
+    reach: array(REACH_RULE),
+    files: array(string()),
+    plan: string(),
+  }),
+  object({ removable: literal(false), refusal: REFUSAL }),
+]);
+export type TuneRemoveTraced = InferOutput<typeof REMOVE_TRACED>;
+
 /** The host's answer for one of the asked winners. */
 const TRACED_WINNER = object({
   /** Which link of the winner's chain sets it, by its place: what a preview draws after or edits. */
@@ -471,6 +493,8 @@ const TRACED_WINNER = object({
   /** The value off the steps, as written (`px-2`, `13px`); null on a step or for none. */
   off: nullable(string()),
   scopes: object({ line: SCOPE, every: SCOPE }),
+  /** Remove at each scope. */
+  remove: object({ line: REMOVE_TRACED, every: REMOVE_TRACED }),
 });
 export type TuneTracedWinner = InferOutput<typeof TRACED_WINNER>;
 
@@ -522,14 +546,47 @@ export type TuneReach =
   | { sources: TuneReached[]; writable: true }
   | { refusal: TuneRefusal; writable: false };
 
+/** Remove at a scope as the panel reads it: what it moves, counted, and the plan a keep sends back; or why it can't. */
+export type TuneRemoveReach =
+  | {
+      alone: TuneSide[];
+      at: string;
+      /** Files that use it which draw nothing on this page. */
+      beyond: string[];
+      covers: TuneCovers;
+      files: string[];
+      graph: number;
+      here: number;
+      plan: string;
+      removable: true;
+    }
+  | { refusal: TuneRefusal; removable: false };
+
+/**
+ * What the element computes for a part once the declaration that gives it
+ * now is gone (its first side's): the next rule that sets it (`kind`
+ * `rule`, `from` its class or selector), the value its parent hands down
+ * (`inherited`, `from` the parent's name), or the browser's own
+ * (`default`, `from` null).
+ */
+export interface TuneFallback {
+  from: string | null;
+  kind: "rule" | "inherited" | "default";
+  value: string;
+}
+
 /** One group of a field's sides that one declaration sets, as the panel shows it. */
 export interface TunePart {
+  /** What it falls back to once removed; null where nothing on the element sets it. */
+  fallback: TuneFallback | null;
   /** The field it is of ({@link TUNE_FIELDS}). */
   field: string;
   /** Where it inherits from, when it does: the element's name. */
   inherited: string | null;
   /** Off the steps, the class or value as written (`px-2`); null on a step. */
   off: string | null;
+  /** Remove at each scope. */
+  remove: Record<TuneScope, TuneRemoveReach>;
   scopes: Record<TuneScope, TuneReach>;
   /** What sets it, as a person reads it. */
   set: string;
@@ -567,7 +624,7 @@ export interface TuneChange {
   sides: TuneSide[];
   /** Which of the scope's sources, by its place in `sources` (0 where there is one). */
   source: number;
-  /** The step, by token. */
+  /** The step, by token; or a removal of the part's sides ({@link removeStep}). */
   step: string;
 }
 
@@ -632,6 +689,10 @@ export const GRIP_FIELD: Record<
   margin: { property: "margin", field: "all" },
 };
 
+/** Remove as a grip offers it: the field's sides it takes away, those that can go each alone, or why it can't; null where nothing on the element sets the field. */
+export type TuneRemoveOffer =
+  { alone: TuneSide[]; sides: TuneSide[] } | { refusal: TuneRefusal } | null;
+
 /** Everything an on-canvas grip and its click-to-open token popover need. */
 export interface TuneGripState {
   changed: boolean;
@@ -639,6 +700,9 @@ export interface TuneGripState {
   chosen: number;
   manual: string | null;
   off: string | null;
+  remove: TuneRemoveOffer;
+  /** The sides a Remove waiting on the field takes away; none while none waits. */
+  removed: TuneSide[];
   said: string;
   short: string;
   steps: TuneStep[];
@@ -663,6 +727,8 @@ export const emptyGripStates = (): Record<TuneGrip, TuneGripState> => {
     choices: [],
     chosen: 0,
     stop: null,
+    remove: null,
+    removed: [],
   });
   return {
     across: blank(),
@@ -711,6 +777,8 @@ export interface TuneGripped {
   grip: TuneGrip;
   id: string;
   point?: string | null;
+  /** Remove these sides of the grip's field. */
+  remove?: TuneSide[];
   reset?: boolean;
   scope?: TuneScope;
   source?: number;
@@ -781,12 +849,16 @@ const WROTE = object({
   from: string(),
   to: string(),
   scope: picklist(TUNE_SCOPES),
+  removed: optional(boolean()),
 });
 export interface TuneWrote {
   file: string;
+  /** What stood there: the step's class or value it replaced, or the class or declaration a removal took away. */
   from: string;
   lines: { from: number; to: number };
   property: TuneProperty;
+  /** A removal: `sides` of `property` taken away, `to` the classes or declarations of the sides that stay (none where every side went). */
+  removed?: boolean;
   scope: TuneScope;
   sides: TuneSide[];
   to: string;
@@ -872,12 +944,20 @@ export const tuneSelectOf = (value: unknown): TuneSelect | null => {
 };
 
 const STEP = object({ name: string(), token: string(), value: string() });
+const SIDES = array(picklist(TUNE_SIDE_NAMES));
 const GRIP_STATE = object({
   changed: boolean(),
   choices: array(object({ at: string(), index: number() })),
   chosen: number(),
   manual: nullable(string()),
   off: nullable(string()),
+  remove: nullable(
+    union([
+      object({ alone: SIDES, sides: SIDES }),
+      object({ refusal: REFUSAL }),
+    ])
+  ),
+  removed: SIDES,
   said: string(),
   short: string(),
   steps: array(STEP),
@@ -922,10 +1002,32 @@ const REACHED = object({
   plan: string(),
   steps: array(string()),
 });
+const REMOVE_REACHED = union([
+  object({
+    removable: literal(true),
+    alone: SIDES,
+    at: string(),
+    beyond: array(string()),
+    covers: COVERS,
+    files: array(string()),
+    graph: number(),
+    here: number(),
+    plan: string(),
+  }),
+  object({ removable: literal(false), refusal: REFUSAL }),
+]);
 const PART = object({
+  fallback: nullable(
+    object({
+      from: nullable(string()),
+      kind: picklist(["rule", "inherited", "default"]),
+      value: string(),
+    })
+  ),
   field: string(),
   inherited: nullable(string()),
   off: nullable(string()),
+  remove: object({ line: REMOVE_REACHED, every: REMOVE_REACHED }),
   scopes: object({
     line: union([
       object({ writable: literal(true), sources: array(REACHED) }),
@@ -987,6 +1089,7 @@ export const tuneGrippedOf = readAs<TuneGripped>(
     by: optional(number()),
     step: optional(string()),
     point: optional(nullable(string())),
+    remove: optional(array(picklist(TUNE_SIDE_NAMES))),
     reset: optional(boolean()),
     source: optional(number()),
     scope: optional(picklist(TUNE_SCOPES)),
@@ -1285,4 +1388,129 @@ export const planKeyOf = (plan: TunePlan, token: string): string | null => {
 export const plannedText = (plan: TunePlan, token: string): string | null => {
   const key = planKeyOf(plan, token);
   return key === null ? null : plan.write.replaceAll("{step}", key);
+};
+
+/* --- Remove ---------------------------------------------------------- */
+
+/** The step a removal takes: `remove` every side of the part, `remove:<sides>` (`remove:bottom`) those alone. */
+const REMOVE = "remove";
+const REMOVE_PREFIX = `${REMOVE}:`;
+
+/** A removal's step: every side of the part (no sides), or the sides named. */
+export const removeStep = (sides: readonly TuneSide[] = []): string =>
+  sides.length === 0 ? REMOVE : `${REMOVE_PREFIX}${sides.join(",")}`;
+
+/** Whether a change's step is a removal. */
+export const isRemoveStep = (step: string): boolean =>
+  step === REMOVE || step.startsWith(REMOVE_PREFIX);
+
+/** `sides` in the order {@link TUNE_SIDES} writes `property`'s, each once. */
+export const sidesInOrder = (
+  property: TuneProperty,
+  sides: readonly TuneSide[]
+): TuneSide[] =>
+  (TUNE_SIDES[property] as readonly TuneSide[]).filter((one) =>
+    sides.includes(one)
+  );
+
+/** A set of sides as one key: their names in {@link TUNE_SIDES} order, joined. */
+export const sidesKey = (
+  property: TuneProperty,
+  sides: readonly TuneSide[]
+): string => sidesInOrder(property, sides).join(",");
+
+/** The sides a removal step takes off a part of `sides`: every one for `remove`, the named ones for `remove:<sides>`; null for a step that is no removal, or names a side the part hasn't. */
+export const removedSides = (
+  step: string,
+  sides: readonly TuneSide[]
+): TuneSide[] | null => {
+  if (step === REMOVE) {
+    return [...sides];
+  }
+  if (!step.startsWith(REMOVE_PREFIX)) {
+    return null;
+  }
+  const named = step.slice(REMOVE_PREFIX.length).split(",");
+  const picked = sides.filter((one) => named.includes(one));
+  return picked.length === named.length && picked.length > 0 ? picked : null;
+};
+
+/**
+ * One place a removal deletes, as the host traced it: the class or the
+ * declaration that writes the value (`start`/`end`, `text` as it stood),
+ * found again by `anchor` where an edit elsewhere moved it.
+ *
+ * - `sides`: every side of the property it sets, in {@link TUNE_SIDES}
+ *   order (`p-space-2` sets all four);
+ * - `wipe`: what goes when every one of them goes, the space that parts it
+ *   from its neighbours with it;
+ * - `keeps`: what it becomes when some of them go, by the sides that go
+ *   ({@link sidesKey}): the classes or declarations of the sides that stay
+ *   (`px-space-2 pt-space-2`). A set of sides missing can't go alone.
+ */
+export interface TuneRemoveSpan {
+  anchor: { end: number; start: number; text: string };
+  end: number;
+  file: string;
+  keeps: Record<string, string>;
+  sides: TuneSide[];
+  start: number;
+  text: string;
+  wipe: { end: number; start: number; text: string };
+}
+
+/** How the host writes a removal (the page and panel carry it as `plan`, untouched): the part's property and sides, and every place it deletes at the scope. */
+export interface TuneRemovePlan {
+  kind: "remove";
+  property: TuneProperty;
+  scope: TuneScope;
+  sides: TuneSide[];
+  spans: TuneRemoveSpan[];
+}
+
+const SPAN = object({ start: number(), end: number(), text: string() });
+const REMOVE_PLAN = object({
+  kind: literal("remove"),
+  property: picklist(TUNE_PROPERTIES),
+  scope: picklist(TUNE_SCOPES),
+  sides: SIDES,
+  spans: array(
+    object({
+      file: string(),
+      start: number(),
+      end: number(),
+      text: string(),
+      anchor: SPAN,
+      wipe: SPAN,
+      sides: SIDES,
+      keeps: record(string(), string()),
+    })
+  ),
+});
+
+/** A removal's plan as the page and panel carry it. */
+export const removePlanText = (plan: TuneRemovePlan): string =>
+  JSON.stringify(plan);
+
+/** A removal's plan read back on a keep; null for text that is none. */
+export const removePlanOf = (text: string): TuneRemovePlan | null => {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  return readAs<TuneRemovePlan>(REMOVE_PLAN)(value);
+};
+
+/** Whether a computed value is nothing drawn: a zero length, `none`, or a colour with no ink. */
+export const isNothing = (value: string): boolean => {
+  const one = value.trim().toLowerCase();
+  return (
+    one === "" ||
+    one === "none" ||
+    one === "transparent" ||
+    one === "rgba(0, 0, 0, 0)" ||
+    (Number.parseFloat(one) === 0 && !one.includes(" "))
+  );
 };

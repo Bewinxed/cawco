@@ -146,6 +146,32 @@ const refused = (
   refusal: { code, words, offers, pin: "" },
 });
 
+/** Remove at a scope as a writable one's first source would answer it: the class it writes there deleted. */
+const removeAt = (
+  reach: TuneReach,
+  sides: TunePart["sides"]
+): TunePart["remove"]["line"] => {
+  const [first] = reach.writable ? reach.sources : [];
+  return first
+    ? {
+        removable: true,
+        alone: sides,
+        at: first.at,
+        beyond: first.beyond,
+        covers: first.covers,
+        files: first.files,
+        graph: first.graph,
+        here: first.here,
+        plan: first.plan,
+      }
+    : {
+        removable: false,
+        refusal: reach.writable
+          ? { code: "unset", words: "", offers: ["pin"], pin: "" }
+          : reach.refusal,
+      };
+};
+
 const part = (
   field: string,
   sides: TunePart["sides"],
@@ -163,6 +189,11 @@ const part = (
   off,
   inherited: null,
   scopes,
+  remove: {
+    line: removeAt(scopes.line, sides),
+    every: removeAt(scopes.every, sides),
+  },
+  fallback: set ? { value: "0px", kind: "default", from: null } : null,
 });
 
 const tileBranch = (steps: TuneStep[]) =>

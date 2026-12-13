@@ -684,6 +684,45 @@ export function winnersBatch(queries: readonly WinnerQuery[]): Won[] {
   });
 }
 
+/**
+ * What would give each query's element its names were `won` gone: the
+ * candidate or inline style that wins then, by the same probe (`won`'s own
+ * rule left out of it), or nothing; every query in one probe pass.
+ */
+export function runnersUp(
+  queries: readonly {
+    el: Element;
+    names: readonly string[];
+    won: Candidate | "inline";
+  }[]
+): (Candidate | "inline" | null)[] {
+  const asked = queries.map(({ el, names, won }) => ({
+    el,
+    names,
+    candidates: candidatesOf(el, names).candidates.filter(
+      (one) => won === "inline" || one.rule !== won.rule
+    ),
+  }));
+  const undo = applyProbes(buildProbeInserts(asked));
+  const raws = asked.map((query, q) =>
+    query.candidates.length > 0
+      ? styleOf(query.el).getPropertyValue(`${PROBE}-${q}`).trim()
+      : ""
+  );
+  removeProbes(undo);
+  return asked.map((query, q) => {
+    const n = Number.parseInt(raws[q] ?? "", 10);
+    const next =
+      Number.isFinite(n) && n > 0 ? (query.candidates[n - 1] ?? null) : null;
+    const { won } = queries[q] ?? { won: "inline" };
+    return won !== "inline" &&
+      !next?.important &&
+      inlineOf(query.el, query.names)
+      ? "inline"
+      : next;
+  });
+}
+
 /** The opposite of each physical side. */
 const OPPOSITE: Record<string, string> = {
   left: "right",
@@ -745,7 +784,7 @@ export function namesOf(el: Element, longhand: string): string[] {
 const SELECTOR_BOUNDARY = /[\s,.:[>+~){#]/u;
 
 /** Whether `selector` contains class token `.${name}` at a token boundary (so `.text-tx` does not match `.text-tx-2`). */
-function selectorHasClass(selector: string, name: string): boolean {
+export function selectorHasClass(selector: string, name: string): boolean {
   const token = `.${CSS.escape(name)}`;
   let from = 0;
   for (;;) {

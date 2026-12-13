@@ -2,10 +2,14 @@
  * A keep, written by the stage host on Save's path (tsk-618, Decisions:
  * "Writing"; click-to-tune-mechanics.md §3): each kept change's plan, made
  * by the trace, spliced into its file at its span, nothing printed back
- * from a syntax tree. Only a step is written: the step's token must be on
- * the property's scale as the host reads it now, and its text must be the
+ * from a syntax tree. A step is written only where the step's token is on
+ * the property's scale as the host reads it now, and its text is the
  * class that reads that token (Tailwind compiles it and it reads the
- * token's variable) or the token's own `var()`.
+ * token's variable) or the token's own `var()`. A removal deletes the class
+ * or declaration its plan names, or, where some of its sides stay, writes
+ * the classes or longhands the trace made for those; removals of one class
+ * on several sides are taken together, and the sides a step's class added
+ * beside it writes again go with them.
  *
  * A file another writer changed keeps their edit (the 028d4bb1aa re-read):
  * the text the write was made from is read again just before writing, and
@@ -20,16 +24,24 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
 import {
   isManualStep,
+  isRemoveStep,
   manualValueOf,
   planKeyOf,
   plannedText,
   planOf,
   planWritesCssValue,
+  removedSides,
+  removePlanOf,
   SCALE_OF,
+  sidesInOrder,
+  sidesKey,
   type TuneKeep,
   type TunePlan,
   type TuneRefusal,
+  type TuneRemovePlan,
+  type TuneRemoveSpan,
   type TuneScale,
+  type TuneSide,
   type TuneWritten,
   type TuneWrote,
   validManualValue,
@@ -37,6 +49,7 @@ import {
 import { tuneWords as words } from "@cawco/core/words/tune";
 import { stepsOf } from "./scale";
 import {
+  baseOf,
   isThemeShadowClass,
   type Tailwind,
   tailwindAt,
@@ -50,31 +63,24 @@ const MULTILINE = /\.(?:css|svelte)$/u;
 const NODE_MODULES = "/node_modules/";
 const SPACES = /\s+/u;
 
-/** A refusal of a kept change, with the pin the agent gets in its place: the change's from → to and where, when its plan says them. */
+/** Why a kept change can't be written, with the pin the agent gets in its place. */
 const refused = (
   code: string,
   said: string,
-  change?: { plan: TunePlan; to: string }
-): TuneRefusal => ({
-  code,
-  words: said,
-  offers: ["pin"],
-  pin: change
-    ? words.pin(
-        change.plan.file,
-        change.plan.property,
-        change.plan.from,
-        change.to,
-        said
-      )
-    : said,
-});
+  pin: (said: string) => string = (one) => one
+): TuneRefusal => ({ code, words: said, offers: ["pin"], pin: pin(said) });
 
-/** A checked change as its refusal's pin names it: its plan, and the class or value it was to write. */
-const pinned = (one: Checked): { plan: TunePlan; to: string } => ({
-  plan: one.plan,
-  to: one.plan.keys[one.step] ?? one.step,
-});
+/** A step's pin: the change's from → to and where. */
+const stepPin =
+  (plan: TunePlan, to: string) =>
+  (said: string): string =>
+    words.pin(plan.file, plan.property, plan.from, to, said);
+
+/** A removal's pin: what to take away, and where. */
+const removePin =
+  (plan: TuneRemovePlan, span: TuneRemoveSpan) =>
+  (said: string): string =>
+    words.removePin(span.file, plan.property, span.text, said);
 
 /** Whether `token` is a step of `scale` as the project lists it now: the manifest's list, the theme's namespaces, or the family's custom properties. */
 function onScale(
@@ -108,38 +114,57 @@ function writesStep(text: string, token: string, tw: Tailwind | null): boolean {
   );
 }
 
-/** Where a plan's span stands in `text` now: where the trace saw it, else where its anchor moved to; null where either changed. */
+/** A stretch of a file a write replaces as the trace saw it, and the longer stretch round it by which it is found again. */
+interface Spot {
+  anchor: { end: number; start: number; text: string };
+  end: number;
+  start: number;
+  text: string;
+}
+
+/** Where a spot stands in `text` now: where the trace saw it, else where its anchor moved to; null where either changed. */
 function spanIn(
   text: string,
-  plan: TunePlan
+  spot: Spot
 ): { end: number; start: number } | null {
-  const { anchor } = plan;
+  const { anchor } = spot;
   if (
     text.slice(anchor.start, anchor.end) === anchor.text &&
-    text.slice(plan.start, plan.end) === plan.text
+    text.slice(spot.start, spot.end) === spot.text
   ) {
-    return { start: plan.start, end: plan.end };
+    return { start: spot.start, end: spot.end };
   }
   const at = text.indexOf(anchor.text);
   if (at === -1 || text.indexOf(anchor.text, at + 1) !== -1) {
     return null;
   }
   const shift = at - anchor.start;
-  const start = plan.start + shift;
-  const end = plan.end + shift;
-  return text.slice(start, end) === plan.text ? { start, end } : null;
+  const start = spot.start + shift;
+  const end = spot.end + shift;
+  return text.slice(start, end) === spot.text ? { start, end } : null;
 }
 
-/** One kept change read and checked: its plan and the text its step writes, or why it can't be written. */
+/** What the session is told of one change a write makes, but where (its file and lines, once written). */
+type Told = Omit<TuneWrote, "file" | "lines">;
+
+/** One write into a file, checked: where it goes, what it puts there, and the keep's changes it answers for, each with what the session is told and the pin it gets refused. */
 interface Checked {
-  index: number;
+  changes: { index: number; pin: (said: string) => string; told: Told }[];
   made: string;
-  plan: TunePlan;
-  step: string;
+  /** It deletes a class or declaration (or splits one): another write inside its span can't stand with it. */
+  removes: boolean;
+  spot: Spot;
 }
 
 /** A refused change of a keep, by its place in it. */
 type Refusal = TuneWritten["refused"][number];
+
+/** Every change a write answers for, refused alike. */
+const refusedAll = (one: Checked, code: string, said: string): Refusal[] =>
+  one.changes.map((change) => ({
+    change: change.index,
+    refusal: refused(code, said, change.pin),
+  }));
 
 /** Whether `step` writes a permitted scale token or validated manual value for `plan`. */
 function validStepWrite(
@@ -164,8 +189,18 @@ function validStepWrite(
   );
 }
 
-/** One kept change read and checked against the host's own reading: its file and what it writes, or why it can't be written. */
-async function checked(
+/** A file of the project a plan names, absolute; null for one outside it or missing. */
+function fileIn(root: string, file: string): string | null {
+  const abs = isAbsolute(file) ? file : resolve(root, file);
+  return relative(root, abs).startsWith("..") ||
+    abs.includes(NODE_MODULES) ||
+    !existsSync(abs)
+    ? null
+    : abs;
+}
+
+/** One kept step read and checked against the host's own reading: its file and what it writes, or why it can't be written. */
+async function checkedStep(
   root: string,
   index: number,
   change: TuneKeep["changes"][number]
@@ -180,12 +215,8 @@ async function checked(
       ),
     };
   }
-  const abs = isAbsolute(plan.file) ? plan.file : resolve(root, plan.file);
-  if (
-    relative(root, abs).startsWith("..") ||
-    abs.includes(NODE_MODULES) ||
-    !existsSync(abs)
-  ) {
+  const abs = fileIn(root, plan.file);
+  if (!abs) {
     return {
       change: index,
       refusal: refused("outside", words.outside(plan.file)),
@@ -202,76 +233,219 @@ async function checked(
     made.includes(key) &&
     (MULTILINE.test(abs) || !made.includes("\n")) &&
     validStepWrite(root, plan, change.step, key, tw);
+  const pin = stepPin(plan, key ?? change.step);
   if (!(valid && made !== null)) {
     return {
       change: index,
-      refusal: refused("off-step", words.offStep(change.step, plan.property), {
-        plan,
-        to: key ?? change.step,
-      }),
+      refusal: refused(
+        "off-step",
+        words.offStep(change.step, plan.property),
+        pin
+      ),
     };
   }
-  return { abs, checked: { index, made, plan, step: change.step } };
+  return {
+    abs,
+    checked: {
+      spot: plan,
+      made,
+      removes: false,
+      changes: [
+        {
+          index,
+          pin,
+          told: {
+            property: plan.property,
+            sides: plan.sides,
+            from: plan.from,
+            to: key ?? made,
+            scope: plan.scope,
+          },
+        },
+      ],
+    },
+  };
 }
 
-/** A file's changes made on `text`: the new text, what each wrote at its lines, and the changes whose span changed. */
+/** One place a keep's removals delete, and each removal of it: the sides it takes away. */
+interface Removing {
+  abs: string;
+  plan: TuneRemovePlan;
+  span: TuneRemoveSpan;
+  takes: { goes: TuneSide[]; index: number }[];
+}
+
+/** A keep's removals read and checked, each place they delete once (two removals of one class, on padding across and down, are one delete); or why each can't be. */
+function removings(
+  root: string,
+  changes: { change: TuneKeep["changes"][number]; index: number }[]
+): { refusals: Refusal[]; removing: Removing[] } {
+  const refusals: Refusal[] = [];
+  const byPlace = new Map<string, Removing>();
+  for (const { change, index } of changes) {
+    const plan = removePlanOf(change.plan);
+    const goes = plan ? removedSides(change.step, plan.sides) : null;
+    if (!(plan && goes)) {
+      refusals.push({
+        change: index,
+        refusal: refused(
+          "unreadable",
+          words.unreadable("the change", "its plan isn't the host's")
+        ),
+      });
+      continue;
+    }
+    const outside = plan.spans.find((span) => fileIn(root, span.file) === null);
+    if (outside || plan.spans.length === 0) {
+      refusals.push({
+        change: index,
+        refusal: refused("outside", words.outside(outside?.file ?? "")),
+      });
+      continue;
+    }
+    for (const span of plan.spans) {
+      const abs = fileIn(root, span.file) as string;
+      const key = `${abs}\0${span.start}\0${span.end}\0${span.text}`;
+      const place = byPlace.get(key) ?? { abs, plan, span, takes: [] };
+      place.takes.push({
+        index,
+        goes: goes.filter((side) => span.sides.includes(side)),
+      });
+      byPlace.set(key, place);
+    }
+  }
+  return { refusals, removing: [...byPlace.values()] };
+}
+
+/** Whether a step's write adds a class right after a removal's class, for sides of it, in the same states: the sides it writes again go with the removal, and its class takes the removed one's place. */
+const addsAfter = (one: Checked, span: TuneRemoveSpan): boolean =>
+  one.spot.start === span.end &&
+  one.spot.end === span.end &&
+  one.spot.text === "" &&
+  !one.removes &&
+  baseOf(one.made.trim()).variants === baseOf(span.text).variants &&
+  one.changes.every((change) =>
+    change.told.sides.every((side) => span.sides.includes(side))
+  );
+
+/** A place's removals as one write: the class or declaration gone, or the classes or longhands of the sides that stay; a step's class added right after it taken in. Its refusal where the sides that go can't go apart. */
+function removalWrite(
+  place: Removing,
+  steps: Checked[]
+): { absorbed: Checked[]; checked: Checked } | Refusal[] {
+  const { plan, span } = place;
+  const { property } = plan;
+  const absorbed = steps.filter((one) => addsAfter(one, span));
+  const goes = new Set<TuneSide>([
+    ...place.takes.flatMap((take) => take.goes),
+    ...absorbed.flatMap((one) => one.changes.flatMap((c) => c.told.sides)),
+  ]);
+  const all = span.sides.every((side) => goes.has(side));
+  const key = sidesKey(property, [...goes]);
+  const kept = all ? "" : span.keeps[key];
+  const pin = removePin(plan, span);
+  if (kept === undefined) {
+    const said = words.removeApart(
+      span.text,
+      sidesInOrder(property, [...goes]).join(", ")
+    );
+    return place.takes.map((take) => ({
+      change: take.index,
+      refusal: refused("apart", said, pin),
+    }));
+  }
+  const added = absorbed.map((one) => one.made.trim());
+  const made = [kept, ...added].filter(Boolean).join(" ");
+  const wipe = made === "";
+  return {
+    absorbed,
+    checked: {
+      spot: wipe ? { ...span.wipe, anchor: span.anchor } : span,
+      made,
+      removes: true,
+      changes: [
+        ...place.takes.map((take) => ({
+          index: take.index,
+          pin,
+          told: {
+            property,
+            sides: take.goes,
+            from: span.text,
+            to: kept,
+            scope: plan.scope,
+            removed: true,
+          },
+        })),
+        ...absorbed.flatMap((one) => one.changes),
+      ],
+    },
+  };
+}
+
+/** Whether two writes into one file meet: one inside the other's span (an insertion at its edge is beside it). */
+const meets = (a: Spot, b: Spot): boolean => {
+  if (a.start === a.end) {
+    return b.start < a.start && a.start < b.end;
+  }
+  if (b.start === b.end) {
+    return a.start < b.start && b.start < a.end;
+  }
+  return a.start < b.end && b.start < a.end;
+};
+
+/** A file's writes made on `text`: the new text, what each change wrote at its lines, and the writes whose span changed. */
 function spliced(
   file: string,
   text: string,
-  changes: Checked[]
+  writes: Checked[]
 ): { out: string; stale: Checked[]; wrote: TuneWrote[] } {
-  const placed: { change: Checked; end: number; start: number }[] = [];
+  const placed: { end: number; start: number; write: Checked }[] = [];
   const stale: Checked[] = [];
-  for (const change of changes) {
-    const span = spanIn(text, change.plan);
+  for (const write of writes) {
+    const span = spanIn(text, write.spot);
     if (span) {
-      placed.push({ change, ...span });
+      placed.push({ write, ...span });
     } else {
-      stale.push(change);
+      stale.push(write);
     }
   }
   // Later spans first, so each offset still stands when it is written.
   placed.sort((a, b) => b.start - a.start);
   let out = text;
   for (const one of placed) {
-    out = out.slice(0, one.start) + one.change.made + out.slice(one.end);
+    out = out.slice(0, one.start) + one.write.made + out.slice(one.end);
   }
-  // Each change's lines in the written text: the earlier changes' lengths moved it.
-  const wrote = placed.map((one): TuneWrote => {
+  // Each write's lines in the written text: the earlier writes' lengths moved it.
+  const wrote = placed.flatMap((one): TuneWrote[] => {
     const moved = placed
       .filter((other) => other.start < one.start)
       .reduce(
-        (by, other) =>
-          by + other.change.made.length - (other.end - other.start),
+        (by, other) => by + other.write.made.length - (other.end - other.start),
         0
       );
     const start = one.start + moved;
-    const { plan, step, made } = one.change;
-    return {
-      file,
-      lines: {
-        from: out.slice(0, start).split("\n").length,
-        to: out.slice(0, start + made.length).split("\n").length,
-      },
-      property: plan.property,
-      sides: plan.sides,
-      from: plan.from,
-      to: planKeyOf(plan, step) ?? made,
-      scope: plan.scope,
+    const lines = {
+      from: out.slice(0, start).split("\n").length,
+      to: out.slice(0, start + one.write.made.length).split("\n").length,
     };
+    return one.write.changes.map((change) => ({
+      ...change.told,
+      file,
+      lines,
+    }));
   });
   return { out: placed.length > 0 ? out : text, stale, wrote };
 }
 
-/** A file's changes written, on its text as it stands when it lands (made again on another writer's newer text), or each refused. */
+/** A file's writes made, on its text as it stands when it lands (made again on another writer's newer text), or each refused. */
 function writtenFile(
   abs: string,
   file: string,
-  changes: Checked[]
+  writes: Checked[]
 ): { refused: Refusal[]; tuned: TuneWrote[] } {
   for (let tries = 0; tries < WRITE_TRIES; tries += 1) {
     const text = readFileSync(abs, "utf8");
-    const { out, stale, wrote } = spliced(file, text, changes);
+    const { out, stale, wrote } = spliced(file, text, writes);
     if (readFileSync(abs, "utf8") !== text) {
       continue;
     }
@@ -280,25 +454,57 @@ function writtenFile(
     }
     return {
       tuned: wrote,
-      refused: stale.map((one) => ({
-        change: one.index,
-        refusal: refused(
+      refused: stale.flatMap((one) =>
+        refusedAll(
+          one,
           "changed",
           words.changed(
-            `${file}:${text.slice(0, one.plan.start).split("\n").length}`
-          ),
-          pinned(one)
-        ),
-      })),
+            `${file}:${text.slice(0, one.spot.start).split("\n").length}`
+          )
+        )
+      ),
     };
   }
   return {
     tuned: [],
-    refused: changes.map((one) => ({
-      change: one.index,
-      refusal: refused("kept-changing", words.keptChanging(file), pinned(one)),
-    })),
+    refused: writes.flatMap((one) =>
+      refusedAll(one, "kept-changing", words.keptChanging(file))
+    ),
   };
+}
+
+/** A file's writes with each removal's taken in: a removal that meets another write is refused, and that write stands alone. */
+function withRemovals(
+  abs: string,
+  file: string,
+  steps: Checked[],
+  removing: Removing[]
+): { refusals: Refusal[]; writes: Checked[] } {
+  const refusals: Refusal[] = [];
+  let left = [...steps];
+  const removals: Checked[] = [];
+  for (const place of removing) {
+    const done = removalWrite(place, left);
+    if (Array.isArray(done)) {
+      refusals.push(...done);
+      continue;
+    }
+    left = left.filter((one) => !done.absorbed.includes(one));
+    removals.push(done.checked);
+  }
+  const writes: Checked[] = [...left];
+  const text = removals.length > 0 ? readFileSync(abs, "utf8") : "";
+  for (const removal of removals) {
+    if (writes.some((one) => meets(one.spot, removal.spot))) {
+      const line = text.slice(0, removal.spot.start).split("\n").length;
+      refusals.push(
+        ...refusedAll(removal, "clash", words.removeClash(`${file}:${line}`))
+      );
+      continue;
+    }
+    writes.push(removal);
+  }
+  return { refusals, writes };
 }
 
 /** A keep written (core stage-tune `TuneKeep`): each change, or why it was refused. */
@@ -309,16 +515,31 @@ export async function tuneWritten(
   const tuned: TuneWrote[] = [];
   const refusals: Refusal[] = [];
   const byFile = new Map<string, Checked[]>();
+  const removes: { change: TuneKeep["changes"][number]; index: number }[] = [];
   for (const [index, change] of keep.changes.entries()) {
-    const read = await checked(root, index, change);
+    if (isRemoveStep(change.step)) {
+      removes.push({ change, index });
+      continue;
+    }
+    const read = await checkedStep(root, index, change);
     if ("refusal" in read) {
       refusals.push(read);
       continue;
     }
     byFile.set(read.abs, [...(byFile.get(read.abs) ?? []), read.checked]);
   }
-  for (const [abs, changes] of byFile) {
-    const done = writtenFile(abs, relative(root, abs), changes);
+  const { refusals: unread, removing } = removings(root, removes);
+  refusals.push(...unread);
+  const files = new Set([...byFile.keys(), ...removing.map((one) => one.abs)]);
+  for (const abs of files) {
+    const { refusals: clashes, writes } = withRemovals(
+      abs,
+      relative(root, abs),
+      byFile.get(abs) ?? [],
+      removing.filter((one) => one.abs === abs)
+    );
+    refusals.push(...clashes);
+    const done = writtenFile(abs, relative(root, abs), writes);
     tuned.push(...done.tuned);
     refusals.push(...done.refused);
   }

@@ -15,8 +15,10 @@ import { isA, styleOf, viewOf } from "@cawco/core/realm";
 import {
   emptyGripStates,
   isColorProperty,
+  isRemoveStep,
   longhandOf,
   manualValueOf,
+  removedSides,
   stampKey,
   TUNE_CHECKED,
   TUNE_FIELDS,
@@ -30,6 +32,7 @@ import {
   type TuneChange,
   type TuneChecked,
   type TuneCovers,
+  type TuneFallback,
   type TuneGripped,
   type TuneHeld,
   type TuneHolder,
@@ -40,8 +43,10 @@ import {
   type TuneProperty,
   type TuneReach,
   type TuneReached,
+  type TuneReachRule,
   type TuneRead,
   type TuneRefusal,
+  type TuneRemoveReach,
   type TuneScope,
   type TuneSelect,
   type TuneSelected,
@@ -67,6 +72,8 @@ import {
   invalidateCascade,
   namesOf,
   type RuleList,
+  runnersUp,
+  selectorHasClass,
   widthCondition,
   winnersBatch,
 } from "./tune-cascade";
@@ -801,6 +808,181 @@ function measureRaw(
   }
 }
 
+/* --- What a removal leaves --------------------------------------------- */
+
+/** A selector that is one class (`.p-space-3`, `.desk\:p-4`): its class as written. */
+const ONE_CLASS = /^\.((?:\\.|[^\s.:#[\]>+~,()\\])+)$/u;
+const ESCAPE = /\\(.)/gu;
+const SPACE_RUN = /\s+/gu;
+
+/** What sets a value, as a person reads it: a class by its name, any other selector as written. */
+const shownSelector = (selector: string): string => {
+  const one = selector.trim().match(ONE_CLASS)?.[1];
+  return one
+    ? one.replace(ESCAPE, "$1")
+    : selector.replace(SPACE_RUN, " ").trim();
+};
+
+/** A rule's selector matches `el`, a selector the engine can't read matching nothing. */
+const matches = (el: Element, selector: string): boolean => {
+  try {
+    return el.matches(selector);
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * What each of `els` computes for `longhands` while `won`, the declaration
+ * that gives them now, is gone, as a removal would leave them: the classes
+ * its rule selects an element by taken off it (that element alone), else
+ * the declarations taken off the rule itself (`ruleIn` finds it in each
+ * element's document), or off the element's own style. Everything is put
+ * back as it was in the same task, each element's transitions held off
+ * meanwhile so nothing glides there and back.
+ */
+function readWithout(
+  els: Element[],
+  won: Candidate | "inline",
+  longhands: readonly string[],
+  ruleIn: (doc: Document) => Declaring | null
+): Map<Element, string[]> {
+  const kept = els.map(
+    (el) => [el, el.getAttribute("class"), el.getAttribute("style")] as const
+  );
+  for (const el of els) {
+    (el as HTMLElement).style?.setProperty("transition", "none", "important");
+  }
+  const putBack = takeOff(els, won, longhands, ruleIn);
+  const read = new Map<Element, string[]>();
+  for (const el of els) {
+    const style = styleOf(el);
+    read.set(
+      el,
+      longhands.map((longhand) => style.getPropertyValue(longhand))
+    );
+  }
+  putBack();
+  for (const [el, classes] of kept) {
+    setOrDrop(el, "class", classes);
+    // Read once more as it was, transitions still held: the way back starts none.
+    styleOf(el).getPropertyValue(longhands[0] ?? "padding-top");
+  }
+  for (const [el, , style] of kept) {
+    setOrDrop(el, "style", style);
+  }
+  return read;
+}
+
+/** An attribute put back as it was: its value, or none. */
+const setOrDrop = (el: Element, name: string, value: string | null): void => {
+  if (value === null) {
+    el.removeAttribute(name);
+  } else if (el.getAttribute(name) !== value) {
+    el.setAttribute(name, value);
+  }
+};
+
+/**
+ * `won` taken off `els` for `longhands` ({@link readWithout}), and what
+ * puts its rules back (the elements' attributes are the caller's): the
+ * element's own style's declarations, else the classes `won`'s rule
+ * selects each element by, else, for an element it still matches, the
+ * declarations off the rule in that element's document.
+ */
+function takeOff(
+  els: Element[],
+  won: Candidate | "inline",
+  longhands: readonly string[],
+  ruleIn: (doc: Document) => Declaring | null
+): () => void {
+  const namesFor = (el: Element) =>
+    longhands.flatMap((longhand) => namesOf(el, longhand));
+  if (won === "inline") {
+    for (const el of els) {
+      for (const name of namesFor(el)) {
+        (el as HTMLElement).style?.removeProperty(name);
+      }
+    }
+    return () => undefined;
+  }
+  const selects = (one: string) =>
+    selectorHasClass(won.top.rule.selectorText, one) ||
+    selectorHasClass(won.selector, one);
+  for (const el of els) {
+    for (const one of [...el.classList].filter(selects)) {
+      el.classList.remove(one);
+    }
+  }
+  const undo: (() => void)[] = [];
+  const still = els.filter((el) => matches(el, won.whole));
+  for (const doc of new Set(still.map((el) => el.ownerDocument))) {
+    const rule = ruleIn(doc);
+    const first = still.find((el) => el.ownerDocument === doc);
+    if (rule && first) {
+      const was = rule.style.cssText;
+      for (const name of namesFor(first)) {
+        rule.style.removeProperty(name);
+      }
+      undo.push(() => {
+        rule.style.cssText = was;
+      });
+    }
+  }
+  return () => {
+    for (const one of undo) {
+      one();
+    }
+  };
+}
+
+/**
+ * What each part the element can remove falls back to, read on it: its
+ * value with the declaration that sets it now gone ({@link readWithout}),
+ * and what gives that value (the next rule, the parent, or the browser);
+ * null for a part nothing on the element sets, or one it can't remove.
+ */
+function fallbacksOf(
+  el: Element,
+  parts: { read: ReadPart; removable: boolean }[]
+): (TuneFallback | null)[] {
+  const asks = parts.map(({ read, removable }) => {
+    const [first] = read.links;
+    const won = first?.winner ?? null;
+    if (!(removable && first && won) || first.at !== el) {
+      return null;
+    }
+    const longhand = longhandOf(
+      read.winner.property,
+      read.winner.sides[0] ?? "all"
+    );
+    return { el, longhand, names: namesOf(el, longhand), won };
+  });
+  const asked = asks.filter((one) => one !== null);
+  const next = runnersUp(asked);
+  return asks.map((one) => {
+    if (!one) {
+      return null;
+    }
+    const { longhand, won } = one;
+    const value =
+      readWithout([el], won, [longhand], () =>
+        won === "inline" ? null : won.rule
+      ).get(el)?.[0] ?? "";
+    const by = next[asked.indexOf(one)] ?? null;
+    if (by === "inline") {
+      return { value, kind: "rule", from: "style" };
+    }
+    if (by) {
+      return { value, kind: "rule", from: shownSelector(by.selector) };
+    }
+    const parent = el.parentElement;
+    return inherits(longhand) && parent
+      ? { value, kind: "inherited", from: nameOf(parent) }
+      : { value, kind: "default", from: null };
+  });
+}
+
 /* --- Reach ------------------------------------------------------------- */
 
 /** Every element of every document the tuner reaches by the line that draws it, and the files any element is drawn from; built whole for each selection (no cap). */
@@ -844,13 +1026,33 @@ function indexOf(root: string): Index {
 }
 
 /** The elements a source moves, by its reach rule (core stage-tune `TuneReachRule`). */
-function reachOf(
+const reachOf = (
   chosen: Chosen,
   part: ChosenPart,
   source: TuneSource,
   index: Index
+): Element[] => reachBy(chosen, part, source.reach, part.traced.link, index);
+
+/** The elements a removal moves: every place's it deletes, each once. */
+const removeReachOf = (
+  chosen: Chosen,
+  part: ChosenPart,
+  reaches: TuneReachRule[],
+  index: Index
+): Element[] => [
+  ...new Set(
+    reaches.flatMap((reach) => reachBy(chosen, part, reach, 0, index))
+  ),
+];
+
+/** The elements a reach rule moves; a rule's are those the rule of the chain's link `link` matches. */
+function reachBy(
+  chosen: Chosen,
+  part: ChosenPart,
+  reach: TuneReachRule,
+  link: number,
+  index: Index
 ): Element[] {
-  const { reach } = source;
   const own = keyOf(chosen.ask.stamp, chosen.traced.root);
   switch (reach.kind) {
     case "stamp":
@@ -893,8 +1095,7 @@ function reachOf(
       );
     }
     case "rule": {
-      const link = part.read.links[part.traced.link];
-      const won = link?.winner;
+      const won = part.read.links[link]?.winner;
       if (!won || won === "inline") {
         return [chosen.el];
       }
@@ -951,6 +1152,8 @@ interface KeptCheck {
     change: TuneChange;
     /** The widths it reaches: an element drawn at another keeps its own value. */
     covers: TuneCovers;
+    /** For a removal, each element of its reach by its line and place there, with the value it falls back to: elements of one reach fall back each to their own. */
+    each?: { at: number; expected: string; key: string }[];
     expected: string;
     longhand: string;
     stamps: string[];
@@ -999,6 +1202,24 @@ const beatenOf = (value: unknown): TuneBeaten | null | undefined => {
     : undefined;
 };
 
+/** A saved removal check's elements, read back: each one's line, place and fallback; undefined for a step's check. */
+const eachOf = (value: unknown): KeptCheck["changes"][number]["each"] => {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  return value.flatMap((item: unknown) => {
+    const fields =
+      typeof item === "object" && item !== null
+        ? (item as Record<string, unknown>)
+        : {};
+    return typeof fields.key === "string" &&
+      typeof fields.at === "number" &&
+      typeof fields.expected === "string"
+      ? [{ key: fields.key, at: fields.at, expected: fields.expected }]
+      : [];
+  });
+};
+
 /** A kept change's check as the page saved it before a reload, read back; null for none or one in no shape it saves. */
 function keptCheckOf(text: string | null): KeptCheck | null {
   let value: unknown;
@@ -1032,6 +1253,7 @@ function keptCheckOf(text: string | null): KeptCheck | null {
     const stamps = Array.isArray(entry.stamps)
       ? entry.stamps.filter((key): key is string => typeof key === "string")
       : [];
+    const each = eachOf(entry.each);
     return change &&
       covers &&
       beaten !== undefined &&
@@ -1041,6 +1263,7 @@ function keptCheckOf(text: string | null): KeptCheck | null {
           beaten,
           change,
           covers,
+          ...(each ? { each } : {}),
           expected: entry.expected,
           longhand: entry.longhand,
           stamps,
@@ -1169,6 +1392,16 @@ export function startTune(deps: TuneDeps) {
     chosen.set(id, picked);
     last = picked;
     const proofs = proveAll(picked, index);
+    const fallbacks = fallbacksOf(
+      el,
+      picked.parts.map((part) => ({
+        read: part.read,
+        removable:
+          blindOf(picked, part) === null &&
+          (part.traced.remove.line.removable ||
+            part.traced.remove.every.removable),
+      }))
+    );
     const selection: TuneSelection = {
       id,
       ladder: { parent: rung < ladder.length - 1, child: rung > 0 },
@@ -1179,7 +1412,15 @@ export function startTune(deps: TuneDeps) {
         steps: steps.get(property) ?? [],
         parts: picked.parts
           .filter((part) => part.read.winner.property === property)
-          .map((part) => partOf(picked, part, index, proofs)),
+          .map((part) =>
+            partOf(
+              picked,
+              part,
+              index,
+              proofs,
+              fallbacks[picked.parts.indexOf(part)] ?? null
+            )
+          ),
       })),
     };
     deps.post(TUNE_SELECTED, { ask, selection } satisfies TuneSelected);
@@ -1429,7 +1670,8 @@ export function startTune(deps: TuneDeps) {
     one: Chosen,
     part: ChosenPart,
     index: Index,
-    proofs: Map<string, true | string>
+    proofs: Map<string, true | string>,
+    fallback: TuneFallback | null
   ): TunePart => {
     const { read, traced } = part;
     const partIndex = one.parts.indexOf(part);
@@ -1443,6 +1685,30 @@ export function startTune(deps: TuneDeps) {
         ? sourcesOf(one, part, partIndex, name, said.sources, index, proofs)
         : said;
     };
+    const remove = (name: TuneScope): TuneRemoveReach => {
+      const said = traced.remove[name];
+      if (blind) {
+        return { removable: false, refusal: blind };
+      }
+      if (!said.removable) {
+        return said;
+      }
+      const reach = removeReachOf(one, part, said.reach, index);
+      const frame = frameOf(one.el);
+      return {
+        removable: true,
+        alone: said.alone,
+        at: said.at,
+        covers: said.covers,
+        files: said.files,
+        beyond: said.files.filter(
+          (file) => !index.files.has(fileFrom(file, one.traced.root))
+        ),
+        here: reach.filter((el) => frame.contains(el)).length,
+        graph: reach.length,
+        plan: said.plan,
+      };
+    };
     return {
       field: read.field,
       sides: read.winner.sides,
@@ -1452,6 +1718,8 @@ export function startTune(deps: TuneDeps) {
       set: traced.set,
       inherited: read.winner.chain[traced.link]?.holder?.name ?? null,
       scopes: { line: scope("line"), every: scope("every") },
+      remove: { line: remove("line"), every: remove("every") },
+      fallback,
     };
   };
 
@@ -1940,6 +2208,70 @@ export function startTune(deps: TuneDeps) {
     return declarations ? { inlinePreview: false, declarations } : null;
   };
 
+  /** What each element of a drawn removal fell back to, by the chosen element's id and the change: a keep's check reads them against the written files. */
+  const fellTo = new Map<string, Map<string, Map<Element, string>>>();
+  const changeKey = (change: TuneChange): string =>
+    `${change.property}|${change.sides.join(",")}|${change.scope}|${change.step}`;
+
+  /**
+   * A removal drawn on `reach`: each element given, as its own style, the
+   * value it falls back to once the declaration that sets it now is gone
+   * ({@link readWithout}), elements that fall back alike under one marker.
+   */
+  const drawRemoval = (
+    one: Chosen,
+    part: ChosenPart,
+    change: TuneChange,
+    marker: string,
+    reach: Element[]
+  ): Drawn | string => {
+    const sides = removedSides(change.step, change.sides);
+    const [first] = part.read.links;
+    const won = first?.winner ?? null;
+    if (!(sides && won) || first?.at !== one.el) {
+      return words.removeUnset(change.property);
+    }
+    const longhands = sides.map((side) => longhandOf(change.property, side));
+    const values = readWithout(reach, won, longhands, (doc) =>
+      won === "inline" ? null : sameRuleIn(won.rule, doc)
+    );
+    const fell = fellTo.get(one.id) ?? new Map<string, Map<Element, string>>();
+    fell.set(
+      changeKey(change),
+      new Map([...values].map(([el, read]) => [el, read[0] ?? ""]))
+    );
+    fellTo.set(one.id, fell);
+    const groups = new Map<string, Element[]>();
+    for (const [el, read] of values) {
+      const key = read.join("\n");
+      groups.set(key, [...(groups.get(key) ?? []), el]);
+    }
+    const made: Drawn[] = [];
+    for (const [at, [key, els]] of [...groups].entries()) {
+      const read = key.split("\n");
+      const sub = `${marker}-${at}`;
+      mark(els, sub);
+      const drew = drawInline(
+        els,
+        sub,
+        longhands.map((longhand, place): [string, string] => [
+          longhand,
+          read[place] ?? "",
+        ]),
+        one.el.ownerDocument
+      );
+      if (typeof drew === "string") {
+        unmark(els, sub);
+        for (const each of made) {
+          each.remove();
+        }
+        return drew;
+      }
+      made.push(drew);
+    }
+    return together(marker, made);
+  };
+
   /**
    * One change drawn on `reach` with `marker`: where the written change
    * will stand (core stage-tune `TunePreviewRule`). Its handle, or why it
@@ -2034,7 +2366,9 @@ export function startTune(deps: TuneDeps) {
     reach: Element[]
   ): Drawn | string => {
     try {
-      return drawChange(one, part, change, marker, reach);
+      return isRemoveStep(change.step)
+        ? drawRemoval(one, part, change, marker, reach)
+        : drawChange(one, part, change, marker, reach);
     } catch (error) {
       unmark(reach, marker);
       // A width document's CSSOM throws its own window's errors.
@@ -2079,9 +2413,36 @@ export function startTune(deps: TuneDeps) {
         reach: Element[];
       };
 
+  /** The part a removal names and what it moves, or why it names none or can't be drawn. */
+  const removalFor = (
+    one: Chosen,
+    change: TuneChange,
+    index: Index
+  ): { part: ChosenPart; reach: Element[] } | string => {
+    const part = one.parts.find(
+      (each) =>
+        each.read.winner.property === change.property &&
+        each.read.winner.sides.length === change.sides.length &&
+        each.read.winner.sides.every((side) => change.sides.includes(side))
+    );
+    if (!part) {
+      return words.noElement(one.id);
+    }
+    const said = part.traced.remove[change.scope];
+    return said.removable
+      ? { part, reach: removeReachOf(one, part, said.reach, index) }
+      : said.refusal.words;
+  };
+
   const planPreviews = (one: Chosen, changes: TuneChange[]): PreviewPlan[] => {
     const index = indexOf(one.traced.root);
     return changes.map((change, at): PreviewPlan => {
+      if (isRemoveStep(change.step)) {
+        const removal = removalFor(one, change, index);
+        return typeof removal === "string"
+          ? { at, error: removal, ok: false }
+          : { at, change, ok: true, ...removal };
+      }
       const found = sourceFor(one, change);
       return typeof found === "string"
         ? { at, error: found, ok: false }
@@ -2255,7 +2616,20 @@ export function startTune(deps: TuneDeps) {
     const root = [...chosen.values()][0]?.traced.root ?? "";
     const index = indexOf(root);
     return check.changes.map(
-      ({ beaten, change, covers, expected, longhand, stamps }) => {
+      ({ beaten, change, covers, each, expected, longhand, stamps }) => {
+        if (each) {
+          // A removal: each element against what it falls back to.
+          const reach = each.flatMap((one) => {
+            const el = index.byStamp.get(one.key)?.[one.at];
+            return el && reachedAt(el, covers, beaten)
+              ? [{ el, expected: one.expected }]
+              : [];
+          });
+          const missed = reach.filter(
+            (one) => styleOf(one.el).getPropertyValue(longhand) !== one.expected
+          ).length;
+          return { change, held: missed === 0 && reach.length > 0, missed };
+        }
         // Its lines draw at every width; at a width it doesn't reach, an element keeps its own value.
         const reach = stamps
           .flatMap((key) => index.byStamp.get(key) ?? [])
@@ -2278,10 +2652,101 @@ export function startTune(deps: TuneDeps) {
     });
   };
 
+  /** A kept step's check: each element of its reach, at the widths it covers, against the step's value. */
+  const keptStep = (
+    one: Chosen,
+    part: ChosenPart,
+    change: TuneChange,
+    index: Index
+  ): KeptCheck["changes"][number] | null => {
+    const said = part.traced.scopes[change.scope];
+    const source = said?.writable ? said.sources[change.source] : undefined;
+    const step = one.steps
+      .get(change.property)
+      ?.find((each) => each.token === change.step);
+    const rawVal = manualValueOf(change.step);
+    const manualVal =
+      rawVal === null ? null : validManualValue(change.property, rawVal);
+    const expected =
+      step?.value ??
+      (manualVal ? measureRaw(one.el, change.property, manualVal) : undefined);
+    if (!(source && expected)) {
+      return null;
+    }
+    // Elements drawn at widths the change doesn't cover keep their own value.
+    const { beaten, covers } = source;
+    const reach = reachOf(one, part, source, index).filter((el) =>
+      reachedAt(el, covers, beaten)
+    );
+    return {
+      beaten,
+      change,
+      covers,
+      expected,
+      longhand: longhandOf(change.property, change.sides[0] ?? "all"),
+      stamps: [
+        ...new Set(
+          reach
+            .map((el) => index.keys.get(el)?.own)
+            .filter((key): key is string => typeof key === "string")
+        ),
+      ],
+    };
+  };
+
+  /** A kept removal's check: each element of its reach, at the widths it covers, against what it falls back to (as its drawing read it, else read now). */
+  const keptRemoval = (
+    one: Chosen,
+    part: ChosenPart,
+    change: TuneChange,
+    index: Index,
+    drew: Map<Element, string> | undefined
+  ): KeptCheck["changes"][number] | null => {
+    const said = part.traced.remove[change.scope];
+    const sides = removedSides(change.step, change.sides);
+    const won = part.read.links[0]?.winner ?? null;
+    if (!(said.removable && sides && won)) {
+      return null;
+    }
+    const longhand = longhandOf(change.property, sides[0] ?? "all");
+    const reach = removeReachOf(one, part, said.reach, index).filter((el) =>
+      reachedAt(el, said.covers, null)
+    );
+    const read = drew
+      ? null
+      : readWithout(reach, won, [longhand], (doc) =>
+          won === "inline" ? null : sameRuleIn(won.rule, doc)
+        );
+    const each = reach.flatMap((el) => {
+      const key = index.keys.get(el)?.own;
+      const expected = drew?.get(el) ?? read?.get(el)?.[0];
+      return key && expected !== undefined
+        ? [
+            {
+              key,
+              at: (index.byStamp.get(key) ?? []).indexOf(el),
+              expected,
+            },
+          ]
+        : [];
+    });
+    return {
+      beaten: null,
+      change,
+      covers: said.covers,
+      each,
+      expected: each[0]?.expected ?? "",
+      longhand,
+      stamps: [...new Set(each.map((entry) => entry.key))],
+    };
+  };
+
   /** The written changes' files reaching the page: their drawing let go, then each element read once the update lands. */
   const kept = (id: string, changes: TuneChange[], ask: number) => {
     clearGlide();
     const one = chosen.get(id);
+    const known = fellTo.get(id) ?? new Map<string, Map<Element, string>>();
+    fellTo.delete(id);
     undraw(id);
     if (!one) {
       deps.post(TUNE_CHECKED, { ask, id, held: [], unseen: true });
@@ -2298,43 +2763,20 @@ export function startTune(deps: TuneDeps) {
             each.read.winner.property === change.property &&
             each.read.winner.sides.every((side) => change.sides.includes(side))
         );
-        const said = part?.traced.scopes[change.scope];
-        const source = said?.writable ? said.sources[change.source] : undefined;
-        const step = one.steps
-          .get(change.property)
-          ?.find((each) => each.token === change.step);
-        const rawVal = manualValueOf(change.step);
-        const manualVal =
-          rawVal === null ? null : validManualValue(change.property, rawVal);
-        const expected =
-          step?.value ??
-          (manualVal
-            ? measureRaw(one.el, change.property, manualVal)
-            : undefined);
-        if (!(part && source && expected)) {
-          return [];
+        if (isRemoveStep(change.step)) {
+          const removal = part
+            ? keptRemoval(
+                one,
+                part,
+                change,
+                index,
+                known.get(changeKey(change))
+              )
+            : null;
+          return removal ? [removal] : [];
         }
-        // Elements drawn at widths the change doesn't cover keep their own value.
-        const { beaten, covers } = source;
-        const reach = reachOf(one, part, source, index).filter((el) =>
-          reachedAt(el, covers, beaten)
-        );
-        return [
-          {
-            beaten,
-            change,
-            covers,
-            expected,
-            longhand: longhandOf(change.property, change.sides[0] ?? "all"),
-            stamps: [
-              ...new Set(
-                reach
-                  .map((el) => index.keys.get(el)?.own)
-                  .filter((key): key is string => typeof key === "string")
-              ),
-            ],
-          },
-        ];
+        const step = part ? keptStep(one, part, change, index) : null;
+        return step ? [step] : [];
       }),
     };
     sessionStorage.setItem(KEPT_KEY, JSON.stringify(check));

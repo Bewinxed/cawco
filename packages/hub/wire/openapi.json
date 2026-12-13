@@ -17444,6 +17444,9 @@
                                     "radius"
                                   ]
                                 },
+                                "removed": {
+                                  "type": "boolean"
+                                },
                                 "scope": {
                                   "type": "string",
                                   "enum": [
@@ -17527,6 +17530,9 @@
                                     "padding",
                                     "radius"
                                   ]
+                                },
+                                "removed": {
+                                  "type": "boolean"
                                 },
                                 "scope": {
                                   "type": "string",
@@ -69789,6 +69795,7 @@
             "type": "string"
           },
           "from": {
+            "description": "What stood there: the step's class or value it replaced, or the class or declaration a removal took away.",
             "type": "string"
           },
           "lines": {
@@ -69808,6 +69815,10 @@
           },
           "property": {
             "$ref": "#/components/schemas/TuneProperty"
+          },
+          "removed": {
+            "description": "A removal: `sides` of `property` taken away, `to` the classes or declarations of the sides that stay (none where every side went).",
+            "type": "boolean"
           },
           "scope": {
             "$ref": "#/components/schemas/TuneScope"

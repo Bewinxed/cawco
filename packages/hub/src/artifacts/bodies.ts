@@ -366,6 +366,7 @@ const tuneWrote = t.Object({
   from: t.String(),
   to: t.String(),
   scope: t.Union([t.Literal("line"), t.Literal("every")]),
+  removed: t.Optional(t.Boolean()),
 });
 
 /** The panel's word on Tune for the session (core stage-tune.ts `TuneTold`). */

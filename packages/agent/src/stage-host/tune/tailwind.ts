@@ -668,3 +668,40 @@ export const writtenAfter = (
     a !== null && a !== undefined && b !== null && b !== undefined && a > b
   );
 };
+
+/**
+ * Class `candidate` with its utility's root swapped for `root`
+ * (`p-space-2` → `pt-space-2`, `md:-m-2` → `md:-mt-2`), its variants,
+ * value, modifier and `!` kept: the class a side that stays keeps when a
+ * removal splits a shorthand. Null where Tailwind makes no such class, or
+ * it gives any of `longhands` another value than `candidate` does.
+ */
+export function rootSwapped(
+  tw: Tailwind,
+  candidate: string,
+  root: string,
+  longhands: readonly string[]
+): string | null {
+  const { base, variants } = baseOf(candidate);
+  const [parsed] = parseCandidate(tw, base);
+  const lead = base.startsWith("!") ? "!" : "";
+  const bare = base.slice(lead.length);
+  if (!(parsed?.root && bare.startsWith(parsed.root))) {
+    return null;
+  }
+  const negative = parsed.root.startsWith("-") ? "-" : "";
+  const made = `${variants}${lead}${negative}${root}${bare.slice(parsed.root.length)}`;
+  const was = writtenBy(tw, candidate) ?? [];
+  const now = writtenBy(tw, made);
+  if (!now) {
+    return null;
+  }
+  const valueAt = (list: Written[], longhand: string): string | null =>
+    list.find((one) => reaches(one.property, longhand))?.value ?? null;
+  return longhands.every((longhand) => {
+    const value = valueAt(was, longhand);
+    return value !== null && valueAt(now, longhand) === value;
+  })
+    ? made
+    : null;
+}

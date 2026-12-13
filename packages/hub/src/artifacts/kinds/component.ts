@@ -43,6 +43,7 @@ import {
   findingsSaid,
 } from "@cawco/core/words/layout-guides";
 import { measureWords } from "@cawco/core/words/stage-measure";
+import { tuneWords } from "@cawco/core/words/tune";
 import { designTreeId, workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { pageHash } from "@cawco/preview/proxy";
 import { ElysiaStatus, problem } from "elysia";
@@ -509,11 +510,8 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
   /** One kept change as the session reads of it: where, the property and its sides, from → to, and at which scope. */
   const tuneSection = (wrote: TuneWrote): string => {
     const at = `${wrote.file}:${wrote.lines.from}${wrote.lines.to === wrote.lines.from ? "" : `-${wrote.lines.to}`}`;
-    const sides = wrote.sides.includes("all")
-      ? ""
-      : ` (${wrote.sides.join(", ")})`;
     const scope = wrote.scope === "line" ? "this line" : "every use";
-    return `## Saved at ${at}\n- Tuned ${wrote.property}${sides}: ${wrote.from} → ${wrote.to}, ${scope}`;
+    return `## Saved at ${at}\n- ${tuneWords.wrote(wrote)}, ${scope}`;
   };
 
   /**
@@ -574,7 +572,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     }
     const { wrote } = told;
     const at = `${wrote.file}:${wrote.lines.from}${wrote.lines.to === wrote.lines.from ? "" : `-${wrote.lines.to}`}`;
-    const what = `${wrote.property} ${wrote.from} → ${wrote.to}`;
+    const what = tuneWords.wrote(wrote);
     return told.kind === "missed"
       ? `## Tune check at ${at}\n- ${what} was written, and ${told.missed} of the elements it should move still don't show it. Find what overrides it.`
       : `## Tune check at ${at}\n- ${what} was written, and the page never took the update, so nothing confirms it drew.`;
