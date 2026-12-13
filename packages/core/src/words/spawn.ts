@@ -455,6 +455,23 @@ export const spawnWords = {
     mark: "Clean start",
   },
 
+  /** The where chip: machine, project and location as one address, picked in one popover's tabs. */
+  where: {
+    chip: (where: string) => `Where it runs: ${where}`,
+    tabs: "Where it runs",
+    machine: "Machine",
+    project: "Project",
+    location: "Location",
+  },
+
+  /** Lifetime and context together, behind one control at the row's end. */
+  options: {
+    name: "Lifetime and context",
+    chip: (set: string) => `Lifetime and context: ${set}`,
+    lifetime: "Lifetime",
+    context: "Context",
+  },
+
   /** The machines chip and its rows. */
   machines: {
     chip: (machines: string) => `Machines: ${machines}`,

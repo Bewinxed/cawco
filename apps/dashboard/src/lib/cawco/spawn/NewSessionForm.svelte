@@ -66,6 +66,7 @@
   import { placeOf, type SpawnPrefill, spawning } from "./new-session.svelte";
   import { type Chip, NewSessionDraft } from "./new-session-draft.svelte";
   import type { MenuItem } from "./ns-types";
+  import OptionsChip from "./OptionsChip.svelte";
   import ProjectChip from "./ProjectChip.svelte";
   import PromptEditor from "./PromptEditor.svelte";
   import {
@@ -76,6 +77,7 @@
   } from "./parked.svelte";
   import SessionFooter from "./SessionFooter.svelte";
   import { startSession } from "./start-session.svelte";
+  import WhereChip from "./WhereChip.svelte";
 
   interface Notice {
     fix?: { slug: "accounts" | "cli-tools"; href: string };
@@ -90,8 +92,17 @@
     onclose,
     onexitcontinue,
     sheet = false,
+    look = "split",
   }: {
     open: boolean;
+    /**
+     * How the composer's chips are laid out, while both are drawn for a
+     * pick: `address`, where it runs as one chip (WhereChip) with lifetime
+     * and context behind an icon control beside Attach, each shown as its
+     * chip once changed; `split`, the machine, project and location chips,
+     * with lifetime and context folded into one chip at the row's end.
+     */
+    look?: "address" | "split";
     /** In the kit's bottom sheet, whose head is the kit's. */
     sheet?: boolean;
     prefill?: SpawnPrefill;
@@ -225,7 +236,7 @@
         held.words === draft.refusal?.words &&
         draft.refusal.about === "where"
       ) {
-        draft.popover = "location";
+        draft.popover = look === "address" ? "where" : "location";
       }
       return;
     }
@@ -360,6 +371,44 @@
   const head = sheetHeadVariants().head({
     class: "gap-space-3 px-space-1 pt-space-1 pb-space-2",
   });
+  /** The location's fields, which the location chip and the where chip's Location tab take alike. */
+  const location = $derived({
+    asked: draft.pressed && draft.refusal?.about === "where",
+    dir: move.to ? move.destination : draft.cwd,
+    informational,
+    locked: move.to ? !move.unlocked : draft.locked,
+    machineId: draft.machineIds[0] ?? "",
+    machineName: draft.machine?.hostname ?? "",
+    mode: draft.repo === undefined ? ("dir" as const) : ("repo" as const),
+    oncommit: () => {
+      promptNext = true;
+      draft.popover = null;
+    },
+    onclosefocus: () => {
+      const toPrompt = promptNext;
+      promptNext = false;
+      if (toPrompt) {
+        focusPrompt();
+      }
+      return toPrompt;
+    },
+    ondir: (value: string) => draft.setFolder(value),
+    onmode: (value: "dir" | "repo") => draft.setSource(value),
+    onoverride: () => draft.unlock(),
+    onrepo: (value: string) => {
+      draft.repo = value;
+    },
+    reading,
+    repo: draft.repo ?? "",
+  });
+  const setOptions = {
+    onlifetime: (value: boolean) => {
+      draft.spinOff = value;
+    },
+    onclean: (value: boolean) => {
+      draft.clean = value;
+    },
+  };
   const readingMorph = morph({ on: ["data-why", "data-two"] });
   const pair = $derived(draft.continuation?.carry === "summary");
 </script>
@@ -469,6 +518,37 @@
                   {@render fixed(I.IconFolderOpen, tilde(draft.fork.cwd))}
                 </div>
                 {@render fixed(I.IconFire, spawnWords.lifetime.ephemeral)}
+              {:else if look === "address"}
+                <WhereChip
+                  {...pop("where")}
+                  home={draft.machine?.home}
+                  {location}
+                  machines={draft.machineItems}
+                  onclear={() => draft.clearProject()}
+                  oncreate={createProject}
+                  onpick={(row) => draft.pickProject(row)}
+                  ontoggle={(id) => draft.toggleMachine(id)}
+                  pressed={draft.pressed}
+                  projectId={draft.projectId}
+                  projects={draft.projectItems}
+                  selected={draft.machineIds}
+                  startsIn={draft.sourceProject?.name}
+                />
+                <!-- Lifetime and context stand in the row only once changed. -->
+                {#if draft.spinOff}
+                  <LifetimeChip
+                    {...pop("lifetime")}
+                    ephemeral={draft.spinOff}
+                    onlifetime={setOptions.onlifetime}
+                  />
+                {/if}
+                {#if draft.clean && !continueFrom}
+                  <ContextChip
+                    {...pop("context")}
+                    clean={draft.clean}
+                    onclean={setOptions.onclean}
+                  />
+                {/if}
               {:else}
                 <!-- Where it runs, on a line of its own on a desk: a chip whose words
                      change (the location's, between a folder and a repository)
@@ -503,58 +583,31 @@
                       projects={draft.projectItems}
                     />
                   {/if}
-                  <LocationChip
-                    {...pop("location")}
-                    asked={draft.pressed && draft.refusal?.about === "where"}
-                    dir={move.to ? move.destination : draft.cwd}
-                    {informational}
-                    locked={move.to ? !move.unlocked : draft.locked}
-                    machineId={draft.machineIds[0] ?? ""}
-                    machineName={draft.machine?.hostname ?? ""}
-                    mode={draft.repo === undefined ? "dir" : "repo"}
-                    oncommit={() => {
-                      promptNext = true;
-                      draft.popover = null;
-                    }}
-                    onclosefocus={() => {
-                      const back = promptNext;
-                      promptNext = false;
-                      if (back) {
-                        focusPrompt();
-                      }
-                      return back;
-                    }}
-                    ondir={(value) => draft.setFolder(value)}
-                    onmode={(value) => draft.setSource(value)}
-                    onoverride={() => draft.unlock()}
-                    onrepo={(value) => {
-                      draft.repo = value;
-                    }}
-                    {reading}
-                    repo={draft.repo ?? ""}
-                  />
+                  <LocationChip {...pop("location")} {...location} />
                 </div>
-                <LifetimeChip
-                  {...pop("lifetime")}
-                  ephemeral={draft.spinOff}
-                  onlifetime={(value) => {
-                    draft.spinOff = value;
-                  }}
-                />
-              {/if}
-              <!-- A fork or a continuation carries its context: not offered. -->
-              {#if !(draft.fork || continueFrom)}
-                <ContextChip
-                  {...pop("context")}
+                <!-- A continuation carries its context: only its lifetime is offered. -->
+                <OptionsChip
+                  {...pop("options")}
                   clean={draft.clean}
-                  onclean={(value) => {
-                    draft.clean = value;
-                  }}
+                  context={!continueFrom}
+                  ephemeral={draft.spinOff}
+                  look="chip"
+                  {...setOptions}
                 />
               {/if}
-              <span class="ms-auto inline-flex"
-                ><AttachButton draft={message} /></span
-              >
+              <span class="ms-auto inline-flex gap-space-2">
+                {#if look === "address" && !draft.fork}
+                  <OptionsChip
+                    {...pop("options")}
+                    clean={draft.clean}
+                    context={!continueFrom}
+                    ephemeral={draft.spinOff}
+                    look="icon"
+                    {...setOptions}
+                  />
+                {/if}
+                <AttachButton draft={message} />
+              </span>
             </div>
           </div>
         </InputGroup.Root>

@@ -23,6 +23,7 @@
     anchor = null,
     onclose,
     onexitcontinue,
+    look,
   }: {
     open: boolean;
     prefill?: SpawnPrefill;
@@ -36,6 +37,8 @@
     onclose: () => void;
     /** The operator deleted the source chip: the sheet stays open as a plain New Session. */
     onexitcontinue?: () => void;
+    /** The composer chips' layout while both are drawn for a pick (NewSessionForm `look`). */
+    look?: "address" | "split";
   } = $props();
 
   let card = $state<HTMLElement | null>(null);
@@ -192,6 +195,7 @@
     {#key spawning.opening}
       <NewSessionForm
         {continueFrom}
+        {look}
         {onclose}
         {onexitcontinue}
         {open}

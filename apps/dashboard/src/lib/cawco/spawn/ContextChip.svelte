@@ -1,27 +1,10 @@
-<script lang="ts">
+<script lang="ts" module>
   import { spawnWords } from "@cawco/core/words/spawn";
-  /**
-   * The session's context as a composer chip, beside Lifetime and in its
-   * pattern: its instruction files, memory, skills and hooks as every
-   * session has them, or clean, with none of them (core
-   * `SpawnPayload.clean`), so a run can be compared with and without them.
-   * Off by default.
-   */
   import { IconLayers as Layers, IconLeaf as Leaf } from "#lib/icons.js";
-  import ChoiceChip, { type ChoiceOption } from "./ChoiceChip.svelte";
+  import type { ChoiceOption } from "./ChoiceRows.svelte";
 
-  let {
-    clean,
-    onclean,
-    open,
-    onchange,
-  }: {
-    clean: boolean;
-    onclean: (clean: boolean) => void;
-    open: boolean;
-    onchange: (open: boolean) => void;
-  } = $props();
-  const OPTIONS: ChoiceOption<boolean>[] = [
+  /** Its two options, which the session options' popover (OptionsChip) lists too. */
+  export const CONTEXT: ChoiceOption<boolean>[] = [
     {
       value: false,
       name: spawnWords.context.full,
@@ -39,12 +22,35 @@
   ];
 </script>
 
+<script lang="ts">
+  /**
+   * The session's context as a composer chip, beside Lifetime and in its
+   * pattern: its instruction files, memory, skills and hooks as every
+   * session has them, or clean, with none of them (core
+   * `SpawnPayload.clean`), so a run can be compared with and without them.
+   * Off by default.
+   */
+  import ChoiceChip from "./ChoiceChip.svelte";
+
+  let {
+    clean,
+    onclean,
+    open,
+    onchange,
+  }: {
+    clean: boolean;
+    onclean: (clean: boolean) => void;
+    open: boolean;
+    onchange: (open: boolean) => void;
+  } = $props();
+</script>
+
 <ChoiceChip
   id="session-context"
   label={spawnWords.context.chip}
   {onchange}
   onpick={onclean}
   {open}
-  options={OPTIONS}
+  options={CONTEXT}
   value={clean}
 />

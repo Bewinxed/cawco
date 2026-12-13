@@ -82,7 +82,14 @@ export const startOf = (picks: SessionDraft) => ({
   projectId: picks.projectId,
 });
 
-export type Chip = "machines" | "project" | "location" | "lifetime" | "context";
+export type Chip =
+  | "machines"
+  | "project"
+  | "location"
+  | "lifetime"
+  | "context"
+  | "where"
+  | "options";
 /** Why Start is held, said on the reading line, beside Start, or where shown. */
 export interface Hold {
   at: "line" | "notice" | "foot" | "shown";
