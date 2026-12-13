@@ -7,15 +7,8 @@
   let {
     ref = $bindable(null),
     class: className,
-    keep = false,
-    rest = false,
     ...restProps
-  }: WithoutChildrenOrChild<SheetPrimitive.OverlayProps> & {
-    /** Kept between opens with its sheet (sheet-content `keep`). */
-    keep?: boolean;
-    /** Kept, shut and its exit played: at rest with its sheet (Scrim `rest`). */
-    rest?: boolean;
-  } = $props();
+  }: WithoutChildrenOrChild<SheetPrimitive.OverlayProps> = $props();
 </script>
 
 <!-- A scrim fading out lets presses through to the page (floating-presence);
@@ -23,11 +16,10 @@
 <SheetPrimitive.Overlay
   class={cn(scrimVariants(), "fixed inset-0 z-(--layer-float)", className)}
   data-slot="sheet-overlay"
-  forceMount={keep}
   bind:ref
   {...restProps}
 >
   {#snippet child({ props, open })}
-    <Scrim {open} {props} {rest} />
+    <Scrim {open} {props} />
   {/snippet}
 </SheetPrimitive.Overlay>

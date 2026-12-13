@@ -308,7 +308,7 @@
   <DrawerPrimitive.Content
     class={cn(
       "steps-float motion-reduce:sheet-fade group/drawer-content fixed z-(--layer-float) flex flex-col bg-transparent p-space-4 text-tx type-label before:absolute before:inset-2 before:-z-1 before:rounded-lg before:surface data-[vaul-drawer-direction=bottom]:inset-x-0 data-[vaul-drawer-direction=top]:inset-x-0 data-[vaul-drawer-direction=left]:inset-y-0 data-[vaul-drawer-direction=right]:inset-y-0 data-[vaul-drawer-direction=top]:top-0 data-[vaul-drawer-direction=right]:right-0 data-[vaul-drawer-direction=left]:left-0 data-[vaul-drawer-direction=top]:mb-drawer-top-room data-[vaul-drawer-direction=top]:max-h-[80vh] data-[vaul-drawer-direction=left]:w-3/4 data-[vaul-drawer-direction=right]:w-3/4 data-[vaul-drawer-direction=left]:phone:max-w-96 data-[vaul-drawer-direction=right]:phone:max-w-96 data-[vaul-drawer-direction=bottom]:pb-safe-space-4 data-[vaul-drawer-direction=bottom]:before:inset-x-0 data-[vaul-drawer-direction=bottom]:before:bottom-0 data-[vaul-drawer-direction=bottom]:before:rounded-b-none",
-      /* Its entrance or exit waits at its start until the next frame
+      /* Its entrance or exit waits at its start until frames come in time
          (DrawerFrame `data-motion-waits`). `!`: the reduced-motion fade's
          `animation` shorthand sets the play state back to running. */
       "data-motion-waits:[animation-play-state:paused]!",

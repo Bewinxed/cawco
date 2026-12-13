@@ -19,9 +19,6 @@
 
 type Target = "root" | "body";
 
-/** A kept float at rest says so on its own box (ui/top-layer, motion/rest). */
-const RESTS = "data-offscreen";
-
 const counts = new Map<string, number>();
 
 const keyOf = (target: Target, name: string, word: string) =>
@@ -74,9 +71,7 @@ export function hold(target: Target, name: string, word: string): () => void {
  * `attributes` changes on it (a primitive's `data-state`, written by the
  * primitive). A node that is not in the top layer holds nothing: every kit
  * layer stands there over the page (ui/top-layer), and one a states frame
- * holds in its box stands over no page of its own. Nor does one at rest
- * (`data-offscreen`): a kept float stays in the top layer between its opens,
- * drawn nowhere.
+ * holds in its box stands over no page of its own.
  */
 export function mirror(
   node: HTMLElement,
@@ -86,9 +81,8 @@ export function mirror(
   read: (node: HTMLElement) => string[]
 ): () => void {
   let held = new Map<string, () => void>();
-  /** `shown`: whether it stands in the top layer, read from it or from the toggle under way. */
-  const update = (shown = node.matches(":popover-open")) => {
-    const words = shown && !node.hasAttribute(RESTS) ? read(node) : [];
+  const update = () => {
+    const words = node.matches(":popover-open") ? read(node) : [];
     const next = new Map<string, () => void>();
     for (const word of words) {
       next.set(word, held.get(word) ?? hold(target, name, word));
@@ -101,15 +95,10 @@ export function mirror(
     held = next;
   };
   update();
-  const watch = new MutationObserver(() => update());
-  watch.observe(node, { attributeFilter: [...attributes, RESTS] });
-  // Shown or taken out of the top layer (ui/top-layer places a float once
-  // the flush that opens it is done, after its attributes have changed).
-  const toggled = (event: ToggleEvent) => update(event.newState === "open");
-  node.addEventListener("beforetoggle", toggled);
+  const watch = new MutationObserver(update);
+  watch.observe(node, { attributeFilter: attributes });
   return () => {
     watch.disconnect();
-    node.removeEventListener("beforetoggle", toggled);
     for (const release of held.values()) {
       release();
     }

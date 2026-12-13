@@ -11,6 +11,7 @@
   import { Drawer, DrawerContent } from "#lib/components/ui/drawer/index.js";
   import { keysAhead } from "#lib/platform/keys-ahead.js";
   import { motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import { MOTION_WAIT_MS } from "#lib/platform/motion/motion-wait.svelte.js";
   import type { ContinueSource } from "../continue.svelte";
   import NewSessionForm from "./NewSessionForm.svelte";
   import { type SpawnPrefill, spawning } from "./new-session.svelte";
@@ -58,11 +59,11 @@
     }
   });
   /**
-   * How long the prompt waits for the sheet to rise, ms: vaul's half second
-   * entrance, held a frame (DrawerFrame), and as long again for a slow
-   * phone's frames. Our call.
+   * How long the prompt waits for the sheet to rise, ms: the longest its
+   * entrance waits for frames in time (DrawerFrame), then vaul's half second
+   * entrance and as long again for a slow phone's frames. Our call.
    */
-  const RISE_MS = 1000;
+  const RISE_MS = MOTION_WAIT_MS + 1000;
   /**
    * Where the prompt will stand once the sheet rests, in the viewport: the
    * sheet hangs from the window's foot (app.css `data-placed`), and
