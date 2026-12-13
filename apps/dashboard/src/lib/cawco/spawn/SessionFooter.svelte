@@ -52,6 +52,7 @@
 <div
   class="flex flex-none flex-wrap items-center gap-space-2 pt-space-3 desk:pt-space-1 pb-space-1 desk:pb-space-1 hit-gap-x-space-2 coarse:gap-y-space-4"
   data-ns-footer
+  data-vaul-no-drag
 >
   {@render settings?.()}
   <div
