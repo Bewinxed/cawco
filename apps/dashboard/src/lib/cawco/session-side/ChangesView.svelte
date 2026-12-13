@@ -147,7 +147,7 @@
   title={open ? open.path.slice(open.path.lastIndexOf("/") + 1) : undefined}
 >
   <div
-    class="flex min-h-0 flex-auto flex-col overflow-y-auto overscroll-contain px-space-3 pt-side-room pb-space-4 scroll-timeline-transcript-head"
+    class="flex min-h-0 flex-auto flex-col overflow-y-auto overscroll-contain px-space-3 pt-side-room pb-space-4 head-fade-scroller"
     data-slot="changes"
   >
     {#if open}

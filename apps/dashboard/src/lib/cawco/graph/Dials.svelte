@@ -245,11 +245,11 @@
   </h4>
 {/snippet}
 
-<!-- Its rows' scroll is its own (`timeline-scope-transcript-head`): a
+<!-- Its rows' scroll is its own (`head-fade-scope`): a
      scrolled list of dials never drives the head fade of the card it rises
      in, which is the page's (SideSurface HeadFade). -->
 <div
-  class="@container/dials flex min-h-0 min-w-0 flex-1 flex-col timeline-scope-transcript-head"
+  class="@container/dials flex min-h-0 min-w-0 flex-1 flex-col head-fade-scope"
   data-slot="dials"
   style:--cols={COLUMNS}
   style:--narrow={NARROW_COLUMNS}
