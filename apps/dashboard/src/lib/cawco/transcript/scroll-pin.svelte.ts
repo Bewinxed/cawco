@@ -37,6 +37,16 @@ const TAIL_SLACK = 1;
 const isThinking = (target: Element): boolean =>
   !!target.closest('[data-slot="thinking-steps-content"]');
 
+/** A scroller's tail and view as read together (`readTail`). */
+export interface Tail {
+  /** Where the tail stands (`tailTop`). */
+  bottom: number;
+  /** The view's height (`clientHeight`). */
+  view: number;
+  /** Where the view stood (`scrollTop`). */
+  was: number;
+}
+
 /** Keys that scroll the transcript: pressed during a jump, they are the reader's. */
 export const SCROLL_KEYS = new Set([
   "PageUp",
@@ -604,21 +614,37 @@ export class ScrollPin {
    * pin below), after virtua has laid the list out and before the frame is
    * painted, so the viewport and the opening row move on the same frame.
    */
-  pinBottom(): void {
-    if (!this.scroller) {
+  /**
+   * Where the tail stands and where the view does, read together: a pin
+   * reads them where layout costs nothing (a delivery's read, `readTail` in
+   * list-landing's `#lander`) and writes from them after (`pinBottom`).
+   */
+  readTail(): Tail | null {
+    const node = this.scroller;
+    return node
+      ? {
+          bottom: this.tailTop(node),
+          was: node.scrollTop,
+          view: node.clientHeight,
+        }
+      : null;
+  }
+
+  /** Puts the view at the tail, from `tail` as read (now, if none is handed in). */
+  pinBottom(tail: Tail | null = this.readTail()): void {
+    if (!(this.scroller && tail)) {
       return;
     }
-    const bottom = this.tailTop(this.scroller);
+    const { bottom, was, view } = tail;
     // At the tail already, or past it in the parked room: where the view
     // stands is the pin's, and its scroll (the browser clamping a list that
     // got shorter under it) is told from the reader's by it (`lastWrite`).
-    if (bottom - this.scroller.scrollTop <= 0.5) {
-      this.lastWrite = this.scroller.scrollTop;
+    if (bottom - was <= 0.5) {
+      this.lastWrite = was;
       return;
     }
     // Short of the tail, it is put there.
-    const was = this.scroller.scrollTop;
-    if (bottom - was > this.scroller.clientHeight) {
+    if (bottom - was > view) {
       // Drawn already: its rows are built first (`stageFar`), and the
       // pin lands once they are.
       if (
