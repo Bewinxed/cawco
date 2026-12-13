@@ -62,7 +62,7 @@
   {#if callerChild}
     {@render callerChild({ ...snippet, wrapperProps: wrapper })}
   {:else}
-    <div {...wrapper} style:pointer-events={pressable(snippet.open)}>
+    <div {...wrapper}>
       <div
         {...own(snippet.props)}
         inert={inertClosed ? !snippet.open : undefined}

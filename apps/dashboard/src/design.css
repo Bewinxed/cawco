@@ -4369,16 +4369,27 @@
     pointer-events: auto;
   }
 
+  /* The box paints nothing, so it takes no press: what is pressed is its
+     surface, which says whether it takes one (floating-presence
+     `pressable`) and is hit only where it is seen. A surface it holds hidden
+     or inert (GlassCard's rehearsal, opened unseen as the page loads) let
+     the box, at the card's size, take the presses on the sidebar rows under
+     it. What the box holds starts from a press of its own (`:where`, under
+     every utility and inline style), as the float's words do above. */
   [data-kit-layer] {
     position: fixed;
     z-index: var(--layer-float);
     display: flex;
     flex-direction: column;
     inset: auto;
+    pointer-events: none;
 
     & > [data-state] {
       min-block-size: 0;
     }
+  }
+  :where([data-kit-layer] > *) {
+    pointer-events: auto;
   }
 
   /* Until it is placed (`data-placing`, anchored.svelte.ts) it takes no
@@ -4388,9 +4399,8 @@
      right press stood there over the rail's top rows, and the press's
      release, on the item under the pointer, chose that item (bits-ui
      selects on a pointerup with no pointerdown on the item) and shut the
-     menu. Its box and its surface carry `pointer-events` inline
-     (floating-presence `pressable`), which yields only to an important one. */
-  [data-kit-layer][data-placing],
+     menu. Its surface carries `pointer-events` inline (floating-presence
+     `pressable`), which yields only to an important one. */
   [data-kit-layer][data-placing] * {
     pointer-events: none !important;
   }
@@ -4402,6 +4412,8 @@
      is back on its anchor, or gone with the sheet. */
   .vaul-dragging [data-kit-layer] {
     opacity: 0;
+  }
+  .vaul-dragging [data-kit-layer] * {
     pointer-events: none !important;
   }
 }

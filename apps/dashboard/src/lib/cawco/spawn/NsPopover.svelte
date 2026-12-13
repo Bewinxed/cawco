@@ -303,7 +303,6 @@
             class={seen ? undefined : "invisible"}
             data-offscreen={!seen || undefined}
             inert={!seen}
-            style:pointer-events={pressable(open)}
           >
             <div
               {...own(props)}

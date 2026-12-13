@@ -27,10 +27,11 @@
 /**
  * A surface's `pointer-events` while it closes: none, so a press on the
  * place it is leaving from lands on the page under it, as one anywhere else
- * does. Open: auto, said here and not left to bits-ui. A floating surface
- * says it on its layer's box too (`data-kit-layer`, anchored.svelte.ts, the box
- * that stands it on its anchor): the box is as large as the surface, and left at auto it took
- * the press the closing surface let through.
+ * does. Open: auto, said here and not left to bits-ui. It is said on the
+ * surface alone: its layer's box (`data-kit-layer`,
+ * anchored.svelte.ts, the box that stands it on its anchor) paints nothing
+ * and takes no press at all (design.css), so a surface hidden or inert while
+ * open leaves the page under it to the press.
  *
  * bits-ui writes `pointer-events: auto` inline on every content and
  * overlay, which is what lets them take a press through the body's lock
