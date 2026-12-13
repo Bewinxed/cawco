@@ -11,6 +11,10 @@
    * the one it is drawn in (its context), so an item handed to another
    * component's glass hangs its card from that glass.
    *
+   * From a glass standing at the foot of its surface (a drawing's tools
+   * floating over its foot) it `rises`, as BarMenu does: it stands on the
+   * glass's top, comes up out of it and goes back down into it.
+   *
    * `bare`: what it holds sizes it and draws to its edges (a panel with its
    * own bar and scroll, the artifact panel's comments), no pad and no
    * height of the kit's, clipped to the card's corners.
@@ -37,6 +41,7 @@
   let {
     label,
     bare = false,
+    rises = false,
     beside,
     besideLabel,
     class: className,
@@ -56,6 +61,8 @@
     label: string;
     /** What it holds draws to its edges and sizes it. */
     bare?: boolean;
+    /** It rises out of the glass's top: the glass stands at the foot of its surface. */
+    rises?: boolean;
     /** A second card joined on its leading edge; none while nothing stands there. */
     beside?: Snippet | null;
     /** The second card, read out. */
@@ -63,7 +70,7 @@
   } = $props();
 
   // The glass draws its join while this card stands drawn out of it.
-  const { glass, card } = hungFromGlass(() => false);
+  const { glass, card } = hungFromGlass(() => rises);
 </script>
 
 <HangCard
@@ -78,7 +85,8 @@
     className
   )}
   customAnchor={glass.node}
-  side="bottom"
+  {rises}
+  side={rises ? "top" : "bottom"}
   sideOffset={0}
   bind:joined={card.joined}
 >

@@ -497,7 +497,7 @@ export const artifactRead = {
       .boolean()
       .optional()
       .describe(
-        "With a component state: the frame with its alignment guides drawn, and their numbers (text edges, near-misses, spacing against tokens)."
+        "With a component state: its picture with what is wrong drawn and numbered (cut edges, stacked paddings, inert boxes, deep text, near-misses, off-grid spacing), the same list in words, and every edge in the read; with since, only findings that came or went."
       ),
     measure: measureAsk
       .optional()

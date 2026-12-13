@@ -440,17 +440,22 @@ export interface StageCompare {
 /**
  * Pane → page: the alignment guides (core layout-guides.ts) laid over the
  * drawing, or taken off. The page measures the drawing as it stands and
- * again as it lays out anew, at whatever width and scheme it is drawn.
+ * again as it lays out anew, at whatever width and scheme it is drawn. On,
+ * they draw what the read finds wrong, numbered as its words number it
+ * (core `findingsOf`); `all`, every edge, baseline and spacing besides.
  */
 export const STAGE_GUIDES = "cawco:stage-guides";
 export interface StageGuides {
+  all: boolean;
   on: boolean;
 }
 
 /** A {@link StageGuides} as it crossed the frame; null when it is none. */
 export function stageGuidesOf(value: unknown): StageGuides | null {
-  return isRecord(value) && typeof value.on === "boolean"
-    ? { on: value.on }
+  return isRecord(value) &&
+    typeof value.on === "boolean" &&
+    typeof value.all === "boolean"
+    ? { on: value.on, all: value.all }
     : null;
 }
 

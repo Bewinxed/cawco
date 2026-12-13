@@ -6486,6 +6486,31 @@ const LayoutBoxShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export type LayoutBoxOutput = z.output<typeof LayoutBoxShape>;
 
+const ChainLinkShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    LayoutPlaceShape.unwrap().extend({
+      padding: z.tuple([z.number(), z.number(), z.number(), z.number()]),
+    }),
+    "ChainLink",
+    "packages/core/src/layout-guides.ts"
+  )
+);
+export type ChainLinkOutput = z.output<typeof ChainLinkShape>;
+
+const PaddedChainShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    LayoutPlaceShape.unwrap().extend({
+      box: LayoutBoxShape.unwrap(),
+      chain: z.array(ChainLinkShape.unwrap()),
+      lines: z.number(),
+      surface: LayoutPlaceShape.unwrap(),
+    }),
+    "PaddedChain",
+    "packages/core/src/layout-guides.ts"
+  )
+);
+export type PaddedChainOutput = z.output<typeof PaddedChainShape>;
+
 const EdgePartShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.enum(["ring", "shadow", "outline"]),
@@ -6564,6 +6589,27 @@ const LayoutGroupShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export type LayoutGroupOutput = z.output<typeof LayoutGroupShape>;
 
+const InertPartShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["radius", "isolation", "padding"]),
+    "InertPart",
+    "packages/core/src/layout-guides.ts"
+  )
+);
+export type InertPartOutput = z.output<typeof InertPartShape>;
+
+const InertBoxShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    LayoutPlaceShape.unwrap().extend({
+      box: LayoutBoxShape.unwrap(),
+      carries: z.array(InertPartShape.unwrap()),
+    }),
+    "InertBox",
+    "packages/core/src/layout-guides.ts"
+  )
+);
+export type InertBoxOutput = z.output<typeof InertBoxShape>;
+
 const MissSideShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     LayoutPlaceShape.unwrap().extend({
@@ -6597,7 +6643,6 @@ const SpacingReadShape = /* @__PURE__ */ builtOnUse(() =>
     LayoutPlaceShape.unwrap().extend({
       box: LayoutBoxShape.unwrap(),
       count: z.number(),
-      free: z.literal(true).optional(),
       kind: z.enum(["padding", "gap"]),
       px: z.number(),
       side: z.enum(["top", "right", "bottom", "left", "x", "y"]),
@@ -6609,12 +6654,40 @@ const SpacingReadShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export type SpacingReadOutput = z.output<typeof SpacingReadShape>;
 
+const BoxSideShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["top", "right", "bottom", "left"]),
+    "BoxSide",
+    "packages/core/src/layout-guides.ts"
+  )
+);
+export type BoxSideOutput = z.output<typeof BoxSideShape>;
+
+const StackedPaddingShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    LayoutPlaceShape.unwrap().extend({
+      box: LayoutBoxShape.unwrap(),
+      child: LayoutPlaceShape.unwrap(),
+      children: z.number(),
+      edge: z.number(),
+      inner: z.number(),
+      outer: z.number(),
+      sides: z.array(BoxSideShape.unwrap()),
+    }),
+    "StackedPadding",
+    "packages/core/src/layout-guides.ts"
+  )
+);
+export type StackedPaddingOutput = z.output<typeof StackedPaddingShape>;
+
 const LayoutReadShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
+      chains: z.array(PaddedChainShape.unwrap()),
       clipped: z.array(ClippedEdgeShape.unwrap()),
       groups: z.array(LayoutGroupShape.unwrap()),
       height: z.number(),
+      inert: z.array(InertBoxShape.unwrap()),
       leftOut: z
         .object({
           clipped: z.number().optional(),
@@ -6623,6 +6696,7 @@ const LayoutReadShape = /* @__PURE__ */ builtOnUse(() =>
         .optional(),
       nearMisses: z.array(NearMissShape.unwrap()),
       spacing: z.array(SpacingReadShape.unwrap()),
+      stacked: z.array(StackedPaddingShape.unwrap()),
       tokens: z.record(z.string(), z.number()),
       width: z.number(),
     }),

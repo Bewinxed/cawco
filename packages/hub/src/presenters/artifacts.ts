@@ -345,6 +345,17 @@ const pickedLines = (
   ];
 };
 
+/** A frame's layout, on a read with `layout`: with `since`, only the findings that came or went since its last read. */
+const layoutLines = (read: ComponentRead): string[] => {
+  if (!read.layout) {
+    return [];
+  }
+  return layoutWords.lines(
+    read.layout,
+    read.layoutBefore === undefined ? undefined : { before: read.layoutBefore }
+  );
+};
+
 /** A design graph's read: its frames, stories, moves, the person's dials and pick, each a line. */
 const componentLines = (read: ComponentRead): string[] => {
   const { render } = read;
@@ -415,7 +426,7 @@ const componentLines = (read: ComponentRead): string[] => {
     ...(read.frame
       ? [`The frame asked: ${valueExcerpt(read.frame, 2000)}`]
       : []),
-    ...(read.layout ? layoutWords.lines(read.layout) : []),
+    ...layoutLines(read),
     ...(read.measured ? measureWords.lines(read.measured) : []),
     ...(read.story
       ? [

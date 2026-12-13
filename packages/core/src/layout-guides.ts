@@ -27,6 +27,13 @@ export type EdgeKind = (typeof EDGE_KINDS)[number];
 export const NEAR_MISS_PX = 4;
 /** Two edges closer than this are one edge: layout's sub-pixel noise, never a nudge. */
 export const SAME_EDGE = 0.5;
+/**
+ * Two baselines or two centres closer than this are one: a row's title and
+ * its meta set in two sizes sit their baselines up to a px apart by their
+ * fonts' metrics alone (112 such near-misses 0.73px apart on one read of
+ * the session pane, none a misalignment).
+ */
+export const TEXT_MISS_MIN = 1;
 
 /** An element as the read names it: a selector a person reads, and where it is written (`file:line:column`) where the stage's dev build marks it. */
 export interface LayoutPlace {
@@ -110,16 +117,17 @@ export interface NearMiss {
  * A padding or a gap as laid out: a padding side of an element, or the
  * room between two of its children that stand one after another (`x`
  * across, `y` down), measured between their boxes. `token` names the
- * spacing token it equals; null when it is off every one. `count` how many
+ * spacing token it equals, or the mark recipe that worked it out (a
+ * control's `mark-h-*`: its height less its line, round its words, on the
+ * grid by construction); null when it is off every one. `count` how many
  * times the same written spacing stands in the drawing (a list's rows);
- * `box` is its first. `free`: a gap its container hands out of its free
- * room (an auto margin, or `space-between` and its kin) rather than one
- * written as a length.
+ * `box` is its first. A gap its container hands out of its free room (an
+ * auto margin, `space-between` and its kin) is no written spacing, and is
+ * not read.
  */
 export interface SpacingRead extends LayoutPlace {
   box: LayoutBox;
   count: number;
-  free?: true;
   kind: "padding" | "gap";
   px: number;
   side: "top" | "right" | "bottom" | "left" | "x" | "y";
@@ -159,17 +167,79 @@ export interface ClippedEdge extends LayoutPlace {
 /** At most this many cut edges are said; the rest are counted in `leftOut.clipped`. */
 export const CLIPPED_MAX = 40;
 
+/** A box's side. */
+export type BoxSide = "top" | "right" | "bottom" | "left";
+
+/**
+ * Two paddings making one edge: a padded box whose children standing on
+ * one of its sides (the one there, or each of them) draw no edge of their
+ * own and are padded on that side too, so what they hold stands `outer` +
+ * `inner` in from the box's edge. `child` is the first such child,
+ * `children` how many stand there.
+ */
+export interface StackedPadding extends LayoutPlace {
+  box: LayoutBox;
+  child: LayoutPlace;
+  children: number;
+  /** The edge they make together, px: `outer` + `inner`. */
+  edge: number;
+  inner: number;
+  outer: number;
+  sides: BoxSide[];
+}
+
+/** What an element carries that only shows on what it draws. */
+export type InertPart = "radius" | "isolation" | "padding";
+
+/**
+ * A box that carries a radius or an isolation while it draws nothing (no
+ * background, border, shadow or outline) and holds nothing that needs it:
+ * no clip, no focus ring and no backdrop for a radius, no blend or stacked
+ * layer for an isolation. `carries` names those, and its padding where it
+ * has some.
+ */
+export interface InertBox extends LayoutPlace {
+  box: LayoutBox;
+  carries: InertPart[];
+}
+
+/** One padded box of a {@link PaddedChain}: its place and its paddings (top, right, bottom, left), px. */
+export interface ChainLink extends LayoutPlace {
+  padding: [number, number, number, number];
+}
+
+/**
+ * Text that stands inside more than {@link CHAIN_MOST} padded boxes between
+ * it and its nearest surface: each a layer of its own room round the same
+ * words. `chain` the padded boxes, outermost first; `surface` the group it
+ * is read in; `lines` how many text lines stand under the same chain; `box`
+ * the first line's.
+ */
+export interface PaddedChain extends LayoutPlace {
+  box: LayoutBox;
+  chain: ChainLink[];
+  lines: number;
+  surface: LayoutPlace;
+}
+
+/** Up to this many padded boxes between text and its surface are one room laid out; past it, a chain. The owner's ask: "report a chain over two". */
+export const CHAIN_MOST = 2;
+
 /**
  * The layout of a drawing as the guides measure it: its size, the spacing
  * tokens it was matched against (by name, px), every group, every
- * near-miss, every padding and gap, and every edge a clip cuts.
+ * near-miss, every padding and gap, every edge a clip cuts, and what is
+ * built wrong round the words: paddings stacked into one edge, boxes that
+ * carry what they never draw, and text deep in padded boxes.
  * `leftOut` counts style sheets whose rules the page couldn't read
  * (cross-origin) and cut edges past {@link CLIPPED_MAX}.
  */
 export interface LayoutRead {
+  chains: PaddedChain[];
   clipped: ClippedEdge[];
   groups: LayoutGroup[];
   height: number;
+  inert: InertBox[];
   leftOut?: {
     /** Cut edges past the ones said. */
     clipped?: number;
@@ -178,6 +248,175 @@ export interface LayoutRead {
   };
   nearMisses: NearMiss[];
   spacing: SpacingRead[];
+  stacked: StackedPadding[];
   tokens: Record<string, number>;
   width: number;
+}
+
+/* --- Findings: what a read says is wrong, numbered ------------------------ */
+
+/** The kinds of finding, in the order a read ranks them: what is cut, how the boxes are built, lines one under another on more than one start, edges that miss, spacing off the grid. */
+const FINDING_KINDS = [
+  "clipped",
+  "stacked",
+  "inert",
+  "chain",
+  "starts",
+  "miss",
+  "spacing",
+] as const;
+export type FindingKind = (typeof FINDING_KINDS)[number];
+
+/** At most this many findings of one kind are numbered; the rest are counted. Ours: seven kinds of five fit one screen of words, and one picture's labels. */
+const FINDINGS_PER_KIND = 5;
+
+/** One finding, of its kind's read: what it is, and how many times the same rule on the same element stands in the drawing. */
+export type Finding =
+  | { count: number; kind: "clipped"; of: ClippedEdge }
+  | { count: number; kind: "stacked"; of: StackedPadding }
+  | { count: number; kind: "inert"; of: InertBox }
+  | { count: number; kind: "chain"; of: PaddedChain }
+  | { count: number; kind: "starts"; of: LayoutGroup }
+  | { count: number; kind: "miss"; of: NearMiss }
+  | { count: number; kind: "spacing"; of: SpacingRead };
+
+/** A finding as a read numbers it: its number, from 1, the picture's label and the words' line alike; and what names it across reads. */
+export type NumberedFinding = Finding & { key: string; n: number };
+
+/** The findings a read numbers, ranked, and how many of each kind stand past {@link FINDINGS_PER_KIND}. */
+export interface Findings {
+  more: Partial<Record<FindingKind, number>>;
+  numbered: NumberedFinding[];
+}
+
+/** Where an element is written, else its selector: two of one source are one component's. */
+const sourced = (one: LayoutPlace): string => one.source ?? one.el;
+
+/** What makes a finding the same one: its rule and its elements' sources, so a list's rows fold into one and a read after an edit finds it again. */
+function keyOf(one: Finding): string {
+  switch (one.kind) {
+    case "clipped":
+      return `clipped|${sourced(one.of)}|${sourced(one.of.clip)}|${one.of.by.join("+")}`;
+    case "stacked":
+      return `stacked|${sourced(one.of)}|${sourced(one.of.child)}|${one.of.sides.join("+")}|${one.of.outer}+${one.of.inner}`;
+    case "inert":
+      return `inert|${sourced(one.of)}|${one.of.carries.join("+")}`;
+    case "chain":
+      return `chain|${sourced(one.of.surface)}|${one.of.chain.map(sourced).join(">")}`;
+    case "starts":
+      return `starts|${sourced(one.of)}|${one.of.text.stacked.join(",")}`;
+    case "miss":
+      return `miss|${one.of.kind}|${sourced(one.of.a)}|${sourced(one.of.b)}|${one.of.apart}`;
+    case "spacing":
+      return `spacing|${sourced(one.of)}|${one.of.kind}|${one.of.side}|${one.of.px}`;
+    default: {
+      const never: never = one;
+      return never;
+    }
+  }
+}
+
+/** How much one finding of a kind weighs among its kind: the larger first. */
+function weightOf(one: Finding): number {
+  switch (one.kind) {
+    case "clipped":
+      return Math.max(...Object.values(one.of.past));
+    case "stacked":
+      return one.of.edge;
+    case "inert":
+      return one.of.carries.length;
+    case "chain":
+      return one.of.chain.length;
+    case "starts":
+      return one.of.text.stacked.length;
+    case "miss":
+      return one.of.apart;
+    case "spacing":
+      return one.count;
+    default: {
+      const never: never = one;
+      return never;
+    }
+  }
+}
+
+/**
+ * What `read` says is wrong, ranked and numbered: every cut edge, stacked
+ * padding, inert box and padded chain, every near-miss, and every spacing
+ * off the grid; the same rule on one component folded into one with its
+ * count; each kind in {@link FINDING_KINDS}' order, its heaviest first, at
+ * most {@link FINDINGS_PER_KIND} of it numbered and the rest counted. The
+ * picture labels and the words list each by the same number.
+ */
+export function findingsOf(read: LayoutRead): Findings {
+  // Each counted as often as it stands: a spacing its repeats, a chain the lines under it.
+  const raw: Finding[] = [
+    ...read.clipped.map((of) => ({ count: 1, kind: "clipped" as const, of })),
+    ...read.stacked.map((of) => ({ count: 1, kind: "stacked" as const, of })),
+    ...read.inert.map((of) => ({ count: 1, kind: "inert" as const, of })),
+    ...read.chains.map((of) => ({
+      count: of.lines,
+      kind: "chain" as const,
+      of,
+    })),
+    ...read.groups
+      .filter((of) => of.text.stacked.length > 1)
+      .map((of) => ({ count: 1, kind: "starts" as const, of })),
+    ...read.nearMisses.map((of) => ({ count: 1, kind: "miss" as const, of })),
+    ...read.spacing
+      .filter((of) => of.token === null)
+      .map((of) => ({ count: of.count, kind: "spacing" as const, of })),
+  ];
+  const folded = new Map<string, Finding>();
+  for (const one of raw) {
+    const key = keyOf(one);
+    const held = folded.get(key);
+    if (held) {
+      held.count += one.count;
+    } else {
+      folded.set(key, { ...one });
+    }
+  }
+  const numbered: NumberedFinding[] = [];
+  const more: Findings["more"] = {};
+  for (const kind of FINDING_KINDS) {
+    const ofKind = [...folded.entries()]
+      .filter(([, one]) => one.kind === kind)
+      .sort(([, a], [, b]) => weightOf(b) - weightOf(a));
+    for (const [key, one] of ofKind.slice(0, FINDINGS_PER_KIND)) {
+      numbered.push({ ...one, key, n: numbered.length + 1 });
+    }
+    if (ofKind.length > FINDINGS_PER_KIND) {
+      more[kind] = ofKind.length - FINDINGS_PER_KIND;
+    }
+  }
+  return { numbered, more };
+}
+
+/** Where a finding stands on the drawing: the box its label is drawn beside. */
+export function findingBox(one: Finding): LayoutBox {
+  switch (one.kind) {
+    case "clipped":
+    case "stacked":
+    case "inert":
+    case "chain":
+    case "starts":
+    case "spacing":
+      return one.of.box;
+    case "miss": {
+      const { a, b } = one.of;
+      const x = Math.min(a.box.x, b.box.x);
+      const y = Math.min(a.box.y, b.box.y);
+      return {
+        x,
+        y,
+        w: Math.max(a.box.x + a.box.w, b.box.x + b.box.w) - x,
+        h: Math.max(a.box.y + a.box.h, b.box.y + b.box.h) - y,
+      };
+    }
+    default: {
+      const never: never = one;
+      return never;
+    }
+  }
 }

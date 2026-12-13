@@ -17,14 +17,25 @@
  * - per group, the distinct start x of its text lines (the end or centre
  *   for text set that way) and their baselines;
  * - near-misses: two edges of one kind within core `NEAR_MISS_PX`, in a
- *   group or across the surfaces that stand in it; and two surfaces side by
- *   side in a row whose tops, middles and bottoms all miss each other, the
- *   nearest within it;
+ *   group or across the surfaces that stand in it (two baselines or centres
+ *   at least core `TEXT_MISS_MIN` apart); and two surfaces side by side in a
+ *   row whose tops, middles and bottoms all miss each other, the nearest
+ *   within it;
  * - every padding, and every gap between two children that stand one after
  *   another, matched against the page's spacing tokens: the custom
  *   properties its own sheets declare that name a space step
  *   (`--space-*`, `--spacing-space-*`), else every `--spacing*`, each
- *   resolved to px on the page.
+ *   resolved to px on the page; a control's padding its mark recipe works
+ *   out is on the grid, a gap handed out of free room is left out;
+ * - how the boxes are built round the words: paddings stacked into one
+ *   edge, boxes carrying a radius or isolation they never draw, and text
+ *   inside more than core `CHAIN_MOST` padded boxes under its surface.
+ *
+ * The drawing and the layers it opened are read alike, a popover in the
+ * top layer and a menu opened from it among them; each piece is drawn as
+ * far as the floats over its element let it show (`drawGuides`). At rest
+ * the guides draw what the read finds wrong, each labelled with the number
+ * its words carry (core `findingsOf`); every edge besides with `all`.
  *
  * The browser's own grid and flex overlays (the DevTools protocol's Overlay
  * domain) are not used: the person's panel has no DevTools protocol, and
@@ -32,25 +43,38 @@
  */
 
 import {
+  type BoxSide,
+  CHAIN_MOST,
+  type ChainLink,
   CLIP_PAST_PX,
   CLIPPED_MAX,
   type ClippedEdge,
   type EdgeKind,
   type EdgePart,
+  findingBox,
+  findingsOf,
   type GuideLine,
+  type InertBox,
+  type InertPart,
   type LayoutBox,
   type LayoutGroup,
   type LayoutPlace,
   type LayoutRead,
   NEAR_MISS_PX,
   type NearMiss,
+  type NumberedFinding,
+  type PaddedChain,
   type Past,
   SAME_EDGE,
   type SpacingRead,
+  type StackedPadding,
+  TEXT_MISS_MIN,
 } from "@cawco/core/layout-guides";
 import { isA, styleOf as styleIn } from "@cawco/core/realm";
+import { layoutWords } from "@cawco/core/words/layout-guides";
 import { inTop, rectOf } from "@cawco/preview/overlay/frames";
 import { seeThrough } from "./ground";
+import { inTopLayer } from "./layers";
 import { describe, sourceOf } from "./measure";
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -64,6 +88,17 @@ const SOURCE_DEPTH = 6;
 
 /** Two text runs on one line this close (a share of their font size) are one run: a word space and a little more. Ours. */
 const RUN_JOIN_EM = 0.6;
+
+/**
+ * The elements each piece of a read was read off (a group's surface, a
+ * spacing's element, a cut edge's, a near-miss's two groups): where it
+ * stands among the page's floats, so its guide is drawn as far as what
+ * stands over that element lets it show ({@link drawGuides}).
+ */
+type Owners = WeakMap<object, readonly Element[]>;
+
+/** A padding or gap under this is an optical nudge (a mark's `pe-mark-optical`, 0.81px), never a spacing or a layer of room. Ours. */
+const OPTICAL_MOST = 1;
 
 /** A number rounded to a hundredth of a px, as the read says it. */
 const px = (value: number): number => Math.round(value * 100) / 100;
@@ -374,8 +409,11 @@ class LayoutReader {
   readonly #boxes = new Map<Element, LayoutBox>();
   readonly #drawing: HTMLElement;
   readonly #groupOf = new Map<Element, number>();
+  /** The layers the drawing opened that stand outside it (a popover portalled to its document's body): read with it. */
+  readonly #layers: readonly HTMLElement[];
   readonly #metrics = new Map<string, FontMetrics>();
   readonly #origin: DOMRect;
+  readonly owners: Owners = new WeakMap();
   /** A canvas of the drawing's own document, whose faces it measures text in. */
   readonly #pen: CanvasRenderingContext2D | null;
   readonly #readings: Reading[] = [];
@@ -383,8 +421,14 @@ class LayoutReader {
   readonly #styles = new Map<Element, CSSStyleDeclaration>();
   readonly #zoomed: number;
 
-  constructor(frame: HTMLElement, drawing: HTMLElement, root: string) {
+  constructor(
+    frame: HTMLElement,
+    drawing: HTMLElement,
+    layers: readonly HTMLElement[],
+    root: string
+  ) {
     this.#drawing = drawing;
+    this.#layers = layers;
     this.#pen = drawing.ownerDocument.createElement("canvas").getContext("2d");
     this.#root = root;
     this.#zoomed = Number(frame.style.zoom) || 1;
@@ -461,9 +505,15 @@ class LayoutReader {
       return known;
     }
     const parent = el.parentElement;
-    return parent && this.#drawing.contains(parent)
-      ? this.#contentGroup(parent)
-      : 0;
+    return parent && this.#reads(parent) ? this.#contentGroup(parent) : 0;
+  }
+
+  /** Whether `el` stands in what is read: the drawing or a layer of it outside it. */
+  #reads(el: Element): boolean {
+    return (
+      this.#drawing.contains(el) ||
+      this.#layers.some((layer) => layer.contains(el))
+    );
   }
 
   /** `el`'s box, when it is drawn and larger than a hairline. */
@@ -535,19 +585,21 @@ class LayoutReader {
     return read;
   }
 
-  /** Every text line's runs, by a Range over each text node, each in its group. */
+  /** Every text line's runs, by a Range over each text node of the drawing and its layers, each in its group. */
   readText(): void {
     const doc = this.#drawing.ownerDocument;
     const range = doc.createRange();
-    const texts = doc.createTreeWalker(this.#drawing, NodeFilter.SHOW_TEXT);
-    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
-      const parent = node.parentElement;
-      if (parent && node.textContent?.trim() && this.#boxes.has(parent)) {
-        range.selectNodeContents(node);
-        this.#runsOf(
-          parent,
-          [...range.getClientRects()].map((rect) => inTop(node, rect))
-        );
+    for (const root of [this.#drawing, ...this.#layers]) {
+      const texts = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+        const parent = node.parentElement;
+        if (parent && node.textContent?.trim() && this.#boxes.has(parent)) {
+          range.selectNodeContents(node);
+          this.#runsOf(
+            parent,
+            [...range.getClientRects()].map((rect) => inTop(node, rect))
+          );
+        }
       }
     }
   }
@@ -677,16 +729,23 @@ class LayoutReader {
   nearMisses(): NearMiss[] {
     const misses: NearMiss[] = [];
     const seen = new Set<string>();
+    const keep: KeepMiss = (miss, groups) => {
+      misses.push(miss);
+      this.owners.set(
+        miss,
+        groups.flatMap((group) => this.#readings[group]?.el ?? [])
+      );
+    };
     for (const [id, reading] of this.#readings.entries()) {
       for (const [kind, edges] of reading.scan) {
-        nearMisses(kind, edges, id, misses, seen);
+        nearMisses(kind, edges, id, keep, seen);
       }
       rowMisses(
         id,
         this.#readings.flatMap((one, at) => (one.parent === id ? [at] : [])),
         this.#readings,
         this.placeOf,
-        misses
+        keep
       );
     }
     return misses;
@@ -696,24 +755,113 @@ class LayoutReader {
   drawn(): LayoutBox {
     return this.boxIn(rectOf(this.#drawing));
   }
+
+  /** Every text line's box, as read. */
+  texts(): LayoutBox[] {
+    return this.#readings.flatMap((reading) =>
+      reading.runs.map((run) => ({
+        x: run.left,
+        y: run.top,
+        w: run.right - run.left,
+        h: run.bottom - run.top,
+      }))
+    );
+  }
+
+  /**
+   * The text standing inside more than core `CHAIN_MOST` padded boxes
+   * between it and its nearest surface: per group, each run's elements up
+   * to (not with) the group's surface, every padded one a link; runs under
+   * one chain of elements said once, their lines counted.
+   */
+  chains(): PaddedChain[] {
+    const said = new Map<string, PaddedChain>();
+    const ids = new Map<Element, number>();
+    const idOf = (el: Element) => {
+      let id = ids.get(el);
+      if (id === undefined) {
+        id = ids.size;
+        ids.set(el, id);
+      }
+      return id;
+    };
+    for (const reading of this.#readings) {
+      for (const run of reading.runs) {
+        const links: Element[] = [];
+        for (
+          let at: Element | null = run.el;
+          at && at !== reading.el && this.#reads(at);
+          at = at.parentElement
+        ) {
+          if (paddingOf(this.styleOf(at)).some((one) => one >= SAME_EDGE)) {
+            links.unshift(at);
+          }
+        }
+        if (links.length <= CHAIN_MOST) {
+          continue;
+        }
+        const key = links.map(idOf).join(">");
+        const known = said.get(key);
+        if (known) {
+          known.lines += 1;
+          continue;
+        }
+        const chain: PaddedChain = {
+          ...this.placeOf(run.el),
+          box: {
+            x: run.left,
+            y: run.top,
+            w: run.right - run.left,
+            h: run.bottom - run.top,
+          },
+          chain: links.map((el): ChainLink => ({
+            ...this.placeOf(el),
+            padding: paddingOf(this.styleOf(el)),
+          })),
+          lines: 1,
+          surface: this.placeOf(reading.el),
+        };
+        said.set(key, chain);
+        this.owners.set(chain, [run.el]);
+      }
+    }
+    return [...said.values()];
+  }
+}
+
+/** A read, the elements each of its pieces was read off, and the box of every text line it read (what a label keeps off). */
+export interface LayoutReadOwned {
+  owners: Owners;
+  read: LayoutRead;
+  texts: LayoutBox[];
 }
 
 /**
  * Reads the layout of `drawing`, standing in `frame` (the box every
- * position is read from, at the frame's zoom): `host` holds the token
- * probe, `own` is CawCo's own sheet (its tokens are not the page's), `root`
- * the toolchain root sources are said from.
+ * position is read from, at the frame's zoom), and of each of `layers`,
+ * the layers it opened outside it (a popover portalled to its document's
+ * body; one shown in place stands in the drawing and is read with it):
+ * `host` holds the token probe, `own` is CawCo's own sheet (its tokens are
+ * not the page's), `root` the toolchain root sources are said from. The
+ * read comes with the elements each of its pieces was read off, and its
+ * text lines' boxes.
  */
 export function readLayout(
   frame: HTMLElement,
   drawing: HTMLElement,
+  layers: readonly HTMLElement[],
   host: Element,
   own: Node | null,
   root: string
-): LayoutRead {
-  const reader = new LayoutReader(frame, drawing, root);
+): LayoutReadOwned {
+  const reader = new LayoutReader(frame, drawing, layers, root);
+  const { owners } = reader;
   const { tokens, unread: sheetsUnread } = spacingTokens(host, own);
-  const elements = [...drawing.querySelectorAll("*")];
+  const recipe = markRecipe(host, reader.styleOf);
+  const elements = [
+    ...drawing.querySelectorAll("*"),
+    ...layers.flatMap((layer) => [layer, ...layer.querySelectorAll("*")]),
+  ];
   reader.readSurfaces(elements);
   reader.readText();
   for (const id of reader.readings.keys()) {
@@ -725,16 +873,26 @@ export function readLayout(
     reader.boxes,
     reader.styleOf,
     tokens,
-    reader.placeOf
+    reader.placeOf,
+    owners,
+    recipe.recipeOf
   );
-  const groups: LayoutGroup[] = reader.readings.map((reading, id) => ({
-    id,
-    ...reader.placeOf(reading.el),
-    box: reading.box,
-    lines: reading.lines,
-    parent: reading.parent,
-    text: reading.text,
-  }));
+  recipe.release();
+  const stacked = stackedOf(elements, reader);
+  const inert = inertOf(elements, reader);
+  const chains = reader.chains();
+  const groups: LayoutGroup[] = reader.readings.map((reading, id) => {
+    const group = {
+      id,
+      ...reader.placeOf(reading.el),
+      box: reading.box,
+      lines: reading.lines,
+      parent: reading.parent,
+      text: reading.text,
+    };
+    owners.set(group, [reading.el]);
+    return group;
+  });
   const drawn = reader.drawn();
   const cut = clippedEdges(elements, drawing, reader);
   const leftOut =
@@ -745,17 +903,24 @@ export function readLayout(
         }
       : undefined;
   return {
-    width: drawn.w,
-    height: drawn.h,
-    tokens,
-    groups,
-    nearMisses: misses,
-    clipped: cut.said,
-    // Off-token first: what a reader acts on.
-    spacing: [...spacing].sort(
-      (a, b) => Number(a.token !== null) - Number(b.token !== null)
-    ),
-    ...(leftOut ? { leftOut } : {}),
+    owners,
+    texts: reader.texts(),
+    read: {
+      width: drawn.w,
+      height: drawn.h,
+      tokens,
+      groups,
+      nearMisses: misses,
+      clipped: cut.said,
+      stacked,
+      inert,
+      chains,
+      // Off-token first: what a reader acts on.
+      spacing: [...spacing].sort(
+        (a, b) => Number(a.token !== null) - Number(b.token !== null)
+      ),
+      ...(leftOut ? { leftOut } : {}),
+    },
   };
 }
 
@@ -861,18 +1026,24 @@ interface Sides {
   top: number;
 }
 
-/** The nearest ancestor of `el` that clips it, up to the drawing, and the axes it clips; null where none does. */
+/**
+ * The nearest ancestor of `el` that clips it, up to the drawing, and the
+ * axes it clips; null where none does. A box in the top layer (a float the
+ * kit shows in place) escapes every ancestor's clip: none past it clips.
+ */
 function clipOf(
   el: Element,
   drawing: HTMLElement,
   reader: LayoutReader
 ): { clip: Element; clips: { x: boolean; y: boolean } } | null {
+  let below: Element = el;
   let clip: Element | null = el.parentElement;
-  while (clip) {
+  while (clip && !inTopLayer(below)) {
     const clips = clipsOf(reader.styleOf(clip));
     if (clips.x || clips.y) {
       return { clip, clips };
     }
+    below = clip;
     clip = clip === drawing ? null : clip.parentElement;
   }
   return null;
@@ -1026,6 +1197,7 @@ function clippedEdges(
   drawing: HTMLElement,
   reader: LayoutReader
 ): { past: number; said: ClippedEdge[] } {
+  const { owners } = reader;
   const said: ClippedEdge[] = [];
   const seen = new Set<string>();
   let past = 0;
@@ -1040,6 +1212,7 @@ function clippedEdges(
     seen.add(key);
     if (said.length < CLIPPED_MAX) {
       said.push(edge);
+      owners.set(edge, [el]);
     } else {
       past += 1;
     }
@@ -1047,12 +1220,15 @@ function clippedEdges(
   return { past, said };
 }
 
+/** A near-miss kept, with the groups its two sides were read in. */
+type KeepMiss = (miss: NearMiss, groups: readonly number[]) => void;
+
 /** The near-misses among `edges` of `kind` in group `group`: neighbours apart by more than one edge and no more than {@link NEAR_MISS_PX}. */
 function nearMisses(
   kind: ScanKind,
   edges: Edge[],
   group: number,
-  misses: NearMiss[],
+  keep: KeepMiss,
   seen: Set<string>
 ): void {
   const sorted = [...edges].sort((a, b) => a.at - b.at);
@@ -1065,7 +1241,10 @@ function nearMisses(
     const apart = b.at - a.at;
     // Two edges of one surface standing in this group are scanned in its own.
     const oneOther = a.owner === b.owner && a.owner !== group;
-    if (apart < SAME_EDGE || apart > NEAR_MISS_PX || oneOther) {
+    // Two baselines or centres within a px are their fonts' metrics, never a nudge.
+    const floor =
+      kind === "baseline" || kind === "centre" ? TEXT_MISS_MIN : SAME_EDGE;
+    if (apart < floor || apart > NEAR_MISS_PX || oneOther) {
       continue;
     }
     const key = `${kind}|${px(a.at)}|${px(b.at)}`;
@@ -1073,14 +1252,17 @@ function nearMisses(
       continue;
     }
     seen.add(key);
-    misses.push({
-      kind,
-      apart: px(apart),
-      within: a.owner === b.owner ? "group" : "siblings",
-      group,
-      a: { at: px(a.at), box: a.box, ...a.place },
-      b: { at: px(b.at), box: b.box, ...b.place },
-    });
+    keep(
+      {
+        kind,
+        apart: px(apart),
+        within: a.owner === b.owner ? "group" : "siblings",
+        group,
+        a: { at: px(a.at), box: a.box, ...a.place },
+        b: { at: px(b.at), box: b.box, ...b.place },
+      },
+      [a.owner, b.owner]
+    );
   }
 }
 
@@ -1098,7 +1280,7 @@ function rowMisses(
   ids: number[],
   readings: readonly Reading[],
   placeOf: (el: Element) => LayoutPlace,
-  misses: NearMiss[]
+  keep: KeepMiss
 ): void {
   const ends = (box: LayoutBox) => [box.y, box.y + box.h / 2, box.y + box.h];
   const kept = ids.slice(0, ROW_PAIRS_MAX);
@@ -1126,14 +1308,17 @@ function rowMisses(
       if (gap > NEAR_MISS_PX) {
         continue;
       }
-      misses.push({
-        kind: "surface",
-        apart: px(gap),
-        within: "siblings",
-        group,
-        a: { at: px(mine[nearest] ?? 0), box: a.box, ...placeOf(a.el) },
-        b: { at: px(theirs[nearest] ?? 0), box: b.box, ...placeOf(b.el) },
-      });
+      keep(
+        {
+          kind: "surface",
+          apart: px(gap),
+          within: "siblings",
+          group,
+          a: { at: px(mine[nearest] ?? 0), box: a.box, ...placeOf(a.el) },
+          b: { at: px(theirs[nearest] ?? 0), box: b.box, ...placeOf(b.el) },
+        },
+        [one, other]
+      );
     }
   }
 }
@@ -1166,8 +1351,7 @@ type Keep = (
   kind: SpacingRead["kind"],
   side: SpacingRead["side"],
   value: number,
-  box: LayoutBox,
-  free?: boolean
+  box: LayoutBox
 ) => void;
 
 /** `el`'s four paddings, each a strip inside its border. */
@@ -1252,20 +1436,26 @@ const autoMargin = (el: Element, side: string): boolean =>
   el.computedStyleMap().get(side)?.toString() === "auto";
 
 /**
- * Whether the room between two children along `axis` is handed out of
- * their container's free room rather than written as a length: the
- * container spreads its items along it, or either child's margin on that
- * axis is `auto`.
+ * Whether the room between two children along `axis` (`pair`, the first
+ * before the second along it) is handed out of their container's free
+ * room rather than written as a length: the container spreads its items
+ * along it, either child's margin on that axis is `auto`, or, in a flex or
+ * grid container, the room `measured` runs past what is written there (the
+ * container's gap on that axis and the two margins facing each other): the
+ * rest came of a track's size or a line's stretch, no length to fix.
  */
 function freeRoom(
   container: CSSStyleDeclaration,
   axis: "x" | "y",
-  pair: readonly Element[]
+  pair: readonly [Element, Element],
+  measured: number,
+  styleOf: (el: Element) => CSSStyleDeclaration
 ): boolean {
   const flex = container.display.includes("flex");
+  const grid = container.display.includes("grid");
   const main = container.flexDirection.startsWith("row") ? "x" : "y";
   const spread =
-    (flex && axis === main) || container.display.includes("grid")
+    (flex && axis === main) || grid
       ? SPREAD.test(
           axis === "x" || flex
             ? container.justifyContent
@@ -1276,36 +1466,45 @@ function freeRoom(
     axis === "x"
       ? ["margin-left", "margin-right"]
       : ["margin-top", "margin-bottom"];
-  return (
-    spread || pair.some((el) => sides.some((side) => autoMargin(el, side)))
-  );
+  if (spread || pair.some((el) => sides.some((side) => autoMargin(el, side)))) {
+    return true;
+  }
+  if (!(flex || grid)) {
+    return false;
+  }
+  const [first, second] = pair;
+  const written =
+    lengthOf(axis === "x" ? container.columnGap : container.rowGap) +
+    lengthOf(
+      axis === "x" ? styleOf(first).marginRight : styleOf(first).marginBottom
+    ) +
+    lengthOf(
+      axis === "x" ? styleOf(second).marginLeft : styleOf(second).marginTop
+    );
+  return measured - written >= SAME_EDGE;
 }
 
-/** The gaps between `el`'s children: each child to the nearest one before it above and beside it. */
+/** The gaps between `el`'s children: each child to the nearest one before it above and beside it, a gap its container hands out of its free room left out (no written spacing to fix). */
 function gapsOf(
   el: Element,
   style: CSSStyleDeclaration,
   children: readonly Child[],
-  keep: Keep
+  keep: Keep,
+  styleOf: (el: Element) => CSSStyleDeclaration
 ): void {
   for (const [at, { box, el: child }] of children.entries()) {
     const { above, beside } = neighboursOf(box, children.slice(0, at));
     if (above) {
       const from = above.box.y + above.box.h;
       const x = Math.max(above.box.x, box.x);
-      keep(
-        el,
-        "gap",
-        "y",
-        box.y - from,
-        {
+      if (!freeRoom(style, "y", [above.el, child], box.y - from, styleOf)) {
+        keep(el, "gap", "y", box.y - from, {
           x: px(x),
           y: px(from),
           w: px(Math.min(above.box.x + above.box.w, box.x + box.w) - x),
           h: px(box.y - from),
-        },
-        freeRoom(style, "y", [above.el, child])
-      );
+        });
+      }
     }
     if (beside) {
       const b = beside.box;
@@ -1313,19 +1512,17 @@ function gapsOf(
       const from = leftOf ? b.x + b.w : box.x + box.w;
       const to = leftOf ? box.x : b.x;
       const y = Math.max(b.y, box.y);
-      keep(
-        el,
-        "gap",
-        "x",
-        to - from,
-        {
+      const pair: [Element, Element] = leftOf
+        ? [beside.el, child]
+        : [child, beside.el];
+      if (!freeRoom(style, "x", pair, to - from, styleOf)) {
+        keep(el, "gap", "x", to - from, {
           x: px(from),
           y: px(y),
           w: px(to - from),
           h: px(Math.min(b.y + b.h, box.y + box.h) - y),
-        },
-        freeRoom(style, "x", [beside.el, child])
-      );
+        });
+      }
     }
   }
 }
@@ -1344,11 +1541,13 @@ function spacingOf(
   boxes: Map<Element, LayoutBox>,
   styleOf: (el: Element) => CSSStyleDeclaration,
   tokens: Record<string, number>,
-  placeOf: (el: Element) => LayoutPlace
+  placeOf: (el: Element) => LayoutPlace,
+  owners: Owners,
+  recipeOf: Recipe
 ): SpacingRead[] {
   const kept = new Map<string, SpacingRead>();
-  const keep: Keep = (el, kind, side, value, box, free) => {
-    if (value < SAME_EDGE) {
+  const keep: Keep = (el, kind, side, value, box) => {
+    if (value < OPTICAL_MOST) {
       return;
     }
     const place = placeOf(el);
@@ -1358,16 +1557,19 @@ function spacingOf(
       known.count += 1;
       return;
     }
-    kept.set(key, {
+    const read: SpacingRead = {
       ...place,
       kind,
       side,
       px: px(value),
-      token: tokenFor(tokens, value),
+      token:
+        (kind === "padding" ? recipeOf(el, side, value) : null) ??
+        tokenFor(tokens, value),
       box,
       count: 1,
-      ...(free ? { free: true as const } : {}),
-    });
+    };
+    kept.set(key, read);
+    owners.set(read, [el]);
   };
   for (const el of walked) {
     const box = boxes.get(el);
@@ -1377,10 +1579,363 @@ function spacingOf(
         const one = boxes.get(child);
         return one ? [{ el: child, box: one }] : [];
       });
-      gapsOf(el, styleOf(el), children.slice(0, CHILDREN_READ), keep);
+      gapsOf(el, styleOf(el), children.slice(0, CHILDREN_READ), keep, styleOf);
     }
   }
   return [...kept.values()];
+}
+
+/* --- How the boxes are built ---------------------------------------------- */
+
+/** An element's paddings, px: top, right, bottom, left. */
+const paddingOf = (style: CSSStyleDeclaration): ChainLink["padding"] => [
+  lengthOf(style.paddingTop),
+  lengthOf(style.paddingRight),
+  lengthOf(style.paddingBottom),
+  lengthOf(style.paddingLeft),
+];
+
+/** A padding side the mark recipe worked out, by the recipe's class; null for one written by hand. */
+type Recipe = (
+  el: Element,
+  side: SpacingRead["side"],
+  value: number
+) => string | null;
+
+/** A class that sizes a mark box to a control's height (design.css `mark-h-*`), under any variant: its step. */
+const MARK_H = /(?:^|:)mark-h-([\w.-]+)$/u;
+/** The mark box itself (design.css `mark-box`), under any variant. */
+const MARK_BOX = /(?:^|:)mark-box$/u;
+/** A step on Tailwind's number scale (`mark-h-8`), not a named token's (`mark-h-control-md`). */
+const NUMBER_STEP = /^\d+(?:\.\d+)?$/u;
+/** A line's height where its style says `normal`: the share of its font size browsers lay a line at. Ours, CSS 2's suggested 1.0 to 1.2. */
+const NORMAL_LEADING = 1.2;
+
+/**
+ * The mark recipe's paddings (design.css `mark-box`, `mark-h-*`): a box
+ * sized to a control's height `H` pads its block sides by what that height
+ * leaves round its line less its edge, `(H − 1lh) / 2 − edge`, and its
+ * inline sides by that and half of what the line has over the cap height,
+ * `+ (1lh − 1cap) / 2`, unless it sets `--box-px` (a capsule's own step,
+ * a token); a mark box with no height (an icon button's) pads its inline
+ * sides by that half over its block padding alike. A padding so worked out is on the grid by construction (a
+ * chip's 7px, a button's 9.72px); one a box was given by hand (a chip at
+ * 3px) is not, and is read against the tokens. Each `mark-h-*` step is
+ * resolved once in a probe in `host`, released after the read.
+ */
+function markRecipe(
+  host: Element,
+  styleOf: (el: Element) => CSSStyleDeclaration
+): { recipeOf: Recipe; release: () => void } {
+  const doc = host.ownerDocument;
+  const probe = doc.createElement("span");
+  probe.style.position = "absolute";
+  probe.style.visibility = "hidden";
+  const pen = doc.createElement("canvas").getContext("2d");
+  const heights = new Map<string, number | null>();
+  const heightOf = (step: string): number | null => {
+    if (!heights.has(step)) {
+      if (!probe.isConnected) {
+        host.append(probe);
+      }
+      probe.style.paddingLeft = NUMBER_STEP.test(step)
+        ? `calc(var(--spacing) * ${step})`
+        : `var(--spacing-${step})`;
+      const value = Number.parseFloat(styleIn(probe).paddingLeft);
+      heights.set(step, Number.isFinite(value) && value > 0 ? value : null);
+    }
+    return heights.get(step) ?? null;
+  };
+  const capOf = (style: CSSStyleDeclaration, size: number): number => {
+    if (!pen) {
+      return size * 0.7;
+    }
+    pen.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    return pen.measureText("H").actualBoundingBoxAscent || size * 0.7;
+  };
+  const recipeOf: Recipe = (el, side, value) => {
+    const classes = [...el.classList];
+    const steps = classes.flatMap((one) => {
+      const step = MARK_H.exec(one)?.[1];
+      return step ? [step] : [];
+    });
+    const boxed = classes.some((one) => MARK_BOX.test(one));
+    if (!(boxed || steps.length > 0)) {
+      return null;
+    }
+    const style = styleOf(el);
+    const size = Number.parseFloat(style.fontSize) || 16;
+    const line = Number.parseFloat(style.lineHeight) || size * NORMAL_LEADING;
+    if (side === "top" || side === "bottom") {
+      const edge = lengthOf(style.borderTopWidth);
+      const step = steps.find((one) => {
+        const height = heightOf(one);
+        return (
+          height !== null &&
+          Math.abs((height - line) / 2 - edge - value) < SAME_EDGE
+        );
+      });
+      return step ? `mark-h-${step}` : null;
+    }
+    // Inline: the block padding, whatever set it, and half the line over the cap height; a capsule's `--box-px` is a token of its own.
+    if (
+      (side !== "left" && side !== "right") ||
+      style.getPropertyValue("--box-px").trim()
+    ) {
+      return null;
+    }
+    const over = (line - capOf(style, size)) / 2;
+    const even =
+      Math.abs(lengthOf(style.paddingTop) + over - value) < SAME_EDGE;
+    if (!even) {
+      return null;
+    }
+    return steps[0] ? `mark-h-${steps[0]}` : "mark-box";
+  };
+  return { recipeOf, release: () => probe.remove() };
+}
+
+/** Whether `el` holds words of its own, beside its children. */
+const ownWords = (el: Element): boolean =>
+  [...el.childNodes].some(
+    (node) => node.nodeType === Node.TEXT_NODE && !!node.textContent?.trim()
+  );
+
+/** A laid child and its box. */
+interface Kid {
+  box: LayoutBox;
+  el: Element;
+}
+
+/** Where `box`'s edge on `side` stands, in the drawing's px. */
+const edgeOf = (box: LayoutBox, side: BoxSide): number =>
+  ({
+    top: box.y,
+    right: box.x + box.w,
+    bottom: box.y + box.h,
+    left: box.x,
+  })[side];
+
+/**
+ * The children standing on `side` of a box whose content's edge there is
+ * `content`, when each draws no edge of its own and is padded on that side
+ * by the same px: that px, the first of them and how many; null otherwise.
+ */
+function stackOn(
+  kids: readonly Kid[],
+  side: BoxSide,
+  content: number,
+  reader: LayoutReader
+): { first: Element; inner: number; on: number } | null {
+  const on = kids.filter(
+    (kid) => Math.abs(edgeOf(kid.box, side) - content) < SAME_EDGE
+  );
+  const [first] = on;
+  if (!first || on.some((kid) => isSurface(reader.styleOf(kid.el)))) {
+    return null;
+  }
+  const index = SIDES.indexOf(side);
+  const inners = on.map((kid) => paddingOf(reader.styleOf(kid.el))[index] ?? 0);
+  const [inner = 0] = inners;
+  const even = inners.every((one) => Math.abs(one - inner) < SAME_EDGE);
+  return inner >= OPTICAL_MOST && even
+    ? { first: first.el, inner, on: on.length }
+    : null;
+}
+
+/**
+ * Paddings stacked into one edge: each padded box whose children standing
+ * on a padded side of it (their edge on its content's, within core
+ * `SAME_EDGE`) draw no edge of their own and are each padded on that side
+ * by the same px ({@link stackOn}); the sides with one outer and inner
+ * padding said together. A child that draws an edge pads inside that edge,
+ * which is no stack; children padded apart are read by their starts. A box
+ * with words of its own beside its children is left out.
+ */
+function stackedOf(
+  elements: readonly Element[],
+  reader: LayoutReader
+): StackedPadding[] {
+  const said: StackedPadding[] = [];
+  for (const el of elements) {
+    const box = reader.boxes.get(el);
+    const style = reader.styleOf(el);
+    const [top, right, bottom, left] = paddingOf(style);
+    const outer: Record<BoxSide, number> = { top, right, bottom, left };
+    if (
+      !box ||
+      ownWords(el) ||
+      !SIDES.some((side) => outer[side] >= SAME_EDGE)
+    ) {
+      continue;
+    }
+    const content: Record<BoxSide, number> = {
+      top: box.y + lengthOf(style.borderTopWidth) + top,
+      right: box.x + box.w - lengthOf(style.borderRightWidth) - right,
+      bottom: box.y + box.h - lengthOf(style.borderBottomWidth) - bottom,
+      left: box.x + lengthOf(style.borderLeftWidth) + left,
+    };
+    const kids = laidChildren(el, reader.styleOf).flatMap((child) => {
+      const one = reader.boxes.get(child);
+      return one ? [{ el: child, box: one }] : [];
+    });
+    const bySides = new Map<string, StackedPadding>();
+    for (const side of SIDES) {
+      const stack =
+        outer[side] >= SAME_EDGE
+          ? stackOn(kids, side, content[side], reader)
+          : null;
+      if (!stack) {
+        continue;
+      }
+      const key = `${px(outer[side])}|${px(stack.inner)}`;
+      const known = bySides.get(key);
+      if (known) {
+        known.sides.push(side);
+        continue;
+      }
+      const stacked: StackedPadding = {
+        ...reader.placeOf(el),
+        box,
+        child: reader.placeOf(stack.first),
+        children: stack.on,
+        edge: px(outer[side] + stack.inner),
+        inner: px(stack.inner),
+        outer: px(outer[side]),
+        sides: [side],
+      };
+      bySides.set(key, stacked);
+      reader.owners.set(stacked, [el]);
+    }
+    said.push(...bySides.values());
+  }
+  return said;
+}
+
+/** What may take focus, whose focus ring follows its radius. */
+const FOCUSABLE =
+  "a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex='-1']), [contenteditable='true']";
+/** What draws its own content, a radius rounding it. */
+const REPLACED = "img, video, canvas, svg, iframe, picture, object, embed";
+/** The corners a radius is computed on. */
+const CORNERS = [
+  "borderTopLeftRadius",
+  "borderTopRightRadius",
+  "borderBottomRightRadius",
+  "borderBottomLeftRadius",
+] as const;
+
+/** The pseudo-elements a box may paint through (a glass's `::before`, a tab's `::after`). */
+const PSEUDOS = ["::before", "::after"] as const;
+
+/** `el`'s generated boxes that stand: each with content. */
+const pseudosOf = (el: Element): CSSStyleDeclaration[] =>
+  PSEUDOS.map((pseudo) => getComputedStyle(el, pseudo)).filter(
+    (style) => style.content !== "none" && style.content !== "normal"
+  );
+
+/** Whether `el` draws an outline. */
+const outlined = (style: CSSStyleDeclaration): boolean =>
+  style.outlineStyle !== "none" && lengthOf(style.outlineWidth) > 0;
+
+/** The radius each corner of a box is drawn at, px. */
+const radiiOf = (style: CSSStyleDeclaration): number[] =>
+  CORNERS.map((corner) => lengthOf(style[corner]));
+
+/**
+ * Whether a radius on `el` shows on anything: it clips, takes focus, draws
+ * its own content, blurs a backdrop, paints through a pseudo-element (its
+ * `rounded-inherit` drawing it there), or hands it to a child at the same
+ * radius (a child's `rounded-inherit`, judged as it draws).
+ */
+function radiusShows(
+  el: Element,
+  style: CSSStyleDeclaration,
+  styleOf: (el: Element) => CSSStyleDeclaration
+): boolean {
+  const clips = clipsOf(style);
+  const radii = radiiOf(style).join(" ");
+  return (
+    clips.x ||
+    clips.y ||
+    style.clipPath !== "none" ||
+    style.backdropFilter !== "none" ||
+    el.matches(FOCUSABLE) ||
+    el.matches(REPLACED) ||
+    pseudosOf(el).some((one) => isSurface(one)) ||
+    [...el.children].some(
+      (child) => radiiOf(styleOf(child)).join(" ") === radii
+    )
+  );
+}
+
+/** Whether an isolation on `el` holds anything: a blend or a stacked layer inside it, a pseudo-element of its own or any box under it. */
+function isolationHolds(
+  el: Element,
+  styleOf: (el: Element) => CSSStyleDeclaration
+): boolean {
+  const layered = (style: CSSStyleDeclaration) =>
+    style.mixBlendMode !== "normal" ||
+    style.backdropFilter !== "none" ||
+    (style.position !== "static" && style.zIndex !== "auto");
+  if (pseudosOf(el).some(layered)) {
+    return true;
+  }
+  for (const inner of el.querySelectorAll("*")) {
+    const style = styleOf(inner);
+    if (pseudosOf(inner).some(layered)) {
+      return true;
+    }
+    if (
+      style.mixBlendMode !== "normal" ||
+      style.backdropFilter !== "none" ||
+      (style.position !== "static" && style.zIndex !== "auto")
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * The boxes that carry a radius or an isolation they never show: each that
+ * draws nothing (no background, border, shadow or outline) and holds
+ * nothing that needs it ({@link radiusShows}, {@link isolationHolds}). Its
+ * padding is said with it where it has some; padding alone lays its
+ * children out and is no finding.
+ */
+function inertOf(
+  elements: readonly Element[],
+  reader: LayoutReader
+): InertBox[] {
+  const said: InertBox[] = [];
+  for (const el of elements) {
+    const box = reader.boxes.get(el);
+    const style = reader.styleOf(el);
+    if (!box || isSurface(style) || outlined(style)) {
+      continue;
+    }
+    const carries: InertPart[] = [];
+    if (
+      radiiOf(style).some((one) => one > 0) &&
+      !radiusShows(el, style, reader.styleOf)
+    ) {
+      carries.push("radius");
+    }
+    if (style.isolation === "isolate" && !isolationHolds(el, reader.styleOf)) {
+      carries.push("isolation");
+    }
+    if (carries.length === 0) {
+      continue;
+    }
+    if (paddingOf(style).some((one) => one >= SAME_EDGE)) {
+      carries.push("padding");
+    }
+    const inert: InertBox = { ...reader.placeOf(el), box, carries };
+    said.push(inert);
+    reader.owners.set(inert, [el]);
+  }
+  return said;
 }
 
 /* --- The drawing of it ---------------------------------------------------- */
@@ -1431,11 +1986,8 @@ function groupGuides(group: LayoutGroup): SVGElement[] {
   ];
 }
 
-/** A near-miss's two edges in red over both boxes they bound, and its px by the second. */
-function missGuides(miss: NearMiss): {
-  label: SVGTextElement;
-  lines: SVGLineElement[];
-} {
+/** A near-miss's two edges in red over both boxes they bound. */
+function missLines(miss: NearMiss): SVGLineElement[] {
   const { a, b } = miss;
   // A baseline's and a row's are y; every other kind's is x.
   const across = miss.kind === "baseline" || miss.kind === "surface";
@@ -1443,55 +1995,336 @@ function missGuides(miss: NearMiss): {
   const to = across
     ? Math.max(a.box.x + a.box.w, b.box.x + b.box.w)
     : Math.max(a.box.y + a.box.h, b.box.y + b.box.h);
-  return {
-    lines: [a.at, b.at].map((at) =>
-      across
-        ? svgLine("miss", from, at, to, at)
-        : svgLine("miss", at, from, at, to)
-    ),
-    label: across
-      ? svgLabel(`${miss.apart}`, to, b.at)
-      : svgLabel(`${miss.apart}`, b.at, from),
-  };
+  return [a.at, b.at].map((at) =>
+    across
+      ? svgLine("miss", from, at, to, at)
+      : svgLine("miss", at, from, at, to)
+  );
 }
 
-/** A spacing's shade: on a token, off every one, or handed out of free room. */
-const spacingKind = (one: SpacingRead): string => {
-  if (one.token) {
-    return "on-token";
+/** A stack's edge on each of its sides: a strip from the box's edge in by the edge the two paddings make. */
+function stackStrips(stack: StackedPadding): SVGRectElement[] {
+  const { box, edge } = stack;
+  return stack.sides.map((side) =>
+    svgRect(
+      "stacked",
+      {
+        top: { ...box, h: edge },
+        bottom: { ...box, y: box.y + box.h - edge, h: edge },
+        left: { ...box, w: edge },
+        right: { ...box, x: box.x + box.w - edge, w: edge },
+      }[side]
+    )
+  );
+}
+
+/** What a finding marks on the drawing: the box, edge or strip its numbers measure. */
+function findingMarks(one: NumberedFinding): SVGElement[] {
+  switch (one.kind) {
+    case "clipped":
+      return [svgRect("clipped", one.of.box)];
+    case "stacked":
+      return stackStrips(one.of);
+    case "inert":
+      return [svgRect("inert", one.of.box)];
+    case "chain":
+      return [svgRect("chain", one.of.box)];
+    case "starts":
+      return one.of.lines
+        .filter(
+          (line) =>
+            line.kind === "start" &&
+            one.of.text.stacked.some((at) => Math.abs(at - line.at) < SAME_EDGE)
+        )
+        .map((line) => svgLine("starts", line.at, line.from, line.at, line.to));
+    case "miss":
+      return missLines(one.of);
+    case "spacing":
+      return [svgRect("off-token", one.of.box)];
+    default: {
+      const never: never = one;
+      return never;
+    }
   }
-  return one.free ? "free" : "off-token";
-};
+}
+
+/* --- Labels: each finding's number and numbers, beside what it measures --- */
+
+/** A label's mono face, the share of its size one character takes across. Ours: the mono faces the kit sets (Geist Mono, JetBrains Mono) are 0.6em, a little over. */
+const MONO_ADVANCE = 0.62;
+/** A label's height, in its size: one line and its pad. */
+const LABEL_LEADING = 1.5;
+/** A label's inline pad, in its size. */
+const LABEL_PAD = 0.4;
+/** How many steps along each side a label is tried at before it settles where it overlaps least. Ours: a screenful of a dense form. */
+const LABEL_TRIES = 12;
+
+/** How much two boxes overlap, as an area; 0 where they don't. */
+function overlap(a: LayoutBox, b: LayoutBox): number {
+  const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+  const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+  return w > 0 && h > 0 ? w * h : 0;
+}
+
+/** The point of `box` nearest `to`. */
+const nearestIn = (box: LayoutBox, to: { x: number; y: number }) => ({
+  x: Math.min(Math.max(to.x, box.x), box.x + box.w),
+  y: Math.min(Math.max(to.y, box.y), box.y + box.h),
+});
+
+/** A label placed: its box, and the leader from it to what it measures where it stands apart from it. */
+interface Placed {
+  box: LayoutBox;
+  leader: { x1: number; y1: number; x2: number; y2: number } | null;
+}
 
 /**
- * The guides drawn for `read` in `svg`, sized to the frame: spacing shaded
- * first (on a token in one wash, off every one in the near-miss red with
- * its px), each group's surface edge and text edges, then each near-miss
- * in red over both its edges, the px labels over all.
+ * Each finding's label placed beside the box it measures: tried on the
+ * box's end, start, top and foot, then a step further along each, the
+ * first that overlaps no label placed before it, no text line and stands
+ * inside the drawing taken; where none does, the try that overlaps least.
+ * One that stands apart from its box gets a leader to the box's nearest
+ * point. `size` is the labels' type size in the drawing's px.
  */
-export function drawGuides(svg: SVGSVGElement, read: LayoutRead): void {
-  const misses = read.nearMisses.map(missGuides);
-  const labels = document.createElementNS(SVG, "g");
-  labels.dataset.kind = "labels";
-  labels.append(
-    ...read.spacing.flatMap((one) =>
-      one.token
-        ? []
-        : [
-            svgLabel(
-              `${one.px}`,
-              one.box.x + one.box.w / 2,
-              one.box.y + one.box.h / 2
-            ),
-          ]
-    ),
-    ...misses.map((one) => one.label)
+function placeLabels(
+  labels: readonly { anchor: LayoutBox; words: string }[],
+  texts: readonly LayoutBox[],
+  bounds: LayoutBox,
+  size: number
+): Placed[] {
+  const gap = size * LABEL_PAD;
+  const h = size * LABEL_LEADING;
+  const taken: LayoutBox[] = [];
+  return labels.map(({ anchor: a, words }) => {
+    const w = (words.length * MONO_ADVANCE + 2 * LABEL_PAD) * size;
+    const tries: LayoutBox[] = [];
+    for (let step = 0; step < LABEL_TRIES; step += 1) {
+      const along = step * (h + gap);
+      const out = Math.floor(step / 4) * gap;
+      tries.push(
+        { x: a.x + a.w + gap + out, y: a.y + along, w, h },
+        { x: a.x - gap - w - out, y: a.y + along, w, h },
+        { x: a.x + along * 2, y: a.y - gap - h - out, w, h },
+        { x: a.x + along * 2, y: a.y + a.h + gap + out, w, h }
+      );
+    }
+    const cost = (box: LayoutBox) => {
+      const outside =
+        box.x < bounds.x ||
+        box.y < bounds.y ||
+        box.x + box.w > bounds.x + bounds.w ||
+        box.y + box.h > bounds.y + bounds.h;
+      return (
+        (outside ? w * h : 0) +
+        taken.reduce((sum, one) => sum + overlap(one, box) * 4, 0) +
+        texts.reduce((sum, one) => sum + overlap(one, box), 0)
+      );
+    };
+    let best = tries[0] ?? { x: a.x, y: a.y, w, h };
+    let least = Number.POSITIVE_INFINITY;
+    for (const box of tries) {
+      const one = cost(box);
+      if (one < least) {
+        least = one;
+        best = box;
+      }
+      if (one === 0) {
+        break;
+      }
+    }
+    taken.push(best);
+    const centre = { x: best.x + best.w / 2, y: best.y + best.h / 2 };
+    const at = nearestIn(a, centre);
+    const from = nearestIn(best, at);
+    const apart = Math.hypot(at.x - from.x, at.y - from.y);
+    return {
+      box: best,
+      leader:
+        apart > gap * 1.5
+          ? { x1: from.x, y1: from.y, x2: at.x, y2: at.y }
+          : null,
+    };
+  });
+}
+
+/** A label drawn: its pill and its words, and its leader where it has one. */
+function labelGuides(
+  placed: Placed,
+  words: string,
+  size: number
+): SVGElement[] {
+  const pill = document.createElementNS(SVG, "g");
+  pill.dataset.kind = "finding";
+  pill.setAttribute("font-size", String(size));
+  const back = svgRect("finding-back", placed.box);
+  back.setAttribute("rx", String(size * 0.3));
+  const text = svgLabel(
+    words,
+    placed.box.x + size * LABEL_PAD,
+    placed.box.y + placed.box.h / 2
   );
+  pill.append(back, text);
+  const { leader } = placed;
+  return leader
+    ? [svgLine("leader", leader.x1, leader.y1, leader.x2, leader.y2), pill]
+    : [pill];
+}
+
+/** What stands over an element on the page: the box each float over it paints (one the drawing opened, or one opened inside that), in the frame's px; none where nothing floats over it. */
+export type Covers = (el: Element) => readonly LayoutBox[];
+
+/** The guides of the pieces the same floats stand over, drawn as far as those floats let them show. */
+interface Level {
+  covers: readonly LayoutBox[];
+  drawn: SVGElement[];
+  labels: SVGElement[];
+}
+
+/** The masks made so far in this page: each one's id its own. */
+let masks = 0;
+
+/** As far as the eye reaches past the frame, in its px: a mask's room. Ours: past any screen a drawing stands on. */
+const MASK_REACH = 1e5;
+
+/**
+ * A mask that shows everything but `covers`: white over the whole reach,
+ * each cover black. A mask, not a clip: a clip holds what its paths join,
+ * so it cannot leave out where two covers overlap (a menu over its popover).
+ */
+function coverMask(covers: readonly LayoutBox[]): SVGMaskElement {
+  const mask = document.createElementNS(SVG, "mask");
+  masks += 1;
+  mask.id = `cawco-guides-cut-${masks}`;
+  mask.setAttribute("maskUnits", "userSpaceOnUse");
+  const reach: LayoutBox = {
+    x: -MASK_REACH,
+    y: -MASK_REACH,
+    w: 2 * MASK_REACH,
+    h: 2 * MASK_REACH,
+  };
+  mask.setAttribute("x", String(reach.x));
+  mask.setAttribute("y", String(reach.y));
+  mask.setAttribute("width", String(reach.w));
+  mask.setAttribute("height", String(reach.h));
+  const painted = (box: LayoutBox, fill: string) => {
+    const rect = document.createElementNS(SVG, "rect");
+    rect.setAttribute("x", String(box.x));
+    rect.setAttribute("y", String(box.y));
+    rect.setAttribute("width", String(Math.max(0, box.w)));
+    rect.setAttribute("height", String(Math.max(0, box.h)));
+    rect.setAttribute("fill", fill);
+    return rect;
+  };
+  mask.append(
+    painted(reach, "white"),
+    ...covers.map((one) => painted(one, "black"))
+  );
+  return mask;
+}
+
+/** One level's guides: what it draws, then its labels over them; under a float, masked where the floats over it stand. */
+function levelGuides(level: Level): SVGElement[] {
+  const drawn = [...level.drawn, ...level.labels];
+  if (level.covers.length === 0) {
+    return drawn;
+  }
+  const mask = coverMask(level.covers);
+  const under = document.createElementNS(SVG, "g");
+  under.setAttribute("mask", `url(#${mask.id})`);
+  under.append(...drawn);
+  return [mask, under];
+}
+
+/** What a drawing of the guides is drawn from. */
+export interface GuidesDrawn {
+  /** Every edge, baseline and spacing besides what is wrong (the head's Every guide). */
+  all: boolean;
+  /** What stands over each element. */
+  covers: Covers;
+  /** The elements each piece of the read was read off. */
+  owners: Owners;
+  read: LayoutRead;
+  /** Every text line's box: what a label keeps off. */
+  texts: readonly LayoutBox[];
+  /** The frame's zoom: labels stand at their own size on screen whatever it is. */
+  zoom: number;
+}
+
+/**
+ * The guides drawn for a read in `svg`, sized to the frame. At rest, what
+ * the read finds wrong (core `findingsOf`): each finding's mark (a cut
+ * edge's box, a stack's strips, an inert box, the line deep in its chain,
+ * the starts that differ, a near-miss's two edges, an off-grid spacing's
+ * box) and its label, its number and its numbers in the mono face, the
+ * number its line in the words carries. With `all`, every spacing washed
+ * (on the grid green, off it red), every group's surface edge and text
+ * edges and every near-miss besides. Each piece is drawn as far as what
+ * floats over the elements it was read off lets it show (`covers`): what a
+ * popover covers draws no guide over it, and the popover's own guides, and
+ * those of a menu opened from it, draw over it. The levels are drawn from
+ * the page's own up, so a float's guides stand over those under it.
+ */
+export function drawGuides(svg: SVGSVGElement, drawn: GuidesDrawn): void {
+  const { read, owners, covers, texts, all, zoom } = drawn;
+  const levels = new Map<string, Level>();
+  const levelOf = (piece: object): Level => {
+    // Of a piece's elements, the one fewest floats stand over: the topmost.
+    let over: readonly LayoutBox[] | null = null;
+    for (const el of owners.get(piece) ?? []) {
+      const one = covers(el);
+      if (over === null || one.length < over.length) {
+        over = one;
+      }
+    }
+    const kept = over ?? [];
+    const key = kept
+      .map((box) => `${box.x},${box.y},${box.w},${box.h}`)
+      .join(" ");
+    let level = levels.get(key);
+    if (!level) {
+      level = { covers: kept, drawn: [], labels: [] };
+      levels.set(key, level);
+    }
+    return level;
+  };
+  if (all) {
+    for (const one of read.spacing) {
+      levelOf(one).drawn.push(
+        svgRect(one.token ? "on-token" : "off-token", one.box)
+      );
+    }
+    for (const one of read.groups) {
+      levelOf(one).drawn.push(...groupGuides(one));
+    }
+    for (const one of read.nearMisses) {
+      levelOf(one).drawn.push(...missLines(one));
+    }
+  }
+  const { numbered } = findingsOf(read);
+  for (const one of numbered) {
+    levelOf(one.of).drawn.push(...findingMarks(one));
+  }
+  const size =
+    (Number.parseFloat(getComputedStyle(svg).fontSize) || 12) / (zoom || 1);
+  const words = numbered.map((one) => layoutWords.label(one));
+  const placed = placeLabels(
+    numbered.map((one, at) => ({
+      anchor: findingBox(one),
+      words: words[at] ?? "",
+    })),
+    texts,
+    { x: 0, y: 0, w: read.width, h: read.height },
+    size
+  );
+  for (const [at, one] of numbered.entries()) {
+    const spot = placed[at];
+    if (spot) {
+      levelOf(one.of).labels.push(...labelGuides(spot, words[at] ?? "", size));
+    }
+  }
   svg.replaceChildren(
-    ...read.spacing.map((one) => svgRect(spacingKind(one), one.box)),
-    ...read.groups.flatMap(groupGuides),
-    ...read.clipped.map((one) => svgRect("clipped", one.box)),
-    ...misses.flatMap((one) => one.lines),
-    labels
+    ...[...levels.values()]
+      .sort((a, b) => b.covers.length - a.covers.length)
+      .flatMap(levelGuides)
   );
 }

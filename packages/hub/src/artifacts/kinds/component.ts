@@ -38,6 +38,10 @@ import type {
 } from "@cawco/core/stage-tune";
 import { withoutUndefined } from "@cawco/core/without-undefined";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
+import {
+  type FindingSaid,
+  findingsSaid,
+} from "@cawco/core/words/layout-guides";
 import { measureWords } from "@cawco/core/words/stage-measure";
 import { designTreeId, workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { pageHash } from "@cawco/preview/proxy";
@@ -1493,6 +1497,13 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
    * `unreached` (why), never a stale `live`. The person's panel is served
    * the same stage, live. Its owner's read when `ownersRead`.
    */
+  /**
+   * The findings of the last `layout` read of each frame, by its artifact
+   * and the state it names: a later read with `since` says only what came
+   * or went since it. Held while the hub runs; one read after a restart
+   * says every finding again.
+   */
+  const layoutsRead = new Map<string, FindingSaid[]>();
   const readSheet = async (
     row: ArtifactRow,
     since: number | undefined,
@@ -1530,6 +1541,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     let plansUnread: true | undefined;
     let png: string | undefined;
     let layout: LayoutRead | undefined;
+    let layoutBefore: FindingSaid[] | null | undefined;
     let measured: MeasureRead | undefined;
     if (sheet) {
       const at: StageAt = sheet.workspace;
@@ -1574,6 +1586,14 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
         }
         ({ png, undrawn, plansUnread, layout, measured } = rendered);
         report = drawnHeld(row, rendered.report);
+        if (layout) {
+          const frameKey = `${row.id}|${JSON.stringify(ask.state ?? null)}`;
+          layoutBefore =
+            since === undefined
+              ? undefined
+              : (layoutsRead.get(frameKey) ?? null);
+          layoutsRead.set(frameKey, findingsSaid(layout));
+        }
       } else if (opened) {
         // A plain read: the report as the reader drew it, the reader asked where it owes one.
         const read = await readerReport(row, at, sheet.files, opened, signal);
@@ -1650,6 +1670,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
         : {}),
       ...(ask.png || ask.layout ? { png: png ?? null } : {}),
       ...(layout ? { layout } : {}),
+      ...(layoutBefore === undefined ? {} : { layoutBefore }),
       ...(measured ? { measured } : {}),
       hint: READ_HINT,
     };

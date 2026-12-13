@@ -1,24 +1,31 @@
 /**
  * A design graph frame's layout as `artifact_read` with `layout` says it to
- * an agent (hub presenters/artifacts.ts): what the redesign gate checks
- * first (groups with more than one text start, near-misses, spacing off
- * every token, edges a clip cuts), each with the element and its source,
- * then where the rest is. The numbers in full are the read's `layout`
- * (core layout-guides.ts).
+ * an agent (hub presenters/artifacts.ts), and the labels its picture draws
+ * (agent stage-host canvas guides.ts): what the read finds wrong, ranked
+ * and numbered (core `findingsOf`): edges a clip cuts, paddings stacked
+ * into one edge, boxes carrying what they never draw, text deep in padded
+ * boxes, near-misses, spacing off the grid. Each line names its element
+ * and its source, under the number its label carries on the picture. The
+ * numbers in full are the read's `layout` (core layout-guides.ts).
  */
-import type {
-  ClippedEdge,
-  LayoutPlace,
-  LayoutRead,
-  NearMiss,
-  SpacingRead,
+import {
+  type Finding,
+  type FindingKind,
+  type Findings,
+  findingsOf,
+  type LayoutPlace,
+  type LayoutRead,
+  type NumberedFinding,
 } from "../layout-guides";
 
 /** An element as a line names it: its selector, and its source where known. */
 const placed = (one: LayoutPlace): string =>
   one.source ? `${one.el} (${one.source})` : one.el;
 
-const listed = (values: readonly number[]): string => values.join(", ");
+/** How many times the same rule stands, said after its line where more than once. */
+const times = (count: number): string => (count > 1 ? `, ${count} times` : "");
+
+const SIDE_NAMES = ["top", "right", "bottom", "left"] as const;
 
 /** The gaps between neighbouring values, as "19" or "19, 4". */
 const gapsOf = (values: readonly number[]): string =>
@@ -27,68 +34,175 @@ const gapsOf = (values: readonly number[]): string =>
     .map((one, at) => Math.round((one - (values[at] ?? one)) * 100) / 100)
     .join(", ");
 
-const missLine = (miss: NearMiss): string =>
-  `- ${miss.kind}, ${miss.apart}px apart (${miss.within === "group" ? "in one group" : "across surfaces"}): ${miss.a.at} ${placed(miss.a)} against ${miss.b.at} ${placed(miss.b)}`;
+/** How far a cut edge runs past its clip at most, px. */
+const cutMost = (past: Record<(typeof SIDE_NAMES)[number], number>): number =>
+  Math.max(...SIDE_NAMES.map((side) => past[side]));
 
-const spacingLine = (one: SpacingRead): string =>
-  `- ${one.kind === "gap" ? `gap ${one.side === "x" ? "across" : "down"}` : `padding-${one.side}`} ${one.px}px in ${placed(one)}${one.free ? ", handed out of free room (an auto margin or space-between)" : ""}${one.count > 1 ? `, ${one.count} times` : ""}`;
+/** A finding's number as its label and its line both lead with it. */
+const numbered = (n: number): string => `[${n}]`;
 
-const SIDE_NAMES = ["top", "right", "bottom", "left"] as const;
-
-const clippedLine = (one: ClippedEdge): string => {
-  const sides = SIDE_NAMES.filter((side) => one.past[side] > 0)
-    .map((side) => `${side} ${one.past[side]}px`)
-    .join(", ");
-  return `- ${placed(one)}: its ${one.by.join(" and ")} cut by ${placed(one.clip)} (${sides} past)${one.padded ? `; the padding of ${placed(one.padded)} moves onto it` : ""}`;
+/** Each kind's head in the words list. */
+const KIND_HEADS: Record<FindingKind, string> = {
+  clipped: "Edges a clip cuts",
+  stacked: "Paddings stacked into one edge",
+  inert: "Boxes carrying what they never draw",
+  chain: "Text deep in padded boxes",
+  starts: "Lines one under another starting on more than one edge",
+  miss: "Near-misses",
+  spacing: "Spacing off the grid",
 };
 
+/** A finding's numbers as its label on the picture says them, short enough to stand beside what it measures. */
+function labelOf(one: Finding): string {
+  switch (one.kind) {
+    case "clipped":
+      return `cut ${cutMost(one.of.past)}px`;
+    case "stacked":
+      return `${one.of.outer}+${one.of.inner}=${one.of.edge}`;
+    case "inert":
+      return `inert ${one.of.carries.filter((part) => part !== "padding").join("+")}`;
+    case "chain":
+      return `${one.of.chain.length} deep`;
+    case "starts":
+      return `${one.of.text.stacked.length} starts`;
+    case "miss":
+      return `${one.of.apart}px`;
+    case "spacing":
+      return `${one.of.px}px off`;
+    default: {
+      const never: never = one;
+      return never;
+    }
+  }
+}
+
+/** A finding as its line in the words list says it, its elements named with their sources. */
+function lineOf(one: Finding): string {
+  switch (one.kind) {
+    case "clipped": {
+      const sides = SIDE_NAMES.filter((side) => one.of.past[side] > 0)
+        .map((side) => `${side} ${one.of.past[side]}px`)
+        .join(", ");
+      return `${placed(one.of)}: its ${one.of.by.join(" and ")} cut by ${placed(one.of.clip)} (${sides} past)${one.of.padded ? `; the padding of ${placed(one.of.padded)} moves onto it` : ""}${times(one.count)}`;
+    }
+    case "stacked":
+      return `${placed(one.of)} pads ${one.of.sides.join(", ")} ${one.of.outer}px and ${one.of.children > 1 ? `each of its ${one.of.children} children there, first` : "its child"} ${placed(one.of.child)}, ${one.of.inner}px more: one ${one.of.edge}px edge out of two${times(one.count)}`;
+    case "inert":
+      return `${placed(one.of)} carries ${one.of.carries.join(", ")} and draws nothing (no fill, edge, shadow or outline), holding nothing that needs it${times(one.count)}`;
+    case "chain":
+      return `${placed(one.of)}: ${one.of.chain.length} padded boxes between its text and its surface ${placed(one.of.surface)}: ${one.of.chain.map((link) => `${placed(link)} ${link.padding.join(" ")}`).join(" > ")}${times(one.count)}`;
+    case "starts":
+      return `${placed(one.of)} at ${one.of.box.x},${one.of.box.y}: starts ${one.of.text.stacked.join(", ")} (apart ${gapsOf(one.of.text.stacked)})${times(one.count)}`;
+    case "miss":
+      return `${one.of.kind}, ${one.of.apart}px apart (${one.of.within === "group" ? "in one group" : "across surfaces"}): ${one.of.a.at} ${placed(one.of.a)} against ${one.of.b.at} ${placed(one.of.b)}${times(one.count)}`;
+    case "spacing":
+      return `${one.of.kind === "gap" ? `gap ${one.of.side === "x" ? "across" : "down"}` : `padding-${one.of.side}`} ${one.of.px}px in ${placed(one.of)}${times(one.count)}`;
+    default: {
+      const never: never = one;
+      return never;
+    }
+  }
+}
+
+/** One numbered finding's line. */
+const findingLine = (one: NumberedFinding): string =>
+  `${numbered(one.n)} ${lineOf(one)}`;
+
+/** A finding's words as an earlier read said them: what `since` compares and names where it went. */
+export interface FindingSaid {
+  key: string;
+  line: string;
+}
+
+/** What changed among the findings since an earlier read of the same frame: their keys and lines then. */
+export interface FindingsSince {
+  /** The earlier read's findings; null when no earlier read of this frame is held. */
+  before: FindingSaid[] | null;
+}
+
+/** The findings of `read`, each as its key and its line: what a later read with `since` is compared against. */
+export const findingsSaid = (read: LayoutRead): FindingSaid[] =>
+  findingsOf(read).numbered.map((one) => ({
+    key: one.key,
+    line: lineOf(one),
+  }));
+
+/** The lines of every kind's findings, under their heads, with how many more stand past each list. */
+function findingLines(found: Findings): string[] {
+  const lines: string[] = [];
+  for (const kind of Object.keys(KIND_HEADS) as FindingKind[]) {
+    const ofKind = found.numbered.filter((one) => one.kind === kind);
+    const more = found.more[kind] ?? 0;
+    if (ofKind.length === 0) {
+      continue;
+    }
+    lines.push(
+      `${KIND_HEADS[kind]} (${ofKind.length + more}):`,
+      ...ofKind.map(findingLine),
+      ...(more > 0
+        ? [`- ${more} more: response_format detailed lists every one.`]
+        : [])
+    );
+  }
+  return lines;
+}
+
 export const layoutWords = {
-  /** The read's lines: its head, the gate's three findings, and where the rest is. */
-  lines: (read: LayoutRead): string[] => {
-    const split = read.groups.filter((group) => group.text.stacked.length > 1);
-    const off = read.spacing.filter((one) => one.token === null);
+  /** A finding's label on the picture: its number, then its numbers. */
+  label: (one: NumberedFinding): string => `${numbered(one.n)} ${labelOf(one)}`,
+  /**
+   * The read's lines: its head, then what is wrong, ranked and numbered as
+   * its picture's labels are. With `since`, only the findings that came or
+   * went since the earlier read of the same frame.
+   */
+  lines: (read: LayoutRead, since?: FindingsSince): string[] => {
+    const found = findingsOf(read);
     const tokens = Object.entries(read.tokens);
-    return [
-      `Layout, as the alignment guides read it (drawing ${read.width}×${read.height} px; ${read.groups.length} groups, one per surface):`,
-      "Its picture's guides: text starts blue, ends magenta, centres violet, baselines teal and dashed, surface edges amber; near-misses red; a padding or gap washed green on a token, red off every one with its px, dashed red where free room hands it out.",
+    const head = [
+      `Layout, as the alignment guides read it (drawing ${read.width}×${read.height} px). Its picture draws what is wrong, each labelled with its number below.`,
       tokens.length > 0
-        ? `Spacing tokens matched: ${tokens.map(([name, px]) => `${name} ${px}`).join(", ")}.`
-        : "The page declares no spacing tokens, so every padding and gap is off-token.",
-      ...(split.length > 0
-        ? [
-            `Groups whose lines, one under another, start on more than one edge (${split.length}):`,
-            ...split.map(
-              (group) =>
-                `- ${placed(group)} at ${group.box.x},${group.box.y}: starts ${listed(group.text.stacked)} (apart ${gapsOf(group.text.stacked)})`
-            ),
-          ]
-        : ["In every group, lines one under another start on one edge."]),
-      ...(read.nearMisses.length > 0
-        ? [
-            `Near-misses (${read.nearMisses.length}):`,
-            ...read.nearMisses.map(missLine),
-          ]
-        : ["No near-misses."]),
-      ...(off.length > 0
-        ? [
-            `Spacing off every token (${off.length} of ${read.spacing.length}):`,
-            ...off.map(spacingLine),
-          ]
-        : [`All ${read.spacing.length} paddings and gaps sit on a token.`]),
-      ...(read.clipped.length > 0
-        ? [
-            `Edges cut by a clip (${read.clipped.length + (read.leftOut?.clipped ?? 0)}): a ring, shadow or outline reaching past the nearest box that clips it:`,
-            ...read.clipped.map(clippedLine),
-          ]
-        : ["No ring, shadow or outline is cut by a clip."]),
-      ...(read.leftOut
-        ? [
-            `Left out past the read's caps: ${Object.entries(read.leftOut)
-              .map(([what, count]) => `${count} ${what}`)
-              .join(", ")}.`,
-          ]
+        ? `Spacing tokens matched: ${tokens.map(([name, px]) => `${name} ${px}`).join(", ")}; a control's padding worked out by its mark-h recipe is on the grid.`
+        : "The page declares no spacing tokens, so every written padding and gap is off the grid.",
+    ];
+    const leftOut = read.leftOut
+      ? [
+          `Left out past the read's caps: ${Object.entries(read.leftOut)
+            .map(([what, count]) => `${count} ${what}`)
+            .join(", ")}.`,
+        ]
+      : [];
+    const tail = [
+      "Every group's edges and baselines, each spacing on the grid and every finding past the lists: response_format detailed.",
+    ];
+    if (since?.before) {
+      const now = new Set(found.numbered.map((one) => one.key));
+      const was = new Set(since.before.map((one) => one.key));
+      const came = found.numbered.filter((one) => !was.has(one.key));
+      const went = since.before.filter((one) => !now.has(one.key));
+      return [
+        ...head,
+        came.length === 0 && went.length === 0
+          ? "Since the last read of this frame, no finding came or went."
+          : `Since the last read of this frame, ${came.length} came and ${went.length} went:`,
+        ...came.map((one) => `- came: ${findingLine(one)}`),
+        ...went.map((one) => `- went: ${one.line}`),
+        ...leftOut,
+        ...tail,
+      ];
+    }
+    const lines = findingLines(found);
+    return [
+      ...head,
+      ...(since && !since.before
+        ? ["No earlier read of this frame is held, so every finding is said."]
         : []),
-      "Every group's edges and baselines, and each spacing's box: response_format detailed.",
+      ...(lines.length > 0
+        ? lines
+        : [
+            "Nothing is cut, stacked, inert or deep, lines one under another share their start, and no edge misses or spacing sits off the grid.",
+          ]),
+      ...leftOut,
+      ...tail,
     ];
   },
 };
