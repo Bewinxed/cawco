@@ -293,6 +293,11 @@
    * catches up on release.
    */
   function startDrag(event: PointerEvent & { currentTarget: HTMLElement }) {
+    // The primary button alone drags. On Linux a secondary press opens the
+    // context menu on its way down and its release never reaches the page.
+    if (event.button !== 0) {
+      return;
+    }
     const handle = event.currentTarget;
     // The grip is a child of the rail it resizes.
     const rail = handle.parentElement;
@@ -300,7 +305,6 @@
       return;
     }
     handle.setPointerCapture(event.pointerId);
-    gripDrag = true;
     // Coalesced to a frame: a 120 Hz pointer emitting two moves in one frame
     // would otherwise pay for the layout twice and show one of them.
     let frame = 0;
@@ -323,14 +327,13 @@
       }
       setRail(latest);
       brand?.style.removeProperty("--brand-rail");
-      gripDrag = false;
       handle.removeEventListener("pointermove", move);
-      handle.removeEventListener("pointerup", stop);
-      handle.removeEventListener("pointercancel", stop);
+      handle.removeEventListener("lostpointercapture", stop);
     };
+    // The capture ends with the drag however it ends: a release, a cancel,
+    // or the browser taking it back.
     handle.addEventListener("pointermove", move);
-    handle.addEventListener("pointerup", stop);
-    handle.addEventListener("pointercancel", stop);
+    handle.addEventListener("lostpointercapture", stop);
   }
 
   /**
@@ -388,13 +391,8 @@
   let railHidden = $state(untrack(() => initialRailHidden));
   /** Caw's column stands beside the pane on a desk (the bar's Ask Caw). */
   let cawOpen = $state(true);
-  /** The rail's grip is under the pointer, dragging, or has the keyboard: the pane's edge lights. */
-  let gripHover = $state(false);
-  let gripDrag = $state(false);
-  let gripFocus = $state(false);
   /** The brand over the rail, whose width a drag of the rail moves (`--brand-rail`). */
   let brand = $state<HTMLElement | null>(null);
-  const gripLit = $derived(gripHover || gripDrag || gripFocus);
   /** The rail on its way out: drawn over the page, out of its layout, as it slides. */
   let railLeaving = $state(false);
   /** The page beside the rail: it slides as the rail does. */
@@ -2040,9 +2038,9 @@
           props={deskRailProps}
         />
         <!-- A grip's width on the rail's edge, drawing nothing of its own:
-           under the pointer, while it drags and while it has the keyboard,
-           the pane's own edge beside it lights (`gripLit`, the pane's
-           `data-grip-lit`), the one line between the two. Under a fine
+           the edge stays the pane's hairline at rest and through a drag,
+           the resize cursor saying what a press does here, and keyboard
+           focus shows as a slider's does (`focus-halo`). Under a fine
            pointer it takes presses up to its midpoint stops (DESIGN.md, The
            24 Pointer Rule): 2px past either side, short of the rail rows'
            edge 8px in and of a stroke begun 6px into the page beside it (ink
@@ -2053,21 +2051,9 @@
           aria-valuemax={RAIL_MAX}
           aria-valuemin={RAIL_MIN}
           aria-valuenow={railWidth}
-          class="hitbox pointer-fine:hitbox:pointer-area hit-gap-x-space-1 absolute inset-y-0 end-0 w-1.5 translate-x-1/2 cursor-col-resize touch-none select-none z-5 outline-off"
-          onblur={() => {
-            gripFocus = false;
-          }}
-          onfocus={(event) => {
-            gripFocus = event.currentTarget.matches(":focus-visible");
-          }}
+          class="hitbox pointer-fine:hitbox:pointer-area hit-gap-x-space-1 absolute inset-y-0 end-0 w-1.5 translate-x-1/2 cursor-col-resize touch-none select-none z-5 focus-halo"
           onkeydown={resizeKey}
           onpointerdown={startDrag}
-          onpointerenter={() => {
-            gripHover = true;
-          }}
-          onpointerleave={() => {
-            gripHover = false;
-          }}
           role="slider"
           tabindex="0"
         ></div>
@@ -2200,12 +2186,11 @@
           <main
             data-slot="shell-content"
             data-floating={floating || undefined}
-            data-grip-lit={gripLit || undefined}
             data-under={(!underSides && under) || undefined}
             data-under-wide={underSides?.wide || undefined}
             data-under-drawer={underSides?.drawer || undefined}
             data-under-upright={underSides?.upright || undefined}
-            class="flex-auto min-w-0 min-h-0 flex flex-col overflow-x-hidden overflow-y-auto desk:border-s desk:border-line desk:data-grip-lit:border-tx-2 motion-safe:transition-[border-color] motion-safe:duration-(--duration-fast) motion-safe:ease-out under:pt-top-bar under:head-fade-scroller pe-content-end max-desk:ps-content-start coarse:data-safe:pb-safe-bottom max-desk:data-floating:bg-linear-to-b max-desk:data-floating:from-ground-here max-desk:data-floating:to-ground-here max-desk:data-floating:bg-top max-desk:data-floating:bg-size-(--shelf-band-size) max-desk:data-floating:bg-no-repeat"
+            class="flex-auto min-w-0 min-h-0 flex flex-col overflow-x-hidden overflow-y-auto desk:border-s desk:border-line under:pt-top-bar under:head-fade-scroller pe-content-end max-desk:ps-content-start coarse:data-safe:pb-safe-bottom max-desk:data-floating:bg-linear-to-b max-desk:data-floating:from-ground-here max-desk:data-floating:to-ground-here max-desk:data-floating:bg-top max-desk:data-floating:bg-size-(--shelf-band-size) max-desk:data-floating:bg-no-repeat"
             data-safe={!onSession || undefined}
             data-safe-bottom
             id="main-content"
