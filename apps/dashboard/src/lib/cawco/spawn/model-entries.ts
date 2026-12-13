@@ -4,7 +4,12 @@ import {
   type ModelInfo,
 } from "@cawco/core/harness/kinds";
 import { modelNameIn, modelRun, providerOf } from "@cawco/core/model-names";
-import type { ModelUse } from "./modelUse.svelte";
+
+/** When a harness last started a session, and when each of its models was last picked. */
+export interface ModelUse {
+  lastSpawnAt?: string;
+  lastUsedAt: Record<string, string>;
+}
 
 export interface ModelEntry {
   aliases: string[];

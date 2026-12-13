@@ -4,6 +4,7 @@
     HARNESSES,
     type HarnessKind,
   } from "@cawco/core/harness/kinds";
+  import { machineLabel } from "@cawco/core/machine-names";
   import { modelRun } from "@cawco/core/model-names";
   /**
    * Model (§1.6, §2.9): harness tabs, one search/custom-id field, the model
@@ -50,15 +51,15 @@
   import { PICK_ROW_COLS } from "../pick/PickList.svelte";
   import PickRow from "../pick/PickRow.svelte";
   import { providerOf } from "../provider";
+  import { boardStore } from "../stores/board.svelte";
   import AccountChip, { type AccountTool } from "./AccountChip.svelte";
   import {
-    deriveModelEntries,
     groupModelEntries,
     isIdShaped,
     type ModelEntry,
     matchesQuery,
   } from "./model-entries";
-  import { lastSpawnAt, lastUsedAt, type ModelUse } from "./modelUse.svelte";
+  import { listedModels } from "./modelUse.svelte";
   import ToolChips, { type ModelTools } from "./ToolChips.svelte";
 
   let {
@@ -90,7 +91,7 @@
      */
     unsigned?: readonly HarnessKind[];
     machineName: string;
-    /** The machines the model will run on: only what they can resolve is listed. */
+    /** The machines the model will run on: a model one of them does not run is marked so on its row. */
     machineIds: string[];
     model: string;
     onmodel: (id: string) => void;
@@ -310,18 +311,30 @@
     untrack(() => list)?.scrollTo({ top: 0 });
   });
 
-  const catalog = $derived(models.forHarness(listHarness, machineIds));
   const recent = $derived(models.recentFor(listHarness, machineIds));
-  const use = $derived.by<ModelUse>(() => ({
-    lastSpawnAt: lastSpawnAt(listHarness),
-    lastUsedAt: Object.fromEntries(
-      [...catalog.map(modelRun), ...recent].flatMap((id) => {
-        const used = lastUsedAt(listHarness, id);
-        return used ? [[id, used]] : [];
-      })
-    ),
-  }));
-  const entries = $derived(deriveModelEntries(catalog, use));
+  /** Every model the hub knows the harness runs: a machine chosen only marks those it doesn't run there. */
+  const listed = $derived(listedModels(listHarness, recent));
+  const use = $derived(listed.use);
+  const entries = $derived(listed.entries);
+  /** Each chosen machine's models, by the id an entry carries. */
+  const runsOn = $derived(
+    machineIds.map((id) => ({
+      id,
+      runs: new Set(models.forHarness(listHarness, [id]).map(modelRun)),
+    }))
+  );
+  /** Why `entry` can't run where the session will: the first chosen machine that doesn't list it. */
+  const offHere = (entry: ModelEntry): string | undefined => {
+    const lacking = runsOn.find((one) => !one.runs.has(entry.id));
+    return lacking
+      ? spawnWords.model.notOn(
+          machineLabel(
+            boardStore.machines.find((row) => row.machineId === lacking.id)
+              ?.hostname ?? lacking.id
+          )
+        )
+      : undefined;
+  };
   const q = $derived(query.trim().toLowerCase());
   const rows = $derived(
     groupModelEntries(entries, use, recent).flatMap((group) =>
@@ -349,7 +362,7 @@
       models.admits(listHarness, query.trim(), machineIds)
   );
   /** Why the harness lists nothing to pick here, when its list is unread. */
-  const unread = $derived(models.unread(listHarness, machineIds));
+  const unread = $derived(models.unread(listHarness));
   const noResults = $derived(rows.length === 0 && !showCustomRow);
   const vendor = (id: string) => VENDOR[providerOf(id) ?? ""] ?? "";
   function pick(entry: ModelEntry) {
@@ -558,8 +571,6 @@
                   {unread}
                 {:else if q}
                   {spawnWords.model.noMatch(harnessName(listHarness), query)}
-                {:else if machineIds.length === 0}
-                  {spawnWords.model.chooseMachine(harnessName(listHarness))}
                 {:else}
                   {spawnWords.model.noneReported(harnessName(listHarness))}
                 {/if}
@@ -639,7 +650,8 @@
      the limit it is at on the account it would run on (`limitOf`), or its
      id. -->
 {#snippet row(entry: ModelEntry, live: boolean)}
-  {@const reason = unavailable?.(entry)}
+  {@const reason =
+    unavailable?.(entry) ?? (entry.isCustom ? undefined : offHere(entry))}
   {@const limit = reason ? undefined : limitOf?.(entry.id)}
   {@const detail = reason ?? limit?.detail ?? entry.id}
   <!-- The row holds a PickList's tracks itself (`tracks`, `--row-cols` set

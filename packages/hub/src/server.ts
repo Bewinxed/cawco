@@ -129,6 +129,7 @@ import { machineId as hostMachineId } from "@cawco/core/machine-id";
 import { writeMachineKey } from "@cawco/core/machine-key";
 import { machineCalled, machineLabel } from "@cawco/core/machine-names";
 import { type MachinePath, MachinePathRefused } from "@cawco/core/machine-path";
+import { takesStarts } from "@cawco/core/machine-starts";
 import {
   listsCatalogOf,
   type ModelListing,
@@ -13164,6 +13165,18 @@ export const createServer = (
     return { ...start, projectId, startingSet: begins.startingSet };
   };
 
+  /** Whether `machineId` takes a start now (core `takesStarts`): linked, or inside its reconnect window. */
+  const takesStartsNow = (machineId: string): boolean => {
+    const presence = machinePresence(machineId);
+    return takesStarts(
+      {
+        linked: registry.agent(machineId) !== undefined,
+        awayUntil: presence.kind === "reconnecting" ? presence.until : null,
+      },
+      Date.now()
+    );
+  };
+
   /**
    * A dashboard's start, from its permission mode on: launch directory,
    * account, the row, and the start itself ({@link sendDashboardStart}).
@@ -13209,12 +13222,7 @@ export const createServer = (
     }
     // A machine inside its reconnect window takes the start on its register
     // ({@link startHold}); only one with no link and no window is offline.
-    if (!(
-      placed &&
-      message.instanceId &&
-      (registry.agent(message.machineId) ||
-        machinePresence(message.machineId).kind === "reconnecting")
-    )) {
+    if (!(placed && message.instanceId && takesStartsNow(message.machineId))) {
       sendToClient(
         ws,
         failure(message, machineFault(message.machineId, "offline"))

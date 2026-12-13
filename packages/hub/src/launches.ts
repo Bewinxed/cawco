@@ -2,6 +2,7 @@ import { posix } from "node:path";
 import type { SessionInstruction } from "@cawco/core/fleet";
 import { cleanStartRefusal } from "@cawco/core/harness";
 import type { EffortLevel, HarnessKind } from "@cawco/core/harness/kinds";
+import { modeRefusal as coreModeRefusal } from "@cawco/core/harness/mode-refusal";
 import {
   modeOn,
   type PermissionMode,
@@ -11,6 +12,7 @@ import { traitsOf } from "@cawco/core/harness/traits";
 import { forkNotice } from "@cawco/core/injected";
 import type { MachinePath } from "@cawco/core/machine-path";
 import { MachinePathRefused } from "@cawco/core/machine-path";
+import { holdingCheckout } from "@cawco/core/machine-starts";
 import type {
   InstanceRow,
   LaunchAsk,
@@ -623,16 +625,11 @@ export const createLaunches = (ctx: LaunchesContext) => {
     machineId: string,
     cwd: string
   ): Pick<SpawnPayload, "place"> => {
-    const slash = (path: string): string =>
-      path.endsWith("/") ? path : `${path}/`;
-    const at = slash(posix.normalize(cwd));
-    const [place] = ctx.db
-      .checkoutsOn(machineId)
-      .filter((one) => one.found)
-      .map((one) => one.path)
-      .filter((path) => at.startsWith(slash(path)))
-      .sort((a, b) => b.length - a.length);
-    return place ? { place } : {};
+    const place = holdingCheckout(
+      ctx.db.checkoutsOn(machineId).filter((one) => one.found),
+      posix.normalize(cwd)
+    );
+    return place ? { place: place.path } : {};
   };
 
   /**
@@ -898,20 +895,18 @@ export const createLaunches = (ctx: LaunchesContext) => {
   const rowNamed = (instanceId: string | undefined) =>
     instanceId ? ctx.db.getInstancesByIds([instanceId])[0] : undefined;
 
-  /** Why `harness` on `machineId` cannot run in `mode`, or nothing when it can (or has not said). */
+  /** Why `harness` on `machineId` cannot run in `mode`, or nothing when it can (core `modeRefusal`). */
   const modeRefusal = (
     machineId: string,
     harness: string,
     mode: string
-  ): string | undefined => {
-    const modes = harnessModes(machineId, harness);
-    if (!modes || modes.includes(mode)) {
-      return undefined;
-    }
-    return modes.length === 0
-      ? `${harness} has no permission modes, so no ${harness} session can run in "${mode}".`
-      : `${harness} on this machine has no "${mode}" permission mode; it offers ${modes.join(", ")}.`;
-  };
+  ): string | undefined =>
+    coreModeRefusal(
+      ctx.machineName(machineId),
+      harness,
+      mode,
+      harnessModes(machineId, harness)
+    );
 
   /** {@link modeRefusal} for a session the hub already has. */
   const sessionModeRefusal = (

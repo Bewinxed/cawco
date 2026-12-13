@@ -14,7 +14,7 @@
   import { MOTION_WAIT_MS } from "#lib/platform/motion/motion-wait.svelte.js";
   import type { ContinueSource } from "../continue.svelte";
   import NewSessionForm from "./NewSessionForm.svelte";
-  import type { SpawnPrefill } from "./new-session.svelte";
+  import { type SpawnPrefill, spawning } from "./new-session.svelte";
 
   let {
     open,
@@ -127,7 +127,7 @@
   });
   function dismissed(value: boolean) {
     if (!value) {
-      form?.close();
+      onclose();
     }
   }
 </script>
@@ -188,14 +188,17 @@
     title={form?.title() ?? commonWords.newSession}
     bind:ref={card}
   >
-    <NewSessionForm
-      {continueFrom}
-      {onclose}
-      {onexitcontinue}
-      {open}
-      {prefill}
-      sheet
-      bind:this={form}
-    />
+    <!-- Each opening a new form: what it opens on is read as it is made. -->
+    {#key spawning.opening}
+      <NewSessionForm
+        {continueFrom}
+        {onclose}
+        {onexitcontinue}
+        {open}
+        {prefill}
+        sheet
+        bind:this={form}
+      />
+    {/key}
   </DrawerContent>
 </Drawer>
