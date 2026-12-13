@@ -117,6 +117,7 @@ import {
   unpadFoot,
 } from "./scrollers";
 import { steadyFrame } from "./steady-frame";
+import { overlayTop } from "./top-layer";
 
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -501,18 +502,19 @@ export function startPins(deps: PinsDeps): Pins {
   room.setAttribute("aria-hidden", "true");
   room.style.cssText =
     "position:absolute;left:0;top:0;overflow:visible;pointer-events:none;margin:0;padding:0;border:0";
-  document.documentElement.append(room);
+  overlayTop(document).append(room);
 
   /** Each document's layer of pills, made the first time a pill stands there ({@link layerIn}); this page's made now. */
   const layers = new Map<Document, HTMLElement>();
   /** Whether the pins are shown (⇧C hides them): a layer made later takes it too. */
   let shown = true;
   /**
-   * The layer of pills in `doc`: its styles, then its rows. It stands after
-   * the body, since a fixed box anchors only to what comes before it in the
-   * tree (css-anchor-position-1 §3.2, "acceptable anchor element"), and is
-   * the overlay's own (ink.ts `OVERLAY_OWN`), so what it writes is never
-   * read as the page changing.
+   * The layer of pills in `doc`: its styles, then its rows. It stands in the
+   * overlay's box in that document's top layer (top-layer.ts), after the
+   * body and over every float the page shows, since a fixed box anchors
+   * only to what comes before it ("acceptable anchor element",
+   * css-anchor-position-1 §3.2), and is the overlay's own (ink.ts
+   * `OVERLAY_OWN`), so what it writes is never read as the page changing.
    */
   const layerIn = (doc: Document): HTMLElement => {
     let held = layers.get(doc);
@@ -525,15 +527,11 @@ export function startPins(deps: PinsDeps): Pins {
       held.hidden = !shown;
       layers.set(doc, held);
     }
-    // Held in the root beside the body: the body comes after it only where
-    // it was put there before the parser made the body.
-    const { body } = doc;
-    if (
-      held.parentNode !== doc.documentElement ||
-      (body?.parentNode === doc.documentElement &&
-        held.compareDocumentPosition(body) === Node.DOCUMENT_POSITION_FOLLOWING)
-    ) {
-      doc.documentElement.append(held);
+    // In the overlay's box in that document's top layer, which stands after
+    // its body and over every float its page shows (top-layer.ts).
+    const top = overlayTop(doc);
+    if (held.parentNode !== top) {
+      top.append(held);
     }
     return held;
   };

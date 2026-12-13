@@ -46,6 +46,7 @@ import { readPins } from "@cawco/core/comments/model";
 import { artifact } from "./artifact";
 import type { InkChrome } from "./radial";
 import { steadyFrame } from "./steady-frame";
+import { overlayTop } from "./top-layer";
 
 /** A ring's ping, as `getAnimations()` names it. */
 const PING = "cawco-change-ping";
@@ -150,7 +151,7 @@ export function startChanges(deps: ChangesDeps): Changes {
   layer.setAttribute("aria-hidden", "true");
   // No box of its own: each ring is fixed, its containing block the viewport (core anchor-names.ts).
   layer.style.cssText = "display:contents";
-  document.documentElement.append(layer);
+  overlayTop(document).append(layer);
 
   let anchors: string[] = [];
   let pinIds: string[] = [];

@@ -21,6 +21,7 @@ import { FORM_CONTROLS, UNSHOWN_ELEMENTS } from "@cawco/core/pin-name";
 import { createContext, destroyContext, domToCanvas } from "modern-screenshot";
 import { type Box, meets } from "./frames";
 import { NON_INHERITED } from "./non-inherited";
+import { TOP_TAG } from "./top-layer";
 
 /** The pixels a picture may hold, so its PNG stays inside a send's bound. Our call. */
 const PICTURE_AREA = 1_200_000;
@@ -1119,6 +1120,7 @@ function takeTwin(node: Node, twins: Node[]) {
 const PNG_PREFIX = /^data:image\/png;base64,/u;
 /** What a picture never draws: the overlay's own UI and layers, and what has no box. */
 const SKIPPED = [
+  TOP_TAG,
   "cawco-overlay",
   "svg[data-cawco-ink]",
   "svg[data-cawco-pins]",

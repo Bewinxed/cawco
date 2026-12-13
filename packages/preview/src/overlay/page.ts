@@ -184,6 +184,7 @@ import { reactStackPlaces } from "./react-stack";
 import { scrollerRound, scrollsContent } from "./scrollers";
 import { spotName } from "./spot-name";
 import { setResizing, steadyFrame } from "./steady-frame";
+import { overlayTop } from "./top-layer";
 import { startTune } from "./tune";
 import { NOT_PRESSED, witness } from "./witness";
 
@@ -345,7 +346,8 @@ anchoring.textContent = `cawco-overlay::part(${TARGET_PART}) { ${onAnchor(TARGET
 :root[data-cawco-bare-scroll] { scrollbar-width: none !important; }
 :root[data-cawco-bare-scroll]::-webkit-scrollbar { display: none !important; }`;
 host.append(anchoring);
-document.documentElement.append(host);
+const overlayBox = overlayTop(document);
+overlayBox.append(host);
 
 const chrome = inkChrome(shadow);
 
@@ -680,32 +682,6 @@ const changes: Changes = startChanges({
 });
 
 /**
- * The overlay's boxes that stand on an anchor, behind the page's body. The
- * overlay runs in the head, before the parser has made the body, so they
- * stood ahead of it; and an absolutely positioned box anchors only to what
- * comes before it in the tree ("acceptable anchor element", css-anchor-position-1
- * §3.2), so inside an absolute pane or a modal the One Target and a change's
- * ring had no anchor and stood at 0 by 0, unseen.
- */
-function anchoredAfterBody() {
-  const { body } = document;
-  if (
-    body &&
-    // biome-ignore lint/suspicious/noBitwiseOperators: compareDocumentPosition answers a bitmask
-    host.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING
-  ) {
-    document.documentElement.append(host, changes.layer, pins.layer);
-  }
-}
-if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", anchoredAfterBody, {
-    once: true,
-  });
-} else {
-  anchoredAfterBody();
-}
-
-/**
  * Whether a press that is not a pen's inks: in Draw mode, the main button or
  * a first finger on the overlay's own layer. One on the ink's icon or menu is
  * theirs, and one on a pin's disc opens that pin (the blockers below).
@@ -753,6 +729,9 @@ const ink = startInk({
   rereadView,
   waiting,
 });
+// The layers' order in the overlay's box, which paints the later of two at
+// one z-index over the other: a pin's pill over the ink.
+overlayBox.append(host, changes.layer, pins.layer);
 
 /*
  * A same-origin frame scrolled, resized, grew or navigated, or a scroll
@@ -1421,6 +1400,7 @@ if (document.readyState === "loading") {
  * iframe lays a page out).
  */
 const kept = (node: Node): boolean =>
+  node === overlayBox ||
   node === host ||
   node === ink.layer ||
   node === pins.layer ||
@@ -1445,7 +1425,8 @@ let latest = "";
 
 function morphTo(html: string) {
   const held = morphPage(html, kept);
-  anchoredAfterBody();
+  // The overlay's box after the body the morph may have made again.
+  overlayTop(document);
   revisions += 1;
   // A morph keeps nodes by their place, whatever they hold now.
   forgetFound();
