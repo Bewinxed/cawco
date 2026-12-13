@@ -480,7 +480,8 @@ export const spawnWords = {
     running: (count: number) => `${count} session${count === 1 ? "" : "s"}`,
     willClone: "will clone",
     willCloneSized: (size: string) => `will clone ${size}`,
-    noneCheckedIn: "No machines have checked in.",
+    noneCheckedIn: "No machines have checked in",
+    noneOnline: "Every machine is offline",
     connect: "Connect a machine…",
   },
 
@@ -536,9 +537,11 @@ export const spawnWords = {
     loadingRepos: "Reading repositories…",
     reposMissed: "the repositories didn't come back",
     /** The list couldn't be read, whatever the reason: what didn't happen, and the way on. */
-    reposUnread: (machine: string) =>
-      `Couldn't list ${machine}'s repositories. Try again, or paste a git URL.`,
-    tryAgain: "Try again",
+    reposUnread: (machine: string) => `Couldn't list ${machine}'s repositories`,
+    pasteUrl: "Paste a git URL",
+    /** A folder whose listing couldn't be had, and the way back to the last one that listed. */
+    folderUnread: (folder: string) => `Couldn't open ${folder}`,
+    backTo: (folder: string) => `Back to ${folder}`,
     noMatch: (query: string) =>
       `No repository matches “${query}”. Paste a git URL to clone any other.`,
     noRepos: "No repositories on GitHub yet. Paste a git URL to clone one.",
@@ -580,6 +583,8 @@ export const spawnWords = {
     noMatch: (harness: string, query: string) =>
       `No ${harness} models match "${query}"`,
     noneReported: (harness: string) => `No ${harness} models reported yet`,
+    /** The list the hub couldn't read, as its illustrated state names it; the why follows. */
+    unreadTitle: (harness: string) => `${harness}'s models couldn't be read`,
     /** A model the chosen machine does not run, on its row. */
     notOn: (machine: string) => `Not on ${machine}`,
     /** A model the account the session runs on does not offer, on its row. */

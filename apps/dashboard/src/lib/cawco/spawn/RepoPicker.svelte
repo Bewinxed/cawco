@@ -326,8 +326,8 @@
   import { createVirtualizer, elementScroll } from "@tanstack/svelte-virtual";
   import { untrack } from "svelte";
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
   import * as Command from "#lib/components/ui/command/index.js";
+  import { EmptyState } from "#lib/components/ui/empty/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import * as InputGroup from "#lib/components/ui/input-group/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
@@ -514,6 +514,11 @@
         return unhandled("answer", listing.answer);
     }
   });
+  /** The list can't be had here (unread, gh missing or signed out, an old daemon): its illustrated state. */
+  const refused = $derived(
+    listing.kind === "unread" ||
+      (listing.kind === "read" && listing.answer.kind !== "listed")
+  );
   /** The owners, latest active first (the newest update among their repositories), the most repositories first among equals. */
   const owners = $derived.by(() => {
     const byLogin = new Map<string, Owner>();
@@ -998,6 +1003,7 @@
       autocomplete="off"
       autocorrect="off"
       data-autofocus={focus || undefined}
+      id={`${uid}-search`}
       oninput={(event) => search(event.currentTarget.value)}
       {onkeydown}
       placeholder={spawnWords.location.search}
@@ -1250,27 +1256,31 @@
           >{words}</span
         >{/each}</span
     >
-    {#if !(rows.length || reading)}
+    {#if !(rows.length || reading) && refused}
+      <!-- Illustrated, meaningful, recoverable (L-adbeb0): Try again, or
+           paste a git URL, which needs no list. -->
+      <div data-slot="repo-list-empty" class="col-span-full">
+        <EmptyState
+          actionSize="sm"
+          kind="failed"
+          retry={() => {
+            tries += 1;
+          }}
+          scene="page-failed"
+          secondary={{
+            label: spawnWords.location.pasteUrl,
+            onclick: () => document.getElementById(`${uid}-search`)?.focus(),
+          }}
+          title={why}
+        />
+      </div>
+    {:else if !(rows.length || reading)}
       <p
         data-slot="repo-list-empty"
         class="col-span-full m-0 py-space-4 text-pretty text-tx-2 type-meta"
         role="status"
       >
-        {#if why}
-          {why}
-          {#if listing.kind === "unread"}
-            <Button
-              class="ms-space-2"
-              onclick={() => {
-                tries += 1;
-              }}
-              size="sm"
-              variant="neutral">{spawnWords.location.tryAgain}</Button
-            >
-          {/if}
-        {:else}
-          {spawnWords.location.noMatch(typed)}
-        {/if}
+        {why || spawnWords.location.noMatch(typed)}
       </p>
     {/if}
   </div>

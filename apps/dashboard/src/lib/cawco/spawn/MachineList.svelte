@@ -1,5 +1,6 @@
 <script lang="ts">
   import { spawnWords } from "@cawco/core/words/spawn";
+  import { EmptyState } from "#lib/components/ui/empty/index.js";
   import { iconTileVariants } from "#lib/components/ui/icon-tile/index.js";
   import { MachineRow } from "#lib/components/ui/machine-row/index.js";
   import { menuItemVariants } from "#lib/components/ui/menu-item/index.js";
@@ -73,26 +74,37 @@
     />
   </button>
 {/each}
-{#if machines.length === 0}
-  <div class="px-space-2 py-space-4 text-center type-meta text-tx-2">
-    {spawnWords.machines.noneCheckedIn}
-  </div>
-{/if}
-<div data-slot="divider" class="mx-space-1 my-space-1 border-t border-ui"></div>
-<button
-  data-slot="row"
-  data-add
-  class={menuItemVariants({
-    class:
-      "select-none press-tint relative flex h-control-lg w-full items-center gap-space-3 px-space-2 py-space-2 text-start text-tx-2 hover:text-tx disabled:cursor-not-allowed disabled:opacity-50",
-  })}
-  data-fh="1"
-  data-menu-item
-  onclick={onconnect}
-  type="button"
->
-  <span data-slot="tile" class={iconTileVariants({ empty: true })}
-    ><Add class="size-icon-16" /></span
+{#if !machines.some((row) => row.online)}
+  <!-- Illustrated, meaningful, recoverable (L-adbeb0): none checked in, or
+       every one offline; its way on is Connect a machine. -->
+  <EmptyState
+    actionSize="sm"
+    primary={{ label: spawnWords.machines.connect, onclick: onconnect }}
+    scene="machines"
+    title={machines.length
+      ? spawnWords.machines.noneOnline
+      : spawnWords.machines.noneCheckedIn}
+  />
+{:else}
+  <div
+    data-slot="divider"
+    class="mx-space-1 my-space-1 border-t border-ui"
+  ></div>
+  <button
+    data-slot="row"
+    data-add
+    class={menuItemVariants({
+      class:
+        "select-none press-tint relative flex h-control-lg w-full items-center gap-space-3 px-space-2 py-space-2 text-start text-tx-2 hover:text-tx disabled:cursor-not-allowed disabled:opacity-50",
+    })}
+    data-fh="1"
+    data-menu-item
+    onclick={onconnect}
+    type="button"
   >
-  <span class="type-label">{spawnWords.machines.connect}</span>
-</button>
+    <span data-slot="tile" class={iconTileVariants({ empty: true })}
+      ><Add class="size-icon-16" /></span
+    >
+    <span class="type-label">{spawnWords.machines.connect}</span>
+  </button>
+{/if}
