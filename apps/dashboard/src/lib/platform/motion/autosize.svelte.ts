@@ -536,8 +536,21 @@ export function autosize(
       });
     };
     // A change no key made, measured in the next frame's callbacks, before
-    // that frame's layout.
+    // that frame's layout. What it changed is read there, never in the
+    // effect that asked: the field's owner writes the new text into it in
+    // an effect of its own (MentionField's `draw`), which may run after
+    // this one, and the field read then still held the old text. The
+    // composer, emptied by a send, read its sent words as what the twin
+    // held, asked no fit, and stood at their height until a resize.
     const framed = nextFrame(() => {
+      // The text the twin already holds, with the fold as the last fit left
+      // it, is fitted already, and the field is not read: let go of a hold
+      // with nothing new (a swipe landing on a conversation whose draft is
+      // the one shown), reading it laid its style and the twin's out ahead
+      // of the frame (WebKit: 7-10ms of style on each swipe's release).
+      if (textNow() === written && fold(natural) === wasFolded) {
+        return;
+      }
       const field = readField();
       shape(field);
       writeText();
@@ -547,11 +560,11 @@ export function autosize(
       typed = false;
       fit(seen.natural, field.cap, true);
     });
-    /** Whether the last fit left the field to fold; a fold turning asks a fit of the same text. */
-    let lastFold: boolean | null = null;
     $effect(() => {
       value();
-      const folds = fold(natural);
+      // Read for what the fold hangs on (the field's focus): a fold turning
+      // asks a fit of the same text.
+      fold(natural);
       if (held()) {
         return;
       }
@@ -567,16 +580,11 @@ export function autosize(
         }
         return;
       }
-      // A keystroke's change is already on its way (`typing`). The text the
-      // twin already holds, with the fold as it was, is fitted already: let
-      // go of a hold with nothing new (a swipe landing on a conversation
-      // whose draft is the one shown), the field was read again in that
-      // frame's callbacks, its style and the twin's laid out ahead of the
-      // frame (WebKit: 7-10ms of style on each swipe's release).
-      if (!typed && (textNow() !== written || folds !== lastFold)) {
+      // A keystroke's change is already on its way (`typing`), and reads
+      // the field in the next frame's callbacks as this does.
+      if (!typed) {
         framed.request();
       }
-      lastFold = folds;
     });
     // Heard before the field's own listeners (a capture on the target runs
     // first): a value binding's write re-runs the effect above within its
