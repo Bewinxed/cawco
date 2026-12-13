@@ -420,6 +420,7 @@ export const PULLS: SessionPull[] = [
     title: "Move the sidebar onto the kit's row grid",
     state: "open",
     checks: "pending",
+    review: null,
     problem: null,
     ownedAt: now - 40 * MINUTE_MS,
   },

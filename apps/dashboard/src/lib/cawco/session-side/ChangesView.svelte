@@ -19,7 +19,12 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import MiddleClip from "#lib/components/ui/middle-clip/middle-clip.svelte";
-  import { IconExternal, IconFileCode, IconFolder } from "#lib/icons.js";
+  import {
+    IconExternal,
+    IconFileCode,
+    IconFolder,
+    IconPullRequest,
+  } from "#lib/icons.js";
   import { motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { scrollMotion } from "#lib/platform/motion/keyed.svelte.js";
   import SideSurface from "../side/SideSurface.svelte";
@@ -27,7 +32,7 @@
   import { flatTree, lineAttrs } from "../tree-lines";
   import ChangedFile from "./ChangedFile.svelte";
   import { type ChangedNode, changedGroups } from "./changed-tree";
-  import { pullMark } from "./pull-mark";
+  import { pullFace } from "./pull-mark";
   import type { SideData } from "./side-data.svelte";
 
   let {
@@ -199,13 +204,13 @@
       data-slot="review"
     >
       {#if data.pulls.length > 0}
-        <!-- Where the changes go: each request, its checks its mark. -->
+        <!-- Where the changes go: each request, where it stands its mark and its word (core `pullStanding`). -->
         <ul
           aria-label={words.pulls}
           class="m-0 -mx-space-2 flex list-none flex-col gap-space-1 p-0"
         >
           {#each data.pulls as pull (pull.url)}
-            {@const mark = pullMark(pull)}
+            {@const face = pullFace(pull)}
             <li class="flex min-w-0">
               <Button
                 align="row"
@@ -220,15 +225,26 @@
                 variant="ghost"
                 width="shrink"
               >
-                <LiveDot size="md" status={mark.status} tone={mark.tone} />
+                {#if face.ended}
+                  <LiveDot
+                    size="md"
+                    status="done"
+                    tone={face.muted ? "muted" : undefined}
+                  />
+                {:else}
+                  <IconPullRequest
+                    aria-hidden="true"
+                    class="size-icon-16 flex-none {face.ink}"
+                  />
+                {/if}
                 <span class="min-w-0 flex-auto truncate text-start text-tx"
                   >{pull.title || sessionPullWords.short(pull)}</span
                 >
                 <span class="flex-none num type-meta text-tx-2">{pull.ref}</span
                 >
-                {#if pull.checks && (pull.state === "open" || pull.state === "draft")}
-                  <span class="flex-none type-meta text-tx-2"
-                    >{sessionPullWords.checks[pull.checks]}</span
+                {#if !face.ended && sessionPullWords.standing[face.standing]}
+                  <span class="flex-none type-meta {face.ink}"
+                    >{sessionPullWords.standing[face.standing]}</span
                   >
                 {/if}
                 <IconExternal class="size-icon-16 flex-none text-tx-2" />
