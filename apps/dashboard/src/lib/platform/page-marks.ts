@@ -71,7 +71,10 @@ export function hold(target: Target, name: string, word: string): () => void {
  * `attributes` changes on it (a primitive's `data-state`, written by the
  * primitive). A node that is not in the top layer holds nothing: every kit
  * layer stands there over the page (ui/top-layer), and one a states frame
- * holds in its box stands over no page of its own.
+ * holds in its box stands over no page of its own. It is read again as it
+ * is shown or taken out of the top layer (`beforetoggle`): a kept float
+ * leaving its rest is shown once the flush that opened it is done
+ * (ui/top-layer `placeOnceMounted`), after its attributes changed.
  */
 export function mirror(
   node: HTMLElement,
@@ -81,8 +84,9 @@ export function mirror(
   read: (node: HTMLElement) => string[]
 ): () => void {
   let held = new Map<string, () => void>();
-  const update = () => {
-    const words = node.matches(":popover-open") ? read(node) : [];
+  /** `shown`: whether it stands in the top layer, read from it or from the toggle under way. */
+  const update = (shown = node.matches(":popover-open")) => {
+    const words = shown ? read(node) : [];
     const next = new Map<string, () => void>();
     for (const word of words) {
       next.set(word, held.get(word) ?? hold(target, name, word));
@@ -95,10 +99,13 @@ export function mirror(
     held = next;
   };
   update();
-  const watch = new MutationObserver(update);
+  const watch = new MutationObserver(() => update());
   watch.observe(node, { attributeFilter: attributes });
+  const toggled = (event: ToggleEvent) => update(event.newState === "open");
+  node.addEventListener("beforetoggle", toggled);
   return () => {
     watch.disconnect();
+    node.removeEventListener("beforetoggle", toggled);
     for (const release of held.values()) {
       release();
     }

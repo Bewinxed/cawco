@@ -8,11 +8,10 @@
    * holds it (`hosted`).
    *
    * Its entrance and its exit (vaul's slides, or the fades with less
-   * motion) wait at their start until frames come in time again
-   * (`data-motion-waits`, motion/motion-wait), as the kit sheet's do: New
-   * Session's sheet, built in the tap that opens it, spent vaul's
-   * half-second slide on WebKit before its first frame and showed up whole
-   * where it rests.
+   * motion) wait at their start until the next frame (`data-motion-waits`,
+   * motion/motion-wait), as the kit sheet's do: New Session's sheet, built
+   * in the tap that opens it, spent vaul's half-second slide on WebKit
+   * before its first frame and showed up whole where it rests.
    */
   import type { Snippet } from "svelte";
   import { passThrough } from "#lib/components/ui/pass-through.svelte.js";
