@@ -246,6 +246,13 @@ export const artifactToolWords = {
   /** A pick named on an artifact that opens none: a preview or a canvas. */
   pickNoPick: (name: string, kind: string) =>
     `${name} is a ${kind}, which puts no pick to the person: pick is for a design graph's directions or a decision page's cards. Nothing was changed.`,
+  /** A preview's start path that breaks one of its rules: the tool's refusal, naming the rule. */
+  previewPath: (path: string, fault: "slash" | "double" | "space") =>
+    ({
+      slash: `path ${JSON.stringify(path)} must start with one /, like /settings.`,
+      double: `path ${JSON.stringify(path)} starts with //, which names another host: start it with one /, like /settings.`,
+      space: `path ${JSON.stringify(path)} holds whitespace: write a space as %20.`,
+    })[fault],
   /** A dial named with a space or a symbol: the schema's refusal. */
   dialName:
     "A dial's name is one word (letters, digits, hyphens or underscores), like radius; its words go in label.",
