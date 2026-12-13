@@ -65,7 +65,18 @@
     type FrameObserver,
     frameObserver,
   } from "#lib/platform/frame-observer.js";
+  import { raisesKeyboard } from "#lib/platform/raises-keyboard.js";
   import { theme } from "#lib/theme.svelte.js";
+
+  /**
+   * A field that raises a software keyboard has the focus. Under a finger
+   * the keyboard then stands on the screen's foot and no home indicator
+   * does, and the boxes holding the field stand on the keyboard, inside the
+   * safe area (design.css `--safe-bottom`): the foot strip, over every
+   * layer, painted the page's ground over the composer's lower 10px, its
+   * bottom edge and padding (the owner's iPhone, nightly 9374).
+   */
+  let typing = $state(false);
 
   let top = $state<HTMLElement | null>(null);
   /** The top edge's colour as drawn, for `theme-color`; none until read. */
@@ -115,6 +126,17 @@
   });
 </script>
 
+<svelte:document
+  onfocusin={(event) => {
+    typing = event.target instanceof Element && raisesKeyboard(event.target);
+  }}
+  onfocusout={(event) => {
+    typing =
+      event.relatedTarget instanceof Element &&
+      raisesKeyboard(event.relatedTarget);
+  }}
+/>
+
 <svelte:head>
   <meta content={topColour} name="theme-color" />
 </svelte:head>
@@ -146,7 +168,8 @@
 <div
   data-slot="edge-bottom"
   data-screen-edge
+  data-keyboard={typing || undefined}
   aria-hidden="true"
-  class="fixed inset-x-0 -bottom-space-2 z-(--layer-edge-fade) h-edge-bottom pointer-events-none edge-mask-bottom opacity-(--edge-shown) bg-(--edge-bottom-background) transition-[background-color,opacity] duration-(--edge-bottom-durs) ease-out"
+  class="fixed inset-x-0 -bottom-space-2 z-(--layer-edge-fade) h-edge-bottom pointer-events-none edge-mask-bottom opacity-(--edge-shown) coarse:data-keyboard:opacity-0 bg-(--edge-bottom-background) transition-[background-color,opacity] duration-(--edge-bottom-durs) ease-out"
   style:--edge-bottom-durs="var(--edge-bottom-fade), var(--edge-show-fade)"
 ></div>
