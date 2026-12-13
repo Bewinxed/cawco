@@ -817,7 +817,19 @@ const hearTouches = (view: Window): void => {
     view.addEventListener(kind, touched, { capture: true, passive: true });
   }
 };
-watchFrames(framesChanged, () => placeMarks(false), hearTouches);
+// Every window the overlay reaches is heard: the person's hand on it, and
+// Tune's picking in each frame's (a design graph's width documents), which
+// come after this module has run; Tune hears this window as it starts.
+watchFrames(
+  framesChanged,
+  () => placeMarks(false),
+  (view) => {
+    hearTouches(view);
+    if (view !== window) {
+      tune.hear(view);
+    }
+  }
+);
 // A sheet's stage swapped a component in place (its sheet module says so on
 // each Vite HMR update), or a decision page's host drew a revision of its
 // program (decision-host, naming the program's hash): every pin's anchor is

@@ -11,6 +11,7 @@
  * a Vite CSS update is put back as the update lands (condition 4).
  */
 
+import { isA, styleOf, viewOf } from "@cawco/core/realm";
 import {
   emptyGripStates,
   isColorProperty,
@@ -27,6 +28,7 @@ import {
   type TuneAsk,
   type TuneChange,
   type TuneChecked,
+  type TuneCovers,
   type TuneGripped,
   type TuneHeld,
   type TuneHolder,
@@ -55,7 +57,7 @@ import {
 } from "@cawco/core/stage-tune";
 import { tuneWords as words } from "@cawco/core/words/tune";
 import { artifact } from "./artifact";
-import { frameWidth } from "./made-view";
+import { deepElementAt, frameWindows } from "./frames";
 import {
   type Candidate,
   candidatesOf,
@@ -140,19 +142,23 @@ const holderOf = (el: Element): TuneHolder | null => {
     : null;
 };
 
-/** The page is a design graph's stage: its frames answer a width condition as containers. */
-const onStage = (): boolean =>
-  document.querySelector("[data-cawco-story]") !== null;
+/**
+ * Every document the tuner reaches: this one, and each same-origin frame's
+ * in it at any depth (frames.ts). On a design graph each width's stories
+ * draw in a document of their own (the stage host's canvas frame-doc.ts),
+ * while this overlay runs in the canvas page above them.
+ */
+const documents = (): Document[] => [
+  document,
+  ...frameWindows(document).map((view) => view.document),
+];
 
-/** The frame an element is drawn in on a stage, else the document. */
+/** The drawing an element stands in on a design graph (its story's body), else its document's root. */
 const frameOf = (el: Element): Element =>
-  el.closest("[data-cawco-story]") ?? document.documentElement;
+  el.closest("[data-cawco-story]") ?? el.ownerDocument.documentElement;
 
-/** The width an element is drawn at: its frame's on a stage, the window's in a preview. */
-const widthOf = (el: Element): number => {
-  const frame = el.closest<HTMLElement>("[data-cawco-story]");
-  return (frame ? frameWidth(frame) : null) ?? window.innerWidth;
-};
+/** The width an element is drawn at: its own window's, which its media queries answer (a width's document is as wide as its width). */
+const widthOf = (el: Element): number => viewOf(el).innerWidth;
 
 const varOf = (text: string): string | null =>
   text.trim().match(VAR_ONLY)?.[1] ?? null;
@@ -280,7 +286,7 @@ function animated(el: Element, longhand: string): boolean {
     if (one.playState !== "running") {
       return false;
     }
-    if (typeof CSSTransition !== "undefined" && one instanceof CSSTransition) {
+    if (isA(one, "CSSTransition")) {
       return (
         one.transitionProperty === longhand ||
         longhand.startsWith(`${one.transitionProperty}-`)
@@ -493,7 +499,7 @@ function readParts(el: Element): ReadPart[] {
     el,
     grouped.map((one) => one.first)
   );
-  const computed = getComputedStyle(el);
+  const computed = styleOf(el);
   return grouped.map((item, i) => {
     const chainEntry = chains[i] ?? { chain: [], won: [item.first] };
     return {
@@ -525,52 +531,51 @@ const customIn = (style: CSSStyleDeclaration, into: Set<string>): void => {
 /** The custom properties a list of rules declares, its nested rules' too; a keyframe's are an animation's, never an element's. */
 function customsIn(rules: CSSRuleList, into: Set<string>): void {
   for (const rule of rules) {
-    if ("style" in rule && !(rule instanceof CSSKeyframeRule)) {
+    if ("style" in rule && !isA(rule, "CSSKeyframeRule")) {
       customIn(rule.style as CSSStyleDeclaration, into);
     }
-    if (rule instanceof CSSGroupingRule || rule instanceof CSSStyleRule) {
+    if (isA(rule, "CSSGroupingRule") || isA(rule, "CSSStyleRule")) {
       customsIn(rule.cssRules, into);
     }
   }
 }
 
-/** The custom properties the page's sheets declare, read once per sheets' change. */
-let declaredKept: string[] | null = null;
-function declaredNames(): string[] {
-  if (declaredKept) {
-    return declaredKept;
+/** The custom properties each document's sheets declare, read once per sheets' change. */
+let declaredKept = new WeakMap<Document, string[]>();
+function declaredNames(doc: Document): string[] {
+  const kept = declaredKept.get(doc);
+  if (kept) {
+    return kept;
   }
   const names = new Set<string>();
-  for (const sheet of document.styleSheets) {
+  for (const sheet of doc.styleSheets) {
     try {
       customsIn(sheet.cssRules, names);
     } catch {
       // Another origin's: not read.
     }
   }
-  declaredKept = [...names];
-  return declaredKept;
+  const read = [...names];
+  declaredKept.set(doc, read);
+  return read;
 }
 
-/** The page's utilities: the sheet and the `@layer utilities` block Tailwind writes its classes in; null where none stands. */
-function utilitiesBlock(): {
+/** `doc`'s utilities: the sheet and the `@layer utilities` block Tailwind writes its classes in; null where none stands. */
+function utilitiesBlock(doc: Document): {
   block: CSSLayerBlockRule;
   sheet: CSSStyleSheet;
 } | null {
   let found: { block: CSSLayerBlockRule; sheet: CSSStyleSheet } | null = null;
   const visit = (rules: CSSRuleList, sheet: CSSStyleSheet) => {
     for (const rule of rules) {
-      if (rule instanceof CSSLayerBlockRule && rule.name === "utilities") {
+      if (isA(rule, "CSSLayerBlockRule") && rule.name === "utilities") {
         found = { block: rule, sheet };
-      } else if (
-        rule instanceof CSSGroupingRule &&
-        !(rule instanceof CSSStyleRule)
-      ) {
+      } else if (isA(rule, "CSSGroupingRule") && !isA(rule, "CSSStyleRule")) {
         visit(rule.cssRules, sheet);
       }
     }
   };
-  for (const sheet of document.styleSheets) {
+  for (const sheet of doc.styleSheets) {
     try {
       visit(sheet.cssRules, sheet);
     } catch {
@@ -582,7 +587,7 @@ function utilitiesBlock(): {
 
 const sheetFile = (sheet: CSSStyleSheet): string | null => {
   const node = sheet.ownerNode;
-  return node instanceof HTMLElement
+  return isA(node, "HTMLElement")
     ? (node.dataset.viteDevId ?? sheet.href)
     : sheet.href;
 };
@@ -649,11 +654,12 @@ function createMeasureProbe(
   longhand: string,
   token: string
 ): ProbeNode {
-  const child = document.createElement("cawco-tune-measure");
+  const doc = wrap.ownerDocument;
+  const child = doc.createElement("cawco-tune-measure");
   child.style.cssText =
     "display:block!important;transition:none!important;animation:none!important";
   if (kind === "color") {
-    const holder = document.createElement("cawco-tune-measure");
+    const holder = doc.createElement("cawco-tune-measure");
     holder.style.setProperty("color", SENTINEL.color, "important");
     child.style.setProperty("color", `var(${token})`);
     holder.append(child);
@@ -661,10 +667,10 @@ function createMeasureProbe(
     return { child, kind, longhand };
   }
   if (kind === "font") {
-    const holder = document.createElement("cawco-tune-measure");
+    const holder = doc.createElement("cawco-tune-measure");
     holder.style.setProperty("font-size", SENTINEL["font-size"], "important");
     child.style.setProperty("font", `var(${token})`);
-    const fallback = document.createElement("cawco-tune-measure");
+    const fallback = doc.createElement("cawco-tune-measure");
     fallback.style.cssText =
       "display:block!important;transition:none!important;animation:none!important";
     fallback.style.setProperty("font-size", `var(${token})`);
@@ -686,20 +692,20 @@ function createMeasureProbe(
 
 function readMeasureProbe(probe: ProbeNode): string {
   if (probe.kind === "color") {
-    const got = getComputedStyle(probe.child).getPropertyValue("color");
+    const got = styleOf(probe.child).getPropertyValue("color");
     return got === SENTINEL.color ? "" : got;
   }
   if (probe.kind === "font") {
-    const byFont = getComputedStyle(probe.child).getPropertyValue("font-size");
+    const byFont = styleOf(probe.child).getPropertyValue("font-size");
     if (byFont !== SENTINEL["font-size"]) {
       return byFont;
     }
     const bySize = probe.fallback
-      ? getComputedStyle(probe.fallback).getPropertyValue("font-size")
+      ? styleOf(probe.fallback).getPropertyValue("font-size")
       : SENTINEL["font-size"];
     return bySize === SENTINEL["font-size"] ? "" : bySize;
   }
-  const got = getComputedStyle(probe.child).getPropertyValue(probe.longhand);
+  const got = styleOf(probe.child).getPropertyValue(probe.longhand);
   return probe.kind === "shadow" && got === "none" ? "" : got;
 }
 
@@ -712,7 +718,7 @@ function resolvedAll(
   el: Element,
   scales: Partial<Record<TuneProperty, { name: string; token: string }[]>>
 ): Map<TuneProperty, TuneStep[]> {
-  const wrap = document.createElement("cawco-tune-measure");
+  const wrap = el.ownerDocument.createElement("cawco-tune-measure");
   wrap.setAttribute("aria-hidden", "true");
   wrap.style.cssText =
     "position:absolute!important;inset-block-start:0!important;inset-inline-start:0!important;inline-size:0!important;block-size:0!important;overflow:hidden!important;visibility:hidden!important;pointer-events:none!important;contain:strict!important;transition:none!important;animation:none!important";
@@ -773,7 +779,7 @@ function measureRaw(
   property: TuneProperty,
   value: string
 ): string {
-  const probe = document.createElement("cawco-tune-measure");
+  const probe = el.ownerDocument.createElement("cawco-tune-measure");
   probe.setAttribute("aria-hidden", "true");
   probe.style.cssText =
     "position:absolute!important;inset-block-start:0!important;inset-inline-start:0!important;inline-size:0!important;block-size:0!important;overflow:hidden!important;visibility:hidden!important;pointer-events:none!important;transition:none!important;animation:none!important";
@@ -788,7 +794,7 @@ function measureRaw(
   probe.style.setProperty(name, value);
   el.append(probe);
   try {
-    return getComputedStyle(probe).getPropertyValue(name);
+    return styleOf(probe).getPropertyValue(name);
   } finally {
     probe.remove();
   }
@@ -796,7 +802,7 @@ function measureRaw(
 
 /* --- Reach ------------------------------------------------------------- */
 
-/** Every element of the page by the line that draws it, and the files any element is drawn from; built whole for each selection (no cap). */
+/** Every element of every document the tuner reaches by the line that draws it, and the files any element is drawn from; built whole for each selection (no cap). */
 interface Index {
   byStamp: Map<string, Element[]>;
   files: Set<string>;
@@ -816,7 +822,9 @@ function indexOf(root: string): Index {
   const byStamp = new Map<string, Element[]>();
   const files = new Set<string>();
   const keys = new Map<Element, { calls: string[]; own: string | null }>();
-  for (const el of document.querySelectorAll("*")) {
+  for (const el of documents().flatMap((doc) => [
+    ...doc.querySelectorAll("*"),
+  ])) {
     const stamp = stampOf(el);
     const own = stamp ? keyOf(stamp, root) : null;
     const calls = callsOf(el).map((one) => {
@@ -890,7 +898,9 @@ function reachOf(
         return [chosen.el];
       }
       try {
-        return [...document.querySelectorAll(won.whole)];
+        return documents().flatMap((doc) => [
+          ...doc.querySelectorAll(won.whole),
+        ]);
       } catch {
         return [chosen.el];
       }
@@ -936,12 +946,38 @@ interface KeptCheck {
   at: number;
   changes: {
     change: TuneChange;
+    /** The widths it reaches: an element drawn at another keeps its own value. */
+    covers: TuneCovers;
     expected: string;
     longhand: string;
     stamps: string[];
   }[];
   id: string;
 }
+
+/** Whether `el` is drawn at a width `covers` reaches ({@link widthOf}). */
+const coveredAt = (el: Element, covers: TuneCovers): boolean => {
+  const at = widthOf(el);
+  return (
+    (covers.from === null || at >= covers.from) &&
+    (covers.to === null || at < covers.to)
+  );
+};
+
+/** A width a saved check names: a number, or null for none. */
+const bound = (value: unknown): value is number | null =>
+  value === null || typeof value === "number";
+
+/** The widths a saved check's change reaches, read back; null in no shape it saves. */
+const coversOf = (value: unknown): TuneCovers | null => {
+  const read =
+    typeof value === "object" && value !== null
+      ? (value as Record<string, unknown>)
+      : {};
+  return bound(read.from) && bound(read.to)
+    ? { from: read.from, to: read.to }
+    : null;
+};
 
 /** A kept change's check as the page saved it before a reload, read back; null for none or one in no shape it saves. */
 function keptCheckOf(text: string | null): KeptCheck | null {
@@ -971,13 +1007,21 @@ function keptCheckOf(text: string | null): KeptCheck | null {
         ? (one as Record<string, unknown>)
         : {};
     const change = tuneChangeOf(entry.change);
+    const covers = coversOf(entry.covers);
     const stamps = Array.isArray(entry.stamps)
       ? entry.stamps.filter((key): key is string => typeof key === "string")
       : [];
     return change &&
+      covers &&
       typeof entry.expected === "string" &&
       typeof entry.longhand === "string"
-      ? { change, expected: entry.expected, longhand: entry.longhand, stamps }
+      ? {
+          change,
+          covers,
+          expected: entry.expected,
+          longhand: entry.longhand,
+          stamps,
+        }
       : null;
   });
   return kept.every((one) => one !== null)
@@ -1001,8 +1045,13 @@ export function startTune(deps: TuneDeps) {
 
   /* Choosing ------------------------------------------------------------ */
 
+  /** The deepest element at the viewport's `x`, `y`: inside every same-origin frame it lands on (frames.ts), a width's document on a design graph. */
   const elementAt = (x: number, y: number): Element | null =>
-    document.elementsFromPoint(x, y).find((one) => !deps.own(one)) ?? null;
+    deepElementAt(
+      document.elementsFromPoint(x, y).find((one) => !deps.own(one)) ?? null,
+      x,
+      y
+    );
 
   /** An element's trace by the stage host, through the hub on this page's origin; why there is none where it fails. */
   const traceOf = async (ask: TuneAsk): Promise<TuneTraced | TuneRefusal> => {
@@ -1052,16 +1101,16 @@ export function startTune(deps: TuneDeps) {
     marks.reading({ el, name: nameOf(el) });
     deps.post(TUNE_READING, { ask, name: nameOf(el) });
     const parts = readParts(el);
-    const utilities = utilitiesBlock();
+    const utilities = utilitiesBlock(el.ownerDocument);
     const tuneAsk: TuneAsk = {
       stamp,
       calls: callsOf(el),
       tag: el.localName,
       classes: [...el.classList],
       width: widthOf(el),
-      across: getComputedStyle(el).writingMode.startsWith("horizontal"),
+      across: styleOf(el).writingMode.startsWith("horizontal"),
       winners: parts.map((one) => one.winner),
-      declared: declaredNames(),
+      declared: declaredNames(el.ownerDocument),
       utilities: utilities ? sheetFile(utilities.sheet) : null,
     };
     const traced = await traceOf(tuneAsk);
@@ -1162,7 +1211,7 @@ export function startTune(deps: TuneDeps) {
     index: Index,
     out: Map<string, true | string>
   ): ProofJob[] => {
-    const baseline = getComputedStyle(one.el);
+    const baseline = styleOf(one.el);
     const pending: ProofJob[] = [];
     for (let p = 0; p < one.parts.length; p += 1) {
       const part = one.parts[p];
@@ -1244,7 +1293,7 @@ export function startTune(deps: TuneDeps) {
     if (activeDraws.length === 0) {
       return;
     }
-    const afterStyle = getComputedStyle(one.el);
+    const afterStyle = styleOf(one.el);
     const failedJobs: ProofJob[] = [];
     for (const { job } of activeDraws) {
       if (afterStyle.getPropertyValue(job.longhand) === job.before) {
@@ -1384,20 +1433,20 @@ export function startTune(deps: TuneDeps) {
 
   /* Drawing ------------------------------------------------------------- */
 
-  /** The tuner's own sheet, last in the document's head. */
-  const ownSheet = (): CSSStyleSheet => {
-    let node = document.head.querySelector<HTMLStyleElement>(
+  /** The tuner's own sheet in `doc`, last in its head. */
+  const ownSheet = (doc: Document): CSSStyleSheet => {
+    let node = doc.head.querySelector<HTMLStyleElement>(
       "style[data-cawco-tune-sheet]"
     );
     if (!node) {
-      node = document.createElement("style");
+      node = doc.createElement("style");
       node.dataset[OWN_SHEET] = "";
-      document.head.append(node);
+      doc.head.append(node);
     }
     return node.sheet as CSSStyleSheet;
   };
 
-  /** A band as a condition the drawing answers: a frame's container query on a stage, a media query in a preview. */
+  /** A band as the media query the drawing answers: a width's document on a design graph is as wide as its width, a preview's page as its window. */
   const bandCondition = (band: {
     from: number | null;
     to: number | null;
@@ -1406,30 +1455,24 @@ export function startTune(deps: TuneDeps) {
       band.from === null ? null : `(width >= ${band.from}px)`,
       band.to === null ? null : `(width < ${band.to}px)`,
     ].filter(Boolean);
-    return `${onStage() ? "@container cawco-width" : "@media"} ${parts.join(" and ")}`;
+    return `@media ${parts.join(" and ")}`;
   };
 
-  /** A width media query as the drawing answers it: on a stage, a frame's container query. */
-  const framed = (css: string): string =>
-    onStage()
-      ? css.replace(
-          /@media\s+(\([^{]*?width[^{]*?\))\s*\{/gu,
-          "@container cawco-width $1 {"
-        )
-      : css;
-
-  let glideSheet: HTMLStyleElement | null = null;
+  /** The documents whose glide sheet stands. */
+  const glideIn = new WeakSet<Document>();
   const glideTimers = new Map<Element, ReturnType<typeof setTimeout>>();
 
   const glide = (els: Iterable<Element>) => {
-    if (!glideSheet) {
-      glideSheet = document.createElement("style");
-      glideSheet.dataset[OWN_SHEET] = "";
-      glideSheet.textContent = GLIDE_CSS;
-      document.head.append(glideSheet);
-    }
     const fresh: Element[] = [];
     for (const el of els) {
+      const doc = el.ownerDocument;
+      if (!glideIn.has(doc)) {
+        glideIn.add(doc);
+        const sheet = doc.createElement("style");
+        sheet.dataset[OWN_SHEET] = "";
+        sheet.textContent = GLIDE_CSS;
+        doc.head.append(sheet);
+      }
       if (!el.hasAttribute(GLIDE_ATTR)) {
         el.setAttribute(GLIDE_ATTR, "");
         fresh.push(el);
@@ -1487,6 +1530,9 @@ export function startTune(deps: TuneDeps) {
   const placeIn = (list: RuleList, rule: CSSRule): number =>
     [...list.cssRules].indexOf(rule);
 
+  /** The rules the tuner put: never counted where a rule's place is matched in another document ({@link sameRuleIn}). */
+  const putRules = new WeakSet<CSSRule>();
+
   /** A rule put into a list, and how to take it out again. */
   const put = (
     list: RuleList,
@@ -1495,6 +1541,7 @@ export function startTune(deps: TuneDeps) {
   ): Pick<Drawn, "remove" | "stands"> => {
     const index = list.insertRule(text, at);
     const rule = list.cssRules[index] as CSSRule;
+    putRules.add(rule);
     return {
       remove: () => {
         const now = placeIn(list, rule);
@@ -1506,44 +1553,214 @@ export function startTune(deps: TuneDeps) {
     };
   };
 
+  /* A change in every document its reach stands in ---------------------- */
+
+  /** `els` by the document each stands in, `home` (the chosen element's) first, though it holds none of them. */
+  const byDocument = (
+    els: Element[],
+    home: Document
+  ): Map<Document, Element[]> => {
+    const out = new Map<Document, Element[]>([[home, []]]);
+    for (const el of els) {
+      const list = out.get(el.ownerDocument) ?? [];
+      list.push(el);
+      out.set(el.ownerDocument, list);
+    }
+    return out;
+  };
+
+  /** One change's drawings in several documents, as one. */
+  const together = (marker: string, made: Drawn[]): Drawn => ({
+    marker,
+    marked: made.flatMap((one) => one.marked),
+    remove: () => {
+      for (const one of made) {
+        one.remove();
+      }
+    },
+    stands: () => made.every((one) => one.stands()),
+  });
+
+  /** A document the reach stands in where the change found nowhere to stand (a Vite update that hasn't reached it yet): never standing, so the next update draws it again. */
+  const unplaced = (marker: string): Drawn => ({
+    marker,
+    marked: [],
+    remove: () => undefined,
+    stands: () => false,
+  });
+
   /**
-   * One change drawn on `reach` with `marker`: where the written change
-   * will stand (core stage-tune `TunePreviewRule`). Its handle, or why it
-   * can't be drawn.
+   * A change drawn in each document its reach stands in, and in `home`
+   * (the chosen element's) though it holds none of it: `drawIn` gives null
+   * for a document it finds no place in. Null where it was drawn in none.
    */
-  /** A change drawn on the winning rule itself (a rule written in a file): its declarations set there, put back as they were. */
+  const inEach = (
+    reach: Element[],
+    home: Document,
+    marker: string,
+    drawIn: (doc: Document, els: Element[]) => Drawn | null
+  ): Drawn | null => {
+    const made: Drawn[] = [];
+    let missed = false;
+    try {
+      for (const [doc, els] of byDocument(reach, home)) {
+        const one = drawIn(doc, els);
+        if (one) {
+          made.push(one);
+        } else if (els.length > 0) {
+          missed = true;
+        }
+      }
+    } catch (error) {
+      // A rule one document's engine refused: what the others drew taken away with it.
+      for (const one of made) {
+        one.remove();
+      }
+      throw error;
+    }
+    if (made.length === 0) {
+      return null;
+    }
+    return together(marker, missed ? [...made, unplaced(marker)] : made);
+  };
+
+  /** The list a rule stands in: its group or style rule, else its sheet. */
+  const listOf = (rule: CSSRule): RuleList | null =>
+    (rule.parentRule as CSSGroupingRule | null) ?? rule.parentStyleSheet;
+
+  /** The document a sheet stands in: its node's, or the node's of the sheet that imports it; null for an adopted sheet. */
+  const sheetDocument = (sheet: CSSStyleSheet): Document | null => {
+    for (
+      let at: CSSStyleSheet | null = sheet;
+      at;
+      at = at.ownerRule?.parentStyleSheet ?? null
+    ) {
+      if (at.ownerNode) {
+        return at.ownerNode.ownerDocument;
+      }
+    }
+    return null;
+  };
+
+  /** `sheet` as `doc` holds it: the sheet of the same file, else the `<style>` of the same text, else the one the same import loads; null where `doc` holds none. */
+  const sameSheetIn = (
+    sheet: CSSStyleSheet,
+    doc: Document
+  ): CSSStyleSheet | null => {
+    if (sheet.ownerRule) {
+      const rule = sameRuleIn(sheet.ownerRule, doc);
+      return rule && isA(rule, "CSSImportRule") ? rule.styleSheet : null;
+    }
+    const file = sheetFile(sheet);
+    const text = sheet.ownerNode?.textContent ?? null;
+    return (
+      [...doc.styleSheets].find((one) =>
+        file === null
+          ? text !== null && one.ownerNode?.textContent === text
+          : sheetFile(one) === file
+      ) ?? null
+    );
+  };
+
+  /** A list's rules, the tuner's own not counted. */
+  const notPut = (list: RuleList): CSSRule[] =>
+    [...list.cssRules].filter((one) => !putRules.has(one));
+
+  /** A rule's place at each depth of its sheet, outermost first, the tuner's own rules not counted; null for one out of any sheet. */
+  const placesOf = (rule: CSSRule): number[] | null => {
+    const places: number[] = [];
+    for (let at: CSSRule | null = rule; at; at = at.parentRule) {
+      const list = listOf(at);
+      if (!list) {
+        return null;
+      }
+      places.unshift(notPut(list).indexOf(at));
+    }
+    return places;
+  };
+
+  /** The rule at `places` in `sheet` ({@link placesOf}); null where it holds none. */
+  const ruleAt = (sheet: CSSStyleSheet, places: number[]): CSSRule | null => {
+    let list: RuleList | null = sheet;
+    let found: CSSRule | null = null;
+    for (const place of places) {
+      found = list ? (notPut(list)[place] ?? null) : null;
+      list = found && "cssRules" in found ? (found as CSSGroupingRule) : null;
+    }
+    return found;
+  };
+
+  /** A rule as written up to its block: its selector, or a group rule's prelude; none for a style rule's bare declarations, which have no block. */
+  const headOf = (rule: CSSRule): string =>
+    rule.cssText.includes("{") ? (rule.cssText.split("{")[0] ?? "") : "";
+
+  /**
+   * `rule` as `doc` holds it: in the same sheet ({@link sameSheetIn}), at
+   * the same place at every depth, the tuner's own rules not counted, of
+   * the same kind and head. Each width's document on a design graph loads
+   * the same sheets as the page that draws a story there; one a Vite update
+   * hasn't reached yet holds none, and is drawn as its update lands
+   * (`redraw`). Itself in its own document.
+   */
+  function sameRuleIn<Rule extends CSSRule>(
+    rule: Rule,
+    doc: Document
+  ): Rule | null {
+    const sheet = rule.parentStyleSheet;
+    if (!sheet || sheetDocument(sheet) === doc) {
+      return sheet ? rule : null;
+    }
+    const places = placesOf(rule);
+    const there = sameSheetIn(sheet, doc);
+    const found = places && there ? ruleAt(there, places) : null;
+    return found &&
+      found.constructor.name === rule.constructor.name &&
+      headOf(found) === headOf(rule)
+      ? (found as Rule)
+      : null;
+  }
+
+  /* Drawing a change ------------------------------------------------------ */
+
+  /** A change drawn on the winning rule itself (a rule written in a file), as each document its reach stands in holds it: its declarations set there, put back as they were. */
   const drawInPlace = (
     rule: Declaring,
     marker: string,
-    declarations: [string, string][]
-  ): Drawn => {
-    const { style } = rule;
-    const before = declarations.map(
-      ([name]) =>
-        [
-          name,
-          style.getPropertyValue(name),
-          style.getPropertyPriority(name),
-        ] as const
-    );
-    for (const [name, value] of declarations) {
-      style.setProperty(name, value, style.getPropertyPriority(name));
-    }
-    return {
-      marker,
-      marked: [],
-      remove: () => {
-        for (const [name, value, priority] of before) {
-          if (value) {
-            style.setProperty(name, value, priority);
-          } else {
-            style.removeProperty(name);
+    declarations: [string, string][],
+    { reach, home }: { home: Document; reach: Element[] }
+  ): Drawn | string =>
+    inEach(reach, home, marker, (doc) => {
+      const there = sameRuleIn(rule, doc);
+      if (!there) {
+        return null;
+      }
+      const { style } = there;
+      const before = declarations.map(
+        ([name]) =>
+          [
+            name,
+            style.getPropertyValue(name),
+            style.getPropertyPriority(name),
+          ] as const
+      );
+      for (const [name, value] of declarations) {
+        style.setProperty(name, value, style.getPropertyPriority(name));
+      }
+      return {
+        marker,
+        marked: [],
+        remove: () => {
+          for (const [name, value, priority] of before) {
+            if (value) {
+              style.setProperty(name, value, priority);
+            } else {
+              style.removeProperty(name);
+            }
           }
-        }
-      },
-      stands: () => rule.parentStyleSheet !== null,
-    };
-  };
+        },
+        stands: () => there.parentStyleSheet !== null,
+      };
+    }) ?? words.noRule(headOf(rule).trim(), "the page");
 
   /** A rule put for the marked reach, taken away with its marks. */
   const marked = (
@@ -1560,50 +1777,56 @@ export function startTune(deps: TuneDeps) {
     },
   });
 
-  /** A change drawn as a style on the element is: over every rule, for the reach alone. */
+  /** A change drawn as a style on the element is: over every rule, for the reach alone, in each document it stands in. */
   const drawInline = (
     reach: Element[],
     marker: string,
-    declarations: [string, string][]
-  ): Drawn => {
-    const sheet = ownSheet();
+    declarations: [string, string][],
+    home: Document
+  ): Drawn | string => {
     const text = `${markerOf(marker)} { ${declarations.map(([name, value]) => `${name}: ${value} !important;`).join(" ")} }`;
-    return marked(reach, marker, put(sheet, text, sheet.cssRules.length));
+    return (
+      inEach(reach, home, marker, (doc, els) => {
+        const sheet = ownSheet(doc);
+        return marked(els, marker, put(sheet, text, sheet.cssRules.length));
+      }) ?? words.noRule(text, "the page")
+    );
   };
 
-  /** A class added to the element, drawn where Tailwind writes it: Tailwind's own CSS for it at the end of the page's utilities, its class given to the marker. */
+  /** A class added to the element, drawn where Tailwind writes it: Tailwind's own CSS for it at the end of each document's utilities, its class given to the marker. */
   const drawUtility = (
     reach: Element[],
     marker: string,
     css: string | undefined,
-    said: string
+    said: string,
+    home: Document
   ): Drawn | string => {
-    const block = utilitiesBlock();
-    if (!(css && block)) {
-      return said;
-    }
-    const ruleCss = css.replace(PROPERTY_AT_RULE, "").trim();
+    const ruleCss = css?.replace(PROPERTY_AT_RULE, "").trim();
     if (!ruleCss) {
       return said;
     }
     const [, escaped] = ruleCss.match(CLASS_SELECTOR) ?? [];
-    const text = framed(
-      escaped ? ruleCss.split(`.${escaped}`).join(markerOf(marker)) : ruleCss
-    );
-    return marked(
-      reach,
-      marker,
-      put(block.block, text, block.block.cssRules.length)
+    const text = escaped
+      ? ruleCss.split(`.${escaped}`).join(markerOf(marker))
+      : ruleCss;
+    return (
+      inEach(reach, home, marker, (doc, els) => {
+        const block = utilitiesBlock(doc)?.block;
+        return block
+          ? marked(els, marker, put(block, text, block.cssRules.length))
+          : null;
+      }) ?? said
     );
   };
 
-  /** A change drawn directly after the rule that sets it now, in that rule's own list (its layer, its conditions), its class given to the marker. */
+  /** A change drawn directly after the rule that sets it now, in that rule's own list (its layer, its conditions), in each document its reach stands in, its class given to the marker. */
   const drawAfter = (
     won: Candidate,
     reach: Element[],
     marker: string,
     body: string,
-    rule: TuneSource["preview"]
+    rule: TuneSource["preview"],
+    home: Document
   ): Drawn | string => {
     const { top } = won;
     const selector = rule.replaces
@@ -1615,14 +1838,16 @@ export function startTune(deps: TuneDeps) {
     const wrapped = [...top.path]
       .reverse()
       .reduce((text, segment) => `${segment} { ${text} }`, inner);
-    const at = placeIn(top.container, top.rule);
-    return at < 0
-      ? words.noRule(won.selector, "the page")
-      : marked(
-          reach,
-          marker,
-          put(top.container, `${selector} { ${wrapped} }`, at + 1)
-        );
+    return (
+      inEach(reach, home, marker, (doc, els) => {
+        const there = sameRuleIn(top.rule, doc);
+        const list = there ? listOf(there) : null;
+        const at = there && list ? placeIn(list, there) : -1;
+        return list && at >= 0
+          ? marked(els, marker, put(list, `${selector} { ${wrapped} }`, at + 1))
+          : null;
+      }) ?? words.noRule(won.selector, "the page")
+    );
   };
 
   /** Clamps huge preview radii (e.g. --radius-pill = 999px) to half the reach's minor axis so radius ↔ pill transitions animate symmetrically. */
@@ -1717,17 +1942,20 @@ export function startTune(deps: TuneDeps) {
     }
     const won = part.read.links[part.traced.link]?.winner ?? null;
     const winner = won && won !== "inline" ? won : null;
+    const home = one.el.ownerDocument;
     if (rule.kind === "in-place") {
       return winner
-        ? drawInPlace(winner.rule, marker, picked.declarations)
+        ? drawInPlace(winner.rule, marker, picked.declarations, {
+            reach,
+            home,
+          })
         : words.noRule(part.traced.set, "the page");
     }
     mark(reach, marker);
     const drew = drawMarked(
       rule,
       winner,
-      reach,
-      marker,
+      { reach, marker, home },
       picked.declarations,
       change,
       picked.inlinePreview
@@ -1742,21 +1970,25 @@ export function startTune(deps: TuneDeps) {
   const drawMarked = (
     rule: TuneSource["preview"],
     winner: Candidate | null,
-    reach: Element[],
-    marker: string,
+    {
+      reach,
+      marker,
+      home,
+    }: { home: Document; marker: string; reach: Element[] },
     declarations: [string, string][],
     change: TuneChange,
     manual = false
   ): Drawn | string => {
     if (rule.kind === "inline" || (manual && rule.kind === "utilities")) {
-      return drawInline(reach, marker, declarations);
+      return drawInline(reach, marker, declarations, home);
     }
     if (rule.kind === "utilities") {
       return drawUtility(
         reach,
         marker,
         rule.css[change.step],
-        words.noUtility(change.property, change.step)
+        words.noUtility(change.property, change.step),
+        home
       );
     }
     if (!winner) {
@@ -1766,7 +1998,7 @@ export function startTune(deps: TuneDeps) {
     const body = declarations
       .map(([name, value]) => `${name}: ${value}${important};`)
       .join(" ");
-    return drawAfter(winner, reach, marker, body, rule);
+    return drawAfter(winner, reach, marker, body, rule, home);
   };
 
   /** A change drawn ({@link drawChange}); a rule the engine refuses is said, its marks taken away. */
@@ -1781,7 +2013,8 @@ export function startTune(deps: TuneDeps) {
       return drawChange(one, part, change, marker, reach);
     } catch (error) {
       unmark(reach, marker);
-      return error instanceof Error ? error.message : String(error);
+      // A width document's CSSOM throws its own window's errors.
+      return isA(error, "Error") ? error.message : String(error);
     }
   };
 
@@ -1898,7 +2131,7 @@ export function startTune(deps: TuneDeps) {
 
   /** Every drawn change put back where a sheet's update took its rule: each element read again (its winner may be a new rule), then drawn. */
   const redraw = () => {
-    declaredKept = null;
+    declaredKept = new WeakMap();
     invalidateCascade();
     for (const [id, held] of [...drawn]) {
       if (held.drawn.every((each) => each.stands())) {
@@ -1926,29 +2159,37 @@ export function startTune(deps: TuneDeps) {
     records.some((record) =>
       [record.target, ...record.addedNodes, ...record.removedNodes].some(
         (node) => {
-          const el = node instanceof Element ? node : node.parentElement;
+          const el = isA(node, "Element") ? node : node.parentElement;
           return (
-            (el instanceof HTMLStyleElement ||
-              (el instanceof HTMLLinkElement && el.rel === "stylesheet")) &&
+            (isA(el, "HTMLStyleElement") ||
+              (isA(el, "HTMLLinkElement") && el.rel === "stylesheet")) &&
             !(OWN_SHEET in el.dataset)
           );
         }
       )
     );
-  // Vite replaces a sheet's text on its module's update (its client's
-  // `updateStyle`): seen as the sheet's node changes, before the next
-  // frame; and once more after the stage's own rewrite of the new rules
-  // (canvas runtime.ts), which runs on the same change.
-  new MutationObserver((records) => {
-    if (sheetMoved(records)) {
-      redraw();
-      setTimeout(redraw, 0);
-    }
-  }).observe(document.head, {
-    childList: true,
-    subtree: true,
-    characterData: true,
-  });
+  /**
+   * Vite replaces a sheet's text on its module's update (its client's
+   * `updateStyle`), in each document that loads it (a design graph's width
+   * documents each hold their own): seen as the sheet's node changes under
+   * `doc`'s head, before the next frame; and once more after the stage's
+   * own work on the same change. A width's document also says each update
+   * it applied (`cawco:after-update`, the stage host's `entryModule`).
+   */
+  const hearSheets = (view: Window) => {
+    const doc = view.document;
+    new (viewOf(doc).MutationObserver)((records) => {
+      if (sheetMoved(records)) {
+        redraw();
+        setTimeout(redraw, 0);
+      }
+    }).observe(doc.head, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+    view.addEventListener("cawco:after-update", redraw);
+  };
   // And on Vite's own word that an update landed (`vite:afterUpdate`),
   // where the page is served by Vite: a hot context of the page's own client
   // (the module its page loads, a stage's at its keyed address), never a
@@ -1989,13 +2230,18 @@ export function startTune(deps: TuneDeps) {
   const checkKept = (check: KeptCheck): TuneHeld[] => {
     const root = [...chosen.values()][0]?.traced.root ?? "";
     const index = indexOf(root);
-    return check.changes.map(({ change, expected, longhand, stamps }) => {
-      const reach = stamps.flatMap((key) => index.byStamp.get(key) ?? []);
-      const missed = reach.filter(
-        (el) => getComputedStyle(el).getPropertyValue(longhand) !== expected
-      ).length;
-      return { change, held: missed === 0 && reach.length > 0, missed };
-    });
+    return check.changes.map(
+      ({ change, covers, expected, longhand, stamps }) => {
+        // Its lines draw at every width; at a width it doesn't reach, an element keeps its own value.
+        const reach = stamps
+          .flatMap((key) => index.byStamp.get(key) ?? [])
+          .filter((el) => coveredAt(el, covers));
+        const missed = reach.filter(
+          (el) => styleOf(el).getPropertyValue(longhand) !== expected
+        ).length;
+        return { change, held: missed === 0 && reach.length > 0, missed };
+      }
+    );
   };
 
   const answerKept = (check: KeptCheck, unseen: boolean) => {
@@ -2044,18 +2290,15 @@ export function startTune(deps: TuneDeps) {
         if (!(part && source && expected)) {
           return [];
         }
-        // Elements in frames at widths the change doesn't cover keep their own value.
+        // Elements drawn at widths the change doesn't cover keep their own value.
         const { covers } = part.traced;
-        const reach = reachOf(one, part, source, index).filter((el) => {
-          const at = widthOf(el);
-          return (
-            (covers.from === null || at >= covers.from) &&
-            (covers.to === null || at < covers.to)
-          );
-        });
+        const reach = reachOf(one, part, source, index).filter((el) =>
+          coveredAt(el, covers)
+        );
         return [
           {
             change,
+            covers,
             expected,
             longhand: longhandOf(change.property, change.sides[0] ?? "all"),
             stamps: [
@@ -2126,7 +2369,7 @@ export function startTune(deps: TuneDeps) {
     if (!picking || event.button !== 0) {
       return;
     }
-    const target = event.target instanceof Element ? event.target : null;
+    const target = isA(event.target, "Element") ? event.target : null;
     if (!target || deps.own(target)) {
       return;
     }
@@ -2138,7 +2381,8 @@ export function startTune(deps: TuneDeps) {
     const ladder = ladderOf(target);
     if (
       ladder.length === 0 &&
-      (markedId !== null || document.querySelector("[data-cawco-src]") !== null)
+      (markedId !== null ||
+        documents().some((doc) => doc.querySelector("[data-cawco-src]")))
     ) {
       last = null;
       marks.mark(null);
@@ -2147,9 +2391,6 @@ export function startTune(deps: TuneDeps) {
     }
     choose(ladder, pickRung(ladder, last?.el ?? null, event), 0);
   };
-  for (const type of ["pointerdown", "mousedown", "click"] as const) {
-    addEventListener(type, onPress as EventListener, { capture: true });
-  }
 
   /* Marks ---------------------------------------------------------------- */
 
@@ -2172,7 +2413,7 @@ export function startTune(deps: TuneDeps) {
     if (!picking) {
       return;
     }
-    const target = event.target instanceof Element ? event.target : null;
+    const target = isA(event.target, "Element") ? event.target : null;
     const nextDeep = event.metaKey || event.ctrlKey;
     if (target === lastHoverTarget && nextDeep === deepSelect) {
       return;
@@ -2181,10 +2422,6 @@ export function startTune(deps: TuneDeps) {
     deepSelect = nextDeep;
     updateHover(target);
   };
-  addEventListener("pointermove", onMove as EventListener, {
-    capture: true,
-    passive: true,
-  });
   const onModifier = (event: KeyboardEvent) => {
     if (!picking || (event.key !== "Meta" && event.key !== "Control")) {
       return;
@@ -2195,26 +2432,53 @@ export function startTune(deps: TuneDeps) {
       updateHover(lastHoverTarget);
     }
   };
-  addEventListener("keydown", onModifier as EventListener, {
-    capture: true,
-    passive: true,
-  });
-  addEventListener("keyup", onModifier as EventListener, {
-    capture: true,
-    passive: true,
-  });
-  addEventListener("blur", () => {
+  const onBlur = () => {
     if (deepSelect) {
       deepSelect = false;
       if (picking) {
         updateHover(lastHoverTarget);
       }
     }
-  });
-  document.documentElement.addEventListener("pointerleave", () => {
+  };
+  const onLeave = () => {
     lastHoverTarget = null;
     marks.hover(null);
-  });
+  };
+
+  /** The documents heard: each once, a frame's new document as it loads. */
+  const heardDocs = new WeakSet<Document>();
+  /**
+   * The person heard in `view`: this window, and each same-origin frame's
+   * (page.ts hands every one as it comes, frames.ts `watchFrames`), whose
+   * presses, pointer and keys never reach this window's listeners: on a
+   * design graph every width's stories draw in a frame of their own. Its
+   * sheets' updates are heard there too, and the marks hear it.
+   */
+  const hear = (view: Window) => {
+    const doc = view.document;
+    if (heardDocs.has(doc)) {
+      return;
+    }
+    heardDocs.add(doc);
+    for (const type of ["pointerdown", "mousedown", "click"] as const) {
+      view.addEventListener(type, onPress as EventListener, { capture: true });
+    }
+    view.addEventListener("pointermove", onMove as EventListener, {
+      capture: true,
+      passive: true,
+    });
+    for (const type of ["keydown", "keyup"] as const) {
+      view.addEventListener(type, onModifier as EventListener, {
+        capture: true,
+        passive: true,
+      });
+    }
+    view.addEventListener("blur", onBlur);
+    doc.documentElement.addEventListener("pointerleave", onLeave);
+    hearSheets(view);
+    marks.hear(view);
+  };
+  hear(window);
 
   /** The chosen element `mark.id` marked, its reach the outline's; none for a null id or one the page no longer holds. */
   const markChosen = (said: TuneMark) => {
@@ -2293,6 +2557,7 @@ export function startTune(deps: TuneDeps) {
   };
 
   return {
+    hear,
     /** A click on the page chooses an element, or presses it again. */
     pick: (on: boolean) => {
       picking = on;
