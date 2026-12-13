@@ -165,18 +165,16 @@
 
 <!-- A card's least width: a thumbnail that still reads, and a name of a
      dozen characters beside its glyph; as many columns as hold one, the
-     attachments' cards in the same ones (AttachmentCards). The gutter is
-     the rows' edges, a card's own edge on the head's glyph's. In the list,
+     attachments' cards in the same ones (AttachmentCards). A card's
+     edge is the rows' edge, its tile and glyph in the head's glyph's
+     column (ui/file-card's room). In the list,
      one column edge to edge, each row's own inset putting its glyph in the
      head's lead column. -->
 {#if ghosts > 0}
   <!-- The Claim Of Nothing Rule: the cards still read wait as one card's
        captured bones, a copy a column, in the cards' own columns (laid out
        by the grid itself, so the server's HTML draws them). -->
-  <div
-    class="px-artifact-cards-gutter pb-space-6"
-    style:--card-min="var(--spacing-artifact-card-min)"
-  >
+  <div class="pb-space-6" style:--card-min="var(--spacing-artifact-card-min)">
     <SkeletonOf
       label={waitWords.artifacts}
       bones={cardBones}
@@ -193,7 +191,7 @@
       "relative grid pb-space-6",
       view === "list"
         ? "grid-cols-1"
-        : "grid-cols-fill-card-min items-start gap-space-2 px-artifact-cards-gutter",
+        : "grid-cols-fill-card-min items-start gap-space-2",
     ]}
     aria-label="Artifacts"
     data-files-cards

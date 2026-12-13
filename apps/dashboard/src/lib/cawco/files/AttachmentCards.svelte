@@ -83,10 +83,10 @@
 </script>
 
 <!-- The cards in the artifacts' columns: as many as hold a card at
-     `--card-min`, on the same gutter, so a card here stands under one
+     `--card-min`, on the same edges, so a card here stands under one
      there, and the same card (ui/file-card). -->
 <ul
-  class="relative grid grid-cols-fill-card-min items-start gap-space-2 px-artifact-cards-gutter pb-space-6"
+  class="relative grid grid-cols-fill-card-min items-start gap-space-2 pb-space-6"
   data-files-cards="attachments"
   style:--card-min="var(--spacing-artifact-card-min)"
 >

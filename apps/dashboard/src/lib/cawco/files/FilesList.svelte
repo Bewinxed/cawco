@@ -60,8 +60,8 @@
   } from "#lib/components/ui/fluid-tabs/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { Rail } from "#lib/components/ui/rail/index.js";
+  import fileCardBones from "#lib/components/ui/skeleton/bones/files-artifact-card.bones.json";
   import artifactRowsBones from "#lib/components/ui/skeleton/bones/files-artifact-rows.bones.json";
-  import attachmentCardsBones from "#lib/components/ui/skeleton/bones/files-attachment-cards.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import {
     IconChevronDown,
@@ -893,12 +893,16 @@
           data-files-wait={attachments ? undefined : "attachments"}
           id="{uid}-attachments-scroll"
           in:reveal
+          style:--card-min="var(--spacing-artifact-card-min)"
           {@attach measured("attachments", "[data-files-row]")}
           {@attach highlight({ rows: "[data-files-row]", axis: "xy" })}
         >
+          <!-- Its cards wait as one file card's bones (the artifacts'
+               own, ui/file-card), a copy a column in the cards' own grid. -->
           <SkeletonOf
             label={waitWords.attachments}
-            bones={attachmentCardsBones}
+            bones={fileCardBones}
+            grid="grid grid-cols-fill-card-min items-start gap-space-2"
             loading={attachments === null}
             place="files:attachment-cards"
             typical={{ count: 2 }}

@@ -308,7 +308,7 @@ let waitingWas: ReadonlySet<string> = new Set();
  * What a session needs from you — `idle` for one nothing has been heard
  * from. A hub row's is held per row ({@link RowActivity}).
  */
-export function activityFor(instanceId: string): Activity {
+function activityFor(instanceId: string): Activity {
   return rowActivity.get(instanceId)?.value ?? activityNow(instanceId);
 }
 
