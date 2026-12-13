@@ -1,7 +1,6 @@
 <script lang="ts">
   import { settingsViewWords as words } from "@cawco/core/words/settings-view";
   import AccountSwitch from "#lib/cawco/accounts/AccountSwitch.svelte";
-  import { minuteClock } from "#lib/cawco/accounts/minute-clock.svelte.js";
   import { chipQuota } from "#lib/cawco/accounts/room.js";
   import RowFault from "#lib/cawco/RowFault.svelte";
   import { usageStore } from "#lib/cawco/stores/usage.svelte.js";
@@ -25,6 +24,7 @@
   } from "#lib/components/ui/alert/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { IconHourglass, IconTransfer } from "#lib/icons.js";
+  import { dueValue } from "#lib/platform/due-text.svelte.js";
   import {
     chosenAccountSignedOut,
     type HrefOf,
@@ -44,9 +44,6 @@
 
   const uid = $props.id();
 
-  /** The clock the rooms are read against, a minute at a time. */
-  const clock = minuteClock();
-
   /** The named account's room for the window that stops it first, as a session card's account chip draws it (AccountSwitch `quota`). */
   const quota = $derived.by(() => {
     const account = record.accounts.find(
@@ -55,10 +52,15 @@
     const held = account?.signedIn
       ? usageStore.accountLimits[account.id]
       : undefined;
-    const limit = held
-      ? firstToStop(limitRows("Claude", held, clock.now))
-      : null;
-    return limit && held ? chipQuota(limit, held.fetchedAt, clock.now) : null;
+    if (!held) {
+      return null;
+    }
+    // Read off the time on its own due time (`dueValue`): its reset falling
+    // due, what it has left counting down.
+    return dueValue((now) => {
+      const limit = firstToStop(limitRows("Claude", held, now));
+      return limit ? chipQuota(limit, held.fetchedAt, now) : null;
+    });
   });
 
   const disabled = $derived(!record.hubReachable);
