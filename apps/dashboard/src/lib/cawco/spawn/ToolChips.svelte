@@ -60,6 +60,7 @@
   } from "#lib/platform/motion/curves.svelte.js";
   import { inStep } from "#lib/platform/motion/in-step.svelte.js";
   import { restOffscreen } from "#lib/platform/motion/rest.js";
+  import { permissionModeWord } from "../permission-modes";
   import EffortPips from "./EffortPips.svelte";
   import NsPopover from "./NsPopover.svelte";
   import NsPopoverGroup from "./NsPopoverGroup.svelte";
@@ -86,9 +87,10 @@
     /** The chips' size: the dialog's, or the session card's `compact` group. */
     size?: ChipSize;
     /**
-     * Each chip its mark alone, square (New Session's model rows, where the
-     * row is narrow and the chips must keep one width); else the mark and
-     * its words, as a session's own chips say them.
+     * Each chip its mark and one short word (New Session's model rows, where
+     * the row is narrow and the chips keep one width from row to row, each as
+     * wide as its longest word); else the mark and its whole words, as a
+     * session's own chips say them.
      */
     marks?: boolean;
   } = $props();
@@ -130,23 +132,35 @@
   const effortPicker = $derived(
     !(readonly || effortOff) && tools.efforts.length > 0
   );
-  /**
-   * A setting chip at this row's size, its mark alone: the level or the
-   * mode is the mark, its name the tooltip's and the popover's. Square, so
-   * it keeps one width whatever it holds. Full Send's in the grant's tone.
-   */
-  const MARK_ONLY =
-    "w-control-sm justify-center px-0 not-has-[[data-slot=lead]]:ps-0";
-  const chip = $derived(
-    chipVariants({ variant: "setting", size, class: marks ? MARK_ONLY : "" })
-  );
+  /** A setting chip at this row's size; Full Send's in the grant's tone. */
+  const chip = $derived(chipVariants({ variant: "setting", size }));
   const permissionChipClass = $derived(
     chipVariants({
       variant: "setting",
       size,
       tone: fullSend ? "grant" : undefined,
-      class: marks ? MARK_ONLY : "",
     })
+  );
+  /**
+   * The words each short chip can say (`marks`): every level and the
+   * harness's default; every mode and none chosen. Each chip holds the
+   * longest of its own, so moving between rows never changes its width.
+   */
+  const EFFORT_WORDS = [
+    ...EFFORT_LEVELS.map((level) => spawnWords.effort.short[level]),
+    spawnWords.effort.default,
+  ];
+  const MODE_WORDS = [
+    ...Object.values(spawnWords.modeWords),
+    spawnWords.unchosenModeWord,
+  ];
+  const effortWord = $derived(
+    tools.effort
+      ? spawnWords.effort.short[tools.effort]
+      : spawnWords.effort.default
+  );
+  const modeWord = $derived(
+    shownMode ? permissionModeWord(shownMode) : spawnWords.unchosenModeWord
   );
   /** Each level's ink, cool to hot: none, low, medium, high, xhigh, max. */
   const EFFORT_INK = [
@@ -200,9 +214,23 @@
       </span>
     {/each}
   </span>
-  {#if !marks}
+  {#if marks}
+    {@render short(effortWord, EFFORT_WORDS)}
+  {:else}
     <span data-slot="chip-label">{effortLabel}</span>
   {/if}
+{/snippet}
+<!-- One short word, in a box as wide as the longest the chip can say (the
+     others stand in it unseen), so the chip keeps its width as it changes. -->
+{#snippet short(word: string, words: string[])}
+  <span class="grid" data-slot="chip-label">
+    {#each words as one (one)}
+      <span aria-hidden="true" class="invisible col-start-1 row-start-1"
+        >{one}</span
+      >
+    {/each}
+    <span class="col-start-1 row-start-1">{word}</span>
+  </span>
 {/snippet}
 <!-- The level where it can't change here: never a picker. A model with no
      level to show (none on its scale, or a harness that hides it) has no
@@ -227,7 +255,9 @@
   {:else}
     <IconShield class="text-tx-2" />
   {/if}
-  {#if !marks}
+  {#if marks}
+    {@render short(modeWord, MODE_WORDS)}
+  {:else}
     <span data-slot="chip-label">{look?.name ?? UNCHOSEN_MODE}</span>
   {/if}
 {/snippet}

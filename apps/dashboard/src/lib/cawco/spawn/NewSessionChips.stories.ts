@@ -1,17 +1,15 @@
 /**
  * New Session's composer chips, in its real form on its fleet
- * (new-session-chips-live, fixtures/new-session-fleet.ts), drawn in either
- * look (`look`): where it runs as one chip read as an address
- * (`address`), or the machine, project and location chips (`split`);
- * lifetime and the clean start stand on Start's line in both. Each story opens the form on
- * what it is about.
+ * (new-session-chips-live, fixtures/new-session-fleet.ts): the machine,
+ * project and location chips, with lifetime and the clean start on Start's
+ * line. Each story opens the form on what it is about.
  */
 import NewSessionChipsLive from "./new-session-chips-live.svelte";
 
 export default {
   title: "Spawn/New Session chips",
   component: NewSessionChipsLive,
-  args: { look: "split", scenario: "project", again: 0 },
+  args: { scenario: "project", again: 0 },
   parameters: { viewport: 1440, crop: { selector: "[data-form-window]" } },
   // The fleet seeded and the hub reached before the form mounts, so it
   // opens in its first frame.

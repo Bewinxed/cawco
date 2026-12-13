@@ -6,6 +6,7 @@
  * draws none of it, so it is not written into it (scripts/words-swift.ts).
  */
 
+import type { EffortLevel } from "../harness/kinds";
 import type { OfferedMode } from "../harness/modes";
 import { configurePage } from "./configure";
 
@@ -261,10 +262,21 @@ export const spawnWords = {
     bypassPermissions: "Bypass",
     fullSend: "Full Send",
   } satisfies Record<OfferedMode, string>,
+  /** Each mode in one word, beside its mark on New Session's model row. */
+  modeWords: {
+    default: "Ask",
+    plan: "Plan",
+    acceptEdits: "Edits",
+    auto: "Auto",
+    bypassPermissions: "Bypass",
+    fullSend: "Full",
+  } satisfies Record<OfferedMode, string>,
   /** The model picker's search field, by its accessible name. */
   searchModels: "Search models",
   /** The mode chip while no mode is picked: Start waits on one. */
   unchosenMode: "Choose a mode",
+  /** The same, in one word beside its mark on New Session's model row. */
+  unchosenModeWord: "Mode",
   /**
    * A start that names no permission mode, refused before anything starts
    * (hub server.ts `settleMode`): the harness and the machine by name.
@@ -428,6 +440,14 @@ export const spawnWords = {
     noneWhy: "This model has no effort setting",
     notExposed: "Effort n/a",
     notExposedWhy: (harness: string) => `${harness} doesn't expose effort`,
+    /** Each level cut short, beside its mark on New Session's model row. */
+    short: {
+      low: "Low",
+      medium: "Med",
+      high: "High",
+      xhigh: "Xhigh",
+      max: "Max",
+    } satisfies Record<EffortLevel, string>,
   },
 
   /** The lifetime chip. */
@@ -443,15 +463,6 @@ export const spawnWords = {
   context: {
     /** The session's own mark, where its other start facts show. */
     mark: "Clean start",
-  },
-
-  /** The where chip: machine, project and location as one address, picked in one popover's tabs. */
-  where: {
-    chip: (where: string) => `Where it runs: ${where}`,
-    tabs: "Where it runs",
-    machine: "Machine",
-    project: "Project",
-    location: "Location",
   },
 
   /** How the session starts, on Start's line before it: two icon switchers, each segment named by its tooltip. */

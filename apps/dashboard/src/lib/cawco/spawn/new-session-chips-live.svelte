@@ -2,7 +2,7 @@
   /**
    * The New Session form on its fleet (fixtures/new-session-fleet.ts), opened
    * as the Shell opens it from the rail's Start session (the real popover on
-   * a desk, the bottom sheet on a phone), with its composer chips in `look`.
+   * a desk, the bottom sheet on a phone).
    * Its states file seeds the fleet and stands the hub before it mounts.
    * Each mount opens it afresh on `scenario`: nothing the tab kept from
    * another frame, and no machine remembered from an earlier start.
@@ -21,11 +21,9 @@
   import { startParked } from "./parked.svelte";
 
   let {
-    look,
     scenario,
     again = 0,
   }: {
-    look: "address" | "split";
     scenario: "new" | "machine" | "project" | "spin-off";
     again?: number;
   } = $props();
@@ -94,7 +92,6 @@
 {#if ready}
   <NewSessionPopover
     anchor={spawning.anchor}
-    {look}
     onclose={() => {
       spawning.open = false;
       spawning.anchor = null;

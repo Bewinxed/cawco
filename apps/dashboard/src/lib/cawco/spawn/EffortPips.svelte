@@ -59,8 +59,10 @@
 
   const n = $derived(efforts.length);
   /**
-   * The level's step, or -1 while none is chosen: the start then sends no
-   * effort, so no step is lit and the chip says "Default" at the track's start.
+   * The level's step, or -1 while none is chosen and the model's default
+   * isn't known: the start then sends no effort, and the track stands
+   * empty, no step lit and no chip on any level, since none is the one it
+   * runs at. The chip above says Default; a press on the track picks a level.
    */
   const effortIdx = $derived(
     displayed === null ? -1 : efforts.indexOf(displayed)
@@ -108,11 +110,11 @@
     word.charAt(0).toUpperCase() + word.slice(1);
   /** Gap kept between the chip's edge and the next stop marker. */
   const PIP_CLEARANCE = 10;
-  /** A stop shows only where it lands in the empty track, clear of the chip. */
+  /** A stop shows only where it lands in the empty track, clear of the chip; every one while the track stands empty. */
   const pips = $derived(
     efforts.map((_, i) => {
       const dist = (i - knobIdx) * (Math.max(1, trackWidth - kw) * frac(1));
-      return { frac: frac(i), on: dist >= kw / 2 + PIP_CLEARANCE };
+      return { frac: frac(i), on: unset || dist >= kw / 2 + PIP_CLEARANCE };
     })
   );
   const label = $derived(
@@ -250,7 +252,8 @@
       >
         <div
           data-slot="fill"
-          class="pointer-events-none absolute top-0 bottom-0 left-0 flex items-center justify-end rounded-sm ground-below p-space-1 motion-safe:transition-[width] motion-safe:duration-(--ns-fill-ms) motion-safe:ease-in-out group-not-data-ready:transition-none"
+          class="pointer-events-none absolute top-0 bottom-0 left-0 flex items-center justify-end rounded-sm ground-below p-space-1 transition-[opacity] duration-(--duration-fast) ease-out data-unset:opacity-0 motion-safe:transition-[width,opacity] motion-safe:duration-(--ns-fill-ms) motion-safe:ease-in-out group-not-data-ready:transition-none"
+          data-unset={unset || undefined}
           style:width={`calc(var(--kw) + ${p} * (100% - var(--kw)))`}
         >
           <div
