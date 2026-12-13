@@ -258,7 +258,7 @@
           aria-busy={checking || undefined}
           aria-disabled={disabled || undefined}
           aria-selected={picked}
-          class={[OPTION, tools && "max-phone:row-span-2"]}
+          class={[OPTION, tools && "max-phone:row-end-3"]}
           data-active={settled || undefined}
           data-limited={limited || undefined}
           data-pick-row
