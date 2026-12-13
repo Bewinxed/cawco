@@ -929,12 +929,15 @@
      tray row stands where it will before the field it stands on has come,
      and nothing moves as the field arrives.
 
-     Docked, its one column is the pane's width (`grid-cols-1`, a 0 floor),
-     never what its parts hold: as an auto track it grew to the widest
-     line laid out on one row inside them, a minimized question's whole
-     title (2379px for one of a sentence and a half), the composer standing
-     centred in that track off the pane's right end at a desk and stretched
-     across it on a phone. Flush, the host's flow sizes it. -->
+     Its one column is its host's width (`grid-cols-1`, a 0 floor), docked
+     or flush, never what its parts hold: as an auto track it grew to the
+     widest line laid out on one row inside them. Docked, a minimized
+     question's whole title (2379px for one of a sentence and a half) stood
+     the composer centred in that track off the pane's right end at a desk
+     and stretched it across a phone; flush, a comment's target chip named
+     for a long element (its words on one row, cut by an ellipsis only once
+     the row has a width) stood a 280px card's composer 645px wide, over the
+     preview beside it. -->
 <div
   data-slot="dock"
   data-find-view={find?.viewId}
@@ -942,7 +945,7 @@
   data-drawing={canvas.up || undefined}
   data-minimized={grown.minimized || undefined}
   data-flush={flush || undefined}
-  class="group/dock pointer-events-none z-(--layer-dock) grid dock-tracks justify-items-center not-data-flush:grid-cols-1 not-data-flush:absolute not-data-flush:inset-x-0 not-data-flush:top-0 not-data-flush:bottom-dock-foot data-flush:relative"
+  class="group/dock pointer-events-none z-(--layer-dock) grid dock-tracks grid-cols-1 justify-items-center not-data-flush:absolute not-data-flush:inset-x-0 not-data-flush:top-0 not-data-flush:bottom-dock-foot data-flush:relative"
   data-composer-dock
   data-keeps-draft
   data-safe-bottom
