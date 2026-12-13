@@ -142,13 +142,17 @@ export const screenRows = (
 ): ListRows | undefined =>
   hasScreenRows() ? screenOf().list(place, length) : undefined;
 
-/** The kept sheet's rail, as its parts read it. */
+/**
+ * Lists kept built where nobody sees them, as their parts read it: the
+ * phone's kept sheet while it is closed, and the phone's board while a
+ * conversation stands over it (SessionSurface).
+ */
 export interface KeptRail {
-  /** The build its parts and lists are drawn by. */
-  readonly build: IdleBuild;
-  /** Counts the rail's refreshes while closed (Sidebar): each reads what is held again. */
+  /** The build its parts and lists are drawn by: the sheet's; none for the board. */
+  readonly build?: IdleBuild;
+  /** Counts the refreshes while unseen (Sidebar): each reads what is held again. */
   readonly fresh: number;
-  /** The sheet is closed: nobody sees the rail. */
+  /** Nobody sees the lists: the sheet is closed, the board put away. */
   readonly held: boolean;
 }
 
@@ -156,7 +160,7 @@ const [keptRail, setKeptRail, hasKeptRail] = createContext<KeptRail>();
 
 export { setKeptRail };
 
-/** The kept sheet's rail, where it is; none elsewhere (the wide rail, the home page's Recent). */
+/** The kept lists' hold, where one is set; none elsewhere (the wide rail, the board in front). */
 export const railKept = (): KeptRail | undefined =>
   hasKeptRail() ? keptRail() : undefined;
 

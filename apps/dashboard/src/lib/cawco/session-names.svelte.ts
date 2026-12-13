@@ -24,6 +24,7 @@ import type { FindConversation } from "@cawco/core/find";
 import { resolveSessionTitle } from "@cawco/core/title";
 import { SvelteMap } from "svelte/reactivity";
 import { browser } from "$app/env";
+import { Keyed } from "./board.svelte";
 import { findSessions } from "./find/find-client";
 import { age, rowOf } from "./find/find-rows";
 import { boardStore } from "./stores/board.svelte";
@@ -62,21 +63,47 @@ const idPartOf = (name: string): string => {
   return hash >= 0 ? name.slice(hash + 1) : name;
 };
 
-/** The one id of `ids` that starts with one of `prefixes`, or null when none or several do. */
-function onlyStarting(
-  ids: Iterable<string>,
-  prefixes: string[]
-): string | null {
-  let found: string | null = null;
-  for (const id of ids) {
-    if (prefixes.some((prefix) => id.startsWith(prefix))) {
-      if (found !== null) {
-        return null;
-      }
-      found = id;
+/**
+ * The one of `ordered` (in code-unit order) that starts with `part`, or null
+ * when none or several do: found by halving, the ones that start with it
+ * standing together. Walked whole, the index's two thousand ids were read
+ * again for every name it does not hold (a delegate's, an old session's), on
+ * every board frame (about 5ms of a session's update at 4x CPU in Chromium).
+ */
+function onlyStarting(ids: readonly string[], part: string): string | null {
+  let low = 0;
+  let high = ids.length;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (ids[mid] < part) {
+      low = mid + 1;
+    } else {
+      high = mid;
     }
   }
-  return found;
+  const first = ids[low];
+  if (!first?.startsWith(part)) {
+    return null;
+  }
+  return ids[low + 1]?.startsWith(part) ? null : first;
+}
+
+/** Each served index's ids and each table of former ids, in order: made once, as neither changes in place. */
+const ordered = new WeakMap<object, readonly string[]>();
+
+/** The ids of `held` in code-unit order. */
+function idsInOrder(
+  held: ReadonlyMap<string, unknown> | object
+): readonly string[] {
+  if (held instanceof Keyed) {
+    return held.orderedKeys();
+  }
+  let ids = ordered.get(held);
+  if (!ids) {
+    ids = (held instanceof Map ? [...held.keys()] : Object.keys(held)).sort();
+    ordered.set(held, ids);
+  }
+  return ids;
 }
 
 /** The id a name has among the rows this browser holds, or null. */
@@ -94,11 +121,11 @@ function heldId(name: string): string | null {
   if (part.length < SHORT_ID) {
     return null;
   }
-  const row = onlyStarting(rows.keys(), [part]);
+  const row = onlyStarting(idsInOrder(rows), part);
   if (row) {
     return row;
   }
-  const formerId = onlyStarting(Object.keys(former), [part]);
+  const formerId = onlyStarting(idsInOrder(former), part);
   const now = formerId ? former[formerId] : undefined;
   return now && rows.has(now) ? now : null;
 }

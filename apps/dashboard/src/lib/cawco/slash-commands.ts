@@ -15,6 +15,7 @@ import type {
 } from "@cawco/core/session-messages";
 import { hub } from "#lib/platform/hub.js";
 import { couldNotOrAway, hubData } from "#lib/platform/hub-read.js";
+import { equal } from "./stores/same";
 
 /**
  * What one session answers behind `/` (NEW.md §11), from its two sources: every
@@ -55,6 +56,37 @@ export const detailsOf = (
   return byName;
 };
 
+/** Whether two `/` menus say the same: the same names, skills and details, answered at the same time. */
+export function sameCommands(a: CommandState, b: CommandState): boolean {
+  return (
+    a.at === b.at &&
+    equal(a.names, b.names) &&
+    equal(a.skills, b.skills) &&
+    sameDetails(a.detailed, b.detailed)
+  );
+}
+
+function sameDetails(
+  a: CommandState["detailed"],
+  b: CommandState["detailed"]
+): boolean {
+  if (a === b) {
+    return true;
+  }
+  if (!(a && b) || a.size !== b.size) {
+    return false;
+  }
+  for (const [name, command] of a) {
+    if (!equal(command, b.get(name))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** The order `localeCompare` gives names, its collator made once rather than at each comparison. */
+const nameOrder = new Intl.Collator();
+
 /** What the palette groups by: what this machine was given, then the harness's own. */
 const COMMAND_ORDER: Record<AvailableCommand["type"], number> = {
   skill: 0,
@@ -91,6 +123,7 @@ export function availableCommands({
   const listed = new Set(
     names.length > 0 ? names : [...(detailed?.keys() ?? [])]
   );
+  const skillNames = new Set(skills);
   return [...listed]
     .map((name) => {
       const known = detailed?.get(name);
@@ -99,14 +132,14 @@ export function availableCommands({
         // Both are required strings to the SDK, which sends '' for "none".
         description: known?.description || undefined,
         argumentHint: known?.argumentHint || undefined,
-        type: classifyCommand(known ?? { name }, skills),
+        type: classifyCommand(known ?? { name }, skillNames),
         source: sourceOf(name),
       };
     })
     .sort(
       (a, b) =>
         COMMAND_ORDER[a.type] - COMMAND_ORDER[b.type] ||
-        a.name.localeCompare(b.name)
+        nameOrder.compare(a.name, b.name)
     );
 }
 
