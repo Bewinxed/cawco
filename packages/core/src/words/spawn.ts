@@ -291,10 +291,10 @@ export const spawnWords = {
    * disabled with the reason stated), for what nothing else on the form says.
    */
   held: {
-    machine: "Choose a machine to run this session on.",
-    mode: "Choose a permission mode to start.",
-    repo: "Choose a repository, or paste its git URL.",
-    uploading: "Wait for your file to finish uploading.",
+    machine: "Choose a machine",
+    mode: "Choose a permission mode",
+    repo: "Choose a repository or paste its URL",
+    uploading: "Waiting for your file to upload",
   },
   /** The mode chip's accessible name: "Permission mode: Ask first". */
   permissionModeHead: PERMISSION_MODE,
@@ -345,15 +345,15 @@ export const spawnWords = {
     hubUnreachable:
       "No spawn while the hub is unreachable. Reconnect to continue.",
     machineOffline: (machine: string) =>
-      `${machine} is offline. Pick another machine, or start when it returns.`,
+      `${machine} is offline. Pick another machine.`,
     dirUnreadable: (machine: string) =>
       `That directory can't be read on ${machine}. Check the path and try again.`,
     folderMissing: (machines: string) =>
-      `Folder missing. Start creates it on ${machines}.`,
+      `Start creates this folder on ${machines}`,
     /** The folder is a project checkout's that has gone (hub launches.ts `placeHolding`): a start there is refused. */
     placeMissing: (machines: string) =>
       `The project's folder is missing on ${machines}. Put it back there, or pick another folder.`,
-    enterDirectory: "Enter the directory this session should work in.",
+    enterDirectory: "Choose a folder",
     /** A machine that didn't say what the folder is, at a start's check or its press. */
     folderUnanswered: (machine: string) =>
       `${machine} didn't say whether the folder is there. Try again.`,
@@ -406,7 +406,7 @@ export const spawnWords = {
     noMatches: "No matches",
     /** The prompt's placeholder, and its keys beside it. */
     promptPlaceholder: "What should the agent do first?",
-    promptKeys: "Type @ for a machine or project, / for skills and plugins",
+    promptKeys: "@ for a machine or project, / for skills",
   },
 
   /** The account chip. */
