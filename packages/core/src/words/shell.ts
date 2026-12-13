@@ -21,11 +21,8 @@ export const shellWords = {
   somethingWentWrong: "Something went wrong",
   /** The phone sheet's search, by what it finds. */
   searchAll: "Search sessions, projects, machines",
-  /** The app's places: the board of every machine's sessions, and the files of the conversation on screen. */
+  /** The app's place: the board of every machine's sessions. */
   fleet: "Fleet",
-  files: "Files",
-  /** The Files row's name with its count. */
-  filesCounted: (count: number) => `Files, ${count}`,
   /** The sessions page with no machine to run on. */
   noMachines: "Connect a machine to run sessions",
   noneOnline: "None of your machines are online",

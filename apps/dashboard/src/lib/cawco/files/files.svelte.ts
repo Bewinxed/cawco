@@ -13,12 +13,10 @@
  * on (its panel frame names other artifacts, or its newest message
  * changes). Until a read answers there is no count and no "nothing" line.
  *
- * Where it stands: on a desk, a face of the bar glass's one card (bar-glass
- * `files`, GlassCard). On a phone, the house bottom drawer (`sheet`,
- * FilesSheet), opened from the sidebar's Files row or a finger from the
- * screen's right edge. Either way, an artifact chosen there opens in the
- * session's own panel, and Files goes (owner: "if i open an artifact from
- * the folder tab, it doesn't dismiss the panel").
+ * Where it stands: the session pane's Files tab, its one way in on every
+ * width (owner, 2026-12-08: Files belongs with the session, not the bar's
+ * global items). An artifact chosen there opens in the session's own
+ * panel.
  */
 
 import { field, KIND_WORDS, matchOf, parse } from "@cawco/core/find-match";
