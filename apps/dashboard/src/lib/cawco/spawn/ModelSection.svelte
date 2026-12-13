@@ -655,7 +655,7 @@
                       in:toolsIn
                       out:toolsOut
                     >
-                      <ToolChips {tools} />
+                      <ToolChips marks {tools} />
                     </div>
                   </div>
                 {/if}

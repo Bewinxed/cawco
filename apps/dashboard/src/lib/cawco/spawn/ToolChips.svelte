@@ -52,7 +52,7 @@
     type ChipSize,
     chipVariants,
   } from "#lib/components/ui/chip/index.js";
-  import { IconShield } from "#lib/icons.js";
+  import { IconChevronDown as Down, IconShield } from "#lib/icons.js";
   import {
     crossIn,
     crossOut,
@@ -75,6 +75,7 @@
     closeOnCommit = false,
     readonly = false,
     size = "regular",
+    marks = false,
   }: {
     tools: ModelTools;
     /** Prefix for the chips' popover ids. */
@@ -84,6 +85,12 @@
     readonly?: boolean;
     /** The chips' size: the dialog's, or the session card's `compact` group. */
     size?: ChipSize;
+    /**
+     * Each chip its mark alone, square (New Session's model rows, where the
+     * row is narrow and the chips must keep one width); else the mark and
+     * its words, as a session's own chips say them.
+     */
+    marks?: boolean;
   } = $props();
   let pop = $state<"effort" | "permission" | null>(null);
   /**
@@ -100,6 +107,13 @@
   /** A level as the chip says it: "high" is "High". */
   const levelWord = (level: string) =>
     level.charAt(0).toUpperCase() + level.slice(1);
+  /** What the effort chip says beside its mark: why it has no level, its level, or the harness's default. */
+  const effortLabel = $derived.by(() => {
+    if (effortOff) {
+      return effortOff.label;
+    }
+    return tools.effort ? levelWord(tools.effort) : spawnWords.effort.default;
+  });
 
   /**
    * A session or form in Full Send says so on its chip, editable or not, in
@@ -124,14 +138,14 @@
   const MARK_ONLY =
     "w-control-sm justify-center px-0 not-has-[[data-slot=lead]]:ps-0";
   const chip = $derived(
-    chipVariants({ variant: "setting", size, class: MARK_ONLY })
+    chipVariants({ variant: "setting", size, class: marks ? MARK_ONLY : "" })
   );
   const permissionChipClass = $derived(
     chipVariants({
       variant: "setting",
       size,
       tone: fullSend ? "grant" : undefined,
-      class: MARK_ONLY,
+      class: marks ? MARK_ONLY : "",
     })
   );
   /** Each level's ink, cool to hot: none, low, medium, high, xhigh, max. */
@@ -186,12 +200,15 @@
       </span>
     {/each}
   </span>
+  {#if !marks}
+    <span data-slot="chip-label">{effortLabel}</span>
+  {/if}
 {/snippet}
 <!-- The level where it can't change here: never a picker. A model with no
      level to show (none on its scale, or a harness that hides it) has no
      chip at all: an unlit scale read as a level of nothing. -->
 {#snippet effortStatic()}
-  {#if !effortOff}
+  {#if !(marks && effortOff)}
     <span
       data-tool
       aria-disabled={effortOff ? "true" : undefined}
@@ -209,6 +226,9 @@
     <Icon style={`color:${look.hue}`} />
   {:else}
     <IconShield class="text-tx-2" />
+  {/if}
+  {#if !marks}
+    <span data-slot="chip-label">{look?.name ?? UNCHOSEN_MODE}</span>
   {/if}
 {/snippet}
 
@@ -259,6 +279,7 @@
           >
             {#snippet trigger()}
               {@render effortChip()}
+              {#if !marks}<Down data-slot="chevron" />{/if}
             {/snippet}
             <div class="p-space-2">
               <EffortPips
@@ -291,6 +312,7 @@
           >
             {#snippet trigger()}
               {@render permissionChip()}
+              {#if !marks}<Down data-slot="chevron" />{/if}
             {/snippet}
             <PermissionSection
               embedded
