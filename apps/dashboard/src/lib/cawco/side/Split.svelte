@@ -583,6 +583,7 @@
       data-side-divider={open || !open || undefined}
       data-hidden={!open || undefined}
       drawerAway={drawerFirst}
+      {flush}
       look="split"
       onDraggingChange={(dragging) => {
         resizing = dragging;

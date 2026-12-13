@@ -10,7 +10,7 @@
    * edge every divider round them draws, the Session tab's resize handles
    * included (owner, 2026-12-13: "why do we have two kinds of dividers?").
    * While a region holds more than it
-   * shows, a sign at its foot says how many more, and a press scrolls them
+   * shows, a sign on its head says how many more, and a press scrolls them
    * into view.
    *
    * Both lists are the hub's (files.svelte.ts): until one answers it claims
@@ -112,6 +112,7 @@
     onask,
     onattach,
     pickRefused = null,
+    onwant,
   }: {
     /** The session whose files these are. */
     instanceId: string;
@@ -131,6 +132,13 @@
      * The Work Outlives Its Surface Rule).
      */
     pickRefused?: { reason: string; again: () => unknown } | null;
+    /**
+     * The height Files would stand at with both regions whole, in px, as
+     * it changes: what it stands at now, each region's scroll taking the
+     * height of what it holds (a pane that gives Files its content's height
+     * first, the Session tab's).
+     */
+    onwant?: (px: number) => void;
   } = $props();
 
   /**
@@ -373,6 +381,30 @@
       more[region] = past;
     }
   };
+  /** Files' column, whose whole height `onwant` reads. */
+  let column = $state<HTMLElement>();
+  /** The height of what a region's scroll holds, its padding at its foot included. */
+  const heldOf = (scroller: HTMLElement): number => {
+    const top = scroller.getBoundingClientRect().top - scroller.scrollTop;
+    let bottom = 0;
+    for (const child of scroller.children) {
+      bottom = Math.max(bottom, child.getBoundingClientRect().bottom - top);
+    }
+    return bottom + Number.parseFloat(getComputedStyle(scroller).paddingBottom);
+  };
+  /** What Files would stand at whole: its height now, each region's scroll at what it holds. */
+  const reportWant = () => {
+    if (!(onwant && column)) {
+      return;
+    }
+    let px = column.offsetHeight;
+    for (const scroller of column.querySelectorAll<HTMLElement>(
+      "[data-files-scroll]"
+    )) {
+      px += heldOf(scroller) - scroller.clientHeight;
+    }
+    onwant(Math.ceil(px));
+  };
   /** A region's scroll, measured as it scrolls and resizes: how many of its items stand past its foot (the "N more" sign). */
   const measured =
     (region: string, items: string): Attachment<HTMLElement> =>
@@ -390,6 +422,7 @@
           }
         }
         writeMore(region, past);
+        reportWant();
       };
       // Measured now, so the first frame painted has its sign; a resize or
       // a list that changed in the next frame's callbacks (frameObserver):
@@ -476,6 +509,7 @@
      gap). Files' column: the search, then the regions or the segmented list,
      filling what its card or its drawer gives it. -->
 <div
+  bind:this={column}
   class="relative flex min-h-0 flex-1 flex-col"
   style:--lead-pad="var(--lead-glyph-pad)"
   style:--row-end="var(--spacing-files-list-row-end)"
@@ -572,9 +606,10 @@
               <!-- The segment is the region's head: its switch stands over
                    the list at the same trailing edge. -->
               <div
-                class="flex min-h-control-sm flex-none items-center justify-end pe-space-3"
+                class="flex min-h-control-sm flex-none items-center justify-end gap-space-3 pe-space-3"
                 data-files-head
               >
+                {@render moreSign("artifacts")}
                 {@render viewSwitch()}
               </div>
             {/if}
@@ -585,6 +620,14 @@
             layout="column"
             value="attachments"
           >
+            {#if (more.attachments ?? 0) > 0}
+              <div
+                class="flex min-h-control-sm flex-none items-center justify-end pe-space-3"
+                data-files-head
+              >
+                {@render moreSign("attachments")}
+              </div>
+            {/if}
             {@render attachmentsBody()}
           </TabPanel>
         </Tabs>
@@ -645,6 +688,7 @@
                   >
                 {/if}
               </h3>
+              {@render moreSign("artifacts")}
               {@render viewSwitch()}
             </div>
             {@render artifactsBody()}
@@ -658,27 +702,35 @@
             data-files-region="attachments"
             data-files-rule
           >
-            <h3
-              class="type-label mark-line flex min-h-control-sm flex-none items-center gap-space-3 ps-lead-pad pe-space-3 text-tx"
+            <div
+              class="flex min-h-control-sm flex-none items-center gap-space-3 ps-lead-pad pe-space-3"
               data-files-head
-              id="{uid}-attachments"
             >
-              <span
-                class="grid w-row-compact flex-none place-items-center text-tx-2"
-                data-box
-                ><IconPaperclip aria-hidden="true" class="size-icon-16" /></span
+              <h3
+                class="type-label mark-line flex min-w-0 flex-auto items-center gap-space-3 text-tx"
+                id="{uid}-attachments"
               >
-              <span
-                class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
-                >Attachments</span
-              >
-              {#if attachmentsCount}
                 <span
-                  class="num type-meta ms-auto flex-none whitespace-nowrap text-tx-2"
-                  data-files-head-count>{attachmentsCount}</span
+                  class="grid w-row-compact flex-none place-items-center text-tx-2"
+                  data-box
+                  ><IconPaperclip
+                    aria-hidden="true"
+                    class="size-icon-16"
+                  /></span
                 >
-              {/if}
-            </h3>
+                <span
+                  class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
+                  >Attachments</span
+                >
+                {#if attachmentsCount}
+                  <span
+                    class="num type-meta ms-auto flex-none whitespace-nowrap text-tx-2"
+                    data-files-head-count>{attachmentsCount}</span
+                  >
+                {/if}
+              </h3>
+              {@render moreSign("attachments")}
+            </div>
             {@render attachmentsBody()}
           </section>
         </div>
@@ -720,18 +772,19 @@
 <!-- The sign at the region's trailing foot, over its fade, clear of the
      scrollbar. -->
 {#snippet moreSign(region: string)}
+  <!-- On the region's head, at its trailing edge, so nothing the region
+       holds ever stands under it (the owner's pin, 2026-12-13). -->
   {#if (more[region] ?? 0) > 0}
-    <div class="absolute end-space-3 bottom-space-1 z-1">
-      <Button
-        aria-controls="{uid}-{region}-scroll"
-        data-files-more={more[region]}
-        icon={IconChevronDown}
-        label="{more[region]} more"
-        onclick={() => scrollOn(region)}
-        size="xs"
-        variant="neutral"
-      />
-    </div>
+    <Button
+      aria-controls="{uid}-{region}-scroll"
+      class="flex-none"
+      data-files-more={more[region]}
+      icon={IconChevronDown}
+      label="{more[region]} more"
+      onclick={() => scrollOn(region)}
+      size="xs"
+      variant="neutral"
+    />
   {/if}
 {/snippet}
 
@@ -759,7 +812,7 @@
     <!-- The region's one place: its skeleton, then what the read brought,
          the skeleton handing its place to the read in its reveal (reveal,
          revealOut), and one read to the next in a cross-fade (crossIn). It
-         holds its skeleton, its read, and the "N more" sign over its foot;
+         holds its skeleton, its read, and the "N more" sign stands on its head;
          `relative` pins the view leaving (revealOut). -->
     <div class="relative flex min-h-0 flex-auto flex-col">
       {#if artifacts?.length === 0}
@@ -826,7 +879,6 @@
             <ArtifactCards {cards} {chosen} {onpick} {view} />
           </SkeletonOf>
         </div>
-        {@render moreSign("artifacts")}
       {/if}
     </div>
   {/if}
@@ -892,7 +944,6 @@
             />
           </SkeletonOf>
         </div>
-        {@render moreSign("attachments")}
       {/if}
     </div>
   {/if}
