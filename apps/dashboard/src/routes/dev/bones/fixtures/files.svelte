@@ -1,10 +1,7 @@
 <script lang="ts" module>
   import type { Pin } from "@cawco/core/comments/model";
   import type { ArtifactSummary } from "@cawco/core/protocol";
-  import type {
-    ArtifactCard,
-    AttachmentRow,
-  } from "#lib/cawco/files/files.svelte.js";
+  import type { ArtifactCard } from "#lib/cawco/files/files.svelte.js";
 
   /** Long past, so every age reads in years: no clock moves the capture. */
   const AT = "2019-03-14T10:00:00.000Z";
@@ -28,22 +25,6 @@
   const ARTIFACT_ROWS: ArtifactCard[] = [
     { artifact: ARTIFACT, within: null },
     { artifact: { ...ARTIFACT, id: "art-release-notes-2" }, within: null },
-  ];
-
-  /** An attachment as Files' list shows it: a screenshot the person sent. */
-  const ATTACHMENT: AttachmentRow = {
-    id: "msg-1:0",
-    messageId: "msg-1",
-    name: "board-settings-after-the-redesign.png",
-    kind: "PNG",
-    who: "You",
-    at: Date.parse(AT),
-    preview: null,
-    open: { kind: "file", href: null },
-  };
-  const ATTACHMENT_ROWS: AttachmentRow[] = [
-    ATTACHMENT,
-    { ...ATTACHMENT, id: "msg-1:1" },
   ];
 
   /** A comment as the rail shows most: a place, the person's words, the agent's answer. */
@@ -91,7 +72,6 @@
   import { commentWords } from "@cawco/core/words/comments";
   import ArtifactCards from "#lib/cawco/files/ArtifactCards.svelte";
   import ArtifactFileCard from "#lib/cawco/files/ArtifactFileCard.svelte";
-  import AttachmentCards from "#lib/cawco/files/AttachmentCards.svelte";
   import PinRow from "#lib/cawco/preview/PinRow.svelte";
   import SideSurface from "#lib/cawco/side/SideSurface.svelte";
   import {
@@ -117,14 +97,8 @@
 {#snippet artifactRows()}
   <ArtifactCards cards={ARTIFACT_ROWS} onpick={noop} view="list" />
 {/snippet}
-{#snippet attachmentRows()}
-  <AttachmentCards files={ATTACHMENT_ROWS} onopen={noop} onshow={noop} />
-{/snippet}
 
 <Piece name="files-artifact-rows">{@render filesColumn(artifactRows)}</Piece>
-<Piece name="files-attachment-cards"
-  >{@render filesColumn(attachmentRows)}</Piece
->
 <Piece name="files-comment-rows">
   <div class="px-space-2 py-space-2">
     <ol class="m-0 flex list-none flex-col gap-space-1 p-0">
@@ -151,9 +125,9 @@
   </div>
 </Piece>
 
-<!-- One of the artifacts' cards, alone: its skeleton draws a copy a column
-     (ArtifactCards' `ghosts`), each column as narrow as `--card-min`. -->
-<Piece name="files-artifact-card" narrowest={148}>
+<!-- One file card, alone: the artifacts' and the attachments' skeletons
+     draw a copy a column, each column as narrow as `--card-min`. -->
+<Piece name="files-artifact-card" narrowest={140}>
   <ArtifactFileCard card={{ artifact: ARTIFACT, within: null }} />
 </Piece>
 
