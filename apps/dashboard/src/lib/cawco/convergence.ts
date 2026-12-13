@@ -74,40 +74,48 @@ export type SyncReading =
   | { state: "failed"; failed: FleetItemStatus[]; total: number }
   | { state: "converged"; ageMs: number | undefined };
 
-export function machineSync(
-  machine: Pick<AgentRow, "fleet" | "fleetItems" | "fleetSync">,
-  now: number = Date.now()
-): SyncReading {
-  const ageMs = fleetSyncAgeMs(machine.fleet, now);
-  const outcome = machine.fleetSync;
-  if (outcome?.state === "nacked") {
-    return { state: "refused", error: outcome.error };
-  }
-  if (
-    outcome?.state === "unacked" ||
-    (outcome?.state === "sent" && now - outcome.sentAt > FLEET_ACK_MS)
-  ) {
-    return { state: "unacknowledged", ageMs };
-  }
+/**
+ * {@link SyncReading} of `machine` at any time, its fleet items read once:
+ * only the report's age and the delta's wait are read off `now`. A reader of the
+ * words' due time asks it at thirty-odd times on each read
+ * (due-text `nextChange`), and the home's machine exceptions scanned every
+ * machine's items anew at each of them.
+ */
+export function machineSyncOver(
+  machine: Pick<AgentRow, "fleet" | "fleetItems" | "fleetSync">
+): (now: number) => SyncReading {
+  const { fleet, fleetSync: outcome } = machine;
   const items = Object.values(machine.fleetItems ?? {});
   const moving = items.filter(
     (item) => item.state === "pending" || item.state === "running"
-  );
-  if (moving.length > 0) {
-    return {
-      state: "setting-up",
-      done: items.length - moving.length,
-      total: items.length,
-    };
-  }
+  ).length;
   const failed = items.filter((item) => item.state === "failed");
-  if (failed.length > 0) {
-    return { state: "failed", failed, total: items.length };
-  }
-  if (!outcome && ageMs === undefined && items.length === 0) {
-    return { state: "never" };
-  }
-  return { state: "converged", ageMs };
+  return (now) => {
+    const ageMs = fleetSyncAgeMs(fleet, now);
+    if (outcome?.state === "nacked") {
+      return { state: "refused", error: outcome.error };
+    }
+    if (
+      outcome?.state === "unacked" ||
+      (outcome?.state === "sent" && now - outcome.sentAt > FLEET_ACK_MS)
+    ) {
+      return { state: "unacknowledged", ageMs };
+    }
+    if (moving > 0) {
+      return {
+        state: "setting-up",
+        done: items.length - moving,
+        total: items.length,
+      };
+    }
+    if (failed.length > 0) {
+      return { state: "failed", failed, total: items.length };
+    }
+    if (!outcome && ageMs === undefined && items.length === 0) {
+      return { state: "never" };
+    }
+    return { state: "converged", ageMs };
+  };
 }
 
 /**

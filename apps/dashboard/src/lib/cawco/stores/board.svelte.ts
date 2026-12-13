@@ -343,37 +343,44 @@ const listedById = $derived(
 
 const staleInstances = $derived.by(keepsLast(() => instances.filter(isStale)));
 
-export const boardState = $state<{
+class BoardState {
   /** The board's snapshot and the first read of the projects after it are in. */
-  fleetRead: boolean;
-  machines: Machine[];
+  fleetRead = $state(false);
+
+  /**
+   * The hub's machines, immutable rows replaced whole, never edited in
+   * place (`holdMachines` keeps each unchanged one as it was). Raw state, as
+   * the board's rows are: a deep proxy made every read of a machine's
+   * inventory and fleet items a tracked signal, and each board frame's
+   * comparison of the machines it brought with the ones held (`holdMachines`)
+   * walked every field through the proxy: 21 to 29ms of each machine
+   * heartbeat's task at 4x CPU in Chromium, and the home's machine
+   * exceptions read each machine's fleet items through it again.
+   */
+  machines = $state.raw<Machine[]>([]);
 
   /**
    * What the hub itself is running, carried on `instances` frames (C2 reads
    * it against every machine's own {@link Machine.build} — a hub older than
    * this field simply never sends it, and the comparison has nothing to say).
    */
-  hubBuild: BuildInfo | undefined;
+  hubBuild = $state<BuildInfo | undefined>(undefined);
 
   /**
    * The socket's first full `instances` frame has landed: the hub's own
    * now-state (pulses) for every session is in, so "nothing is working" can
    * be believed. The REST read alone cannot say what is mid-turn.
    */
-  liveRead: boolean;
+  liveRead = $state(false);
 
   /**
    * The connect-time read of what waits on the person (`/api/pending`)
    * has answered, or failed: the asks parked before the page came are in.
    */
-  asksRead: boolean;
-}>({
-  fleetRead: false,
-  machines: [],
-  hubBuild: undefined,
-  liveRead: false,
-  asksRead: false,
-});
+  asksRead = $state(false);
+}
+
+export const boardState = new BoardState();
 
 /** Mainline sessions the rail lists for one machine: live work and what stopped. */
 const listedOn = (machineId: string): InstanceRow[] =>

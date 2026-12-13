@@ -10,18 +10,24 @@
  */
 import { CREDENTIAL_STORE_HARNESSES } from "@cawco/core/harness/traits";
 import type { AgentRow } from "@cawco/core/protocol";
-import { machineSync, syncNotice } from "./convergence";
+import { machineSyncOver, syncNotice } from "./convergence";
 import { machineFaults } from "./fleet-faults";
 import { harnessWords, machineBlocksOf } from "./harness-block.svelte";
 import { signInWarning } from "./machine";
 import type { MachineVerdict } from "./served-board";
 import { span } from "./span";
 
-/** What `machine`'s sync says at `now` (the one part of its verdict read off the time); null when all is well. */
-export const syncWordsAt = (
-  machine: Omit<AgentRow, "lastSeenAt">,
-  now: number
-): string | null => syncNotice(machineSync(machine, now), span);
+/**
+ * What `machine`'s sync says at any time (the one part of its verdict read
+ * off the time); null when all is well. Its fleet items are read once
+ * (convergence `machineSyncOver`).
+ */
+export function syncWordsOver(
+  machine: Omit<AgentRow, "lastSeenAt">
+): (now: number) => string | null {
+  const reading = machineSyncOver(machine);
+  return (now) => syncNotice(reading(now), span);
+}
 
 /**
  * {@link MachineVerdict} of `machine`, its sync's words as said at `now`,
@@ -31,7 +37,7 @@ export const syncWordsAt = (
 export function machineVerdict(
   machine: Omit<AgentRow, "lastSeenAt">,
   now: number,
-  sync: string | null = syncWordsAt(machine, now)
+  sync: string | null = syncWordsOver(machine)(now)
 ): MachineVerdict {
   const blocks = machineBlocksOf(machine);
   // The sign-ins of the harnesses whose machine sign-in is a store of
