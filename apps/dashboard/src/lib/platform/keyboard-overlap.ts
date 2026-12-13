@@ -3,7 +3,9 @@
  * platform has made its own room, read off the visual viewport, and handed
  * to the boxes on the screen's foot that hold the field being typed in
  * (design.css: their `--safe-bottom` is `--keyboard-overlap` while the
- * field has the focus).
+ * field has the focus), and to the boxes beside it that stand clear of
+ * what stands on that foot (`data-keyboard-clear`: the edge pulls, which
+ * end over the composer).
  *
  * The platform's room falls short on an iPhone: Safari's pan to the
  * composer (iOS 27.2) left its foot behind the form accessory bar (the
@@ -54,7 +56,12 @@ export const keyboardOverlap: Attachment<HTMLElement> = (shell) => {
 
   const write = () => {
     const field = document.activeElement;
-    const boxes = raisesKeyboard(field) ? footBoxes(field) : [];
+    const boxes = raisesKeyboard(field)
+      ? [
+          ...footBoxes(field),
+          ...document.querySelectorAll<HTMLElement>("[data-keyboard-clear]"),
+        ]
+      : [];
     for (const box of holding) {
       if (!boxes.includes(box)) {
         box.style.removeProperty(VAR);

@@ -99,12 +99,12 @@
   import SessionSurface from "./SessionSurface.svelte";
   import Sidebar from "./Sidebar.svelte";
   import { sessionLabel } from "./session-name";
-
   import { runShellShortcut, shellShortcutsAre } from "./shell-shortcut";
   import NewSessionPopover from "./spawn/NewSessionPopover.svelte";
   import { newSession, spawning } from "./spawn/new-session.svelte";
   import { projectsStore } from "./stores/projects.svelte";
   import TopBarItem from "./TopBarItem.svelte";
+  import { tallestComposer } from "./transcript/composer-presence.svelte";
   import { composerBindings } from "./workspace/composer-dock.svelte";
   import { fullSize } from "./workspace/full-size.svelte";
   import PaneTabs from "./workspace/PaneTabs.svelte";
@@ -2143,6 +2143,7 @@
              and its right edge, where one pulls Files out of a
              conversation, the same gesture mirrored. -->
           <EdgePull
+            composer={tallestComposer()}
             onpull={() => {
               railOpen = true;
             }}
@@ -2150,6 +2151,7 @@
           />
           {#if files.session}
             <EdgePull
+              composer={tallestComposer()}
               onpull={() => {
                 files.sheet = true;
               }}

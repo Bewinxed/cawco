@@ -2795,6 +2795,10 @@
   --spacing-reserved: calc(var(--composer-top) + var(--spacing-space-2));
   /* cawco/Shell.svelte, cawco/project/ProjectPage.svelte, components/ui/dialog/dialog-content.svelte, components/ui/drawer/drawer-content.svelte */
   --spacing-safe-bottom: var(--safe-bottom);
+  /* cawco/EdgePull.svelte: the swipe strip's foot, over the composer standing at the screen's foot (`--composer-standing`, its reported height) */
+  --spacing-edge-pull-foot: calc(
+    var(--float-foot) + var(--composer-standing, 0px)
+  );
   /* cawco/ScreenEdges.svelte */
   --spacing-edge-bottom: max(
     var(--spacing-icon-16),

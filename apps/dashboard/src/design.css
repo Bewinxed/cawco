@@ -605,6 +605,12 @@
     [data-safe-bottom]:has(:read-write:focus) {
       --safe-bottom: var(--keyboard-overlap);
     }
+    /* A box that ends over what stands on the foot, beside the field (an
+       edge pull over the composer): the composer stands on the keyboard's
+       overlap while typed in, which can be more than the inset. */
+    [data-safe-bottom][data-keyboard-clear] {
+      --safe-bottom: max(env(safe-area-inset-bottom), var(--keyboard-overlap));
+    }
   }
   @media (prefers-reduced-motion: no-preference) {
     [data-safe-bottom] {
