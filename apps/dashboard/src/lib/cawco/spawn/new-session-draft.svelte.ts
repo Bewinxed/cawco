@@ -448,6 +448,16 @@ export class NewSessionDraft {
       ?.capabilities
   );
   /**
+   * With nothing carried in or remembered, the harness's own default mode
+   * (Ask first), shown on the chip and sent, so a first start is never held
+   * on a mode nobody was asked about.
+   */
+  readonly #harnessDefault = $derived(
+    permissionModesFor(this.harness).some(({ value }) => value === "default")
+      ? ("default" as const)
+      : null
+  );
+  /**
    * The mode it is asked in: the one carried in, else the person's last
    * (the hub's for the harness there, else this browser's); none on a
    * harness that reports none (pi), as every start sends it.
@@ -459,16 +469,6 @@ export class NewSessionDraft {
           this.machine?.chosenModes?.[this.harness] ??
           spawnPrefs.permissionMode ??
           this.#harnessDefault)
-  );
-  /**
-   * With nothing carried in or remembered, the harness's own default mode
-   * (Ask first), shown on the chip and sent, so a first start is never held
-   * on a mode nobody was asked about.
-   */
-  readonly #harnessDefault = $derived(
-    permissionModesFor(this.harness).some(({ value }) => value === "default")
-      ? ("default" as const)
-      : null
   );
   /** The mode the hub would start it in: Bypass for an Auto the harness lacks. */
   readonly settledMode = $derived(this.#here?.mode ?? this.mode);

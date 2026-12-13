@@ -120,64 +120,20 @@ const alias = (
   value: string,
   name: string,
   runs: string,
-  description: string,
   contextWindow: number
 ): ModelInfo => ({
   ...model(value, name, contextWindow),
-  description,
   resolvedModel: runs,
 });
 
 const CATALOG: ModelInfo[] = [
-  alias(
-    "default",
-    "Default (recommended)",
-    "claude-opus-5-5",
-    "Use the default model (currently Opus 5.5) · Most capable for complex work",
-    200_000
-  ),
-  alias(
-    "fable",
-    "Fable",
-    "claude-fable-5-2",
-    "Fable 5.2 · Most capable for the hardest problems",
-    200_000
-  ),
-  alias(
-    "opus",
-    "Opus",
-    "claude-opus-5-5",
-    "Opus 5.5 · Most capable for complex work",
-    200_000
-  ),
-  alias(
-    "opus[1m]",
-    "Opus",
-    "claude-opus-5-5",
-    "Opus 5.5 · Most capable for complex work",
-    1_000_000
-  ),
-  alias(
-    "sonnet",
-    "Sonnet",
-    "claude-sonnet-5-5",
-    "Sonnet 5.5 · Best for everyday tasks",
-    200_000
-  ),
-  alias(
-    "sonnet[1m]",
-    "Sonnet",
-    "claude-sonnet-5-5",
-    "Sonnet 5.5 · Best for everyday tasks",
-    1_000_000
-  ),
-  alias(
-    "haiku",
-    "Haiku",
-    "claude-haiku-5-5",
-    "Haiku 5.5 · Fastest for quick answers",
-    200_000
-  ),
+  alias("default", "Default (recommended)", "claude-opus-5-5", 200_000),
+  alias("fable", "Fable", "claude-fable-5-2", 200_000),
+  alias("opus", "Opus", "claude-opus-5-5", 200_000),
+  alias("opus[1m]", "Opus", "claude-opus-5-5", 1_000_000),
+  alias("sonnet", "Sonnet", "claude-sonnet-5-5", 200_000),
+  alias("sonnet[1m]", "Sonnet", "claude-sonnet-5-5", 1_000_000),
+  alias("haiku", "Haiku", "claude-haiku-5-5", 200_000),
 ];
 
 const account = (
