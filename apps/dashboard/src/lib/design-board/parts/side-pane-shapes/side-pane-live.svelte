@@ -9,16 +9,10 @@
     CONTROL_FOLDER_FILE_SIDES,
   } from "@cawco/core/session/controls";
   import { http } from "msw";
-  import { FILES_OF } from "#lib/cawco/files/files-fixture.js";
+  import { CARRIED, FILES_OF, NOTES } from "#lib/cawco/files/files-fixture.js";
   import { standHub } from "#lib/cawco/hub/hub-fixture.js";
   import { partsHub, SESSIONS, seedParts } from "../fleet";
-  import {
-    ARTIFACTS,
-    ATTACHMENTS,
-    changesOf,
-    NOTES,
-    sidesOf,
-  } from "./side-fixture";
+  import { ARTIFACTS, changesOf, sidesOf } from "./side-fixture";
   import { sideScenario } from "./side-scenario.svelte";
 
   // The parts' fleet, once a page (fleet.ts).
@@ -154,7 +148,7 @@
   answerFilesOf(
     ID,
     quiet ? [] : ARTIFACTS,
-    quiet ? { ...ATTACHMENTS, attachments: [] } : ATTACHMENTS
+    quiet ? { ...CARRIED, attachments: [] } : CARRIED
   );
   for (const work of quiet ? [] : DELEGATES) {
     workItemsState.workItems[work.id] = work;

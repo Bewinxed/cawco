@@ -95,6 +95,7 @@
 :where(.before\:-bottom-px)::before,
 :where(.before\:-scale-y-100)::before,
 :where(.before\:-top-px)::before,
+:where(.before\:-translate-x-1\/2)::before,
 :where(.before\:-z-1)::before,
 :where(
   .before\:\[background-image\:linear-gradient\(var\(--tray-chip-wash\)\,var\(--tray-chip-wash\)\)\]
@@ -107,6 +108,7 @@
 :where(.before\:bg-suggest-tint)::before,
 :where(.before\:bg-ui)::before,
 :where(.before\:bg-ui-2)::before,
+:where(.before\:bottom-0)::before,
 :where(.before\:bottom-full)::before,
 :where(.before\:clip-join)::before,
 :where(.before\:content-data-n)::before,
@@ -132,6 +134,7 @@
 :where(.before\:inset-x-0)::before,
 :where(.before\:inset-x-space-4)::before,
 :where(.before\:inset-y-0)::before,
+:where(.before\:left-1\/2)::before,
 :where(.before\:left-neck-from)::before,
 :where(.before\:lift)::before,
 :where(.before\:opacity-0)::before,
@@ -144,10 +147,12 @@
 :where(.before\:start-plan-tree-band-start)::before,
 :where(.before\:surface)::before,
 :where(.before\:to-ground-here)::before,
+:where(.before\:top-0)::before,
 :where(.before\:top-1\/2)::before,
 :where(.before\:transition-\[opacity\])::before,
 :where(.before\:transition-opacity)::before,
 :where(.before\:w-neck-width)::before,
+:where(.before\:w-space-1)::before,
 :where(.before\:will-change-opacity)::before,
 :where(.before\:z-2)::before,
 :where(.contrast-more\:before\:backdrop-filter-none)::before,
@@ -165,6 +170,27 @@
   .data-\[band-at\=last\]\:before\:rounded-b-sm[data-band-at="last"]
 )::before,
 :where(.data-\[band-at\=one\]\:before\:rounded-sm[data-band-at="one"])::before,
+:where(
+  .data-\[direction\=vertical\]\:before\:-translate-y-1\/2[data-direction="vertical"]
+)::before,
+:where(
+  .data-\[direction\=vertical\]\:before\:bottom-auto[data-direction="vertical"]
+)::before,
+:where(
+  .data-\[direction\=vertical\]\:before\:h-space-1[data-direction="vertical"]
+)::before,
+:where(
+  .data-\[direction\=vertical\]\:before\:left-0[data-direction="vertical"]
+)::before,
+:where(
+  .data-\[direction\=vertical\]\:before\:top-1\/2[data-direction="vertical"]
+)::before,
+:where(
+  .data-\[direction\=vertical\]\:before\:translate-x-0[data-direction="vertical"]
+)::before,
+:where(
+  .data-\[direction\=vertical\]\:before\:w-full[data-direction="vertical"]
+)::before,
 :where(
   .data-\[flush\=end\]\:before\:w-neck-width-end-flush[data-flush="end"]
 )::before,
@@ -189,6 +215,7 @@
 :where(.data-drop-before\:before\:rounded-pill[data-drop-before])::before,
 :where(.data-drop-before\:before\:w-space-1[data-drop-before])::before,
 :where(.data-drop-before\:before\:z-4[data-drop-before])::before,
+:where(.data-expanded\:before\:hidden[data-expanded])::before,
 :where(
   .data-flying\:data-mention-field-empty\:before\:text-transparent[data-flying][data-mention-field-empty]
 )::before,
@@ -261,6 +288,9 @@
 :where(.milkdown .ProseMirror blockquote)::before,
 :where(.milkdown .ProseMirror hr.ProseMirror-selectednode)::before,
 :where(.motion-reduce\:before\:transition-off)::before,
+:where(.motion-safe\:before\:duration-\(--duration-fast\))::before,
+:where(.motion-safe\:before\:ease-out)::before,
+:where(.motion-safe\:before\:transition-\[background-color\])::before,
 :where(.motion-safe\:before\:transition-run-surface)::before,
 :where(
   .motion-safe\:data-marked\:before\:animate-\(--mark-in\)[data-marked]
@@ -271,6 +301,11 @@
 :where(.motion-safe\:data-marked\:before\:ease-out[data-marked])::before,
 :where(
   .motion-safe\:data-marked\:before\:transition-opacity[data-marked]
+)::before,
+:where(
+  .not-active-keyboard\:not-active-pointer\:hover\:before\:bg-ui-2:not(
+      [data-active="keyboard"]
+    ):not([data-active="pointer"]):hover
 )::before,
 :where(.not-first\:before\:absolute:not(:first-child))::before,
 :where(.not-first\:before\:bg-ui-2:not(:first-child))::before,
@@ -382,7 +417,6 @@
 :where(.after\:opacity-0)::after,
 :where(.after\:pointer-events-none)::after,
 :where(.after\:rounded-inherit)::after,
-:where(.after\:rounded-pill)::after,
 :where(.after\:rounded-sm)::after,
 :where(.after\:text-transparent)::after,
 :where(.after\:w-space-1)::after,
@@ -418,16 +452,9 @@
 :where(.katex .katex-stretchy)::after,
 :where(.katex .katex-version)::after,
 :where(.milkdown .milkdown-table-block .cell-handle .button-group)::after,
-:where(.motion-safe\:after\:duration-\(--duration-fast\))::after,
 :where(.motion-safe\:after\:duration-\(--duration-slow\))::after,
 :where(.motion-safe\:after\:ease-out)::after,
-:where(.motion-safe\:after\:transition-\[background-color\])::after,
 :where(.motion-safe\:after\:transition-\[opacity\])::after,
-:where(
-  .not-active-keyboard\:not-active-pointer\:hover\:after\:bg-ui-2:not(
-      [data-active="keyboard"]
-    ):not([data-active="pointer"]):hover
-)::after,
 :where(
   .not-data-lifted\:data-grouped\:after\:opacity-100:not(
       [data-lifted]
