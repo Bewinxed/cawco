@@ -1,46 +1,42 @@
 /**
- * The mark of a request a session's changes go to (the pane's Changes):
- * from its state and its checks.
+ * Where a request a session's changes go to stands, as the pane's Changes
+ * says it: core `pullStanding`, the one word the tray's chip said, and its
+ * ink (a reviewer's ask for changes waits on the person, failing checks or
+ * a failed read fail, running checks are live, an approval is done; waiting
+ * for review, a draft and a read not made yet are quiet). A merged or closed
+ * one has ended: the check, a closed one's in quiet ink.
  */
-import type { SessionPull } from "@cawco/core/session-pulls";
-import type { GlyphStatus } from "#lib/components/ui/live-dot/glyph.js";
+import {
+  type OPEN_STANDINGS,
+  type PullStanding,
+  pullStanding,
+  type SessionPull,
+} from "@cawco/core/session-pulls";
 
-/**
- * A request's mark: the status glyph of its checks while it is open
- * (running, failed, passed, or none run), a draft's empty seat, a merged
- * one's check and a closed one's in quiet ink, a read not made yet
- * loading, a failed read a cross.
- */
-export function pullMark(pull: SessionPull): {
-  status: GlyphStatus;
-  tone?: "muted" | "success" | "danger";
-} {
-  switch (pull.state) {
-    case null:
-      return pull.problem === null
-        ? { status: "loading", tone: "muted" }
-        : { status: "failed" };
-    case "draft":
-      return { status: "away" };
-    case "merged":
-      return { status: "done" };
-    case "closed":
-      return { status: "done", tone: "muted" };
-    case "open":
-      break;
-    default:
-      return pull.state satisfies never;
+const INK: Record<(typeof OPEN_STANDINGS)[number], string> = {
+  reading: "text-tx-2",
+  unread: "text-danger",
+  changes: "text-needs",
+  failed: "text-danger",
+  draft: "text-tx-2",
+  checks: "text-live",
+  approved: "text-success",
+  review: "text-tx-2",
+};
+
+export type PullFace =
+  | { ended: true; standing: PullStanding; muted: boolean }
+  | {
+      ended: false;
+      standing: (typeof OPEN_STANDINGS)[number];
+      ink: string;
+    };
+
+/** A request's face: ended with its check, or open with its standing and its ink. */
+export function pullFace(pull: SessionPull): PullFace {
+  const standing = pullStanding(pull);
+  if (standing === "merged" || standing === "closed") {
+    return { ended: true, standing, muted: standing === "closed" };
   }
-  switch (pull.checks) {
-    case "pending":
-      return { status: "working" };
-    case "red":
-      return { status: "failed" };
-    case "green":
-      return { status: "done" };
-    case null:
-      return { status: "idle" };
-    default:
-      return pull.checks satisfies never;
-  }
+  return { ended: false, standing, ink: INK[standing] };
 }
