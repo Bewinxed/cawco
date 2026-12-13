@@ -106,6 +106,8 @@ const BEYOND_CHIP = [
   "src/lib/cawco/side/TrayChip.svelte",
   "src/lib/cawco/config/AccountColumn.svelte",
 ];
+/** The tile's own rule in the dashboard's components layer, where a written band of it stands. */
+const TILE_RULE = "src/lib/components/ui/option-group/option-tiles.css:14";
 const TILES_NOTE =
   'Only while `group.layout === "tiles" && !(tile === "picture")`.';
 
@@ -115,12 +117,15 @@ const source = (
   at: string,
   steps: TuneStep[],
   reach: { here: number; graph: number; beyond?: string[] },
-  note: string | null = null
+  note: string | null = null,
+  widths: Pick<TuneReached, "beaten" | "covers"> = {
+    covers: NARROW,
+    beaten: null,
+  }
 ): TuneReached => ({
   at,
   note,
-  covers: NARROW,
-  beaten: null,
+  ...widths,
   here: reach.here,
   graph: reach.graph,
   beyond: reach.beyond ?? [],
@@ -260,8 +265,8 @@ const surfaceProps = (
   },
 ];
 
-/** Which of the tile's values the trace can't write (the states no press reaches). */
-export type TileBlocked = "none" | "computed" | "twice";
+/** Which of the tile's values the trace can't write (the states no press reaches), or where a wider class of the tile's wins over what Every use writes (`beaten`). */
+export type TileBlocked = "none" | "computed" | "twice" | "beaten";
 
 /** The option tile "Separate branch", as the page answers its click. */
 export function optionTile(blocked: TileBlocked = "none"): TuneSelection {
@@ -280,9 +285,18 @@ export function optionTile(blocked: TileBlocked = "none"): TuneSelection {
           source(ITEM, RADIUS, { here: 3, graph: 3 })
         )
       : writes(source(TILES, RADIUS, { here: 3, graph: 3 }));
-  const chip = writes(
-    source(CHIP, RADIUS, { here: 3, graph: 5, beyond: BEYOND_CHIP })
-  );
+  // Every use at a phone's width and up writes a band of the tile's rule in the components layer, which the tile's own desk corner class wins over from 900 px.
+  const chip =
+    blocked === "beaten"
+      ? writes(
+          source(TILE_RULE, RADIUS, { here: 3, graph: 3 }, null, {
+            covers: { from: 640, to: null },
+            beaten: { by: "desk:rounded-xl", from: 900 },
+          })
+        )
+      : writes(
+          source(CHIP, RADIUS, { here: 3, graph: 5, beyond: BEYOND_CHIP })
+        );
   return {
     id: `tile-${blocked}`,
     ladder: { parent: true, child: true },

@@ -1734,7 +1734,7 @@ function ruleSource(
     const longhands = winner.sides.map((side) =>
       longhandOf(winner.property, side)
     );
-    const { indent } = found;
+    const { indent, inner, apart } = found;
     // What it covers is its condition as written; a wider class of the element's stops it only from a layer Tailwind orders under its utilities.
     const covers: TuneCovers =
       band.kind === "up"
@@ -1744,7 +1744,8 @@ function ruleSource(
       band.kind === "up" && underUtilities(found.conditions)
         ? widerClass(ctx, setter.owner, winner, band.px, PLAIN)
         : null;
-    const write = `\n${indent}@media ${condition} {\n${indent}  ${found.rule.selector} {\n${longhands.map((one) => `${indent}    ${one}: {step};`).join("\n")}\n${indent}  }\n${indent}}`;
+    // Written as the file writes its rules: its indent, its own step in, set apart by a blank line where its rules are.
+    const write = `${apart ? "\n\n" : "\n"}${indent}@media ${condition} {\n${indent}${inner}${found.rule.selector} {\n${longhands.map((one) => `${indent}${inner}${inner}${one}: {step};`).join("\n")}\n${indent}${inner}}\n${indent}}`;
     const plan: TunePlan = {
       tailwind: twEntry(ctx),
       file: fromRoot(ctx.host.root, found.file),

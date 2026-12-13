@@ -51,6 +51,9 @@ export const OffSteps = {
 /** The padding across is built in code: sunk with the line, and Ask the agent. */
 export const BuiltInCode = { args: { blocked: "computed", moved: {} } };
 
+/** Every use writes a band of the tile's rule from 640 px up; the tile's own desk corner class wins over it from 900 px, said under the widths in the foot. */
+export const WiderClassWins = { args: { blocked: "beaten", scope: "every" } };
+
 /** Two places hold the tile's corner class: Set in picks which one a change writes. */
 export const TwoSources = { args: { blocked: "twice" } };
 

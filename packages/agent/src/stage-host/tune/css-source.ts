@@ -70,6 +70,8 @@ export async function projectPostcss(root: string): Promise<CssParse | null> {
 
 /** A declaration found: where its value is, and what stands round it. */
 export interface Found {
+  /** Whether the file sets the rule apart from the rule before or after it by a blank line, as a rule written beside it is. */
+  apart: boolean;
   /** The group rules round it, outermost first, as written (`@media (width >= 900px)`). */
   conditions: string[];
   /** The whole declaration's span. */
@@ -77,6 +79,8 @@ export interface Found {
   file: string;
   /** The indent the rule's own line starts with, for a rule written beside it. */
   indent: string;
+  /** One level of indent in, as the file writes it: its declaration's line past the rule's (`  `, a tab). */
+  inner: string;
   property: string;
   /** The rule's span, and its selector as written. */
   rule: { end: number; selector: string; start: number };
@@ -94,6 +98,44 @@ const COMBINATOR_SPACE = /\s*([>+~,])\s*/gu;
 const RELATIVE_IMPORT = /@import\s+(?:url\()?\s*["'](\.{1,2}\/[^"']+)["']/gu;
 const BLOCK_COMMENT = /\/\*[\s\S]*?\*\//gu;
 const LEADING_SPACE = /^[ \t]*/u;
+/** A blank line before a rule's own line, or after its closing brace. */
+const BLANK_BEFORE = /\n[ \t]*\n$/u;
+const BLANK_AFTER = /^[ \t]*\n[ \t]*\n/u;
+/** The indent a level in where the rule's block is on one line and shows none. */
+const DEFAULT_INNER = "  ";
+
+/** How `text` lays out the rule at `rule`, whose declaration starts at `declaration`: its line's indent, one level in, and whether a blank line sets it apart ({@link Found}). */
+function layoutOf(
+  text: string,
+  rule: { end: number; start: number },
+  declaration: number
+): Pick<Found, "apart" | "indent" | "inner"> {
+  const lineStart = text.lastIndexOf("\n", rule.start - 1) + 1;
+  const indent =
+    text.slice(lineStart, rule.start).match(LEADING_SPACE)?.[0] ?? "";
+  const declLine = text.lastIndexOf("\n", declaration - 1) + 1;
+  const declIndent =
+    text.slice(declLine, declaration).match(LEADING_SPACE)?.[0] ?? "";
+  const inner =
+    declLine > lineStart && declIndent.startsWith(indent)
+      ? declIndent.slice(indent.length)
+      : "";
+  return {
+    indent,
+    inner: inner || DEFAULT_INNER,
+    apart:
+      BLANK_BEFORE.test(text.slice(0, lineStart)) ||
+      BLANK_AFTER.test(text.slice(rule.end)),
+  };
+}
+
+/**
+ * Where a rule's block ends in `text`, past its closing brace: PostCSS's
+ * `end.offset` is past it in 8.5 and at it before, so the brace is found
+ * either side of the offset given.
+ */
+const endOf = (text: string, at: number): number =>
+  text[at - 1] === "}" ? at : Math.min(at + 1, text.length);
 const ONE_SPACE = /\s/u;
 
 /** A selector as both sides compare it: Svelte's scoping class gone, `:global()` unwrapped, white space one space. */
@@ -278,8 +320,7 @@ export function declarationIn(
   const valueText = decl.raws.value?.raw ?? decl.value ?? "";
   const rule = decl.parent;
   const ruleStart = (rule?.source?.start?.offset ?? 0) + offset;
-  const ruleEnd = (rule?.source?.end?.offset ?? 0) + offset + 1;
-  const lineStart = fileText.lastIndexOf("\n", ruleStart - 1) + 1;
+  const ruleEnd = endOf(fileText, (rule?.source?.end?.offset ?? 0) + offset);
   return {
     file,
     text: fileText,
@@ -299,8 +340,7 @@ export function declarationIn(
       selector: rule?.selector ?? asked.selector,
     },
     conditions: pick.conditions,
-    indent:
-      fileText.slice(lineStart, ruleStart).match(LEADING_SPACE)?.[0] ?? "",
+    ...layoutOf(fileText, { start: ruleStart, end: ruleEnd }, start),
   };
 }
 
