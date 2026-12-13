@@ -263,7 +263,6 @@
     align,
     sideOffset: arrow ? sideOffset + arrowDepth("float") : sideOffset,
     alignOffset,
-    arrow,
     collisionPadding: inset,
     customAnchor,
     fixedSide,

@@ -88,12 +88,6 @@ export interface Placement {
   align?: LayerAlign;
   /** Along that side, off its aligned end. */
   alignOffset?: number;
-  /**
-   * It points at its anchor with an arrow (ui/layer-arrow): where it meets
-   * the anchor, and the side it took, are read again as the page under it
-   * scrolls, so the arrow follows a flip the scroll makes.
-   */
-  arrow?: boolean;
   /** It opens at the pointer's point (a context menu). */
   atPointer?: boolean;
   /** Where neither side holds it, it hangs from its anchor's foot (a submenu on a phone). */
@@ -538,6 +532,59 @@ function hearResize(): void {
   );
 }
 
+/** An open layer's answer to a scroll: whether it moved its anchor, and its placing again. */
+interface Follower {
+  follow: () => void;
+  moves: (target: Node) => boolean;
+}
+
+/** Every open layer, placed again when a scroll moves its anchor (`anchored`'s `follow`). */
+const followers = new Set<Follower>();
+/** The open layers a scroll moved since the last frame. */
+const moved = new Set<Follower>();
+let followFrame = 0;
+let hearsScroll = false;
+
+/** Each layer a scroll moved, placed again once, in the next frame's callbacks. */
+function followMoved(): void {
+  followFrame = 0;
+  const now = [...moved];
+  moved.clear();
+  for (const one of now) {
+    one.follow();
+  }
+}
+
+/**
+ * Every scroll heard once, for every open layer: a layer whose anchor it
+ * moved is placed again in the next frame, however many scroll events came
+ * in that frame. The scroll event's target is all it reads.
+ */
+function hearScroll(): void {
+  if (hearsScroll) {
+    return;
+  }
+  hearsScroll = true;
+  document.addEventListener(
+    "scroll",
+    (event) => {
+      const { target } = event;
+      if (!(target instanceof Node)) {
+        return;
+      }
+      for (const one of followers) {
+        if (one.moves(target)) {
+          moved.add(one);
+        }
+      }
+      if (moved.size > 0 && followFrame === 0) {
+        followFrame = requestAnimationFrame(followMoved);
+      }
+    },
+    { capture: true, passive: true }
+  );
+}
+
 /** An `overflow` that scrolls what the box holds. */
 const SCROLLS = /auto|scroll/u;
 
@@ -809,6 +856,34 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       if (seat.box.nextElementSibling !== layer) {
         layer.before(seat.box);
       }
+    };
+
+    /**
+     * Its anchor scrolled while it stands open. The platform moves its seat
+     * with the scroll by the offset it took at its last placing (CSS Anchor
+     * Positioning 1, "Taking Scroll Into Account"), never laying it out
+     * again, so the seat's clamp held where it was and the layer slid off
+     * screen with its anchor (a tab's menu as the strip scrolls). Put back
+     * in the page, the seat is laid out on its anchor where it is now, kept
+     * inside its room, and the layer turns there; then its side is read.
+     * Written in a frame's callbacks, read in that frame's delivery.
+     */
+    const follower: Follower = {
+      moves: (target) => {
+        if (!anchor || layer.contains(target)) {
+          return false;
+        }
+        const on = [anchor, spot?.within, proxy?.x, proxy?.y];
+        return on.some((el) => el && target.contains(el));
+      },
+      follow: () => {
+        if (!(wasOpen && anchor && seat)) {
+          return;
+        }
+        seat.box.remove();
+        layer.before(seat.box);
+        ask(false);
+      },
     };
 
     const hold = (next: Element | null, glide = false) => {
@@ -1126,8 +1201,12 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
         ask(true, mounting);
         resizes.add(resized);
         hearResize();
+        followers.add(follower);
+        hearScroll();
       } else if (!open) {
         resizes.delete(resized);
+        followers.delete(follower);
+        moved.delete(follower);
       }
       wasOpen = open;
     };
@@ -1179,27 +1258,10 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       delete layer.dataset.placing;
     }
 
-    // An arrow points at its anchor: a scroll under an open layer can turn
-    // it to another side or slide it along, so its placing is read again,
-    // in the frame's delivery, as the page scrolls.
-    const scrolled = () => {
-      if (wasOpen && anchor) {
-        ask(false);
-      }
-    };
-    const pointsAt = untrack(placement).arrow === true;
-    if (pointsAt) {
-      document.addEventListener("scroll", scrolled, {
-        capture: true,
-        passive: true,
-      });
-    }
-
     return () => {
-      if (pointsAt) {
-        document.removeEventListener("scroll", scrolled, { capture: true });
-      }
       resizes.delete(resized);
+      followers.delete(follower);
+      moved.delete(follower);
       sized.disconnect();
       states.disconnect();
       if (anchor) {
