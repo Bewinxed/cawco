@@ -9,7 +9,7 @@
  * when the drag starts - we are listening exclusively to the web
  * platforms built in drag and drop events", atlassian/pragmatic-drag-and-drop
  * issue #9). No long-press menu is bound to a head, so the hold is the
- * drag's alone (utils/longpress.ts claims context-menu triggers only). A
+ * drag's alone (only a context menu's trigger answers a long press). A
  * press on what the head holds (its action, its ⋯) is that control's.
  *
  * While a block is in the air the page draws two things (wireframe §1.3):

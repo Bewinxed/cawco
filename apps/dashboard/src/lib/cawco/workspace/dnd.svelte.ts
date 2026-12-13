@@ -16,7 +16,7 @@
  * actions around it with no adapter layer.
  *
  * Deliberately NOT offered under a coarse pointer. A long press is already
- * bound to the context menu on touch (`enableLongPressMenus`), and two
+ * bound to the context menu on touch (bits-ui's trigger), and two
  * gestures competing for one press is worse than one of them not existing —
  * especially when the commands the menu carries do the same jobs.
  */

@@ -8,12 +8,13 @@
    *
    * The trigger is the caller's element, drawn once: `trigger` is handed the
    * props to spread on it. At rest they are what the kit's trigger puts on
-   * an element whose menu is shut (`REST`), so it looks, focuses and answers
-   * a held finger (utils/longpress, by `data-slot`) the same before and
-   * after; once built, they are the kit trigger's own, handed over by
-   * `context-menu-lazy-props`. A pointer is over the trigger, or the focus
-   * in it, before it can be right-clicked, held or sent the menu key, so the
-   * kit's handlers are on it by then.
+   * an element whose menu is shut (`REST`), so it looks and focuses the
+   * same before and after; once built, they are the kit trigger's own,
+   * handed over by `context-menu-lazy-props`. A pointer is over the
+   * trigger, or the focus in it, before it can be right-clicked, held or
+   * sent the menu key (a finger's `pointerover` comes before its
+   * `pointerdown`), so the kit's handlers, bits-ui's long press among
+   * them, are on it by then.
    *
    *   <ContextMenu.Lazy>
    *     {#snippet trigger(props)}<a {...props} href="…">…</a>{/snippet}

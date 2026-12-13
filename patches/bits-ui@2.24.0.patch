@@ -1,5 +1,168 @@
+diff --git a/dist/bits/menu/menu.svelte.js b/dist/bits/menu/menu.svelte.js
+index 9d330880a614443152a110731c36ed9c5944adec..010d261495df33caf9a7273801c98ece0fd47c16 100644
+--- a/dist/bits/menu/menu.svelte.js
++++ b/dist/bits/menu/menu.svelte.js
+@@ -1,5 +1,6 @@
+-import { afterTick, mergeProps, onDestroyEffect, attachRef, DOMContext, getDocument, getWindow, simpleBox, boxWith, } from "svelte-toolbelt";
++import { afterTick, mergeProps, onDestroyEffect, attachRef, DOMContext, executeCallbacks, getDocument, getWindow, simpleBox, boxWith, } from "svelte-toolbelt";
+ import { Context, watch } from "runed";
++import { on } from "svelte/events";
+ import { FIRST_LAST_KEYS, LAST_KEYS, SELECTION_KEYS, SUB_OPEN_KEYS, getCheckedState, isMouseEvent, } from "./utils.js";
+ import { focusFirst } from "../../internal/focus.js";
+ import { CustomEventDispatcher, isEventTargetWithin } from "../../internal/events.js";
+@@ -1544,6 +1545,14 @@ export class DropdownMenuTriggerState {
+         ...this.attachment,
+     }));
+ }
++/** How long a touch or pen press is held still before it opens the menu. */
++const CONTEXT_MENU_LONG_PRESS_MS = 700;
++/**
++ * How far a held press may drift and still be the same press: a finger
++ * never holds perfectly still. iOS's own long press allows 10pt
++ * (`UILongPressGestureRecognizer.allowableMovement`).
++ */
++const CONTEXT_MENU_LONG_PRESS_SLOP_PX = 10;
+ export class ContextMenuTriggerState {
+     static create(opts) {
+         return new ContextMenuTriggerState(opts, MenuMenuContext.get());
+@@ -1556,6 +1565,12 @@ export class ContextMenuTriggerState {
+         getBoundingClientRect: () => DOMRect.fromRect({ width: 0, height: 0, ...this.#point }),
+     });
+     #longPressTimer = null;
++    /** The touch or pen press being held: its pointer and where it went down. */
++    #press = null;
++    /** A press is held toward a long press (`data-holding`). */
++    #holding = $state(false);
++    /** Stops swallowing the lift of a press that opened the menu. */
++    #releaseLift = null;
+     constructor(opts, parentMenu) {
+         this.opts = opts;
+         this.parentMenu = parentMenu;
+@@ -1572,24 +1587,68 @@ export class ContextMenuTriggerState {
+         });
+         watch(() => this.opts.disabled.current, (isDisabled) => {
+             if (isDisabled) {
+-                this.#clearLongPressTimer();
++                this.#endPress();
+             }
+         });
+-        onDestroyEffect(() => this.#clearLongPressTimer());
++        onDestroyEffect(() => {
++            this.#endPress();
++            this.#releaseLift?.();
++        });
+     }
+     #clearLongPressTimer() {
++        this.#holding = false;
+         if (this.#longPressTimer === null)
+             return;
+         getWindow(this.opts.ref.current).clearTimeout(this.#longPressTimer);
++        this.#longPressTimer = null;
++    }
++    #endPress() {
++        this.#clearLongPressTimer();
++        this.#press = null;
+     }
+     #handleOpen(e) {
+         this.#point = { x: e.clientX, y: e.clientY };
+         this.parentMenu.onOpen();
+     }
++    /**
++     * The press that opened the menu is still down: its lift is no tap. Its
++     * `pointerup` is prevented, so an item that opened under the finger is
++     * not selected, and the `click` the lift may send is stopped before
++     * anything under the finger is activated. Whether a click comes or not,
++     * the next press, a cancel or a key ends it.
++     */
++    #swallowLift(pointerId) {
++        this.#releaseLift?.();
++        const win = getWindow(this.opts.ref.current);
++        const onPointerUp = (e) => {
++            if (e.pointerId === pointerId)
++                e.preventDefault();
++        };
++        const onClick = (e) => {
++            e.preventDefault();
++            e.stopPropagation();
++            release();
++        };
++        const onPointerCancel = (e) => {
++            if (e.pointerId === pointerId)
++                release();
++        };
++        const onPointerDown = () => release();
++        const release = executeCallbacks(on(win, "pointerup", onPointerUp, { capture: true }), on(win, "click", onClick, { capture: true }), on(win, "pointercancel", onPointerCancel, { capture: true }), on(win, "pointerdown", onPointerDown, { capture: true }), on(win, "keydown", () => release(), { capture: true }), () => {
++            if (this.#releaseLift === release)
++                this.#releaseLift = null;
++        });
++        this.#releaseLift = release;
++    }
+     oncontextmenu(e) {
+         if (e.defaultPrevented || this.opts.disabled.current)
+             return;
+-        this.#clearLongPressTimer();
++        // A held press the platform answered with its own `contextmenu`
++        // (Android's long press): the menu opens here, and the lift is no tap.
++        const press = this.#press;
++        this.#endPress();
++        if (press !== null)
++            this.#swallowLift(press.pointerId);
+         this.#handleOpen(e);
+         e.preventDefault();
+         this.parentMenu.contentNode?.focus();
+@@ -1597,29 +1656,46 @@ export class ContextMenuTriggerState {
+     onpointerdown(e) {
+         if (this.opts.disabled.current || isMouseEvent(e))
+             return;
++        if (!e.isPrimary) {
++            this.#endPress();
++            return;
++        }
+         this.#clearLongPressTimer();
+-        this.#longPressTimer = getWindow(this.opts.ref.current).setTimeout(() => this.#handleOpen(e), 700);
++        this.#press = { pointerId: e.pointerId, x: e.clientX, y: e.clientY };
++        this.#holding = true;
++        this.#longPressTimer = getWindow(this.opts.ref.current).setTimeout(() => {
++            this.#longPressTimer = null;
++            this.#endPress();
++            this.#swallowLift(e.pointerId);
++            this.#handleOpen(e);
++        }, CONTEXT_MENU_LONG_PRESS_MS);
+     }
+     onpointermove(e) {
+         if (this.opts.disabled.current || isMouseEvent(e))
+             return;
+-        this.#clearLongPressTimer();
++        const press = this.#press;
++        if (press === null || e.pointerId !== press.pointerId)
++            return;
++        if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > CONTEXT_MENU_LONG_PRESS_SLOP_PX) {
++            this.#endPress();
++        }
+     }
+     onpointercancel(e) {
+         if (this.opts.disabled.current || isMouseEvent(e))
+             return;
+-        this.#clearLongPressTimer();
++        this.#endPress();
+     }
+     onpointerup(e) {
+         if (this.opts.disabled.current || isMouseEvent(e))
+             return;
+-        this.#clearLongPressTimer();
++        this.#endPress();
+     }
+     props = $derived.by(() => ({
+         id: this.opts.id.current,
+         disabled: this.opts.disabled.current,
+         "data-disabled": boolToEmptyStrOrUndef(this.opts.disabled.current),
+         "data-state": getDataOpenClosed(this.parentMenu.opts.open.current),
++        "data-holding": boolToEmptyStrOrUndef(this.#holding),
+         [CONTEXT_MENU_TRIGGER_ATTR]: "",
+         tabindex: -1,
+         onpointerdown: this.onpointerdown,
 diff --git a/dist/bits/select/select.svelte.js b/dist/bits/select/select.svelte.js
-index 8a62f92..521f750 100644
+index 8a62f928d651c9f314f0d778e9a844b6933121c3..521f7507128311ee35cb98dea994006ccc088526 100644
 --- a/dist/bits/select/select.svelte.js
 +++ b/dist/bits/select/select.svelte.js
 @@ -1451,6 +1451,26 @@ export class SelectViewportState {
@@ -58,7 +221,7 @@ index 8a62f92..521f750 100644
      }
      /**
 diff --git a/dist/bits/utilities/dismissible-layer/use-dismissable-layer.svelte.js b/dist/bits/utilities/dismissible-layer/use-dismissable-layer.svelte.js
-index dec5bdb..fe9b672 100644
+index dec5bdbf3d9c51c6879657dce9bd0d5ace300f36..fe9b6721f1d8ced1bef784e6be554511e1f5801a 100644
 --- a/dist/bits/utilities/dismissible-layer/use-dismissable-layer.svelte.js
 +++ b/dist/bits/utilities/dismissible-layer/use-dismissable-layer.svelte.js
 @@ -133,7 +133,7 @@ export class DismissibleLayerState {
