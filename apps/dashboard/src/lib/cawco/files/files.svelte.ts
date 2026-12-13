@@ -257,7 +257,7 @@ const TEXT_EXTENSIONS = new Set([
 ]);
 /** The application media types whose bytes are text: data and code. */
 const TEXT_APPLICATION =
-  /^application\/(json|xml|javascript|typescript|x-yaml|yaml|toml|x-sh|sql)\b/;
+  /^application\/(json|xml|javascript|typescript|x-yaml|yaml|toml|x-sh|sql)\b/u;
 /** A file whose bytes read as text, by its media type or its extension. */
 const readsAsText = (name: string, mediaType: string): boolean =>
   mediaType.startsWith("text/") ||
