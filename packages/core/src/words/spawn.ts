@@ -414,14 +414,9 @@ export const spawnWords = {
     name: "Account",
     chip: (account: string) => `Account: ${account}`,
     auto: "Auto",
+    /** An account with no usage read yet, as placement's reason says it (hub placement.ts). */
     noReading: "no reading yet",
     atLimit: "at its limit, back in ",
-    neverBackup: "never a backup, only when picked",
-    left: (percent: number) => `${percent}% left`,
-    /** After `left`, the binding window by its noun ("5 hours", "week", "Fable week"): " of its week". */
-    ofWindow: (name: string) => ` of its ${name}`,
-    ofWindowResets: (name: string, when: string) =>
-      ` of its ${name}, resets in ${when}`,
   },
 
   /** The effort chip and its scale. */
@@ -444,13 +439,8 @@ export const spawnWords = {
     ephemeralDesc: "Ends and clears itself when its task is done.",
   },
 
-  /** The context chip: start with the instruction context, or clean (core `SpawnPayload.clean`). */
+  /** A session started without its instructions (core `SpawnPayload.clean`). */
   context: {
-    chip: (name: string) => `Context: ${name}`,
-    full: "Full context",
-    fullDesc: "Its instruction files, memory, skills and hooks.",
-    clean: "Clean",
-    cleanDesc: "Starts with its prompt and CawCo's tools alone.",
     /** The session's own mark, where its other start facts show. */
     mark: "Clean start",
   },
@@ -464,12 +454,12 @@ export const spawnWords = {
     location: "Location",
   },
 
-  /** Lifetime and context together, behind one control at the row's end. */
+  /** How the session starts, on Start's line before it: two toggle chips, each with its tooltip. */
   options: {
-    name: "Lifetime and context",
-    chip: (set: string) => `Lifetime and context: ${set}`,
-    lifetime: "Lifetime",
-    context: "Context",
+    ephemeralTip: "Ends when its task is done",
+    /** The chip that starts the session without its instructions (core `SpawnPayload.clean`): named by what it leaves out. */
+    cleanStart: "No memory",
+    cleanTip: "Skips instruction files, memory, skills and hooks",
   },
 
   /** The machines chip and its rows. */
@@ -537,6 +527,10 @@ export const spawnWords = {
     private: "Private",
     loadingRepos: "Reading repositories…",
     reposMissed: "the repositories didn't come back",
+    /** The list couldn't be read, whatever the reason: what didn't happen, and the way on. */
+    reposUnread: (machine: string) =>
+      `Couldn't list ${machine}'s repositories. Try again, or paste a git URL.`,
+    tryAgain: "Try again",
     noMatch: (query: string) =>
       `No repository matches “${query}”. Paste a git URL to clone any other.`,
     noRepos: "No repositories on GitHub yet. Paste a git URL to clone one.",

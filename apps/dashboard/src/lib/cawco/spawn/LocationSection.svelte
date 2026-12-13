@@ -155,7 +155,6 @@
    * a folder that is not there.
    */
   import * as InputGroup from "#lib/components/ui/input-group/index.js";
-  import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import {
     IconFolder as Folder,
     IconFolderOpen as FolderOpen,
@@ -410,10 +409,6 @@
     }
   });
 
-  /** The path box's label: where the clone goes, or where the session works. */
-  const pathLabel = $derived(
-    mode === "repo" ? spawnWords.location.cloneInto : spawnWords.location.workIn
-  );
   /** The browser under the path box folds open and shut; read when a fold plays, the duration a root token. */
   const PANEL = {
     get ms() {
@@ -474,9 +469,14 @@
   </div>
 
   <div data-slot="path" class="grid min-w-0 gap-space-2">
-    <span class="text-tx-2 type-label" id={`${uid}-path`}
-      ><MorphText text={pathLabel} /></span
-    >
+    <!-- Over a repository the field is where its clone goes, a second
+         thing, so it says so; with Folder chosen just above, the field is
+         that folder and needs no label of its own. -->
+    {#if mode === "repo"}
+      <span class="text-tx-2 type-label" id={`${uid}-path`}
+        >{spawnWords.location.cloneInto}</span
+      >
+    {/if}
     <!-- What it holds is clipped to its corners and is no scroller (the
          browser's foot sticks past it to the popover's), so as its grid's
          item it takes no width of its own content's: `min-w-0`, or the
@@ -507,7 +507,10 @@
           >
           <input
             aria-invalid={reading && !informational ? true : undefined}
-            aria-labelledby={`${uid}-path`}
+            aria-label={mode === "repo"
+              ? undefined
+              : spawnWords.location.workIn}
+            aria-labelledby={mode === "repo" ? `${uid}-path` : undefined}
             autocapitalize="off"
             data-autofocus={(asked && mode === "dir") || undefined}
             class="min-h-control-sm min-w-0 flex-1 p-0 type-body coarse:text-input-floor font-(family-name:--font-mono) text-tx placeholder:text-tx-2 max-phone:min-h-control-lg"

@@ -13,7 +13,6 @@
    */
   import {
     IconAdd as Add,
-    IconSuccess as Check,
     IconCloseTab as Clear,
     IconToolFiles as Files,
     IconFolder as Folder,
@@ -180,9 +179,6 @@
           >{row.machine ? `${row.path} on ${row.machine}` : row.path}</span
         >
       </span>
-      {#if on}
-        <Check class="ns-check size-icon-16 flex-none text-accent" />
-      {/if}
     </button>
   {/each}
   <!-- It comes in in its place among the rows, never ahead of the rows
