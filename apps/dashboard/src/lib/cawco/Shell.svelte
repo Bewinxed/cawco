@@ -66,6 +66,7 @@
   import { page } from "$app/state";
   import type { RouteId } from "$app/types";
   import { firstRender } from "../platform/first-render.svelte";
+  import { keyboardOverlap } from "../platform/keyboard-overlap";
   import { hangShadow } from "../platform/motion/hung-shadow";
   import { landKey } from "../platform/motion/keyed.svelte";
   import { hold } from "../platform/page-marks";
@@ -1651,7 +1652,10 @@
        it, so the composer rides up with the keyboard as it moves; where it
        does not (iOS before 27.3) the keyboard covers the screen's foot and
        WebKit pans the page to the focused field in step with the keyboard,
-       and pans back as it goes. A size or a place written from
+       and pans back as it goes. Where that room falls short of the
+       keyboard's form accessory bar, the boxes on its foot holding the
+       focused field lift by what is still covered (`keyboardOverlap`,
+       measured against this box's foot), and nothing else. A size or a place written from
        `visualViewport` landed after the keyboard's own motion, 500 to 900ms
        on an iPhone (the owner's recording, 2026-12-11), so the app stood
        shifted down with black above it once the keyboard had gone. Out of
@@ -1672,6 +1676,7 @@
     data-under-wide={underSides?.wide || undefined}
     data-under-drawer={underSides?.drawer || undefined}
     data-under-upright={underSides?.upright || undefined}
+    {@attach keyboardOverlap}
     class="@container/shell hang-layer-screen fixed inset-x-0 top-0 flex flex-col h-dvh ground-here overflow-hidden under:head-fade-scope"
   >
     <!-- The bar: the comp's height (`--spacing-top-bar`, so what floats under
