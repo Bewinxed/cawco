@@ -359,6 +359,17 @@
     paneLayout,
   });
   /**
+   * The card's Close: none on an artifact's own tab, where nothing stands
+   * beside it to return to; the caller's (none where it gives null);
+   * else the preview closes.
+   */
+  const cardClose = (): (() => void) | undefined => {
+    if (tab) {
+      return;
+    }
+    return onclose === undefined ? paneClose.close : (onclose ?? undefined);
+  };
+  /**
    * What the preview's tool pill stands over of the frame's foot, while it
    * stands there (PreviewTools: `bottom-space-3`, lifted by `lift`, its own
    * height): a question's float keeps out of it. The pill stands only once
@@ -1213,11 +1224,7 @@
       : paneMode.mode}
     items={headItems}
     label={sideWords.preview}
-    onclose={tab
-      ? undefined
-      : onclose === undefined
-        ? paneClose.close
-        : (onclose ?? undefined)}
+    onclose={cardClose()}
     placement={sheet ? "sheet" : "beside"}
     subtitle={paneSheet.graphHead ? paneSheet.graphHead.line : paneDoc.headLine}
     subtitleId={`${paneId}-line`}
