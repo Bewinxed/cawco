@@ -1,7 +1,35 @@
-<script lang="ts">
-  import { detach } from "@cawco/core/detach";
+<script lang="ts" module>
   import { isGitUrl, repoIdentity, repoPath } from "@cawco/core/protocol";
   import { spawnWords } from "@cawco/core/words/spawn";
+
+  /**
+   * How a location reads on a chip: a repository by `owner/name` (`picked`
+   * its URL, `onGithub` when GitHub's mark stands before it), a folder by
+   * its path, and the ask to choose one while none is set (`empty`). The
+   * location chip and the where chip both read it.
+   */
+  export function placeLabel(mode: "dir" | "repo", dir: string, repo: string) {
+    const picked = isGitUrl(repo) ? repo.trim() : "";
+    const onGithub = !picked || repoIdentity(picked).startsWith("github.com/");
+    if (mode === "repo") {
+      return {
+        picked,
+        onGithub,
+        label: picked ? repoPath(picked) : spawnWords.location.chooseRepo,
+        empty: !picked,
+      };
+    }
+    return {
+      picked,
+      onGithub,
+      label: dir.trim() || spawnWords.location.chooseFolder,
+      empty: !dir.trim(),
+    };
+  }
+</script>
+
+<script lang="ts">
+  import { detach } from "@cawco/core/detach";
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import MiddleClip from "#lib/components/ui/middle-clip/middle-clip.svelte";
@@ -9,7 +37,9 @@
    * Location as a composer chip: where the session works, a repository
    * cloned for it or an existing folder, named on the chip and chosen in its
    * popover (LocationSection). A repository is named `owner/name`, beside
-   * GitHub's mark when it is on GitHub; a folder by its path.
+   * GitHub's mark when it is on GitHub; a folder by its path. With a machine
+   * picked and none set, Start waits on it: the chip leads with the
+   * needs-you mark (NeedsDot).
    */
   import {
     IconChevronDown as Down,
@@ -20,6 +50,7 @@
   import LocationSection, {
     type LocationFields,
   } from "./LocationSection.svelte";
+  import NeedsDot from "./NeedsDot.svelte";
   import NsPopover from "./NsPopover.svelte";
   import { readRepos } from "./RepoPicker.svelte";
 
@@ -60,17 +91,9 @@
       detach(readRepos(machineId), "repositories");
     }
   });
-  const picked = $derived(isGitUrl(repo) ? repo.trim() : "");
-  const onGithub = $derived(
-    !picked || repoIdentity(picked).startsWith("github.com/")
+  const { picked, onGithub, label, empty } = $derived(
+    placeLabel(mode, dir, repo)
   );
-  const label = $derived.by(() => {
-    if (mode === "repo") {
-      return picked ? repoPath(picked) : spawnWords.location.chooseRepo;
-    }
-    return dir.trim() || spawnWords.location.chooseFolder;
-  });
-  const empty = $derived(mode === "repo" ? !picked : !dir.trim());
 </script>
 
 <NsPopover
@@ -90,7 +113,9 @@
   width="calc(var(--spacing) * 100)"
 >
   {#snippet trigger()}
-    {#if mode === "repo" && onGithub}
+    {#if empty && machineId}
+      <NeedsDot failed={asked} />
+    {:else if mode === "repo" && onGithub}
       <ProviderLogo provider="github" />
     {:else if mode === "repo"}
       <FolderGit class="text-label-orange" />
