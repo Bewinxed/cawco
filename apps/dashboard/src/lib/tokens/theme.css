@@ -216,7 +216,7 @@
   --layer-hang: calc(var(--layer-float) - 6);
   --layer-hang-outline: calc(var(--layer-float) - 3);
   /* A copy in flight between two places, over every float (lift,
-     DelegateTray, pane-close, ConnectWindow). */
+     pane-close, ConnectWindow). */
   --layer-flight: calc(var(--layer-float) + 10);
   /* The skip link under the top layer, and the screen's edge fades over it
      (Shell, ScreenEdges). */
@@ -2518,10 +2518,6 @@
   --radius-tools-round: calc(var(--spacing-control-sm) / 2);
   /* cawco/tasks/TaskFields.svelte */
   --spacing-add-edge: calc((var(--spacing) * 2 + var(--hit-edge)) * -1);
-  /* cawco/files/ArtifactCards.svelte */
-  --spacing-artifact-cards-gutter: calc(
-    var(--lead-glyph-pad) - var(--spacing-space-1)
-  );
   /* cawco/AskHere.svelte */
   --spacing-ask-end-in: var(--ask-end-in);
   /* cawco/AskHere.svelte */
@@ -2711,7 +2707,7 @@
   --spacing-host-top: env(safe-area-inset-top, 0px);
   /* components/ui/thinking-indicator/thinking-indicator.svelte */
   --spacing-indicator-gap: var(--indicator-gap);
-  /* cawco/files/FilesList.svelte */
+  /* cawco/files/FilesList.svelte; components/ui/file-card: a card's room, its glyph in the rows' lead column */
   --spacing-lead-pad: var(--lead-glyph-pad);
   /* cawco/AskItems.svelte */
   --spacing-lead-size: var(--mark-size, var(--spacing-space-4));
@@ -3106,8 +3102,6 @@
   --spacing-dock-ground-h: calc(
     var(--dock-foot, 0px) + var(--layer-foot) + var(--spacing-space-8)
   );
-  /* cawco/transcript/DelegateTray.svelte: the room the plan's chip takes at the tray row's end (Composer `--ring-room`), none without one */
-  --spacing-ring-room: var(--ring-room, 0px);
   /* cawco/transcript/QuestionCard.svelte, ParkedRecord.svelte: the card's content on the glyph column, inside its edge */
   --spacing-hitl-start: calc(var(--x-glyph) - var(--x-rail) - var(--border-w));
   /* cawco/transcript/Transcript.svelte: the room iOS WebKit keeps above the transcript for older turns, twenty of the largest viewport */
@@ -3234,8 +3228,6 @@
   --spacing-composer-field-pad: calc((var(--spacing-control-md) - 1lh) / 2);
   /* cawco/transcript/DelegateTail.svelte */
   --spacing-delegate-tail-row: calc(var(--spacing) * 6);
-  /* cawco/transcript/DelegateTray.svelte */
-  --spacing-delegate-tray-shelf-foot: calc(100% + var(--spacing-space-2));
   /* cawco/fault/FaultBoundary.svelte */
   --spacing-fault-boundary-bar-room: calc(
     var(--spacing-top-bar) + var(--spacing-space-3)
@@ -3339,8 +3331,8 @@
   --spacing-join-h: calc(100% - var(--ring-w));
   /* cawco/TreeMark.svelte: the hole a status dot cuts at a mark's corner, the dot's radius and its ring */
   --spacing-dot-hole: calc(var(--spacing) * 1.5 / 2 + var(--spacing) * 0.375);
-  /* cawco/files/ArtifactCards.svelte, cawco/files/AttachmentCards.svelte: the narrowest a file card stands, a name of a dozen characters and its age beside its glyph, as many columns as hold it */
-  --spacing-artifact-card-min: calc(var(--spacing) * 48);
+  /* cawco/files/ArtifactCards.svelte, cawco/files/AttachmentCards.svelte: the narrowest a file card stands, as many columns as hold it; small, so a column more comes in soon as the pane widens and no card swells far past it (two columns from a phone's pane up, its tile never past twice this) */
+  --spacing-artifact-card-min: calc(var(--spacing) * 35);
   /* cawco/files/FilesList.svelte: the seam between its regions, a rule and a space-2 each side */
   --spacing-region-seam: calc(var(--border-w) + 2 * var(--spacing-space-2));
   /* cawco/files/FilesList.svelte: a region's floor, its head over the seam */

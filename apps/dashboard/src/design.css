@@ -4527,6 +4527,17 @@
   }
 }
 
+/* An unread diff's room in the pane's Changes (ChangedFile): its rows at
+   the diff's 20px line (`--held-rows`, its added and removed lines and the
+   context round them), up to the diff box's cap (DiffView, 400px), so the
+   review's scroll stands still as the diffs above arrive. */
+@utility diff-held {
+  block-size: min(
+    calc(var(--spacing) * 5 * var(--held-rows, 1)),
+    calc(var(--spacing) * 100)
+  );
+}
+
 /* As many columns as the region holds at its least card width (`--card-min`, set
    where the cards stand, which the script reads too), each card going to a track. */
 @utility grid-cols-fill-card-min {

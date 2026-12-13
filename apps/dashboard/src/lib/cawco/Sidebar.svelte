@@ -4,7 +4,7 @@
    * on the page's ground with no card of its own:
    *
    *   • Header: the CawCo icon and wordmark, Start session
-   *   • Content: Files for the conversation on screen, Fleet, then three
+   *   • Content: Fleet, then three
    *     parts (SidebarPart), each headed by its name, which folds it:
    *     Recent (home/RecentList: every session the person started or wrote
    *     in, grouped by up to three levels), Projects (every project, one
@@ -987,12 +987,8 @@
         </div>
       {/if}
       <!-- The app's places, first, on the phone's sheet: one part with no
-           heading. Files for the conversation on screen leads it while one
-           is, its count on the row's badge as Fleet's stands (its drawer is
-           Shell's); then Fleet. A desk has both in its bars: the board is
-           the brand's link, Files a word on the top bar (Shell; owner, on
-           the reference layout: "aren't these two buttons redundant here?
-           find another place for them"). -->
+           heading, Fleet. A desk has it in its bar: the board is the
+           brand's link. A conversation's files are its pane's Files tab. -->
       {#if sheet}
         <SidebarPart>
           <!-- The pill's host: a list is a `ul`, which holds no layers of its own. -->
