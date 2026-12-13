@@ -43,12 +43,13 @@ export interface Pins {
   draft: (target: DraftTarget | null) => void;
   /** Drawn on the elements they stand on now; `following`, a scroller moved the ink and nothing else changed (only a pin on ink is read again). */
   draw: (following?: boolean) => void;
-  /** The pin the host focused (J, K, its row), outlined and brought into view out from under the host's chrome; or none. */
   /**
-   * Pin `id` focused, and with `scroll` brought into view: in one step with
-   * `instant` (a thread opening, whose card stands where the pill lands),
-   * else a glide. `keyed`, it was reached by the keyboard: its pill wears
-   * the focus ring until a press.
+   * Pin `id` focused (J, K, its row), and with `scroll` brought into view
+   * out from under the host's chrome: in one step with `instant` (a thread
+   * opening, whose card stands where the pill lands), else a glide.
+   * `keyed`, it was reached by the keyboard: its pill wears the focus ring
+   * and its element is chosen until a press; focused by a press, it marks
+   * nothing beyond its open thread's.
    */
   focus: (
     id: string | null,
@@ -56,7 +57,7 @@ export interface Pins {
     instant?: boolean,
     keyed?: boolean
   ) => void;
-  /** The pin whose row in the host's list the pointer or the keyboard rests on, its element chosen; none gives the focused pin's back. */
+  /** The pin whose row in the host's list the pointer or the keyboard rests on, its element chosen; none gives back the open thread's, or the keyboard's pin's, or nothing. */
   hover: (id: string | null) => void;
   /** After a re-publish or an HMR update: the open thread's pin, if it now stands under the host's chrome, brought out again. */
   keepClear: () => void;
