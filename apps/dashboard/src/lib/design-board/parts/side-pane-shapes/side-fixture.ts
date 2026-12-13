@@ -4,26 +4,19 @@
  * would answer it: the parts fleet's open session, "Move the sidebar onto
  * the kit's row grid and glyphs" (fleet.ts `SESSIONS.working`), the five
  * files its folder changed with their text before and after, its pull
- * request and its checks, its plan, its three delegates, the three
- * artifacts it made and the four attachments its conversation carried (a
- * picture, a pasted text, a notes file the hub serves, and a runbook whose
- * bytes the hub never held); and a quiet session's, one file changed and a
- * plan under way, nothing else yet.
+ * request and its checks, its plan, its three delegates and the three
+ * artifacts it made (what its conversation carried is files-fixture's
+ * `CARRIED`); and a quiet session's, one file changed and a plan under
+ * way, nothing else yet.
  */
 import type { SessionPlan } from "@cawco/core/plan";
-import type {
-  ArtifactSummary,
-  SessionAttachments,
-  WorkItemSummary,
-} from "@cawco/core/protocol";
+import type { ArtifactSummary, WorkItemSummary } from "@cawco/core/protocol";
 import type {
   FolderChanges,
   FolderFileSides,
 } from "@cawco/core/session/controls";
 import type { SessionPull } from "@cawco/core/session-pulls";
 import { HOUR_MS, MINUTE_MS } from "@cawco/core/time";
-import { servedText } from "#lib/cawco/files/files-fixture.js";
-import statusRows from "../../../cawco/transcript/block-fixtures/status-rows-24-light.png?url";
 
 const now = Date.now();
 const ago = (ms: number) => new Date(now - ms).toISOString();
@@ -244,73 +237,6 @@ export const ARTIFACTS: ArtifactSummary[] = [
   ),
   artifact("ar-sheet", "browser", "The sidebar sheet at 390px", HOUR_MS),
 ];
-
-const NOTES_TEXT = `# Rail spacing
-
-Every row in Recent and Projects reads railColumns(depth).
-
-- lead column: 28px, the mark centred in it
-- tick ends one gap before the tile it reaches
-- age column holds its x at 244 on every row
-
-Open: the machines list draws a status dot, not a mark.
-`;
-/** The notes file the agent attached, as the hub serves its bytes. */
-export const NOTES = servedText(
-  "5f1c0a9e7d3b42c8a6e1f0b9d2c4e7a1835b6c9d0e2f4a7b1c3d5e8f0a2b4c6d",
-  NOTES_TEXT
-);
-
-/** What its conversation carried, as the hub lists it (`listAttachments`). */
-export const ATTACHMENTS: SessionAttachments = {
-  harness: "claude",
-  attachments: [
-    {
-      id: "m-41:0",
-      at: ago(52 * MINUTE_MS),
-      kind: "image",
-      mediaType: "image/png",
-      messageId: "m-41",
-      name: "Picture 1",
-      src: statusRows,
-      who: "person",
-    },
-    {
-      id: "m-33:0",
-      at: ago(68 * MINUTE_MS),
-      kind: "text",
-      mediaType: "text/plain",
-      messageId: "m-33",
-      name: "Pasted text, 412 chars",
-      content: `SessionRow.svelte:41  title x 64, siblings 64
-GroupParent.svelte:88  title x 60, siblings 64  <- off by 4
-TreeTick.svelte:23     tick ends at 52, tile at 56
-MachineRow.svelte:17   dot at 22, marks at 16`,
-      who: "person",
-    },
-    {
-      id: "m-12:0",
-      at: ago(2 * HOUR_MS),
-      kind: "file",
-      mediaType: "text/markdown",
-      messageId: "m-12",
-      name: "rail-spacing-notes.md",
-      ref: NOTES.ref,
-      size: 2840,
-      who: "agent",
-    },
-    {
-      id: "m-7:0",
-      at: ago(26 * HOUR_MS),
-      kind: "file",
-      mediaType: "application/pdf",
-      messageId: "m-7",
-      name: "northwind-sidebar-audit-before-the-row-grid-migration.pdf",
-      size: 184_320,
-      who: "person",
-    },
-  ],
-};
 
 const step = (
   id: string,

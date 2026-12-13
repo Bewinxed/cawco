@@ -34,14 +34,18 @@
     trail,
     underHead = false,
     onnatural,
+    fills = false,
   }: {
     /** The group; null for the pinned group, which holds `pinned` alone. */
     leaf: LeafNode | { pinned: SessionView };
     tree: ViewsTree;
     /** Each view's name, as its head says it. */
     names: Record<SessionView, string>;
-    /** A view's body. */
-    view: Snippet<[SessionView]>;
+    /**
+     * A view's body, and where a view that fills its room (`fills`) says the
+     * height it would stand at whole, in px.
+     */
+    view: Snippet<[SessionView, (px: number) => void]>;
     /** What stands on a view's head after its name (the plan's progress). */
     trail?: Snippet<[SessionView]>;
     /**
@@ -57,12 +61,32 @@
      * (SessionViews). Measured only where it is given.
      */
     onnatural?: (px: number) => void;
+    /**
+     * The view fills its room and scrolls inside it (Files): it says itself
+     * the height it would stand at whole (`view`'s second argument), and
+     * the group adds its head and its body's room.
+     */
+    fills?: boolean;
   } = $props();
-  /** The head's and the body's own room round the content, as laid out. */
-  const naturalOf = (content: HTMLElement): number => {
-    const body = content.parentElement;
+  let body = $state<HTMLElement>();
+  /** A filling view's whole height, with the group's head and its body's room round it. */
+  const wantWhole = (px: number) => {
     const head = body?.previousElementSibling;
     const pad = body ? getComputedStyle(body) : null;
+    onnatural?.(
+      px +
+        (head instanceof HTMLElement ? head.offsetHeight : 0) +
+        (pad
+          ? Number.parseFloat(pad.paddingTop) +
+            Number.parseFloat(pad.paddingBottom)
+          : 0)
+    );
+  };
+  /** The head's and the body's own room round the content, as laid out. */
+  const naturalOf = (content: HTMLElement): number => {
+    const holder = content.parentElement;
+    const head = holder?.previousElementSibling;
+    const pad = holder ? getComputedStyle(holder) : null;
     return (
       content.offsetHeight +
       (head instanceof HTMLElement ? head.offsetHeight : 0) +
@@ -144,16 +168,17 @@
     {@render trail?.(shown)}
   </header>
   <div
+    bind:this={body}
     class="flex min-h-0 flex-auto flex-col overflow-y-auto overscroll-contain px-space-3 pb-space-3"
     data-slot="view-body"
   >
-    {#if onnatural}
+    {#if onnatural && !fills}
       <!-- The content at its own height, measured for the tab's fit. -->
       <div class="flex-none" {@attach measureNatural}>
-        {@render view(shown)}
+        {@render view(shown, wantWhole)}
       </div>
     {:else}
-      {@render view(shown)}
+      {@render view(shown, wantWhole)}
     {/if}
   </div>
   {#if group}
