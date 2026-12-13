@@ -95,11 +95,11 @@ export const sideKeepOf = (viewId: string, tab: SideTab): string =>
  * Each tab's share of the split where none is kept, in percent: a page
  * wants the room a page is laid out in (the owner's pin, 2026-12-12: "when
  * switching to preview mode it's natural that the sidebar needs to be
- * bigger"), a review a diff's two columns, lists a column's.
+ * bigger"), a review its files' tree beside a diff's two columns, lists a column's.
  */
 export const SIDE_WIDTHS: Record<SideTab, number> = {
   preview: 55,
-  changes: 45,
+  changes: 55,
   files: 30,
   task: SPLIT_DEFAULT_WIDTH,
 };

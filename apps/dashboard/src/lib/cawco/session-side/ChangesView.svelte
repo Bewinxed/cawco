@@ -1,36 +1,40 @@
 <script lang="ts">
   /**
-   * The session's changes, reviewed (the owner's yes to "Changes is a real
-   * review view", 2026-12-12; Cofounder's Changes tab, Claude Code's
-   * Changes card, Zed's review): where they go first, the pull or merge
-   * requests it opened with their checks; then what it changed, as the
-   * tree its files stand in, each with the lines it added and removed on
-   * one line; a file opens its diff in place (the house's DiffView), and
-   * Back in the head returns to the tree. What a folder holds against its
-   * base is its machine's read (side-data.svelte.ts), read again each time
-   * a turn ends.
+   * The session's changes, reviewed in place (the owner's pin, 2026-12-13:
+   * the person sees what changed without a press, with structure to move
+   * through it): where they go first, the pull or merge requests it opened
+   * with their checks; then every changed file's diff in one scroll, in the
+   * order its tree stands (GitHub's Files changed, Zed's project diff), each
+   * under a head that sticks while its diff passes (ChangedFile). Beside
+   * them where the pane is wide, under the summary where it is narrow, the
+   * files by the folder each stands in (a folder's whole path over its
+   * files, with what each added and removed), a press bringing a file's
+   * diff to the top. What a folder holds against
+   * its base is its machine's read (side-data.svelte.ts), read again each
+   * time a turn ends.
    */
-  import type { FolderChangedFile } from "@cawco/core/session/controls";
   import { sessionPullWords } from "@cawco/core/words/session-pulls";
   import { sessionSideWords as words } from "@cawco/core/words/session-side";
   import type { Snippet } from "svelte";
-  import DiffView from "#lib/components/features/DiffView.svelte";
-  import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
+  import * as Collapsible from "#lib/components/ui/collapsible/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
+  import MiddleClip from "#lib/components/ui/middle-clip/middle-clip.svelte";
   import {
-    IconChevronLeft,
+    IconChevronDown,
     IconExternal,
     IconFileCode,
     IconFolder,
   } from "#lib/icons.js";
-  import { crossIn } from "#lib/platform/motion/curves.svelte.js";
+  import { motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import { scrollMotion } from "#lib/platform/motion/keyed.svelte.js";
   import SideSurface from "../side/SideSurface.svelte";
   import TreeLine from "../TreeLine.svelte";
   import { flatTree, lineAttrs } from "../tree-lines";
-  import { type ChangedNode, changedTree } from "./changed-tree";
+  import ChangedFile from "./ChangedFile.svelte";
+  import { type ChangedNode, changedGroups } from "./changed-tree";
   import { pullMark } from "./pull-mark";
-  import { changesOpen, fileSides, type SideData } from "./side-data.svelte";
+  import type { SideData } from "./side-data.svelte";
 
   let {
     instanceId,
@@ -48,24 +52,16 @@
     onclose?: () => void;
   } = $props();
 
-  /** The file whose diff fills the view; null: the tree (a file no longer changed takes its diff with it). */
-  const open = $derived<FolderChangedFile | null>(
-    data.files.find((file) => file.path === changesOpen.get(instanceId)) ?? null
-  );
-  const show = (file: FolderChangedFile | null) => {
-    if (file) {
-      changesOpen.set(instanceId, file.path);
-    } else {
-      changesOpen.delete(instanceId);
-    }
-  };
-
   const rows = $derived(
     flatTree(
-      changedTree(data.files),
+      changedGroups(data.files),
       (node) => (node.kind === "folder" ? node.kids : []),
       (node) => node.key
     )
+  );
+  /** The files in the tree's order, the order the review lays their diffs out in. */
+  const ordered = $derived(
+    rows.flatMap(({ node }) => (node.kind === "file" ? [node.file] : []))
   );
   const totals = $derived(
     data.files.reduce(
@@ -78,6 +74,29 @@
   );
   const read = $derived(data.changes?.read);
   const against = $derived(read?.repo === true ? read.against : null);
+
+  let review = $state<HTMLElement>();
+  /** The narrow pane's index, open while the person reads it. */
+  let indexOpen = $state(false);
+  /** Brings file `path`'s diff to the top of the review. */
+  const jump = (path: string) => {
+    const section = review?.querySelector<HTMLElement>(
+      `[data-changed-file="${CSS.escape(path)}"]`
+    );
+    if (section && review) {
+      const margin =
+        Number.parseFloat(getComputedStyle(section).scrollMarginTop) || 0;
+      review.scrollTo({
+        top:
+          review.scrollTop +
+          section.getBoundingClientRect().top -
+          review.getBoundingClientRect().top -
+          margin,
+        behavior: scrollMotion(motionOk.current),
+      });
+    }
+    indexOpen = false;
+  };
 </script>
 
 {#snippet counts(added: number | null, removed: number | null)}
@@ -91,23 +110,36 @@
   {/if}
 {/snippet}
 
-{#snippet back()}
-  <BarGlass form="group">
-    <BarItem
-      icon={IconChevronLeft}
-      label={words.backToChanges}
-      onclick={() => show(null)}
-    />
-  </BarGlass>
+<!-- The files' tree: a folder a quiet line, a file a press that brings its
+     diff to the top. -->
+{#snippet index()}
+  <ul
+    aria-label={words.index}
+    class="kit-tree kit-tree-rail m-0 flex list-none flex-col p-0"
+    data-roots="touch"
+  >
+    {#each rows as { key, line, node } (key)}
+      <li
+        class="kit-tree-row"
+        {...lineAttrs(line)}
+        style:--line-depth={line.depth}
+      >
+        <TreeLine {line} />
+        {@render indexRow(node)}
+      </li>
+    {/each}
+  </ul>
 {/snippet}
 
-{#snippet row(node: ChangedNode)}
+{#snippet indexRow(node: ChangedNode)}
   {#if node.kind === "folder"}
     <span
       class="flex min-h-row-compact min-w-0 items-center gap-space-2 ps-space-2"
     >
       <IconFolder class="size-icon-16 flex-none text-tx-2" />
-      <span class="min-w-0 truncate type-label text-tx-2">{node.name}</span>
+      <span class="flex min-w-0 type-label text-tx-2"
+        ><MiddleClip text={node.name} /></span
+      >
     </span>
   {:else}
     <Button
@@ -115,7 +147,7 @@
       class="w-full"
       data-status={node.file.status}
       gap="loose"
-      onclick={() => show(node.file)}
+      onclick={() => jump(node.file.path)}
       ring="inset"
       size="compact"
       title={node.file.path}
@@ -134,127 +166,116 @@
   {/if}
 {/snippet}
 
+<!-- How many files, what they added and removed, against which base. -->
+{#snippet summary()}
+  <span class="min-w-0 truncate">{words.filesChanged(data.files.length)}</span>
+  {@render counts(totals.added, totals.removed)}
+  {#if against}<span class="min-w-0 truncate">{words.against(against)}</span
+    >{/if}
+{/snippet}
+
 <SideSurface
-  leading={open ? back : undefined}
   label={words.changes}
   of="changes"
   {onclose}
   placement={sheet ? "sheet" : "beside"}
   recessed={false}
-  subtitle={open?.path}
   {switcher}
   switcherAt="end"
-  title={open ? open.path.slice(open.path.lastIndexOf("/") + 1) : undefined}
+  title={words.changes}
 >
-  <div
-    class="flex min-h-0 flex-auto flex-col overflow-y-auto overscroll-contain px-space-3 pt-side-room pb-space-4 head-fade-scroller"
-    data-slot="changes"
-  >
-    {#if open}
-      {@const file = open}
-      {#key file.path}
-        <div class="flex min-h-0 flex-col" in:crossIn>
-          {#await fileSides(instanceId, file)}
-            <p class="m-0 px-space-2 type-meta text-tx-2">{words.reading}</p>
-          {:then sides}
-            {#if sides.binary}
-              <p class="m-0 px-space-2 type-meta text-tx-2">
-                {words.binaryFile}
-              </p>
-            {:else}
-              <DiffView
-                cap="100%"
-                filePath={file.path}
-                named={false}
-                newContent={sides.after}
-                oldContent={sides.before}
-              />
-            {/if}
-          {:catch failure}
-            <p class="m-0 px-space-2 type-meta text-danger" role="alert">
-              {failure instanceof Error ? failure.message : String(failure)}
-            </p>
-          {/await}
-        </div>
-      {/key}
-    {:else}
-      <div class="flex flex-col gap-space-4" in:crossIn>
-        {#if data.pulls.length > 0}
-          <!-- Where the changes go: each request, its checks its mark. -->
-          <ul
-            aria-label={words.pulls}
-            class="m-0 flex list-none flex-col gap-space-1 p-0"
-          >
-            {#each data.pulls as pull (pull.url)}
-              {@const mark = pullMark(pull)}
-              <li class="flex min-w-0">
-                <Button
-                  align="row"
-                  class="w-full"
-                  gap="loose"
-                  href={pull.url}
-                  rel="noopener noreferrer"
-                  ring="inset"
-                  size="compact"
-                  target="_blank"
-                  title={sessionPullWords.state(pull)}
-                  variant="ghost"
-                  width="shrink"
-                >
-                  <LiveDot size="md" status={mark.status} tone={mark.tone} />
-                  <span class="min-w-0 flex-auto truncate text-start text-tx"
-                    >{pull.title || sessionPullWords.short(pull)}</span
-                  >
-                  <span class="flex-none num type-meta text-tx-2"
-                    >{pull.ref}</span
-                  >
-                  {#if pull.checks && (pull.state === "open" || pull.state === "draft")}
-                    <span class="flex-none type-meta text-tx-2"
-                      >{sessionPullWords.checks[pull.checks]}</span
-                    >
-                  {/if}
-                  <IconExternal class="size-icon-16 flex-none text-tx-2" />
-                </Button>
-              </li>
-            {/each}
-          </ul>
-        {/if}
-        {#if data.files.length > 0}
-          <section
-            aria-label={words.changedFiles}
-            class="flex flex-col gap-space-2"
-          >
-            <p
-              class="m-0 flex items-baseline gap-space-3 px-space-2 type-meta text-tx-2"
-            >
-              <span>{words.filesChanged(data.files.length)}</span>
-              {@render counts(totals.added, totals.removed)}
-              {#if against}<span class="min-w-0 truncate"
-                  >{words.against(against)}</span
-                >{/if}
-            </p>
-            <ul
-              class="kit-tree kit-tree-rail m-0 flex list-none flex-col p-0"
-              data-roots="touch"
-            >
-              {#each rows as { key, line, node } (key)}
-                <li
-                  class="kit-tree-row"
-                  {...lineAttrs(line)}
-                  style:--line-depth={line.depth}
-                >
-                  <TreeLine {line} />
-                  {@render row(node)}
-                </li>
-              {/each}
-            </ul>
-          </section>
-        {:else if data.changes?.failed}
-          <p class="m-0 px-space-2 type-meta text-danger" role="alert">
-            {data.changes.failed}
-          </p>
-        {/if}
-      </div>
+  <!-- Wide, the tree stands in a column of its own beside the review, each
+       scrolling on its own; narrow, it folds under the summary. -->
+  <div class="@container/changes flex min-h-0 flex-auto" data-slot="changes">
+    {#if data.files.length > 0}
+      <nav
+        aria-label={words.index}
+        class="hidden min-h-0 w-64 flex-none flex-col gap-space-2 overflow-y-auto overscroll-contain border-e border-ui ps-space-3 pe-space-2 pt-side-room pb-space-4 head-fade-scroller @phone/changes:flex"
+      >
+        <p
+          class="m-0 flex min-w-0 flex-wrap items-baseline gap-x-space-3 px-space-2 type-meta text-tx-2"
+        >
+          {@render summary()}
+        </p>
+        {@render index()}
+      </nav>
     {/if}
+    <div
+      bind:this={review}
+      class="flex min-h-0 min-w-0 flex-auto flex-col gap-space-4 overflow-y-auto overscroll-contain px-space-3 pt-side-room pb-space-4 head-fade-scroller"
+      data-slot="review"
+    >
+      {#if data.pulls.length > 0}
+        <!-- Where the changes go: each request, its checks its mark. -->
+        <ul
+          aria-label={words.pulls}
+          class="m-0 flex list-none flex-col gap-space-1 p-0"
+        >
+          {#each data.pulls as pull (pull.url)}
+            {@const mark = pullMark(pull)}
+            <li class="flex min-w-0">
+              <Button
+                align="row"
+                class="w-full"
+                gap="loose"
+                href={pull.url}
+                rel="noopener noreferrer"
+                ring="inset"
+                size="compact"
+                target="_blank"
+                title={sessionPullWords.state(pull)}
+                variant="ghost"
+                width="shrink"
+              >
+                <LiveDot size="md" status={mark.status} tone={mark.tone} />
+                <span class="min-w-0 flex-auto truncate text-start text-tx"
+                  >{pull.title || sessionPullWords.short(pull)}</span
+                >
+                <span class="flex-none num type-meta text-tx-2">{pull.ref}</span
+                >
+                {#if pull.checks && (pull.state === "open" || pull.state === "draft")}
+                  <span class="flex-none type-meta text-tx-2"
+                    >{sessionPullWords.checks[pull.checks]}</span
+                  >
+                {/if}
+                <IconExternal class="size-icon-16 flex-none text-tx-2" />
+              </Button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+      {#if data.files.length > 0}
+        <div class="@phone/changes:hidden">
+          <Collapsible.Root bind:open={indexOpen}>
+            <Collapsible.Trigger look="fold">
+              <IconChevronDown
+                aria-hidden="true"
+                class={[
+                  "size-icon-16 flex-none motion-safe:transition-[rotate] motion-safe:duration-(--duration-fast)",
+                  !indexOpen && "-rotate-90",
+                ]}
+              />
+              {@render summary()}
+            </Collapsible.Trigger>
+            <Collapsible.Content>
+              <div class="pt-space-1">{@render index()}</div>
+            </Collapsible.Content>
+          </Collapsible.Root>
+        </div>
+        <div class="flex flex-col">
+          {#each ordered as file (file.path)}
+            <ChangedFile {file} {instanceId} />
+          {/each}
+        </div>
+      {:else if data.changes?.failed}
+        <p class="m-0 px-space-2 type-meta text-danger" role="alert">
+          {data.changes.failed}
+        </p>
+      {:else if against}
+        <p class="m-0 px-space-2 type-meta text-tx-2">
+          {words.noneChanged(against)}
+        </p>
+      {/if}
+    </div>
   </div>
 </SideSurface>

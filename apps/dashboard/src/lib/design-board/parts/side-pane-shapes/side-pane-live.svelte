@@ -12,7 +12,13 @@
   import { CARRIED, FILES_OF, NOTES } from "#lib/cawco/files/files-fixture.js";
   import { standHub } from "#lib/cawco/hub/hub-fixture.js";
   import { partsHub, SESSIONS, seedParts } from "../fleet";
-  import { ARTIFACTS, changesOf, sidesOf } from "./side-fixture";
+  import {
+    ARTIFACTS,
+    type ChangeSet,
+    changesOf,
+    sidesOf,
+  } from "./side-fixture";
+  import type { SideScene } from "./side-scenario.svelte";
   import { sideScenario } from "./side-scenario.svelte";
 
   // The parts' fleet, once a page (fleet.ts).
@@ -20,6 +26,21 @@
 
   /** The quiet session's folder: its machine's answer is the quiet one. */
   const QUIET_DIR = "/home/omar/src/usage-tracker";
+  /**
+   * The working session's folder in a story whose change set is its own
+   * (a large change, or none left against its base): a folder of its own,
+   * so its machine's read is its own whatever another story read.
+   */
+  const DIR_OF: Partial<Record<SideScene, string>> = {
+    many: "/home/omar/src/cockpit-row-grid-wide",
+    clean: "/home/omar/src/cockpit-row-grid-merged",
+  };
+  /** The change set each folder's machine answers with. */
+  const SET_OF_DIR: Record<string, ChangeSet> = {
+    [QUIET_DIR]: "quiet",
+    "/home/omar/src/cockpit-row-grid-wide": "big",
+    "/home/omar/src/cockpit-row-grid-merged": "clean",
+  };
 
   /** The preview the working session made: its app, served on this page's own port. */
   const ARTIFACT = "ar-rows";
@@ -37,7 +58,7 @@
     standHub({
       control: (_machineId, method, args) => {
         if (method === CONTROL_FOLDER_CHANGES) {
-          return changesOf(String(args[0]) === QUIET_DIR);
+          return changesOf(SET_OF_DIR[String(args[0])] ?? "working");
         }
         if (method === CONTROL_FOLDER_FILE_SIDES) {
           return sidesOf(String(args[2]));
@@ -88,7 +109,6 @@
     setPaneFleet,
   } from "#lib/cawco/preview/pane-fleet.js";
   import Shell from "#lib/cawco/Shell.svelte";
-  import { changesOpen } from "#lib/cawco/session-side/side-data.svelte.js";
   import {
     keepPane,
     sideToggles,
@@ -100,7 +120,7 @@
   import { relayInFrames } from "#lib/cawco/workspace/fixtures/frame-relay.js";
   import { workspace } from "#lib/cawco/workspace/workspace.svelte.js";
   import { DRAWER_QUERY } from "#lib/hooks/is-mobile.svelte.js";
-  import { DIFF_PATH, delegatesOf, PULLS, planOf } from "./side-fixture";
+  import { delegatesOf, PULLS, planOf } from "./side-fixture";
 
   // What the app's layout gives the pages under it: the fleet a preview reads.
   setPaneFleet(fleetPane);
@@ -121,6 +141,7 @@
         {
           ...row,
           ...(quiet ? { cwd: QUIET_DIR } : {}),
+          ...(DIR_OF[scene] ? { cwd: DIR_OF[scene] } : {}),
           pulls: quiet ? [] : PULLS,
           turnEndedAt: Date.now(),
         },
@@ -183,6 +204,8 @@
     open: "files",
     preview: "preview",
     diff: "changes",
+    many: "changes",
+    clean: "changes",
     quiet: "files",
     collapsed: "files",
     caw: "files",
@@ -191,11 +214,6 @@
     tab: TAB[scene],
     ...(scene === "collapsed" ? { away: true as const } : {}),
   });
-  if (scene === "diff") {
-    changesOpen.set(ID, DIFF_PATH);
-  } else {
-    changesOpen.delete(ID);
-  }
 
   $effect.pre(() => {
     untrack(() => {
