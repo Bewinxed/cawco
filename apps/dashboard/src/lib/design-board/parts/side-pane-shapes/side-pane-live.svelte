@@ -9,6 +9,7 @@
     CONTROL_FOLDER_FILE_SIDES,
   } from "@cawco/core/session/controls";
   import { http } from "msw";
+  import { FILES_OF } from "#lib/cawco/files/files-fixture.js";
   import { standHub } from "#lib/cawco/hub/hub-fixture.js";
   import { SESSIONS, seedParts } from "../fleet";
   import {
@@ -60,6 +61,7 @@
         ),
         // The notes file's bytes, as the hub serves an attached file.
         NOTES.handler,
+        ...FILES_OF,
       ],
     }),
     "story hub"
