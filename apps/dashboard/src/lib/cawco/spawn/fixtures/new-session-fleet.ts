@@ -88,13 +88,14 @@ const report = (
   harness: HarnessKind,
   modes: PermissionMode[],
   effort: boolean,
-  models?: ModelInfo[]
+  models?: ModelInfo[],
+  installed = true
 ): HarnessReport =>
   ({
     auth: "authenticated",
     capabilities: capabilities(modes, effort),
     harness,
-    installed: true,
+    installed,
     ...(models ? { models } : {}),
   }) as HarnessReport;
 
@@ -212,6 +213,9 @@ export function seedNewSession(): void {
       harnesses: [
         report("claude", CLAUDE_MODES, true),
         report("pi", [], false, [model("gpt-5", "GPT-5", 400_000)]),
+        // Known to the daemon and not on the machine, as it reports one:
+        // the list's place offers its Install.
+        report("opencode", [], false, undefined, false),
       ],
     }),
     machine(NIMBUS, "nimbus-build-02", "offline"),
