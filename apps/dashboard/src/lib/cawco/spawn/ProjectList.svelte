@@ -18,7 +18,6 @@
     IconFolder as Folder,
   } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import { staggered } from "#lib/platform/motion/curves.svelte.js";
   import type { ProjectItem } from "./ns-types";
 
   const primary = claimPrimary();
@@ -151,21 +150,20 @@
 {:else}
   <!-- One row per project, or, with no machine chosen, per project and
        machine where it has a checkout (its meta line names the machine). -->
-  {#each projects as row, index (`${row.id}:${row.machineId}`)}
+  {#each projects as row (`${row.id}:${row.machineId}`)}
     {@const on = row.id === projectId}
     <button
       data-slot="row"
       aria-pressed={on}
       class={menuItemVariants({
         class:
-          "select-none ns-in press-tint relative flex min-h-control-lg w-full items-center gap-space-3 px-space-2 py-space-2 text-start text-tx",
+          "select-none press-tint relative flex min-h-control-lg w-full items-center gap-space-3 px-space-2 py-space-2 text-start text-tx",
       })}
       data-fh="1"
       data-menu-item
       data-machine-id={row.machineId}
       data-project-id={row.id}
       onclick={() => onpick(row)}
-      style:--delay={staggered(index)}
       type="button"
     >
       <span
@@ -181,13 +179,9 @@
       </span>
     </button>
   {/each}
-  <!-- It comes in in its place among the rows, never ahead of the rows
-       above it: drawn at once, it stood under the first rows with the
-       space of the rows still coming in between. -->
   <div
     data-slot="divider"
-    class="ns-in mx-space-1 my-space-1 border-t border-ui"
-    style:--delay={staggered(projects.length)}
+    class="mx-space-1 my-space-1 border-t border-ui"
   ></div>
   {#if onclear && projectId}
     <button
@@ -195,12 +189,11 @@
       data-clear
       class={menuItemVariants({
         class:
-          "select-none ns-in press-tint relative flex h-control-lg w-full items-center gap-space-3 px-space-2 py-space-2 text-start text-tx-2 hover:text-tx",
+          "select-none press-tint relative flex h-control-lg w-full items-center gap-space-3 px-space-2 py-space-2 text-start text-tx-2 hover:text-tx",
       })}
       data-fh="1"
       data-menu-item
       onclick={onclear}
-      style:--delay={staggered(projects.length)}
       type="button"
     >
       <span data-slot="tile" class={iconTileVariants({ empty: true })}
@@ -216,14 +209,13 @@
     data-add
     class={menuItemVariants({
       class:
-        "select-none ns-in press-tint relative flex h-control-lg w-full items-center gap-space-3 px-space-2 py-space-2 text-start text-tx-2 hover:text-tx",
+        "select-none press-tint relative flex h-control-lg w-full items-center gap-space-3 px-space-2 py-space-2 text-start text-tx-2 hover:text-tx",
     })}
     data-fh="1"
     data-menu-item
     onclick={() => {
       draft = { name: "", path: "" };
     }}
-    style:--delay={staggered(projects.length)}
     type="button"
   >
     <span data-slot="tile" class={iconTileVariants({ empty: true })}
