@@ -162,6 +162,7 @@
   onclosefocus={location.onclosefocus}
   {open}
   rows="[data-fh]"
+  selected={tab === "project" ? '[aria-pressed="true"]' : undefined}
   tall={tab === "location"}
   triggerClass={chipVariants({
     variant: "setting",
