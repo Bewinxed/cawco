@@ -2889,8 +2889,6 @@
   --spacing-x-room: var(--x-room);
   /* cawco/transcript/AccountMoveDivider.svelte, cawco/transcript/CompactionDivider.svelte, cawco/transcript/NoticeRun.svelte */
   --spacing-x-text: var(--x-text);
-  /* cawco/files/ArtifactCardBody.svelte */
-  --spacing-dot-at: var(--dot-at);
   /* cawco/HoverPanel.svelte: the room its host gives (SessionChipPanel, SkillChip), the narrow container's by default */
   --spacing-hover-room: var(--room, var(--container-xs));
   /* cawco/ProjectEndTray.svelte, cawco/StopTrayView.svelte: the indent a host sets for its asks (AskHere's `--ask-indent`), none by default */
@@ -3327,10 +3325,10 @@
   );
   /* components/ui/bar-glass/bar-glass.svelte: where the glass's join edge meets its foot, its ring's width up */
   --spacing-join-h: calc(100% - var(--ring-w));
-  /* cawco/TreeMark.svelte, cawco/files/ArtifactCardBody.svelte: the hole a status dot cuts at a mark's corner, the dot's radius and its ring */
+  /* cawco/TreeMark.svelte: the hole a status dot cuts at a mark's corner, the dot's radius and its ring */
   --spacing-dot-hole: calc(var(--spacing) * 1.5 / 2 + var(--spacing) * 0.375);
-  /* cawco/files/ArtifactCards.svelte: the narrowest an artifact card stands, as many columns as hold it */
-  --spacing-artifact-card-min: calc(var(--spacing) * 37);
+  /* cawco/files/ArtifactCards.svelte, cawco/files/AttachmentCards.svelte: the narrowest a file card stands, a name of a dozen characters and its age beside its glyph, as many columns as hold it */
+  --spacing-artifact-card-min: calc(var(--spacing) * 48);
   /* cawco/files/FilesList.svelte: the seam between its regions, a rule and a space-2 each side */
   --spacing-region-seam: calc(var(--border-w) + 2 * var(--spacing-space-2));
   /* cawco/files/FilesList.svelte: a region's floor, its head over the seam */
