@@ -3,8 +3,8 @@
    from the tokens (tokens.css). */
 
 /* The edge fades of a scroller (.kit-edge-fade: the tab track, the board,
-   a view's pane, a decision page's media well), registered so the scroll-driven
-   animation can interpolate them as lengths. */
+   a view's pane, a decision page's media well), each edge's length as
+   motion/fade-runs writes it from where the scroller stands. */
 @property --fade-start {
   syntax: "<length>";
   inherits: false;
@@ -52,48 +52,25 @@
 
 @layer components {
   /* A scroller whose content runs past an edge fades that edge out, only
-     that edge, only while there is more to scroll to. The fade lengths ride
-     the scroller's own scroll: at the start nothing is behind, so the
-     leading edge is sharp; at the end nothing is ahead. A scroller that
-     does not overflow has no scroll timeline, so neither edge fades.
-     `-block` is the same down the page. A scroller may cut an edge's fade
-     short where something must stay whole (`--fade-cap-start`,
-     `--fade-cap-end`: the tabs track, for the tab drawn chosen).
-     Each edge is its own animation over only the run where it moves, the
-     first and last fade's length of the scroll, in px, filled outside it.
-     In px, never a share of the scroll: a share made a scroller that runs
-     a pixel past its box (a question's body, 109 over 108) fade a whole
-     edge at its top, its first line greyed as if disabled; in px the fade
-     grows with the scroll, so a pixel of scroll is a pixel of fade.
-     Between them
-     neither changes, so a long scroll asks no restyle or repaint of the
-     scroller for its every frame (edge-fade-perf). Spelled out, never the
-     `animation` shorthand: the build's minifier writes a shorthand's unset
-     duration as `0s`, and a scroll-driven animation of no duration jumps
-     to its end where its range begins. A faded scroller is its own
-     stacking context, whatever its mask: nothing in it rises over its
+     that edge, only while there is more to scroll to. The fade lengths
+     follow the scroller's own scroll (motion/fade-runs writes them from
+     where it stands): at the start nothing is behind, so the leading edge
+     is sharp; at the end nothing is ahead. A scroller that does not
+     overflow draws no fade (`data-fade-runs`, below). `-block` is the same
+     down the page. A scroller may cut an edge's fade short where something
+     must stay whole (`--fade-cap-start`, `--fade-cap-end`: the tabs track,
+     for the tab drawn chosen). Each edge grows over the first and last
+     fade's length of the scroll, in px: in px, never a share of the
+     scroll, a share made a scroller that runs a pixel past its box (a
+     question's body, 109 over 108) fade a whole edge at its top, its first
+     line greyed as if disabled; in px a pixel of scroll is a pixel of fade.
+     Between them neither changes, so a long scroll writes and restyles
+     nothing for its every frame (edge-fade-perf). A faded scroller is its
+     own stacking context, whatever its mask: nothing in it rises over its
      fades. */
   .kit-edge-fade,
   .kit-edge-fade-block {
     isolation: isolate;
-    animation-name: kit-edge-fade-start, kit-edge-fade-end;
-    animation-duration: auto;
-    animation-timing-function: linear;
-    animation-fill-mode: both;
-    animation-range:
-      0px var(--fade-len),
-      calc(100% - var(--fade-len)) 100%;
-  }
-  .kit-edge-fade {
-    animation-timeline: scroll(self inline);
-  }
-  /* A scroller whose owner writes its fade lengths from where it stands
-     (`--fade-start`, `--fade-end`: TabsList's track) runs no scroll
-     timeline. In WebKit a scroll-driven animation that has not finished
-     re-resolves the page's style, its container queries and three layouts
-     with them, every frame it stands, at rest too. */
-  .kit-edge-fade[data-fade-driven] {
-    animation-name: none;
   }
   /* `--fade-inset-end` stands the foot's fade clear of a bar docked over
      the scroller's foot (a phone's views bar), so it ends at the bar's top
@@ -107,7 +84,6 @@
       var(--color-tx) calc(100% - var(--fade-inset-end, 0px) - var(--fade-end)),
       transparent calc(100% - var(--fade-inset-end, 0px))
     );
-    animation-timeline: scroll(self block);
   }
   /* A canvas that pans and zooms rather than scrolls (the design graph's
      map) fades the same way: each edge with more of it past, only that
@@ -187,26 +163,8 @@
       transparent
     );
   }
-  @keyframes kit-edge-fade-start {
-    from {
-      --fade-start: 0px;
-    }
-    to {
-      --fade-start: var(--fade-len);
-    }
-  }
-  @keyframes kit-edge-fade-end {
-    from {
-      --fade-end: var(--fade-len);
-    }
-    to {
-      --fade-end: 0px;
-    }
-  }
   /* A scroller that does not run past its box wears no fade
-     (motion/fade-runs `watchEdgeFades` says which do): Chromium leaves a
-     scroll timeline whose range collapsed at its end, which stood the
-     start fade in full over a box that does not scroll. */
+     (motion/fade-runs `watchEdgeFades` says which do). */
   .kit-edge-fade:not([data-fade-runs]),
   .kit-edge-fade-block:not([data-fade-runs]) {
     mask-image: none;

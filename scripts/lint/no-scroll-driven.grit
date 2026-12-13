@@ -1,0 +1,25 @@
+language css
+
+// No scroll-driven animation in the dashboard or the decision-page kit: no
+// scroll or view timeline (`animation-timeline`, `scroll-timeline`,
+// `view-timeline`, `timeline-scope`, their longhands, `animation-range`)
+// and no `scroll()` or `view()` timeline. In WebKit any scroll-driven
+// animation in a page with container queries, running or finished,
+// re-resolved the page's style, its container queries and three layouts
+// with them every frame it stood, at rest too: the phone's session page sat
+// at about 44% of a core in the iOS 27.2 Simulator with nothing moving. A
+// fade that follows a scroll is written from where its scroller stands: the
+// house edge fade (motion/fade-runs `watchEdgeFades`), a head's fade
+// (ui/scroll-edge/head-scrub.ts), a foot's (platform/scroll-foot.ts).
+or {
+  CssDeclaration() as $hit where {
+    $filename <: or { includes "apps/dashboard/src/", includes "packages/hub/skills/decision-page/kit/" },
+    $hit <: r"(?is)^(?:animation-timeline|animation-range(?:-start|-end)?|scroll-timeline(?:-name|-axis)?|view-timeline(?:-name|-axis|-inset)?|timeline-scope)\s*:.*",
+    register_diagnostic(span=$hit, message="A scroll-driven animation: in WebKit one re-resolves the page's style and layout every frame, at rest too. Write what follows the scroll from where the scroller stands (motion/fade-runs, ui/scroll-edge/head-scrub, platform/scroll-foot).")
+  },
+  CssFunction() as $hit where {
+    $filename <: or { includes "apps/dashboard/src/", includes "packages/hub/skills/decision-page/kit/" },
+    $hit <: r"(?is)^(?:scroll|view)\(.*",
+    register_diagnostic(span=$hit, message="A scroll or view timeline: in WebKit a scroll-driven animation re-resolves the page's style and layout every frame, at rest too. Write what follows the scroll from where the scroller stands (motion/fade-runs, ui/scroll-edge/head-scrub, platform/scroll-foot).")
+  }
+}

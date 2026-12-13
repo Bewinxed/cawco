@@ -120,7 +120,7 @@
     flush: true,
     look: "side",
     class: cn([
-      "fixed z-(--layer-float) flex flex-col timeline-scope-transcript-head transition-[translate,opacity] duration-(--duration-slow) ease-drawer",
+      "fixed z-(--layer-float) flex flex-col head-fade-scope transition-[translate,opacity] duration-(--duration-slow) ease-drawer",
       phone.current
         ? "inset-0 data-[state=closed]:translate-y-full"
         : "inset-y-0 end-0 w-120 data-[state=closed]:translate-x-full",
@@ -199,7 +199,7 @@
   </div>
   <div
     bind:this={scroller}
-    class="kit-edge-fade-block min-h-0 flex-1 overflow-y-auto px-space-4 pt-(--output-head) pb-space-3 scroll-timeline-transcript-head"
+    class="kit-edge-fade-block min-h-0 flex-1 overflow-y-auto px-space-4 pt-(--output-head) pb-space-3 head-fade-scroller"
   >
     {#if failed}
       <p class="m-0 type-meta text-danger">

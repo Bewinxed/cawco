@@ -704,14 +704,14 @@
      place by this component alone (`keepPlace`, and virtua inside its
      list): a browser that anchors scrolling moved it a second time for the
      strip before the list. Its scroll drives the pane's head blur
-     (HeadFade), which the pane brings in scope with `timeline-scope`. -->
+     (HeadFade), which finds it inside the pane's `head-fade-scope`. -->
 <div
   data-tx-columns
   data-slot="tr"
   aria-label={transcriptWords.transcript}
   style:--foot-room={FOOT_ROOM}
   style:--foot-cover="calc(var(--foot-room) + {dockRoom + pin.roomHeight}px)"
-  class="flex-auto overflow-y-auto anchor-none scroll-timeline-transcript-head scroll-foot-cover py-0 ps-space-6 pe-space-6 max-desk:ps-space-4 max-desk:pe-space-4 min-h-0 relative tx-columns"
+  class="flex-auto overflow-y-auto anchor-none head-fade-scroller scroll-foot-cover py-0 ps-space-6 pe-space-6 max-desk:ps-space-4 max-desk:pe-space-4 min-h-0 relative tx-columns"
   role="log"
   bind:this={pin.scroller}
   {@attach pin.measureView}

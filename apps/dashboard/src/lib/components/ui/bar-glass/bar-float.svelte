@@ -10,10 +10,10 @@
    *
    * Under the groups it draws the scroll edge effect (HeadFade): what
    * scrolls under the bar blurs and fades into the content's ground (`tint`),
-   * in from the first scroll and absent at rest. The surface names its
-   * scroller's timeline in scope (`timeline-scope-transcript-head` on a box
-   * holding both, `scroll-timeline-transcript-head` on the scroller); with
-   * none in scope the edge stays clear. The content clears the row at rest
+   * in from the first scroll and absent at rest. The surface marks its
+   * scroller in scope (`head-fade-scope` on a box holding both,
+   * `head-fade-scroller` on the scroller); with none in scope the edge
+   * stays clear. The content clears the row at rest
    * by `--spacing-bar-float` (HIG, Toolbars: "use a ScrollEdgeEffectStyle when
    * necessary to distinguish the toolbar area from the content area").
    *

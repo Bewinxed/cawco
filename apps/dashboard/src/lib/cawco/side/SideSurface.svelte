@@ -28,7 +28,7 @@
    * `c-head-room` token), what the card holds running to the card's top
    * beneath it. The content's scroller takes the room as its top padding
    * (`pt-(--side-room)`, never a margin) and names the scroll timeline the
-   * head's scroll edge effect plays on (`scroll-timeline-transcript-head`,
+   * head's scroll edge effect plays on (`head-fade-scroller`,
    * HeadFade under the head), so at rest its first line clears the head and
    * scrolled it blurs and fades beneath it, as a transcript does under its
    * pane's bar. A page in a frame that is not CawCo's own document stands
@@ -606,7 +606,7 @@
   class={cn(
     floatingSurface({ stands: "step" }),
     placement === "sheet" ? "side-room-sheet" : "side-room-bar",
-    "rounded-pane group/card @container relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden p-0 timeline-scope-transcript-head data-side-surface-expanded:rounded-none data-side-surface-expanded:border-0 data-side-surface-expanded:shadow-none in-data-cawco-headed:rounded-none in-data-cawco-headed:border-0 in-data-cawco-headed:shadow-none in-data-preview-sheet:h-auto in-data-preview-sheet:max-h-(--card-max) in-data-preview-sheet:flex-1 in-data-preview-sheet:rounded-t-pane in-data-preview-sheet:rounded-b-none in-data-preview-sheet:border-0 in-data-preview-sheet:bg-transparent in-data-preview-sheet:shadow-none motion-safe:in-data-split-sliding:transition-[border-radius,box-shadow] motion-safe:in-data-split-sliding:duration-(--duration-slow) motion-safe:in-data-split-sliding:ease-drawer"
+    "rounded-pane group/card @container relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden p-0 head-fade-scope data-side-surface-expanded:rounded-none data-side-surface-expanded:border-0 data-side-surface-expanded:shadow-none in-data-cawco-headed:rounded-none in-data-cawco-headed:border-0 in-data-cawco-headed:shadow-none in-data-preview-sheet:h-auto in-data-preview-sheet:max-h-(--card-max) in-data-preview-sheet:flex-1 in-data-preview-sheet:rounded-t-pane in-data-preview-sheet:rounded-b-none in-data-preview-sheet:border-0 in-data-preview-sheet:bg-transparent in-data-preview-sheet:shadow-none motion-safe:in-data-split-sliding:transition-[border-radius,box-shadow] motion-safe:in-data-split-sliding:duration-(--duration-slow) motion-safe:in-data-split-sliding:ease-drawer"
   )}
   style:--card-max="calc(100% - var(--sheet-hidden, 0px))"
   bind:this={section}

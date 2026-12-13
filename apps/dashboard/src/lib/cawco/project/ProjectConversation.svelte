@@ -589,7 +589,7 @@
      clears the bar at rest; scrolled, it blurs and fades under it. On
      Preview the pane's own bar is the panel's one bar. -->
 <div
-  class="relative flex h-full min-h-0 flex-auto flex-col timeline-scope-transcript-head"
+  class="relative flex h-full min-h-0 flex-auto flex-col head-fade-scope"
   data-caw-panel
   data-caw-tab={onPreview ? "preview" : "assistant"}
   style:--bar-room="var(--spacing-bar-float)"

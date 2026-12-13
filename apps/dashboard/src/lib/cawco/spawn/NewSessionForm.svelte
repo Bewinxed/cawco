@@ -2501,7 +2501,7 @@
       ? "-mx-space-1 touch-pan-y overscroll-contain rounded-none bg-transparent px-space-1 pb-space-4"
       : "rounded-lg px-space-4 pt-space-4 pb-space-6",
     sheet && !moveStep
-      ? "pt-ns-body-top scroll-pt-ns-body-top scroll-timeline-transcript-head"
+      ? "pt-ns-body-top scroll-pt-ns-body-top head-fade-scroller"
       : sheet && "pt-space-3",
   ]}
   data-stepped={moveStep || undefined}

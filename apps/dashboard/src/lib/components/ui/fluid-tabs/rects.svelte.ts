@@ -51,8 +51,6 @@ export class TabRects {
   /** The track's own inner size, re-read with the items: a track that
       narrows moves what is in view even when no item moved. */
   viewport = $state({ width: 0, height: 0 });
-  /** The track's scrollable width (`scrollWidth`), read with its boxes: how far it scrolls, less its viewport's width. */
-  extent = $state(0);
   /**
    * The order and the boxes of one measure, together: what `at` reads. The
    * order changes the moment a tab arrives, leaves or moves (`#sort`), the
@@ -368,7 +366,6 @@ export class TabRects {
     const { items } = this;
     const width = container.clientWidth;
     const height = container.clientHeight;
-    const extent = container.scrollWidth;
     const resized =
       width !== this.viewport.width || height !== this.viewport.height;
     const keep = resized ? this.#onResize?.(container) : undefined;
@@ -382,9 +379,6 @@ export class TabRects {
       }
       if (width !== this.viewport.width || height !== this.viewport.height) {
         this.viewport = { width, height };
-      }
-      if (extent !== this.extent) {
-        this.extent = extent;
       }
     };
   }

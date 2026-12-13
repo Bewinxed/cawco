@@ -158,8 +158,14 @@
   inherits: false;
   initial-value: 0px;
 }
-/* The run a head's layers come in over (head-fade-scrub), registered so
-   script reads it in px (scroll-edge/head-scrub.ts). */
+/* The run a head's layers come in over (head-fade-scroller), and the box
+   a head looks in for its scroller (head-fade-scope): registered so script
+   reads them off the one element that says them (scroll-edge/head-scrub.ts),
+   never handed down. */
+@property --head-fade-scope {
+  syntax: "*";
+  inherits: false;
+}
 @property --head-fade-run {
   syntax: "<length>";
   inherits: false;
@@ -927,9 +933,6 @@
      inert surface's (above) are held, not dropped: the tab restyles nothing
      while hidden, and the inert surface is in view, where a loop dropped
      would jump to its rest.
-     The scroll-driven fades (edge-fade.css) go the same way: given back, each reads its scroller's place again, so a
-     pane comes back drawn as it went (measured: its fades scrolled part-way
-     and whole, shown again, matched pixel for pixel).
      A settled dot-matrix mark (`dm-once`) carries no `loops`, its once wave
      being an entrance, but its lit squares breathe in a loop of their own
      (dot-matrix.css `dm-settled`, on its `::after`), which goes the same way:
@@ -938,9 +941,7 @@
   :where([data-offscreen]) .loops,
   :where([data-offscreen]) .loops::before,
   :where([data-offscreen]) .loops::after,
-  :where([data-offscreen]) .dm-once::after,
-  :where([data-offscreen]) .kit-edge-fade,
-  :where([data-offscreen]) .kit-edge-fade-block {
+  :where([data-offscreen]) .dm-once::after {
     animation: none;
   }
 
@@ -1264,12 +1265,12 @@
 @utility fade-inset-end-* {
   --fade-inset-end: --value([*]);
 }
-/* A scroll timeline in reach of a head that reads it (HeadFade's
-   `--transcript-head`). A timeline's name is a dashed ident, which a
-   custom property would hand over as its value, so the name is the
-   utility's. */
-@utility timeline-scope-transcript-head {
-  timeline-scope: --transcript-head;
+/* The box a head's fade looks in for its scroller (HeadFade,
+   scroll-edge/head-scrub.ts): the nearest round the head that says so,
+   its scroller the `head-fade-scroller` inside it. Said in a property, not
+   only a class, so a variant (`under:`) says it only where it holds. */
+@utility head-fade-scope {
+  --head-fade-scope: scope;
 }
 /* A box that scrolls on the block axis keeps the drag it reaches its end
    with: the drag stops there (and bounces there on iOS) instead of chaining
@@ -1372,10 +1373,11 @@
 @utility anchor-none {
   overflow-anchor: none;
 }
-/* The transcript's scroll as the timeline its head blur reads (HeadFade),
-   the pair of `timeline-scope-transcript-head`. */
-@utility scroll-timeline-transcript-head {
-  scroll-timeline: --transcript-head block;
+/* The scroller a head's fade follows (HeadFade, scroll-edge/head-scrub.ts),
+   inside its `head-fade-scope`: the head comes in over the first
+   `--head-fade-run` of its scroll. */
+@utility head-fade-scroller {
+  --head-fade-run: var(--spacing-space-6);
 }
 
 /* ---- What a converted component said that Tailwind has no utility for,
@@ -1967,14 +1969,6 @@
     line to calc(100% - 1px) 100%,
     close
   );
-}
-/* A transcript head's layer coming in over the first `--head-fade-run` of
-   scroll (HeadFade), written from where the scroller stands
-   (scroll-edge/head-scrub.ts), never run on its scroll timeline: in WebKit a
-   scroll-driven animation re-resolves the page's style and layout every
-   frame, at rest too. */
-@utility head-fade-scrub {
-  --head-fade-run: var(--spacing-space-6);
 }
 @utility will-change-opacity {
   will-change: opacity;
