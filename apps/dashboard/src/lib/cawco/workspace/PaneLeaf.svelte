@@ -57,6 +57,7 @@
   import { settling, slot } from "./dock.svelte";
   import { fullSize } from "./full-size.svelte";
   import { createSwipe } from "./gesture.svelte";
+  import { gridView } from "./grid-view.svelte";
   import { layoutPolicy } from "./layout-policy.svelte";
   import PaneRoot from "./PaneRoot.svelte";
   import PaneTabs from "./PaneTabs.svelte";
@@ -517,6 +518,7 @@
   as="section"
   data-slot="leaf"
   data-leaf={leaf.id}
+  {@attach gridView.box(leaf.id)}
   onfocusincapture={() => workspace.focus(leaf.id)}
   onpointerdowncapture={() => workspace.focus(leaf.id)}
 >

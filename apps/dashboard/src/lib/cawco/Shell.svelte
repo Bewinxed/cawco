@@ -1232,9 +1232,7 @@
       for (const col of slot.querySelectorAll<HTMLElement>(
         ':scope > [data-slot="col"]'
       )) {
-        const group = document.querySelector<HTMLElement>(
-          `[data-leaf="${col.dataset.col}"]`
-        );
+        const group = col.dataset.col && gridView.boxOf(col.dataset.col);
         if (!group) {
           continue;
         }
@@ -1274,28 +1272,27 @@
     };
     const place = () => write(measure());
     // Placed by the effect below as the groups stand; a change is measured
-    // inside the delivery, on the layout the frame has just done, and
-    // written in the next frame (frameObserver `read`). Measured in the next
-    // frame's callbacks instead, it laid the page out there on every frame
-    // of a rail drag, under the other callbacks' writes.
-    let measured: [HTMLElement, string, string][] = [];
-    const sizes = frameObserver(() => write(measured), {
-      read: () => {
-        measured = measure();
+    // and written inside the delivery, on the layout the frame has just done
+    // (frameObserver `inside`), so the columns are drawn where the groups
+    // stand in the same frame. Measured in the next frame's callbacks, it
+    // laid the page out there on every frame of a rail drag, under the other
+    // callbacks' writes; written there, the tabs trailed the divider a frame.
+    const sizes = frameObserver(null, {
+      inside: () => {
+        const places = measure();
+        return () => write(places);
       },
     });
     sizes.observe(slot);
     tabLayer = { node: slot, place };
     // A column that comes or goes is a group that does: watch the groups the
-    // columns stand over.
+    // columns stand over, each from the moment its box mounts (`boxOf` is
+    // state, so a group that mounts after its column runs this again).
     $effect(() => {
-      const groups = barLeaves.flatMap((leaf) => {
-        const group = document.querySelector(`[data-leaf="${leaf.id}"]`);
-        return group ? [group] : [];
-      });
+      const groups = barLeaves.flatMap((leaf) => gridView.boxOf(leaf.id) ?? []);
       // Each group observed reports its size in the next delivery, where
-      // the columns are measured on the layout that frame has done and
-      // written in the frame after: measured here, as the effect ran, it
+      // the columns are measured and written on the layout that frame has
+      // done: measured here, as the effect ran, it
       // laid out the page the hydration was still building (4% of a session
       // page's hydration task).
       for (const group of groups) {
