@@ -165,16 +165,15 @@
 
 <!-- A card's least width: a thumbnail that still reads, and a name of a
      dozen characters beside its glyph; as many columns as hold one, the
-     attachments' cards in the same ones (AttachmentCards). A card's
-     edge is the rows' edge, its tile and glyph in the head's glyph's
-     column (ui/file-card's room). In the list,
-     one column edge to edge, each row's own inset putting its glyph in the
-     head's lead column. -->
+     attachments' cards in the same ones (AttachmentCards). A card's edge
+     is the head's start line. In the list, one column whose rows reach a
+     row's inset past that line on each side, so each row's glyph stands on
+     the head's start line and its pill round it. -->
 {#if ghosts > 0}
   <!-- The Claim Of Nothing Rule: the cards still read wait as one card's
        captured bones, a copy a column, in the cards' own columns (laid out
        by the grid itself, so the server's HTML draws them). -->
-  <div class="pb-space-6" style:--card-min="var(--spacing-artifact-card-min)">
+  <div style:--card-min="var(--spacing-artifact-card-min)">
     <SkeletonOf
       label={waitWords.artifacts}
       bones={cardBones}
@@ -188,9 +187,9 @@
   <div
     bind:this={box}
     class={[
-      "relative grid pb-space-6",
+      "relative grid",
       view === "list"
-        ? "grid-cols-1"
+        ? "-mx-space-2 grid-cols-1"
         : "grid-cols-fill-card-min items-start gap-space-2",
     ]}
     aria-label="Artifacts"
@@ -217,7 +216,7 @@
           aria-selected={artifact.id === chosen}
           class={menuItemVariants({
             class:
-              "relative flex min-h-control-lg w-full min-w-0 items-center gap-space-3 ps-lead-pad pe-space-3 text-start text-tx select-none focus-inset",
+              "relative flex min-h-control-lg w-full min-w-0 items-center gap-space-3 px-space-2 text-start text-tx select-none focus-inset",
           })}
           data-artifact={artifact.id}
           data-bones-row

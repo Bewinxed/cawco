@@ -324,7 +324,7 @@
   const NAME: Record<SideTab, string> = {
     preview: words.preview,
     changes: words.changes,
-    files: words.files,
+    files: words.library,
     task: words.task,
   };
   /** Where the switch stands now: the tab on show's head while the pane is open, the corner while it is away on a desk. */

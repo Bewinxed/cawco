@@ -1,7 +1,7 @@
 /**
  * What a conversation's own pane says (tsk-710): the pane beside a
  * conversation that holds what its session has besides its conversation:
- * its preview, its changes and where they go, its files, and a task stood
+ * its preview, its changes and where they go, its library, and a task stood
  * beside it.
  */
 export const sessionSideWords = {
@@ -13,7 +13,7 @@ export const sessionSideWords = {
   /** Its tabs. */
   preview: "Preview",
   changes: "Changes",
-  files: "Files",
+  library: "Library",
   task: "Task",
   /** Where the changes go. */
   pulls: "Pull requests",

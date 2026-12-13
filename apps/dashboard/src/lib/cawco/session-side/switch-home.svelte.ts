@@ -22,6 +22,8 @@ export class SwitchHome {
   /** The slot that holds it now, by its place, and where it stood as the last one let it go. */
   #at: string | null = null;
   #left: { at: string; rect: DOMRect } | null = null;
+  /** Counts the slots that took it, so a slot letting go parks it only while no slot took it since. */
+  #claims = 0;
 
   /**
    * A slot that holds the switch while `active`: moved in as it holds,
@@ -40,25 +42,41 @@ export class SwitchHome {
       if (!(active && box)) {
         return;
       }
+      // Where it came from: the slot it still stands in (a slot letting go
+      // parks it only once the flush is over, so the next slot finds it
+      // there), or the parking with where the last slot left it. Its box is
+      // read only for a glide, across the corner: a move from one head to
+      // another reads no layout in the switch's flush (the owner's pin 30,
+      // 2026-12-13: every tab switch forced a layout here).
       const parked = box.parentElement === this.parking;
-      const was = parked
-        ? this.#left
-        : { at: this.#at ?? "", rect: box.getBoundingClientRect() };
+      const from = parked ? this.#left?.at : this.#at;
+      const across =
+        typeof from === "string" && (from === "corner") !== (at === "corner");
+      let rect: DOMRect | undefined;
+      if (across) {
+        rect = parked ? this.#left?.rect : box.getBoundingClientRect();
+      }
       this.#left = null;
+      this.#claims += 1;
       moveInto(slot, box);
       this.#at = at;
-      const across =
-        was !== null && (was.at === "corner") !== (at === "corner");
-      if (across) {
-        this.#glide(box, was.rect);
+      if (rect) {
+        this.#glide(box, rect);
       }
       return () => {
-        if (box.parentElement === slot && this.parking) {
-          const rect = box.getBoundingClientRect();
-          this.#left = rect.width > 0 ? { at, rect } : null;
-          this.#at = null;
-          moveInto(this.parking, box);
-        }
+        const claims = this.#claims;
+        queueMicrotask(() => {
+          if (
+            claims === this.#claims &&
+            box.parentElement === slot &&
+            this.parking
+          ) {
+            const left = box.getBoundingClientRect();
+            this.#left = left.width > 0 ? { at, rect: left } : null;
+            this.#at = null;
+            moveInto(this.parking, box);
+          }
+        });
       };
     };
   }

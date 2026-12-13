@@ -1,3 +1,30 @@
+<script lang="ts" module>
+  /**
+   * The files that came near, drawn one a frame: a review opening on five
+   * files drew all five diffs in the frame the tab came in (the owner's pin
+   * 30, 2026-12-13: a 1 s frame on switching to Changes at a phone's speed),
+   * where one a frame keeps the switch's own frame light and the diffs
+   * land in turn, top first.
+   */
+  const waiting: (() => void)[] = [];
+  let pumping = false;
+  function pump() {
+    waiting.shift()?.();
+    if (waiting.length > 0) {
+      requestAnimationFrame(pump);
+    } else {
+      pumping = false;
+    }
+  }
+  function drawInTurn(draw: () => void) {
+    waiting.push(draw);
+    if (!pumping) {
+      pumping = true;
+      requestAnimationFrame(pump);
+    }
+  }
+</script>
+
 <script lang="ts">
   /**
    * One changed file in the pane's Changes, its diff in the review's one
@@ -41,19 +68,27 @@
   /** It has come within a screen of the view: its sides are read. */
   let near = $state(false);
 
-  /** Marks the section near once it comes within a screen of the review's scroll. */
+  /** Marks the section near once it comes within a screen of the review's scroll, one file a frame (`drawInTurn`). */
   const watch = (node: HTMLElement) => {
+    let gone = false;
     const seen = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
-          near = true;
           seen.disconnect();
+          drawInTurn(() => {
+            if (!gone) {
+              near = true;
+            }
+          });
         }
       },
       { rootMargin: "100% 0px" }
     );
     seen.observe(node);
-    return () => seen.disconnect();
+    return () => {
+      gone = true;
+      seen.disconnect();
+    };
   };
 </script>
 
@@ -64,7 +99,7 @@
   data-status={file.status}
   {@attach watch}
 >
-  <h3 class="sticky top-side-room z-2 m-0 ground-here">
+  <h3 class="sticky top-side-room z-2 m-0 -mx-space-2 ground-here">
     <Button
       align="row"
       aria-expanded={!folded}
@@ -118,7 +153,7 @@
   {#if !folded}
     <div class="pt-space-1 pb-space-4">
       {#if file.added === null || file.removed === null}
-        <p class="m-0 px-space-2 type-meta text-tx-2">{words.binaryFile}</p>
+        <p class="m-0 type-meta text-tx-2">{words.binaryFile}</p>
       {:else if near}
         {#await fileSides(instanceId, file)}
           <div
@@ -129,7 +164,7 @@
           ></div>
         {:then sides}
           {#if sides.binary}
-            <p class="m-0 px-space-2 type-meta text-tx-2">
+            <p class="m-0 type-meta text-tx-2">
               {words.binaryFile}
             </p>
           {:else}
@@ -141,7 +176,7 @@
             />
           {/if}
         {:catch failure}
-          <p class="m-0 px-space-2 type-meta text-danger" role="alert">
+          <p class="m-0 type-meta text-danger" role="alert">
             {failure instanceof Error ? failure.message : String(failure)}
           </p>
         {/await}

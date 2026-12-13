@@ -1,24 +1,26 @@
 <script lang="ts">
   /**
-   * A file as a card (Files' artifacts and attachments alike, the owner's
-   * pin, 2026-12-13: "the preview cards look different from attachements"):
-   * its preview is the card, a tile raised one step off the surface it
-   * stands in (ui/elevated `panel`) at 16:10, and under it one line, its
-   * caption: the kind's glyph, the name, and its age in the quiet ink at
-   * the line's end. Card and caption are one control, tinting under the
-   * pointer and the press round the tile with the tile's own corner. The preview is the card: what is not the name stays off it, said
-   * in the card's tooltip and to a reader (`title`, `label`); a state that
-   * calls for the person stands as a mark on the tile's corner (`needs`),
-   * never a sentence (motivated-ui). One more line under the name only
-   * where it is the point (`below`: the words a search matched).
+   * A file as a card, Files' artifacts and attachments alike (the owner's
+   * pins, 2026-12-13: "the preview cards look different from attachements",
+   * "1/3 of the card is just your fields", "terrible use of space"). The
+   * preview is the card: one raised object (theme.css `surface-flow`, a step
+   * up off the surface it stands in) at 4:3, the picture, the text's first
+   * lines or the kind's glyph filling it to its edge, and its caption (the
+   * kind's glyph, the name, its age) laid over the preview's foot on a fade
+   * into the card's own ground, as Claude's file tiles carry their name on
+   * the preview. The card is one control and it alone answers the pointer:
+   * the press and the hover tint it at its own corner, and the one on show
+   * wears the selection ring round it. What is not the name stays off it,
+   * said in its tooltip and to a reader (`title`, `label`); a state that
+   * calls for the person is a mark on its corner (`needs`), never a
+   * sentence (motivated-ui). One more line over the name only where it is
+   * the point (`below`: the words a search matched).
    *
-   * The card is one control (`as`: a button that opens it, a link that
-   * downloads it, or a plain card where neither can be done); `corner`
-   * stands over the preview's top-end corner, outside that control (a
-   * secondary action of the card's own).
+   * `as`: a button that opens it, a link that downloads it, or a plain card
+   * where neither can be done; `corner` stands over its top-end corner,
+   * outside that control (a secondary action of the card's own).
    */
   import type { Component, Snippet } from "svelte";
-  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { cn } from "#lib/utils.js";
 
   let {
@@ -75,18 +77,17 @@
   } = $props();
 
   /**
-   * The card's control: the tile and its caption on one ground, inset by
-   * a row's lead room (`lead-pad`) so the tile and the caption's glyph
-   * stand in the lead column of the rows around it, its hover and its
-   * selection tint framing the tile, its corner the tile's plus that
-   * inset (The Concentric Rule); it tints under the
-   * pointer and the press and holds still (DESIGN.md, Motion).
+   * The card's control: the raised tile itself, its preview clipped to its
+   * corner. Under the pointer and the press it tints at that corner
+   * (`before`, over the preview), and it holds still (DESIGN.md, Motion);
+   * the one on show wears the selection ring.
    */
   const surface = $derived(
     cn(
-      "group/card grid w-full min-w-0 grid-cols-1 gap-space-1 rounded-lg p-lead-pad text-start text-tx no-underline select-none focus-inset",
+      "group/card surface-flow relative isolate block aspect-4/3 w-full min-w-0 overflow-clip rounded-lg text-start text-tx no-underline select-none focus-inset",
+      "before:pointer-events-none before:absolute before:inset-0 before:z-2 before:rounded-inherit before:bg-transparent",
       as !== "span" &&
-        "press-tint transition-[background-color] duration-(--duration-fast) ease-out hover:bg-ui aria-selected:bg-ui",
+        "motion-safe:before:transition-[background-color] before:duration-(--duration-fast) before:ease-out hover:before:bg-over-tile active:before:bg-over-tile-press aria-selected:outline-2 aria-selected:outline-offset-2 aria-selected:outline-accent",
       as === "span" && "cursor-default",
       className
     )
@@ -97,40 +98,43 @@
 </script>
 
 {#snippet face()}
-  <!-- The tile: the preview itself, raised one step off the card's ground
-     (ui/elevated `panel`), its own corner, what it shows clipped to it, and
-     the image edge drawn over it so a pale page keeps its edge. -->
+  <!-- The preview, to the card's edge. -->
   <span
-    class={elevatedVariants({
-      look: "panel",
-      flush: true,
-      class:
-        "grid aspect-16/10 place-items-center sc-concentric-sm after:pointer-events-none after:absolute after:inset-0 after:rounded-inherit after:outline-1 after:-outline-offset-1 after:outline-image-edge",
-    })}
+    class="absolute inset-0 grid place-items-center"
     data-slot="file-card-preview"
   >
     {@render preview()}
   </span>
+  <!-- The caption over the preview's foot, on a fade into the card's own
+       ground so its words read over a picture as over a page. -->
   <span
-    class="mark-line flex min-h-control-sm min-w-0 items-center gap-space-2"
-    data-slot="file-card-name"
+    class="absolute inset-x-0 bottom-0 z-1 grid gap-space-1 bg-linear-to-t from-ground-here from-55% to-transparent px-space-2 pt-space-6 pb-space-2"
+    data-slot="file-card-caption"
   >
-    <Glyph aria-hidden="true" class="size-icon-16 flex-none text-tx-2" />
-    {#if tail === null}
-      <span class="type-label min-w-0 flex-auto truncate">{name}</span>
-    {:else}
-      <span class="type-label flex min-w-0 flex-auto whitespace-nowrap"
-        >{#if nameHead}<span class="min-w-0 truncate">{nameHead}</span
-          >{/if}<span class="flex-none">{tail}</span></span
+    {#if below}
+      <span class="type-meta line-clamp-2 wrap-anywhere text-tx-2"
+        >{@render below()}</span
       >
     {/if}
-    {#if age}<span class="num type-meta flex-none text-tx-2">{age}</span>{/if}
-  </span>
-  {#if below}
-    <span class="type-meta line-clamp-2 wrap-anywhere text-tx-2"
-      >{@render below()}</span
+    <span
+      class="mark-line flex min-w-0 items-center gap-space-2"
+      data-slot="file-card-name"
     >
-  {/if}
+      <Glyph aria-hidden="true" class="size-icon-16 flex-none text-tx-2" />
+      {#if tail === null}
+        <span class="type-meta min-w-0 flex-auto truncate font-medium"
+          >{name}</span
+        >
+      {:else}
+        <span
+          class="type-meta flex min-w-0 flex-auto whitespace-nowrap font-medium"
+          >{#if nameHead}<span class="min-w-0 truncate">{nameHead}</span
+            >{/if}<span class="flex-none">{tail}</span></span
+        >
+      {/if}
+      {#if age}<span class="num type-meta flex-none text-tx-2">{age}</span>{/if}
+    </span>
+  </span>
 {/snippet}
 
 <div class="group/row relative min-w-0" data-slot="file-card">
@@ -168,20 +172,20 @@
     </span>
   {/if}
   {#if corner}
-    <div class="absolute end-space-3 top-space-3">{@render corner()}</div>
+    <div class="absolute end-space-2 top-space-2 z-3">{@render corner()}</div>
   {/if}
   {#if needs}
-    <!-- On the tile's top-end corner, inside the card's own room so no
-         scroll clips it, cut from what it stands on, and its echo over it
-         on the list's beat. -->
+    <!-- On the card's top-end corner, inside its own room so no scroll
+         clips it, cut from what it stands on, and its echo over it on the
+         list's beat. -->
     <span
       aria-hidden="true"
-      class="pointer-events-none absolute top-0.75 end-0.75 z-5 size-1.5 rounded-pill bg-needs ring-dot-cut ring-ground-here"
+      class="pointer-events-none absolute top-space-2 end-space-2 z-5 size-2 rounded-pill bg-needs ring-dot-cut ring-ground-here"
       data-slot="needs-dot"
     ></span>
     <span
       aria-hidden="true"
-      class="pointer-events-none absolute top-0.75 end-0.75 z-5 size-1.5 rounded-pill bg-needs opacity-0"
+      class="pointer-events-none absolute top-space-2 end-space-2 z-5 size-2 rounded-pill bg-needs opacity-0"
       data-echo
       data-ping
       data-slot="needs-dot"

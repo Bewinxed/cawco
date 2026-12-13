@@ -1225,6 +1225,8 @@
     items={headItems}
     label={sideWords.preview}
     onclose={cardClose()}
+    pageUnder={!!(previewReach.paneOrigin && previewFrame.frame) &&
+      !paneSubject.isCanvas}
     placement={sheet ? "sheet" : "beside"}
     subtitle={paneSheet.graphHead ? paneSheet.graphHead.line : paneDoc.headLine}
     subtitleId={`${paneId}-line`}
@@ -1262,6 +1264,11 @@
   <TuneFace session={tune} />
 {/snippet}
 
+<!-- The page runs to the card's top under the floating head, every page
+     alike (the owner's pins 9 and 29: the floating bar reserves no band);
+     the head's edge effect stands over a framed page at rest, so the title
+     and its glass read over whatever the page draws there, and a page CawCo
+     draws pads its own scroller by the head's room (`place.headRoom`). -->
 {#snippet frameTags()}
   {#if previewReach.paneOrigin && previewFrame.frame}
     {@const { key, src } = previewFrame.frame}
@@ -1271,12 +1278,8 @@
       data-ready={(!covered &&
         (previewFrame.loaded || previewFrame.standing !== null)) ||
         undefined}
-      class={[
-        "absolute start-0 block w-full scheme-light scheme-dark:scheme-dark bg-system-canvas opacity-0 transition-[opacity] duration-(--duration-fast) ease-out data-ready:opacity-100",
-        paneSubject.underHead || paneSheet.inGraph
-          ? "top-0 h-full"
-          : "top-side-room h-page-under-head",
-      ]}
+      class="absolute start-0 top-0 block h-full w-full scheme-light scheme-dark:scheme-dark bg-system-canvas opacity-0 transition-[opacity] duration-(--duration-fast) ease-out data-ready:opacity-100"
+      data-under-head
       allow="clipboard-write"
       onerror={() => previewFrame.loadedFrame(key)}
       onload={() => {
