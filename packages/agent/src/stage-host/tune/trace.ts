@@ -65,6 +65,7 @@ import {
   attributesOf,
   bindingOf,
   type Code,
+  childrenOf,
   elementAt,
   elementAtOffset,
   findNode,
@@ -81,6 +82,7 @@ import {
   type Reader,
   readCodeCached,
   resolveExport,
+  type Shared,
   type SvelteParse,
   Tracer,
   tagNameOf,
@@ -1154,6 +1156,10 @@ const isReset = (selector: string): boolean =>
 async function everyScope(part: Part): Promise<TuneSource[]> {
   const { setter } = part;
   if (setter.kind === "default") {
+    const added = await sharedSource(part, setter.owner);
+    if (added) {
+      return [added];
+    }
     throw refused(
       part,
       "no-setter",
@@ -1198,6 +1204,7 @@ const directiveHit = (
     conditions: [],
     picks: [],
     variants: null,
+    shared: null,
     prop: null,
     shorthand: false,
     directive: true,
@@ -1496,6 +1503,13 @@ async function hitReach(
   own: boolean
 ): Promise<{ files: string[]; reach: TuneReachRule }> {
   const { owner, token } = setter;
+  const { shared } = hit;
+  if (shared && !hit.variants) {
+    return await sharedReach(ctx, owner, shared, token, {
+      signature: hit.conditions.length > 0 ? hit.classes : [],
+      overrides: true,
+    });
+  }
   if (own || !(hit.variants || hit.prop)) {
     const signature =
       own && hit.conditions.length > 0
@@ -1513,11 +1527,12 @@ async function hitReach(
       hit.variants.file,
       hit.variants.name
     );
+    const { file } = hit.variants;
     const except = await overriddenAt(
       ctx,
       callers.stamps,
       token,
-      hit.variants.file
+      (one) => one.file === file
     );
     const always = new Set(
       except
@@ -1548,6 +1563,72 @@ async function hitReach(
       },
     },
     files: [file],
+  };
+}
+
+/**
+ * Who a change written in a shared binding's initialiser moves: every tag
+ * that reads the binding (`callersOf`: in its own file, directly or
+ * through a binding made from it, and in every file that imports it),
+ * each element of theirs carrying `token`; with `overrides`, but where a
+ * later class in the use's merged list sets `token` again. A binding read
+ * by the owner's tag alone moves the owner's line, as a literal written
+ * there does, its elements carrying every class of `signature`.
+ */
+async function sharedReach(
+  ctx: Ctx,
+  owner: Owner,
+  shared: Shared,
+  token: string,
+  at: { overrides: boolean; signature: string[] }
+): Promise<{ files: string[]; reach: TuneReachRule }> {
+  const callers = await callersOf(
+    ctx.host.root,
+    ctx.reader,
+    shared.file,
+    shared.name
+  );
+  const own = stampKey(owner.stamp);
+  // The owner's own tag reads it, whether or not the file walk placed it.
+  const stamps = callers.stamps.some((one) => stampKey(one) === own)
+    ? callers.stamps
+    : [owner.stamp, ...callers.stamps];
+  if (stamps.length === 1) {
+    return {
+      reach: {
+        kind: "stamp",
+        stamp: owner.stamp,
+        signature: at.signature.filter((one) => owner.classes.includes(one)),
+      },
+      files: [owner.stamp.file],
+    };
+  }
+  const except = at.overrides
+    ? await overriddenAt(
+        ctx,
+        stamps,
+        token,
+        (hit) =>
+          hit.file === shared.file &&
+          hit.start >= shared.init.start &&
+          hit.end <= shared.init.end
+      )
+    : [];
+  const always = new Set(
+    except
+      .filter((one) => one.any.length === 0)
+      .map((one) => stampKey(one.stamp))
+  );
+  return {
+    reach: {
+      kind: "stamps",
+      stamps: stamps.filter((one) => !always.has(stampKey(one))),
+      token,
+      except: except.filter((one) => one.any.length > 0),
+    },
+    files: callers.files.includes(owner.stamp.file)
+      ? callers.files
+      : [owner.stamp.file, ...callers.files],
   };
 }
 
@@ -1631,18 +1712,19 @@ async function hitSource(
 }
 
 /**
- * The uses of a variants function where the class is set again later in
- * the use's own merged list (a branch's literal after the recipe's, as the
- * option tile's own padding is): there the recipe's literal is overridden,
- * and a change to it moves nothing. Each such use's stamp, with the classes
- * of the literal that overrides it, of which an element carrying any is
- * overridden (none: every element of the use is).
+ * The uses of a variants function or a shared binding where the class is
+ * set again later in the use's own merged list (a branch's literal after
+ * the recipe's, as the option tile's own padding is): there the place's
+ * literal (each hit `inPlace` takes) is overridden, and a change to it
+ * moves nothing. Each such use's stamp, with the classes of the literal
+ * that overrides it, of which an element carrying any is overridden (none:
+ * every element of the use is).
  */
 async function overriddenAt(
   ctx: Ctx,
   stamps: TuneStamp[],
   token: string,
-  variantsFile: string
+  inPlace: (hit: Hit) => boolean
 ): Promise<{ any: string[]; stamp: TuneStamp }[]> {
   const out: { any: string[]; stamp: TuneStamp }[] = [];
   for (const stamp of stamps) {
@@ -1666,13 +1748,11 @@ async function overriddenAt(
         await tracer.attribute(path, attribute.value);
       }
     }
-    const first = tracer.hits.findIndex((hit) => hit.file === variantsFile);
+    const first = tracer.hits.findIndex(inPlace);
     if (first === -1) {
       continue;
     }
-    const later = tracer.hits
-      .slice(first + 1)
-      .filter((hit) => hit.file !== variantsFile);
+    const later = tracer.hits.slice(first + 1).filter((hit) => !inPlace(hit));
     for (const hit of later) {
       const others = new Set(
         tracer.hits.filter((one) => one !== hit).flatMap((one) => one.classes)
@@ -2118,8 +2198,58 @@ async function merging(ctx: Ctx, code: Code, callee: Node): Promise<boolean> {
 /** Where a class goes in a class list, how it is written there (`{step}` for the class), and whether the list merges it. */
 interface Spot {
   at: number;
+  /** Where the span the write replaces ends; absent, the write goes in at `at`. */
+  end?: number;
   merges: boolean;
   write: string;
+}
+
+/** A `const` at the top of `code`'s scripts an identifier names: its name, its initialiser (a rune's argument), where it is declared. Null for any other binding: a `let`, a prop, an import, a name bound inside the markup. */
+function constOf(
+  code: Code,
+  node: Node | null
+): { declared: number; init: Node; name: string } | null {
+  const name = node?.type === "Identifier" ? nameOf(node) : null;
+  const bound = name ? bindingOf(code, name) : null;
+  return name && bound?.kind === "value" && bound.constant
+    ? { name, init: unwrapRune(bound.node), declared: bound.declared }
+    : null;
+}
+
+/** Whether an initialiser's value is a class string: a string, a template, or a call that builds one (`cn(…)`, a variants call). */
+const isClassString = (init: Node): boolean =>
+  (init.type === "Literal" && typeof init.value === "string") ||
+  init.type === "StringLiteral" ||
+  init.type === "TemplateLiteral" ||
+  init.type === "CallExpression";
+
+/**
+ * A class added on this line beside a `const` the class list reads whole
+ * (`class={OPTION}`): the name joined with the step where it is read, so
+ * only this line's elements take it. Svelte joins a class array; JSX a
+ * template. The `const` itself is every use's (`sharedSpot`).
+ */
+function joinSpot(
+  code: Code,
+  expression: Node,
+  bound: { init: Node; name: string }
+): Spot | null {
+  if (code.file.endsWith(".svelte")) {
+    return {
+      at: expression.start,
+      end: expression.end,
+      merges: false,
+      write: `[${bound.name}, "{step}"]`,
+    };
+  }
+  return isClassString(bound.init)
+    ? {
+        at: expression.start,
+        end: expression.end,
+        merges: false,
+        write: `\`\${${bound.name}} {step}\``,
+      }
+    : null;
 }
 
 /** Where a class goes in a tag's own class list. */
@@ -2245,6 +2375,11 @@ async function expressionSpot(
       ? { at: last.end, merges: false, write: ', "{step}"' }
       : { at: expression.start + 1, merges: false, write: '"{step}"' };
   }
+  const bound = constOf(code, expression);
+  const joined = bound ? joinSpot(code, expression, bound) : null;
+  if (joined) {
+    return joined;
+  }
   const at = placeOf(ctx.host.root, code.file, code.text, expression.start);
   throw refused(
     part,
@@ -2254,17 +2389,34 @@ async function expressionSpot(
   );
 }
 
-/** A class added to the element's own class list on its line. */
+/** Where a class added for "Every use" goes: in the initialiser of a `const` the element's class list reads whole, and the class its uses all carry. */
+interface SharedAdd {
+  /** Where the `const` is declared. */
+  declared: number;
+  shared: Shared;
+  spot: Spot;
+  token: string;
+}
+
+/** A class added to the element's own class list on its line; with `shared`, to the `const` that list reads, for every use. */
 async function addedSource(
   part: Part,
   code: Code,
   element: Node,
-  owner: Owner
+  owner: Owner,
+  shared: SharedAdd | null = null
 ): Promise<TuneSource> {
   const { ctx, winner, setter, band } = part;
   const tw = ctx.tw as Tailwind;
-  const at = placeOf(ctx.host.root, code.file, code.text, element.start);
-  const spot = await addSpot(ctx, code, element, part);
+  const scope: TuneScope = shared ? "every" : "line";
+  const other: TuneScope = shared ? "line" : "every";
+  const at = placeOf(
+    ctx.host.root,
+    code.file,
+    code.text,
+    shared ? shared.declared : element.start
+  );
+  const spot = shared ? shared.spot : await addSpot(ctx, code, element, part);
   const keys = lineKeys(part, band);
   if (
     Object.keys(keys).length === 0 &&
@@ -2274,7 +2426,7 @@ async function addedSource(
       part,
       "no-utility",
       words.noUtility(winner.property, part.steps[0]?.name ?? ""),
-      "every"
+      other
     );
   }
   // Joined, not merged, beside the class that sets it now: the new one must be written later by Tailwind's order, at every step.
@@ -2283,34 +2435,47 @@ async function addedSource(
       (made) => !writtenAfter(tw, made, setter.token)
     );
     if (loses) {
-      throw refused(part, "joined", words.joined(setter.token), "every");
+      throw refused(part, "joined", words.joined(setter.token), other);
     }
   }
+  const end = spot.end ?? spot.at;
+  const anchor = shared ? shared.shared.init : element;
+  const anchorEnd = Math.min(anchor.end, anchor.start + 4000);
   const plan: TunePlan = {
     tailwind: twEntry(ctx),
     file: fromRoot(ctx.host.root, code.file),
     start: spot.at,
-    end: spot.at,
-    text: "",
+    end,
+    text: code.text.slice(spot.at, end),
     anchor: {
-      start: element.start,
-      end: Math.min(element.end, element.start + 4000),
-      text: code.text.slice(
-        element.start,
-        Math.min(element.end, element.start + 4000)
-      ),
+      start: anchor.start,
+      end: anchorEnd,
+      text: code.text.slice(anchor.start, anchorEnd),
     },
     write: spot.write,
     keys,
     from: part.from || winner.value,
     property: winner.property,
     sides: winner.sides,
-    scope: "line",
+    scope,
   };
+  const { reach, files } = shared
+    ? await sharedReach(ctx, owner, shared.shared, shared.token, {
+        signature: [],
+        overrides: false,
+      })
+    : {
+        reach: {
+          kind: "stamp" as const,
+          stamp: owner.stamp,
+          signature: [],
+        },
+        files: [owner.stamp.file],
+      };
   return {
     at,
-    reach: { kind: "stamp", stamp: owner.stamp, signature: [] },
-    files: [owner.stamp.file],
+    reach,
+    files,
     note: null,
     covers: part.covers,
     beaten: null,
@@ -2323,6 +2488,87 @@ async function addedSource(
     },
     plan: planText(plan),
   };
+}
+
+/** The classes a class expression's string literals and templates write. */
+function writtenClasses(code: Code, node: Node): Set<string> {
+  const out = new Set<string>();
+  const textIn = (one: Node): string => {
+    if (one.type === "TemplateElement") {
+      return textOf(code, one);
+    }
+    return (one.type === "Literal" || one.type === "StringLiteral") &&
+      typeof one.value === "string"
+      ? one.value
+      : "";
+  };
+  const visit = (one: Node): void => {
+    for (const name of textIn(one).split(SPACES)) {
+      if (name) {
+        out.add(name);
+      }
+    }
+    for (const child of childrenOf(one)) {
+      visit(child);
+    }
+  };
+  visit(node);
+  return out;
+}
+
+/**
+ * "Every use" for a value no class of the element sets, where its class
+ * list reads one `const` whole (`class={OPTION}`): a class added in that
+ * `const`'s initialiser (the innermost, where one names another), which
+ * every tag reading it takes. Its uses are found by a class they all carry.
+ * Null where the class list is anything else, or the `const`'s initialiser
+ * holds no class the element carries.
+ */
+async function sharedSource(
+  part: Part,
+  owner: Owner
+): Promise<TuneSource | null> {
+  const { ctx } = part;
+  if (!ctx.tw) {
+    return null;
+  }
+  const { code, element } = elementOf(ctx, owner);
+  let bound = constOf(
+    code,
+    attributeExpression(
+      classAttributes(element).find((one) => one.type !== "ClassDirective")
+    )
+  );
+  for (let step = 0; step < 8 && bound; step += 1) {
+    const next = constOf(code, bound.init);
+    if (!next) {
+      break;
+    }
+    bound = next;
+  }
+  const callee = bound ? nodeAt(bound.init, "callee") : null;
+  if (
+    !(bound && isClassString(bound.init)) ||
+    (callee !== null && callee.type !== "Identifier")
+  ) {
+    return null;
+  }
+  const classes = writtenClasses(code, bound.init);
+  const token = owner.classes.find((one) => classes.has(one));
+  if (!token) {
+    return null;
+  }
+  const { init, name, declared } = bound;
+  return await addedSource(part, code, element, owner, {
+    declared,
+    shared: {
+      file: code.file,
+      name,
+      init: { start: init.start, end: init.end },
+    },
+    spot: await expressionSpot(ctx, code, init, part),
+    token,
+  });
 }
 
 /** A class passed at a kit component's call site, where the component merges a passed class over its own. */

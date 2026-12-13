@@ -298,12 +298,21 @@ export interface Hit {
   picks: string[];
   /** Reached through a component's prop, at its call site in another file. */
   prop: { file: string; offset: number } | null;
+  /** Reached through a binding at the top of a file (`const OPTION = "…"`, read as `class={OPTION}`), the nearest one to the literal: its name, the file that declares it, and its initialiser's span. Every tag that reads the binding draws the literal. */
+  shared: Shared | null;
   /** An object key that is its own name (`{ active }`): it can't be renamed. */
   shorthand: boolean;
   /** The class's own span. */
   start: number;
   /** Reached through a variants function: its name and the file that declares it. */
   variants: { file: string; name: string } | null;
+}
+
+/** A binding at the top of a file a class literal is shared through: its name, its file, its initialiser's span. */
+export interface Shared {
+  file: string;
+  init: { end: number; start: number };
+  name: string;
 }
 
 /** Where a trace could not follow the class: the expression as written, and where. */
@@ -323,6 +332,7 @@ interface Path {
   /** The variant values of a variants call the path stands under (`variant: option`). */
   picks: string[];
   prop: Hit["prop"];
+  shared: Hit["shared"];
   variants: Hit["variants"];
 }
 
@@ -477,6 +487,7 @@ export class Tracer {
           conditions: path.conditions,
           picks: path.picks,
           variants: path.variants,
+          shared: path.shared,
           prop: path.prop,
           shorthand: false,
           directive: false,
@@ -571,6 +582,7 @@ export class Tracer {
             conditions: path.conditions,
             picks: path.picks,
             variants: path.variants,
+            shared: path.shared,
             prop: path.prop,
             shorthand: false,
             directive: false,
@@ -684,6 +696,7 @@ export class Tracer {
         conditions: inner.conditions,
         picks: path.picks,
         variants: path.variants,
+        shared: path.shared,
         prop: path.prop,
         shorthand: true,
         directive: false,
@@ -693,9 +706,13 @@ export class Tracer {
 
   /** An identifier: its binding in its file followed (a `const`, a `$derived`, an import, a prop). */
   private async identifier(path: Path, node: Node): Promise<void> {
-    const bound = bindingOf(path.code, nameOf(node) ?? "");
+    const name = nameOf(node) ?? "";
+    const bound = bindingOf(path.code, name);
     if (bound?.kind === "value") {
-      await this.expression(path, unwrapRune(bound.node));
+      await this.expression(
+        { ...path, shared: sharedOf(path.code, name, bound.node) },
+        unwrapRune(bound.node)
+      );
       return;
     }
     if (bound?.kind === "import") {
@@ -706,7 +723,11 @@ export class Tracer {
         : null;
       if (exported) {
         await this.expression(
-          { ...path, code: exported.code },
+          {
+            ...path,
+            code: exported.code,
+            shared: sharedOf(exported.code, exported.name, exported.node),
+          },
           unwrapRune(exported.node)
         );
         return;
@@ -812,7 +833,12 @@ export class Tracer {
     }
     return {
       config: init,
-      path: { ...path, code, variants: { file: code.file, name: exported } },
+      path: {
+        ...path,
+        code,
+        variants: { file: code.file, name: exported },
+        shared: null,
+      },
     };
   }
 
@@ -952,6 +978,7 @@ export const pathFrom = (code: Code, call: Path["call"]): Path => ({
   conditions: [],
   picks: [],
   variants: null,
+  shared: null,
   prop: null,
   call,
   depth: 0,
@@ -960,8 +987,15 @@ export const pathFrom = (code: Code, call: Path["call"]): Path => ({
 /* --- Bindings at the top of a file ------------------------------------ */
 
 /** What an identifier is bound to at the top of a file's scripts. */
-type Binding =
-  | { kind: "value"; node: Node }
+export type Binding =
+  | {
+      /** Declared `const`: nothing assigns it again. */
+      constant: boolean;
+      /** Where its declarator starts. */
+      declared: number;
+      kind: "value";
+      node: Node;
+    }
   | { imported: string; kind: "import"; source: string }
   | { fallback: Node | null; key: string; kind: "prop" };
 
@@ -980,6 +1014,13 @@ const topDeclarators = (code: Code): Node[] =>
   topStatements(code)
     .filter((one) => one.type === "VariableDeclaration")
     .flatMap((one) => nodesAt(one, "declarations"));
+
+/** The binding a class literal is shared through: `name`, declared in `code` with initialiser `init`. */
+const sharedOf = (code: Code, name: string, init: Node): Shared => ({
+  file: code.file,
+  name,
+  init: { start: init.start, end: init.end },
+});
 
 /** Whether an initialiser is Svelte's `$props()`. */
 const isProps = (init: Node | null): boolean =>
@@ -1050,12 +1091,44 @@ export function bindingOf(code: Code, name: string): Binding | null {
   if (imported) {
     return imported;
   }
-  for (const declarator of topDeclarators(code)) {
+  for (const statement of topStatements(code)) {
+    if (statement.type !== "VariableDeclaration") {
+      continue;
+    }
+    const value = declaredValue(statement, name);
+    if (value) {
+      return value;
+    }
+    const prop = declaredProp(statement, name);
+    if (prop) {
+      return prop;
+    }
+  }
+  return null;
+}
+
+/** Identifier `name` as declaration `statement` binds it to a value: its initialiser, and whether it is `const`. */
+function declaredValue(statement: Node, name: string): Binding | null {
+  for (const declarator of nodesAt(statement, "declarations")) {
     const id = nodeAt(declarator, "id");
     const init = nodeAt(declarator, "init");
     if (id?.type === "Identifier" && nameOf(id) === name && init) {
-      return { kind: "value", node: init };
+      return {
+        kind: "value",
+        node: init,
+        constant: statement.kind === "const",
+        declared: declarator.start,
+      };
     }
+  }
+  return null;
+}
+
+/** Identifier `name` as declaration `statement` binds it to a prop of `$props()`. */
+function declaredProp(statement: Node, name: string): Binding | null {
+  for (const declarator of nodesAt(statement, "declarations")) {
+    const id = nodeAt(declarator, "id");
+    const init = nodeAt(declarator, "init");
     if (id?.type === "ObjectPattern" && isProps(init)) {
       const prop = propBindings(id).find((one) => one.local === name);
       if (prop) {
