@@ -1,0 +1,93 @@
+<script lang="ts">
+  /**
+   * The New Session form on its fleet (fixtures/new-session-fleet.ts), opened
+   * as the Shell opens it from the rail's Start session (the real popover on
+   * a desk, the bottom sheet on a phone), with its composer chips in `look`.
+   * Its states file seeds the fleet and stands the hub before it mounts.
+   * Each mount opens it afresh on `scenario`: nothing the tab kept from
+   * another frame, and no machine remembered from an earlier start.
+   * `again` starts it over.
+   */
+  import { onMount } from "svelte";
+  import { unstore } from "#lib/platform/storage.js";
+  import { BUILD, COCKPIT } from "./fixtures/new-session-fleet";
+  import NewSessionPopover from "./NewSessionPopover.svelte";
+  import {
+    newSession,
+    type SpawnPrefill,
+    spawning,
+    startNewSession,
+  } from "./new-session.svelte";
+  import { startParked } from "./parked.svelte";
+
+  let {
+    look,
+    scenario,
+    again = 0,
+  }: {
+    look: "address" | "split";
+    scenario: "new" | "machine" | "project" | "spin-off";
+    again?: number;
+  } = $props();
+  let ready = $state(false);
+  let anchor = $state<HTMLElement>();
+
+  const prefills: Record<typeof scenario, SpawnPrefill | undefined> = {
+    new: undefined,
+    machine: { machineId: BUILD },
+    project: { projectId: COCKPIT },
+    "spin-off": { projectId: COCKPIT, spinOff: true },
+  };
+  function open(): void {
+    unstore("session", "cawco:new-session-form");
+    unstore("local", "cawco-spawn-machine");
+    spawning.shown = null;
+    newSession(prefills[scenario], anchor ?? null);
+  }
+  onMount(() => {
+    const stops = [startNewSession(), startParked()];
+    ready = true;
+    open();
+    return () => {
+      for (const stop of stops) {
+        stop();
+      }
+    };
+  });
+  // The replay: the form closes and opens afresh.
+  let played = 0;
+  $effect(() => {
+    if (again !== played && ready) {
+      played = again;
+      spawning.open = false;
+      open();
+    }
+  });
+</script>
+
+<!-- Its frame holds the room the form opens into under its trigger, so the
+     frame stands round the form drawn in the top layer. -->
+<div class="min-h-220 w-screen min-w-160 p-space-4 max-phone:min-w-0">
+  <button
+    bind:this={anchor}
+    class="rounded-sm bg-ui px-space-3 py-space-2"
+    data-start-session
+    onclick={open}
+    type="button"
+  >
+    Start session
+  </button>
+</div>
+{#if ready}
+  <NewSessionPopover
+    anchor={spawning.anchor}
+    {look}
+    onclose={() => {
+      spawning.open = false;
+      spawning.anchor = null;
+      spawning.shown = null;
+    }}
+    open={spawning.open}
+    prefill={spawning.prefill}
+  />
+{/if}
