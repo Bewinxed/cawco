@@ -421,10 +421,27 @@ export interface TuneRefusal {
   words: string;
 }
 
+/** The widths a change covers, px: from (null: the narrowest) up to before `to` (null: the widest). */
+const COVERS = object({ from: nullable(number()), to: nullable(number()) });
+export type TuneCovers = InferOutput<typeof COVERS>;
+
+/** A class of the element's that wins over what a source writes from a width up: a rule written in a layer Tailwind orders under its utilities (`base`, `components`) loses to a wider class there. */
+const BEATEN = object({
+  /** The class, as the element carries it: `xl:px-6`. */
+  by: string(),
+  /** From which width it wins, px. */
+  from: number(),
+});
+export type TuneBeaten = InferOutput<typeof BEATEN>;
+
 /** One place a scope can write, as the host traced it. */
 const SOURCE = object({
   /** Where it is written, `file:line`, from the toolchain root. */
   at: string(),
+  /** The widths what it writes covers: a class from its breakpoint up to the element's next wider class of the property; a rule as its condition is written. */
+  covers: COVERS,
+  /** A wider class of the element's that wins over it inside its range; null for none. */
+  beaten: nullable(BEATEN),
   reach: REACH_RULE,
   /** Every file that uses it, from the toolchain root: the page names those it draws nothing from. */
   files: array(string()),
@@ -443,10 +460,6 @@ const SCOPE = union([
 ]);
 export type TuneScopeTraced = InferOutput<typeof SCOPE>;
 
-/** The widths a change covers, px: from (null: the narrowest) up to before `to` (null: the widest). */
-const COVERS = object({ from: nullable(number()), to: nullable(number()) });
-export type TuneCovers = InferOutput<typeof COVERS>;
-
 /** The host's answer for one of the asked winners. */
 const TRACED_WINNER = object({
   /** Which link of the winner's chain sets it, by its place: what a preview draws after or edits. */
@@ -457,8 +470,6 @@ const TRACED_WINNER = object({
   step: nullable(string()),
   /** The value off the steps, as written (`px-2`, `13px`); null on a step or for none. */
   off: nullable(string()),
-  /** The widths a change at the asked width covers. */
-  covers: COVERS,
   scopes: object({ line: SCOPE, every: SCOPE }),
 });
 export type TuneTracedWinner = InferOutput<typeof TRACED_WINNER>;
@@ -488,8 +499,11 @@ export interface TuneStep {
 /** Who a writable source moves, counted, and what a keep of it sends back. */
 export interface TuneReached {
   at: string;
+  beaten: TuneBeaten | null;
   /** Files that use it which draw nothing on this page. */
   beyond: string[];
+  /** The widths what it writes covers ({@link TuneSource}). */
+  covers: TuneCovers;
   /** Every file that uses it, on this page or not, from the toolchain root. */
   files: string[];
   /** Elements it moves across the whole drawing (every frame of a design graph). */
@@ -510,7 +524,6 @@ export type TuneReach =
 
 /** One group of a field's sides that one declaration sets, as the panel shows it. */
 export interface TunePart {
-  covers: TuneCovers;
   /** The field it is of ({@link TUNE_FIELDS}). */
   field: string;
   /** Where it inherits from, when it does: the element's name. */
@@ -899,6 +912,8 @@ export const tuneMarkOf = readAs<TuneMark>(MARK);
 
 const REACHED = object({
   at: string(),
+  beaten: nullable(BEATEN),
+  covers: COVERS,
   beyond: array(string()),
   files: array(string()),
   graph: number(),
@@ -908,7 +923,6 @@ const REACHED = object({
   steps: array(string()),
 });
 const PART = object({
-  covers: COVERS,
   field: string(),
   inherited: nullable(string()),
   off: nullable(string()),

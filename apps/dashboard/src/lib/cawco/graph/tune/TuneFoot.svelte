@@ -4,19 +4,18 @@
    * compact change count and covered width band on the left, quiet Reset all
    * and primary Keep action on the right. Absent when clean.
    */
-  import type { TuneCovers } from "@cawco/core/stage-tune";
   import { tuneFaceWords } from "@cawco/core/words/tune";
   import { slide } from "svelte/transition";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { IconMonitor, IconReset, IconWarningTriangle } from "#lib/icons.js";
   import { dur, easeOut } from "#lib/platform/motion/curves.svelte.js";
-  import type { TuneStatus } from "./tune-session.svelte";
+  import type { TuneStatus, TuneWidths } from "./tune-session.svelte";
 
   const primary = claimPrimary();
 
   let {
-    covers,
+    widths,
     pending,
     writable,
     keeping,
@@ -24,7 +23,8 @@
     onresetall,
     onkeep,
   }: {
-    covers: TuneCovers | null;
+    /** The widths the change covers, and a wider class that wins inside them. */
+    widths: TuneWidths | null;
     /** Changes not yet kept, on every element. */
     pending: number;
     /** How many of them their scopes can write. */
@@ -52,15 +52,31 @@
         <p class="m-0 type-label font-medium text-tx num">
           {tuneFaceWords.changes(pending)}
         </p>
-        {#if covers}
+        {#if widths}
           <p
             class="mark-line m-0 flex min-w-0 items-center gap-space-1 type-meta text-tx-3"
           >
             <IconMonitor class="size-icon-16 flex-none" data-box />
             <span class="truncate num"
-              >{tuneFaceWords.covers(covers.from, covers.to)}</span
+              >{tuneFaceWords.covers(
+                widths.covers.from,
+                widths.covers.to
+              )}</span
             >
           </p>
+          {#if widths.beaten}
+            <p
+              class="mark-line m-0 flex min-w-0 items-start gap-space-1 type-meta text-tx-3 text-pretty"
+            >
+              <IconWarningTriangle class="size-icon-16 flex-none" data-box />
+              <span class="min-w-0 num"
+                >{tuneFaceWords.beaten(
+                  widths.beaten.by,
+                  widths.beaten.from
+                )}</span
+              >
+            </p>
+          {/if}
         {/if}
       </div>
       <div class="flex flex-none items-center gap-space-1">

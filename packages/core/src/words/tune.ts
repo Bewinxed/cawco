@@ -181,6 +181,9 @@ export const tuneFaceWords = {
     }
     return to === null ? `${from} px and up` : `${from} to ${to - 1} px`;
   },
+  /** A wider class of the element's that wins over the rule a change writes, inside the widths it covers. */
+  beaten: (by: string, from: number) =>
+    `${by} on this element wins from ${from} px.`,
   resetAll: "Reset all",
   keep: "Keep",
   keepCount: (count: number) => `Keep ${count}`,

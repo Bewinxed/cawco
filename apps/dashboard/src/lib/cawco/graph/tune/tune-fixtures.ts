@@ -109,6 +109,8 @@ const BEYOND_CHIP = [
 const TILES_NOTE =
   'Only while `group.layout === "tiles" && !(tile === "picture")`.';
 
+const NARROW = { from: null, to: 640 };
+
 const source = (
   at: string,
   steps: TuneStep[],
@@ -117,6 +119,8 @@ const source = (
 ): TuneReached => ({
   at,
   note,
+  covers: NARROW,
+  beaten: null,
   here: reach.here,
   graph: reach.graph,
   beyond: reach.beyond ?? [],
@@ -136,7 +140,6 @@ const refused = (
   writable: false,
   refusal: { code, words, offers, pin: "" },
 });
-const NARROW = { from: null, to: 640 };
 
 const part = (
   field: string,
@@ -154,7 +157,6 @@ const part = (
   step,
   off,
   inherited: null,
-  covers: NARROW,
   scopes,
 });
 
