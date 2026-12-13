@@ -28,7 +28,6 @@
   import {
     IconCloseTab as Clear,
     IconTerminal as Code,
-    IconKey,
     IconSearch as Search,
   } from "#lib/icons.js";
   import { autowidth } from "#lib/platform/motion/autosize.svelte.js";
@@ -221,7 +220,10 @@
             block: null,
           }
         : {
-            title: spawnWords.model.notInstalledOn(machineName),
+            title: spawnWords.model.harnessNotOn(
+              harnessName(shownOff.id),
+              machineName
+            ),
             act: undefined,
             block: refusal?.blockOf(shownOff.id) ?? null,
           })
@@ -600,20 +602,28 @@
             out:crossOut
             style:animation={swap.rowAnim(0)}
           >
+            <!-- Illustrated, meaningful, recoverable: its figure, what
+                 happened, and its way on: the machine's Install
+                 (HarnessBlock, its why said by the title), or Accounts. -->
             {#if fix.block && refusal}
-              <!-- Its press in the neutral role: Start is the form's one
-                 primary. -->
-              <div class="py-space-4">
-                <HarnessBlock
-                  block={fix.block}
-                  machineId={refusal.machineId}
-                  online={refusal.online}
-                />
-              </div>
+              {@const block = fix.block}
+              {@const at = refusal}
+              <EmptyState actionSize="sm" scene="tools" title={fix.title}>
+                {#snippet more(look)}
+                  <HarnessBlock
+                    {block}
+                    machineId={at.machineId}
+                    online={at.online}
+                    primary={look.primary}
+                    said
+                  />
+                {/snippet}
+              </EmptyState>
             {:else}
               <EmptyState
-                icon={fix.act ? IconKey : Code}
+                actionSize="sm"
                 primary={fix.act}
+                scene={fix.act ? "accounts" : "tools"}
                 title={fix.title}
               />
             {/if}
