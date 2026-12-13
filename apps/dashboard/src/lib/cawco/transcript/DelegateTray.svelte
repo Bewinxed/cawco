@@ -1237,7 +1237,11 @@
   {/if}
 {/snippet}
 
-<!-- A delegate's chip in the row: `at` is its place in the keyboard's order. -->
+<!-- A delegate's chip in the row: `at` is its place in the keyboard's order.
+     It gives way to the row (`flex-initial min-w-0`), its words cut by an
+     ellipsis: a lone chip has no fold (`foldStyle`) and stood at its cap,
+     240px, past a phone's row beside the plan and waiting chips (`pe-ring-room`),
+     under them. -->
 {#snippet chipButton(chip: Chip, at: number)}
   {@const { item, tone, entry } = chip}
   {@const flies = entry === "fly"}
@@ -1249,7 +1253,7 @@
     class={chipVariants({
       variant: "tray",
       class:
-        "group/chip flex-none max-w-full not-data-pull:not-data-bare:max-w-60 status-failed:text-danger motion-safe:data-fly:not-data-finished:before:animate-fade-in motion-safe:data-fly:not-data-finished:before:anim-dur-fast motion-safe:data-fly:not-data-finished:before:anim-delay-fast motion-reduce:data-fly:animate-fade-in motion-reduce:data-fly:anim-dur-fast data-finished:before:animate-finish",
+        "group/chip flex-initial min-w-0 max-w-full not-data-pull:not-data-bare:max-w-60 status-failed:text-danger motion-safe:data-fly:not-data-finished:before:animate-fade-in motion-safe:data-fly:not-data-finished:before:anim-dur-fast motion-safe:data-fly:not-data-finished:before:anim-delay-fast motion-reduce:data-fly:animate-fade-in motion-reduce:data-fly:anim-dur-fast data-finished:before:animate-finish",
     })}
     data-tray-chip
     data-fold-chip={at}
