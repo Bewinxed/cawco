@@ -761,16 +761,24 @@ const askView = (item: AskItem): string =>
 
 /* ── Naming ────────────────────────────────────────────────────────── */
 
-export const instanceTitle = (row: BoardRow): string =>
+/** A session's own title, else where it runs (core `resolveSessionTitle`). */
+const ownTitle = (row: BoardRow): string =>
   resolveSessionTitle({ title: row.title, cwd: row.cwd, id: row.id });
 
 /**
- * A session's title as the person picks it from a list (Recent, Projects):
- * a project's Caw by what it is on now (caw-title.svelte.ts `cawTitleOf`),
- * every other session by its own ({@link instanceTitle}).
+ * A session's name wherever it stands: a project's Caw by what it is on
+ * now (caw-title.svelte.ts `cawTitleOf`), every other session by its own.
  */
-export const railTitle = (row: BoardRow): string =>
-  cawTitleOf(row) ?? instanceTitle(row);
+export const instanceTitle = (row: BoardRow): string =>
+  cawTitleOf(row) ?? ownTitle(row);
+
+/**
+ * The name over a session's own ask in Needs you: a project's Caw by what
+ * it is on now, short of the ask the card says beneath it (`cawTitleOf`
+ * as `asker`); every other session by {@link instanceTitle}.
+ */
+const askerTitle = (row: BoardRow): string =>
+  cawTitleOf(row, "asker") ?? ownTitle(row);
 
 export const machineName = (machineId: string): string => {
   const machine = boardStore.machines.find((m) => m.machineId === machineId);
@@ -1252,7 +1260,7 @@ class Home {
       // An ask no session row stands behind (a memory proposal) is titled
       // by who asked, as the hub named them.
       const title = row
-        ? instanceTitle(row)
+        ? askerTitle(row)
         : item.request.presentation.asker || item.hostname;
       return {
         kind: "ask",
@@ -1687,7 +1695,7 @@ function conversationsOf(waiting: readonly WaitingItem[]): ConversationItem[] {
         kind: "conversation",
         key: `conversation:${id}`,
         instanceId: id,
-        title: row ? instanceTitle(row) : sessionLabel(id),
+        title: row ? askerTitle(row) : sessionLabel(id),
         cwd: row?.cwd || newest.cwd,
         machineId: row?.machineId ?? newest.machineId,
         project: row ? projectMarkOfRow(row) : newest.project,

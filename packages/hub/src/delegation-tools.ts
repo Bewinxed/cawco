@@ -1619,7 +1619,7 @@ const BLOCKS =
 /**
  * How a project's Caw names itself: by its focus, the one line its row in
  * the sidebar says beside Caw's mark, under its project's name (the
- * dashboard's `railTitle`; set_title refuses "Caw" and the project's name,
+ * dashboard's caw-title.ts `cawTitle`; set_title refuses "Caw" and the project's name,
  * session-calls.ts `cawTitleProblem`). The owner's pick, 2026-12-13: the
  * row says what Caw is on now.
  */

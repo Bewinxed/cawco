@@ -1808,7 +1808,7 @@ public enum Words {
 
     public enum Sidebar {
         // packages/core/src/words/sidebar.ts `sidebarWords`
-        /// A project's Caw's row with nothing on: no focus of its own, no work running, no ask waiting, no task (dashboard home-state `railTitle`).
+        /// A project's Caw's row with nothing on: no focus of its own, no work running, no ask waiting, no task (dashboard caw-title.ts `cawTitle`).
         public static let cawFree = "Ready for your next ask"
 
         /// A session renamed, refused by the hub: what came of it, said after the hub's sentence (`hubRefusal`).

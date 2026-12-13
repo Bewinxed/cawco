@@ -4,7 +4,7 @@
  * person.
  */
 
-import { cawTitle, type WaitingAsk } from "./caw-title";
+import { type CawTitleFor, cawTitle, type WaitingAsk } from "./caw-title";
 import type { BoardRow } from "./links";
 import { asksStore } from "./stores/asks.svelte";
 import { boardStore } from "./stores/board.svelte";
@@ -18,11 +18,18 @@ const waiting = (): WaitingAsk[] =>
     summary: one.request.presentation.summary,
   }));
 
-/** What `row` is on now when it is its project's Caw; null for any other session. */
-export const cawTitleOf = (row: BoardRow): string | null =>
-  cawTitle(row, {
-    asks: waiting,
-    byId: boardStore.instanceIndex.byId,
-    project: (id) => projectsStore.project(id) ?? undefined,
-    rows: boardStore.runningInstances,
-  });
+/** What `row` is on now when it is its project's Caw, named where `as` says; null for any other session. */
+export const cawTitleOf = (
+  row: BoardRow,
+  as: CawTitleFor = "name"
+): string | null =>
+  cawTitle(
+    row,
+    {
+      asks: waiting,
+      byId: boardStore.instanceIndex.byId,
+      project: (id) => projectsStore.project(id) ?? undefined,
+      rows: boardStore.runningInstances,
+    },
+    as
+  );

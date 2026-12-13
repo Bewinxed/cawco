@@ -84,10 +84,10 @@
   import Home from "./home/Home.svelte";
   import {
     home,
+    instanceTitle,
     isDelegate,
     lastAt,
     machineName,
-    railTitle,
   } from "./home/home-state.svelte";
   import OlderDelegates from "./home/OlderDelegates.svelte";
   import {
@@ -832,7 +832,7 @@
           machineId={row.machineId}
           peek={false}
           stale={home.stale}
-          title={railTitle(row)}
+          title={instanceTitle(row)}
           trail={ageOf(row)}
         />
       {:else if node.kind === "unattended-older"}

@@ -99,6 +99,7 @@
   import { crossIn } from "#lib/platform/motion/curves.svelte.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { barGlass } from "../bar-glass.svelte";
+  import { sessionTitle } from "../session-names.svelte";
   import { dropStart } from "../spawn/parked.svelte";
   import CawAtWork from "./CawAtWork.svelte";
   import ConversationHero from "./ConversationHero.svelte";
@@ -213,7 +214,8 @@
   const leftTitle = $derived.by(() => {
     const row = left ? rowById(left) : undefined;
     return row
-      ? resolveSessionTitle({ title: row.title, cwd: row.cwd, id: row.id })
+      ? (sessionTitle(row.id) ??
+          resolveSessionTitle({ title: row.title, cwd: row.cwd, id: row.id }))
       : conversationWords.lastConversation;
   });
   // Ask Caw and the views bar's "+": his conversation as it stands, or the

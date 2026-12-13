@@ -572,7 +572,7 @@ export const titleCalls = ({ db }: Pick<SessionCallsDeps, "db">) => {
   /**
    * A project's Caw is named by what it is on now: the sidebar draws its
    * mark, which says Caw, under its project's name, so a title that says
-   * either again tells the person nothing (the dashboard's `railTitle`).
+   * either again tells the person nothing (the dashboard's caw-title.ts `cawTitle`).
    */
   const cawTitleProblem = (id: string, title: string): string | null => {
     const [row] = db.getInstancesByIds([id]);

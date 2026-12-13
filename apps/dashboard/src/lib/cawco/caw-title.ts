@@ -1,10 +1,12 @@
 /**
- * What a project's Caw is called wherever a person picks it from: its row
- * in the sidebar (home-state `railTitle`), its tab (session-name.ts
- * `sessionName`, and the name the layout's server serves it with), its
- * card and its chips (session-names.svelte.ts `sessionTitle`). Its mark
- * says it is Caw and its project says whose, so the words say what it is on
- * now (the owner's pick, 2026-12-13). Its own panel head on the project
+ * What a project's Caw is called wherever its name stands: its row in the
+ * sidebar and every other list (home-state `instanceTitle`), its tab
+ * (session-name.ts `sessionName`, and the name the layout's server serves
+ * it with), its card and its chips (session-names.svelte.ts
+ * `sessionTitle`), and the head of a Needs you card for its ask
+ * (home-state `askerTitle`). Its mark says it is Caw and its project says
+ * whose, so the words say what it is on now (the owner's pick, 2026-12-13):
+ * a bare "Caw" tells the person nothing. Its own panel head on the project
  * page names it as Caw, as before.
  */
 
@@ -31,6 +33,13 @@ export interface CawFleet {
   rows: readonly BoardRow[];
 }
 
+/**
+ * Where the name stands: `name` wherever it names the session; `asker`
+ * over its own ask, whose question the card says beneath it, so the name
+ * skips the ask step and falls back to the project's name.
+ */
+export type CawTitleFor = "name" | "asker";
+
 /** Whether session `id` is `top` or sits under it, at any depth. */
 const within = (id: string, top: string, byId: CawFleet["byId"]): boolean => {
   const seen = new Set<string>();
@@ -53,13 +62,19 @@ const within = (id: string, top: string, byId: CawFleet["byId"]): boolean => {
  *   says only "Caw" or the project's name is no focus;
  * - the work it runs: its newest running delegate's title (a task's
  *   attempt is one);
- * - the newest ask of its, or of its delegates, waiting on the person;
+ * - the newest ask of its, or of its delegates, waiting on the person
+ *   (not `for` `asker`);
  * - the project's newest task (core `ProjectRow.newestTask`);
- * - with none of them, that it is free for an ask (`sidebarWords.cawFree`).
+ * - with none of them, that it is free for an ask (`sidebarWords.cawFree`);
+ *   `for` `asker`, the project's name.
  *
  * Null for any other session, which keeps its own title.
  */
-export const cawTitle = (row: BoardRow, fleet: CawFleet): string | null => {
+export const cawTitle = (
+  row: BoardRow,
+  fleet: CawFleet,
+  as: CawTitleFor = "name"
+): string | null => {
   const project = row.projectId ? fleet.project(row.projectId) : undefined;
   if (project?.conversationInstanceId !== row.id) {
     return null;
@@ -85,6 +100,9 @@ export const cawTitle = (row: BoardRow, fleet: CawFleet): string | null => {
       cwd: running.cwd,
       id: running.id,
     });
+  }
+  if (as === "asker") {
+    return project.newestTask ?? project.name;
   }
   const [asked] = fleet
     .asks()

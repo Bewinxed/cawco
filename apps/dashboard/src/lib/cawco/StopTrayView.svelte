@@ -98,6 +98,7 @@
   import RowFault from "./RowFault.svelte";
   import SessionMark from "./SessionMark.svelte";
   import StatusGlyph from "./StatusGlyph.svelte";
+  import { sessionTitle } from "./session-names.svelte";
   import type { StopJob, StopRow } from "./stop-work.svelte";
   import TreeLine from "./TreeLine.svelte";
   import type { MarkStatus } from "./TreeMark.svelte";
@@ -703,6 +704,7 @@
     {@const shownAs = row.view}
     {@const title =
       shownAs.title ??
+      sessionTitle(row.s.id) ??
       resolveSessionTitle({
         title: row.s.title,
         cwd: row.s.cwd,
