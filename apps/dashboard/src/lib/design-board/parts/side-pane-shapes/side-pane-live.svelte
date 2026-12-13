@@ -16,7 +16,6 @@
     ATTACHMENTS,
     changesOf,
     NOTES,
-    NOTES_REF,
     sidesOf,
   } from "./side-fixture";
   import { sideScenario } from "./side-scenario.svelte";
@@ -60,7 +59,7 @@
           Response.json({ ticket: "session-pane" })
         ),
         // The notes file's bytes, as the hub serves an attached file.
-        http.get(`*${NOTES_REF}`, () => new Response(NOTES)),
+        NOTES.handler,
       ],
     }),
     "story hub"
