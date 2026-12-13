@@ -63,7 +63,7 @@ import { connectionStore, type HubState } from "../hub/socket.svelte";
 import { pairingRequests, waitingMachines } from "../hub-auth.svelte";
 import { askOpens, isDelegateOf, landingOf, movedAt } from "../landing";
 import { type BoardRow, conversationHref } from "../links";
-import { machineVerdict, syncWordsAt } from "../machine-verdict";
+import { machineVerdict, syncWordsOver } from "../machine-verdict";
 import { type MarkHue, markHue } from "../mark";
 import { asksHere, onPhone, person, rowAsks } from "../person.svelte";
 import { stageLabel } from "../project-tasks";
@@ -992,11 +992,7 @@ function exceptionOf(
   // drawn from them, was made again on each tick.
   const verdict =
     boardStore.servedVerdictOf(machine.machineId) ??
-    machineVerdict(
-      machine,
-      Date.now(),
-      dueValue((now) => syncWordsAt(machine, now))
-    );
+    machineVerdict(machine, Date.now(), dueValue(syncWordsOver(machine)));
   return (
     verdict.sync ??
     verdict.blocked ??
