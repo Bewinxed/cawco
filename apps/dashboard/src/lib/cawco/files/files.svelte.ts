@@ -354,15 +354,6 @@ export function searchAttachments(
     .map(({ row }) => row);
 }
 
-/** What Files holds for the session, once both its lists are read: the bar's and the sidebar's count. */
-export function filesCount(instanceId: string): number | null {
-  const artifacts = artifactReads.of(instanceId)?.list;
-  const attachments = attachmentReads.of(instanceId)?.list;
-  return artifacts && attachments
-    ? artifacts.length + attachments.length
-    : null;
-}
-
 /** Where each session stood when each of its lists was last read. */
 const artifactsReadAt = new Map<string, string>();
 const attachmentsReadAt = new Map<string, string>();
@@ -503,22 +494,6 @@ export const artifactsView = {
 };
 
 /* ── Where it stands ──────────────────────────────────────────────── */
-
-class FilesPlace {
-  /** The conversation on screen whose files Files holds; null off a conversation. */
-  session = $state<string | null>(null);
-  /** The phone's drawer is open. */
-  sheet = $state(false);
-  /**
-   * What the drawer gives the focus back to when it closes, handed over by
-   * what opened it when the opener itself goes away: the sidebar's Files
-   * row goes with the sidebar, so it hands over the burger (as bar-glass
-   * `invoker` does for Jump).
-   */
-  returnTo: HTMLElement | null = null;
-}
-
-export const files = new FilesPlace();
 
 /**
  * An artifact chosen in Files from the keyboard: the focus goes to the name
