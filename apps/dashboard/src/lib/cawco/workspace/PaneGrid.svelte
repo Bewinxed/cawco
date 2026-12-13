@@ -2,19 +2,11 @@
   import type { GridView } from "./grid-view.svelte";
 
   /**
-   * A tree of groups as PaneGrid draws it: the workspace's conversations
-   * (SessionSurface), a conversation's own views (session-side
-   * SessionViews). Each keeps its tree and its rules; the grid draws it,
-   * its splits' motion, and the shares paneforge lays out, written back.
+   * The workspace's tree of groups as PaneGrid draws it (SessionSurface):
+   * the workspace keeps its tree and its rules; the grid draws it, its
+   * splits' motion, and the shares paneforge lays out, written back.
    */
   export interface PaneGridModel {
-    /**
-     * The grid stands as the deck where the page shows one group at a time
-     * (the workspace's, `layoutPolicy.deck`): before the page has asked the
-     * narrow line, the groups but the focused one are put away by the
-     * stylesheet there. A grid that is never a deck is always the grid.
-     */
-    deck: boolean;
     /** The group the keyboard is in. */
     readonly focusedLeafId: string;
     /** Its groups in order, as the deck stacks them. */
@@ -111,11 +103,6 @@
   const ALL = 100;
 
   let group = $state<HTMLElement | null>(null);
-  /** paneforge's group, for a layout its tree is given from outside a drag. */
-  let paneGroup = $state<{
-    getLayout: () => number[];
-    setLayout: (layout: number[]) => void;
-  }>();
   /** The root draws what the grid view says (a closed split is still drawn while it collapses); the groups inside draw what the root gives them. */
   const ghost = $derived(grid.view.ghost);
   const drawn = $derived(nested ? node : grid.view.drawn);
@@ -145,7 +132,7 @@
    * the grid on the narrow side once the page has asked (SessionSurface),
    * the group drawing its own tabs there, as it did in the server's paint.
    */
-  const sides = $derived(grid.deck && screenLine.narrow === null);
+  const sides = $derived(screenLine.narrow === null);
   /**
    * THE DECK IS THIS TREE. Where a phone (or a tablet as its `ipad` choice
    * says) shows one group at a time, the groups the server painted stay:
@@ -158,9 +145,7 @@
    * every group was built again after the first paint, its tabs and its
    * composer with it. Null while the server's paint stands.
    */
-  const deck = $derived(
-    grid.deck && !firstRender.held ? layoutPolicy.deck : null
-  );
+  const deck = $derived(firstRender.held ? null : layoutPolicy.deck);
   const stack = createDeck(
     () => [...grid.leaves],
     () => grid.focusedLeafId
@@ -182,7 +167,7 @@
   // down (`landed`), and puts the card it left out of reach once the page
   // is idle (`focus`): the release frame restyles no group, and the outgoing
   // card's restyle is paid once nothing is moving.
-  if (!nested && grid.deck) {
+  if (!nested) {
     $effect.pre(() => {
       const focus = grid.focusedLeafId;
       untrack(() => {
@@ -219,27 +204,6 @@
   /** Whether a child of this branch holds the focused group. */
   const holdsFocus = (kid: PaneNode): boolean =>
     leavesOf(kid).some((one) => one.id === grid.focusedLeafId);
-
-  /**
-   * The tree is the layout's source: shares it is given from outside a drag
-   * (a view tree fitted to what its views hold, views-tree.svelte.ts) are
-   * laid out, where paneforge reads `defaultSize` only as the group is
-   * made. Shares paneforge wrote back itself are already its layout.
-   */
-  $effect(() => {
-    const sizes = drawn.t === "b" ? drawn.sizes : null;
-    const pane = paneGroup;
-    if (!(sizes && pane) || ghost) {
-      return;
-    }
-    const now = pane.getLayout();
-    if (
-      now.length === sizes.length &&
-      sizes.some((size, at) => Math.abs(size - (now[at] ?? 0)) > 0.5)
-    ) {
-      pane.setLayout(sizes);
-    }
-  });
 
   /** Where this branch's boxes are going, when a group of it left. */
   const leaving = $derived(ghost?.changes.get(drawn.id) ?? null);
@@ -414,7 +378,6 @@
         }
       }}
       bind:ref={group}
-      bind:this={paneGroup}
     >
       {#each drawn.kids as kid, i (kid.id)}
         {#if i > 0}

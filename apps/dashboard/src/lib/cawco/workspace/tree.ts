@@ -227,8 +227,7 @@ export function landIn(tree: WorkspaceV1, tab: string): void {
 /* ── The tree's algebra ───────────────────────────────────────────────
    Every arrangement of groups is one of these few changes to a tree, held
    in a `{ root }` the caller owns: the workspace's conversations
-   (workspace.svelte.ts), and the views of a conversation's own pane
-   (session-side/views-tree.svelte.ts). Each caller keeps its own rules
+   (workspace.svelte.ts). The caller keeps its own rules
    beside them (what may be split, what is asked of the hub as it enters,
    where its URL goes); the shape of a split, a move and a close is one. */
 
@@ -404,7 +403,7 @@ export function reorderIn(leaf: LeafNode, tab: string, index: number): boolean {
 }
 
 /** The branch `branchId` of a tree, or null. */
-export function branchIn(node: PaneNode, branchId: string): BranchNode | null {
+function branchIn(node: PaneNode, branchId: string): BranchNode | null {
   if (node.t === "l") {
     return null;
   }

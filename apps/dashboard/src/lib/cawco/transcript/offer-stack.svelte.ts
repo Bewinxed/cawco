@@ -4,8 +4,8 @@
  * conversation it can be handed (`trayRows`) and draws the one it writes to
  * (`showing`): handed the next, it shows that one's, already built and laid
  * out, where building it in the switch put its offer into the page inside
- * the click. A conversation's delegates stand in its own pane
- * (session-side DelegatesView), never on this row.
+ * the click. A conversation's delegates fold under it in the sidebar,
+ * never on this row.
  */
 import { type Snippet, untrack } from "svelte";
 import { frameSize } from "#lib/platform/frame-observer.js";

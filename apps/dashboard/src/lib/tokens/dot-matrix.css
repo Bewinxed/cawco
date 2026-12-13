@@ -1557,12 +1557,6 @@
       4px
     );
   }
-  /* One step of a segmented bar (ui/progress `segmented`): its start and
-   its width in whole columns, as the bar lays its segments out. */
-  .dm-bar.dm-bar-step {
-    left: var(--dm-at);
-    inline-size: var(--dm-w);
-  }
   .dm-bar-track,
   .dm-bar-lit {
     position: absolute;

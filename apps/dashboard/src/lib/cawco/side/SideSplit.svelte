@@ -32,7 +32,7 @@
   import { BarSegments } from "#lib/components/ui/bar-glass/index.js";
   import {
     IconFileCode,
-    IconLayersMinimal,
+    IconFiles,
     IconListCheck,
     IconMonitor,
   } from "#lib/icons.js";
@@ -165,8 +165,8 @@
           return data.preview;
         case "changes":
           return data.hasChanges;
-        case "session":
-          return data.hasSession;
+        case "files":
+          return data.hasFiles;
         case "task":
           return taskShown;
         default:
@@ -318,13 +318,13 @@
   const GLYPH: Record<SideTab, typeof IconMonitor> = {
     preview: IconMonitor,
     changes: IconFileCode,
-    session: IconLayersMinimal,
+    files: IconFiles,
     task: IconListCheck,
   };
   const NAME: Record<SideTab, string> = {
     preview: words.preview,
     changes: words.changes,
-    session: words.session,
+    files: words.files,
     task: words.task,
   };
   /** Where the switch stands now: the tab on show's head while the pane is open, the corner while it is away on a desk. */
