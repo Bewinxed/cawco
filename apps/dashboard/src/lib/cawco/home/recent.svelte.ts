@@ -51,6 +51,7 @@ import type { NeutralSessionInfo } from "@cawco/core/session-messages";
 import { DAY_MS } from "@cawco/core/time";
 import { isHubParent } from "@cawco/core/triggers";
 import { sidebarWords } from "@cawco/core/words/sidebar";
+import { dueValue } from "#lib/platform/due-text.svelte.js";
 import { epochOf } from "../board.svelte";
 import type { BoardRow } from "../links";
 import type { ProjectRow } from "../projects";
@@ -61,12 +62,7 @@ import { storedStore } from "../stores/stored.svelte";
 import type { MarkStatus } from "../TreeMark.svelte";
 import { areaIdOf, areas } from "./areas.svelte";
 import type { GroupBy } from "./grouping.svelte";
-import {
-  clock,
-  endedUnseen,
-  isDelegate,
-  machineName,
-} from "./home-state.svelte";
+import { endedUnseen, isDelegate, machineName } from "./home-state.svelte";
 import { delegatesByTop } from "./session-branches";
 import { filterShows } from "./session-filter.svelte";
 
@@ -177,10 +173,15 @@ function markOf(
 }
 
 /** The day group `at` falls in, by the reader's own calendar. */
+/** The start of the local day `at` falls in. */
+function startOfDay(at: number): number {
+  const day = new Date(at);
+  day.setHours(0, 0, 0, 0);
+  return day.getTime();
+}
+
 function dayOf(at: number, now: number): Day {
-  const today = new Date(now);
-  today.setHours(0, 0, 0, 0);
-  const start = today.getTime();
+  const start = startOfDay(now);
   if (at >= start) {
     return "today";
   }
@@ -289,7 +290,11 @@ export function recentEntries(): RecentEntry[] {
       continuedFrom.set(row.continuedInto, row);
     }
   }
-  const { now } = clock;
+  // The day the list groups by (`dayOf`), read off the time on its own due
+  // time (`dueValue`): the list is made again as the day turns, at midnight.
+  // Read off the home's 15 s clock, every row of Recent was made again on
+  // each tick, 12-18ms of the phone's board at rest (iOS 27.2 Simulator).
+  const now = dueValue(startOfDay, String);
   const entries: RecentEntry[] = [];
   for (const row of listed) {
     if (!listedHere(row, continuedFrom.get(row.id))) {
