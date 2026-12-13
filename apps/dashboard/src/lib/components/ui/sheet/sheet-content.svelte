@@ -88,9 +88,10 @@
        * its loops held (SheetFrame `rest`), so opening it only slides it in.
        * Built at each open, the phone's sidebar (every project, session and
        * tree mark) cost the open its first frames: on 29 open tabs at 4x CPU
-       * in Chromium the tap's task fell from 871ms to 208ms kept. It stays
-       * in the page and in the top layer too, before every surface opened since, which
-       * only a sheet nothing else stands open over may do: the burger's,
+       * in Chromium the tap's task fell from 871ms to 208ms kept. Its scrim
+       * is kept with it, and both stay in the top layer from their first
+       * open (ui/top-layer), so an open puts nothing in or out of it. Only
+       * a sheet nothing else stands open over may be kept: the burger's,
        * which opens from under no scrim and closes as anything it opens
        * rises (Shell).
        */
@@ -151,7 +152,7 @@
      scrim and its sheet in the top layer (ui/top-layer), two steps above
      the surface it opens in (theme.css `surface`). -->
 {#if root.present || keep}
-  <SheetOverlay bind:ref={scrim} />
+  <SheetOverlay bind:ref={scrim} {keep} rest={keep && !root.present} />
   <!-- A touch is the browser's to pan only across the axis a sheet leaves by,
        on every element inside it: the browser reads touch-action from the
        finger's element up to the nearest scroller, so a scrolling list in the
@@ -167,7 +168,7 @@
          the sheet's transform inline once it has landed. Asked for less
          motion, it fades in place. */
       "motion-safe:state-closed:not-data-rest:animate-sheet-out motion-safe:state-open:animate-sheet-in motion-reduce:state-closed:not-data-rest:animate-fade-out motion-reduce:state-closed:not-data-rest:anim-dur-fast motion-reduce:state-open:animate-fade-in motion-reduce:state-open:anim-dur-fast",
-      /* Its entrance or exit waits at its start until frames come in time
+      /* Its entrance or exit waits at its start until the next frame
          (SheetFrame `data-motion-waits`). `!`: the motion's own `animation`
          shorthand, later in the sheet at the same weight, sets the play
          state back to running. */

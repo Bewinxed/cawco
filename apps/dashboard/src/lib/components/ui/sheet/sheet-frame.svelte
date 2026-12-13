@@ -32,10 +32,10 @@
    * frame (iOS 27.2 Simulator, 2026-12-05). Its loops start, and its layers
    * are lifted, once it stands.
    *
-   * Its entrance and its exit wait at their start until frames come in
-   * time again (`data-motion-waits`, motion/motion-wait): WebKit starts
-   * their clock as their style is resolved, and a press that built the
-   * sidebar in its own task spent the slide before the sheet's first frame.
+   * Its entrance and its exit wait at their start until the next frame
+   * (`data-motion-waits`, motion/motion-wait): WebKit starts their clock as
+   * their style is resolved, and a press that built the sidebar in its own
+   * task spent the slide before the sheet's first frame.
    */
   import { type Snippet, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
@@ -79,7 +79,7 @@
     () => sheet
   );
 
-  /** Its entrance or exit waits for frames in time (`data-motion-waits`). */
+  /** Its entrance or exit waits for the next frame (`data-motion-waits`). */
   const moving = motionWait(() => open);
   // Its scrim holds at its start with it, so the dim and the sheet move on
   // one clock: held alone, the sheet waited while its scrim faded in, the
