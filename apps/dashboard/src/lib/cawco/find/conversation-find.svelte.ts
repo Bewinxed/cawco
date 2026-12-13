@@ -1013,13 +1013,6 @@ export type PlacesView = Pick<
   | "words"
 >;
 
-/** The places list of the find in `viewId`, by id: what the find field controls. */
-export const placesId = (viewId: string): string => `places-${viewId}`;
-
-/** The row of the place at `index` in the find in `viewId`, by id: what the find field names as the one stepped to. */
-export const placeId = (viewId: string, index: number): string =>
-  `place-${viewId}-${index}`;
-
 /** What a conversation's find keeps while no pane shows it ({@link ConversationFind.release}). */
 interface FindKept {
   index: number | null;

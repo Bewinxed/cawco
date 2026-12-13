@@ -42,16 +42,15 @@
   import { barGlass } from "../bar-glass.svelte";
   import { drawnAt } from "../transcript/list-whole.svelte";
   import { TURN_CLOCK } from "../turn/clock";
-  import {
-    type Place,
-    type PlacesView,
-    placeId,
-    placesId,
-    type WhoseFilter,
+  import type {
+    Place,
+    PlacesView,
+    WhoseFilter,
   } from "./conversation-find.svelte";
   import FindRow from "./FindRow.svelte";
   import FindRowsBones from "./FindRowsBones.svelte";
   import { type Row, secretsIn } from "./find-rows";
+  import { placeId, placesId } from "./place-ids";
 
   let {
     find,

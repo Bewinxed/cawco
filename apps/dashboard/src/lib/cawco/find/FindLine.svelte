@@ -21,11 +21,8 @@
     IconListRows,
     IconSearch,
   } from "#lib/icons.js";
-  import {
-    type ConversationFind,
-    placeId,
-    placesId,
-  } from "./conversation-find.svelte";
+  import type { ConversationFind } from "./conversation-find.svelte";
+  import { placeId, placesId } from "./place-ids";
 
   let { find }: { find: ConversationFind } = $props();
 

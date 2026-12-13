@@ -443,6 +443,9 @@ export class Stage {
     this.post({
       type: "cawco:place",
       docked: this.at === "panel",
+      // A composer stands where the composer holds it; in the panel, only
+      // where the pane's page holds the app's conversations.
+      handsBack: this.at !== "panel" || !!this.actions.panel?.undock,
       inset: this.#inset(),
     });
   }

@@ -32,6 +32,7 @@
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { PIN_QUESTION } from "../home/needs-fixtures";
   import { ComposerDraft } from "../transcript/composer-draft.svelte";
+  import Prompt from "../transcript/Prompt.svelte";
   import PinCard from "./PinCard.svelte";
   import PinFloat from "./PinFloat.svelte";
   import PinMark, { markState } from "./PinMark.svelte";
@@ -76,7 +77,11 @@
         ]
       : FIRST
   );
-  const questions = $derived(asking ? { [ASK]: PIN_QUESTION.request } : {});
+  const questions = $derived({
+    Card: Prompt,
+    onanswer: answer,
+    questions: asking ? { [ASK]: PIN_QUESTION.request } : {},
+  });
 
   function answer(_ask: string, result: PermissionResult): string | null {
     onanswer(result);
@@ -142,7 +147,6 @@
         {draft}
         link="/artifact/routines-shape#pin-3"
         name="Failure rule"
-        onanswer={answer}
         {...unheard}
         parent="Routine form"
         {pin}

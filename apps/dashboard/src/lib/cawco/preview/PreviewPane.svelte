@@ -55,9 +55,7 @@
   import { theme } from "#lib/theme.svelte.js";
   import AskHere from "../AskHere.svelte";
   import { keepTune, tellTune } from "../artifact-api";
-  import DesignGraph from "../graph/DesignGraph.svelte";
   import { directionItems } from "../graph/graph-head";
-  import TuneFace from "../graph/tune/TuneFace.svelte";
   import { TuneSession } from "../graph/tune/tune-session.svelte";
   import QuestionsOnPage from "../question/QuestionsOnPage.svelte";
   import { sideExpand } from "../side/expand";
@@ -65,7 +63,6 @@
   import SideSurface from "../side/SideSurface.svelte";
   import type { ComposerDraft } from "../transcript/composer-draft.svelte";
   import BrowserAddress from "./BrowserAddress.svelte";
-  import BrowserView from "./BrowserView.svelte";
   import { browserHead } from "./browser-head";
   import ChangeLines from "./ChangeLines.svelte";
   import ChangesTag from "./ChangesTag.svelte";
@@ -103,6 +100,7 @@
   import { PreviewReach } from "./preview-reach.svelte";
   import { StageCover } from "./stage-cover.svelte";
   import ThreadSheet from "./ThreadSheet.svelte";
+  import { previewTabHref } from "./tab-href";
   import { pageMessage } from "./wire";
 
   const primary = claimPrimary();
@@ -113,6 +111,7 @@
     switcherAt = "start",
     sheet = false,
     inset = false,
+    tab = false,
     onScreen = true,
   }: {
     instanceId: string;
@@ -128,6 +127,11 @@
      * own. The surface around it names it and holds its controls.
      */
     inset?: boolean;
+    /**
+     * The artifact's own tab (routes/preview/[id]): the pane fills the tab,
+     * with nothing beside it to close back to and no other tab to open.
+     */
+    tab?: boolean;
     /**
      * Drawn in the phone's sheet over the conversation (SideSheet): a sent
      * setup page puts the sheet away, so Caw's reply under it is read.
@@ -631,7 +635,7 @@
       menu: reloadMenu,
     });
     // A browser is drawn here from its stream: no page serves it to a tab.
-    if (paneSubject.artifact && !paneSubject.isBrowser) {
+    if (paneSubject.artifact && !paneSubject.isBrowser && !tab) {
       all.push({
         key: "open",
         priority: HEAD_PRIORITY.open,
@@ -834,10 +838,10 @@
 
 {#snippet openBar()}
   {#if paneSubject.artifact}
-    <!-- The artifact alone in a tab of its own, its comment tools with it (the dashboard's /artifact/<id> sends the tab to its own address). -->
+    <!-- This pane, its head and its tools, in a tab of its own (routes/preview/[id]). -->
     <BarItem
       data-slot="other"
-      href={`/artifact/${encodeURIComponent(paneSubject.artifact.id)}`}
+      href={previewTabHref(paneSubject.artifact.id)}
       icon={IconExternal}
       label={previewWords.openInNewTab}
       props={{ rel: "noopener", target: "_blank" }}
@@ -852,7 +856,7 @@
         <a
           {...props}
           class={[props.class, "mark-line"]}
-          href={`/artifact/${encodeURIComponent(artifact.id)}`}
+          href={previewTabHref(artifact.id)}
           rel="noopener"
           target="_blank"
           ><IconExternal /><span>{previewWords.openInNewTab}</span></a
@@ -947,6 +951,7 @@
       placeholder={commentWords.composeHint}
       sendError={pinComposer.composing.error}
       sending={pinComposer.composing.sending}
+      waits={paneDoc.linkDown !== null}
     />
   {/if}
 {/snippet}
@@ -976,7 +981,6 @@
 {#snippet thread(pin: Pin, draft: ComposerDraft, pushed = false, sheet = false)}
   {#if commentKit.kit}
     {@const Card = commentKit.kit.PinCard}
-    {@const asked = commentKit.kit.pinQuestions(pin)}
     <Card
       agentName={paneSubject.ownerName}
       changes={(paneDoc.view?.activity[pin.id]?.length ?? 0) > 0
@@ -1011,8 +1015,8 @@
         ? pinThread.cardParent.name
         : null}
       {pin}
-      onanswer={asked.onanswer}
-      questions={asked.questions}
+      questions={paneSubject.fleet.threadQuestions?.(pin)}
+      waits={paneDoc.linkDown !== null}
       placing={paneMode.placing === pin.id}
       problem={pinThread.cardError}
       sending={pinThread.replying}
@@ -1202,7 +1206,7 @@
       : paneMode.mode}
     items={headItems}
     label={sideWords.preview}
-    onclose={paneClose.close}
+    onclose={tab ? undefined : paneClose.close}
     placement={sheet ? "sheet" : "beside"}
     subtitle={paneSheet.graphHead ? paneSheet.graphHead.line : paneDoc.headLine}
     subtitleId={`${paneId}-line`}
@@ -1233,8 +1237,10 @@
 <!-- The page's one frame: in the well, or in a component artifact's design
      graph's stage. A new revision loads into it, its paint held until the
      new page stands drawn. -->
-<!-- Tune's Controls face (TuneFace), on a design graph or beside a served preview. -->
+<!-- Tune's Controls face (TuneFace), on a design graph or beside a served
+     preview, loaded as Tune is first turned on. -->
 {#snippet tuneFace()}
+  {@const TuneFace = (await import("../graph/tune/TuneFace.svelte")).default}
   <TuneFace session={tune} />
 {/snippet}
 
@@ -1289,7 +1295,10 @@
       ]}
       bind:this={paneCanvas.canvasSlot}
     ></div>
-  {:else if paneSubject.isBrowser && paneSubject.artifact}
+  {:else if paneSubject.isBrowser && paneSubject.artifact && paneSubject.fleet.browserView}
+    {@const BrowserView = (await paneSubject.fleet.browserView()).default}
+    <!-- Its stream's view, from the host, loaded where a browser is shown:
+         it brings the passkey relay and the app's socket. -->
     <BrowserView
       bind:this={paneBrowser.browserView}
       addressAtFoot={!!sheet}
@@ -1305,6 +1314,10 @@
          meanwhile. A component artifact's frame stands in its design graph's
          stage (the graph's chrome round it, the panel's DOM). -->
     {#if paneSheet.inGraph && paneSubject.artifact && paneSheet.link && paneSheet.sheetCanvas}
+      {@const DesignGraph = (await import("../graph/DesignGraph.svelte"))
+        .default}
+      <!-- The graph and its libraries load where a component artifact is
+           shown: a page or a preview never needs them. -->
       <div
         data-slot="graph-host"
         data-covered={covered || undefined}

@@ -183,6 +183,11 @@ export const previewWords = {
   /** An artifact's own tab the hub sent nowhere: its heading, its reason under it, and the way back. */
   tabNotOpened: "This artifact didn't open",
   tabBack: "Open the dashboard",
+  /** An artifact's own tab asked for a browser, whose stream reaches only its session's panel: its heading, its line, and the session's link under it. */
+  tabBrowserTitle: "This browser opens beside its session",
+  tabBrowserLine: "Watch it or take it over from its session.",
+  /** A page in its own tab asked to open one of its links (a task, a session, a card of another page): it opens from the dashboard. */
+  tabLinkElsewhere: "It was not opened: it opens from the dashboard.",
   /** The state's way back: the page loaded afresh. */
   tryAgain: commonWords.tryAgain,
   /** Try again while the page loads. */

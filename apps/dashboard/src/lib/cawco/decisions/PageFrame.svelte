@@ -30,6 +30,7 @@
   import { artifactReached } from "#lib/cawco/files/reached.js";
   import { pageVisible } from "#lib/cawco/page-visible.svelte.js";
   import FrameDown from "#lib/cawco/preview/FrameDown.svelte";
+  import { fleetPane } from "#lib/cawco/preview/fleet-pane.svelte.js";
   import { type Down, hearDown } from "#lib/cawco/preview/frame-down.js";
   import { FrameLinks } from "#lib/cawco/preview/frame-links.svelte.js";
   import { frameHand, holdOpen } from "#lib/cawco/preview/open-pages.js";
@@ -176,7 +177,8 @@
   const links = new FrameLinks(
     post,
     () => here?.(),
-    () => artifactId
+    () => artifactId,
+    fleetPane.links
   );
 
   function hello() {

@@ -1,15 +1,17 @@
 /**
- * A presented artifact's store in a task's review (pane-fleet.ts,
- * tasks/stage/ArtifactStage.svelte): the one session that made the
- * artifact, followed on the hub's `ARTIFACT_SESSION_PATH` socket, which the
- * stage opens by the artifact alone as it starts: the hub names the session
- * in each frame, so no read of the artifact waits before it, and whatever
- * the session's own panel shows, the stage shows its own artifact.
+ * The store of a pane that shows one artifact outside a conversation
+ * (pane-fleet.ts): a task's review (tasks/stage/ArtifactStage.svelte) and
+ * an artifact's own tab (routes/preview/[id]). The one session that made
+ * the artifact, followed on the hub's `ARTIFACT_SESSION_PATH` socket, which
+ * the host opens by the artifact alone as it starts: the hub names the
+ * session in each frame, so no read of the artifact waits before it, and
+ * whatever the session's own panel shows, the host shows its own artifact.
+ * It reads nothing of the fleet store, so the tab loads none of it.
  *
  * The hub sends the whole frame on open and on every change; a socket that
  * drops opens again, and the next frame is the whole of it again. A socket
  * the hub refuses (ARTIFACT_SESSION_REFUSED: the device is not paired, the
- * artifact is gone) is opened no more, and the stage says the hub's reason.
+ * artifact is gone) is opened no more, and the host says the hub's reason.
  */
 
 import {
@@ -32,6 +34,7 @@ import { rowHref } from "../links";
 import { TRY_AGAIN, unansweredWords } from "../unanswered";
 import type {
   PaneFleet,
+  PaneLinks,
   PaneMachine,
   PanePreview,
   PaneQuestion,
@@ -48,7 +51,7 @@ const REOPENS: BackoffPolicy = {
   mostMs: 10_000,
   giveUp: {
     never:
-      "a presented artifact's stage reads its session on this socket alone; it ends when the stage does",
+      "a pane outside a conversation reads its session on this socket alone; it ends when its host does",
   },
 };
 /** The close codes the hub refuses this socket with. */
@@ -88,6 +91,32 @@ export type ArtifactSessionHeard =
     };
 
 export class ArtifactSession implements PaneFleet {
+  /** How a framed page's links read and open, as the host that follows this session has them. */
+  readonly links: PaneLinks;
+  /** A browser's view, where the host loads the app's socket. */
+  readonly browserView?: PaneFleet["browserView"];
+  /** The host holds the app's conversations, which take a canvas back. */
+  readonly composers: boolean;
+  /**
+   * A thread's open questions, where the host holds the fleet's asks (a
+   * task's stage, in the app); none in an artifact's own tab, which follows
+   * this socket alone.
+   */
+  readonly threadQuestions?: PaneFleet["threadQuestions"];
+
+  /** Follows one session for a host: the app's task stage, or an artifact's own tab, each with what it reads beyond this socket. */
+  constructor(
+    host: Pick<
+      PaneFleet,
+      "browserView" | "composers" | "links" | "threadQuestions"
+    >
+  ) {
+    this.browserView = host.browserView;
+    this.composers = host.composers;
+    this.links = host.links;
+    this.threadQuestions = host.threadQuestions;
+  }
+
   #heard = $state<ArtifactSessionFrame | null>(null);
   /**
    * The panel as the pane holds it: the hub's frame, merged while its
@@ -135,7 +164,7 @@ export class ArtifactSession implements PaneFleet {
     this.#socket = null;
     for (const [id, waiter] of this.#asks) {
       waiter.reject(
-        new Error("The artifact's stage closed before its machine answered.")
+        new Error("The artifact's pane closed before its machine answered.")
       );
       this.#asks.delete(id);
     }

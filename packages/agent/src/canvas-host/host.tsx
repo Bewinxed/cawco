@@ -161,14 +161,22 @@ const toHost = (what: "dock" | "done" | "pictured") =>
 
 /**
  * Where the host stands the canvas (`cawco:place`): docked in the artifact
- * panel, or in the composer. The rail's Dock reads Undock while docked.
+ * panel, or in the composer. The rail's Dock reads Undock while docked, and
+ * Dock, Undock and Done stand only where a composer takes the canvas back.
  */
-let placedDocked = false;
+interface Placed {
+  docked: boolean;
+  handsBack: boolean;
+}
+let placed: Placed = { docked: false, handsBack: true };
 const placeListeners = new Set<() => void>();
 window.addEventListener("message", (event) => {
   const said = heardFromHost(event) ? frameSaid(event.data) : null;
   if (said?.type === "cawco:place") {
-    placedDocked = said.docked === true;
+    placed = {
+      docked: said.docked === true,
+      handsBack: said.handsBack !== false,
+    };
     for (const listener of placeListeners) {
       listener();
     }
@@ -179,7 +187,7 @@ const placeStore = {
     placeListeners.add(changed);
     return () => placeListeners.delete(changed);
   },
-  now: () => placedDocked,
+  now: () => placed,
 };
 
 /*
@@ -428,7 +436,10 @@ function Host() {
     []
   );
   const generation = hold?.generation;
-  const docked = useSyncExternalStore(placeStore.subscribe, placeStore.now);
+  const { docked, handsBack } = useSyncExternalStore(
+    placeStore.subscribe,
+    placeStore.now
+  );
   /** The drawing is fitted to the view once, when the canvas opens. */
   const fitted = useRef(false);
   useEffect(() => {
@@ -576,6 +587,7 @@ function Host() {
         <Rail
           api={api}
           docked={docked}
+          handsBack={handsBack}
           onPick={endSwap}
           onRefuse={refuse}
           reduced={lessMotion.now}

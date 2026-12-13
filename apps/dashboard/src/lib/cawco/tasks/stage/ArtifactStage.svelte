@@ -11,14 +11,15 @@
    * it waits as the inset well's bones, and hands over to the pane there.
    */
   import { ArtifactSession } from "../../preview/artifact-session.svelte";
+  import { fleetPane } from "../../preview/fleet-pane.svelte";
   import { setPaneFleet } from "../../preview/pane-fleet";
   import { previewPaneModule } from "../../preview/preview-pane-module";
   import RowFault from "../../RowFault.svelte";
 
   let { artifactId }: { artifactId: string } = $props();
 
-  /** The artifact's session, the pane's store: the pane reads it, never the fleet's. */
-  const session = new ArtifactSession();
+  /** The artifact's session, the pane's store: the pane reads it, never the fleet's, but for its threads' questions, the fleet's asks. */
+  const session = new ArtifactSession(fleetPane);
   setPaneFleet(session);
   $effect(() => {
     const id = artifactId;

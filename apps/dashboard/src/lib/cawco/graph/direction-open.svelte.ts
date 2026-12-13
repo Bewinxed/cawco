@@ -6,11 +6,8 @@
  * (reference-open.svelte.ts `openReference`), and, for an option, its graph
  * brings that direction in front once it stands (DesignGraph).
  */
-import { SvelteMap } from "svelte/reactivity";
 import { openReference } from "../reference-open.svelte";
-
-/** The direction each artifact's graph is asked to bring in front, by its key (core `directionKey`), until it has. */
-export const directionsAsked = new SvelteMap<string, string>();
+import { directionsAsked } from "./directions-asked.svelte";
 
 /**
  * Design `artifactId` opened at full size on its graph, at direction `key`
