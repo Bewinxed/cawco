@@ -5,6 +5,24 @@
 import { quote } from "@cawco/providers/quote";
 
 export const workWords = {
+  /**
+   * The `type` parameter of delegate and task_create: how to pick it, read at
+   * the moment of picking (Anthropic's effort guidance for Opus 5.5, the
+   * owner's word of 13 Dec: "put it in the tool").
+   */
+  typeChoice:
+    "The delegate type, from list_delegate_types; each names its model and effort. " +
+    "Start at `medium`: Anthropic's default for Opus 5.5, which at `medium` beats Opus 5 at `high` on coding. " +
+    "A Sonnet type (`reader`, `research`, `browser`, `low`) for what its description names: reading sweeps and inventories, web research, browser checks, mechanical edits a settled brief spells out. " +
+    "`high` only when a `medium` run of this work came back wrong or the work is a kind `high`'s description lists; `xhigh` or `max` only after `high` missed. " +
+    "Default: Jev's pick, else `medium`.",
+  /** The line a started delegate's reply opens its settings with: the type, model and effort it runs as. */
+  ranAs: (
+    type: string | undefined,
+    model: string | undefined,
+    effort: string | undefined
+  ) =>
+    `It runs as ${type ? `type \`${type}\`` : "no type"}${model ? `, ${model}` : ""}${effort ? ` at ${effort} effort` : ""}. `,
   /** A work item whose commits the hub pushed to `base`. */
   landedOn: (base: string) => `Landed on ${base}`,
   /**
