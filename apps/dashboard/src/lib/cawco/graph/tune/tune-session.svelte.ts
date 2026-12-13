@@ -22,9 +22,15 @@ import {
   GRIP_FIELD,
   isColorProperty,
   isManualStep,
+  isNothing,
+  isRemoveStep,
   manualStep,
   manualValueOf,
   planOf,
+  removedSides,
+  removePlanOf,
+  removeStep,
+  sidesInOrder,
   TUNE_CHECKED,
   TUNE_CLEAR,
   TUNE_FIELDS,
@@ -41,6 +47,7 @@ import {
   type TuneBeaten,
   type TuneChange,
   type TuneCovers,
+  type TuneFallback,
   type TuneGripped,
   type TuneGripState,
   type TuneKeep,
@@ -49,8 +56,10 @@ import {
   type TuneProperty,
   type TuneReached,
   type TuneRefusal,
+  type TuneRemoveOffer,
   type TuneScope,
   type TuneSelection,
+  type TuneSide,
   type TuneStep,
   type TuneTold,
   type TuneWritten,
@@ -89,6 +98,10 @@ interface Held {
   selection: TuneSelection;
   /** The source each part writes where a scope has more than one, by {@link partKey}. */
   sources: Record<string, number>;
+  /** A Remove the element's scope refused, by field: why, and the sides it was for (pressed again at the other scope). */
+  unremovable: Partial<
+    Record<FieldKey, { refusal: TuneRefusal; sides: TuneSide[] }>
+  >;
 }
 
 /** A part at a scope, as its chosen source is held. */
@@ -120,13 +133,15 @@ export type TuneStatus =
 
 /** A field as the face draws it. */
 export interface TuneFieldView {
-  /** He moved it: the step it stands on is his. */
+  /** He moved it: the step it stands on is his, or a Remove waits on it. */
   changed: boolean;
   /** The field's sources where its scope has more than one (two places hold the class), and which one a change writes. */
   choices: { at: string; index: number }[];
   chosen: number;
   /** The step it stands on: his, else as written (ignoring hover preview); null off the steps. */
   committed: TuneStep | null;
+  /** What it falls back to once removed; null where nothing on the element sets it. */
+  fallback: TuneFallback | null;
   field: string;
   key: FieldKey;
   /** User-entered manual CSS value when moved off the scale (e.g. `13px`, `#e65d46`); null when on a token or untouched. */
@@ -134,6 +149,12 @@ export interface TuneFieldView {
   /** Off the steps, and unmoved: the class or value as written, and whether a class of its own writes it (`px-2`) rather than nothing or the page's reset. */
   off: { code: string; value: string; written: boolean } | null;
   property: TuneProperty;
+  /** Remove at the element's scope ({@link TuneRemoveOffer}). */
+  remove: TuneRemoveOffer;
+  /** The sides a Remove waiting on it takes away; none while none waits. */
+  removed: TuneSide[];
+  /** A Remove he pressed was refused at this scope: `stop` says why. */
+  removeRefused: boolean;
   /** The step it stands on: hovered preview, else committed; null off the steps. */
   step: TuneStep | null;
   /** The steps it can move to at this scope and source. */
@@ -172,12 +193,32 @@ const offOf = (
       }
     : null;
 
+/** What a field falls back to once removed, as the face says it: the value, and where it comes from where that isn't nothing. */
+export const fallbackSaid = (fallback: TuneFallback | null): string => {
+  if (!fallback) {
+    return "";
+  }
+  const num = Number.parseFloat(fallback.value);
+  const value =
+    Number.isFinite(num) && fallback.value.trim().endsWith("px")
+      ? `${Math.round(num * 100) / 100}px`
+      : fallback.value;
+  return isNothing(fallback.value)
+    ? value
+    : tuneFaceWords.fallback(value, fallback.from, fallback.kind);
+};
+
 /** Compact px figure for a grip's floating readout pill. */
 const shortOf = (view: TuneFieldView | null): string => {
   if (!view) {
     return "";
   }
-  const raw = view.manual ?? view.step?.value ?? view.off?.value ?? view.value;
+  const raw =
+    (view.removed.length > 0 ? view.fallback?.value : undefined) ??
+    view.manual ??
+    view.step?.value ??
+    view.off?.value ??
+    view.value;
   const num = Number.parseFloat(raw);
   if (Number.isFinite(num)) {
     return String(Math.round(num * 100) / 100);
@@ -201,6 +242,8 @@ const gripStateOf = (view: TuneFieldView | null): TuneGripState => {
       choices: [],
       chosen: 0,
       stop: null,
+      remove: null,
+      removed: [],
     };
   }
   const zero = Number.parseFloat(view.off?.value ?? "") === 0;
@@ -208,7 +251,9 @@ const gripStateOf = (view: TuneFieldView | null): TuneGripState => {
     view.manual ??
     (!view.step && view.off?.written && !zero ? view.off.code : null);
   let said = view.value;
-  if (view.manual) {
+  if (view.removed.length > 0) {
+    said = fallbackSaid(view.fallback) || tuneFaceWords.removed;
+  } else if (view.manual) {
     said = view.manual;
   } else if (view.step) {
     said = stepSaid(view.step);
@@ -228,6 +273,8 @@ const gripStateOf = (view: TuneFieldView | null): TuneGripState => {
     choices: view.choices,
     chosen: view.chosen,
     stop: view.stop,
+    remove: view.remove,
+    removed: view.removed,
   };
 };
 
@@ -322,6 +369,17 @@ export class TuneSession {
       )
     );
     const shown = moved ?? parts[0];
+    const shownRead = one.selection.properties.find(
+      (each) => shown && each.parts.includes(shown)
+    );
+    const waiting =
+      shown && shownRead
+        ? one.fields[fieldKey(shownRead.property, shown.field)]
+        : undefined;
+    const removal = shown?.remove[one.scope];
+    if (waiting !== undefined && isRemoveStep(waiting) && removal?.removable) {
+      return { covers: removal.covers, beaten: null };
+    }
     const found = shown ? this.#sourceOf(one, shown) : null;
     return found && "source" in found
       ? { covers: found.source.covers, beaten: found.source.beaten }
@@ -468,6 +526,7 @@ export class TuneSession {
         sources: was?.sources ?? {},
         failed: {},
         refused: was?.refused ?? {},
+        unremovable: was?.unremovable ?? {},
       },
     };
     if (reread === undefined || this.current === reread) {
@@ -522,6 +581,9 @@ export class TuneSession {
     }
     if (action.reset) {
       this.reset(key);
+    }
+    if (action.remove !== undefined) {
+      this.remove(key, action.remove);
     }
     if (action.source !== undefined) {
       this.setSource(key, action.source);
@@ -651,27 +713,23 @@ export class TuneSession {
       one.selection.properties.find((read) => read.property === property)
         ?.steps ?? [];
     const writes = this.#writesOf(one, key, parts);
-    const { writable, chosen, choices } = writes;
-    let { stop } = writes;
-    const steps = stop
-      ? []
-      : all.filter((each) => writable.every((set) => set.has(each.token)));
-    // No step its sources can write: said, never a field that takes nothing (width and shadow fields also carry discrete CSS presets).
-    if (
-      !stop &&
-      steps.length === 0 &&
-      property !== "border-width" &&
-      property !== "outline-width" &&
-      property !== "box-shadow"
-    ) {
-      stop = {
-        code: "no-utility",
-        words: tuneWords.noUtility(property, "any of its steps"),
-        offers: ["pin"],
-        pin: "",
-      };
-    }
+    const { chosen, choices } = writes;
     const mine = one.fields[key];
+    const sides = sidesInOrder(
+      property,
+      parts.flatMap((part) => part.sides)
+    );
+    const removed =
+      mine !== undefined && isRemoveStep(mine)
+        ? (removedSides(mine, sides) ?? [])
+        : [];
+    const { steps, stop } = this.#stepsOf(
+      one,
+      key,
+      all,
+      writes,
+      removed.length > 0
+    );
     const pointed =
       this.pointing?.key === key && at === this.current
         ? this.pointing.step
@@ -691,6 +749,10 @@ export class TuneSession {
       step,
       manual,
       changed: mine !== undefined,
+      fallback: first.fallback,
+      remove: this.#removeOffer(one, parts),
+      removed,
+      removeRefused: one.unremovable[key] !== undefined,
       off: offOf(mine, first),
       value: first.value,
       was: written
@@ -700,6 +762,115 @@ export class TuneSession {
       choices,
       chosen,
     };
+  }
+
+  /**
+   * The steps a field can move to, and why it can't be written where it
+   * can't: a Remove he pressed refused at this scope, else (with no Remove
+   * waiting) its sources' refusal, or no step they can all write.
+   */
+  #stepsOf(
+    one: Held,
+    key: FieldKey,
+    all: TuneStep[],
+    writes: { stop: TuneRefusal | null; writable: Set<string>[] },
+    removing: boolean
+  ): { steps: TuneStep[]; stop: TuneRefusal | null } {
+    const [property] = key.split(":") as [TuneProperty];
+    const unremovable = one.unremovable[key]?.refusal ?? null;
+    const stop = removing ? null : writes.stop;
+    const steps = stop
+      ? []
+      : all.filter((each) =>
+          writes.writable.every((set) => set.has(each.token))
+        );
+    // No step its sources can write: said, never a field that takes nothing (width and shadow fields also carry discrete CSS presets).
+    const none =
+      !(stop || removing) &&
+      steps.length === 0 &&
+      property !== "border-width" &&
+      property !== "outline-width" &&
+      property !== "box-shadow";
+    if (none) {
+      return {
+        steps,
+        stop: unremovable ?? {
+          code: "no-utility",
+          words: tuneWords.noUtility(property, "any of its steps"),
+          offers: ["pin"],
+          pin: "",
+        },
+      };
+    }
+    return { steps, stop: unremovable ?? stop };
+  }
+
+  /** Remove as a field's parts offer it at the element's scope: the sides it can take away and those that go each alone; else why not, or null where nothing on the element sets it. */
+  #removeOffer(one: Held, parts: TunePart[]): TuneRemoveOffer {
+    const sides: TuneSide[] = [];
+    const alone: TuneSide[] = [];
+    let refusal: TuneRefusal | null = null;
+    for (const part of parts) {
+      const said = part.remove[one.scope];
+      if (said.removable) {
+        sides.push(...part.sides);
+        alone.push(...said.alone);
+      } else if (said.refusal.code !== "unset") {
+        refusal ??= said.refusal;
+      }
+    }
+    if (sides.length > 0) {
+      return { sides, alone };
+    }
+    return refusal ? { refusal } : null;
+  }
+
+  /** A field's sides taken off the element (every side it can, with none named), beside any it takes off already; refused at its scope, the field says why. */
+  remove(key: FieldKey, sides: TuneSide[] = [], at = this.current) {
+    const one = at ? this.held[at] : undefined;
+    const view = this.field(key, at ?? undefined);
+    const offer = view?.remove ?? null;
+    if (!(at && one && view && offer)) {
+      return;
+    }
+    const refuse = (refusal: TuneRefusal) => {
+      this.held = {
+        ...this.held,
+        [at]: {
+          ...one,
+          unremovable: { ...one.unremovable, [key]: { refusal, sides } },
+        },
+      };
+      this.#mark();
+    };
+    if ("refusal" in offer) {
+      refuse(offer.refusal);
+      return;
+    }
+    const taking =
+      sides.length > 0
+        ? sides.filter((side) => offer.sides.includes(side))
+        : offer.sides;
+    const all = [...new Set([...view.removed, ...taking])];
+    if (all.length >= offer.sides.length) {
+      this.set(key, removeStep(), at);
+      return;
+    }
+    const apart = all.filter((side) => !offer.alone.includes(side));
+    if (apart.length > 0) {
+      const [part] = this.#partsOf(one, key);
+      refuse({
+        code: "apart",
+        words: tuneWords.removeApart(
+          part?.set ?? view.value,
+          sidesInOrder(view.property, apart).join(", ")
+        ),
+        offers: ["pin"],
+        pin: "",
+      });
+      return;
+    }
+    this.set(key, removeStep(sidesInOrder(view.property, all)), at);
   }
 
   /** A field moved to step `token` (or manual `raw:<value>`) on the face's element; its written step again takes the change away. */
@@ -743,7 +914,11 @@ export class TuneSession {
     const { [key]: _was, ...rest } = one.fields;
     const fields = sameAsWritten ? rest : { ...rest, [key]: nextToken };
     const { [key]: _refused, ...refused } = one.refused;
-    this.held = { ...this.held, [at]: { ...one, fields, refused } };
+    const { [key]: _unremovable, ...unremovable } = one.unremovable;
+    this.held = {
+      ...this.held,
+      [at]: { ...one, fields, refused, unremovable },
+    };
     this.status = null;
     this.#preview(at);
     this.#mark();
@@ -791,7 +966,11 @@ export class TuneSession {
     }
     const { [key]: _was, ...fields } = one.fields;
     const { [key]: _refused, ...refused } = one.refused;
-    this.held = { ...this.held, [at]: { ...one, fields, refused } };
+    const { [key]: _unremovable, ...unremovable } = one.unremovable;
+    this.held = {
+      ...this.held,
+      [at]: { ...one, fields, refused, unremovable },
+    };
     this.#preview(at);
     this.#mark();
   }
@@ -801,7 +980,7 @@ export class TuneSession {
     this.held = Object.fromEntries(
       Object.entries(this.held).map(([at, one]) => [
         at,
-        { ...one, fields: {}, refused: {}, failed: {} },
+        { ...one, fields: {}, refused: {}, failed: {}, unremovable: {} },
       ])
     );
     this.pointing = null;
@@ -817,7 +996,17 @@ export class TuneSession {
     if (!(at && one) || one.scope === scope) {
       return;
     }
-    this.held = { ...this.held, [at]: { ...one, scope, failed: {} } };
+    // A Remove the other scope refused is pressed again at this one.
+    const again = Object.entries(one.unremovable);
+    this.held = {
+      ...this.held,
+      [at]: { ...one, scope, failed: {}, unremovable: {} },
+    };
+    for (const [key, said] of again) {
+      if (said) {
+        this.remove(key as FieldKey, said.sides, at);
+      }
+    }
     this.#preview(at);
     this.#mark();
   }
@@ -855,7 +1044,12 @@ export class TuneSession {
     const keys = this.#fieldKeys(one);
     const moved = keys.filter((key) => one.fields[key] !== undefined);
     const sources = (moved.length > 0 ? moved : keys).flatMap((key) =>
-      this.#partsOf(one, key).flatMap((part) => {
+      this.#partsOf(one, key).flatMap((part): Omit<TuneReachSum, never>[] => {
+        const step = one.fields[key];
+        if (step !== undefined && isRemoveStep(step)) {
+          const said = part.remove[scope];
+          return said.removable ? [said] : [];
+        }
         const reach = part.scopes[scope];
         if (!reach.writable) {
           return [];
@@ -906,7 +1100,11 @@ export class TuneSession {
       if (step === undefined) {
         return [];
       }
-      return this.#partsOf(one, key).flatMap((part) => {
+      const parts = this.#partsOf(one, key);
+      if (isRemoveStep(step)) {
+        return this.#removalsOf(one, key, parts, step);
+      }
+      return parts.flatMap((part) => {
         const found = this.#sourceOf(one, part);
         if (
           "refusal" in found ||
@@ -929,6 +1127,46 @@ export class TuneSession {
           },
         ];
       });
+    });
+  }
+
+  /** A field's Remove as each of its parts' changes: the field's sides it takes that the part has, at the part's Remove plan for the scope. */
+  #removalsOf(
+    one: Held,
+    key: FieldKey,
+    parts: TunePart[],
+    step: string
+  ): { change: TuneChange; key: FieldKey; plan: string }[] {
+    const [property] = key.split(":") as [TuneProperty];
+    const sides = removedSides(
+      step,
+      sidesInOrder(
+        property,
+        parts.flatMap((part) => part.sides)
+      )
+    );
+    return parts.flatMap((part) => {
+      const said = part.remove[one.scope];
+      const goes = part.sides.filter((side) => sides?.includes(side));
+      if (!said.removable || goes.length === 0) {
+        return [];
+      }
+      return [
+        {
+          key,
+          plan: said.plan,
+          change: {
+            property,
+            sides: part.sides,
+            scope: one.scope,
+            source: 0,
+            step:
+              goes.length === part.sides.length
+                ? removeStep()
+                : removeStep(goes),
+          },
+        },
+      ];
     });
   }
 
@@ -1049,6 +1287,24 @@ export class TuneSession {
     const refused = new Map(written.refused.map((one) => [one.change, one]));
     /** A write paired with the change that made it: its plan's file, property, sides and scope. */
     const wroteOf = (one: Keeping): TuneWrote | null => {
+      if (isRemoveStep(one.step)) {
+        const removal = removePlanOf(one.plan);
+        const sides = removal ? removedSides(one.step, removal.sides) : null;
+        return (
+          written.tuned.find(
+            (each) =>
+              removal !== null &&
+              each.removed === true &&
+              each.property === removal.property &&
+              each.scope === removal.scope &&
+              removal.spans.some(
+                (span) =>
+                  span.file === each.file || each.file.endsWith(`/${span.file}`)
+              ) &&
+              each.sides.some((side) => sides?.includes(side))
+          ) ?? null
+        );
+      }
       const plan = planOf(one.plan);
       return (
         written.tuned.find(

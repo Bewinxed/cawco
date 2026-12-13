@@ -11,7 +11,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import * as ToggleGroup from "#lib/components/ui/toggle-group/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
-  import { IconClose, IconReset } from "#lib/icons.js";
+  import { IconClose, IconReset, IconTrash } from "#lib/icons.js";
   import { dur, easeOut } from "#lib/platform/motion/curves.svelte.js";
   import TuneInkPicker from "./TuneInkPicker.svelte";
   import TuneShadowPicker from "./TuneShadowPicker.svelte";
@@ -20,6 +20,7 @@
   import TuneTypePicker from "./TuneTypePicker.svelte";
   import {
     type FieldKey,
+    fallbackSaid,
     fieldKey,
     type TuneFieldView,
     type TuneSession,
@@ -27,7 +28,7 @@
 
   let { session }: { session: TuneSession } = $props();
 
-  const COLUMNS = "calc(var(--spacing) * 14) minmax(0, 1fr)";
+  const COLUMNS = "calc(var(--spacing) * 14) minmax(0, 1fr) auto";
   const FILE_DIR = /^.*\//u;
   const words = tuneFaceWords;
 
@@ -152,6 +153,39 @@
   </div>
 {/snippet}
 
+{#snippet removed(view: TuneFieldView)}
+  <div
+    class="flex h-row-compact min-w-0 items-center gap-space-2"
+    data-tune-removed
+  >
+    <span class="flex-none type-meta font-medium text-accent"
+      >{words.removed}</span
+    >
+    <span class="min-w-0 truncate type-meta text-tx-2"
+      >{fallbackSaid(view.fallback)}</span
+    >
+  </div>
+{/snippet}
+
+{#snippet removeButton(name: string, onremove: () => void)}
+  <div
+    class="col-start-3 flex items-center opacity-0 transition-opacity duration-(--duration-fast) ease-out group-focus-within/row:opacity-100 group-hover/row:opacity-100 pointer-coarse:opacity-100"
+  >
+    <Tip label={words.remove}>
+      {#snippet children(tip)}
+        <Button
+          {...tip}
+          aria-label={words.removeSaid(name)}
+          icon={IconTrash}
+          onclick={onremove}
+          size="icon-xs"
+          variant="ghost"
+        />
+      {/snippet}
+    </Tip>
+  </div>
+{/snippet}
+
 {#snippet rowLabel(
   name: string,
   changed: boolean,
@@ -207,7 +241,9 @@
             )}
 
             <div class="col-start-2 min-w-0">
-              {#if row.draw === "type"}
+              {#if view.removed.length > 0}
+                {@render removed(view)}
+              {:else if row.draw === "type"}
                 <TuneTypePicker
                   label={row.label}
                   onpoint={(token) => session.point(view.key, token)}
@@ -232,6 +268,9 @@
                 />
               {/if}
             </div>
+            {#if view.remove && view.removed.length === 0}
+              {@render removeButton(row.name, () => session.remove(view.key))}
+            {/if}
 
             {#if view.choices.length > 1 && view.stop === null}
               <div class="col-start-2 min-w-0">
@@ -270,19 +309,31 @@
             })}
 
             <div class="col-start-2 min-w-0">
-              <TuneStrokePicker
-                {colorView}
-                defaultWidth={row.defaultWidth}
-                label={row.label}
-                onpointColor={(token) => session.point(colorView.key, token)}
-                onpointWidth={(token) => session.point(widthView.key, token)}
-                onsetColor={(token) => session.set(colorView.key, token)}
-                onsetWidth={(token) => session.set(widthView.key, token)}
-                {widthView}
-              />
+              {#if widthView.removed.length > 0}
+                {@render removed(widthView)}
+              {:else}
+                <TuneStrokePicker
+                  {colorView}
+                  defaultWidth={row.defaultWidth}
+                  label={row.label}
+                  onpointColor={(token) => session.point(colorView.key, token)}
+                  onpointWidth={(token) => session.point(widthView.key, token)}
+                  onsetColor={(token) => session.set(colorView.key, token)}
+                  onsetWidth={(token) => session.set(widthView.key, token)}
+                  {widthView}
+                />
+              {/if}
             </div>
+            {#if widthView.remove && widthView.removed.length === 0}
+              {@render removeButton(row.name, () => {
+                session.remove(widthView.key);
+                if (colorView.remove) {
+                  session.remove(colorView.key);
+                }
+              })}
+            {/if}
 
-            {#if widthView.stop && colorView.stop}
+            {#if widthView.stop && (colorView.stop || widthView.removeRefused)}
               <div class="col-start-2 min-w-0">
                 <TuneStop
                   moves={scope}
@@ -305,7 +356,10 @@
       transition:slide={{ duration: dur("--duration-slow"), easing: easeOut }}
     >
       {#each spatialEdits as item (item.key)}
-        {@const editValue = item.view.committed?.name ?? item.view.manual}
+        {@const editValue =
+          item.view.removed.length > 0
+            ? words.removed
+            : (item.view.committed?.name ?? item.view.manual)}
         <Tip label={graphWords.dials.resetTo(item.view.was)}>
           {#snippet children(tip)}
             <Button

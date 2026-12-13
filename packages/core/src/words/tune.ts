@@ -81,6 +81,48 @@ export const tuneWords = {
   /** The element's tag isn't where its source line says (the file moved under it). */
   noElement: (at: string) => `No element starts at ${at}.`,
 
+  /** Remove, where nothing on the element sets the value. */
+  removeUnset: (property: string) =>
+    `Nothing on this element sets its ${property}.`,
+  /** Remove, where the value comes down from an ancestor. */
+  removeInherited: (property: string, from: string) =>
+    `Its ${property} comes from ${from}. Remove it there.`,
+  /** Remove on This line, where the class is written in a place other lines read too. */
+  removeShared: (code: string, at: string) =>
+    `\`${code}\` is set at ${at}, which other lines read too.`,
+  /** Remove on This line, where a rule sets the value on every element it matches. */
+  removeRule: (selector: string, at: string) =>
+    `\`${selector.replace(SPACES, " ")}\` at ${at} sets it on every element it matches.`,
+  /** Remove, where the declaration sets more than this property (`font`, `background`, `border`). */
+  removeShorthand: (code: string, at: string) =>
+    `${at} sets more than this with \`${code}\`.`,
+  /** A keep that takes some sides off a class or declaration that can't be split so. */
+  removeApart: (code: string, sides: string) =>
+    `Can't take only ${sides} off \`${code}\`.`,
+  /** A keep whose removal touches a line another change of the same keep writes. */
+  removeClash: (at: string) =>
+    `${at} gets another change in this keep. Keep one at a time.`,
+  /** The pin the agent gets in place of a removal Tune can't make. */
+  removePin: (at: string, property: string, from: string, why: string) =>
+    `Remove ${property} from the element at ${at} (${from}). Tune couldn't: ${why}`,
+  /** A kept change as the session reads of it: a step written, or sides taken away. */
+  wrote: (wrote: {
+    from: string;
+    property: string;
+    removed?: boolean;
+    sides: string[];
+    to: string;
+  }) => {
+    const sides = wrote.sides.includes("all")
+      ? ""
+      : ` (${wrote.sides.join(", ")})`;
+    if (wrote.removed) {
+      const left = wrote.to ? ` → \`${wrote.to}\`` : "";
+      return `Removed ${wrote.property}${sides}: \`${wrote.from}\`${left}`;
+    }
+    return `Tuned ${wrote.property}${sides}: ${wrote.from} → ${wrote.to}`;
+  },
+
   /** A source in a branch: it applies only while its condition holds. */
   whileHolds: (condition: string) => `Only while \`${condition}\`.`,
 
@@ -167,6 +209,22 @@ export const tuneFaceWords = {
   useThisLine: "Change this line",
   useEveryUse: "Change every use",
   askAgent: "Ask the agent",
+  /** Take the value off the element: its class or declaration deleted from source. */
+  remove: "Remove",
+  /** Remove for one side, on a band of the box. */
+  removeSide: (side: string) => `Remove ${side}`,
+  /** A field with a Remove waiting, where what it falls back to isn't known. */
+  removed: "Removed",
+  /** Remove, to a reader: what goes. */
+  removeSaid: (what: string) =>
+    `Remove ${what.charAt(0).toLowerCase()}${what.slice(1)}`,
+  /** A value with a removal waiting: what the element falls back to, and where that comes from. */
+  fallback: (value: string, from: string | null, kind: string) => {
+    if (kind === "default") {
+      return `${value} by default`;
+    }
+    return from ? `${value} from ${from}` : value;
+  },
   /** Ask the agent sent. */
   asked: "Sent to the agent.",
   /** The foot: the changes waiting on every element. */

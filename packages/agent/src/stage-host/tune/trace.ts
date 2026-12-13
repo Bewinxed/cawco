@@ -24,7 +24,10 @@ import {
   longhandOf,
   planOf,
   planText,
+  removePlanText,
   SCALE_OF,
+  sidesInOrder,
+  sidesKey,
   stampKey,
   TUNE_SIDES,
   type TuneAsk,
@@ -38,6 +41,8 @@ import {
   type TuneProperty,
   type TuneReachRule,
   type TuneRefusal,
+  type TuneRemoveSpan,
+  type TuneRemoveTraced,
   type TuneScale,
   type TuneScope,
   type TuneScopeTraced,
@@ -96,6 +101,7 @@ import {
   cssOfMany,
   PLAIN,
   reaches,
+  rootSwapped,
   stepClass,
   type Tailwind,
   tailwindAt,
@@ -965,6 +971,7 @@ async function tracePart(ctx: Ctx, winner: TuneWinner): Promise<PartTraced> {
         step: null,
         off: null,
         scopes: { line, every: refused },
+        remove: await removals(ctx, winner, null),
       },
     };
   }
@@ -997,6 +1004,7 @@ async function tracePart(ctx: Ctx, winner: TuneWinner): Promise<PartTraced> {
       step: onStep ? token : null,
       off,
       scopes: { line, every },
+      remove: await removals(ctx, winner, placedSetter),
     },
   };
 }
@@ -2003,29 +2011,13 @@ function directiveValue(code: Code, attribute: Node): Span | null {
   return null;
 }
 
-/** A declaration of `property` in a `style` attribute's text parts. */
-function styleTextValue(
+/** A declaration of `property` in a `style` attribute's text parts: its value. */
+const styleTextValue = (
   code: Code,
   attribute: Node,
   property: string
-): Span | null {
-  const parts = Array.isArray(attribute.value) ? attribute.value : [];
-  for (const text of parts) {
-    if (text?.type !== "Text") {
-      continue;
-    }
-    for (const match of textOf(code, text).matchAll(DECLARATION_IN_STYLE)) {
-      const [whole, name, value] = match;
-      if (name === property && value !== undefined) {
-        const start =
-          text.start + match.index + whole.indexOf(value, name.length);
-        const trimmed = value.trimEnd();
-        return { start, end: start + trimmed.length, text: trimmed };
-      }
-    }
-  }
-  return null;
-}
+): Span | null =>
+  styleTextDeclaration(code, attribute, property)?.value ?? null;
 
 /** A declaration of `property` in a tag's inline style: a `style:` directive with a literal value, or the `style` attribute's text. */
 function inlineDeclaration(
@@ -2800,6 +2792,704 @@ function directiveNames(
     return ["border-color"];
   }
   return sides.map((side) => longhandOf(property, side));
+}
+
+/* --- Remove ----------------------------------------------------------- */
+
+/** Remove at each scope. */
+interface Removals {
+  every: TuneRemoveTraced;
+  line: TuneRemoveTraced;
+}
+
+/** One place a removal deletes, and who deleting it moves. */
+interface RemovePlace {
+  at: string;
+  files: string[];
+  reach: TuneReachRule;
+  span: TuneRemoveSpan;
+}
+
+const WHITESPACE = /\s/u;
+const IMPORTANT_HEAD = /^\s*!\s*important/iu;
+const BLANK_REST = /^[ \t]*(?:\r?\n|$)/u;
+const ROW_SPACE = /^[ \t]*/u;
+
+/** The same refusal at both scopes. */
+const refusedBoth = (refusal: TuneRefusal): Removals => ({
+  line: { removable: false, refusal },
+  every: { removable: false, refusal },
+});
+
+/** The pin a removal's refusal carries: what to take away, where, and why Tune couldn't. */
+const removePin = (part: Part, said: string): string =>
+  words.removePin(
+    stampPlace(part.setter.owner.stamp),
+    part.winner.property,
+    part.from || part.winner.value,
+    said
+  );
+
+/** A refusal of a removal, with what the person can do instead. */
+const removeRefusal = (
+  part: Part,
+  code: string,
+  said: string,
+  offers: TuneRefusal["offers"]
+): TuneRefusal => refusalOf(code, said, offers, removePin(part, said));
+
+/** `start`..`end` with the whitespace that parts it from its neighbours inside `bounds`: the run before it, else the run after it. */
+function wipeOf(
+  text: string,
+  start: number,
+  end: number,
+  bounds: { end: number; start: number }
+): TuneRemoveSpan["wipe"] {
+  let from = start;
+  while (from > bounds.start && WHITESPACE.test(text[from - 1] ?? "")) {
+    from -= 1;
+  }
+  let to = end;
+  if (from === start) {
+    while (to < bounds.end && WHITESPACE.test(text[to] ?? "")) {
+      to += 1;
+    }
+  }
+  return { start: from, end: to, text: text.slice(from, to) };
+}
+
+/** Every set of `sides` that can go apart from the rest: each but none and all. */
+function partialSets(sides: TuneSide[]): TuneSide[][] {
+  const out: TuneSide[][] = [];
+  for (let mask = 1; mask < 2 ** sides.length - 1; mask += 1) {
+    out.push(sides.filter((_, at) => Math.floor(mask / 2 ** at) % 2 === 1));
+  }
+  return out;
+}
+
+/** The utility roots that write `sides` of `property` together, fewest classes: each the widest group of the sides still left (`px` before `pl`, `pr`). */
+function rootsFor(
+  property: TuneProperty,
+  sides: TuneSide[]
+): { root: string; sides: TuneSide[] }[] | null {
+  const roots = ROOTS[property];
+  if (!roots) {
+    return null;
+  }
+  const groups = Object.entries(roots)
+    .map(([key, root]) => ({ root, sides: key.split(",") as TuneSide[] }))
+    .sort((a, b) => b.sides.length - a.sides.length);
+  let left = [...sides];
+  const out: { root: string; sides: TuneSide[] }[] = [];
+  while (left.length > 0) {
+    const group = groups.find((one) =>
+      one.sides.every((side) => left.includes(side))
+    );
+    if (!group) {
+      return null;
+    }
+    out.push(group);
+    left = left.filter((side) => !group.sides.includes(side));
+  }
+  return out;
+}
+
+/** The classes that keep `sides` of `property` as class `token` writes them (`px-space-2 pt-space-2` of `p-space-2`); null where Tailwind makes none. */
+function keptClasses(
+  tw: Tailwind,
+  token: string,
+  property: TuneProperty,
+  sides: TuneSide[]
+): string[] | null {
+  const groups = rootsFor(property, sides);
+  if (!groups) {
+    return null;
+  }
+  const made = groups.map((group) =>
+    rootSwapped(
+      tw,
+      token,
+      group.root,
+      group.sides.map((side) => longhandOf(property, side))
+    )
+  );
+  return made.every((one): one is string => one !== null) ? made : null;
+}
+
+/** A class a removal deletes where a literal writes it: the class, or a `class:` directive whole; split into the classes of the sides that stay. */
+function classSpan(
+  ctx: Ctx,
+  setter: Extract<Setter, { kind: "class" }>,
+  hit: Hit,
+  property: TuneProperty
+): TuneRemoveSpan {
+  const { text } = ctx.reader.read(hit.file);
+  const covered = sidesInOrder(
+    property,
+    sidesSet(property, setter.written.property)
+  );
+  const keeps: Record<string, string> = {};
+  const literal = text.slice(hit.literal.start, hit.literal.end);
+  const start = hit.directive ? hit.literal.start : hit.start;
+  const end = hit.directive ? hit.literal.end : hit.end;
+  for (const goes of ctx.tw ? partialSets(covered) : []) {
+    const stay = keptClasses(
+      ctx.tw as Tailwind,
+      setter.token,
+      property,
+      covered.filter((side) => !goes.includes(side))
+    );
+    if (!stay) {
+      continue;
+    }
+    if (!hit.directive) {
+      keeps[sidesKey(property, goes)] = stay.join(" ");
+    } else if (stay.every((one) => DIRECTIVE_CLASS.test(one))) {
+      keeps[sidesKey(property, goes)] = stay
+        .map((one) => literal.replace(`class:${setter.token}`, `class:${one}`))
+        .join(" ");
+    }
+  }
+  return {
+    file: fromRoot(ctx.host.root, hit.file),
+    start,
+    end,
+    text: text.slice(start, end),
+    anchor: { ...hit.literal, text: literal },
+    sides: covered,
+    keeps,
+    wipe: hit.directive
+      ? wipeOf(text, start, end, { start: 0, end: text.length })
+      : wipeOf(text, start, end, hit.literal),
+  };
+}
+
+/** Whether a declaration's name sets only `property` (`padding-block` padding's, `font` more than a size): what a removal may delete whole. */
+const pureName = (property: TuneProperty, name: string): boolean => {
+  if (property === "padding" || property === "margin") {
+    return name.startsWith(property);
+  }
+  if (property === "gap") {
+    return name === "gap" || name.endsWith("-gap");
+  }
+  if (property === "radius") {
+    return name.endsWith("radius");
+  }
+  if (property === "border-width" || property === "border-color") {
+    return (
+      name.startsWith("border") &&
+      name.endsWith(property === "border-width" ? "-width" : "-color")
+    );
+  }
+  return name === property;
+};
+
+/** Which of a box declaration's `count` values gives `side`: a logical pair's first or second, else CSS's own rule for one to four. */
+function partOfSide(name: string, side: TuneSide, count: number): number {
+  const second = Math.min(1, count - 1);
+  if (name.endsWith("-inline")) {
+    return side === "right" ? second : 0;
+  }
+  if (name.endsWith("-block")) {
+    return side === "bottom" ? second : 0;
+  }
+  const table = BOX_SIDES[side as keyof typeof BOX_SIDES];
+  return table ? table[count - 1] : 0;
+}
+
+/** Each of `sides`' value in a box declaration's value (CSS's own rule for one to four values, a logical pair's two); null where a value's sides can't be told apart. */
+function sideValues(
+  name: string,
+  value: string,
+  sides: TuneSide[],
+  across: boolean
+): Partial<Record<TuneSide, string>> | null {
+  const logical = name.endsWith("-inline") || name.endsWith("-block");
+  if (value.includes("/") || (logical && !across)) {
+    return null;
+  }
+  const parts = valueParts(value);
+  if (parts.length === 0 || parts.length > 4) {
+    return null;
+  }
+  const out: Partial<Record<TuneSide, string>> = {};
+  for (const side of sides) {
+    const part = parts[partOfSide(name, side, parts.length)];
+    if (!part) {
+      return null;
+    }
+    out[side] = part.text;
+  }
+  return out;
+}
+
+/** What goes with a declaration from `start` to `end`: its `;`, and its whole line where it stands alone on one (`lineStart`); without a `;`, the space before it. */
+function declarationWipe(
+  text: string,
+  start: number,
+  end: number,
+  lineStart: number | null
+): TuneRemoveSpan["wipe"] {
+  const spaceAt = (at: number) =>
+    at + (text.slice(at).match(ROW_SPACE)?.[0].length ?? 0);
+  const semi = spaceAt(end);
+  if (text[semi] !== ";") {
+    return wipeOf(text, start, end, { start: 0, end: text.length });
+  }
+  const after = semi + 1;
+  const rest = text.slice(after).match(BLANK_REST)?.[0] ?? null;
+  const from = lineStart !== null && rest !== null ? lineStart : start;
+  const to = from === lineStart ? after + (rest?.length ?? 0) : spaceAt(after);
+  return { start: from, end: to, text: text.slice(from, to) };
+}
+
+/** A declaration written as text (a rule's, a style attribute's) a removal deletes: from its name to its value's end, its `;` and its line with it where it stands alone; split into the longhands of the sides that stay. */
+function declarationSpan(
+  part: Part,
+  at: string,
+  file: string,
+  text: string,
+  decl: {
+    name: string;
+    start: number;
+    value: { end: number; start: number; text: string };
+  },
+  anchor: { end: number; start: number }
+): TuneRemoveSpan {
+  const { ctx, winner } = part;
+  const { property } = winner;
+  const written = `${decl.name}: ${decl.value.text}`;
+  if (!pureName(property, decl.name)) {
+    throw new Refused(
+      removeRefusal(part, "shorthand", words.removeShorthand(written, at), [
+        "pin",
+      ])
+    );
+  }
+  const tail = text.slice(decl.value.end).match(IMPORTANT_HEAD)?.[0] ?? "";
+  const end = decl.value.end + tail.length;
+  const bang =
+    tail || IMPORTANT_TAIL.test(decl.value.text) ? " !important" : "";
+  const value = decl.value.text.replace(IMPORTANT_TAIL, "");
+  const covered = sidesInOrder(property, sidesSet(property, decl.name));
+  const lineStart = text.lastIndexOf("\n", decl.start - 1) + 1;
+  const indent = text.slice(lineStart, decl.start);
+  const own = indent.trim() === "";
+  const keeps: Record<string, string> = {};
+  const values = sideValues(decl.name, value, covered, ctx.ask.across);
+  for (const goes of values ? partialSets(covered) : []) {
+    keeps[sidesKey(property, goes)] = covered
+      .filter((side) => !goes.includes(side))
+      .map((side) => `${longhandOf(property, side)}: ${values?.[side]}${bang}`)
+      .join(own ? `;\n${indent}` : "; ");
+  }
+  const wipe = declarationWipe(text, decl.start, end, own ? lineStart : null);
+  return {
+    file: fromRoot(ctx.host.root, file),
+    start: decl.start,
+    end,
+    text: text.slice(decl.start, end),
+    anchor: { ...anchor, text: text.slice(anchor.start, anchor.end) },
+    sides: covered,
+    keeps,
+    wipe,
+  };
+}
+
+/** A declaration of `property` in a `style` attribute's text parts, from its name to its value's end. */
+function styleTextDeclaration(
+  code: Code,
+  attribute: Node,
+  property: string
+): { name: string; start: number; value: Span } | null {
+  const parts = Array.isArray(attribute.value) ? attribute.value : [];
+  for (const text of parts) {
+    if (text?.type !== "Text") {
+      continue;
+    }
+    for (const match of textOf(code, text).matchAll(DECLARATION_IN_STYLE)) {
+      const [whole, declared, value] = match;
+      if (declared === property && value !== undefined) {
+        const start = text.start + match.index;
+        const valueStart = start + whole.indexOf(value, declared.length);
+        const trimmed = value.trimEnd();
+        return {
+          name: declared,
+          start,
+          value: {
+            start: valueStart,
+            end: valueStart + trimmed.length,
+            text: trimmed,
+          },
+        };
+      }
+    }
+  }
+  return null;
+}
+
+/** A declaration in a tag's inline style: a `style:` directive whole, or one in the `style` attribute's text from its name on. */
+function inlineDeclarationAt(
+  code: Code,
+  element: Node,
+  property: string
+):
+  | { attribute: Node; kind: "directive"; value: Span | null }
+  | {
+      decl: { name: string; start: number; value: Span };
+      kind: "text";
+    }
+  | null {
+  for (const attribute of attributesOf(element)) {
+    const name = attributeName(attribute);
+    if (attribute.type === "StyleDirective" && name === property) {
+      return {
+        kind: "directive",
+        attribute,
+        value: directiveValue(code, attribute),
+      };
+    }
+    const decl =
+      attribute.type === "Attribute" && name === "style"
+        ? styleTextDeclaration(code, attribute, property)
+        : null;
+    if (decl) {
+      return { kind: "text", decl };
+    }
+  }
+  return null;
+}
+
+/** The inline style a removal deletes: its declaration, or its `style:` directive split into one per side that stays. */
+function inlinePlace(
+  part: Part,
+  setter: Extract<Setter, { kind: "inline" }>
+): RemovePlace {
+  const { ctx, winner } = part;
+  const { code, element } = elementOf(ctx, setter.owner);
+  const at = placeOf(ctx.host.root, code.file, code.text, element.start);
+  const declared =
+    setter.link.set.kind === "inline"
+      ? setter.link.set.property
+      : longhandOf(winner.property, winner.sides[0] ?? "all");
+  const found = inlineDeclarationAt(code, element, declared);
+  if (!found) {
+    throw new Refused(
+      removeRefusal(part, "computed", words.computed("style", at), ["pin"])
+    );
+  }
+  const anchor = {
+    start: element.start,
+    end: Math.min(element.end, element.start + 4000),
+  };
+  const reach: TuneReachRule = {
+    kind: "stamp",
+    stamp: setter.owner.stamp,
+    signature: [],
+  };
+  const files = [setter.owner.stamp.file];
+  if (found.kind === "text") {
+    return {
+      at,
+      reach,
+      files,
+      span: declarationSpan(part, at, code.file, code.text, found.decl, anchor),
+    };
+  }
+  const { attribute, value } = found;
+  const { property } = winner;
+  const name = attributeName(attribute);
+  if (!pureName(property, name)) {
+    throw new Refused(
+      removeRefusal(
+        part,
+        "shorthand",
+        words.removeShorthand(`style:${name}`, at),
+        ["pin"]
+      )
+    );
+  }
+  const covered = sidesInOrder(property, sidesSet(property, name));
+  const values = value
+    ? sideValues(name, value.text, covered, ctx.ask.across)
+    : null;
+  const keeps: Record<string, string> = {};
+  for (const goes of values ? partialSets(covered) : []) {
+    keeps[sidesKey(property, goes)] = covered
+      .filter((side) => !goes.includes(side))
+      .map((side) => `style:${longhandOf(property, side)}="${values?.[side]}"`)
+      .join(" ");
+  }
+  return {
+    at,
+    reach,
+    files,
+    span: {
+      file: fromRoot(ctx.host.root, code.file),
+      start: attribute.start,
+      end: attribute.end,
+      text: code.text.slice(attribute.start, attribute.end),
+      anchor: { ...anchor, text: code.text.slice(anchor.start, anchor.end) },
+      sides: covered,
+      keeps,
+      wipe: wipeOf(code.text, attribute.start, attribute.end, {
+        start: 0,
+        end: code.text.length,
+      }),
+    },
+  };
+}
+
+/** The rule a removal deletes from: its declaration, or its box shorthand split into the longhands of the sides that stay. */
+function rulePlace(
+  part: Part,
+  setter: Extract<Setter, { kind: "rule" }>
+): RemovePlace {
+  const { ctx } = part;
+  const { found } = setter;
+  const at = placeOf(
+    ctx.host.root,
+    found.file,
+    found.text,
+    found.declaration.start
+  );
+  return {
+    at,
+    reach: { kind: "rule" },
+    files: [fromRoot(ctx.host.root, found.file)],
+    span: declarationSpan(
+      part,
+      at,
+      found.file,
+      found.text,
+      {
+        name: found.property,
+        start: found.declaration.start,
+        value: found.value,
+      },
+      found.rule
+    ),
+  };
+}
+
+/** Remove at a scope where it deletes `places`: what it moves, which sides can go alone, and its plan. */
+function removeTraced(
+  part: Part,
+  scope: TuneScope,
+  places: RemovePlace[]
+): TuneRemoveTraced {
+  const { winner } = part;
+  const { property } = winner;
+  const sides = sidesInOrder(property, winner.sides);
+  const goes = (span: TuneRemoveSpan, side: TuneSide): boolean => {
+    if (!span.sides.includes(side)) {
+      return false;
+    }
+    return (
+      span.sides.length === 1 ||
+      Object.hasOwn(span.keeps, sidesKey(property, [side]))
+    );
+  };
+  const [first] = places;
+  return {
+    removable: true,
+    at: first?.at ?? "",
+    alone: sides.filter((side) =>
+      places.every((place) => goes(place.span, side))
+    ),
+    covers: part.covers,
+    reach: places.map((place) => place.reach),
+    files: [...new Set(places.flatMap((place) => place.files))],
+    plan: removePlanText({
+      kind: "remove",
+      property,
+      scope,
+      sides,
+      spans: places.map((place) => place.span),
+    }),
+  };
+}
+
+/** Remove for a class: every literal that writes it here, Every use; on This line only where none of them is read by another line. */
+async function classRemovals(
+  part: Part,
+  setter: Extract<Setter, { kind: "class" }>
+): Promise<Removals> {
+  const { ctx, winner } = part;
+  const { code, element } = elementOf(ctx, setter.owner);
+  const { hits, stops } = await classHits(
+    ctx,
+    setter.token,
+    code,
+    element,
+    callOf(ctx, setter.owner)
+  );
+  const writable = effective(
+    hits.filter((hit) => !hit.shorthand),
+    setter.owner.classes,
+    await mergedList(ctx, code, element)
+  );
+  if (writable.length === 0) {
+    throw noSource(part, hits, stops, "line");
+  }
+  const spans = classAttributes(element);
+  const places: RemovePlace[] = [];
+  for (const hit of writable) {
+    const own =
+      hit.file === code.file &&
+      !hit.variants &&
+      !hit.prop &&
+      spans.some((one) => hit.start >= one.start && hit.end <= one.end);
+    const { reach, files } = await hitReach(ctx, setter, hit, own);
+    const { text } = ctx.reader.read(hit.file);
+    places.push({
+      at: placeOf(ctx.host.root, hit.file, text, hit.start),
+      reach,
+      files,
+      span: classSpan(ctx, setter, hit, winner.property),
+    });
+  }
+  const here = stampKey(setter.owner.stamp);
+  const wide = places.find(
+    (place) =>
+      !(
+        place.reach.kind === "call" ||
+        (place.reach.kind === "stamp" && stampKey(place.reach.stamp) === here)
+      )
+  );
+  return {
+    every: removeTraced(part, "every", places),
+    line: wide
+      ? {
+          removable: false,
+          refusal: removeRefusal(
+            part,
+            "shared",
+            words.removeShared(setter.token, wide.at),
+            ["every", "pin"]
+          ),
+        }
+      : removeTraced(part, "line", places),
+  };
+}
+
+/** Remove at each scope, by what sets the winning declaration. */
+async function removalsOf(part: Part, setter: Setter): Promise<Removals> {
+  switch (setter.kind) {
+    case "default":
+      return refusedBoth(
+        removeRefusal(part, "unset", words.removeUnset(part.winner.property), [
+          "pin",
+        ])
+      );
+    case "inline": {
+      const place = inlinePlace(part, setter);
+      return {
+        every: removeTraced(part, "every", [place]),
+        line: removeTraced(part, "line", [place]),
+      };
+    }
+    case "rule": {
+      const { selector } = setter.found.rule;
+      if (isReset(selector)) {
+        return refusedBoth(
+          removeRefusal(
+            part,
+            "reset",
+            words.reset(part.winner.property, selector),
+            ["pin"]
+          )
+        );
+      }
+      const place = rulePlace(part, setter);
+      return {
+        every: removeTraced(part, "every", [place]),
+        line: {
+          removable: false,
+          refusal: removeRefusal(
+            part,
+            "rule",
+            words.removeRule(selector, place.at),
+            ["every", "pin"]
+          ),
+        },
+      };
+    }
+    case "class":
+      return await classRemovals(part, setter);
+  }
+}
+
+/**
+ * Remove at each scope: the declaration that gives the element the value
+ * now (the chain's first link, never a variable it reads) deleted where
+ * source writes it, whatever the step's trace followed after it. Nothing
+ * to delete where the value is the browser's or comes down from an
+ * ancestor.
+ */
+async function removals(
+  ctx: Ctx,
+  winner: TuneWinner,
+  picked: { link: number; setter: Setter } | null
+): Promise<Removals> {
+  const { property } = winner;
+  const [first] = winner.chain;
+  /** A refusal before what sets it is placed: its pin names the element and the value as the page read it. */
+  const early = (code: string, said: string): Removals =>
+    refusedBoth(
+      refusalOf(
+        code,
+        said,
+        ["pin"],
+        words.removePin(
+          stampPlace(ctx.ask.stamp),
+          property,
+          first?.set.kind === "rule" || first?.set.kind === "inline"
+            ? first.set.text
+            : winner.value,
+          said
+        )
+      )
+    );
+  if (!first || first.set.kind === "default") {
+    return early("unset", words.removeUnset(property));
+  }
+  if (first.holder) {
+    return early(
+      "inherited",
+      words.removeInherited(property, first.holder.name)
+    );
+  }
+  let setter: Setter;
+  try {
+    setter = picked?.link === 0 ? picked.setter : placed(ctx, first, property);
+  } catch (error) {
+    if (error instanceof Refused) {
+      return early(error.refusal.code, error.refusal.words);
+    }
+    throw error;
+  }
+  const part: Part = {
+    ctx,
+    winner,
+    setter,
+    steps: [],
+    band: NO_BAND,
+    covers: bandWritten(ctx, setter, winner) ?? { from: null, to: null },
+    token: null,
+    from: shownSet(setter),
+  };
+  try {
+    return await removalsOf(part, setter);
+  } catch (error) {
+    if (error instanceof Refused) {
+      return refusedBoth({
+        ...error.refusal,
+        pin: removePin(part, error.refusal.words),
+      });
+    }
+    throw error;
+  }
 }
 
 /* --- The whole trace -------------------------------------------------- */

@@ -5,6 +5,10 @@
  *
  * - Whisper-clean 1px achromatic selection frame at rest with zero handle
  *   clutter obstructing the element's own content.
+ * - The chosen element's box drawn as DevTools draws it: its margin and its
+ *   padding on every side as tinted bands, each with its figure, whatever
+ *   the element's size; a side at 0 draws nothing. The band under the
+ *   pointer shows its side's handle and offers Remove for that side.
  * - Progressive proximity reveal: as the pointer approaches a corner, padding
  *   edge, smart-gap lane, or outer margin edge, only that zone's frosted
  *   Liquid Glass handle glides in cleanly.
@@ -37,8 +41,6 @@ const CLICK_SLOP = 4;
 const TAG_GAP = 6;
 /** Viewport inset for clamping floating popovers, px. */
 const POP_MARGIN = 12;
-/** Default preview halo depth when hovering a 0px margin, px. */
-const ZERO_MARGIN_HALO = 10;
 /** Pointer proximity radius to progressively reveal a corner or padding handle, px. */
 const HANDLE_PROXIMITY = 36;
 /** Pointer proximity radius to reveal the outer margin handle below the element, px. */
@@ -88,19 +90,48 @@ interface GapGeometry {
   primary: { x: number; y: number };
 }
 
-interface CornerRadii {
-  bl: number;
-  br: number;
-  tl: number;
-  tr: number;
-}
-
 interface WashRect {
-  borderWidth?: string;
   radius: string;
   rect: DOMRect;
-  tone: "tune" | "margin";
 }
+
+type BoxSide = "top" | "right" | "bottom" | "left";
+
+/** A band of the chosen element's box: one side of its margin or its padding. */
+interface Band {
+  kind: "margin" | "padding";
+  side: BoxSide;
+}
+
+const BOX_SIDES: readonly BoxSide[] = ["top", "right", "bottom", "left"];
+const BANDS: readonly Band[] = (["margin", "padding"] as const).flatMap(
+  (kind) => BOX_SIDES.map((side) => ({ kind, side }))
+);
+
+/** The grip a band's side moves, and the handle that shows on it. */
+const bandGrip = (band: Band): { grip: TuneGrip; handle: HandleId } => {
+  if (band.kind === "margin") {
+    return { grip: "margin", handle: "margin" };
+  }
+  const handles: Record<BoxSide, HandleId> = {
+    top: "down-t",
+    bottom: "down-b",
+    left: "across-l",
+    right: "across-r",
+  };
+  return {
+    grip: band.side === "top" || band.side === "bottom" ? "down" : "across",
+    handle: handles[band.side],
+  };
+};
+
+/** Which way a margin side's handle drags to grow it: away from the element. */
+const OUTWARD: Record<BoxSide, { x: number; y: number }> = {
+  top: { x: 0, y: -1 },
+  right: { x: 1, y: 0 },
+  bottom: { x: 0, y: 1 },
+  left: { x: -1, y: 0 },
+};
 
 const HANDLES: readonly HandleMeta[] = [
   {
@@ -267,16 +298,52 @@ const STYLE = `
     box-shadow:inset 0 0 0 1px color-mix(in oklab, var(--tune-ink) 9%, transparent),
       inset 0 1px 0 light-dark(rgb(255 255 255 / 0.45), rgb(255 255 255 / 0.08));
   }
-  .wash[data-tone="margin"] {
-    background-color:transparent;
-    border-style:solid;
-    border-color:color-mix(in oklab, var(--tune-ink) 6%, transparent);
-    backdrop-filter:none;
-    -webkit-backdrop-filter:none;
-    box-shadow:none;
-    outline:1px dashed color-mix(in oklab, var(--tune-ink) 26%, transparent);
-    outline-offset:-1px;
+
+  /* The box model: margin and padding each in a tint of their own, the
+     figure on each band in the kit's mono face. */
+  .box-layer { position:fixed; inset:0; pointer-events:none; }
+  .band {
+    position:fixed; top:0; left:0; box-sizing:border-box; pointer-events:none;
+    display:flex; align-items:center; justify-content:center;
+    transition:background-color var(--lg-dur) var(--lg-ease);
   }
+  .band[data-kind="padding"] { background:var(--color-label-green-tint, light-dark(rgb(90 160 60 / 0.18), rgb(90 160 60 / 0.26))); }
+  .band[data-kind="margin"] { background:var(--color-label-orange-tint, light-dark(rgb(220 120 40 / 0.18), rgb(220 120 40 / 0.26))); }
+  .band[data-active="true"][data-kind="padding"] { box-shadow:inset 0 0 0 1px color-mix(in oklab, var(--color-label-green, #5a9a3c) 55%, transparent); }
+  .band[data-active="true"][data-kind="margin"] { box-shadow:inset 0 0 0 1px color-mix(in oklab, var(--color-label-orange, #d27a2c) 55%, transparent); }
+  /* Each figure beside its band's middle, where its handle shows: padding's
+     after it, margin's before it, so the two never meet. */
+  .band-chip {
+    position:absolute;
+    display:inline-flex; align-items:center; gap:2px; padding:0 4px;
+    border-radius:var(--radius-xs);
+    background:color-mix(in oklab, var(--tune-bg) 86%, transparent);
+    color:var(--tune-ink);
+    font:400 var(--text-sm, 0.75rem) / var(--leading-sm, 1rem) var(--font-mono, ui-monospace, monospace);
+    font-variant-numeric:tabular-nums; white-space:nowrap;
+  }
+  .band-remove {
+    display:none; align-items:center; justify-content:center;
+    width:var(--spacing-icon-16, 16px); height:var(--spacing-icon-16, 16px);
+    padding:0; margin:0; border:0; border-radius:var(--radius-xs);
+    background:transparent; color:var(--tune-muted); cursor:pointer;
+  }
+  .band-remove:hover, .band-remove:focus-visible { background:var(--tune-ui); color:var(--tune-ink); outline:none; }
+  .band[data-axis="x"] .band-chip { top:50%; translate:0 -50%; }
+  .band[data-axis="y"] .band-chip { left:50%; translate:-50% 0; }
+  .band[data-axis="x"][data-kind="padding"] .band-chip { left:calc(50% + 16px); }
+  .band[data-axis="x"][data-kind="margin"] .band-chip { right:calc(50% + 16px); }
+  .band[data-axis="y"][data-kind="padding"] .band-chip { top:calc(50% + 16px); }
+  .band[data-axis="y"][data-kind="margin"] .band-chip { bottom:calc(50% + 16px); }
+  .band[data-hover="true"] .band-chip { pointer-events:auto; }
+  .band[data-hover="true"] .band-remove[data-offered="true"] { display:inline-flex; }
+  .pop-remove {
+    border:0; background:transparent; padding:2px 6px; border-radius:var(--radius-xs);
+    font:var(--tune-type-meta); font-weight:500; color:var(--tune-ink);
+    cursor:pointer;
+  }
+  .pop-remove:hover { background:var(--tune-ui); }
+  .pop-head-acts { display:flex; align-items:center; gap:2px; }
 
   /* Glisse-grade Liquid Glass surface: translucent body, bright refractive backdrop, multi-layer specular rim */
   .glass {
@@ -398,6 +465,7 @@ const STYLE = `
   .grip[data-kind="gap"][data-axis="y"] { width:20px; height:6px; }
   .grip[data-kind="gap"][data-axis="x"] { width:6px; height:20px; }
   .grip[data-kind="margin"] { width:20px; height:6px; }
+  .grip[data-kind="margin"][data-upright="true"] { width:6px; height:20px; }
 
   .grip[data-reveal="true"] { pointer-events:auto; opacity:1; scale:1; }
   .grip[data-changed="true"][data-reveal="true"]::after { opacity:0.85; }
@@ -443,6 +511,9 @@ const STYLE = `
   .grip[data-kind="margin"][data-reveal="true"]:hover,
   .grip[data-kind="margin"][data-state="held"],
   .grip[data-kind="margin"][data-open="true"] { width:26px; height:6px; }
+  .grip[data-kind="margin"][data-upright="true"][data-reveal="true"]:hover,
+  .grip[data-kind="margin"][data-upright="true"][data-state="held"],
+  .grip[data-kind="margin"][data-upright="true"][data-open="true"] { width:6px; height:26px; }
 
   .pop {
     position:fixed; top:0; left:0; box-sizing:border-box;
@@ -581,7 +652,7 @@ const STYLE = `
   .pop-act:hover { background:var(--tune-ui); }
 
   @media (prefers-reduced-motion: reduce) {
-    .hover, .edge, .reach, .tag, .wash-layer, .pill, .grip, .pop { transition:none; animation:none; }
+    .hover, .edge, .reach, .tag, .wash-layer, .band, .pill, .grip, .pop { transition:none; animation:none; }
   }
 `;
 
@@ -614,6 +685,13 @@ const marginOf = (style: CSSStyleDeclaration) => ({
   left: Math.max(0, Number.parseFloat(style.marginLeft) || 0),
 });
 
+const borderOf = (style: CSSStyleDeclaration) => ({
+  top: Number.parseFloat(style.borderTopWidth) || 0,
+  right: Number.parseFloat(style.borderRightWidth) || 0,
+  bottom: Number.parseFloat(style.borderBottomWidth) || 0,
+  left: Number.parseFloat(style.borderLeftWidth) || 0,
+});
+
 const radiusOf = (style: CSSStyleDeclaration, scale: number): string =>
   style.borderRadius
     .split(" ")
@@ -622,22 +700,6 @@ const radiusOf = (style: CSSStyleDeclaration, scale: number): string =>
 
 const firstRadiusPx = (style: CSSStyleDeclaration, scale: number): number =>
   (Number.parseFloat(style.borderTopLeftRadius) || 0) * scale;
-
-const cornerRadiiOf = (
-  style: CSSStyleDeclaration,
-  rect: DOMRect,
-  scale: number
-): CornerRadii => {
-  const cap = Math.min(rect.width, rect.height) / 2;
-  const clamp = (raw: string) =>
-    Math.min(cap, Math.max(0, (Number.parseFloat(raw) || 0) * scale));
-  return {
-    tl: clamp(style.borderTopLeftRadius),
-    tr: clamp(style.borderTopRightRadius),
-    br: clamp(style.borderBottomRightRadius),
-    bl: clamp(style.borderBottomLeftRadius),
-  };
-};
 
 const scaleOf = (el: Element, rect: DOMRect): number =>
   isA(el, "HTMLElement") && el.offsetWidth > 0
@@ -813,6 +875,21 @@ const cornerIcon = (value: string): SVGSVGElement => {
   return svg;
 };
 
+/** The linear cross on a band's Remove. */
+const crossIcon = (): SVGSVGElement => {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("width", "12");
+  svg.setAttribute("height", "12");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "1.75");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("aria-hidden", "true");
+  svg.innerHTML = '<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>';
+  return svg;
+};
+
 const tickIcon = (): SVGSVGElement => {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 16 16");
@@ -828,93 +905,81 @@ const tickIcon = (): SVGSVGElement => {
   return svg;
 };
 
-const washRectsForMargin = (
-  rect: DOMRect,
-  margin: ReturnType<typeof marginOf>,
-  radii: CornerRadii,
-  scale: number
-): WashRect[] => {
-  const mt = margin.top * scale;
-  const mr = margin.right * scale;
-  const mb = margin.bottom * scale;
-  const ml = margin.left * scale;
-  const hasAny = mt > 0 || mr > 0 || mb > 0 || ml > 0;
-  const t = hasAny ? mt : ZERO_MARGIN_HALO;
-  const r = hasAny ? mr : ZERO_MARGIN_HALO;
-  const b = hasAny ? mb : ZERO_MARGIN_HALO;
-  const l = hasAny ? ml : ZERO_MARGIN_HALO;
-  if (t <= 0 && r <= 0 && b <= 0 && l <= 0) {
-    return [];
-  }
-  const tl = t > 0 || l > 0 ? Math.max(4, radii.tl + Math.max(t, l)) : radii.tl;
-  const tr = t > 0 || r > 0 ? Math.max(4, radii.tr + Math.max(t, r)) : radii.tr;
-  const br = b > 0 || r > 0 ? Math.max(4, radii.br + Math.max(b, r)) : radii.br;
-  const bl = b > 0 || l > 0 ? Math.max(4, radii.bl + Math.max(b, l)) : radii.bl;
-  return [
-    {
-      rect: new DOMRect(
-        rect.left - l,
-        rect.top - t,
-        rect.width + l + r,
-        rect.height + t + b
-      ),
-      radius: `${tl}px ${tr}px ${br}px ${bl}px`,
-      borderWidth: `${t}px ${r}px ${b}px ${l}px`,
-      tone: "margin",
-    },
-  ];
-};
-
-const washRectsForPadding = (
-  grip: "across" | "down",
+/** The chosen element's box as bands: each side of its margin outside its border, and of its padding inside it, that isn't 0 (scaled to the drawing). */
+const bandRects = (
   rect: DOMRect,
   pad: ReturnType<typeof padOf>,
-  radii: CornerRadii,
+  margin: ReturnType<typeof marginOf>,
+  border: ReturnType<typeof padOf>,
   scale: number
-): WashRect[] => {
-  const out: WashRect[] = [];
-  if (grip === "across") {
-    if (pad.left > 0) {
-      out.push({
-        rect: new DOMRect(rect.left, rect.top, pad.left * scale, rect.height),
-        radius: `${radii.tl}px 3px 3px ${radii.bl}px`,
-        tone: "tune",
-      });
-    }
-    if (pad.right > 0) {
-      out.push({
-        rect: new DOMRect(
-          rect.right - pad.right * scale,
-          rect.top,
-          pad.right * scale,
-          rect.height
-        ),
-        radius: `3px ${radii.tr}px ${radii.br}px 3px`,
-        tone: "tune",
-      });
-    }
-    return out;
-  }
-  if (pad.top > 0) {
-    out.push({
-      rect: new DOMRect(rect.left, rect.top, rect.width, pad.top * scale),
-      radius: `${radii.tl}px ${radii.tr}px 3px 3px`,
-      tone: "tune",
-    });
-  }
-  if (pad.bottom > 0) {
-    out.push({
-      rect: new DOMRect(
-        rect.left,
-        rect.bottom - pad.bottom * scale,
-        rect.width,
-        pad.bottom * scale
+): { band: Band; px: number; rect: DOMRect }[] => {
+  const p = {
+    top: pad.top * scale,
+    right: pad.right * scale,
+    bottom: pad.bottom * scale,
+    left: pad.left * scale,
+  };
+  const m = {
+    top: margin.top * scale,
+    right: margin.right * scale,
+    bottom: margin.bottom * scale,
+    left: margin.left * scale,
+  };
+  const b = {
+    top: border.top * scale,
+    right: border.right * scale,
+    bottom: border.bottom * scale,
+    left: border.left * scale,
+  };
+  const inner = new DOMRect(
+    rect.left + b.left,
+    rect.top + b.top,
+    rect.width - b.left - b.right,
+    rect.height - b.top - b.bottom
+  );
+  const middle = inner.height - p.top - p.bottom;
+  const rects: Record<Band["kind"], Record<BoxSide, DOMRect>> = {
+    margin: {
+      top: new DOMRect(
+        rect.left - m.left,
+        rect.top - m.top,
+        rect.width + m.left + m.right,
+        m.top
       ),
-      radius: `3px 3px ${radii.br}px ${radii.bl}px`,
-      tone: "tune",
-    });
-  }
-  return out;
+      bottom: new DOMRect(
+        rect.left - m.left,
+        rect.bottom,
+        rect.width + m.left + m.right,
+        m.bottom
+      ),
+      left: new DOMRect(rect.left - m.left, rect.top, m.left, rect.height),
+      right: new DOMRect(rect.right, rect.top, m.right, rect.height),
+    },
+    padding: {
+      top: new DOMRect(inner.left, inner.top, inner.width, p.top),
+      bottom: new DOMRect(
+        inner.left,
+        inner.bottom - p.bottom,
+        inner.width,
+        p.bottom
+      ),
+      left: new DOMRect(inner.left, inner.top + p.top, p.left, middle),
+      right: new DOMRect(
+        inner.right - p.right,
+        inner.top + p.top,
+        p.right,
+        middle
+      ),
+    },
+  };
+  const px = { margin, padding: pad };
+  return BANDS.flatMap((band) => {
+    const at = rects[band.kind][band.side];
+    const figure = px[band.kind][band.side];
+    return figure > 0 && at.width > 0 && at.height > 0
+      ? [{ band, px: figure, rect: at }]
+      : [];
+  });
 };
 
 const washRectsForGap = (gapGeo: GapGeometry): WashRect[] =>
@@ -940,7 +1005,6 @@ const washRectsForGap = (gapGeo: GapGeometry): WashRect[] =>
     return {
       rect: box,
       radius: `${r}px`,
-      tone: "tune",
     };
   });
 
@@ -959,7 +1023,8 @@ const proximityGrip = (
   pt: { x: number; y: number } | null,
   rect: DOMRect,
   spots: Record<HandleId, { x: number; y: number } | null>,
-  gapGeo: GapGeometry | null
+  gapGeo: GapGeometry | null,
+  band: Band | null
 ): TuneGrip | null => {
   if (!pt) {
     return null;
@@ -971,6 +1036,9 @@ const proximityGrip = (
         Math.hypot(pt.x - spots.gap.x, pt.y - spots.gap.y) <= HANDLE_PROXIMITY))
   ) {
     return "gap";
+  }
+  if (band) {
+    return bandGrip(band).grip;
   }
   const marginSpot = spots.margin;
   if (
@@ -1004,7 +1072,8 @@ const computeHandleSpots = (
   pad: ReturnType<typeof padOf>,
   scale: number,
   radPx: number,
-  gapGeo: GapGeometry | null
+  gapGeo: GapGeometry | null,
+  marginAt: DOMRect | null
 ): Record<HandleId, { x: number; y: number } | null> => {
   const compact = rect.height < 48 || rect.width < 110;
   const cornerIn = Math.round(
@@ -1029,9 +1098,9 @@ const computeHandleSpots = (
   );
   return {
     "across-l": { x: padXLeft, y: midY },
-    "across-r": compact ? null : { x: padXRight, y: midY },
+    "across-r": { x: padXRight, y: midY },
     "down-t": { x: midX, y: padYTop },
-    "down-b": compact ? null : { x: midX, y: padYBottom },
+    "down-b": { x: midX, y: padYBottom },
     "corner-tl": compact
       ? null
       : {
@@ -1057,7 +1126,13 @@ const computeHandleSpots = (
     gap: gapGeo
       ? { x: Math.round(gapGeo.primary.x), y: Math.round(gapGeo.primary.y) }
       : null,
-    margin: { x: midX, y: Math.round(rect.bottom + 7) },
+    // On the margin band under the pointer, else just under the element.
+    margin: marginAt
+      ? {
+          x: Math.round(marginAt.left + marginAt.width / 2),
+          y: Math.round(marginAt.top + marginAt.height / 2),
+        }
+      : { x: midX, y: Math.round(rect.bottom + 7) },
   };
 };
 
@@ -1133,13 +1208,31 @@ const buildPopManual = (
 const buildPopHeader = (
   grip: TuneGrip,
   info: TuneGripState,
-  onReset: () => void
+  onReset: () => void,
+  onRemove: () => void
 ): HTMLDivElement => {
   const head = div("pop-head");
   const title = document.createElement("span");
   title.className = "pop-title";
   title.textContent = SHORT_TITLE[grip];
-  head.append(title);
+  const acts = div("pop-head-acts");
+  head.append(title, acts);
+  // Remove: what the title names, while nothing of it is removed yet.
+  if (info.remove && info.removed.length === 0) {
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "pop-remove";
+    remove.textContent = tuneFaceWords.remove;
+    remove.setAttribute(
+      "aria-label",
+      tuneFaceWords.removeSaid(tuneWords.grips[grip])
+    );
+    remove.addEventListener("click", (event) => {
+      event.stopPropagation();
+      onRemove();
+    });
+    acts.append(remove);
+  }
   if (info.changed) {
     const reset = document.createElement("button");
     reset.type = "button";
@@ -1150,7 +1243,7 @@ const buildPopHeader = (
       event.stopPropagation();
       onReset();
     });
-    head.append(reset);
+    acts.append(reset);
   }
   return head;
 };
@@ -1305,6 +1398,7 @@ export function tuneMarks(
   const hoverBox = div("box hover");
   const reachLayer = div("");
   const washLayer = div("wash-layer");
+  const boxLayer = div("box-layer");
   const edge = div("box edge");
 
   const tag = div("tag glass");
@@ -1342,11 +1436,50 @@ export function tuneMarks(
     buttons.set(meta.id, button);
   }
 
+  /** Each band's node: its figure, and Remove for its side while the pointer is on it. */
+  const bandNodes = new Map<
+    string,
+    { node: HTMLDivElement; remove: HTMLButtonElement; value: HTMLSpanElement }
+  >();
+  for (const band of BANDS) {
+    const node = div("band");
+    node.dataset.kind = band.kind;
+    node.dataset.side = band.side;
+    node.dataset.axis =
+      band.side === "top" || band.side === "bottom" ? "x" : "y";
+    node.hidden = true;
+    const chip = div("band-chip");
+    const value = document.createElement("span");
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "band-remove";
+    remove.title = tuneFaceWords.remove;
+    remove.setAttribute(
+      "aria-label",
+      tuneFaceWords.removeSaid(`${band.kind} ${band.side}`)
+    );
+    remove.append(crossIcon());
+    remove.addEventListener("pointerdown", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+    });
+    remove.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      removeBand(band, remove);
+    });
+    chip.append(value, remove);
+    node.append(chip);
+    boxLayer.append(node);
+    bandNodes.set(`${band.kind}:${band.side}`, { node, remove, value });
+  }
+
   root.append(
     ghostLayer,
     hoverBox,
     reachLayer,
     washLayer,
+    boxLayer,
     edge,
     tag,
     ...buttons.values(),
@@ -1363,6 +1496,11 @@ export function tuneMarks(
   let openPop: { handle: HandleMeta; x: number; y: number } | null = null;
   let gapGeo: GapGeometry | null = null;
   let pointer: { x: number; y: number } | null = null;
+  /** The chosen element's bands as last drawn, and the one under the pointer. */
+  let bands: { band: Band; px: number; rect: DOMRect }[] = [];
+  let onBand: Band | null = null;
+  /** The margin side a held margin handle grows away from. */
+  let marginSide: BoxSide = "bottom";
   let hoverShown = false;
   let selectionShown = false;
   let pillShown = false;
@@ -1393,10 +1531,20 @@ export function tuneMarks(
     pop.hidden = false;
     pop.replaceChildren();
     pop.append(
-      buildPopHeader(grip, info, () => {
-        act({ grip, reset: true });
-        closePop();
-      })
+      buildPopHeader(
+        grip,
+        info,
+        () => {
+          act({ grip, reset: true });
+          closePop();
+        },
+        () => {
+          act({ grip, remove: [] });
+          if (info.remove && !("refusal" in info.remove)) {
+            closePop();
+          }
+        }
+      )
     );
     if (!info.stop) {
       pop.append(
@@ -1475,32 +1623,14 @@ export function tuneMarks(
     clampPop(pop, x, y);
   };
 
-  const syncWashes = (
-    active: HandleMeta | null,
-    rect: DOMRect,
-    pad: ReturnType<typeof padOf>,
-    margin: ReturnType<typeof marginOf>,
-    radii: CornerRadii,
-    radius: string,
-    scale: number
-  ) => {
-    let rects: WashRect[] = [];
-    let isPad = false;
-    if (active?.grip === "across" || active?.grip === "down") {
-      isPad = true;
-      rects = washRectsForPadding(active.grip, rect, pad, radii, scale);
-    } else if (active?.grip === "gap" && gapGeo) {
-      rects = washRectsForGap(gapGeo);
-    } else if (active?.grip === "margin") {
-      rects = washRectsForMargin(rect, margin, radii, scale);
-    }
+  /** The gap's lanes washed while its handle is active; padding and margin stand as bands at all times. */
+  const syncWashes = (active: HandleMeta | null) => {
+    const rects: WashRect[] =
+      active?.grip === "gap" && gapGeo ? washRectsForGap(gapGeo) : [];
     if (rects.length === 0) {
       washLayer.dataset.shown = "false";
       return;
     }
-    washLayer.style.clipPath = isPad
-      ? `inset(${rect.top}px ${Math.max(0, window.innerWidth - rect.right)}px ${Math.max(0, window.innerHeight - rect.bottom)}px ${rect.left}px round ${radius})`
-      : "";
     while (washLayer.childElementCount < rects.length) {
       washLayer.append(div("box wash"));
     }
@@ -1508,10 +1638,11 @@ export function tuneMarks(
       washLayer.lastElementChild?.remove();
     }
     for (const [index, entry] of rects.entries()) {
-      const node = washLayer.children[index] as HTMLDivElement;
-      node.dataset.tone = entry.tone;
-      node.style.borderWidth = entry.borderWidth ?? "";
-      place(node, entry.rect, entry.radius);
+      place(
+        washLayer.children[index] as HTMLDivElement,
+        entry.rect,
+        entry.radius
+      );
     }
     washLayer.dataset.shown = "true";
   };
@@ -1577,10 +1708,7 @@ export function tuneMarks(
     button.dataset.changed = String(info.changed);
     button.dataset.off = String(Boolean(info.off && !info.stop));
     button.dataset.blocked = String(Boolean(info.stop));
-    if (meta.id === "gap" && gapGeo) {
-      button.dataset.axis = gapGeo.axis;
-      button.style.cursor = gapGeo.axis === "x" ? "ew-resize" : "ns-resize";
-    }
+    orientHandle(meta, button);
     if (revealed && !wasRevealed) {
       flush(button);
     }
@@ -1594,6 +1722,21 @@ export function tuneMarks(
     );
   };
 
+  /** A handle that lies along what it drags: the gap's across its lanes, the margin's across the side band it stands on. */
+  const orientHandle = (meta: HandleMeta, button: HTMLButtonElement) => {
+    if (meta.id === "gap" && gapGeo) {
+      button.dataset.axis = gapGeo.axis;
+      button.style.cursor = gapGeo.axis === "x" ? "ew-resize" : "ns-resize";
+    }
+    if (meta.id === "margin") {
+      const onSide = onBand?.kind === "margin" ? onBand.side : "bottom";
+      const side = held ? marginSide : onSide;
+      const sideways = side === "left" || side === "right";
+      button.dataset.upright = String(sideways);
+      button.style.cursor = sideways ? "ew-resize" : "ns-resize";
+    }
+  };
+
   let lastChosenRect: DOMRect | null = null;
   let lastChosenSpots: ReturnType<typeof computeHandleSpots> | null = null;
   let lastChosenOne: Marking | null = null;
@@ -1605,7 +1748,14 @@ export function tuneMarks(
     scale: number,
     radPx: number
   ) => {
-    const spots = computeHandleSpots(rect, pad, scale, radPx, gapGeo);
+    const marginAt =
+      onBand?.kind === "margin"
+        ? (bands.find(
+            (each) =>
+              each.band.kind === "margin" && each.band.side === onBand?.side
+          )?.rect ?? null)
+        : null;
+    const spots = computeHandleSpots(rect, pad, scale, radPx, gapGeo, marginAt);
     lastChosenRect = rect;
     lastChosenSpots = spots;
     lastChosenOne = one;
@@ -1613,7 +1763,7 @@ export function tuneMarks(
       held?.grip ??
       openPop?.handle.grip ??
       pointed?.grip ??
-      proximityGrip(pointer, rect, spots, gapGeo);
+      proximityGrip(pointer, rect, spots, gapGeo, onBand);
     for (const meta of HANDLES) {
       const button = buttons.get(meta.id);
       if (button) {
@@ -1634,11 +1784,21 @@ export function tuneMarks(
     if (!(lastChosenOne && lastChosenRect && lastChosenSpots && marking)) {
       return;
     }
+    const nowOn = bandAt(pointer);
+    if (
+      held === null &&
+      (nowOn?.kind !== onBand?.kind || nowOn?.side !== onBand?.side)
+    ) {
+      onBand = nowOn;
+      // Its chip turns interactive, and a margin side's handle moves onto it.
+      repaint();
+      return;
+    }
     const activeGrip =
       held?.grip ??
       openPop?.handle.grip ??
       pointed?.grip ??
-      proximityGrip(pointer, lastChosenRect, lastChosenSpots, gapGeo);
+      proximityGrip(pointer, lastChosenRect, lastChosenSpots, gapGeo, onBand);
     for (const meta of HANDLES) {
       const button = buttons.get(meta.id);
       const spot = lastChosenSpots[meta.id];
@@ -1698,6 +1858,108 @@ export function tuneMarks(
     setTimeout(remove, 400);
   };
 
+  /** The band under a point of the top viewport: a band's own rect, or its chip where that hangs past it. */
+  const bandAt = (pt: { x: number; y: number } | null): Band | null => {
+    if (!pt) {
+      return null;
+    }
+    const inside = (box: DOMRect) =>
+      pt.x >= box.left &&
+      pt.x <= box.right &&
+      pt.y >= box.top &&
+      pt.y <= box.bottom;
+    // Padding first: it lies inside the margin's own box.
+    const hit =
+      bands.find((one) => one.band.kind === "padding" && inside(one.rect)) ??
+      bands.find((one) => one.band.kind === "margin" && inside(one.rect)) ??
+      (onBand
+        ? bands.find((one) => {
+            const chip = bandNodes
+              .get(`${one.band.kind}:${one.band.side}`)
+              ?.node.querySelector(".band-chip");
+            return (
+              one.band.kind === onBand?.kind &&
+              one.band.side === onBand.side &&
+              chip !== null &&
+              chip !== undefined &&
+              inside(chip.getBoundingClientRect())
+            );
+          })
+        : undefined);
+    return hit?.band ?? null;
+  };
+
+  /** The chosen element's box drawn: each band that isn't 0 with its figure, the active grip's bands marked, the one under the pointer offering Remove for its side. */
+  const paintBands = (
+    one: Marking,
+    drawn: { band: Band; px: number; rect: DOMRect }[],
+    active: HandleMeta | null
+  ) => {
+    bands = drawn;
+    if (
+      onBand &&
+      !drawn.some(
+        (each) =>
+          each.band.kind === onBand?.kind && each.band.side === onBand.side
+      )
+    ) {
+      onBand = null;
+    }
+    const activeGrip = held?.grip ?? active?.grip ?? null;
+    for (const band of BANDS) {
+      const parts = bandNodes.get(`${band.kind}:${band.side}`);
+      const at = drawn.find(
+        (each) => each.band.kind === band.kind && each.band.side === band.side
+      );
+      if (!parts) {
+        continue;
+      }
+      parts.node.hidden = !at;
+      if (!at) {
+        continue;
+      }
+      const { grip } = bandGrip(band);
+      const info = one.grips[grip];
+      const hover =
+        onBand?.kind === band.kind &&
+        onBand.side === band.side &&
+        held === null;
+      place(parts.node, at.rect);
+      parts.value.textContent = figurePx(String(at.px));
+      parts.node.dataset.active = String(activeGrip === grip);
+      parts.node.dataset.hover = String(hover);
+      const offered = info.remove !== null && !info.removed.includes(band.side);
+      parts.remove.dataset.offered = String(offered);
+      parts.remove.tabIndex = hover && offered ? 0 : -1;
+    }
+  };
+
+  /** Remove pressed on a band: its side alone, where the field can take it away alone; refused, the grip's popover opens there and says why. */
+  const removeBand = (band: Band, from: HTMLElement) => {
+    const one = marking;
+    if (!one) {
+      return;
+    }
+    const { grip, handle } = bandGrip(band);
+    const info = one.grips[grip];
+    act({ grip, remove: [band.side] });
+    const goes =
+      info.remove &&
+      !("refusal" in info.remove) &&
+      (info.remove.alone.includes(band.side) ||
+        info.remove.sides.every((side) => side === band.side));
+    const meta = HANDLES.find((each) => each.id === handle);
+    if (!goes && meta) {
+      const box = from.getBoundingClientRect();
+      openPop = {
+        handle: meta,
+        x: box.left + box.width / 2,
+        y: box.top + box.height / 2,
+      };
+      renderPop();
+    }
+  };
+
   const paintChosen = (one: Marking) => {
     // Read all layout and computed styles before any DOM writes to avoid forced sync reflow.
     const rect = rectOf(one.el);
@@ -1705,8 +1967,8 @@ export function tuneMarks(
     const scale = scaleOf(one.el, rect);
     const pad = padOf(style);
     const margin = marginOf(style);
+    const border = borderOf(style);
     const radius = radiusOf(style, scale);
-    const radii = cornerRadiiOf(style, rect, scale);
     const radPx = firstRadiusPx(style, scale);
     const measuredTagH = tag.offsetHeight;
     if (measuredTagH > 0) {
@@ -1719,7 +1981,8 @@ export function tuneMarks(
     place(edge, rect, radius);
     const active = held ?? pointed ?? openPop?.handle ?? null;
     edge.dataset.engaged = String(Boolean(active));
-    syncWashes(active, rect, pad, margin, radii, radius, scale);
+    syncWashes(active);
+    paintBands(one, bandRects(rect, pad, margin, border, scale), active);
     placeTag(rect);
     if (!selectionShown) {
       flush(edge);
@@ -1771,6 +2034,7 @@ export function tuneMarks(
 
   const setSelectionVisible = (shown: boolean) => {
     reachLayer.hidden = !shown;
+    boxLayer.hidden = !shown;
     if (!shown) {
       edge.dataset.shown = "false";
       tag.dataset.shown = "false";
@@ -1862,6 +2126,7 @@ export function tuneMarks(
         // Uncaptured pointer fallback.
       }
       held = meta;
+      marginSide = onBand?.kind === "margin" ? onBand.side : "bottom";
       drag.x = event.clientX;
       drag.y = event.clientY;
       drag.stepped = 0;
@@ -1881,10 +2146,12 @@ export function tuneMarks(
         drag.moved = true;
         closePop();
       }
-      const way =
-        meta.id === "gap" && gapGeo?.axis === "x"
-          ? { x: 1, y: 0 }
-          : meta.inward;
+      let way = meta.inward;
+      if (meta.id === "gap" && gapGeo?.axis === "x") {
+        way = { x: 1, y: 0 };
+      } else if (meta.id === "margin") {
+        way = OUTWARD[marginSide];
+      }
       const steps = Math.trunc((dx * way.x + dy * way.y) / STEP_PX);
       if (steps !== drag.stepped) {
         act({ grip: meta.grip, by: steps - drag.stepped });
@@ -2115,6 +2382,8 @@ export function tuneMarks(
       pointed = null;
       held = null;
       pointer = null;
+      onBand = null;
+      bands = [];
       lastChosenOne = null;
       lastChosenRect = null;
       lastChosenSpots = null;
