@@ -1594,11 +1594,22 @@ const LEAF_FINISHING =
 const BLOCKS =
   "Blocks: a block is a small UI drawn inline in this chat's transcript, between your reply's paragraphs, and read on a desk and on a phone. When a reply compares options, tracks many items, or shows figures, a chart or a diagram, draw it as a block in place of a markdown table. Prose stays prose. A block shows a page or a design live with Preview, and asks a quick choice with a Pick, each option under what shows it, answered where it is drawn as an ask is; a choice a task waits on by its handle goes on a decision page. Load the inline-block skill before your first block.";
 
-/** The server's instructions for one session, from what it can be listed. */
+/**
+ * How a project's Caw names itself: by its focus, the one line its row in
+ * the sidebar says beside Caw's mark, under its project's name (the
+ * dashboard's `railTitle`; set_title refuses "Caw" and the project's name,
+ * session-calls.ts `cawTitleProblem`). The owner's pick, 2026-12-13: the
+ * row says what Caw is on now.
+ */
+const CAW_TITLE =
+  "This session is its project's Caw. Its title is its focus, what you are on now, read in the sidebar beside Caw's mark under the project's name: as a turn starts on an ask, task or report that moves your focus, call set_title with the new one, like 'Measure Arabic encoders for reader'.";
+
+/** The server's instructions for one session, from what it can be listed; `caw` for a project's conversation ({@link CAW_TITLE}). */
 export function handoffInstructions(
   view: Pick<ToolView, "mayStart">,
   listable: Listable,
-  kinds: readonly Kind[]
+  kinds: readonly Kind[],
+  caw = false
 ): string {
   const { names } = listable;
   // How a session names another in its words (core references.ts): the
@@ -1620,7 +1631,7 @@ export function handoffInstructions(
       mayStart.length > 0
         ? ` It may delegate only to ${mayStart.join(", ")}, whose reports wake it: end the turn to wait for one.`
         : "";
-    return `This session is a leaf delegate: do the assigned work yourself and call finish_item when it is done.${starts}\n\n${LEAF_FINISHING}\n\n${naming}${loading}${images}`;
+    return `${caw ? `${CAW_TITLE}\n\n` : ""}This session is a leaf delegate: do the assigned work yourself and call finish_item when it is done.${starts}\n\n${LEAF_FINISHING}\n\n${naming}${loading}${images}`;
   }
   // The orchestrator's seat, the same on every model. Work splits by
   // context: a delegate takes self-contained work (the delegate tool's
@@ -1637,6 +1648,7 @@ export function handoffInstructions(
   // (code.claude.com/docs/en/mcp, "For MCP server authors"), so what the
   // seat must read comes first and the block stays well inside the cap.
   return [
+    ...(caw ? [CAW_TITLE] : []),
     "This session orchestrates: it plans and decides. Work goes first to the session that holds its context: while that session is warm, it takes the work; once it is cold, you weigh your own next turn against a fresh delegate's first turn (delegate_list gives both) and make it yourself or delegate it, each delegate with a concrete deliverable. `owns` keeps two items from overlapping; a screen's design session owns it whole, its behaviour and the person's pins on it included. Reports arrive by themselves, so independent parent work keeps moving. Finished work goes to the person as it is; a review runs when they ask for one. CawCo's delegate is not the harness's own subagents, which do not resolve CawCo's types.",
     "When a delegate call is refused, read the refusal and fix the call (another type, a missing field, a narrower brief), then call again. When no type fits or the refusal stands, tell the person with its error; bulk exploration still goes to a delegate once one can run.",
     `${naming}${loading}${images}`,
