@@ -113,6 +113,7 @@ import {
 import { ancestorClassesOf, selectorHasClass } from "./tune-cascade-selectors";
 import {
   callsOf,
+  drawnByOf,
   ladderOf,
   meantRung,
   nameOf,
@@ -665,6 +666,10 @@ function measureRaw(
 }
 
 /* --- Finding elements by their line, with no walk of the page ----------- */
+
+/** A place as a person reads it: `file:line`, or the file alone for a place with no line (a library component's, tune-choose.ts `vueLibraryPlace`). */
+const placeSaid = (place: TuneStamp): string =>
+  place.line > 0 ? `${place.file}:${place.line}` : place.file;
 
 /** A stamp's key with its file from the toolchain root, as the host names it. */
 const keyOf = (stamp: TuneStamp, root: string): string =>
@@ -1242,12 +1247,12 @@ function pageBrief(
   }
   return words.brief({
     action,
-    at: `${anchor ? `${anchor.file}:${anchor.line}` : "an element with no source line"} (<${one.el.localName}>)`,
+    at: `${anchor ? placeSaid(anchor) : "an element with no source line"} (<${one.el.localName}>)`,
     uses: one.anchor
       ? callsOf(one.anchor)
           .filter((call) => !call.file.includes("/node_modules/"))
           .slice(0, USES_SAID)
-          .map((call) => `${call.component} at ${call.file}:${call.line}`)
+          .map((call) => `${call.component} at ${placeSaid(call)}`)
       : [],
     property: part.property,
     value: part.value,
@@ -2031,11 +2036,11 @@ export function startTune(deps: TuneDeps) {
     if (!(await between(live))) {
       return;
     }
-    // Task 3: the ask, with the stamp of the element or of its nearest stamped ancestor; a React page's places read off its fibers first.
-    const { anchor, tuneAsk } = await askOf(el, parts, said);
+    // Task 3: the ask, with the element's own place (a library's for an element a library draws); a React page's places read off its fibers first.
+    const { anchor, tuneAsk, said: unasked } = await askOf(el, parts, said);
     const traced = tuneAsk
       ? await traceOf(tuneAsk)
-      : refusalOf("no-stamp", words.noLine);
+      : refusalOf("no-stamp", unasked);
     if (!live()) {
       return;
     }
@@ -2106,9 +2111,9 @@ export function startTune(deps: TuneDeps) {
   };
 
   /**
-   * What the host is asked of `el`'s parts, with the stamp of the element or
-   * of its nearest stamped ancestor (its anchor); null where none of them
-   * carries one. A place React's fibers give is read to its end first (each
+   * What the host is asked of `el`'s parts, with the element's own place;
+   * null, with why, where it has none: its nearest stamped ancestor (its
+   * anchor) is another element, which the brief names. A place React's fibers give is read to its end first (each
    * read is bounded), and named as read at run time, with when the page
    * loaded: the host refuses one whose file changed since (plan v3 §3.3).
    */
@@ -2116,11 +2121,23 @@ export function startTune(deps: TuneDeps) {
     el: Element,
     parts: ChosenPart[],
     said: Read
-  ): Promise<{ anchor: Element | null; tuneAsk: TuneAsk | null }> => {
+  ): Promise<{
+    anchor: Element | null;
+    said: string;
+    tuneAsk: TuneAsk | null;
+  }> => {
     const anchor = await anchorOf(el);
     const stamp = anchor ? stampOf(anchor) : null;
     if (!(anchor && stamp)) {
-      return { anchor, tuneAsk: null };
+      return { anchor, said: words.noLine, tuneAsk: null };
+    }
+    if (anchor !== el) {
+      // No place names the element itself: its ancestor's is another element's, so the host is not asked at it. What draws it, and where.
+      return {
+        anchor,
+        said: words.drawnBy(drawnByOf(el), placeSaid(stamp)),
+        tuneAsk: null,
+      };
     }
     const holders = parts.flatMap((part) =>
       part.answer.links.flatMap((link) =>
@@ -2133,6 +2150,7 @@ export function startTune(deps: TuneDeps) {
     const loaded = el.ownerDocument.defaultView?.performance.timeOrigin;
     return {
       anchor,
+      said: "",
       tuneAsk: {
         stamp,
         calls: callsOf(anchor),
@@ -2612,11 +2630,11 @@ export function startTune(deps: TuneDeps) {
   const placeOf = (one: Chosen): string => {
     const own = stampOf(one.el);
     if (own) {
-      return `${own.file}:${own.line}`;
+      return placeSaid(own);
     }
     const anchor = one.anchor ? stampOf(one.anchor) : null;
     return anchor
-      ? `${anchor.file}:${anchor.line} ${one.el.localName}`
+      ? `${placeSaid(anchor)} ${one.el.localName}`
       : one.el.localName;
   };
 
