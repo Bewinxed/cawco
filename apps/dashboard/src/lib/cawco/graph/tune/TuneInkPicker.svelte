@@ -53,7 +53,8 @@
     );
   };
 
-  const disabled = $derived(view.pending || view.steps.length === 0);
+  // No step to pick: the swatches aren't drawn, and a typed value still goes.
+  const disabled = $derived(view.pending);
   const inline = $derived(view.steps.length <= INLINE_MAX);
   const clearActive = $derived(
     allowClear &&
