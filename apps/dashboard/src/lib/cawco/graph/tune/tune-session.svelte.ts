@@ -19,6 +19,7 @@
  */
 
 import {
+  blankGripState,
   GRIP_FIELD,
   isColorProperty,
   isManualStep,
@@ -48,16 +49,17 @@ import {
   type TuneChange,
   type TuneCovers,
   type TuneFallback,
+  type TuneGripOffer,
   type TuneGripped,
   type TuneGripState,
   type TuneHeld,
   type TuneKeep,
   type TuneMark,
+  type TuneOffer,
   type TunePart,
   type TuneProperty,
   type TuneReached,
   type TuneRefusal,
-  type TuneRemoveOffer,
   type TuneScope,
   type TuneSelection,
   type TuneSide,
@@ -72,8 +74,8 @@ import {
   tuneSelectedOf,
   validManualValue,
 } from "@cawco/core/stage-tune";
-import { tuneFaceWords, tuneWords } from "@cawco/core/words/tune";
 import { failureWords } from "#lib/platform/hub-read.js";
+import { tuneFaceWords } from "@cawco/core/words/tune";
 
 /** What the session reaches: the page (on its own origin), and the hub's keep and word to the session. */
 export interface TuneSessionDeps {
@@ -91,19 +93,16 @@ export const fieldKey = (property: TuneProperty, field: string): FieldKey =>
 
 /** One element he chose, and what waits on it. */
 interface Held {
-  /** Why each field's change wasn't drawn (the page's words), or was refused by the keep. */
+  /** Why each field's change wasn't drawn (the page's words). */
   failed: Partial<Record<FieldKey, string>>;
   /** Each field's step he moved it to, by token. */
   fields: Partial<Record<FieldKey, string>>;
-  refused: Partial<Record<FieldKey, TuneRefusal>>;
+  /** Each field handed to the agent, by the change it waits on: in progress until the page reads the edit. */
+  pending: Partial<Record<FieldKey, string>>;
   scope: TuneScope;
   selection: TuneSelection;
-  /** The source each part writes where a scope has more than one, by {@link partKey}. */
+  /** The place each part writes where its offer lists several (`places`), by {@link partKey}. */
   sources: Record<string, number>;
-  /** A Remove the element's scope refused, by field: why, and the sides it was for (pressed again at the other scope). */
-  unremovable: Partial<
-    Record<FieldKey, { refusal: TuneRefusal; sides: TuneSide[] }>
-  >;
 }
 
 /** A part at a scope, as its chosen source is held. */
@@ -130,7 +129,7 @@ export interface TuneWidths {
 
 /** What the face says under its foot after a keep or an ask. */
 export type TuneStatus =
-  | { kind: "kept" | "asked"; words: string }
+  | { kind: "kept" | "asked" | "reached"; words: string }
   | { kind: "missed" | "unseen" | "failed"; words: string };
 
 /** The statuses of a keep that wrote files, each saying the agent was told. */
@@ -144,9 +143,6 @@ const KEPT_STATUS: ReadonlySet<TuneStatus["kind"]> = new Set([
 export interface TuneFieldView {
   /** He moved it: the step it stands on is his, or a Remove waits on it. */
   changed: boolean;
-  /** The field's sources where its scope has more than one (two places hold the class), and which one a change writes. */
-  choices: { at: string; index: number }[];
-  chosen: number;
   /** The step it stands on: his, else as written (ignoring hover preview); null off the steps. */
   committed: TuneStep | null;
   /** What it falls back to once removed; null where nothing on the element sets it. */
@@ -157,52 +153,31 @@ export interface TuneFieldView {
   manual: string | null;
   /** Off the steps, and unmoved: the class or value as written, and whether a class of its own writes it (`px-2`) rather than nothing or the page's reset. */
   off: { code: string; value: string; written: boolean } | null;
+  /** What its controls do at the element's scope: a change's offer (its places, where it lists several), and Remove's sides; nothing else decides. */
+  offer: TuneGripOffer;
+  /** A change handed to the agent, waiting on its edit. */
+  pending: boolean;
   property: TuneProperty;
-  /** Remove at the element's scope ({@link TuneRemoveOffer}). */
-  remove: TuneRemoveOffer;
   /** The sides a Remove waiting on it takes away; none while none waits. */
   removed: TuneSide[];
-  /** A Remove he pressed was refused at this scope: `stop` says why. */
-  removeRefused: boolean;
   /** The step it stands on: hovered preview, else committed; null off the steps. */
   step: TuneStep | null;
   /** The steps it can move to at this scope and source. */
   steps: TuneStep[];
-  /** Why it can't be written at this scope (a refusal, a keep's, or the page's words on a preview); null while it can. */
-  stop: TuneRefusal | null;
   /** What it computes now on the element, as written. */
   value: string;
   /** Said back when its undo glyph puts it back: what it was. */
   was: string;
 }
 
-/** A kept change the page found not holding: what the session is told, and what the person reads (the longhands it moved beside it, else how many elements don't show it). */
-const missedOf = (
-  one: TuneHeld,
-  wrote: TuneWrote
-): { told: TuneTold; words: string } => {
-  const moved = one.moved ?? [];
-  const missed = Math.max(1, one.missed);
-  const what = `${wrote.property} ${wrote.from} → ${wrote.to}`;
-  return {
-    told: {
-      kind: "missed",
-      missed,
-      ...(moved.length > 0 ? { moved } : {}),
-      wrote,
-    },
-    words:
-      moved.length > 0
-        ? tuneFaceWords.movedBeside(what, moved)
-        : tuneFaceWords.missed(what, missed),
-  };
-};
-
-/** A change made for a keep: the element, the field, the change said to the page, and the plan the hub writes. */
+/** A change made for a keep: the element, the field, the change said to the page, and what writes it (the plan the hub writes, or the agent's brief). */
 interface Keeping {
   at: string;
+  /** The agent's brief, `{to}` standing for the step: Keep hands the change to the agent where its offer is `agent`, or the hub refuses its write. */
+  brief: string;
   change: TuneChange;
   key: FieldKey;
+  kind: TuneOffer<unknown>["kind"];
   plan: string;
   step: string;
 }
@@ -260,22 +235,7 @@ const shortOf = (view: TuneFieldView | null): string => {
 /** Full grip state sent to the on-canvas overlay for handles and click popovers. */
 const gripStateOf = (view: TuneFieldView | null): TuneGripState => {
   if (!view) {
-    return {
-      short: "",
-      said: "",
-      token: null,
-      manual: null,
-      value: "",
-      changed: false,
-      was: "",
-      off: null,
-      steps: [],
-      choices: [],
-      chosen: 0,
-      stop: null,
-      remove: null,
-      removed: [],
-    };
+    return blankGripState();
   }
   const zero = Number.parseFloat(view.off?.value ?? "") === 0;
   const off =
@@ -301,13 +261,57 @@ const gripStateOf = (view: TuneFieldView | null): TuneGripState => {
     was: view.was,
     off,
     steps: view.steps,
-    choices: view.choices,
-    chosen: view.chosen,
-    stop: view.stop,
-    remove: view.remove,
+    offer: view.offer,
+    pending: view.pending,
     removed: view.removed,
   };
 };
+
+/** A keep's changes the page is told to read once their files land. */
+interface Check {
+  at: string;
+  /** Who writes the files: Tune's keep, or the agent handed the changes. */
+  by: "tune" | "agent";
+  kept: {
+    change: TuneChange;
+    key: FieldKey;
+    kind: Keeping["kind"];
+    wrote: TuneWrote | null;
+  }[];
+}
+
+/** A keep's write paired with the change that made it: its plan's file, property, sides and scope. */
+function wroteOf(written: TuneWritten, one: Keeping): TuneWrote | null {
+  if (isRemoveStep(one.step)) {
+    const removal = removePlanOf(one.plan);
+    const sides = removal ? removedSides(one.step, removal.sides) : null;
+    return (
+      written.tuned.find(
+        (each) =>
+          removal !== null &&
+          each.removed === true &&
+          each.property === removal.property &&
+          each.scope === removal.scope &&
+          removal.spans.some(
+            (span) =>
+              span.file === each.file || each.file.endsWith(`/${span.file}`)
+          ) &&
+          each.sides.some((side) => sides?.includes(side))
+      ) ?? null
+    );
+  }
+  const plan = planOf(one.plan);
+  return (
+    written.tuned.find(
+      (each) =>
+        plan !== null &&
+        each.file === plan.file &&
+        each.property === plan.property &&
+        each.scope === plan.scope &&
+        each.sides.join() === plan.sides.join()
+    ) ?? null
+  );
+}
 
 /** The step nearest a figure in px; the first for a list of no figures. */
 const nearestStep = (steps: TuneStep[], value: string): TuneStep | null => {
@@ -331,10 +335,7 @@ export class TuneSession {
   readonly #deps: TuneSessionDeps;
   #ask = 1;
   /** Each keep the page was told of, by its ask: the writes it answers for. */
-  readonly #checks = new Map<
-    number,
-    { at: string; kept: { change: TuneChange; wrote: TuneWrote | null }[] }
-  >();
+  readonly #checks = new Map<number, Check>();
   /** The ask of a read again after a keep, by the element's line: its answer keeps the element chosen. */
   readonly #rereads = new Map<number, string>();
 
@@ -407,12 +408,12 @@ export class TuneSession {
       shown && shownRead
         ? one.fields[fieldKey(shownRead.property, shown.field)]
         : undefined;
-    const removal = shown?.remove[one.scope];
-    if (waiting !== undefined && isRemoveStep(waiting) && removal?.removable) {
+    const [removal] = shown?.offers.remove[one.scope]?.sources ?? [];
+    if (waiting !== undefined && isRemoveStep(waiting) && removal) {
       return { covers: removal.covers, beaten: null };
     }
     const found = shown ? this.#sourceOf(one, shown) : null;
-    return found && "source" in found
+    return found
       ? { covers: found.source.covers, beaten: found.source.beaten }
       : null;
   });
@@ -541,23 +542,16 @@ export class TuneSession {
     if (was && was.selection.id !== selection.id) {
       this.#post(TUNE_CLEAR, { ask: this.#next(), id: was.selection.id });
     }
-    const hasLine = selection.properties.some((read) =>
-      read.parts.some((part) => part.scopes.line.writable)
-    );
-    const hasEvery = selection.properties.some((read) =>
-      read.parts.some((part) => part.scopes.every.writable)
-    );
-    const defaultScope: TuneScope = !hasLine && hasEvery ? "every" : "line";
+    // A change waiting on the agent is in progress until the page reads its edit, whatever this read says.
     this.held = {
       ...this.held,
       [at]: {
         selection,
-        scope: was?.scope ?? defaultScope,
+        scope: was?.scope ?? "line",
         fields: was?.fields ?? {},
         sources: was?.sources ?? {},
         failed: {},
-        refused: was?.refused ?? {},
-        unremovable: was?.unremovable ?? {},
+        pending: was?.pending ?? {},
       },
     };
     if (reread === undefined || this.current === reread) {
@@ -619,12 +613,6 @@ export class TuneSession {
     if (action.source !== undefined) {
       this.setSource(key, action.source);
     }
-    if (action.scope !== undefined) {
-      this.setScope(action.scope);
-    }
-    if (action.ask) {
-      this.ask(key);
-    }
   }
 
   /** The face's element's parent chosen, or its child toward where the click that chose it landed. */
@@ -651,81 +639,61 @@ export class TuneSession {
     );
   }
 
-  /** A part's source at the element's scope: the one he chose, else the first; null where the scope can't write it. */
+  /** A part's offer at the element's scope, and its source a change writes: the place he chose where it lists several, else its one. */
   #sourceOf(
     one: Held,
     part: TunePart
-  ): { index: number; source: TuneReached } | { refusal: TuneRefusal } {
-    const reach = part.scopes[one.scope];
-    if (!reach.writable) {
-      return { refusal: reach.refusal };
-    }
+  ): {
+    index: number;
+    offer: TuneOffer<TuneReached>;
+    source: TuneReached;
+  } | null {
+    const offer = part.offers.change[one.scope];
     const index = Math.min(
       one.sources[partKey(part, one.scope)] ?? 0,
-      reach.sources.length - 1
+      offer.sources.length - 1
     );
-    const source = reach.sources[index];
-    return source
-      ? { index, source }
-      : {
-          refusal: {
-            code: "no-source",
-            words: tuneWords.noSetter(part.field),
-            offers: ["pin"],
-            pin: "",
-          },
-        };
+    const source = offer.sources[index];
+    return source ? { index, offer, source } : null;
   }
 
-  /**
-   * What a field's parts can write at the element's scope: why it can't
-   * (a refusal, the keep's, or the page's words on a preview), else the
-   * steps each part's source writes, and where two places hold its first
-   * part, which one a change writes.
-   */
+  /** What a field's change does at the element's scope, from its first part's offer; and the steps each part's source writes. */
   #writesOf(
     one: Held,
-    key: FieldKey,
     parts: TunePart[]
-  ): {
-    choices: { at: string; index: number }[];
-    chosen: number;
-    stop: TuneRefusal | null;
-    writable: Set<string>[];
-  } {
-    let stop: TuneRefusal | null = one.refused[key] ?? null;
+  ): { change: TuneGripOffer["change"]; writable: Set<string>[] } {
     const writable: Set<string>[] = [];
-    let chosen = 0;
-    let choices: { at: string; index: number }[] = [];
+    let change: TuneGripOffer["change"] = {
+      kind: "write",
+      why: "",
+      places: [],
+      chosen: 0,
+    };
     for (const [index, part] of parts.entries()) {
       const found = this.#sourceOf(one, part);
-      if ("refusal" in found) {
-        stop ??= found.refusal;
+      if (!found) {
         continue;
       }
-      const reach = part.scopes[one.scope];
-      if (index === 0 && reach.writable && reach.sources.length > 1) {
-        chosen = found.index;
-        choices = reach.sources.map((source, place) => ({
-          at: source.at,
-          index: place,
-        }));
+      if (index === 0) {
+        const { offer } = found;
+        change = {
+          kind: offer.kind,
+          why: offer.why,
+          chosen: found.index,
+          places:
+            offer.kind === "places"
+              ? offer.sources.map((source, place) => ({
+                  at: source.at,
+                  index: place,
+                  note: source.note,
+                  set: source.set,
+                }))
+              : [],
+        };
       }
       writable.push(new Set(found.source.steps));
     }
-    const failed = one.failed[key];
-    if (!stop && failed) {
-      stop = { code: "preview", words: failed, offers: ["pin"], pin: "" };
-    }
-    if (!stop && writable.length === 0) {
-      stop = {
-        code: "no-source",
-        words: tuneWords.noSetter(key.split(":")[0] ?? key),
-        offers: ["pin"],
-        pin: "",
-      };
-    }
-    return { stop, writable, chosen, choices };
+    return { change, writable };
   }
 
   /** A field as the face draws it, on the element at `at` (the face's own by default). */
@@ -743,8 +711,7 @@ export class TuneSession {
     const all =
       one.selection.properties.find((read) => read.property === property)
         ?.steps ?? [];
-    const writes = this.#writesOf(one, key, parts);
-    const { chosen, choices } = writes;
+    const writes = this.#writesOf(one, parts);
     const mine = one.fields[key];
     const sides = sidesInOrder(
       property,
@@ -754,13 +721,7 @@ export class TuneSession {
       mine !== undefined && isRemoveStep(mine)
         ? (removedSides(mine, sides) ?? [])
         : [];
-    const { steps, stop } = this.#stepsOf(
-      one,
-      key,
-      all,
-      writes,
-      removed.length > 0
-    );
+    const steps = this.#stepsOf(all, writes.writable);
     const pointed =
       this.pointing?.key === key && at === this.current
         ? this.pointing.step
@@ -781,101 +742,41 @@ export class TuneSession {
       manual,
       changed: mine !== undefined,
       fallback: first.fallback,
-      remove: this.#removeOffer(one, parts),
+      offer: { change: writes.change, remove: this.#removeOffer(one, parts) },
+      pending: one.pending[key] !== undefined,
       removed,
-      removeRefused: one.unremovable[key] !== undefined,
       off: offOf(mine, first),
       value: first.value,
       was: written
         ? stepSaid(written)
         : `${first.off ?? first.set}, ${first.value}`,
-      stop,
-      choices,
-      chosen,
     };
   }
 
-  /**
-   * The steps a field can move to, and why it can't be written where it
-   * can't: a Remove he pressed refused at this scope, else (with no Remove
-   * waiting) its sources' refusal, or no step they can all write.
-   */
-  #stepsOf(
-    one: Held,
-    key: FieldKey,
-    all: TuneStep[],
-    writes: { stop: TuneRefusal | null; writable: Set<string>[] },
-    removing: boolean
-  ): { steps: TuneStep[]; stop: TuneRefusal | null } {
-    const [property] = key.split(":") as [TuneProperty];
-    const unremovable = one.unremovable[key]?.refusal ?? null;
-    const stop = removing ? null : writes.stop;
-    const steps = stop
-      ? []
-      : all.filter((each) =>
-          writes.writable.every((set) => set.has(each.token))
-        );
-    // No step its sources can write: said, never a field that takes nothing (width and shadow fields also carry discrete CSS presets).
-    const none =
-      !(stop || removing) &&
-      steps.length === 0 &&
-      property !== "border-width" &&
-      property !== "outline-width" &&
-      property !== "box-shadow";
-    if (none) {
-      return {
-        steps,
-        stop: unremovable ?? {
-          code: "no-utility",
-          words: tuneWords.noUtility(property, "any of its steps"),
-          offers: ["pin"],
-          pin: "",
-        },
-      };
-    }
-    return { steps, stop: unremovable ?? stop };
+  /** The steps a field can move to: those every part's source writes. */
+  #stepsOf(all: TuneStep[], writable: Set<string>[]): TuneStep[] {
+    return all.filter((each) => writable.every((set) => set.has(each.token)));
   }
 
-  /** Remove as a field's parts offer it at the element's scope: the sides it can take away and those that go each alone; else why not, or null where nothing on the element sets it. */
-  #removeOffer(one: Held, parts: TunePart[]): TuneRemoveOffer {
+  /** Remove as a field's parts offer it at the element's scope: the sides it can take away and those that go each alone; null where nothing on the element sets the field. */
+  #removeOffer(one: Held, parts: TunePart[]): TuneGripOffer["remove"] {
     const sides: TuneSide[] = [];
     const alone: TuneSide[] = [];
-    let refusal: TuneRefusal | null = null;
     for (const part of parts) {
-      const said = part.remove[one.scope];
-      if (said.removable) {
+      const [removal] = part.offers.remove[one.scope]?.sources ?? [];
+      if (removal) {
         sides.push(...part.sides);
-        alone.push(...said.alone);
-      } else if (said.refusal.code !== "unset") {
-        refusal ??= said.refusal;
+        alone.push(...removal.alone);
       }
     }
-    if (sides.length > 0) {
-      return { sides, alone };
-    }
-    return refusal ? { refusal } : null;
+    return sides.length > 0 ? { sides, alone } : null;
   }
 
-  /** A field's sides taken off the element (every side it can, with none named), beside any it takes off already; refused at its scope, the field says why. */
+  /** A field's sides taken off the element (every side it can, with none named), beside any it takes off already: only sides its Remove offer takes away. */
   remove(key: FieldKey, sides: TuneSide[] = [], at = this.current) {
-    const one = at ? this.held[at] : undefined;
     const view = this.field(key, at ?? undefined);
-    const offer = view?.remove ?? null;
-    if (!(at && one && view && offer)) {
-      return;
-    }
-    const refuse = (refusal: TuneRefusal) => {
-      this.held = {
-        ...this.held,
-        [at]: {
-          ...one,
-          unremovable: { ...one.unremovable, [key]: { refusal, sides } },
-        },
-      };
-      this.#mark();
-    };
-    if ("refusal" in offer) {
-      refuse(offer.refusal);
+    const offer = view?.offer.remove ?? null;
+    if (!(at && view && offer)) {
       return;
     }
     const taking =
@@ -887,21 +788,9 @@ export class TuneSession {
       this.set(key, removeStep(), at);
       return;
     }
-    const apart = all.filter((side) => !offer.alone.includes(side));
-    if (apart.length > 0) {
-      const [part] = this.#partsOf(one, key);
-      refuse({
-        code: "apart",
-        words: tuneWords.removeApart(
-          part?.set ?? view.value,
-          sidesInOrder(view.property, apart).join(", ")
-        ),
-        offers: ["pin"],
-        pin: "",
-      });
-      return;
+    if (all.every((side) => offer.alone.includes(side))) {
+      this.set(key, removeStep(sidesInOrder(view.property, all)), at);
     }
-    this.set(key, removeStep(sidesInOrder(view.property, all)), at);
   }
 
   /** A field moved to step `token` (or manual `raw:<value>`) on the face's element; its written step again takes the change away. */
@@ -944,12 +833,7 @@ export class TuneSession {
         nextToken === manualStep(firstPart.value));
     const { [key]: _was, ...rest } = one.fields;
     const fields = sameAsWritten ? rest : { ...rest, [key]: nextToken };
-    const { [key]: _refused, ...refused } = one.refused;
-    const { [key]: _unremovable, ...unremovable } = one.unremovable;
-    this.held = {
-      ...this.held,
-      [at]: { ...one, fields, refused, unremovable },
-    };
+    this.held = { ...this.held, [at]: { ...one, fields } };
     this.status = null;
     this.#preview(at);
     this.#mark();
@@ -996,12 +880,7 @@ export class TuneSession {
       return;
     }
     const { [key]: _was, ...fields } = one.fields;
-    const { [key]: _refused, ...refused } = one.refused;
-    const { [key]: _unremovable, ...unremovable } = one.unremovable;
-    this.held = {
-      ...this.held,
-      [at]: { ...one, fields, refused, unremovable },
-    };
+    this.held = { ...this.held, [at]: { ...one, fields } };
     this.#preview(at);
     this.#mark();
   }
@@ -1011,7 +890,7 @@ export class TuneSession {
     this.held = Object.fromEntries(
       Object.entries(this.held).map(([at, one]) => [
         at,
-        { ...one, fields: {}, refused: {}, failed: {}, unremovable: {} },
+        { ...one, fields: {}, failed: {} },
       ])
     );
     this.pointing = null;
@@ -1027,22 +906,12 @@ export class TuneSession {
     if (!(at && one) || one.scope === scope) {
       return;
     }
-    // A Remove the other scope refused is pressed again at this one.
-    const again = Object.entries(one.unremovable);
-    this.held = {
-      ...this.held,
-      [at]: { ...one, scope, failed: {}, unremovable: {} },
-    };
-    for (const [key, said] of again) {
-      if (said) {
-        this.remove(key as FieldKey, said.sides, at);
-      }
-    }
+    this.held = { ...this.held, [at]: { ...one, scope, failed: {} } };
     this.#preview(at);
     this.#mark();
   }
 
-  /** Which of a field's sources a change writes, where two places hold it. */
+  /** Which of a field's places a change writes, where its offer lists several. */
   setSource(key: FieldKey, index: number) {
     const at = this.current;
     const one = at ? this.held[at] : undefined;
@@ -1078,18 +947,14 @@ export class TuneSession {
       this.#partsOf(one, key).flatMap((part): Omit<TuneReachSum, never>[] => {
         const step = one.fields[key];
         if (step !== undefined && isRemoveStep(step)) {
-          const said = part.remove[scope];
-          return said.removable ? [said] : [];
+          return part.offers.remove[scope]?.sources.slice(0, 1) ?? [];
         }
-        const reach = part.scopes[scope];
-        if (!reach.writable) {
-          return [];
-        }
+        const offer = part.offers.change[scope];
         const index = Math.min(
           one.sources[partKey(part, scope)] ?? 0,
-          reach.sources.length - 1
+          offer.sources.length - 1
         );
-        const source = reach.sources[index];
+        const source = offer.sources[index];
         return source ? [source] : [];
       })
     );
@@ -1117,11 +982,11 @@ export class TuneSession {
   /** Each preview's changes by place, by its ask: the page's failures name a change by its place. */
   readonly #drawn = new Map<number, FieldKey[]>();
 
-  /** An element's waiting changes, each part's, at its scope and source. */
+  /** An element's waiting changes, each part's, at its scope and source, with what writes it. */
   #changesOf(
     one: Held,
     pointed: { key: FieldKey; step: string } | null
-  ): { change: TuneChange; key: FieldKey; plan: string }[] {
+  ): Omit<Keeping, "at" | "step">[] {
     const fields = { ...one.fields };
     if (pointed) {
       fields[pointed.key] = pointed.step;
@@ -1137,17 +1002,19 @@ export class TuneSession {
       }
       return parts.flatMap((part) => {
         const found = this.#sourceOf(one, part);
-        if (
-          "refusal" in found ||
-          !(isManualStep(step) || found.source.steps.includes(step))
-        ) {
+        if (!(
+          found &&
+          (isManualStep(step) || found.source.steps.includes(step))
+        )) {
           return [];
         }
         const [property] = key.split(":") as [TuneProperty];
         return [
           {
             key,
+            kind: found.offer.kind,
             plan: found.source.plan,
+            brief: found.offer.brief,
             change: {
               property,
               sides: part.sides,
@@ -1161,13 +1028,13 @@ export class TuneSession {
     });
   }
 
-  /** A field's Remove as each of its parts' changes: the field's sides it takes that the part has, at the part's Remove plan for the scope. */
+  /** A field's Remove as each of its parts' changes: the field's sides it takes that the part has, at the part's Remove offer for the scope. */
   #removalsOf(
     one: Held,
     key: FieldKey,
     parts: TunePart[],
     step: string
-  ): { change: TuneChange; key: FieldKey; plan: string }[] {
+  ): Omit<Keeping, "at" | "step">[] {
     const [property] = key.split(":") as [TuneProperty];
     const sides = removedSides(
       step,
@@ -1177,15 +1044,18 @@ export class TuneSession {
       )
     );
     return parts.flatMap((part) => {
-      const said = part.remove[one.scope];
+      const offer = part.offers.remove[one.scope];
+      const [removal] = offer?.sources ?? [];
       const goes = part.sides.filter((side) => sides?.includes(side));
-      if (!said.removable || goes.length === 0) {
+      if (!(offer && removal) || goes.length === 0) {
         return [];
       }
       return [
         {
           key,
-          plan: said.plan,
+          kind: offer.kind,
+          plan: removal.plan,
+          brief: offer.brief,
           change: {
             property,
             sides: part.sides,
@@ -1262,7 +1132,7 @@ export class TuneSession {
     for (const key of order) {
       for (const part of this.#partsOf(one, key)) {
         const found = this.#sourceOf(one, part);
-        if (!("refusal" in found)) {
+        if (found) {
           const [property] = key.split(":") as [TuneProperty];
           return {
             property,
@@ -1282,16 +1152,90 @@ export class TuneSession {
   #keepings(): Keeping[] {
     return Object.entries(this.held).flatMap(([at, one]) =>
       this.#changesOf(one, null).map((each) => ({
+        ...each,
         at,
-        key: each.key,
-        change: each.change,
-        plan: each.plan,
         step: each.change.step,
       }))
     );
   }
 
-  /** One Keep: every waiting change on every element written, the page told, and each written element read again. */
+  /** What a held change is said to be when handed to the agent: its step's name and value, or its removal. */
+  #toOf(one: Keeping): string {
+    if (isRemoveStep(one.step)) {
+      return tuneFaceWords.removed.toLowerCase();
+    }
+    const [property] = one.key.split(":") as [TuneProperty];
+    const step = this.held[one.at]?.selection.properties
+      .find((read) => read.property === property)
+      ?.steps.find((each) => each.token === one.step);
+    return step ? stepSaid(step) : (manualValueOf(one.step) ?? one.step);
+  }
+
+  /**
+   * Changes handed to the agent working in the workspace, each with its
+   * whole brief, and the page told to read the edit when it lands: each
+   * field in progress until then.
+   */
+  async #handOff(handed: Keeping[], why: Map<Keeping, string>) {
+    if (handed.length === 0) {
+      return;
+    }
+    const told: TuneTold[] = handed.map((one) => ({
+      kind: "ask",
+      pin: one.brief
+        .replaceAll("{to}", this.#toOf(one))
+        .replaceAll("{why}", why.get(one) ?? ""),
+    }));
+    try {
+      await this.#deps.tell(told);
+    } catch (error) {
+      this.status = {
+        kind: "failed",
+        words: error instanceof Error ? error.message : String(error),
+      };
+      return;
+    }
+    const byElement = new Map<string, Keeping[]>();
+    for (const one of handed) {
+      byElement.set(one.at, [...(byElement.get(one.at) ?? []), one]);
+    }
+    let held = { ...this.held };
+    for (const [at, group] of byElement) {
+      const element = held[at];
+      if (!element) {
+        continue;
+      }
+      const fields = { ...element.fields };
+      const pending = { ...element.pending };
+      for (const one of group) {
+        delete fields[one.key];
+        pending[one.key] = one.step;
+      }
+      held = { ...held, [at]: { ...element, fields, pending } };
+      const ask = this.#next();
+      this.#checks.set(ask, {
+        at,
+        by: "agent",
+        kept: group.map((one) => ({
+          change: one.change,
+          kind: one.kind,
+          key: one.key,
+          wrote: null,
+        })),
+      });
+      this.#post(TUNE_KEPT, {
+        ask,
+        by: "agent",
+        since: Date.now(),
+        id: element.selection.id,
+        changes: group.map((one) => one.change),
+      });
+    }
+    this.held = held;
+    this.status = { kind: "asked", words: tuneFaceWords.asked };
+  }
+
+  /** One Keep: every waiting change on every element written (or handed to the agent where its offer is the agent's), the page told, and each written element read again. */
   async keep() {
     const keeping = this.#keepings();
     if (keeping.length === 0 || this.keeping) {
@@ -1299,11 +1243,16 @@ export class TuneSession {
     }
     this.keeping = true;
     this.status = null;
-    let written: TuneWritten;
+    const since = Date.now();
+    const writing = keeping.filter((one) => one.kind !== "agent" && one.plan);
+    const handed = keeping.filter((one) => !writing.includes(one));
+    let written: TuneWritten = { tuned: [], refused: [] };
     try {
-      written = await this.#deps.keep({
-        changes: keeping.map((one) => ({ plan: one.plan, step: one.step })),
-      });
+      if (writing.length > 0) {
+        written = await this.#deps.keep({
+          changes: writing.map((one) => ({ plan: one.plan, step: one.step })),
+        });
+      }
     } catch (error) {
       this.keeping = false;
       this.status = {
@@ -1313,66 +1262,42 @@ export class TuneSession {
       return;
     }
     this.keeping = false;
-    const refused = new Map(written.refused.map((one) => [one.change, one]));
-    /** A write paired with the change that made it: its plan's file, property, sides and scope. */
-    const wroteOf = (one: Keeping): TuneWrote | null => {
-      if (isRemoveStep(one.step)) {
-        const removal = removePlanOf(one.plan);
-        const sides = removal ? removedSides(one.step, removal.sides) : null;
-        return (
-          written.tuned.find(
-            (each) =>
-              removal !== null &&
-              each.removed === true &&
-              each.property === removal.property &&
-              each.scope === removal.scope &&
-              removal.spans.some(
-                (span) =>
-                  span.file === each.file || each.file.endsWith(`/${span.file}`)
-              ) &&
-              each.sides.some((side) => sides?.includes(side))
-          ) ?? null
-        );
+    // A write the hub refused (its line changed since the pick) is the agent's, with why.
+    const why = new Map<Keeping, string>();
+    for (const no of written.refused) {
+      const one = writing[no.change];
+      if (one) {
+        why.set(one, no.refusal.words);
+        handed.push(one);
       }
-      const plan = planOf(one.plan);
-      return (
-        written.tuned.find(
-          (each) =>
-            plan !== null &&
-            each.file === plan.file &&
-            each.property === plan.property &&
-            each.scope === plan.scope &&
-            each.sides.join() === plan.sides.join()
-        ) ?? null
-      );
-    };
-    const byElement = new Map<
-      string,
-      { kept: Keeping[]; wrote: (TuneWrote | null)[] }
-    >();
+    }
+    const byElement = this.#wroteOn(
+      writing.filter((one) => !why.has(one)),
+      written
+    );
+    this.#checkWritten(byElement, written, since);
+    await this.#handOff(handed, why);
+    // What wasn't written still waits, drawn again on the element.
+    for (const at of Object.keys(this.held)) {
+      if (!byElement.has(at)) {
+        this.#preview(at);
+      }
+    }
+    this.#mark();
+  }
+
+  /** The changes a keep wrote taken off their elements, by element; what it wrote said in the foot. */
+  #wroteOn(wrote: Keeping[], written: TuneWritten): Map<string, Keeping[]> {
+    const byElement = new Map<string, Keeping[]>();
     let held = { ...this.held };
-    for (const [index, one] of keeping.entries()) {
+    for (const one of wrote) {
       const element = held[one.at];
       if (!element) {
         continue;
       }
-      const no = refused.get(index);
-      if (no) {
-        held = {
-          ...held,
-          [one.at]: {
-            ...element,
-            refused: { ...element.refused, [one.key]: no.refusal },
-          },
-        };
-        continue;
-      }
       const { [one.key]: _kept, ...fields } = element.fields;
       held = { ...held, [one.at]: { ...element, fields } };
-      const group = byElement.get(one.at) ?? { kept: [], wrote: [] };
-      group.kept.push(one);
-      group.wrote.push(wroteOf(one));
-      byElement.set(one.at, group);
+      byElement.set(one.at, [...(byElement.get(one.at) ?? []), one]);
     }
     this.held = held;
     const files = [...new Set(written.tuned.map((one) => one.file))];
@@ -1384,6 +1309,15 @@ export class TuneSession {
         ),
       };
     }
+    return byElement;
+  }
+
+  /** Each element's written changes handed to the page to read once their files land (an update since `since` is theirs). */
+  #checkWritten(
+    byElement: Map<string, Keeping[]>,
+    written: TuneWritten,
+    since: number
+  ) {
     for (const [at, group] of byElement) {
       const element = this.held[at];
       if (!element) {
@@ -1392,57 +1326,49 @@ export class TuneSession {
       const ask = this.#next();
       this.#checks.set(ask, {
         at,
-        kept: group.kept.map((one, index) => ({
+        by: "tune",
+        kept: group.map((one) => ({
           change: one.change,
-          wrote: group.wrote[index] ?? null,
+          kind: one.kind,
+          key: one.key,
+          wrote: wroteOf(written, one),
         })),
       });
       this.#post(TUNE_KEPT, {
         ask,
+        by: "tune",
+        since,
         id: element.selection.id,
-        changes: group.kept.map((one) => one.change),
+        changes: group.map((one) => one.change),
       });
     }
-    // What wasn't written still waits, drawn again on the element.
-    for (const at of Object.keys(this.held)) {
-      if (!byElement.has(at)) {
-        this.#preview(at);
-      }
-    }
-    this.#mark();
   }
 
-  /** The page read a keep's written changes: what didn't show is said and told, and the element read again. */
-  #checked(ask: number, unseen: boolean, held: TuneHeld[]) {
+  /**
+   * The page read a keep's changes once their files landed: a write that
+   * didn't show is said and told to the agent; a place he picked, or the
+   * agent's edit, says plainly whether this element reached the value,
+   * reverting nothing. The element is read again.
+   */
+  #checked(
+    ask: number,
+    unseen: boolean,
+    held: { change: TuneChange; held: boolean; missed: number }[]
+  ) {
     const check = this.#checks.get(ask);
     this.#checks.delete(ask);
     if (!check) {
       return;
     }
-    const told: TuneTold[] = [];
-    if (unseen) {
-      for (const { wrote } of check.kept) {
-        if (wrote) {
-          told.push({ kind: "unseen", wrote });
-        }
+    const element = this.held[check.at];
+    if (element && check.by === "agent") {
+      const pending = { ...element.pending };
+      for (const { key } of check.kept) {
+        delete pending[key];
       }
-      this.status = { kind: "unseen", words: tuneFaceWords.unseen };
-    } else {
-      for (const one of held) {
-        const wrote =
-          check.kept.find(
-            (each) =>
-              each.change.property === one.change.property &&
-              each.change.step === one.change.step &&
-              each.change.sides.join() === one.change.sides.join()
-          )?.wrote ?? null;
-        if (!one.held && wrote) {
-          const missed = missedOf(one, wrote);
-          told.push(missed.told);
-          this.status = { kind: "missed", words: missed.words };
-        }
-      }
+      this.held = { ...this.held, [check.at]: { ...element, pending } };
     }
+    const told = unseen ? this.#unseen(check) : this.#read(check, held);
     if (told.length > 0) {
       this.#deps.tell(told).catch((error: unknown) => {
         this.status = {
@@ -1452,43 +1378,53 @@ export class TuneSession {
       });
     }
     // Read again: the written line is the element's now, and what waits is drawn on it.
-    const element = this.held[check.at];
     if (element) {
       const again = this.#next();
       this.#rereads.set(again, check.at);
       this.#post(TUNE_SELECT, { ask: again, id: element.selection.id });
     }
+    this.#mark();
   }
 
-  /** Ask the agent for a field Tune can't write: its refusal's pin, with the step he chose. */
-  async ask(key: FieldKey) {
-    const one = this.element;
-    const view = this.field(key);
-    if (!(one && view)) {
-      return;
-    }
-    const to = view.step?.name ?? view.was;
-    const [part] = this.#partsOf(one, key);
-    const pin = view.stop?.pin
-      ? view.stop.pin.replaceAll("{to}", to)
-      : tuneWords.pin(
-          one.selection.at,
-          view.property,
-          part?.set ?? view.value,
-          to,
-          view.stop?.words ?? ""
-        );
-    try {
-      await this.#deps.tell([{ kind: "ask", pin }]);
-      // A keep that wrote files keeps its own status, which says the agent was told: the ask adds to it.
-      if (!(this.status && KEPT_STATUS.has(this.status.kind))) {
-        this.status = { kind: "asked", words: tuneFaceWords.asked };
+  /** Files that never reached the page: said, and each write told to the session. */
+  #unseen(check: Check): TuneTold[] {
+    this.status = { kind: "unseen", words: tuneFaceWords.unseen };
+    return check.kept.flatMap(({ wrote }) =>
+      wrote ? [{ kind: "unseen" as const, wrote }] : []
+    );
+  }
+
+  /** What the page read once the files landed: a place's or the agent's change said plainly, here; a write that didn't show said and told to the session. */
+  #read(
+    check: Check,
+    held: { change: TuneChange; held: boolean; missed: number }[]
+  ): TuneTold[] {
+    const told: TuneTold[] = [];
+    for (const one of held) {
+      const kept = check.kept.find(
+        (each) =>
+          each.change.property === one.change.property &&
+          each.change.step === one.change.step &&
+          each.change.sides.join() === one.change.sides.join()
+      );
+      const what =
+        tuneFaceWords.properties[one.change.property] ?? one.change.property;
+      if (kept && kept.kind !== "write") {
+        this.status = one.held
+          ? { kind: "reached", words: tuneFaceWords.reached(what) }
+          : { kind: "missed", words: tuneFaceWords.notReached(what) };
+      } else if (!one.held && kept?.wrote) {
+        const { wrote } = kept;
+        told.push({ kind: "missed", missed: Math.max(1, one.missed), wrote });
+        this.status = {
+          kind: "missed",
+          words: tuneFaceWords.missed(
+            `${wrote.property} ${wrote.from} → ${wrote.to}`,
+            Math.max(1, one.missed)
+          ),
+        };
       }
-    } catch (error) {
-      this.status = {
-        kind: "failed",
-        words: failureWords(error),
-      };
     }
+    return told;
   }
 }
