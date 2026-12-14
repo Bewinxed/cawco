@@ -48,10 +48,10 @@ import {
 } from "@cawco/core/stage-tune";
 import { tuneWords as words } from "@cawco/core/words/tune";
 import { z } from "zod";
-import { stepsOf } from "./scale";
+import { type Step, stepCss, stepsOf } from "./scale";
 import {
   baseOf,
-  isThemeShadowClass,
+  readsStep,
   type Tailwind,
   tailwindAt,
   writtenBy,
@@ -110,20 +110,19 @@ const removePin =
   (said: string): string =>
     words.removePin(span.file, plan.property, span.text, said);
 
-/** Whether `token` is a step of `scale` as the project lists it now: the manifest's list, the theme's namespaces, or the family's custom properties. */
-function onScale(
+/** Step `token` of `scale` as the project lists it now: the manifest's list, the theme's namespaces, or the family's custom properties; undefined off the scale. */
+const onScale = (
   root: string,
   scale: TuneScale,
   token: string,
   tw: Tailwind | null
-): boolean {
-  const steps = stepsOf(root, scale, token, tw, [token]);
-  return steps.some((one) => one.token === token);
-}
+): Step | undefined =>
+  stepsOf(root, scale, token, tw, [token]).find((one) => one.token === token);
 
-/** Whether a step's text writes `token` and nothing else: its `var()`, or classes Tailwind makes of which one reads it. */
-function writesStep(text: string, token: string, tw: Tailwind | null): boolean {
-  if (text === `var(${token})`) {
+/** Whether a step's text writes `step` and nothing else: its CSS ({@link stepCss}), or classes Tailwind makes of which one reads its token. */
+function writesStep(text: string, step: Step, tw: Tailwind | null): boolean {
+  const { token } = step;
+  if (text === stepCss(step)) {
     return true;
   }
   if (!tw) {
@@ -133,12 +132,7 @@ function writesStep(text: string, token: string, tw: Tailwind | null): boolean {
   return (
     classes.length > 0 &&
     classes.every((one) => writtenBy(tw, one) !== null) &&
-    classes.some(
-      (one) =>
-        (writtenBy(tw, one) ?? []).some((each) =>
-          each.value.includes(`var(${token}`)
-        ) || isThemeShadowClass(tw, one, token)
-    )
+    classes.some((one) => readsStep(tw, one, token))
   );
 }
 
@@ -203,10 +197,8 @@ function validStepWrite(
   tw: Tailwind | null
 ): boolean {
   if (!isManualStep(step)) {
-    return (
-      onScale(root, SCALE_OF[plan.property], step, tw) &&
-      writesStep(key, step, tw)
-    );
+    const onStep = onScale(root, SCALE_OF[plan.property], step, tw);
+    return onStep !== undefined && writesStep(key, onStep, tw);
   }
   const raw = manualValueOf(step);
   if (raw === null || validManualValue(plan.property, raw) === null) {

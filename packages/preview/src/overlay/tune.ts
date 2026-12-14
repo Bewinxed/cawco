@@ -374,6 +374,9 @@ const SENTINEL = { "font-size": "1.234px", color: "rgb(1, 2, 3)" } as const;
 
 type MeasureKind = "color" | "font" | "length" | "shadow";
 
+/** A step of a scale as the host names it (core stage-tune `STEP_NAME`): its token, and the value it carries where the token is no custom property. */
+type ScaleStep = TuneTraced["scales"][string][number];
+
 interface ProbeNode {
   child: HTMLElement;
   fallback?: HTMLElement;
@@ -428,20 +431,22 @@ const wrapIn = (el: Element): HTMLElement => {
   return wrap;
 };
 
+/** A step's measure node: the step's value where it carries one (a token that is no custom property), else its token's `var()`. */
 function createMeasureProbe(
   wrap: HTMLElement,
   property: TuneProperty,
   kind: MeasureKind,
   longhand: string,
-  token: string
+  step: ScaleStep
 ): ProbeNode {
+  const value = step.value ?? `var(${step.token})`;
   const doc = wrap.ownerDocument;
   const child = doc.createElement("cawco-tune-measure");
   child.style.cssText = MEASURE_STYLE;
   if (kind === "color") {
     const holder = doc.createElement("cawco-tune-measure");
     holder.style.setProperty("color", SENTINEL.color, "important");
-    child.style.setProperty("color", `var(${token})`);
+    child.style.setProperty("color", value);
     holder.append(child);
     wrap.append(holder);
     return { child, kind, longhand };
@@ -449,10 +454,10 @@ function createMeasureProbe(
   if (kind === "font") {
     const holder = doc.createElement("cawco-tune-measure");
     holder.style.setProperty("font-size", SENTINEL["font-size"], "important");
-    child.style.setProperty("font", `var(${token})`);
+    child.style.setProperty("font", value);
     const fallback = doc.createElement("cawco-tune-measure");
     fallback.style.cssText = MEASURE_STYLE;
-    fallback.style.setProperty("font-size", `var(${token})`);
+    fallback.style.setProperty("font-size", value);
     holder.append(child, fallback);
     wrap.append(holder);
     return { child, fallback, kind, longhand };
@@ -464,7 +469,7 @@ function createMeasureProbe(
   } else if (property === "gap") {
     child.style.setProperty("display", "flex", "important");
   }
-  child.style.setProperty(longhand, `var(${token})`);
+  child.style.setProperty(longhand, value);
   wrap.append(child);
   return { child, kind, longhand };
 }
@@ -503,7 +508,7 @@ interface MoveJob {
  */
 function measured(
   el: Element,
-  scales: Partial<Record<TuneProperty, { name: string; token: string }[]>>,
+  scales: Partial<Record<TuneProperty, ScaleStep[]>>,
   jobs: readonly MoveJob[]
 ): { moved: Map<string, string>; steps: Map<TuneProperty, TuneStep[]> } {
   const wrap = wrapIn(el);
@@ -541,7 +546,7 @@ function measured(
 /** One measure node per distinct step of every scale, appended to `wrap`, by its key. */
 function stepProbes(
   wrap: HTMLElement,
-  scales: Partial<Record<TuneProperty, { name: string; token: string }[]>>
+  scales: Partial<Record<TuneProperty, ScaleStep[]>>
 ): Map<string, ProbeNode> {
   const probes = new Map<string, ProbeNode>();
   for (const property of TUNE_PROPERTIES) {
@@ -552,7 +557,7 @@ function stepProbes(
       if (!probes.has(key)) {
         probes.set(
           key,
-          createMeasureProbe(wrap, property, kind, longhand, step.token)
+          createMeasureProbe(wrap, property, kind, longhand, step)
         );
       }
     }
@@ -579,7 +584,7 @@ function jobNode(wrap: HTMLElement, job: MoveJob): HTMLElement {
 /** A property's steps with the values the element resolves them to; a length's or a size's in order of size. */
 function resolvedSteps(
   property: TuneProperty,
-  scale: { name: string; token: string }[],
+  scale: ScaleStep[],
   values: Map<string, string>
 ): TuneStep[] {
   const kind = measureKindOf(property);
@@ -1080,7 +1085,10 @@ const pageSource = (one: Chosen, part: ChosenPart): TuneSource => ({
         step.token,
         part.sides.map((side): [string, string] => [
           longhandOf(part.property, side),
-          `var(${step.token})`,
+          // The value a step carries where its token is no custom property (core `STEP_NAME`).
+          one.traced?.scales[part.property]?.find(
+            (each) => each.token === step.token
+          )?.value ?? `var(${step.token})`,
         ]),
       ])
     ),
