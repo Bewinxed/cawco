@@ -4545,7 +4545,7 @@ function tuneAsks(): Record<string, (message: HostMessage) => void> {
     [TUNE_KEPT]: (message) => {
       const said = tuneKeptOf(message);
       if (said) {
-        tune.kept(said.id, said.changes, said.ask);
+        tune.kept(said.id, said.changes, said.ask, said.by, said.since);
       }
     },
   };
