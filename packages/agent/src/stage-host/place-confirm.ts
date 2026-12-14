@@ -37,8 +37,8 @@ import {
 import { tuneWords as words } from "@cawco/core/words/tune";
 import { StoryRefusal } from "./story-file";
 
-/** A file whose places this confirms: React's (JSX and the scripts it is written in). */
-const SCRIPT = /\.[cm]?[jt]sx?$/u;
+/** A file whose places this confirms: a JSX lane's (the scripts it is written in), and an HTML file's (the preview proxy's stamp, agent served-stamp.ts). */
+const SCRIPT = /\.(?:[cm]?[jt]sx?|html?)$/u;
 /** A tag's name as written where it opens: a component's, a member's (`UI.Box`), a namespaced one. */
 const OPENING = /^<([\w$.:-]+)/u;
 /** A host element's tag: lower case first, as JSX tells it from a component's. */
@@ -175,8 +175,16 @@ export function confirmedAsk(root: string, ask: TuneAsk): TuneAsk {
     ask.stamp;
   const stamp = drawn || confirmed(root, ask.stamp, isTag(ask.tag));
   if (!stamp) {
+    const place = `${ask.stamp.file}:${ask.stamp.line}:${ask.stamp.column}`;
+    const opened = SCRIPT.test(ask.stamp.file)
+      ? openedAt(root, ask.stamp)?.tag
+      : undefined;
+    // A host tag there that isn't this one's: the place the page found is an element's it stands in (a page's script made this one).
     throw new StoryRefusal({
-      message: `${ask.stamp.file}:${ask.stamp.line}:${ask.stamp.column} doesn't open a <${ask.tag}> there, so Tune won't trace or write at it.`,
+      message:
+        opened && HOST_TAG.test(opened)
+          ? words.notWrittenThere(ask.tag, place, opened)
+          : `${place} doesn't open a <${ask.tag}> there, so Tune won't trace or write at it.`,
     });
   }
   return {
