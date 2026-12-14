@@ -27,6 +27,7 @@ import {
   isRemoveStep,
   longhandOf,
   manualValueOf,
+  pageSteps,
   removedSides,
   stampKey,
   TUNE_CHECKED,
@@ -36,6 +37,7 @@ import {
   TUNE_PROPERTIES,
   TUNE_READING,
   TUNE_SELECTED,
+  TUNE_SIDES,
   type TuneAsk,
   type TuneBeaten,
   type TuneChange,
@@ -107,7 +109,7 @@ import {
   type Setter,
   stands,
 } from "./tune-cascade-read";
-import { selectorHasClass } from "./tune-cascade-selectors";
+import { ancestorClassesOf, selectorHasClass } from "./tune-cascade-selectors";
 import {
   callsOf,
   ladderOf,
@@ -225,9 +227,41 @@ const refusalOf = (code: string, said: string): TuneRefusal => ({
 const valueOfSetter = (setter: Setter): string =>
   setter.kind === "rule" ? setter.declaration.value : setter.value;
 
+/**
+ * Where a link's rule is set by a class an ancestor carries: its selector
+ * names the class before a child or descendant combinator, and the element
+ * the rule styles carries none of the selector's classes
+ * (`:where(.space-y-4 > :not(:last-child))` on a child of the
+ * `space-y-4`). The nearest ancestor that carries one of them; null
+ * otherwise.
+ */
+function bearerOf(link: Link): Element | null {
+  const { setter, holder } = link;
+  if (!(setter?.kind === "rule" && holder)) {
+    return null;
+  }
+  const { whole } = setter.declaration.entry;
+  if ([...holder.classList].some((one) => selectorHasClass(whole, one))) {
+    return null;
+  }
+  const names = ancestorClassesOf(whole);
+  for (
+    let at = holder.parentElement;
+    at && names.length > 0;
+    at = at.parentElement
+  ) {
+    if (names.some((name) => at?.classList.contains(name))) {
+      return at;
+    }
+  }
+  return null;
+}
+
 /** A link as the host reads a declaration (core stage-tune `TuneDeclared`). */
 function declaredOf(link: Link): TuneDeclared {
-  const { setter, holder } = link;
+  const { setter } = link;
+  // The classes the selector names on the element whose class sets it: the ancestor that carries them, else the one it styles.
+  const holder = bearerOf(link) ?? link.holder;
   if (!setter) {
     return { kind: "default" };
   }
@@ -718,6 +752,8 @@ interface Chosen {
   /** The toolchain root the host names files from. */
   root: string;
   rung: number;
+  /** Each property's step names: the host's, else (it refused the trace) the page's own (core `pageSteps`). */
+  scales: Partial<Record<TuneProperty, TuneStepName[]>>;
   /** Sources whose first step moved the element. */
   shown: Set<string>;
   steps: Map<TuneProperty, TuneStep[]>;
@@ -1004,6 +1040,7 @@ const tuneLinkOf = (el: Element, link: Link, at: number): TuneLink => ({
   set: declaredOf(link),
   token: link.setter ? varOf(valueOfSetter(link.setter)) : null,
   holder: link.holder && link.holder !== el ? holderOf(link.holder) : null,
+  bearer: ((bearer) => (bearer ? holderOf(bearer) : null))(bearerOf(link)),
 });
 
 /** The elements a part's walk passed: the element, and where it inherits, each ancestor up to its holder. */
@@ -1173,9 +1210,8 @@ const pageSource = (one: Chosen, part: ChosenPart): TuneSource => ({
         part.sides.map((side): [string, string] => [
           longhandOf(part.property, side),
           // The value a step carries where the page can't resolve its token (core `STEP_NAME`).
-          one.traced?.scales[part.property]?.find(
-            (each) => each.token === step.token
-          )?.value ?? `var(${step.token})`,
+          one.scales[part.property]?.find((each) => each.token === step.token)
+            ?.value ?? `var(${step.token})`,
         ]),
       ])
     ),
@@ -1624,6 +1660,34 @@ const removalKey = (part: number, scope: TuneScope): string =>
 
 /** The tuner: what the overlay calls on the panel's words. */
 /**
+ * What step `token` gives one side (`longhand`) of `property` where its
+ * source writes the property's sides values of their own (`space-y-4`'s
+ * `margin-block-end` is 1rem, its `margin-block-start` 0): measured on the
+ * element. Undefined where its sides take one value, the scale's.
+ */
+function sideValue(
+  one: Chosen,
+  source: TuneSource | undefined,
+  property: TuneProperty,
+  longhand: string,
+  token: string
+): string | undefined {
+  const flow = one.read.flows.get(one.el) ?? "lt";
+  const declared = source?.preview.steps[token] ?? [];
+  const valueOn = (at: string): string | undefined => {
+    const names = new Set([at, ...logicalNamesOf(at, flow)]);
+    return declared.filter(([name]) => names.has(name)).at(-1)?.[1];
+  };
+  const value = valueOn(longhand);
+  const sides = TUNE_SIDES[property].map((side: TuneSide) =>
+    valueOn(longhandOf(property, side))
+  );
+  return value === undefined || sides.every((each) => each === value)
+    ? undefined
+    : measureRaw(one.el, property, value) || undefined;
+}
+
+/**
  * The page's own linked stylesheets fetched again, each new one in before
  * its old one goes: a sheet rebuilt after the page loaded reaches it.
  * Settles once every new one has loaded or failed.
@@ -2070,6 +2134,17 @@ export function startTune(deps: TuneDeps) {
       read: made.said,
       root,
       rung: made.rung,
+      scales:
+        answered?.scales ??
+        Object.fromEntries(
+          TUNE_PROPERTIES.map((property) => [
+            property,
+            pageSteps(
+              property,
+              cascade.fresh(made.el.ownerDocument)?.built?.allCustoms ?? []
+            ),
+          ])
+        ),
       shown: new Set(),
       steps: new Map(),
       tags,
@@ -2155,14 +2230,46 @@ export function startTune(deps: TuneDeps) {
       }
       selector = setter.declaration.entry.whole;
     }
+    let found: Element[];
     try {
-      return documents().flatMap((doc) =>
+      found = documents().flatMap((doc) =>
         [...doc.querySelectorAll(selector)].filter((el) =>
           inReach(one, part, reach, link, el)
         )
       );
     } catch {
       return [one.el];
+    }
+    return reach.kind === "rule" ? found : borne(part, link, found);
+  };
+
+  /**
+   * The elements a class moves where an ancestor carries it for its rule
+   * ({@link bearerOf}): those the rule styles under each element that
+   * carries the class; `carriers` themselves where the link has no bearer.
+   */
+  const borne = (
+    part: ChosenPart,
+    link: number,
+    carriers: Element[]
+  ): Element[] => {
+    const at = part.answer.links[link];
+    const setter = at?.setter;
+    if (!(at && setter?.kind === "rule" && bearerOf(at))) {
+      return carriers;
+    }
+    const { entry } = setter.declaration;
+    try {
+      return documents().flatMap((doc) =>
+        [...doc.querySelectorAll(entry.whole)].filter(
+          (el) =>
+            stands(el, entry) &&
+            carriers.some((carrier) => carrier !== el && carrier.contains(el))
+        )
+      );
+    } catch {
+      // A selector this browser won't query: nothing it can draw on.
+      return [];
     }
   };
 
@@ -2267,7 +2374,8 @@ export function startTune(deps: TuneDeps) {
       (each) =>
         Object.hasOwn(source.preview.steps, each.token) &&
         each.value !== "" &&
-        each.value !== part.value
+        (sideValue(one, source, part.property, part.longhand, each.token) ??
+          each.value) !== part.value
     ) ?? null;
 
   /**
@@ -2393,7 +2501,7 @@ export function startTune(deps: TuneDeps) {
   ): Promise<TuneSelection | null> => {
     filesKept = new WeakMap();
     // The steps resolved where the element resolves them, a task before the verdicts, which pick a proof's step by its value.
-    one.steps = measured(one.el, one.traced?.scales ?? {}, []).steps;
+    one.steps = measured(one.el, one.scales, []).steps;
     await nextTask();
     if (!live()) {
       return null;
@@ -3000,10 +3108,25 @@ export function startTune(deps: TuneDeps) {
         ?.find((each) => each.token === proof.step);
       const now = settledPart(one.el, proof.part);
       const change = changes[proof.change];
+      const source = change
+        ? changeOfferOf(one, partAtOf(one, change), change.scope)?.sources[
+            change.source
+          ]
+        : undefined;
+      // What the step gives this side: its own where the source sets the sides apart (a step leaves `space-y`'s start at 0).
+      const target = step
+        ? (sideValue(
+            one,
+            source,
+            proof.part.property,
+            proof.part.longhand,
+            step.token
+          ) ?? step.value)
+        : undefined;
       if (
         change &&
-        step &&
-        step.value !== proof.part.value &&
+        target !== undefined &&
+        target !== proof.part.value &&
         now === proof.part.value
       ) {
         // A write whose first drawing didn't move the element: the agent's now, its drawing left standing.
@@ -3281,14 +3404,15 @@ export function startTune(deps: TuneDeps) {
     const manual = manualValueOf(change.step);
     const valid =
       manual === null ? null : validManualValue(change.property, manual);
+    const longhand = longhandOf(change.property, change.sides[0] ?? "all");
     const expected =
+      sideValue(one, source, change.property, longhand, change.step) ??
       step?.value ??
       (valid ? measureRaw(one.el, change.property, valid) : undefined);
     if (!(source && expected)) {
       return null;
     }
     const { beaten, covers } = source;
-    const longhand = longhandOf(change.property, change.sides[0] ?? "all");
     const key = lineKeyOf(one.el, one.root);
     // A place he picked (or the agent's edit) is read on this element alone: whether it changed is what he is told.
     if (offered?.kind !== "write" && key) {
