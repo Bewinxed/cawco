@@ -1,6 +1,7 @@
 /**
- * The host's confirmation of the places a Tune trace names in a script, an HTML or a Vue
- * file, before anything is traced or written at them: the page
+ * The host's confirmation of the places a Tune trace names in a script, an
+ * HTML, a Vue or an Astro file, before anything is traced or written at
+ * them: the page
  * reads a place off a stamp or off React's fibers (preview overlay
  * react-place.ts), and only a place where the file has that element's own
  * tag opening at that line and column is used (Tune plan v3 §3.3).
@@ -37,8 +38,8 @@ import {
 import { tuneWords as words } from "@cawco/core/words/tune";
 import { StoryRefusal } from "./story-file";
 
-/** A file whose places this confirms: a JSX lane's (the scripts it is written in), an HTML file's (the preview proxy's stamp, agent served-stamp.ts), and Vue's (a stamp's). */
-const CONFIRMED = /\.(?:[cm]?[jt]sx?|html?|vue)$/u;
+/** A file whose places this confirms: a JSX lane's (the scripts it is written in), an HTML file's (the preview proxy's stamp, agent served-stamp.ts), Vue's and Astro's (each a stamp's). */
+const CONFIRMED = /\.(?:[cm]?[jt]sx?|html?|vue|astro)$/u;
 /** A tag's name as written where it opens: a component's, a member's (`UI.Box`), a namespaced one. */
 const OPENING = /^<([\w$.:-]+)/u;
 /** A host element's tag: lower case first, as JSX tells it from a component's. */

@@ -86,8 +86,8 @@ function undoOf(text: string): TuneUndo | null {
 
 /** How many times the writes are made again on a file's newer text before they are refused. */
 const WRITE_TRIES = 3;
-/** A file a written change may span lines in: a stylesheet's rule under a band, a component's style block (Svelte's, Vue's). */
-const MULTILINE = /\.(?:css|svelte|vue)$/u;
+/** A file a written change may span lines in: a stylesheet's rule under a band, a component's style block (Svelte's, Vue's, Astro's). */
+const MULTILINE = /\.(?:css|svelte|vue|astro)$/u;
 const NODE_MODULES = "/node_modules/";
 const SPACES = /\s+/u;
 

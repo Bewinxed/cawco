@@ -5,8 +5,11 @@
  */
 
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import type { TuneAsk, TuneTraced } from "@cawco/core/stage-tune";
 import { type VueParse, vueRead } from "../vue-sfc";
+import { type AstroParse, astroCode } from "./astro";
 import { forgetCallers } from "./callers";
 import {
   type CssParse,
@@ -51,18 +54,40 @@ async function projectExport<T>(
   }
 }
 
+/**
+ * The project's Astro's own compiler (`@astrojs/compiler-rs`, Astro 7's),
+ * found from the project's `astro`, which depends on it: its `parse`; null
+ * where it has no Astro.
+ */
+async function astroParseOf(parts: HostParts): Promise<AstroParse | null> {
+  try {
+    const astro = fileURLToPath(parts.package("astro").href);
+    const compiler = createRequire(astro).resolve("@astrojs/compiler-rs");
+    const module = (await import(pathToFileURL(compiler).href)) as {
+      parse?: AstroParse;
+    };
+    return module.parse ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** The project's own compilers for its component files, each loaded once; null for one it has none of. */
 const parsersOf = (parts: HostParts): Promise<Parsers> => {
   parsersKept ??= (async () => {
-    const [svelte, vue] = await Promise.all([
+    const [svelte, vue, astro] = await Promise.all([
       projectExport<SvelteParse>(parts, "svelte", "./compiler", "parse"),
       projectExport<VueParse>(parts, "vue", "./compiler-sfc", "parse"),
+      astroParseOf(parts),
     ]);
     return {
       svelte,
       vue: vue
         ? (file: string, text: string) =>
             vueCode(file, text, vueRead(vue, parts.customElement?.()))
+        : null,
+      astro: astro
+        ? (file: string, text: string) => astroCode(file, text, astro)
         : null,
     };
   })();
@@ -79,7 +104,7 @@ const CHANGED =
   /\.(?:css|pcss|postcss)$|[/\\]design[/\\]manifest\.json$|[/\\]tailwind\.config\.[cm]?[jt]s$/u;
 const CSS_FILE = /\.(?:css|pcss|postcss)$/u;
 const RAW_OR_URL_QUERY = /(?:^|&)(?:raw|url|inline)\b/u;
-const SOURCE_CHANGED = /\.(?:svelte|vue|[cm]?[jt]sx?)$/u;
+const SOURCE_CHANGED = /\.(?:svelte|vue|astro|[cm]?[jt]sx?)$/u;
 /** A stylesheet that loads Tailwind: v4's import, theme or plugin, or v3's directives and config. */
 const TAILWIND_MARK =
   /@import\s+(?:url\()?\s*["']tailwindcss["']|@theme\b|@plugin\b|@tailwind\b|@config\b/u;
