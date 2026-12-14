@@ -45,6 +45,7 @@ import {
   TUNE_READING,
   TUNE_SELECT,
   TUNE_SELECTED,
+  TUNE_WRITTEN,
   type TuneBeaten,
   type TuneChange,
   type TuneCovers,
@@ -1313,6 +1314,10 @@ export class TuneSession {
       written
     );
     this.#checkWritten(told, written);
+    if (written.tuned.length > 0) {
+      // The files hold the writes now: a page no server updates for them loads again (core TUNE_WRITTEN).
+      this.#post(TUNE_WRITTEN, {});
+    }
     await this.#handOff(handed, why);
     // What wasn't written still waits, drawn again on the element.
     for (const at of Object.keys(this.held)) {
