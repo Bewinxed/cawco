@@ -97,6 +97,9 @@ export const tuneWords = {
   unserved: (token: string, property: string, served: string) =>
     `The page serves ${property}: ${served} for ${token}, and Tailwind prints it otherwise.`,
   /** A place read off React's fibers in a file edited since the page loaded: the fiber may keep the old code's place. */
+  /** This line where a parent's class sets the value and that class is written beyond the parent's tag. */
+  bearerShared: (tag: string, place: string) =>
+    `The <${tag}> at ${place} sets this with a class written elsewhere; change it at Every use.`,
   /** An element with no tag of its own in the project's files (a page's script made it), placed by the nearest one above it that has. */
   notWrittenThere: (tag: string, place: string, opened: string) =>
     `This <${tag}> isn't written in the project's files: ${place} opens the <${opened}> it stands in.`,
