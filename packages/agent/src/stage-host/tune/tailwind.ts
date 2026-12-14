@@ -207,6 +207,73 @@ export const servedAt = (
 ): Written | undefined =>
   all.length > 1 && at !== null && at < all.length ? all[at] : all.at(-1);
 
+/** A value as written, its spacing and case set aside. */
+export const valueKey = (value: string): string =>
+  value
+    .trim()
+    .toLowerCase()
+    .replace(VALUE_PUNCTUATION, "$1")
+    .replace(VALUE_SPACES, " ");
+const VALUE_PUNCTUATION = /\s*([(),/*+])\s*/gu;
+const VALUE_SPACES = /\s+/gu;
+
+/** The theme namespaces a class's value key can name a token in. */
+const THEME_NAMESPACES = [
+  "--color",
+  "--radius",
+  "--text",
+  "--spacing",
+  "--shadow",
+  "--border-width",
+  "--font-weight",
+  "--leading",
+  "--tracking",
+] as const;
+
+/**
+ * The theme token class `candidate` stands for where the theme is
+ * `@theme inline` (shadcn's): Tailwind writes the token's value in its
+ * place (`rounded-xl` prints `calc(var(--radius) * 1.4)`, `bg-muted`
+ * `var(--muted)`), so the class's value is the theme value of the token
+ * its key names. Null where no token's value is `value`.
+ */
+export function inlinedToken(
+  tw: Tailwind,
+  candidate: string,
+  value: string
+): string | null {
+  const [parsed] = parseCandidate(tw, baseOf(candidate).base);
+  const key =
+    parsed?.kind === "functional" &&
+    typeof parsed.value === "object" &&
+    parsed.value?.kind === "named"
+      ? parsed.value.value
+      : null;
+  if (key === null) {
+    return null;
+  }
+  const wanted = valueKey(value);
+  const space = THEME_NAMESPACES.find((one) => {
+    const declared = tw.system.theme.namespace(one).get(key);
+    return declared !== undefined && valueKey(declared) === wanted;
+  });
+  return space ? `${space}-${key}` : null;
+}
+
+const THEME_READ = /var\((--[\w-]+)\)/gu;
+
+/**
+ * CSS a class prints, each theme token it reads given its theme value in
+ * place of a variable the page may not have (Tailwind v4 writes a theme
+ * variable into the page only once some class the build met uses it): a
+ * preview of a step no class used yet draws its value, not nothing.
+ */
+export const withThemeValues = (tw: Tailwind, css: string): string =>
+  css.replace(THEME_READ, (read, name: string) => {
+    const value = themeValueOf(tw, name);
+    return value === null ? read : `var(${name}, ${value})`;
+  });
+
 /** A theme token's value as the project's theme declares it (`8px` for `--radius-sm`); null for a token the theme doesn't declare. */
 export function themeValueOf(tw: Tailwind, token: string): string | null {
   const name = token.slice(2);
@@ -525,7 +592,7 @@ const SHADOW_NS = "--shadow";
 const SHADOW_PREFIX = `${SHADOW_NS}-`;
 
 /** Whether class `candidate` is a Tailwind v4 `shadow-<key>` utility matching `--shadow-<key>` (Tailwind v4 inlines shadow theme values into `--tw-shadow`). */
-export const isThemeShadowClass = (
+const isThemeShadowClass = (
   tw: Tailwind,
   candidate: string,
   token: string
@@ -550,17 +617,21 @@ export const isThemeShadowClass = (
 };
 
 /** Whether class `candidate` writes `var(token)` (or an inlined Tailwind v4 shadow token) for a declaration that reaches `property`. */
-const readsToken = (
+export const readsToken = (
   tw: Tailwind,
   candidate: string,
   token: string,
   property: string
 ): boolean => {
   const written = writtenBy(tw, candidate) ?? [];
+  // Read by name, or by value where the theme is `@theme inline` (`rounded-xl` writes `--radius-xl`'s own value).
+  const inlined = themeValueOf(tw, token);
   if (
     written.some(
       (one) =>
-        reaches(one.property, property) && one.value.includes(`var(${token}`)
+        reaches(one.property, property) &&
+        (one.value.includes(`var(${token}`) ||
+          (inlined !== null && valueKey(one.value) === valueKey(inlined)))
     )
   ) {
     return true;
