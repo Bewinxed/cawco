@@ -1,0 +1,929 @@
+/**
+ * Tune's setter for each longhand of a picked element (plan 3.4, 3.6;
+ * Phase 3's core): the source text that supplies the winning value, named
+ * only when facts in the page and the source prove it, else "not proven"
+ * with every candidate and the reason.
+ *
+ * - A Tailwind utility the element carries: the string literal that holds
+ *   the class, alone in the element's reach or by elimination
+ *   (`eliminate.ts`), the reach found by one generic walk of the class
+ *   expression (`walk.ts`) and closed: nothing it can't follow could
+ *   supply the class.
+ * - A project `@utility` the element carries: the declaration in its body
+ *   the winner came from (`utility.ts`).
+ * - A rule written in a stylesheet, an inline style, or nothing: not a
+ *   class's; the trace's rule and inline paths place it (`not-a-class`).
+ *
+ * With each setter go the facts its offers are drawn from: where This line
+ * can add a class (the tag's own class attribute and its call, the use-site
+ * props the reach passes) and whether a class added there merges with the
+ * setter; for Remove, what else the setter sets, so a token or declaration
+ * that sets more than the removed property is never deleted, and whether
+ * This line deletes the setter (it stands on the tag) or adds the
+ * runner-up's class (the setter is shared, and nothing shared is deleted).
+ *
+ * The element's own place is confirmed in the file it names before any
+ * walk (3.3): a tag opens there, or (Svelte names a `<svelte:element>` in a
+ * snippet another component renders by that component's file, C6 D5) one
+ * `<svelte:element>` opens at that line and column in a file of its use
+ * chain.
+ */
+
+import { isAbsolute, resolve } from "node:path";
+import {
+  longhandOf,
+  TUNE_SIDES,
+  type TuneProperty,
+} from "@cawco/core/stage-tune";
+import { Effect } from "effect";
+import type { CssParse } from "../css-source";
+import { type Code, type Node, offsetAt } from "../source";
+import { reaches, shorthandsOf, type Tailwind, writtenBy } from "../tailwind";
+import { type Proof, placementOf } from "./eliminate";
+import { TuneProject } from "./project";
+import type { Use } from "./scope";
+import {
+  attributeNamed,
+  elementPathAt,
+  tagPathAtOffset,
+  touchedByCode,
+} from "./tags";
+import {
+  isProjectUtility,
+  printsWinner,
+  type RuleWinner,
+  type UtilitySetter,
+  utilitySetter,
+} from "./utility";
+import {
+  type Literal,
+  type Open,
+  type Reach,
+  type Route,
+  reachOf,
+  type Start,
+} from "./walk";
+
+/* --- What is asked ---------------------------------------------------------- */
+
+/**
+ * A place as the page read it: a file (from the root, or absolute), a 1-based line and column.
+ * @public Ahead of its caller: trace.ts answers through it once Phase 2's TuneOffer lands.
+ */
+export interface PagePlace {
+  column: number;
+  file: string;
+  line: number;
+}
+
+/**
+ * The element picked, as the page read it.
+ * @public Ahead of its caller: trace.ts answers through it once Phase 2's TuneOffer lands.
+ */
+export interface SetterElement {
+  /** The classes its class attribute itself gave, as the framework last set it (Svelte's `class` symbol, React's `memoizedProps.className`); null where the framework keeps none. Never the class list, which code adds to (C6 D1). */
+  attributeClasses: readonly string[] | null;
+  /** Its class list. */
+  classes: readonly string[];
+  /** Its own place: Svelte's `__svelte_meta.loc`, a stamp; null where it has none. */
+  place: PagePlace | null;
+  /** The component call sites it stands in, innermost first. */
+  uses: readonly PagePlace[];
+}
+
+/**
+ * What wins one longhand, as the page's cascade read it (core stage-tune `TuneDeclared`).
+ * @public Ahead of its caller: trace.ts answers through it once Phase 2's TuneOffer lands.
+ */
+export type SetterDeclared =
+  | (RuleWinner & {
+      /** The element's classes the rule's selector names. */
+      classes: readonly string[];
+      kind: "rule";
+    })
+  | { kind: "inline" }
+  | { kind: "default" };
+
+/**
+ * One longhand of a Tune property and what wins it on the element.
+ * @public Ahead of its caller: trace.ts answers through it once Phase 2's TuneOffer lands.
+ */
+export interface SetterWinner {
+  declared: SetterDeclared;
+  /** A physical longhand (`padding-left`). */
+  longhand: string;
+  property: TuneProperty;
+}
+
+/**
+ * @public Ahead of its caller: trace.ts answers through it once Phase 2's TuneOffer lands.
+ */
+export interface SetterAsk {
+  element: SetterElement;
+  /** The stylesheet that holds the page's utilities (Tailwind's entry), from the root or absolute; null where none does. */
+  utilities: string | null;
+  winners: readonly SetterWinner[];
+}
+
+/* --- What is answered ------------------------------------------------------- */
+
+/**
+ * A string literal, template, Svelte attribute text, class key or `class:` directive in a file, and one class in it.
+ * @public Ahead of its caller: trace.ts answers through it once Phase 2's TuneOffer lands.
+ */
+export interface LiteralSpan {
+  end: number;
+  /** Its file, absolute. */
+  file: string;
+  /** Where text can go in so the literal gains a class; null for a name (an identifier key, a directive). */
+  insertAt: number | null;
+  kind: Literal["kind"];
+  /** Its 1-based line. */
+  line: number;
+  /** Where it stands: on the tag the walk started at, on a use-site tag up the element's chain, or elsewhere (a binding, an import, a recipe) that every line reading it draws. */
+  stands: "tag" | "use" | "shared";
+  start: number;
+  /** The class's own span in it. */
+  token: { at: number; name: string };
+}
+
+/**
+ * What Remove may do with a setter.
+ * @public Ahead of its caller: trace.ts answers through it once Phase 2's TuneOffer lands.
+ */
+export interface RemoveFacts {
+  /** Every use: delete the setter (a token from its literal, a declaration from its rule, a class from an `@apply`), or hand off because it sets more than the removed property. */
+  every: "delete" | "agent";
+  /** This line: the same deletion (the setter stands on the tag), or a class giving the runner-up's value added on the line (the setter is shared: nothing shared is deleted). */
+  line: "as-every" | "runner-up";
+  /** What the setter sets besides the removed property. */
+  others: string[];
+}
+
+/**
+ * Why no setter is proven, in words, with each candidate.
+ * @public Ahead of its caller: trace.ts answers through it once Phase 2's TuneOffer lands.
+ */
+export interface NotProven {
+  /** The literals holding the class that elimination left (every holder where the reach is open). */
+  holders: LiteralSpan[];
+  kind: "not-proven";
+  longhand: string;
+  /** Where the walk could not follow the class. */
+  opens: Open[];
+  reason:
+    | "no-place"
+    | "no-class"
+    | "tailwind"
+    | "open"
+    | "none"
+    | "several"
+    | "contradiction"
+    | "utility";
+  /** The reason in words. */
+  said: string;
+  /** The class that wins it, where one does. */
+  token: string | null;
+  /** A project utility's declarations the winner could be (`several`). */
+  utility: { file: string; start: number }[];
+}
+
+/**
+ * Whether a class added at each of This line's places merges with a literal setter (a merging call covers both); null where it can't be told.
+ * @public Ahead of its caller: trace.ts answers through it once Phase 2's TuneOffer lands.
+ */
+export interface LineMerges {
+  /** As the last argument of the tag's own call; null where the tag's class is no call. */
+  call: boolean | null;
+  /** At each use-site prop of `LineFacts.props`, in order. */
+  props: (boolean | null)[];
+}
+
+/**
+ * @public Ahead of its caller: trace.ts answers through it once Phase 2's TuneOffer lands.
+ */
+export type SetterAnswer =
+  | {
+      kind: "literal";
+      lineMerges: LineMerges;
+      longhand: string;
+      /** Every route from the literal to the element passes a merging call: true; none: false; some: null. */
+      merges: boolean | null;
+      /** Alone in reach, or by elimination, with its proofs. */
+      proven: "alone" | "eliminated";
+      proofs: Proof[];
+      remove: RemoveFacts;
+      setter: LiteralSpan;
+      token: string;
+    }
+  | {
+      kind: "utility";
+      longhand: string;
+      remove: RemoveFacts;
+      setter: UtilitySetter;
+      token: string;
+    }
+  | NotProven
+  /** Set by a rule written in a stylesheet, an inline style, or nothing: the trace's rule and inline paths place it. */
+  | { kind: "not-a-class"; longhand: string };
+
+/**
+ * Where This line can add a class to the element.
+ * @public Ahead of its caller: trace.ts answers through it once Phase 2's TuneOffer lands.
+ */
+export interface LineFacts {
+  /** The tag's own class attribute: none, text (`class="…"`), or an expression, with the call it is when it is one. */
+  attribute:
+    | { kind: "none" }
+    | { end: number; kind: "text"; start: number }
+    | {
+        call: { at: number; identity: string; merges: boolean | null } | null;
+        end: number;
+        kind: "expression";
+        start: number;
+      };
+  /** The tag the walk started at: the element's own, or its nearest project use site when a library draws it. */
+  file: string;
+  /** The use-site props the reach passes, innermost use first: a class at that use site's attribute reaches the element. */
+  props: {
+    /** Its attribute on the use-site tag; null where the tag passes it by a spread or not at all. */
+    attribute: { end: number; start: number } | null;
+    file: string;
+    key: string;
+    /** Where the use-site tag starts in its file. */
+    tag: number;
+  }[];
+  tag: { end: number; start: number };
+}
+
+/**
+ * @public Ahead of its caller: trace.ts answers through it once Phase 2's TuneOffer lands.
+ */
+export interface Setters {
+  /** Where This line can add a class; null where the element's place isn't confirmed or no winner is a class. */
+  line: LineFacts | null;
+  /** How the element's place was found: confirmed where the page read it, recovered in its use chain (D5), at its nearest project use site (a library's element), or not at all. */
+  placed: "own" | "recovered" | "use-site" | "none";
+  /** One answer per winner, in order. */
+  winners: SetterAnswer[];
+}
+
+/* --- The place ---------------------------------------------------------------- */
+
+const NODE_MODULES = "/node_modules/";
+
+/**
+ * @public Ahead of its caller: trace.ts answers through it once Phase 2's TuneOffer lands.
+ */
+export type Placed =
+  | { kind: "start"; placed: "own" | "recovered" | "use-site"; start: Start }
+  | { kind: "none"; said: string };
+
+/** A file the place reads, or null where it can't be read. */
+const readOrNull = (file: string) =>
+  TuneProject.use((project) =>
+    project.read(file).pipe(Effect.orElseSucceed((): Code | null => null))
+  );
+
+/** A page place's file, absolute. */
+const fileOf = (root: string, place: PagePlace): string =>
+  isAbsolute(place.file) ? place.file : resolve(root, place.file);
+
+/** A use site as a file and the offset its tag starts at, when the file opens a tag there. */
+const useOf = Effect.fnUntraced(function* (
+  root: string,
+  place: PagePlace
+): Effect.fn.Return<Use | null, never, TuneProject> {
+  const file = fileOf(root, place);
+  const code = yield* readOrNull(file);
+  const offset = code ? offsetAt(code.text, place.line, place.column) : -1;
+  return code && tagPathAtOffset(code, offset) ? { file, offset } : null;
+});
+
+/** The use sites of a chain whose files open a tag where the page read them, innermost first. */
+const usesOf = Effect.fnUntraced(function* (
+  root: string,
+  places: readonly PagePlace[]
+): Effect.fn.Return<Use[], never, TuneProject> {
+  const uses: Use[] = [];
+  for (const one of places) {
+    const use = yield* useOf(root, one);
+    if (use) {
+      uses.push(use);
+    }
+  }
+  return uses;
+});
+
+/**
+ * A place no tag opens at, found again (C6 D5): Svelte names a
+ * `<svelte:element>` in a snippet another component renders by that
+ * component's file, at its own line and column. One `<svelte:element>` at
+ * that line and column in one project file of the use chain is it.
+ */
+const recovered = Effect.fnUntraced(function* (
+  place: PagePlace,
+  uses: Use[]
+): Effect.fn.Return<Placed, never, TuneProject> {
+  const found: Start[] = [];
+  for (const file of new Set(uses.map((one) => one.file))) {
+    const code = file.includes(NODE_MODULES) ? null : yield* readOrNull(file);
+    const path = code
+      ? elementPathAt(code, offsetAt(code.text, place.line, place.column))
+      : null;
+    if (code && path?.at(-1)?.type === "SvelteElement") {
+      found.push({ code, path, uses, drawnByLibrary: false });
+    }
+  }
+  const [start] = found;
+  return start && found.length === 1
+    ? { kind: "start", placed: "recovered", start }
+    : {
+        kind: "none",
+        said: `${place.file}:${place.line}:${place.column} opens no tag`,
+      };
+});
+
+/**
+ * The element's place confirmed in the file it names (or recovered, D5; or its nearest project use site, for a library's element), and the use sites past it: where its class is walked from.
+ * @public Ahead of its caller: trace.ts answers through it once Phase 2's TuneOffer lands.
+ */
+export const placeOf = Effect.fnUntraced(function* (
+  element: SetterElement
+): Effect.fn.Return<Placed, never, TuneProject> {
+  const { root } = yield* TuneProject;
+  const uses = yield* usesOf(root, element.uses);
+  const { place } = element;
+  const file = place ? fileOf(root, place) : null;
+  const code = file ? yield* readOrNull(file) : null;
+  const path =
+    place && code
+      ? elementPathAt(code, offsetAt(code.text, place.line, place.column))
+      : null;
+  // A library's file, or none on disk (a virtual module): the element is drawn by code outside the project's files.
+  const library = !(file && code) || file.includes(NODE_MODULES);
+  if (path && code && !library) {
+    return {
+      kind: "start",
+      placed: "own",
+      start: { code, path, uses, drawnByLibrary: false },
+    };
+  }
+  if (place && !path) {
+    const again = yield* recovered(place, uses);
+    if (again.kind === "start" || !library) {
+      return again;
+    }
+  }
+  // A library's element, or one generated code draws: walked from its nearest project use site (plan 3.1).
+  const index = uses.findIndex((one) => !one.file.includes(NODE_MODULES));
+  const use = uses[index];
+  const there = use ? yield* readOrNull(use.file) : null;
+  const at = use && there ? tagPathAtOffset(there, use.offset) : null;
+  if (!(there && at)) {
+    return { kind: "none", said: "it has no place in the project's files" };
+  }
+  return {
+    kind: "start",
+    placed: "use-site",
+    start: {
+      code: there,
+      path: at,
+      uses: uses.slice(index + 1),
+      drawnByLibrary: true,
+    },
+  };
+});
+
+/* --- Facts -------------------------------------------------------------------- */
+
+/** Every name a Tune property's longhands are written under: themselves, their shorthands and logical names. */
+const ownNames = (property: TuneProperty): Set<string> =>
+  new Set(
+    TUNE_SIDES[property].flatMap((side) => {
+      const longhand = longhandOf(property, side);
+      return [longhand, ...shorthandsOf(longhand)];
+    })
+  );
+
+/** What a shorthand of a Tune property's longhands sets besides them: `border` its style and colour too. */
+const SHORTHAND_PARTS: Record<string, readonly string[]> = {
+  border: ["border-width", "border-style", "border-color"],
+  "border-top": ["border-width", "border-style", "border-color"],
+  "border-right": ["border-width", "border-style", "border-color"],
+  "border-bottom": ["border-width", "border-style", "border-color"],
+  "border-left": ["border-width", "border-style", "border-color"],
+  outline: ["outline-width", "outline-style", "outline-color"],
+  font: [
+    "font-size",
+    "font-family",
+    "font-weight",
+    "font-style",
+    "line-height",
+  ],
+  background: [
+    "background-color",
+    "background-image",
+    "background-position",
+    "background-size",
+    "background-repeat",
+  ],
+};
+
+/** `@property` descriptors Tailwind prints beside a class's rule: not properties of the element. */
+const AT_PROPERTY = new Set(["syntax", "inherits", "initial-value"]);
+
+/** The properties declarations named `written` set besides Tune property `property`'s own; custom properties left out. */
+function othersOf(
+  written: readonly string[],
+  property: TuneProperty
+): string[] {
+  const own = ownNames(property);
+  const others = new Set<string>();
+  for (const name of written) {
+    if (name.startsWith("--") || AT_PROPERTY.has(name)) {
+      continue;
+    }
+    const parts = own.has(name) ? (SHORTHAND_PARTS[name] ?? []) : [name];
+    for (const part of parts) {
+      if (!own.has(part)) {
+        others.add(part);
+      }
+    }
+  }
+  return [...others];
+}
+
+/** What Remove may do with a setter that sets `others` besides the property, standing where `stands` says. */
+const removeOf = (
+  others: string[],
+  stands: LiteralSpan["stands"]
+): RemoveFacts => ({
+  others,
+  every: others.length === 0 ? "delete" : "agent",
+  line: stands === "tag" ? "as-every" : "runner-up",
+});
+
+/** What a class writes, by name. */
+const writtenNames = (tw: Tailwind, token: string): string[] =>
+  (writtenBy(tw, token) ?? []).map((one) => one.property);
+
+/** Whether all of `routes` pass `test`: true; none: false; some: null. */
+const allOf = (
+  routes: readonly Route[],
+  test: (route: Route) => boolean
+): boolean | null => {
+  const passing = routes.filter(test).length;
+  if (passing === routes.length) {
+    return true;
+  }
+  return passing === 0 ? false : null;
+};
+
+/** Where a literal stands: inside the walk's start tag, inside a use-site tag of the chain, or elsewhere. */
+function standsOf(
+  literal: Literal,
+  start: Start,
+  useTags: readonly { end: number; file: string; start: number }[]
+): LiteralSpan["stands"] {
+  const tag = start.path.at(-1) as Node;
+  const inside = (one: { end: number; file: string; start: number }) =>
+    literal.file === one.file &&
+    literal.start >= one.start &&
+    literal.end <= one.end;
+  if (inside({ file: start.code.file, start: tag.start, end: tag.end })) {
+    return "tag";
+  }
+  return useTags.some(inside) ? "use" : "shared";
+}
+
+/** A literal as answered, one class of it named. */
+const spanOf = (
+  literal: Literal,
+  token: string,
+  stands: LiteralSpan["stands"]
+): LiteralSpan => ({
+  file: literal.file,
+  start: literal.start,
+  end: literal.end,
+  line: literal.line,
+  kind: literal.kind,
+  insertAt: literal.insertAt,
+  stands,
+  token: literal.tokens.find((one) => one.name === token) ?? {
+    at: literal.start,
+    name: token,
+  },
+});
+
+/** The expression a class attribute holds (`class={…}`, `className={…}`); null for text or a JSX string. */
+function expressionOf(attribute: Node): Node | null {
+  const value = attribute.value as unknown;
+  const one = (
+    Array.isArray(value) && value.length === 1 ? value[0] : value
+  ) as Node | null;
+  if (one?.type === "ExpressionTag" || one?.type === "JSXExpressionContainer") {
+    return (one.expression as Node | undefined) ?? null;
+  }
+  return null;
+}
+
+/** Where This line can add a class to the walk's start tag, and the use-site props the reach passes. */
+function lineFacts(start: Start, reach: Reach): LineFacts {
+  const tag = start.path.at(-1) as Node;
+  const { code } = start;
+  const named = attributeNamed(tag, code.fragment ? "class" : "className");
+  const expression = named ? expressionOf(named) : null;
+  let attribute: LineFacts["attribute"] = { kind: "none" };
+  if (named && expression) {
+    const call =
+      expression.type === "CallExpression"
+        ? reach.calls.find(
+            (one) => one.file === code.file && one.at === expression.start
+          )
+        : undefined;
+    attribute = {
+      kind: "expression",
+      start: named.start,
+      end: named.end,
+      call: call
+        ? { at: call.at, identity: call.identity, merges: call.merges }
+        : null,
+    };
+  } else if (named) {
+    attribute = { kind: "text", start: named.start, end: named.end };
+  }
+  const props: LineFacts["props"] = [];
+  for (const one of reach.passages) {
+    const had = props.some(
+      (each) =>
+        each.file === one.file && each.tag === one.tag && each.key === one.key
+    );
+    if (!had) {
+      props.push({
+        file: one.file,
+        tag: one.tag,
+        key: one.key,
+        attribute: one.attribute,
+      });
+    }
+  }
+  return {
+    file: code.file,
+    tag: { start: tag.start, end: tag.end },
+    attribute,
+    props,
+  };
+}
+
+/** Whether a class added at each This-line place merges with literal setter `setter`: a merging call that covers both. */
+function lineMergesOf(
+  setter: Literal,
+  reach: Reach,
+  line: LineFacts
+): LineMerges {
+  const call =
+    line.attribute.kind === "expression" ? line.attribute.call : null;
+  let atCall: boolean | null = null;
+  if (call && call.merges !== true) {
+    atCall = call.merges;
+  } else if (call) {
+    // The call merges itself (`|merge:` at its place) or through a function's body (`>` its place, then the merge inside).
+    const own = `|merge:${line.file}:${call.at}`;
+    const through = `>${line.file}:${call.at}`;
+    atCall = allOf(setter.routes, (route) =>
+      route.merges.some((id) => id === own || id.startsWith(through))
+    );
+  }
+  return {
+    call: atCall,
+    props: line.props.map((prop) => {
+      const passage = reach.passages.find(
+        (one) =>
+          one.file === prop.file && one.tag === prop.tag && one.key === prop.key
+      );
+      return passage
+        ? allOf(setter.routes, (route) =>
+            route.merges.some((id) => passage.merges.includes(id))
+          )
+        : null;
+    }),
+  };
+}
+
+/* --- One winner --------------------------------------------------------------- */
+
+interface Context {
+  css: CssParse | null;
+  entry: string | null;
+  /** The classes the active and absence proofs read; null where none can be. */
+  onElement: ReadonlySet<string> | null;
+  reach: Reach | null;
+  start: Start | null;
+  startSaid: string;
+  tw: Tailwind | null;
+  twSaid: string | null;
+  useTags: { end: number; file: string; start: number }[];
+}
+
+const notProven = (
+  longhand: string,
+  token: string | null,
+  reason: NotProven["reason"],
+  said: string,
+  more: Partial<Pick<NotProven, "holders" | "opens" | "utility">> = {}
+): NotProven => ({
+  kind: "not-proven",
+  longhand,
+  token,
+  reason,
+  said,
+  holders: more.holders ?? [],
+  opens: more.opens ?? [],
+  utility: more.utility ?? [],
+});
+
+/** The classes among the rule's whose own rule the winner is: Tailwind prints the longhand for it at the winner's place (without PostCSS to read the print, any class Tailwind writes the longhand with). */
+const classesWriting = (
+  tw: Tailwind,
+  css: CssParse | null,
+  declared: RuleWinner & { classes: readonly string[] },
+  longhand: string
+): string[] =>
+  declared.classes.filter((one) =>
+    css
+      ? printsWinner(tw, css, one, declared, longhand)
+      : (writtenBy(tw, one) ?? []).some((each) =>
+          reaches(each.property, longhand)
+        )
+  );
+
+/** A class from a project utility: its body's declaration. */
+const utilityAnswer = Effect.fnUntraced(function* (
+  ctx: Context & { css: CssParse; entry: string; tw: Tailwind },
+  winner: SetterWinner & { declared: { kind: "rule" } },
+  token: string
+): Effect.fn.Return<SetterAnswer> {
+  const { longhand, declared, property } = winner;
+  const found = yield* utilitySetter({
+    entry: ctx.entry,
+    longhand,
+    parse: ctx.css,
+    token,
+    tw: ctx.tw,
+    winner: declared,
+  });
+  switch (found.kind) {
+    case "functional":
+      return notProven(
+        longhand,
+        token,
+        "utility",
+        `\`${found.utility}\` is a functional @utility`
+      );
+    case "unmatched":
+      return notProven(
+        longhand,
+        token,
+        "utility",
+        `@utility ${found.utility}: ${found.why}`
+      );
+    case "several":
+      return notProven(
+        longhand,
+        token,
+        "utility",
+        `@utility ${found.utility} writes it in several places alike`,
+        { utility: found.candidates }
+      );
+    case "applied":
+      return {
+        kind: "utility",
+        longhand,
+        token,
+        setter: found,
+        remove: removeOf(
+          othersOf(writtenNames(ctx.tw, found.applied.name), property),
+          "shared"
+        ),
+      };
+    case "declaration":
+      return {
+        kind: "utility",
+        longhand,
+        token,
+        setter: found,
+        remove: removeOf(othersOf([found.found.property], property), "shared"),
+      };
+  }
+});
+
+/** A Tailwind utility the element carries: the literal that holds it. */
+function literalAnswer(
+  ctx: Context & { tw: Tailwind },
+  start: Start,
+  reach: Reach,
+  winner: SetterWinner,
+  token: string
+): SetterAnswer {
+  const { longhand, property } = winner;
+  // A library's element: its own merge may drop a class, which no route shows, so absence proves nothing.
+  const placement = placementOf(
+    reach,
+    token,
+    ctx.onElement,
+    !start.drawnByLibrary
+  );
+  const span = (one: Literal) =>
+    spanOf(one, token, standsOf(one, start, ctx.useTags));
+  switch (placement.kind) {
+    case "open":
+      return notProven(
+        longhand,
+        token,
+        "open",
+        "its class expression has parts the walk can't follow",
+        { holders: placement.holders.map(span), opens: placement.opens }
+      );
+    case "none":
+      return notProven(
+        longhand,
+        token,
+        "none",
+        `\`${token}\` is in no literal the class expression reaches`
+      );
+    case "several":
+      return notProven(
+        longhand,
+        token,
+        "several",
+        `\`${token}\` is in ${placement.holders.length} literals the page's classes don't tell apart`,
+        { holders: placement.holders.map(span) }
+      );
+    case "contradiction":
+      return notProven(
+        longhand,
+        token,
+        "contradiction",
+        `every literal holding \`${token}\` is proven inactive`,
+        { holders: placement.holders.map(span) }
+      );
+    case "eliminated":
+    case "one": {
+      const setter = span(placement.setter);
+      return {
+        kind: "literal",
+        longhand,
+        token,
+        setter,
+        proven: placement.kind === "one" ? "alone" : "eliminated",
+        proofs: placement.kind === "eliminated" ? placement.proofs : [],
+        merges: allOf(
+          placement.setter.routes,
+          (route) => route.merges.length > 0
+        ),
+        remove: removeOf(
+          othersOf(writtenNames(ctx.tw, token), property),
+          setter.stands
+        ),
+        lineMerges: lineMergesOf(
+          placement.setter,
+          reach,
+          lineFacts(start, reach)
+        ),
+      };
+    }
+  }
+}
+
+/** The setter of one winner. */
+const answerOf = Effect.fnUntraced(function* (
+  ctx: Context,
+  winner: SetterWinner
+): Effect.fn.Return<SetterAnswer> {
+  const { longhand, declared } = winner;
+  const { tw, entry, css } = ctx;
+  if (declared.kind !== "rule" || !entry) {
+    return { kind: "not-a-class", longhand };
+  }
+  if (!tw) {
+    return ctx.twSaid
+      ? notProven(longhand, null, "tailwind", ctx.twSaid)
+      : { kind: "not-a-class", longhand };
+  }
+  const writing = classesWriting(tw, css, declared, longhand);
+  const [token] = writing;
+  if (!token) {
+    return { kind: "not-a-class", longhand };
+  }
+  if (writing.length > 1) {
+    return notProven(
+      longhand,
+      null,
+      "no-class",
+      `${writing.join(", ")} each write ${longhand} in the winning rule`
+    );
+  }
+  if (css && isProjectUtility(css, entry, token)) {
+    return yield* utilityAnswer(
+      { ...ctx, css, entry, tw },
+      { ...winner, declared },
+      token
+    );
+  }
+  if (!(ctx.start && ctx.reach)) {
+    return notProven(longhand, token, "no-place", ctx.startSaid);
+  }
+  return literalAnswer({ ...ctx, tw }, ctx.start, ctx.reach, winner, token);
+});
+
+/**
+ * The classes the active and absence proofs read: the attribute's own (with
+ * the `class:` directives the element carries); else the class list, where
+ * the element's own tag is the start and no code can reach it to add one;
+ * else none.
+ */
+function classesOn(
+  element: SetterElement,
+  start: Start | null,
+  reach: Reach | null
+): ReadonlySet<string> | null {
+  const listed = new Set(element.classes);
+  if (element.attributeClasses) {
+    const directives = (reach?.literals ?? [])
+      .filter((one) => one.kind === "directive")
+      .flatMap((one) => one.tokens.map((each) => each.name));
+    return new Set([
+      ...element.attributeClasses,
+      ...directives.filter((one) => listed.has(one)),
+    ]);
+  }
+  const tag = start?.path.at(-1);
+  return tag && start && !start.drawnByLibrary && !touchedByCode(tag)
+    ? listed
+    : null;
+}
+
+/** The project's Tailwind from the utilities' stylesheet, or why it didn't load. */
+const tailwindFor = (entry: string | null) =>
+  Effect.gen(function* () {
+    if (!entry) {
+      return { tw: null, said: null };
+    }
+    const project = yield* TuneProject;
+    return yield* project.tailwind(entry).pipe(
+      Effect.map((tw) => ({ tw, said: null })),
+      Effect.catchTag("TailwindUnloaded", (error) =>
+        Effect.succeed({
+          tw: null,
+          said: `the project's Tailwind didn't load from ${error.entry}: ${String(error.cause)}`,
+        })
+      )
+    );
+  });
+
+/**
+ * The setter of each winner of a picked element, with the facts its offers
+ * are drawn from. The element's class is walked once, when a winner is a
+ * rule.
+ * @public Ahead of its caller: trace.ts answers through it once Phase 2's TuneOffer lands.
+ */
+export const settersOf = Effect.fn("settersOf")(function* (
+  ask: SetterAsk
+): Effect.fn.Return<Setters, never, TuneProject> {
+  const project = yield* TuneProject;
+  const placed = yield* placeOf(ask.element);
+  const start = placed.kind === "start" ? placed.start : null;
+  const entry = ask.utilities ? resolve(project.root, ask.utilities) : null;
+  const tailwind = yield* tailwindFor(entry);
+  const rules = ask.winners.some((one) => one.declared.kind === "rule");
+  const reach = start && rules ? yield* reachOf(start) : null;
+  const useTags: Context["useTags"] = [];
+  for (const use of start?.uses ?? []) {
+    const code = yield* readOrNull(use.file);
+    const tag = code ? tagPathAtOffset(code, use.offset)?.at(-1) : undefined;
+    if (tag) {
+      useTags.push({ file: use.file, start: tag.start, end: tag.end });
+    }
+  }
+  const ctx: Context = {
+    css: yield* project.postcss,
+    entry,
+    onElement: classesOn(ask.element, start, reach),
+    reach,
+    start,
+    startSaid: placed.kind === "none" ? placed.said : "",
+    tw: tailwind.tw,
+    twSaid: tailwind.said,
+    useTags,
+  };
+  const winners: SetterAnswer[] = [];
+  for (const winner of ask.winners) {
+    winners.push(yield* answerOf(ctx, winner));
+  }
+  return {
+    placed: placed.kind === "start" ? placed.placed : "none",
+    line: start && reach ? lineFacts(start, reach) : null,
+    winners,
+  };
+});
