@@ -27,6 +27,7 @@ import {
 } from "@atlaskit/pragmatic-drag-and-drop/adapter/element-adapter";
 import { combine } from "@atlaskit/pragmatic-drag-and-drop/utils/combine";
 import type { Edge } from "@atlaskit/pragmatic-drag-and-drop-hitbox/types";
+import { whenIdle } from "#lib/platform/idle-build.svelte.js";
 import { depart } from "#lib/platform/motion/share.svelte.js";
 import { bareDrag, internalData } from "../internal-drag";
 import { workingSet } from "../working-set.svelte";
@@ -260,23 +261,44 @@ export function dragSession(
     };
   }
 
-  // Made draggable as a pointer first comes over it, which every drag
+  // Made draggable once a pointer has come over it, which every drag
   // starts with: Pragmatic writes `draggable` on the row as it registers,
   // and Blink restyles an element for that write even where the value
   // stands already, so registered as the rail hydrated, every row was
-  // restyled (46 of them in the rail's task).
+  // restyled (46 of them in the rail's task). Registered once the page is
+  // next idle, not in the pointer's own task, where the restyle was part
+  // of a row's first hover; a press before then registers it at once,
+  // ahead of the drag the press may start. A pointer that leaves first
+  // registers nothing.
   let cleanup: (() => void) | null = null;
+  let soon: (() => void) | null = null;
   const register = () => {
+    soon?.();
+    soon = null;
     cleanup ??= dragFrom(node, () => current);
   };
-  node.addEventListener("pointerenter", register, { once: true });
+  const reach = () => {
+    if (!cleanup) {
+      soon ??= whenIdle(register);
+    }
+  };
+  const leave = () => {
+    soon?.();
+    soon = null;
+  };
+  node.addEventListener("pointerenter", reach);
+  node.addEventListener("pointerleave", leave);
+  node.addEventListener("pointerdown", register);
 
   return {
     update: (next: typeof params) => {
       current = next;
     },
     destroy: () => {
-      node.removeEventListener("pointerenter", register);
+      node.removeEventListener("pointerenter", reach);
+      node.removeEventListener("pointerleave", leave);
+      node.removeEventListener("pointerdown", register);
+      soon?.();
       cleanup?.();
     },
   };

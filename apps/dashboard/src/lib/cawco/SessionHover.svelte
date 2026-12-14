@@ -20,6 +20,7 @@
   import SessionCard from "./SessionCard.svelte";
   import { sessionsStore } from "./stores/sessions.svelte";
   import { readTranscript } from "./stores/transcript-reads.svelte";
+  import { afterPaint } from "./workspace/warm.svelte";
 
   /** The rail whose session rows open the card. */
   let { within }: { within: HTMLElement | undefined } = $props();
@@ -36,18 +37,27 @@
   const fine = () => matchMedia("(hover: hover) and (pointer: fine)").matches;
 
   /**
-   * The row the pointer is on starts reading its tail now, while the open
-   * delay runs, so the card mostly opens (or glides) onto a tail already in.
+   * The row the pointer is on starts reading its tail while the open delay
+   * runs, so the card mostly opens (or glides) onto a tail already in. It
+   * starts once the frame the pointer arrived in has painted, never in the
+   * pointer's own task: started there, the read's request and the store it
+   * marks loading ran inside the hover's task. A pointer gone on to another
+   * row by then reads that row's instead.
    */
   let fetched: string | null = null;
+  let reading: (() => void) | undefined;
   function prefetch(id: string): void {
     if (id === fetched) {
       return;
     }
     fetched = id;
-    if (!sessionsStore.session(id)?.messages.length) {
-      detach(readTranscript(id), "readTranscript");
-    }
+    reading?.();
+    reading = afterPaint(() => {
+      reading = undefined;
+      if (fetched === id && !sessionsStore.session(id)?.messages.length) {
+        detach(readTranscript(id), "readTranscript");
+      }
+    });
   }
 
   /** The row the open card stands beside. */
@@ -133,6 +143,7 @@
       root.removeEventListener("pointerleave", leave);
       clearTimeout(dwell);
       clearTimeout(closing);
+      reading?.();
     };
   });
 
