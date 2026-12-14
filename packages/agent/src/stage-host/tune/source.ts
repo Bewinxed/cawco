@@ -1,9 +1,11 @@
 /**
  * Where a class is written, read off the project's files with the
  * project's own parsers (click-to-tune-mechanics.md §3): a Svelte file with
- * its own `svelte/compiler` (`parse`, modern), a script or JSX file with
- * Babel's parser in its ESTree shape, an HTML file as the browser parses
- * it, in the shape Svelte gives a template. From the stamped tag's class
+ * its own `svelte/compiler` (`parse`, modern), a Vue file with its own
+ * `vue/compiler-sfc` (./vue.ts), a script or JSX file with Babel's parser
+ * in its ESTree shape, an HTML file as the browser parses it. A Vue
+ * template and an HTML file are read into the shape Svelte gives a
+ * template, so one walk reads them all. From the stamped tag's class
  * expression, the inputs are followed to string literals: a literal on the
  * line; an array's entries; an object's keys; each branch of a ternary or
  * `&&`; a call's arguments (`cn`, `clsx`, `twMerge`); a variants function
@@ -36,16 +38,45 @@ export type SvelteParse = (
   options: { filename: string; modern: true }
 ) => Node;
 
+/** A component file read whole by its framework's own compiler (./vue.ts). */
+type ComponentRead = (file: string, text: string) => Code;
+
+/** The project's own parsers for the files a trace reads; null where it has none. */
+export interface Parsers {
+  svelte: SvelteParse | null;
+  vue: ComponentRead | null;
+}
+
 /** A file read once for a trace: its text and its syntax. */
 export interface Code {
+  /**
+   * The attribute its tags take their class by: `class` in a Svelte, Vue
+   * template, `className` in JSX.
+   */
+  classKey: "class" | "className";
   file: string;
-  /** Svelte: its template's root; none for a script. */
+  /** A Svelte or Vue template's root, in Svelte's shape; none for a script. */
   fragment: Node | null;
-  /** Its scripts' programs (a Svelte file's module and instance scripts; a script file's one). */
+  /** Its scripts' programs (a Svelte file's module and instance scripts, a Vue file's scripts; a script file's one). */
   programs: Node[];
-  /** A Svelte file's style block: its content's offset and text. */
-  style: { start: number; text: string } | null;
+  /** Its style blocks, in the order the file writes them: each one's content's offset and text, and whether the framework scopes it to the component. */
+  styles: StyleBlock[];
+  /** A Vue component's props its template reads by name, `$attrs` and `$props` among them (./vue.ts); none elsewhere. */
+  templateProps?: TemplateProps;
   text: string;
+}
+
+/** A component's style block: its content's offset and text. */
+interface StyleBlock {
+  scoped: boolean;
+  start: number;
+  text: string;
+}
+
+/** What a Vue template reads as its component's props: each declared prop by key (its default when it has one), and the object names (`$attrs` less the declared ones, `$props`). */
+export interface TemplateProps {
+  declared: { fallback: Node | null; key: string }[];
+  objects: { excluded: string[]; name: string }[];
 }
 
 /** Where tracing reaches files and the project's resolver. */
@@ -146,8 +177,12 @@ const HTML_FILE = /\.html?$/u;
 const SCRIPT_FILE = /\.[cm]?[jt]sx?$/u;
 const TS_ONLY = /\.[cm]?ts$/u;
 
-/** A script's program by Babel's parser, in ESTree's shape (as Svelte's compiler gives a script's). */
-function scriptProgram(text: string, file: string): Node {
+/**
+ * A script's program by Babel's parser, in ESTree's shape (as Svelte's
+ * compiler gives a script's); `at` where the script starts in its file (a
+ * Vue file's `<script>` block), so every offset is the file's.
+ */
+export function scriptProgram(text: string, file: string, at = 0): Node {
   const parsed = babelParse(text, {
     sourceType: "module",
     plugins: TS_ONLY.test(file)
@@ -155,18 +190,25 @@ function scriptProgram(text: string, file: string): Node {
       : ["typescript", "jsx", "decorators-legacy", "estree"],
     errorRecovery: false,
     sourceFilename: file,
+    startIndex: at,
   }) as unknown as { program: Node };
   return parsed.program;
 }
 
 const STYLE_BLOCK = /<style\b[^>]*>([\s\S]*?)<\/style\s*>/u;
 
-/** A Svelte file's style block: where its content starts, and its text; null for none. */
-const styleBlockOf = (text: string): Code["style"] => {
+/** A Svelte file's style block, scoped as Svelte scopes every one: where its content starts, and its text. */
+const styleBlocksOf = (text: string): StyleBlock[] => {
   const styled = text.match(STYLE_BLOCK);
   return styled?.index === undefined || styled[1] === undefined
-    ? null
-    : { start: styled.index + styled[0].indexOf(">") + 1, text: styled[1] };
+    ? []
+    : [
+        {
+          start: styled.index + styled[0].indexOf(">") + 1,
+          text: styled[1],
+          scoped: true,
+        },
+      ];
 };
 
 const parsedFiles = new Map<string, { code: Code; mtime: number }>();
@@ -182,13 +224,13 @@ export function forgetCode(file?: string): void {
 }
 
 /** File `file` (absolute) read and parsed, reusing its cached AST while its mtime holds. */
-export function readCodeCached(file: string, svelte: SvelteParse | null): Code {
+export function readCodeCached(file: string, parsers: Parsers): Code {
   const mtime = statSync(file).mtimeMs;
   const cached = parsedFiles.get(file);
   if (cached?.mtime === mtime) {
     return cached.code;
   }
-  const code = readCode(file, svelte);
+  const code = readCode(file, parsers);
   parsedFiles.set(file, { code, mtime });
   return code;
 }
@@ -232,27 +274,38 @@ function htmlFragment(text: string): Node {
   };
 }
 
-/** File `file` (absolute) read and parsed: Svelte by `svelte`, a script by Babel, HTML as the browser parses it (preview html-places.ts), anything else as text alone. */
-function readCode(file: string, svelte: SvelteParse | null): Code {
+/** File `file` (absolute) read and parsed: Svelte and Vue by the project's own compilers, a script by Babel, HTML as the browser parses it (preview html-places.ts), anything else as text alone. */
+function readCode(file: string, parsers: Parsers): Code {
   const text = readFileSync(file, "utf8");
   if (HTML_FILE.test(file)) {
     return {
       file,
       text,
+      classKey: "class",
       fragment: htmlFragment(text),
       programs: [],
-      style: null,
+      styles: [],
     };
+  }
+  if (file.endsWith(".vue")) {
+    if (!parsers.vue) {
+      throw new Error(
+        `${file} is a Vue file and the project's Vue compiler (vue/compiler-sfc) isn't installed.`
+      );
+    }
+    return parsers.vue(file, text);
   }
   if (!file.endsWith(".svelte")) {
     return {
       file,
       text,
+      classKey: "className",
       fragment: null,
       programs: SCRIPT_FILE.test(file) ? [scriptProgram(text, file)] : [],
-      style: null,
+      styles: [],
     };
   }
+  const { svelte } = parsers;
   if (!svelte) {
     throw new Error(
       `${file} is a Svelte file and the project's Svelte compiler isn't installed.`
@@ -262,12 +315,13 @@ function readCode(file: string, svelte: SvelteParse | null): Code {
   return {
     file,
     text,
+    classKey: "class",
     fragment: nodeAt(root, "fragment") ?? fragmentRoot(root),
     programs: ["module", "instance"].flatMap((key) => {
       const content = nodeAt(nodeAt(root, key), "content");
       return content ? [content] : [];
     }),
-    style: styleBlockOf(text),
+    styles: styleBlocksOf(text),
   };
 }
 
