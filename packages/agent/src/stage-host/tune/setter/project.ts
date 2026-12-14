@@ -7,12 +7,14 @@
  * `readCodeCached`).
  */
 
-import { isAbsolute, resolve } from "node:path";
-import { Context, Effect, Layer, Schema } from "effect";
+import { readFileSync } from "node:fs";
+import { isAbsolute, join, resolve } from "node:path";
+import { Context, Effect, Layer, Option, Schema } from "effect";
 import { fromPromise } from "../../../rejected";
 import type { CssParse } from "../css-source";
 import { type Code, readCodeCached, type SvelteParse } from "../source";
 import { type Tailwind, tailwindAt } from "../tailwind";
+import type { JsxClass } from "./tags";
 
 /** A file the walk needs that can't be read or parsed. */
 export class SourceUnreadable extends Schema.TaggedError<SourceUnreadable>()(
@@ -40,11 +42,78 @@ export interface ProjectParts {
   svelte: () => Promise<SvelteParse | null>;
 }
 
+/** What Tune reads of a `package.json`: its version and the packages each section names, with their ranges. */
+const PackageJson = Schema.fromJsonString(
+  Schema.Struct({
+    version: Schema.optional(Schema.String),
+    dependencies: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+    devDependencies: Schema.optional(
+      Schema.Record(Schema.String, Schema.String)
+    ),
+    peerDependencies: Schema.optional(
+      Schema.Record(Schema.String, Schema.String)
+    ),
+  })
+);
+type PackageJson = typeof PackageJson.Type;
+const readPackage = Schema.decodeUnknownOption(PackageJson);
+
+/** A `package.json` read; null where there is none or it isn't one. */
+const packageAt = (file: string): PackageJson | null => {
+  let text: string;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch {
+    return null;
+  }
+  return Option.getOrNull(readPackage(text));
+};
+
+/** The packages the root's `package.json` names, each with the range it names, in any section. */
+function dependedOn(root: string): Map<string, string> {
+  const pkg = packageAt(join(root, "package.json"));
+  return new Map(
+    [pkg?.peerDependencies, pkg?.devDependencies, pkg?.dependencies].flatMap(
+      (section) => Object.entries(section ?? {})
+    )
+  );
+}
+
+const MAJOR = /\d+/u;
+
+/** The major version of package `name` as installed at the root, else as its range names it; null where neither says. */
+function majorOf(root: string, name: string, range: string): number | null {
+  const version =
+    packageAt(join(root, "node_modules", name, "package.json"))?.version ??
+    range;
+  const major = version.match(MAJOR)?.[0];
+  return major === undefined ? null : Number(major);
+}
+
+/**
+ * How the project's JSX writes an element's class, by the framework it
+ * depends on: React's `className`, else the `class` Preact, Solid and Qwik
+ * write; Solid 1's `classList` beside it (Solid 2's compiler refuses
+ * `classList` for `class` objects and arrays).
+ */
+const jsxClassOf = (root: string): JsxClass => {
+  const named = dependedOn(root);
+  const solid = named.get("solid-js");
+  const solidMajor =
+    solid === undefined ? null : majorOf(root, "solid-js", solid);
+  return {
+    key: named.has("react") ? "className" : "class",
+    list: solidMajor !== null && solidMajor < 2,
+  };
+};
+
 export class TuneProject extends Context.Service<
   TuneProject,
   {
     /** The project's root, absolute. */
     readonly root: string;
+    /** How its JSX writes an element's class. */
+    readonly jsx: JsxClass;
     /** File `file` (absolute, or from the root) read and parsed with the project's parsers. */
     readonly read: (file: string) => Effect.Effect<Code, SourceUnreadable>;
     /** Import `source` of file `importer` as the project's Vite resolves it: a file on disk, else null. */
@@ -76,6 +145,7 @@ export class TuneProject extends Context.Service<
         const resolved = new Map<string, Promise<string | null>>();
         return TuneProject.of({
           root: parts.root,
+          jsx: jsxClassOf(parts.root),
           read: (file) =>
             Effect.try({
               try: () => readCodeCached(absolute(file), svelte),
