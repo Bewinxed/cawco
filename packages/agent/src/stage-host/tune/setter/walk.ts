@@ -120,6 +120,8 @@ export interface Literal {
 export interface Open {
   file: string;
   line: number;
+  /** What the class comes from, for the person, where the binding that stopped the walk says it (Astro's `Astro.props`). */
+  said?: string;
   text: string;
   why: string;
 }
@@ -559,24 +561,31 @@ class Walk {
     }
   }
 
-  open(node: Node | null, ctx: Ctx, why: string): void {
+  open(node: Node | null, ctx: Ctx, why: string, said?: string): void {
     const { code } = ctx.scope;
-    this.opens.push(
-      node
+    this.opens.push({
+      ...(node
         ? {
             file: code.file,
             line: lineAt(code.text, node.start),
             text: textOf(code, node).replace(SPACES, " ").slice(0, 100),
             why,
           }
-        : { file: code.file, line: 0, text: "", why }
-    );
+        : { file: code.file, line: 0, text: "", why }),
+      ...(said ? { said } : {}),
+    });
   }
 
   /** `open` unless the walk only asks (`quiet`). */
-  openUnless(quiet: boolean, node: Node | null, ctx: Ctx, why: string): void {
+  openUnless(
+    quiet: boolean,
+    node: Node | null,
+    ctx: Ctx,
+    why: string,
+    said?: string
+  ): void {
     if (!quiet) {
-      this.open(node, ctx, why);
+      this.open(node, ctx, why, said);
     }
   }
 
@@ -1933,7 +1942,8 @@ class Walk {
           quiet,
           node,
           ctx,
-          `\`${nameOf(node)}\` is ${binding.why}`
+          `\`${nameOf(node)}\` is ${binding.why}`,
+          binding.said
         );
         return Effect.succeed([]);
     }
