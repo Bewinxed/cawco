@@ -3,11 +3,12 @@
  * page's cascade named (click-to-tune-mechanics.md §2, "a file's rule by
  * parsing the file its sheet names"): the sheet's file (a `.css` file, and
  * every file it imports by a relative path, which its build inlines; or a
- * Svelte component's style block) parsed with the project's own PostCSS,
- * the rule matched by its selector, the rules it is nested in and its
- * property, its group rules telling apart two that match alike. Svelte's
- * scoping class (`.svelte-1rfc7py`) is the page's alone; `:global(…)` the
- * file's alone.
+ * Svelte or Vue component's style block) parsed with the project's
+ * own PostCSS, the rule matched by its selector, the rules it is nested in
+ * and its property, its group rules telling apart two that match alike. A
+ * framework's scoping (Svelte's `.svelte-1rfc7py`, Vue's `[data-v-7a7a37b1]`)
+ * is the page's alone; `:global(…)`,
+ * `:deep(…)` and `:slotted(…)` the file's alone.
  */
 
 import { existsSync, readFileSync, realpathSync } from "node:fs";
@@ -92,9 +93,11 @@ export interface Found {
   value: { end: number; start: number; text: string };
 }
 
-const HASH = /\.svelte-[\da-z]+/gu;
+/** A framework's scoping in a served selector: Svelte's class, Vue's `[data-v-…]` (and a slotted one's `-s`). */
+const HASH = /\.svelte-[\da-z]+|\[data-v-[\da-f]+(?:-s)?\]/gu;
 const WHERE_HASH = /:where\(\.svelte-[\da-z]+\)/gu;
-const GLOBAL = /:global\(((?:[^()]|\([^()]*\))*)\)/gu;
+/** A pseudo-class a component's style block writes round a selector its scoping passes over: Svelte's `:global()`, Vue's `:deep()`, `:slotted()` and `:global()`. */
+const GLOBAL = /:(?:global|deep|slotted)\(((?:[^()]|\([^()]*\))*)\)/gu;
 const SPACE = /\s+/gu;
 const COMBINATOR_SPACE = /\s*([>+~,])\s*/gu;
 const RELATIVE_IMPORT = /@import\s+(?:url\()?\s*["'](\.{1,2}\/[^"']+)["']/gu;
@@ -309,14 +312,25 @@ export interface Asked {
  * that match by selector and name are told apart by their group rules; the
  * last of those that still tie wins, as the cascade has it.
  */
-export function declarationIn(
+export const declarationIn = (
   parse: CssParse,
   file: string,
   fileText: string,
   text: string,
   offset: number,
   asked: Asked
-): Found | null {
+): Found | null =>
+  declarationsIn(parse, file, fileText, text, offset, asked).at(-1) ?? null;
+
+/** Every declaration `asked` names in `text` that its group rules don't tell apart, in the file's order ({@link declarationIn}). */
+export function declarationsIn(
+  parse: CssParse,
+  file: string,
+  fileText: string,
+  text: string,
+  offset: number,
+  asked: Asked
+): Found[] {
   const byKey = indexSheet(parse, file, text, offset);
   const chain = [...asked.nested, asked.selector].map(sameSelector);
   const conditions = asked.conditions
@@ -335,10 +349,9 @@ export function declarationIn(
   const matching = found.filter((one) =>
     conditions.every((condition) => one.conditions.includes(condition))
   );
-  const pick = (matching.length > 0 ? matching : found).at(-1);
-  return pick
-    ? foundAt(file, fileText, offset, pick.node, pick.conditions, asked)
-    : null;
+  return (matching.length > 0 ? matching : found).map((pick) =>
+    foundAt(file, fileText, offset, pick.node, pick.conditions, asked)
+  );
 }
 
 /**
