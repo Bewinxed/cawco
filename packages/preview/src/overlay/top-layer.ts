@@ -50,8 +50,7 @@
  */
 
 import type { Tree } from "@cawco/core/anchor-names";
-import { OVERLAY_TOP } from "@cawco/core/house-root";
-import { MutationWatch } from "@cawco/core/realm";
+import { styleOf } from "@cawco/core/realm";
 import { allIn, focusedIn, holds, onCards } from "./trees";
 
 /** No backdrop of the box's own, whatever a rule of the page's on `::backdrop` draws for the page's floats. */
@@ -138,9 +137,31 @@ export function coveredByFloat(
       own = at;
     }
   }
-  return floats.slice(own + 1).some((float) => {
-    const box = float.getBoundingClientRect();
-    return box.width > 0 && box.height > 0 && hits(box);
+  return floats.slice(own + 1).some((float) => coversBy(float, hits));
+}
+
+/**
+ * Whether `float`'s box on screen `hits`: its own box, or, for a layer that
+ * lets every press through (`pointer-events: none`, a full-window host of
+ * toasts), the boxes of its children that take presses, which are what it
+ * shows over the page.
+ */
+function coversBy(float: Element, hits: (box: DOMRect) => boolean): boolean {
+  const box = float.getBoundingClientRect();
+  if (!(box.width > 0 && box.height > 0 && hits(box))) {
+    return false;
+  }
+  if (styleOf(float).pointerEvents !== "none") {
+    return true;
+  }
+  return [...float.children].some((child) => {
+    const inner = child.getBoundingClientRect();
+    return (
+      styleOf(child).pointerEvents !== "none" &&
+      inner.width > 0 &&
+      inner.height > 0 &&
+      hits(inner)
+    );
   });
 }
 
