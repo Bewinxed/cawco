@@ -35,3 +35,25 @@ export const svelteLoc = (el: Element): SvelteLoc | null =>
 /** The innermost entry of the dev stack above `el`; null for none. */
 export const svelteParent = (el: Element): SvelteFrame | null =>
   (el as Meta).__svelte_meta?.parent ?? null;
+
+const SPACES = /\s+/u;
+
+/**
+ * The classes `el`'s class attribute itself gave, as Svelte last set it
+ * (the value its `set_class` keeps under its own `class` symbol, before the
+ * scoping hash and `class:` directives join it); null where Svelte set no
+ * class attribute on it. Never the class list, which an attachment or a
+ * library adds to (plan v3 C6 D1).
+ */
+export const svelteClasses = (el: Element): string[] | null => {
+  const key = Object.getOwnPropertySymbols(el).find(
+    (one) => one.description === "class"
+  );
+  const value: unknown = key
+    ? (el as unknown as Record<symbol, unknown>)[key]
+    : undefined;
+  if (value === undefined) {
+    return null;
+  }
+  return typeof value === "string" ? value.split(SPACES).filter(Boolean) : [];
+};
