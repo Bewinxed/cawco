@@ -612,11 +612,15 @@
            Their hover is the hover fill by day and the plain fill at night
            (as light-dark() picks it, by the root's scheme), not on the row in
            front, whose buttons keep the selection's fill; the row and its
-           buttons slide back at the exit's pace once the finger lets go. -->
+           buttons slide back at the exit's pace once the finger lets go.
+           It stands out of the flow wherever it is drawn (absolute at a
+           desk, hidden under a finger: `data-out-of-flow`), so its mount as
+           the pointer first reaches the row moves no row the rail reflows. -->
       <Tip label="Archive" lazy>
         {#snippet children(tip)}
           <Button
             data-archive
+            data-out-of-flow
             {...tip}
             aria-label="Archive {title}"
             class="can-hover:group-data-peek/session-row:end-session-archive-end"
