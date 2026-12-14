@@ -66,6 +66,7 @@ import {
   BOX_SIDES,
   type CssParse,
   declarationIn,
+  declarationsIn,
   type Found,
   sheetOrder,
   valueParts,
@@ -96,12 +97,12 @@ import {
   nodeAt,
   nodesAt,
   offsetAt,
+  type Parsers,
   propertiesOf,
   propsOf,
   type Reader,
   readCodeCached,
   type Shared,
-  type SvelteParse,
   sharedAt,
   tagNameOf,
   textOf,
@@ -130,13 +131,15 @@ import {
   writtenAfter,
   writtenBy,
 } from "./tailwind";
+import { placedVueCalls } from "./vue-uses";
 
 /** What the trace reaches of the stage host: its root, the project's resolver and parsers. */
 export interface TuneHost {
-  postcss: () => Promise<CssParse>;
+  /** The project's own parsers for its component files. */
+  parsers: () => Promise<Parsers>;
+  postcss: () => Promise<CssParse | null>;
   resolve: (source: string, importer: string) => Promise<string | null>;
   root: string;
-  svelte: () => Promise<SvelteParse | null>;
 }
 
 /** Why a scope can't be written, and the places the value could come from that the agent's brief names. */
@@ -210,8 +213,9 @@ type Setter =
   | { kind: "inline"; link: TuneLink; owner: Owner }
   | { kind: "default"; link: TuneLink; owner: Owner };
 
-/** A Svelte style block's sheet: `<file>.svelte?svelte&type=style&lang.css`. */
-const STYLE_SHEET = /\.svelte\?svelte&type=style/u;
+/** A component's style block's sheet: Svelte's `<file>.svelte?svelte&type=style&lang.css`, Vue's `<file>.vue?vue&type=style&index=0&scoped=…`. */
+const STYLE_SHEET =
+  /\.(?:svelte\?svelte|vue\?vue)&type=style(?:&index=(\d+))?/u;
 const PREPROCESSED = /\.(?:s[ac]ss|less|styl(?:us)?)$/u;
 const CSS_FILE = /\.(?:css|pcss|postcss)$/u;
 const QUERY = /\?.*$/u;
@@ -224,6 +228,7 @@ const IMPORTANT_HEAD = /^\s*!\s*important/iu;
 const SPACES = /\s+/u;
 /** What stands between classes in a planned write: white space, and the quotes, backticks and braces of an attribute or key it adds. */
 const CLASS_BOUNDS = /[\s"`{}]+/u;
+const SPACE_RUNS = /\s+/gu;
 /** A class a `class:` directive can name: no variant, no bracket. */
 const DIRECTIVE_CLASS = /^[\w-]+$/u;
 /** The theme namespaces whose presence marks a stylesheet as a Tailwind entry. */
@@ -631,17 +636,36 @@ function ruleSetter(
     conditions: set.conditions,
     property: set.property,
   };
-  const inBlock = STYLE_SHEET.test(set.sheet ?? "");
+  if (!ctx.css) {
+    throw new Refused(
+      refusalOf(
+        "unreadable",
+        words.unreadable(where, "the project's PostCSS isn't installed"),
+        ["pin"],
+        pin
+      )
+    );
+  }
+  const block = set.sheet?.match(STYLE_SHEET) ?? null;
+  const inBlock = block !== null;
   if (!(inBlock || CSS_FILE.test(file))) {
     throw new Refused(
       refusalOf("unsupported", words.unsupported(where), ["pin"], pin)
     );
   }
-  const found = inBlock
-    ? styleBlockRule(ctx, ctx.css, file, asked)
-    : sheetRule(ctx, ctx.css, file, asked);
+  const [found, ...also] = block
+    ? styleBlockRules(ctx, ctx.css, file, Number(block[1] ?? 0), asked)
+    : [sheetRule(ctx, ctx.css, file, asked)].filter((one) => one !== null);
   if (found) {
-    return { kind: "rule", found, link, owner, scoped: inBlock };
+    // Several rules of one style block alike (its selector written twice): each a place he picks among.
+    return {
+      kind: "rule",
+      found,
+      ...(also.length > 0 ? { also } : {}),
+      link,
+      owner,
+      scoped: inBlock,
+    };
   }
   if (set.classes.length > 0 && !ctx.tw) {
     throw new Refused(refusalOf("no-tailwind", words.noTailwind, ["pin"], pin));
@@ -657,24 +681,25 @@ function ruleSetter(
   );
 }
 
-/** A rule of a Svelte component's style block. */
-function styleBlockRule(
+/** The rules of a component's style block `index` (Svelte's one, a Vue file's in its order) that the page's rule names alike. */
+function styleBlockRules(
   ctx: Ctx,
   css: CssParse,
   file: string,
+  index: number,
   asked: Asked
-): Found | null {
-  const code = ctx.reader.read(file);
-  return code.style
-    ? declarationIn(
+): Found[] {
+  const block = ctx.reader.read(file).styles[index];
+  return block
+    ? declarationsIn(
         css,
         file,
-        code.text,
-        code.style.text,
-        code.style.start,
+        ctx.reader.read(file).text,
+        block.text,
+        block.start,
         asked
       )
-    : null;
+    : [];
 }
 
 /** A rule of a stylesheet or a file it imports: the last that matches in the order its build inlines them (an import's rules before the importer's own). */
@@ -693,31 +718,26 @@ function sheetRule(
 }
 
 /**
- * Where a step goes in a rule's or an inline style's declaration: into its
- * value (the whole value, or the one component of a shorthand that gives
- * exactly the part's sides), or, where no component does, beside it:
- * declarations of exactly those sides, right after it.
+ * The value a rule or inline style gives the part's sides, and its span:
+ * the whole value, the one part of a box shorthand that gives them, or,
+ * where a part gives other sides too (`padding: 10px` for left and right),
+ * the whole value written again with the other sides kept.
  */
-type ValueSpot =
-  | {
-      kind: "in";
-      /** The span the step's `var()` replaces. */
-      end: number;
-      start: number;
-      /** What stands there now. */
-      text: string;
-    }
-  | {
-      kind: "beside";
-      /** Where the longhands go: past the value and its `!important`. */
-      at: number;
-      /** The declaration's `!important`, which each longhand carries to win after it. */
-      bang: string;
-      /** What sets the part's sides alone: one shorthand of exactly them (`border-color`), else each longhand, in order. */
-      longhands: string[];
-      /** The declaration's whole value, what stands now. */
-      text: string;
-    };
+interface ValueSpot {
+  /** The span the write replaces. */
+  end: number;
+  /** What the part's sides stand at now: the token a step is read from. */
+  part: string;
+  /** The declaration's name. */
+  property: string;
+  start: number;
+  /** What stands in the span now. */
+  text: string;
+  /** The declaration's whole value, for the preview's declaration once the part is replaced. */
+  whole: { end: number; start: number; text: string };
+  /** What the span is written as, `{step}` for the step's CSS. */
+  write: string;
+}
 
 const FONT_SIZE_TOKEN = /^var\(\s*--(?:text|type|font-size|fs)-[\w-]+/u;
 const FONT_SIZE_LENGTH =
@@ -845,37 +865,102 @@ function valueSpot(
 ): ValueSpot {
   const whole = found.value;
   const value = whole.text.replace(IMPORTANT_TAIL, "");
-  const offered = writtenFor(found.property, winner);
-  const component = componentOf(found.property, value, offered);
-  if (component) {
-    return {
-      kind: "in",
-      start: whole.start + component.start,
-      end: whole.start + component.end,
-      text: component.text,
-    };
+  if (found.property === "font") {
+    const sized = fontSizePart(value);
+    if (sized) {
+      return {
+        start: whole.start + sized.at,
+        end: whole.start + sized.at + sized.text.length,
+        text: sized.text,
+        part: sized.text,
+        write: "{step}",
+        whole,
+        property: found.property,
+      };
+    }
   }
+  const parts = valueParts(value);
+  const done = (place: number | null): ValueSpot => {
+    const part = place === null ? null : parts[place];
+    return part
+      ? {
+          start: whole.start + part.at,
+          end: whole.start + part.at + part.text.length,
+          text: part.text,
+          part: part.text,
+          write: "{step}",
+          whole,
+          property: found.property,
+        }
+      : {
+          start: whole.start,
+          end: whole.start + value.length,
+          text: value,
+          part: value,
+          write: "{step}",
+          whole,
+          property: found.property,
+        };
+  };
+  const order = BOX_ORDER[found.property];
+  if (!order || parts.length > 4) {
+    return done(null);
+  }
+  if (value.includes("/")) {
+    throw new Refused(
+      refusalOf(
+        "shorthand-value",
+        words.shorthandValue(value, at),
+        ["pin"],
+        pin
+      )
+    );
+  }
+  const count = parts.length;
+  const indexOf = (side: TuneSide) => partOfSide(found.property, side, count);
+  const indexes = new Set(sides.map(indexOf));
+  const [index] = [...indexes];
+  // A part written alone only when the part's sides are all it gives (`padding: 8px 12px`'s 12px is left's and right's).
+  if (
+    index !== undefined &&
+    indexes.size === 1 &&
+    order.every((side) => indexOf(side) !== index || sides.includes(side))
+  ) {
+    return done(index);
+  }
+  // Else the value again, each side as it stands but the part's, as few values as say them (`padding: 10px` for left and right is `10px {step}`).
+  const each = order.map((side) =>
+    sides.includes(side) ? "{step}" : (parts[indexOf(side)]?.text ?? "")
+  );
   return {
-    kind: "beside",
-    at: whole.end + important.length,
-    bang: important || IMPORTANT_TAIL.test(whole.text) ? " !important" : "",
-    longhands: declarationsFor(offered),
-    text: value.trim(),
+    ...done(null),
+    part: parts[index ?? 0]?.text ?? value,
+    write: fewestValues(each).join(" "),
   };
 }
 
-/** The longhands written beside a declaration at `start` in `text`, one per line where it stands on its own line, else after it on its line. */
-function besideWrite(
-  text: string,
-  start: number,
-  spot: Extract<ValueSpot, { kind: "beside" }>
-): string {
-  const lineStart = text.lastIndexOf("\n", start - 1) + 1;
-  const indent = text.slice(lineStart, start);
-  const between = indent.trim() === "" ? `;\n${indent}` : "; ";
-  return spot.longhands
-    .map((one) => `${between}${one}: {step}${spot.bang}`)
-    .join("");
+/** The sides a box declaration's values give, in the order CSS writes them. */
+const BOX_ORDER: Record<string, TuneSide[]> = {
+  padding: ["top", "right", "bottom", "left"],
+  margin: ["top", "right", "bottom", "left"],
+  "border-radius": ["top-left", "top-right", "bottom-right", "bottom-left"],
+  gap: ["row", "column"],
+  "padding-inline": ["left", "right"],
+  "margin-inline": ["left", "right"],
+  "padding-block": ["top", "bottom"],
+  "margin-block": ["top", "bottom"],
+};
+
+/** A box value's sides (in {@link BOX_ORDER}) as the fewest values CSS reads them back from. */
+function fewestValues(each: string[]): string[] {
+  const [a = "", b = "", c = "", d = ""] = each;
+  if (each.length === 2) {
+    return a === b ? [a] : [a, b];
+  }
+  if (a === c && b === d) {
+    return a === b ? [a] : [a, b];
+  }
+  return b === d ? [a, b, c] : [a, b, c, d];
 }
 
 /* --- Classes: where Tailwind's utility for a side set is named --------- */
@@ -1252,8 +1337,11 @@ function tokenSet(ctx: Ctx, setter: Setter, winner: TuneWinner): string | null {
       : setter.reads;
   }
   if (setter.kind === "rule") {
-    const spot = valueSpot(setter.found, winner, "");
-    return spot.kind === "in" ? tokenOf(spot.text) : null;
+    try {
+      return tokenOf(valueSpot(setter.found, sides, "", "").part);
+    } catch {
+      return null;
+    }
   }
   return null;
 }
@@ -1380,7 +1468,11 @@ const offOf = (setter: Setter, winner: TuneWinner): string | null => {
     return setter.token;
   }
   if (setter.kind === "rule") {
-    return valueSpot(setter.found, winner, "").text;
+    try {
+      return valueSpot(setter.found, sides, "", "").part;
+    } catch {
+      return setter.found.value.text;
+    }
   }
   return setter.link.set.kind === "inline" ? setter.link.set.text : null;
 };
@@ -1609,6 +1701,9 @@ const offersOf = (
 
 type ClassSetter = Extract<Setter, { kind: "class" }>;
 
+/** A list's element as a choice's branch point: an index read off a list (setter/walk.ts `arrayMember`), or a list's item (`pickValues`: `items.map`, `{#each}`, `v-for`). */
+const LIST_POINT = /^(?:index|item):/u;
+
 /** A choice's id after its instance: a branch point's file and offset, a variant group's name after it, or a class key's object (`key:`). */
 const CHOICE = /^(key:)?(.+):(\d+)(?::([\w$-]+))?$/u;
 
@@ -1636,8 +1731,12 @@ function whenOfChoice(
   ctx: Ctx,
   choice: LiteralSpan["choices"][number]
 ): string | null {
-  const [, key, file, at, group] =
-    CHOICE.exec(choice.id.slice(choice.id.lastIndexOf("|") + 1)) ?? [];
+  const id = choice.id.slice(choice.id.lastIndexOf("|") + 1);
+  if (LIST_POINT.test(id)) {
+    // One element of a list (`items.map(…)`, `{#each}`, `v-for`): the elements its literal reaches are those that carry its classes.
+    return words.listItem(Number(choice.branch) + 1);
+  }
+  const [, key, file, at, group] = CHOICE.exec(id) ?? [];
   if (group) {
     return words.variantIs(group, choice.branch);
   }
@@ -1764,6 +1863,12 @@ const utilityRule = (
   scoped: false,
 });
 
+/** Where the walk stopped, in one line: the code it couldn't follow, or, where it stopped at no code of the file's (a Vue root's fallthrough), why. */
+const openSaid = (open: { text: string; why: string }, at: string): string =>
+  open.text === ""
+    ? words.stopped(at, open.why)
+    : words.computed(open.text, at);
+
 /** Why no setter is proven, as a refusal carrying every candidate for the agent's brief. */
 function notProven(part: Part): Refused {
   const { answer, ctx, setter } = part;
@@ -1788,7 +1893,7 @@ function notProven(part: Part): Refused {
     ),
   ];
   const said = open
-    ? words.computed(open.text, `${fromRoot(root, open.file)}:${open.line}`)
+    ? openSaid(open, `${fromRoot(root, open.file)}:${open.line}`)
     : `${answer.said.charAt(0).toUpperCase()}${answer.said.slice(1)}.`;
   return new Refused({
     code: answer.reason,
@@ -2306,8 +2411,13 @@ async function hitReach(
 ): Promise<{ files: string[]; reach: TuneReachRule }> {
   const { owner, token } = setter;
   const { shared } = hit;
+  // A literal that applies under a condition (a branch, a variant, one item of a list) moves the elements of its line that carry its classes.
+  const signature =
+    hit.when.length > 0
+      ? hit.classes.filter((one) => owner.classes.includes(one))
+      : [];
   if (shared) {
-    return await sharedReach(ctx, owner, shared, token);
+    return await sharedReach(ctx, owner, shared, token, signature);
   }
   // An element a library draws: its literal stands at its nearest project use site, where the walk started, which is its line.
   const use = libraryPlace(ctx, owner.stamp)
@@ -2321,10 +2431,6 @@ async function hitReach(
     };
   }
   if (own || !hit.prop) {
-    const signature =
-      own && hit.when.length > 0
-        ? hit.classes.filter((one) => owner.classes.includes(one))
-        : [];
     return {
       reach: { kind: "stamp", stamp: owner.stamp, signature },
       files: [own ? owner.stamp.file : fromRoot(ctx.host.root, hit.file)],
@@ -2361,13 +2467,16 @@ const libraryPlace = (ctx: Ctx, stamp: TuneStamp): boolean => {
  * that reads the binding (`callersOf`: in its own file, directly or
  * through a binding made from it, and in every file that imports it),
  * each element of theirs carrying `token`. A binding read by the owner's
- * tag alone moves the owner's line, as a literal written there does.
+ * tag alone moves the owner's line, as a literal written there does: those
+ * of its elements that carry `signature`, the literal's classes where it
+ * applies under a condition.
  */
 async function sharedReach(
   ctx: Ctx,
   owner: Owner,
   shared: Shared,
-  token: string
+  token: string,
+  signature: string[]
 ): Promise<{ files: string[]; reach: TuneReachRule }> {
   const callers = await callersOf(
     ctx.host.root,
@@ -2384,7 +2493,7 @@ async function sharedReach(
       : [owner.stamp, ...callers.stamps];
   if (stamps.length === 1) {
     return {
-      reach: { kind: "stamp", stamp: owner.stamp, signature: [] },
+      reach: { kind: "stamp", stamp: owner.stamp, signature },
       files: [owner.stamp.file],
     };
   }
@@ -2505,7 +2614,7 @@ function ruleSource(
     keys[step.token] = stepCss(step);
   }
   const declared = (token: string): [string, string][] => {
-    const value = `${found.text.slice(spot.whole.start, spot.start)}${keys[token]}${found.text.slice(spot.end, spot.whole.end)}`;
+    const value = `${found.text.slice(spot.whole.start, spot.start)}${spot.write.replaceAll("{step}", keys[token] ?? "")}${found.text.slice(spot.end, spot.whole.end)}`;
     return [[found.property, value.replace(IMPORTANT_TAIL, "")]];
   };
   const stepsDeclared = Object.fromEntries(
@@ -2549,7 +2658,7 @@ function ruleSource(
       },
       write,
       keys,
-      from: spot.text,
+      from: spot.part,
       property: winner.property,
       sides: winner.sides,
       scope,
@@ -2591,12 +2700,9 @@ function ruleSource(
       end: anchorEnd,
       text: found.text.slice(found.declaration.start, anchorEnd),
     },
-    write:
-      spot.kind === "in"
-        ? "{step}"
-        : besideWrite(found.text, found.declaration.start, spot),
+    write: spot.write,
     keys,
-    from: spot.text,
+    from: spot.part,
     property: winner.property,
     sides: winner.sides,
     scope,
@@ -2621,6 +2727,21 @@ function ruleSource(
   };
 }
 
+/** Why a tag's inline style can't be written, naming the code that builds it (`:style="{ padding }"`, `style={{ … }}`). */
+function styleComputed(code: Code, element: Node, at: string): string {
+  const style = attributesOf(element).find(
+    (one) =>
+      (one.type === "Attribute" ||
+        one.type === "JSXAttribute" ||
+        one.type === "StyleDirective") &&
+      attributeName(one).startsWith("style")
+  );
+  return words.styleComputed(
+    style ? textOf(code, style).replace(SPACE_RUNS, " ").slice(0, 80) : "style",
+    at
+  );
+}
+
 /** An inline style on the stamped tag: its value for the property replaced by the step's CSS ({@link stepCss}). */
 function inlineSource(
   part: Part,
@@ -2636,7 +2757,7 @@ function inlineSource(
       : longhandOf(winner.property, winner.sides[0] ?? "all");
   const found = inlineDeclaration(code, element, declared);
   if (!found) {
-    throw refused(part, "computed", words.computed("style", at), null);
+    throw refused(part, "computed", styleComputed(code, element, at), null);
   }
   const spot = valueSpot(found, winner, "");
   if (spot.kind === "beside" && found.directive) {
@@ -2664,12 +2785,9 @@ function inlineSource(
       end: found.value.end,
       text: code.text.slice(found.value.start, found.value.end),
     },
-    write:
-      spot.kind === "in"
-        ? "{step}"
-        : besideWrite(code.text, found.value.start, spot),
+    write: spot.write,
     keys,
-    from: spot.text,
+    from: spot.part,
     property: winner.property,
     sides: winner.sides,
     scope,
@@ -2696,7 +2814,7 @@ function inlineSource(
           [
             [
               found.property,
-              `${code.text.slice(spot.whole.start, spot.start)}${keys[token]}${code.text.slice(spot.end, spot.whole.end)}`,
+              `${code.text.slice(spot.whole.start, spot.start)}${spot.write.replaceAll("{step}", keys[token] ?? "")}${code.text.slice(spot.end, spot.whole.end)}`,
             ] as [string, string],
           ],
         ])
@@ -3019,11 +3137,19 @@ function attributeSpot(
   key: string,
   call: CallFacts
 ): Spot {
-  const attribute = attributesOf(tag).find(
+  const named = attributesOf(tag).filter(
     (one) =>
       (one.type === "Attribute" || one.type === "JSXAttribute") &&
       attributeName(one) === key
   );
+  const joined = attributesOf(tag).filter((one) => one.mergesInto === key);
+  // Where the framework joins every class attribute (Vue's `class` and `:class`), the class goes into the one written as text, or a new one: never into an expression a template quotes.
+  const attribute =
+    joined.length > 0
+      ? joined.find(
+          (one) => attributeExpression(one) === null && one.value !== true
+        )
+      : named[0];
   if (!attribute) {
     return {
       at: tag.start + 1 + tagNameOf(tag).length,
@@ -3728,7 +3854,7 @@ function inlinePlace(
   const found = inlineDeclarationAt(code, element, declared);
   if (!found) {
     throw new Refused(
-      removeRefusal(part, "computed", words.computed("style", at), ["pin"])
+      removeRefusal(part, "computed", styleComputed(code, element, at), ["pin"])
     );
   }
   const anchor = {
@@ -4172,24 +4298,59 @@ async function answersOf(
   return { answers, line };
 }
 
+/** `ask` with each Vue use site the page named by its file alone placed at its tag, or left out (./vue-uses.ts). */
+async function vuePlaced(
+  root: string,
+  ask: TuneAsk,
+  reader: Reader
+): Promise<TuneAsk> {
+  return {
+    ...ask,
+    calls: await placedVueCalls(root, ask.calls, reader),
+    winners: await Promise.all(
+      ask.winners.map(async (winner) => ({
+        ...winner,
+        chain: await Promise.all(
+          winner.chain.map(async (link) =>
+            link.holder
+              ? {
+                  ...link,
+                  holder: {
+                    ...link.holder,
+                    calls: await placedVueCalls(
+                      root,
+                      link.holder.calls,
+                      reader
+                    ),
+                  },
+                }
+              : link
+          )
+        ),
+      }))
+    ),
+  };
+}
+
 /** The host's answer for one clicked element (core stage-tune `TuneAsk`). */
 export async function traced(
   host: TuneHost,
-  ask: TuneAsk
+  asked: TuneAsk
 ): Promise<TuneTraced> {
-  const svelte = await host.svelte();
+  const parsers = await host.parsers();
   const codes = new Map<string, Code>();
   const reader: Reader = {
     read: (file) => {
       let code = codes.get(file);
       if (!code) {
-        code = readCodeCached(file, svelte);
+        code = readCodeCached(file, parsers);
         codes.set(file, code);
       }
       return code;
     },
     resolve: host.resolve,
   };
+  const ask = await vuePlaced(host.root, asked, reader);
   const ctx: Ctx = {
     answers: new Map(),
     line: null,
