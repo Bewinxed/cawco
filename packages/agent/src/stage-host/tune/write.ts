@@ -59,7 +59,7 @@ import {
 } from "./shorthand";
 import {
   baseOf,
-  isThemeShadowClass,
+  readsToken,
   type Tailwind,
   tailwindAt,
   writtenBy,
@@ -131,7 +131,12 @@ function onScale(
 }
 
 /** Whether a step's text writes `token` and nothing else: its `var()`, or classes Tailwind makes of which one reads it. */
-function writesStep(text: string, token: string, tw: Tailwind | null): boolean {
+function writesStep(
+  text: string,
+  token: string,
+  tw: Tailwind | null,
+  longhand: string
+): boolean {
   if (text === `var(${token})`) {
     return true;
   }
@@ -139,15 +144,11 @@ function writesStep(text: string, token: string, tw: Tailwind | null): boolean {
     return false;
   }
   const classes = text.split(SPACES).filter(Boolean);
+  // A class reads the token by name, by its theme value (`@theme inline`), or as Tailwind inlines a theme shadow (tailwind.ts `readsToken`).
   return (
     classes.length > 0 &&
     classes.every((one) => writtenBy(tw, one) !== null) &&
-    classes.some(
-      (one) =>
-        (writtenBy(tw, one) ?? []).some((each) =>
-          each.value.includes(`var(${token}`)
-        ) || isThemeShadowClass(tw, one, token)
-    )
+    classes.some((one) => readsToken(tw, one, token, longhand))
   );
 }
 
@@ -214,7 +215,12 @@ function validStepWrite(
   if (!isManualStep(step)) {
     return (
       onScale(root, SCALE_OF[plan.property], step, tw) &&
-      writesStep(key, step, tw)
+      writesStep(
+        key,
+        step,
+        tw,
+        longhandOf(plan.property, plan.sides[0] ?? "all")
+      )
     );
   }
   const raw = manualValueOf(step);

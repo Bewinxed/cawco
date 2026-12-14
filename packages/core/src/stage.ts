@@ -1687,9 +1687,10 @@ export const STAGE_RESTARTS = 3;
 /**
  * The dev toolchains a stage runs (spec §2): the project's own Vite, or
  * Astro's or Nuxt's, each started by its programmatic API with the stage's
- * plugins added.
+ * plugins added; or, for a project with none of them (Next, Rsbuild, a page
+ * with no build), `tune`: the stage answers Tune alone, and draws no sheet.
  */
-export const STAGE_TOOLCHAINS = ["vite", "astro", "nuxt"] as const;
+export const STAGE_TOOLCHAINS = ["vite", "astro", "nuxt", "tune"] as const;
 export type StageToolchain = (typeof STAGE_TOOLCHAINS)[number];
 /** `value` as one of the {@link StageToolchain}s, or undefined when it is none. */
 export const stageToolchainOf = (value: unknown): StageToolchain | undefined =>
