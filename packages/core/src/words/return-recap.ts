@@ -15,9 +15,9 @@ const counted = (n: number, one: string, many: string): string =>
 export const returnRecapWords = {
   /** The kind the transcript's line is drawn under. */
   noteKind: "While you were away",
-  /** The line: what it holds, counted. */
+  /** The line: what it is, then what it holds, counted (a note draws its title alone). */
   title: (recap: ReturnRecap): string =>
-    andList([
+    `${returnRecapWords.noteKind}: ${andList([
       ...(recap.waiting.length > 0
         ? [counted(recap.waiting.length, "waiting on you", "waiting on you")]
         : []),
@@ -27,7 +27,7 @@ export const returnRecapWords = {
       ...(recap.landed.length > 0
         ? [counted(recap.landed.length, "delegate landed", "delegates landed")]
         : []),
-    ]),
+    ])}`,
   /** What opens under it: each record by its link; the parts headed only when there are two or more. */
   detail: (recap: ReturnRecap): string => {
     const parts: { heading: string; lines: string[] }[] = [
