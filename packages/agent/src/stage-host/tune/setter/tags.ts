@@ -119,6 +119,39 @@ export const attributeNamed = (tag: Node, key: string): Node | null =>
       attributeName(one) === key
   ) ?? null;
 
+/**
+ * How a project's JSX writes an element's class (setter/project.ts
+ * `jsxClassOf`): the attribute a tag that writes none is given, React's
+ * `className` or the `class` Preact, Solid and Qwik write; and whether
+ * Solid 1's `classList={{ … }}` stands beside it, its keys classes (Solid
+ * 2 dropped it for `class` objects and arrays, which the walk reads as
+ * any class expression).
+ */
+export interface JsxClass {
+  key: "class" | "className";
+  list: boolean;
+}
+
+/**
+ * The attributes a tag's class is read from: a Svelte or HTML tag's
+ * `class`; a JSX tag's own `className` or `class`, whichever it writes
+ * (each framework but React takes both), else the project's; and Solid's
+ * `classList`.
+ */
+export function classKeysOf(
+  code: Code,
+  tag: Node,
+  jsx: JsxClass
+): { key: string; list: string | null } {
+  if (code.fragment) {
+    return { key: "class", list: null };
+  }
+  const written = ["className", "class"].find((key) =>
+    attributeNamed(tag, key)
+  );
+  return { key: written ?? jsx.key, list: jsx.list ? "classList" : null };
+}
+
 /** Whether code can reach a tag's element to change its classes: an attachment, an action, a `bind:this`, a JSX `ref`. */
 export const touchedByCode = (tag: Node): boolean =>
   nodesAt(tag, "attributes").some(
