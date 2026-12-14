@@ -23,6 +23,7 @@ import {
   svelteParent,
 } from "@cawco/core/svelte-meta";
 import { cutShort } from "@cawco/core/words/helpers";
+import { settledReactPlaces } from "@cawco/preview/overlay/react-place";
 import { derivedName } from "@cawco/providers/derived-name";
 import { askedPlace } from "./asked-place";
 import { ownPlace } from "./own";
@@ -90,6 +91,13 @@ const NOT_WRITTEN = /(?:^|\/)node_modules\/|^(?:~|virtual:)/u;
 const projects = (file: string): boolean =>
   file !== STAGE_BOUNDARY && !NOT_WRITTEN.test(file);
 
+/** Whether a place's file is the project's own: from the root, or absolute inside it, and one that {@link projects}. */
+const ownFile = (file: string, root: string): boolean =>
+  projects(file) && (!file.startsWith("/") || file.startsWith(`${root}/`));
+
+/** React's places of an element (preview overlay react-place.ts), each read within its deadline. */
+const reactRead = settledReactPlaces();
+
 /** One of the project's components that drew an element: as the report says it, and what tells this use of it from another (its call, as Svelte's dev stack holds it; null where nothing does). */
 export interface DrawnBy extends PartUse {
   use: object | null;
@@ -153,18 +161,72 @@ export function drawnBy(el: Element, root: string): DrawnBy[] {
 export const goesBy = (one: PartUse, name: string): boolean =>
   one.name === name || nameOfFile(one.file) === name;
 
-/** The project's components whose elements a frame drew ({@link drawnBy}), each once. */
-export function partsOf(body: Element, root: string): PartUse[] {
-  const parts = new Map<string, PartUse>();
-  for (const el of elementsOf(body)) {
-    for (const { at, file, name } of drawnBy(el, root)) {
-      const had = parts.get(file);
-      if (!had || (had.at === null && at)) {
-        parts.set(file, { file, name, at });
-      }
+/** Parts each once by their files, each with where it is used where one of them says. */
+function partsOnce(parts: Iterable<PartUse>): PartUse[] {
+  const once = new Map<string, PartUse>();
+  for (const { at, file, name } of parts) {
+    const had = once.get(file);
+    if (!had || (had.at === null && at)) {
+      once.set(file, { file, name, at });
     }
   }
-  return [...parts.values()];
+  return [...once.values()];
+}
+
+/** The project's components whose elements a frame drew, as the elements say it themselves ({@link drawnBy}), each once. */
+export const partsNamed = (body: Element, root: string): PartUse[] =>
+  partsOnce(elementsOf(body).flatMap((el) => drawnBy(el, root)));
+
+/**
+ * The project's components whose elements a frame drew, each once. A React
+ * element's are where its fibers use them, innermost first
+ * (react-place.ts), its own file from its stamp or its fiber: the stamp
+ * escapes component tags (stamp.ts), so it names no call site of its own.
+ * Every other's are its own to say ({@link drawnBy}).
+ */
+export async function partsOf(body: Element, root: string): Promise<PartUse[]> {
+  const parts: PartUse[] = [];
+  for (const el of elementsOf(body)) {
+    const react = svelteLoc(el) ? null : await reactRead(el);
+    const own =
+      el.getAttribute("data-insp-path")?.match(STAMPED)?.[1] ??
+      react?.own?.file;
+    parts.push(
+      ...(react && own !== undefined
+        ? reactParts(own, react.uses, root)
+        : drawnBy(el, root))
+    );
+  }
+  return partsOnce(parts);
+}
+
+/** The parts up a React element's uses, innermost first: its own file, then each use's, while they are the project's. */
+function reactParts(
+  own: string,
+  uses: readonly {
+    column: number;
+    component: string;
+    file: string;
+    line: number;
+  }[],
+  root: string
+): PartUse[] {
+  const parts: PartUse[] = [];
+  let file = own;
+  const add = (name: string, at: string | null) => {
+    if (projects(file)) {
+      parts.push({ at, file: fromRoot(file, root), name });
+    }
+  };
+  for (const use of uses) {
+    if (!ownFile(use.file, root)) {
+      break;
+    }
+    add(use.component, `${fromRoot(use.file, root)}:${use.line}:${use.column}`);
+    ({ file } = use);
+  }
+  add(nameOfFile(file), null);
+  return parts;
 }
 
 /**
