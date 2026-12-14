@@ -71253,6 +71253,7 @@
         "enum": [
           "astro",
           "nuxt",
+          "tune",
           "vite"
         ]
       },

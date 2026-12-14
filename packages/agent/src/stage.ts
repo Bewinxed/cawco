@@ -1002,12 +1002,49 @@ function newStage(found: StagePlace): Stage {
 }
 
 /**
- * The stage a story file runs on: the nearest toolchain root above it (a
- * Vite, Astro or Nuxt config's dir), its runtime and port. A
- * toolchain a sheet does not run on is refused by name.
+ * The toolchain root above `story`, the nearest one (a Vite, Astro or Nuxt
+ * config's dir), and its toolchain; one a sheet does not run on is refused
+ * by name. For Tune alone (`tuneOnly`), a project with none of them (Next,
+ * Rsbuild, a page with no build) has a tune-only stage at its nearest
+ * project root: its own config's dir, else its `package.json`'s, else (plain
+ * HTML, no package at all) the folder itself.
  */
-const stageFor = (tree: Tree, story: string, rootOnly = false): StagePlace => ({
-  ...hostPlaceOf(tree, story, rootOnly),
+function toolchainRoot(
+  top: string,
+  story: string,
+  tuneOnly: boolean
+): { root: string; toolchain: StageToolchain } {
+  for (const at of upFrom(dirname(story), top)) {
+    const toolchain = toolchainAt(at);
+    if (toolchain) {
+      return { root: at, toolchain };
+    }
+    const none = namedIn(at, NO_PLUGIN);
+    if (tuneOnly && (none || existsSync(join(at, "package.json")))) {
+      return { root: at, toolchain: "tune" };
+    }
+    if (none) {
+      throw new StageRefusal(
+        `Live components need a Vite, Astro or Nuxt dev toolchain; this project uses ${none}. ${AS_PAGE}`
+      );
+    }
+  }
+  if (tuneOnly) {
+    return { root: dirname(story), toolchain: "tune" };
+  }
+  throw new StageRefusal(
+    `No vite.config, astro.config or nuxt.config is above ${relative(top, story)}, so it has no dev toolchain a sheet runs on. ${AS_PAGE}`
+  );
+}
+
+/** The stage a story file runs on ({@link toolchainRoot}), its runtime and port. */
+const stageFor = (
+  tree: Tree,
+  story: string,
+  rootOnly = false,
+  tuneOnly = false
+): StagePlace => ({
+  ...hostPlaceOf(tree, story, rootOnly, tuneOnly),
   ports: tree.ports,
 });
 
@@ -1015,38 +1052,23 @@ const stageFor = (tree: Tree, story: string, rootOnly = false): StagePlace => ({
 function hostPlaceOf(
   tree: Omit<Tree, "ports">,
   story: string,
-  rootOnly = false
+  rootOnly = false,
+  tuneOnly = false
 ): Omit<StagePlace, "ports"> & { readonly runs: SheetRuns } {
   const top = tree.folder;
-  let root: string | undefined;
-  let toolchain: StageToolchain | null = null;
-  for (const at of upFrom(dirname(story), top)) {
-    toolchain = toolchainAt(at);
-    if (toolchain) {
-      root = at;
-      break;
-    }
-    const none = namedIn(at, NO_PLUGIN);
-    if (none) {
-      throw new StageRefusal(
-        `Live components need a Vite, Astro or Nuxt dev toolchain; this project uses ${none}. ${AS_PAGE}`
-      );
-    }
-  }
-  if (!(root && toolchain)) {
-    throw new StageRefusal(
-      `No vite.config, astro.config or nuxt.config is above ${relative(top, story)}, so it has no dev toolchain a sheet runs on. ${AS_PAGE}`
-    );
-  }
+  const { root, toolchain } = toolchainRoot(top, story, tuneOnly);
   const dir = relative(top, root) || ".";
   const deps = dependencyNames(root, top);
   const design = workspaceIdKind(tree.ref.id) === "design";
-  if (!(design || frameworksOf(deps).length > 0)) {
+  if (
+    !(design || toolchain === "tune" || frameworksOf(deps).length > 0)
+  ) {
     throw new StageRefusal(
       `${dir}'s package.json names none of Svelte, Vue, React, Solid or Preact, the frameworks a sheet mounts. ${AS_PAGE}`
     );
   }
-  const missing = notInstalled(toolchain, root, top, dir);
+  const missing =
+    toolchain === "tune" ? null : notInstalled(toolchain, root, top, dir);
   if (missing) {
     throw new StageRefusal(
       tree.folder === tree.ref.path
@@ -2267,8 +2289,10 @@ const starting = Effect.fnUntraced(function* (
   // only while it runs, and a port another program holds there read as free.
   const boundary = yield* fromPromise(() => ensureBoundary(stage.boundary));
   if (stage.runs.kind === "sheet") {
-    // What this one compiles for itself, the next workspace finds made.
-    wantMade(stage.boundary.id, compileDesigns);
+    // What this one compiles for itself, the next workspace finds made; a tune-only one compiles nothing.
+    if (stage.runs.toolchain !== "tune") {
+      wantMade(stage.boundary.id, compileDesigns);
+    }
     yield* fromPromise(() => writeHost(stage));
     if (!(yield* freePort(stage))) {
       return yield* refusedStart(
@@ -2590,7 +2614,10 @@ const TuneTracedSchema = z.custom<TuneTraced>(
 async function tuneStage(tree: Tree, dir: string, by: string): Promise<Stage> {
   const abs = inTree(tree, dir, "Tune writes inside it.");
   await installedFor(tree, abs);
-  return await stageAtRoot(stageFor(tree, join(abs, "package.json"), true), by);
+  return await stageAtRoot(
+    stageFor(tree, join(abs, "package.json"), true, true),
+    by
+  );
 }
 
 /**
