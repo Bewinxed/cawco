@@ -218,6 +218,7 @@ import {
   measure,
   stagePids,
 } from "./preview-room";
+import { previewStampEnv } from "./preview-stamp";
 import { fromPromise } from "./rejected";
 import { serverRequest } from "./server-dial";
 import {
@@ -1594,8 +1595,15 @@ const heard = (stage: Stage, word: HostWord): boolean => {
   return false;
 };
 
-/** The command the executor runs, and its environment past the host's: the stage host, or the preview's own command with `PORT`. */
-const commandOf = (stage: Stage): [string, Record<string, string>] =>
+/**
+ * The command the executor runs, and its environment past the host's: the
+ * stage host, or the preview's own command with `PORT` and its stamp's
+ * (`stamp`, preview-stamp.ts).
+ */
+const commandOf = (
+  stage: Stage,
+  stamp: Record<string, string>
+): [string, Record<string, string>] =>
   stage.runs.kind === "sheet"
     ? [
         `exec ${shellQuote(stage.runs.runtime)} ${HOST_FILE}`,
@@ -1609,7 +1617,7 @@ const commandOf = (stage: Stage): [string, Record<string, string>] =>
           CAWCO_STAGE_TOOLCHAIN: stage.runs.toolchain,
         },
       ]
-    : [serveScript(stage.runs.command), { PORT: String(stage.port) }];
+    : [serveScript(stage.runs.command), { ...stamp, PORT: String(stage.port) }];
 
 /** Whether the stage's port is free within `waitMs`, asked every {@link LET_GO_POLL_MS}: a server an earlier daemon left lets go of it at its next beat. Something that holds the port and does not answer holds it. */
 const portLetGo = (stage: Stage, waitMs: number): Effect.Effect<boolean> =>
@@ -1799,11 +1807,12 @@ function weigh(stage: Stage): void {
  */
 const spawned = (
   stage: Stage,
-  exec: string
+  exec: string,
+  stamp: Record<string, string>
 ): Effect.Effect<ChildProcess, never, Scope.Scope> =>
   Effect.acquireRelease(
     Effect.sync(() => {
-      const [command, env] = commandOf(stage);
+      const [command, env] = commandOf(stage, stamp);
       stage.startedAt = Date.now();
       const child = spawn(exec, [command], {
         cwd: stage.root,
@@ -1971,9 +1980,20 @@ const starting = Effect.fnUntraced(function* (
       `port ${stage.port} in this workspace is already in use, so something else serves it and \`${stage.runs.command}\` wasn't started. Stop that server, or serve on another port.`
     );
   }
+  // A preview's stamp, where its toolchain takes one (preview-stamp.ts):
+  // one CawCo can't give is the start's error, never a preview unstamped.
+  const stamp =
+    stage.runs.kind === "serve"
+      ? yield* fromPromise(() =>
+          previewStampEnv(stage.root, stage.boundary.id)
+        ).pipe(Effect.catch((error) => refusedStart(stage, error.message)))
+      : {};
   roomFor(stage);
   const boundary = yield* fromPromise(() => ensureBoundary(stage.boundary));
-  const child = yield* Scope.provide(spawned(stage, boundary.exec), life);
+  const child = yield* Scope.provide(
+    spawned(stage, boundary.exec, stamp),
+    life
+  );
   const said = yield* Scope.provide(hearing(stage, child), life);
   const ended = Deferred.await(said.ended);
   const serves =
