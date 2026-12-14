@@ -319,6 +319,22 @@ const WINNER = object({
   chain: array(LINK),
   /** Whether another declaration of the property applies to the element at another width (one under a width condition). */
   widths: boolean(),
+  /**
+   * What the element computes once the winning declaration is gone (the
+   * runner-up the page reads, plan 3.2 d): the next rule's declared value,
+   * the parent's (`inherited`), or the browser's own (`default`, value
+   * empty). This line's Remove adds the class that gives it (plan 3.6).
+   */
+  runnerUp: optional(
+    nullable(
+      object({
+        kind: picklist(["rule", "inherited", "default"]),
+        value: string(),
+        /** A rule's: the element's classes its selector names (`TuneDeclared`'s `classes`). */
+        classes: optional(array(string())),
+      })
+    )
+  ),
 });
 export type TuneWinner = InferOutput<typeof WINNER>;
 
@@ -475,6 +491,8 @@ const REMOVAL = object({
   note: nullable(string()),
   /** Empty for a removal only drawn (an `agent` offer's). */
   plan: string(),
+  /** The step a keep writes with `plan` where this line's Remove adds the runner-up's class (plan 3.6) rather than deleting; null for a deletion. */
+  step: optional(nullable(string())),
 });
 export type TuneRemoval = InferOutput<typeof REMOVAL>;
 
@@ -603,6 +621,8 @@ export interface TuneRemoveReached {
   /** Empty for an `agent` offer's. */
   plan: string;
   set: string;
+  /** The step a keep writes with `plan` where this line's Remove adds the runner-up's class; null for a deletion. */
+  step?: string | null;
 }
 
 /** A part's four offers as the panel reads them: change and remove at each scope; Remove null where nothing on the element sets the value. */
@@ -904,9 +924,14 @@ export const STAGE_TUNE = "stageTune";
 const KEPT_CHANGE = object({ plan: string(), step: string() });
 
 /** What a keep writes ({@link TUNE_SELECTED}'s sources' plans, each with its step): one variant of core stage.ts `SheetWrite`. */
-const KEEP = object({ changes: array(KEPT_CHANGE) });
+const KEEP = object({
+  changes: array(KEPT_CHANGE),
+  undo: optional(array(string())),
+});
 export interface TuneKeep {
   changes: { plan: string; step: string }[];
+  /** Writes to put back (each a `TuneWrote.undo`): their text as it stood before, where the written text still stands. */
+  undo?: string[];
 }
 
 /** One change the host wrote: where, which property, from → to, at which scope; what the session is told. */
@@ -919,6 +944,7 @@ const WROTE = object({
   to: string(),
   scope: picklist(TUNE_SCOPES),
   removed: optional(boolean()),
+  undo: optional(string()),
 });
 export interface TuneWrote {
   file: string;
@@ -931,16 +957,22 @@ export interface TuneWrote {
   scope: TuneScope;
   sides: TuneSide[];
   to: string;
+  /** How to put the write back: its file, the text it wrote with the text round it, and the text it replaced (a keep's `undo`). */
+  undo?: string;
 }
 
-/** What a keep did: each change written, and each refused by its place in the keep. */
+/** What a keep did: each change written, and each refused by its place in the keep; each write it was asked to put back, put back or not with why. */
 const WRITTEN = object({
   tuned: array(WROTE),
   refused: array(object({ change: number(), refusal: REFUSAL })),
+  undone: optional(
+    array(object({ file: string(), done: boolean(), why: nullable(string()) }))
+  ),
 });
 export interface TuneWritten {
   refused: { change: number; refusal: TuneRefusal }[];
   tuned: TuneWrote[];
+  undone?: { done: boolean; file: string; why: string | null }[];
 }
 
 /* --- Readers --------------------------------------------------------- */
@@ -1081,6 +1113,7 @@ const REACHED = object({
   steps: array(string()),
 });
 const REMOVE_REACHED = object({
+  step: optional(nullable(string())),
   alone: SIDES,
   at: string(),
   beyond: array(string()),
