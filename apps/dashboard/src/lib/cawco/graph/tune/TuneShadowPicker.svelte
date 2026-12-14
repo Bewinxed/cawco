@@ -7,6 +7,7 @@
    */
   import {
     manualStep,
+    TUNE_PRESETS,
     type TuneStep,
     validManualValue,
   } from "@cawco/core/stage-tune";
@@ -38,48 +39,20 @@
   }
 
   /** Fallback elevation presets when the project defines no `--shadow-*` scale tokens. */
-  const FALLBACK_SHADOWS: readonly ShadowOption[] = [
-    {
-      name: "xs",
-      token: manualStep("0 1px 2px 0 rgb(0 0 0 / 0.06)"),
-      css: "0 1px 2px 0 rgb(0 0 0 / 0.06)",
-    },
-    {
-      name: "sm",
-      token: manualStep(
-        "0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)"
-      ),
-      css: "0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)",
-    },
-    {
-      name: "md",
-      token: manualStep(
-        "0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)"
-      ),
-      css: "0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)",
-    },
-    {
-      name: "lg",
-      token: manualStep(
-        "0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)"
-      ),
-      css: "0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)",
-    },
-    {
-      name: "xl",
-      token: manualStep(
-        "0 20px 25px -5px rgb(0 0 0 / 0.12), 0 8px 10px -6px rgb(0 0 0 / 0.1)"
-      ),
-      css: "0 20px 25px -5px rgb(0 0 0 / 0.12), 0 8px 10px -6px rgb(0 0 0 / 0.1)",
-    },
-  ];
+  const FALLBACK_SHADOWS: readonly ShadowOption[] = (
+    TUNE_PRESETS["box-shadow"] ?? []
+  ).map((one) => ({
+    name: one.name,
+    token: manualStep(one.value),
+    css: one.value,
+  }));
 
   let open = $state(false);
   let hovered = $state<ShadowOption | null>(null);
   let hoveredNone = $state(false);
   let draft = $state("");
 
-  const disabled = $derived(view.stop !== null);
+  const disabled = $derived(view.pending);
   const isNone = (val: string | null | undefined) => {
     const t = (val ?? "").trim().toLowerCase();
     return t === "" || t === "none";
