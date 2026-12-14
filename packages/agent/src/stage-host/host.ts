@@ -174,7 +174,6 @@ import {
 import { otherStatesName } from "@cawco/core/ui-mocks";
 import { lastLines } from "@cawco/core/words/helpers";
 import { stageRenderWords } from "@cawco/core/words/stage-render";
-import { transformCode } from "@code-inspector/core";
 import { originalPositionFor, TraceMap } from "@jridgewell/trace-mapping";
 import { Cache, Duration, Effect, Exit } from "effect";
 import { init as lexerReady } from "es-module-lexer";
@@ -218,6 +217,8 @@ import {
   REGISTRY_ADDRESS,
   releaseLinks,
 } from "./link";
+import { confirmedAsk } from "./place-confirm";
+import { stampedModule } from "./stamp";
 import {
   loadedNuxt,
   type Nuxt,
@@ -5947,7 +5948,7 @@ async function serveStage(
             message: "A trace is a TuneAsk (core stage-tune.ts).",
           });
         }
-        return tuneTraced(root, ask, {
+        return tuneTraced(root, confirmedAsk(root, ask), {
           resolve: resolved,
           package: projectPackage,
         });
@@ -7298,11 +7299,10 @@ function stageHot() {
 
 /**
  * Stamps every element a React, Preact, Solid or Vue file writes with its
- * place (`data-insp-path="<file>:<line>:<column>:<tag>"`, the file from the
- * toolchain root), by code-inspector's own transform (MIT, bundled into this
- * file with its notice). A Svelte element carries its place already
- * (`__svelte_meta`, in a dev compile). Before the framework's own plugin,
- * which compiles the markup away.
+ * own place (./stamp.ts), with the map back to the file as written. A
+ * Svelte element carries its place already (`__svelte_meta`, in a dev
+ * compile). Before the framework's own plugin, which compiles the markup
+ * away.
  */
 function stamp() {
   return {
@@ -7322,8 +7322,8 @@ function stamp() {
 /** A file whose elements are stamped: a Vue component's, or JSX's, never a part of one by a query. */
 const STAMPED = /\.(?:vue|[jt]sx)$/u;
 
-/** One module stamped by code-inspector's transform; null when it is none the stage stamps. */
-async function stampTransform(code: string, id: string) {
+/** One module stamped (./stamp.ts); null when it is none the stage stamps. */
+function stampTransform(code: string, id: string) {
   if (id.includes("?") || id.includes(`${sep}node_modules${sep}`)) {
     return null;
   }
@@ -7336,23 +7336,8 @@ async function stampTransform(code: string, id: string) {
   if (!(fileType && id.startsWith(`${root}${sep}`))) {
     return null;
   }
-  const stamped = await transformCode({
-    content: code,
-    filePath: id,
-    fileType,
-    escapeTags: [],
-    pathType: "absolute",
-  });
-  return stamped === code
-    ? null
-    : { code: stamped.replace(STAMPED_FROM, ""), map: null };
+  return stampedModule(code, id, root, fileType);
 }
-/** The toolchain root ahead of a stamp's place, wherever the stamp stands: an attribute's value, or, on a component's root, what its caller's stamp goes before (`{props["data-insp-path"] || "…"}`). */
-const STAMPED_FROM = new RegExp(
-  `${RegExp.escape(`${root}${sep}`)}(?=[^"'\`\\s]+:\\d+:\\d+:)`,
-  "gu"
-);
-
 /** A Kit stub's id: `cawco:kit/navigation`. */
 const KIT_STUB = "cawco:kit/";
 const KIT_STUB_ID = /^\0?cawco:kit\//u;
