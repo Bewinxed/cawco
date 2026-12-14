@@ -128,6 +128,8 @@ interface CallMet {
   merges: boolean | null;
   /** Its id as a route names it, when it merges. */
   merging: string | null;
+  /** How it takes one more class: as a last argument (a merging, joining or project function), as a `class` key of its props (a recipe or a recipe's slot); null where the walk can't tell. */
+  takes: "argument" | "class-key" | null;
 }
 
 /** A component prop the walk read at a use site: where a class added at that use site goes in. */
@@ -962,7 +964,8 @@ class Walk {
     callee: Node,
     ctx: Ctx,
     identity: string,
-    merges: boolean | null
+    merges: boolean | null,
+    takes: CallMet["takes"] = null
   ): string[] {
     const { code } = ctx.scope;
     const merging = `${ctx.instance}|merge:${code.file}:${node.start}`;
@@ -974,6 +977,7 @@ class Walk {
       identity,
       merges,
       merging: merges === false ? null : merging,
+      takes,
     });
     return merges === false ? ctx.merges : [...ctx.merges, merging];
   }
@@ -986,8 +990,11 @@ class Walk {
     kind: Callee,
     ctx: Ctx
   ): Walked<void> {
-    const record = (identity: string, merges: boolean | null) =>
-      this.met(node, callee, ctx, identity, merges);
+    const record = (
+      identity: string,
+      merges: boolean | null,
+      takes: CallMet["takes"] = "argument"
+    ) => this.met(node, callee, ctx, identity, merges, takes);
     switch (kind.kind) {
       case "join":
       case "merge":
@@ -1011,14 +1018,22 @@ class Walk {
           { recipe: kind.recipe, call: node, ctx },
           "base",
           args[0] ?? null,
-          { ...ctx, merges: record(kind.recipe.identity, kind.recipe.merges) }
+          {
+            ...ctx,
+            merges: record(
+              kind.recipe.identity,
+              kind.recipe.merges,
+              "class-key"
+            ),
+          }
         );
       case "slot":
         return this.recipeClasses(kind.instance, kind.slot, args[0] ?? null, {
           ...ctx,
           merges: record(
             `${kind.instance.recipe.identity} slot ${kind.slot}`,
-            kind.instance.recipe.merges
+            kind.instance.recipe.merges,
+            "class-key"
           ),
         });
       case "function":
@@ -1040,7 +1055,11 @@ class Walk {
       case "makes-merge":
       case "makes-recipe":
       case "unknown":
-        return Effect.sync(() => this.unfollowed(node, kind, ctx, record));
+        return Effect.sync(() =>
+          this.unfollowed(node, kind, ctx, (identity, merges) =>
+            record(identity, merges, null)
+          )
+        );
     }
   }
 

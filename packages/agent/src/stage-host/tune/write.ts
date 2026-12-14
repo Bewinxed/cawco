@@ -47,6 +47,7 @@ import {
   validManualValue,
 } from "@cawco/core/stage-tune";
 import { tuneWords as words } from "@cawco/core/words/tune";
+import { z } from "zod";
 import { stepsOf } from "./scale";
 import {
   baseOf,
@@ -55,6 +56,33 @@ import {
   tailwindAt,
   writtenBy,
 } from "./tailwind";
+
+/** How much text either side of a write its undo finds it again by. Ours: a class list's line, past any line a write sits in. */
+const UNDO_ROOM = 160;
+
+const STRETCH = z.object({
+  end: z.number(),
+  start: z.number(),
+  text: z.string(),
+});
+
+/** A write as it is put back (core stage-tune `TuneKeep.undo`): its file, where its text stands, and the text it replaced. */
+const UNDO = z.object({
+  file: z.string(),
+  spot: STRETCH.extend({ anchor: STRETCH }),
+  was: z.string(),
+});
+type TuneUndo = z.infer<typeof UNDO>;
+
+/** An undo read back; null for text that is none. */
+function undoOf(text: string): TuneUndo | null {
+  try {
+    const read = UNDO.safeParse(JSON.parse(text));
+    return read.success ? read.data : null;
+  } catch {
+    return null;
+  }
+}
 
 /** How many times the writes are made again on a file's newer text before they are refused. */
 const WRITE_TRIES = 3;
@@ -424,14 +452,29 @@ function spliced(
         0
       );
     const start = one.start + moved;
+    const end = start + one.write.made.length;
     const lines = {
       from: out.slice(0, start).split("\n").length,
-      to: out.slice(0, start + one.write.made.length).split("\n").length,
+      to: out.slice(0, end).split("\n").length,
+    };
+    // The write's own stretch with the text round it, found again as a plan's span is; the text it replaced put back.
+    const from = Math.max(0, start - UNDO_ROOM);
+    const to = Math.min(out.length, end + UNDO_ROOM);
+    const undo: TuneUndo = {
+      file,
+      was: text.slice(one.start, one.end),
+      spot: {
+        start,
+        end,
+        text: out.slice(start, end),
+        anchor: { start: from, end: to, text: out.slice(from, to) },
+      },
     };
     return one.write.changes.map((change) => ({
       ...change.told,
       file,
       lines,
+      undo: JSON.stringify(undo),
     }));
   });
   return { out: placed.length > 0 ? out : text, stale, wrote };
@@ -507,11 +550,70 @@ function withRemovals(
   return { refusals, writes };
 }
 
-/** A keep written (core stage-tune `TuneKeep`): each change, or why it was refused. */
+/**
+ * Writes put back (plan 3.5, "Added"): each one's text as it stood before,
+ * spliced where the written text still stands, the file read again just
+ * before writing as a write is; one whose written text changed since is
+ * left as it stands, with why.
+ */
+function undone(root: string, undo: string[]): TuneWritten["undone"] {
+  const byFile = new Map<string, { abs: string; puts: Checked[] }>();
+  const out: NonNullable<TuneWritten["undone"]> = [];
+  // Two changes one write made (a removal's sides) carry the same write to put back: it goes back once.
+  for (const text of new Set(undo)) {
+    const one = undoOf(text);
+    const abs = one ? fileIn(root, one.file) : null;
+    if (!(one && abs)) {
+      out.push({ file: one?.file ?? "", done: false, why: words.undoUnread });
+      continue;
+    }
+    const entry = byFile.get(one.file) ?? { abs, puts: [] };
+    entry.puts.push({
+      changes: [],
+      made: one.was,
+      removes: false,
+      spot: one.spot,
+    });
+    byFile.set(one.file, entry);
+  }
+  for (const [file, { abs, puts }] of byFile) {
+    const stale = putBack(abs, file, puts);
+    for (const put of puts) {
+      const kept = stale.includes(put);
+      out.push({
+        file,
+        done: !kept,
+        why: kept ? words.changed(file) : null,
+      });
+    }
+  }
+  return out;
+}
+
+/** One file's writes put back in one splice, on its text as it stands when it lands; those whose written text changed since. */
+function putBack(abs: string, file: string, puts: Checked[]): Checked[] {
+  for (let tries = 0; tries < WRITE_TRIES; tries += 1) {
+    const text = readFileSync(abs, "utf8");
+    const made = spliced(file, text, puts);
+    if (readFileSync(abs, "utf8") !== text) {
+      continue;
+    }
+    if (made.out !== text) {
+      writeFileSync(abs, made.out);
+    }
+    return made.stale;
+  }
+  return puts;
+}
+
+/** A keep written (core stage-tune `TuneKeep`): each change, or why it was refused; each write it asks to put back, put back. */
 export async function tuneWritten(
   root: string,
   keep: TuneKeep
 ): Promise<TuneWritten> {
+  if (keep.undo && keep.undo.length > 0) {
+    return { tuned: [], refused: [], undone: undone(root, keep.undo) };
+  }
   const tuned: TuneWrote[] = [];
   const refusals: Refusal[] = [];
   const byFile = new Map<string, Checked[]>();
