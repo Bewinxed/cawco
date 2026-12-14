@@ -27,8 +27,10 @@
  * the session working there is told what was written.
  *
  * Only steps are ever written. A step is a token, a custom property the
- * design system declares (`--spacing-space-3`); a keep names a step by its
- * token, and the host writes only a token on the property's scale, the
+ * design system declares (`--spacing-space-3`), or, where the design system
+ * declares none (a Tailwind v3 theme), a name in that shape with the value
+ * the design system gives it (`--spacing-4`, `1rem`); a keep names a step by
+ * its token, and the host writes only a token on the property's scale, the
  * scale it reads itself. A value off the steps (`px-2`, `13px`) can be read
  * and moved onto a step; nothing writes one.
  */
@@ -368,11 +370,16 @@ export type TuneAsk = InferOutput<typeof ASK>;
 
 /* --- What the host answers ------------------------------------------- */
 
-/** One step of a scale: its token and the name the design system calls it by. */
+/**
+ * One step of a scale: its token, the name the design system calls it by,
+ * and, where the page can't resolve the token (a Tailwind v3 key, which is
+ * no custom property; a v4 `@theme inline` token, or one no class the build
+ * met uses, which the page has no variable for), the value the design
+ * system gives it: the page measures and draws that in its place.
+ */
 const STEP_NAME = object({
   token: string(),
   name: string(),
-  /** Its value as the project's theme declares it, where the page may have no variable for it (`@theme inline` writes the value in each class's place). */
   value: optional(string()),
 });
 export type TuneStepName = InferOutput<typeof STEP_NAME>;
@@ -589,7 +596,7 @@ export type TuneTraced = InferOutput<typeof TRACED>;
 export interface TuneStep {
   /** Its name as the design system has it. */
   name: string;
-  /** The custom property it is. */
+  /** The custom property it is, or, where the design system declares none, its name in that shape (`--spacing-4`). */
   token: string;
   /** Its value where the element resolves it (a card on the 4px grid gives space-3 as 12px). */
   value: string;
