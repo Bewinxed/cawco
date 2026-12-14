@@ -125,6 +125,8 @@ no-page-timeline-marks/apps/dashboard/src/planted.ts:4:1 no-page-timeline-marks
 no-root-custom-property/apps/dashboard/src/planted.ts:2:1 no-root-custom-property
 no-root-custom-property/apps/dashboard/src/planted.ts:3:1 no-root-custom-property
 no-root-custom-property/apps/dashboard/src/planted.ts:5:1 no-root-custom-property
+svelte-meta-reads/packages/core/src/svelte-meta.ts:5:16 svelte-meta-reads
+svelte-meta-reads/packages/preview/planted.ts:5:13 svelte-meta-reads
 fonts-ready-once/apps/dashboard/src/lib/planted.ts:2:22 fonts-ready-once
 shadow-from-ladder/apps/dashboard/src/Planted.svelte:6:5 shadow-from-ladder
 shadow-from-ladder/apps/dashboard/src/lib/tokens/theme.css:5:3 shadow-from-ladder
