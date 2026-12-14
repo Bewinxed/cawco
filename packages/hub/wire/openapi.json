@@ -70571,6 +70571,27 @@
             "items": {
               "$ref": "#/components/schemas/TuneWrote"
             }
+          },
+          "undone": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "done": {
+                  "type": "boolean"
+                },
+                "file": {
+                  "type": "string"
+                },
+                "why": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "done",
+                "file"
+              ]
+            }
           }
         },
         "required": [
@@ -70620,6 +70641,10 @@
             }
           },
           "to": {
+            "type": "string"
+          },
+          "undo": {
+            "description": "How to put the write back: its file, the text it wrote with the text round it, and the text it replaced (a keep's `undo`).",
             "type": "string"
           }
         },
