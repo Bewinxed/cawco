@@ -44,7 +44,9 @@ import { TuneProject } from "./project";
 import type { Use } from "./scope";
 import {
   attributeNamed,
+  classKeysOf,
   elementPathAt,
+  type JsxClass,
   tagPathAtOffset,
   touchedByCode,
 } from "./tags";
@@ -133,6 +135,8 @@ export interface LiteralSpan {
   /** Every whole class it holds. */
   classes: string[];
   end: number;
+  /** A class object's key: its whole property, which goes with its last class. */
+  entry?: { end: number; start: number };
   /** Its file, absolute. */
   file: string;
   /** Where text can go in so the literal gains a class; null for a name (an identifier key, a directive). */
@@ -243,6 +247,8 @@ export interface LineFacts {
       };
   /** The tag the walk started at: the element's own, or its nearest project use site when a library draws it. */
   file: string;
+  /** The attribute its class is written in (`class`, JSX's `className`), or a class added there is given. */
+  key: string;
   /** The use-site props the reach passes, innermost use first: a class at that use site's attribute reaches the element. */
   props: {
     /** Its attribute on the use-site tag; null where the tag passes it by a spread or not at all. */
@@ -510,6 +516,7 @@ const spanOf = (
   file: literal.file,
   start: literal.start,
   end: literal.end,
+  ...(literal.entry ? { entry: literal.entry } : {}),
   line: literal.line,
   kind: literal.kind,
   insertAt: literal.insertAt,
@@ -533,10 +540,11 @@ function expressionOf(attribute: Node): Node | null {
 }
 
 /** Where This line can add a class to the walk's start tag, and the use-site props the reach passes. */
-function lineFacts(start: Start, reach: Reach): LineFacts {
+function lineFacts(start: Start, reach: Reach, jsx: JsxClass): LineFacts {
   const tag = start.path.at(-1) as Node;
   const { code } = start;
-  const named = attributeNamed(tag, code.fragment ? "class" : "className");
+  const { key } = classKeysOf(code, tag, jsx);
+  const named = attributeNamed(tag, key);
   const expression = named ? expressionOf(named) : null;
   let attribute: LineFacts["attribute"] = { kind: "none" };
   if (named && expression) {
@@ -579,6 +587,7 @@ function lineFacts(start: Start, reach: Reach): LineFacts {
   }
   return {
     file: code.file,
+    key,
     tag: { start: tag.start, end: tag.end },
     attribute,
     props,
@@ -625,6 +634,7 @@ function lineMergesOf(
 interface Context {
   css: CssParse | null;
   entry: string | null;
+  jsx: JsxClass;
   /** The classes the active and absence proofs read; null where none can be. */
   onElement: ReadonlySet<string> | null;
   reach: Reach | null;
@@ -807,7 +817,7 @@ function literalAnswer(
         lineMerges: lineMergesOf(
           placement.setter,
           reach,
-          lineFacts(start, reach)
+          lineFacts(start, reach, ctx.jsx)
         ),
       };
     }
@@ -928,6 +938,7 @@ export const settersOf = Effect.fn("settersOf")(function* (
   const ctx: Context = {
     css: yield* project.postcss,
     entry,
+    jsx: project.jsx,
     reads: ask.reads ?? {},
     onElement: classesOn(ask.element, start, reach),
     reach,
@@ -943,7 +954,7 @@ export const settersOf = Effect.fn("settersOf")(function* (
   }
   return {
     placed: placed.kind === "start" ? placed.placed : "none",
-    line: start && reach ? lineFacts(start, reach) : null,
+    line: start && reach ? lineFacts(start, reach, project.jsx) : null,
     winners,
   };
 });
