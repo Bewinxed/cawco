@@ -18,6 +18,7 @@
  * - A file the compiler reports an error in is refused with its words.
  */
 
+import { tuneWords } from "@cawco/core/words/tune";
 import type { Code, Node, StyleBlock } from "./source";
 
 /** A message of the compiler's about the file. */
@@ -166,6 +167,7 @@ export function astroCode(file: string, text: string, parse: AstroParse): Code {
       {
         name: "Astro",
         why: "Astro's own global: its props come from a use site the page doesn't name",
+        said: tuneWords.fromAstroProps,
       },
     ],
   };
