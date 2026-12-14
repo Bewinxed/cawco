@@ -23,6 +23,11 @@ import { UNSHOWN_ELEMENTS } from "@cawco/core/pin-name";
 import type { PreviewElement } from "@cawco/core/preview/protocol";
 import { childElements, drawnBy, MutationWatch } from "@cawco/core/realm";
 import { interactionOf } from "@cawco/core/stage";
+import {
+  type SvelteFrame,
+  svelteLoc,
+  svelteParent,
+} from "@cawco/core/svelte-meta";
 import { quote } from "@cawco/providers/quote";
 import {
   EMBED_ARTIFACT,
@@ -162,21 +167,7 @@ interface Fiber {
   type?: { name?: string } | string;
 }
 
-/** One entry of Svelte's dev stack (`__svelte_meta.parent`): a block or a component's call site, its column 0-based. */
-interface DevStackEntry {
-  column: number;
-  componentTag?: string;
-  file: string;
-  line: number;
-  parent?: DevStackEntry | null;
-  type: string;
-}
-
 type DevElement = Element & {
-  __svelte_meta?: {
-    loc?: { file: string; line: number; column: number };
-    parent?: DevStackEntry | null;
-  };
   __vueParentComponent?: { type?: { __file?: string } };
 };
 
@@ -195,9 +186,13 @@ const onDisk = (file: string): boolean =>
   );
 
 /** The component call sites a Svelte element stands in, innermost first (its dev stack's `component` entries). */
-const svelteCalls = (el: DevElement): DevStackEntry[] => {
-  const calls: DevStackEntry[] = [];
-  for (let at = el.__svelte_meta?.parent; at; at = at.parent) {
+const svelteCalls = (el: Element): SvelteFrame[] => {
+  const calls: SvelteFrame[] = [];
+  for (
+    let at: SvelteFrame | null | undefined = svelteParent(el);
+    at;
+    at = at.parent
+  ) {
     if (at.type === "component") {
       calls.push(at);
     }
@@ -226,7 +221,7 @@ function sheetChain(el: Element): Pick<PageAnchor, "chain" | "sheet"> | null {
   }
   // The nearest element Svelte's dev compile marked (a tapped icon's <path> may carry none of its own).
   let marked: DevElement | null = el as DevElement;
-  while (marked && marked !== frame && !marked.__svelte_meta) {
+  while (marked && marked !== frame && !svelteLoc(marked)) {
     marked = marked.parentElement as DevElement | null;
   }
   const meta = marked && marked !== frame ? marked : null;
@@ -339,7 +334,7 @@ function reactSource(
 type Source = NonNullable<PreviewElement["source"]>;
 
 function sourceAt(el: DevElement, of: Source["of"]): Source | null {
-  const loc = el.__svelte_meta?.loc;
+  const loc = svelteLoc(el);
   if (loc && onDisk(loc.file)) {
     // Svelte's line is 1-based, its column 0-based.
     return { ...loc, column: loc.column + 1, framework: "svelte", of };
