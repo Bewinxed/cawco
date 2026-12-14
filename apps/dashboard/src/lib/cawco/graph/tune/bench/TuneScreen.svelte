@@ -21,8 +21,12 @@
   import SectionFrame from "#lib/cawco/project/settings/section-frame.svelte";
   import { SITUATIONS } from "#lib/cawco/project/settings/settings.fixtures.js";
   import WorkLands from "#lib/cawco/project/settings/WorkLands.svelte";
+  import SessionRow from "#lib/cawco/SessionRow.svelte";
   import SideSurface from "#lib/cawco/side/SideSurface.svelte";
+  import { runningRows } from "#lib/cawco/sidebar-fixture.js";
+  import { Badge } from "#lib/components/ui/badge/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
+  import SectionHeader from "#lib/components/ui/section-header/section-header.svelte";
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import {
     IconComment,
@@ -49,9 +53,22 @@
     | "gripHeld"
     | "sunk"
     | "waiting"
-    | "kept";
+    | "kept"
+    | "badge"
+    | "badgeUse"
+    | "row";
 
-  let { opens = "chosen" }: { opens?: Opens } = $props();
+  let {
+    opens = "chosen",
+    drawing: drawn = "lands",
+  }: {
+    opens?: Opens;
+    /** What the stage draws: the Where code goes card, or the rail's Running section (its count badge and session rows). */
+    drawing?: "lands" | "rail";
+  } = $props();
+
+  /** The rail's Running section, as the sidebar's fixture fleet lists it. */
+  const RUNNING = runningRows(Date.now());
 
   /** Under 640px the panel is a phone's sheet. */
   const phone = new MediaQuery(PHONE_QUERY);
@@ -255,6 +272,15 @@
     if (opens === "nothing") {
       return;
     }
+    if (opens === "badge" || opens === "badgeUse" || opens === "row") {
+      engine.chooseFirst(frame, opens === "row" ? "row" : "badge");
+      if (opens === "badgeUse") {
+        // The place the rail's heading passes in picked: a change writes there.
+        session.setSource("color:all", 3);
+        session.set("color:all", "--color-tx-2");
+      }
+      return;
+    }
     if (opens === "waiting") {
       engine.chooseFirst(frame, "retry");
       session.set("padding:x", "--spacing-items");
@@ -409,15 +435,35 @@
         }
       )}
     >
-      <SectionFrame section="git">
-        <WorkLands
-          onchange={() => undefined}
-          onretry={() => undefined}
-          pending={[]}
-          record={SITUATIONS["At rest"]}
-          refused={standing === "PickRefused" ? { landing: REFUSED_WORDS } : {}}
-        />
-      </SectionFrame>
+      {#if drawn === "rail"}
+        <div class="flex w-rail max-w-full flex-col gap-space-1">
+          <SectionHeader hue="var(--color-tx-2)" label="Running">
+            {#snippet right()}
+              <Badge variant="outline">{RUNNING.length}</Badge>
+            {/snippet}
+          </SectionHeader>
+          {#each RUNNING as row (row.id)}
+            <SessionRow
+              href="#{row.id}"
+              instance={row}
+              machineId={row.machineId}
+              title={row.title ?? ""}
+            />
+          {/each}
+        </div>
+      {:else}
+        <SectionFrame section="git">
+          <WorkLands
+            onchange={() => undefined}
+            onretry={() => undefined}
+            pending={[]}
+            record={SITUATIONS["At rest"]}
+            refused={standing === "PickRefused"
+              ? { landing: REFUSED_WORDS }
+              : {}}
+          />
+        </SectionFrame>
+      {/if}
     </div>
   </div>
 {/snippet}
@@ -429,11 +475,13 @@
     label="Preview"
     onclose={() => undefined}
     placement={phone.current ? "sheet" : "beside"}
-    title="Where code goes"
+    title={drawn === "rail" ? "Running" : "Where code goes"}
   >
     <div class="absolute inset-0" data-slot="graph-host">
       <DesignGraph
-        ask="Tune Where code goes at Pick refused"
+        ask={drawn === "rail"
+          ? "Tune the rail's Running section"
+          : "Tune Where code goes at Pick refused"}
         files={[FILE]}
         {frame}
         {link}
