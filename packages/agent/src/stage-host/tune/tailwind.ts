@@ -1,8 +1,10 @@
 /**
  * The project's Tailwind, as Tune asks it (click-to-tune-mechanics.md §2):
  * its design system loaded from the stylesheet the page's utility rule came
- * from, with the project's own `@tailwindcss/node` (the way Tailwind's own
- * tools load a project: prettier-plugin-tailwindcss, the language server).
+ * from, with the project's own install (the way Tailwind's own tools load a
+ * project: prettier-plugin-tailwindcss, the language server): v4's
+ * `@tailwindcss/node`, or a v3 project's config through its own
+ * `tailwindcss` (tailwind-v3.ts), picked by the major it has installed.
  * It answers what Tailwind knows: which property a class sets and from
  * which token, the class that sets a property from another token with the
  * same variants, the breakpoints, and the order Tailwind writes classes in.
@@ -14,12 +16,17 @@ import { readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import type { Candidate, DesignSystem, Written } from "./tailwind-system";
+import { isTailwind3, loadTailwind3 } from "./tailwind-v3";
+
+export type { Written } from "./tailwind-system";
 
 /** Per-design-system caches so repeated candidate parses and CSS compilations stay O(1) across clicks. */
 interface TailwindCache {
   breakpointsSet: Set<string>;
   css: Map<string, string | null>;
-  order: Map<string, bigint | null>;
+  /** Whether one class is written after another, by `next\0before`. */
+  order: Map<string, boolean>;
   parsed: Map<string, readonly Candidate[]>;
   step: Map<string, string | null>;
   written: Map<string, Written[] | null>;
@@ -95,24 +102,8 @@ export function cssOfMany(
   return out;
 }
 
-/** What Tune uses of a parsed candidate (Tailwind v4 `Candidate`). */
-interface Candidate {
-  important: boolean;
-  kind: "static" | "functional" | "arbitrary";
-  modifier?: { kind: string; value: string } | null;
-  property?: string;
-  raw: string;
-  root?: string;
-  value?:
-    | { fraction?: string | null; kind: "named"; value: string }
-    | { dataType?: string | null; kind: "arbitrary"; value: string }
-    | string
-    | null;
-  variants: { kind: string; root?: string }[];
-}
-
 /** What Tune uses of Tailwind v4's design system (`tailwindcss` `DesignSystem`). */
-interface DesignSystem {
+interface V4System {
   candidatesToCss: (classes: string[]) => (string | null)[];
   getClassList: () => [string, unknown][];
   getClassOrder: (classes: string[]) => [string, bigint | null][];
@@ -120,13 +111,6 @@ interface DesignSystem {
   theme: {
     namespace: (namespace: string) => Map<string | null, string>;
   };
-}
-
-/** One declaration a class writes, with the group rules round it (outermost first). */
-export interface Written {
-  conditions: string[];
-  property: string;
-  value: string;
 }
 
 /** A design system loaded from one stylesheet, with what Tune reads of it once. */
@@ -141,6 +125,9 @@ export interface Tailwind {
 const DECLARATION = /([\w-]+)\s*:\s*([^;{}]+?)\s*(?:;|(?=\}))/gu;
 const AT_RULE = /^\s*(@[^{]+?)\s*\{/u;
 const VAR_OF = /^var\(\s*(--[\w-]+)\s*(?:,[^)]*)?\)$/u;
+const VAR_IN = /var\(\s*(--[\w-]+)/gu;
+const VALUE_PUNCTUATION = /\s*([(),/*+])\s*/gu;
+const SPACE_RUNS = /\s+/gu;
 const PX = /^(-?\d*\.?\d+)px$/u;
 const REM = /^(-?\d*\.?\d+)rem$/u;
 /** The root font size a `rem` breakpoint is read at: a media query's `rem` is the initial font size (Media Queries 4, "Relative lengths"). */
@@ -195,6 +182,40 @@ const conditionsOf = (stack: (string | null)[]): string[] =>
 export const tokenOf = (value: string): string | null =>
   value.trim().match(VAR_OF)?.[1] ?? null;
 
+/** A value as written, its spacing and case set aside. */
+export const valueKey = (value: string): string =>
+  value
+    .trim()
+    .toLowerCase()
+    .replace(VALUE_PUNCTUATION, "$1")
+    .replace(SPACE_RUNS, " ");
+
+/**
+ * The token class `candidate` stands on where it serves declaration
+ * `written` (one of `all`, the declarations of the property it prints):
+ * the one its value is, else, where a plugin printed the property more than
+ * once, the token another of them reads whose theme value the served one
+ * is; null for none.
+ */
+export const servedToken = (
+  tw: Tailwind,
+  candidate: string,
+  written: Written,
+  all: readonly Written[]
+): string | null => {
+  const value = valueKey(written.value);
+  return (
+    tw.system.tokensOf(candidate, written).whole ??
+    all
+      .map((each) => tw.system.tokensOf(candidate, each).whole)
+      .find(
+        (read) =>
+          read !== null && valueKey(themeValueOf(tw, read) ?? "") === value
+      ) ??
+    null
+  );
+};
+
 /**
  * The declaration of a property a class serves where Tailwind prints the
  * property more than once for it (a plugin's rule and core's, merged in one
@@ -208,7 +229,7 @@ export const servedAt = (
   all.length > 1 && at !== null && at < all.length ? all[at] : all.at(-1);
 
 /** A theme token's value as the project's theme declares it (`8px` for `--radius-sm`); null for a token the theme doesn't declare. */
-export function themeValueOf(tw: Tailwind, token: string): string | null {
+function themeValueOf(tw: Tailwind, token: string): string | null {
   const name = token.slice(2);
   for (let at = name.indexOf("-"); at > 0; at = name.indexOf("-", at + 1)) {
     const value = tw.system.theme
@@ -286,7 +307,7 @@ export const forgetTailwind = (): void => loaded.clear();
 
 /**
  * The project's design system as stylesheet `entry` (absolute) declares
- * it; null where the project has no Tailwind 4 or the stylesheet declares
+ * it; null where the project has no Tailwind or the stylesheet declares
  * none. A failed load is said, never kept.
  */
 export function tailwindAt(
@@ -307,7 +328,7 @@ export function tailwindAt(
 type LoadDesignSystem = (
   css: string,
   options: { base: string }
-) => Promise<DesignSystem>;
+) => Promise<V4System>;
 
 /** Cached dynamic imports of `@tailwindcss/node` by resolved module path. */
 const loaders = new Map<string, Promise<LoadDesignSystem | null>>();
@@ -340,14 +361,28 @@ export const preloadTailwindModule = (root: string): Promise<void> =>
     () => undefined
   );
 
+/**
+ * The design system stylesheet `entry` loads, by the major of the
+ * project's own `tailwindcss`: v3's context from its config
+ * (tailwind-v3.ts), else v4's design system from `@tailwindcss/node`.
+ */
 async function load(root: string, entry: string): Promise<Tailwind | null> {
+  if (isTailwind3(root)) {
+    const v3 = loadTailwind3(root, entry);
+    return v3 ? withBreakpoints(entry, v3.system) : null;
+  }
   const loadDesignSystem = await tailwindLoader(root);
   if (!loadDesignSystem) {
     return null;
   }
-  const system = await loadDesignSystem(readFileSync(entry, "utf8"), {
+  const v4 = await loadDesignSystem(readFileSync(entry, "utf8"), {
     base: dirname(entry),
   });
+  return withBreakpoints(entry, fromV4(v4));
+}
+
+/** A design system with what Tune reads of it once: its breakpoints. */
+function withBreakpoints(entry: string, system: DesignSystem): Tailwind {
   const breakpoints = [...system.theme.namespace("--breakpoint")]
     .flatMap(([name, value]) => {
       const px = name === null ? null : pxOf(value);
@@ -356,6 +391,45 @@ async function load(root: string, entry: string): Promise<Tailwind | null> {
     .sort((a, b) => a.px - b.px);
   return { entry, system, breakpoints };
 }
+
+/** The `--shadow-*` token a v4 `shadow-<key>` class inlines its theme value from (v4 writes a shadow's value into `--tw-shadow`, never its `var()`); null for another class. */
+function themeShadowOf(system: V4System, candidate: string): string | null {
+  const [parsed] = system.parseCandidate(baseOf(candidate).base);
+  const key =
+    parsed?.kind === "functional" &&
+    parsed.root === "shadow" &&
+    typeof parsed.value === "object" &&
+    parsed.value?.kind === "named"
+      ? parsed.value.value
+      : null;
+  return key !== null && system.theme.namespace("--shadow").has(key)
+    ? `--shadow-${key}`
+    : null;
+}
+
+/** v4's design system as Tune asks it: its theme's tokens are the custom properties its values read. */
+const fromV4 = (system: V4System): DesignSystem => ({
+  candidatesToCss: (classes) => system.candidatesToCss(classes),
+  getClassList: () => system.getClassList().map(([name]) => name),
+  getClassOrder: (classes) => system.getClassOrder(classes),
+  parseCandidate: (candidate) => system.parseCandidate(candidate),
+  theme: {
+    declared: true,
+    namespace: (namespace) => system.theme.namespace(namespace),
+  },
+  tokensOf: (candidate, written) => {
+    const within = [...written.value.matchAll(VAR_IN)].flatMap(([, token]) =>
+      token ? [token] : []
+    );
+    const shadow = reaches(written.property, "box-shadow")
+      ? themeShadowOf(system, candidate)
+      : null;
+    return {
+      whole: tokenOf(written.value),
+      within: shadow ? [...within, shadow] : within,
+    };
+  },
+});
 
 /** A class's base: the class without its variants (`desk:hover:p-3!` → `p-3!`), split at the top level. */
 export const baseOf = (
@@ -450,8 +524,10 @@ function computeStepClass(
   if (!parsed) {
     return null;
   }
-  const bang = parsed.important ? "!" : "";
-  const wholeOf = (one: string): string => `${variants}${one}${bang}`;
+  // Importance kept where the class writes it: before the utility (v3, and v4's old form) or after it.
+  const lead = base.startsWith("!") ? "!" : "";
+  const bang = parsed.important && !lead ? "!" : "";
+  const wholeOf = (one: string): string => `${variants}${lead}${one}${bang}`;
   const made = (one: string): string | null => {
     const whole = wholeOf(one);
     return readsToken(tw, whole, token, property) ? whole : null;
@@ -514,63 +590,34 @@ function familyClasses(tw: Tailwind, family: string): string[] {
   if (!classes) {
     classes = tw.system
       .getClassList()
-      .map(([name]) => name)
       .filter((name) => name.startsWith(family));
     kept.set(family, classes);
   }
   return classes;
 }
 
-const SHADOW_NS = "--shadow";
-const SHADOW_PREFIX = `${SHADOW_NS}-`;
-
-/** Whether class `candidate` is a Tailwind v4 `shadow-<key>` utility matching `--shadow-<key>` (Tailwind v4 inlines shadow theme values into `--tw-shadow`). */
-export const isThemeShadowClass = (
-  tw: Tailwind,
-  candidate: string,
-  token: string
-): boolean => {
-  if (!token.startsWith(SHADOW_PREFIX)) {
-    return false;
-  }
-  const key = token.slice(SHADOW_PREFIX.length);
-  if (!tw.system.theme.namespace(SHADOW_NS).has(key)) {
-    return false;
-  }
-  const { base } = baseOf(candidate);
-  const [parsed] = parseCandidate(tw, base);
-  return (
-    parsed?.kind === "functional" &&
-    parsed.root === "shadow" &&
-    typeof parsed.value === "object" &&
-    parsed.value !== null &&
-    parsed.value.kind === "named" &&
-    parsed.value.value === key
-  );
-};
-
-/** Whether class `candidate` writes `var(token)` (or an inlined Tailwind v4 shadow token) for a declaration that reaches `property`. */
+/** Whether class `candidate` writes `token` (its `var()`, or the theme value a v3 utility draws by the token's key) in a declaration that reaches `property`. */
 const readsToken = (
   tw: Tailwind,
   candidate: string,
   token: string,
   property: string
-): boolean => {
-  const written = writtenBy(tw, candidate) ?? [];
-  if (
-    written.some(
-      (one) =>
-        reaches(one.property, property) && one.value.includes(`var(${token}`)
-    )
-  ) {
-    return true;
-  }
-  return (
-    property === "box-shadow" &&
-    written.some((one) => reaches(one.property, "box-shadow")) &&
-    isThemeShadowClass(tw, candidate, token)
+): boolean =>
+  (writtenBy(tw, candidate) ?? []).some(
+    (one) =>
+      reaches(one.property, property) &&
+      tw.system.tokensOf(candidate, one).within.includes(token)
   );
-};
+
+/** Whether class `candidate` writes `token` in any declaration: the step a written class stands for. */
+export const readsStep = (
+  tw: Tailwind,
+  candidate: string,
+  token: string
+): boolean =>
+  (writtenBy(tw, candidate) ?? []).some((one) =>
+    tw.system.tokensOf(candidate, one).within.includes(token)
+  );
 
 /** Whether a declaration of `written` sets longhand `longhand`: itself, a shorthand of it, or a logical name of it. */
 export const reaches = (written: string, longhand: string): boolean =>
@@ -668,7 +715,10 @@ const NAMES_OF: Record<string, string[]> = {
 /**
  * Whether `next` stands after `before` in the stylesheet Tailwind writes
  * (its own class order): a class that is joined, not merged, beside
- * another of the same property wins only when it is written later.
+ * another of the same property wins only when it is written later. Both
+ * are ranked in one ask: Tailwind ranks a list against itself (v4's and
+ * v3's `getClassOrder` number the list's rules in sheet order from 0), so
+ * ranks from two asks don't compare.
  */
 export const writtenAfter = (
   tw: Tailwind,
@@ -676,23 +726,17 @@ export const writtenAfter = (
   before: string
 ): boolean => {
   const { order } = cacheOf(tw);
-  const missing: string[] = [];
-  if (!order.has(next)) {
-    missing.push(next);
+  const key = `${next}\0${before}`;
+  let after = order.get(key);
+  if (after === undefined) {
+    const ranks = new Map(tw.system.getClassOrder([next, before]));
+    const a = ranks.get(next);
+    const b = ranks.get(before);
+    after =
+      a !== null && a !== undefined && b !== null && b !== undefined && a > b;
+    order.set(key, after);
   }
-  if (before !== next && !order.has(before)) {
-    missing.push(before);
-  }
-  if (missing.length > 0) {
-    for (const [name, rank] of tw.system.getClassOrder(missing)) {
-      order.set(name, rank);
-    }
-  }
-  const a = order.get(next);
-  const b = order.get(before);
-  return (
-    a !== null && a !== undefined && b !== null && b !== undefined && a > b
-  );
+  return after;
 };
 
 /**
