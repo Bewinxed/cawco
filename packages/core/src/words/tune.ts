@@ -18,6 +18,9 @@ export const tuneWords = {
   /** The element's inline style is built by code (`:style="{ … }"`, `style={{ … }}`): only a style written as text is written. */
   styleComputed: (code: string, at: string) =>
     `${at} sets this style in code (\`${code}\`).`,
+  /** An Astro component's class read off its props: given at a use site, which Astro renders on the server and the page never names. */
+  fromAstroProps:
+    "the class comes from the props this component is given (`Astro.props`)",
   /** An object key that is a variable's own name (`{ active }`). */
   shorthandKey: (name: string, at: string) =>
     `${at} takes the class name from the variable \`${name}\`.`,
