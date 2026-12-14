@@ -256,6 +256,9 @@ export function moduleFrame(code: Code): Map<string, Binding> {
       component: null,
     });
   }
+  for (const one of code.opaque ?? []) {
+    frame.set(one.name, { kind: "opaque", why: one.why });
+  }
   for (const raw of code.programs.flatMap((one) => listAt(one, "body"))) {
     const statement =
       raw.type === "ExportNamedDeclaration" ||
