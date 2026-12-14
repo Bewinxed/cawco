@@ -10383,6 +10383,7 @@ public enum OpenEnums {
     public enum StageToolchain: OpenEnum {
         case astro
         case nuxt
+        case tune
         case vite
         /// A value this app does not know: a newer hub's.
         case unrecognized(String)
@@ -10391,6 +10392,7 @@ public enum OpenEnums {
             switch rawValue {
             case "astro": self = .astro
             case "nuxt": self = .nuxt
+            case "tune": self = .tune
             case "vite": self = .vite
             default: self = .unrecognized(rawValue)
             }
@@ -10400,6 +10402,7 @@ public enum OpenEnums {
             switch self {
             case .astro: "astro"
             case .nuxt: "nuxt"
+            case .tune: "tune"
             case .vite: "vite"
             case let .unrecognized(rawValue): rawValue
             }
@@ -10409,7 +10412,7 @@ public enum OpenEnums {
             if case .unrecognized = self { true } else { false }
         }
 
-        public static let allCases: [Self] = [.astro, .nuxt, .vite]
+        public static let allCases: [Self] = [.astro, .nuxt, .tune, .vite]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)
