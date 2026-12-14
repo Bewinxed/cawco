@@ -673,6 +673,27 @@ function putBack(abs: string, file: string, puts: Checked[]): Checked[] {
 }
 
 /** A keep written (core stage-tune `TuneKeep`): each change, or why it was refused; each write it asks to put back, put back. */
+/**
+ * A file's writes with `one` taken in: one that makes the same text at the
+ * same span as a write already there (two parts one class sets, as
+ * `space-y-4` sets a margin's start and end) is that write, answering for
+ * both changes.
+ */
+function withWrite(writes: Checked[], one: Checked): Checked[] {
+  const same = writes.find(
+    (each) =>
+      each.made === one.made &&
+      each.spot.start === one.spot.start &&
+      each.spot.end === one.spot.end &&
+      each.spot.text === one.spot.text
+  );
+  if (!same) {
+    return [...writes, one];
+  }
+  same.changes.push(...one.changes);
+  return writes;
+}
+
 export async function tuneWritten(
   root: string,
   keep: TuneKeep
@@ -694,7 +715,7 @@ export async function tuneWritten(
       refusals.push(read);
       continue;
     }
-    byFile.set(read.abs, [...(byFile.get(read.abs) ?? []), read.checked]);
+    byFile.set(read.abs, withWrite(byFile.get(read.abs) ?? [], read.checked));
   }
   const { refusals: unread, removing } = removings(root, removes);
   refusals.push(...unread);
