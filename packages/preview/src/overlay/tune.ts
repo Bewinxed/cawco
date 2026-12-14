@@ -40,6 +40,7 @@ import {
   TUNE_SIDES,
   type TuneAsk,
   type TuneBeaten,
+  type TuneCall,
   type TuneChange,
   type TuneChecked,
   type TuneCovers,
@@ -673,6 +674,36 @@ const fileFrom = (file: string, root: string): string =>
   root && file.startsWith(`${root}/`)
     ? file.slice(root.length + 1)
     : file.replace(LEADING_SLASHES, "");
+
+/**
+ * A use site as the page compares it: its place's key, or, for a Vue use
+ * site the page names by its file alone (line 0, tune-choose.ts
+ * `vueCalls`), its file and its component's.
+ */
+const callKey = (call: TuneCall, root: string): string =>
+  call.line === 0
+    ? `${fileFrom(call.file, root)}:0:0:${fileFrom(call.component, root)}`
+    : keyOf(call, root);
+
+/**
+ * Whether `keys` (an element's place and use sites, {@link callKey}) hold a
+ * reach's place: its own key, or, where the chosen element's Vue use site
+ * in that file has no line, that use site's (the host placed it there).
+ */
+const holdsPlace = (
+  keys: string[],
+  one: { el: Element; root: string },
+  place: TuneStamp
+): boolean => {
+  if (keys.includes(keyOf(place, one.root))) {
+    return true;
+  }
+  const file = fileFrom(place.file, one.root);
+  const vue = callsOf(one.el).find(
+    (call) => call.line === 0 && fileFrom(call.file, one.root) === file
+  );
+  return vue !== undefined && keys.includes(callKey(vue, one.root));
+};
 
 /** Every element drawn at `key`, found by a native selector (its tag, the classes it must carry) and then its stamp. */
 const stamped = (key: string, root: string, selector: string): Element[] =>
@@ -2210,11 +2241,14 @@ export function startTune(deps: TuneDeps) {
         );
       case "call": {
         const mine = stampOf(one.el);
-        const call = keyOf(reach.call, root);
         return (
           mine !== null &&
           own === keyOf(mine, root) &&
-          callsOf(at).some((each) => keyOf(each, root) === call)
+          holdsPlace(
+            callsOf(at).map((each) => callKey(each, root)),
+            one,
+            reach.call
+          )
         );
       }
       case "stamps": {
@@ -2223,13 +2257,13 @@ export function startTune(deps: TuneDeps) {
         }
         const keys = [
           ...(own ? [own] : []),
-          ...callsOf(at).map((each) => keyOf(each, root)),
+          ...callsOf(at).map((each) => callKey(each, root)),
         ];
         return (
-          reach.stamps.some((each) => keys.includes(keyOf(each, root))) &&
+          reach.stamps.some((each) => holdsPlace(keys, one, each)) &&
           !reach.except.some(
             (each) =>
-              keys.includes(keyOf(each.stamp, root)) &&
+              holdsPlace(keys, one, each.stamp) &&
               (each.any.length === 0 ||
                 each.any.some((name) => at.classList.contains(name)))
           )
