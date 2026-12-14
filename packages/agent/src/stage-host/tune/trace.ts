@@ -70,7 +70,7 @@ import {
   valueParts,
 } from "./css-source";
 import { rulesMatching, stylesheetsIn } from "./rule-search";
-import { manifestTailwind, type Step, stepsOf } from "./scale";
+import { manifestTailwind, type Step, stepCss, stepsOf } from "./scale";
 import { TuneProject } from "./setter/project";
 import {
   type LineFacts,
@@ -108,11 +108,11 @@ import {
 import {
   baseOf,
   cssOfMany,
-  inlinedToken,
   PLAIN,
   reaches,
   rootSwapped,
   servedAt,
+  servedToken,
   stepClass,
   type Tailwind,
   tailwindAt,
@@ -584,20 +584,9 @@ function servedOf(
   if (!written) {
     return UNSERVED;
   }
-  const value = valueKey(written.value);
-  const reads =
-    inlinedToken(tw, token, written.value) ??
-    tokenOf(written.value) ??
-    all
-      .map((each) => tokenOf(each.value))
-      .find(
-        (read) =>
-          read !== null && valueKey(themeValueOf(tw, read) ?? "") === value
-      ) ??
-    null;
   return {
     at,
-    reads,
+    reads: servedToken(tw, token, written, all),
     written: { property: written.property, value: written.value },
   };
 }
@@ -1320,7 +1309,7 @@ const candidateOf = (place: {
 }): string =>
   `${place.set ? `\`${place.set}\` at ` : ""}${place.at}${place.note ? ` (${place.note})` : ""}`;
 
-/** A source an `agent` change is drawn by and never written: each step's `var()` inline on the element, so its control behaves as a write's. */
+/** A source an `agent` change is drawn by and never written: each step's CSS ({@link stepCss}) inline on the element, so its control behaves as a write's. */
 function drawnSource(part: Part): TuneSource {
   const { winner, steps, ctx } = part;
   const longhands = winner.sides.map((side) =>
@@ -1340,7 +1329,7 @@ function drawnSource(part: Part): TuneSource {
       steps: Object.fromEntries(
         steps.map((step) => [
           step.token,
-          longhands.map((one): [string, string] => [one, `var(${step.token})`]),
+          longhands.map((one): [string, string] => [one, stepCss(step)]),
         ])
       ),
       css: {},
@@ -1874,22 +1863,26 @@ function ruleRunnerUp(
   value: string,
   classes: string[]
 ): { keys: Record<string, string>; step: string } | null {
-  const token = tokenOf(value);
+  const { winner } = part;
+  const longhands = winner.sides.map((side) =>
+    longhandOf(winner.property, side)
+  );
+  const served = classes.map((one) => {
+    const read = servedOf(tw, one, longhands[0] ?? "", value);
+    return read === UNSERVED ? null : read;
+  });
+  // The token its value is, or the one its class serves it from (a v3 theme value is no variable).
+  const token =
+    tokenOf(value) ?? served.find((one) => one?.reads)?.reads ?? null;
   const step = part.steps.find((one) => one.token === token);
   if (step) {
     const keys = lineKeys({ ...part, steps: [step] }, part.band);
     return keys[step.token] ? { keys, step: step.token } : null;
   }
-  const { winner } = part;
-  const longhands = winner.sides.map((side) =>
-    longhandOf(winner.property, side)
-  );
-  for (const one of classes) {
-    const served = servedOf(tw, one, longhands[0] ?? "", value);
+  for (const [index, one] of classes.entries()) {
+    const read = served[index];
     const made =
-      root && served && served !== UNSERVED
-        ? rootSwapped(tw, one, root, longhands, served.at)
-        : null;
+      root && read ? rootSwapped(tw, one, root, longhands, read.at) : null;
     if (made) {
       const keyed = manualStep(value);
       return { keys: { [keyed]: made }, step: keyed };
@@ -2311,7 +2304,7 @@ const prefixed = (
     ])
   );
 
-/** A rule written in a file: its declaration's value, or the part of it the sides take, replaced by the step's `var()`; under a band, a rule of its own after it. */
+/** A rule written in a file: its declaration's value, or the part of it the sides take, replaced by the step's CSS ({@link stepCss}); under a band, a rule of its own after it. */
 function ruleSource(
   part: Part,
   setter: Extract<Setter, { kind: "rule" }>,
@@ -2328,10 +2321,10 @@ function ruleSource(
   const spot = valueSpot(found, winner.sides, at, pinOf(part, ""));
   const keys: Record<string, string> = {};
   for (const step of steps) {
-    keys[step.token] = `var(${step.token})`;
+    keys[step.token] = stepCss(step);
   }
   const declared = (token: string): [string, string][] => {
-    const value = `${found.text.slice(spot.whole.start, spot.start)}var(${token})${found.text.slice(spot.end, spot.whole.end)}`;
+    const value = `${found.text.slice(spot.whole.start, spot.start)}${keys[token]}${found.text.slice(spot.end, spot.whole.end)}`;
     return [[found.property, value.replace(IMPORTANT_TAIL, "")]];
   };
   const stepsDeclared = Object.fromEntries(
@@ -2388,7 +2381,7 @@ function ruleSource(
         steps: Object.fromEntries(
           Object.keys(keys).map((token) => [
             token,
-            longhands.map((one): [string, string] => [one, `var(${token})`]),
+            longhands.map((one): [string, string] => [one, keys[token] ?? ""]),
           ])
         ),
         css: {},
@@ -2434,7 +2427,7 @@ function ruleSource(
   };
 }
 
-/** An inline style on the stamped tag: its value for the property replaced by the step's `var()`. */
+/** An inline style on the stamped tag: its value for the property replaced by the step's CSS ({@link stepCss}). */
 function inlineSource(
   part: Part,
   setter: Extract<Setter, { kind: "inline" }>,
@@ -2454,7 +2447,7 @@ function inlineSource(
   const spot = valueSpot(found, winner.sides, at, pinOf(part, ""));
   const keys: Record<string, string> = {};
   for (const step of steps) {
-    keys[step.token] = `var(${step.token})`;
+    keys[step.token] = stepCss(step);
   }
   const plan: TunePlan = {
     tailwind: twEntry(ctx),
@@ -2491,7 +2484,7 @@ function inlineSource(
           [
             [
               found.property,
-              `${code.text.slice(spot.whole.start, spot.start)}var(${token})${code.text.slice(spot.end, spot.whole.end)}`,
+              `${code.text.slice(spot.whole.start, spot.start)}${keys[token]}${code.text.slice(spot.end, spot.whole.end)}`,
             ] as [string, string],
           ],
         ])
@@ -2616,7 +2609,8 @@ function lineKeys(part: Part, band: Band): Record<string, string> {
   const root = utilityRoot(winner.property, winner.sides);
   const keys = classKeys(steps, (step) => {
     if (setter.link.variable) {
-      return `[${setter.link.variable}:var(${step.token})]`;
+      // An arbitrary value's spaces are written as Tailwind reads them: underscores.
+      return `[${setter.link.variable}:${stepCss(step).replaceAll(" ", "_")}]`;
     }
     if (setter.kind === "class") {
       const covered = sidesSet(winner.property, setter.written.property);
@@ -2968,7 +2962,7 @@ function styleSource(part: Part, code: Code, element: Node): TuneSource {
     : directiveNames(winner.property, winner.sides, ctx.ask.across);
   const keys: Record<string, string> = {};
   for (const step of steps) {
-    keys[step.token] = `var(${step.token})`;
+    keys[step.token] = stepCss(step);
   }
   const name = tagNameOf(element);
   const write = properties.map((one) => ` style:${one}="{step}"`).join("");
@@ -3007,7 +3001,7 @@ function styleSource(part: Part, code: Code, element: Node): TuneSource {
       steps: Object.fromEntries(
         Object.keys(keys).map((token) => [
           token,
-          properties.map((one): [string, string] => [one, `var(${token})`]),
+          properties.map((one): [string, string] => [one, keys[token] ?? ""]),
         ])
       ),
       css: {},
@@ -3892,6 +3886,7 @@ export async function traced(
     ctx.tw?.entry ?? null
   ));
   const scales: Record<string, TuneStepName[]> = {};
+  const pageDeclared = new Set(ask.declared);
   const parts = await Promise.all(
     ask.winners.map((winner) => tracePart(ctx, winner))
   );
@@ -3899,7 +3894,11 @@ export async function traced(
   for (const [index, one] of parts.entries()) {
     const winner = ask.winners[index];
     if (winner) {
+      // A step carries its value where it is no custom property (Tailwind v3) or the page can't resolve its token (no rule declares it: `@theme inline`, or no class the build met uses it): the page measures and draws that in its place.
       scales[winner.property] ??= one.steps.map((step) => {
+        if (step.value !== undefined || pageDeclared.has(step.token)) {
+          return step;
+        }
         const value = ctx.tw ? themeValueOf(ctx.tw, step.token) : null;
         return value === null ? step : { ...step, value };
       });
