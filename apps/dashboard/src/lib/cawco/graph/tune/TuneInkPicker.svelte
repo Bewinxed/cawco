@@ -53,7 +53,7 @@
     );
   };
 
-  const disabled = $derived(view.stop !== null || view.steps.length === 0);
+  const disabled = $derived(view.pending || view.steps.length === 0);
   const inline = $derived(view.steps.length <= INLINE_MAX);
   const clearActive = $derived(
     allowClear &&
@@ -180,13 +180,17 @@
       intent={offWarn ? "caution" : undefined}
       onpointerleave={clearPoint}
     >
+      <!-- The swatches hold the strip's first line; the value's name stands
+           beside them only where it fits whole, else it wraps to a second
+           line the strip clips: it gives way, never cut to a letter. The
+           picked swatch's ring and each swatch's tip still name it. -->
       <div
-        class="flex min-w-0 flex-1 items-center justify-between gap-items px-items"
+        class="flex h-full min-w-0 flex-1 flex-wrap content-start items-center justify-between gap-x-space-2 overflow-hidden px-space-2"
       >
         <!-- biome-ignore lint/a11y/useSemanticElements: <fieldset> carries browser-default chrome and flex quirks inside a compact strip -->
         <div
           aria-label={label}
-          class="flex flex-none items-center gap-inside"
+          class="flex h-full flex-none items-center gap-space-1"
           role="group"
         >
           {#if allowClear}
@@ -353,20 +357,20 @@
             {#snippet children(tip)}
               <span
                 {...tip}
-                class="flex min-w-0 items-center gap-inside type-code text-caution"
+                class="flex h-full flex-none items-center gap-space-1 type-code whitespace-nowrap text-caution"
               >
                 <span
                   aria-hidden="true"
                   class="size-1 flex-none rounded-pill bg-caution"
                 ></span>
-                <span class="truncate">{shownName}</span>
+                <span>{shownName}</span>
               </span>
             {/snippet}
           </Tip>
         {:else if shownName}
           <span
             class={[
-              "min-w-0 truncate type-meta select-none",
+              "flex h-full flex-none items-center type-meta whitespace-nowrap select-none",
               hovered || view.changed ? "text-accent" : "text-tx-3",
             ]}>{shownName}</span
           >
