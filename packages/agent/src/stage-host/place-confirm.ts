@@ -196,6 +196,7 @@ export function confirmedAsk(root: string, ask: TuneAsk): TuneAsk {
       chain: winner.chain.map((link) => ({
         ...link,
         holder: link.holder ? confirmedHolder(root, read, link.holder) : null,
+        bearer: link.bearer ? confirmedHolder(root, read, link.bearer) : null,
       })),
     })),
   };
