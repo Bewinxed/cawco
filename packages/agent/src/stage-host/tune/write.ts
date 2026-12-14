@@ -25,7 +25,6 @@ import { isAbsolute, relative, resolve } from "node:path";
 import {
   isManualStep,
   isRemoveStep,
-  longhandOf,
   manualValueOf,
   planKeyOf,
   plannedText,
@@ -49,10 +48,10 @@ import {
 } from "@cawco/core/stage-tune";
 import { tuneWords as words } from "@cawco/core/words/tune";
 import { z } from "zod";
-import { stepsOf } from "./scale";
+import { type Step, stepCss, stepsOf } from "./scale";
 import {
   baseOf,
-  readsToken,
+  readsStep,
   type Tailwind,
   tailwindAt,
   writtenBy,
@@ -111,36 +110,30 @@ const removePin =
   (said: string): string =>
     words.removePin(span.file, plan.property, span.text, said);
 
-/** Whether `token` is a step of `scale` as the project lists it now: the manifest's list, the theme's namespaces, or the family's custom properties. */
-function onScale(
+/** Step `token` of `scale` as the project lists it now: the manifest's list, the theme's namespaces, or the family's custom properties; undefined off the scale. */
+const onScale = (
   root: string,
   scale: TuneScale,
   token: string,
   tw: Tailwind | null
-): boolean {
-  const steps = stepsOf(root, scale, token, tw, [token]);
-  return steps.some((one) => one.token === token);
-}
+): Step | undefined =>
+  stepsOf(root, scale, token, tw, [token]).find((one) => one.token === token);
 
-/** Whether a step's text writes `token` and nothing else: its `var()`, or classes Tailwind makes of which one reads it. */
-function writesStep(
-  text: string,
-  token: string,
-  tw: Tailwind | null,
-  longhand: string
-): boolean {
-  if (text === `var(${token})`) {
+/** Whether a step's text writes `step` and nothing else: its CSS ({@link stepCss}), or classes Tailwind makes of which one reads its token. */
+function writesStep(text: string, step: Step, tw: Tailwind | null): boolean {
+  const { token } = step;
+  if (text === stepCss(step)) {
     return true;
   }
   if (!tw) {
     return false;
   }
   const classes = text.split(SPACES).filter(Boolean);
-  // A class reads the token by name, by its theme value (`@theme inline`), or as Tailwind inlines a theme shadow (tailwind.ts `readsToken`).
+  // A class reads the token as its design system says (tailwind.ts `readsStep`): by name, by an `@theme inline` value, an inlined shadow, a v3 theme key.
   return (
     classes.length > 0 &&
     classes.every((one) => writtenBy(tw, one) !== null) &&
-    classes.some((one) => readsToken(tw, one, token, longhand))
+    classes.some((one) => readsStep(tw, one, token))
   );
 }
 
@@ -205,15 +198,8 @@ function validStepWrite(
   tw: Tailwind | null
 ): boolean {
   if (!isManualStep(step)) {
-    return (
-      onScale(root, SCALE_OF[plan.property], step, tw) &&
-      writesStep(
-        key,
-        step,
-        tw,
-        longhandOf(plan.property, plan.sides[0] ?? "all")
-      )
-    );
+    const onStep = onScale(root, SCALE_OF[plan.property], step, tw);
+    return onStep !== undefined && writesStep(key, onStep, tw);
   }
   const raw = manualValueOf(step);
   if (raw === null || validManualValue(plan.property, raw) === null) {
