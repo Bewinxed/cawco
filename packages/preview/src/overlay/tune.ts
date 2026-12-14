@@ -434,20 +434,22 @@ const wrapIn = (el: Element): HTMLElement => {
   return wrap;
 };
 
+/** A step's measure node: the step's value where it carries one (a token the page can't resolve), else its token's `var()`. */
 function createMeasureProbe(
   wrap: HTMLElement,
   property: TuneProperty,
   kind: MeasureKind,
   longhand: string,
-  token: string
+  step: TuneStepName
 ): ProbeNode {
+  const value = step.value ?? `var(${step.token})`;
   const doc = wrap.ownerDocument;
   const child = doc.createElement("cawco-tune-measure");
   child.style.cssText = MEASURE_STYLE;
   if (kind === "color") {
     const holder = doc.createElement("cawco-tune-measure");
     holder.style.setProperty("color", SENTINEL.color, "important");
-    child.style.setProperty("color", `var(${token})`);
+    child.style.setProperty("color", value);
     holder.append(child);
     wrap.append(holder);
     return { child, kind, longhand };
@@ -455,10 +457,10 @@ function createMeasureProbe(
   if (kind === "font") {
     const holder = doc.createElement("cawco-tune-measure");
     holder.style.setProperty("font-size", SENTINEL["font-size"], "important");
-    child.style.setProperty("font", `var(${token})`);
+    child.style.setProperty("font", value);
     const fallback = doc.createElement("cawco-tune-measure");
     fallback.style.cssText = MEASURE_STYLE;
-    fallback.style.setProperty("font-size", `var(${token})`);
+    fallback.style.setProperty("font-size", value);
     holder.append(child, fallback);
     wrap.append(holder);
     return { child, fallback, kind, longhand };
@@ -470,7 +472,7 @@ function createMeasureProbe(
   } else if (property === "gap") {
     child.style.setProperty("display", "flex", "important");
   }
-  child.style.setProperty(longhand, `var(${token})`);
+  child.style.setProperty(longhand, value);
   wrap.append(child);
   return { child, kind, longhand };
 }
@@ -556,11 +558,9 @@ function stepProbes(
     for (const step of scales[property] ?? []) {
       const key = measureKeyOf(kind, longhand, step.token);
       if (!probes.has(key)) {
-        // A token an `@theme inline` theme writes no variable for is read by its theme value in its place.
-        const probed = step.value ? `${step.token}, ${step.value}` : step.token;
         probes.set(
           key,
-          createMeasureProbe(wrap, property, kind, longhand, probed)
+          createMeasureProbe(wrap, property, kind, longhand, step)
         );
       }
     }
@@ -587,7 +587,7 @@ function jobNode(wrap: HTMLElement, job: MoveJob): HTMLElement {
 /** A property's steps with the values the element resolves them to; a length's or a size's in order of size. */
 function resolvedSteps(
   property: TuneProperty,
-  scale: { name: string; token: string }[],
+  scale: TuneStepName[],
   values: Map<string, string>
 ): TuneStep[] {
   const kind = measureKindOf(property);
@@ -1206,7 +1206,10 @@ const pageSource = (one: Chosen, part: ChosenPart): TuneSource => ({
         step.token,
         part.sides.map((side): [string, string] => [
           longhandOf(part.property, side),
-          `var(${step.token})`,
+          // The value a step carries where the page can't resolve its token (core `STEP_NAME`).
+          one.traced?.scales[part.property]?.find(
+            (each) => each.token === step.token
+          )?.value ?? `var(${step.token})`,
         ]),
       ])
     ),
