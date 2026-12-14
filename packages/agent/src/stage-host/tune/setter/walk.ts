@@ -65,7 +65,13 @@ import {
   describeExport,
   type MergeRule,
 } from "./tables";
-import { isComponentTag, listAt, tagNameOf, tagPathAtOffset } from "./tags";
+import {
+  classKeysOf,
+  isComponentTag,
+  listAt,
+  tagNameOf,
+  tagPathAtOffset,
+} from "./tags";
 
 /* --- What a reach holds ---------------------------------------------------- */
 
@@ -91,6 +97,8 @@ interface Token {
 /** A literal a class can come from. */
 export interface Literal {
   end: number;
+  /** A class object's key: its whole property (`"p-4": on`), which goes with its last class; absent for any other literal. */
+  entry?: { end: number; start: number };
   /** Its file, absolute. */
   file: string;
   /** `file:start`, one per literal. */
@@ -586,17 +594,23 @@ class Walk {
 
   /* --- The tag ------------------------------------------------------------- */
 
-  /** The classes a tag's attributes give: its class attribute, its `class:` directives, a spread that may carry a class. */
-  tagClasses(tag: Node, ctx: Ctx, key: "class" | "className"): Walked<void> {
+  /** The classes a tag's attributes give: its class attribute, its `class:` directives, Solid's `classList`, a spread that may carry a class. */
+  tagClasses(
+    tag: Node,
+    ctx: Ctx,
+    keys: { key: string; list: string | null }
+  ): Walked<void> {
     return Effect.gen({ self: this }, function* () {
       for (const attribute of attributesOf(tag)) {
         if (attribute.type === "ClassDirective") {
           this.directive(attribute, ctx);
         }
       }
-      const { values } = yield* this.passedAt(tag, key, ctx, false);
-      for (const value of values) {
-        yield* this.classesOfValue(value);
+      for (const key of keys.list ? [keys.key, keys.list] : [keys.key]) {
+        const { values } = yield* this.passedAt(tag, key, ctx, false);
+        for (const value of values) {
+          yield* this.classesOfValue(value);
+        }
       }
     });
   }
@@ -875,17 +889,19 @@ class Walk {
     if (key && property.computed) {
       return this.classes(key, ctx);
     }
-    return Effect.sync(() => this.keyLiteral(key, ctx));
+    return Effect.sync(() => this.keyLiteral(key, property, ctx));
   }
 
   /** A class object's key as a literal: an identifier is one class (a name, not text), a string its classes. */
-  keyLiteral(key: Node | null, ctx: Ctx): void {
+  keyLiteral(key: Node | null, property: Node, ctx: Ctx): void {
     const { code } = ctx.scope;
+    const entry = { start: property.start, end: property.end };
     if (key?.type === "Identifier") {
       this.literal(ctx, {
         file: code.file,
         start: key.start,
         end: key.end,
+        entry,
         kind: "key",
         insertAt: null,
         tokens: [{ name: nameOf(key) ?? "", at: key.start }],
@@ -903,6 +919,7 @@ class Walk {
         file: code.file,
         start: key.start,
         end: key.end,
+        entry,
         kind: "key",
         insertAt: key.start + 1,
         tokens,
@@ -2783,7 +2800,8 @@ export interface Start {
 export const reachOf = Effect.fnUntraced(function* (
   start: Start
 ): Effect.fn.Return<Reach, never, TuneProject> {
-  const walk = new Walk(yield* TuneProject);
+  const project = yield* TuneProject;
+  const walk = new Walk(project);
   const tag = start.path.at(-1) as Node;
   const ctx: Ctx = {
     scope: scopeAt(start.code, start.path, start.uses),
@@ -2804,7 +2822,7 @@ export const reachOf = Effect.fnUntraced(function* (
       `drawn by a library call inside <${tagNameOf(start.code, tag)}>'s own render, not by a tag in the project's files`
     );
   }
-  yield* walk.tagClasses(tag, ctx, start.code.fragment ? "class" : "className");
+  yield* walk.tagClasses(tag, ctx, classKeysOf(start.code, tag, project.jsx));
   return {
     literals: [...walk.literals.values()],
     opens: walk.opens,
