@@ -41,6 +41,9 @@
       "path": "./scripts/lint/no-root-custom-property.grit",
       "includes": ["**/apps/dashboard/**"],
     },
+    // Svelte's dev stack is read in one module, its loc and parent alone
+    // (scripts/lint/svelte-meta-reads.grit).
+    "./scripts/lint/svelte-meta-reads.grit",
     "./scripts/lint/no-system-path.grit",
     // A long-running process that fails ends, so its service manager starts
     // it again (packages/core/src/listeners.ts).
