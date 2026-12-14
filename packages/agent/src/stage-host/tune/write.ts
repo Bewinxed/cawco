@@ -191,25 +191,62 @@ const refusedAll = (one: Checked, code: string, said: string): Refusal[] =>
     refusal: refused(code, said, change.pin),
   }));
 
-/** Whether `step` writes a permitted scale token or validated manual value for `plan`. */
-function validStepWrite(
+/** Why a step the plan has no text for can't be written: a value typed by hand that isn't the property's, else a token off its steps. */
+const unplanned = (
+  plan: TunePlan,
+  step: string
+): { code: string; said: string } =>
+  isManualStep(step)
+    ? {
+        code: "not-a-value",
+        said: words.notAValue(manualValueOf(step) ?? step, plan.property),
+      }
+    : { code: "off-step", said: words.offStep(step, plan.property) };
+
+/**
+ * Why `step`'s text (`key`, written as `made` into file `abs`) can't be
+ * written for `plan`, each cause named: the plan has no place for the
+ * step; the text spans lines in a file that takes one-line changes only;
+ * the step is off the scale, or its text doesn't give it; a value typed
+ * by hand isn't the property's, or names no class Tailwind makes. Null
+ * where it can.
+ */
+function stepProblem(
   root: string,
   plan: TunePlan,
   step: string,
-  key: string,
+  { abs, key, made }: { abs: string; key: string; made: string },
   tw: Tailwind | null
-): boolean {
+): { code: string; said: string } | null {
+  if (!made.includes(key)) {
+    return {
+      code: "unreadable",
+      said: words.unreadable(plan.file, "its plan isn't the host's"),
+    };
+  }
+  if (made.includes("\n") && !MULTILINE.test(abs)) {
+    return { code: "one-line", said: words.oneLine(plan.file) };
+  }
   if (!isManualStep(step)) {
     const onStep = onScale(root, SCALE_OF[plan.property], step, tw);
-    return onStep !== undefined && writesStep(key, onStep, tw);
+    if (onStep === undefined) {
+      return { code: "off-step", said: words.offStep(step, plan.property) };
+    }
+    return writesStep(key, onStep, tw)
+      ? null
+      : { code: "not-the-step", said: words.notTheStep(key, step) };
   }
   const raw = manualValueOf(step);
   if (raw === null || validManualValue(plan.property, raw) === null) {
-    return false;
+    return {
+      code: "not-a-value",
+      said: words.notAValue(raw ?? step, plan.property),
+    };
   }
-  return (
-    planWritesCssValue(plan) || (tw !== null && writtenBy(tw, key) !== null)
-  );
+  return planWritesCssValue(plan) ||
+    (tw !== null && writtenBy(tw, key) !== null)
+    ? null
+    : { code: "no-class", said: words.noClass(key) };
 }
 
 /** A value of the property's own kind, read in place of a step's `var()` when the write's declaration is read by its grammar: the step's token is on the property's scale, so it stands for one such value. */
@@ -311,22 +348,17 @@ async function checkedStep(
     : null;
   const made = plannedText(plan, change.step);
   const key = planKeyOf(plan, change.step);
-  const valid =
-    made !== null &&
-    key !== null &&
-    made.includes(key) &&
-    (MULTILINE.test(abs) || !made.includes("\n")) &&
-    validStepWrite(root, plan, change.step, key, tw);
   const pin = stepPin(plan, key ?? change.step);
-  if (!(valid && made !== null && key !== null)) {
-    return {
-      change: index,
-      refusal: refused(
-        "off-step",
-        words.offStep(change.step, plan.property),
-        pin
-      ),
+  const problem =
+    made === null || key === null
+      ? unplanned(plan, change.step)
+      : stepProblem(root, plan, change.step, { abs, key, made }, tw);
+  if (problem || made === null) {
+    const { code, said } = problem ?? {
+      code: "off-step",
+      said: words.offStep(change.step, plan.property),
     };
+    return { change: index, refusal: refused(code, said, pin) };
   }
   const moves = movesUnoffered(plan, made, key);
   if (moves) {
