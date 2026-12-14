@@ -1,6 +1,6 @@
 /**
  * The project a setter is found in, as the stage host hands it to a trace
- * (trace.ts `TuneHost`): its root, its own Svelte compiler and PostCSS,
+ * (trace.ts `TuneHost`): its root, its own Svelte and Vue compilers and PostCSS,
  * the resolver its Vite resolves imports with, and its Tailwind design
  * system loaded from the stylesheet that holds the page's utilities. Files
  * are read once and kept while their modified time holds (source.ts
@@ -12,7 +12,7 @@ import { isAbsolute, join, resolve } from "node:path";
 import { Context, Effect, Layer, Option, Schema } from "effect";
 import { fromPromise } from "../../../rejected";
 import type { CssParse } from "../css-source";
-import { type Code, readCodeCached, type SvelteParse } from "../source";
+import { type Code, type Parsers, readCodeCached } from "../source";
 import { type Tailwind, tailwindAt } from "../tailwind";
 import type { JsxClass } from "./tags";
 
@@ -36,10 +36,11 @@ export class TailwindUnloaded extends Schema.TaggedError<TailwindUnloaded>()(
 
 /** What the stage host hands a trace (structurally trace.ts `TuneHost`). */
 export interface ProjectParts {
+  /** The project's own parsers for its component files. */
+  parsers: () => Promise<Parsers>;
   postcss: () => Promise<CssParse | null>;
   resolve: (source: string, importer: string) => Promise<string | null>;
   root: string;
-  svelte: () => Promise<SvelteParse | null>;
 }
 
 /** What Tune reads of a `package.json`: its version and the packages each section names, with their ranges. */
@@ -133,8 +134,11 @@ export class TuneProject extends Context.Service<
   static readonly layer = (parts: ProjectParts) =>
     Layer.effect(TuneProject)(
       Effect.gen(function* () {
-        const svelte = yield* fromPromise(parts.svelte).pipe(
-          Effect.orElseSucceed(() => null)
+        const parsers = yield* fromPromise(parts.parsers).pipe(
+          Effect.orElseSucceed((): Parsers => ({
+            svelte: null,
+            vue: null,
+          }))
         );
         const postcss = yield* fromPromise(parts.postcss).pipe(
           Effect.orElseSucceed(() => null)
@@ -148,7 +152,7 @@ export class TuneProject extends Context.Service<
           jsx: jsxClassOf(parts.root),
           read: (file) =>
             Effect.try({
-              try: () => readCodeCached(absolute(file), svelte),
+              try: () => readCodeCached(absolute(file), parsers),
               catch: (cause) =>
                 new SourceUnreadable({ file: absolute(file), cause }),
             }),
