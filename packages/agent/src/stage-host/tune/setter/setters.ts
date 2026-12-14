@@ -113,6 +113,8 @@ export interface SetterWinner {
 
 export interface SetterAsk {
   element: SetterElement;
+  /** Walk the element's class even where no winner is a rule's, for This line's places. */
+  line?: boolean;
   /** The stylesheet that holds the page's utilities (Tailwind's entry), from the root or absolute; null where none does. */
   utilities: string | null;
   winners: readonly SetterWinner[];
@@ -226,7 +228,13 @@ export interface LineFacts {
     | { kind: "none" }
     | { end: number; kind: "text"; start: number }
     | {
-        call: { at: number; identity: string; merges: boolean | null } | null;
+        call: {
+          at: number;
+          identity: string;
+          merges: boolean | null;
+          /** How it takes one more class: a last argument, or a `class` key of its props. */
+          takes: "argument" | "class-key" | null;
+        } | null;
         end: number;
         kind: "expression";
         start: number;
@@ -531,7 +539,12 @@ function lineFacts(start: Start, reach: Reach): LineFacts {
       start: named.start,
       end: named.end,
       call: call
-        ? { at: call.at, identity: call.identity, merges: call.merges }
+        ? {
+            at: call.at,
+            identity: call.identity,
+            merges: call.merges,
+            takes: call.takes,
+          }
         : null,
     };
   } else if (named) {
@@ -879,7 +892,9 @@ export const settersOf = Effect.fn("settersOf")(function* (
   const start = placed.kind === "start" ? placed.start : null;
   const entry = ask.utilities ? resolve(project.root, ask.utilities) : null;
   const tailwind = yield* tailwindFor(entry);
-  const rules = ask.winners.some((one) => one.declared.kind === "rule");
+  const rules =
+    ask.line === true ||
+    ask.winners.some((one) => one.declared.kind === "rule");
   const reach = start && rules ? yield* reachOf(start) : null;
   const useTags: Context["useTags"] = [];
   for (const use of start?.uses ?? []) {
