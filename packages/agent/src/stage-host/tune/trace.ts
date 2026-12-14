@@ -24,6 +24,7 @@ import {
   isColorProperty,
   longhandOf,
   manualStep,
+  plannedText,
   planOf,
   planText,
   removePlanText,
@@ -105,6 +106,8 @@ import {
 import {
   baseOf,
   cssOfMany,
+  overridden,
+  ownVariablesIn,
   PLAIN,
   reaches,
   rootSwapped,
@@ -117,6 +120,7 @@ import {
   valueKey,
   variantsOf,
   type Written,
+  withoutDeclarations,
   writtenAfter,
   writtenBy,
 } from "./tailwind";
@@ -906,39 +910,88 @@ function rootClass(
   return stepClass(tw, seed, token, longhand, property !== "font-size");
 }
 
-/** Each step's declarations as a class writes them, for the page's preview. */
-function previewSteps(
-  tw: Tailwind,
-  keys: Record<string, string>,
-  setter: Setter
-): Record<string, [string, string][]> {
+/** A step's class as a plan's write puts it on the element, and the element's other classes then: the owner's, those its span replaces taken out, those it writes beside added (`sm:p-4` of `p-5 sm:p-4`); null for a token the plan has no class for. */
+function writtenWith(
+  part: Part,
+  plan: TunePlan,
+  token: string
+): { beside: string[]; made: string } | null {
+  const [key] = (plan.keys[token] ?? "").split(SPACES).filter(Boolean);
+  const planned = (plannedText(plan, token) ?? "")
+    .split(SPACES)
+    .filter(Boolean);
+  const made = key
+    ? planned.find((one) => one === key || one.endsWith(`:${key}`))
+    : undefined;
+  if (!made) {
+    return null;
+  }
+  const replaced = new Set(plan.text.split(SPACES));
+  return {
+    made,
+    beside: [
+      ...part.setter.owner.classes.filter((one) => !replaced.has(one)),
+      ...planned.filter((one) => one !== made),
+    ],
+  };
+}
+
+/**
+ * What class `made` declares that stands once written beside `beside`:
+ * its declarations but those a later class sets again (`bg-opacity-50`'s
+ * opacity over a colour's own), a property printed more than once as the
+ * page serves it ({@link Served}), and in each value the class's own
+ * variables put in place ({@link ownVariablesIn}), so a value drawn
+ * anywhere in the sheet reads as the write will: `bg-brand-500` beside a
+ * later `bg-opacity-50` reads the element's opacity, `desk:bg-brand-500`
+ * (written after it) its own.
+ */
+function standingOf(part: Part, made: string, beside: string[]): Written[] {
+  const { ctx, setter } = part;
+  const tw = ctx.tw as Tailwind;
   const at = setter.kind === "class" ? setter.at : null;
+  const written = writtenBy(tw, made) ?? [];
+  const over = overridden(tw, made, beside, ctx.ask.width);
+  const standing = written.filter(
+    (one) =>
+      !over.has(one.property) &&
+      servedAt(
+        written.filter((each) => each.property === one.property),
+        at
+      ) === one
+  );
+  const own = new Map(standing.map((one) => [one.property, one.value]));
+  return standing.map((one) => ({
+    ...one,
+    value: ownVariablesIn(one.value, own),
+  }));
+}
+
+/** Each step's declarations as its class stands once the plan writes it ({@link standingOf}), for the page's preview: a drawing is the write as it will stand (plan 3.5a). */
+function previewSteps(
+  part: Part,
+  plan: TunePlan
+): Record<string, [string, string][]> {
   const out: Record<string, [string, string][]> = {};
-  for (const [token, made] of Object.entries(keys)) {
-    const classes = made.split(SPACES).filter(Boolean);
-    const [first] = classes;
-    const written = first ? writtenBy(tw, first) : null;
-    if (written) {
-      // A property printed more than once drawn as the page serves it ({@link Served}).
-      out[token] = written
-        .filter(
-          (one) =>
-            servedAt(
-              written.filter((each) => each.property === one.property),
-              at
-            ) === one
-        )
-        .map((one) => [one.property, one.value]);
+  for (const token of Object.keys(plan.keys)) {
+    const written = writtenWith(part, plan, token);
+    if (written && writtenBy(part.ctx.tw as Tailwind, written.made)) {
+      out[token] = standingOf(part, written.made, written.beside).map((one) => [
+        one.property,
+        one.value,
+      ]);
     }
   }
   return out;
 }
 
-/** Each step's class whole as Tailwind writes it, for a preview at the end of the page's utilities. */
+/** Each step's class whole as Tailwind writes it (`keys`), but the declarations a later class of the element's sets again once the plan writes it, for a preview at the end of the page's utilities. */
 function previewCss(
-  tw: Tailwind,
+  part: Part,
+  plan: TunePlan,
   keys: Record<string, string>
 ): Record<string, string> {
+  const tw = part.ctx.tw as Tailwind;
   const entries = Object.entries(keys);
   const compiled = cssOfMany(
     tw,
@@ -947,11 +1000,45 @@ function previewCss(
   const out: Record<string, string> = {};
   for (const [token, made] of entries) {
     const css = compiled.get(made);
+    const beside = writtenWith(part, plan, token)?.beside ?? [];
     if (css) {
-      out[token] = css;
+      out[token] = withoutDeclarations(
+        css,
+        overridden(tw, made, beside, part.ctx.ask.width)
+      );
     }
   }
   return out;
+}
+
+/**
+ * A part's steps with the value each carries (a theme's whose tokens are
+ * no custom properties, Tailwind v3's) as its class stands on the element
+ * once the part's first write puts it there ({@link standingOf}): a v3
+ * colour reads `var(--tw-bg-opacity, 1)` with the element's opacity where
+ * a later `bg-opacity-50` stays beside it, and its own where nothing does.
+ * Steps where no write places a class keep the theme's value.
+ */
+function standingSteps(part: Part, scopes: Scoped[]): Step[] {
+  const { ctx, winner, steps } = part;
+  const plan = scopes
+    .flatMap((one) => (one.writable ? one.sources : []))
+    .map((one) => planOf(one.plan))
+    .find((one) => one !== null);
+  if (!(ctx.tw && plan)) {
+    return steps;
+  }
+  const longhand = longhandOf(winner.property, winner.sides[0] ?? "all");
+  return steps.map((step) => {
+    const written =
+      step.value === undefined ? null : writtenWith(part, plan, step.token);
+    const value = written
+      ? standingOf(part, written.made, written.beside)
+          .filter((one) => reaches(one.property, longhand))
+          .at(-1)?.value
+      : undefined;
+    return value === undefined ? step : { ...step, value };
+  });
 }
 
 /* --- One part traced -------------------------------------------------- */
@@ -1127,7 +1214,7 @@ async function tracePart(ctx: Ctx, winner: TuneWinner): Promise<PartTraced> {
   const every = await scoped(() => everyScope(part));
   const line = await scoped(() => lineScope(part, every));
   return {
-    steps,
+    steps: standingSteps(part, [line, every]),
     traced: {
       link: placedSetter.link,
       set: shown,
@@ -2136,7 +2223,6 @@ async function hitSource(
   scope: TuneScope
 ): Promise<TuneSource> {
   const { ctx, winner, band } = part;
-  const tw = ctx.tw as Tailwind;
   const { text } = ctx.reader.read(hit.file);
   const at = placeOf(ctx.host.root, hit.file, text, hit.start);
   const old = setter.token;
@@ -2182,15 +2268,15 @@ async function hitSource(
     ? {
         kind: "after",
         replaces: old,
-        steps: previewSteps(tw, keys, part.setter),
+        steps: previewSteps(part, plan),
         css: {},
         band: band.kind === "none" ? null : band.covers,
       }
     : {
         kind: "utilities",
         replaces: null,
-        steps: previewSteps(tw, keys, part.setter),
-        css: previewCss(tw, prefixed(keys, band)),
+        steps: previewSteps(part, plan),
+        css: previewCss(part, plan, prefixed(keys, band)),
         band: null,
       };
   const said = hit.when;
@@ -2854,8 +2940,8 @@ function lineSource(part: Part, keys: Record<string, string>): TuneSource {
     preview: {
       kind: "utilities",
       replaces: null,
-      steps: previewSteps(tw, keys, part.setter),
-      css: previewCss(tw, keys),
+      steps: previewSteps(part, plan),
+      css: previewCss(part, plan, keys),
       band: null,
     },
     plan: planText(plan),

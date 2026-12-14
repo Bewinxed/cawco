@@ -123,6 +123,8 @@ export interface Tailwind {
 }
 
 const DECLARATION = /([\w-]+)\s*:\s*([^;{}]+?)\s*(?:;|(?=\}))/gu;
+/** One declaration of a printed rule as text, its trailing `;` and the space before it. */
+const DECLARATION_TEXT = /\s*([\w-]+)\s*:\s*[^;{}]+?\s*(?:;|(?=\}))/gu;
 const AT_RULE = /^\s*(@[^{]+?)\s*\{/u;
 const VAR_OF = /^var\(\s*(--[\w-]+)\s*(?:,[^)]*)?\)$/u;
 const VAR_IN = /var\(\s*(--[\w-]+)/gu;
@@ -711,6 +713,87 @@ const NAMES_OF: Record<string, string[]> = {
   "outline-color": ["outline"],
   "box-shadow": [],
 };
+
+/**
+ * The properties class `made` declares that another of `classes` (the
+ * element's other classes once it is written) declares again where
+ * Tailwind writes that class later and it applies at `width` in every
+ * state: `bg-opacity-50`'s `--tw-bg-opacity` over `bg-brand-700`'s. The
+ * write leaves standing only `made`'s other declarations.
+ */
+export function overridden(
+  tw: Tailwind,
+  made: string,
+  classes: readonly string[],
+  width: number
+): Set<string> {
+  const own = new Set((writtenBy(tw, made) ?? []).map((one) => one.property));
+  const px = new Map(tw.breakpoints.map((one) => [one.name, one.px]));
+  const out = new Set<string>();
+  for (const other of classes) {
+    const variants = other === made ? null : variantsOf(tw, other);
+    const applies =
+      variants?.rest === PLAIN &&
+      variants.widths.every((name) => (px.get(name) ?? width + 1) <= width);
+    if (applies && writtenAfter(tw, other, made)) {
+      for (const one of writtenBy(tw, other) ?? []) {
+        if (own.has(one.property)) {
+          out.add(one.property);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/** A class's print without its declarations of `properties`: the class as it stands where later classes set those. */
+export const withoutDeclarations = (
+  css: string,
+  properties: ReadonlySet<string>
+): string =>
+  properties.size === 0
+    ? css
+    : css.replace(DECLARATION_TEXT, (whole, property: string) =>
+        properties.has(property) ? "" : whole
+      );
+
+/**
+ * `value` with each `var(--x, …)` whose `--x` is one of `own` (a class's
+ * standing declarations, by name) put in its place: what the class gives
+ * on its own, the variables it leaves to the element (one a later class
+ * sets) still read where it is measured.
+ */
+export function ownVariablesIn(
+  value: string,
+  own: ReadonlyMap<string, string>
+): string {
+  let out = "";
+  let at = 0;
+  for (let open = value.indexOf("var(", at); open !== -1;) {
+    let depth = 0;
+    let close = open + 3;
+    for (; close < value.length; close += 1) {
+      if (value[close] === "(") {
+        depth += 1;
+      } else if (value[close] === ")") {
+        depth -= 1;
+        if (depth === 0) {
+          break;
+        }
+      }
+    }
+    const name =
+      value
+        .slice(open + 4, close)
+        .split(",")[0]
+        ?.trim() ?? "";
+    const set = own.get(name);
+    out += value.slice(at, open) + (set ?? value.slice(open, close + 1));
+    at = close + 1;
+    open = value.indexOf("var(", at);
+  }
+  return out + value.slice(at);
+}
 
 /**
  * Whether `next` stands after `before` in the stylesheet Tailwind writes
