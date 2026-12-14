@@ -7,7 +7,9 @@
  * `--type-*`, a spacing step's `--spacing-*`), else the property's own
  * namespace; a project without Tailwind takes the custom properties its
  * sheets declare that name the family. Each step is a token; its value is
- * read where the element resolves it, by the page.
+ * read where the element resolves it, by the page: the token's own, or,
+ * for a theme whose tokens are no custom properties (Tailwind v3), the
+ * value the step carries.
  */
 
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -19,13 +21,18 @@ import {
 } from "@cawco/core/stage-tune";
 import type { Tailwind } from "./tailwind";
 
-/** One step: its token and the name it is called by. */
+/** One step: its token, the name it is called by, and its value where the token is no custom property the page declares (core stage-tune `STEP_NAME`). */
 export interface Step {
   name: string;
   token: string;
+  value?: string;
 }
 
 const DASHES = /^--/u;
+
+/** The CSS a step writes where a value is written whole (a rule's declaration, a style): its token's `var()`, or the value it carries where the token is no custom property (a Tailwind v3 theme's). */
+export const stepCss = (step: Step): string =>
+  step.value ?? `var(${step.token})`;
 
 /** Each scale's Tailwind namespace, where an element's own token names none. */
 const NAMESPACE: Record<TuneScale, string> = {
@@ -147,7 +154,7 @@ const nameOf = (token: string, namespace: string | null): string =>
     ? token.slice(namespace.length + 1)
     : token.replace(DASHES, "");
 
-/** A theme namespace's tokens, as Tailwind lists them, the namespace's own default and nested keys (`--text-body--line-height`) left out. */
+/** A theme namespace's tokens, as Tailwind lists them, the namespace's own default and nested keys (`--text-body--line-height`) left out; each with its value where the theme's tokens are no custom properties (v3). */
 function themeSteps(tw: Tailwind, namespace: string): Step[] {
   let byNs = themeStepsCache.get(tw.system);
   if (!byNs) {
@@ -156,9 +163,17 @@ function themeSteps(tw: Tailwind, namespace: string): Step[] {
   }
   let steps = byNs.get(namespace);
   if (!steps) {
-    steps = [...tw.system.theme.namespace(namespace).keys()]
-      .filter((key): key is string => key !== null && !key.includes("--"))
-      .map((key) => ({ token: `${namespace}-${key}`, name: key }));
+    const { declared } = tw.system.theme;
+    steps = [...tw.system.theme.namespace(namespace)].flatMap(
+      ([key, value]): Step[] =>
+        key === null || key.includes("--")
+          ? []
+          : [
+              declared
+                ? { token: `${namespace}-${key}`, name: key }
+                : { token: `${namespace}-${key}`, name: key, value },
+            ]
+    );
     byNs.set(namespace, steps);
   }
   return steps;
