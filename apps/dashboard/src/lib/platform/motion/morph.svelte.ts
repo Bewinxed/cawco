@@ -96,7 +96,7 @@ import { cutterOf, cutters, EdgeCut } from "./edge-cut";
 import { folding, foldStarts, leaving, unfolding } from "./fold.svelte";
 import { keyed } from "./keyed.svelte";
 import { heldToTravel } from "./rows.svelte";
-import { movesNothing, sizingChanges } from "./sizing";
+import { movesNothing, outOfFlowIn, sizingChanges } from "./sizing";
 
 interface Size {
   h: number;
@@ -698,7 +698,8 @@ export function morph({
 
     /**
      * In, or is, a child its own style placed out of the flow (contents
-     * leaving as others come in, GlassCard): nothing there sizes the box.
+     * leaving as others come in, GlassCard), or one its site marks so
+     * (`outOfFlowIn`): nothing there sizes the box.
      */
     const outOfFlow = (start: Node | null): boolean => {
       for (let at = start; at && at !== node; at = at.parentNode) {
@@ -706,7 +707,7 @@ export function morph({
           return true;
         }
       }
-      return false;
+      return outOfFlowIn(start, node);
     };
     const inPlace = (one: Node) =>
       one instanceof HTMLElement &&

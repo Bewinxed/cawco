@@ -34,3 +34,22 @@ export const movesNothing = (record: MutationRecord): boolean =>
   record.attributeName === "data-state" &&
   record.target instanceof Element &&
   record.target.hasAttribute("data-tooltip-trigger");
+
+/**
+ * Whether `node`, or what holds it up to `box`, is marked by its site as
+ * standing out of the flow wherever it is drawn (`data-out-of-flow`): put
+ * in, taken out or changed, it moves no row and sizes no box. A site whose
+ * own classes place it (a row's Archive, absolute at a desk and hidden under
+ * a finger, mounted as the pointer first reaches its row) says so, since
+ * reading its computed position as it is heard would style the page there.
+ * Heard as a change, each row the pointer reached had the rail read every
+ * row's place again.
+ */
+export const outOfFlowIn = (node: Node | null, box: Node): boolean => {
+  for (let at = node; at && at !== box; at = at.parentNode) {
+    if (at instanceof Element && at.hasAttribute("data-out-of-flow")) {
+      return true;
+    }
+  }
+  return false;
+};

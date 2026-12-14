@@ -6,7 +6,7 @@ import {
 import { whenIdle } from "#lib/platform/idle-build.svelte.js";
 import { watchRendered } from "#lib/platform/rendered.js";
 import { dur, ease, glide, motionOk, popScale } from "./curves.svelte";
-import { movesNothing, sizingChanges } from "./sizing";
+import { movesNothing, outOfFlowIn, sizingChanges } from "./sizing";
 
 /** The `data-*` names the page's styles select on, and the sheets they were read from. */
 let styled: { sheets: number; names: Set<string> } | undefined;
@@ -2127,9 +2127,9 @@ const depthOf = (node: Element): number => {
   return depth;
 };
 
-/** A node that takes room: an element, or text with something to show. */
-const takesRoom = (node: Node): boolean =>
-  node.nodeType === Node.ELEMENT_NODE ||
+/** A node that takes room: an element not marked out of the flow (`outOfFlowIn`), or text with something to show. */
+const takesRoom = (node: Node, box: Node): boolean =>
+  (node.nodeType === Node.ELEMENT_NODE && !outOfFlowIn(node, box)) ||
   (node.nodeType === Node.TEXT_NODE && Boolean(node.textContent?.trim()));
 
 /**
@@ -2141,10 +2141,12 @@ const takesRoom = (node: Node): boolean =>
  * every tab switch read every place in the stack, and the page's layout
  * with it, for a change that moved nothing.
  */
-const canMove = (record: MutationRecord): boolean =>
-  !movesNothing(record) &&
+const canMove = (record: MutationRecord, box: Node): boolean =>
+  !(movesNothing(record) || outOfFlowIn(record.target, box)) &&
   (record.type !== "childList" ||
-    [...record.addedNodes, ...record.removedNodes].some(takesRoom));
+    [...record.addedNodes, ...record.removedNodes].some((node) =>
+      takesRoom(node, box)
+    ));
 
 /**
  * `on`: the attributes inside it that carry a state its rows' sizes follow
@@ -2165,7 +2167,7 @@ export function reflow({ on = [] }: { on?: readonly string[] } = {}) {
     states.set(node, state);
     const depth = depthOf(node);
     const watcher = new MutationObserver((records) => {
-      const moving = records.filter(canMove);
+      const moving = records.filter((record) => canMove(record, node));
       if (moving.length > 0) {
         state.hear(moving);
         heard(state, depth);

@@ -1134,12 +1134,45 @@ export function highlight(options: HighlightOptions) {
         at && at !== container;
         at = at.parentElement
       ) {
-        const held = at.querySelectorAll<HTMLElement>(rows);
-        if (held.length > 0) {
-          return held.length === 1 ? held[0] : null;
+        const held = onlyRowIn(at);
+        if (held !== undefined) {
+          return held;
         }
       }
       return null;
+    };
+    /**
+     * The one row `box` holds: undefined when it holds none, null when it
+     * holds more than one. Found by the first row and whether any other
+     * follows it inside the box, never by every row it holds: the pointer
+     * in a gap between a tree's rows is on the tree itself, and gathering
+     * all its rows there (`querySelectorAll`) matched the whole tree on
+     * every aim between rows.
+     */
+    const onlyRowIn = (box: Element): HTMLElement | null | undefined => {
+      const first = box.querySelector<HTMLElement>(rows);
+      if (!first) {
+        return;
+      }
+      if (first.querySelector(rows)) {
+        return null;
+      }
+      for (
+        let at: Element | null = first;
+        at && at !== box;
+        at = at.parentElement
+      ) {
+        for (
+          let next = at.nextElementSibling;
+          next;
+          next = next.nextElementSibling
+        ) {
+          if (next.matches(rows) || next.querySelector(rows)) {
+            return null;
+          }
+        }
+      }
+      return first;
     };
 
     /**
@@ -1169,32 +1202,135 @@ export function highlight(options: HighlightOptions) {
         return null;
       }
       const shares = new Map<HTMLElement, { x: number; y: number }>();
-      return standingRow(under, shares) ?? reachedRow(clientX, clientY, shares);
-    };
-    /** The row an element is in, if it stands where it is laid out. */
-    const standingRow = (
-      under: Element,
-      shares: Map<HTMLElement, { x: number; y: number }>
-    ) => {
       const on = rowOf(under);
-      if (!(on && isRow(on))) {
-        return null;
+      const shown = on && isRow(on) ? on : null;
+      if (shown && !carried(slideOf(shown, container, shares))) {
+        return shown;
       }
-      const slid = slideOf(on, container, shares);
-      return Math.abs(slid.x) <= CARRIED && Math.abs(slid.y) <= CARRIED
-        ? on
-        : null;
+      return reachedRow(under, clientX, clientY, shares, shown !== null);
     };
-    /** The nearest row whose grown box holds the point, drawn there. */
+    /** Whether a row's slide still carries it off where it lands. */
+    const carried = (slid: { x: number; y: number }) =>
+      Math.abs(slid.x) > CARRIED || Math.abs(slid.y) > CARRIED;
+    /**
+     * Whether a box (a row, or one holding rows) is drawn within a row's
+     * reach of `at`, a point in the list's frame (`inFrame`): its rect
+     * alone, a pixel beside it for the device pixel grid a landing place is
+     * put on (`placeOf`). Undefined for a box that draws none of its own.
+     */
+    const drawnWithin = (
+      box: Element,
+      frame: ReturnType<typeof frameOf>,
+      at: { x: number; y: number }
+    ): boolean | undefined => {
+      const rect = box.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) {
+        return;
+      }
+      const start = inFrame(frame, rect.left, rect.top);
+      return reaches(
+        {
+          x: start.x - 1,
+          y: start.y - 1,
+          w: rect.width / frame.sx + 2,
+          h: rect.height / frame.sy + 2,
+        },
+        at
+      );
+    };
+    /**
+     * The rows drawn within reach of `at`, found by where boxes are drawn,
+     * from `under` (what is drawn at the point: the box whose gap it is in)
+     * down into the children drawn within reach, and out to the boxes
+     * beside it while the reach crosses its edge. A box that draws none of
+     * its own (`display: contents`) is looked into, not passed by. A few
+     * rects read, the boxes round the point and theirs, never every row.
+     */
+    const rowsAround = (
+      under: Element,
+      frame: ReturnType<typeof frameOf>,
+      at: { x: number; y: number }
+    ): HTMLElement[] => {
+      const found: HTMLElement[] = [];
+      const take = (box: Element, searched: Element | null) => {
+        if (box instanceof HTMLElement && box.matches(rows)) {
+          found.push(box);
+          return;
+        }
+        for (const child of box.children) {
+          const within = child !== searched && drawnWithin(child, frame, at);
+          if (
+            within === true ||
+            (within === undefined &&
+              getComputedStyle(child).display === "contents")
+          ) {
+            take(child, null);
+          }
+        }
+      };
+      let inner: Element | null = null;
+      for (
+        let box: Element | null = under;
+        box && container.contains(box);
+        box = box.parentElement
+      ) {
+        take(box, inner);
+        if (box === container || holdsReach(box, frame, at)) {
+          break;
+        }
+        inner = box;
+      }
+      return found;
+    };
+    /** Whether `box` holds the whole of `at`'s reach: no row past its edges can reach the point. */
+    const holdsReach = (
+      box: Element,
+      frame: ReturnType<typeof frameOf>,
+      at: { x: number; y: number }
+    ) => {
+      const rect = box.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) {
+        return false;
+      }
+      const start = inFrame(frame, rect.left, rect.top);
+      const growX = axis === "y" ? 0 : REACH;
+      const growY = axis === "x" ? 0 : REACH;
+      return (
+        at.x - growX - 1 >= start.x &&
+        at.x + growX + 1 <= start.x + rect.width / frame.sx &&
+        at.y - growY - 1 >= start.y &&
+        at.y + growY + 1 <= start.y + rect.height / frame.sy
+      );
+    };
+    /**
+     * The nearest row whose grown box holds the point, drawn there. The rows
+     * asked are those drawn within reach of it (`rowsAround`): while they
+     * stand where they land, nothing drawn further off can reach. Measured
+     * whole instead, every aim between two rows read each row's landing
+     * place (its rect, and the style of every ancestor up to the list:
+     * `slideOf`) and whether it is shown: 56 rows in the rail, 6-8ms of the
+     * delivery at 4x CPU, more with each session it lists. While a slide
+     * carries the row under the pointer, or one drawn by it, rows are aimed
+     * at where they land, read whole: what is drawn there then is not what
+     * lands there. One the slide is bringing from further off, past rows
+     * standing still, is met at the next aim once it stands (`settle`).
+     */
     const reachedRow = (
+      under: Element,
       clientX: number,
       clientY: number,
-      shares: Map<HTMLElement, { x: number; y: number }>
+      shares: Map<HTMLElement, { x: number; y: number }>,
+      sliding: boolean
     ) => {
       const frame = frameOf();
       const at = inFrame(frame, clientX, clientY);
+      const near = sliding ? [] : rowsAround(under, frame, at).filter(isRow);
+      const asked =
+        sliding || near.some((row) => carried(slideOf(row, container, shares)))
+          ? rowsNow()
+          : near;
       const reached: { distance: number; row: HTMLElement }[] = [];
-      for (const row of rowsNow()) {
+      for (const row of asked) {
         const box = placeOf(row, shares, frame);
         // A row the pointer cannot reach — one on its way out — is not
         // under it, wherever it is still drawn: asked of the rows whose box
@@ -1268,10 +1404,7 @@ export function highlight(options: HighlightOptions) {
     /** Whether any row is drawn off its place: a slide is carrying it. */
     const rowsMoving = (): boolean => {
       const shares = new Map<HTMLElement, { x: number; y: number }>();
-      return rowsNow().some((row) => {
-        const slid = slideOf(row, container, shares);
-        return Math.abs(slid.x) > CARRIED || Math.abs(slid.y) > CARRIED;
-      });
+      return rowsNow().some((row) => carried(slideOf(row, container, shares)));
     };
     /**
      * The rows moved and the pointer did not: a tree folded and the rows
