@@ -27,6 +27,7 @@ import {
   type TuneGripped,
   type TuneGripState,
   type TuneScope,
+  type TuneSide,
   type TuneStep,
   validManualValue,
 } from "@cawco/core/stage-tune";
@@ -216,7 +217,6 @@ const SHORT_TITLE: Record<TuneGrip, string> = {
 };
 
 const FILE_DIR = /^.*\//u;
-const PATH_SHORT = /(?:[\w.@~-]+\/)+([\w.-]+\.[a-z]+(?::\d+)?)/giu;
 
 const STYLE = `
   .tune {
@@ -476,7 +476,7 @@ const STYLE = `
       0 0 0 0.75px var(--tune-caution),
       var(--glass-rim);
   }
-  .grip[data-blocked="true"][data-reveal="true"] { opacity:0.5; }
+  .grip[data-pending="true"][data-reveal="true"] { opacity:0.6; }
 
   /* Optical glass lift on hover, hold, or open popover — stays luminous translucent glass */
   .grip[data-reveal="true"]:hover,
@@ -582,22 +582,28 @@ const STYLE = `
   .pop-off-dot { width:6px; height:6px; border-radius:var(--radius-pill); background:var(--tune-caution); flex:none; }
   .pop-off-code { font-family:var(--font-mono); }
 
-  .pop-sources {
-    display:flex; flex-wrap:wrap; align-items:center; gap:4px;
-    padding:2px 4px 4px;
+  .pop-places {
+    display:flex; flex-direction:column; gap:1px;
+    padding:0 0 4px;
     border-bottom:1px solid var(--tune-ui);
   }
-  .pop-sources-label { font:var(--tune-type-meta); color:var(--tune-subtle); margin-right:2px; }
-  .pop-src {
-    border:1px solid transparent; background:var(--tune-well);
-    color:var(--tune-muted); border-radius:var(--radius-xs);
-    padding:2px 6px; font:var(--tune-type-meta); font-family:var(--font-mono);
-    cursor:pointer; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  .pop-why {
+    margin:0; padding:2px 7px 4px;
+    font:var(--tune-type-meta); color:var(--tune-muted); text-wrap:pretty;
   }
-  .pop-src[data-active="true"] {
-    background:var(--tune-bg); color:var(--tune-ink);
-    border-color:var(--tune-ui-2);
+  .pop-place {
+    border:0; background:transparent; width:100%; box-sizing:border-box;
+    display:grid; grid-template-columns:minmax(0,auto) minmax(0,1fr) auto; align-items:baseline; gap:8px;
+    padding:5px 7px; border-radius:var(--radius-sm);
+    font:var(--tune-type-meta); color:var(--tune-muted); text-align:start;
+    cursor:pointer;
+    transition:background-color var(--lg-dur) var(--lg-ease);
   }
+  .pop-place:hover, .pop-place:focus-visible { background:var(--tune-ui); outline:none; }
+  .pop-place[data-active="true"] { background:var(--tune-well); color:var(--tune-ink); }
+  .pop-place-set { font-family:var(--font-mono); color:var(--tune-ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .pop-place-note { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .pop-place-at { color:var(--tune-subtle); font-variant-numeric:tabular-nums; white-space:nowrap; }
 
   .pop-list {
     display:flex; flex-direction:column; gap:1px;
@@ -636,21 +642,6 @@ const STYLE = `
   .pop-corner-svg { width:16px; height:16px; flex:none; color:var(--tune-muted); }
   .pop-row:hover .pop-corner-svg,
   .pop-row[data-active="true"] .pop-corner-svg { color:var(--tune-ink); }
-
-  .pop-stop {
-    padding:4px 6px 6px;
-    display:flex; flex-direction:column; gap:8px;
-    font:var(--tune-type-meta); color:var(--tune-muted); line-height:1.45;
-  }
-  .pop-stop-actions { display:flex; flex-wrap:wrap; gap:6px; }
-  .pop-act {
-    border:1px solid var(--tune-ui-2);
-    background:var(--tune-bg);
-    color:var(--tune-ink);
-    padding:4px 9px; border-radius:var(--radius-sm);
-    font:var(--tune-type-meta); font-weight:500; cursor:pointer;
-  }
-  .pop-act:hover { background:var(--tune-ui); }
 
   @media (prefers-reduced-motion: reduce) {
     .hover, .edge, .reach, .tag, .wash-layer, .band, .pill, .grip, .pop { transition:none; animation:none; }
@@ -1206,6 +1197,16 @@ const buildPopManual = (
   return form;
 };
 
+/** Whether a grip's Remove offer takes `side` away alone (or it is the field's one side), and it isn't removed yet: a band's Remove is drawn only then. */
+const removesAlone = (info: TuneGripState, side: TuneSide): boolean => {
+  const { remove } = info.offer;
+  return (
+    remove !== null &&
+    !info.removed.includes(side) &&
+    (remove.alone.includes(side) || remove.sides.every((one) => one === side))
+  );
+};
+
 const buildPopHeader = (
   grip: TuneGrip,
   info: TuneGripState,
@@ -1219,7 +1220,7 @@ const buildPopHeader = (
   const acts = div("pop-head-acts");
   head.append(title, acts);
   // Remove: what the title names, while nothing of it is removed yet.
-  if (info.remove && info.removed.length === 0) {
+  if (info.offer.remove && info.removed.length === 0) {
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "pop-remove";
@@ -1249,70 +1250,46 @@ const buildPopHeader = (
   return head;
 };
 
-const buildPopSources = (
+/** A `places` offer's list: why Tune can't pick, and each place the value could come from (what stands there, its condition, its file and line), the one a change writes marked. */
+const buildPopPlaces = (
   info: TuneGripState,
   onPick: (index: number) => void
 ): HTMLDivElement => {
-  const sources = div("pop-sources");
-  const lbl = document.createElement("span");
-  lbl.className = "pop-sources-label";
-  lbl.textContent = tuneFaceWords.setIn;
-  sources.append(lbl);
-  for (const choice of info.choices) {
-    const srcBtn = document.createElement("button");
-    srcBtn.type = "button";
-    srcBtn.className = "pop-src";
-    srcBtn.dataset.active = String(choice.index === info.chosen);
-    srcBtn.title = choice.at;
-    srcBtn.textContent = choice.at.replace(FILE_DIR, "");
-    srcBtn.addEventListener("click", (event) => {
+  const { change } = info.offer;
+  const box = div("pop-places");
+  box.setAttribute("role", "radiogroup");
+  box.setAttribute("aria-label", tuneFaceWords.setIn);
+  const why = document.createElement("p");
+  why.className = "pop-why";
+  why.textContent = change.why;
+  box.append(why);
+  for (const spot of change.places) {
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "pop-spot";
+    row.setAttribute("role", "radio");
+    row.setAttribute("aria-checked", String(spot.index === change.chosen));
+    row.dataset.active = String(spot.index === change.chosen);
+    row.title = spot.at;
+    const set = document.createElement("span");
+    set.className = "pop-spot-set";
+    set.textContent = spot.set;
+    const note = document.createElement("span");
+    note.className = "pop-spot-note";
+    note.textContent = spot.note ?? "";
+    const at = document.createElement("span");
+    at.className = "pop-spot-at";
+    at.textContent = spot.at.replace(FILE_DIR, "");
+    row.append(set, note, at);
+    row.addEventListener("click", (event) => {
       event.stopPropagation();
-      if (choice.index !== info.chosen) {
-        onPick(choice.index);
+      if (spot.index !== change.chosen) {
+        onPick(spot.index);
       }
     });
-    sources.append(srcBtn);
+    box.append(row);
   }
-  return sources;
-};
-
-const buildPopStop = (
-  scope: TuneScope,
-  info: TuneGripState,
-  onScope: (next: TuneScope) => void,
-  onAsk: () => void
-): HTMLDivElement => {
-  const stopBox = div("pop-stop");
-  const msg = document.createElement("div");
-  msg.textContent = (info.stop?.words ?? "").replace(PATH_SHORT, "$1");
-  const actions = div("pop-stop-actions");
-  const other: TuneScope = scope === "line" ? "every" : "line";
-  const offersOther = info.stop?.offers.includes(other) ?? false;
-  if (offersOther) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "pop-act";
-    btn.textContent =
-      other === "every" ? tuneFaceWords.useEveryUse : tuneFaceWords.useThisLine;
-    btn.addEventListener("click", (event) => {
-      event.stopPropagation();
-      onScope(other);
-    });
-    actions.append(btn);
-  }
-  if ((info.stop?.offers.includes("pin") ?? false) || !offersOther) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "pop-act";
-    btn.textContent = tuneFaceWords.askAgent;
-    btn.addEventListener("click", (event) => {
-      event.stopPropagation();
-      onAsk();
-    });
-    actions.append(btn);
-  }
-  stopBox.append(msg, actions);
-  return stopBox;
+  return box;
 };
 
 const buildPopStepRow = (
@@ -1467,7 +1444,7 @@ export function tuneMarks(
     remove.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
-      removeBand(band, remove);
+      removeBand(band);
     });
     chip.append(value, remove);
     node.append(chip);
@@ -1541,26 +1518,22 @@ export function tuneMarks(
         },
         () => {
           act({ grip, remove: [] });
-          if (info.remove && !("refusal" in info.remove)) {
-            closePop();
-          }
+          closePop();
         }
       )
     );
-    if (!info.stop) {
-      pop.append(
-        buildPopManual(
-          grip,
-          info,
-          (token) => act({ grip, point: token }),
-          (token) => {
-            act({ grip, step: token });
-            closePop();
-          }
-        )
-      );
-    }
-    if (info.off && !info.manual && !info.stop) {
+    pop.append(
+      buildPopManual(
+        grip,
+        info,
+        (token) => act({ grip, point: token }),
+        (token) => {
+          act({ grip, step: token });
+          closePop();
+        }
+      )
+    );
+    if (info.off && !info.manual) {
       const off = div("pop-off");
       const dot = document.createElement("span");
       dot.className = "pop-off-dot";
@@ -1572,24 +1545,10 @@ export function tuneMarks(
       off.append(dot, code, note);
       pop.append(off);
     }
-    if (info.choices.length > 1 && !info.stop) {
-      pop.append(
-        buildPopSources(info, (index) => act({ grip, source: index }))
-      );
+    if (info.offer.change.kind === "places") {
+      pop.append(buildPopPlaces(info, (index) => act({ grip, source: index })));
     }
-    if (info.stop) {
-      pop.append(
-        buildPopStop(
-          marking.scope,
-          info,
-          (next) => act({ grip, scope: next }),
-          () => {
-            act({ grip, ask: true });
-            closePop();
-          }
-        )
-      );
-    } else {
+    {
       const list = div("pop-list");
       list.setAttribute("role", "listbox");
       list.setAttribute("aria-label", SHORT_TITLE[grip]);
@@ -1668,7 +1627,7 @@ export function tuneMarks(
     pill.style.left = `${spot.x}px`;
     pill.style.top = `${spot.y}px`;
     pill.dataset.below = String(below);
-    if (info.off && !info.stop) {
+    if (info.off) {
       pill.dataset.tone = "warn";
     } else if (held || info.changed) {
       pill.dataset.tone = "tune";
@@ -1707,8 +1666,9 @@ export function tuneMarks(
     button.dataset.state = held?.id === meta.id ? "held" : "rest";
     button.dataset.open = openPop?.handle.id === meta.id ? "true" : "false";
     button.dataset.changed = String(info.changed);
-    button.dataset.off = String(Boolean(info.off && !info.stop));
-    button.dataset.blocked = String(Boolean(info.stop));
+    button.dataset.off = String(Boolean(info.off));
+    button.dataset.pending = String(info.pending);
+    button.toggleAttribute("aria-busy", info.pending);
     orientHandle(meta, button);
     if (revealed && !wasRevealed) {
       flush(button);
@@ -1929,35 +1889,21 @@ export function tuneMarks(
       parts.value.textContent = figurePx(String(at.px));
       parts.node.dataset.active = String(activeGrip === grip);
       parts.node.dataset.hover = String(hover);
-      const offered = info.remove !== null && !info.removed.includes(band.side);
+      const offered = removesAlone(info, band.side);
       parts.remove.dataset.offered = String(offered);
       parts.remove.tabIndex = hover && offered ? 0 : -1;
     }
   };
 
-  /** Remove pressed on a band: its side alone, where the field can take it away alone; refused, the grip's popover opens there and says why. */
-  const removeBand = (band: Band, from: HTMLElement) => {
+  /** Remove pressed on a band: its side alone (a band offers Remove only where its offer takes that side away alone). */
+  const removeBand = (band: Band) => {
     const one = marking;
     if (!one) {
       return;
     }
-    const { grip, handle } = bandGrip(band);
-    const info = one.grips[grip];
-    act({ grip, remove: [band.side] });
-    const goes =
-      info.remove &&
-      !("refusal" in info.remove) &&
-      (info.remove.alone.includes(band.side) ||
-        info.remove.sides.every((side) => side === band.side));
-    const meta = HANDLES.find((each) => each.id === handle);
-    if (!goes && meta) {
-      const box = from.getBoundingClientRect();
-      openPop = {
-        handle: meta,
-        x: box.left + box.width / 2,
-        y: box.top + box.height / 2,
-      };
-      renderPop();
+    const { grip } = bandGrip(band);
+    if (removesAlone(one.grips[grip], band.side)) {
+      act({ grip, remove: [band.side] });
     }
   };
 
