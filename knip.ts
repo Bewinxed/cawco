@@ -403,7 +403,8 @@ const config = {
     "packages/agent": {
       // Codex's whole app-server protocol as its release generates it
       // (scripts/codex-protocol.ts): the adapter names the types it uses.
-      ignore: ["src/harnesses/codex-protocol/**"],
+      // And the Next stamp's adapter, which no module imports: it is read as text (src/stage-host/build.ts `nextStampFiles`, scripts/build-binary.ts) and loaded by Next itself through NEXT_ADAPTER_PATH (src/preview-stamp.ts).
+      ignore: ["src/harnesses/codex-protocol/**", "src/next-stamp/adapter.cjs"],
       // knip.dev/reference/configuration: "When a repository (or workspace) is self-contained or private, you may want to include entry files when reporting unused exports". This package is private and consumed only inside the repo, so its `exports` map is no public API.
       includeEntryExports: true,
       entry: [
@@ -425,6 +426,8 @@ const config = {
         "src/file-viewer/viewer.ts",
         // CawCo's OpenCode plugin, a Bun.build entrypoint (src/harnesses/opencode-plugin.ts, scripts/build-binary.ts) that OpenCode loads from a directory.
         "src/harnesses/opencode-plugin-module.ts",
+        // The Next stamp's loader, a Bun.build entrypoint (src/stage-host/build.ts `buildNextStampLoader`) that Next's own Node loads by path.
+        "src/next-stamp/loader.ts",
         // The passkey bridge's service worker, which Chromium loads from its manifest: browser/passkey-extension/manifest.json.
         "browser/passkey-extension/background.js",
       ],

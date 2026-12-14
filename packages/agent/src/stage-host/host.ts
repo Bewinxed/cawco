@@ -146,7 +146,6 @@ import { otherStatesName } from "@cawco/core/ui-mocks";
 import { lastLines } from "@cawco/core/words/helpers";
 import { sheetWords } from "@cawco/core/words/sheet";
 import { stageRenderWords } from "@cawco/core/words/stage-render";
-import { transformCode } from "@code-inspector/core";
 import { originalPositionFor, TraceMap } from "@jridgewell/trace-mapping";
 import { Cache, Duration, Effect, Exit } from "effect";
 import { init as lexerReady } from "es-module-lexer";
@@ -180,6 +179,8 @@ import {
   REGISTRY_ADDRESS,
   releaseLinks,
 } from "./link";
+import { confirmedAsk } from "./place-confirm";
+import { stampedModule } from "./stamp";
 import {
   codeWordOf,
   readStoryFile,
@@ -4457,7 +4458,7 @@ async function serveStage(
             message: "A trace is a TuneAsk (core stage-tune.ts).",
           });
         }
-        return tuneTraced(root, ask, {
+        return tuneTraced(root, confirmedAsk(root, ask), {
           resolve: resolved,
           package: projectPackage,
         });
@@ -5486,11 +5487,10 @@ function stageHot() {
 
 /**
  * Stamps every element a React, Preact, Solid or Vue file writes with its
- * place (`data-insp-path="<file>:<line>:<column>:<tag>"`, the file from the
- * toolchain root), by code-inspector's own transform (MIT, bundled into this
- * file with its notice). A Svelte element carries its place already
- * (`__svelte_meta`, in a dev compile). Before the framework's own plugin,
- * which compiles the markup away.
+ * own place (./stamp.ts), with the map back to the file as written. A
+ * Svelte element carries its place already (`__svelte_meta`, in a dev
+ * compile). Before the framework's own plugin, which compiles the markup
+ * away.
  */
 function stamp() {
   return {
@@ -5506,8 +5506,8 @@ function stamp() {
   };
 }
 
-/** One module stamped by code-inspector's transform; null when it is none the stage stamps. */
-async function stampTransform(code: string, id: string) {
+/** One module stamped (./stamp.ts); null when it is none the stage stamps. */
+function stampTransform(code: string, id: string) {
   if (id.includes("?") || id.includes(`${sep}node_modules${sep}`)) {
     return null;
   }
@@ -5520,17 +5520,7 @@ async function stampTransform(code: string, id: string) {
   if (!(fileType && id.startsWith(`${root}${sep}`))) {
     return null;
   }
-  const stamped = await transformCode({
-    content: code,
-    filePath: id,
-    fileType,
-    escapeTags: [],
-    pathType: "absolute",
-  });
-  const prefix = `data-insp-path="${root}${sep}`;
-  return stamped === code
-    ? null
-    : { code: stamped.split(prefix).join('data-insp-path="'), map: null };
+  return stampedModule(code, id, root, fileType);
 }
 
 const JSX_FILE = /\.[jt]sx$/u;
