@@ -57,8 +57,8 @@ export type Binding =
       node: Node | null;
       rest: Node[] | null;
     }
-  /** A name with no value the walk can read (an index, an awaited value). */
-  | { kind: "opaque"; why: string };
+  /** A name with no value the walk can read (an index, an awaited value); `said`, what a class read through it comes from, for the person, where the file says. */
+  | { kind: "opaque"; said?: string; why: string };
 
 /** The bindings in force at a place, innermost frame last, and the use sites its component's props come from. */
 export interface Scope {
@@ -257,7 +257,7 @@ export function moduleFrame(code: Code): Map<string, Binding> {
     });
   }
   for (const one of code.opaque ?? []) {
-    frame.set(one.name, { kind: "opaque", why: one.why });
+    frame.set(one.name, { kind: "opaque", why: one.why, said: one.said });
   }
   for (const raw of code.programs.flatMap((one) => listAt(one, "body"))) {
     const statement =

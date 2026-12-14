@@ -59,8 +59,8 @@ export interface Code {
   file: string;
   /** A Svelte or Vue template's root, in Svelte's shape; none for a script or an Astro file, whose template is JSX among its programs. */
   fragment: Node | null;
-  /** Names the file reads that a framework gives it with no value the walk can read (Astro's `Astro`), each with why. */
-  opaque?: { name: string; why: string }[];
+  /** Names the file reads that a framework gives it with no value the walk can read (Astro's `Astro`), each with why, and what a class read through it comes from, for the person. */
+  opaque?: { name: string; said: string; why: string }[];
   /** Its scripts' programs (a Svelte file's module and instance scripts, a Vue file's scripts, an Astro file's frontmatter and its template as JSX; a script file's one). */
   programs: Node[];
   /** Its style blocks, in the order the file writes them: each one's content's offset and text, and whether the framework scopes it to the component. */
