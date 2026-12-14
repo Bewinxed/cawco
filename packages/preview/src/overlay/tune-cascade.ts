@@ -1,158 +1,210 @@
 /**
  * Which declaration gives an element a value, asked of the browser's own
- * cascade (click-to-tune-mechanics.md §2, proven in tsk-618's browser run,
- * assets 9233313e/tune-probe): every style rule that matches the element
- * and declares the property, by any name that reaches it, gets a probe
- * declaration beside it in its own parent (its layer, its conditions, its
- * nesting), the number of that candidate as its value, `!important` where
- * the candidate's is; the element's computed probe is the winner's number.
- * Nothing of the cascade is reimplemented: no specificity, no layer order,
- * no container query is evaluated here.
+ * cascade without changing a stylesheet on a pick (Tune plan v3 §3.2, the
+ * probe sheet; proven right or `unseen` on 110 cases in three engines, K1).
  *
- * The proof's four conditions bind it:
- * 1. The probe property is never registered: registered as `<integer>`,
- *    WebKit starts a transition on `transition: all` elements and the
- *    read returns 0.
- * 2. For a style rule with nested children, the probe goes inside that
- *    rule's own list, first; a sibling after it picked the wrong winner in
- *    all three engines.
- * 3. Logical names (`padding-inline-start`) are mapped to physical sides
- *    from the element's computed direction and writing mode.
- * 4. A preview rule is lost on every Vite CSS update and put back on it
- *    (tune.ts).
+ * For each version of a document's (or a shadow root's) stylesheets, one
+ * walk of its sheets builds the rule index and a probe sheet together: for
+ * every page rule that declares a tracked name, one probe rule in its own
+ * copy of the rule's wrappers (`@layer` by name, `@media`, `@supports`,
+ * `@container`, `@scope`, a sheet's or an import's media, supports and
+ * layer, the parent style rules unmarked), in page order, its subject
+ * marked, declaring each tracked name's probe property with the
+ * declaration's number. The probe sheet is adopted after the page's sheets;
+ * the page's own sheets are never edited. A pick then marks the element's
+ * chain, reads the probes and unmarks it (tune-cascade-read.ts).
+ *
+ * What binds it:
+ * 1. Probe properties are registered once each with `syntax: "*"` and
+ *    `inherits: false`: never interpolated, so no transition starts on
+ *    them, and a probe never reaches a child.
+ * 2. A probe rule is filed under one key of its subject and tests only that
+ *    key's marking attribute (tune-cascade-names.ts): a pick's attribute
+ *    changes are tested against the element's own rules alone, in every
+ *    engine, whatever the size of the sheet.
+ * 3. `<html>` and `<body>` carry the root mark from the install until
+ *    disarm; a pick never touches them (a style change there restyles the
+ *    whole document in Chromium wherever the page has `::selection`
+ *    rules, K5).
+ * 4. The install reads both roots' flow first, then registers, adopts and
+ *    marks with no style read between: the page restyles once (K3).
+ * 5. Building is sliced into tasks of a few ms, the text parsed in parts of
+ *    at most {@link PART_RULES} rules, each its own task (K3).
+ * 6. Freshness: the version (each sheet's identity, rule count, disabled
+ *    flag and media) and the probe sheets still adopted (K6).
  */
 
-import { isA, styleOf } from "@cawco/core/realm";
-import type { TuneDeclared } from "@cawco/core/stage-tune";
+import { isA } from "@cawco/core/realm";
+import {
+  ANY_KEY,
+  FLOWS,
+  type Flow,
+  flowOf,
+  isLogical,
+  isLonghand,
+  LONGHANDS,
+  markOf,
+  offOf,
+  physicalOf,
+  probeOf,
+  ROOT_MARK,
+  shorthandsOf,
+  TRIAL,
+  varOf,
+  writtenName,
+} from "./tune-cascade-names";
+import { subjectsOf, wholeOf } from "./tune-cascade-selectors";
 
-/** The probe: an unregistered custom property (condition 1). */
-const PROBE = "--cawco-tune-probe";
-
-/** A list a rule stands in: a sheet, a group rule, or a style rule with nested rules. */
-export type RuleList = CSSStyleSheet | CSSGroupingRule;
+/** Where a probe sheet stands: a document, or a shadow root its own sheets style. */
+export type Root = Document | ShadowRoot;
 
 /** A rule whose block declares: a style rule, or a style rule's nested declarations. */
-export type Declaring = CSSStyleRule | CSSNestedDeclarations;
+type Declaring = CSSStyleRule | CSSNestedDeclarations;
 
-/** One rule that matches the element and declares the property. */
-export interface Candidate {
-  /** Its group rules, outermost first, as written (`@layer utilities`). */
+/** One page rule that declares at least one tracked name. */
+export interface Entry {
+  /** Its group rules and its sheet's or import's media and supports, outermost first, as written (`@layer utilities`, `@media (width >= 900px)`). */
   conditions: string[];
-  container: RuleList;
-  /** The name it is declared under, as written (`padding-inline`). */
-  declared: string;
-  important: boolean;
-  index: number;
+  /** Copied into the probe sheet; false for a rule listed as not copied. */
+  copied: boolean;
   kind: "style" | "nested";
-  /** The selectors of the style rules it is nested in, outermost first. */
+  /** The selectors of the style rules it nests in, outermost first. */
   nested: string[];
-  rule: Declaring;
-  /** Its own selector (a nested declarations' rule's). */
+  /** Its rule number, in page order: the attribute {@link offOf} names leaves it out. */
+  number: number;
+  /** What it stands in, outermost first: each group rule's prelude and each style rule's selector, as the probe rule copies them. */
+  path: string[];
+  /** Why it was not copied. */
+  reason: string | null;
+  /** Its rule; null for the slot's, which stands in no page sheet. */
+  rule: Declaring | null;
+  /** The `@scope` rules it stands in. */
+  scopes: CSSScopeRule[];
+  /** Its own selector (a nested declarations block's: its owner's). */
   selector: string;
   /** Its sheet's file: Vite's `data-vite-dev-id`, else its link's address; null for a sheet with neither. */
   sheet: string | null;
-  /** The outermost style rule it stands in, where a preview of it goes after: that rule, its list and place, and the selectors and conditions from it to the declaration. */
-  top: {
-    container: RuleList;
-    index: number;
-    path: string[];
-    rule: CSSStyleRule;
-  };
-  /** Its value as declared. */
-  value: string;
-  /** Its selector made whole through the rules it nests in: what matches the elements it sets. */
+  /** Its selector made whole through the rules it nests in, per complex selector. */
   whole: string;
+  /** One of its conditions is about width (a media or container query on a width). */
+  width: boolean;
 }
 
-/** What the cascade answered for one longhand of one element. */
-export interface Won {
-  candidates: Candidate[];
-  /** The candidate that wins, or the element's inline style, or nothing. */
-  winner: Candidate | "inline" | null;
+/** One tracked declaration of a page rule: what a probe's number stands for. */
+export interface Declaration {
+  /** The name it was written under (`padding`, `padding-inline`, `all`, `--brand`). */
+  declared: string;
+  entry: Entry;
+  id: number;
+  important: boolean;
+  /** The CSSOM item: a physical or logical longhand, a custom property, or `all`. */
+  name: string;
+  /** For the slot's two declarations (3.2 a.10): which of its rules; null for a page declaration. */
+  slot: "normal" | "important" | null;
+  value: string;
 }
 
-/** An element's inline value of one of `names`: its declared name and value. */
-const inlineOf = (
-  el: Element,
-  names: readonly string[]
-): { declared: string; value: string } | null => {
-  const style = (el as HTMLElement).style as CSSStyleDeclaration | undefined;
-  const hit = style ? lastDeclared(style, names) : null;
-  return hit && style
-    ? {
-        declared: writtenName(style, hit),
-        value: style.getPropertyValue(writtenName(style, hit)),
-      }
-    : null;
-};
-
-/** The last of `names` a block declares (the cascade inside a block: the later wins). */
-function lastDeclared(
-  style: CSSStyleDeclaration,
-  names: readonly string[]
-): string | null {
-  let hit: string | null = null;
-  for (let at = 0; at < style.length; at += 1) {
-    const name = style.item(at);
-    if (names.includes(name)) {
-      hit = name;
-    }
-  }
-  return hit;
+/** What one version of a root's stylesheets is (3.2 f). */
+interface Version {
+  sheets: {
+    disabled: boolean;
+    media: string;
+    rules: number;
+    sheet: CSSStyleSheet;
+  }[];
 }
 
-/**
- * The shorthands each longhand stands in, widest first: the CSSOM lists a
- * block's longhands only, and the name a declaration was written under is
- * the widest that serializes from the block (`padding` where all four
- * sides are set together).
- */
-const SHORTHANDS: Record<string, string[]> = {
-  "padding-top": ["padding", "padding-block"],
-  "padding-bottom": ["padding", "padding-block"],
-  "padding-left": ["padding", "padding-inline"],
-  "padding-right": ["padding", "padding-inline"],
-  "padding-block-start": ["padding", "padding-block"],
-  "padding-block-end": ["padding", "padding-block"],
-  "padding-inline-start": ["padding", "padding-inline"],
-  "padding-inline-end": ["padding", "padding-inline"],
-  "margin-top": ["margin", "margin-block"],
-  "margin-bottom": ["margin", "margin-block"],
-  "margin-left": ["margin", "margin-inline"],
-  "margin-right": ["margin", "margin-inline"],
-  "margin-block-start": ["margin", "margin-block"],
-  "margin-block-end": ["margin", "margin-block"],
-  "margin-inline-start": ["margin", "margin-inline"],
-  "margin-inline-end": ["margin", "margin-inline"],
-  "row-gap": ["gap"],
-  "column-gap": ["gap"],
-  "border-top-left-radius": ["border-radius"],
-  "border-top-right-radius": ["border-radius"],
-  "border-bottom-right-radius": ["border-radius"],
-  "border-bottom-left-radius": ["border-radius"],
-  "border-start-start-radius": ["border-radius"],
-  "border-start-end-radius": ["border-radius"],
-  "border-end-start-radius": ["border-radius"],
-  "border-end-end-radius": ["border-radius"],
-  "font-size": ["font"],
-  "background-color": ["background"],
-  "border-top-width": ["border", "border-width", "border-top"],
-  "border-right-width": ["border", "border-width", "border-right"],
-  "border-bottom-width": ["border", "border-width", "border-bottom"],
-  "border-left-width": ["border", "border-width", "border-left"],
-  "border-top-color": ["border", "border-color", "border-top"],
-  "border-right-color": ["border", "border-color", "border-right"],
-  "border-bottom-color": ["border", "border-color", "border-bottom"],
-  "border-left-color": ["border", "border-color", "border-left"],
-  "outline-width": ["outline"],
-  "outline-color": ["outline"],
-};
+/** A root's index and probe sheet's text, built once per version of its stylesheets. */
+export interface Built {
+  /** Every custom property a page rule declares, tracked or not: a project without Tailwind takes its steps from these. */
+  allCustoms: string[];
+  /** Every tracked custom property: the closure through one-`var()` values, plus the names reads asked for. */
+  customs: ReadonlySet<string>;
+  declarations: Declaration[];
+  /** The keys some probe rule is filed under: a pick marks an element with these alone. */
+  keys: ReadonlySet<string>;
+  /** Custom properties a page `@property` rule registers with `inherits: false`. */
+  nonInheriting: ReadonlySet<string>;
+  /** Rules not copied, by every tracked name they declare (`all` included). */
+  notCopied: Map<string, Entry[]>;
+  /** Rule numbers of the entries each part holds, for the presence check after parse. */
+  partEntries: number[][];
+  /** The probe sheet's text, in parts, each parsed into its own sheet. */
+  parts: string[];
+  /** Every probe property the parts declare. */
+  probes: ReadonlySet<string>;
+  root: Root;
+  /** The slot's two declarations, where the root has a utilities block. */
+  slot: { important: Declaration; normal: Declaration } | null;
+  /** Sheets whose rules can't be read (another origin's). */
+  unread: string[];
+  /** The file of the sheet that holds the root's utilities (`@layer utilities`); null where none does. */
+  utilities: string | null;
+  version: Version;
+  /** Width-conditioned entries, by every tracked name they declare: what the width flag tests. */
+  widths: Map<string, Entry[]>;
+}
 
-/** The name a longhand of a block was written under: the widest shorthand of it the block serializes. */
-const writtenName = (style: CSSStyleDeclaration, longhand: string): string =>
-  (SHORTHANDS[longhand] ?? []).find(
-    (one) => style.getPropertyValue(one) !== ""
-  ) ?? longhand;
+/** A probe sheet in place. */
+export interface Installed {
+  built: Built;
+  /** An element whose non-inherited values are the initial ones: a span in a closed shadow root of its own, which no page rule reaches. */
+  initial: Element;
+  root: Root;
+  sheets: CSSStyleSheet[];
+  /** Set by a read whose live check failed (a rule edited in place through the CSSOM), or whose page stripped the root mark past the give-up: stale whatever the version says. */
+  stale: boolean;
+}
+
+/** Probe rules per parsed part: a part of 600 rules parses in about 30 ms at 4× in Chromium (K3). */
+const PART_RULES = 500;
+/** How long one slice of a build runs before the page gets its turn, ms. */
+const SLICE_MS = 6;
+/** How many times a root mark the page strips is put back before Tune gives up on the root (K6: a sanitizer that strips it loops without end otherwise). */
+const MARK_TRIES = 3;
+
+/** A frame a rule stands in: a group rule's prelude, or a style rule it nests in. */
+type Frame =
+  { kind: "group"; text: string } | { kind: "style"; selector: string };
+
+interface Where {
+  conditions: string[];
+  frames: Frame[];
+  nested: string[];
+  parent: string | null;
+  reason: string | null;
+  scopes: CSSScopeRule[];
+  sheet: CSSStyleSheet;
+}
+
+/** A rule's CSSOM items that may matter: longhands, logical longhands, custom properties, `all`. */
+interface Item {
+  declared: string;
+  important: boolean;
+  name: string;
+  value: string;
+}
+
+const kindOf = (rule: CSSRule): string => rule.constructor.name;
+
+/** What declarations straight in an `@scope` body match. */
+const SCOPE_ROOT = ":where(:scope)";
+
+const SIZE_QUERY = /^@(?:media|container)\b/u;
+const WIDTH_WORD = /\bwidth\b/u;
+
+/** Whether a condition is about width: a media or container query on the viewport's or a container's width. */
+const widthCondition = (condition: string): boolean =>
+  SIZE_QUERY.test(condition) && WIDTH_WORD.test(condition);
+
+/** The sheets the cascade reads for a root: its own, then adopted ones. */
+const sheetsOf = (root: Root): CSSStyleSheet[] => [
+  ...Array.from(root.styleSheets),
+  ...root.adoptedStyleSheets,
+];
+
+/** The probe sheets and the glide sheet: never read as a page sheet. */
+const ownSheets = new WeakSet<CSSStyleSheet>();
 
 /** A sheet's file: Vite's dev id on its `<style>`, a link's address, else none. */
 const sheetName = (sheet: CSSStyleSheet): string | null => {
@@ -167,676 +219,1063 @@ const sheetName = (sheet: CSSStyleSheet): string | null => {
   return sheet.href;
 };
 
-const safeMatch = (el: Element, selector: string): boolean => {
-  try {
-    return el.matches(selector);
-  } catch {
-    return false;
-  }
-};
-
-/** Whether `el` is in an `@scope` rule's reach: under its root, not under its limit. */
-function inScope(el: Element, rule: CSSScopeRule): boolean {
-  try {
-    const root = rule.start
-      ? el.closest(rule.start)
-      : el.ownerDocument.documentElement;
-    if (!root) {
-      return false;
-    }
-    if (rule.end) {
-      for (
-        let at: Element | null = el;
-        at && at !== root.parentElement;
-        at = at.parentElement
-      ) {
-        if (at.matches(rule.end)) {
-          return false;
+function versionOf(root: Root): Version {
+  return {
+    sheets: sheetsOf(root)
+      .filter((sheet) => !ownSheets.has(sheet))
+      .map((sheet) => {
+        let rules = -1;
+        try {
+          rules = sheet.cssRules.length;
+        } catch {
+          // Another origin's.
         }
-      }
-    }
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** A group rule as written: its prelude (`@media (width >= 900px)`). */
-const preludeOf = (rule: CSSRule): string =>
-  (rule.cssText.split("{")[0] ?? "").trim();
-
-/** A nested rule's selector made whole: `&` stands for its parent's, a bare one is a descendant of it. */
-const composed = (selector: string, parent: string | null): string => {
-  if (!parent) {
-    return selector;
-  }
-  return selector.includes("&")
-    ? selector.split("&").join(`:is(${parent})`)
-    : `:is(${parent}) ${selector}`;
-};
-
-/** The sheets the cascade reads for `el`: its document's, adopted ones too. */
-const sheetsOf = (el: Element): CSSStyleSheet[] => {
-  const doc = el.ownerDocument;
-  return [...doc.styleSheets, ...doc.adoptedStyleSheets];
-};
-
-/** Whether a sheet is the tuner's own (its previews): never a candidate. */
-const own = (sheet: CSSStyleSheet): boolean =>
-  isA(sheet.ownerNode, "HTMLElement") &&
-  "cawcoTuneSheet" in sheet.ownerNode.dataset;
-
-/** Whether a rule is a style rule's nested declarations (its bare declarations after a nested rule): read by its kind's name, so an engine without the kind meets none. */
-const isNestedDeclarations = (rule: CSSRule): rule is CSSNestedDeclarations =>
-  rule.constructor.name === "CSSNestedDeclarations";
-
-/** Whether a rule is a kind whose rules never set an element's value as it stands: a starting style applies only to its first. */
-const isStartingStyle = (rule: CSSRule): boolean =>
-  rule.constructor.name === "CSSStartingStyleRule";
-
-/** Where a walk of the sheets stands: the sheet, the selector its rules nest in, active `@scope` rules, the group rules and nesting round it, and the outermost style rule it is inside. */
-interface Where {
-  conditions: string[];
-  nested: string[];
-  parent: string | null;
-  path: string[];
-  scopes: CSSScopeRule[];
-  sheet: CSSStyleSheet;
-  top: { container: RuleList; index: number; rule: CSSStyleRule } | null;
-}
-
-/** One indexed rule in document order, precomputed once per stylesheet version. */
-interface IndexedRule {
-  conditions: string[];
-  container: RuleList;
-  index: number;
-  kind: "style" | "nested";
-  nested: string[];
-  order: number;
-  rule: Declaring;
-  scopes: CSSScopeRule[];
-  selector: string;
-  sheet: string | null;
-  top: {
-    container: RuleList;
-    index: number;
-    path: string[];
-    rule: CSSStyleRule;
+        return {
+          sheet,
+          rules,
+          disabled: sheet.disabled,
+          media: sheet.media.mediaText,
+        };
+      }),
   };
-  whole: string;
 }
 
-/** Per-document property-to-rules index built once until stylesheets change. */
-interface SheetIndex {
-  byProperty: Map<string, IndexedRule[]>;
-  sheetCount: number;
-  unread: string[];
+function sameVersion(a: Version, b: Version): boolean {
+  return (
+    a.sheets.length === b.sheets.length &&
+    a.sheets.every((one, i) => {
+      const other = b.sheets[i];
+      return (
+        Boolean(other) &&
+        one.sheet === other?.sheet &&
+        one.rules === other.rules &&
+        one.disabled === other.disabled &&
+        one.media === other.media
+      );
+    })
+  );
 }
 
-/** Each document's rule index, read once per sheets' change. */
-let sheetCache = new WeakMap<Document, SheetIndex>();
+const relevant = (name: string): boolean =>
+  name === "all" ||
+  name.startsWith("--") ||
+  isLonghand(name) ||
+  isLogical(name);
 
-/** Drops every document's cached rule index after a stylesheet mutation or Vite CSS update: a width's document updates as the page does. */
-export function invalidateCascade(): void {
-  sheetCache = new WeakMap();
+/**
+ * A tracked item's declared name and value text. A shorthand holding a
+ * `var()`, followed in its block by a longhand it covers, serializes as
+ * nothing in every engine, its longhands too (`font: var(…)` then
+ * `font-feature-settings`, the dashboard's `type-*` utilities; Chromium 160,
+ * Firefox 162 and WebKit 27.2 all give `font-size: ;`): the item stands, so
+ * the declaration is the shorthand's, and its text is the file's alone,
+ * which the host reads.
+ */
+export function declaredText(
+  style: CSSStyleDeclaration,
+  name: string
+): { declared: string; value: string } {
+  const declared = name === "all" ? "all" : writtenName(style, name);
+  const value = style.getPropertyValue(declared).trim();
+  if (value !== "" || name === "all" || name.startsWith("--")) {
+    return { declared, value };
+  }
+  return { declared: shorthandsOf(name)[0] ?? declared, value };
 }
 
-/** Builds a property-keyed index of every non-Tune CSS rule in `doc` in one pass. */
-class IndexWalk {
-  readonly byProperty = new Map<string, IndexedRule[]>();
+function itemsOf(style: CSSStyleDeclaration): Item[] {
+  const out: Item[] = [];
+  for (let at = 0; at < style.length; at += 1) {
+    const name = style.item(at);
+    if (!relevant(name)) {
+      continue;
+    }
+    const { declared, value } = declaredText(style, name);
+    out.push({
+      name,
+      declared,
+      value,
+      important: style.getPropertyPriority(name) === "important",
+    });
+  }
+  return out;
+}
+
+/** A rule the first pass found: its entry, its relevant items, and the frames it stands in; or where the slot goes. */
+type Found =
+  | { entry: Entry; frames: Frame[]; items: Item[]; kind: "rule" }
+  | { frames: Frame[]; kind: "slot"; sheet: string | null };
+
+/** The walk's first pass: every rule with relevant items, in page order. */
+class Walk {
+  readonly found: Found[] = [];
+  readonly nonInheriting = new Set<string>();
   readonly unread: string[] = [];
-  private order = 0;
+  private number = 0;
 
-  visit(container: RuleList, at: Where): void {
-    const rules = container.cssRules;
-    for (let index = 0; index < rules.length; index += 1) {
-      const rule = rules[index];
-      if (!rule || isStartingStyle(rule)) {
-        continue;
-      }
-      if (isNestedDeclarations(rule)) {
-        this.indexNested(rule, container, index, at);
-      } else if (isA(rule, "CSSStyleRule")) {
-        this.indexStyle(rule, container, index, at);
-      } else if (isA(rule, "CSSImportRule")) {
-        this.imported(rule, at);
-      } else if (isA(rule, "CSSGroupingRule")) {
-        this.group(rule, at);
+  /** Visits a rule list; yields after each rule, so a driver can cut the walk into tasks. */
+  *visit(
+    list: CSSStyleSheet | CSSGroupingRule,
+    at: Where
+  ): Generator<void, void> {
+    for (const rule of Array.from(list.cssRules)) {
+      yield;
+      const kind = kindOf(rule);
+      switch (kind) {
+        case "CSSStyleRule":
+          yield* this.style(rule as CSSStyleRule, at);
+          break;
+        case "CSSNestedDeclarations":
+          this.declarations(rule as CSSNestedDeclarations, at);
+          break;
+        case "CSSImportRule":
+          yield* this.imported(rule as CSSImportRule, at);
+          break;
+        case "CSSPropertyRule": {
+          const prop = rule as unknown as { inherits: boolean; name: string };
+          if (!prop.inherits) {
+            this.nonInheriting.add(prop.name);
+          }
+          break;
+        }
+        case "CSSStartingStyleRule":
+          // Sets an element's value only as it first appears: left out.
+          break;
+        default:
+          if ("cssRules" in rule) {
+            yield* this.group(rule as CSSGroupingRule, kind, at);
+          }
       }
     }
   }
 
-  private record(style: CSSStyleDeclaration, entry: IndexedRule): void {
-    const { length } = style;
-    if (length === 0) {
-      return;
-    }
-    for (let at = 0; at < length; at += 1) {
-      const prop = style.item(at);
-      let bucket = this.byProperty.get(prop);
-      if (!bucket) {
-        bucket = [];
-        this.byProperty.set(prop, bucket);
-      }
-      if (bucket.at(-1) !== entry) {
-        bucket.push(entry);
-      }
-    }
+  nextNumber(): number {
+    this.number += 1;
+    return this.number;
   }
 
-  private indexNested(
-    rule: CSSNestedDeclarations,
-    container: RuleList,
-    index: number,
+  private add(
+    rule: Declaring,
+    kind: Entry["kind"],
+    selector: string,
+    whole: string,
     at: Where
   ): void {
-    if (!(at.parent && at.top)) {
+    const number = this.nextNumber();
+    const items = itemsOf(rule.style);
+    if (items.length === 0) {
       return;
     }
-    this.order += 1;
-    this.record(rule.style, {
-      conditions: at.conditions,
-      container,
-      index,
-      kind: "nested",
-      nested: at.nested.slice(0, -1),
-      order: this.order,
-      rule,
-      scopes: at.scopes,
-      selector: at.nested.at(-1) ?? at.parent,
-      sheet: sheetName(at.sheet),
-      top: { ...at.top, path: at.path },
-      whole: at.parent,
+    this.found.push({
+      kind: "rule",
+      items,
+      frames: at.frames,
+      entry: {
+        conditions: at.conditions,
+        copied: at.reason === null,
+        kind,
+        nested: kind === "nested" ? at.nested.slice(0, -1) : at.nested,
+        number,
+        reason: at.reason,
+        rule,
+        scopes: at.scopes,
+        selector,
+        path: at.frames.map((one) =>
+          one.kind === "group" ? one.text : one.selector
+        ),
+        sheet: sheetName(at.sheet),
+        whole,
+        width: at.conditions.some(widthCondition),
+      },
     });
   }
 
-  private indexStyle(
-    rule: CSSStyleRule,
-    container: RuleList,
-    index: number,
-    at: Where
-  ): void {
-    const whole = composed(rule.selectorText, at.parent);
-    const top = at.top ?? { container, index, rule };
-    const path = at.top ? [...at.path, rule.selectorText] : [];
-    this.order += 1;
-    this.record(rule.style, {
-      conditions: at.conditions,
-      container,
-      index,
-      kind: "style",
-      nested: at.nested,
-      order: this.order,
-      rule,
-      scopes: at.scopes,
-      selector: rule.selectorText,
-      sheet: sheetName(at.sheet),
-      top: { ...top, path },
-      whole,
-    });
+  private *style(rule: CSSStyleRule, at: Where): Generator<void, void> {
+    const whole = wholeOf(rule.selectorText, at.parent);
+    this.add(rule, "style", rule.selectorText, whole, at);
     if (rule.cssRules.length > 0) {
-      this.visit(rule, {
+      yield* this.visit(rule, {
         ...at,
         parent: whole,
         nested: [...at.nested, rule.selectorText],
-        top,
-        path,
+        frames: [...at.frames, { kind: "style", selector: rule.selectorText }],
       });
     }
   }
 
-  private imported(rule: CSSImportRule, at: Where): void {
+  private declarations(rule: CSSNestedDeclarations, at: Where): void {
+    if (at.parent === null) {
+      // Declarations straight in an `@scope` body style its root, as `:where(:scope)` (css-cascade-6).
+      if (at.scopes.length > 0) {
+        this.add(rule, "nested", SCOPE_ROOT, SCOPE_ROOT, at);
+      }
+      return;
+    }
+    this.add(rule, "nested", at.nested.at(-1) ?? at.parent, at.parent, at);
+  }
+
+  private *imported(rule: CSSImportRule, at: Where): Generator<void, void> {
     const sheet = rule.styleSheet;
     if (!sheet) {
       return;
     }
+    const frames = [...at.frames];
+    const conditions = [...at.conditions];
+    let { reason } = at;
+    const supports = (rule as unknown as { supportsText?: string | null })
+      .supportsText;
+    if (supports) {
+      // `supportsText` is what stands inside `supports()`: a condition only once parenthesized.
+      frames.push({ kind: "group", text: `@supports (${supports})` });
+      conditions.push(`@supports (${supports})`);
+    }
+    if (rule.media.mediaText) {
+      frames.push({ kind: "group", text: `@media ${rule.media.mediaText}` });
+      conditions.push(`@media ${rule.media.mediaText}`);
+    }
+    const layer = (rule as unknown as { layerName?: string | null }).layerName;
+    if (layer === "") {
+      reason ??= "anonymous layer";
+    } else if (layer) {
+      frames.push({ kind: "group", text: `@layer ${layer}` });
+      conditions.push(`@layer ${layer}`);
+    }
     try {
-      this.visit(sheet, { ...at, sheet });
+      yield* this.visit(sheet, { ...at, sheet, frames, conditions, reason });
     } catch {
       this.unread.push(rule.href);
     }
   }
 
-  private group(rule: CSSGroupingRule, at: Where): void {
-    const prelude = preludeOf(rule);
-    const scopes = isA(rule, "CSSScopeRule") ? [...at.scopes, rule] : at.scopes;
-    this.visit(rule, {
+  private *group(
+    rule: CSSGroupingRule,
+    kind: string,
+    at: Where
+  ): Generator<void, void> {
+    const insideStyle = at.frames.some((one) => one.kind === "style");
+    let prelude: string;
+    let { reason, scopes } = at;
+    let utilities = false;
+    switch (kind) {
+      case "CSSMediaRule":
+        prelude = `@media ${(rule as CSSMediaRule).media.mediaText}`;
+        break;
+      case "CSSSupportsRule":
+        prelude = `@supports ${(rule as CSSSupportsRule).conditionText}`;
+        break;
+      case "CSSContainerRule":
+        prelude = `@container ${(rule as unknown as { conditionText: string }).conditionText}`;
+        break;
+      case "CSSLayerBlockRule": {
+        const { name } = rule as CSSLayerBlockRule;
+        if (name === "") {
+          reason ??= "anonymous layer";
+        }
+        utilities = name === "utilities" && !insideStyle;
+        prelude = `@layer ${name}`;
+        break;
+      }
+      case "CSSScopeRule": {
+        const scope = rule as CSSScopeRule;
+        scopes = [...at.scopes, scope];
+        if (!scope.start) {
+          reason ??= "implicit @scope";
+        } else if (insideStyle) {
+          reason ??= "@scope in a style rule";
+        }
+        prelude = `@scope (${scope.start})${scope.end ? ` to (${scope.end})` : ""}`;
+        break;
+      }
+      default:
+        reason ??= `unknown group rule ${kind}`;
+        prelude = `@${kind}`;
+    }
+    const frames: Frame[] = [...at.frames, { kind: "group", text: prelude }];
+    yield* this.visit(rule, {
       ...at,
+      reason,
       scopes,
       conditions: [...at.conditions, prelude],
-      path: at.top ? [...at.path, prelude] : at.path,
+      frames,
     });
+    if (utilities && reason === null) {
+      // The slot stands at the end of the last utilities block: where Tailwind writes a class added on a line.
+      const before = this.found.findIndex((one) => one.kind === "slot");
+      if (before >= 0) {
+        this.found.splice(before, 1);
+      }
+      this.found.push({ kind: "slot", frames, sheet: sheetName(at.sheet) });
+    }
   }
 }
 
-function indexFor(el: Element): SheetIndex {
-  const doc = el.ownerDocument;
-  const sheets = sheetsOf(el);
-  const cached = sheetCache.get(doc);
-  if (cached && cached.sheetCount === sheets.length) {
-    return cached;
+/** The closure of tracked custom properties: every one a tracked declaration's one-`var()` value reaches, through custom properties' own one-`var()` values. */
+function closureOf(found: Found[], extra: Iterable<string>): Set<string> {
+  const items = found.flatMap((one) => (one.kind === "rule" ? one.items : []));
+  const byName = new Map<string, string[]>();
+  for (const item of items.filter((one) => one.name.startsWith("--"))) {
+    byName.set(item.name, [...(byName.get(item.name) ?? []), item.value]);
   }
-  const walk = new IndexWalk();
-  for (const sheet of sheets) {
-    if (own(sheet)) {
+  const work: string[] = [
+    ...extra,
+    ...items
+      .filter((one) => !one.name.startsWith("--"))
+      .flatMap((one) => varOf(one.value) ?? []),
+  ];
+  const out = new Set<string>();
+  for (let name = work.pop(); name !== undefined; name = work.pop()) {
+    if (!out.has(name)) {
+      out.add(name);
+      work.push(
+        ...(byName.get(name) ?? []).flatMap((value) => varOf(value) ?? [])
+      );
+    }
+  }
+  return out;
+}
+
+const KEYWORDS = new Set(["revert", "revert-layer"]);
+
+/** One probe declaration's text: the declaration's number, or its rollback keyword. */
+const probeValue = (d: Declaration): string =>
+  `${KEYWORDS.has(d.value.toLowerCase()) ? d.value.toLowerCase() : String(d.id)}${d.important ? " !important" : ""}`;
+
+const esc = (name: string): string => `--${CSS.escape(name.slice(2))}`;
+
+/** A rule's probe declarations in `flow`. */
+function blockOf(decls: Declaration[], flow: Flow): string {
+  const out: string[] = [];
+  for (const d of decls) {
+    if (d.name === "all") {
+      for (const longhand of LONGHANDS) {
+        out.push(`${esc(probeOf(longhand))}: ${probeValue(d)}`);
+      }
+    } else if (d.name.startsWith("--") || isLonghand(d.name)) {
+      out.push(`${esc(probeOf(d.name))}: ${probeValue(d)}`);
+    } else {
+      const physical = physicalOf(d.name, flow);
+      if (physical) {
+        out.push(`${esc(probeOf(physical))}: ${probeValue(d)}`);
+      }
+    }
+  }
+  return out.join("; ");
+}
+
+const opened = (frames: Frame[]): string =>
+  frames
+    .map((one) => `${one.kind === "group" ? one.text : one.selector} { `)
+    .join("");
+const closed = (frames: Frame[]): string => " }".repeat(frames.length);
+
+/** The mark a probe rule of `key` requires, in `flows` (all six: any flow). */
+const markTest = (key: string, flows: readonly Flow[]): string => {
+  const mark = markOf(key);
+  if (flows.length === FLOWS.length) {
+    return `:is([${mark}],[${ROOT_MARK}])`;
+  }
+  const tests = flows.flatMap((flow) => [
+    `[${mark}~="${flow}"]`,
+    `[${ROOT_MARK}~="${flow}"]`,
+  ]);
+  return `:is(${tests.join(",")})`;
+};
+
+/**
+ * The probe rule text for one entry, with the keys it is filed under; null
+ * when its selector never styles an element itself; `uncopyable` when it
+ * can't be copied.
+ */
+function probeRuleOf(
+  entry: Entry,
+  frames: Frame[],
+  decls: Declaration[],
+  quirks: boolean,
+  shadow: boolean
+): { keys: string[]; text: string } | null | { uncopyable: string } {
+  const subjects = subjectsOf(entry.selector, quirks, shadow);
+  if (subjects.kind === "uncopyable") {
+    return { uncopyable: subjects.reason };
+  }
+  if (subjects.kind === "none") {
+    return null;
+  }
+  const off = `:not([${offOf(entry.number)}])`;
+  const groups = new Map<string, Flow[]>();
+  for (const flow of FLOWS) {
+    const block = blockOf(decls, flow);
+    groups.set(block, [...(groups.get(block) ?? []), flow]);
+  }
+  // A nested declarations block: its owner style rule is marked, and the frames after it are its own groups.
+  const owner =
+    entry.kind === "nested"
+      ? frames.findLastIndex((one) => one.kind === "style")
+      : -1;
+  const outer = owner >= 0 ? frames.slice(0, owner) : frames;
+  const inner = owner >= 0 ? frames.slice(owner + 1) : [];
+  const rules: string[] = [];
+  for (const [block, flows] of groups) {
+    if (block === "") {
       continue;
     }
+    const selector = subjects.list
+      .map((one) => `${one.text}${markTest(one.key, flows)}${off}`)
+      .join(", ");
+    rules.push(
+      `${opened(outer)}${selector} { ${opened(inner)}${block}${closed(inner)} }${closed(outer)}`
+    );
+  }
+  return rules.length > 0
+    ? { keys: subjects.list.map((one) => one.key), text: rules.join("\n") }
+    : null;
+}
+
+/** The slot's two rules (3.2 a.10): a trial attribute in a class's place, the same additions as every probe rule, every longhand's probe. */
+function slotRulesOf(
+  frames: Frame[],
+  normal: Declaration,
+  important: Declaration
+): string {
+  const rule = (d: Declaration, token: string) =>
+    `${opened(frames)}[${TRIAL}~="${token}"]${markTest(ANY_KEY, FLOWS)}:not([${offOf(d.entry.number)}]) { ${LONGHANDS.map((one) => `${esc(probeOf(one))}: ${probeValue(d)}`).join("; ")} }${closed(frames)}`;
+  return `${rule(normal, "n")}\n${rule(important, "i")}`;
+}
+
+/** The whole build as steps: the walk of the root's sheets, then the probe rules' text; each `yield` is a place to cut a task. */
+function* steps(root: Root, extra: Iterable<string>): Generator<void, Built> {
+  // The version is taken first: a sheet that changes while a sliced build runs makes the result stale at once.
+  const version = versionOf(root);
+  const walk = new Walk();
+  for (const { sheet } of version.sheets) {
+    if (sheet.disabled) {
+      continue;
+    }
+    // A sheet's own media (`<style media>`, `<link media>`) is a wrapping block.
+    const media = sheet.media.mediaText;
     try {
-      walk.visit(sheet, {
+      yield* walk.visit(sheet, {
         sheet,
         parent: null,
+        reason: null,
         scopes: [],
-        conditions: [],
         nested: [],
-        top: null,
-        path: [],
+        conditions: media ? [`@media ${media}`] : [],
+        frames: media ? [{ kind: "group", text: `@media ${media}` }] : [],
       });
     } catch {
       walk.unread.push(sheet.href ?? "a sheet");
     }
   }
-  const built: SheetIndex = {
-    byProperty: walk.byProperty,
-    sheetCount: sheets.length,
-    unread: walk.unread,
-  };
-  sheetCache.set(doc, built);
-  return built;
+  return yield* finish(root, walk, extra, version);
 }
 
-/** Collects deduplicated indexed rules declaring any of `names` in document order. */
-function rulesForNames(
-  index: SheetIndex,
-  names: readonly string[]
-): IndexedRule[] {
-  if (names.length === 1) {
-    return index.byProperty.get(names[0] ?? "") ?? [];
+/** The probe properties a declaration of `name` sets: its own, a logical name's in every flow, every longhand's for `all`. */
+function probesFor(name: string): string[] {
+  if (name === "all") {
+    return LONGHANDS.map(probeOf);
   }
-  const seen = new Set<IndexedRule>();
-  const entries: IndexedRule[] = [];
-  for (const name of names) {
-    const bucket = index.byProperty.get(name);
-    if (!bucket) {
-      continue;
+  if (name.startsWith("--") || isLonghand(name)) {
+    return [probeOf(name)];
+  }
+  return FLOWS.flatMap((flow) => physicalOf(name, flow) ?? []).map(probeOf);
+}
+
+/** The probe sheet being written from the walk's rules: its declarations, its rules' text and what it indexes. */
+class Writing {
+  readonly allCustoms = new Set<string>();
+  readonly declarations: Declaration[] = [];
+  readonly keys = new Set<string>([ANY_KEY]);
+  readonly notCopied = new Map<string, Entry[]>();
+  readonly probes = new Set<string>();
+  readonly rules: { number: number; text: string }[] = [];
+  slot: Built["slot"] = null;
+  utilities: string | null = null;
+  readonly widths = new Map<string, Entry[]>();
+  private readonly customs: ReadonlySet<string>;
+  private readonly quirks: boolean;
+  private readonly shadow: boolean;
+
+  constructor(customs: ReadonlySet<string>, quirks: boolean, shadow: boolean) {
+    this.customs = customs;
+    this.quirks = quirks;
+    this.shadow = shadow;
+  }
+
+  private listed(map: Map<string, Entry[]>, name: string, entry: Entry): void {
+    map.set(name, [...(map.get(name) ?? []), entry]);
+  }
+
+  private declaration(d: Omit<Declaration, "id">): Declaration {
+    const made = { ...d, id: this.declarations.length + 1 };
+    this.declarations.push(made);
+    return made;
+  }
+
+  /** The slot's two rules where the walk found the end of the utilities block (3.2 a.10). */
+  addSlot(found: Extract<Found, { kind: "slot" }>, number: number): void {
+    const entry: Entry = {
+      conditions: [],
+      copied: true,
+      kind: "style",
+      nested: [],
+      number,
+      reason: null,
+      rule: null,
+      scopes: [],
+      selector: `[${TRIAL}]`,
+      path: found.frames.map((one) =>
+        one.kind === "group" ? one.text : one.selector
+      ),
+      sheet: found.sheet,
+      whole: `[${TRIAL}]`,
+      width: false,
+    };
+    const made = (kind: "normal" | "important") =>
+      this.declaration({
+        declared: "",
+        entry,
+        important: kind === "important",
+        name: "",
+        slot: kind,
+        value: "",
+      });
+    const slot = { normal: made("normal"), important: made("important") };
+    this.slot = slot;
+    this.utilities = found.sheet;
+    this.rules.push({
+      number,
+      text: slotRulesOf(found.frames, slot.normal, slot.important),
+    });
+  }
+
+  /** One page rule's tracked declarations, and its probe rule or why it can't be copied. */
+  addRule(found: Extract<Found, { kind: "rule" }>): void {
+    const { entry, items, frames } = found;
+    const decls = items.flatMap((item) => {
+      if (item.name.startsWith("--")) {
+        this.allCustoms.add(item.name);
+        if (!this.customs.has(item.name)) {
+          return [];
+        }
+      }
+      if (entry.width) {
+        this.listed(this.widths, item.name, entry);
+      }
+      return [this.declaration({ ...item, entry, slot: null })];
+    });
+    if (decls.length === 0) {
+      return;
     }
-    for (const entry of bucket) {
-      if (!seen.has(entry)) {
-        seen.add(entry);
-        entries.push(entry);
+    const made = entry.copied
+      ? probeRuleOf(entry, frames, decls, this.quirks, this.shadow)
+      : { uncopyable: entry.reason ?? "" };
+    if (made === null) {
+      return;
+    }
+    if ("uncopyable" in made) {
+      entry.copied = false;
+      entry.reason ??= made.uncopyable;
+      for (const d of decls) {
+        this.listed(this.notCopied, d.name, entry);
+      }
+      return;
+    }
+    for (const key of made.keys) {
+      this.keys.add(key);
+    }
+    for (const probe of decls.flatMap((d) => probesFor(d.name))) {
+      this.probes.add(probe);
+    }
+    this.rules.push({ number: entry.number, text: made.text });
+  }
+}
+
+/** Every page sheet's names that matter, with the probe sheet's text. */
+function* finish(
+  root: Root,
+  walk: Walk,
+  extra: Iterable<string>,
+  version: Version
+): Generator<void, Built> {
+  const doc = isA(root, "Document") ? root : root.ownerDocument;
+  const customs = closureOf(walk.found, extra);
+  const writing = new Writing(
+    customs,
+    doc.compatMode === "BackCompat",
+    !isA(root, "Document")
+  );
+  for (const found of walk.found) {
+    yield;
+    if (found.kind === "slot") {
+      writing.addSlot(found, walk.nextNumber());
+    } else {
+      writing.addRule(found);
+    }
+  }
+  // Every tracked name has its probe registered, declared or not: a read of an undeclared one is empty, never an error;
+  // and every custom property the sheets declare, tracked or not: a shadow root's probe sheet, or a later build that
+  // tracks one more, then registers none on a pick (registering a property restyles the whole document).
+  for (const one of [...LONGHANDS, ...customs, ...writing.allCustoms]) {
+    writing.probes.add(probeOf(one));
+  }
+  const { rules } = writing;
+  const parts: string[] = [];
+  const partEntries: number[][] = [];
+  for (let at = 0; at < rules.length; at += PART_RULES) {
+    const slice = rules.slice(at, at + PART_RULES);
+    parts.push(slice.map((one) => one.text).join("\n"));
+    partEntries.push(slice.map((one) => one.number));
+  }
+  return {
+    allCustoms: [...writing.allCustoms],
+    customs,
+    declarations: writing.declarations,
+    keys: writing.keys,
+    nonInheriting: walk.nonInheriting,
+    notCopied: writing.notCopied,
+    parts,
+    partEntries,
+    probes: writing.probes,
+    root,
+    slot: writing.slot,
+    unread: walk.unread,
+    utilities: writing.utilities,
+    version,
+    widths: writing.widths,
+  };
+}
+
+/** Gives the page its turn: `scheduler.yield()` where the engine has it, else a new task. */
+export const nextTask = (): Promise<void> => {
+  const { scheduler } = globalThis as {
+    scheduler?: { yield?: () => Promise<void> };
+  };
+  return scheduler?.yield
+    ? scheduler.yield()
+    : new Promise((resolve) => setTimeout(resolve, 0));
+};
+
+/** Builds in slices, each its own task of about {@link SLICE_MS}. */
+async function buildSliced(
+  root: Root,
+  extra: Iterable<string>
+): Promise<Built> {
+  const run = steps(root, extra);
+  for (;;) {
+    const start = performance.now();
+    for (;;) {
+      const step = run.next();
+      if (step.done) {
+        return step.value;
+      }
+      if (performance.now() - start >= SLICE_MS) {
+        break;
+      }
+    }
+    await nextTask();
+  }
+}
+
+const OFF_NUMBER = /data-cawco-o(\d+)\]/u;
+
+/** Rule numbers whose probe declarations survived the parse: a block with declarations, under the style rule whose leave-out test names the number. */
+function presentIn(sheet: CSSStyleSheet): Set<number> {
+  const out = new Set<number>();
+  const visit = (list: CSSRuleList, owner: number | null) => {
+    for (const rule of Array.from(list)) {
+      let mine = owner;
+      const text = (rule as CSSStyleRule).selectorText;
+      const found = text ? OFF_NUMBER.exec(text) : null;
+      if (found) {
+        mine = Number(found[1]);
+      }
+      const { style } = rule as CSSStyleRule;
+      if (mine !== null && style && style.length > 0) {
+        out.add(mine);
+      }
+      const inner = (rule as CSSGroupingRule).cssRules;
+      if (inner) {
+        visit(inner, mine);
+      }
+    }
+  };
+  visit(sheet.cssRules, null);
+  return out;
+}
+
+const windowOf = (root: Root): (Window & typeof globalThis) | null =>
+  (isA(root, "Document") ? root : root.ownerDocument).defaultView as
+    (Window & typeof globalThis) | null;
+
+/** Parses one part into a constructed sheet of the root's window, and lists any probe rule the engine dropped as not copied. */
+function parsePart(built: Built, part: number): CSSStyleSheet | null {
+  const win = windowOf(built.root);
+  if (!win) {
+    return null;
+  }
+  const sheet = new win.CSSStyleSheet();
+  sheet.replaceSync(built.parts[part] ?? "");
+  ownSheets.add(sheet);
+  // Presence check (3.2 a.8): a probe rule the engine rejected is listed as not copied.
+  const present = presentIn(sheet);
+  const numbers = new Set(
+    (built.partEntries[part] ?? []).filter((n) => !present.has(n))
+  );
+  if (numbers.size > 0) {
+    for (const d of built.declarations) {
+      if (numbers.has(d.entry.number) && d.slot === null) {
+        d.entry.copied = false;
+        d.entry.reason ??= "rejected by the engine";
+        const list = built.notCopied.get(d.name) ?? [];
+        list.push(d.entry);
+        built.notCopied.set(d.name, list);
       }
     }
   }
-  if (entries.length > 1) {
-    entries.sort((a, b) => a.order - b.order);
-  }
-  return entries;
+  return sheet;
 }
 
-/** Builds a Candidate from an indexed rule if it matches `el` and its `@scope` rules. */
-function candidateForEntry(
-  el: Element,
-  entry: IndexedRule,
-  names: readonly string[]
-): Candidate | null {
-  const scoped =
-    entry.scopes.length === 0 ||
-    entry.scopes.every((scope) => inScope(el, scope));
-  if (!(scoped && safeMatch(el, entry.whole))) {
-    return null;
-  }
-  const { style } = entry.rule;
-  const hit =
-    names.length === 1 ? (names[0] ?? null) : lastDeclared(style, names);
-  if (!hit) {
-    return null;
-  }
-  const declared = writtenName(style, hit);
-  return {
-    conditions: entry.conditions,
-    container: entry.container,
-    declared,
-    important: style.getPropertyPriority(hit) === "important",
-    index: entry.index,
-    kind: entry.kind,
-    nested: entry.nested,
-    rule: entry.rule,
-    selector: entry.selector,
-    sheet: entry.sheet,
-    top: entry.top,
-    value: style.getPropertyValue(declared),
-    whole: entry.whole,
-  };
-}
+const registered = new WeakMap<object, Set<string>>();
 
-/**
- * Every rule that matches `el` and declares one of `names` (a longhand and
- * the logical longhands that reach it), in document order; and the sheets
- * whose rules can't be read (another origin's).
- */
-export function candidatesOf(
-  el: Element,
-  names: readonly string[]
-): { candidates: Candidate[]; unread: string[] } {
-  const index = indexFor(el);
-  const candidates: Candidate[] = [];
-  for (const entry of rulesForNames(index, names)) {
-    const candidate = candidateForEntry(el, entry, names);
-    if (candidate) {
-      candidates.push(candidate);
-    }
+/** Registers each probe property once per window: `*` (never interpolated) and not inheriting, so a probe never reaches a child. */
+function register(
+  win: Window & typeof globalThis,
+  probes: Iterable<string>
+): void {
+  let done = registered.get(win);
+  if (!done) {
+    done = new Set();
+    registered.set(win, done);
   }
-  return { candidates, unread: index.unread };
-}
-
-/** One query resolved in a batched cascade probe. */
-export interface WinnerQuery {
-  candidates: Candidate[];
-  el: Element;
-  names: readonly string[];
-}
-
-interface ProbeInsert {
-  insertAt: number;
-  list: RuleList | CSSStyleRule;
-  listId: number;
-  order: number;
-  text: string;
-}
-
-const listIds = new WeakMap<object, number>();
-let nextListId = 0;
-const listIdOf = (list: object): number => {
-  let id = listIds.get(list);
-  if (id === undefined) {
-    nextListId += 1;
-    id = nextListId;
-    listIds.set(list, id);
-  }
-  return id;
-};
-
-/** Builds one CSSOM probe insertion for candidate `one` of query `probe`. */
-function probeInsertFor(
-  one: Candidate,
-  probe: string,
-  at: number,
-  order: number
-): ProbeInsert {
-  const declaration = `${probe}: ${at + 1}${one.important ? " !important" : ""}`;
-  if (one.kind === "nested") {
-    return {
-      list: one.container,
-      listId: listIdOf(one.container),
-      insertAt: one.index + 1,
-      order,
-      text: declaration,
-    };
-  }
-  if (isA(one.rule, "CSSStyleRule") && one.rule.cssRules.length > 0) {
-    return {
-      list: one.rule,
-      listId: listIdOf(one.rule),
-      insertAt: 0,
-      order,
-      text: declaration,
-    };
-  }
-  return {
-    list: one.container,
-    listId: listIdOf(one.container),
-    insertAt: one.index + 1,
-    order,
-    text: `${(one.rule as CSSStyleRule).selectorText} { ${declaration} }`,
-  };
-}
-
-/** Collects and sorts all probe insertions for a batch of queries. */
-function buildProbeInserts(queries: readonly WinnerQuery[]): ProbeInsert[] {
-  const inserts: ProbeInsert[] = [];
-  let order = 0;
-  for (let q = 0; q < queries.length; q += 1) {
-    const query = queries[q];
-    if (!query || query.candidates.length === 0) {
+  for (const name of probes) {
+    if (done.has(name)) {
       continue;
     }
-    const probe = `${PROBE}-${q}`;
-    for (let at = 0; at < query.candidates.length; at += 1) {
-      const one = query.candidates[at];
-      if (!one) {
+    done.add(name);
+    try {
+      win.CSS.registerProperty({ name, syntax: "*", inherits: false });
+    } catch {
+      // Already registered in this window (the overlay loaded again into one page).
+    }
+  }
+}
+
+/** The flow token an element carries: its computed writing mode and direction. */
+export const flowTokenOf = (el: Element): Flow => {
+  const style = getComputedStyle(el);
+  return flowOf(style.writingMode, style.direction);
+};
+
+/** The document's two roots, which carry the root mark while a probe sheet stands. */
+const rootsOf = (doc: Document): Element[] =>
+  [doc.documentElement, doc.body].filter((one): one is HTMLElement =>
+    Boolean(one)
+  );
+
+/** The glide's transition (3.5a.8): installed with the probe sheet, so a drawing never adds a sheet. */
+let glideText = "";
+/** Sets the glide's rule text, which every document's install adopts with its probe sheet. */
+export const glideRule = (text: string): void => {
+  glideText = text;
+};
+
+/** Every root's probe sheet: built, kept fresh, read only when fresh. */
+export class Cascade {
+  private readonly installs = new Map<Root, Installed>();
+  private readonly building = new Map<Root, Promise<Installed | null>>();
+  /** Custom properties reads met that a root's closure missed (an inline `var()`): its next build tracks them. */
+  private readonly wanted = new Map<Root, Set<string>>();
+  private readonly initials = new Map<Document, Element>();
+  private readonly glides = new Map<Document, CSSStyleSheet>();
+  private readonly observers = new Map<Document, MutationObserver>();
+  /** Root marks put back, by document, and whether one was put back in this task. */
+  private readonly tries = new Map<Document, number>();
+  private lost = new WeakSet<Document>();
+  /** Counted up by each disarm: a build that began before one installs nothing. */
+  private generation = 0;
+
+  private readonly referenceIn: (doc: Document) => ParentNode;
+
+  constructor(referenceIn: (doc: Document) => ParentNode) {
+    this.referenceIn = referenceIn;
+  }
+
+  /** The root's probe sheet if it stands for the root's sheets as they are now; null while it is stale, building or missing. */
+  fresh(root: Root): Installed | null {
+    const installed = this.installs.get(root);
+    if (!installed || installed.stale || this.building.has(root)) {
+      return null;
+    }
+    const doc = isA(root, "Document") ? root : root.ownerDocument;
+    if (this.lost.has(doc)) {
+      return null;
+    }
+    const adopted = root.adoptedStyleSheets;
+    const tail = adopted.slice(adopted.length - installed.sheets.length);
+    if (
+      tail.length !== installed.sheets.length ||
+      tail.some((one, i) => one !== installed.sheets[i]) ||
+      !sameVersion(installed.built.version, versionOf(root))
+    ) {
+      installed.stale = true;
+      return null;
+    }
+    return installed;
+  }
+
+  /** Whether the page gave up Tune's root mark on `root`'s document (a script that strips it again each time). */
+  gaveUp(root: Root): boolean {
+    return this.lost.has(isA(root, "Document") ? root : root.ownerDocument);
+  }
+
+  /** The root's probe sheet built and installed where it isn't fresh: in tasks of their own, away from any read. */
+  ensure(root: Root): Promise<Installed | null> {
+    const now = this.fresh(root);
+    if (now) {
+      return Promise.resolve(now);
+    }
+    const doing = this.building.get(root);
+    if (doing) {
+      return doing;
+    }
+    const job = this.rebuild(root).finally(() => {
+      this.building.delete(root);
+    });
+    this.building.set(root, job);
+    return job;
+  }
+
+  /** A read met custom property `name` that `root`'s closure missed: the next build tracks it, and one is due. */
+  want(root: Root, name: string): void {
+    const set = this.wanted.get(root) ?? new Set<string>();
+    set.add(name);
+    this.wanted.set(root, set);
+    const installed = this.installs.get(root);
+    if (installed) {
+      installed.stale = true;
+    }
+  }
+
+  /** Every root of `doc` marked stale: its sheets changed (a Vite update, a navigation's CSS). */
+  changed(doc: Document): void {
+    for (const [root, installed] of this.installs) {
+      if ((isA(root, "Document") ? root : root.ownerDocument) === doc) {
+        installed.stale = true;
+      }
+    }
+  }
+
+  private async rebuild(root: Root): Promise<Installed | null> {
+    const { generation } = this;
+    for (let round = 0; round < 3; round += 1) {
+      await nextTask();
+      const built = await buildSliced(root, this.wanted.get(root) ?? []);
+      const sheets: CSSStyleSheet[] = [];
+      for (let part = 0; part < built.parts.length; part += 1) {
+        await nextTask();
+        const sheet = parsePart(built, part);
+        if (!sheet) {
+          return null;
+        }
+        sheets.push(sheet);
+      }
+      await nextTask();
+      if (generation !== this.generation) {
+        return null;
+      }
+      if (!sameVersion(built.version, versionOf(root))) {
+        // A sheet changed while this one was built: once more from the sheets as they stand.
         continue;
       }
-      order += 1;
-      inserts.push(probeInsertFor(one, probe, at, order));
+      return this.install(built, sheets);
     }
+    return null;
   }
-  // Insert highest rule index first per list so lower indices in the same list never shift.
-  inserts.sort(
-    (a, b) =>
-      a.listId - b.listId || b.insertAt - a.insertAt || b.order - a.order
-  );
-  return inserts;
-}
 
-/** Applies probe insertions and returns the undo stack. */
-function applyProbes(
-  inserts: readonly ProbeInsert[]
-): [RuleList | CSSStyleRule, number][] {
-  const undo: [RuleList | CSSStyleRule, number][] = [];
-  for (const item of inserts) {
-    try {
-      item.list.insertRule(item.text, item.insertAt);
-      undo.push([item.list, item.insertAt]);
-    } catch {
-      // An engine that takes no probe here: the candidate can't win by it.
+  /** One task (K3's order): both roots' flow read while style is clean, then the probe properties registered, every part adopted at once, the roots marked; no style read between. */
+  private install(built: Built, sheets: CSSStyleSheet[]): Installed | null {
+    const { root } = built;
+    const win = windowOf(root);
+    if (!win) {
+      return null;
     }
-  }
-  return undo;
-}
-
-/** Removes applied probes in reverse order to restore every sheet identically. */
-function removeProbes(undo: [RuleList | CSSStyleRule, number][]): void {
-  for (let i = undo.length - 1; i >= 0; i -= 1) {
-    const entry = undo[i];
-    if (!entry) {
-      continue;
+    const doc = isA(root, "Document") ? root : root.ownerDocument;
+    const flows = isA(root, "Document")
+      ? rootsOf(doc).map((el) => [el, flowTokenOf(el)] as const)
+      : [];
+    register(win, built.probes);
+    const previous = this.installs.get(root);
+    const old = new Set(previous?.sheets ?? []);
+    const glide = isA(root, "Document") ? this.glideOf(doc, win) : null;
+    if (glide) {
+      old.add(glide);
     }
-    try {
-      entry[0].deleteRule(entry[1]);
-    } catch {
-      // Already gone with its sheet.
+    const all = glide ? [glide, ...sheets] : sheets;
+    root.adoptedStyleSheets = [
+      ...root.adoptedStyleSheets.filter((one) => !old.has(one)),
+      ...all,
+    ];
+    for (const [el, flow] of flows) {
+      if (el.getAttribute(ROOT_MARK) !== flow) {
+        el.setAttribute(ROOT_MARK, flow);
+      }
     }
-  }
-}
-
-/**
- * Resolves a batch of `(el, names, candidates)` queries in ONE single CSSOM
- * probe pass and ONE style recalculation per distinct element, restoring all
- * sheets identically in reverse order.
- */
-export function winnersBatch(queries: readonly WinnerQuery[]): Won[] {
-  const undo = applyProbes(buildProbeInserts(queries));
-  const styles = new Map<Element, CSSStyleDeclaration>();
-  const styleFor = (el: Element): CSSStyleDeclaration => {
-    let style = styles.get(el);
-    if (!style) {
-      style = styleOf(el);
-      styles.set(el, style);
+    if (isA(root, "Document")) {
+      this.watchRoots(doc, win);
     }
-    return style;
-  };
-  const raws = queries.map((query, q) =>
-    query.candidates.length > 0
-      ? styleFor(query.el).getPropertyValue(`${PROBE}-${q}`).trim()
-      : ""
-  );
-  removeProbes(undo);
-  return queries.map((query, q) => {
-    const n = Number.parseInt(raws[q] ?? "", 10);
-    const won =
-      Number.isFinite(n) && n > 0 ? (query.candidates[n - 1] ?? null) : null;
-    if (won?.important) {
-      return { candidates: query.candidates, winner: won };
-    }
-    if (inlineOf(query.el, query.names)) {
-      return { candidates: query.candidates, winner: "inline" };
-    }
-    return { candidates: query.candidates, winner: won };
-  });
-}
-
-/**
- * What would give each query's element its names were `won` gone: the
- * candidate or inline style that wins then, by the same probe (`won`'s own
- * rule left out of it), or nothing; every query in one probe pass.
- */
-export function runnersUp(
-  queries: readonly {
-    el: Element;
-    names: readonly string[];
-    won: Candidate | "inline";
-  }[]
-): (Candidate | "inline" | null)[] {
-  const asked = queries.map(({ el, names, won }) => ({
-    el,
-    names,
-    candidates: candidatesOf(el, names).candidates.filter(
-      (one) => won === "inline" || one.rule !== won.rule
-    ),
-  }));
-  const undo = applyProbes(buildProbeInserts(asked));
-  const raws = asked.map((query, q) =>
-    query.candidates.length > 0
-      ? styleOf(query.el).getPropertyValue(`${PROBE}-${q}`).trim()
-      : ""
-  );
-  removeProbes(undo);
-  return asked.map((query, q) => {
-    const n = Number.parseInt(raws[q] ?? "", 10);
-    const next =
-      Number.isFinite(n) && n > 0 ? (query.candidates[n - 1] ?? null) : null;
-    const { won } = queries[q] ?? { won: "inline" };
-    return won !== "inline" &&
-      !next?.important &&
-      inlineOf(query.el, query.names)
-      ? "inline"
-      : next;
-  });
-}
-
-/** The opposite of each physical side. */
-const OPPOSITE: Record<string, string> = {
-  left: "right",
-  right: "left",
-  top: "bottom",
-  bottom: "top",
-};
-
-/** Each physical side's logical name for an element's writing mode and direction (`left` is `inline-start` across, left to right). */
-function logicalSides(style: CSSStyleDeclaration): Record<string, string> {
-  const across = style.writingMode.startsWith("horizontal");
-  const rtl = style.direction === "rtl";
-  const leftward = style.writingMode.includes("lr");
-  const inlineStarts = across ? ["left", "right"] : ["top", "bottom"];
-  const inlineStart = inlineStarts[rtl ? 1 : 0] ?? "left";
-  const blockStarts = across ? ["top", "top"] : ["right", "left"];
-  const blockStart = blockStarts[leftward ? 1 : 0] ?? "top";
-  return {
-    [inlineStart]: "inline-start",
-    [OPPOSITE[inlineStart] ?? "right"]: "inline-end",
-    [blockStart]: "block-start",
-    [OPPOSITE[blockStart] ?? "bottom"]: "block-end",
-  };
-}
-
-const BOX_LONGHAND = /^(padding|margin)-(top|right|bottom|left)$/u;
-const CORNER_LONGHAND = /^border-(top|bottom)-(left|right)-radius$/u;
-
-/** A physical corner's logical longhand: its block side's start or end, then its inline side's. */
-function logicalCorner(
-  logical: Record<string, string>,
-  a: string,
-  b: string
-): string {
-  const sides = [logical[a] ?? "", logical[b] ?? ""];
-  const block = sides.find((one) => one.startsWith("block")) ?? "";
-  const inline = sides.find((one) => one.startsWith("inline")) ?? "";
-  const end = (one: string) => (one.endsWith("start") ? "start" : "end");
-  return `border-${end(block)}-${end(inline)}-radius`;
-}
-
-/** The names that reach a physical longhand of `el`: itself, and the logical longhand that is it in `el`'s writing mode and direction (condition 3). */
-export function namesOf(el: Element, longhand: string): string[] {
-  const box = BOX_LONGHAND.exec(longhand);
-  const corner = CORNER_LONGHAND.exec(longhand);
-  if (!(box || corner)) {
-    return [longhand];
-  }
-  const logical = logicalSides(styleOf(el));
-  if (box) {
-    return [longhand, `${box[1]}-${logical[box[2] ?? ""] ?? ""}`];
-  }
-  return [
-    longhand,
-    logicalCorner(logical, corner?.[1] ?? "", corner?.[2] ?? ""),
-  ];
-}
-
-const SELECTOR_BOUNDARY = /[\s,.:[>+~){#]/u;
-
-/** Whether `selector` contains class token `.${name}` at a token boundary (so `.text-tx` does not match `.text-tx-2`). */
-export function selectorHasClass(selector: string, name: string): boolean {
-  const token = `.${CSS.escape(name)}`;
-  let from = 0;
-  for (;;) {
-    const at = selector.indexOf(token, from);
-    if (at === -1) {
-      return false;
-    }
-    const next = selector[at + token.length];
-    if (next === undefined || SELECTOR_BOUNDARY.test(next)) {
-      return true;
-    }
-    from = at + token.length;
-  }
-}
-
-/** A candidate, or the inline style, as the host reads a declaration (core stage-tune `TuneDeclared`). */
-export function declaredOf(
-  el: Element,
-  names: readonly string[],
-  won: Candidate | "inline" | null
-): TuneDeclared {
-  if (won === "inline") {
-    const inline = inlineOf(el, names);
-    return {
-      kind: "inline",
-      property: inline?.declared ?? names[0] ?? "",
-      text: inline?.value ?? "",
+    const installed: Installed = {
+      built,
+      initial: this.initialOf(doc),
+      root,
+      sheets: all,
+      stale: false,
     };
+    this.installs.set(root, installed);
+    return installed;
   }
-  if (!won) {
-    return { kind: "default" };
+
+  private glideOf(
+    doc: Document,
+    win: Window & typeof globalThis
+  ): CSSStyleSheet | null {
+    if (!glideText) {
+      return null;
+    }
+    let sheet = this.glides.get(doc);
+    if (!sheet) {
+      sheet = new win.CSSStyleSheet();
+      sheet.replaceSync(glideText);
+      ownSheets.add(sheet);
+      this.glides.set(doc, sheet);
+    }
+    return sheet;
   }
-  return {
-    kind: "rule",
-    sheet: won.sheet,
-    selector: won.selector,
-    nested: won.nested,
-    conditions: won.conditions,
-    property: won.declared,
-    text: won.value,
-    important: won.important,
-    classes: [...el.classList].filter(
-      (one) =>
-        selectorHasClass(won.top.rule.selectorText, one) ||
-        selectorHasClass(won.selector, one)
-    ),
-  };
+
+  private initialOf(doc: Document): Element {
+    let span = this.initials.get(doc);
+    if (!span?.isConnected) {
+      const host = doc.createElement("cawco-probe-initial");
+      host.setAttribute("hidden", "");
+      const shadow = host.attachShadow({ mode: "closed" });
+      span = doc.createElement("span");
+      shadow.append(span);
+      this.referenceIn(doc).append(host);
+      this.initials.set(doc, span);
+    }
+    return span;
+  }
+
+  /**
+   * An observer that puts the root mark back where the page takes it off
+   * `<html>` or `<body>`, or replaces `<body>`: at most once a task, and
+   * {@link MARK_TRIES} times in all before Tune gives up on the document
+   * (its reads then wait), so a page that strips it each time never loops.
+   */
+  private watchRoots(doc: Document, win: Window & typeof globalThis): void {
+    if (this.observers.has(doc)) {
+      return;
+    }
+    let putThisTask = false;
+    const observer = new win.MutationObserver(() => {
+      if (putThisTask || this.lost.has(doc)) {
+        return;
+      }
+      const missing = rootsOf(doc).filter((el) => !el.hasAttribute(ROOT_MARK));
+      if (missing.length === 0) {
+        return;
+      }
+      const tried = (this.tries.get(doc) ?? 0) + 1;
+      this.tries.set(doc, tried);
+      if (tried > MARK_TRIES) {
+        this.lost.add(doc);
+        observer.disconnect();
+        return;
+      }
+      putThisTask = true;
+      setTimeout(() => {
+        putThisTask = false;
+      }, 0);
+      for (const el of missing) {
+        el.setAttribute(ROOT_MARK, flowTokenOf(el));
+      }
+      if (doc.body) {
+        observer.observe(doc.body, {
+          attributes: true,
+          attributeFilter: [ROOT_MARK],
+        });
+      }
+    });
+    observer.observe(doc.documentElement, {
+      attributes: true,
+      attributeFilter: [ROOT_MARK],
+      childList: true,
+    });
+    if (doc.body) {
+      observer.observe(doc.body, {
+        attributes: true,
+        attributeFilter: [ROOT_MARK],
+      });
+    }
+    this.observers.set(doc, observer);
+  }
+
+  /** The size containers that carry the root mark (they and `<html>`/`<body>` alone). */
+  private readonly pinned = new Set<Element>();
+
+  /**
+   * Each size container of `chain` (a `container-type` other than
+   * `normal`) given the root mark, which it keeps until disarm, as `<html>`
+   * and `<body>` do: a style change on a size container re-evaluates every
+   * container-dependent style below it in Gecko (the dashboard's
+   * `@container/shell`: 7 ms at 1× to mark, 7 ms more to unmark, for its
+   * 2,113 descendants), so a read never marks or unmarks one. Their flows
+   * and container types are read first, then every mark set, with no style
+   * read between. True when it marked one: the caller lets a frame pass
+   * before it reads, so the one restyle is the browser's own step.
+   */
+  pin(chain: readonly Element[]): boolean {
+    const due = chain
+      .filter((el) => !el.hasAttribute(ROOT_MARK))
+      .map((el) => {
+        const style = getComputedStyle(el);
+        return style.containerType === "normal"
+          ? null
+          : ([el, flowOf(style.writingMode, style.direction)] as const);
+      })
+      .filter((one) => one !== null);
+    for (const [el, flow] of due) {
+      el.setAttribute(ROOT_MARK, flow);
+      this.pinned.add(el);
+    }
+    return due.length > 0;
+  }
+
+  /** Every probe sheet taken off: its sheets, the root marks, the observers, the reference elements. */
+  disarm(): void {
+    for (const el of this.pinned) {
+      el.removeAttribute(ROOT_MARK);
+    }
+    this.pinned.clear();
+    this.generation += 1;
+    for (const [root, installed] of this.installs) {
+      const mine = new Set(installed.sheets);
+      root.adoptedStyleSheets = root.adoptedStyleSheets.filter(
+        (one) => !mine.has(one)
+      );
+    }
+    for (const [doc, observer] of this.observers) {
+      observer.disconnect();
+      for (const el of rootsOf(doc)) {
+        el.removeAttribute(ROOT_MARK);
+      }
+    }
+    for (const span of this.initials.values()) {
+      (span.getRootNode() as ShadowRoot).host.remove();
+    }
+    this.installs.clear();
+    this.observers.clear();
+    this.lost = new WeakSet();
+    this.initials.clear();
+    this.tries.clear();
+  }
 }
-
-const SIZE_QUERY = /^@(?:media|container)\b/u;
-const WIDTH_WORD = /\bwidth\b/u;
-
-/** Whether a condition is about width: a media or container query on the viewport's or a container's width. */
-export const widthCondition = (condition: string): boolean =>
-  SIZE_QUERY.test(condition) && WIDTH_WORD.test(condition);
