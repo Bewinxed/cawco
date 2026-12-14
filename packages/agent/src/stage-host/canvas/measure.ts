@@ -16,30 +16,15 @@ import {
   type StyleDelta,
   unkeyedPath,
 } from "@cawco/core/stage";
+import {
+  type SvelteFrame,
+  svelteLoc,
+  svelteParent,
+} from "@cawco/core/svelte-meta";
 import { cutShort } from "@cawco/core/words/helpers";
 import { derivedName } from "@cawco/providers/derived-name";
 import { askedPlace } from "./asked-place";
 import { ownPlace } from "./own";
-
-/** Svelte's dev stack on an element (a dev compile's `__svelte_meta`). */
-interface SvelteMeta {
-  loc?: { column: number; file: string; line: number };
-  parent?: SvelteCall | null;
-}
-interface SvelteCall {
-  column: number;
-  componentTag?: string;
-  file: string;
-  line: number;
-  parent?: SvelteCall | null;
-  type: string;
-}
-declare global {
-  interface Element {
-    /** Svelte's dev stack, stamped on an element by a dev compile. */
-    __svelte_meta?: SvelteMeta;
-  }
-}
 
 /** A stamped element's place (`data-insp-path="<file>:<line>:<column>:<tag>"`, stage-host `stamp`). */
 const STAMPED = /^(.*):(\d+):(\d+):([\w.$-]+)$/u;
@@ -72,7 +57,7 @@ export function describe(el: Element | null): string {
 
 /** Where an element is written, `file:line:column`, when the dev build marks it. */
 export function sourceOf(el: Element, root: string): string | null {
-  const meta = el.__svelte_meta?.loc;
+  const meta = svelteLoc(el);
   if (meta) {
     return `${fromRoot(meta.file, root)}:${meta.line}:${meta.column + 1}`;
   }
@@ -112,11 +97,15 @@ export function partsOf(body: Element, root: string): PartUse[] {
     }
   };
   for (const el of elementsOf(body)) {
-    const meta = el.__svelte_meta;
-    if (meta?.loc) {
+    const loc = svelteLoc(el);
+    if (loc) {
       // Files up the stack: the element's own, then each call's.
-      let { file } = meta.loc;
-      for (let call = meta.parent; call; call = call.parent) {
+      let { file } = loc;
+      for (
+        let call: SvelteFrame | null | undefined = svelteParent(el);
+        call;
+        call = call.parent
+      ) {
         if (call.type !== "component") {
           continue;
         }
