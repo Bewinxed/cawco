@@ -233,6 +233,7 @@ import {
 } from "./preview-room";
 import { previewStampEnv } from "./preview-stamp";
 import { fromPromise } from "./rejected";
+import type { ServedFiles } from "./served-stamp";
 import { serverRequest } from "./server-dial";
 import {
   buildFolderOf,
@@ -3578,6 +3579,25 @@ export const servedPort = (
   const key = keyOf(source);
   return (key ? stages.get(key)?.port : undefined) ?? source.port;
 };
+
+/**
+ * The files a served preview's server serves (agent served-stamp.ts): its
+ * folder (`serve.cwd`), and the root Tune's stage for that folder names
+ * places from ({@link tuneStage}). Null for any other source, and for one
+ * whose server this daemon doesn't hold.
+ */
+export function servedFiles(source: PreviewSource): ServedFiles | null {
+  const key = keyOf(source);
+  const stage = key ? stages.get(key) : undefined;
+  if (stage?.runs.kind !== "serve") {
+    return null;
+  }
+  const top = resolve(stage.root, relative(stage.dir, "."));
+  return {
+    folder: stage.root,
+    root: toolchainRoot(top, join(stage.root, "package.json"), true).root,
+  };
+}
 
 /**
  * A preview's request for a stage's page: the stage woken when it sleeps,
