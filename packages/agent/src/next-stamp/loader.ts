@@ -1,0 +1,47 @@
+/**
+ * The loader `next dev` runs on each of the project's own script files,
+ * under Turbopack and under webpack, ahead of every other (./adapter.cjs
+ * adds it): each element the file writes stamped with its own place, and
+ * the map back to the file as written (stage-host stamp.ts). Bundled with
+ * code-inspector's transform into one CommonJS file (stage-host build.ts
+ * `buildNextStampLoader`), which Next's own Node loads from CawCo's install.
+ *
+ * Its one option, `root`, is the project's dir: Turbopack takes a loader's
+ * options only as JSON. A file it can't stamp fails its compile with why,
+ * never served unstamped.
+ */
+import { sep } from "node:path";
+import { stampedModule } from "../stage-host/stamp";
+
+/** What of webpack's loader context this loader reads, which Turbopack's gives too. */
+interface LoaderContext {
+  async: () => (error: Error | null, code?: string, map?: object) => void;
+  getOptions: () => { root: string };
+  resourcePath: string;
+}
+
+/** @public The loader Next runs: a webpack loader, which Turbopack runs as webpack does. */
+export default function stampLoader(this: LoaderContext, source: string): void {
+  const done = this.async();
+  const { root } = this.getOptions();
+  const file = this.resourcePath;
+  if (
+    !file.startsWith(`${root}${sep}`) ||
+    file.includes(`${sep}node_modules${sep}`)
+  ) {
+    done(null, source);
+    return;
+  }
+  stampedModule(source, file, root, "jsx").then(
+    (stamped) =>
+      stamped
+        ? done(null, stamped.code, { ...stamped.map })
+        : done(null, source),
+    (error: unknown) =>
+      done(
+        new Error(
+          `CawCo couldn't stamp the elements of ${file} for Tune: ${error instanceof Error ? error.message : String(error)}`
+        )
+      )
+  );
+}
