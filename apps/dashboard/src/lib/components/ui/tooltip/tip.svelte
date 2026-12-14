@@ -22,6 +22,7 @@
    * of the rail's hydration.
    */
   import { type Snippet, untrack } from "svelte";
+  import { createAttachmentKey } from "svelte/attachments";
   import type { AnchorPair } from "../anchored.svelte.js";
   import { KbdGroup } from "../kbd/index.js";
   import type { Glide } from "./glide";
@@ -94,18 +95,46 @@
     };
     built = true;
   };
+  /**
+   * The control as the built trigger draws it: a control element of its
+   * own, the shut one taken out, where the trigger's machinery draws it
+   * again (bits-ui's Trigger snippet).
+   */
+  let drawn: Element | null = null;
+  const holdDrawn = {
+    [createAttachmentKey()]: (node: Element) => {
+      drawn = node;
+      return () => {
+        if (drawn === node) {
+          drawn = null;
+        }
+      };
+    },
+  };
   // After the flush that built it, its trigger's handlers stand on the
-  // control: what asked for it is told to them, if it still holds.
+  // control: what asked for it is told to them, if it still holds. Drawn
+  // again by the build, the control the focus was on left the page and
+  // took the focus with it (a Tab onto a row's Archive landed on the page
+  // itself, the next Tab on the button): the focus is put back on the
+  // control as it is drawn now, which tells its trigger. The pointer's
+  // entry is told to the control under it now.
   $effect(() => {
     if (!(built && asked)) {
       return;
     }
     const { node, focus, pointerType } = asked;
     asked = null;
-    if (focus && document.activeElement === node) {
-      node.dispatchEvent(new FocusEvent("focus"));
-    } else if (!focus && node.matches(":hover")) {
-      node.dispatchEvent(new PointerEvent("pointerenter", { pointerType }));
+    const now = node.isConnected ? node : drawn;
+    if (focus) {
+      const lost =
+        !node.isConnected && document.activeElement === document.body;
+      if (now instanceof HTMLElement && now !== node && lost) {
+        now.focus();
+      } else if (document.activeElement === node) {
+        node.dispatchEvent(new FocusEvent("focus"));
+      }
+    } else if (now?.matches(":hover")) {
+      now.dispatchEvent(new PointerEvent("pointerenter", { pointerType }));
     }
   });
   /** What a shut kit trigger puts on its control, and the asks that build it. */
@@ -184,14 +213,14 @@
     tether={glide}
   >
     {#snippet child({ props })}
-      {@render children(withTap(props))}
+      {@render children({ ...withTap(props), ...holdDrawn })}
     {/snippet}
   </Trigger>
 {:else}
   <Root disabled={disabled || inside} bind:open>
     <Trigger>
       {#snippet child({ props })}
-        {@render children(withTap(props))}
+        {@render children({ ...withTap(props), ...holdDrawn })}
       {/snippet}
     </Trigger>
     <!-- 8px clear of the viewport's edges: it never touches one. -->

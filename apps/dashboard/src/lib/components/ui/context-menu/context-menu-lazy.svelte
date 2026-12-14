@@ -16,12 +16,22 @@
    * `pointerdown`), so the kit's handlers, bits-ui's long press among
    * them, are on it by then.
    *
+   * A mouse coming over the trigger has it built once the page is next
+   * idle, never in the hover's own task: built there, a rail row's first
+   * hover mounted the menu's machinery between the pointer's events, and
+   * the hit test that mount set off made that hover a long task (50ms at
+   * 4x CPU against a second hover's 26ms). A mouse that leaves first builds
+   * nothing; one pressed before then builds it in its press, ahead of the
+   * `contextmenu` that press brings. A finger, a pen and the focus build it
+   * where they arrive, as before.
+   *
    *   <ContextMenu.Lazy>
    *     {#snippet trigger(props)}<a {...props} href="…">…</a>{/snippet}
    *     <ContextMenu.Content>…</ContextMenu.Content>
    *   </ContextMenu.Lazy>
    */
-  import type { Snippet } from "svelte";
+  import { flushSync, type Snippet } from "svelte";
+  import { whenIdle } from "#lib/platform/idle-build.svelte.js";
   import { cn, tv } from "#lib/utils.js";
   import ContextMenu from "./context-menu.svelte";
   import LazyProps from "./context-menu-lazy-props.svelte";
@@ -66,9 +76,34 @@
     return rest;
   };
 
-  const ask = () => {
+  /** A mouse's build, waiting for the page to be idle: how to call it off. */
+  let soon: (() => void) | null = null;
+  const build = () => {
+    soon?.();
+    soon = null;
     asked = true;
   };
+  const ask = (event: PointerEvent | FocusEvent) => {
+    if (asked) {
+      return;
+    }
+    if (event instanceof PointerEvent && event.pointerType === "mouse") {
+      soon ??= whenIdle(build);
+      return;
+    }
+    build();
+  };
+  const leave = () => {
+    soon?.();
+    soon = null;
+  };
+  const press = () => {
+    if (!asked) {
+      build();
+      flushSync();
+    }
+  };
+  $effect(() => () => soon?.());
 
   /**
    * What the kit's trigger (ContextMenuTrigger over bits-ui's) puts on its
@@ -84,6 +119,8 @@
     "data-context-menu-trigger": "",
     style: "pointer-events: auto;",
     onpointerover: ask,
+    onpointerleave: leave,
+    onpointerdown: press,
     onfocusin: ask,
   });
 </script>

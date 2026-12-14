@@ -3,6 +3,7 @@
     type FrameObserver,
     frameObserver,
   } from "#lib/platform/frame-observer.js";
+  import { whenIdle } from "#lib/platform/idle-build.svelte.js";
 
   /**
    * The selection pill for a list of these rows (highlight): it sits under
@@ -16,20 +17,30 @@
 
   /**
    * One size observer for every row's trailing column: each writes its
-   * width on its row as `--trail-w` (`trailWidth`).
+   * width on its row's words as `--trail-w` (`trailWidth`).
    */
   let trailSizes: FrameObserver | undefined;
 
   /** The focus has been in a row: every row draws its Archive button (`armed`). */
   const rowFocus = $state({ reached: false });
+  /** Trailing columns drawn and not yet watched, waiting for the page to be idle (`watchTrail`). */
+  const pendingTrails = new Set<Element>();
+  /** An idle moment is asked for, to watch them (`pendingTrails`). */
+  let trailsAsked = false;
   /** Each trailing column's border box inline size, as its observer last reported it. */
   const trailWidths = new WeakMap<Element, number>();
-  /** Writes a trailing column's laid-out width on its row (a border box, unscaled). */
+  /**
+   * Writes a trailing column's laid-out width (a border box, unscaled) on
+   * its row's words, the one box that reads it (`--words-room`). Written on
+   * the row, the custom property restyled every element in it the first
+   * time a row was hovered (28 of them, 4ms of that frame at 4x CPU).
+   */
   const writeTrail = (column: Element) => {
     const width = trailWidths.get(column);
     if (width !== undefined) {
       column
-        .closest<HTMLElement>('[data-slot="item"]')
+        .closest('[data-slot="item"]')
+        ?.querySelector<HTMLElement>('[data-slot="words"]')
         ?.style.setProperty("--trail-w", `${width}px`);
     }
   };
@@ -59,36 +70,37 @@
         }
       },
     });
-    // Watched only while the row is hovered or holds the focus, the only
-    // times what stands left of the column (Peek, Archive) is drawn: watched
-    // from its mount, every row of the rail wrote its width as the page
-    // hydrated, and each write restyled its row (43 rows, the first frame
-    // after a session page's hydration). Its first report comes in the
-    // delivery of the frame the pointer or the focus arrives in, and is
-    // written before that frame paints.
+    // Watched from the first idle moment after the row is drawn, and from
+    // then on, so its width stands on the words before the pointer or the
+    // focus first comes: watched only while the row was hovered, a row's
+    // first hover laid the page out twice in its frame (the words' room
+    // read without the width, then again with it). Not from its mount:
+    // there every row of the rail wrote its width as the page hydrated
+    // (43 rows, the first frame after a session page's hydration). A row
+    // reached before that idle moment is watched as it is reached.
+    pendingTrails.add(node);
+    if (!trailsAsked) {
+      trailsAsked = true;
+      whenIdle(() => {
+        trailsAsked = false;
+        for (const column of pendingTrails) {
+          trailSizes?.observe(column);
+        }
+        pendingTrails.clear();
+      });
+    }
     const row = node.closest<HTMLElement>('[data-slot="item"]') ?? node;
-    let watching = false;
     const watch = () => {
-      if (!watching) {
-        watching = true;
+      if (pendingTrails.delete(node)) {
         trailSizes?.observe(node);
-      }
-    };
-    const unwatch = () => {
-      if (watching && !row.matches(":hover, :focus-within")) {
-        watching = false;
-        trailSizes?.unobserve(node);
       }
     };
     row.addEventListener("pointerenter", watch);
     row.addEventListener("focusin", watch);
-    row.addEventListener("pointerleave", unwatch);
-    row.addEventListener("focusout", unwatch);
     return () => {
       row.removeEventListener("pointerenter", watch);
       row.removeEventListener("focusin", watch);
-      row.removeEventListener("pointerleave", unwatch);
-      row.removeEventListener("focusout", unwatch);
+      pendingTrails.delete(node);
       trailSizes?.unobserve(node);
     };
   };
@@ -258,7 +270,7 @@
   const showPeek = $derived(peeks && peekable());
   /**
    * The trailing column's width (the wider of the age and the count), on its
-   * row as `--trail-w`: what rises over the row's end on hover (Peek,
+   * row's words as `--trail-w`: what rises over the row's end on hover (Peek,
    * Archive) stands left of it, so a row with neither is not measured: a
    * tree in the rail wrote the width on every row it drew, and each write
    * restyled its row. Written from a size observer, after layout: read
@@ -311,13 +323,17 @@
   /** A finger is drawing the row away (home/swipe-archive). */
   let swiping = $state(false);
   /**
-   * A pointer has reached the row, or the focus any row: its Archive button
-   * is drawn from then on. It shows only under a pointer that hovers, while
-   * the row is hovered or holds the focus (a finger swipes the row away
-   * instead), so a row nobody reaches never needs it: drawn with every
-   * row, Recent made 40 buttons, tips and glyphs no one saw as it
-   * hydrated. The focus draws every row's (`rowFocus`), so Tab and Shift+Tab
-   * meet each row's button in its place.
+   * Its Archive button is drawn once the page is first idle after the row
+   * is, or sooner as a pointer reaches the row or the focus any row. It
+   * shows only under a pointer that hovers, while the row is hovered or
+   * holds the focus (a finger swipes the row away instead). Drawn with
+   * every row, Recent made 40 buttons and glyphs as it hydrated (30-50ms
+   * more of the page's longest load task at 4x CPU); drawn as a pointer
+   * first reached the row, its mount, and the hit test it set off, made
+   * that hover a long task (50ms at 4x CPU against a second hover's 27ms).
+   * Drawn when idle, a row's own idle callback each, a hover finds it
+   * standing. The focus draws every row's (`rowFocus`), so Tab and
+   * Shift+Tab meet each row's button in its place.
    */
   let reached = $state(false);
   const armed = $derived(reached || rowFocus.reached);
@@ -327,6 +343,11 @@
   const reachAll = () => {
     rowFocus.reached = true;
   };
+  $effect(() => {
+    if (onarchive && !armed) {
+      return whenIdle(reach);
+    }
+  });
   let draft = $state<string | null>(null);
   let renaming = $state<string | null>(null);
   let renameFault = $state<string | null>(null);
@@ -613,9 +634,13 @@
            (as light-dark() picks it, by the root's scheme), not on the row in
            front, whose buttons keep the selection's fill; the row and its
            buttons slide back at the exit's pace once the finger lets go.
-           It stands out of the flow wherever it is drawn (absolute at a
-           desk, hidden under a finger: `data-out-of-flow`), so its mount as
-           the pointer first reaches the row moves no row the rail reflows. -->
+           Drawn once the page is idle (`armed`), shown by its style alone
+           under the pointer or the focus (`reveal`), its tooltip built as
+           the pointer enters the button itself (`lazy`). It stands out of
+           the flow wherever it is drawn (absolute at a desk, hidden under a
+           finger: `data-out-of-flow`), so neither its mount nor the
+           tooltip's build, which draws the button again, moves a row the
+           rail reflows. -->
       <Tip label="Archive" lazy>
         {#snippet children(tip)}
           <Button
