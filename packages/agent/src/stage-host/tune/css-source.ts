@@ -148,9 +148,30 @@ const sameSelector = (selector: string): string =>
     .replace(SPACE, " ")
     .trim();
 
-/** A group rule as both sides compare it: white space one space. */
-const sameCondition = (condition: string): string =>
-  condition.replace(SPACE, " ").trim();
+const RANGE = /\(\s*(width|height)\s*(>=|<=|<|>)\s*([^)]+?)\s*\)/gu;
+const RANGE_AS: Record<string, (feature: string, value: string) => string> = {
+  ">=": (feature, value) => `(min-${feature}: ${value})`,
+  "<=": (feature, value) => `(max-${feature}: ${value})`,
+  "<": (feature, value) => `not all and (min-${feature}: ${value})`,
+  ">": (feature, value) => `not all and (max-${feature}: ${value})`,
+};
+
+/**
+ * A group rule as both sides compare it: white space one space, and a
+ * media range written as the min/max features a page's pipeline lowers it
+ * to (Next's Lightning CSS serves Tailwind's `@media (width >= 48rem)` as
+ * `@media (min-width: 48rem)`, and `(width < 48rem)` as `not all and
+ * (min-width: 48rem)`).
+ */
+export const sameCondition = (condition: string): string =>
+  condition
+    .replace(SPACE, " ")
+    .trim()
+    .replace(
+      RANGE,
+      (_, feature: string, operator: string, value: string) =>
+        RANGE_AS[operator]?.(feature, value) ?? _
+    );
 
 interface IndexedSheet {
   byKey: Map<string, { conditions: string[]; node: CssNode }[]>;
