@@ -70,7 +70,7 @@ import {
   sheetOrder,
   valueParts,
 } from "./css-source";
-import { rulesMatching, stylesheetsIn } from "./rule-search";
+import { rulesMatching, SKIPPED, stylesheetsIn } from "./rule-search";
 import { manifestTailwind, type Step, stepCss, stepsOf } from "./scale";
 import { TuneProject } from "./setter/project";
 import {
@@ -220,6 +220,8 @@ const MIN_WIDTH =
   /width\s*>=?\s*(\d+(?:\.\d+)?)px|min-width:\s*(\d+(?:\.\d+)?)px/u;
 const IMPORTANT_TAIL = /\s*!important\s*$/u;
 const SPACES = /\s+/u;
+/** What stands between classes in a planned write: white space, and the quotes, backticks and braces of an attribute or key it adds. */
+const CLASS_BOUNDS = /[\s"`{}]+/u;
 /** A class a `class:` directive can name: no variant, no bracket. */
 const DIRECTIVE_CLASS = /^[\w-]+$/u;
 /** The theme namespaces whose presence marks a stylesheet as a Tailwind entry. */
@@ -240,9 +242,11 @@ const sheetFile = (root: string, sheet: string): string | null => {
     } catch {
       return null;
     }
-    return at.startsWith(`${root}${sep}`) &&
-      !at.includes("/node_modules/") &&
-      existsSync(at)
+    // A build's output (a Tailwind CLI's `dist/`) is no file of the project's to write: its rule is searched for in the project's own.
+    const inside = relative(root, at).split(sep);
+    return !(
+      inside[0]?.startsWith("..") || inside.some((one) => SKIPPED.has(one))
+    ) && existsSync(at)
       ? at
       : null;
   }
@@ -425,7 +429,8 @@ function placed(
   property: TuneProperty,
   answer: SetterAnswer | null
 ): Setter {
-  const owner = ownerOf(ctx, link.holder);
+  // A class an ancestor carries for the rule (`space-y-4` on a child's parent) is set on that ancestor.
+  const owner = ownerOf(ctx, link.bearer ?? link.holder);
   const { set } = link;
   if (set.kind === "inline") {
     return { kind: "inline", link, owner };
@@ -989,8 +994,9 @@ function writtenWith(
   token: string
 ): { beside: string[]; made: string } | null {
   const [key] = (plan.keys[token] ?? "").split(SPACES).filter(Boolean);
+  // The classes the planned text holds, past any attribute or key it adds round them (` class="xl:mx-4"`).
   const planned = (plannedText(plan, token) ?? "")
-    .split(SPACES)
+    .split(CLASS_BOUNDS)
     .filter(Boolean);
   const made = key
     ? planned.find((one) => one === key || one.endsWith(`:${key}`))
@@ -1131,6 +1137,9 @@ function standingSteps(part: Part, scopes: Scoped[]): Step[] {
 
 /** What a part's trace answers: its own answer, and its scale's steps. */
 interface PartTraced {
+  /** Its scale's steps as named, each with the value its token stands for. */
+  named: Step[];
+  /** Its steps with the value each gives this part's side as its class will stand ({@link standingSteps}). */
   steps: Step[];
   traced: TuneTracedWinner;
 }
@@ -1271,6 +1280,7 @@ async function tracePart(ctx: Ctx, winner: TuneWinner): Promise<PartTraced> {
     };
     const line = await scoped(() => lineScope(fallbackPart, refused));
     return {
+      named: steps,
       steps,
       traced: {
         link: 0,
@@ -1308,6 +1318,7 @@ async function tracePart(ctx: Ctx, winner: TuneWinner): Promise<PartTraced> {
   const every = await scoped(() => everyScope(part));
   const line = await scoped(() => lineScope(part, every));
   return {
+    named: steps,
     steps: standingSteps(part, [line, every]),
     traced: {
       link: placedSetter.link,
@@ -2465,7 +2476,9 @@ function ruleSource(
         ? widerClass(ctx, setter.owner, winner, band.px, PLAIN)
         : null;
     // Written as the file writes its rules: its indent, its own step in, set apart by a blank line where its rules are.
-    const write = `${apart ? "\n\n" : "\n"}${indent}@media ${condition} {\n${indent}${inner}${found.rule.selector} {\n${longhands.map((one) => `${indent}${inner}${inner}${one}: {step};`).join("\n")}\n${indent}${inner}}\n${indent}}`;
+    // One shorthand where the change holds every side, as a rule is written; else the sides it changes.
+    const names = declaredNames(winner.property, winner.sides, ctx.ask.across);
+    const write = `${apart ? "\n\n" : "\n"}${indent}@media ${condition} {\n${indent}${inner}${found.rule.selector} {\n${names.map((one) => `${indent}${inner}${inner}${one}: {step};`).join("\n")}\n${indent}${inner}}\n${indent}}`;
     const plan: TunePlan = {
       css: true,
       tailwind: twEntry(ctx),
@@ -2679,6 +2692,9 @@ function inlineDeclaration(
 
 function lineScope(part: Part, every: Scoped): TuneSource[] {
   const { ctx, setter } = part;
+  if (setter.link.bearer) {
+    return bearerLine(part, every);
+  }
   // Inherited, or a variable on an ancestor: the element's own line takes the value itself.
   const inherited = setter.owner.stamp !== ctx.ask.stamp;
   if (!inherited && setter.kind === "inline") {
@@ -2712,6 +2728,32 @@ function lineScope(part: Part, every: Scoped): TuneSource[] {
     part,
     "style-by-agent",
     words.styleByAgent,
+    every.writable ? "every" : null
+  );
+}
+
+/**
+ * This line where an ancestor's class sets the value for its children
+ * (`space-y-4`): that ancestor's line, so the edit of its class where it
+ * stands on that tag; one shared beyond it (a binding, a recipe) is the
+ * agent's.
+ */
+function bearerLine(part: Part, every: Scoped): TuneSource[] {
+  const { setter } = part;
+  const own = every.writable
+    ? every.sources.filter(
+        (one) =>
+          one.reach.kind === "stamp" &&
+          stampKey(one.reach.stamp) === stampKey(setter.owner.stamp)
+      )
+    : [];
+  if (own.length > 0) {
+    return own.map((one) => asScope(one, "line"));
+  }
+  throw refused(
+    part,
+    "bearer-shared",
+    words.bearerShared(setter.owner.name, stampPlace(setter.owner.stamp)),
     every.writable ? "every" : null
   );
 }
@@ -3074,7 +3116,7 @@ function styleSource(part: Part, code: Code, element: Node): TuneSource {
   }
   const properties = part.setter.link.variable
     ? [part.setter.link.variable]
-    : directiveNames(winner.property, winner.sides, ctx.ask.across);
+    : declaredNames(winner.property, winner.sides, ctx.ask.across);
   const keys: Record<string, string> = {};
   for (const step of steps) {
     keys[step.token] = stepCss(step);
@@ -3127,8 +3169,8 @@ function styleSource(part: Part, code: Code, element: Node): TuneSource {
   };
 }
 
-/** The style properties a directive writes for a part's sides: the logical shorthand where it holds them, else each longhand. */
-function directiveNames(
+/** The properties a written declaration sets a part's sides by (a style directive, a rule of its own under a band): the shorthand where it holds every side, the logical one where it holds just those, else each longhand. */
+function declaredNames(
   property: TuneProperty,
   sides: TuneSide[],
   across: boolean
@@ -3435,7 +3477,10 @@ function sideValues(
   return out;
 }
 
-/** What goes with a declaration from `start` to `end`: its `;`, and its whole line where it stands alone on one (`lineStart`); without a `;`, the space before it. */
+/** What closes a run of declarations: an attribute's quote, a rule's brace. */
+const CLOSES = /["'}]/u;
+
+/** What goes with a declaration from `start` to `end`: its `;`, and its whole line where it stands alone on one (`lineStart`); the last one, with the space before it, or (no `;` of its own) with the `;` before it; one alone, with the space before it. */
 function declarationWipe(
   text: string,
   start: number,
@@ -3446,13 +3491,31 @@ function declarationWipe(
     at + (text.slice(at).match(ROW_SPACE)?.[0].length ?? 0);
   const semi = spaceAt(end);
   if (text[semi] !== ";") {
-    return wipeOf(text, start, end, { start: 0, end: text.length });
+    // The last declaration, written with no `;` of its own: it goes with the `;` that parts it from the one before.
+    let before = start;
+    while (before > 0 && WHITESPACE.test(text[before - 1] ?? "")) {
+      before -= 1;
+    }
+    return text[before - 1] === ";"
+      ? { start: before - 1, end, text: text.slice(before - 1, end) }
+      : wipeOf(text, start, end, { start: 0, end: text.length });
   }
   const after = semi + 1;
   const rest = text.slice(after).match(BLANK_REST)?.[0] ?? null;
-  const from = lineStart !== null && rest !== null ? lineStart : start;
-  const to = from === lineStart ? after + (rest?.length ?? 0) : spaceAt(after);
-  return { start: from, end: to, text: text.slice(from, to) };
+  if (lineStart !== null && rest !== null) {
+    const to = after + rest.length;
+    return { start: lineStart, end: to, text: text.slice(lineStart, to) };
+  }
+  const next = spaceAt(after);
+  if (CLOSES.test(text[next] ?? "")) {
+    // The last one, its `;` its own: the space before it goes with it, so the declarations before keep their own ending.
+    let from = start;
+    while (from > 0 && WHITESPACE.test(text[from - 1] ?? "")) {
+      from -= 1;
+    }
+    return { start: from, end: after, text: text.slice(from, after) };
+  }
+  return { start, end: next, text: text.slice(start, next) };
 }
 
 /** A declaration written as text (a rule's, a style attribute's) a removal deletes: from its name to its value's end, its `;` and its line with it where it stands alone; split into the longhands of the sides that stay. */
@@ -3945,6 +4008,15 @@ const setterElement = (
         uses: ask.calls,
       };
 
+/** The element a link's rule is set on: the ancestor whose class sets it for the element, else the one it stands on (none: the element), and its stamp's key. */
+const linkOwner = (
+  ask: TuneAsk,
+  link: TuneLink
+): { key: string; on: TuneHolder | null } => {
+  const on = link.bearer ?? link.holder;
+  return { on, key: stampKey(on?.stamp ?? ask.stamp) };
+};
+
 /**
  * The setter of every link a rule sets, each winner's by its chain's
  * links (setter/setters.ts `settersOf`, plan 3.4): the elements' class
@@ -3969,10 +4041,9 @@ async function answersOf(
       if (one.set.kind !== "rule") {
         continue;
       }
-      const stamp = one.holder?.stamp ?? ask.stamp;
-      const key = stampKey(stamp);
+      const { on, key } = linkOwner(ask, one);
       const owner = owners.get(key) ?? {
-        element: setterElement(ask, one.holder),
+        element: setterElement(ask, on),
         at: [],
         winners: [],
       };
@@ -4055,17 +4126,42 @@ export async function traced(
     ask,
     ctx.tw?.entry ?? null
   ));
-  const scales: Record<string, TuneStepName[]> = {};
   const parts = await Promise.all(
     ask.winners.map((winner) => tracePart(ctx, winner))
   );
-  const winners: TuneTracedWinner[] = [];
+  const byProperty = new Map<string, PartTraced[]>();
   for (const [index, one] of parts.entries()) {
     const winner = ask.winners[index];
     if (winner) {
-      scales[winner.property] ??= one.steps;
+      byProperty.set(winner.property, [
+        ...(byProperty.get(winner.property) ?? []),
+        one,
+      ]);
     }
-    winners.push(one.traced);
   }
-  return { root: host.root, scales, winners };
+  const scales: Record<string, TuneStepName[]> = Object.fromEntries(
+    [...byProperty].map(([property, read]) => [property, scaleOf(read)])
+  );
+  return { root: host.root, scales, winners: parts.map((one) => one.traced) };
+}
+
+/**
+ * A property's scale from its parts: each step with the value its class
+ * stands at where every part reads it alike, else as the step is named
+ * (`space-y-4` stands at 0 on a margin's start and 1rem on its end: four
+ * steps is 1rem); each part's check reads its own side's.
+ */
+function scaleOf(parts: PartTraced[]): TuneStepName[] {
+  const [first] = parts;
+  if (!first) {
+    return [];
+  }
+  return first.steps.map((step, at) => {
+    const alike = parts.every(
+      (one) =>
+        one.steps.find((each) => each.token === step.token)?.value ===
+        step.value
+    );
+    return alike ? step : (first.named[at] ?? step);
+  });
 }

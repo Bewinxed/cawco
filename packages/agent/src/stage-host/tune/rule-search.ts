@@ -21,7 +21,7 @@ import {
 } from "./css-source";
 
 /** Folders a project's own stylesheets are never in: its packages, builds and tools' own. */
-const SKIPPED = new Set([
+export const SKIPPED = new Set([
   "node_modules",
   ".git",
   ".next",
