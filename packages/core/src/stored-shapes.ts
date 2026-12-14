@@ -6408,6 +6408,7 @@ const TuneKeepShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
       changes: z.array(z.object({ plan: z.string(), step: z.string() })),
+      undo: z.array(z.string()).optional(),
     }),
     "TuneKeep",
     "packages/core/src/stage-tune.ts"
