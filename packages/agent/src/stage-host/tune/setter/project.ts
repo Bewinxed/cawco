@@ -72,6 +72,8 @@ export class TuneProject extends Context.Service<
         );
         const absolute = (file: string): string =>
           isAbsolute(file) ? file : resolve(parts.root, file);
+        // One resolution per import and importer for the layer's life (one trace): a walk asks the same ones again and again.
+        const resolved = new Map<string, Promise<string | null>>();
         return TuneProject.of({
           root: parts.root,
           read: (file) =>
@@ -81,9 +83,15 @@ export class TuneProject extends Context.Service<
                 new SourceUnreadable({ file: absolute(file), cause }),
             }),
           resolve: (source, importer) =>
-            fromPromise(() => parts.resolve(source, importer)).pipe(
-              Effect.orElseSucceed(() => null)
-            ),
+            fromPromise(() => {
+              const key = `${importer}\0${source}`;
+              let found = resolved.get(key);
+              if (!found) {
+                found = parts.resolve(source, importer);
+                resolved.set(key, found);
+              }
+              return found;
+            }).pipe(Effect.orElseSucceed(() => null)),
           postcss: Effect.succeed(postcss),
           tailwind: (entry) =>
             Effect.tryPromise({

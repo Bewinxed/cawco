@@ -74,7 +74,7 @@ import {
   validManualValue,
 } from "@cawco/core/stage-tune";
 import { svelteClasses } from "@cawco/core/svelte-meta";
-import { tuneWords as words } from "@cawco/core/words/tune";
+import { tuneFaceWords, tuneWords as words } from "@cawco/core/words/tune";
 import { artifact } from "./artifact";
 import { deepElementAt, frameWindows } from "./frames";
 import {
@@ -105,6 +105,7 @@ import {
   type Setter,
   stands,
 } from "./tune-cascade-read";
+import { selectorHasClass } from "./tune-cascade-selectors";
 import {
   callsOf,
   ladderOf,
@@ -163,7 +164,6 @@ const GATE_BATCH = 32;
 const KEBAB = /-([a-z])/gu;
 const IMPORTANT = /!\s*important/u;
 const LEADING_SLASHES = /^\/+/u;
-const SELECTOR_BOUNDARY = /[\s,.:[>+~){#]/u;
 
 /** An element as a holder of a value it hands down (core stage-tune `TuneHolder`); null where it carries no stamp. */
 const holderOf = (el: Element): TuneHolder | null => {
@@ -213,23 +213,6 @@ const refusalOf = (code: string, said: string): TuneRefusal => ({
   offers: ["pin"],
   pin: "",
 });
-
-/** Whether `selector` contains class token `.${name}` at a token boundary (so `.text-tx` does not match `.text-tx-2`). */
-function selectorHasClass(selector: string, name: string): boolean {
-  const token = `.${CSS.escape(name)}`;
-  let from = 0;
-  for (;;) {
-    const at = selector.indexOf(token, from);
-    if (at === -1) {
-      return false;
-    }
-    const next = selector[at + token.length];
-    if (next === undefined || SELECTOR_BOUNDARY.test(next)) {
-      return true;
-    }
-    from = at + token.length;
-  }
-}
 
 /** A setter's value as declared. */
 const valueOfSetter = (setter: Setter): string =>
@@ -731,6 +714,8 @@ interface KeptCheck {
     expected: string;
     longhand: string;
     stamps: { key: string; tag: string }[];
+    /** A write's key among the page's failed writes ({@link failedKey}); none for a place he picked or the agent's change, which nothing puts back. */
+    write?: string;
   }[];
   id: string;
 }
@@ -845,6 +830,7 @@ function keptCheckOf(text: string | null): KeptCheck | null {
           expected: entry.expected,
           longhand: entry.longhand,
           stamps: stampsOf(entry.stamps),
+          ...(typeof entry.write === "string" ? { write: entry.write } : {}),
         }
       : null;
   });
@@ -896,6 +882,28 @@ function blindOf(
   return answer.reason === "cross-origin"
     ? words.crossOrigin("a sheet")
     : words.unseen;
+}
+
+/** A part's runner-up as the host reads it (core stage-tune `TuneWinner.runnerUp`): the next rule's declared value, the parent's, or the browser's; null where none was read. */
+function runnerUpOf(
+  el: Element,
+  next: Link | undefined
+): TuneWinner["runnerUp"] {
+  if (!next) {
+    return null;
+  }
+  const { setter, holder } = next;
+  if (setter && holder === el) {
+    const declared = declaredOf(next);
+    return {
+      kind: "rule",
+      value: setter.kind === "rule" ? setter.declaration.value : setter.value,
+      classes: declared.kind === "rule" ? declared.classes : [],
+    };
+  }
+  return setter
+    ? { kind: "inherited", value: "" }
+    : { kind: "default", value: "" };
 }
 
 /** A link of the read as the host reads it (core stage-tune `TuneLink`). */
@@ -951,6 +959,7 @@ function partsOf(el: Element, said: Read): ChosenPart[] {
                     tuneLinkOf(el, link, at)
                   ),
                   widths: false,
+                  runnerUp: runnerUpOf(el, said.runnersUp.get(longhand)),
                 },
           };
         }
@@ -994,6 +1003,25 @@ function offeredSources(one: { parts: ChosenPart[] }): OfferedSource[] {
   });
 }
 
+/**
+ * Writes whose files reached the page and didn't show, by element, part
+ * and scope ({@link failedKey}), with why: the panel puts each back (plan
+ * 3.5), and the page offers it to the agent from then on, across reads.
+ */
+const failedWrites = new Map<string, string>();
+
+/** A part's write at a scope as the failed writes name it: the line the element is asked with, its property, sides and scope. */
+const failedKey = (
+  one: { anchor: Element | null; root: string },
+  change: Pick<TuneChange, "property" | "scope" | "sides">,
+  action: "change" | "remove" = "change"
+): string | null => {
+  const stamp = one.anchor ? stampOf(one.anchor) : null;
+  return stamp
+    ? `${keyOf(stamp, one.root)}|${change.property}|${[...change.sides].sort().join(",")}|${change.scope}|${action}`
+    : null;
+};
+
 /** How many of the element's use sites a brief names, innermost first: past them the chain is the app's shell. */
 const USES_SAID = 4;
 
@@ -1027,7 +1055,6 @@ function pageBrief(
           .map((call) => `${call.component} at ${call.file}:${call.line}`)
       : [],
     property: part.property,
-    sides: part.sides,
     value: part.value,
     scope,
     declared: said,
@@ -1085,8 +1112,14 @@ function changeOfferOf(
     return null;
   }
   const host = part.traced?.offers.change[scope] ?? null;
+  const failed = failedKey(one, {
+    property: part.property,
+    sides: part.sides,
+    scope,
+  });
   const why =
     blindOn(one, part) ??
+    (failed ? failedWrites.get(failed) : undefined) ??
     one.demoted.get(`${p}:${scope}`) ??
     (host?.kind === "write"
       ? (one.verdicts.get(sourceKey(p, scope, 0)) ?? null)
@@ -1129,8 +1162,14 @@ function removeOfferOf(
     return null;
   }
   const [removal] = host?.sources ?? [];
+  const failed = failedKey(
+    one,
+    { property: part.property, sides: part.sides, scope },
+    "remove"
+  );
   const why =
     blindOn(one, part) ??
+    (failed ? failedWrites.get(failed) : undefined) ??
     (host?.kind === "write" &&
     removal &&
     !(removal.reach.every((rule) => rule.kind === "rule") || stampOf(one.el))
@@ -1715,15 +1754,12 @@ export function startTune(deps: TuneDeps) {
     if (!said) {
       return;
     }
-    const parts = partsOf(el, said);
-    if (!(await between(live))) {
-      return;
-    }
-    // Task 1b: the proofs' reads (the slot, the runner-ups), which need nothing of the host.
+    // Task 1b: the proofs' reads (the slot, the runner-ups), which need nothing of the host; the parts' winners carry the runner-ups to it.
     readProofs(envFor(), el, said);
     if (!(await between(live))) {
       return;
     }
+    const parts = partsOf(el, said);
     // Task 2: the width flag.
     widthsOf(el, parts, said);
     if (!(await between(live))) {
@@ -2283,6 +2319,7 @@ export function startTune(deps: TuneDeps) {
       return {
         ...offered,
         sources: offered.sources.map((removal): TuneRemoveReached => ({
+          step: removal.step ?? null,
           alone: removal.alone,
           at: removal.at,
           set: removal.set,
@@ -2513,7 +2550,7 @@ export function startTune(deps: TuneDeps) {
       [...new Set([...plan.names, ...longhands])],
       {
         trial: !removal && source?.preview.kind === "utilities",
-        off: removal && declaration ? declaration.entry.number : null,
+        off: removal && declaration ? declaration.entry : null,
       }
     );
     for (const [el, reading] of readings) {
@@ -3017,15 +3054,29 @@ export function startTune(deps: TuneDeps) {
     );
   };
 
-  const answerKept = (check: KeptCheck, unseen: boolean) => {
+  /** A keep's check answered: each write whose files landed and didn't show recorded as failed (the panel puts it back), then the panel told. */
+  const answered = (check: KeptCheck, answers: TuneHeld[], unseen: boolean) => {
     sessionStorage.removeItem(KEPT_KEY);
+    for (const [at, one] of check.changes.entries()) {
+      if (!unseen && one.write && answers[at]?.held === false) {
+        failedWrites.set(
+          one.write,
+          words.undoneWhy(
+            tuneFaceWords.properties[one.change.property] ?? one.change.property
+          )
+        );
+      }
+    }
     deps.post(TUNE_CHECKED, {
       ask: check.ask,
       id: check.id,
-      held: unseen ? [] : checkKept(check),
+      held: answers,
       unseen,
-    });
+    } satisfies TuneChecked);
   };
+
+  const answerKept = (check: KeptCheck, unseen: boolean) =>
+    answered(check, unseen ? [] : checkKept(check), unseen);
 
   /** The lines and tags of a reach, each once. */
   const stampsIn = (
@@ -3090,6 +3141,7 @@ export function startTune(deps: TuneDeps) {
     const reach = reachOf(one, p, change.scope, change.source).filter((el) =>
       reachedAt(el, covers, beaten)
     );
+    const write = failedKey(one, change);
     return {
       beaten,
       change,
@@ -3097,6 +3149,7 @@ export function startTune(deps: TuneDeps) {
       expected,
       longhand,
       stamps: stampsIn(one, reach),
+      ...(write ? { write } : {}),
     };
   };
 
@@ -3133,6 +3186,9 @@ export function startTune(deps: TuneDeps) {
         },
       ];
     });
+    const offered = removeOfferOf(one, p, change.scope);
+    const write =
+      offered?.kind === "write" ? failedKey(one, change, "remove") : null;
     return {
       beaten: null,
       change,
@@ -3141,6 +3197,7 @@ export function startTune(deps: TuneDeps) {
       expected: each[0]?.expected ?? "",
       longhand,
       stamps: stampsIn(one, reach),
+      ...(write ? { write } : {}),
     };
   };
 
@@ -3212,12 +3269,7 @@ export function startTune(deps: TuneDeps) {
           clearInterval(reading);
           landed.delete(heard);
           sessionStorage.removeItem(KEPT_KEY);
-          deps.post(TUNE_CHECKED, {
-            ask: check.ask,
-            id: check.id,
-            held: now,
-            unseen: false,
-          } satisfies TuneChecked);
+          answered(check, now, false);
         }
       }, KEPT_READ_MS);
     }
