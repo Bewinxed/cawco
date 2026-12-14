@@ -68,9 +68,8 @@ import {
 
 /**
  * A place as the page read it: a file (from the root, or absolute), a 1-based line and column.
- * @public Ahead of its caller: trace.ts answers through it once Phase 2's TuneOffer lands.
  */
-export interface PagePlace {
+interface PagePlace {
   column: number;
   file: string;
   line: number;
@@ -78,7 +77,6 @@ export interface PagePlace {
 
 /**
  * The element picked, as the page read it.
- * @public Ahead of its caller: trace.ts answers through it once Phase 2's TuneOffer lands.
  */
 export interface SetterElement {
   /** The classes its class attribute itself gave, as the framework last set it (Svelte's `class` symbol, React's `memoizedProps.className`); null where the framework keeps none. Never the class list, which code adds to (C6 D1). */
@@ -93,9 +91,8 @@ export interface SetterElement {
 
 /**
  * What wins one longhand, as the page's cascade read it (core stage-tune `TuneDeclared`).
- * @public Ahead of its caller: trace.ts answers through it once Phase 2's TuneOffer lands.
  */
-export type SetterDeclared =
+type SetterDeclared =
   | (RuleWinner & {
       /** The element's classes the rule's selector names. */
       classes: readonly string[];
@@ -106,7 +103,6 @@ export type SetterDeclared =
 
 /**
  * One longhand of a Tune property and what wins it on the element.
- * @public Ahead of its caller: trace.ts answers through it once Phase 2's TuneOffer lands.
  */
 export interface SetterWinner {
   declared: SetterDeclared;
@@ -115,9 +111,6 @@ export interface SetterWinner {
   property: TuneProperty;
 }
 
-/**
- * @public Ahead of its caller: trace.ts answers through it once Phase 2's TuneOffer lands.
- */
 export interface SetterAsk {
   element: SetterElement;
   /** The stylesheet that holds the page's utilities (Tailwind's entry), from the root or absolute; null where none does. */
@@ -129,9 +122,12 @@ export interface SetterAsk {
 
 /**
  * A string literal, template, Svelte attribute text, class key or `class:` directive in a file, and one class in it.
- * @public Ahead of its caller: trace.ts answers through it once Phase 2's TuneOffer lands.
  */
 export interface LiteralSpan {
+  /** The branches its first route takes to the element (a conditional's, a variant group's option, a class key's): the condition it applies under. */
+  choices: readonly { branch: string; id: string }[];
+  /** Every whole class it holds. */
+  classes: string[];
   end: number;
   /** Its file, absolute. */
   file: string;
@@ -149,9 +145,8 @@ export interface LiteralSpan {
 
 /**
  * What Remove may do with a setter.
- * @public Ahead of its caller: trace.ts answers through it once Phase 2's TuneOffer lands.
  */
-export interface RemoveFacts {
+interface RemoveFacts {
   /** Every use: delete the setter (a token from its literal, a declaration from its rule, a class from an `@apply`), or hand off because it sets more than the removed property. */
   every: "delete" | "agent";
   /** This line: the same deletion (the setter stands on the tag), or a class giving the runner-up's value added on the line (the setter is shared: nothing shared is deleted). */
@@ -162,9 +157,8 @@ export interface RemoveFacts {
 
 /**
  * Why no setter is proven, in words, with each candidate.
- * @public Ahead of its caller: trace.ts answers through it once Phase 2's TuneOffer lands.
  */
-export interface NotProven {
+interface NotProven {
   /** The literals holding the class that elimination left (every holder where the reach is open). */
   holders: LiteralSpan[];
   kind: "not-proven";
@@ -190,18 +184,14 @@ export interface NotProven {
 
 /**
  * Whether a class added at each of This line's places merges with a literal setter (a merging call covers both); null where it can't be told.
- * @public Ahead of its caller: trace.ts answers through it once Phase 2's TuneOffer lands.
  */
-export interface LineMerges {
+interface LineMerges {
   /** As the last argument of the tag's own call; null where the tag's class is no call. */
   call: boolean | null;
   /** At each use-site prop of `LineFacts.props`, in order. */
   props: (boolean | null)[];
 }
 
-/**
- * @public Ahead of its caller: trace.ts answers through it once Phase 2's TuneOffer lands.
- */
 export type SetterAnswer =
   | {
       kind: "literal";
@@ -229,7 +219,6 @@ export type SetterAnswer =
 
 /**
  * Where This line can add a class to the element.
- * @public Ahead of its caller: trace.ts answers through it once Phase 2's TuneOffer lands.
  */
 export interface LineFacts {
   /** The tag's own class attribute: none, text (`class="…"`), or an expression, with the call it is when it is one. */
@@ -256,9 +245,6 @@ export interface LineFacts {
   tag: { end: number; start: number };
 }
 
-/**
- * @public Ahead of its caller: trace.ts answers through it once Phase 2's TuneOffer lands.
- */
 export interface Setters {
   /** Where This line can add a class; null where the element's place isn't confirmed or no winner is a class. */
   line: LineFacts | null;
@@ -272,9 +258,6 @@ export interface Setters {
 
 const NODE_MODULES = "/node_modules/";
 
-/**
- * @public Ahead of its caller: trace.ts answers through it once Phase 2's TuneOffer lands.
- */
 export type Placed =
   | { kind: "start"; placed: "own" | "recovered" | "use-site"; start: Start }
   | { kind: "none"; said: string };
@@ -346,9 +329,8 @@ const recovered = Effect.fnUntraced(function* (
 
 /**
  * The element's place confirmed in the file it names (or recovered, D5; or its nearest project use site, for a library's element), and the use sites past it: where its class is walked from.
- * @public Ahead of its caller: trace.ts answers through it once Phase 2's TuneOffer lands.
  */
-export const placeOf = Effect.fnUntraced(function* (
+const placeOf = Effect.fnUntraced(function* (
   element: SetterElement
 ): Effect.fn.Return<Placed, never, TuneProject> {
   const { root } = yield* TuneProject;
@@ -503,6 +485,8 @@ const spanOf = (
   token: string,
   stands: LiteralSpan["stands"]
 ): LiteralSpan => ({
+  choices: literal.routes[0]?.choices ?? [],
+  classes: literal.tokens.map((one) => one.name),
   file: literal.file,
   start: literal.start,
   end: literal.end,
@@ -886,7 +870,6 @@ const tailwindFor = (entry: string | null) =>
  * The setter of each winner of a picked element, with the facts its offers
  * are drawn from. The element's class is walked once, when a winner is a
  * rule.
- * @public Ahead of its caller: trace.ts answers through it once Phase 2's TuneOffer lands.
  */
 export const settersOf = Effect.fn("settersOf")(function* (
   ask: SetterAsk
