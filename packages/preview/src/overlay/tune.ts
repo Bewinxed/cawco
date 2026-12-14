@@ -125,6 +125,8 @@ import { type Fallback, fallbackOf, itWins, shownSetter } from "./tune-proofs";
 
 /** What the tuner reaches of the overlay: its word to the panel, whether a node is the overlay's own, and the shadow root its marks are drawn in. */
 export interface TuneDeps {
+  /** Its server sends a file of the project's as it stands (core `TUNE_AS_WRITTEN_DATA`): nothing updates the page for a write, so a keep loads it again. */
+  asWritten: boolean;
   own: (node: Node) => boolean;
   post: (type: string, payload: object) => void;
   shadow: ShadowRoot;
@@ -1621,6 +1623,47 @@ const removalKey = (part: number, scope: TuneScope): string =>
   `${part}:remove:${scope}`;
 
 /** The tuner: what the overlay calls on the panel's words. */
+/**
+ * The page's own linked stylesheets fetched again, each new one in before
+ * its old one goes: a sheet rebuilt after the page loaded reaches it.
+ * Settles once every new one has loaded or failed.
+ */
+const sheetsAgain = async (): Promise<void> => {
+  const links = [
+    ...document.querySelectorAll<HTMLLinkElement>(
+      'link[rel="stylesheet"][href]'
+    ),
+  ].filter((link) => new URL(link.href).origin === location.origin);
+  await Promise.all(
+    links.map(
+      (link) =>
+        new Promise<void>((done) => {
+          const fresh = link.cloneNode() as HTMLLinkElement;
+          const address = new URL(link.href);
+          address.searchParams.set("cawco-sheet", String(Date.now()));
+          fresh.href = address.href;
+          fresh.addEventListener(
+            "load",
+            () => {
+              link.remove();
+              done();
+            },
+            { once: true }
+          );
+          fresh.addEventListener(
+            "error",
+            () => {
+              fresh.remove();
+              done();
+            },
+            { once: true }
+          );
+          link.after(fresh);
+        })
+    )
+  );
+};
+
 export function startTune(deps: TuneDeps) {
   const chosen = new Map<string, Chosen>();
   /** The changes each chosen element draws now. */
@@ -3430,23 +3473,27 @@ export function startTune(deps: TuneDeps) {
   // A check a full reload cut short: answered once this page has drawn its elements again (read until each carries the change, or the settle runs out: a lazy part mounts after the load).
   const pending = keptCheckOf(sessionStorage.getItem(KEPT_KEY));
   if (pending && Date.now() - pending.at < KEPT_WAIT_MS * 4) {
-    addEventListener(
-      "load",
-      () =>
-        setTimeout(() => {
-          const started = Date.now();
-          const reading = setInterval(() => {
-            if (
-              checkKept(pending).every((each) => each.held) ||
-              Date.now() - started > KEPT_SETTLE_MS
-            ) {
-              clearInterval(reading);
-              answerKept(pending, false);
-            }
-          }, KEPT_READ_MS);
-        }, KEPT_RELOAD_MS),
-      { once: true }
-    );
+    // A page loaded again for its writes: a stylesheet a watcher rebuilds for them (a Tailwind CLI's output) may land after the load, so its sheets are fetched once more before the check says it didn't update.
+    let sheets = deps.asWritten;
+    const readKept = () => {
+      const started = Date.now();
+      const reading = setInterval(() => {
+        const carried = checkKept(pending).every((each) => each.held);
+        if (!(carried || Date.now() - started > KEPT_SETTLE_MS)) {
+          return;
+        }
+        clearInterval(reading);
+        if (!carried && sheets) {
+          sheets = false;
+          sheetsAgain().then(readKept, readKept);
+          return;
+        }
+        answerKept(pending, false);
+      }, KEPT_READ_MS);
+    };
+    addEventListener("load", () => setTimeout(readKept, KEPT_RELOAD_MS), {
+      once: true,
+    });
   } else {
     sessionStorage.removeItem(KEPT_KEY);
   }
@@ -3688,6 +3735,17 @@ export function startTune(deps: TuneDeps) {
       since: number
     ) => {
       kept(id, changes, ask, by, since);
+    },
+    /**
+     * A keep's writes are in the files, on a page nothing updates for them
+     * (its server sends a file of the project's as it is): loaded again,
+     * the check it waits on (kept, in session storage) answered once it
+     * draws.
+     */
+    written: () => {
+      if (deps.asWritten && sessionStorage.getItem(KEPT_KEY)) {
+        location.reload();
+      }
     },
   };
 }
