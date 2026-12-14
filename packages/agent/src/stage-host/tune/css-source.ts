@@ -14,6 +14,7 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { parse as postcssParse } from "postcss";
 import { shorthandsOf } from "./tailwind";
 
 /** What Tune uses of a PostCSS node. */
@@ -36,10 +37,11 @@ export type CssParse = (text: string, options: { from: string }) => CssNode;
 
 /**
  * The project's own PostCSS: its own install, else the one its Vite
- * depends on (Vite parses every stylesheet with it). Null where neither
- * resolves.
+ * depends on (Vite parses every stylesheet with it), else, for a project
+ * with neither (a page with no build, its stylesheets the browser's alone
+ * to parse), CawCo's own.
  */
-export async function projectPostcss(root: string): Promise<CssParse | null> {
+export async function projectPostcss(root: string): Promise<CssParse> {
   const froms = [join(root, "package.json")];
   try {
     froms.push(
@@ -65,7 +67,7 @@ export async function projectPostcss(root: string): Promise<CssParse | null> {
       // Not resolvable from here: the next.
     }
   }
-  return null;
+  return postcssParse as unknown as CssParse;
 }
 
 /** A declaration found: where its value is, and what stands round it. */
