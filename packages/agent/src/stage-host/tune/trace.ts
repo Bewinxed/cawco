@@ -1869,11 +1869,18 @@ const utilityRule = (
   scoped: false,
 });
 
-/** Where the walk stopped, in one line: the code it couldn't follow, or, where it stopped at no code of the file's (a Vue root's fallthrough), why. */
-const openSaid = (open: { text: string; why: string }, at: string): string =>
-  open.text === ""
+/** Where the walk stopped, in one line: what the class comes from where the file says (Astro's props), the code it couldn't follow, or, where it stopped at no code of the file's (a Vue root's fallthrough), why. */
+function openSaid(
+  open: { said?: string; text: string; why: string },
+  at: string
+): string {
+  if (open.said) {
+    return words.stopped(at, open.said);
+  }
+  return open.text === ""
     ? words.stopped(at, open.why)
     : words.computed(open.text, at);
+}
 
 /**
  * Why an element a library draws has no setter: its library and the file
