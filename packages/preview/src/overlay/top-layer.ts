@@ -46,6 +46,8 @@
  * `:popover-open` or `::backdrop` reaches it or what it holds.
  */
 
+import { styleOf } from "@cawco/core/realm";
+
 /** The box's tag: the overlay's own (ink.ts `OVERLAY_OWN`). */
 export const TOP_TAG = "cawco-top";
 
@@ -144,9 +146,31 @@ export function coveredByFloat(
       own = at;
     }
   }
-  return floats.slice(own + 1).some((float) => {
-    const box = float.getBoundingClientRect();
-    return box.width > 0 && box.height > 0 && hits(box);
+  return floats.slice(own + 1).some((float) => coversBy(float, hits));
+}
+
+/**
+ * Whether `float`'s box on screen `hits`: its own box, or, for a layer that
+ * lets every press through (`pointer-events: none`, a full-window host of
+ * toasts), the boxes of its children that take presses, which are what it
+ * shows over the page.
+ */
+function coversBy(float: Element, hits: (box: DOMRect) => boolean): boolean {
+  const box = float.getBoundingClientRect();
+  if (!(box.width > 0 && box.height > 0 && hits(box))) {
+    return false;
+  }
+  if (styleOf(float).pointerEvents !== "none") {
+    return true;
+  }
+  return [...float.children].some((child) => {
+    const inner = child.getBoundingClientRect();
+    return (
+      styleOf(child).pointerEvents !== "none" &&
+      inner.width > 0 &&
+      inner.height > 0 &&
+      hits(inner)
+    );
   });
 }
 
