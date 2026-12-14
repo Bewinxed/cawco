@@ -1,14 +1,16 @@
 /**
- * Each element a React, Preact, Solid or Vue file writes, stamped with its
- * own place (`data-insp-path="<file>:<line>:<column>:<tag>"`, the file from
- * the project's root) by code-inspector's own transform (MIT), for the
- * stage's Vite plugin (host.ts `stamp`) and for `next dev` (next-stamp/).
+ * Each element a React, Preact, Solid or Vue file writes, stamped
+ * with its own place (`data-insp-path="<file>:<line>:<column>:<tag>"`, the
+ * file from the project's root) by code-inspector's own transform (MIT),
+ * for the stage's Vite plugin (host.ts `stamp`) and for `next dev`
+ * (next-stamp/).
  *
- * - A JSX component or member tag (`<Button>`, `<UI.Box>`) is escaped: it
- *   carries no stamp, so a component's root falls back to its own place
- *   instead of its call site (Tune plan v3 §3.3, Phase 0 check C3). Vue's
- *   kebab-case component tags are the Vue lane's, so a Vue file is stamped
- *   as before.
+ * - A component's tag is escaped: it carries no stamp, so a component's
+ *   root falls back to its own place instead of its call site (Tune plan v3
+ *   §3.3, Phase 0 check C3). In JSX that is a capitalised or a member
+ *   tag (`<Button>`, `<UI.Box>`), as JSX tells a component from an element. In Vue it is each tag the project's own SFC compiler
+ *   resolves to a component (./vue-sfc.ts): `<my-button>` and
+ *   `<router-link>` are, and a native custom element is not.
  * - Every stamp's file is from the root, the root's own stamps and the
  *   fallback form a component's root carries alike
  *   (`{__codeInspectorPath || "<file>…"}`).
@@ -32,9 +34,20 @@ import { existsSync } from "node:fs";
 import { sep } from "node:path";
 import { transformCode } from "@code-inspector/core";
 import MagicString, { type SourceMap } from "magic-string";
+import { exactTags, type VueRead, vueComponentTags } from "./vue-sfc";
 
 /** The tags a JSX file's stamp leaves alone: a component's (capitalised) and a member's (`UI.Box`). */
 const COMPONENT_TAGS = [/^[A-Z]/u, /\./u];
+
+/** What a file is to the stamp: JSX, or Vue with the project's own compiler to tell its components. */
+export type StampKind =
+  { fileType: "jsx" } | { fileType: "vue"; read: VueRead };
+
+/** The tags `code`'s stamp leaves alone: a Vue file's are those its compiler resolves to components. */
+const escapedIn = (code: string, file: string, kind: StampKind): RegExp[] =>
+  kind.fileType === "vue"
+    ? exactTags(vueComponentTags(kind.read(code, file)))
+    : COMPONENT_TAGS;
 
 /** A stamped module: its code and its map back to the file as written. */
 export interface Stamped {
@@ -54,11 +67,11 @@ export async function stampedModule(
   code: string,
   file: string,
   root: string,
-  fileType: "jsx" | "vue",
+  kind: StampKind,
   warn: (message: string) => void
 ): Promise<Stamped | null> {
   try {
-    return await stamped(code, file, root, fileType);
+    return await stamped(code, file, root, kind);
   } catch (error) {
     if (refused.get(file) !== code) {
       refused.set(file, code);
@@ -75,7 +88,7 @@ async function stamped(
   code: string,
   file: string,
   root: string,
-  fileType: "jsx" | "vue"
+  kind: StampKind
 ): Promise<Stamped | null> {
   if (!existsSync(file)) {
     // The transform stamps only a file on disk, and hands any other back as it is.
@@ -86,8 +99,8 @@ async function stamped(
   const out = await transformCode({
     content: code,
     filePath: file,
-    fileType,
-    escapeTags: fileType === "jsx" ? COMPONENT_TAGS : [],
+    fileType: kind.fileType,
+    escapeTags: escapedIn(code, file, kind),
     pathType: "absolute",
   });
   if (out === code) {
