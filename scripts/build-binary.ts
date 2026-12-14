@@ -4,7 +4,7 @@
  *
  *   bun scripts/build-binary.ts prepare
  *       The assets every target embeds, built once: the dashboard (its Vite
- *       build), the preview overlay, the stage host,
+ *       build), the preview overlay, the stage host, the Next stamp loader,
  *       the dashboard's server, the canvas and decision hosts, a Linux
  *       target's boundary host. Left in `.context/binary-build/` with a record
  *       of them (`prepared.json`) that every compile reads.
@@ -34,6 +34,7 @@ import { availableParallelism } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import type * as RealHarnesses from "../packages/agent/src/harnesses/index";
 import {
+  buildNextStampLoader,
   buildStageHost,
   compilerFiles,
   linkerBinding,
@@ -212,6 +213,13 @@ const writeWorkFiles = async (copies: [string, string][]): Promise<void> => {
     // bun inside the workspace's boundary, never by cawco (agent stage.ts).
     (async () =>
       writeFile(join(WORK, "stage-host.mjs"), await buildStageHost()))(),
+    // The loader a Next preview's `next dev` stamps its files with, run by
+    // Next's own Node from where the agent writes it (agent preview-stamp.ts).
+    (async () =>
+      writeFile(
+        join(WORK, "next-stamp-loader.cjs"),
+        await buildNextStampLoader()
+      ))(),
   ]);
 };
 
@@ -315,6 +323,12 @@ export async function prepareAssets(options: {
     ...compilerFiles(join(ROOT, "packages/agent/package.json")).map(
       ([name, file]): [string, string] => [`stage/${name}`, file]
     ),
+    // A Next preview's stamp: Next's adapter and its loader (agent preview-stamp.ts).
+    [
+      "stage/next-stamp/adapter.cjs",
+      join(ROOT, "packages/agent/src/next-stamp/adapter.cjs"),
+    ],
+    ["stage/next-stamp/loader.cjs", join(WORK, "next-stamp-loader.cjs")],
     ...canvas,
     ...decision,
     ...graph,
