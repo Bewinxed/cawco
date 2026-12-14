@@ -34,7 +34,10 @@ export const sheetWords = {
   /** Where the page would be, when the stage did not start or failed its restarts. */
   downTitle: (dir: string) => `The stage for ${dir} didn't start`,
   /** Each dev toolchain a sheet's stage runs (core stage.ts `StageToolchain`), by its own name. */
-  toolchains: { vite: "Vite", astro: "Astro", nuxt: "Nuxt" },
+  toolchains: { vite: "Vite", astro: "Astro", nuxt: "Nuxt", tune: "Tune" },
+  /** A tune-only stage's answer to anything but Tune (agent stage-host `serveTune`): its project has no toolchain a sheet runs on. */
+  tuneOnly:
+    "This project has no Vite, Astro or Nuxt toolchain, so its stage runs Tune alone and draws no sheet or canvas.",
   /** The line under it, in plain words, its toolchain by its name in `toolchains`; the stage's own words stand under Show details. */
   downLine: (toolchain: string) =>
     `${toolchain} stopped before it served the canvas. Try again starts it again.`,
