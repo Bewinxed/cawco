@@ -744,6 +744,10 @@ export const TUNE_CLEAR = "cawco:tune-clear";
 export const TUNE_KEPT = "cawco:tune-kept";
 /** Page → panel: what the written changes give once the files reached the page. */
 export const TUNE_CHECKED = "cawco:tune-checked";
+/** Panel → page: a keep's writes are in the files now. A page its server sends as a file of the project's ({@link TUNE_AS_WRITTEN_DATA}) loads again for them: nothing that server runs updates it. */
+export const TUNE_WRITTEN = "cawco:tune-written";
+/** The overlay's tag's `data-*` on a page its server sends as a file of the project's as it stands (agent served-stamp.ts): no build made it, and nothing updates it for a write. */
+export const TUNE_AS_WRITTEN_DATA = "as-written";
 /**
  * Panel → page: what the page draws over a chosen element (the pitch's
  * glass layer): its edge, its content box, the capsule over its top edge
@@ -1303,6 +1307,8 @@ export const tuneKeptOf = (value: unknown): TuneKeptMessage | null => {
  */
 export interface TunePlan {
   anchor: { start: number; end: number; text: string };
+  /** It writes a CSS value (a rule's declaration, an inline style), not a class: a typed value goes in as it is. */
+  css: boolean;
   end: number;
   file: string;
   from: string;
@@ -1323,6 +1329,7 @@ export interface TunePlan {
 export const planText = (plan: TunePlan): string => JSON.stringify(plan);
 
 const PLAN = object({
+  css: boolean(),
   tailwind: nullable(string()),
   file: string(),
   start: number(),
@@ -1544,9 +1551,8 @@ export function arbitraryClassOf(
   return `${prefix}-[${encoded}]`;
 }
 
-/** Whether a plan writes raw CSS values (its keys are `var(...)`) rather than Tailwind classes. */
-export const planWritesCssValue = (plan: TunePlan): boolean =>
-  Object.values(plan.keys).some((v) => v.trim().startsWith("var("));
+/** Whether a plan writes CSS values (a declaration's, an inline style's) rather than Tailwind classes. */
+export const planWritesCssValue = (plan: TunePlan): boolean => plan.css;
 
 /** The key string a plan writes for `token` (either a named scale step or a validated manual value). */
 export const planKeyOf = (plan: TunePlan, token: string): string | null => {
