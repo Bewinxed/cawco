@@ -6339,8 +6339,16 @@ function stamp() {
 /** A file whose elements are stamped: a Vue component's, or JSX's, never a part of one by a query. */
 const STAMPED = /\.(?:vue|[jt]sx)$/u;
 
-/** One module stamped (./stamp.ts); null when it is none the stage stamps. */
-function stampTransform(code: string, id: string) {
+/**
+ * One module stamped (./stamp.ts); null when it is none the stage stamps,
+ * and when its stamp failed, which Vite's own warning says (the plugin's
+ * `this.warn`, on the stage's log at "warn").
+ */
+function stampTransform(
+  this: { warn: (message: string) => void },
+  code: string,
+  id: string
+) {
   if (id.includes("?") || id.includes(`${sep}node_modules${sep}`)) {
     return null;
   }
@@ -6353,7 +6361,9 @@ function stampTransform(code: string, id: string) {
   if (!(fileType && id.startsWith(`${root}${sep}`))) {
     return null;
   }
-  return stampedModule(code, id, root, fileType);
+  return stampedModule(code, id, root, fileType, (message) =>
+    this.warn(message)
+  );
 }
 /** A Kit stub's id: `cawco:kit/navigation`. */
 const KIT_STUB = "cawco:kit/";
