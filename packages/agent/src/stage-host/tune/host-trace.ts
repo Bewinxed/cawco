@@ -49,12 +49,14 @@ const postcssOf = (root: string): Promise<CssParse> => {
   return postcssKept;
 };
 
-const CHANGED = /\.(?:css|pcss|postcss)$|[/\\]design[/\\]manifest\.json$/u;
+const CHANGED =
+  /\.(?:css|pcss|postcss)$|[/\\]design[/\\]manifest\.json$|[/\\]tailwind\.config\.[cm]?[jt]s$/u;
 const CSS_FILE = /\.(?:css|pcss|postcss)$/u;
 const RAW_OR_URL_QUERY = /(?:^|&)(?:raw|url|inline)\b/u;
 const SOURCE_CHANGED = /\.(?:svelte|[cm]?[jt]sx?)$/u;
+/** A stylesheet that loads Tailwind: v4's import, theme or plugin, or v3's directives and config. */
 const TAILWIND_MARK =
-  /@import\s+(?:url\()?\s*["']tailwindcss["']|@theme\b|@plugin\b/u;
+  /@import\s+(?:url\()?\s*["']tailwindcss["']|@theme\b|@plugin\b|@tailwind\b|@config\b/u;
 
 /** A file the dev server saw change: drop cached ASTs, PostCSS indexes, scales, Tailwind, and callers as needed. */
 export const tuneMoved = (file: string): void => {
@@ -70,7 +72,7 @@ export const tuneMoved = (file: string): void => {
   }
 };
 
-/** Whether a stylesheet or any file it relatively imports appears to load Tailwind 4. */
+/** Whether a stylesheet or any file it relatively imports appears to load Tailwind. */
 function looksLikeTailwind(entry: string): boolean {
   for (const one of sheetOrder(entry)) {
     try {
