@@ -11,7 +11,7 @@ import type { PartAsk, PartStood, PartUse } from "@cawco/core/stage";
 import { stageRenderWords } from "@cawco/core/words/stage-render";
 import { mappingOf, rectOf } from "@cawco/preview/overlay/frames";
 import { derivedName } from "@cawco/providers/derived-name";
-import { describe, drawnBy, goesBy, partsOf, writtenAt } from "./measure";
+import { describe, drawnBy, goesBy, partsNamed, writtenAt } from "./measure";
 import { wordsOf } from "./names";
 
 /** A name with the number of the one meant: `LiveDot#2`. An id never starts with a digit, so no selector ends so. */
@@ -181,7 +181,7 @@ export function partNamed(
           room.story,
           name,
           [room.drawing, ...room.layers]
-            .flatMap((one) => partsOf(one, room.root))
+            .flatMap((one) => partsNamed(one, room.root))
             .map((one) => one.name)
         ),
   };

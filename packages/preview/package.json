@@ -9,6 +9,7 @@
     "./overlay/artifact": "./src/overlay/artifact.ts",
     "./overlay/frames": "./src/overlay/frames.ts",
     "./overlay/host-origin": "./src/overlay/host-origin.ts",
+    "./overlay/react-place": "./src/overlay/react-place.ts",
     "./overlay/tune-cascade": "./src/overlay/tune-cascade.ts",
     "./overlay/tune-choose": "./src/overlay/tune-choose.ts",
     "./overlay/tune-marks": "./src/overlay/tune-marks.ts"
