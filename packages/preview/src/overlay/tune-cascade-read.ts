@@ -759,7 +759,7 @@ export function readMany(
   env: ReadEnv,
   els: readonly Element[],
   longhands: readonly string[],
-  options: { off: number | null; trial: boolean }
+  options: { off: Entry | null; trial: boolean }
 ): Map<Element, Reached> {
   const out = new Map<Element, Reached>();
   const { flows, unmark } = mark(env, els);
@@ -796,26 +796,34 @@ export function readMany(
   return out;
 }
 
-/** Each read element's runner-up for `longhands`, with rule `off` left out of every one of them at once. */
+/** Each read element's runner-up for `longhands`, with rule `entry` left out of every one of them at once, and past its class's other rules ({@link pastOwnClass}). */
 function runnersUpOff(
   reader: Reader,
   out: Map<Element, Reached>,
   longhands: readonly string[],
-  number: number
+  entry: Entry
 ): void {
-  const off = offOf(number);
+  const off = offOf(entry.number);
   for (const el of out.keys()) {
     el.setAttribute(off, "");
   }
   reader.fresh();
   for (const [el, reached] of out) {
     for (const longhand of longhands) {
-      const { link, unseen } = reader.walk(longhand, el);
-      if (!unseen) {
-        reached.runnersUp.set(longhand, link);
-      }
+      keepRunnerUp(reader, el, longhand, null, reached.runnersUp);
     }
   }
+  pastOwnClass(
+    reader,
+    [...out].flatMap(([el, reached]) =>
+      longhands.map((longhand) => ({
+        el,
+        longhand,
+        runnersUp: reached.runnersUp,
+        winner: entry,
+      }))
+    )
+  );
   for (const el of out.keys()) {
     el.removeAttribute(off);
   }
@@ -892,11 +900,95 @@ function runnersUpOf(
         keepRunnerUp(reader, el, longhand, null, runnersUp);
       }
     }
+    pastOwnClass(
+      reader,
+      pass.flatMap((number) =>
+        (byRule.get(number)?.wins ?? []).flatMap((longhand) => {
+          const winner = answers.get(longhand)?.links[0]?.setter;
+          return winner?.kind === "rule"
+            ? [{ el, longhand, runnersUp, winner: winner.declaration.entry }]
+            : [];
+        })
+      )
+    );
     for (const number of pass) {
       el.removeAttribute(offOf(number));
     }
   }
   reader.fresh();
+}
+
+/** One element's longhand whose runner-up is read past its winner's class. */
+interface OwnAsk {
+  el: Element;
+  longhand: string;
+  runnersUp: Map<string, Link>;
+  winner: Entry;
+}
+
+/** Whether an ask's runner-up is another rule of its winner's class: that rule left out of the element (once, though several of its longhands meet it), to read again. */
+function leftOut(ask: OwnAsk, passed: Map<Element, Set<number>>): boolean {
+  const link = ask.runnersUp.get(ask.longhand);
+  const setter = link?.holder === ask.el ? link.setter : null;
+  if (!(
+    setter?.kind === "rule" && oneClass(ask.winner, setter.declaration.entry)
+  )) {
+    return false;
+  }
+  const { number } = setter.declaration.entry;
+  const off = passed.get(ask.el) ?? new Set<number>();
+  if (!off.has(number)) {
+    off.add(number);
+    passed.set(ask.el, off);
+    ask.el.setAttribute(offOf(number), "");
+  }
+  return true;
+}
+
+/** How many more of one class's rules a runner-up read passes, at most. */
+const OWN_RULES = 8;
+
+const UTILITIES_LAYER = /^@layer\s+utilities$/u;
+
+/** Two rules of one utility class, printed apart: in Tailwind's utilities, at the same place (the same selector made whole, in the same group rules). */
+const oneClass = (a: Entry, b: Entry): boolean =>
+  a.conditions.some((one) => UTILITIES_LAYER.test(one.trim())) &&
+  a.whole === b.whole &&
+  a.path.join("\0") === b.path.join("\0");
+
+/**
+ * A class's runner-up is past every rule of the class: a plugin prints its
+ * own rule for a class beside Tailwind core's (`.p-space-2` as
+ * super-corners' `calc(var(--spacing) * 2)` and core's
+ * `var(--spacing-space-2)`, two rules in the utilities layer with one
+ * selector), and one of them taken away leaves the other. Each further
+ * rule of the winner's class is left out in turn, on every element at once
+ * (one recalculation a round), until each runner-up is another's. A
+ * project utility's other declarations (its body's other classes, each
+ * under its own variants) stand at other places and are runner-ups.
+ */
+function pastOwnClass(reader: Reader, asks: readonly OwnAsk[]): void {
+  const passed = new Map<Element, Set<number>>();
+  let open = [...asks];
+  for (let round = 0; round < OWN_RULES && open.length > 0; round += 1) {
+    const next = open.filter((ask) => leftOut(ask, passed));
+    if (next.length > 0) {
+      reader.fresh();
+      for (const ask of next) {
+        ask.runnersUp.delete(ask.longhand);
+        keepRunnerUp(reader, ask.el, ask.longhand, null, ask.runnersUp);
+      }
+    }
+    open = next;
+  }
+  for (const [el, numbers] of passed) {
+    for (const number of numbers) {
+      el.removeAttribute(offOf(number));
+    }
+  }
+  if (passed.size > 0) {
+    reader.fresh();
+  }
 }
 
 /** `longhand`'s runner-up on `el` as the walk finds it now, kept where it is seen; `bare`'s style left out. */
