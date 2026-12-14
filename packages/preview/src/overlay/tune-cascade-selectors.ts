@@ -213,3 +213,22 @@ export function safeMatch(el: Element, selector: string): boolean {
     return false;
   }
 }
+
+const SELECTOR_BOUNDARY = /[\s,.:[>+~){#]/u;
+
+/** Whether `selector` contains class token `.${name}` at a token boundary (so `.text-tx` does not match `.text-tx-2`). */
+export function selectorHasClass(selector: string, name: string): boolean {
+  const token = `.${CSS.escape(name)}`;
+  let from = 0;
+  for (;;) {
+    const at = selector.indexOf(token, from);
+    if (at === -1) {
+      return false;
+    }
+    const next = selector[at + token.length];
+    if (next === undefined || SELECTOR_BOUNDARY.test(next)) {
+      return true;
+    }
+    from = at + token.length;
+  }
+}
