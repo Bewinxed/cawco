@@ -1165,6 +1165,19 @@ const sharedOf = (code: Code, name: string, init: Node): Shared => ({
   init: { start: init.start, end: init.end },
 });
 
+/** The binding at the top of `code`'s scripts whose initialiser holds `offset`: the place every tag reading it draws from; null for a literal written anywhere else. */
+export function sharedAt(code: Code, offset: number): Shared | null {
+  for (const declarator of topDeclarators(code)) {
+    const id = nodeAt(declarator, "id");
+    const init = nodeAt(declarator, "init");
+    const name = id?.type === "Identifier" ? nameOf(id) : null;
+    if (name && init && init.start <= offset && offset < init.end) {
+      return sharedOf(code, name, init);
+    }
+  }
+  return null;
+}
+
 /** Whether an initialiser is Svelte's `$props()`. */
 const isProps = (init: Node | null): boolean =>
   init?.type === "CallExpression" &&
