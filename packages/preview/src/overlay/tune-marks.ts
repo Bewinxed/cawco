@@ -2077,6 +2077,10 @@ export function tuneMarks(
     renderPop();
   };
 
+  /** Whether the held handle drags: a grip with no step to move to drags nowhere, and a press opens its popover, which takes a typed value. */
+  const dragsNow = (meta: HandleMeta): boolean =>
+    held?.id === meta.id && (marking?.grips[meta.grip].steps.length ?? 0) > 0;
+
   const wireHandle = (meta: HandleMeta, button: HTMLButtonElement) => {
     const drag: { moved: boolean; stepped: number; x: number; y: number } = {
       x: 0,
@@ -2104,7 +2108,7 @@ export function tuneMarks(
       repaint();
     });
     button.addEventListener("pointermove", (event) => {
-      if (held?.id !== meta.id) {
+      if (!dragsNow(meta)) {
         return;
       }
       const dx = event.clientX - drag.x;
