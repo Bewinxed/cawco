@@ -59,10 +59,12 @@ import {
   workspaceGone,
 } from "./preview-bridge";
 import { asThrown, fromPromise } from "./rejected";
+import { servedMarks } from "./served-stamp";
 import { type ServerReach, serverRequest, serverSocket } from "./server-dial";
 import {
   askedAcrossRestarts,
   networkOf,
+  servedFiles,
   servedPort,
   sourceEnded,
   sourceUp,
@@ -1070,7 +1072,12 @@ async function start(
     // other, so the overlay reaches it (core file-viewer.ts). A tab's load,
     // a download, an `<img>` or the viewer's own fetch gets the file.
     let page: SentPage | null = null;
-    if (opensAsFile(request, response.status, headers.get("content-type"))) {
+    const viewed = opensAsFile(
+      request,
+      response.status,
+      headers.get("content-type")
+    );
+    if (viewed) {
       const viewer = await fileViewerOf(url, headers, response.body, null);
       page = readPage(new TextEncoder().encode(viewer), null);
     } else if (
@@ -1101,7 +1108,12 @@ async function start(
       ReadableStream<Uint8Array> | string | Uint8Array<ArrayBuffer> | null =
       response.body;
     if (page !== null) {
-      const overlaid = overlaidPage(page);
+      // A served preview's page: each element stamped with its place in the file it is, where it is one (served-stamp.ts).
+      const files = viewed ? null : servedFiles(source);
+      const overlaid = overlaidPage(
+        page,
+        files ? servedMarks(page, url.pathname, files) : undefined
+      );
       ({ body } = overlaid);
       headers.set("content-type", overlaid.contentType);
       headers.delete("content-length");
