@@ -56,14 +56,64 @@ export function stampOf(el: Element): TuneStamp | null {
   const place = reactRead(el)?.own;
   return place
     ? { file: place.file, line: place.line, column: place.column }
-    : null;
+    : vueLibraryPlace(el);
 }
 
-/** A Vue component instance, as far as Tune reads it: its component's file (plugin-vue's `__file`, in a dev build) and the instance that renders it. */
+/** A Vue component instance, as far as Tune reads it: its component's file (plugin-vue's `__file`, in a dev build; none for a library's) and name, the instance that renders it, and the element its render's root drew. */
 interface VueInstance {
   parent: VueInstance | null;
-  type?: { __file?: string };
+  subTree?: { el?: unknown } | null;
+  type?: { __file?: string; __name?: string; name?: string };
 }
+
+/** The Vue instance whose render drew `el`; undefined where Vue didn't. */
+const vueInstanceOf = (el: Element): VueInstance | undefined =>
+  (el as Element & { __vueParentComponent?: VueInstance }).__vueParentComponent;
+
+/** A Vue component's name as it registers it (`RouterLink`, `NuxtLink`). */
+const vueNameOf = (at: VueInstance): string | null =>
+  at.type?.name ?? at.type?.__name ?? null;
+
+/**
+ * The library component a project file uses whose root `el` is (RouterLink's
+ * `<a>`, NuxtLink round it): the outermost library instance `el` is the
+ * root of, which a project component renders; null where `el` is no
+ * library component's root, or no project file uses it.
+ */
+function vueLibraryRoot(el: Element): VueInstance | null {
+  const at = outermostLibrary(el);
+  return at && vueNameOf(at) && at.parent?.type?.__file ? at : null;
+}
+
+/** The outermost of the library instances (no `__file`) whose root `el` is, from the one whose render drew it (an inner one may be nameless: NuxtLink's RouterLink); null where `el` is no library instance's root. */
+function outermostLibrary(el: Element): VueInstance | null {
+  let at = vueInstanceOf(el);
+  if (!(at && !at.type?.__file && at.subTree?.el === el)) {
+    return null;
+  }
+  while (at.parent && !at.parent.type?.__file && at.parent.subTree?.el === el) {
+    at = at.parent;
+  }
+  return at;
+}
+
+/**
+ * The place of an element a Vue library component draws, named by the
+ * component (its code is a prebuilt dependency's, with no line Vue keeps):
+ * a library's place, so the host walks it from the tag that uses the
+ * component (agent setter core `placeOf`).
+ */
+const vueLibraryPlace = (el: Element): TuneStamp | null => {
+  const library = vueLibraryRoot(el);
+  const name = library ? vueNameOf(library) : null;
+  return name ? { file: `node_modules/${name}`, line: 0, column: 0 } : null;
+};
+
+/** What draws an element no place of the project's names, for the person: the Vue library component whose render drew it; null where that isn't known. */
+export const drawnByOf = (el: Element): string | null => {
+  const at = outermostLibrary(el) ?? vueInstanceOf(el);
+  return at && !at.type?.__file ? vueNameOf(at) : null;
+};
 
 /** Whether file `a` and `b` are one, either named from the root or absolute. */
 const sameFile = (a: string, b: string): boolean =>
@@ -75,23 +125,29 @@ const sameFile = (a: string, b: string): boolean =>
  * mounted by the component it is passed to, `__vueParentComponent`), each
  * named by the file that uses it and the component's own file, its line 0:
  * the host finds its one tag in that file (agent tune/vue-uses.ts). A
- * library's component (no `__file`) ends the chain. Null where Vue didn't
- * render the element.
+ * library component's root starts at the library component, named by its
+ * name; any other library component (no `__file`) ends the chain. Null
+ * where Vue didn't render the element.
  */
 function vueCalls(el: Element): TuneCall[] | null {
-  let at = (el as Element & { __vueParentComponent?: VueInstance })
-    .__vueParentComponent;
+  let at = vueInstanceOf(el);
   if (!at) {
     return null;
   }
   const own = writtenAt(el)?.file;
+  // A library component's root: its use site names the component by its name, the file that uses it being a project's.
+  const library = own ? null : vueLibraryRoot(el);
+  if (library) {
+    at = library;
+  }
   while (at && own && !sameFile(at.type?.__file ?? "", own)) {
     at = at.parent ?? undefined;
   }
   const calls: TuneCall[] = [];
   for (; at?.parent; at = at.parent) {
     const file = at.parent.type?.__file;
-    const component = at.type?.__file;
+    const component =
+      at.type?.__file ?? (at === library ? vueNameOf(at) : null);
     if (!(file && component)) {
       break;
     }
