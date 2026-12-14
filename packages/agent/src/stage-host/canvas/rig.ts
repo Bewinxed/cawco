@@ -30,6 +30,7 @@ import {
   type MoveRender,
   type PageError,
   type PageSection,
+  type PartUse,
   type PostedAnswer,
   type PostedReport,
   type Story,
@@ -225,7 +226,8 @@ function rigOf(page: Page, state: CanvasState) {
     body: HTMLElement,
     column: RigColumn,
     error: PageError | undefined,
-    box: FrameRender["box"]
+    box: FrameRender["box"],
+    parts: PartUse[]
   ): FrameRender {
     let drawnAs: FrameRender["state"] = "empty";
     let said = error;
@@ -259,7 +261,7 @@ function rigOf(page: Page, state: CanvasState) {
       state: drawnAs,
       box,
       text: firstWords(body),
-      parts: partsOf(body, root),
+      parts,
       ...(unread ? { elements: unread } : {}),
       ...(look ? { look } : {}),
       ...(said ? { error: said } : {}),
@@ -688,6 +690,8 @@ function rigOf(page: Page, state: CanvasState) {
       const at = y;
       // Its box holds every layer its story opened outside it, whole (ink.ts `drawnBox`), read as each frame is.
       const boxNow = () => drawnBox(one.body, story.crop, layersOf(one.body));
+      // Its parts are its mount's, whatever state it is forced into: read once, at rest.
+      const parts = await partsOf(one.body, root);
       const frameIn = (interaction: Interaction): FrameRender => {
         const { w, h } = boxNow();
         return {
@@ -696,7 +700,8 @@ function rigOf(page: Page, state: CanvasState) {
             one.body,
             { ...rigColumn(story), interaction },
             one.into.error,
-            { x: 0, y: at, w, h }
+            { x: 0, y: at, w, h },
+            parts
           ),
           ...(way.key === undefined ? {} : { direction: way.key }),
         };

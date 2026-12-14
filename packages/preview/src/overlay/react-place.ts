@@ -580,3 +580,35 @@ export function reactPlaces(
     };
   };
 }
+
+/**
+ * React elements' places as a read that waits for them: each holder's read
+ * ends within {@link PLACE_DEADLINE_MS}, so every element's does. Null for
+ * an element React didn't render.
+ */
+export function settledReactPlaces(): (
+  el: Element
+) => Promise<ReactPlaces | null> {
+  const waiting = new Set<() => void>();
+  const read = reactPlaces(() => {
+    for (const wake of [...waiting]) {
+      wake();
+    }
+  });
+  const ended = () =>
+    new Promise<void>((done) => {
+      const wake = () => {
+        waiting.delete(wake);
+        done();
+      };
+      waiting.add(wake);
+    });
+  return async (el) => {
+    let got = read(el);
+    while (got === "pending") {
+      await ended();
+      got = read(el);
+    }
+    return got;
+  };
+}
