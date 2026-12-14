@@ -185,7 +185,7 @@ import { cropPicture } from "./picture";
 import { padded, startPins } from "./pins";
 import type { DraftTarget, Pins } from "./pins-types";
 import { inkChrome } from "./radial";
-import { reactStackPlaces } from "./react-stack";
+import { reactPlaces } from "./react-place";
 import { scrollerRound, scrollsContent } from "./scrollers";
 import { spotName } from "./spot-name";
 import { setResizing, steadyFrame } from "./steady-frame";
@@ -193,7 +193,8 @@ import { overlayTop } from "./top-layer";
 import { startTune } from "./tune";
 import { NOT_PRESSED, witness } from "./witness";
 
-const INSPECTOR_PATH = /^(.*):(\d+):(\d+)$/u;
+/** A stamped element's place (`data-insp-path="<file>:<line>:<column>:<tag>"`). */
+const INSPECTOR_PATH = /^(.*):(\d+):(\d+):[\w.$-]+$/u;
 /** A page hash: sha256, hex. */
 const PAGE_HASH = /^[0-9a-f]{64}$/u;
 /** The page hash on the overlay's tag in a page's HTML (core `injectOverlay`). */
@@ -1795,19 +1796,6 @@ function mode(next: PreviewMode, again: string | null = null) {
   dispatchEvent(new CustomEvent("cawco:mode", { detail: { mode: next } }));
 }
 
-interface Fiber {
-  _debugOwner?: Fiber;
-  /** React 18 and before: where its element is written. */
-  _debugSource?: {
-    fileName: string;
-    lineNumber: number;
-    columnNumber?: number;
-  };
-  /** React 19: an Error captured where its element was created (./react-stack.ts). */
-  _debugStack?: unknown;
-  type?: { name?: string } | string;
-}
-
 type DevElement = Element & {
   __vueParentComponent?: { type?: { __file?: string } };
 };
@@ -1841,8 +1829,6 @@ const svelteCalls = (el: Element): SvelteFrame[] => {
   return calls;
 };
 
-/** A stamped component root's call site (`data-insp-path="<file>:<line>:<column>:<Tag>"`), its tag capitalised. */
-const STAMPED_CALL = /^(.*):(\d+):(\d+):([A-Z][\w.$]*)$/u;
 /** A frame's story place (`data-cawco-source="<file>:<line>:<column>"`). */
 const STORY_PLACE = /^(.*):(\d+):(\d+)$/u;
 
@@ -1850,8 +1836,8 @@ const STORY_PLACE = /^(.*):(\d+):(\d+)$/u;
  * On a sheet (live components): the components `el` stands in, each where
  * it is used, innermost first, then the story whose frame holds it; and the
  * sheet's story file with that story. Svelte's own dev stack names the
- * components; elsewhere, a stamped component root names its call site. Null
- * outside a sheet's frame.
+ * components; elsewhere React's owners do (./react-place.ts), each use
+ * site in the project's own files. Null outside a sheet's frame.
  */
 function sheetChain(el: Element): Pick<PageAnchor, "chain" | "sheet"> | null {
   const frame = el.closest<HTMLElement>("[data-cawco-story]");
@@ -1873,21 +1859,7 @@ function sheetChain(el: Element): Pick<PageAnchor, "chain" | "sheet"> | null {
     column: call.column + 1,
   }));
   if (!meta) {
-    for (
-      let at: Element | null = el;
-      at && at !== frame;
-      at = at.parentElement
-    ) {
-      const call = at.getAttribute("data-insp-path")?.match(STAMPED_CALL);
-      if (call) {
-        chain.push({
-          component: call[4],
-          file: call[1],
-          line: Number(call[2]),
-          column: Number(call[3]),
-        });
-      }
-    }
+    chain.push(...reactUses(el));
   }
   chain.push({
     component: story,
@@ -1921,12 +1893,12 @@ function sheetChain(el: Element): Pick<PageAnchor, "chain" | "sheet"> | null {
 const CANVAS_WIDTH_MAX = 3840;
 
 /**
- * React 19 elements' places, by their stacks' source maps. As maps arrive,
- * whatever named an element by one while it loaded reads it again: the
- * hover label, the page's sources by line, and the pins, whose anchors take
- * the place read now (pins.ts `reanchor`).
+ * React elements' places, read off their fibers (./react-place.ts). As a
+ * read ends, whatever named an element by one while it was read reads it
+ * again: the hover label, the page's sources by line, and the pins, whose
+ * anchors take the place read now (pins.ts `reanchor`).
  */
-const stackPlace = reactStackPlaces(() => {
+const reactPlace = reactPlaces(() => {
   sourcesRead = new WeakMap();
   if (looked) {
     looked.words = null;
@@ -1936,47 +1908,35 @@ const stackPlace = reactStackPlaces(() => {
 });
 
 /**
- * Where a React element is written: its fiber's place, else the place its
- * owners' are, innermost first. React 18 gives it as `_debugSource`, React
- * 19 as `_debugStack` mapped through its module's source map. Its place is
- * unknown (`file` null, its component named where one is) where React
- * captured none, and while a map it waits on loads.
+ * Where a React element is written: its own place, else where the
+ * innermost component it stands in is used. Its place is unknown (`file`
+ * null, its component named where one is) where React keeps none, and
+ * while it is read.
  */
 function reactSource(
   el: Element
 ): Omit<NonNullable<PreviewElement["source"]>, "of"> | null {
-  const key = Object.keys(el).find((name) => name.startsWith("__reactFiber$"));
-  let fiber = key ? (el as unknown as Record<string, Fiber>)[key] : undefined;
-  if (!fiber) {
+  const read = reactPlace(el);
+  if (!read) {
     return null;
   }
-  let component: string | undefined;
-  for (; fiber; fiber = fiber._debugOwner) {
-    const loc = fiber._debugSource;
-    const place = loc
-      ? {
-          file: loc.fileName,
-          line: loc.lineNumber,
-          column: loc.columnNumber ?? null,
-        }
-      : stackPlace(fiber._debugStack);
-    if (place === "pending") {
-      break;
-    }
-    if (place) {
-      return { ...place, framework: "react" };
-    }
-    if (typeof fiber.type !== "string") {
-      component ??= fiber.type?.name;
-    }
-  }
-  return {
-    file: null,
-    line: null,
-    column: null,
-    framework: "react",
-    ...(component ? { component } : {}),
-  };
+  const place = read === "pending" ? null : (read.own ?? read.uses[0] ?? null);
+  return place
+    ? {
+        file: place.file,
+        line: place.line,
+        column: place.column,
+        framework: "react",
+      }
+    : {
+        file: null,
+        line: null,
+        column: null,
+        framework: "react",
+        ...(read !== "pending" && read.component
+          ? { component: read.component }
+          : {}),
+      };
 }
 
 type Source = NonNullable<PreviewElement["source"]>;
@@ -2023,6 +1983,16 @@ function sourceAt(el: DevElement, of: Source["of"]): Source | null {
 
 /** A file in dependency code: from the project's root (a React 19 place) or absolute. */
 const DEPENDENCY_FILE = /(?:^|\/)node_modules\//u;
+
+/** The components a React element stands in, each where it is used in the project's own files, innermost first; none while they are read. */
+const reactUses = (el: Element): ChainLink[] => {
+  const read = reactPlace(el);
+  return read && read !== "pending"
+    ? read.uses.filter(
+        (use) => onDisk(use.file) && !DEPENDENCY_FILE.test(use.file)
+      )
+    : [];
+};
 
 /**
  * The nearest source the agent can actually edit. A leaf often belongs to a
