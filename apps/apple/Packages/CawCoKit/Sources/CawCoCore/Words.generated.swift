@@ -2942,9 +2942,14 @@ public enum Words {
 
             public static let nuxt = "Nuxt"
 
+            public static let tune = "Tune"
+
             /// Each word by the key it stands under, for a lookup by data value.
-            public static let byKey: [String: String] = ["vite": vite, "astro": astro, "nuxt": nuxt]
+            public static let byKey: [String: String] = ["vite": vite, "astro": astro, "nuxt": nuxt, "tune": tune]
         }
+
+        /// A tune-only stage's answer to anything but Tune (agent stage-host `serveTune`): its project has no toolchain a sheet runs on.
+        public static let tuneOnly = "This project has no Vite, Astro or Nuxt toolchain, so its stage runs Tune alone and draws no sheet or canvas."
 
         /// The line under it, in plain words, its toolchain by its name in `toolchains`; the stage's own words stand under Show details.
         public static func downLine(toolchain: String) -> String {
