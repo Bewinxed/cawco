@@ -6,18 +6,32 @@
  */
 
 import { isA } from "@cawco/core/realm";
-import type { TuneCall, TuneStamp } from "@cawco/core/stage-tune";
+import {
+  stampKey,
+  type TuneCall,
+  type TuneStamp,
+} from "@cawco/core/stage-tune";
 import {
   type SvelteFrame,
   svelteLoc,
   svelteParent,
 } from "@cawco/core/svelte-meta";
+import { reactPlaceReader } from "./react-place";
 
 /** A stamped element's place (`data-insp-path="<file>:<line>:<column>:<tag>"`). */
 const STAMPED = /^(.*):(\d+):(\d+):([\w.$-]+)$/u;
 
-/** Where an element is written: Svelte's dev stack, else the stage's stamp. */
-export function stampOf(el: Element): TuneStamp | null {
+/** React elements' places read off their fibers (./react-place.ts), kept for the page's life. */
+const react = reactPlaceReader();
+
+/** An element's React places as read so far; null while they are being read, or where React didn't render it. */
+const reactRead = (el: Element) => {
+  const read = react.now(el);
+  return read === "pending" ? null : read;
+};
+
+/** Where an element is written by its source's own word: Svelte's dev stack, else the stage's stamp. */
+function writtenAt(el: Element): TuneStamp | null {
   const loc = svelteLoc(el);
   if (loc) {
     return { file: loc.file, line: loc.line, column: loc.column + 1 };
@@ -29,7 +43,23 @@ export function stampOf(el: Element): TuneStamp | null {
     : { file, line: Number(line), column: Number(column) };
 }
 
-/** The component call sites an element stands in, innermost first. */
+/**
+ * Where an element is written: Svelte's dev stack, else the stage's stamp,
+ * else React's fiber as read (a run-time place, which the host confirms
+ * before it is used, plan v3 §3.3).
+ */
+export function stampOf(el: Element): TuneStamp | null {
+  const own = writtenAt(el);
+  if (own) {
+    return own;
+  }
+  const place = reactRead(el)?.own;
+  return place
+    ? { file: place.file, line: place.line, column: place.column }
+    : null;
+}
+
+/** The component call sites an element stands in, innermost first: Svelte's dev stack, else React's owners. */
 export function callsOf(el: Element): TuneCall[] {
   const calls: TuneCall[] = [];
   for (
@@ -46,7 +76,31 @@ export function callsOf(el: Element): TuneCall[] {
       });
     }
   }
-  return calls;
+  if (calls.length > 0 || svelteLoc(el)) {
+    return calls;
+  }
+  return (reactRead(el)?.uses ?? []).map((use) => ({
+    file: use.file,
+    line: use.line,
+    column: use.column,
+    component: use.component,
+  }));
+}
+
+/** `els`' React places read to their end (each read is bounded, ./react-place.ts): a page React didn't render answers at once. */
+export const placesRead = async (els: readonly Element[]): Promise<void> => {
+  await Promise.all(els.map((el) => react.settled(el)));
+};
+
+/** The keys (`file:line:column`) of `el`'s places read off React's fibers at run time: its own where nothing wrote it in, and its use sites. */
+export function runtimePlaces(el: Element): string[] {
+  if (svelteLoc(el)) {
+    return [];
+  }
+  const own = writtenAt(el) ? null : stampOf(el);
+  return [own, ...callsOf(el)].flatMap((place) =>
+    place ? [stampKey(place)] : []
+  );
 }
 
 /** What a press can land on as a control of its own: the element a person means when they click its label or glyph. */
