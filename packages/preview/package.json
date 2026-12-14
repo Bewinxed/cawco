@@ -19,6 +19,7 @@
     "@cawco/core": "workspace:*",
     "@cawco/providers": "workspace:*",
     "bippy": "0.7.3",
+    "colorjs.io": "0.7.1",
     "idiomorph": "0.8.0",
     "modern-screenshot": "4.7.0",
     "perfect-freehand": "1.2.3",
