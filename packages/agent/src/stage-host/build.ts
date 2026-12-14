@@ -25,6 +25,7 @@ const HOST = new URL("./host.ts", import.meta.url).pathname;
  */
 const BUNDLED: [name: string, home: string, through?: string][] = [
   ["@code-inspector/core", "https://github.com/zh-lx/code-inspector"],
+  ["magic-string", "https://github.com/rich-harris/magic-string"],
   ["svelte2tsx", "https://github.com/sveltejs/language-tools"],
   ["vue-component-meta", "https://github.com/vuejs/language-tools"],
   ["react-docgen", "https://github.com/reactjs/react-docgen"],
@@ -70,29 +71,39 @@ const notice = async (): Promise<string> => {
 };
 
 /**
- * code-inspector's core reads its browser client (`client.umd.js`,
- * `client.iife.js`, 745 KB) from beside itself as it loads, for the full
- * plugin to put into pages. The stage uses the transform alone and no
- * client, and the bundle has no files beside it: both reads become empty
- * strings. Pinned to the version it was read in; another version that reads
- * them otherwise fails the build here, never a stage at its start.
+ * code-inspector's core as the stamp uses it (stamp.ts), pinned to the
+ * version it was read in: another version that reads otherwise fails the
+ * build here, never a stage at its start or a project's compile.
+ *
+ * - It reads its browser client (`client.umd.js`, `client.iife.js`, 745 KB)
+ *   from beside itself as it loads, for the full plugin to put into pages.
+ *   The stamp uses the transform alone and no client, and the bundle has no
+ *   files beside it: both reads become empty strings.
+ * - Its `transformCode` catches any error of a transform and hands the
+ *   source back unstamped, which no caller can tell from a file with no
+ *   element: the catch throws the error on instead.
  */
 const CORE_DIST = /@code-inspector[/\\]core[/\\]dist[/\\]index\.mjs$/u;
 const CLIENT_READ =
   /(\w+) = (\w+)\.resolve\(\w+, "\.\/client\.(?:umd|iife)\.js"\), (\w+) = \w+\.readFileSync\(\1, "utf-8"\)/gu;
-const noClient: Bun.BunPlugin = {
-  name: "code-inspector-no-client",
+const SWALLOWED =
+  /(try \{\n\s*return \w+ === "vue" \? yield [\s\S]*?\} catch \((\w+)\) \{\n\s*)return \w+;/gu;
+const codeInspectorAsUsed: Bun.BunPlugin = {
+  name: "code-inspector-as-used",
   setup(build) {
     build.onLoad({ filter: CORE_DIST }, async ({ path }) => {
       const source = await readFile(path, "utf8");
       const reads = source.match(CLIENT_READ)?.length ?? 0;
-      if (reads !== 2) {
+      const swallows = source.match(SWALLOWED)?.length ?? 0;
+      if (reads !== 2 || swallows !== 1) {
         throw new Error(
-          `@code-inspector/core reads its client in ${reads} places this build knows, not 2: read its dist/index.mjs again.`
+          `@code-inspector/core reads its client in ${reads} places and swallows a transform's error in ${swallows}, where this build knows 2 and 1: read its dist/index.mjs again.`
         );
       }
       return {
-        contents: source.replace(CLIENT_READ, '$1 = "", $3 = ""'),
+        contents: source
+          .replace(CLIENT_READ, '$1 = "", $3 = ""')
+          .replace(SWALLOWED, "$1throw $2;"),
         loader: "js",
       };
     });
@@ -214,7 +225,7 @@ export async function buildStageHost(): Promise<string> {
     format: "esm",
     minify: true,
     banner: await notice(),
-    plugins: [noClient],
+    plugins: [codeInspectorAsUsed],
     external: PEERS,
     define: {
       __SVELTE_SHIMS__: JSON.stringify(await svelteShims()),
@@ -268,4 +279,57 @@ export function stageHost(): Promise<string> {
     throw error;
   });
   return built;
+}
+
+const NEXT_STAMP = new URL("../next-stamp/", import.meta.url).pathname;
+
+/**
+ * The loader `next dev` stamps a project's files with (next-stamp/loader.ts),
+ * bundled for Node into one CommonJS file with code-inspector's transform
+ * and its notice, which Next's own Node loads by path: its text.
+ */
+export async function buildNextStampLoader(): Promise<string> {
+  const result = await bundled("The Next stamp loader", {
+    entrypoints: [join(NEXT_STAMP, "loader.ts")],
+    target: "node",
+    format: "cjs",
+    minify: true,
+    banner: await notice(),
+    plugins: [codeInspectorAsUsed],
+  });
+  return await outputText("The Next stamp loader", result.outputs);
+}
+
+/** The files a Next preview's stamp is two of: Next's adapter and its loader, each by name and text. */
+export interface NextStampFiles {
+  "adapter.cjs": string;
+  "loader.cjs": string;
+}
+
+let nextBuilt: Promise<NextStampFiles> | undefined;
+
+/**
+ * The Next stamp's files: the binary's own copies, or the adapter as
+ * written and the loader built once per process from the checkout. A
+ * failed build is not kept, so the next preview tries again.
+ */
+export function nextStampFiles(): Promise<NextStampFiles> {
+  nextBuilt ??= (
+    standalone
+      ? Promise.all([
+          Bun.file(embeddedFile("stage/next-stamp/adapter.cjs")).text(),
+          Bun.file(embeddedFile("stage/next-stamp/loader.cjs")).text(),
+        ])
+      : Promise.all([
+          Bun.file(join(NEXT_STAMP, "adapter.cjs")).text(),
+          buildNextStampLoader(),
+        ])
+  ).then(
+    ([adapter, loader]) => ({ "adapter.cjs": adapter, "loader.cjs": loader }),
+    (error: unknown) => {
+      nextBuilt = undefined;
+      throw error;
+    }
+  );
+  return nextBuilt;
 }
