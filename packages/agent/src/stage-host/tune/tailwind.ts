@@ -243,6 +243,23 @@ const THEME_NAMESPACES = [
   "--tracking",
 ] as const;
 
+const MULTIPLE = /^calc\(var\((--[\w-]+)\)\s*\*\s*(\d+(?:\.\d+)?)\)$/u;
+
+/**
+ * The numbered step a value stands on where its namespace is one multiplier
+ * and nothing more (Tailwind v4's default `--spacing`): four times
+ * `--spacing` is `--spacing-4` (scale.ts names the namespace's steps so).
+ * Null for any other value, or a namespace with named tokens of its own.
+ */
+function multipliedToken(system: V4System, value: string): string | null {
+  const [, namespace, times] = value.trim().match(MULTIPLE) ?? [];
+  if (!(namespace && times)) {
+    return null;
+  }
+  const keys = system.theme.namespace(namespace);
+  return keys.size === 1 && keys.has(null) ? `${namespace}-${times}` : null;
+}
+
 /**
  * The v4 theme token class `candidate` stands for where the theme is
  * `@theme inline` (shadcn's): Tailwind writes the token's value in its
@@ -483,11 +500,17 @@ const fromV4 = (system: V4System): DesignSystem => ({
     const shadow = reaches(written.property, "box-shadow")
       ? themeShadowOf(system, candidate)
       : null;
-    // An `@theme inline` class reads its token by value: the step it stands on.
-    const inlined = inlinedToken(system, candidate, written.value);
+    // An `@theme inline` class reads its token by value; a multiplier's (`p-4`'s `calc(var(--spacing) * 4)`) stands on its numbered step: the step it stands on.
+    const inlined =
+      inlinedToken(system, candidate, written.value) ??
+      multipliedToken(system, written.value);
     return {
       whole: inlined ?? tokenOf(written.value),
-      within: [...within, ...(shadow ? [shadow] : []), ...(inlined ? [inlined] : [])],
+      within: [
+        ...within,
+        ...(shadow ? [shadow] : []),
+        ...(inlined ? [inlined] : []),
+      ],
     };
   },
 });
