@@ -20,7 +20,13 @@
 
 import { readFileSync, statSync } from "node:fs";
 import { Effect } from "effect";
-import { type CssParse, type Found, foundAt, sheetOrder } from "../css-source";
+import {
+  type CssParse,
+  type Found,
+  foundAt,
+  sameCondition,
+  sheetOrder,
+} from "../css-source";
 import { baseOf, cssOfMany, reaches, type Tailwind } from "../tailwind";
 
 type CssNode = ReturnType<CssParse>;
@@ -139,8 +145,8 @@ const sameSelector = (selector: string): string =>
     .trim();
 
 /** A group rule as both sides are compared: white space one space. */
-const sameGroup = (prelude: string): string =>
-  prelude.replace(SPACE, " ").trim();
+/** A group rule as both sides compare it (css-source.ts `sameCondition`): white space one space, a media range as its min/max features. */
+const sameGroup = sameCondition;
 
 /** A value as both sides are compared: white space one space, no `!important`. */
 const sameValue = (value: string): string =>

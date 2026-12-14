@@ -19,7 +19,7 @@ import {
   type TuneScales,
   tuneScalesOf,
 } from "@cawco/core/stage-tune";
-import type { Tailwind } from "./tailwind";
+import { type Tailwind, writtenBy } from "./tailwind";
 
 /** One step: its token, the name it is called by, and its value where the token is no custom property the page declares (core stage-tune `STEP_NAME`). */
 export interface Step {
@@ -155,6 +155,36 @@ const nameOf = (token: string, namespace: string | null): string =>
     : token.replace(DASHES, "");
 
 /** A theme namespace's tokens, as Tailwind lists them, the namespace's own default and nested keys (`--text-body--line-height`) left out; each with its value where the theme's tokens are no custom properties (v3). */
+/**
+ * The utility a theme namespace that is one multiplier draws its classes
+ * from: Tailwind v4's default spacing is `--spacing` alone, and `p-4` is
+ * `calc(var(--spacing) * 4)`.
+ */
+const MULTIPLIED: Partial<Record<string, string>> = { "--spacing": "p" };
+
+/**
+ * A multiplier namespace's steps (v4's default `--spacing`): the classes
+ * its utility's own class list names with a number (`p-0.5`, `p-1` …), each
+ * a step named by its number, its token named in the namespace's shape
+ * (`--spacing-4`, which the page has no variable for) and carrying the
+ * value its class serves (`calc(var(--spacing) * 4)`).
+ */
+function multiplierSteps(tw: Tailwind, namespace: string): Step[] {
+  const utility = MULTIPLIED[namespace];
+  if (!(utility && tw.system.theme.namespace(namespace).has(null))) {
+    return [];
+  }
+  const numbered = new RegExp(`^${utility}-(\\d+(?:\\.\\d+)?)$`, "u");
+  return tw.system.getClassList().flatMap((name): Step[] => {
+    const key = name.match(numbered)?.[1];
+    const value =
+      key === undefined ? undefined : writtenBy(tw, name)?.[0]?.value;
+    return key === undefined || value === undefined
+      ? []
+      : [{ token: `${namespace}-${key}`, name: key, value }];
+  });
+}
+
 function themeSteps(tw: Tailwind, namespace: string): Step[] {
   let byNs = themeStepsCache.get(tw.system);
   if (!byNs) {
@@ -174,6 +204,9 @@ function themeSteps(tw: Tailwind, namespace: string): Step[] {
                 : { token: `${namespace}-${key}`, name: key, value },
             ]
     );
+    if (steps.length === 0) {
+      steps = multiplierSteps(tw, namespace);
+    }
     byNs.set(namespace, steps);
   }
   return steps;
