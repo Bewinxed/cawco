@@ -7,29 +7,18 @@
 
 import { isA } from "@cawco/core/realm";
 import type { TuneCall, TuneStamp } from "@cawco/core/stage-tune";
+import {
+  type SvelteFrame,
+  svelteLoc,
+  svelteParent,
+} from "@cawco/core/svelte-meta";
 
 /** A stamped element's place (`data-insp-path="<file>:<line>:<column>:<tag>"`). */
 const STAMPED = /^(.*):(\d+):(\d+):([\w.$-]+)$/u;
 
-/** Svelte's dev stack on an element. */
-interface DevStack {
-  column: number;
-  componentTag?: string;
-  file: string;
-  line: number;
-  parent?: DevStack | null;
-  type: string;
-}
-type DevElement = Element & {
-  __svelte_meta?: {
-    loc?: { column: number; file: string; line: number };
-    parent?: DevStack | null;
-  };
-};
-
 /** Where an element is written: Svelte's dev stack, else the stage's stamp. */
 export function stampOf(el: Element): TuneStamp | null {
-  const loc = (el as DevElement).__svelte_meta?.loc;
+  const loc = svelteLoc(el);
   if (loc) {
     return { file: loc.file, line: loc.line, column: loc.column + 1 };
   }
@@ -43,7 +32,11 @@ export function stampOf(el: Element): TuneStamp | null {
 /** The component call sites an element stands in, innermost first. */
 export function callsOf(el: Element): TuneCall[] {
   const calls: TuneCall[] = [];
-  for (let at = (el as DevElement).__svelte_meta?.parent; at; at = at.parent) {
+  for (
+    let at: SvelteFrame | null | undefined = svelteParent(el);
+    at;
+    at = at.parent
+  ) {
     if (at.type === "component") {
       calls.push({
         file: at.file,
@@ -61,14 +54,14 @@ const INTERACTIVE =
   'button, a[href], input, select, textarea, summary, [role="button"], [role="link"], [role="option"], [role="tab"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="checkbox"], [role="radio"], [role="switch"]';
 
 /** A frame of Svelte's dev stack as a key: its kind and where it is written. */
-const frameKey = (frame: DevStack): string =>
+const frameKey = (frame: SvelteFrame): string =>
   `${frame.type}:${frame.file}:${frame.line}:${frame.column}`;
 
 /** The keys of an element's dev stack, innermost first. */
 const framesOf = (el: Element | null): string[] => {
   const keys: string[] = [];
   for (
-    let at = el ? (el as DevElement).__svelte_meta?.parent : null;
+    let at: SvelteFrame | null | undefined = el ? svelteParent(el) : null;
     at;
     at = at.parent
   ) {
@@ -99,16 +92,18 @@ const beginsItem = (el: Element): boolean => {
   return false;
 };
 
-/** The stamped elements from `target` out to its frame (a stage's story frame, else the page's body), innermost first. */
+/**
+ * The elements from `target` out to its frame (a stage's story frame, else
+ * the page's body), innermost first, stamped or not: an element needs a box
+ * to have handles, not a source line.
+ */
 export const ladderOf = (target: Element): Element[] => {
   const ladder: Element[] = [];
   for (let at: Element | null = target; at; at = at.parentElement) {
     if (at.matches("[data-cawco-story], body, html")) {
       break;
     }
-    if (stampOf(at)) {
-      ladder.push(at);
-    }
+    ladder.push(at);
   }
   return ladder;
 };
@@ -175,23 +170,94 @@ const beginsComponent = (el: Element): boolean => {
   return own !== undefined && !framesOf(el.parentElement).includes(own);
 };
 
-/** An element's own words: its label, else the first line of a control's or a text element's text; none for a container of other text. */
+/** Text a reader never sees: a screen reader's own words (`sr-only`), hidden or inert parts, and what isn't text. */
+const UNSEEN_TEXT =
+  '.sr-only, [hidden], [aria-hidden="true"], script, style, template, noscript, svg';
+/** Elements that run inline with the words beside them: their text joins one line. */
+const INLINE_TEXT = new Set([
+  "a",
+  "abbr",
+  "b",
+  "bdi",
+  "bdo",
+  "cite",
+  "code",
+  "data",
+  "em",
+  "i",
+  "kbd",
+  "label",
+  "mark",
+  "q",
+  "s",
+  "samp",
+  "small",
+  "span",
+  "strong",
+  "sub",
+  "sup",
+  "time",
+  "u",
+  "var",
+]);
+
+/**
+ * The first line of what an element shows as words: its text in document
+ * order, the parts a reader never sees left out, ending where a block of
+ * other text begins. Read from the tree alone, so naming an element forces
+ * no style or layout.
+ */
+function firstLineOf(el: Element): string {
+  const walker = el.ownerDocument.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let line = "";
+  let block: Element | null = null;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const parent = node.parentElement;
+    const hidden = parent?.closest(UNSEEN_TEXT);
+    if (!parent || (hidden && el.contains(hidden))) {
+      continue;
+    }
+    const text = node.textContent ?? "";
+    const here = blockOf(parent, el);
+    if (text.trim() && block && here !== block) {
+      break;
+    }
+    if (text.trim()) {
+      block = here;
+    }
+    line += text;
+  }
+  return line.replace(SPACE_RUN, " ").trim();
+}
+
+/** The nearest element from `from` up to `el` whose words stand on a line of their own (any but an inline element). */
+const blockOf = (from: Element, el: Element): Element => {
+  for (let at: Element | null = from; at && at !== el; at = at.parentElement) {
+    if (!INLINE_TEXT.has(at.localName)) {
+      return at;
+    }
+  }
+  return el;
+};
+
+const SPACE_RUN = /\s+/gu;
+
+/** An element's own words: its label, else the first line of a control's or a text element's words; none for a container of other text. */
 const wordsOf = (el: Element): string => {
   const label = el.getAttribute("aria-label")?.trim();
   if (label) {
     return label;
   }
   const leaf = [...el.children].every(
-    (child) => isA(child, "SVGElement") || !child.textContent?.trim()
+    (child) =>
+      isA(child, "SVGElement") ||
+      child.matches(UNSEEN_TEXT) ||
+      !child.textContent?.trim()
   );
   if (!(leaf || el.matches(INTERACTIVE))) {
     return "";
   }
-  const line =
-    (isA(el, "HTMLElement") ? el.innerText : (el.textContent ?? ""))
-      .trim()
-      .split("\n")[0]
-      ?.trim() ?? "";
+  const line = firstLineOf(el);
   return line.length > NAME_WORDS ? `${line.slice(0, NAME_WORDS - 1)}…` : line;
 };
 
