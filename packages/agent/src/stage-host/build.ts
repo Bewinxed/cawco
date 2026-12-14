@@ -79,7 +79,10 @@ const notice = async (): Promise<string> => {
  *   files beside it: both reads become empty strings.
  * - Its `transformCode` catches any error of a transform and hands the
  *   source back unstamped, which no caller can tell from a file with no
- *   element: the catch throws the error on instead.
+ *   element: the catch throws the error on instead, for the stamp to serve
+ *   the file as written and say why (stamp.ts `stampedModule`). Its options
+ *   take no Babel parser plugins to fix the error itself (2.0.9's
+ *   `transformJsx` parses with its own fixed list).
  */
 const CORE_DIST = /@code-inspector[/\\]core[/\\]dist[/\\]index\.mjs$/u;
 const CLIENT_READ =
