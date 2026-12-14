@@ -1,0 +1,17 @@
+language js
+
+// Svelte's dev stack on an element (`__svelte_meta`) is read in one module,
+// packages/core/src/svelte-meta.ts, and only its `loc` and `parent`: its
+// other fields are Svelte's internals and change between releases
+// (sveltejs/svelte#19315). Tune plan v3 §3.3.
+or {
+  `$obj.__svelte_meta` as $hit where {
+    $filename <: not includes "packages/core/src/svelte-meta.ts",
+    register_diagnostic(span=$hit, message="Read Svelte's dev stack through @cawco/core/svelte-meta (svelteLoc, svelteParent): `__svelte_meta` is read in that one module, and only its loc and parent.")
+  },
+  JsStaticMemberExpression(object = $meta, member = $field) as $hit where {
+    $meta <: `$obj.__svelte_meta`,
+    $field <: not or { `loc`, `parent` },
+    register_diagnostic(span=$hit, message="Of Svelte's dev stack only `loc` and `parent` are read: its other fields are Svelte's internals.")
+  }
+}
