@@ -24,6 +24,11 @@ export const tuneWords = {
   /** The element's class isn't written in any file the trace reached. */
   notFound: (name: string, at: string) =>
     `\`${name}\` isn't in ${at} or anything it reads.`,
+  /** No place of the project's names the element (a library component draws it, or a script does), only the nearest element around it that one does: what draws it, and that place. */
+  drawnBy: (library: string | null, at: string) =>
+    library
+      ? `\`${library}\` draws this element, inside ${at}.`
+      : `Code outside the project's files draws this element, inside ${at}.`,
   /** This element carries no source line (drawn by a script, or a library root that lost its stamp): only a rule in a stylesheet can be written for it. */
   noLine: "This element has no source line.",
   /** The page's cascade read can't name what sets the value (a browser style, a rule it can't copy, a script that strips Tune's mark). */
@@ -53,6 +58,17 @@ export const tuneWords = {
   changed: (at: string) => `${at} changed. Choose the element again.`,
   /** The file kept changing under the write (Save's words). */
   keptChanging: (file: string) => `Save failed. ${file} kept changing.`,
+  /** A change written over several lines, in a file that takes one-line changes only (a script, a template). */
+  oneLine: (file: string) =>
+    `${file} takes a change on one line, and this one spans several.`,
+  /** The text a step writes doesn't give the step (a class that reads another token). */
+  notTheStep: (written: string, step: string) =>
+    `\`${written}\` doesn't give \`${step}\`.`,
+  /** A value typed by hand that the property doesn't take. */
+  notAValue: (value: string, property: string) =>
+    `\`${value}\` isn't a ${property} value.`,
+  /** A value typed by hand whose class Tailwind doesn't make. */
+  noClass: (written: string) => `Tailwind makes no \`${written}\` class.`,
   /** A keep named a value that is none of the property's steps. */
   offStep: (step: string, property: string) =>
     `\`${step}\` isn't one of ${property}'s steps.`,
