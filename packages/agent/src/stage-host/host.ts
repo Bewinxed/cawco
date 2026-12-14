@@ -52,7 +52,12 @@ import {
   watch,
   writeFileSync,
 } from "node:fs";
-import type { IncomingMessage, Server, ServerResponse } from "node:http";
+import {
+  createServer as createHttpServer,
+  type IncomingMessage,
+  type Server,
+  type ServerResponse,
+} from "node:http";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { json as streamJson } from "node:stream/consumers";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -132,6 +137,7 @@ import {
   SheetWriteSchema,
 } from "@cawco/core/stored-shapes";
 import { lastLines } from "@cawco/core/words/helpers";
+import { sheetWords } from "@cawco/core/words/sheet";
 import { stageRenderWords } from "@cawco/core/words/stage-render";
 import { originalPositionFor, TraceMap } from "@jridgewell/trace-mapping";
 import { Cache, Duration, Effect, Exit, Semaphore } from "effect";
@@ -158,6 +164,7 @@ import {
   writeArgs,
   writeStoryOp,
 } from "./story-file";
+import { type BundlerResolve, bundlerResolver } from "./tune/bundler-resolve";
 import {
   preloadTune,
   tuneMoved,
@@ -391,17 +398,18 @@ const environed = <T>(value: T | undefined, name: string): T => {
 };
 /** A design folder's stage (`CAWCO_STAGE_DESIGN=1`, agent stage-design.ts): its canvas frames its pages ({@link servePages}). */
 const design = process.env.CAWCO_STAGE_DESIGN === "1";
-/** The framework a story mounts on; a design folder may name none. */
-const framework: StageFramework | null = design
-  ? (stageFrameworkOf(process.env.CAWCO_STAGE_FRAMEWORK) ?? null)
-  : environed(
-      stageFrameworkOf(process.env.CAWCO_STAGE_FRAMEWORK),
-      "CAWCO_STAGE_FRAMEWORK"
-    );
 const toolchain = environed(
   stageToolchainOf(process.env.CAWCO_STAGE_TOOLCHAIN),
   "CAWCO_STAGE_TOOLCHAIN"
 );
+/** The framework a story mounts on; a design folder may name none, and a tune-only stage mounts no story. */
+const framework: StageFramework | null =
+  design || toolchain === "tune"
+    ? (stageFrameworkOf(process.env.CAWCO_STAGE_FRAMEWORK) ?? null)
+    : environed(
+        stageFrameworkOf(process.env.CAWCO_STAGE_FRAMEWORK),
+        "CAWCO_STAGE_FRAMEWORK"
+      );
 
 /** An export map entry's file for an ES import: a string, or its `import` (then `default`) condition's. */
 const importOf = (entry: unknown): string | undefined => {
@@ -644,11 +652,23 @@ let server: DevServer | undefined;
 /** How an import of `importer` (absolute) resolves to a file on disk: null when it resolves to nothing there. */
 type Resolve = (source: string, importer: string) => Promise<string | null>;
 
-/** An import of `importer` (absolute) resolved as the project's Vite does (its aliases: `#lib`, `$lib`, `@/`), from the root; null when it resolves to nothing on disk. */
+/** A tune-only stage's resolver (bundler-resolve.ts): made once, its bundler config's aliases read at its start. */
+let bundler: Promise<BundlerResolve> | undefined;
+
+/**
+ * An import of `importer` (absolute) resolved as the project's own bundler
+ * does, from the root; null when it resolves to nothing on disk: by its
+ * Vite (its aliases: `#lib`, `$lib`, `@/`), or on a tune-only stage, whose
+ * project has no Vite, as its bundler resolves (tune bundler-resolve.ts).
+ */
 async function resolved(
   source: string,
   importer: string
 ): Promise<string | null> {
+  if (toolchain === "tune") {
+    bundler ??= bundlerResolver(root);
+    return (await bundler)(source, importer);
+  }
   const found = await server?.environments.client.pluginContainer
     .resolveId(source, importer)
     .catch(() => null);
@@ -4072,6 +4092,62 @@ const refusedWith = (res: ServerResponse, error: unknown) =>
     error: error instanceof Error ? error.message : String(error),
   });
 
+/** Tune's trace of a clicked element (core stage-tune `TuneAsk`), each place it names confirmed first (place-confirm.ts): every stage's, Vite's and the tune-only one's. */
+const answerTune = (req: IncomingMessage, res: ServerResponse) =>
+  bodyOf(req)
+    .then((body) => {
+      const ask = tuneAskOf(body);
+      if (!ask) {
+        throw new StoryRefusal({
+          message: "A trace is a TuneAsk (core stage-tune.ts).",
+        });
+      }
+      return tuneTraced(root, confirmedAsk(root, ask), {
+        resolve: resolved,
+        package: projectPackage,
+      });
+    })
+    .then(
+      (done) => json(res, 200, done),
+      (error) => refusedWith(res, error)
+    );
+
+/**
+ * A tune-only stage's paths: its health, Tune's trace and Tune's keep, each
+ * as a Vite stage answers it; anything else (a sheet, a canvas, a build)
+ * refused, saying why: the project has no toolchain a sheet runs on.
+ */
+async function serveTune(
+  req: IncomingMessage,
+  res: ServerResponse
+): Promise<void> {
+  const { pathname } = new URL(req.url ?? "/", "http://stage");
+  if (pathname === HEALTH_PATH) {
+    json(res, 200, { ok: true });
+    return;
+  }
+  if (pathname === TUNE_PATH && req.method === "POST") {
+    await answerTune(req, res);
+    return;
+  }
+  if (pathname === WRITE_PATH && req.method === "POST") {
+    await bodyOf(req)
+      .then((body) => {
+        const asked = SheetWriteSchema.parse(body);
+        if (!("tune" in asked)) {
+          throw new StoryRefusal({ message: sheetWords.tuneOnly });
+        }
+        return written(asked);
+      })
+      .then(
+        (done) => json(res, 200, done),
+        (error) => refusedWith(res, error)
+      );
+    return;
+  }
+  json(res, 404, { error: sheetWords.tuneOnly });
+}
+
 /**
  * The stage's own paths: the launch-editor endpoint refused, its health, a
  * sheet's page, its read and its writes, and the components; anything else
@@ -4111,23 +4187,7 @@ async function serveStage(
     return;
   }
   if (path === TUNE_PATH && req.method === "POST") {
-    await bodyOf(req)
-      .then((body) => {
-        const ask = tuneAskOf(body);
-        if (!ask) {
-          throw new StoryRefusal({
-            message: "A trace is a TuneAsk (core stage-tune.ts).",
-          });
-        }
-        return tuneTraced(root, confirmedAsk(root, ask), {
-          resolve: resolved,
-          package: projectPackage,
-        });
-      })
-      .then(
-        (done) => json(res, 200, done),
-        (error) => refusedWith(res, error)
-      );
+    await answerTune(req, res);
     return;
   }
   if (path === BUILD_PATH && req.method === "POST") {
@@ -5825,10 +5885,35 @@ async function startNuxt(): Promise<Started> {
   };
 }
 
+/**
+ * A project with no Vite toolchain (Next, Rsbuild, a page with no build):
+ * a server of the stage's paths Tune uses alone ({@link serveTune}), its
+ * imports resolved as the project's bundler resolves them.
+ */
+async function startTune(): Promise<Started> {
+  const listener = createHttpServer((req, res) => {
+    serveTune(req, res).catch((error: unknown) => refusedWith(res, error));
+  });
+  await new Promise<void>((listening, failed) => {
+    listener.once("error", failed);
+    listener.listen(port, HOST, () => listening());
+  });
+  return {
+    port,
+    restartsOn: [],
+    version: "tune",
+    close: () =>
+      new Promise<void>((closed) => {
+        listener.close(() => closed());
+      }),
+  };
+}
+
 const STARTS: Record<StageToolchain, () => Promise<Started>> = {
   vite: startVite,
   astro: startAstro,
   nuxt: startNuxt,
+  tune: startTune,
 };
 
 if (process.env[BUILD_CHILD] === "1") {
