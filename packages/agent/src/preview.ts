@@ -57,8 +57,10 @@ import {
   workspaceGone,
 } from "./preview-bridge";
 import { asThrown, fromPromise } from "./rejected";
+import { servedPage } from "./served-stamp";
 import {
   networkOf,
+  servedFiles,
   sourceEnded,
   sourceUp,
   sourceViewer,
@@ -1064,7 +1066,12 @@ async function start(
     // other, so the overlay reaches it (core file-viewer.ts). A tab's load,
     // a download, an `<img>` or the viewer's own fetch gets the file.
     let page: string | null = null;
-    if (opensAsFile(request, response.status, headers.get("content-type"))) {
+    const viewed = opensAsFile(
+      request,
+      response.status,
+      headers.get("content-type")
+    );
+    if (viewed) {
       page = await fileViewerOf(url, headers, response.body, null);
     } else if (
       headers.get("content-type")?.startsWith("text/html") &&
@@ -1087,8 +1094,12 @@ async function start(
       );
     }
     let body: ReadableStream<Uint8Array> | string | null = response.body;
+    const files = page === null || viewed ? null : servedFiles(source);
     if (page !== null) {
-      body = injectOverlay(page);
+      // A served preview's page: each element stamped with its place in the file it is, where it is one (served-stamp.ts).
+      body = files
+        ? servedPage(page, url.pathname, files)
+        : injectOverlay(page);
       headers.delete("content-length");
       headers.delete("content-encoding");
     }
