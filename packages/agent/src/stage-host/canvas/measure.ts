@@ -17,30 +17,15 @@ import {
   type StyleDelta,
   unkeyedPath,
 } from "@cawco/core/stage";
+import {
+  type SvelteFrame,
+  svelteLoc,
+  svelteParent,
+} from "@cawco/core/svelte-meta";
 import { cutShort } from "@cawco/core/words/helpers";
 import { derivedName } from "@cawco/providers/derived-name";
 import { askedPlace } from "./asked-place";
 import { ownPlace } from "./own";
-
-/** Svelte's dev stack on an element (a dev compile's `__svelte_meta`). */
-interface SvelteMeta {
-  loc?: { column: number; file: string; line: number };
-  parent?: SvelteCall | null;
-}
-interface SvelteCall {
-  column: number;
-  componentTag?: string;
-  file: string;
-  line: number;
-  parent?: SvelteCall | null;
-  type: string;
-}
-declare global {
-  interface Element {
-    /** Svelte's dev stack, stamped on an element by a dev compile. */
-    __svelte_meta?: SvelteMeta;
-  }
-}
 
 /** A stamped element's place (`data-insp-path="<file>:<line>:<column>:<tag>"`, stage-host `stamp`). */
 const STAMPED = /^(.*):(\d+):(\d+):([\w.$-]+)$/u;
@@ -72,8 +57,8 @@ export function describe(el: Element | null): string {
 }
 
 /** Where an element's own markup stands, `file:line:column`, when the dev build marks it: a package's in the package. */
-function sourceOf(el: Element, root: string): string | null {
-  const meta = el.__svelte_meta?.loc;
+export function sourceOf(el: Element, root: string): string | null {
+  const meta = svelteLoc(el);
   if (meta) {
     return `${fromRoot(meta.file, root)}:${meta.line}:${meta.column + 1}`;
   }
@@ -118,8 +103,8 @@ export interface DrawnBy extends PartUse {
  * part of its own: the project's component that wraps it is.
  */
 export function drawnBy(el: Element, root: string): DrawnBy[] {
-  const meta = el.__svelte_meta;
-  if (!meta?.loc) {
+  const loc = svelteLoc(el);
+  if (!loc) {
     const stamp = el.getAttribute("data-insp-path")?.match(STAMPED);
     const [, file, line, column, tag] = stamp ?? [];
     if (file === undefined || tag === undefined || !projects(file)) {
@@ -132,14 +117,14 @@ export function drawnBy(el: Element, root: string): DrawnBy[] {
   }
   const drawn: DrawnBy[] = [];
   /** The files up the element's stack: its own, then each call's. */
-  let { file } = meta.loc;
+  let { file } = loc;
   const add = (name: string, at: string | null, use: object | null) => {
     if (projects(file)) {
       drawn.push({ at, file: fromRoot(file, root), name, use });
     }
   };
-  const calls: SvelteCall[] = [];
-  for (let call = meta.parent; call; call = call.parent) {
+  const calls: SvelteFrame[] = [];
+  for (let call = svelteParent(el); call; call = call.parent ?? null) {
     if (call.type === "component") {
       calls.push(call);
     }
@@ -190,9 +175,9 @@ export function partsOf(body: Element, root: string): PartUse[] {
  */
 export function writtenAt(el: Element, root: string): string | null {
   for (let at: Element | null = el; at; at = at.parentElement) {
-    const meta = at.__svelte_meta;
-    if (meta?.loc && !projects(meta.loc.file)) {
-      for (let call = meta.parent; call; call = call.parent) {
+    const loc = svelteLoc(at);
+    if (loc && !projects(loc.file)) {
+      for (let call = svelteParent(at); call; call = call.parent ?? null) {
         if (projects(call.file)) {
           return `${fromRoot(call.file, root)}:${call.line}:${call.column + 1}`;
         }
