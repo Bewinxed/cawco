@@ -232,3 +232,49 @@ export function selectorHasClass(selector: string, name: string): boolean {
     from = at + token.length;
   }
 }
+
+/** The combinators past which a compound stands on an ancestor: a child's (`>`) and a descendant's (white space). */
+const ANCESTOR_COMBINATORS = new Set([">", " "]);
+
+/**
+ * The classes a selector names on an ancestor of the element it styles:
+ * each class of a compound followed by a child or descendant combinator,
+ * in any complex selector of it, one inside `:where()` or `:is()` too
+ * (`:where(.space-y-4 > :not(:last-child))` names `space-y-4`). None inside
+ * `:not()`, which an element matches by lacking it.
+ */
+export function ancestorClassesOf(selector: string): string[] {
+  let root: parser.Root;
+  try {
+    root = parser().astSync(selector);
+  } catch {
+    return [];
+  }
+  const found = new Set<string>();
+  root.walk((node) => {
+    if (node.type !== "selector") {
+      return;
+    }
+    let compound: string[] = [];
+    for (const one of node.nodes) {
+      if (one.type === "class") {
+        compound.push(one.value);
+      } else if (one.type === "combinator") {
+        if (ANCESTOR_COMBINATORS.has(one.value.trim() || " ")) {
+          for (const name of compound) {
+            found.add(name);
+          }
+        }
+        compound = [];
+      }
+    }
+  });
+  root.walkPseudos((pseudo) => {
+    if (pseudo.value.toLowerCase() === ":not") {
+      pseudo.walkClasses((one) => {
+        found.delete(one.value);
+      });
+    }
+  });
+  return [...found];
+}
