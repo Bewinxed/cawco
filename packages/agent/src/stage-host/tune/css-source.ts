@@ -312,10 +312,28 @@ export function declarationIn(
     conditions.every((condition) => one.conditions.includes(condition))
   );
   const pick = (matching.length > 0 ? matching : found).at(-1);
-  if (!pick) {
-    return null;
+  return pick
+    ? foundAt(file, fileText, offset, pick.node, pick.conditions, asked)
+    : null;
+}
+
+/**
+ * Declaration `decl` of file `file` (parsed from its text at `offset`, a
+ * style block's) as found: its spans in the file, its rule's, its group
+ * rules (`conditions`, as compared) and its layout; `asked` names its
+ * property and selector where the node has none.
+ */
+export function foundAt(
+  file: string,
+  fileText: string,
+  offset: number,
+  decl: CssNode,
+  conditions: string[],
+  asked: { property: string; selector: string } = {
+    property: "",
+    selector: "",
   }
-  const decl = pick.node;
+): Found {
   const start = (decl.source?.start?.offset ?? 0) + offset;
   const valueStart =
     start + (decl.prop?.length ?? 0) + (decl.raws.between?.length ?? 0);
@@ -341,7 +359,7 @@ export function declarationIn(
       end: Math.min(ruleEnd, fileText.length),
       selector: rule?.selector ?? asked.selector,
     },
-    conditions: pick.conditions,
+    conditions,
     ...layoutOf(fileText, { start: ruleStart, end: ruleEnd }, start),
   };
 }
