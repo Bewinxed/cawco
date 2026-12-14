@@ -257,4 +257,26 @@ export const tuneFaceWords = {
   answerUnread: "Couldn't read the response.",
   /** A keep the hub couldn't make. */
   keepFailed: (why: string) => `Keep failed. ${why}`,
+  /**
+   * A value whose edit goes to the agent working in the workspace, where
+   * Tune can't prove an exact write: what it says before the press, and
+   * the run after it, until the page reads the element at the value.
+   */
+  agent: {
+    /** Before the press: who makes the edit. */
+    makes: "The agent makes this change",
+    /** The press that hands the waiting changes over, with their count past one. */
+    send: (count: number) =>
+      count > 1 ? `Ask the agent (${count})` : "Ask the agent",
+    /** Handed over, the session not yet on it. */
+    sent: "Sent to the agent",
+    /** The session is editing the file. */
+    working: "Agent editing",
+    /** The page read the element at the value the person asked for. */
+    checked: (to: string) => `Agent set ${to}`,
+    /** The edit landed and the element reads another value. */
+    missed: (now: string, to: string) => `Still ${now}, not ${to}`,
+    /** Hand the same change over again. */
+    again: "Ask again",
+  },
 } as const;

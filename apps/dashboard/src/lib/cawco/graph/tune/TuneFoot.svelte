@@ -22,6 +22,7 @@
     status,
     onresetall,
     onkeep,
+    asking = null,
   }: {
     /** The widths the change covers, and a wider class that wins inside them. */
     widths: TuneWidths | null;
@@ -33,6 +34,8 @@
     status: TuneStatus | null;
     onresetall: () => void;
     onkeep: () => void;
+    /** Changes waiting for the agent under a press of their own, beside Keep (tune-offers.ts, the `own` look); none where Keep hands them over too. */
+    asking?: { count: number; onsend: () => void } | null;
   } = $props();
 
   const waiting = $derived(pending > 0 || keeping);
@@ -92,6 +95,14 @@
             />
           {/snippet}
         </Tip>
+        {#if asking && asking.count > 0}
+          <Button
+            label={tuneFaceWords.agent.send(asking.count)}
+            onclick={asking.onsend}
+            size="sm"
+            variant="neutral"
+          />
+        {/if}
         <Button
           disabled={writable === 0}
           label={writable > 1

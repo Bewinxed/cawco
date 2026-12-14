@@ -22,9 +22,19 @@
   import TuneFoot from "./TuneFoot.svelte";
   import TuneInspector from "./TuneInspector.svelte";
   import TuneScope from "./TuneScope.svelte";
+  import type { TuneOffers } from "./tune-offers";
   import type { TuneSession } from "./tune-session.svelte";
 
-  let { session }: { session: TuneSession } = $props();
+  let {
+    session,
+    offers = null,
+  }: {
+    session: TuneSession;
+    /** How a value whose edit goes to the agent is drawn; none draws today's refusal. */
+    offers?: TuneOffers | null;
+  } = $props();
+  /** Under its own press (the `own` look), what waits for the agent is no keep's. */
+  const own = $derived(offers?.look === "own" ? offers : null);
   const element = $derived(session.element);
 </script>
 
@@ -106,7 +116,7 @@
         <div
           class="-mx-space-2 min-h-0 flex-1 overflow-x-clip overflow-y-auto border-t border-ui px-space-2 pt-space-3"
         >
-          <TuneInspector {session} />
+          <TuneInspector {offers} {session} />
         </div>
       </div>
     {/key}
@@ -132,12 +142,13 @@
   {/if}
 
   <TuneFoot
+    asking={own ? { count: own.asking, onsend: own.onsend } : null}
     widths={session.widths}
     keeping={session.keeping}
     onkeep={() => session.keep()}
     onresetall={() => session.resetAll()}
     pending={session.pending}
     status={session.status}
-    writable={session.writable}
+    writable={session.writable - (own?.asking ?? 0)}
   />
 </div>

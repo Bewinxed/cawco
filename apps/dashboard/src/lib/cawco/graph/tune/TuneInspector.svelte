@@ -11,13 +11,16 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import * as ToggleGroup from "#lib/components/ui/toggle-group/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
-  import { IconClose, IconReset, IconTrash } from "#lib/icons.js";
+  import { IconAgent, IconClose, IconReset, IconTrash } from "#lib/icons.js";
   import { dur, easeOut } from "#lib/platform/motion/curves.svelte.js";
+  import TuneAgentLine from "./TuneAgentLine.svelte";
+  import TuneAgentMark from "./TuneAgentMark.svelte";
   import TuneInkPicker from "./TuneInkPicker.svelte";
   import TuneShadowPicker from "./TuneShadowPicker.svelte";
   import TuneStop from "./TuneStop.svelte";
   import TuneStrokePicker from "./TuneStrokePicker.svelte";
   import TuneTypePicker from "./TuneTypePicker.svelte";
+  import type { TuneOffers } from "./tune-offers";
   import {
     type FieldKey,
     fallbackSaid,
@@ -26,9 +29,19 @@
     type TuneSession,
   } from "./tune-session.svelte";
 
-  let { session }: { session: TuneSession } = $props();
+  let {
+    session,
+    offers = null,
+  }: {
+    session: TuneSession;
+    /** How a value whose edit goes to the agent is drawn; none draws today's refusal. */
+    offers?: TuneOffers | null;
+  } = $props();
 
   const COLUMNS = "calc(var(--spacing) * 14) minmax(0, 1fr) auto";
+  /** With the agent's ghost beside a name, the names' column grows to hold the longest whole. */
+  const COLUMNS_GHOST =
+    "minmax(calc(var(--spacing) * 14), max-content) minmax(0, 1fr) auto";
   const FILE_DIR = /^.*\//u;
   const words = tuneFaceWords;
 
@@ -112,6 +125,22 @@
       return view?.changed ? [{ key, name, view }] : [];
     })
   );
+  /** A field whose edit goes to the agent at the element's scope. */
+  const byAgent = (key: FieldKey) => offers?.offerOf(key) === "agent";
+  /** The handles' values the agent is on, under the face (the handles have no line of their own): their runs, and in the named look each moved one waiting for it. */
+  const spatialRuns = $derived(
+    offers
+      ? SPATIAL_KEYS.flatMap(({ key, name }) => {
+          const run = offers.runOf(key);
+          // Said under the control: a moved one waiting for the agent says so here too.
+          const says =
+            offers.look === "named" &&
+            byAgent(key) &&
+            session.field(key)?.changed === true;
+          return run || says ? [{ key, name, run }] : [];
+        })
+      : []
+  );
 </script>
 
 {#snippet sourcePick(view: TuneFieldView, label: string)}
@@ -190,7 +219,8 @@
   name: string,
   changed: boolean,
   was: string,
-  onreset: () => void
+  onreset: () => void,
+  agent: FieldKey | null
 )}
   <div class="col-start-1 flex h-row-compact min-w-0 items-center gap-space-1">
     {#if changed}
@@ -220,13 +250,28 @@
         changed ? "text-accent" : "text-tx-2",
       ]}>{name}</span
     >
+    {#if agent && offers?.look === "mark"}
+      <TuneAgentMark run={offers.runOf(agent)} />
+    {/if}
   </div>
+{/snippet}
+
+<!-- Under a control whose edit goes to the agent: who makes it (named), or
+     the agent's run once pressed (every look; the mark's only once it
+     missed, its ghost telling the rest). -->
+{#snippet agentLine(key: FieldKey)}
+  {@const run = offers?.runOf(key) ?? null}
+  {#if offers && (offers.look === "named" || (offers.look === "own" && run) || run?.kind === "missed")}
+    <div class="col-start-2 min-w-0">
+      <TuneAgentLine onagain={() => offers.onagain(key)} {run} />
+    </div>
+  {/if}
 {/snippet}
 
 <div class="flex min-w-0 flex-col gap-space-2" data-slot="tune-inspector">
   <div
     class="grid min-w-0 grid-cols-(--cols) items-center gap-x-space-2 gap-y-space-1"
-    style:--cols={COLUMNS}
+    style:--cols={offers?.look === "mark" ? COLUMNS_GHOST : COLUMNS}
   >
     {#each CARD_ROWS as row (row.name)}
       {#if row.kind === "single"}
@@ -236,8 +281,12 @@
             class="group/row col-span-full grid grid-cols-subgrid items-center gap-y-space-1"
             data-tune-row={row.name}
           >
-            {@render rowLabel(row.name, view.changed, view.was, () =>
-              session.reset(view.key)
+            {@render rowLabel(
+              row.name,
+              view.changed,
+              view.was,
+              () => session.reset(view.key),
+              byAgent(view.key) ? view.key : null
             )}
 
             <div class="col-start-2 min-w-0">
@@ -286,6 +335,8 @@
                   stop={view.stop}
                 />
               </div>
+            {:else if byAgent(view.key)}
+              {@render agentLine(view.key)}
             {/if}
           </div>
         {/if}
@@ -299,14 +350,20 @@
             class="group/row col-span-full grid grid-cols-subgrid items-center gap-y-space-1"
             data-tune-row={row.name}
           >
-            {@render rowLabel(row.name, changed, was, () => {
-              if (widthView.changed) {
-                session.reset(widthView.key);
-              }
-              if (colorView.changed) {
-                session.reset(colorView.key);
-              }
-            })}
+            {@render rowLabel(
+              row.name,
+              changed,
+              was,
+              () => {
+                if (widthView.changed) {
+                  session.reset(widthView.key);
+                }
+                if (colorView.changed) {
+                  session.reset(colorView.key);
+                }
+              },
+              byAgent(widthView.key) ? widthView.key : null
+            )}
 
             <div class="col-start-2 min-w-0">
               {#if widthView.removed.length > 0}
@@ -342,6 +399,8 @@
                   stop={widthView.stop}
                 />
               </div>
+            {:else if byAgent(widthView.key)}
+              {@render agentLine(widthView.key)}
             {/if}
           </div>
         {/if}
@@ -369,6 +428,9 @@
               aria-label={graphWords.dials.resetSaid(item.name, item.view.was)}
               onclick={() => session.reset(item.key)}
             >
+              {#if offers?.look === "mark" && byAgent(item.key)}
+                <IconAgent class="size-icon-16 flex-none opacity-75" />
+              {/if}
               <span class="truncate font-medium">{item.name}</span>
               {#if editValue}
                 <span class="truncate opacity-80">{editValue}</span>
@@ -377,6 +439,21 @@
             </Button>
           {/snippet}
         </Tip>
+      {/each}
+    </div>
+  {/if}
+
+  {#if spatialRuns.length > 0}
+    <div
+      class="flex min-w-0 flex-col gap-space-1 border-t border-ui pt-space-2"
+      data-slot="tune-agent-runs"
+    >
+      {#each spatialRuns as item (item.key)}
+        <TuneAgentLine
+          name={item.name}
+          onagain={() => offers?.onagain(item.key)}
+          run={item.run}
+        />
       {/each}
     </div>
   {/if}

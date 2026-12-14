@@ -182,6 +182,8 @@ interface Drawn {
 export interface TuneBenchDeps {
   hear: (message: { type: string } & Record<string, unknown>) => void;
   shadow: ShadowRoot;
+  /** A bench's own trace for an element of its drawing (`id` and `name` as the page gives them); none for the tiles' and Retry change's. */
+  traced?: (el: Element, id: string, name: string) => TuneSelection | null;
 }
 
 export class TuneBench {
@@ -455,16 +457,19 @@ export class TuneBench {
       if (mine !== this.#reads) {
         return;
       }
-      const kind = this.#kindOf(el);
       const stamp = stampOf(el);
+      this.#ids += 1;
+      const id = `traced-${this.#ids}`;
+      const own = this.#deps.traced?.(el, id, name) ?? null;
+      const kind = own ? "any" : this.#kindOf(el);
       const at = stamp
         ? `${stamp.file}:${stamp.line}`
         : `stage/${el.tagName.toLowerCase()}:1`;
       const keptKey = kind === "any" ? `${at}:${stamp?.column ?? name}` : kind;
-      this.#ids += 1;
-      const id = `${kind}-${this.#ids}`;
       let base: TuneSelection;
-      if (kind === "tile") {
+      if (own) {
+        base = own;
+      } else if (kind === "tile") {
         base = optionTile();
       } else if (kind === "retry") {
         base = retryChange();
@@ -901,6 +906,14 @@ export class TuneBench {
         held: changes.map((change) => ({ change, held: true, missed: 0 })),
       });
     }, 0);
+  }
+
+  /** `el` chosen, as a click on it chooses it, answered at once. */
+  chooseOn(el: Element) {
+    // A page built without the stamp plugin stamps nothing: the element alone is its ladder.
+    const stamped = ladderOf(el);
+    const ladder = stamped.includes(el) ? stamped : [el, ...stamped];
+    this.choose(ladder, ladder.indexOf(el), 0);
   }
 
   /** The element the story opens on, as a click on it chooses it (`kind`: the chosen tile, or Retry change), answered at once or after `wait`. */

@@ -21,7 +21,7 @@ import {
 } from "@cawco/core/stage-tune";
 import { tuneWords } from "@cawco/core/words/tune";
 
-const SPACING: TuneStep[] = [
+export const SPACING: TuneStep[] = [
   ["space-1", "4px"],
   ["space-2", "8px"],
   ["space-3", "12px"],
@@ -33,7 +33,7 @@ const SPACING: TuneStep[] = [
   token: `--spacing-${name}`,
   value: value ?? "",
 }));
-const RADIUS: TuneStep[] = [
+export const RADIUS: TuneStep[] = [
   ["xs", "4px"],
   ["sm", "8px"],
   ["lg", "12px"],
@@ -44,7 +44,7 @@ const RADIUS: TuneStep[] = [
   token: `--radius-${name}`,
   value: value ?? "",
 }));
-const TYPE: TuneStep[] = [
+export const TYPE: TuneStep[] = [
   ["sm", "12px"],
   ["base", "14px"],
   ["lg", "18px"],
@@ -54,7 +54,7 @@ const TYPE: TuneStep[] = [
   token: `--text-${name}`,
   value: value ?? "",
 }));
-const INK: TuneStep[] = [
+export const INK: TuneStep[] = [
   ["tx", "var(--color-tx)"],
   ["tx-2", "var(--color-tx-2)"],
   ["tx-3", "var(--color-tx-3)"],
@@ -66,7 +66,7 @@ const INK: TuneStep[] = [
   value: value ?? "",
 }));
 /** A fill's steps: the ladder's grounds where the piece stands, then the interface greys and the accent. */
-const FILL: TuneStep[] = [
+export const FILL: TuneStep[] = [
   { name: "ground", token: "--ground", value: "var(--ground)" },
   { name: "ground-down", token: "--ground-down", value: "var(--ground-down)" },
   ...[
@@ -113,7 +113,7 @@ const TILES_NOTE =
 
 const NARROW = { from: null, to: 640 };
 
-const source = (
+export const source = (
   at: string,
   steps: TuneStep[],
   reach: { here: number; graph: number; beyond?: string[] },
@@ -133,7 +133,7 @@ const source = (
   plan: JSON.stringify({ at }),
   steps: tokensOf(steps),
 });
-const writes = (...sources: TuneReached[]): TuneReach => ({
+export const writes = (...sources: TuneReached[]): TuneReach => ({
   writable: true,
   sources,
 });
@@ -172,7 +172,7 @@ const removeAt = (
       };
 };
 
-const part = (
+export const part = (
   field: string,
   sides: TunePart["sides"],
   set: string,
@@ -199,7 +199,7 @@ const part = (
 const tileBranch = (steps: TuneStep[]) =>
   writes(source(ITEM, steps, { here: 3, graph: 3 }, TILES_NOTE));
 
-const surfaceProps = (
+export const surfaceProps = (
   scopeOf: (steps: TuneStep[]) => TunePart["scopes"],
   defaults: {
     bg: { set: string; step: string | null; value: string };

@@ -476,6 +476,24 @@ const STYLE = `
       var(--glass-rim);
   }
   .grip[data-blocked="true"][data-reveal="true"] { opacity:0.5; }
+  /* A value whose edit goes to the agent, in the look being picked (the
+     host's data-offer-look, tune-offers.ts): \`mark\` draws its handle as a
+     hollow ring, the agent's ghost in its readout and its popover's head;
+     \`named\` says who makes it at the popover's foot; \`own\` offers Ask the
+     agent there once it moved. */
+  :host([data-offer-look="mark"]) .grip[data-agent="true"][data-reveal="true"]:not(:hover, [data-state="held"], [data-open="true"]) {
+    background:transparent;
+    backdrop-filter:none; -webkit-backdrop-filter:none;
+    box-shadow:var(--lift-shadow), inset 0 0 0 1.5px var(--tune-ink);
+  }
+  .agent-glyph { width:14px; height:14px; flex:none; color:var(--tune-ink); }
+  .pop-title { display:inline-flex; align-items:center; gap:4px; }
+  .pop-agent {
+    display:flex; flex-direction:column; gap:6px; align-items:flex-start;
+    padding:6px 6px 2px;
+    border-top:1px solid color-mix(in oklab, var(--tune-ui) 75%, transparent);
+    font:var(--tune-type-meta); color:var(--tune-muted);
+  }
 
   /* Optical glass lift on hover, hold, or open popover — stays luminous translucent glass */
   .grip[data-reveal="true"]:hover,
@@ -905,6 +923,17 @@ const tickIcon = (): SVGSVGElement => {
   return svg;
 };
 
+/** The agent's ghost (the dashboard's IconAgent, Solar's ghost-smile bold duotone), on a value whose edit goes to the agent. */
+const agentIcon = (): SVGSVGElement => {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "agent-glyph");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.innerHTML =
+    '<g fill="currentColor"><path d="M22 12V19.2058C22 20.4896 20.649 21.3245 19.5008 20.7504C18.5727 20.2864 17.4672 20.3552 16.6039 20.9308C15.6326 21.5782 14.3674 21.5782 13.3961 20.9308L13.0435 20.6957C12.4116 20.2744 11.5884 20.2744 10.9565 20.6957L10.6039 20.9308C9.63264 21.5782 8.36736 21.5782 7.39614 20.9308C6.5328 20.3552 5.42726 20.2864 4.4992 20.7504C3.35098 21.3245 2 20.4896 2 19.2058V12C2 6.47715 6.47715 2 12 2C17.5228 2 22 6.47715 22 12Z" opacity=".5"/><path d="M9.44661 14.3975C9.11385 14.1508 8.64413 14.2206 8.39747 14.5534C8.15082 14.8862 8.22062 15.3559 8.55339 15.6025C9.5258 16.3233 10.715 16.75 12 16.75C13.285 16.75 14.4742 16.3233 15.4466 15.6025C15.7794 15.3559 15.8492 14.8862 15.6025 14.5534C15.3559 14.2206 14.8862 14.1508 14.5534 14.3975C13.825 14.9373 12.9459 15.25 12 15.25C11.0541 15.25 10.175 14.9373 9.44661 14.3975Z"/><path d="M16 9.5C16 10.3284 15.5523 11 15 11C14.4477 11 14 10.3284 14 9.5C14 8.67157 14.4477 8 15 8C15.5523 8 16 8.67157 16 9.5Z"/><path d="M9 11C9.55228 11 10 10.3284 10 9.5C10 8.67157 9.55228 8 9 8C8.44772 8 8 8.67157 8 9.5C8 10.3284 8.44772 11 9 11Z"/></g>';
+  return svg;
+};
+
 /** The chosen element's box as bands: each side of its margin outside its border, and of its padding inside it, that isn't 0 (scaled to the drawing). */
 const bandRects = (
   rect: DOMRect,
@@ -1209,12 +1238,16 @@ const buildPopHeader = (
   grip: TuneGrip,
   info: TuneGripState,
   onReset: () => void,
-  onRemove: () => void
+  onRemove: () => void,
+  ghost = false
 ): HTMLDivElement => {
   const head = div("pop-head");
   const title = document.createElement("span");
   title.className = "pop-title";
   title.textContent = SHORT_TITLE[grip];
+  if (ghost) {
+    title.append(agentIcon());
+  }
   const acts = div("pop-head-acts");
   head.append(title, acts);
   // Remove: what the title names, while nothing of it is removed yet.
@@ -1312,6 +1345,46 @@ const buildPopStop = (
   }
   stopBox.append(msg, actions);
   return stopBox;
+};
+
+/** A value written off the design system's steps, said at the popover's top. */
+const buildPopOff = (written: string): HTMLDivElement => {
+  const off = div("pop-off");
+  const dot = document.createElement("span");
+  dot.className = "pop-off-dot";
+  const code = document.createElement("span");
+  code.className = "pop-off-code";
+  code.textContent = written;
+  const note = document.createElement("span");
+  note.textContent = "not a token";
+  off.append(dot, code, note);
+  return off;
+};
+
+/** The foot of a value whose edit goes to the agent (`look` named only for one): who makes it (`named`), or its own Ask the agent once it moved (`own`); none for `mark`, whose ghost stands in the head. */
+const buildPopAgent = (
+  look: string | null,
+  info: TuneGripState,
+  onAsk: () => void
+): HTMLDivElement[] => {
+  if (!(look === "named" || (look === "own" && info.changed))) {
+    return [];
+  }
+  const foot = div("pop-agent");
+  if (look === "named") {
+    foot.textContent = tuneFaceWords.agent.makes;
+    return [foot];
+  }
+  const ask = document.createElement("button");
+  ask.type = "button";
+  ask.className = "pop-act";
+  ask.textContent = tuneFaceWords.agent.send(1);
+  ask.addEventListener("click", (event) => {
+    event.stopPropagation();
+    onAsk();
+  });
+  foot.append(ask);
+  return [foot];
 };
 
 const buildPopStepRow = (
@@ -1505,6 +1578,15 @@ export function tuneMarks(
   let selectionShown = false;
   let pillShown = false;
   let frame = 0;
+  /** The agent offer's look being picked, as the host names it (tune-offers.ts); null draws a refused value as today. */
+  const offerLook = (): string | null =>
+    shadow.host.getAttribute("data-offer-look");
+  /** A grip's offer as the look draws it: whether the agent makes its edit, or it is refused as today draws a refusal (no steps, its reason and its ways out). */
+  const offerOf = (info: TuneGripState) => {
+    const look = offerLook();
+    const agent = look !== null && info.stop?.code === "agent";
+    return { look, agent, blocked: info.stop !== null && !agent };
+  };
 
   const closePop = () => {
     if (!openPop) {
@@ -1528,6 +1610,7 @@ export function tuneMarks(
     const { handle, x, y } = openPop;
     const { grip } = handle;
     const info = marking.grips[grip];
+    const { look, agent, blocked } = offerOf(info);
     pop.hidden = false;
     pop.replaceChildren();
     pop.append(
@@ -1543,10 +1626,11 @@ export function tuneMarks(
           if (info.remove && !("refusal" in info.remove)) {
             closePop();
           }
-        }
+        },
+        look === "mark" && agent
       )
     );
-    if (!info.stop) {
+    if (!blocked) {
       pop.append(
         buildPopManual(
           grip,
@@ -1559,24 +1643,15 @@ export function tuneMarks(
         )
       );
     }
-    if (info.off && !info.manual && !info.stop) {
-      const off = div("pop-off");
-      const dot = document.createElement("span");
-      dot.className = "pop-off-dot";
-      const code = document.createElement("span");
-      code.className = "pop-off-code";
-      code.textContent = info.off;
-      const note = document.createElement("span");
-      note.textContent = "not a token";
-      off.append(dot, code, note);
-      pop.append(off);
+    if (info.off && !info.manual && !blocked) {
+      pop.append(buildPopOff(info.off));
     }
-    if (info.choices.length > 1 && !info.stop) {
+    if (info.choices.length > 1 && !blocked) {
       pop.append(
         buildPopSources(info, (index) => act({ grip, source: index }))
       );
     }
-    if (info.stop) {
+    if (blocked) {
       pop.append(
         buildPopStop(
           marking.scope,
@@ -1620,6 +1695,12 @@ export function tuneMarks(
       }
       pop.append(list);
     }
+    pop.append(
+      ...buildPopAgent(agent ? look : null, info, () => {
+        act({ grip, ask: true });
+        closePop();
+      })
+    );
     clampPop(pop, x, y);
   };
 
@@ -1675,6 +1756,9 @@ export function tuneMarks(
       pill.dataset.tone = "default";
     }
     pill.textContent = info.said || info.short;
+    if (offerLook() === "mark" && info.stop?.code === "agent") {
+      pill.prepend(agentIcon());
+    }
     if (!pillShown) {
       flush(pill);
       pill.dataset.instant = String(held !== null);
@@ -1707,7 +1791,9 @@ export function tuneMarks(
     button.dataset.open = openPop?.handle.id === meta.id ? "true" : "false";
     button.dataset.changed = String(info.changed);
     button.dataset.off = String(Boolean(info.off && !info.stop));
-    button.dataset.blocked = String(Boolean(info.stop));
+    const { agent, blocked } = offerOf(info);
+    button.dataset.blocked = String(blocked);
+    button.dataset.agent = String(agent);
     orientHandle(meta, button);
     if (revealed && !wasRevealed) {
       flush(button);
