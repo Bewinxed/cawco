@@ -1,5 +1,5 @@
 /**
- * Each element a React, Preact, Solid or Vue file writes, stamped
+ * Each element a React, Preact, Solid, Vue or Astro file writes, stamped
  * with its own place (`data-insp-path="<file>:<line>:<column>:<tag>"`, the
  * file from the project's root) by code-inspector's own transform (MIT),
  * for the stage's Vite plugin (host.ts `stamp`) and for `next dev`
@@ -7,8 +7,9 @@
  *
  * - A component's tag is escaped: it carries no stamp, so a component's
  *   root falls back to its own place instead of its call site (Tune plan v3
- *   §3.3, Phase 0 check C3). In JSX that is a capitalised or a member
- *   tag (`<Button>`, `<UI.Box>`), as JSX tells a component from an element. In Vue it is each tag the project's own SFC compiler
+ *   §3.3, Phase 0 check C3). In JSX and Astro that is a capitalised or a
+ *   member tag (`<Button>`, `<UI.Box>`), as each language tells a component
+ *   from an element. In Vue it is each tag the project's own SFC compiler
  *   resolves to a component (./vue-sfc.ts): `<my-button>` and
  *   `<router-link>` are, and a native custom element is not.
  * - Every stamp's file is from the root, the root's own stamps and the
@@ -36,12 +37,14 @@ import { transformCode } from "@code-inspector/core";
 import MagicString, { type SourceMap } from "magic-string";
 import { exactTags, type VueRead, vueComponentTags } from "./vue-sfc";
 
-/** The tags a JSX file's stamp leaves alone: a component's (capitalised) and a member's (`UI.Box`). */
+/** The tags a JSX or Astro file's stamp leaves alone: a component's (capitalised) and a member's (`UI.Box`). */
 const COMPONENT_TAGS = [/^[A-Z]/u, /\./u];
 
-/** What a file is to the stamp: JSX, or Vue with the project's own compiler to tell its components. */
+/** What a file is to the stamp: JSX, Astro, or Vue with the project's own compiler to tell its components. */
 export type StampKind =
-  { fileType: "jsx" } | { fileType: "vue"; read: VueRead };
+  | { fileType: "jsx" }
+  | { fileType: "astro" }
+  | { fileType: "vue"; read: VueRead };
 
 /** The tags `code`'s stamp leaves alone: a Vue file's are those its compiler resolves to components. */
 const escapedIn = (code: string, file: string, kind: StampKind): RegExp[] =>
