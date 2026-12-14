@@ -543,3 +543,9 @@ export function seedSidebar(): void {
     grouping.toggle(runningPath("p-cockpit"));
   }
 }
+
+/** The fleet's live sessions as the rail's Running section lists them: working, asking, thinking. */
+export const runningRows = (now: number): InstanceRow[] =>
+  SESSIONS.filter((seed) =>
+    ["working", "thinking", "needs"].includes(seed.doing)
+  ).map((seed) => rowOf(seed, now));

@@ -33,9 +33,10 @@ import {
   type TuneChange,
   type TuneKeep,
   type TuneMark,
+  type TuneOffer,
   type TunePart,
   type TuneProperty,
-  type TuneReach,
+  type TuneReached,
   type TuneScope,
   type TuneSelection,
   type TuneSide,
@@ -54,6 +55,8 @@ import { tuneMarks } from "@cawco/preview/overlay/tune-marks";
 import {
   benchElement,
   optionTile,
+  railBadge,
+  railRow,
   readAgain,
   retryChange,
 } from "./tune-fixtures";
@@ -162,7 +165,7 @@ const LONGHANDS = [
 ];
 
 /** Which element a chosen one is: a pre-traced fixture or any live-measured element on the bench. */
-type Traced = "tile" | "retry" | "any";
+type Traced = "tile" | "retry" | "badge" | "row" | "any";
 interface Chosen {
   el: Element;
   keptKey: string;
@@ -427,6 +430,12 @@ export class TuneBench {
     if (el.matches('[data-slot="option"]')) {
       return "tile";
     }
+    if (el.matches('[data-slot="badge"]')) {
+      return "badge";
+    }
+    if (el.matches("a.session-row-row")) {
+      return "row";
+    }
     return el.matches("button[data-again]") ? "retry" : "any";
   }
 
@@ -468,6 +477,10 @@ export class TuneBench {
         base = optionTile();
       } else if (kind === "retry") {
         base = retryChange();
+      } else if (kind === "badge") {
+        base = railBadge(id, name, at);
+      } else if (kind === "row") {
+        base = railRow(id, name, at);
       } else {
         base = benchElement(id, name, at);
       }
@@ -656,17 +669,16 @@ export class TuneBench {
   #measured(one: Chosen, selection: TuneSelection): TuneSelection {
     const style = getComputedStyle(one.el);
     const reach = this.#reachOf(one.el);
-    const counted = (scope: TuneReach): TuneReach =>
-      scope.writable
-        ? {
-            ...scope,
-            sources: scope.sources.map((source) => ({
-              ...source,
-              here: reach.length,
-              graph: reach.length,
-            })),
-          }
-        : scope;
+    const counted = (
+      offer: TuneOffer<TuneReached>
+    ): TuneOffer<TuneReached> => ({
+      ...offer,
+      sources: offer.sources.map((source) => ({
+        ...source,
+        here: reach.length,
+        graph: reach.length,
+      })),
+    });
     return {
       ...selection,
       properties: selection.properties.map((read) => {
@@ -691,9 +703,12 @@ export class TuneBench {
               ...part,
               value,
               ...(matched ?? {}),
-              scopes: {
-                line: counted(part.scopes.line),
-                every: counted(part.scopes.every),
+              offers: {
+                ...part.offers,
+                change: {
+                  line: counted(part.offers.change.line),
+                  every: counted(part.offers.change.every),
+                },
               },
             };
           }),
@@ -814,9 +829,8 @@ export class TuneBench {
         const part = read?.parts.find(
           (each) => each.sides.join() === change.sides.join()
         );
-        const scope = part?.scopes[change.scope as TuneScope];
         const source =
-          scope?.writable === true ? scope.sources[change.source] : undefined;
+          part?.offers.change[change.scope as TuneScope].sources[change.source];
         const step = read?.steps.find((each) => each.token === token) ?? null;
         const raw = manualValueOf(token);
         if (
@@ -906,15 +920,20 @@ export class TuneBench {
   /** The element the story opens on, as a click on it chooses it (`kind`: the chosen tile, or Retry change), answered at once or after `wait`. */
   chooseFirst(
     drawing: HTMLElement,
-    kind: "tile" | "retry",
+    kind: "tile" | "retry" | "badge" | "row",
     wait: number | null = 0
   ) {
+    const FIRST = {
+      tile: '[data-slot="option"][aria-checked="true"]',
+      badge: '[data-slot="badge"]',
+      row: "a.session-row-row",
+    } as const;
     const el =
-      kind === "tile"
-        ? drawing.querySelector('[data-slot="option"][aria-checked="true"]')
-        : [...drawing.querySelectorAll("button")].find(
+      kind === "retry"
+        ? [...drawing.querySelectorAll("button")].find(
             (each) => this.#kindOf(each) === "retry"
-          );
+          )
+        : drawing.querySelector(FIRST[kind]);
     if (!el) {
       return;
     }
