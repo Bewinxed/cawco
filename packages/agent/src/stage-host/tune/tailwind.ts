@@ -244,6 +244,8 @@ const THEME_NAMESPACES = [
 ] as const;
 
 const MULTIPLE = /^calc\(var\((--[\w-]+)\)\s*\*\s*(\d+(?:\.\d+)?)\)$/u;
+/** A multiple anywhere in a value (`space-y-4` reads `calc(calc(var(--spacing) * 4) * …)`). */
+const MULTIPLES = /calc\(var\((--[\w-]+)\)\s*\*\s*(\d+(?:\.\d+)?)\)/gu;
 
 /**
  * The numbered step a value stands on where its namespace is one multiplier
@@ -253,12 +255,26 @@ const MULTIPLE = /^calc\(var\((--[\w-]+)\)\s*\*\s*(\d+(?:\.\d+)?)\)$/u;
  */
 function multipliedToken(system: V4System, value: string): string | null {
   const [, namespace, times] = value.trim().match(MULTIPLE) ?? [];
-  if (!(namespace && times)) {
-    return null;
-  }
+  return namespace && times ? stepOfMultiple(system, namespace, times) : null;
+}
+
+/** `namespace`'s numbered step `times` where the namespace is one multiplier; null otherwise. */
+function stepOfMultiple(
+  system: V4System,
+  namespace: string,
+  times: string
+): string | null {
   const keys = system.theme.namespace(namespace);
   return keys.size === 1 && keys.has(null) ? `${namespace}-${times}` : null;
 }
+
+/** The numbered steps a value reads anywhere in it, each a multiple of a one-multiplier namespace ({@link multipliedToken}). */
+const multipliedWithin = (system: V4System, value: string): string[] =>
+  [...value.matchAll(MULTIPLES)].flatMap(([, namespace, times]) => {
+    const step =
+      namespace && times ? stepOfMultiple(system, namespace, times) : null;
+    return step ? [step] : [];
+  });
 
 /**
  * The v4 theme token class `candidate` stands for where the theme is
@@ -507,9 +523,12 @@ const fromV4 = (system: V4System): DesignSystem => ({
     return {
       whole: inlined ?? tokenOf(written.value),
       within: [
-        ...within,
-        ...(shadow ? [shadow] : []),
-        ...(inlined ? [inlined] : []),
+        ...new Set([
+          ...within,
+          ...(shadow ? [shadow] : []),
+          ...(inlined ? [inlined] : []),
+          ...multipliedWithin(system, written.value),
+        ]),
       ],
     };
   },

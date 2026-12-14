@@ -15,6 +15,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import {
+  familySteps,
   type TuneScale,
   type TuneScales,
   tuneScalesOf,
@@ -52,16 +53,6 @@ const NAMESPACES: Record<TuneScale, string[]> = {
   color: ["--color"],
   "border-width": ["--border-width"],
   shadow: ["--shadow"],
-};
-
-/** The custom properties that name a scale's family in a project without Tailwind (the guides' rule for spacing, stage-host canvas guides.ts). */
-const FAMILY: Record<TuneScale, RegExp> = {
-  spacing: /^--(?:spacing-)?space-[\w-]+$|^--spacing-[\w-]+$/u,
-  radius: /^--(?:radius|rounded)-[\w-]+$/u,
-  "font-size": /^--(?:text|font-size|fs|type)-[\w-]+$/u,
-  color: /^--colou?r-[\w-]+$/u,
-  "border-width": /^--border-width-[\w-]+$/u,
-  shadow: /^--shadow-[\w-]+$/u,
 };
 
 interface CachedManifest {
@@ -246,7 +237,5 @@ export function stepsOf(
       return steps;
     }
   }
-  return [...new Set(declared)]
-    .filter((one) => FAMILY[scale].test(one))
-    .map((one) => ({ token: one, name: nameOf(one, null) }));
+  return familySteps(scale, declared);
 }
