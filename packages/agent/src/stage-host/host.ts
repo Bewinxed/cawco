@@ -402,9 +402,13 @@ const toolchain = environed(
   stageToolchainOf(process.env.CAWCO_STAGE_TOOLCHAIN),
   "CAWCO_STAGE_TOOLCHAIN"
 );
-/** The framework a story mounts on; a design folder may name none, and a tune-only stage mounts no story. */
+/**
+ * The framework a story mounts on; a design folder may name none, a
+ * tune-only stage mounts no story, and a stage Tune alone started on a
+ * Vite project whose framework no sheet mounts (Qwik) is told none (`""`).
+ */
 const framework: StageFramework | null =
-  design || toolchain === "tune"
+  design || toolchain === "tune" || process.env.CAWCO_STAGE_FRAMEWORK === ""
     ? (stageFrameworkOf(process.env.CAWCO_STAGE_FRAMEWORK) ?? null)
     : environed(
         stageFrameworkOf(process.env.CAWCO_STAGE_FRAMEWORK),
