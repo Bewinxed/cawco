@@ -33,7 +33,7 @@ export default function stampLoader(this: LoaderContext, source: string): void {
     done(null, source);
     return;
   }
-  stampedModule(source, file, root, "jsx", (message) =>
+  stampedModule(source, file, root, { fileType: "jsx" }, (message) =>
     this.emitWarning(new Error(message))
   ).then(
     (stamped) =>
