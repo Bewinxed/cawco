@@ -391,6 +391,7 @@
         "idiomorph": "0.8.0",
         "modern-screenshot": "4.7.0",
         "perfect-freehand": "1.2.3",
+        "postcss-selector-parser": "7.2.1",
         "y-indexeddb": "9.0.12",
         "y-protocols": "1.0.7",
         "y-websocket": "3.1.0",
