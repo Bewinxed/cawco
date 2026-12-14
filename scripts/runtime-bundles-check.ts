@@ -1,7 +1,7 @@
 /**
  * The check on the bundles Bun builds at runtime for a
  * browser: the canvas host, the design graph's canvas, the scripts a preview origin serves, the file
- * viewer and the stage host (the decision host's is decision-page-check.ts, which also
+ * viewer, the stage host and the Next stamp loader (the decision host's is decision-page-check.ts, which also
  * draws a page from it). Each is built as the hub builds it, and each builder
  * refuses a `light-dark()` Bun lowered to switch variables nothing sets
  * (core bundle-css-guard.ts): a stylesheet that reached Bun's CSS bundler
@@ -9,7 +9,10 @@
  *
  *   bun scripts/runtime-bundles-check.ts
  */
-import { buildStageHost } from "../packages/agent/src/stage-host/build";
+import {
+  buildNextStampLoader,
+  buildStageHost,
+} from "../packages/agent/src/stage-host/build";
 import { builtFiles } from "../packages/core/src/file-viewer";
 import { buildCanvasHost } from "../packages/hub/src/canvas-host";
 import { buildGraphHost } from "../packages/hub/src/graph-host";
@@ -28,6 +31,7 @@ const bundles = {
   "canvas host": buildCanvasHost,
   "design graph's canvas": buildGraphHost,
   "file viewer": builtFiles,
+  "Next stamp loader": buildNextStampLoader,
   "preview scripts": () => Promise.all(PREVIEW_SCRIPTS.map(loadScript)),
   "stage host": buildStageHost,
 } as const;
