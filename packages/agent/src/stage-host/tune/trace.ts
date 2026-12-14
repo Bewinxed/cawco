@@ -1649,6 +1649,7 @@ function hitOf(part: Part, span: LiteralSpan): Hit {
     ],
     directive: span.kind === "directive",
     end: span.token.at + span.token.name.length,
+    ...(span.entry ? { entry: span.entry } : {}),
     file: span.file,
     literal: { start: span.start, end: span.end },
     prop:
@@ -2949,13 +2950,7 @@ function lineSpot(
   }
   const call =
     line.attribute.kind === "expression" ? line.attribute.call : null;
-  const spot = attributeSpot(
-    part,
-    code,
-    tag,
-    code.fragment ? "class" : "className",
-    call
-  );
+  const spot = attributeSpot(part, code, tag, line.key, call);
   return {
     code,
     tag,
@@ -3310,10 +3305,54 @@ function classSpan(
     anchor: { ...hit.literal, text: literal },
     sides: covered,
     keeps,
-    wipe: hit.directive
-      ? wipeOf(text, start, end, { start: 0, end: text.length })
-      : wipeOf(text, start, end, hit.literal),
+    wipe: wipeOfClass(text, hit, start, end),
   };
+}
+
+/**
+ * What goes with a class when every side it sets goes: a `class:`
+ * directive whole; a class object's property whole where the class is its
+ * key's last (`{ "p-4": on }` left as `{ "": on }` is a key Solid 1's
+ * `classList` throws on, and an identifier key left empty no parser reads);
+ * else the class with the space that parts it from the literal's others.
+ */
+function wipeOfClass(
+  text: string,
+  hit: Hit,
+  start: number,
+  end: number
+): TuneRemoveSpan["wipe"] {
+  if (hit.directive) {
+    return wipeOf(text, start, end, { start: 0, end: text.length });
+  }
+  if (hit.entry && hit.classes.length === 1) {
+    return entryWipe(text, hit.entry);
+  }
+  return wipeOf(text, start, end, hit.literal);
+}
+
+/** An object's property `entry` with the comma that parts it from the next property, else from the one before. */
+function entryWipe(
+  text: string,
+  entry: { end: number; start: number }
+): TuneRemoveSpan["wipe"] {
+  let to = entry.end;
+  while (WHITESPACE.test(text[to] ?? "")) {
+    to += 1;
+  }
+  if (text[to] === ",") {
+    to += 1;
+    while (WHITESPACE.test(text[to] ?? "")) {
+      to += 1;
+    }
+    return { start: entry.start, end: to, text: text.slice(entry.start, to) };
+  }
+  let from = entry.start;
+  while (WHITESPACE.test(text[from - 1] ?? "")) {
+    from -= 1;
+  }
+  const at = text[from - 1] === "," ? from - 1 : entry.start;
+  return { start: at, end: entry.end, text: text.slice(at, entry.end) };
 }
 
 /** Whether a declaration's name sets only `property` (`padding-block` padding's, `font` more than a size): what a removal may delete whole. */
