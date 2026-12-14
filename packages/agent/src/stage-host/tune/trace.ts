@@ -18,6 +18,7 @@
  * can't trace and write.
  */
 
+import { readFileSync } from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
 import {
   arbitraryClassOf,
@@ -51,6 +52,7 @@ import {
   type TuneSide,
   type TuneSource,
   type TuneStamp,
+  type TuneStepName,
   type TuneTraced,
   type TuneTracedWinner,
   type TuneWinner,
@@ -67,7 +69,8 @@ import {
   sheetOrder,
   valueParts,
 } from "./css-source";
-import { type Step, stepsOf } from "./scale";
+import { rulesMatching, stylesheetsIn } from "./rule-search";
+import { manifestTailwind, type Step, stepsOf } from "./scale";
 import { TuneProject } from "./setter/project";
 import {
   type LineFacts,
@@ -105,6 +108,7 @@ import {
 import {
   baseOf,
   cssOfMany,
+  inlinedToken,
   PLAIN,
   reaches,
   rootSwapped,
@@ -114,8 +118,10 @@ import {
   tailwindAt,
   themeValueOf,
   tokenOf,
+  valueKey,
   variantsOf,
   type Written,
+  withThemeValues,
   writtenAfter,
   writtenBy,
 } from "./tailwind";
@@ -188,6 +194,8 @@ type Setter =
       token: string;
     } & Served)
   | {
+      /** Where the page's sheet names no file (a bundler's chunk), the other rules of the project's written the same (rule-search.ts): places the person picks among. */
+      also?: Found[];
       found: Found;
       kind: "rule";
       link: TuneLink;
@@ -413,18 +421,9 @@ function placed(
     "{to}",
     ""
   );
+  // A sheet that names no file of the project (a bundler's chunk): its rule is found by what it is (C9), a class's by Tailwind's print.
   const file = set.sheet ? sheetFile(ctx.host.root, set.sheet) : null;
-  if (!file) {
-    throw new Refused(
-      refusalOf(
-        "unknown-sheet",
-        words.unknownSheet(set.sheet ?? "a sheet with no file"),
-        ["pin"],
-        pin
-      )
-    );
-  }
-  if (PREPROCESSED.test(file)) {
+  if (file && PREPROCESSED.test(file)) {
     throw new Refused(
       refusalOf(
         "preprocessor",
@@ -436,7 +435,10 @@ function placed(
   }
   // A class's own rule: the class the setter answer names (a rule no class of the element prints is the rule path's, plan 3.4).
   const written =
-    ctx.tw && CSS_FILE.test(file) && answer && answer.kind !== "not-a-class"
+    ctx.tw &&
+    (file === null || CSS_FILE.test(file)) &&
+    answer &&
+    answer.kind !== "not-a-class"
       ? classSetting(
           ctx.tw,
           answer.kind === "literal" || answer.kind === "utility"
@@ -449,7 +451,57 @@ function placed(
   if (written) {
     return { kind: "class", link, owner, ...written };
   }
-  return ruleSetter(ctx, { link, owner, file, pin });
+  return file
+    ? ruleSetter(ctx, { link, owner, file, pin })
+    : searchedRule(ctx, { link, owner, pin });
+}
+
+/** A rule the page serves from a sheet that names no file of the project, found in its stylesheets and CSS Modules by what it is (rule-search.ts). */
+function searchedRule(
+  ctx: Ctx,
+  at: { link: TuneLink; owner: Owner; pin: string }
+): Setter {
+  const { link, owner, pin } = at;
+  const set = link.set as Extract<TuneLink["set"], { kind: "rule" }>;
+  if (!ctx.css) {
+    throw new Refused(
+      refusalOf(
+        "unreadable",
+        words.unreadable(
+          set.sheet ?? "a sheet",
+          "the project's PostCSS isn't installed"
+        ),
+        ["pin"],
+        pin
+      )
+    );
+  }
+  const [found, ...also] = rulesMatching(ctx.css, ctx.host.root, {
+    selector: set.selector,
+    nested: set.nested,
+    conditions: set.conditions,
+    property: set.property,
+  });
+  if (!found) {
+    throw new Refused(
+      refusalOf(
+        isReset(set.selector) ? "reset" : "no-rule",
+        isReset(set.selector)
+          ? words.reset(set.property, set.selector)
+          : words.notInProject(set.selector),
+        ["pin"],
+        pin
+      )
+    );
+  }
+  return {
+    kind: "rule",
+    found,
+    ...(also.length > 0 ? { also } : {}),
+    link,
+    owner,
+    scoped: false,
+  };
 }
 
 /**
@@ -504,15 +556,6 @@ interface Served {
 /** A class prints the property, but none of its values is the page's. */
 const UNSERVED = "unserved";
 
-/** A value as written, its spacing and case set aside. */
-const valueKey = (value: string): string =>
-  value
-    .trim()
-    .toLowerCase()
-    .replace(VALUE_PUNCTUATION, "$1")
-    .replace(SPACES, " ");
-const VALUE_PUNCTUATION = /\s*([(),/*+])\s*/gu;
-
 /** The declarations of `property` class `token` prints: its own name's, else those of a shorthand reaching it. */
 function printedOf(tw: Tailwind, token: string, property: string): Written[] {
   const list = writtenBy(tw, token) ?? [];
@@ -543,6 +586,7 @@ function servedOf(
   }
   const value = valueKey(written.value);
   const reads =
+    inlinedToken(tw, token, written.value) ??
     tokenOf(written.value) ??
     all
       .map((each) => tokenOf(each.value))
@@ -596,6 +640,12 @@ function ruleSetter(
   }
   if (set.classes.length > 0 && !ctx.tw) {
     throw new Refused(refusalOf("no-tailwind", words.noTailwind, ["pin"], pin));
+  }
+  // A reset a package's sheet brings in (Tailwind's preflight through `@import "tailwindcss"`): no one's to edit.
+  if (isReset(set.selector)) {
+    throw new Refused(
+      refusalOf("reset", words.reset(set.property, set.selector), ["pin"], pin)
+    );
   }
   throw new Refused(
     refusalOf("no-rule", words.noRule(set.selector, where), ["pin"], pin)
@@ -946,7 +996,7 @@ function previewSteps(
               at
             ) === one
         )
-        .map((one) => [one.property, one.value]);
+        .map((one) => [one.property, withThemeValues(tw, one.value)]);
     }
   }
   return out;
@@ -966,7 +1016,7 @@ function previewCss(
   for (const [token, made] of entries) {
     const css = compiled.get(made);
     if (css) {
-      out[token] = css;
+      out[token] = withThemeValues(tw, css);
     }
   }
   return out;
@@ -979,6 +1029,14 @@ interface PartTraced {
   steps: Step[];
   traced: TuneTracedWinner;
 }
+
+/** Why a part has no class to write: its scale has no step, or Tailwind makes none at its first. */
+const noUtilityWords = (part: Part): string => {
+  const [first] = part.steps;
+  return first
+    ? words.noUtility(part.winner.property, first.name)
+    : words.noScale(part.winner.property);
+};
 
 /** Whether a property is driven by inline presets/manual CSS values when the design system defines no theme tokens for its scale. */
 const allowsEmptyScale = (property: TuneProperty, steps: Step[]): boolean =>
@@ -1982,7 +2040,10 @@ async function everyScope(part: Part): Promise<TuneSource[]> {
         "line"
       );
     }
-    return [ruleSource(part, setter, "every")];
+    // The same rule in several of the project's sheets (rule-search.ts): each a place he picks among.
+    return [setter.found, ...(setter.also ?? [])].map((found) =>
+      ruleSource(part, { ...setter, found }, "every")
+    );
   }
   if (setter.kind === "inline") {
     return [inlineSource(part, setter, "every")];
@@ -2076,6 +2137,17 @@ async function hitReach(
   if (shared) {
     return await sharedReach(ctx, owner, shared, token);
   }
+  // An element a library draws: its literal stands at its nearest project use site, where the walk started, which is its line.
+  const use = libraryPlace(ctx, owner.stamp)
+    ? ctx.ask.calls.find((one) => !libraryPlace(ctx, one))
+    : undefined;
+  if (use && (own || !hit.prop)) {
+    const call = { file: use.file, line: use.line, column: use.column };
+    return {
+      reach: { kind: "call", call },
+      files: [use.file],
+    };
+  }
   if (own || !hit.prop) {
     const signature =
       own && hit.when.length > 0
@@ -2103,6 +2175,15 @@ async function hitReach(
   };
 }
 
+/** Whether a place is a library's: a package's file, or none in the project (every element the package draws stands there). */
+const libraryPlace = (ctx: Ctx, stamp: TuneStamp): boolean => {
+  const file = fileOf(ctx.host.root, stamp.file);
+  return (
+    file.includes(NODE_MODULES) ||
+    fromRoot(ctx.host.root, file).startsWith("..")
+  );
+};
+
 /**
  * Who a change written in a shared binding's initialiser moves: every tag
  * that reads the binding (`callersOf`: in its own file, directly or
@@ -2123,10 +2204,12 @@ async function sharedReach(
     shared.name
   );
   const own = stampKey(owner.stamp);
-  // The owner's own tag reads it, whether or not the file walk placed it.
-  const stamps = callers.stamps.some((one) => stampKey(one) === own)
-    ? callers.stamps
-    : [owner.stamp, ...callers.stamps];
+  // The owner's own tag reads it, whether or not the file walk placed it; an element a library draws has no line of its own (a package's place is every element it draws), and its use sites are among the callers.
+  const stamps =
+    callers.stamps.some((one) => stampKey(one) === own) ||
+    libraryPlace(ctx, owner.stamp)
+      ? callers.stamps
+      : [owner.stamp, ...callers.stamps];
   if (stamps.length === 1) {
     return {
       reach: { kind: "stamp", stamp: owner.stamp, signature: [] },
@@ -2159,12 +2242,7 @@ async function hitSource(
     Object.keys(keys).length === 0 &&
     !allowsEmptyScale(winner.property, part.steps)
   ) {
-    throw refused(
-      part,
-      "no-utility",
-      words.noUtility(winner.property, part.steps[0]?.name ?? ""),
-      null
-    );
+    throw refused(part, "no-utility", noUtilityWords(part), null);
   }
   if (
     hit.directive &&
@@ -2505,23 +2583,24 @@ function lineScope(part: Part, every: Scoped): TuneSource[] {
       return own.map((one) => asScope(one, "line"));
     }
   }
+  if (ctx.tw && !(setter.kind === "rule" && setter.scoped && !inherited)) {
+    // A class on the line, placed by the setter core's line facts (an element a library draws, at its nearest project use site).
+    return [lineSource(part, lineKeys(part, part.band))];
+  }
   const owner: Owner = ownerOf(ctx, null);
   const { code, element } = elementOf(ctx, owner);
   if (setter.kind === "rule" && setter.scoped && !inherited) {
     return [styleSource(part, code, element)];
   }
-  if (!ctx.tw) {
-    if (code.file.endsWith(".svelte")) {
-      return [styleSource(part, code, element)];
-    }
-    throw refused(
-      part,
-      "style-by-agent",
-      words.styleByAgent,
-      every.writable ? "every" : null
-    );
+  if (code.file.endsWith(".svelte")) {
+    return [styleSource(part, code, element)];
   }
-  return [lineSource(part, lineKeys(part, part.band))];
+  throw refused(
+    part,
+    "style-by-agent",
+    words.styleByAgent,
+    every.writable ? "every" : null
+  );
 }
 
 /** A source of "Every use" as "This line" answers it: the same place, its plan's scope said. */
@@ -2809,12 +2888,7 @@ function lineSource(part: Part, keys: Record<string, string>): TuneSource {
     Object.keys(keys).length === 0 &&
     !allowsEmptyScale(winner.property, part.steps)
   ) {
-    throw refused(
-      part,
-      "no-utility",
-      words.noUtility(winner.property, part.steps[0]?.name ?? ""),
-      "every"
-    );
+    throw refused(part, "no-utility", noUtilityWords(part), "every");
   }
   const { code, merges, spot, tag } = lineSpot(part, line);
   // Joined, not merged, beside the class that sets it now: the new one must be written later by Tailwind's order, at every step.
@@ -3514,6 +3588,16 @@ async function removalsOf(part: Part, setter: Setter): Promise<Removals> {
     }
     case "rule": {
       const { selector } = setter.found.rule;
+      if (setter.also) {
+        return refusedBoth(
+          removeRefusal(
+            part,
+            "several",
+            words.severalRules(selector, setter.also.length + 1),
+            ["pin"]
+          )
+        );
+      }
       if (isReset(selector)) {
         return refusedBoth(
           removeRefusal(
@@ -3621,6 +3705,26 @@ async function removals(
 
 /* --- The whole trace -------------------------------------------------- */
 
+/** A stylesheet that loads Tailwind 4 itself (`@import "tailwindcss"`, a `@theme`). */
+const TAILWIND_MARK =
+  /@import\s+(?:url\()?\s*["']tailwindcss["']|@theme\b|@plugin\b/u;
+
+/** The project's own stylesheets that load Tailwind: its entry, where the page names no file for its sheets; none where several do (which the page serves isn't known). */
+function tailwindEntries(root: string): string[] {
+  const listed = manifestTailwind(root);
+  if (listed) {
+    return [resolve(root, listed)];
+  }
+  const marked = stylesheetsIn(root).filter((file) => {
+    try {
+      return TAILWIND_MARK.test(readFileSync(file, "utf8"));
+    } catch {
+      return false;
+    }
+  });
+  return marked.length === 1 ? marked : [];
+}
+
 /** The project's Tailwind, from the sheet that holds the page's utilities or a winner's sheet. */
 async function tailwindOf(
   host: TuneHost,
@@ -3634,9 +3738,14 @@ async function tailwindOf(
       )
     ),
   ];
-  for (const sheet of sheets) {
+  // Where the page names no file for them (a bundler's chunks: Next), the project's one stylesheet that loads Tailwind.
+  const named = sheets.flatMap((sheet) => {
     const file = sheet ? sheetFile(host.root, sheet) : null;
-    if (file && CSS_FILE.test(file)) {
+    return file ? [file] : [];
+  });
+  const entries = named.length > 0 ? named : tailwindEntries(host.root);
+  for (const file of entries) {
+    if (CSS_FILE.test(file)) {
       try {
         const tw = await tailwindAt(host.root, file);
         if (
@@ -3679,7 +3788,9 @@ const setterElement = (
  */
 async function answersOf(
   host: TuneHost,
-  ask: TuneAsk
+  ask: TuneAsk,
+  /** The stylesheet the trace loaded the project's Tailwind from, where the page names none for its utilities. */
+  entry: string | null
 ): Promise<Pick<Ctx, "answers" | "line">> {
   const owners = new Map<
     string,
@@ -3720,7 +3831,8 @@ async function answersOf(
       winners: [],
     });
   }
-  const sheet = ask.utilities ? sheetFile(host.root, ask.utilities) : null;
+  const sheet =
+    (ask.utilities ? sheetFile(host.root, ask.utilities) : null) ?? entry;
   const answered = await Effect.runPromise(
     Effect.forEach([...owners.values()], (owner) =>
       settersOf({
@@ -3728,6 +3840,7 @@ async function answersOf(
         utilities: sheet,
         winners: owner.winners,
         line: true,
+        reads: ask.reads ?? {},
       }).pipe(Effect.map((setters) => ({ owner, setters })))
     ).pipe(Effect.provide(TuneProject.layer(host)))
   );
@@ -3773,8 +3886,12 @@ export async function traced(
     reader,
     tw: await tailwindOf(host, ask),
   };
-  ({ answers: ctx.answers, line: ctx.line } = await answersOf(host, ask));
-  const scales: Record<string, { name: string; token: string }[]> = {};
+  ({ answers: ctx.answers, line: ctx.line } = await answersOf(
+    host,
+    ask,
+    ctx.tw?.entry ?? null
+  ));
+  const scales: Record<string, TuneStepName[]> = {};
   const parts = await Promise.all(
     ask.winners.map((winner) => tracePart(ctx, winner))
   );
@@ -3782,7 +3899,10 @@ export async function traced(
   for (const [index, one] of parts.entries()) {
     const winner = ask.winners[index];
     if (winner) {
-      scales[winner.property] ??= one.steps;
+      scales[winner.property] ??= one.steps.map((step) => {
+        const value = ctx.tw ? themeValueOf(ctx.tw, step.token) : null;
+        return value === null ? step : { ...step, value };
+      });
     }
     winners.push(one.traced);
   }
