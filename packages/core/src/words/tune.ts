@@ -83,6 +83,14 @@ export const tuneWords = {
   noTailwind: "This project's Tailwind didn't load.",
   /** A style for one use where only the agent can write one (outside Svelte). */
   styleByAgent: "The agent writes a style for one use.",
+  /** A write to put back whose record can't be read. */
+  /** A class whose Tailwind print gives a property values the page serves none of. */
+  unserved: (token: string, property: string, served: string) =>
+    `The page serves ${property}: ${served} for ${token}, and Tailwind prints it otherwise.`,
+  undoUnread: "Couldn't read what to put back.",
+  /** A write put back because the page didn't show it, and its offer the agent's (plan 3.5). */
+  undoneWhy: (what: string) =>
+    `${what} didn't show on the page, so it was put back.`,
   /** The element's tag isn't where its source line says (the file moved under it). */
   noElement: (at: string) => `No element starts at ${at}.`,
 
@@ -157,7 +165,9 @@ export const tuneWords = {
    * The agent's whole brief for a change Tune hands it (plan section 2):
    * the element's place and use sites, the property and sides, the value
    * now and the step wanted (`{to}`) or the removal, the scope, the winning
-   * declaration, each candidate, and what is wrong.
+   * declaration, each candidate, and what is wrong. The sides stand as
+   * `{sides}` ({@link tuneWords.briefSides}): Keep hands a field's parts
+   * over as one brief naming every side moved.
    */
   brief: (brief: {
     action: "change" | "remove";
@@ -166,18 +176,14 @@ export const tuneWords = {
     declared: string;
     property: string;
     scope: "line" | "every";
-    sides: string[];
     uses: string[];
     value: string;
     why: string;
   }) => {
-    const sides = brief.sides.includes("all")
-      ? ""
-      : ` (${brief.sides.join(", ")})`;
     const head =
       brief.action === "remove"
-        ? `Remove ${brief.property}${sides} from the element at ${brief.at}.`
-        : `Set ${brief.property}${sides} on the element at ${brief.at} to {to}.`;
+        ? `Remove ${brief.property}{sides} from the element at ${brief.at}.`
+        : `Set ${brief.property}{sides} on the element at ${brief.at} to {to}.`;
     const scope =
       brief.scope === "line"
         ? "This line only: other uses keep their value."
@@ -193,6 +199,10 @@ export const tuneWords = {
       `- Tune didn't write it: ${brief.why}`,
     ].join("\n");
   },
+
+  /** The sides a brief names in its `{sides}`: none where the whole property moves. */
+  briefSides: (sides: readonly string[]) =>
+    sides.length === 0 || sides.includes("all") ? "" : ` (${sides.join(", ")})`,
 
   /** The pin the agent gets in place of a write Tune can't make: where, what, from → to, and why. */
   pin: (at: string, property: string, from: string, to: string, why: string) =>
