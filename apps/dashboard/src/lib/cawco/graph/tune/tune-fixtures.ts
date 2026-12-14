@@ -12,9 +12,11 @@
 import {
   arbitraryClassOf,
   manualValueOf,
+  type TuneOffer,
+  type TuneOffers,
   type TunePart,
-  type TuneReach,
   type TuneReached,
+  type TuneRemoveReached,
   type TuneSelection,
   type TuneStep,
   type TuneWritten,
@@ -121,9 +123,11 @@ const source = (
   widths: Pick<TuneReached, "beaten" | "covers"> = {
     covers: NARROW,
     beaten: null,
-  }
+  },
+  set = ""
 ): TuneReached => ({
   at,
+  set,
   note,
   ...widths,
   here: reach.here,
@@ -133,43 +137,79 @@ const source = (
   plan: JSON.stringify({ at }),
   steps: tokensOf(steps),
 });
-const writes = (...sources: TuneReached[]): TuneReach => ({
-  writable: true,
-  sources,
-});
+/** A change's offer at a scope. */
+type Offer = TuneOffer<TuneReached>;
+
+/** One place: a write; several: the places he picks among, with why Tune can't pick. */
+const writes = (...sources: TuneReached[]): Offer => {
+  if (sources.length < 2) {
+    return { kind: "write", sources, why: "", brief: "" };
+  }
+  const conditions = [
+    ...new Set(sources.flatMap((one) => (one.note ? [one.note] : []))),
+  ];
+  return {
+    kind: "places",
+    sources,
+    why: tuneWords.placesWhy(sources.length, conditions),
+    brief: "",
+  };
+};
+
+/** The agent's: no place Tune can write, drawn on the element alone. */
 const refused = (
-  code: string,
+  _code: string,
   words: string,
-  offers: ("line" | "every" | "pin")[]
-): TuneReach => ({
-  writable: false,
-  refusal: { code, words, offers, pin: "" },
+  _offers: ("line" | "every" | "pin")[]
+): Offer => ({
+  kind: "agent",
+  sources: [
+    {
+      at: "",
+      set: "",
+      note: null,
+      covers: { from: null, to: null },
+      beaten: null,
+      here: 1,
+      graph: 1,
+      beyond: [],
+      files: [],
+      plan: "",
+      steps: tokensOf([...SPACING, ...RADIUS, ...TYPE, ...INK, ...FILL]),
+    },
+  ],
+  why: words,
+  brief: "",
 });
 
-/** Remove at a scope as a writable one's first source would answer it: the class it writes there deleted. */
+/** Remove at a scope as a write's first source would answer it: the class it writes there deleted; the agent's where the change is. */
 const removeAt = (
-  reach: TuneReach,
+  offer: Offer,
   sides: TunePart["sides"]
-): TunePart["remove"]["line"] => {
-  const [first] = reach.writable ? reach.sources : [];
-  return first
-    ? {
-        removable: true,
+): TuneOffer<TuneRemoveReached> | null => {
+  const [first] = offer.sources;
+  if (!first) {
+    return null;
+  }
+  return {
+    kind: offer.kind,
+    why: offer.why,
+    brief: offer.brief,
+    sources: [
+      {
         alone: sides,
         at: first.at,
+        set: first.set,
+        note: first.note,
         beyond: first.beyond,
         covers: first.covers,
         files: first.files,
         graph: first.graph,
         here: first.here,
         plan: first.plan,
-      }
-    : {
-        removable: false,
-        refusal: reach.writable
-          ? { code: "unset", words: "", offers: ["pin"], pin: "" }
-          : reach.refusal,
-      };
+      },
+    ],
+  };
 };
 
 const part = (
@@ -178,7 +218,7 @@ const part = (
   set: string,
   value: string,
   step: string | null,
-  scopes: TunePart["scopes"],
+  scopes: TuneOffers["change"],
   off: string | null = null
 ): TunePart => ({
   field,
@@ -188,10 +228,12 @@ const part = (
   step,
   off,
   inherited: null,
-  scopes,
-  remove: {
-    line: removeAt(scopes.line, sides),
-    every: removeAt(scopes.every, sides),
+  offers: {
+    change: scopes,
+    remove: {
+      line: removeAt(scopes.line, sides),
+      every: removeAt(scopes.every, sides),
+    },
   },
   fallback: set ? { value: "0px", kind: "default", from: null } : null,
 });
@@ -200,7 +242,7 @@ const tileBranch = (steps: TuneStep[]) =>
   writes(source(ITEM, steps, { here: 3, graph: 3 }, TILES_NOTE));
 
 const surfaceProps = (
-  scopeOf: (steps: TuneStep[]) => TunePart["scopes"],
+  scopeOf: (steps: TuneStep[]) => TuneOffers["change"],
   defaults: {
     bg: { set: string; step: string | null; value: string };
     borderColor: { set: string; step: string | null; value: string };
@@ -791,5 +833,122 @@ export function readAgain(
         return one;
       }),
     })),
+  };
+}
+
+/** The badge's own file, where its variant options write their ink. */
+const BADGE = "src/lib/components/ui/badge/badge.svelte";
+/** The rail's section heading, where the count badge is drawn with a class of its own. */
+const RAIL_HEAD = "src/lib/cawco/Sidebar.svelte:801";
+/** Files beyond the rail that draw a badge in one of those variant options. */
+const BADGE_USERS = [
+  "src/lib/cawco/HookTester.svelte",
+  "src/lib/cawco/MachineInventory.svelte",
+  "src/lib/cawco/ToolMatrix.svelte",
+  "src/lib/cawco/TopBarItem.svelte",
+];
+const EVERY_WIDTH = { covers: { from: null, to: null }, beaten: null };
+
+/**
+ * The rail's Running count badge chosen: its ink `text-tx` written in three
+ * of the badge's own variant options (default, raised, outline) and again
+ * in the class the rail's heading passes in, which the page can't tell
+ * apart. Each is a place he can write, so the colour lists all four.
+ */
+export function railBadge(id: string, name: string, at: string): TuneSelection {
+  const base = benchElement(id, name, at);
+  const option = (line: number, variant: string) =>
+    source(
+      `${BADGE}:${line}`,
+      INK,
+      { here: 1, graph: 41, beyond: BADGE_USERS },
+      tuneWords.variantIs("variant", variant),
+      EVERY_WIDTH,
+      "text-tx"
+    );
+  const sources = [
+    option(14, "default"),
+    option(17, "raised"),
+    option(19, "outline"),
+    source(
+      RAIL_HEAD,
+      INK,
+      { here: 1, graph: 1 },
+      tuneWords.passedIn,
+      EVERY_WIDTH,
+      "text-tx"
+    ),
+  ];
+  const places: Offer = {
+    kind: "places",
+    sources,
+    why: tuneWords.placesWhy(sources.length, ["variant"]),
+    brief: "",
+  };
+  return {
+    ...base,
+    properties: base.properties.map((read) =>
+      read.property === "color"
+        ? {
+            ...read,
+            parts: read.parts.map((one) => ({
+              ...one,
+              set: "text-tx",
+              step: "--color-tx",
+              value: "var(--color-tx)",
+              offers: {
+                change: { line: places, every: places },
+                remove: {
+                  line: removeAt(places, one.sides),
+                  every: removeAt(places, one.sides),
+                },
+              },
+            })),
+          }
+        : read
+    ),
+  };
+}
+
+/** The rail's session row, written by its project utility `session-row-row` (src/design.css): Every use edits the utility; This line adds a class the compact row's rule overrides, so it is the agent's, drawn the same. */
+export function railRow(id: string, name: string, at: string): TuneSelection {
+  const base = benchElement(id, name, at);
+  const every = writes(
+    source(
+      "src/design.css:3929",
+      SPACING,
+      { here: 6, graph: 6 },
+      null,
+      EVERY_WIDTH,
+      "pl-space-3"
+    )
+  );
+  const line = refused(
+    "beaten",
+    tuneWords.beaten(":is(:where(.group/session-row)[data-compact] &)"),
+    ["every", "pin"]
+  );
+  return {
+    ...base,
+    properties: base.properties.map((read) =>
+      read.property === "padding"
+        ? {
+            ...read,
+            parts: read.parts.map((one) => ({
+              ...one,
+              set: "session-row-row",
+              step: "--spacing-space-3",
+              value: "12px",
+              offers: {
+                change: { line, every },
+                remove: {
+                  line: removeAt(line, one.sides),
+                  every: removeAt(every, one.sides),
+                },
+              },
+            })),
+          }
+        : read
+    ),
   };
 }

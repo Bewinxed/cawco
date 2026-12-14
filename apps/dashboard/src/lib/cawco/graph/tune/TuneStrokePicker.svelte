@@ -8,6 +8,7 @@
    */
   import {
     manualStep,
+    TUNE_PRESETS,
     type TuneStep,
     validManualValue,
   } from "@cawco/core/stage-tune";
@@ -39,20 +40,18 @@
     widthView: TuneFieldView;
   } = $props();
 
-  const WIDTH_PRESETS = [
-    { label: "0", value: "0px" },
-    { label: "1", value: "1px" },
-    { label: "2", value: "2px" },
-    { label: "4", value: "4px" },
-  ] as const;
+  const WIDTH_PRESETS = (TUNE_PRESETS["border-width"] ?? []).map((one) => ({
+    label: one.name,
+    value: one.value,
+  }));
 
   let open = $state(false);
   let hoveredColor = $state<TuneStep | null>(null);
   let widthDraft = $state("");
   let colorDraft = $state("");
 
-  const widthDisabled = $derived(widthView.stop !== null);
-  const colorDisabled = $derived(colorView.stop !== null);
+  const widthDisabled = $derived(widthView.pending);
+  const colorDisabled = $derived(colorView.pending);
 
   const pxOf = (raw: string | null | undefined): number => {
     const n = Number.parseFloat(raw ?? "");
