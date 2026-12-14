@@ -58,6 +58,7 @@
     "chokidar": "6.0.0",
     "dockerode": "5.0.1",
     "effect": "4.1.6",
+    "enhanced-resolve": "5.27.2",
     "es-module-lexer": "3.0.4",
     "image-size": "2.0.4",
     "magic-string": "1.4.5",
