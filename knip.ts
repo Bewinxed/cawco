@@ -380,6 +380,8 @@ export default {
         "browser/passkey-extension/background.js",
         // The daemon's calculated copy of a workbook, built ahead of its caller: the file viewer serves it when it serves a workbook (task tsk-589, which lands after this one).
         "src/office/calculated-copy.ts",
+        // Tune's setter for each longhand (Phase 3 of the rework, tune-architecture-plan-v3.md 3.4-3.6), built ahead of its caller: trace.ts answers through it once Phase 2's TuneOffer lands, and this entry goes with that wiring.
+        "src/stage-host/tune/setter/setters.ts",
       ],
       // System binaries the passkey relay spawns: BlueZ's `bluetoothctl` (src/browser/passkey-capture.ts) and macOS's `swift` there and `system_profiler` (src/browser/passkey-detect.ts) to find and scan a BLE adapter, and systemd's `busctl` (src/browser/passkey-inject.ts) to find the virtual adapter on the system bus.
       ignoreBinaries: ["bluetoothctl", "busctl", "swift", "system_profiler"],
