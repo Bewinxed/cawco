@@ -2511,7 +2511,7 @@ class Walk {
       let joined: Node | null = null;
       for (const attribute of [...attributesOf(tag)].reverse()) {
         if (attribute.mergesInto === key) {
-          // An attribute the framework joins with the tag's others of its key (Vue's `class` and `:class`): every one gives the key, and so does every spread.
+          // An attribute the framework joins with the tag's others of its key (Vue's `class` and `:class`, Astro's `class` and `class:list`): every one gives the key, and so does every spread.
           values.push(...(yield* this.attributeValues(attribute, ctx, quiet)));
           joined ??= attribute;
           continue;
