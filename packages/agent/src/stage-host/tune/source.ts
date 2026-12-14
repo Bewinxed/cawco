@@ -2,10 +2,11 @@
  * Where a class is written, read off the project's files with the
  * project's own parsers (click-to-tune-mechanics.md §3): a Svelte file with
  * its own `svelte/compiler` (`parse`, modern), a Vue file with its own
- * `vue/compiler-sfc` (./vue.ts), a script or JSX file with Babel's parser
- * in its ESTree shape, an HTML file as the browser parses it. A Vue
- * template and an HTML file are read into the shape Svelte gives a
- * template, so one walk reads them all. From the stamped tag's class
+ * `vue/compiler-sfc` (./vue.ts), an Astro file with its own Astro's
+ * compiler (./astro.ts), a script or JSX file with Babel's parser in its
+ * ESTree shape, an HTML file as the browser parses it. A Vue template and
+ * an HTML file are read into the shape Svelte gives a template, and an
+ * Astro one into JSX, so one walk reads all of them. From the stamped tag's class
  * expression, the inputs are followed to string literals: a literal on the
  * line; an array's entries; an object's keys; each branch of a ternary or
  * `&&`; a call's arguments (`cn`, `clsx`, `twMerge`); a variants function
@@ -38,11 +39,12 @@ export type SvelteParse = (
   options: { filename: string; modern: true }
 ) => Node;
 
-/** A component file read whole by its framework's own compiler (./vue.ts). */
+/** A component file read whole by its framework's own compiler (./vue.ts, ./astro.ts). */
 type ComponentRead = (file: string, text: string) => Code;
 
 /** The project's own parsers for the files a trace reads; null where it has none. */
 export interface Parsers {
+  astro: ComponentRead | null;
   svelte: SvelteParse | null;
   vue: ComponentRead | null;
 }
@@ -51,13 +53,15 @@ export interface Parsers {
 export interface Code {
   /**
    * The attribute its tags take their class by: `class` in a Svelte, Vue
-   * template, `className` in JSX.
+   * or Astro template, `className` in JSX.
    */
   classKey: "class" | "className";
   file: string;
-  /** A Svelte or Vue template's root, in Svelte's shape; none for a script. */
+  /** A Svelte or Vue template's root, in Svelte's shape; none for a script or an Astro file, whose template is JSX among its programs. */
   fragment: Node | null;
-  /** Its scripts' programs (a Svelte file's module and instance scripts, a Vue file's scripts; a script file's one). */
+  /** Names the file reads that a framework gives it with no value the walk can read (Astro's `Astro`), each with why. */
+  opaque?: { name: string; why: string }[];
+  /** Its scripts' programs (a Svelte file's module and instance scripts, a Vue file's scripts, an Astro file's frontmatter and its template as JSX; a script file's one). */
   programs: Node[];
   /** Its style blocks, in the order the file writes them: each one's content's offset and text, and whether the framework scopes it to the component. */
   styles: StyleBlock[];
@@ -67,7 +71,7 @@ export interface Code {
 }
 
 /** A component's style block: its content's offset and text. */
-interface StyleBlock {
+export interface StyleBlock {
   scoped: boolean;
   start: number;
   text: string;
@@ -274,7 +278,7 @@ function htmlFragment(text: string): Node {
   };
 }
 
-/** File `file` (absolute) read and parsed: Svelte and Vue by the project's own compilers, a script by Babel, HTML as the browser parses it (preview html-places.ts), anything else as text alone. */
+/** File `file` (absolute) read and parsed: Svelte, Vue and Astro by the project's own compilers, a script by Babel, HTML as the browser parses it (preview html-places.ts), anything else as text alone. */
 function readCode(file: string, parsers: Parsers): Code {
   const text = readFileSync(file, "utf8");
   if (HTML_FILE.test(file)) {
@@ -294,6 +298,14 @@ function readCode(file: string, parsers: Parsers): Code {
       );
     }
     return parsers.vue(file, text);
+  }
+  if (file.endsWith(".astro")) {
+    if (!parsers.astro) {
+      throw new Error(
+        `${file} is an Astro file and the project's Astro compiler (@astrojs/compiler-rs) isn't installed.`
+      );
+    }
+    return parsers.astro(file, text);
   }
   if (!file.endsWith(".svelte")) {
     return {
