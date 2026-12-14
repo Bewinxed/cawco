@@ -305,6 +305,14 @@ const LINK = object({
   token: nullable(string()),
   /** The ancestor it stands on; null when it is the element's own. */
   holder: nullable(HOLDER),
+  /**
+   * A rule whose selector names a class before a child or descendant
+   * combinator, which the element doesn't carry (`:where(.space-y-4 >
+   * :not(:last-child))`): the ancestor that carries it, whose class sets
+   * the value. Absent or null where the selector's classes are the
+   * element's own.
+   */
+  bearer: optional(nullable(HOLDER)),
 });
 export type TuneLink = InferOutput<typeof LINK>;
 
@@ -1532,6 +1540,47 @@ export const TUNE_PRESETS: Partial<
         "0 20px 25px -5px rgb(0 0 0 / 0.12), 0 8px 10px -6px rgb(0 0 0 / 0.1)",
     },
   ],
+};
+
+/** The custom properties that name a scale's family in a project without Tailwind (the guides' rule for spacing, stage-host canvas guides.ts). */
+const TUNE_FAMILIES: Record<TuneScale, RegExp> = {
+  spacing: /^--(?:spacing-)?space-[\w-]+$|^--spacing-[\w-]+$/u,
+  radius: /^--(?:radius|rounded)-[\w-]+$/u,
+  "font-size": /^--(?:text|font-size|fs|type)-[\w-]+$/u,
+  color: /^--colou?r-[\w-]+$/u,
+  "border-width": /^--border-width-[\w-]+$/u,
+  shadow: /^--shadow-[\w-]+$/u,
+};
+
+const LEADING_DASHES = /^--/u;
+
+/** A scale's steps among the custom properties the page's sheets declare (`declared`): those that name its family, each called by its name less the dashes. */
+export const familySteps = (
+  scale: TuneScale,
+  declared: readonly string[]
+): TuneStepName[] =>
+  [...new Set(declared)]
+    .filter((one) => TUNE_FAMILIES[scale].test(one))
+    .map((one) => ({ token: one, name: one.replace(LEADING_DASHES, "") }));
+
+/**
+ * The steps a page names for a property on its own, where the host gives
+ * none (it refused the trace): the project's tokens the page's sheets
+ * declare for its scale, else Tune's presets for it, each a typed value
+ * (`raw:<value>`); none where neither has one.
+ */
+export const pageSteps = (
+  property: TuneProperty,
+  declared: readonly string[]
+): TuneStepName[] => {
+  const named = familySteps(SCALE_OF[property], declared);
+  return named.length > 0
+    ? named
+    : (TUNE_PRESETS[property] ?? []).map((preset) => ({
+        token: manualStep(preset.value),
+        name: preset.name,
+        value: preset.value,
+      }));
 };
 
 /** Maps a manual CSS value to its Tailwind v4 utility (`px-[13px]`, `border-2`, `shadow-none`, `bg-[#f5f3ee]`). */
