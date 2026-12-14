@@ -330,6 +330,8 @@ const ASK = object({
   tag: string(),
   /** Its classes as the page has them. */
   classes: array(string()),
+  /** The classes its class attribute itself gave, as the framework last set it (Svelte's `class` value); null where the framework keeps none. Never the class list, which code adds to. */
+  attributeClasses: nullable(array(string())),
   /** The width it is drawn at, px: its frame's on a stage, the window's in a preview. */
   width: number(),
   /** Its writing mode runs across (`horizontal-tb`): `padding-inline` is its left and right. */
@@ -434,10 +436,12 @@ const BEATEN = object({
 });
 export type TuneBeaten = InferOutput<typeof BEATEN>;
 
-/** One place a scope can write, as the host traced it. */
+/** One place a change can write, as the host traced it. */
 const SOURCE = object({
   /** Where it is written, `file:line`, from the toolchain root. */
   at: string(),
+  /** What stands there now, as a person reads it: the class (`px-3`), the rule's selector, `style`. */
+  set: string(),
   /** The widths what it writes covers: a class from its breakpoint up to the element's next wider class of the property; a rule as its condition is written. */
   covers: COVERS,
   /** A wider class of the element's that wins over it inside its range; null for none. */
@@ -445,42 +449,78 @@ const SOURCE = object({
   reach: REACH_RULE,
   /** Every file that uses it, from the toolchain root: the page names those it draws nothing from. */
   files: array(string()),
-  /** What the person reads beside it, like the condition a branch is under; null for none. */
+  /** The condition it applies under, as a person reads it (`size: small`, `while open`); null for none. */
   note: nullable(string()),
   preview: PREVIEW_RULE,
-  /** The host's own plan of the write, passed back on a keep as it came. */
+  /** The host's own plan of the write, passed back on a keep as it came; empty for a source only drawn (an `agent` offer's). */
   plan: string(),
 });
 export type TuneSource = InferOutput<typeof SOURCE>;
 
-/** A scope traced: writable at one source or more (two places holding the same class are both named, and he picks), or refused. */
-const SCOPE = union([
-  object({ writable: literal(true), sources: array(SOURCE) }),
-  object({ writable: literal(false), refusal: REFUSAL }),
-]);
-export type TuneScopeTraced = InferOutput<typeof SCOPE>;
+/**
+ * One place Remove can delete, as the host traced it: the declaration that
+ * gives the element the value (the winning one, its chain's first link) or
+ * the class that holds it, deleted from where source writes it for the
+ * scope (`plan`, a {@link TuneRemovePlan}). `alone` names the part's sides
+ * that can each go without the others (a shorthand split into the sides
+ * that stay); `reach` who the deletion moves, each place's.
+ */
+const REMOVAL = object({
+  at: string(),
+  set: string(),
+  alone: array(picklist(TUNE_SIDE_NAMES)),
+  covers: COVERS,
+  reach: array(REACH_RULE),
+  files: array(string()),
+  note: nullable(string()),
+  /** Empty for a removal only drawn (an `agent` offer's). */
+  plan: string(),
+});
+export type TuneRemoval = InferOutput<typeof REMOVAL>;
 
 /**
- * Remove at a scope, as the host traced it: the declaration that gives the
- * element the value (the winning one, its chain's first link) deleted from
- * every place in source that writes it for the scope (`plan`, a
- * {@link TuneRemovePlan}), or why it can't be. `alone` names the part's
- * sides that can each go without the others (a shorthand split into the
- * sides that stay); `reach` who the deletion moves, each place's.
+ * What one control does (plan section 2, the owner's decision 1): every
+ * control is drawn from one offer, and the offer alone decides what it does.
+ *
+ * - `write`: one proven setter (`sources`, one). Keep splices it.
+ * - `places`: the setter isn't proven, but every place the value could come
+ *   from is writable (`sources`, each with what stands there and its
+ *   condition); he edits one, written as he asked. `why` says in one plain
+ *   line why Tune can't pick.
+ * - `agent`: no candidate is writable. `sources` holds one source only drawn
+ *   (no plan) so the control behaves as a write; Keep hands `brief` to the
+ *   agent working in the workspace, `why` in it.
+ *
+ * `brief` is the agent's whole brief for the change (the element's place
+ * and use sites, the property and sides, the value now, the scope, the
+ * winning declaration, each candidate with its file and line, what is
+ * wrong), `{to}` standing for the step he chose or the removal; every offer
+ * carries it, for when a write's proof fails on the page.
  */
-const REMOVE_TRACED = union([
-  object({
-    removable: literal(true),
-    at: string(),
-    alone: array(picklist(TUNE_SIDE_NAMES)),
-    covers: COVERS,
-    reach: array(REACH_RULE),
-    files: array(string()),
-    plan: string(),
-  }),
-  object({ removable: literal(false), refusal: REFUSAL }),
-]);
-export type TuneRemoveTraced = InferOutput<typeof REMOVE_TRACED>;
+const OFFER_KIND = picklist(["write", "places", "agent"]);
+const CHANGE_OFFER = object({
+  kind: OFFER_KIND,
+  sources: array(SOURCE),
+  why: string(),
+  brief: string(),
+});
+const REMOVE_OFFER = object({
+  kind: OFFER_KIND,
+  sources: array(REMOVAL),
+  why: string(),
+  brief: string(),
+});
+
+/** An offer's three outcomes. */
+type TuneOfferKind = "write" | "places" | "agent";
+
+/** One control's offer, its sources of type `T` (a {@link TuneSource} or {@link TuneRemoval} from the host; their counted forms from the page). */
+export interface TuneOffer<T> {
+  brief: string;
+  kind: TuneOfferKind;
+  sources: T[];
+  why: string;
+}
 
 /** The host's answer for one of the asked winners. */
 const TRACED_WINNER = object({
@@ -492,9 +532,14 @@ const TRACED_WINNER = object({
   step: nullable(string()),
   /** The value off the steps, as written (`px-2`, `13px`); null on a step or for none. */
   off: nullable(string()),
-  scopes: object({ line: SCOPE, every: SCOPE }),
-  /** Remove at each scope. */
-  remove: object({ line: REMOVE_TRACED, every: REMOVE_TRACED }),
+  /** The four offers: change and remove, each at This line and Every use; Remove none where nothing on the element sets the value. */
+  offers: object({
+    change: object({ line: CHANGE_OFFER, every: CHANGE_OFFER }),
+    remove: object({
+      line: nullable(REMOVE_OFFER),
+      every: nullable(REMOVE_OFFER),
+    }),
+  }),
 });
 export type TuneTracedWinner = InferOutput<typeof TRACED_WINNER>;
 
@@ -520,7 +565,7 @@ export interface TuneStep {
   value: string;
 }
 
-/** Who a writable source moves, counted, and what a keep of it sends back. */
+/** A source as the panel reads it: who it moves, counted, and what a keep of it sends back. */
 export interface TuneReached {
   at: string;
   beaten: TuneBeaten | null;
@@ -534,33 +579,37 @@ export interface TuneReached {
   graph: number;
   /** Elements it moves in the clicked element's frame. */
   here: number;
+  /** The condition it applies under; null for none. */
   note: string | null;
-  /** The host's plan of the write: what a keep sends back with the step, untouched. */
+  /** The host's plan of the write: what a keep sends back with the step, untouched; empty for an `agent` offer's. */
   plan: string;
+  /** What stands there now: `px-3`, `.card`, `style`. */
+  set: string;
   /** The steps it can write, by token: a step the project's Tailwind makes no class for at this source is none of them. */
   steps: string[];
 }
 
-/** A scope as the panel reads it: writable at each source with what it moves, or refused saying why. */
-export type TuneReach =
-  | { sources: TuneReached[]; writable: true }
-  | { refusal: TuneRefusal; writable: false };
+/** A removal as the panel reads it: what it moves, counted, and the plan a keep sends back. */
+export interface TuneRemoveReached {
+  alone: TuneSide[];
+  at: string;
+  /** Files that use it which draw nothing on this page. */
+  beyond: string[];
+  covers: TuneCovers;
+  files: string[];
+  graph: number;
+  here: number;
+  note: string | null;
+  /** Empty for an `agent` offer's. */
+  plan: string;
+  set: string;
+}
 
-/** Remove at a scope as the panel reads it: what it moves, counted, and the plan a keep sends back; or why it can't. */
-export type TuneRemoveReach =
-  | {
-      alone: TuneSide[];
-      at: string;
-      /** Files that use it which draw nothing on this page. */
-      beyond: string[];
-      covers: TuneCovers;
-      files: string[];
-      graph: number;
-      here: number;
-      plan: string;
-      removable: true;
-    }
-  | { refusal: TuneRefusal; removable: false };
+/** A part's four offers as the panel reads them: change and remove at each scope; Remove null where nothing on the element sets the value. */
+export interface TuneOffers {
+  change: Record<TuneScope, TuneOffer<TuneReached>>;
+  remove: Record<TuneScope, TuneOffer<TuneRemoveReached> | null>;
+}
 
 /**
  * What the element computes for a part once the declaration that gives it
@@ -585,9 +634,8 @@ export interface TunePart {
   inherited: string | null;
   /** Off the steps, the class or value as written (`px-2`); null on a step. */
   off: string | null;
-  /** Remove at each scope. */
-  remove: Record<TuneScope, TuneRemoveReach>;
-  scopes: Record<TuneScope, TuneReach>;
+  /** What each control of it does. */
+  offers: TuneOffers;
   /** What sets it, as a person reads it. */
   set: string;
   sides: TuneSide[];
@@ -653,7 +701,7 @@ export const TUNE_PREVIEW = "cawco:tune-preview";
 export const TUNE_PREVIEWED = "cawco:tune-previewed";
 /** Panel → page: stop drawing a chosen element's changes, or every element's (`id` null). */
 export const TUNE_CLEAR = "cawco:tune-clear";
-/** Panel → page: these changes were written; draw them from the files once they arrive, and say whether every element carries them. */
+/** Panel → page: these changes were written (or handed to the agent, `by`); draw them from the files once they arrive, and say whether every element carries them. */
 export const TUNE_KEPT = "cawco:tune-kept";
 /** Page → panel: what the written changes give once the files reached the page. */
 export const TUNE_CHECKED = "cawco:tune-checked";
@@ -689,55 +737,72 @@ export const GRIP_FIELD: Record<
   margin: { property: "margin", field: "all" },
 };
 
-/** Remove as a grip offers it: the field's sides it takes away, those that can go each alone, or why it can't; null where nothing on the element sets the field. */
-export type TuneRemoveOffer =
-  { alone: TuneSide[]; sides: TuneSide[] } | { refusal: TuneRefusal } | null;
+/** One place a `places` offer lists, as a grip draws it: where, what stands there, under what condition, and its place in the offer. */
+interface TunePlace {
+  at: string;
+  index: number;
+  note: string | null;
+  set: string;
+}
+
+/** A grip's offers as the marks draw them: what a change does, and Remove's sides; nothing else decides what a grip does. */
+export interface TuneGripOffer {
+  /** A change: its outcome, the places he picks among (`places`, else none) and which one a change writes, and the plain line saying why Tune can't pick. */
+  change: {
+    chosen: number;
+    kind: TuneOfferKind;
+    places: TunePlace[];
+    why: string;
+  };
+  /** Remove: the field's sides it takes away and those that go each alone; null where nothing on the element sets the field. */
+  remove: { alone: TuneSide[]; sides: TuneSide[] } | null;
+}
 
 /** Everything an on-canvas grip and its click-to-open token popover need. */
 export interface TuneGripState {
   changed: boolean;
-  choices: { at: string; index: number }[];
-  chosen: number;
   manual: string | null;
   off: string | null;
-  remove: TuneRemoveOffer;
+  offer: TuneGripOffer;
+  /** A change handed to the agent, waiting on the file to change. */
+  pending: boolean;
   /** The sides a Remove waiting on the field takes away; none while none waits. */
   removed: TuneSide[];
   said: string;
   short: string;
   steps: TuneStep[];
-  stop: TuneRefusal | null;
   token: string | null;
   value: string;
   was: string;
 }
 
-/** Blank grip states used before the panel sends the chosen element's full mark. */
-export const emptyGripStates = (): Record<TuneGrip, TuneGripState> => {
-  const blank = (): TuneGripState => ({
-    short: "",
-    said: "",
-    token: null,
-    manual: null,
-    value: "",
-    changed: false,
-    was: "",
-    off: null,
-    steps: [],
-    choices: [],
-    chosen: 0,
-    stop: null,
+/** A grip state with nothing on it: before the panel sends the chosen element's mark. */
+export const blankGripState = (): TuneGripState => ({
+  short: "",
+  said: "",
+  token: null,
+  manual: null,
+  value: "",
+  changed: false,
+  was: "",
+  off: null,
+  steps: [],
+  offer: {
+    change: { kind: "write", why: "", places: [], chosen: 0 },
     remove: null,
-    removed: [],
-  });
-  return {
-    across: blank(),
-    down: blank(),
-    corner: blank(),
-    gap: blank(),
-    margin: blank(),
-  };
-};
+  },
+  pending: false,
+  removed: [],
+});
+
+/** Blank grip states used before the panel sends the chosen element's full mark. */
+export const emptyGripStates = (): Record<TuneGrip, TuneGripState> => ({
+  across: blankGripState(),
+  down: blankGripState(),
+  corner: blankGripState(),
+  gap: blankGripState(),
+  margin: blankGripState(),
+});
 
 export interface TunePick {
   on: boolean;
@@ -772,7 +837,6 @@ export interface TuneMark {
   tag: string;
 }
 export interface TuneGripped {
-  ask?: boolean;
   by?: number;
   grip: TuneGrip;
   id: string;
@@ -780,7 +844,6 @@ export interface TuneGripped {
   /** Remove these sides of the grip's field. */
   remove?: TuneSide[];
   reset?: boolean;
-  scope?: TuneScope;
   source?: number;
   step?: string;
 }
@@ -804,8 +867,12 @@ export interface TuneClear {
 }
 export interface TuneKeptMessage {
   ask: number;
+  /** Who writes the files: Tune's keep, which lands at once, or the agent handed the changes, which may take minutes. */
+  by: "tune" | "agent";
   changes: TuneChange[];
   id: string;
+  /** When the write began, epoch ms: an update that landed since is the write's, even one that reached the page before this word. */
+  since: number;
 }
 export interface TuneChecked {
   ask: number;
@@ -947,21 +1014,29 @@ const STEP = object({ name: string(), token: string(), value: string() });
 const SIDES = array(picklist(TUNE_SIDE_NAMES));
 const GRIP_STATE = object({
   changed: boolean(),
-  choices: array(object({ at: string(), index: number() })),
-  chosen: number(),
   manual: nullable(string()),
   off: nullable(string()),
-  remove: nullable(
-    union([
-      object({ alone: SIDES, sides: SIDES }),
-      object({ refusal: REFUSAL }),
-    ])
-  ),
+  offer: object({
+    change: object({
+      chosen: number(),
+      kind: OFFER_KIND,
+      places: array(
+        object({
+          at: string(),
+          index: number(),
+          note: nullable(string()),
+          set: string(),
+        })
+      ),
+      why: string(),
+    }),
+    remove: nullable(object({ alone: SIDES, sides: SIDES })),
+  }),
+  pending: boolean(),
   removed: SIDES,
   said: string(),
   short: string(),
   steps: array(STEP),
-  stop: nullable(REFUSAL),
   token: nullable(string()),
   value: string(),
   was: string(),
@@ -1000,22 +1075,36 @@ const REACHED = object({
   here: number(),
   note: nullable(string()),
   plan: string(),
+  set: string(),
   steps: array(string()),
 });
-const REMOVE_REACHED = union([
+const REMOVE_REACHED = object({
+  alone: SIDES,
+  at: string(),
+  beyond: array(string()),
+  covers: COVERS,
+  files: array(string()),
+  graph: number(),
+  here: number(),
+  note: nullable(string()),
+  plan: string(),
+  set: string(),
+});
+/** An offer as the panel reads it (the page is not trusted with its shape either). */
+const CHANGE_READ = object({
+  kind: OFFER_KIND,
+  sources: array(REACHED),
+  why: string(),
+  brief: string(),
+});
+const REMOVE_READ = nullable(
   object({
-    removable: literal(true),
-    alone: SIDES,
-    at: string(),
-    beyond: array(string()),
-    covers: COVERS,
-    files: array(string()),
-    graph: number(),
-    here: number(),
-    plan: string(),
-  }),
-  object({ removable: literal(false), refusal: REFUSAL }),
-]);
+    kind: OFFER_KIND,
+    sources: array(REMOVE_REACHED),
+    why: string(),
+    brief: string(),
+  })
+);
 const PART = object({
   fallback: nullable(
     object({
@@ -1027,16 +1116,9 @@ const PART = object({
   field: string(),
   inherited: nullable(string()),
   off: nullable(string()),
-  remove: object({ line: REMOVE_REACHED, every: REMOVE_REACHED }),
-  scopes: object({
-    line: union([
-      object({ writable: literal(true), sources: array(REACHED) }),
-      object({ writable: literal(false), refusal: REFUSAL }),
-    ]),
-    every: union([
-      object({ writable: literal(true), sources: array(REACHED) }),
-      object({ writable: literal(false), refusal: REFUSAL }),
-    ]),
+  offers: object({
+    change: object({ line: CHANGE_READ, every: CHANGE_READ }),
+    remove: object({ line: REMOVE_READ, every: REMOVE_READ }),
   }),
   set: string(),
   sides: array(picklist(TUNE_SIDE_NAMES)),
@@ -1092,8 +1174,6 @@ export const tuneGrippedOf = readAs<TuneGripped>(
     remove: optional(array(picklist(TUNE_SIDE_NAMES))),
     reset: optional(boolean()),
     source: optional(number()),
-    scope: optional(picklist(TUNE_SCOPES)),
-    ask: optional(boolean()),
   })
 );
 
@@ -1141,7 +1221,13 @@ export const tuneKeptOf = (value: unknown): TuneKeptMessage | null => {
   const changes = changesOf(value.changes);
   return ask === null || changes === null
     ? null
-    : { ask, id: value.id, changes };
+    : {
+        ask,
+        id: value.id,
+        changes,
+        by: value.by === "agent" ? "agent" : "tune",
+        since: typeof value.since === "number" ? value.since : Date.now(),
+      };
 };
 
 /* --- The host's plan of a write -------------------------------------- */
@@ -1330,6 +1416,50 @@ const NAMED_WIDTH: Record<string, string> = {
   "2px": "-2",
   "4px": "-4",
   "8px": "-8",
+};
+
+/**
+ * The values a property with no scale of its own (no `--border-width-*`,
+ * no `--shadow-*` tokens) is set to by name: the face's presets, and the
+ * steps the host writes for them (each as `raw:<value>`, its class the
+ * value's arbitrary or named utility).
+ */
+export const TUNE_PRESETS: Partial<
+  Record<TuneProperty, readonly { name: string; value: string }[]>
+> = {
+  "border-width": [
+    { name: "0", value: "0px" },
+    { name: "1", value: "1px" },
+    { name: "2", value: "2px" },
+    { name: "4", value: "4px" },
+  ],
+  "outline-width": [
+    { name: "0", value: "0px" },
+    { name: "1", value: "1px" },
+    { name: "2", value: "2px" },
+    { name: "4", value: "4px" },
+  ],
+  "box-shadow": [
+    { name: "xs", value: "0 1px 2px 0 rgb(0 0 0 / 0.06)" },
+    {
+      name: "sm",
+      value: "0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)",
+    },
+    {
+      name: "md",
+      value: "0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)",
+    },
+    {
+      name: "lg",
+      value:
+        "0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)",
+    },
+    {
+      name: "xl",
+      value:
+        "0 20px 25px -5px rgb(0 0 0 / 0.12), 0 8px 10px -6px rgb(0 0 0 / 0.1)",
+    },
+  ],
 };
 
 /** Maps a manual CSS value to its Tailwind v4 utility (`px-[13px]`, `border-2`, `shadow-none`, `bg-[#f5f3ee]`). */
