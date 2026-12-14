@@ -7,8 +7,10 @@
  * compiler resolves to a component that is the component's file, through
  * the script's import of it, else by the name Vue or Nuxt registers it
  * under (an auto-import: `components/base/Card.vue` is `<BaseCard>` or
- * `<Card>`). A file with no such tag, or with several, gives no use site:
- * nothing is written at a place the page can't tell apart.
+ * `<Card>`). A library component (RouterLink, NuxtLink) is named by its
+ * name, and found as a tag written as that name. A file with no such tag,
+ * or with several, gives no use site: nothing is written at a place the
+ * page can't tell apart.
  */
 
 import {
@@ -116,6 +118,21 @@ async function usesFile(
   return autoImports(component, nameOf(tag) ?? "");
 }
 
+/** Whether a use site names its component by name, a library's (`RouterLink`), not by a project file. */
+const byName = (component: string): boolean =>
+  !(component.includes("/") || VUE_FILE.test(component));
+
+/** Whether `tag` uses the library component registered as `name`: a tag no default import of the file binds, written as that name (`<RouterLink>`, `<router-link>`). */
+function usesLibrary(
+  tag: Node,
+  name: string,
+  imports: Map<string, string>
+): boolean {
+  const written = nameOf(tag) ?? "";
+  const bound = typeof tag.resolves === "string" ? tag.resolves : written;
+  return !imports.has(bound) && pascal(written) === pascal(name);
+}
+
 /** `file` absolute under `root`. */
 const absolute = (root: string, file: string): string =>
   isAbsolute(file) ? file : resolve(root, file);
@@ -127,7 +144,8 @@ async function placed(
   reader: Reader
 ): Promise<TuneCall | null> {
   const file = absolute(root, call.file);
-  const component = absolute(root, call.component);
+  const named = byName(call.component);
+  const component = named ? call.component : absolute(root, call.component);
   let code: Code;
   try {
     code = reader.read(file);
@@ -140,7 +158,11 @@ async function placed(
   const imports = defaultImports(code);
   const tags: Node[] = [];
   for (const tag of componentTags(code.fragment)) {
-    if (await usesFile(code, tag, component, imports, reader)) {
+    if (
+      named
+        ? usesLibrary(tag, component, imports)
+        : await usesFile(code, tag, component, imports, reader)
+    ) {
       tags.push(tag);
     }
   }
