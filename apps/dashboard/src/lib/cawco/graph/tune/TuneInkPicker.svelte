@@ -53,7 +53,8 @@
     );
   };
 
-  const disabled = $derived(view.pending || view.steps.length === 0);
+  // No step to pick: the swatches aren't drawn, and a typed value still goes.
+  const disabled = $derived(view.pending);
   const inline = $derived(view.steps.length <= INLINE_MAX);
   /** Whether the ink is none, where it stands on step `on`, or on the typed value `typed`. */
   const isClear = (on: TuneStep | null, typed: string | null) =>
