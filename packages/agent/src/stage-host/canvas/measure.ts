@@ -21,6 +21,7 @@ import {
   svelteParent,
 } from "@cawco/core/svelte-meta";
 import { cutShort } from "@cawco/core/words/helpers";
+import { settledReactPlaces } from "@cawco/preview/overlay/react-place";
 import { derivedName } from "@cawco/providers/derived-name";
 import { ownPlace } from "./own";
 
@@ -80,14 +81,29 @@ export const elementsUnread = (
   return of > ELEMENTS_READ ? { of, read: ELEMENTS_READ } : null;
 };
 
+/** React's places of an element (preview overlay react-place.ts), each read within its deadline. */
+const reactRead = settledReactPlaces();
+
+/** Whether a place's file is the project's own: from the root, or absolute inside it, and no dependency's. */
+const ownFile = (file: string, root: string): boolean =>
+  !file.includes("/node_modules/") &&
+  (!file.startsWith("/") || file.startsWith(`${root}/`));
+
 /**
- * The components whose elements a frame drew, each once: Svelte's dev
- * stack gives each element's own file and, up its parents, where each
- * component is called; elsewhere each element's stamp gives its file.
+ * The components whose elements a frame drew, each once, by their files,
+ * each with where it is used:
+ * - Svelte's dev stack gives each element's own file and, up its parents,
+ *   where each component is called.
+ * - React's fibers give each element's components where they are used,
+ *   innermost first (react-place.ts), the element's own file from its stamp
+ *   or its fiber. The stamp escapes component tags (stamp.ts), so it names
+ *   no call site of its own.
+ * - Vue's stamp still names a component's call site over its root (its tag
+ *   capitalised, stamp.ts); any other stamp, the element's own file.
  */
-export function partsOf(body: Element, root: string): PartUse[] {
+export async function partsOf(body: Element, root: string): Promise<PartUse[]> {
   const parts = new Map<string, PartUse>();
-  const add = (file: string, name: string, at: string | null) => {
+  const add: AddPart = (file, name, at) => {
     const key = fromRoot(file, root);
     const had = parts.get(key);
     if (!had || (had.at === null && at)) {
@@ -97,37 +113,78 @@ export function partsOf(body: Element, root: string): PartUse[] {
   for (const el of elementsOf(body)) {
     const loc = svelteLoc(el);
     if (loc) {
-      // Files up the stack: the element's own, then each call's.
-      let { file } = loc;
-      for (
-        let call: SvelteFrame | null | undefined = svelteParent(el);
-        call;
-        call = call.parent
-      ) {
-        if (call.type !== "component") {
-          continue;
-        }
-        add(
-          file,
-          call.componentTag ?? nameOfFile(file),
-          `${fromRoot(call.file, root)}:${call.line}:${call.column + 1}`
-        );
-        ({ file } = call);
-      }
-      add(file, nameOfFile(file), null);
+      svelteParts(loc.file, svelteParent(el), root, add);
       continue;
     }
-    const stamp = el.getAttribute("data-insp-path")?.match(STAMPED);
-    const [, file, line, column, tag] = stamp ?? [];
-    if (file !== undefined && tag !== undefined) {
-      if (CAPITALISED.test(tag)) {
-        add(file, tag, `${fromRoot(file, root)}:${line}:${column}`);
-      } else {
-        add(file, nameOfFile(file), null);
-      }
+    const [, stamped, line, column, tag] =
+      el.getAttribute("data-insp-path")?.match(STAMPED) ?? [];
+    const react = await reactRead(el);
+    const own = stamped ?? react?.own?.file;
+    if (react && own !== undefined) {
+      reactParts(own, react.uses, root, add);
+    } else if (stamped !== undefined && tag !== undefined) {
+      add(
+        stamped,
+        CAPITALISED.test(tag) ? tag : nameOfFile(stamped),
+        CAPITALISED.test(tag)
+          ? `${fromRoot(stamped, root)}:${line}:${column}`
+          : null
+      );
     }
   }
   return [...parts.values()];
+}
+
+/** One component part kept: its file, its name, and where it is used (none where it isn't known). */
+type AddPart = (file: string, name: string, at: string | null) => void;
+
+/** The parts up a Svelte element's dev stack: its own file, then each call's. */
+function svelteParts(
+  own: string,
+  parent: SvelteFrame | null | undefined,
+  root: string,
+  add: AddPart
+): void {
+  let file = own;
+  for (let call = parent; call; call = call.parent) {
+    if (call.type !== "component") {
+      continue;
+    }
+    add(
+      file,
+      call.componentTag ?? nameOfFile(file),
+      `${fromRoot(call.file, root)}:${call.line}:${call.column + 1}`
+    );
+    ({ file } = call);
+  }
+  add(file, nameOfFile(file), null);
+}
+
+/** The parts up a React element's uses, innermost first: its own file, then each use's, while they are the project's. */
+function reactParts(
+  own: string,
+  uses: readonly {
+    column: number;
+    component: string;
+    file: string;
+    line: number;
+  }[],
+  root: string,
+  add: AddPart
+): void {
+  let file = own;
+  for (const use of uses) {
+    if (!ownFile(use.file, root)) {
+      break;
+    }
+    add(
+      file,
+      use.component,
+      `${fromRoot(use.file, root)}:${use.line}:${use.column}`
+    );
+    ({ file } = use);
+  }
+  add(file, nameOfFile(file), null);
 }
 
 /** Whether a body drew something a person sees: a box with area and words, media, a control, or a painted box. */
