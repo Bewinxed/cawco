@@ -586,9 +586,19 @@ export function reactPlaces(
  * ends within {@link PLACE_DEADLINE_MS}, so every element's does. Null for
  * an element React didn't render.
  */
-export function settledReactPlaces(): (
+export const settledReactPlaces = (): ((
   el: Element
-) => Promise<ReactPlaces | null> {
+) => Promise<ReactPlaces | null>) => reactPlaceReader().settled;
+
+/**
+ * React elements' places, read now or waited for, through one kept read:
+ * `now` answers at once (`"pending"` while a holder's read is under way),
+ * `settled` waits for the element's reads to end.
+ */
+export function reactPlaceReader(): {
+  now: (el: Element) => ReactPlaces | "pending" | null;
+  settled: (el: Element) => Promise<ReactPlaces | null>;
+} {
   const waiting = new Set<() => void>();
   const read = reactPlaces(() => {
     for (const wake of [...waiting]) {
@@ -603,12 +613,32 @@ export function settledReactPlaces(): (
       };
       waiting.add(wake);
     });
-  return async (el) => {
-    let got = read(el);
-    while (got === "pending") {
-      await ended();
-      got = read(el);
-    }
-    return got;
+  return {
+    now: read,
+    settled: async (el) => {
+      let got = read(el);
+      while (got === "pending") {
+        await ended();
+        got = read(el);
+      }
+      return got;
+    },
   };
+}
+
+const SPACES = /\s+/u;
+
+/**
+ * The classes `el`'s `className` prop gave, as React last rendered it (its
+ * fiber's `memoizedProps`); null where React didn't render it or the prop
+ * isn't a string. Never the class list, which code adds to (plan v3 C6 D1).
+ */
+export function reactClasses(el: Element): string[] | null {
+  const props = (
+    fiberOf(el) as
+      (Fiber & { memoizedProps?: { className?: unknown } }) | undefined
+  )?.memoizedProps;
+  return typeof props?.className === "string"
+    ? props.className.split(SPACES).filter(Boolean)
+    : null;
 }
