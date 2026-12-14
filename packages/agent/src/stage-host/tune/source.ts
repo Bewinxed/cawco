@@ -2,7 +2,8 @@
  * Where a class is written, read off the project's files with the
  * project's own parsers (click-to-tune-mechanics.md §3): a Svelte file with
  * its own `svelte/compiler` (`parse`, modern), a script or JSX file with
- * Babel's parser in its ESTree shape. From the stamped tag's class
+ * Babel's parser in its ESTree shape, an HTML file as the browser parses
+ * it, in the shape Svelte gives a template. From the stamped tag's class
  * expression, the inputs are followed to string literals: a literal on the
  * line; an array's entries; an object's keys; each branch of a ternary or
  * `&&`; a call's arguments (`cn`, `clsx`, `twMerge`); a variants function
@@ -19,6 +20,7 @@
 
 import { readFileSync, statSync } from "node:fs";
 import { parse as babelParse } from "@babel/parser";
+import { type HtmlElement, htmlElements } from "@cawco/preview/html-places";
 
 /** A node of a syntax tree, as far as Tune reads it. */
 export interface Node {
@@ -138,6 +140,8 @@ export function offsetAt(text: string, line: number, column: number): number {
 export const lineAt = (text: string, offset: number): number =>
   text.slice(0, offset).split("\n").length;
 
+/** A page with no build: HTML, as the browser reads it. */
+const HTML_FILE = /\.html?$/u;
 /** A file Babel reads as a script: JavaScript or TypeScript, JSX or not. */
 const SCRIPT_FILE = /\.[cm]?[jt]sx?$/u;
 const TS_ONLY = /\.[cm]?ts$/u;
@@ -189,9 +193,57 @@ export function readCodeCached(file: string, svelte: SvelteParse | null): Code {
   return code;
 }
 
-/** File `file` (absolute) read and parsed: Svelte by `svelte`, a script by Babel, anything else as text alone. */
+/**
+ * An HTML file's elements (preview html-places.ts) in the shape Svelte's
+ * compiler gives a template, which every read of a tag's attributes takes:
+ * each element a `RegularElement` at its `<`, each attribute an `Attribute`
+ * whose value is its one `Text` (inside its quotes), or `true` for none.
+ */
+function htmlFragment(text: string): Node {
+  const nodeOf = (element: HtmlElement): Node => ({
+    type: "RegularElement",
+    name: element.tag,
+    start: element.start,
+    end: element.end,
+    attributes: element.attributes.map((one): Node => ({
+      type: "Attribute",
+      name: one.name,
+      start: one.start,
+      end: one.end,
+      value: one.value
+        ? [
+            {
+              type: "Text",
+              start: one.value.start,
+              end: one.value.end,
+              data: one.value.text,
+              raw: one.value.text,
+            },
+          ]
+        : true,
+    })),
+    fragment: { nodes: element.children.map(nodeOf) },
+  });
+  return {
+    type: "Fragment",
+    start: 0,
+    end: text.length,
+    nodes: htmlElements(text).map(nodeOf),
+  };
+}
+
+/** File `file` (absolute) read and parsed: Svelte by `svelte`, a script by Babel, HTML as the browser parses it (preview html-places.ts), anything else as text alone. */
 function readCode(file: string, svelte: SvelteParse | null): Code {
   const text = readFileSync(file, "utf8");
+  if (HTML_FILE.test(file)) {
+    return {
+      file,
+      text,
+      fragment: htmlFragment(text),
+      programs: [],
+      style: null,
+    };
+  }
   if (!file.endsWith(".svelte")) {
     return {
       file,
