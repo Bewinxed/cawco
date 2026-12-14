@@ -9,13 +9,16 @@
    */
   import { slide } from "svelte/transition";
   import { Button } from "#lib/components/ui/button/index.js";
-  import * as ToggleGroup from "#lib/components/ui/toggle-group/index.js";
+  import {
+    OptionGroup,
+    OptionGroupItem,
+  } from "#lib/components/ui/option-group/index.js";
+  import { Spinner } from "#lib/components/ui/spinner/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { IconClose, IconReset, IconTrash } from "#lib/icons.js";
   import { dur, easeOut } from "#lib/platform/motion/curves.svelte.js";
   import TuneInkPicker from "./TuneInkPicker.svelte";
   import TuneShadowPicker from "./TuneShadowPicker.svelte";
-  import TuneStop from "./TuneStop.svelte";
   import TuneStrokePicker from "./TuneStrokePicker.svelte";
   import TuneTypePicker from "./TuneTypePicker.svelte";
   import {
@@ -105,7 +108,6 @@
     { key: fieldKey("radius", "all"), name: words.rows.radius },
   ];
 
-  const scope = $derived(session.element?.scope ?? "line");
   const spatialEdits = $derived(
     SPATIAL_KEYS.flatMap(({ key, name }) => {
       const view = session.field(key);
@@ -114,42 +116,43 @@
   );
 </script>
 
-{#snippet sourcePick(view: TuneFieldView, label: string)}
-  <div class="flex min-w-0 flex-wrap items-center gap-space-1 pt-space-1">
-    <span class="type-meta text-tx-3">{words.setIn}</span>
-    <!-- One source of several: the kit's segmented pick, its track in a
-         scroller of its own where the paths outrun the row. -->
-    <div class="min-w-0 max-w-full overflow-x-auto">
-      <ToggleGroup.Root
-        aria-label="{label}: {words.setIn}"
-        bind:value={
-          () => String(view.chosen),
-          (next) => {
-            // A press on the chosen source keeps it chosen.
-            if (next && Number(next) !== view.chosen) {
-              session.setSource(view.key, Number(next));
-            }
+{#snippet places(view: TuneFieldView, label: string)}
+  <!-- A value Tune can't trace to one place: why, in one line, and each place
+       it could come from, the one a change writes picked. -->
+  <div class="flex min-w-0 flex-col gap-space-1 pt-space-1">
+    <p class="m-0 type-meta text-pretty text-tx-2">{view.offer.change.why}</p>
+    <OptionGroup
+      aria-label="{label}: {words.setIn}"
+      bind:value={
+        () => [String(view.offer.change.chosen)],
+        (next) => {
+          const [picked] = next;
+          if (
+            picked !== undefined &&
+            Number(picked) !== view.offer.change.chosen
+          ) {
+            session.setSource(view.key, Number(picked));
           }
         }
-        type="single"
-      >
-        {#each view.choices as choice (choice.index)}
-          <Tip label={choice.at}>
-            {#snippet children(tip)}
-              <ToggleGroup.Item
-                {...tip}
-                class="max-w-full"
-                value={String(choice.index)}
-              >
-                <span class="block max-w-full truncate type-code"
-                  >{choice.at.replace(FILE_DIR, "")}</span
-                >
-              </ToggleGroup.Item>
-            {/snippet}
-          </Tip>
-        {/each}
-      </ToggleGroup.Root>
-    </div>
+      }
+      layout="list"
+    >
+      {#each view.offer.change.places as place (place.index)}
+        <OptionGroupItem value={String(place.index)}>
+          <span class="flex min-w-0 flex-col">
+            <span class="flex min-w-0 items-baseline gap-x-space-2">
+              <span class="truncate type-code text-tx">{place.set}</span>
+              {#if place.note}
+                <span class="truncate type-meta text-tx-2">{place.note}</span>
+              {/if}
+            </span>
+            <span class="truncate type-meta text-tx-3 num"
+              >{place.at.replace(FILE_DIR, "")}</span
+            >
+          </span>
+        </OptionGroupItem>
+      {/each}
+    </OptionGroup>
   </div>
 {/snippet}
 
@@ -190,10 +193,19 @@
   name: string,
   changed: boolean,
   was: string,
-  onreset: () => void
+  onreset: () => void,
+  pending = false
 )}
   <div class="col-start-1 flex h-row-compact min-w-0 items-center gap-space-1">
-    {#if changed}
+    {#if pending}
+      <Tip label={words.withAgent}>
+        {#snippet children(tip)}
+          <span {...tip} class="flex flex-none" role="status">
+            <Spinner aria-label={words.withAgent} tone="muted" />
+          </span>
+        {/snippet}
+      </Tip>
+    {:else if changed}
       <Tip label={graphWords.dials.resetTo(was)}>
         {#snippet children(tip)}
           <button
@@ -236,8 +248,12 @@
             class="group/row col-span-full grid grid-cols-subgrid items-center gap-y-space-1"
             data-tune-row={row.name}
           >
-            {@render rowLabel(row.name, view.changed, view.was, () =>
-              session.reset(view.key)
+            {@render rowLabel(
+              row.name,
+              view.changed,
+              view.was,
+              () => session.reset(view.key),
+              view.pending
             )}
 
             <div class="col-start-2 min-w-0">
@@ -268,23 +284,13 @@
                 />
               {/if}
             </div>
-            {#if view.remove && view.removed.length === 0}
+            {#if view.offer.remove && view.removed.length === 0}
               {@render removeButton(row.name, () => session.remove(view.key))}
             {/if}
 
-            {#if view.choices.length > 1 && view.stop === null}
-              <div class="col-start-2 min-w-0">
-                {@render sourcePick(view, row.label)}
-              </div>
-            {/if}
-            {#if view.stop}
-              <div class="col-start-2 min-w-0">
-                <TuneStop
-                  moves={scope}
-                  onask={() => session.ask(view.key)}
-                  onscope={(next) => session.setScope(next)}
-                  stop={view.stop}
-                />
+            {#if view.offer.change.kind === "places"}
+              <div class="col-span-full min-w-0">
+                {@render places(view, row.label)}
               </div>
             {/if}
           </div>
@@ -299,14 +305,20 @@
             class="group/row col-span-full grid grid-cols-subgrid items-center gap-y-space-1"
             data-tune-row={row.name}
           >
-            {@render rowLabel(row.name, changed, was, () => {
-              if (widthView.changed) {
-                session.reset(widthView.key);
-              }
-              if (colorView.changed) {
-                session.reset(colorView.key);
-              }
-            })}
+            {@render rowLabel(
+              row.name,
+              changed,
+              was,
+              () => {
+                if (widthView.changed) {
+                  session.reset(widthView.key);
+                }
+                if (colorView.changed) {
+                  session.reset(colorView.key);
+                }
+              },
+              widthView.pending || colorView.pending
+            )}
 
             <div class="col-start-2 min-w-0">
               {#if widthView.removed.length > 0}
@@ -324,25 +336,22 @@
                 />
               {/if}
             </div>
-            {#if widthView.remove && widthView.removed.length === 0}
+            {#if widthView.offer.remove && widthView.removed.length === 0}
               {@render removeButton(row.name, () => {
                 session.remove(widthView.key);
-                if (colorView.remove) {
+                if (colorView.offer.remove) {
                   session.remove(colorView.key);
                 }
               })}
             {/if}
 
-            {#if widthView.stop && (colorView.stop || widthView.removeRefused)}
-              <div class="col-start-2 min-w-0">
-                <TuneStop
-                  moves={scope}
-                  onask={() => session.ask(widthView.key)}
-                  onscope={(next) => session.setScope(next)}
-                  stop={widthView.stop}
-                />
-              </div>
-            {/if}
+            {#each [widthView, colorView] as one (one.key)}
+              {#if one.offer.change.kind === "places"}
+                <div class="col-span-full min-w-0">
+                  {@render places(one, row.label)}
+                </div>
+              {/if}
+            {/each}
           </div>
         {/if}
       {/if}
