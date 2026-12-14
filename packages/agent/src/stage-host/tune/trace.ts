@@ -213,9 +213,9 @@ type Setter =
   | { kind: "inline"; link: TuneLink; owner: Owner }
   | { kind: "default"; link: TuneLink; owner: Owner };
 
-/** A component's style block's sheet: Svelte's `<file>.svelte?svelte&type=style&lang.css`, Vue's `<file>.vue?vue&type=style&index=0&scoped=…`. */
+/** A component's style block's sheet: Svelte's `<file>.svelte?svelte&type=style&lang.css`, Vue's `<file>.vue?vue&type=style&index=0&scoped=…`, Astro's `<file>.astro?astro&type=style&index=0&lang.css`. */
 const STYLE_SHEET =
-  /\.(?:svelte\?svelte|vue\?vue)&type=style(?:&index=(\d+))?/u;
+  /\.(?:svelte\?svelte|vue\?vue|astro\?astro)&type=style(?:&index=(\d+))?/u;
 const PREPROCESSED = /\.(?:s[ac]ss|less|styl(?:us)?)$/u;
 const CSS_FILE = /\.(?:css|pcss|postcss)$/u;
 const QUERY = /\?.*$/u;
@@ -681,7 +681,7 @@ function ruleSetter(
   );
 }
 
-/** The rules of a component's style block `index` (Svelte's one, a Vue file's in its order) that the page's rule names alike. */
+/** The rules of a component's style block `index` (Svelte's one, a Vue or Astro file's in its order) that the page's rule names alike. */
 function styleBlockRules(
   ctx: Ctx,
   css: CssParse,
@@ -3143,7 +3143,7 @@ function attributeSpot(
       attributeName(one) === key
   );
   const joined = attributesOf(tag).filter((one) => one.mergesInto === key);
-  // Where the framework joins every class attribute (Vue's `class` and `:class`), the class goes into the one written as text, or a new one: never into an expression a template quotes.
+  // Where the framework joins every class attribute (Vue, Astro), the class goes into the one written as text, or a new one: never into an expression a template quotes.
   const attribute =
     joined.length > 0
       ? joined.find(
