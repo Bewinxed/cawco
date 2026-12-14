@@ -1,7 +1,8 @@
 /**
  * What a name means where an expression stands: the bindings of its file's
- * top level, of the template blocks round it (`{#each}`, `{@const}`,
- * snippets), and of the functions round it (a component's props, a list
+ * top level (a Vue template's props among them), of the template blocks
+ * round it (`{#each}`, `{@const}`, snippets, a Vue `v-for` and `v-slot`),
+ * and of the functions round it (a component's props, a list
  * callback's item). A name the walk can't give a value is `opaque`, and an
  * expression that reads it leaves the reach open.
  */
@@ -156,6 +157,16 @@ function namesIn(pattern: Node | null, keys: Keys = []): Named[] {
   }
 }
 
+/**
+ * Whether `node` makes a component's props: Svelte's `$props()`, Vue's
+ * `defineProps(…)`, alone or in `withDefaults(…)`.
+ */
+const isPropsCall = (node: Node | null): boolean =>
+  isRune(node, "$props") ||
+  isRune(node, "defineProps") ||
+  (isRune(node, "withDefaults") &&
+    isRune(listAt(node, "arguments")[0] ?? null, "defineProps"));
+
 /** Whether `node` calls rune `name` (`$props()`, `$state(…)`, `$state.raw(…)`). */
 export const isRune = (node: Node | null, name: string): boolean => {
   if (node?.type !== "CallExpression") {
@@ -229,6 +240,22 @@ export function moduleFrame(code: Code): Map<string, Binding> {
   }
   const frame = new Map<string, Binding>();
   const writes = writesIn(code);
+  // A Vue template reads its component's props by name, and as `$attrs` and `$props`: the script's own names stand over them.
+  for (const one of code.templateProps?.declared ?? []) {
+    frame.set(one.key, {
+      kind: "prop",
+      key: one.key,
+      fallback: one.fallback,
+      component: null,
+    });
+  }
+  for (const one of code.templateProps?.objects ?? []) {
+    frame.set(one.name, {
+      kind: "props",
+      excluded: one.excluded,
+      component: null,
+    });
+  }
   for (const raw of code.programs.flatMap((one) => listAt(one, "body"))) {
     const statement =
       raw.type === "ExportNamedDeclaration" ||
@@ -276,6 +303,26 @@ const pickBinding = (one: Named, init: Node | null): Binding =>
     ? { kind: "pick", of: init, keys: one.keys }
     : { kind: "opaque", why: "declared with no value" };
 
+/** What a variable declared by name binds: the component's props as one object (`const props = defineProps(…)`), its value and every value assigned it later, or nothing readable. */
+function namedBinding(
+  name: string,
+  init: Node | null,
+  constant: boolean,
+  writes: Writes | null
+): Binding {
+  if (isPropsCall(init)) {
+    return { kind: "props", excluded: [], component: null };
+  }
+  return init
+    ? {
+        kind: "value",
+        node: init,
+        alternatives: constant ? [] : (writes?.assigned.get(name) ?? []),
+        reassigned: !constant && Boolean(writes?.other.has(name)),
+      }
+    : { kind: "opaque", why: "declared with no value" };
+}
+
 /** Declares what a variable declaration binds into `frame`. */
 function declareVariables(
   frame: Map<string, Binding>,
@@ -288,20 +335,10 @@ function declareVariables(
     const init = nodeAt(declarator, "init");
     if (id?.type === "Identifier") {
       const name = nameOf(id) ?? "";
-      frame.set(
-        name,
-        init
-          ? {
-              kind: "value",
-              node: init,
-              alternatives: constant ? [] : (writes?.assigned.get(name) ?? []),
-              reassigned: !constant && Boolean(writes?.other.has(name)),
-            }
-          : { kind: "opaque", why: "declared with no value" }
-      );
+      frame.set(name, namedBinding(name, init, constant, writes));
       continue;
     }
-    const props = isRune(init, "$props");
+    const props = isPropsCall(init);
     for (const one of namesIn(id)) {
       frame.set(
         one.name,
@@ -418,15 +455,23 @@ function blockFrame(
 ): Map<string, Binding> {
   const frame = new Map<string, Binding>();
   const holding = fragmentHolding(block, child);
+  // The item is bound in the block's body, not its `{:else}` (a Svelte fragment has no span, so it is no node of its own).
+  const body = block.body as { nodes?: unknown } | undefined;
   if (
     block.type === "EachBlock" &&
-    nodeAt(block, "body") !== null &&
-    holding.length > 0
+    Array.isArray(body?.nodes) &&
+    body.nodes.includes(child)
   ) {
     eachFrame(block, frame);
   }
   if (block.type === "SnippetBlock") {
     snippetFrame(block, above, frame);
+  }
+  if (block.type === "OpaqueNames" && holding.length > 0) {
+    // Names a template block binds with no value the walk reads (a Vue slot's props, a `v-for`'s index).
+    for (const name of block.names as string[]) {
+      frame.set(name, { kind: "opaque", why: String(block.why) });
+    }
   }
   if (block.type === "AwaitBlock") {
     for (const one of ["value", "error"].flatMap((key) =>
