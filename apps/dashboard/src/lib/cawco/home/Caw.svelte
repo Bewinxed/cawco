@@ -337,6 +337,11 @@
     canvas?: HTMLCanvasElement;
     /** Its fade, while one runs: in with no drawn enter or with less motion, or out. */
     fade?: Animation;
+    /**
+     * Whether his file holds his still now (`reducedMotion` as written):
+     * held, his loop stops once his still is drawn (`STILL_SETTLES`).
+     */
+    hold?: (held: boolean) => void;
     id: number;
     /** His enter has ended (at once in a file with none): `still` may hold him. */
     landed: boolean;
@@ -410,10 +415,21 @@
   $effect(() => {
     for (const layer of layers) {
       if (layer.rive) {
-        write(layer.rive, valuesFor(layer));
+        const values = valuesFor(layer);
+        write(layer.rive, values);
+        layer.hold?.(values.reducedMotion);
       }
     }
   });
+
+  /**
+   * Seconds of his file's clock a held still runs before his loop stops,
+   * as `stageCaw`'s rest gives it: the scheme's rim fades over 200ms. A
+   * file that plays or beats keeps its loop running under the still it
+   * holds (scene.mjs: the Motion layer's keys win over the Variant layer's
+   * loop), so Rive's settling never stops it; paused, he is drawn once.
+   */
+  const STILL_SETTLES = 1;
 
   /**
    * The canvas's backing, in device pixels: the artboard's CSS side at the
@@ -600,6 +616,11 @@
           reportEntered();
         }
       };
+      /** He is on show (`watchShown`): his loop may draw. */
+      let onShow = true;
+      /** His file holds his still, and its clock since it was last written. */
+      let held = false;
+      let heldFor = 0;
       Promise.all([riveRuntime(), fileBytes(layer.status)])
         .then(([{ Rive, Layout, Fit, Alignment }, buffer]) => {
           if (gone) {
@@ -611,6 +632,19 @@
             stateMachine: "CawStates",
             autoBind: true,
             autoplay: true,
+            // His loop runs only while his file has something to animate:
+            // once its state machine settles (a rest, once entered) the
+            // runtime stops asking for frames, and a write to his view model
+            // or a resize wakes it. Without it a rest asked for every frame
+            // of the display, each frame a style pass for the page: 60 a
+            // second on an idle desk. A held still stops by `hold`.
+            enableSettling: true,
+            onAdvance: (event) => {
+              heldFor += typeof event.data === "number" ? event.data : 0;
+              if (held && heldFor >= STILL_SETTLES && rive?.isPlaying) {
+                rive.pause();
+              }
+            },
             layout: new Layout({
               fit: Fit.Contain,
               alignment: Alignment.Center,
@@ -631,6 +665,20 @@
                   peekLanded();
                 }
               });
+              const drawn = rive;
+              layer.hold = (holding) => {
+                held = holding;
+                heldFor = 0;
+                // A write to a held still plays it again for its rim's fade;
+                // a Caw fading out stays paused on the drawing he holds.
+                if (drawn.isPaused && !untrack(() => layer.leaving)) {
+                  drawn.play();
+                  // `play` starts his loop's drawing; off show it stays stopped.
+                  if (!onShow) {
+                    drawn.stopRendering();
+                  }
+                }
+              };
               layer.rive = rive;
               // His loop draws only while he is on show: under a
               // conversation, the board's Caw (`content-visibility:
@@ -638,10 +686,14 @@
               // callbacks a second at rest on the phone, and in every
               // frame of a swipe. His file plays on from where it would
               // be once he is drawn again.
-              const drawn = rive;
-              shownWatch = watchShown(canvas, (on) =>
-                on ? drawn.startRendering() : drawn.stopRendering()
-              );
+              shownWatch = watchShown(canvas, (on) => {
+                onShow = on;
+                if (on) {
+                  drawn.startRendering();
+                } else {
+                  drawn.stopRendering();
+                }
+              });
               show(layer, canvas);
             },
           });
