@@ -20,8 +20,10 @@
 
 import { basename, isAbsolute, relative, resolve } from "node:path";
 import {
+  arbitraryClassOf,
   isColorProperty,
   longhandOf,
+  manualStep,
   planOf,
   planText,
   removePlanText,
@@ -29,6 +31,7 @@ import {
   sidesInOrder,
   sidesKey,
   stampKey,
+  TUNE_PRESETS,
   TUNE_SIDES,
   type TuneAsk,
   type TuneBeaten,
@@ -41,11 +44,10 @@ import {
   type TuneProperty,
   type TuneReachRule,
   type TuneRefusal,
+  type TuneRemoval,
   type TuneRemoveSpan,
-  type TuneRemoveTraced,
   type TuneScale,
   type TuneScope,
-  type TuneScopeTraced,
   type TuneSide,
   type TuneSource,
   type TuneStamp,
@@ -54,6 +56,7 @@ import {
   type TuneWinner,
 } from "@cawco/core/stage-tune";
 import { tuneWords as words } from "@cawco/core/words/tune";
+import { Effect } from "effect";
 import { callersOf } from "./callers";
 import {
   type Asked,
@@ -65,12 +68,15 @@ import {
   valueParts,
 } from "./css-source";
 import { type Step, stepsOf } from "./scale";
+import { TuneProject } from "./setter/project";
 import {
-  componentOf,
-  declarationsFor,
-  fedBy,
-  isCustomProperty,
-} from "./shorthand";
+  type LiteralSpan,
+  type SetterAnswer,
+  type SetterElement,
+  type SetterWinner,
+  settersOf,
+} from "./setter/setters";
+import type { UtilitySetter } from "./setter/utility";
 import {
   attributeName,
   attributesOf,
@@ -95,6 +101,7 @@ import {
   resolveExport,
   type Shared,
   type SvelteParse,
+  sharedAt,
   slotOf,
   Tracer,
   tagNameOf,
@@ -126,14 +133,26 @@ export interface TuneHost {
   svelte: () => Promise<SvelteParse | null>;
 }
 
+/** Why a scope can't be written, and the places the value could come from that the agent's brief names. */
+type Refusal = TuneRefusal & { candidates?: string[] };
+
 /** A scope refused, thrown from inside its trace. */
 class Refused extends Error {
-  readonly refusal: TuneRefusal;
-  constructor(said: TuneRefusal, options?: ErrorOptions) {
+  readonly refusal: Refusal;
+  constructor(said: Refusal, options?: ErrorOptions) {
     super(said.words, options);
     this.refusal = said;
   }
 }
+
+/** A scope traced: writable at one source, or at several places he picks among (a setter not proven among writable holders); or refused. */
+type Scoped =
+  | { sources: TuneSource[]; writable: true }
+  | { refusal: Refusal; writable: false };
+
+/** Remove at a scope traced: what it deletes, or why it can't. */
+type RemoveScoped =
+  ({ removable: true } & TuneRemoval) | { refusal: Refusal; removable: false };
 
 /** A refusal with what the person can do instead. */
 const refusalOf = (
@@ -145,6 +164,8 @@ const refusalOf = (
 
 /** Everything one trace reads. */
 interface Ctx {
+  /** Each winner's setter answers, by its chain's links (null for a link no rule sets): the class path's one source of where a class is written. */
+  answers: Map<TuneWinner, (SetterAnswer | null)[]>;
   ask: TuneAsk;
   css: CssParse;
   host: TuneHost;
@@ -380,7 +401,12 @@ const ownerOf = (ctx: Ctx, holder: TuneHolder | null): Owner =>
   };
 
 /** Where one link of a winner's chain is set: a class, a rule in a file, an inline style, or nothing. */
-function placed(ctx: Ctx, link: TuneLink, property: TuneProperty): Setter {
+function placed(
+  ctx: Ctx,
+  link: TuneLink,
+  property: TuneProperty,
+  answer: SetterAnswer | null
+): Setter {
   const owner = ownerOf(ctx, link.holder);
   const { set } = link;
   if (set.kind === "inline") {
@@ -417,9 +443,16 @@ function placed(ctx: Ctx, link: TuneLink, property: TuneProperty): Setter {
       )
     );
   }
+  // A class's own rule: the class the setter answer names (a rule no class of the element prints is the rule path's, plan 3.4).
   const written =
-    ctx.tw && CSS_FILE.test(file)
-      ? classSetting(ctx.tw, set.classes, set.property)
+    ctx.tw && CSS_FILE.test(file) && answer && answer.kind !== "not-a-class"
+      ? classSetting(
+          ctx.tw,
+          answer.kind === "literal" || answer.kind === "utility"
+            ? [answer.token, ...set.classes]
+            : set.classes,
+          set.property
+        )
       : null;
   if (written) {
     return {
@@ -910,10 +943,22 @@ interface PartTraced {
 
 /** Whether a property is driven by inline presets/manual CSS values when the design system defines no theme tokens for its scale. */
 const allowsEmptyScale = (property: TuneProperty, steps: Step[]): boolean =>
-  steps.length === 0 &&
-  (property === "border-width" ||
-    property === "outline-width" ||
-    property === "box-shadow");
+  steps.length === 0 && TUNE_PRESETS[property] !== undefined;
+
+/** A scale-less property's presets as steps a class writes (core `TUNE_PRESETS`): each `raw:<value>` keyed to the value's own utility, so a write of one is proven and drawn as a step is. */
+const presetKeys = (
+  property: TuneProperty,
+  sides: TuneSide[]
+): Record<string, string> => {
+  const keys: Record<string, string> = {};
+  for (const preset of TUNE_PRESETS[property] ?? []) {
+    const made = arbitraryClassOf(property, sides, preset.value);
+    if (made) {
+      keys[manualStep(preset.value)] = made;
+    }
+  }
+  return keys;
+};
 
 /** A part's chain followed to where its value is set: the first link whose value is a step or a value of its own. */
 function setterOf(
@@ -926,7 +971,12 @@ function setterOf(
   for (const [index, link] of winner.chain.entries()) {
     let setter: Setter;
     try {
-      setter = placed(ctx, link, winner.property);
+      setter = placed(
+        ctx,
+        link,
+        winner.property,
+        ctx.answers.get(winner)?.[index] ?? null
+      );
     } catch (error) {
       if (error instanceof Refused && last !== null) {
         break;
@@ -989,7 +1039,7 @@ async function tracePart(ctx: Ctx, winner: TuneWinner): Promise<PartTraced> {
       ctx.tw,
       ctx.ask.declared
     );
-    const refused: TuneScopeTraced = {
+    const refused: Scoped = {
       writable: false,
       refusal: error.refusal,
     };
@@ -1008,6 +1058,7 @@ async function tracePart(ctx: Ctx, winner: TuneWinner): Promise<PartTraced> {
     const shown =
       winner.chain[0]?.set.kind === "rule" ? winner.chain[0].set.selector : "";
     const fallbackPart: Part = {
+      answer: null,
       ctx,
       winner,
       setter: fallbackSetter,
@@ -1025,8 +1076,11 @@ async function tracePart(ctx: Ctx, winner: TuneWinner): Promise<PartTraced> {
         set: shown,
         step: null,
         off: null,
-        scopes: { line, every: refused },
-        remove: await removals(ctx, winner, null),
+        offers: offersOf(
+          fallbackPart,
+          { line, every: refused },
+          await removals(ctx, winner, null)
+        ),
       },
     };
   }
@@ -1040,6 +1094,7 @@ async function tracePart(ctx: Ctx, winner: TuneWinner): Promise<PartTraced> {
   const off =
     onStep || setter.kind === "default" ? null : offOf(setter, winner);
   const part: Part = {
+    answer: ctx.answers.get(winner)?.[placedSetter.link] ?? null,
     ctx,
     winner,
     setter,
@@ -1058,8 +1113,11 @@ async function tracePart(ctx: Ctx, winner: TuneWinner): Promise<PartTraced> {
       set: shown,
       step: onStep ? token : null,
       off,
-      scopes: { line, every },
-      remove: await removals(ctx, winner, placedSetter),
+      offers: offersOf(
+        part,
+        { line, every },
+        await removals(ctx, winner, placedSetter)
+      ),
     },
   };
 }
@@ -1090,9 +1148,7 @@ const offOf = (setter: Setter, winner: TuneWinner): string | null => {
 };
 
 /** A scope's trace, a refusal thrown inside it answered as refused. */
-async function scoped(
-  trace: () => Promise<TuneSource[]>
-): Promise<TuneScopeTraced> {
+async function scoped(trace: () => Promise<TuneSource[]>): Promise<Scoped> {
   try {
     return { writable: true, sources: await trace() };
   } catch (error) {
@@ -1103,8 +1159,577 @@ async function scoped(
   }
 }
 
+/* --- One offer per control (plan section 2, 3.7) ---------------------------- */
+
+type ChangeOffer = TuneTracedWinner["offers"]["change"]["line"];
+type RemoveOffer = NonNullable<TuneTracedWinner["offers"]["remove"]["line"]>;
+
+const NODE_MODULES = "/node_modules/";
+/** How many of the element's use sites the brief names, innermost first: past them the chain is the app's shell. */
+const USES_SAID = 4;
+
+/** Where a write's proof failing on the page puts the page's own words in the brief. */
+const WHY_ON_PAGE = "{why}";
+
+/** The winning declaration as the agent's brief names it. */
+function declaredOf(part: Part): string {
+  const set = part.winner.chain[0]?.set;
+  if (set?.kind === "rule") {
+    const file = set.sheet ? sheetFile(part.ctx.host.root, set.sheet) : null;
+    const where = file ? ` in ${fromRoot(part.ctx.host.root, file)}` : "";
+    return `\`${set.selector} { ${set.property}: ${set.text} }\`${where}`;
+  }
+  if (set?.kind === "inline") {
+    return `its style attribute (\`${set.property}: ${set.text}\`)`;
+  }
+  return "the browser's default";
+}
+
+/** The agent's whole brief for one of a part's controls (core words `brief`). */
+const briefOf = (
+  part: Part,
+  action: "change" | "remove",
+  scope: TuneScope,
+  why: string,
+  candidates: string[]
+): string => {
+  const { ask } = part.ctx;
+  return words.brief({
+    action,
+    at: `${stampPlace(ask.stamp)} (<${ask.tag}>)`,
+    uses: ask.calls
+      .filter((one) => !one.file.includes(NODE_MODULES))
+      .slice(0, USES_SAID)
+      .map((one) => `${one.component} at ${one.file}:${one.line}`),
+    property: part.winner.property,
+    sides: part.winner.sides,
+    value: part.winner.value,
+    scope,
+    declared: declaredOf(part),
+    candidates,
+    why,
+  });
+};
+
+/** A place as the brief lists it: what stands there, where, under what condition. */
+const candidateOf = (place: {
+  at: string;
+  note: string | null;
+  set: string;
+}): string =>
+  `${place.set ? `\`${place.set}\` at ` : ""}${place.at}${place.note ? ` (${place.note})` : ""}`;
+
+/** A source an `agent` change is drawn by and never written: each step's `var()` inline on the element, so its control behaves as a write's. */
+function drawnSource(part: Part): TuneSource {
+  const { winner, steps, ctx } = part;
+  const longhands = winner.sides.map((side) =>
+    longhandOf(winner.property, side)
+  );
+  return {
+    at: stampPlace(ctx.ask.stamp),
+    set: part.from,
+    covers: part.covers,
+    beaten: null,
+    reach: { kind: "stamp", stamp: ctx.ask.stamp, signature: [] },
+    files: [ctx.ask.stamp.file],
+    note: null,
+    preview: {
+      kind: "inline",
+      replaces: null,
+      steps: Object.fromEntries(
+        steps.map((step) => [
+          step.token,
+          longhands.map((one): [string, string] => [one, `var(${step.token})`]),
+        ])
+      ),
+      css: {},
+      band: null,
+    },
+    plan: "",
+  };
+}
+
+/** A removal an `agent` Remove is drawn by and never written: the element's own. */
+const drawnRemoval = (part: Part): TuneRemoval => ({
+  at: stampPlace(part.ctx.ask.stamp),
+  set: part.from,
+  note: null,
+  alone: sidesInOrder(part.winner.property, part.winner.sides),
+  covers: part.covers,
+  reach: [{ kind: "stamp", stamp: part.ctx.ask.stamp, signature: [] }],
+  files: [part.ctx.ask.stamp.file],
+  plan: "",
+});
+
+/** A change at a scope as one offer: one source a write, several the places he picks among, a refusal the agent's. */
+function changeOffer(part: Part, scope: TuneScope, said: Scoped): ChangeOffer {
+  if (said.writable) {
+    const [one, ...more] = said.sources;
+    const candidates = said.sources.map(candidateOf);
+    if (one && more.length === 0) {
+      return {
+        kind: "write",
+        sources: [one],
+        why: "",
+        brief: briefOf(part, "change", scope, WHY_ON_PAGE, candidates),
+      };
+    }
+    if (one) {
+      const conditions = [
+        ...new Set(
+          said.sources.flatMap((source) =>
+            source.note
+              ? source.note
+                  .split(", ")
+                  .filter((note) => note !== words.passedIn)
+                  .map(conditionOf)
+              : []
+          )
+        ),
+      ];
+      const why = words.placesWhy(said.sources.length, conditions);
+      return {
+        kind: "places",
+        sources: said.sources,
+        why,
+        brief: briefOf(part, "change", scope, why, candidates),
+      };
+    }
+  }
+  const refusal = said.writable ? null : said.refusal;
+  const why = refusal?.words ?? words.noSetter(part.winner.property);
+  return {
+    kind: "agent",
+    sources: [drawnSource(part)],
+    why,
+    brief: briefOf(part, "change", scope, why, refusal?.candidates ?? []),
+  };
+}
+
+/** Refusals of Remove that leave no control: nothing on the element sets the value, or it comes down from an ancestor. */
+const NO_REMOVE = new Set(["unset", "inherited"]);
+
+/** Remove at a scope as one offer; null where nothing on the element sets the value. */
+function removeOffer(
+  part: Part,
+  scope: TuneScope,
+  said: RemoveScoped
+): RemoveOffer | null {
+  if (said.removable) {
+    const { removable: _removable, ...removal } = said;
+    return {
+      kind: "write",
+      sources: [removal],
+      why: "",
+      brief: briefOf(part, "remove", scope, WHY_ON_PAGE, [
+        candidateOf(removal),
+      ]),
+    };
+  }
+  if (NO_REMOVE.has(said.refusal.code)) {
+    return null;
+  }
+  return {
+    kind: "agent",
+    sources: [drawnRemoval(part)],
+    why: said.refusal.words,
+    brief: briefOf(
+      part,
+      "remove",
+      scope,
+      said.refusal.words,
+      said.refusal.candidates ?? []
+    ),
+  };
+}
+
+const VARIANT_NOTE = /^([\w$-]+): .*$/u;
+const NOT_NOTE = /^not /u;
+
+/** What a place's condition depends on: a variant group's name (`size: small` → `size`), a conditional's test (`not open` → `open`). */
+const conditionOf = (note: string): string =>
+  note.replace(VARIANT_NOTE, "$1").replace(NOT_NOTE, "");
+
+/** A part's four offers: change and remove at each scope. */
+const offersOf = (
+  part: Part,
+  scopes: { every: Scoped; line: Scoped },
+  removes: Removals
+): TuneTracedWinner["offers"] => ({
+  change: {
+    line: changeOffer(part, "line", scopes.line),
+    every: changeOffer(part, "every", scopes.every),
+  },
+  remove: {
+    line: removeOffer(part, "line", removes.line),
+    every: removeOffer(part, "every", removes.every),
+  },
+});
+
+/* --- The class path: a setter answer (setter/setters.ts) as sources ------------ */
+
+type ClassSetter = Extract<Setter, { kind: "class" }>;
+
+/** A choice's id after its instance: a branch point's file and offset, a variant group's name after it, or a class key's object (`key:`). */
+const CHOICE = /^(key:)?(.+):(\d+)(?::([\w$-]+))?$/u;
+
+/** The node of `code` that starts at `start` and is a branch point (a conditional, a class object). */
+const pointAt = (code: Code, start: number): Node | null => {
+  for (const root of [code.fragment, ...code.programs]) {
+    const found = root
+      ? findNode(
+          root,
+          (node) =>
+            node.start === start &&
+            (node.type === "ConditionalExpression" ||
+              node.type === "ObjectExpression")
+        )
+      : null;
+    if (found) {
+      return found;
+    }
+  }
+  return null;
+};
+
+/** The condition one branch a literal stands in applies under, as a person reads it; null where the walk's branch point names none. */
+function whenOfChoice(
+  ctx: Ctx,
+  choice: LiteralSpan["choices"][number]
+): string | null {
+  const [, key, file, at, group] =
+    CHOICE.exec(choice.id.slice(choice.id.lastIndexOf("|") + 1)) ?? [];
+  if (group) {
+    return words.variantIs(group, choice.branch);
+  }
+  let code: Code;
+  try {
+    code = ctx.reader.read(file ?? "");
+  } catch {
+    return null;
+  }
+  const point = pointAt(code, Number(at));
+  if (key && point?.type === "ObjectExpression") {
+    const value = propertiesOf(point).get(choice.branch);
+    return value ? textOf(code, value) : null;
+  }
+  const test =
+    point?.type === "ConditionalExpression" ? nodeAt(point, "test") : null;
+  if (!test) {
+    return null;
+  }
+  const said = textOf(code, test);
+  return choice.branch === "0" ? said : words.notWhile(said);
+}
+
+/** The conditions a literal applies under, as a person reads them: `size: small`, the conditional's test, the class key's value. */
+const whenOf = (ctx: Ctx, span: LiteralSpan): string[] =>
+  span.choices.flatMap((choice) => whenOfChoice(ctx, choice) ?? []);
+
+/** The use site a literal standing at one of the element's use sites is in: its file and the tag's offset. */
+function useSiteOf(
+  ctx: Ctx,
+  owner: Owner,
+  file: string
+): { file: string; offset: number } | null {
+  const call = owner.calls.find(
+    (one) => fileOf(ctx.host.root, one.file) === file
+  );
+  if (!call) {
+    return null;
+  }
+  try {
+    const code = ctx.reader.read(file);
+    return { file, offset: offsetAt(code.text, call.line, call.column) };
+  } catch {
+    return null;
+  }
+}
+
+/** A literal the setter answer names, as the trace's hit: its class's span, the literal round it, and how it reaches the element. */
+function hitOf(part: Part, span: LiteralSpan): Hit {
+  const { ctx, setter } = part;
+  const code = ctx.reader.read(span.file);
+  return {
+    classes: span.classes,
+    conditions: [
+      ...whenOf(ctx, span),
+      ...(span.stands === "use" ? [words.passedIn] : []),
+    ],
+    directive: span.kind === "directive",
+    end: span.token.at + span.token.name.length,
+    file: span.file,
+    literal: { start: span.start, end: span.end },
+    picks: [],
+    prop:
+      span.stands === "use" ? useSiteOf(ctx, setter.owner, span.file) : null,
+    shared: span.stands === "shared" ? sharedAt(code, span.start) : null,
+    shorthand: false,
+    start: span.token.at,
+    variants: null,
+  };
+}
+
+/** The class an `@apply` in a project utility's body lists, as the trace's hit: the `@apply` line its literal. */
+function appliedHit(
+  ctx: Ctx,
+  setter: Extract<UtilitySetter, { kind: "applied" }>
+): Hit {
+  const { text } = ctx.reader.read(setter.file);
+  const from = text.lastIndexOf("@apply", setter.applied.start);
+  const to = text.indexOf(";", setter.applied.end);
+  return {
+    classes: [setter.applied.name],
+    conditions: [],
+    directive: false,
+    end: setter.applied.end,
+    file: setter.file,
+    literal: {
+      start: from === -1 ? setter.applied.start : from,
+      end: to === -1 ? setter.applied.end : to,
+    },
+    picks: [],
+    prop: null,
+    shared: null,
+    shorthand: false,
+    start: setter.applied.start,
+    variants: null,
+  };
+}
+
+/** The class setter for another class of the element's than the one placed: what Tailwind writes for it. */
+function classNamed(
+  part: Part,
+  setter: ClassSetter,
+  token: string
+): ClassSetter {
+  const longhand = longhandOf(
+    part.winner.property,
+    part.winner.sides[0] ?? "all"
+  );
+  const written = part.ctx.tw
+    ? writtenBy(part.ctx.tw, token)?.find((one) =>
+        reaches(one.property, longhand)
+      )
+    : undefined;
+  return { ...setter, token, written: written ?? setter.written };
+}
+
+/** A project utility's setter as the rule the trace edits in place. */
+const utilityRule = (
+  setter: ClassSetter,
+  found: Found
+): Extract<Setter, { kind: "rule" }> => ({
+  kind: "rule",
+  found,
+  link: setter.link,
+  owner: setter.owner,
+  scoped: false,
+});
+
+/** Why no setter is proven, as a refusal carrying every candidate for the agent's brief. */
+function notProven(part: Part): Refused {
+  const { answer, ctx, setter } = part;
+  const { root } = ctx.host;
+  if (answer?.kind !== "not-proven") {
+    return new Refused({
+      code: "not-found",
+      words: words.notFound(part.from, stampPlace(setter.owner.stamp)),
+      offers: ["pin"],
+      pin: "",
+    });
+  }
+  const [open] = answer.opens;
+  const candidates = [
+    ...answer.holders.map(
+      (one) =>
+        `\`${one.token.name}\` at ${fromRoot(root, one.file)}:${one.line}`
+    ),
+    ...answer.opens.map(
+      (one) =>
+        `\`${one.text}\` at ${fromRoot(root, one.file)}:${one.line} (${one.why})`
+    ),
+  ];
+  const said = open
+    ? words.computed(open.text, `${fromRoot(root, open.file)}:${open.line}`)
+    : `${answer.said.charAt(0).toUpperCase()}${answer.said.slice(1)}.`;
+  return new Refused({
+    code: answer.reason,
+    words: said,
+    offers: ["pin"],
+    pin: "",
+    candidates,
+  });
+}
+
+/** Every use of a class: its literal, alone or by elimination; a project utility's own declaration; each holder where none is proven and every holder is writable; else refused with every candidate. */
+async function classEvery(
+  part: Part,
+  setter: ClassSetter
+): Promise<TuneSource[]> {
+  const { answer } = part;
+  if (answer?.kind === "literal") {
+    const span = answer.setter;
+    return [
+      await hitSource(
+        part,
+        classNamed(part, setter, span.token.name),
+        hitOf(part, span),
+        span.stands === "tag",
+        "every"
+      ),
+    ];
+  }
+  if (answer?.kind === "utility") {
+    return [await utilitySource(part, setter, answer.setter)];
+  }
+  if (
+    answer?.kind === "not-proven" &&
+    answer.reason === "several" &&
+    answer.holders.length > 1
+  ) {
+    const sources: TuneSource[] = [];
+    for (const span of answer.holders) {
+      sources.push(
+        await hitSource(
+          part,
+          classNamed(part, setter, span.token.name),
+          hitOf(part, span),
+          span.stands === "tag",
+          "every"
+        )
+      );
+    }
+    return sources;
+  }
+  throw notProven(part);
+}
+
+/** A project utility's setter as a source: its declaration edited in place, or the class its `@apply` lists replaced; every element the utility's rule wins on moves. */
+async function utilitySource(
+  part: Part,
+  setter: ClassSetter,
+  found: UtilitySetter
+): Promise<TuneSource> {
+  if (found.kind === "declaration") {
+    return ruleSource(part, utilityRule(setter, found.found), "every");
+  }
+  const source = await hitSource(
+    part,
+    classNamed(part, setter, found.applied.name),
+    appliedHit(part.ctx, found),
+    false,
+    "every"
+  );
+  return {
+    ...source,
+    reach: { kind: "rule" },
+    files: [fromRoot(part.ctx.host.root, found.file)],
+  };
+}
+
+/** Where Remove deletes a class setter: its literal's token, a utility's declaration, or the class its `@apply` lists. */
+async function classPlace(
+  part: Part,
+  setter: ClassSetter,
+  answer: Extract<SetterAnswer, { kind: "literal" | "utility" }>
+): Promise<RemovePlace> {
+  const { ctx, winner } = part;
+  if (answer.kind === "utility" && answer.setter.kind === "declaration") {
+    return rulePlace(part, utilityRule(setter, answer.setter.found));
+  }
+  const { setter: found } = answer;
+  const hit =
+    answer.kind === "literal"
+      ? hitOf(part, answer.setter)
+      : appliedHit(ctx, found as Extract<UtilitySetter, { kind: "applied" }>);
+  const named = classNamed(
+    part,
+    setter,
+    answer.kind === "literal"
+      ? answer.setter.token.name
+      : (hit.classes[0] ?? answer.token)
+  );
+  const { text } = ctx.reader.read(hit.file);
+  const reached =
+    answer.kind === "literal"
+      ? await hitReach(ctx, named, hit, answer.setter.stands === "tag")
+      : {
+          reach: { kind: "rule" } as const,
+          files: [fromRoot(ctx.host.root, hit.file)],
+        };
+  return {
+    at: placeOf(ctx.host.root, hit.file, text, hit.start),
+    reach: reached.reach,
+    files: reached.files,
+    span: classSpan(ctx, named, hit, winner.property),
+  };
+}
+
+/**
+ * Remove for a class (plan 3.6): Every use deletes the setter where it sets
+ * nothing but the removed property, else hands off; This line deletes it
+ * where it stands on the tag, and hands off where it is shared (nothing
+ * shared is deleted).
+ */
+async function classRemovals(
+  part: Part,
+  setter: ClassSetter
+): Promise<Removals> {
+  const { answer } = part;
+  if (answer?.kind !== "literal" && answer?.kind !== "utility") {
+    const { refusal } = notProven(part);
+    return {
+      every: { removable: false, refusal },
+      line: { removable: false, refusal },
+    };
+  }
+  const place = await classPlace(part, setter, answer);
+  const candidates = [
+    candidateOf({ at: place.at, note: null, set: answer.token }),
+  ];
+  const every: RemoveScoped =
+    answer.remove.every === "delete"
+      ? removeTraced(part, "every", [place])
+      : {
+          removable: false,
+          refusal: {
+            ...removeRefusal(
+              part,
+              "sets-more",
+              words.setsMore(answer.token, answer.remove.others),
+              ["pin"]
+            ),
+            candidates,
+          },
+        };
+  if (answer.remove.line === "as-every") {
+    return {
+      every,
+      line: every.removable ? removeTraced(part, "line", [place]) : every,
+    };
+  }
+  return {
+    every,
+    line: {
+      removable: false,
+      refusal: {
+        ...removeRefusal(
+          part,
+          "shared",
+          words.removeShared(answer.token, place.at),
+          ["every", "pin"]
+        ),
+        candidates,
+      },
+    },
+  };
+}
+
 /** One part as its scopes are traced. */
 interface Part {
+  /** The setter answer for the link the part is set at (a class's literal, a project utility's declaration, or why none is proven); null off the class path. */
+  answer: SetterAnswer | null;
   band: Band;
   /** The widths a class written for it covers ({@link TuneSource}'s `covers`); a rule it writes says its own. */
   covers: TuneCovers;
@@ -1270,172 +1895,7 @@ async function everyScope(part: Part): Promise<TuneSource[]> {
   if (setter.kind === "inline") {
     return [inlineSource(part, setter, "every")];
   }
-  return await classSources(part, setter, "every");
-}
-
-/** A `class:` directive on the tag that names the class: its name's span. */
-const directiveHit = (
-  code: Code,
-  attribute: Node,
-  token: string
-): Hit | null => {
-  const name = attributeName(attribute);
-  if (attribute.type !== "ClassDirective" || name !== token) {
-    return null;
-  }
-  const at = attribute.start + "class:".length;
-  return {
-    file: code.file,
-    start: at,
-    end: at + name.length,
-    literal: { start: attribute.start, end: attribute.end },
-    classes: [name],
-    conditions: [],
-    picks: [],
-    variants: null,
-    shared: null,
-    prop: null,
-    shorthand: false,
-    directive: true,
-  };
-};
-
-/** Every place the tag's class list writes the class, each once, and where the trace stopped. */
-async function classHits(
-  ctx: Ctx,
-  token: string,
-  code: Code,
-  element: Node,
-  call: ReturnType<typeof callOf>
-): Promise<{ hits: Hit[]; stops: Tracer["stops"] }> {
-  const tracer = new Tracer(ctx.reader, token);
-  const path = pathFrom(
-    code,
-    call ? { file: call.file, offset: call.offset } : null
-  );
-  for (const attribute of classAttributes(element)) {
-    const directive = directiveHit(code, attribute, token);
-    if (directive) {
-      tracer.hits.push(directive);
-    } else if (attribute.type !== "ClassDirective") {
-      await tracer.attribute(path, attribute.value);
-    }
-  }
-  const seen = new Set<string>();
-  const hits = tracer.hits.filter((hit) => {
-    const key = `${hit.file}:${hit.start}`;
-    const fresh = !seen.has(key);
-    seen.add(key);
-    return fresh;
-  });
-  return { hits, stops: tracer.stops };
-}
-
-/** Why no literal of the class can be written: a variable's own name, a class built in code, or none found. */
-function noSource(
-  part: Part,
-  hits: Hit[],
-  stops: Tracer["stops"],
-  scope: TuneScope
-): Refused {
-  const { ctx, setter } = part;
-  const token = setter.kind === "class" ? setter.token : part.from;
-  const other = scope === "every" ? "line" : null;
-  const [shorthand] = hits;
-  if (shorthand) {
-    const { text } = ctx.reader.read(shorthand.file);
-    return refused(
-      part,
-      "shorthand-key",
-      words.shorthandKey(
-        token,
-        placeOf(ctx.host.root, shorthand.file, text, shorthand.start)
-      ),
-      other
-    );
-  }
-  const [stop] = stops;
-  if (stop) {
-    return refused(
-      part,
-      "computed",
-      words.computed(
-        stop.text,
-        `${fromRoot(ctx.host.root, stop.file)}:${stop.line}`
-      ),
-      other
-    );
-  }
-  return refused(
-    part,
-    "not-found",
-    words.notFound(token, stampPlace(setter.owner.stamp)),
-    other
-  );
-}
-
-/** Every literal that sets the class here, each a source of its own (two places holding it: he picks). */
-async function classSources(
-  part: Part,
-  setter: Extract<Setter, { kind: "class" }>,
-  scope: TuneScope
-): Promise<TuneSource[]> {
-  const { ctx } = part;
-  const { code, element } = elementOf(ctx, setter.owner);
-  const call = callOf(ctx, setter.owner);
-  const { hits, stops } = await classHits(
-    ctx,
-    setter.token,
-    code,
-    element,
-    call
-  );
-  const writable = effective(
-    hits.filter((hit) => !hit.shorthand),
-    setter.owner.classes,
-    await mergedList(ctx, code, element)
-  );
-  if (writable.length === 0) {
-    throw noSource(part, hits, stops, scope);
-  }
-  const spans = classAttributes(element);
-  const sources: TuneSource[] = [];
-  for (const hit of writable) {
-    const own =
-      hit.file === code.file &&
-      !hit.variants &&
-      !hit.prop &&
-      spans.some((one) => hit.start >= one.start && hit.end <= one.end);
-    sources.push(await hitSource(part, setter, hit, own, scope));
-  }
-  return sources;
-}
-
-/**
- * The literals that set the class on this element. A list that merges
- * (`cn`, `twMerge`, a variants call) keeps a class's last writing, so of
- * the literals holding it only the last that applies here sets it: the
- * earlier ones are overridden for this element, and none of them is offered
- * as its source. A literal in a branch applies here when a class of its own,
- * no other literal's, is on the element. A list that joins keeps every
- * literal, and he picks (the spec's story 16).
- */
-function effective(hits: Hit[], classes: string[], merged: boolean): Hit[] {
-  if (!merged || hits.length < 2) {
-    return hits;
-  }
-  const applies = (hit: Hit): boolean => {
-    if (hit.conditions.length === 0) {
-      return true;
-    }
-    const others = new Set(
-      hits.filter((one) => one !== hit).flatMap((one) => one.classes)
-    );
-    const own = hit.classes.filter((one) => !others.has(one));
-    return own.length === 0 || own.some((one) => classes.includes(one));
-  };
-  const last = [...hits].reverse().find(applies);
-  return last ? [last] : hits;
+  return await classEvery(part, setter);
 }
 
 /** The expression a class attribute holds: a Svelte attribute's one expression tag, a JSX attribute's container; null for text. */
@@ -1535,11 +1995,11 @@ function hitKeys(
     const stepped = classKeys(steps, (step) =>
       stepClass(tw, setter.token, step.token, setter.written.property)
     );
-    if (
-      Object.keys(stepped).length > 0 ||
-      allowsEmptyScale(winner.property, steps)
-    ) {
+    if (Object.keys(stepped).length > 0) {
       return { whole, keys: stepped };
+    }
+    if (allowsEmptyScale(winner.property, steps)) {
+      return { whole, keys: presetKeys(winner.property, winner.sides) };
     }
   }
   const root = utilityRoot(winner.property, winner.sides);
@@ -1598,8 +2058,8 @@ async function hitReach(
   const { shared } = hit;
   if (shared && !hit.variants) {
     return await sharedReach(ctx, owner, shared, token, {
-      signature: hit.conditions.length > 0 ? hit.classes : [],
-      overrides: true,
+      signature: [],
+      overrides: false,
     });
   }
   if (own || !(hit.variants || hit.prop)) {
@@ -1793,9 +2253,10 @@ async function hitSource(
   const said = [...hit.conditions, ...hit.picks];
   return {
     at,
+    set: old,
     reach,
     files,
-    note: said.length > 0 ? words.whileHolds(said.join(" && ")) : null,
+    note: said.length > 0 ? said.join(", ") : null,
     covers: part.covers,
     beaten: null,
     preview,
@@ -1952,6 +2413,7 @@ function ruleSource(
     };
     return {
       at,
+      set: found.rule.selector,
       reach: { kind: "rule" },
       files: [fromRoot(ctx.host.root, found.file)],
       note: null,
@@ -1997,6 +2459,7 @@ function ruleSource(
   };
   return {
     at,
+    set: found.rule.selector,
     reach: { kind: "rule" },
     files: [fromRoot(ctx.host.root, found.file)],
     note: null,
@@ -2072,6 +2535,7 @@ function inlineSource(
   };
   return {
     at,
+    set: "style",
     reach: { kind: "stamp", stamp: setter.owner.stamp, signature: [] },
     files: [setter.owner.stamp.file],
     note: null,
@@ -2164,10 +2628,7 @@ function inlineDeclaration(
 
 /* --- This line -------------------------------------------------------- */
 
-async function lineScope(
-  part: Part,
-  every: TuneScopeTraced
-): Promise<TuneSource[]> {
+async function lineScope(part: Part, every: Scoped): Promise<TuneSource[]> {
   const { ctx, setter } = part;
   // Inherited, or a variable on an ancestor: the element's own line takes the value itself.
   const inherited = setter.owner.stamp !== ctx.ask.stamp;
@@ -2262,7 +2723,12 @@ function lineKeys(part: Part, band: Band): Record<string, string> {
       ? rootClass(tw, root, "", step.token, winner.property, winner.sides)
       : null;
   });
-  return prefixed(keys, band);
+  return prefixed(
+    Object.keys(keys).length === 0 && allowsEmptyScale(winner.property, steps)
+      ? presetKeys(winner.property, winner.sides)
+      : keys,
+    band
+  );
 }
 
 /** Whether a module's text merges classes with tailwind-merge. */
@@ -2591,6 +3057,7 @@ async function addedSource(
       };
   return {
     at,
+    set: "",
     reach,
     files,
     note: null,
@@ -2802,6 +3269,7 @@ async function callSiteSource(
   };
   return {
     at: stampPlace(stamp),
+    set: "",
     reach: { kind: "call", call: stamp },
     files: [call.call.file],
     note: null,
@@ -2860,6 +3328,7 @@ function styleSource(part: Part, code: Code, element: Node): TuneSource {
   };
   return {
     at,
+    set: "style",
     reach: { kind: "stamp", stamp: ctx.ask.stamp, signature: [] },
     files: [ctx.ask.stamp.file],
     note: null,
@@ -2919,8 +3388,8 @@ function directiveNames(
 
 /** Remove at each scope. */
 interface Removals {
-  every: TuneRemoveTraced;
-  line: TuneRemoveTraced;
+  every: RemoveScoped;
+  line: RemoveScoped;
 }
 
 /** One place a removal deletes, and who deleting it moves. */
@@ -3397,7 +3866,7 @@ function removeTraced(
   part: Part,
   scope: TuneScope,
   places: RemovePlace[]
-): TuneRemoveTraced {
+): RemoveScoped {
   const { winner } = part;
   const { property } = winner;
   const sides = sidesInOrder(property, winner.sides);
@@ -3414,6 +3883,8 @@ function removeTraced(
   return {
     removable: true,
     at: first?.at ?? "",
+    set: first?.span.text ?? part.from,
+    note: null,
     alone: sides.filter((side) =>
       places.every((place) => goes(place.span, side))
     ),
@@ -3427,69 +3898,6 @@ function removeTraced(
       sides,
       spans: places.map((place) => place.span),
     }),
-  };
-}
-
-/** Remove for a class: every literal that writes it here, Every use; on This line only where none of them is read by another line. */
-async function classRemovals(
-  part: Part,
-  setter: Extract<Setter, { kind: "class" }>
-): Promise<Removals> {
-  const { ctx, winner } = part;
-  const { code, element } = elementOf(ctx, setter.owner);
-  const { hits, stops } = await classHits(
-    ctx,
-    setter.token,
-    code,
-    element,
-    callOf(ctx, setter.owner)
-  );
-  const writable = effective(
-    hits.filter((hit) => !hit.shorthand),
-    setter.owner.classes,
-    await mergedList(ctx, code, element)
-  );
-  if (writable.length === 0) {
-    throw noSource(part, hits, stops, "line");
-  }
-  const spans = classAttributes(element);
-  const places: RemovePlace[] = [];
-  for (const hit of writable) {
-    const own =
-      hit.file === code.file &&
-      !hit.variants &&
-      !hit.prop &&
-      spans.some((one) => hit.start >= one.start && hit.end <= one.end);
-    const { reach, files } = await hitReach(ctx, setter, hit, own);
-    const { text } = ctx.reader.read(hit.file);
-    places.push({
-      at: placeOf(ctx.host.root, hit.file, text, hit.start),
-      reach,
-      files,
-      span: classSpan(ctx, setter, hit, winner.property),
-    });
-  }
-  const here = stampKey(setter.owner.stamp);
-  const wide = places.find(
-    (place) =>
-      !(
-        place.reach.kind === "call" ||
-        (place.reach.kind === "stamp" && stampKey(place.reach.stamp) === here)
-      )
-  );
-  return {
-    every: removeTraced(part, "every", places),
-    line: wide
-      ? {
-          removable: false,
-          refusal: removeRefusal(
-            part,
-            "shared",
-            words.removeShared(setter.token, wide.at),
-            ["every", "pin"]
-          ),
-        }
-      : removeTraced(part, "line", places),
   };
 }
 
@@ -3582,7 +3990,10 @@ async function removals(
   }
   let setter: Setter;
   try {
-    setter = picked?.link === 0 ? picked.setter : placed(ctx, first, property);
+    setter =
+      picked?.link === 0
+        ? picked.setter
+        : placed(ctx, first, property, ctx.answers.get(winner)?.[0] ?? null);
   } catch (error) {
     if (error instanceof Refused) {
       return early(error.refusal.code, error.refusal.words);
@@ -3590,6 +4001,7 @@ async function removals(
     throw error;
   }
   const part: Part = {
+    answer: ctx.answers.get(winner)?.[0] ?? null,
     ctx,
     winner,
     setter,
@@ -3646,6 +4058,85 @@ async function tailwindOf(
   return null;
 }
 
+/** The element a link stands on, as the setter core reads it: the picked one with the classes its attribute gave, or the ancestor it inherits from. */
+const setterElement = (
+  ask: TuneAsk,
+  holder: TuneHolder | null
+): SetterElement =>
+  holder
+    ? {
+        attributeClasses: null,
+        classes: holder.classes,
+        place: holder.stamp,
+        uses: holder.calls,
+      }
+    : {
+        attributeClasses: ask.attributeClasses,
+        classes: ask.classes,
+        place: ask.stamp,
+        uses: ask.calls,
+      };
+
+/**
+ * The setter of every link a rule sets, each winner's by its chain's
+ * links (setter/setters.ts `settersOf`, plan 3.4): the elements' class
+ * walked once per element the links stand on.
+ */
+async function answersOf(
+  host: TuneHost,
+  ask: TuneAsk
+): Promise<Ctx["answers"]> {
+  const owners = new Map<
+    string,
+    {
+      element: SetterElement;
+      at: { link: number; winner: TuneWinner }[];
+      winners: SetterWinner[];
+    }
+  >();
+  for (const winner of ask.winners) {
+    for (const [link, one] of winner.chain.entries()) {
+      if (one.set.kind !== "rule") {
+        continue;
+      }
+      const stamp = one.holder?.stamp ?? ask.stamp;
+      const key = stampKey(stamp);
+      const owner = owners.get(key) ?? {
+        element: setterElement(ask, one.holder),
+        at: [],
+        winners: [],
+      };
+      owner.at.push({ winner, link });
+      owner.winners.push({
+        declared: one.set,
+        longhand:
+          one.variable ?? longhandOf(winner.property, winner.sides[0] ?? "all"),
+        property: winner.property,
+      });
+      owners.set(key, owner);
+    }
+  }
+  const sheet = ask.utilities ? sheetFile(host.root, ask.utilities) : null;
+  const answered = await Effect.runPromise(
+    Effect.forEach([...owners.values()], (owner) =>
+      settersOf({
+        element: owner.element,
+        utilities: sheet,
+        winners: owner.winners,
+      }).pipe(Effect.map((setters) => ({ owner, setters })))
+    ).pipe(Effect.provide(TuneProject.layer(host)))
+  );
+  const answers: Ctx["answers"] = new Map();
+  for (const { owner, setters } of answered) {
+    for (const [index, { winner, link }] of owner.at.entries()) {
+      const list = answers.get(winner) ?? winner.chain.map(() => null);
+      list[link] = setters.winners[index] ?? null;
+      answers.set(winner, list);
+    }
+  }
+  return answers;
+}
+
 /** The host's answer for one clicked element (core stage-tune `TuneAsk`). */
 export async function traced(
   host: TuneHost,
@@ -3665,12 +4156,14 @@ export async function traced(
     resolve: host.resolve,
   };
   const ctx: Ctx = {
+    answers: new Map(),
     ask,
     css: await host.postcss(),
     host,
     reader,
     tw: await tailwindOf(host, ask),
   };
+  ctx.answers = await answersOf(host, ask);
   const scales: Record<string, { name: string; token: string }[]> = {};
   const parts = await Promise.all(
     ask.winners.map((winner) => tracePart(ctx, winner))
