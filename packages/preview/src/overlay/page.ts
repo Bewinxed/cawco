@@ -102,12 +102,14 @@ import {
   stageSourceOf,
 } from "@cawco/core/stage-graph";
 import {
+  TUNE_AS_WRITTEN_DATA,
   TUNE_CLEAR,
   TUNE_KEPT,
   TUNE_MARK,
   TUNE_PICK,
   TUNE_PREVIEW,
   TUNE_SELECT,
+  TUNE_WRITTEN,
   tuneClearOf,
   tuneKeptOf,
   tuneMarkOf,
@@ -3109,6 +3111,7 @@ function stageAsks(): Record<string, (message: HostMessage) => void> {
 
 /** Tune (core stage-tune.ts): the element the person clicks, read, traced, drawn and checked once kept. */
 const tune = startTune({
+  asWritten: tag?.hasAttribute(`data-${TUNE_AS_WRITTEN_DATA}`) ?? false,
   own: (node) =>
     !!(
       node.nodeType === Node.ELEMENT_NODE
@@ -3158,6 +3161,9 @@ function tuneAsks(): Record<string, (message: HostMessage) => void> {
       if (said) {
         tune.kept(said.id, said.changes, said.ask, said.by, said.since);
       }
+    },
+    [TUNE_WRITTEN]: () => {
+      tune.written();
     },
   };
 }
