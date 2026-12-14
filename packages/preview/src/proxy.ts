@@ -124,14 +124,7 @@ const rootTag = (page: string): string => {
       ATTRIBUTE_NAME.test(name) &&
       !(NAME_BREAKS.test(name) || HANDLER.test(name) || UNSPELT.test(value))
   );
-  const spelled = own.map(({ name, value }) => {
-    const ascii = attributeValue(value).replaceAll(
-      BEYOND_ASCII,
-      (char) => `&#x${(char.codePointAt(0) ?? 0).toString(16)};`
-    );
-    return ` ${name}="${ascii}"`;
-  });
-  return spelled.length > 0 ? `<html${spelled.join("")}>` : "";
+  return own.length > 0 ? `<html${own.map(asciiAttribute).join("")}>` : "";
 };
 
 /**
@@ -666,6 +659,14 @@ const ATTRIBUTE_ESCAPES: Record<string, string> = {
 /** `value` as it is written in a tag's double-quoted attribute. */
 const attributeValue = (value: string): string =>
   value.replaceAll(/[&"<]/gu, (char) => ATTRIBUTE_ESCAPES[char] ?? char);
+/** An attribute as it is written into a page of any encoding ({@link overlaidPage}): in ASCII alone, anything past it a character reference. */
+const asciiAttribute = ({ name, value }: PageAttribute): string => {
+  const ascii = attributeValue(value).replaceAll(
+    BEYOND_ASCII,
+    (char) => `&#x${(char.codePointAt(0) ?? 0).toString(16)};`
+  );
+  return ` ${name}="${ascii}"`;
+};
 
 /**
  * Where the overlay's tag goes: before anything of the page's that could
@@ -764,24 +765,75 @@ export const injectOverlay = (
   ...as: [data?: Record<string, string>, hash?: string, injected?: InjectedAs]
 ): string => withOverlay(html, overlayMarkup(html, ...as));
 
+/** One attribute CawCo writes into a page. */
+export interface PageAttribute {
+  name: string;
+  value: string;
+}
+
+/** What goes into a page besides the overlay: the data on the overlay's tag, and an attribute on elements of the page's own, each by where its `<` stands in the page's text. */
+export interface PageMarks {
+  data: Record<string, string>;
+  stamps: ReadonlyMap<number, PageAttribute>;
+}
+
+/** What ends a tag's name. */
+const NAME_END = /[\t\n\f\r />]/gu;
+
+/**
+ * `written`, which is page `text` as its server's bytes or as read, with each
+ * of `stamps` after its tag's name. In every encoding whose bytes a page goes
+ * on in (encoding.ts `keepsBytes`) a `<` is itself and no part of another
+ * character, so the nth of the text is the nth of the bytes.
+ */
+const withStamps = (
+  written: string,
+  text: string,
+  stamps: PageMarks["stamps"]
+): string => {
+  let out = "";
+  let from = 0;
+  let at = -1;
+  let read = text.indexOf("<");
+  while (read !== -1) {
+    at = written.indexOf("<", at + 1);
+    const stamp = stamps.get(read);
+    if (stamp) {
+      NAME_END.lastIndex = at + 1;
+      const end = NAME_END.exec(written)?.index ?? written.length;
+      out += written.slice(from, end) + asciiAttribute(stamp);
+      from = end;
+    }
+    read = text.indexOf("<", read + 1);
+  }
+  return out + written.slice(from);
+};
+
 /**
  * A page of an app's own server with the overlay's tag in it
- * ({@link injectOverlay}), as its Content-Type and its body: in the bytes and
- * the encoding its server sent, which its forms post in and which its
- * scripts and sheets that name none are read in, the tag, ASCII alone,
- * written among them. One in UTF-8, or in an encoding ASCII isn't itself in
- * (encoding.ts `keepsBytes`), is written in UTF-8.
+ * ({@link injectOverlay}) and `marks` on it, as its Content-Type and its body:
+ * in the bytes and the encoding its server sent, which its forms post in and
+ * which its scripts and sheets that name none are read in, the tag and the
+ * marks, ASCII alone, written among them. One in UTF-8, or in an encoding
+ * ASCII isn't itself in (encoding.ts `keepsBytes`), is written in UTF-8.
  */
-export function overlaidPage({ bytes, encoding, text }: SentPage): {
+export function overlaidPage(
+  { bytes, encoding, text }: SentPage,
+  { data, stamps }: PageMarks = { data: {}, stamps: new Map() }
+): {
   body: string | Uint8Array<ArrayBuffer>;
   contentType: string;
 } {
+  const overlay = overlayMarkup(text, data);
   if (!keepsBytes(encoding)) {
-    return { body: injectOverlay(text), contentType: typeIn("UTF-8") };
+    return {
+      body: withOverlay(withStamps(text, text, stamps), overlay),
+      contentType: typeIn("UTF-8"),
+    };
   }
   // Each byte one character: what stands before the tag is ASCII but for a comment's words, whose end reads the same.
   const asBytes = Buffer.from(bytes).toString("latin1");
-  const written = withOverlay(asBytes, overlayMarkup(text));
+  const written = withOverlay(withStamps(asBytes, text, stamps), overlay);
   return {
     body: new Uint8Array(Buffer.from(written, "latin1")),
     contentType: typeIn(encoding),

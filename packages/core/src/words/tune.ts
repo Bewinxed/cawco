@@ -115,6 +115,9 @@ export const tuneWords = {
   unserved: (token: string, property: string, served: string) =>
     `The page serves ${property}: ${served} for ${token}, and Tailwind prints it otherwise.`,
   /** A place read off React's fibers in a file edited since the page loaded: the fiber may keep the old code's place. */
+  /** An element with no tag of its own in the project's files (a page's script made it), placed by the nearest one above it that has. */
+  notWrittenThere: (tag: string, place: string, opened: string) =>
+    `This <${tag}> isn't written in the project's files: ${place} opens the <${opened}> it stands in.`,
   placeOld: (file: string) =>
     `${file} changed since the page loaded, so where React says this element is written may be old. Reload the page to tune it.`,
   undoUnread: "Couldn't read what to put back.",
