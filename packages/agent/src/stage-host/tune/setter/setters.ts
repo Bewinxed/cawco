@@ -115,6 +115,8 @@ export interface SetterAsk {
   element: SetterElement;
   /** Walk the element's class even where no winner is a rule's, for This line's places. */
   line?: boolean;
+  /** The custom properties some rule of the page reads, each with the properties of the declarations that read it. */
+  reads?: Readonly<Record<string, readonly string[]>>;
   /** The stylesheet that holds the page's utilities (Tailwind's entry), from the root or absolute; null where none does. */
   utilities: string | null;
   winners: readonly SetterWinner[];
@@ -423,15 +425,25 @@ const SHORTHAND_PARTS: Record<string, readonly string[]> = {
 /** `@property` descriptors Tailwind prints beside a class's rule: not properties of the element. */
 const AT_PROPERTY = new Set(["syntax", "inherits", "initial-value"]);
 
-/** The properties declarations named `written` set besides Tune property `property`'s own; custom properties left out. */
+/**
+ * The properties declarations named `written` set besides Tune property
+ * `property`'s own. A custom property counts where a declaration of
+ * another property reads it on the page (`reads`): tailwind-super-corners'
+ * `--sc-gap`, which `p-space-2` sets beside its padding and the concentric
+ * radius of what it holds reads through `--sc-odd`. One nothing reads,
+ * or only the property's own declarations read (Tailwind's `--tw-shadow`,
+ * composed into `box-shadow`), goes with the property.
+ */
 function othersOf(
   written: readonly string[],
-  property: TuneProperty
+  property: TuneProperty,
+  reads: Readonly<Record<string, readonly string[]>>
 ): string[] {
   const own = ownNames(property);
   const others = new Set<string>();
   for (const name of written) {
-    if (name.startsWith("--") || AT_PROPERTY.has(name)) {
+    const readers = name.startsWith("--") ? (reads[name] ?? []) : null;
+    if (AT_PROPERTY.has(name) || readers?.every((reader) => own.has(reader))) {
       continue;
     }
     const parts = own.has(name) ? (SHORTHAND_PARTS[name] ?? []) : [name];
@@ -616,6 +628,8 @@ interface Context {
   /** The classes the active and absence proofs read; null where none can be. */
   onElement: ReadonlySet<string> | null;
   reach: Reach | null;
+  /** The custom properties some rule of the page reads ({@link SetterAsk}). */
+  reads: Readonly<Record<string, readonly string[]>>;
   start: Start | null;
   startSaid: string;
   tw: Tailwind | null;
@@ -700,7 +714,11 @@ const utilityAnswer = Effect.fnUntraced(function* (
         token,
         setter: found,
         remove: removeOf(
-          othersOf(writtenNames(ctx.tw, found.applied.name), property),
+          othersOf(
+            writtenNames(ctx.tw, found.applied.name),
+            property,
+            ctx.reads
+          ),
           "shared"
         ),
       };
@@ -710,7 +728,10 @@ const utilityAnswer = Effect.fnUntraced(function* (
         longhand,
         token,
         setter: found,
-        remove: removeOf(othersOf([found.found.property], property), "shared"),
+        remove: removeOf(
+          othersOf([found.found.property], property, ctx.reads),
+          "shared"
+        ),
       };
   }
 });
@@ -780,7 +801,7 @@ function literalAnswer(
           (route) => route.merges.length > 0
         ),
         remove: removeOf(
-          othersOf(writtenNames(ctx.tw, token), property),
+          othersOf(writtenNames(ctx.tw, token), property, ctx.reads),
           setter.stands
         ),
         lineMerges: lineMergesOf(
@@ -907,6 +928,7 @@ export const settersOf = Effect.fn("settersOf")(function* (
   const ctx: Context = {
     css: yield* project.postcss,
     entry,
+    reads: ask.reads ?? {},
     onElement: classesOn(ask.element, start, reach),
     reach,
     start,
