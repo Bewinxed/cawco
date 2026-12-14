@@ -18,9 +18,14 @@ export const tuneWords = {
   /** The element's class isn't written in any file the trace reached. */
   notFound: (name: string, at: string) =>
     `\`${name}\` isn't in ${at} or anything it reads.`,
-  /** The element carries no source line (an app whose framework marks none). */
-  noStamp:
-    "Elements have no source lines. Add the stamp plugin to this app's dev config.",
+  /** This element carries no source line (drawn by a script, or a library root that lost its stamp): only a rule in a stylesheet can be written for it. */
+  noLine: "This element has no source line.",
+  /** The page's cascade read can't name what sets the value (a browser style, a rule it can't copy, a script that strips Tune's mark). */
+  unseen: "Something this page can't read sets this.",
+  /** The change would stand where Tune can't prove it wins (a class whose rule has a shape of its own). */
+  unproven: "Can't prove this change wins here.",
+  /** The change is written for other widths than the one drawn now. */
+  outOfBand: "This change doesn't reach this width.",
   /** Its rule is in a sheet of another origin, which a page can't read. */
   crossOrigin: (sheet: string) => `This page can't read ${sheet}.`,
   /** Its rule is in a sheet no file stands behind (a CSS-in-JS runtime's, the browser's). */

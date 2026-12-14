@@ -1,20 +1,29 @@
 /**
- * Tune in the page (core stage-tune.ts): on a design graph's stage and on
- * a preview of a running app alike, the element the person clicks read
- * whole (each of its six values, by the browser's own cascade, tune-
- * cascade.ts), traced by the stage host through the hub on this page's
- * origin, and answered to the panel with its steps resolved where the
- * element resolves them, each scope's reach counted, and each scope proven
- * to move the element before it is offered. A step is drawn live by a rule
- * the page owns, put where the written change will stand and selecting the
- * reach by `data-cawco-tune`; a drag changes only that rule. A rule lost to
- * a Vite CSS update is put back as the update lands (condition 4).
+ * Tune in the page (core stage-tune.ts; plan v3 §3.1, 3.2, 3.5a, 7): on a
+ * design graph's stage and on a preview of a running app alike.
+ *
+ * A pick is cut into tasks, each its own, the newest pick cancelling an
+ * older one between any two:
+ * 0. the press: the element chosen, its outline and handles drawn from its
+ *    box, before any style read and before the host is asked;
+ * 1. the read: the browser's own cascade asked through the probe sheet
+ *    (tune-cascade.ts, tune-cascade-read.ts), with no stylesheet changed;
+ * 2. the width flag: which values another width sets;
+ * 3. the ask: the stage host traces the winners through the hub on this
+ *    page's origin;
+ * 4. the offers: each scope's sources proven to win (tune-proofs.ts) and
+ *    to move the element (a measure node in it), what a removal falls back
+ *    to, and who each moves, said to the panel.
+ * A host's late or failed answer changes the offers; the marks stay.
+ *
+ * A step is drawn as its declarations set inline with `!important` on each
+ * element it moves (tune-draw.ts). After the probe sheet is installed, Tune
+ * inserts, edits and deletes no rule and adds or removes no sheet.
  */
 
 import { isA, styleOf, viewOf } from "@cawco/core/realm";
 import {
   emptyGripStates,
-  isColorProperty,
   isRemoveStep,
   longhandOf,
   manualValueOf,
@@ -33,6 +42,7 @@ import {
   type TuneChange,
   type TuneChecked,
   type TuneCovers,
+  type TuneDeclared,
   type TuneFallback,
   type TuneGripped,
   type TuneHeld,
@@ -66,18 +76,33 @@ import { tuneWords as words } from "@cawco/core/words/tune";
 import { artifact } from "./artifact";
 import { deepElementAt, frameWindows } from "./frames";
 import {
-  type Candidate,
-  candidatesOf,
-  type Declaring,
-  declaredOf,
-  invalidateCascade,
-  namesOf,
-  type RuleList,
-  runnersUp,
-  selectorHasClass,
-  widthCondition,
-  winnersBatch,
+  Cascade,
+  type Declaration,
+  glideRule,
+  nextTask,
+  type Root,
 } from "./tune-cascade";
+import {
+  inheritsLonghand,
+  logicalNamesOf,
+  shorthandsOf,
+  varOf,
+} from "./tune-cascade-names";
+import {
+  type Answer,
+  chainOf,
+  flatParent,
+  type Link,
+  type Reached,
+  type Read,
+  read,
+  readImportant,
+  readMany,
+  readProofs,
+  rootOf,
+  type Setter,
+  stands,
+} from "./tune-cascade-read";
 import {
   callsOf,
   ladderOf,
@@ -86,7 +111,9 @@ import {
   pickRung,
   stampOf,
 } from "./tune-choose";
+import { Drawings } from "./tune-draw";
 import { tuneMarks } from "./tune-marks";
+import { type Fallback, fallbackOf, itWins, shownSetter } from "./tune-proofs";
 
 /** What the tuner reaches of the overlay: its word to the panel, whether a node is the overlay's own, and the shadow root its marks are drawn in. */
 export interface TuneDeps {
@@ -95,10 +122,6 @@ export interface TuneDeps {
   shadow: ShadowRoot;
 }
 
-/** The attribute the reach of a drawn change carries, a token per change. */
-const MARKER = "data-cawco-tune";
-/** The tuner's own sheet: a change drawn as a style on the element (`inline`) stands here, over every rule. */
-const OWN_SHEET = "cawcoTuneSheet";
 const GLIDE_ATTR = "data-cawco-tune-glide";
 const GLIDE_MS = 380;
 const GLIDE_PROPS = [
@@ -116,6 +139,7 @@ const GLIDE_PROPS = [
   "outline-color",
   "box-shadow",
 ];
+/** The glide's transition: adopted with the probe sheet (tune-cascade.ts), so a drawing adds no sheet. */
 const GLIDE_CSS = `[${GLIDE_ATTR}]{transition:${GLIDE_PROPS.map((prop) => `${prop} var(--duration-slow,320ms) var(--ease-out,cubic-bezier(0.23,1,0.32,1))`).join(",")}!important}@media (prefers-reduced-motion:reduce){[${GLIDE_ATTR}]{transition:none!important}}`;
 /** How long the page waits for a kept change's files to reach it before it answers unseen. Ours: a Vite update lands in well under a second. */
 const KEPT_WAIT_MS = 8000;
@@ -127,17 +151,16 @@ const KEPT_READ_MS = 100;
 const KEPT_RELOAD_MS = 500;
 /** Where a kept change's check waits out a full reload of the page. */
 const KEPT_KEY = "cawco-tune-kept";
-/** How far a value is followed from variable to variable. Ours: past any theme's chain of aliases. */
-const HOPS = 4;
+/** How long the page's sheets stand still after a change before their probe sheet is built again, ms. Ours: a Vite update lands its sheets within a frame or two. */
+const SETTLE_MS = 120;
+/** Reach elements read per task when a control is first used (3.5a.1): each batch one recalculation of its chains. Ours: the rail's 51 rows in two. */
+const GATE_BATCH = 32;
 
 const KEBAB = /-([a-z])/gu;
+const IMPORTANT = /!\s*important/u;
 const LEADING_SLASHES = /^\/+/u;
-/** The first class selector in a class's CSS: the class a preview gives the reach's marker (avoids matching decimals like `40.5rem` in a media query). */
-const CLASS_SELECTOR =
-  /(?:^|[\s{,>+~(])\.((?:\\.|[A-Za-z_-]|\P{ASCII})(?:\\.|[^\s{}:.,>+~[\]()\\])*)/u;
-/** Trailing `@property` blocks Tailwind appends to compiled utilities (invalid inside `@layer utilities` and rejected as a second rule by `insertRule`). */
-const PROPERTY_AT_RULE = /@property\s+--[\w-]+\s*\{[^{}]*\}/gu;
-const VAR_ONLY = /^var\(\s*(--[\w-]+)\s*(?:,[\s\S]*)?\)$/u;
+const SELECTOR_BOUNDARY = /[\s,.:[>+~){#]/u;
+
 /** An element as a holder of a value it hands down (core stage-tune `TuneHolder`); null where it carries no stamp. */
 const holderOf = (el: Element): TuneHolder | null => {
   const stamp = stampOf(el);
@@ -157,20 +180,27 @@ const holderOf = (el: Element): TuneHolder | null => {
  * draw in a document of their own (the stage host's canvas frame-doc.ts),
  * while this overlay runs in the canvas page above them.
  */
-const documents = (): Document[] => [
-  document,
-  ...frameWindows(document).map((view) => view.document),
-];
+let documentsKept: Document[] | null = null;
+const documents = (): Document[] => {
+  if (!documentsKept) {
+    documentsKept = [
+      document,
+      ...frameWindows(document).map((view) => view.document),
+    ];
+    // Kept for the task that asked: a frame added after it is met by the next.
+    queueMicrotask(() => {
+      documentsKept = null;
+    });
+  }
+  return documentsKept;
+};
 
 /** The drawing an element stands in on a design graph (its story's body), else its document's root. */
 const frameOf = (el: Element): Element =>
   el.closest("[data-cawco-story]") ?? el.ownerDocument.documentElement;
 
-/** The width an element is drawn at: its own window's, which its media queries answer (a width's document is as wide as its width). */
+/** The width an element is drawn at: its own window's, which its media queries answer. */
 const widthOf = (el: Element): number => viewOf(el).innerWidth;
-
-const varOf = (text: string): string | null =>
-  text.trim().match(VAR_ONLY)?.[1] ?? null;
 
 /** A refusal the page itself makes. */
 const refusalOf = (code: string, said: string): TuneRefusal => ({
@@ -180,210 +210,68 @@ const refusalOf = (code: string, said: string): TuneRefusal => ({
   pin: "",
 });
 
-/* --- Reading an element's values --------------------------------------- */
-
-/** One side's winner as the cascade gave it, with where its value inherits from. */
-interface SideWon {
-  /** The element the winning declaration stands on. */
-  at: Element;
-  names: string[];
-  /** The sheets whose rules couldn't be read (another origin's): one of them may hold the winner. */
-  unread: string[];
-  widths: boolean;
-  winner: Candidate | "inline" | null;
-}
-
-/** Whether a property's value passes from parent to child: an unset one inherits from the nearest ancestor that sets it. */
-const inherits = (property: string): boolean =>
-  property === "font-size" || property === "color" || property.startsWith("--");
-
-/** The declaration that gives `el` longhand `longhand`, following inheritance up where nothing on it sets an inherited property. */
-interface WonState {
-  at: Element;
-  index: number;
-  longhand: string;
-  unread: Set<string>;
-  widths: boolean;
-}
-
-/** Advances one active longhand state after its cascade wave; returns true if it finished. */
-function settleWonState(
-  el: Element,
-  st: WonState,
-  names: string[],
-  winner: SideWon["winner"],
-  results: (SideWon | null)[]
-): boolean {
-  const keyword = winner && winner !== "inline" ? winner.value.trim() : "";
-  const handed =
-    keyword === "inherit" || (keyword === "unset" && inherits(st.longhand));
-  if ((winner && !handed) || !inherits(st.longhand)) {
-    results[st.index] = {
-      at: st.at,
-      names,
-      unread: [...st.unread],
-      winner: handed ? null : winner,
-      widths: st.widths,
-    };
-    return true;
-  }
-  if (st.at.parentElement) {
-    st.at = st.at.parentElement;
-    return false;
-  }
-  results[st.index] = {
-    at: el,
-    names: namesOf(el, st.longhand),
-    unread: [...st.unread],
-    winner: null,
-    widths: st.widths,
-  };
-  return true;
-}
-
-/** Resolves many `(el, longhand)` cascade winners in batched CSSOM passes instead of one full recalc per property. */
-function wonForBatch(el: Element, longhands: readonly string[]): SideWon[] {
-  const results: (SideWon | null)[] = longhands.map(() => null);
-  let active: WonState[] = longhands.map((longhand, index) => ({
-    index,
-    longhand,
-    at: el,
-    widths: false,
-    unread: new Set<string>(),
-  }));
-  while (active.length > 0) {
-    const queries = active.map((st) => {
-      const names = namesOf(st.at, st.longhand);
-      const found = candidatesOf(st.at, names);
-      for (const one of found.unread) {
-        st.unread.add(one);
-      }
-      st.widths ||= found.candidates.some((one) =>
-        one.conditions.some(widthCondition)
-      );
-      return { el: st.at, names, candidates: found.candidates };
-    });
-    const wonList = winnersBatch(queries);
-    active = active.filter((st, i) => {
-      const query = queries[i];
-      const won = wonList[i];
-      return (
-        Boolean(query && won) &&
-        !settleWonState(el, st, query.names, won.winner, results)
-      );
-    });
-  }
-  return results.map(
-    (one, i) =>
-      one ?? {
-        at: el,
-        names: namesOf(el, longhands[i] ?? ""),
-        unread: [],
-        winner: null,
-        widths: false,
-      }
-  );
-}
-
-/**
- * Whether an animation or a transition holds `longhand` on `el` now: its
- * value is the animation's, not the declaration's, until it ends.
- */
-function animated(el: Element, longhand: string): boolean {
-  const camel = longhand.replace(KEBAB, (_, c: string) => c.toUpperCase());
-  return el.getAnimations().some((one) => {
-    if (one.playState !== "running") {
+/** Whether `selector` contains class token `.${name}` at a token boundary (so `.text-tx` does not match `.text-tx-2`). */
+function selectorHasClass(selector: string, name: string): boolean {
+  const token = `.${CSS.escape(name)}`;
+  let from = 0;
+  for (;;) {
+    const at = selector.indexOf(token, from);
+    if (at === -1) {
       return false;
     }
-    if (isA(one, "CSSTransition")) {
-      return (
-        one.transitionProperty === longhand ||
-        longhand.startsWith(`${one.transitionProperty}-`)
-      );
+    const next = selector[at + token.length];
+    if (next === undefined || SELECTOR_BOUNDARY.test(next)) {
+      return true;
     }
-    const effect = one.effect as KeyframeEffect | null;
-    return (effect?.getKeyframes() ?? []).some(
-      (frame) => camel in frame || longhand in frame
-    );
-  });
-}
-
-interface ChainCursor {
-  index: number;
-  side: SideWon;
-  variable: string | null;
-}
-
-/** Resolves one batch of custom property tokens into a token -> SideWon map. */
-function resolveTokenMap(
-  el: Element,
-  tokens: readonly string[]
-): Map<string, SideWon> {
-  const unique = [...new Set(tokens)];
-  const resolved = wonForBatch(el, unique);
-  const byToken = new Map<string, SideWon>();
-  for (let i = 0; i < unique.length; i += 1) {
-    const tok = unique[i];
-    const won = resolved[i];
-    if (tok && won) {
-      byToken.set(tok, won);
-    }
+    from = at + token.length;
   }
-  return byToken;
 }
 
-/** Follows variable chains for many parts together, running one batched cascade pass per hop depth. */
-function chainsOfBatch(
-  el: Element,
-  firsts: readonly SideWon[]
-): { chain: TuneLink[]; won: SideWon[] }[] {
-  const out = firsts.map(() => ({
-    chain: [] as TuneLink[],
-    won: [] as SideWon[],
-  }));
-  let active: ChainCursor[] = firsts.map((side, index) => ({
-    index,
-    side,
-    variable: null,
-  }));
-  for (let hop = 0; hop <= HOPS && active.length > 0; hop += 1) {
-    const needNext: { index: number; token: string }[] = [];
-    for (const item of active) {
-      const target = out[item.index];
-      if (!target) {
-        continue;
-      }
-      const set = declaredOf(item.side.at, item.side.names, item.side.winner);
-      const token = varOf(set.kind === "default" ? "" : set.text);
-      target.chain.push({
-        variable: item.variable,
-        set,
-        token,
-        holder: item.side.at === el ? null : holderOf(item.side.at),
-      });
-      target.won.push(item.side);
-      if (token && hop < HOPS) {
-        needNext.push({ index: item.index, token });
-      }
-    }
-    if (needNext.length === 0) {
-      break;
-    }
-    const byToken = resolveTokenMap(
-      el,
-      needNext.map((one) => one.token)
-    );
-    active = needNext.flatMap((item) => {
-      const next = byToken.get(item.token);
-      return next?.winner
-        ? [{ index: item.index, side: next, variable: item.token }]
-        : [];
-    });
+/** A setter's value as declared. */
+const valueOfSetter = (setter: Setter): string =>
+  setter.kind === "rule" ? setter.declaration.value : setter.value;
+
+/** A link as the host reads a declaration (core stage-tune `TuneDeclared`). */
+function declaredOf(link: Link): TuneDeclared {
+  const { setter, holder } = link;
+  if (!setter) {
+    return { kind: "default" };
   }
-  return out;
+  if (setter.kind === "inline") {
+    return { kind: "inline", property: setter.declared, text: setter.value };
+  }
+  const { declaration } = setter;
+  const { entry } = declaration;
+  const top = entry.nested[0] ?? entry.selector;
+  return {
+    kind: "rule",
+    sheet: entry.sheet,
+    selector: entry.selector,
+    nested: entry.nested,
+    conditions: entry.conditions,
+    property: declaration.declared,
+    text: declaration.value,
+    important: declaration.important,
+    classes: holder
+      ? [...holder.classList].filter(
+          (one) =>
+            selectorHasClass(top, one) || selectorHasClass(entry.selector, one)
+        )
+      : [],
+  };
 }
 
-/** A part's identity: the declaration that sets it (one rule's one name, the inline style, or nothing), on the element it stands on. */
+/** A setter's identity: its rule's number and the name it is written under, the inline style's, or none. */
+const setterKey = (setter: Setter | null): string => {
+  if (!setter) {
+    return "none";
+  }
+  return setter.kind === "inline"
+    ? `inline:${setter.declared}`
+    : `${setter.declaration.entry.number}:${setter.declaration.declared}`;
+};
+
+/** An element's identity, for grouping the sides one declaration sets. */
 const identities = new WeakMap<object, number>();
 let identity = 0;
 const idOf = (one: object): number => {
@@ -395,211 +283,90 @@ const idOf = (one: object): number => {
   }
   return id;
 };
-/** What sets a side, as one key: the rule's one name, the inline style, or nothing. */
-const setKey = (winner: SideWon["winner"]): string => {
-  if (winner === null) {
-    return "none";
+
+/** What sets a part, as one key: the first link's holder and setter, or why it can't be read. */
+const answerKey = (answer: Answer): string => {
+  if (answer.kind === "unseen") {
+    return `unseen:${answer.reason}`;
   }
-  return winner === "inline"
-    ? "inline"
-    : `${idOf(winner.rule)}#${winner.declared}`;
+  const [first] = answer.links;
+  return first
+    ? `${first.holder ? idOf(first.holder) : 0}:${setterKey(first.setter)}`
+    : "none";
 };
-const sameSet = (side: SideWon): string =>
-  `${idOf(side.at)}:${setKey(side.winner)}`;
 
-/** One part read: the host's winner, the field it is of, and each link's rule as the page holds it. */
-interface ReadPart {
-  field: string;
-  /** Each link's winning side as the cascade gave it, by its place in the chain. */
-  links: SideWon[];
-  winner: TuneWinner;
-}
-
-interface GroupedPart {
-  field: string;
-  first: SideWon;
-  property: TuneProperty;
-  sides: TuneSide[];
-}
-
-/** Collects every `(property, field, side)` longhand slot in canonical order. */
-function collectPartSlots(): {
-  field: string;
-  longhand: string;
-  property: TuneProperty;
-  side: TuneSide;
-}[] {
-  const slots: {
-    field: string;
-    longhand: string;
-    property: TuneProperty;
-    side: TuneSide;
-  }[] = [];
-  for (const property of TUNE_PROPERTIES) {
-    for (const { field, sides } of TUNE_FIELDS[property]) {
-      for (const side of sides as readonly TuneSide[]) {
-        slots.push({
-          property,
-          field,
-          side,
-          longhand: longhandOf(property, side),
-        });
-      }
-    }
-  }
-  return slots;
-}
-
-/** Groups one field's resolved sides by their winning setter. */
-function groupFieldSides(
-  property: TuneProperty,
-  field: string,
-  sides: readonly TuneSide[],
-  wonSlots: readonly SideWon[],
-  start: number
-): GroupedPart[] {
-  const groups = new Map<string, { first: SideWon; sides: TuneSide[] }>();
-  for (let i = 0; i < sides.length; i += 1) {
-    const side = sides[i];
-    const won = wonSlots[start + i];
-    if (!(side && won)) {
+/** Which longhands an animation or a transition holds on `el` now: their values are the animation's until it ends. */
+function animatedOn(el: Element): Set<string> {
+  const out = new Set<string>();
+  for (const one of el.getAnimations()) {
+    if (one.playState !== "running") {
       continue;
     }
-    const key = sameSet(won);
-    const had = groups.get(key);
-    if (had) {
-      had.sides.push(side);
-    } else {
-      groups.set(key, { first: won, sides: [side] });
+    if (isA(one, "CSSTransition")) {
+      out.add(one.transitionProperty);
+      continue;
     }
-  }
-  return [...groups.values()].map(({ first, sides: partSides }) => ({
-    property,
-    field,
-    first,
-    sides: partSides,
-  }));
-}
-
-/** Every part of an element's tunable values: resolved in batched cascade passes, then grouped by setter. */
-function readParts(el: Element): ReadPart[] {
-  const slots = collectPartSlots();
-  const wonSlots = wonForBatch(
-    el,
-    slots.map((one) => one.longhand)
-  );
-  const grouped: GroupedPart[] = [];
-  let cursor = 0;
-  for (const property of TUNE_PROPERTIES) {
-    for (const { field, sides } of TUNE_FIELDS[property]) {
-      grouped.push(
-        ...groupFieldSides(
-          property,
-          field,
-          sides as readonly TuneSide[],
-          wonSlots,
-          cursor
-        )
-      );
-      cursor += sides.length;
-    }
-  }
-  const chains = chainsOfBatch(
-    el,
-    grouped.map((one) => one.first)
-  );
-  const computed = styleOf(el);
-  return grouped.map((item, i) => {
-    const chainEntry = chains[i] ?? { chain: [], won: [item.first] };
-    return {
-      field: item.field,
-      links: chainEntry.won,
-      winner: {
-        property: item.property,
-        sides: item.sides,
-        value: computed.getPropertyValue(
-          longhandOf(item.property, item.sides[0] ?? "all")
-        ),
-        chain: chainEntry.chain,
-        widths: item.first.widths,
-      },
-    };
-  });
-}
-
-/** The custom properties one block declares. */
-const customIn = (style: CSSStyleDeclaration, into: Set<string>): void => {
-  for (let at = 0; at < style.length; at += 1) {
-    const name = style.item(at);
-    if (name.startsWith("--")) {
-      into.add(name);
-    }
-  }
-};
-
-/** The custom properties a list of rules declares, its nested rules' too; a keyframe's are an animation's, never an element's. */
-function customsIn(rules: CSSRuleList, into: Set<string>): void {
-  for (const rule of rules) {
-    if ("style" in rule && !isA(rule, "CSSKeyframeRule")) {
-      customIn(rule.style as CSSStyleDeclaration, into);
-    }
-    if (isA(rule, "CSSGroupingRule") || isA(rule, "CSSStyleRule")) {
-      customsIn(rule.cssRules, into);
-    }
-  }
-}
-
-/** The custom properties each document's sheets declare, read once per sheets' change. */
-let declaredKept = new WeakMap<Document, string[]>();
-function declaredNames(doc: Document): string[] {
-  const kept = declaredKept.get(doc);
-  if (kept) {
-    return kept;
-  }
-  const names = new Set<string>();
-  for (const sheet of doc.styleSheets) {
-    try {
-      customsIn(sheet.cssRules, names);
-    } catch {
-      // Another origin's: not read.
-    }
-  }
-  const read = [...names];
-  declaredKept.set(doc, read);
-  return read;
-}
-
-/** `doc`'s utilities: the sheet and the `@layer utilities` block Tailwind writes its classes in; null where none stands. */
-function utilitiesBlock(doc: Document): {
-  block: CSSLayerBlockRule;
-  sheet: CSSStyleSheet;
-} | null {
-  let found: { block: CSSLayerBlockRule; sheet: CSSStyleSheet } | null = null;
-  const visit = (rules: CSSRuleList, sheet: CSSStyleSheet) => {
-    for (const rule of rules) {
-      if (isA(rule, "CSSLayerBlockRule") && rule.name === "utilities") {
-        found = { block: rule, sheet };
-      } else if (isA(rule, "CSSGroupingRule") && !isA(rule, "CSSStyleRule")) {
-        visit(rule.cssRules, sheet);
+    const effect = one.effect as KeyframeEffect | null;
+    for (const frame of effect?.getKeyframes() ?? []) {
+      for (const key of Object.keys(frame)) {
+        out.add(key.replace(/[A-Z]/gu, (c) => `-${c.toLowerCase()}`));
       }
     }
-  };
-  for (const sheet of doc.styleSheets) {
-    try {
-      visit(sheet.cssRules, sheet);
-    } catch {
-      // Another origin's: not read.
-    }
   }
-  return found;
+  return out;
 }
 
-const sheetFile = (sheet: CSSStyleSheet): string | null => {
-  const node = sheet.ownerNode;
-  return isA(node, "HTMLElement")
-    ? (node.dataset.viteDevId ?? sheet.href)
-    : sheet.href;
-};
+const heldBy = (animated: ReadonlySet<string>, longhand: string): boolean =>
+  [...animated].some(
+    (one) =>
+      one === longhand ||
+      one === "all" ||
+      longhand.startsWith(`${one}-`) ||
+      shorthandsOf(longhand).includes(one) ||
+      one.replace(KEBAB, (_, c: string) => c.toUpperCase()) === longhand
+  );
+
+/** Where a running transition of `longhand` on `el` ends (the glide eases a drawing in, so the computed value starts at the old one); null where none runs. */
+function transitionEnd(el: Element, longhand: string): string | null {
+  const camel = longhand.replace(KEBAB, (_, c: string) => c.toUpperCase());
+  for (const one of el.getAnimations()) {
+    if (
+      isA(one, "CSSTransition") &&
+      one.transitionProperty === longhand &&
+      one.playState === "running"
+    ) {
+      const frames =
+        (one.effect as KeyframeEffect | null)?.getKeyframes() ?? [];
+      const end = frames.at(-1)?.[camel];
+      if (typeof end === "string") {
+        return end;
+      }
+    }
+  }
+  return null;
+}
+
+/** The value `el` is moving `longhand` to: a running transition's end, else what it computes now. */
+function settledValue(el: Element, longhand: string): string {
+  return transitionEnd(el, longhand) ?? styleOf(el).getPropertyValue(longhand);
+}
+
+/**
+ * The value the chosen element settles at for `part`: a transition's end on
+ * it, or on the element it inherits the part from (a drawing there glides,
+ * and the element follows it frame by frame), else what it computes now.
+ */
+function settledPart(el: Element, part: ChosenPart): string {
+  const holder = part.answer.links[0]?.holder ?? null;
+  const path = holder && holder !== el ? walkedOf(el, part) : [el];
+  for (const at of path) {
+    const end = transitionEnd(at, part.longhand);
+    if (end !== null) {
+      return end;
+    }
+  }
+  return styleOf(el).getPropertyValue(part.longhand);
+}
 
 /* --- Steps where the element resolves them ---------------------------- */
 
@@ -628,7 +395,12 @@ interface ProbeNode {
 }
 
 const measureKindOf = (property: TuneProperty): MeasureKind => {
-  if (isColorProperty(property)) {
+  if (
+    property === "color" ||
+    property === "background-color" ||
+    property === "border-color" ||
+    property === "outline-color"
+  ) {
     return "color";
   }
   if (property === "font-size") {
@@ -656,6 +428,19 @@ const measureKeyOf = (
   token: string
 ): string => `${kind}:${kind === "length" ? longhand : ""}:${token}`;
 
+const MEASURE_STYLE =
+  "display:block!important;transition:none!important;animation:none!important";
+const WRAP_STYLE =
+  "position:absolute!important;inset-block-start:0!important;inset-inline-start:0!important;inline-size:0!important;block-size:0!important;overflow:hidden!important;visibility:hidden!important;pointer-events:none!important;contain:strict!important;transition:none!important;animation:none!important";
+
+/** A hidden box inside `el`, its measure nodes appended to it. */
+const wrapIn = (el: Element): HTMLElement => {
+  const wrap = el.ownerDocument.createElement("cawco-tune-measure");
+  wrap.setAttribute("aria-hidden", "true");
+  wrap.style.cssText = WRAP_STYLE;
+  return wrap;
+};
+
 function createMeasureProbe(
   wrap: HTMLElement,
   property: TuneProperty,
@@ -665,8 +450,7 @@ function createMeasureProbe(
 ): ProbeNode {
   const doc = wrap.ownerDocument;
   const child = doc.createElement("cawco-tune-measure");
-  child.style.cssText =
-    "display:block!important;transition:none!important;animation:none!important";
+  child.style.cssText = MEASURE_STYLE;
   if (kind === "color") {
     const holder = doc.createElement("cawco-tune-measure");
     holder.style.setProperty("color", SENTINEL.color, "important");
@@ -680,8 +464,7 @@ function createMeasureProbe(
     holder.style.setProperty("font-size", SENTINEL["font-size"], "important");
     child.style.setProperty("font", `var(${token})`);
     const fallback = doc.createElement("cawco-tune-measure");
-    fallback.style.cssText =
-      "display:block!important;transition:none!important;animation:none!important";
+    fallback.style.cssText = MEASURE_STYLE;
     fallback.style.setProperty("font-size", `var(${token})`);
     holder.append(child, fallback);
     wrap.append(holder);
@@ -718,20 +501,61 @@ function readMeasureProbe(probe: ProbeNode): string {
   return probe.kind === "shadow" && got === "none" ? "" : got;
 }
 
-/**
- * Resolves all properties' scales where `el` resolves them in ONE single DOM
- * append and ONE style recalculation, deduplicating tokens shared by sibling
- * properties (e.g. padding/margin/gap, color/background/border/outline).
- */
-function resolvedAll(
-  el: Element,
-  scales: Partial<Record<TuneProperty, { name: string; token: string }[]>>
-): Map<TuneProperty, TuneStep[]> {
-  const wrap = el.ownerDocument.createElement("cawco-tune-measure");
-  wrap.setAttribute("aria-hidden", "true");
-  wrap.style.cssText =
-    "position:absolute!important;inset-block-start:0!important;inset-inline-start:0!important;inline-size:0!important;block-size:0!important;overflow:hidden!important;visibility:hidden!important;pointer-events:none!important;contain:strict!important;transition:none!important;animation:none!important";
+/** One source's declarations on a measure node (proof 4, "it moves"): what the element's longhand would compute with them. */
+interface MoveJob {
+  declarations: readonly (readonly [string, string])[];
+  key: string;
+  longhand: string;
+  property: TuneProperty;
+}
 
+/**
+ * Every property's steps resolved where `el` resolves them, and each
+ * source's declarations measured there (proof 4's "it moves"), in one
+ * append and one style recalculation.
+ */
+function measured(
+  el: Element,
+  scales: Partial<Record<TuneProperty, { name: string; token: string }[]>>,
+  jobs: readonly MoveJob[]
+): { moved: Map<string, string>; steps: Map<TuneProperty, TuneStep[]> } {
+  const wrap = wrapIn(el);
+  const probes = stepProbes(wrap, scales);
+  const nodes = new Map(
+    jobs.map((job) => [job.key, jobNode(wrap, job)] as const)
+  );
+  const values = new Map<string, string>();
+  const moved = new Map<string, string>();
+  if (probes.size > 0 || nodes.size > 0) {
+    el.append(wrap);
+    try {
+      for (const [key, probe] of probes) {
+        values.set(key, readMeasureProbe(probe));
+      }
+      for (const job of jobs) {
+        const node = nodes.get(job.key);
+        if (node) {
+          moved.set(job.key, styleOf(node).getPropertyValue(job.longhand));
+        }
+      }
+    } finally {
+      wrap.remove();
+    }
+  }
+  const steps = new Map<TuneProperty, TuneStep[]>(
+    TUNE_PROPERTIES.map((property) => [
+      property,
+      resolvedSteps(property, scales[property] ?? [], values),
+    ])
+  );
+  return { moved, steps };
+}
+
+/** One measure node per distinct step of every scale, appended to `wrap`, by its key. */
+function stepProbes(
+  wrap: HTMLElement,
+  scales: Partial<Record<TuneProperty, { name: string; token: string }[]>>
+): Map<string, ProbeNode> {
   const probes = new Map<string, ProbeNode>();
   for (const property of TUNE_PROPERTIES) {
     const kind = measureKindOf(property);
@@ -746,52 +570,52 @@ function resolvedAll(
       }
     }
   }
-
-  const values = new Map<string, string>();
-  if (probes.size > 0) {
-    el.append(wrap);
-    try {
-      for (const [key, probe] of probes) {
-        values.set(key, readMeasureProbe(probe));
-      }
-    } finally {
-      wrap.remove();
-    }
-  }
-
-  const out = new Map<TuneProperty, TuneStep[]>();
-  for (const property of TUNE_PROPERTIES) {
-    const kind = measureKindOf(property);
-    const longhand = measureLonghandOf(property, kind);
-    const resolvedSteps: TuneStep[] = (scales[property] ?? []).map((step) => ({
-      ...step,
-      value: values.get(measureKeyOf(kind, longhand, step.token)) ?? "",
-    }));
-    const numeric = !isColorProperty(property) && property !== "box-shadow";
-    out.set(
-      property,
-      numeric
-        ? [...resolvedSteps].sort(
-            (a, b) =>
-              (Number.parseFloat(a.value) || Number.POSITIVE_INFINITY) -
-              (Number.parseFloat(b.value) || Number.POSITIVE_INFINITY)
-          )
-        : resolvedSteps
-    );
-  }
-  return out;
+  return probes;
 }
 
-/** Resolves a manual CSS value (e.g. `13px`, `1rem`, `#2b2926`, `none`) on a probe inside `el` to compare after a keep. */
+/** A source's measure node (proof 4, "it moves"): its declarations, with the style a width needs to show. */
+function jobNode(wrap: HTMLElement, job: MoveJob): HTMLElement {
+  const node = wrap.ownerDocument.createElement("cawco-tune-measure");
+  node.style.cssText = MEASURE_STYLE;
+  if (job.property === "border-width") {
+    node.style.setProperty("border-style", "solid", "important");
+  } else if (job.property === "outline-width") {
+    node.style.setProperty("outline-style", "solid", "important");
+  }
+  for (const [name, value] of job.declarations) {
+    node.style.setProperty(name, value);
+  }
+  wrap.append(node);
+  return node;
+}
+
+/** A property's steps with the values the element resolves them to; a length's or a size's in order of size. */
+function resolvedSteps(
+  property: TuneProperty,
+  scale: { name: string; token: string }[],
+  values: Map<string, string>
+): TuneStep[] {
+  const kind = measureKindOf(property);
+  const longhand = measureLonghandOf(property, kind);
+  const resolved = scale.map((step) => ({
+    ...step,
+    value: values.get(measureKeyOf(kind, longhand, step.token)) ?? "",
+  }));
+  const size = (step: TuneStep) =>
+    Number.parseFloat(step.value) || Number.POSITIVE_INFINITY;
+  return kind === "length" || kind === "font"
+    ? resolved.sort((a, b) => size(a) - size(b))
+    : resolved;
+}
+
+/** Resolves a manual CSS value (`13px`, `1rem`, `#2b2926`, `none`) on a probe inside `el` to compare after a keep. */
 function measureRaw(
   el: Element,
   property: TuneProperty,
   value: string
 ): string {
-  const probe = el.ownerDocument.createElement("cawco-tune-measure");
-  probe.setAttribute("aria-hidden", "true");
-  probe.style.cssText =
-    "position:absolute!important;inset-block-start:0!important;inset-inline-start:0!important;inline-size:0!important;block-size:0!important;overflow:hidden!important;visibility:hidden!important;pointer-events:none!important;transition:none!important;animation:none!important";
+  const probe = wrapIn(el);
+  probe.style.cssText = WRAP_STYLE.replace("contain:strict!important;", "");
   const longhand = MEASURED[property] ?? longhandOf(property, "top");
   const name =
     property === "font-size" || property === "color" ? property : longhand;
@@ -809,190 +633,7 @@ function measureRaw(
   }
 }
 
-/* --- What a removal leaves --------------------------------------------- */
-
-/** A selector that is one class (`.p-space-3`, `.desk\:p-4`): its class as written. */
-const ONE_CLASS = /^\.((?:\\.|[^\s.:#[\]>+~,()\\])+)$/u;
-const ESCAPE = /\\(.)/gu;
-const SPACE_RUN = /\s+/gu;
-
-/** What sets a value, as a person reads it: a class by its name, any other selector as written. */
-const shownSelector = (selector: string): string => {
-  const one = selector.trim().match(ONE_CLASS)?.[1];
-  return one
-    ? one.replace(ESCAPE, "$1")
-    : selector.replace(SPACE_RUN, " ").trim();
-};
-
-/** A rule's selector matches `el`, a selector the engine can't read matching nothing. */
-const matches = (el: Element, selector: string): boolean => {
-  try {
-    return el.matches(selector);
-  } catch {
-    return false;
-  }
-};
-
-/**
- * What each of `els` computes for `longhands` while `won`, the declaration
- * that gives them now, is gone, as a removal would leave them: the classes
- * its rule selects an element by taken off it (that element alone), else
- * the declarations taken off the rule itself (`ruleIn` finds it in each
- * element's document), or off the element's own style. Everything is put
- * back as it was in the same task, each element's transitions held off
- * meanwhile so nothing glides there and back.
- */
-function readWithout(
-  els: Element[],
-  won: Candidate | "inline",
-  longhands: readonly string[],
-  ruleIn: (doc: Document) => Declaring | null
-): Map<Element, string[]> {
-  const kept = els.map(
-    (el) => [el, el.getAttribute("class"), el.getAttribute("style")] as const
-  );
-  for (const el of els) {
-    (el as HTMLElement).style?.setProperty("transition", "none", "important");
-  }
-  const putBack = takeOff(els, won, longhands, ruleIn);
-  const read = new Map<Element, string[]>();
-  for (const el of els) {
-    const style = styleOf(el);
-    read.set(
-      el,
-      longhands.map((longhand) => style.getPropertyValue(longhand))
-    );
-  }
-  putBack();
-  for (const [el, classes] of kept) {
-    setOrDrop(el, "class", classes);
-    // Read once more as it was, transitions still held: the way back starts none.
-    styleOf(el).getPropertyValue(longhands[0] ?? "padding-top");
-  }
-  for (const [el, , style] of kept) {
-    setOrDrop(el, "style", style);
-  }
-  return read;
-}
-
-/** An attribute put back as it was: its value, or none. */
-const setOrDrop = (el: Element, name: string, value: string | null): void => {
-  if (value === null) {
-    el.removeAttribute(name);
-  } else if (el.getAttribute(name) !== value) {
-    el.setAttribute(name, value);
-  }
-};
-
-/**
- * `won` taken off `els` for `longhands` ({@link readWithout}), and what
- * puts its rules back (the elements' attributes are the caller's): the
- * element's own style's declarations, else the classes `won`'s rule
- * selects each element by, else, for an element it still matches, the
- * declarations off the rule in that element's document.
- */
-function takeOff(
-  els: Element[],
-  won: Candidate | "inline",
-  longhands: readonly string[],
-  ruleIn: (doc: Document) => Declaring | null
-): () => void {
-  const namesFor = (el: Element) =>
-    longhands.flatMap((longhand) => namesOf(el, longhand));
-  if (won === "inline") {
-    for (const el of els) {
-      for (const name of namesFor(el)) {
-        (el as HTMLElement).style?.removeProperty(name);
-      }
-    }
-    return () => undefined;
-  }
-  const selects = (one: string) =>
-    selectorHasClass(won.top.rule.selectorText, one) ||
-    selectorHasClass(won.selector, one);
-  for (const el of els) {
-    for (const one of [...el.classList].filter(selects)) {
-      el.classList.remove(one);
-    }
-  }
-  const undo: (() => void)[] = [];
-  const still = els.filter((el) => matches(el, won.whole));
-  for (const doc of new Set(still.map((el) => el.ownerDocument))) {
-    const rule = ruleIn(doc);
-    const first = still.find((el) => el.ownerDocument === doc);
-    if (rule && first) {
-      const was = rule.style.cssText;
-      for (const name of namesFor(first)) {
-        rule.style.removeProperty(name);
-      }
-      undo.push(() => {
-        rule.style.cssText = was;
-      });
-    }
-  }
-  return () => {
-    for (const one of undo) {
-      one();
-    }
-  };
-}
-
-/**
- * What each part the element can remove falls back to, read on it: its
- * value with the declaration that sets it now gone ({@link readWithout}),
- * and what gives that value (the next rule, the parent, or the browser);
- * null for a part nothing on the element sets, or one it can't remove.
- */
-function fallbacksOf(
-  el: Element,
-  parts: { read: ReadPart; removable: boolean }[]
-): (TuneFallback | null)[] {
-  const asks = parts.map(({ read, removable }) => {
-    const [first] = read.links;
-    const won = first?.winner ?? null;
-    if (!(removable && first && won) || first.at !== el) {
-      return null;
-    }
-    const longhand = longhandOf(
-      read.winner.property,
-      read.winner.sides[0] ?? "all"
-    );
-    return { el, longhand, names: namesOf(el, longhand), won };
-  });
-  const asked = asks.filter((one) => one !== null);
-  const next = runnersUp(asked);
-  return asks.map((one) => {
-    if (!one) {
-      return null;
-    }
-    const { longhand, won } = one;
-    const value =
-      readWithout([el], won, [longhand], () =>
-        won === "inline" ? null : won.rule
-      ).get(el)?.[0] ?? "";
-    const by = next[asked.indexOf(one)] ?? null;
-    if (by === "inline") {
-      return { value, kind: "rule", from: "style" };
-    }
-    if (by) {
-      return { value, kind: "rule", from: shownSelector(by.selector) };
-    }
-    const parent = el.parentElement;
-    return inherits(longhand) && parent
-      ? { value, kind: "inherited", from: nameOf(parent) }
-      : { value, kind: "default", from: null };
-  });
-}
-
-/* --- Reach ------------------------------------------------------------- */
-
-/** Every element of every document the tuner reaches by the line that draws it, and the files any element is drawn from; built whole for each selection (no cap). */
-interface Index {
-  byStamp: Map<string, Element[]>;
-  files: Set<string>;
-  /** Each element's own key and its call sites' keys. */
-  keys: Map<Element, { calls: string[]; own: string | null }>;
-}
+/* --- Finding elements by their line, with no walk of the page ----------- */
 
 /** A stamp's key with its file from the toolchain root, as the host names it. */
 const keyOf = (stamp: TuneStamp, root: string): string =>
@@ -1002,145 +643,77 @@ const fileFrom = (file: string, root: string): string =>
     ? file.slice(root.length + 1)
     : file.replace(LEADING_SLASHES, "");
 
-function indexOf(root: string): Index {
-  const byStamp = new Map<string, Element[]>();
-  const files = new Set<string>();
-  const keys = new Map<Element, { calls: string[]; own: string | null }>();
-  for (const el of documents().flatMap((doc) => [
-    ...doc.querySelectorAll("*"),
-  ])) {
-    const stamp = stampOf(el);
-    const own = stamp ? keyOf(stamp, root) : null;
-    const calls = callsOf(el).map((one) => {
-      files.add(fileFrom(one.file, root));
-      return keyOf(one, root);
-    });
-    if (stamp && own) {
-      files.add(fileFrom(stamp.file, root));
-      const list = byStamp.get(own) ?? [];
-      list.push(el);
-      byStamp.set(own, list);
-    }
-    keys.set(el, { calls, own });
-  }
-  return { byStamp, files, keys };
-}
-
-/** The elements a source moves, by its reach rule (core stage-tune `TuneReachRule`). */
-const reachOf = (
-  chosen: Chosen,
-  part: ChosenPart,
-  source: TuneSource,
-  index: Index
-): Element[] => reachBy(chosen, part, source.reach, part.traced.link, index);
-
-/** The elements a removal moves: every place's it deletes, each once. */
-const removeReachOf = (
-  chosen: Chosen,
-  part: ChosenPart,
-  reaches: TuneReachRule[],
-  index: Index
-): Element[] => [
-  ...new Set(
-    reaches.flatMap((reach) => reachBy(chosen, part, reach, 0, index))
-  ),
-];
-
-/** The elements a reach rule moves; a rule's are those the rule of the chain's link `link` matches. */
-function reachBy(
-  chosen: Chosen,
-  part: ChosenPart,
-  reach: TuneReachRule,
-  link: number,
-  index: Index
-): Element[] {
-  const own = keyOf(chosen.ask.stamp, chosen.traced.root);
-  switch (reach.kind) {
-    case "stamp":
-      return (
-        index.byStamp.get(keyOf(reach.stamp, chosen.traced.root)) ?? []
-      ).filter((el) =>
-        reach.signature.every((one) => el.classList.contains(one))
-      );
-    case "call": {
-      const call = keyOf(reach.call, chosen.traced.root);
-      return (index.byStamp.get(own) ?? []).filter((el) =>
-        index.keys.get(el)?.calls.includes(call)
-      );
-    }
-    case "stamps": {
-      const stamps = new Set(
-        reach.stamps.map((one) => keyOf(one, chosen.traced.root))
-      );
-      const except = reach.except.map((one) => ({
-        key: keyOf(one.stamp, chosen.traced.root),
-        any: one.any,
-      }));
-      const overridden = (
-        el: Element,
-        keys: { calls: string[]; own: string | null }
-      ) =>
-        except.some(
-          (one) =>
-            (keys.own === one.key || keys.calls.includes(one.key)) &&
-            (one.any.length === 0 ||
-              one.any.some((name) => el.classList.contains(name)))
-        );
-      return [...index.keys].flatMap(([el, keys]) =>
-        el.classList.contains(reach.token) &&
-        ((keys.own && stamps.has(keys.own)) ||
-          keys.calls.some((one) => stamps.has(one))) &&
-        !overridden(el, keys)
-          ? [el]
-          : []
-      );
-    }
-    case "rule": {
-      const won = part.read.links[link]?.winner;
-      if (!won || won === "inline") {
-        return [chosen.el];
-      }
-      try {
-        return documents().flatMap((doc) => [
-          ...doc.querySelectorAll(won.whole),
-        ]);
-      } catch {
-        return [chosen.el];
-      }
-    }
-  }
-}
+/** Every element drawn at `key`, found by a native selector (its tag, the classes it must carry) and then its stamp. */
+const stamped = (key: string, root: string, selector: string): Element[] =>
+  documents().flatMap((doc) =>
+    [...doc.querySelectorAll(selector)].filter((el) => {
+      const stamp = stampOf(el);
+      return stamp !== null && keyOf(stamp, root) === key;
+    })
+  );
 
 /* --- The chosen elements ---------------------------------------------- */
 
+/** One group of a field's sides that one declaration sets on the chosen element. */
 interface ChosenPart {
-  read: ReadPart;
-  traced: TuneTracedWinner;
+  answer: Answer;
+  /** The page's own refusal for every scope (an unseen value, an animation's), or none. */
+  blind: TuneRefusal | null;
+  field: string;
+  /** The first side's longhand. */
+  longhand: string;
+  property: TuneProperty;
+  sides: TuneSide[];
+  traced: TuneTracedWinner | null;
+  value: string;
+  /** What the host is asked of it; null for a part it isn't asked (blind). */
+  winner: TuneWinner | null;
+}
+
+/** A first use's gate (3.5a.1): who a source or a removal is drawn on, and for a removal each one's fallback. */
+interface Gate {
+  drawn: Element[];
+  /** For a removal: each drawn element's declarations, its own fallback per side. */
+  fallbacks: Map<Element, [string, string][]>;
+  /** Half of each drawn element's smaller side, read once before its first step (3.5a.7). */
+  halves: Map<Element, number>;
 }
 
 interface Chosen {
-  ask: TuneAsk;
+  /** The element whose stamp the host is asked with: the chosen one, else its nearest stamped ancestor; null for none. */
+  anchor: Element | null;
+  ask: TuneAsk | null;
   el: Element;
+  /** What each removable part falls back to, by its place. */
+  fallbacks: Map<number, TuneFallback>;
+  /** Each source's gate, by its key. */
+  gates: Map<string, Gate>;
   id: string;
-  /** The stamped elements from where the click landed out to its frame, innermost first: a step to the parent or the child moves along it. */
+  /** The elements from where the click landed out to its frame, innermost first. */
   ladder: Element[];
+  /** The host's place of each source the panel was offered, by part and scope (`2:line`), in the order the panel numbers them. */
+  offered: Map<string, number[]>;
   parts: ChosenPart[];
   /** Its place among the elements its line draws: where it is found again once the page draws it anew. */
   place: number;
-  /** Where on the ladder the chosen element stands. */
+  /** Each source's reach, by its key. */
+  reaches: Map<string, Element[]>;
+  read: Read;
+  /** Sources taken back because their first drawing didn't move the element (proof 4), by key, with why. */
+  refused: Map<string, string>;
+  /** The toolchain root the host names files from. */
+  root: string;
   rung: number;
-  /** Each property's steps as the element resolves them. */
+  /** Sources whose first step moved the element. */
+  shown: Set<string>;
   steps: Map<TuneProperty, TuneStep[]>;
-  traced: TuneTraced;
-}
-
-/** One change drawn: its marker, the elements it marked, and how to take it away. */
-interface Drawn {
-  marked: Element[];
-  marker: string;
-  remove: () => void;
-  /** Whether the rule it stands on is still in its sheet. */
-  stands: () => boolean;
+  /** The tag each line it knows draws: a stamp's elements are found by their tag. */
+  tags: Map<string, string>;
+  traced: TuneTraced | null;
+  /** Why the host gave no offers (unreachable, refused); null where it answered. */
+  unanswered: TuneRefusal | null;
+  /** Each writable source's proof (null: proven), by its key. */
+  verdicts: Map<string, string | null>;
 }
 
 /** A step's longhands beside it, as its check reads them on each element of its reach: by the element's line and place there. */
@@ -1151,18 +724,14 @@ interface KeptCheck {
   ask: number;
   at: number;
   changes: {
-    /** A wider class that wins over it: an element carrying it keeps that class's value from its width. */
     beaten: TuneBeaten | null;
     change: TuneChange;
-    /** The widths it reaches: an element drawn at another keeps its own value. */
     covers: TuneCovers;
-    /** For a step written in or beside a declaration, each element of its reach by its line and place there, with what it computed before the keep for every longhand of that declaration the change wasn't offered for: a keep moves none of them. */
-    besides?: Besides;
-    /** For a removal, each element of its reach by its line and place there, with the value it falls back to: elements of one reach fall back each to their own. */
-    each?: { at: number; expected: string; key: string }[];
+    /** For a removal, each element of its reach by its line, tag and place there, with the value it falls back to. */
+    each?: { at: number; expected: string; key: string; tag: string }[];
     expected: string;
     longhand: string;
-    stamps: string[];
+    stamps: { key: string; tag: string }[];
   }[];
   id: string;
   /** Every change of the keep, those with no check of their own too: a longhand any of them is for is the keep's own. */
@@ -1183,111 +752,64 @@ const reachedAt = (
   );
 };
 
-/** Whether a longhand beside a step is a line height beside a type size, read as its pixels and its ratio to the size ({@link besideValue}). */
-const heightBesideSize = (name: string, change: TuneChange): boolean =>
-  change.property === "font-size" && name === "line-height";
-
-/** Between a line height's pixels and its ratio, as a check saves them. */
-const PIXELS_AND_RATIO = " / ";
-
-/**
- * A longhand beside a kept step, as its check reads it on `style`: its
- * computed value; a line height beside a type size as its pixels and its
- * ratio to the size, since a length line height keeps its pixels and a
- * unitless or `em` one its ratio while the size moves.
- */
-const besideValue = (
-  style: CSSStyleDeclaration,
-  name: string,
-  change: TuneChange
-): string => {
-  const value = style.getPropertyValue(name);
-  if (!heightBesideSize(name, change)) {
-    return value;
-  }
-  const size = Number.parseFloat(style.getPropertyValue("font-size"));
-  const height = Number.parseFloat(value);
-  const ratio =
-    Number.isFinite(size) && Number.isFinite(height) && size > 0
-      ? `${(height / size).toFixed(3)}em`
-      : value;
-  return `${value}${PIXELS_AND_RATIO}${ratio}`;
-};
-
-/** Whether a longhand beside a kept step moved from `was` to `now` ({@link besideValue}): a line height beside a type size only where both its pixels and its ratio did. */
-const besideMoved = (
-  name: string,
-  was: string,
-  now: string,
-  change: TuneChange
-): boolean => {
-  if (!heightBesideSize(name, change)) {
-    return was !== now;
-  }
-  const [wasPixels, wasRatio] = was.split(PIXELS_AND_RATIO);
-  const [nowPixels, nowRatio] = now.split(PIXELS_AND_RATIO);
-  return wasPixels !== nowPixels && wasRatio !== nowRatio;
-};
-
-const BORDER_SIDE = /^border-(top|right|bottom|left)-(width|style|color)$/u;
-const PADDING = /^padding-/u;
-
-/** A physical longhand and its logical name on `el` (`padding-left` is `padding-inline-start` across, left to right; `border-top-color` is `border-block-start-color`). */
-const twinsOf = (el: Element, longhand: string): string[] => {
-  const side = BORDER_SIDE.exec(longhand);
-  if (!side) {
-    return namesOf(el, longhand);
-  }
-  const [, logical] = namesOf(el, `padding-${side[1]}`);
-  return logical
-    ? [longhand, `${logical.replace(PADDING, "border-")}-${side[2]}`]
-    : [longhand];
-};
-
-/** A width a saved check names: a number, or null for none. */
 const bound = (value: unknown): value is number | null =>
   value === null || typeof value === "number";
 
-/** The widths a saved check's change reaches, read back; null in no shape it saves. */
 const coversOf = (value: unknown): TuneCovers | null => {
-  const read =
+  const said =
     typeof value === "object" && value !== null
       ? (value as Record<string, unknown>)
       : {};
-  return bound(read.from) && bound(read.to)
-    ? { from: read.from, to: read.to }
+  return bound(said.from) && bound(said.to)
+    ? { from: said.from, to: said.to }
     : null;
 };
 
-/** The wider class a saved check's change loses to, read back: null for none, undefined in no shape it saves. */
 const beatenOf = (value: unknown): TuneBeaten | null | undefined => {
   if (value === null) {
     return null;
   }
-  const read =
+  const said =
     typeof value === "object" ? (value as Record<string, unknown>) : {};
-  return typeof read.by === "string" && typeof read.from === "number"
-    ? { by: read.by, from: read.from }
+  return typeof said.by === "string" && typeof said.from === "number"
+    ? { by: said.by, from: said.from }
     : undefined;
 };
 
-/** A saved removal check's elements, read back: each one's line, place and fallback; undefined for a step's check. */
-const eachOf = (value: unknown): KeptCheck["changes"][number]["each"] => {
-  if (!Array.isArray(value)) {
-    return undefined;
-  }
-  return value.flatMap((item: unknown) => {
-    const fields =
-      typeof item === "object" && item !== null
-        ? (item as Record<string, unknown>)
-        : {};
-    return typeof fields.key === "string" &&
-      typeof fields.at === "number" &&
-      typeof fields.expected === "string"
-      ? [{ key: fields.key, at: fields.at, expected: fields.expected }]
-      : [];
-  });
-};
+const fieldsOf = (value: unknown): Record<string, unknown> =>
+  typeof value === "object" && value !== null
+    ? (value as Record<string, unknown>)
+    : {};
+
+const stampsOf = (value: unknown): { key: string; tag: string }[] =>
+  Array.isArray(value)
+    ? value.flatMap((item: unknown) => {
+        const one = fieldsOf(item);
+        return typeof one.key === "string" && typeof one.tag === "string"
+          ? [{ key: one.key, tag: one.tag }]
+          : [];
+      })
+    : [];
+
+const eachOf = (value: unknown): KeptCheck["changes"][number]["each"] =>
+  Array.isArray(value)
+    ? value.flatMap((item: unknown) => {
+        const one = fieldsOf(item);
+        return typeof one.key === "string" &&
+          typeof one.tag === "string" &&
+          typeof one.at === "number" &&
+          typeof one.expected === "string"
+          ? [
+              {
+                key: one.key,
+                tag: one.tag,
+                at: one.at,
+                expected: one.expected,
+              },
+            ]
+          : [];
+      })
+    : undefined;
 
 /** A saved step check's longhands beside it, read back: each element's line, place and values; undefined for none. */
 const besidesOf = (value: unknown): KeptCheck["changes"][number]["besides"] => {
@@ -1323,31 +845,21 @@ function keptCheckOf(text: string | null): KeptCheck | null {
   } catch {
     return null;
   }
-  const read =
-    typeof value === "object" && value !== null
-      ? (value as Record<string, unknown>)
-      : null;
-  const changes = Array.isArray(read?.changes) ? read.changes : null;
+  const said = fieldsOf(value);
+  const changes = Array.isArray(said.changes) ? said.changes : null;
   if (!(
-    read &&
     changes &&
-    typeof read.at === "number" &&
-    typeof read.ask === "number" &&
-    typeof read.id === "string"
+    typeof said.at === "number" &&
+    typeof said.ask === "number" &&
+    typeof said.id === "string"
   )) {
     return null;
   }
   const kept = changes.map((one: unknown) => {
-    const entry =
-      typeof one === "object" && one !== null
-        ? (one as Record<string, unknown>)
-        : {};
+    const entry = fieldsOf(one);
     const change = tuneChangeOf(entry.change);
     const covers = coversOf(entry.covers);
     const beaten = beatenOf(entry.beaten);
-    const stamps = Array.isArray(entry.stamps)
-      ? entry.stamps.filter((key): key is string => typeof key === "string")
-      : [];
     const each = eachOf(entry.each);
     const besides = besidesOf(entry.besides);
     return change &&
@@ -1363,34 +875,529 @@ function keptCheckOf(text: string | null): KeptCheck | null {
           ...(besides ? { besides } : {}),
           expected: entry.expected,
           longhand: entry.longhand,
-          stamps,
+          stamps: stampsOf(entry.stamps),
         }
       : null;
   });
   const all = Array.isArray(read.kept) ? read.kept.map(tuneChangeOf) : null;
   return kept.every((one) => one !== null) && all?.every((one) => one !== null)
     ? {
-        at: read.at,
-        ask: read.ask,
-        id: read.id,
+        at: said.at,
+        ask: said.ask,
+        id: said.id,
         changes: kept as KeptCheck["changes"],
         kept: all as TuneChange[],
       }
     : null;
 }
 
+/** One field's sides grouped by the declaration that sets each (one part per group). */
+function sidesBySetter(
+  said: Read,
+  property: TuneProperty,
+  sides: readonly TuneSide[]
+): { answer: Answer; sides: TuneSide[] }[] {
+  const groups = new Map<string, { answer: Answer; sides: TuneSide[] }>();
+  for (const side of sides) {
+    const answer = said.answers.get(longhandOf(property, side));
+    if (answer) {
+      const key = answerKey(answer);
+      const had = groups.get(key);
+      if (had) {
+        had.sides.push(side);
+      } else {
+        groups.set(key, { answer, sides: [side] });
+      }
+    }
+  }
+  return [...groups.values()];
+}
+
+/** What the page can't see through for a part: a running animation's value, or a value the read can't name the setter of; null for neither. */
+function blindOf(
+  animated: ReadonlySet<string>,
+  answer: Answer,
+  property: TuneProperty,
+  longhand: string
+): TuneRefusal | null {
+  if (heldBy(animated, longhand)) {
+    return refusalOf("animated", words.animated(property));
+  }
+  if (answer.kind !== "unseen") {
+    return null;
+  }
+  return answer.reason === "cross-origin"
+    ? refusalOf("cross-origin", words.crossOrigin("a sheet"))
+    : refusalOf("unseen", words.unseen);
+}
+
+/** A link of the read as the host reads it (core stage-tune `TuneLink`). */
+const tuneLinkOf = (el: Element, link: Link, at: number): TuneLink => ({
+  variable: at === 0 ? null : link.name,
+  set: declaredOf(link),
+  token: link.setter ? varOf(valueOfSetter(link.setter)) : null,
+  holder: link.holder && link.holder !== el ? holderOf(link.holder) : null,
+});
+
+/** The elements a part's walk passed: the element, and where it inherits, each ancestor up to its holder. */
+function walkedOf(el: Element, part: ChosenPart): Element[] {
+  const holder = part.answer.links[0]?.holder ?? null;
+  const out = [el];
+  if (inheritsLonghand(part.longhand)) {
+    for (
+      let at = flatParent(el);
+      at && out.at(-1) !== holder;
+      at = flatParent(at)
+    ) {
+      out.push(at);
+    }
+  }
+  return out;
+}
+
+/** The read's answers grouped into parts: each field's sides by the declaration that sets them. */
+function partsOf(el: Element, said: Read): ChosenPart[] {
+  const animated = animatedOn(el);
+  return TUNE_PROPERTIES.flatMap((property) =>
+    TUNE_FIELDS[property].flatMap(({ field, sides }) =>
+      sidesBySetter(said, property, sides as readonly TuneSide[]).map(
+        ({ answer, sides: partSides }): ChosenPart => {
+          const longhand = longhandOf(property, partSides[0] ?? "all");
+          const value = said.values.get(longhand) ?? "";
+          const blind = blindOf(animated, answer, property, longhand);
+          return {
+            answer,
+            blind,
+            field,
+            longhand,
+            property,
+            sides: partSides,
+            traced: null,
+            value,
+            winner: blind
+              ? null
+              : {
+                  property,
+                  sides: partSides,
+                  value,
+                  chain: answer.links.map((link, at) =>
+                    tuneLinkOf(el, link, at)
+                  ),
+                  widths: false,
+                },
+          };
+        }
+      )
+    )
+  );
+}
+
+/** A writable source the host offered for a part at a scope, with its key. */
+interface OfferedSource {
+  key: string;
+  p: number;
+  part: ChosenPart;
+  s: number;
+  scope: TuneScope;
+  source: TuneSource;
+  traced: TuneTracedWinner;
+}
+
+/** Every writable source the host offered, of every part the page can see through. */
+function offeredSources(one: { parts: ChosenPart[] }): OfferedSource[] {
+  return one.parts.flatMap((part, p) => {
+    const { traced } = part;
+    if (!traced || part.blind) {
+      return [];
+    }
+    return (["line", "every"] as const).flatMap((scope) => {
+      const scoped = traced.scopes[scope];
+      return scoped.writable
+        ? scoped.sources.map((source, s) => ({
+            key: sourceKey(p, scope, s),
+            p,
+            part,
+            s,
+            scope,
+            source,
+            traced,
+          }))
+        : [];
+    });
+  });
+}
+
+/** A source the proofs refuse, in the panel's words. */
+const refusalWords = (
+  won: Exclude<ReturnType<typeof itWins>, { wins: true }>,
+  set: string
+): string => {
+  if (won.code === "beaten") {
+    return words.beaten(won.by || set);
+  }
+  return won.code === "band" ? words.outOfBand : words.unproven;
+};
+
+/** A write at a later link (a variable) reaches the longhand through the links before it: each declared on its measure node too. */
+const throughOf = (
+  part: ChosenPart,
+  link: number
+): (readonly [string, string])[] =>
+  part.answer.links
+    .slice(0, link)
+    .flatMap((one) =>
+      one.setter
+        ? [
+            [
+              one.setter.kind === "rule"
+                ? one.setter.declaration.declared
+                : one.setter.declared,
+              valueOfSetter(one.setter),
+            ] as const,
+          ]
+        : []
+    );
+
+/** A removable part set on the chosen element itself, with what it falls back to. */
+interface FallbackAsk {
+  fallback: Fallback;
+  longhand: string;
+  p: number;
+}
+
+/** Every removable part set on the element itself, with its fallback from the read's runner-up (3.2 d). */
+function fallbackAsks(one: {
+  el: Element;
+  parts: ChosenPart[];
+  read: Read;
+}): FallbackAsk[] {
+  return one.parts.flatMap((part, p) => {
+    const { traced } = part;
+    const [first] = part.answer.links;
+    const removable =
+      traced && (traced.remove.line.removable || traced.remove.every.removable);
+    if (part.blind || !removable || first?.holder !== one.el || !first.setter) {
+      return [];
+    }
+    const fallback = fallbackOf(
+      one.el,
+      part.longhand,
+      one.read.runnersUp.get(part.longhand),
+      inheritsLonghand(part.longhand)
+    );
+    return fallback ? [{ fallback, longhand: part.longhand, p }] : [];
+  });
+}
+
+/** Fallbacks by how each is read: off the parent (inherited), on a measure node (an inherited longhand's other declaration), or inline on the element. */
+function fallbackKinds(asks: FallbackAsk[]): {
+  inherited: FallbackAsk[];
+  inMeasure: FallbackAsk[];
+  onEl: FallbackAsk[];
+} {
+  return {
+    inherited: asks.filter((ask) => ask.fallback.kind === "inherited"),
+    inMeasure: asks.filter(
+      (ask) =>
+        ask.fallback.kind !== "inherited" && inheritsLonghand(ask.longhand)
+    ),
+    onEl: asks.filter(
+      (ask) =>
+        ask.fallback.kind !== "inherited" && !inheritsLonghand(ask.longhand)
+    ),
+  };
+}
+
+/** A change's key among the parts' sources, or its removal's. */
+const changeKeyOf = (p: number, change: TuneChange): string =>
+  isRemoveStep(change.step)
+    ? removalKey(p, change.scope)
+    : sourceKey(p, change.scope, change.source);
+
+/** The longhands a change moves: a removal's sides', else its part's first. */
+const movedLonghands = (change: TuneChange, part: ChosenPart): string[] =>
+  isRemoveStep(change.step)
+    ? (removedSides(change.step, change.sides) ?? []).map((side) =>
+        longhandOf(change.property, side)
+      )
+    : [part.longhand];
+
+/** Declarations added to what a drawing sets on `el`. */
+const addDrawn = (
+  drawing: Drawing,
+  el: Element,
+  declarations: [string, string][]
+): void => {
+  drawing.drawn.set(el, [...(drawing.drawn.get(el) ?? []), ...declarations]);
+};
+
+/** Fallbacks grouped into rounds whose declarations touch no name another of the round reads or sets. */
+function roundsOf(asks: FallbackAsk[]): FallbackAsk[][] {
+  const rounds: FallbackAsk[][] = [];
+  const touches = (ask: FallbackAsk) => [
+    ask.fallback.declaration[0],
+    ask.longhand,
+  ];
+  for (const ask of asks) {
+    const mine = touches(ask);
+    const round = rounds.find((one) =>
+      one.every((other) => !touches(other).some((name) => mine.includes(name)))
+    );
+    if (round) {
+      round.push(ask);
+    } else {
+      rounds.push([ask]);
+    }
+  }
+  return rounds;
+}
+
+/** `read`'s answer with `declarations` set inline and `!important` on `el`, its transitions held off; its style put back exactly as it stood, in the same task. */
+function withInline<T>(
+  el: Element,
+  declarations: readonly (readonly [string, string])[],
+  take: () => T
+): T {
+  const style = (el as HTMLElement).style as CSSStyleDeclaration | undefined;
+  if (!style) {
+    return take();
+  }
+  const names = [
+    ...new Set(["transition", ...declarations.map(([name]) => name)]),
+  ];
+  const kept = names.map(
+    (name) =>
+      [
+        name,
+        style.getPropertyValue(name),
+        style.getPropertyPriority(name),
+      ] as const
+  );
+  style.setProperty("transition", "none", "important");
+  for (const [name, value] of declarations) {
+    style.setProperty(name, value, "important");
+  }
+  try {
+    return take();
+  } finally {
+    for (const [name, was, priority] of kept) {
+      if (was === "") {
+        style.removeProperty(name);
+      } else {
+        style.setProperty(name, was, priority);
+      }
+    }
+  }
+}
+
+/** Each inherited longhand's other declaration computed on a measure node inside `el`, so `el`'s subtree is not restyled. */
+function measuredIn(el: Element, asks: FallbackAsk[]): string[] {
+  if (asks.length === 0) {
+    return [];
+  }
+  const wrap = wrapIn(el);
+  const nodes = asks.map(({ fallback }) => {
+    const node = el.ownerDocument.createElement("cawco-tune-measure");
+    node.style.cssText = MEASURE_STYLE;
+    node.style.setProperty(...fallback.declaration);
+    wrap.append(node);
+    return node;
+  });
+  el.append(wrap);
+  try {
+    return asks.map((ask, at) => {
+      const node = nodes[at];
+      return node ? styleOf(node).getPropertyValue(ask.longhand) : "";
+    });
+  } finally {
+    wrap.remove();
+  }
+}
+
+/** A fallback as the panel reads it (core stage-tune `TuneFallback`). */
+const fallbackRead = (ask: FallbackAsk, value: string): TuneFallback =>
+  ask.fallback.kind === "rule"
+    ? { kind: "rule", from: ask.fallback.from, value }
+    : { kind: "default", from: null, value };
+
+/** What a gate reads for one change ({@link Gate}). */
+interface GatePlan {
+  declaration: Declaration | null;
+  key: string;
+  longhands: string[];
+  names: string[];
+  part: ChosenPart;
+  reach: Element[];
+  removal: boolean;
+  source: TuneSource | null;
+  won: Setter | null;
+}
+
+/** The trees `reach` stands in: each element's document, and each shadow root on its way up. */
+function rootsOfReach(reach: Element[]): Root[] {
+  const roots = new Set<Root>();
+  for (const el of reach) {
+    for (let at: Node | null = el; at;) {
+      const root = at.getRootNode();
+      if (
+        !(isA(root, "Document") || isA(root, "ShadowRoot")) ||
+        roots.has(root)
+      ) {
+        break;
+      }
+      roots.add(root);
+      at = isA(root, "ShadowRoot") ? root.host : null;
+    }
+  }
+  return [...roots];
+}
+
+/** Whether `el`'s own winner for `name` is the declaration `plan` writes over (or, writing over a style, its style). */
+const ownIs = (
+  plan: GatePlan,
+  el: Element,
+  reading: Reached,
+  name: string
+): boolean => {
+  const first = reading.answers.get(name)?.links[0] ?? null;
+  if (first?.holder !== el) {
+    return false;
+  }
+  return plan.declaration
+    ? first.setter?.kind === "rule" &&
+        first.setter.declaration.id === plan.declaration.id
+    : first.setter?.kind === "inline";
+};
+
+/** Whether the written change wins on a reach element too (3.5a.1): its rule in the winner's place, the slot, or its style. */
+function stepWinsOn(plan: GatePlan, el: Element, reading: Reached): boolean {
+  const { declaration, part, source } = plan;
+  const own = reading.owns.get(part.longhand);
+  if (!source) {
+    return false;
+  }
+  switch (source.preview.kind) {
+    case "in-place":
+      return plan.names.every((name) => ownIs(plan, el, reading, name));
+    case "utilities": {
+      const css = Object.values(source.preview.css)[0] ?? "";
+      const trials = IMPORTANT.test(css)
+        ? reading.trials?.important
+        : reading.trials?.normal;
+      return trials?.get(part.longhand) === "slot";
+    }
+    case "inline":
+      return !(own?.kind === "rule" && own.declaration.important);
+    case "after":
+      // In the winner's place: drawn where the winner's rule wins too.
+      return (
+        declaration !== null &&
+        own?.kind === "rule" &&
+        own.declaration.entry.number === declaration.entry.number
+      );
+  }
+}
+
+/** A removal's declarations on a reach element: each removed side's own fallback; null where the removed declaration doesn't win on it. */
+function removalOn(
+  one: { el: Element; read: Read },
+  plan: GatePlan,
+  el: Element,
+  reading: Reached
+): [string, string][] | null {
+  const { longhands, won } = plan;
+  if (
+    !longhands.every(
+      (longhand) => el === one.el || ownIs(plan, el, reading, longhand)
+    )
+  ) {
+    return null;
+  }
+  return longhands.flatMap((longhand): [string, string][] => {
+    const next =
+      el === one.el && won?.kind === "inline"
+        ? one.read.runnersUp.get(longhand)
+        : reading.runnersUp.get(longhand);
+    const fallback = fallbackOf(el, longhand, next, inheritsLonghand(longhand));
+    return fallback ? [[...fallback.declaration]] : [];
+  });
+}
+
+/** A manual value's declarations for a change's sides, a width given the style that shows it; null for a value the property can't take. */
+function manualDeclarations(
+  change: TuneChange,
+  manual: string
+): [string, string][] | null {
+  const valid = validManualValue(change.property, manual);
+  if (valid === null) {
+    return null;
+  }
+  const declarations: [string, string][] = change.sides.map((side) => [
+    longhandOf(change.property, side),
+    valid,
+  ]);
+  const nonZero = Number.parseFloat(valid) > 0;
+  if (change.property === "border-width" && nonZero) {
+    declarations.unshift(["border-style", "solid"]);
+  } else if (change.property === "outline-width" && nonZero) {
+    declarations.unshift(["outline-style", "solid"]);
+  }
+  return declarations;
+}
+
+/** One drawing's parts as {@link startTune}'s `draw` gathers them. */
+interface Drawing {
+  drawn: Map<Element, [string, string][]>;
+  failed: { change: number; words: string }[];
+  proofs: { change: number; key: string; part: ChosenPart; step: string }[];
+  removals: { change: TuneChange; els: Element[] }[];
+}
+
+/** The parts' key for a source of a scope, or a removal at a scope. */
+const sourceKey = (part: number, scope: TuneScope, source: number): string =>
+  `${part}:${scope}:${source}`;
+const removalKey = (part: number, scope: TuneScope): string =>
+  `${part}:remove:${scope}`;
+
 /** The tuner: what the overlay calls on the panel's words. */
 export function startTune(deps: TuneDeps) {
   const chosen = new Map<string, Chosen>();
-  const drawn = new Map<
+  /** The changes each chosen element draws now. */
+  const held = new Map<
     string,
-    { changes: TuneChange[]; ask: number; drawn: Drawn[] }
+    {
+      ask: number;
+      changes: TuneChange[];
+      drawn: Map<Element, [string, string][]>;
+    }
   >();
   let picking = false;
 
-  /* Choosing ------------------------------------------------------------ */
+  glideRule(GLIDE_CSS);
+  const cascade = new Cascade((doc) =>
+    doc === document ? deps.shadow : doc.documentElement
+  );
+  const drawings = new Drawings();
+  /**
+   * What a read reads with: the probe sheets standing fresh for the roots
+   * it may meet, checked once as the read's task begins (a freshness check
+   * walks the root's sheet list), and the page's own inline styles.
+   */
+  const envFor = () => {
+    const installs = new Map<Root, ReturnType<Cascade["fresh"]>>();
+    return {
+      installedOf: (root: Root) => {
+        if (!installs.has(root)) {
+          installs.set(root, cascade.fresh(root));
+        }
+        return installs.get(root) ?? null;
+      },
+      inlineOf: (one: Element) => drawings.pageStyle(one),
+      drawn: (one: Element, name: string) => drawings.drawn(one, name),
+    };
+  };
 
-  /** The deepest element at the viewport's `x`, `y`: inside every same-origin frame it lands on (frames.ts), a width's document on a design graph. */
+  /** The deepest element at the viewport's `x`, `y`: inside every same-origin frame it lands on (frames.ts). */
   const elementAt = (x: number, y: number): Element | null =>
     deepElementAt(
       document.elementsFromPoint(x, y).find((one) => !deps.own(one)) ?? null,
@@ -1420,111 +1427,206 @@ export function startTune(deps: TuneDeps) {
     }
   };
 
-  /** The newest read: an older one still tracing answers nothing. */
+  /** The newest pick: an older one still between tasks answers nothing. */
   let reads = 0;
   /** The element chosen last: a double-click inside it steps in. */
   let last: Chosen | null = null;
 
-  /** Rung `rung` of `ladder` read whole and traced: its selection, said to the panel; while it is read, the page marks it and the panel says it is reading. */
-  const choose = async (
-    ladder: Element[],
-    rung: number,
-    ask: number
-  ): Promise<void> => {
+  /** The trees whose probe sheets a read of `el` reads: each of its chain's, and its document's. */
+  const rootsFor = (el: Element): Root[] => [
+    ...new Set<Root>(
+      [el.ownerDocument, ...chainOf(el).map(rootOf)].filter(
+        (root) => isA(root, "Document") || isA(root, "ShadowRoot")
+      )
+    ),
+  ];
+
+  /**
+   * Each probe sheet `el`'s read needs, built and installed where it isn't
+   * fresh, in tasks of their own; false once a newer pick began. After an
+   * install the read waits for the next frame, so the restyle the install
+   * causes is the browser's own step, never paid inside the read's task.
+   */
+  const ready = (el: Element, live: () => boolean): Promise<boolean> =>
+    readyIn(rootsFor(el), chainOf(el), live);
+
+  /** {@link ready} for the trees `roots`, with the size containers of `chain` pinned. */
+  const readyIn = async (
+    roots: Root[],
+    chain: Element[],
+    live: () => boolean
+  ): Promise<boolean> => {
+    for (let round = 0; round < 3; round += 1) {
+      const missing = roots.filter((root) => !cascade.fresh(root));
+      if (missing.length === 0 && !cascade.pin(chain)) {
+        return true;
+      }
+      for (const root of missing) {
+        await cascade.ensure(root);
+        if (!live()) {
+          return false;
+        }
+      }
+      await new Promise((done) => requestAnimationFrame(() => done(null)));
+      await nextTask();
+      if (!live()) {
+        return false;
+      }
+    }
+    return roots.every((root) => cascade.fresh(root));
+  };
+
+  /**
+   * When Tune arms, away from any pick: every open shadow root of `doc` but
+   * the overlay's own given its probe sheet, and every size container
+   * pinned (tune-cascade.ts `pin`), so a pick that crosses either reads at
+   * once. Walked in slices, each its own task.
+   */
+  const armShadows = async (doc: Document): Promise<void> => {
+    const all = doc.querySelectorAll("*");
+    const SLICE = 400;
+    for (let at = 0; at < all.length && picking; at += SLICE) {
+      await nextTask();
+      const slice = [...all]
+        .slice(at, at + SLICE)
+        .filter((el) => !deps.own(el));
+      for (const el of slice) {
+        const root = el.shadowRoot;
+        if (root) {
+          cascade.ensure(root).catch(() => undefined);
+        }
+      }
+      cascade.pin(slice);
+    }
+  };
+
+  /** Tune armed in `doc`: its probe sheet built and installed, then its shadow roots'. */
+  const armIn = (doc: Document): void => {
+    cascade
+      .ensure(doc)
+      .then(() => armShadows(doc))
+      .catch(() => undefined);
+  };
+
+  /** The width flag (task 2): whether a rule under a width condition could set each part at another width, on any element its walk passed. */
+  const widthsOf = (el: Element, parts: ChosenPart[], said: Read): void => {
+    const { installedOf } = envFor();
+    /** Whether a width-conditioned rule declaring `longhand` (or a name that reaches it there) matches `at`. */
+    const widthAt = (at: Element, longhand: string): boolean => {
+      const widths = installedOf(rootOf(at))?.built.widths;
+      const names = [
+        longhand,
+        ...logicalNamesOf(longhand, said.flows.get(at) ?? "lt"),
+      ];
+      return names.some((name) =>
+        (widths?.get(name) ?? []).some((entry) => stands(at, entry))
+      );
+    };
+    for (const part of parts) {
+      if (part.winner) {
+        part.winner.widths = walkedOf(el, part).some((at) =>
+          widthAt(at, part.longhand)
+        );
+      }
+    }
+  };
+
+  /** Press → offers: rung `rung` of `ladder` chosen, its marks drawn now, then read, asked and offered in tasks of their own. */
+  const choose = (ladder: Element[], rung: number, ask: number): void => {
     const el = ladder[rung] ?? null;
-    const stamp = el ? stampOf(el) : null;
-    if (!(el && stamp)) {
+    if (!el) {
       deps.post(TUNE_SELECTED, {
         ask,
-        refusal: refusalOf("no-stamp", words.noStamp),
+        refusal: refusalOf("no-element", words.noElement("the page")),
       });
       return;
     }
     clearGlide();
     reads += 1;
     const mine = reads;
-    marks.reading({ el, name: nameOf(el) });
-    deps.post(TUNE_READING, { ask, name: nameOf(el) });
-    const parts = readParts(el);
-    const utilities = utilitiesBlock(el.ownerDocument);
-    const tuneAsk: TuneAsk = {
-      stamp,
-      calls: callsOf(el),
-      tag: el.localName,
-      classes: [...el.classList],
-      width: widthOf(el),
-      across: styleOf(el).writingMode.startsWith("horizontal"),
-      winners: parts.map((one) => one.winner),
-      declared: declaredNames(el.ownerDocument),
-      utilities: utilities ? sheetFile(utilities.sheet) : null,
-    };
-    const traced = await traceOf(tuneAsk);
-    // A newer click is being read: this one's answer would only replace it.
-    if (mine !== reads) {
-      return;
-    }
-    if ("code" in traced) {
-      marks.reading(null);
-      deps.post(TUNE_SELECTED, { ask, refusal: traced });
-      return;
-    }
-    const id = crypto.randomUUID().slice(0, 8);
-    const index = indexOf(traced.root);
-    const steps = resolvedAll(el, traced.scales);
-    const picked: Chosen = {
-      ask: tuneAsk,
+    const name = nameOf(el);
+    // Task 0: the outline and handles from the element's box, before any style work and before the host is asked.
+    markedId = null;
+    marks.mark({
       el,
-      id,
-      ladder,
-      rung,
-      place: Math.max(
-        0,
-        (index.byStamp.get(keyOf(stamp, traced.root)) ?? []).indexOf(el)
-      ),
-      parts: parts.map((read, at) => ({
-        read,
-        traced: traced.winners[at] as TuneTracedWinner,
-      })),
-      steps,
-      traced,
-    };
-    chosen.set(id, picked);
-    last = picked;
-    const proofs = proveAll(picked, index);
-    const fallbacks = fallbacksOf(
-      el,
-      picked.parts.map((part) => ({
-        read: part.read,
-        removable:
-          blindOf(picked, part) === null &&
-          (part.traced.remove.line.removable ||
-            part.traced.remove.every.removable),
-      }))
-    );
-    const selection: TuneSelection = {
-      id,
-      ladder: { parent: rung < ladder.length - 1, child: rung > 0 },
-      name: nameOf(el),
-      at: `${stamp.file}:${stamp.line}`,
-      properties: TUNE_PROPERTIES.map((property): TuneRead => ({
-        property,
-        steps: steps.get(property) ?? [],
-        parts: picked.parts
-          .filter((part) => part.read.winner.property === property)
-          .map((part) =>
-            partOf(
-              picked,
-              part,
-              index,
-              proofs,
-              fallbacks[picked.parts.indexOf(part)] ?? null
+      name,
+      tag: "",
+      scope: "line",
+      grips: emptyGripStates(),
+      reach: [],
+    });
+    marks.now();
+    deps.post(TUNE_READING, { ask, name });
+    readAndOffer(ladder, rung, el, ask, () => mine === reads).catch(
+      (error: unknown) => {
+        // A defect in a later task: said, the marks left standing.
+        deps.post(TUNE_SELECTED, {
+          ask,
+          refusal: refusalOf(
+            "unreadable",
+            words.unreadable(
+              nameOf(el),
+              error instanceof Error ? error.message : String(error)
             )
           ),
-      })),
-    };
+        });
+      }
+    );
+  };
+
+  const readAndOffer = async (
+    ladder: Element[],
+    rung: number,
+    el: Element,
+    ask: number,
+    live: () => boolean
+  ): Promise<void> => {
+    // Task 1: the read.
+    const said = await readIn(el, live);
+    if (!said) {
+      return;
+    }
+    const parts = partsOf(el, said);
+    if (!(await between(live))) {
+      return;
+    }
+    // Task 1b: the proofs' reads (the slot, the runner-ups), which need nothing of the host.
+    readProofs(envFor(), el, said);
+    if (!(await between(live))) {
+      return;
+    }
+    // Task 2: the width flag.
+    widthsOf(el, parts, said);
+    if (!(await between(live))) {
+      return;
+    }
+    // Task 3: the ask, with the stamp of the element or of its nearest stamped ancestor.
+    const { anchor, tuneAsk } = askOf(el, parts, said);
+    const traced = tuneAsk
+      ? await traceOf(tuneAsk)
+      : refusalOf("no-stamp", words.noLine);
+    if (!live()) {
+      return;
+    }
+    // Tasks 4 on: the offers.
+    const one = chosenOf({
+      anchor,
+      el,
+      ladder,
+      parts,
+      rung,
+      said,
+      traced,
+      tuneAsk,
+    });
+    const selection = await offer(one, live);
+    if (!selection) {
+      return;
+    }
+    chosen.set(one.id, one);
+    last = one;
     deps.post(TUNE_SELECTED, { ask, selection } satisfies TuneSelected);
-    // The marks stand on the element read, at once; the panel's mark fills in what a change moves.
-    markedId = id;
+    markedId = one.id;
     marks.mark({
       el,
       name: selection.name,
@@ -1535,335 +1637,638 @@ export function startTune(deps: TuneDeps) {
     });
   };
 
-  /** What the page can't see through for a part: a running animation's value, or a winner in a sheet it can't read; null for neither. */
-  const blindOf = (one: Chosen, part: ChosenPart): TuneRefusal | null => {
-    const { read } = part;
-    if (
-      animated(
-        one.el,
-        longhandOf(read.winner.property, read.winner.sides[0] ?? "all")
-      )
-    ) {
-      return refusalOf("animated", words.animated(read.winner.property));
-    }
-    const [first] = read.links;
-    return first && first.winner === null && first.unread.length > 0
-      ? refusalOf("cross-origin", words.crossOrigin(first.unread[0] ?? ""))
-      : null;
+  /** A task's end: the page's turn, and whether this pick is still the newest. */
+  const between = async (live: () => boolean): Promise<boolean> => {
+    await nextTask();
+    return live();
   };
 
-  /** Key for one proven source check. */
-  const proofKey = (
-    partIndex: number,
-    scope: TuneScope,
-    sourceIndex: number
-  ): string => `${partIndex}:${scope}:${sourceIndex}`;
-
-  interface ProofJob {
-    before: string;
-    change: TuneChange;
-    key: string;
-    longhand: string;
-    part: ChosenPart;
-    target: Element;
-  }
-
-  /** Collects every writable source of `one` that needs a live proof check. */
-  const collectProofJobs = (
-    one: Chosen,
-    index: Index,
-    out: Map<string, true | string>
-  ): ProofJob[] => {
-    const baseline = styleOf(one.el);
-    const pending: ProofJob[] = [];
-    for (let p = 0; p < one.parts.length; p += 1) {
-      const part = one.parts[p];
-      if (!part || blindOf(one, part)) {
-        continue;
-      }
-      const longhand = longhandOf(
-        part.read.winner.property,
-        part.read.winner.sides[0] ?? "all"
-      );
-      const before = baseline.getPropertyValue(longhand);
-      const steps = one.steps.get(part.read.winner.property) ?? [];
-      for (const scope of ["line", "every"] as const) {
-        const said = part.traced.scopes[scope];
-        if (!said.writable) {
-          continue;
-        }
-        said.sources.forEach((at, s) => {
-          const key = proofKey(p, scope, s);
-          const reach = reachOf(one, part, at, index);
-          const target =
-            reach.find((el) => el === one.el || el.contains(one.el)) ?? null;
-          if (!target) {
-            out.set(key, part.traced.set);
-            return;
-          }
-          const step = steps.find(
-            (each) =>
-              Object.hasOwn(at.preview.steps, each.token) &&
-              each.value !== "" &&
-              each.value !== before
-          );
-          if (!step) {
-            out.set(key, true);
-            return;
-          }
-          pending.push({
-            key,
-            part,
-            longhand,
-            before,
-            target,
-            change: {
-              property: part.read.winner.property,
-              sides: part.read.winner.sides,
-              scope,
-              source: s,
-              step: step.token,
-            },
-          });
-        });
-      }
+  /** Task 1, the read; a hop to a custom property the probe sheet doesn't track yet builds it again and reads once more. Null once a newer pick began. */
+  const readIn = async (
+    el: Element,
+    live: () => boolean
+  ): Promise<Read | null> => {
+    if (!((await between(live)) && (await ready(el, live)))) {
+      return null;
     }
-    return pending;
+    const said = read(envFor(), el);
+    if (said.wanted.length === 0) {
+      return said;
+    }
+    for (const one of said.wanted) {
+      cascade.want(one.root, one.name);
+    }
+    return (await ready(el, live)) ? read(envFor(), el) : null;
   };
 
-  /** Runs one disjoint-longhand proof wave in a single style recalculation. */
-  const runProofWave = (
-    one: Chosen,
-    batch: readonly ProofJob[],
-    wave: number,
-    out: Map<string, true | string>
-  ): void => {
-    const activeDraws: { drew: Drawn; job: ProofJob }[] = [];
-    batch.forEach((job, i) => {
-      const drew = draw(
-        one,
-        job.part,
-        job.change,
-        `${one.id}-proof-${wave}-${i}`,
-        [job.target]
-      );
-      if (typeof drew === "string") {
-        out.set(job.key, drew);
-      } else {
-        activeDraws.push({ job, drew });
-      }
-    });
-    if (activeDraws.length === 0) {
-      return;
+  /** What the host is asked of `el`'s parts, with the stamp of the element or of its nearest stamped ancestor (its anchor); null where none of them carries one. */
+  const askOf = (
+    el: Element,
+    parts: ChosenPart[],
+    said: Read
+  ): { anchor: Element | null; tuneAsk: TuneAsk | null } => {
+    let anchor: Element | null = el;
+    while (anchor && !stampOf(anchor)) {
+      anchor = flatParent(anchor);
     }
-    const afterStyle = styleOf(one.el);
-    const failedJobs: ProofJob[] = [];
-    for (const { job } of activeDraws) {
-      if (afterStyle.getPropertyValue(job.longhand) === job.before) {
-        failedJobs.push(job);
-      } else {
-        out.set(job.key, true);
-      }
+    const stamp = anchor ? stampOf(anchor) : null;
+    if (!(anchor && stamp)) {
+      return { anchor, tuneAsk: null };
     }
-    if (failedJobs.length > 0) {
-      const beaters = winnersBatch(
-        failedJobs.map((job) => {
-          const names = namesOf(one.el, job.longhand);
-          return {
-            el: one.el,
-            names,
-            candidates: candidatesOf(one.el, names).candidates,
-          };
-        })
-      );
-      failedJobs.forEach((job, i) => {
-        const won = beaters[i]?.winner ?? null;
-        const beater = won === "inline" ? "style" : (won?.selector ?? null);
-        out.set(job.key, beater ?? job.part.traced.set);
-      });
-    }
-    for (let i = activeDraws.length - 1; i >= 0; i -= 1) {
-      activeDraws[i]?.drew.remove();
-    }
-  };
-
-  /**
-   * Proves all writable sources of `one` in batched CSSOM passes (grouping
-   * disjoint longhands per batch so 24+ sources prove in ~2 style recalcs).
-   */
-  const proveAll = (one: Chosen, index: Index): Map<string, true | string> => {
-    const out = new Map<string, true | string>();
-    let queue = collectProofJobs(one, index, out);
-    let wave = 0;
-    while (queue.length > 0) {
-      wave += 1;
-      const used = new Set<string>();
-      const batch: ProofJob[] = [];
-      const rest: ProofJob[] = [];
-      for (const job of queue) {
-        if (used.has(job.longhand)) {
-          rest.push(job);
-        } else {
-          used.add(job.longhand);
-          batch.push(job);
-        }
-      }
-      runProofWave(one, batch, wave, out);
-      queue = rest;
-    }
-    return out;
-  };
-
-  /** A writable scope's sources, each proven to move the element and its reach counted; refused naming what beats them where none moves it. */
-  const sourcesOf = (
-    one: Chosen,
-    part: ChosenPart,
-    partIndex: number,
-    name: TuneScope,
-    said: TuneSource[],
-    index: Index,
-    proofs: Map<string, true | string>
-  ): TuneReach => {
-    const sources: TuneReached[] = [];
-    let beaten: string | null = null;
-    const frame = frameOf(one.el);
-    for (const [at, source] of said.entries()) {
-      const moved = proofs.get(proofKey(partIndex, name, at)) ?? true;
-      if (moved !== true) {
-        beaten = moved;
-        continue;
-      }
-      const reach = reachOf(one, part, source, index);
-      sources.push({
-        plan: source.plan,
-        steps: Object.keys(source.preview.steps),
-        at: source.at,
-        here: reach.filter((el) => frame.contains(el)).length,
-        graph: reach.length,
-        files: source.files,
-        beyond: source.files.filter(
-          (file) => !index.files.has(fileFrom(file, one.traced.root))
-        ),
-        note: source.note,
-        covers: source.covers,
-        beaten: source.beaten,
-      });
-    }
-    if (sources.length > 0) {
-      return { writable: true, sources };
-    }
-    const other: TuneScope = name === "line" ? "every" : "line";
+    const built = cascade.fresh(el.ownerDocument)?.built;
+    const flow = said.flows.get(el) ?? "lt";
     return {
-      writable: false,
-      refusal: {
-        code: "beaten",
-        words: words.beaten(beaten ?? part.traced.set),
-        offers: [other, "pin"],
-        pin: "",
+      anchor,
+      tuneAsk: {
+        stamp,
+        calls: callsOf(anchor),
+        tag: el.localName,
+        classes: [...el.classList],
+        width: widthOf(el),
+        across: flow[0] === "l" || flow[0] === "r",
+        winners: parts.flatMap((part) => part.winner ?? []),
+        declared: built?.allCustoms ?? [],
+        utilities: built?.utilities ?? null,
       },
     };
   };
 
-  /** A part as the panel reads it, each scope's sources counted and proven. */
+  /** The chosen element as the offers, drawings and keeps read it, the host's answer laid on its parts. */
+  const chosenOf = (made: {
+    anchor: Element | null;
+    el: Element;
+    ladder: Element[];
+    parts: ChosenPart[];
+    rung: number;
+    said: Read;
+    traced: TuneTraced | TuneRefusal;
+    tuneAsk: TuneAsk | null;
+  }): Chosen => {
+    const { el, parts, traced } = made;
+    const answered = "code" in traced ? null : traced;
+    for (const [at, part] of parts.filter((one) => one.winner).entries()) {
+      part.traced = answered?.winners[at] ?? null;
+    }
+    const root = answered?.root ?? "";
+    const tags = new Map<string, string>();
+    for (const each of [el, ...made.ladder, ...chainOf(el)]) {
+      const stamp = stampOf(each);
+      if (stamp) {
+        tags.set(keyOf(stamp, root), each.localName);
+      }
+    }
+    const own = stampOf(el);
+    const place = own
+      ? stamped(keyOf(own, root), root, CSS.escape(el.localName)).indexOf(el)
+      : 0;
+    return {
+      offered: new Map(),
+      fallbacks: new Map(),
+      verdicts: new Map(),
+      anchor: made.anchor,
+      ask: made.tuneAsk,
+      el,
+      gates: new Map(),
+      id: crypto.randomUUID().slice(0, 8),
+      ladder: made.ladder,
+      parts,
+      place: Math.max(0, place),
+      reaches: new Map(),
+      read: made.said,
+      refused: new Map(),
+      root,
+      rung: made.rung,
+      shown: new Set(),
+      steps: new Map(),
+      tags,
+      traced: answered,
+      unanswered: "code" in traced ? traced : null,
+    };
+  };
+
+  /* Offers --------------------------------------------------------------- */
+
+  /** Whether `at` is one of the elements a reach rule moves: drawn at its line (with its classes), or from its call site, or carrying its class at one of its lines, or matched by its rule. */
+  const inReach = (
+    one: Chosen,
+    part: ChosenPart,
+    reach: TuneReachRule,
+    link: number,
+    at: Element
+  ): boolean => {
+    const { root } = one;
+    const stamp = stampOf(at);
+    const own = stamp ? keyOf(stamp, root) : null;
+    switch (reach.kind) {
+      case "stamp":
+        return (
+          own === keyOf(reach.stamp, root) &&
+          reach.signature.every((name) => at.classList.contains(name))
+        );
+      case "call": {
+        const mine = stampOf(one.el);
+        const call = keyOf(reach.call, root);
+        return (
+          mine !== null &&
+          own === keyOf(mine, root) &&
+          callsOf(at).some((each) => keyOf(each, root) === call)
+        );
+      }
+      case "stamps": {
+        if (!at.classList.contains(reach.token)) {
+          return false;
+        }
+        const keys = [
+          ...(own ? [own] : []),
+          ...callsOf(at).map((each) => keyOf(each, root)),
+        ];
+        return (
+          reach.stamps.some((each) => keys.includes(keyOf(each, root))) &&
+          !reach.except.some(
+            (each) =>
+              keys.includes(keyOf(each.stamp, root)) &&
+              (each.any.length === 0 ||
+                each.any.some((name) => at.classList.contains(name)))
+          )
+        );
+      }
+      case "rule": {
+        const setter = part.answer.links[link]?.setter ?? null;
+        return setter?.kind === "rule"
+          ? stands(at, setter.declaration.entry)
+          : at === one.el;
+      }
+    }
+  };
+
+  /** The elements a reach rule moves: each document's candidates by a native selector (a line's tag and classes, a class, a rule's selector), then {@link inReach}. */
+  const reachBy = (
+    one: Chosen,
+    part: ChosenPart,
+    reach: TuneReachRule,
+    link: number
+  ): Element[] => {
+    let selector = "*";
+    if (reach.kind === "stamp") {
+      const tag = one.tags.get(keyOf(reach.stamp, one.root));
+      selector = `${tag ? CSS.escape(tag) : "*"}${reach.signature.map((name) => `.${CSS.escape(name)}`).join("")}`;
+    } else if (reach.kind === "call") {
+      selector = CSS.escape(one.el.localName);
+    } else if (reach.kind === "stamps") {
+      selector = `.${CSS.escape(reach.token)}`;
+    } else {
+      const setter = part.answer.links[link]?.setter ?? null;
+      if (setter?.kind !== "rule") {
+        return [one.el];
+      }
+      selector = setter.declaration.entry.whole;
+    }
+    try {
+      return documents().flatMap((doc) =>
+        [...doc.querySelectorAll(selector)].filter((el) =>
+          inReach(one, part, reach, link, el)
+        )
+      );
+    } catch {
+      return [one.el];
+    }
+  };
+
+  /** A source's reach, found once. */
+  const reachOf = (
+    one: Chosen,
+    partAt: number,
+    scope: TuneScope,
+    sourceAt: number
+  ): Element[] => {
+    const key = sourceKey(partAt, scope, sourceAt);
+    let found = one.reaches.get(key);
+    if (!found) {
+      const part = one.parts[partAt];
+      const said = part?.traced?.scopes[scope];
+      const source = said?.writable ? said.sources[sourceAt] : undefined;
+      found =
+        part && source
+          ? reachBy(one, part, source.reach, part.traced?.link ?? 0)
+          : [];
+      one.reaches.set(key, found);
+    }
+    return found;
+  };
+
+  /** A removal's reach, found once: every place's it deletes, each once. */
+  const removalReachOf = (
+    one: Chosen,
+    partAt: number,
+    scope: TuneScope
+  ): Element[] => {
+    const key = removalKey(partAt, scope);
+    let found = one.reaches.get(key);
+    if (!found) {
+      const part = one.parts[partAt];
+      const said = part?.traced?.remove[scope];
+      found =
+        part && said?.removable
+          ? [
+              ...new Set(
+                said.reach.flatMap((reach) => reachBy(one, part, reach, 0))
+              ),
+            ]
+          : [];
+      one.reaches.set(key, found);
+    }
+    return found;
+  };
+
+  /**
+   * Whether the place a reach rule writes at is known: a rule's always; a
+   * class's or a style's only where the chosen element carries its own
+   * stamp. An unstamped element is asked with its nearest stamped
+   * ancestor's stamp, so the host's class and style places are that
+   * ancestor's, never the element's own (plan §2, proof 1).
+   */
+  const placed = (one: Chosen, rules: TuneReachRule[]): boolean =>
+    rules.every((rule) => rule.kind === "rule") || stampOf(one.el) !== null;
+
+  /** Each element's files: its own line's and each call site's, read once a pick. */
+  let filesKept = new WeakMap<Element, string[]>();
+  const filesOf = (one: Chosen, el: Element): string[] => {
+    let files = filesKept.get(el);
+    if (!files) {
+      const stamp = stampOf(el);
+      files = [
+        ...(stamp ? [fileFrom(stamp.file, one.root)] : []),
+        ...callsOf(el).map((call) => fileFrom(call.file, one.root)),
+      ];
+      filesKept.set(el, files);
+    }
+    return files;
+  };
+
+  /** Files a source uses that no element it moves is drawn from. */
+  const beyondOf = (
+    one: Chosen,
+    files: string[],
+    reach: Element[]
+  ): string[] => {
+    const drawn = new Set(reach.flatMap((el) => filesOf(one, el)));
+    return files.filter((file) => !drawn.has(fileFrom(file, one.root)));
+  };
+
+  /** A refusal for a scope: the page's, the host's, or one of a proof. */
+  const refusedReach = (
+    code: string,
+    said: string,
+    scope: TuneScope
+  ): TuneReach => ({
+    writable: false,
+    refusal: {
+      code,
+      words: said,
+      offers: [scope === "line" ? "every" : "line", "pin"],
+      pin: "",
+    },
+  });
+
+  /** The step a source's proofs are made on: the first the element resolves to a value other than its own. */
+  const proofStep = (
+    one: Chosen,
+    part: ChosenPart,
+    source: TuneSource
+  ): TuneStep | null =>
+    (one.steps.get(part.property) ?? []).find(
+      (each) =>
+        Object.hasOwn(source.preview.steps, each.token) &&
+        each.value !== "" &&
+        each.value !== part.value
+    ) ?? null;
+
+  /**
+   * Task 4 (3.2 g, proof 4): every writable source's verdict. "It wins" is
+   * read from the read; "it moves" on a measure node inside the element,
+   * with its steps resolved there; each in one append.
+   */
+  const verdictsOf = (one: Chosen): void => {
+    const chain = chainOf(one.el);
+    one.verdicts.clear();
+    // A step's class written `!important` is tried against the slot's important rule, read only where one is.
+    if (
+      offeredSources(one).some(({ source }) =>
+        Object.values(source.preview.css).some((css) => IMPORTANT.test(css))
+      )
+    ) {
+      readImportant(envFor(), one.read);
+    }
+    const jobs: MoveJob[] = [];
+    for (const item of offeredSources(one)) {
+      const { job, refusal } = verdictOf(one, item, chain);
+      one.verdicts.set(item.key, refusal);
+      if (job) {
+        jobs.push(job);
+      }
+    }
+    // Who moves: each proven source's declarations on a measure node inside the element.
+    const { moved } = measured(one.el, {}, jobs);
+    for (const job of jobs) {
+      const part = one.parts[Number(job.key.split(":")[0])];
+      if (moved.get(job.key) === part?.value) {
+        one.verdicts.set(job.key, words.beaten(part?.traced?.set ?? ""));
+      }
+    }
+  };
+
+  /** One source's "it wins" (3.2 g), and the measure job its "it moves" takes; its refusal's words where it is not proven. */
+  const verdictOf = (
+    one: Chosen,
+    { key, part, source, traced }: OfferedSource,
+    chain: Element[]
+  ): { job: MoveJob | null; refusal: string | null } => {
+    if (!placed(one, [source.reach])) {
+      return { job: null, refusal: words.noLine };
+    }
+    // A class or a style stands on an element of the chain; a rule's own place needs none (the winner's).
+    const onElement =
+      source.preview.kind === "utilities" || source.preview.kind === "inline";
+    const target = onElement
+      ? (chain.find((at) =>
+          inReach(one, part, source.reach, traced.link, at)
+        ) ?? null)
+      : one.el;
+    if (!target) {
+      return { job: null, refusal: words.beaten(traced.set) };
+    }
+    const step = proofStep(one, part, source);
+    const won = itWins({
+      covered: source.preview.band
+        ? reachedAt(one.el, source.preview.band, null)
+        : true,
+      longhand: part.longhand,
+      preview: source.preview,
+      read: one.read,
+      step: step?.token ?? Object.keys(source.preview.steps)[0] ?? "",
+      target,
+      winner: part.answer.links[traced.link]?.setter ?? null,
+    });
+    if (!won.wins) {
+      return { job: null, refusal: refusalWords(won, traced.set) };
+    }
+    const declarations = step ? source.preview.steps[step.token] : null;
+    return {
+      refusal: null,
+      job: declarations
+        ? {
+            key,
+            longhand: part.longhand,
+            property: part.property,
+            declarations: [...throughOf(part, traced.link), ...declarations],
+          }
+        : null,
+    };
+  };
+
+  /** How long a task finding reaches runs before the page gets its turn, ms. */
+  const REACH_SLICE_MS = 6;
+
+  /** Every source's and removal's reach found, in slices, each its own task; false once a newer pick began. */
+  const reachesOf = async (
+    one: Chosen,
+    live: () => boolean
+  ): Promise<boolean> => {
+    const finds = [
+      ...offeredSources(one)
+        .filter(({ key }) => one.verdicts.get(key) === null)
+        .map(
+          ({ p, scope, s }) =>
+            () =>
+              reachOf(one, p, scope, s)
+        ),
+      ...one.parts.flatMap((part, p) =>
+        (["line", "every"] as const)
+          .filter(
+            (scope) => part.traced?.remove[scope].removable && !part.blind
+          )
+          .map((scope) => () => removalReachOf(one, p, scope))
+      ),
+    ];
+    let start = performance.now();
+    for (const find of finds) {
+      find();
+      if (performance.now() - start > REACH_SLICE_MS) {
+        if (!(await between(live))) {
+          return false;
+        }
+        start = performance.now();
+      }
+    }
+    return true;
+  };
+
+  /** Tasks 4 to 7: the steps; the verdicts; what each removable part falls back to; who each source moves; then the selection said. Null once a newer pick began. */
+  const offer = async (
+    one: Chosen,
+    live: () => boolean
+  ): Promise<TuneSelection | null> => {
+    filesKept = new WeakMap();
+    // The steps resolved where the element resolves them, a task before the verdicts, which pick a proof's step by its value.
+    one.steps = measured(one.el, one.traced?.scales ?? {}, []).steps;
+    await nextTask();
+    if (!live()) {
+      return null;
+    }
+    verdictsOf(one);
+    await nextTask();
+    if (!live()) {
+      return null;
+    }
+    one.fallbacks = fallbacksOf(one);
+    await nextTask();
+    if (!(live() && (await reachesOf(one, live)))) {
+      return null;
+    }
+    return selectionOf(one);
+  };
+
+  /** The chosen element's selection as the panel reads it, from its verdicts, fallbacks and reaches as they stand. */
+  const selectionOf = (one: Chosen): TuneSelection => {
+    const frame = frameOf(one.el);
+    return {
+      id: one.id,
+      ladder: { parent: one.rung < one.ladder.length - 1, child: one.rung > 0 },
+      name: nameOf(one.el),
+      at: placeOf(one),
+      properties: TUNE_PROPERTIES.map((property): TuneRead => ({
+        property,
+        steps: one.steps.get(property) ?? [],
+        parts: one.parts.flatMap((part, p) =>
+          part.property === property
+            ? [partOf(one, part, p, frame, one.fallbacks.get(p) ?? null)]
+            : []
+        ),
+      })),
+    };
+  };
+
+  /** Where the chosen element is written, as the panel keys it: its stamp's line, else its anchor's with its own tag. */
+  const placeOf = (one: Chosen): string => {
+    const own = stampOf(one.el);
+    if (own) {
+      return `${own.file}:${own.line}`;
+    }
+    const anchor = one.anchor ? stampOf(one.anchor) : null;
+    return anchor
+      ? `${anchor.file}:${anchor.line} ${one.el.localName}`
+      : one.el.localName;
+  };
+
+  /** A part as the panel reads it. */
   const partOf = (
     one: Chosen,
     part: ChosenPart,
-    index: Index,
-    proofs: Map<string, true | string>,
+    p: number,
+    frame: Element,
     fallback: TuneFallback | null
   ): TunePart => {
-    const { read, traced } = part;
-    const partIndex = one.parts.indexOf(part);
-    const blind = blindOf(one, part);
+    const { traced } = part;
+    const blind = part.blind ?? (traced ? null : one.unanswered);
     const scope = (name: TuneScope): TuneReach => {
-      const said = traced.scopes[name];
-      if (blind) {
-        return { writable: false, refusal: blind };
+      if (blind || !traced) {
+        return {
+          writable: false,
+          refusal: blind ?? refusalOf("unreadable", words.unseen),
+        };
       }
-      return said.writable
-        ? sourcesOf(one, part, partIndex, name, said.sources, index, proofs)
-        : said;
+      const scoped = traced.scopes[name];
+      if (!scoped.writable) {
+        return scoped;
+      }
+      const sources: TuneReached[] = [];
+      const offered: number[] = [];
+      one.offered.set(`${p}:${name}`, offered);
+      let refused: string | null = null;
+      for (const [s, source] of scoped.sources.entries()) {
+        const key = sourceKey(p, name, s);
+        const verdict = one.refused.get(key) ?? one.verdicts.get(key) ?? null;
+        if (verdict !== null) {
+          refused = verdict;
+          continue;
+        }
+        offered.push(s);
+        const reach = reachOf(one, p, name, s);
+        sources.push({
+          plan: source.plan,
+          steps: Object.keys(source.preview.steps),
+          at: source.at,
+          here: reach.filter((each) => frame.contains(each)).length,
+          graph: reach.length,
+          files: source.files,
+          beyond: beyondOf(one, source.files, reach),
+          note: source.note,
+          covers: source.covers,
+          beaten: source.beaten,
+        });
+      }
+      return sources.length > 0
+        ? { writable: true, sources }
+        : refusedReach("beaten", refused ?? words.beaten(traced.set), name);
     };
     const remove = (name: TuneScope): TuneRemoveReach => {
-      const said = traced.remove[name];
-      if (blind) {
-        return { removable: false, refusal: blind };
+      if (blind || !traced) {
+        return {
+          removable: false,
+          refusal: blind ?? refusalOf("unreadable", words.unseen),
+        };
       }
+      const said = traced.remove[name];
       if (!said.removable) {
         return said;
       }
-      const reach = removeReachOf(one, part, said.reach, index);
-      const frame = frameOf(one.el);
+      if (!placed(one, said.reach)) {
+        return {
+          removable: false,
+          refusal: refusalOf("no-stamp", words.noLine),
+        };
+      }
+      const reach = removalReachOf(one, p, name);
       return {
         removable: true,
         alone: said.alone,
         at: said.at,
         covers: said.covers,
         files: said.files,
-        beyond: said.files.filter(
-          (file) => !index.files.has(fileFrom(file, one.traced.root))
-        ),
-        here: reach.filter((el) => frame.contains(el)).length,
+        beyond: beyondOf(one, said.files, reach),
+        here: reach.filter((each) => frame.contains(each)).length,
         graph: reach.length,
         plan: said.plan,
       };
     };
+    const link = traced ? part.answer.links[traced.link] : part.answer.links[0];
     return {
-      field: read.field,
-      sides: read.winner.sides,
-      value: read.winner.value,
-      step: traced.step,
-      off: traced.off,
-      set: traced.set,
-      inherited: read.winner.chain[traced.link]?.holder?.name ?? null,
+      field: part.field,
+      sides: part.sides,
+      value: part.value,
+      step: traced?.step ?? null,
+      off: traced?.off ?? null,
+      set: traced?.set ?? shownSetter(part.answer.links[0]?.setter ?? null),
+      inherited:
+        link?.holder && link.holder !== one.el ? nameOf(link.holder) : null,
       scopes: { line: scope("line"), every: scope("every") },
       remove: { line: remove("line"), every: remove("every") },
       fallback,
     };
   };
 
+  /**
+   * What each removable part of the element falls back to (3.2 d,
+   * extended): its runner-up's declaration set inline with `!important`
+   * on the element, every part at once where their names stand apart, read,
+   * and taken back in this task; an inherited value read off the parent; an
+   * inherited longhand's other declaration on a measure node inside it.
+   */
+  const fallbacksOf = (one: Chosen): Map<number, TuneFallback> => {
+    const { el } = one;
+    const out = new Map<number, TuneFallback>();
+    const { inherited, inMeasure, onEl } = fallbackKinds(fallbackAsks(one));
+    for (const { longhand, p } of inherited) {
+      const parent = flatParent(el);
+      out.set(p, {
+        kind: "inherited",
+        from: parent ? nameOf(parent) : null,
+        value: parent ? styleOf(parent).getPropertyValue(longhand) : "",
+      });
+    }
+    for (const round of roundsOf(onEl)) {
+      const values = withInline(
+        el,
+        round.map((ask) => ask.fallback.declaration),
+        () => round.map((ask) => styleOf(el).getPropertyValue(ask.longhand))
+      );
+      for (const [at, ask] of round.entries()) {
+        out.set(ask.p, fallbackRead(ask, values[at] ?? ""));
+      }
+    }
+    for (const [at, value] of measuredIn(el, inMeasure).entries()) {
+      const ask = inMeasure[at];
+      if (ask) {
+        out.set(ask.p, fallbackRead(ask, value));
+      }
+    }
+    return out;
+  };
+
   /* Drawing ------------------------------------------------------------- */
 
-  /** The tuner's own sheet in `doc`, last in its head. */
-  const ownSheet = (doc: Document): CSSStyleSheet => {
-    let node = doc.head.querySelector<HTMLStyleElement>(
-      "style[data-cawco-tune-sheet]"
-    );
-    if (!node) {
-      node = doc.createElement("style");
-      node.dataset[OWN_SHEET] = "";
-      doc.head.append(node);
-    }
-    return node.sheet as CSSStyleSheet;
-  };
-
-  /** A band as the media query the drawing answers: a width's document on a design graph is as wide as its width, a preview's page as its window. */
-  const bandCondition = (band: {
-    from: number | null;
-    to: number | null;
-  }): string => {
-    const parts = [
-      band.from === null ? null : `(width >= ${band.from}px)`,
-      band.to === null ? null : `(width < ${band.to}px)`,
-    ].filter(Boolean);
-    return `@media ${parts.join(" and ")}`;
-  };
-
-  /** The documents whose glide sheet stands. */
-  const glideIn = new WeakSet<Document>();
   const glideTimers = new Map<Element, ReturnType<typeof setTimeout>>();
 
-  const glide = (els: Iterable<Element>) => {
+  /**
+   * Each element given the glide's attribute for a moment: the rule that
+   * eases it stands with the probe sheet. The ones just given it, which the
+   * caller lets a frame pass for before it changes them, so the browser
+   * computes their transition in its own step and the change eases from
+   * the value shown.
+   */
+  const glide = (els: Iterable<Element>): Element[] => {
     const fresh: Element[] = [];
     for (const el of els) {
-      const doc = el.ownerDocument;
-      if (!glideIn.has(doc)) {
-        glideIn.add(doc);
-        const sheet = doc.createElement("style");
-        sheet.dataset[OWN_SHEET] = "";
-        sheet.textContent = GLIDE_CSS;
-        doc.head.append(sheet);
-      }
       if (!el.hasAttribute(GLIDE_ATTR)) {
         el.setAttribute(GLIDE_ATTR, "");
         fresh.push(el);
@@ -1880,9 +2285,7 @@ export function startTune(deps: TuneDeps) {
         }, GLIDE_MS)
       );
     }
-    for (const el of fresh) {
-      el.getBoundingClientRect();
-    }
+    return fresh;
   };
 
   const clearGlide = () => {
@@ -1893,418 +2296,262 @@ export function startTune(deps: TuneDeps) {
     glideTimers.clear();
   };
 
-  /** The marker's selector. */
-  const markerOf = (marker: string): string => `[${MARKER}~="${marker}"]`;
+  /** The part a change names, by its property and sides. */
+  const partAtOf = (one: Chosen, change: TuneChange): number =>
+    one.parts.findIndex(
+      (each) =>
+        each.property === change.property &&
+        each.sides.length === change.sides.length &&
+        each.sides.every((side) => change.sides.includes(side))
+    );
 
-  const mark = (els: Element[], marker: string) => {
-    for (const el of els) {
-      const now = el.getAttribute(MARKER)?.split(" ").filter(Boolean) ?? [];
-      if (!now.includes(marker)) {
-        el.setAttribute(MARKER, [...now, marker].join(" "));
-      }
+  /** The element a token's drawing stands on in place of `<html>` or `<body>`: the smallest box that reads it (a story's frame), else the chain's outermost element below `<body>` (a custom property set on the root restyles every element in Chromium). */
+  const boxFor = (one: Chosen, el: Element): Element => {
+    const doc = el.ownerDocument;
+    if (el !== doc.documentElement && el !== doc.body) {
+      return el;
     }
-  };
-  const unmark = (els: Element[], marker: string) => {
-    for (const el of els) {
-      const left = (el.getAttribute(MARKER)?.split(" ") ?? []).filter(
-        (one) => one && one !== marker
-      );
-      if (left.length > 0) {
-        el.setAttribute(MARKER, left.join(" "));
-      } else {
-        el.removeAttribute(MARKER);
-      }
+    const frame = frameOf(one.el);
+    if (frame !== doc.documentElement && frame !== doc.body) {
+      return frame;
     }
+    return chainOf(one.el).at(-1) ?? el;
   };
 
-  /** The index of a rule in its list now; -1 once it is gone. */
-  const placeIn = (list: RuleList, rule: CSSRule): number =>
-    [...list.cssRules].indexOf(rule);
+  /**
+   * A source's or a removal's gate (3.5a.1, 4): its reach read in batches,
+   * each its own task, and drawn only where the written change wins too;
+   * for a removal, each element's own fallback.
+   */
+  const gateOf = async (
+    one: Chosen,
+    change: TuneChange
+  ): Promise<Gate | string> => {
+    const plan = gatePlanOf(one, change);
+    if (typeof plan === "string" || "drawn" in plan) {
+      return plan;
+    }
+    if (
+      !(await readyIn(rootsOfReach(plan.reach), [], () => chosen.has(one.id)))
+    ) {
+      return words.noElement(one.id);
+    }
+    const gate: Gate = { drawn: [], fallbacks: new Map(), halves: new Map() };
+    for (let at = 0; at < plan.reach.length; at += GATE_BATCH) {
+      if (at > 0) {
+        await nextTask();
+      }
+      gateBatch(one, plan, plan.reach.slice(at, at + GATE_BATCH), gate);
+    }
+    if (!plan.removal && change.property === "radius") {
+      for (const el of gate.drawn) {
+        gate.halves.set(
+          el,
+          Math.max(1, Math.ceil(Math.min(el.clientWidth, el.clientHeight) / 2))
+        );
+      }
+    }
+    one.gates.set(plan.key, gate);
+    return gate;
+  };
 
-  /** The rules the tuner put: never counted where a rule's place is matched in another document ({@link sameRuleIn}). */
-  const putRules = new WeakSet<CSSRule>();
-
-  /** A rule put into a list, and how to take it out again. */
-  const put = (
-    list: RuleList,
-    text: string,
-    at: number
-  ): Pick<Drawn, "remove" | "stands"> => {
-    const index = list.insertRule(text, at);
-    const rule = list.cssRules[index] as CSSRule;
-    putRules.add(rule);
+  /** What a gate reads for a change: its reach, the declaration it writes over, the longhands it moves; the gate where one stands; why there is none. */
+  const gatePlanOf = (
+    one: Chosen,
+    change: TuneChange
+  ): GatePlan | Gate | string => {
+    const p = partAtOf(one, change);
+    const part = one.parts[p];
+    const traced = part?.traced;
+    if (!(part && traced) || part.blind) {
+      return part?.blind?.words ?? words.noElement(one.id);
+    }
+    const removal = isRemoveStep(change.step);
+    const key = changeKeyOf(p, change);
+    const standing = one.gates.get(key) ?? one.refused.get(key);
+    if (standing) {
+      return standing;
+    }
+    const reach = reachForChange(one, p, change);
+    if (reach.length === 0) {
+      return words.noElement(one.id);
+    }
+    const scoped = traced.scopes[change.scope];
+    const won = part.answer.links[removal ? 0 : traced.link]?.setter ?? null;
+    const longhands = movedLonghands(change, part);
+    const declaration = won?.kind === "rule" ? won.declaration : null;
     return {
-      remove: () => {
-        const now = placeIn(list, rule);
-        if (now >= 0) {
-          list.deleteRule(now);
-        }
-      },
-      stands: () => placeIn(list, rule) >= 0 && rule.parentStyleSheet !== null,
+      declaration,
+      key,
+      longhands,
+      names: declaration ? [declaration.name] : longhands,
+      part,
+      reach,
+      removal,
+      source: scoped.writable ? (scoped.sources[change.source] ?? null) : null,
+      won,
     };
   };
 
-  /* A change in every document its reach stands in ---------------------- */
+  /** Who a change moves: its removal's reach, or its source's. */
+  const reachForChange = (
+    one: Chosen,
+    p: number,
+    change: TuneChange
+  ): Element[] =>
+    isRemoveStep(change.step)
+      ? removalReachOf(one, p, change.scope)
+      : reachOf(one, p, change.scope, change.source);
 
-  /** `els` by the document each stands in, `home` (the chosen element's) first, though it holds none of them. */
-  const byDocument = (
-    els: Element[],
-    home: Document
-  ): Map<Document, Element[]> => {
-    const out = new Map<Document, Element[]>([[home, []]]);
-    for (const el of els) {
-      const list = out.get(el.ownerDocument) ?? [];
-      list.push(el);
-      out.set(el.ownerDocument, list);
-    }
-    return out;
-  };
-
-  /** One change's drawings in several documents, as one. */
-  const together = (marker: string, made: Drawn[]): Drawn => ({
-    marker,
-    marked: made.flatMap((one) => one.marked),
-    remove: () => {
-      for (const one of made) {
-        one.remove();
+  /** One batch of a gate's reach read at once (3.5a.1): each element drawn where the written change wins on it too, a removal's with its own fallback. */
+  const gateBatch = (
+    one: Chosen,
+    plan: GatePlan,
+    batch: Element[],
+    gate: Gate
+  ): void => {
+    const { declaration, longhands, removal, source } = plan;
+    const readings = readMany(
+      envFor(),
+      batch,
+      [...new Set([...plan.names, ...longhands])],
+      {
+        trial: !removal && source?.preview.kind === "utilities",
+        off: removal && declaration ? declaration.entry.number : null,
       }
-    },
-    stands: () => made.every((one) => one.stands()),
-  });
-
-  /** A document the reach stands in where the change found nowhere to stand (a Vite update that hasn't reached it yet): never standing, so the next update draws it again. */
-  const unplaced = (marker: string): Drawn => ({
-    marker,
-    marked: [],
-    remove: () => undefined,
-    stands: () => false,
-  });
-
-  /**
-   * A change drawn in each document its reach stands in, and in `home`
-   * (the chosen element's) though it holds none of it: `drawIn` gives null
-   * for a document it finds no place in. Null where it was drawn in none.
-   */
-  const inEach = (
-    reach: Element[],
-    home: Document,
-    marker: string,
-    drawIn: (doc: Document, els: Element[]) => Drawn | null
-  ): Drawn | null => {
-    const made: Drawn[] = [];
-    let missed = false;
-    try {
-      for (const [doc, els] of byDocument(reach, home)) {
-        const one = drawIn(doc, els);
-        if (one) {
-          made.push(one);
-        } else if (els.length > 0) {
-          missed = true;
+    );
+    for (const [el, reading] of readings) {
+      if (removal) {
+        const declarations = removalOn(one, plan, el, reading);
+        if (declarations) {
+          gate.fallbacks.set(el, declarations);
+          gate.drawn.push(el);
         }
-      }
-    } catch (error) {
-      // A rule one document's engine refused: what the others drew taken away with it.
-      for (const one of made) {
-        one.remove();
-      }
-      throw error;
-    }
-    if (made.length === 0) {
-      return null;
-    }
-    return together(marker, missed ? [...made, unplaced(marker)] : made);
-  };
-
-  /** The list a rule stands in: its group or style rule, else its sheet. */
-  const listOf = (rule: CSSRule): RuleList | null =>
-    (rule.parentRule as CSSGroupingRule | null) ?? rule.parentStyleSheet;
-
-  /** The document a sheet stands in: its node's, or the node's of the sheet that imports it; null for an adopted sheet. */
-  const sheetDocument = (sheet: CSSStyleSheet): Document | null => {
-    for (
-      let at: CSSStyleSheet | null = sheet;
-      at;
-      at = at.ownerRule?.parentStyleSheet ?? null
-    ) {
-      if (at.ownerNode) {
-        return at.ownerNode.ownerDocument;
+      } else if (el === one.el || stepWinsOn(plan, el, reading)) {
+        gate.drawn.push(el);
       }
     }
-    return null;
   };
 
-  /** `sheet` as `doc` holds it: the sheet of the same file, else the `<style>` of the same text, else the one the same import loads; null where `doc` holds none. */
-  const sameSheetIn = (
-    sheet: CSSStyleSheet,
-    doc: Document
-  ): CSSStyleSheet | null => {
-    if (sheet.ownerRule) {
-      const rule = sameRuleIn(sheet.ownerRule, doc);
-      return rule && isA(rule, "CSSImportRule") ? rule.styleSheet : null;
-    }
-    const file = sheetFile(sheet);
-    const text = sheet.ownerNode?.textContent ?? null;
-    return (
-      [...doc.styleSheets].find((one) =>
-        file === null
-          ? text !== null && one.ownerNode?.textContent === text
-          : sheetFile(one) === file
-      ) ?? null
-    );
-  };
-
-  /** A list's rules, the tuner's own not counted. */
-  const notPut = (list: RuleList): CSSRule[] =>
-    [...list.cssRules].filter((one) => !putRules.has(one));
-
-  /** A rule's place at each depth of its sheet, outermost first, the tuner's own rules not counted; null for one out of any sheet. */
-  const placesOf = (rule: CSSRule): number[] | null => {
-    const places: number[] = [];
-    for (let at: CSSRule | null = rule; at; at = at.parentRule) {
-      const list = listOf(at);
-      if (!list) {
-        return null;
-      }
-      places.unshift(notPut(list).indexOf(at));
-    }
-    return places;
-  };
-
-  /** The rule at `places` in `sheet` ({@link placesOf}); null where it holds none. */
-  const ruleAt = (sheet: CSSStyleSheet, places: number[]): CSSRule | null => {
-    let list: RuleList | null = sheet;
-    let found: CSSRule | null = null;
-    for (const place of places) {
-      found = list ? (notPut(list)[place] ?? null) : null;
-      list = found && "cssRules" in found ? (found as CSSGroupingRule) : null;
-    }
-    return found;
-  };
-
-  /** A rule as written up to its block: its selector, or a group rule's prelude; none for a style rule's bare declarations, which have no block. */
-  const headOf = (rule: CSSRule): string =>
-    rule.cssText.includes("{") ? (rule.cssText.split("{")[0] ?? "") : "";
-
-  /**
-   * `rule` as `doc` holds it: in the same sheet ({@link sameSheetIn}), at
-   * the same place at every depth, the tuner's own rules not counted, of
-   * the same kind and head. Each width's document on a design graph loads
-   * the same sheets as the page that draws a story there; one a Vite update
-   * hasn't reached yet holds none, and is drawn as its update lands
-   * (`redraw`). Itself in its own document.
-   */
-  function sameRuleIn<Rule extends CSSRule>(
-    rule: Rule,
-    doc: Document
-  ): Rule | null {
-    const sheet = rule.parentStyleSheet;
-    if (!sheet || sheetDocument(sheet) === doc) {
-      return sheet ? rule : null;
-    }
-    const places = placesOf(rule);
-    const there = sameSheetIn(sheet, doc);
-    const found = places && there ? ruleAt(there, places) : null;
-    return found &&
-      found.constructor.name === rule.constructor.name &&
-      headOf(found) === headOf(rule)
-      ? (found as Rule)
-      : null;
-  }
-
-  /* Drawing a change ------------------------------------------------------ */
-
-  /** A change drawn on the winning rule itself (a rule written in a file), as each document its reach stands in holds it: its declarations set there, put back as they were. */
-  const drawInPlace = (
-    rule: Declaring,
-    marker: string,
-    declarations: [string, string][],
-    { reach, home }: { home: Document; reach: Element[] }
-  ): Drawn | string =>
-    inEach(reach, home, marker, (doc) => {
-      const there = sameRuleIn(rule, doc);
-      if (!there) {
-        return null;
-      }
-      const { style } = there;
-      const before = declarations.map(
-        ([name]) =>
-          [
-            name,
-            style.getPropertyValue(name),
-            style.getPropertyPriority(name),
-          ] as const
-      );
-      for (const [name, value] of declarations) {
-        style.setProperty(name, value, style.getPropertyPriority(name));
-      }
-      return {
-        marker,
-        marked: [],
-        remove: () => {
-          for (const [name, value, priority] of before) {
-            if (value) {
-              style.setProperty(name, value, priority);
-            } else {
-              style.removeProperty(name);
-            }
-          }
-        },
-        stands: () => there.parentStyleSheet !== null,
-      };
-    }) ?? words.noRule(headOf(rule).trim(), "the page");
-
-  /** A rule put for the marked reach, taken away with its marks. */
-  const marked = (
-    reach: Element[],
-    marker: string,
-    handle: Pick<Drawn, "remove" | "stands">
-  ): Drawn => ({
-    marker,
-    marked: reach,
-    stands: handle.stands,
-    remove: () => {
-      handle.remove();
-      unmark(reach, marker);
-    },
-  });
-
-  /** A change drawn as a style on the element is: over every rule, for the reach alone, in each document it stands in. */
-  const drawInline = (
-    reach: Element[],
-    marker: string,
-    declarations: [string, string][],
-    home: Document
-  ): Drawn | string => {
-    const text = `${markerOf(marker)} { ${declarations.map(([name, value]) => `${name}: ${value} !important;`).join(" ")} }`;
-    return (
-      inEach(reach, home, marker, (doc, els) => {
-        const sheet = ownSheet(doc);
-        return marked(els, marker, put(sheet, text, sheet.cssRules.length));
-      }) ?? words.noRule(text, "the page")
-    );
-  };
-
-  /** A class added to the element, drawn where Tailwind writes it: Tailwind's own CSS for it at the end of each document's utilities, its class given to the marker. */
-  const drawUtility = (
-    reach: Element[],
-    marker: string,
-    css: string | undefined,
-    said: string,
-    home: Document
-  ): Drawn | string => {
-    const ruleCss = css?.replace(PROPERTY_AT_RULE, "").trim();
-    if (!ruleCss) {
-      return said;
-    }
-    const [, escaped] = ruleCss.match(CLASS_SELECTOR) ?? [];
-    const text = escaped
-      ? ruleCss.split(`.${escaped}`).join(markerOf(marker))
-      : ruleCss;
-    return (
-      inEach(reach, home, marker, (doc, els) => {
-        const block = utilitiesBlock(doc)?.block;
-        return block
-          ? marked(els, marker, put(block, text, block.cssRules.length))
-          : null;
-      }) ?? said
-    );
-  };
-
-  /** A change drawn directly after the rule that sets it now, in that rule's own list (its layer, its conditions), in each document its reach stands in, its class given to the marker. */
-  const drawAfter = (
-    won: Candidate,
-    reach: Element[],
-    marker: string,
-    body: string,
-    rule: TuneSource["preview"],
-    home: Document
-  ): Drawn | string => {
-    const { top } = won;
-    const selector = rule.replaces
-      ? top.rule.selectorText
-          .split(`.${CSS.escape(rule.replaces)}`)
-          .join(markerOf(marker))
-      : top.rule.selectorText;
-    const inner = rule.band ? `${bandCondition(rule.band)} { ${body} }` : body;
-    const wrapped = [...top.path]
-      .reverse()
-      .reduce((text, segment) => `${segment} { ${text} }`, inner);
-    return (
-      inEach(reach, home, marker, (doc, els) => {
-        const there = sameRuleIn(top.rule, doc);
-        const list = there ? listOf(there) : null;
-        const at = there && list ? placeIn(list, there) : -1;
-        return list && at >= 0
-          ? marked(els, marker, put(list, `${selector} { ${wrapped} }`, at + 1))
-          : null;
-      }) ?? words.noRule(won.selector, "the page")
-    );
-  };
-
-  /** Clamps huge preview radii (e.g. --radius-pill = 999px) to half the reach's minor axis so radius ↔ pill transitions animate symmetrically. */
-  const clampedRadiusPx = (
+  /** A step's declarations as the host sent them, or a manual value's; a radius past half an element's box clamped to it (3.5a.7). */
+  const stepDeclarations = (
     one: Chosen,
+    source: TuneSource,
     change: TuneChange,
-    reach: Element[]
-  ): string | null => {
-    if (change.property !== "radius" || reach.length === 0) {
-      return null;
+    gate: Gate,
+    el: Element
+  ): [string, string][] | null => {
+    const manual = manualValueOf(change.step);
+    const sent = source.preview.steps[change.step];
+    let declarations: [string, string][] | null;
+    if (manual === null) {
+      declarations = sent ? sent.map(([name, value]) => [name, value]) : null;
+    } else {
+      declarations = manualDeclarations(change, manual);
     }
-    const raw = manualValueOf(change.step);
-    const stepPxText =
-      raw ??
-      one.steps.get("radius")?.find((each) => each.token === change.step)
-        ?.value ??
-      "";
-    const px = Number.parseFloat(stepPxText);
-    if (!Number.isFinite(px)) {
-      return null;
-    }
-    const maxR = Math.max(
-      1,
-      ...reach.map((el) =>
-        Math.ceil(Math.min(el.clientWidth, el.clientHeight) / 2)
-      )
+    const half = gate.halves.get(el);
+    const px = Number.parseFloat(
+      manual ??
+        one.steps.get("radius")?.find((each) => each.token === change.step)
+          ?.value ??
+        ""
     );
-    return px > maxR ? `${maxR}px` : null;
-  };
-
-  const declarationsOf = (
-    one: Chosen,
-    rule: TuneSource["preview"],
-    change: TuneChange,
-    reach: Element[]
-  ): { declarations: [string, string][]; inlinePreview: boolean } | null => {
-    const clamped = clampedRadiusPx(one, change, reach);
-    if (clamped !== null) {
-      return {
-        inlinePreview: true,
-        declarations: change.sides.map((side) => [
+    // A radius past half the element's box clamped to it, from one box read made before the first step (3.5a.7).
+    return declarations &&
+      change.property === "radius" &&
+      half !== undefined &&
+      Number.isFinite(px) &&
+      px > half
+      ? change.sides.map((side) => [
           longhandOf(change.property, side),
-          clamped,
-        ]),
-      };
-    }
-    const rawManual = manualValueOf(change.step);
-    if (rawManual !== null) {
-      const valid = validManualValue(change.property, rawManual);
-      if (valid === null) {
-        return null;
+          `${half}px`,
+        ])
+      : declarations;
+  };
+
+  /** One change's declarations on the elements it moves, into `drawing`; why it can't be drawn into its failures. */
+  const drawOne = (
+    one: Chosen,
+    change: TuneChange,
+    at: number,
+    drawing: Drawing
+  ): void => {
+    const p = partAtOf(one, change);
+    const part = one.parts[p];
+    const key = changeKeyOf(p, change);
+    const gate = one.gates.get(key);
+    const scoped = part?.traced?.scopes[change.scope];
+    const source = scoped?.writable ? scoped.sources[change.source] : undefined;
+    const failure = drawFailure(
+      one,
+      key,
+      change,
+      scoped,
+      Boolean(part && gate)
+    );
+    if (failure !== null || !(part && gate)) {
+      drawing.failed.push({
+        change: at,
+        words: failure ?? words.noElement(one.id),
+      });
+    } else if (!source) {
+      for (const [el, declarations] of gate.fallbacks) {
+        addDrawn(drawing, el, declarations);
       }
-      const declarations: [string, string][] = change.sides.map((side) => [
-        longhandOf(change.property, side),
-        valid,
-      ]);
-      const nonZero = Number.parseFloat(valid) > 0;
-      if (change.property === "border-width" && nonZero) {
-        declarations.unshift(["border-style", "solid"]);
-      } else if (change.property === "outline-width" && nonZero) {
-        declarations.unshift(["outline-style", "solid"]);
-      }
-      return { inlinePreview: true, declarations };
+      drawing.removals.push({ change, els: [...gate.fallbacks.keys()] });
+    } else if (
+      drawStep(one, change, source, gate, drawing, at) &&
+      !one.shown.has(key)
+    ) {
+      drawing.proofs.push({ change: at, key, part, step: change.step });
     }
-    const declarations = rule.steps[change.step];
-    return declarations ? { inlinePreview: false, declarations } : null;
+  };
+
+  /** Why a change can't be drawn: its source refused since, the host's refusal of its scope, no gate for it; null where it can. */
+  const drawFailure = (
+    one: Chosen,
+    key: string,
+    change: TuneChange,
+    scoped: TuneTracedWinner["scopes"]["line"] | undefined,
+    gated: boolean
+  ): string | null => {
+    const refused = one.refused.get(key);
+    if (refused) {
+      return refused;
+    }
+    if (isRemoveStep(change.step)) {
+      return gated ? null : words.noElement(one.id);
+    }
+    if (scoped && !scoped.writable) {
+      return scoped.refusal.words;
+    }
+    return gated && scoped?.sources[change.source]
+      ? null
+      : words.noElement(one.id);
+  };
+
+  /** A step's declarations on each element its gate draws (a token's on the smallest box that reads it, never the root); whether any was drawn. */
+  const drawStep = (
+    one: Chosen,
+    change: TuneChange,
+    source: TuneSource,
+    gate: Gate,
+    drawing: Drawing,
+    at: number
+  ): boolean => {
+    for (const el of gate.drawn) {
+      const declarations = stepDeclarations(one, source, change, gate, el);
+      if (!declarations) {
+        drawing.failed.push({
+          change: at,
+          words: words.offStep(change.step, change.property),
+        });
+        return false;
+      }
+      const custom = declarations.every(([name]) => name.startsWith("--"));
+      addDrawn(drawing, custom ? boxFor(one, el) : el, declarations);
+    }
+    return gate.drawn.length > 0;
   };
 
   /** What each element of a drawn removal fell back to, by the chosen element's id and the change: a keep's check reads them against the written files. */
@@ -2312,334 +2559,55 @@ export function startTune(deps: TuneDeps) {
   const changeKey = (change: TuneChange): string =>
     `${change.property}|${change.sides.join(",")}|${change.scope}|${change.step}`;
 
-  /**
-   * A removal drawn on `reach`: each element given, as its own style, the
-   * value it falls back to once the declaration that sets it now is gone
-   * ({@link readWithout}), elements that fall back alike under one marker.
-   */
-  const drawRemoval = (
-    one: Chosen,
-    part: ChosenPart,
-    change: TuneChange,
-    marker: string,
-    reach: Element[]
-  ): Drawn | string => {
-    const sides = removedSides(change.step, change.sides);
-    const [first] = part.read.links;
-    const won = first?.winner ?? null;
-    if (!(sides && won) || first?.at !== one.el) {
-      return words.removeUnset(change.property);
-    }
-    const longhands = sides.map((side) => longhandOf(change.property, side));
-    const values = readWithout(reach, won, longhands, (doc) =>
-      won === "inline" ? null : sameRuleIn(won.rule, doc)
-    );
-    const fell = fellTo.get(one.id) ?? new Map<string, Map<Element, string>>();
-    fell.set(
-      changeKey(change),
-      new Map([...values].map(([el, read]) => [el, read[0] ?? ""]))
-    );
-    fellTo.set(one.id, fell);
-    const groups = new Map<string, Element[]>();
-    for (const [el, read] of values) {
-      const key = read.join("\n");
-      groups.set(key, [...(groups.get(key) ?? []), el]);
-    }
-    const made: Drawn[] = [];
-    for (const [at, [key, els]] of [...groups].entries()) {
-      const read = key.split("\n");
-      const sub = `${marker}-${at}`;
-      mark(els, sub);
-      const drew = drawInline(
-        els,
-        sub,
-        longhands.map((longhand, place): [string, string] => [
-          longhand,
-          read[place] ?? "",
-        ]),
-        one.el.ownerDocument
-      );
-      if (typeof drew === "string") {
-        unmark(els, sub);
-        for (const each of made) {
-          each.remove();
-        }
-        return drew;
-      }
-      made.push(drew);
-    }
-    return together(marker, made);
-  };
-
-  /**
-   * One change drawn on `reach` with `marker`: where the written change
-   * will stand (core stage-tune `TunePreviewRule`). Its handle, or why it
-   * can't be drawn.
-   */
-  const drawChange = (
-    one: Chosen,
-    part: ChosenPart,
-    change: TuneChange,
-    marker: string,
-    reach: Element[]
-  ): Drawn | string => {
-    const said = part.traced.scopes[change.scope];
-    const source = said.writable ? said.sources[change.source] : undefined;
-    if (!source) {
-      return said.writable
-        ? words.noRule(String(change.source), part.traced.set)
-        : said.refusal.words;
-    }
-    const { preview: rule } = source;
-    const picked = declarationsOf(one, rule, change, reach);
-    if (!picked) {
-      return words.offStep(change.step, change.property);
-    }
-    const won = part.read.links[part.traced.link]?.winner ?? null;
-    const winner = won && won !== "inline" ? won : null;
-    const home = one.el.ownerDocument;
-    if (rule.kind === "in-place") {
-      return winner
-        ? drawInPlace(winner.rule, marker, picked.declarations, {
-            reach,
-            home,
-          })
-        : words.noRule(part.traced.set, "the page");
-    }
-    mark(reach, marker);
-    const drew = drawMarked(
-      rule,
-      winner,
-      { reach, marker, home },
-      picked.declarations,
-      change,
-      picked.inlinePreview
-    );
-    if (typeof drew === "string") {
-      unmark(reach, marker);
-    }
-    return drew;
-  };
-
-  /** A change drawn for a marked reach, by its kind: a style's, a class added's, or after the rule that sets it now. */
-  const drawMarked = (
-    rule: TuneSource["preview"],
-    winner: Candidate | null,
-    {
-      reach,
-      marker,
-      home,
-    }: { home: Document; marker: string; reach: Element[] },
-    declarations: [string, string][],
-    change: TuneChange,
-    manual = false
-  ): Drawn | string => {
-    if (rule.kind === "inline" || (manual && rule.kind === "utilities")) {
-      return drawInline(reach, marker, declarations, home);
-    }
-    if (rule.kind === "utilities") {
-      return drawUtility(
-        reach,
-        marker,
-        rule.css[change.step],
-        words.noUtility(change.property, change.step),
-        home
-      );
-    }
-    if (!winner) {
-      return words.noRule(String(change.step), "the page");
-    }
-    const important = winner.important ? " !important" : "";
-    const body = declarations
-      .map(([name, value]) => `${name}: ${value}${important};`)
-      .join(" ");
-    return drawAfter(winner, reach, marker, body, rule, home);
-  };
-
-  /** A change drawn ({@link drawChange}); a rule the engine refuses is said, its marks taken away. */
-  const draw = (
-    one: Chosen,
-    part: ChosenPart,
-    change: TuneChange,
-    marker: string,
-    reach: Element[]
-  ): Drawn | string => {
-    try {
-      return isRemoveStep(change.step)
-        ? drawRemoval(one, part, change, marker, reach)
-        : drawChange(one, part, change, marker, reach);
-    } catch (error) {
-      unmark(reach, marker);
-      // A width document's CSSOM throws its own window's errors.
-      return isA(error, "Error") ? error.message : String(error);
-    }
-  };
-
-  /** An element's drawn changes taken away. */
-  const undraw = (id: string) => {
-    for (const one of drawn.get(id)?.drawn ?? []) {
-      one.remove();
-    }
-    drawn.delete(id);
-  };
-
-  /** The part and the scope's source a change names, or why it names none. */
-  const sourceFor = (
-    one: Chosen,
-    change: TuneChange
-  ): { part: ChosenPart; source: TuneSource } | string => {
-    const part = one.parts.find(
-      (each) =>
-        each.read.winner.property === change.property &&
-        each.read.winner.sides.length === change.sides.length &&
-        each.read.winner.sides.every((side) => change.sides.includes(side))
-    );
-    const said = part?.traced.scopes[change.scope];
-    if (said && !said.writable) {
-      return said.refusal.words;
-    }
-    const source = said?.sources[change.source];
-    return part && source ? { part, source } : words.noElement(one.id);
-  };
-
-  type PreviewPlan =
-    | { at: number; error: string; ok: false }
-    | {
-        at: number;
-        change: TuneChange;
-        ok: true;
-        part: Chosen["parts"][number];
-        reach: Element[];
-      };
-
-  /** The part a removal names and what it moves, or why it names none or can't be drawn. */
-  const removalFor = (
-    one: Chosen,
-    change: TuneChange,
-    index: Index
-  ): { part: ChosenPart; reach: Element[] } | string => {
-    const part = one.parts.find(
-      (each) =>
-        each.read.winner.property === change.property &&
-        each.read.winner.sides.length === change.sides.length &&
-        each.read.winner.sides.every((side) => change.sides.includes(side))
-    );
-    if (!part) {
-      return words.noElement(one.id);
-    }
-    const said = part.traced.remove[change.scope];
-    return said.removable
-      ? { part, reach: removeReachOf(one, part, said.reach, index) }
-      : said.refusal.words;
-  };
-
-  const planPreviews = (one: Chosen, changes: TuneChange[]): PreviewPlan[] => {
-    const index = indexOf(one.traced.root);
-    return changes.map((change, at): PreviewPlan => {
-      if (isRemoveStep(change.step)) {
-        const removal = removalFor(one, change, index);
-        return typeof removal === "string"
-          ? { at, error: removal, ok: false }
-          : { at, change, ok: true, ...removal };
-      }
-      const found = sourceFor(one, change);
-      return typeof found === "string"
-        ? { at, error: found, ok: false }
-        : {
-            at,
-            change,
-            ok: true,
-            part: found.part,
-            reach: reachOf(one, found.part, found.source, index),
-          };
-    });
-  };
-
-  /**
-   * Each element of a step's reach, read at rest: what it computes for
-   * every longhand of the declaration the step writes in or beside and of
-   * the declaration the page found winning (`padding` for a write at
-   * `--card-pad`), but those the change was offered for and their logical
-   * names, and the variable a write at one is for. Undefined for a step
-   * that writes in no declaration.
-   */
-  const besidesRead = (
-    one: Chosen,
-    { part, source }: { part: ChosenPart; source: TuneSource },
-    change: TuneChange,
-    index: Index
-  ): Besides | undefined => {
-    const declared = planOf(source.plan)?.declared?.name ?? null;
-    const reach = reachOf(one, part, source, index).filter((el) =>
-      reachedAt(el, source.covers, source.beaten)
-    );
-    const [first] = reach;
-    if (!(declared && first)) {
-      return undefined;
-    }
-    const set = part.read.winner.chain[0]?.set;
-    const names = new Set([
-      declared,
-      ...(set && set.kind !== "default" ? [set.property] : []),
-    ]);
-    // The page's own CSSOM names a declaration's longhands.
-    const scratch = first.ownerDocument.createElement("div").style;
-    for (const name of names) {
-      scratch.setProperty(name, "initial");
-    }
-    const longhands = Array.from(scratch).filter(
-      (name) => !(name === declared && name.startsWith("--"))
-    );
-    return reach.flatMap((el) => {
-      const key = index.keys.get(el)?.own;
-      if (!key) {
-        return [];
-      }
-      const offered = new Set(
-        change.sides.flatMap((side) =>
-          twinsOf(el, longhandOf(change.property, side))
-        )
-      );
-      const now = styleOf(el);
-      return [
-        {
-          key,
-          at: (index.byStamp.get(key) ?? []).indexOf(el),
-          values: longhands
-            .filter((name) => !offered.has(name))
-            .map((name): [string, string] => [
-              name,
-              besideValue(now, name, change),
-            ]),
-        },
-      ];
-    });
-  };
-
-  /** Each chosen element's steps' longhands beside them, read at rest just before the panel's changes were drawn: by the element's id, then by the change. */
-  const restBesides = new Map<string, Map<string, Besides>>();
-
-  /** The longhands beside each of an element's steps, read at rest: its own drawing off, before its keep writes a file. */
-  const readAtRest = (one: Chosen, plans: PreviewPlan[]) => {
-    const index = indexOf(one.traced.root);
-    const read = new Map<string, Besides>();
-    for (const plan of plans) {
-      if (!plan.ok || isRemoveStep(plan.change.step)) {
-        continue;
-      }
-      const found = sourceFor(one, plan.change);
-      const besides =
-        typeof found === "string"
-          ? undefined
-          : besidesRead(one, found, plan.change, index);
-      if (besides) {
-        read.set(changeKey(plan.change), besides);
+  /** Every element's drawing put to what the held changes of every chosen element ask of it now. */
+  const drawHeld = () => {
+    const wanted = new Map<Element, [string, string][]>();
+    for (const { drawn } of held.values()) {
+      for (const [el, declarations] of drawn) {
+        wanted.set(el, [...(wanted.get(el) ?? []), ...declarations]);
       }
     }
-    restBesides.set(one.id, read);
+    drawings.undraw(drawings.elements().filter((el) => !wanted.has(el)));
+    for (const [el, declarations] of wanted) {
+      drawings.draw(el, declarations);
+    }
+    watchReplaced();
   };
 
-  /** A chosen element's changes drawn, replacing what was drawn of them: each change's reach marked, its rule put. */
+  /** A change as the panel names it, its source numbered among those offered, named by the host's place of that source: what every step below reads. */
+  const fromPanel = (one: Chosen, change: TuneChange): TuneChange => {
+    if (isRemoveStep(change.step)) {
+      return change;
+    }
+    const p = partAtOf(one, change);
+    const host = one.offered.get(`${p}:${change.scope}`)?.[change.source];
+    return host === undefined ? change : { ...change, source: host };
+  };
+
+  /** The ask of each chosen element's newest preview: an older one waiting a frame for its glide draws nothing. */
+  const latest = new Map<string, number>();
+
+  /** The latest preview each chosen element waits to draw while its gates are read. */
+  const waiting = new Map<
+    string,
+    { ask: number; changes: TuneChange[]; quiet: boolean }
+  >();
+
+  /** The newest preview `one` waits on drawn once its gates are read: a newer one asked while they are read is gated and drawn instead. */
+  const gateThenDraw = async (one: Chosen): Promise<void> => {
+    for (let next = waiting.get(one.id); next; next = waiting.get(one.id)) {
+      for (const change of next.changes) {
+        await gateOf(one, change);
+      }
+      if (waiting.get(one.id) === next) {
+        waiting.delete(one.id);
+        draw(one, next.changes, next.ask, next.quiet);
+        return;
+      }
+    }
+  };
+
+  /** A chosen element's changes drawn, replacing what was drawn of them: each on the elements it moves, inline. */
   const preview = (
     id: string,
     changes: TuneChange[],
@@ -2647,10 +2615,9 @@ export function startTune(deps: TuneDeps) {
     quiet = false
   ) => {
     const one = chosen.get(id);
-    const prevMarked =
-      drawn.get(id)?.drawn.flatMap((each) => each.marked) ?? [];
     if (!one) {
-      undraw(id);
+      held.delete(id);
+      drawHeld();
       if (!quiet) {
         deps.post(TUNE_PREVIEWED, {
           ask,
@@ -2663,61 +2630,171 @@ export function startTune(deps: TuneDeps) {
       }
       return;
     }
-    const plans = planPreviews(one, changes);
-    if (!quiet) {
-      const nextEls = plans.flatMap((plan) => (plan.ok ? plan.reach : []));
-      glide(new Set([...prevMarked, ...nextEls]));
-    }
-    undraw(id);
-    if (!quiet) {
-      // A redraw (quiet) follows a sheet's update, which may be a keep's own write: rest is read only as the panel draws.
-      readAtRest(one, plans);
-    }
-    const made: Drawn[] = [];
-    const failed: { change: number; words: string }[] = [];
-    for (const plan of plans) {
-      if (!plan.ok) {
-        failed.push({ change: plan.at, words: plan.error });
-        continue;
+    latest.set(id, ask);
+    const due = changes.some((change) => {
+      const p = partAtOf(one, change);
+      const key = isRemoveStep(change.step)
+        ? removalKey(p, change.scope)
+        : sourceKey(p, change.scope, change.source);
+      return p >= 0 && !one.gates.has(key) && !one.refused.has(key);
+    });
+    if (due) {
+      // A first use: the gates read in tasks of their own; the newest preview asked meanwhile is drawn after.
+      const had = waiting.has(id);
+      waiting.set(id, { ask, changes, quiet });
+      if (!had) {
+        gateThenDraw(one).catch(() => undefined);
       }
-      const drew = draw(
-        one,
-        plan.part,
-        plan.change,
-        `${id}-${plan.at}`,
-        plan.reach
+      return;
+    }
+    waiting.delete(id);
+    draw(one, changes, ask, quiet);
+  };
+
+  /** One task (3.5a.2): every change's declarations set on the elements it moves, the previous step's taken off, the first step of each source proven on the element. */
+  const draw = (
+    one: Chosen,
+    changes: TuneChange[],
+    ask: number,
+    quiet: boolean
+  ) => {
+    const drawing: Drawing = {
+      drawn: new Map(),
+      failed: [],
+      proofs: [],
+      removals: [],
+    };
+    for (const [at, change] of changes.entries()) {
+      drawOne(one, change, at, drawing);
+    }
+    const { drawn, failed, proofs, removals } = drawing;
+    if (!quiet) {
+      const prev = held.get(one.id)?.drawn.keys() ?? [];
+      if (glide(new Set([...prev, ...drawn.keys()])).length > 0) {
+        // Elements just given the glide: the step lands a frame later, once the browser has computed their transition.
+        latest.set(one.id, ask);
+        requestAnimationFrame(() =>
+          setTimeout(() => {
+            if (latest.get(one.id) === ask) {
+              draw(one, changes, ask, quiet);
+            }
+          }, 0)
+        );
+        return;
+      }
+    }
+    held.set(one.id, { ask, changes, drawn });
+    drawHeld();
+    for (const [key, values] of removalsRead(removals)) {
+      const mine =
+        fellTo.get(one.id) ?? new Map<string, Map<Element, string>>();
+      mine.set(key, values);
+      fellTo.set(one.id, mine);
+    }
+    if (!quiet) {
+      deps.post(TUNE_PREVIEWED, {
+        ask,
+        id: one.id,
+        failed,
+      } satisfies TunePreviewed);
+    }
+    if (proofs.length > 0) {
+      // The first step of each source read on the element a frame later, in a task of its own (proof 4, "it moves").
+      requestAnimationFrame(() =>
+        setTimeout(() => {
+          if (held.get(one.id)?.ask === ask) {
+            proveDrawn(one, changes, ask, proofs);
+          }
+        }, 0)
       );
-      if (typeof drew === "string") {
-        failed.push({ change: plan.at, words: drew });
-      } else {
-        made.push(drew);
-      }
-    }
-    drawn.set(id, { changes, ask, drawn: made });
-    if (!quiet) {
-      deps.post(TUNE_PREVIEWED, { ask, id, failed } satisfies TunePreviewed);
     }
   };
 
-  /* Keeping the drawing through Vite's updates (condition 4) ------------ */
+  /** What each element of a drawn removal falls back to, read once drawn: a keep's check compares the written files with it. */
+  const removalsRead = (
+    removals: { change: TuneChange; els: Element[] }[]
+  ): Map<string, Map<Element, string>> =>
+    new Map(
+      removals.map(({ change, els }) => {
+        const longhand = longhandOf(
+          change.property,
+          (removedSides(change.step, change.sides) ?? ["all"])[0] ?? "all"
+        );
+        return [
+          changeKey(change),
+          new Map(els.map((el) => [el, settledValue(el, longhand)] as const)),
+        ] as const;
+      })
+    );
 
-  /** Every drawn change put back where a sheet's update took its rule: each element read again (its winner may be a new rule), then drawn. */
-  const redraw = () => {
-    declaredKept = new WeakMap();
-    invalidateCascade();
-    for (const [id, held] of [...drawn]) {
-      if (held.drawn.every((each) => each.stands())) {
-        continue;
+  /** The first step drawn of each source, read on the element: one that didn't move it is taken back, its offer the agent's. */
+  const proveDrawn = (
+    one: Chosen,
+    changes: TuneChange[],
+    ask: number,
+    proofs: { change: number; key: string; part: ChosenPart; step: string }[]
+  ) => {
+    const failed: { change: number; words: string }[] = [];
+    let retract = false;
+    for (const proof of proofs) {
+      const step = one.steps
+        .get(proof.part.property)
+        ?.find((each) => each.token === proof.step);
+      const now = settledPart(one.el, proof.part);
+      if (step && step.value !== proof.part.value && now === proof.part.value) {
+        const said = words.beaten(proof.part.traced?.set ?? "");
+        one.refused.set(proof.key, said);
+        failed.push({ change: proof.change, words: said });
+        retract = true;
+      } else {
+        one.shown.add(proof.key);
       }
+    }
+    if (retract) {
+      // A source whose first drawing didn't move the element: taken back, its offer the agent's.
+      const kept = changes.filter((change) => {
+        const p = partAtOf(one, change);
+        return !one.refused.has(sourceKey(p, change.scope, change.source));
+      });
+      held.set(one.id, { ask, changes: kept, drawn: new Map() });
+      draw(one, kept, ask, true);
+      deps.post(TUNE_PREVIEWED, {
+        ask,
+        id: one.id,
+        failed,
+      } satisfies TunePreviewed);
+      deps.post(TUNE_SELECTED, { ask: 0, selection: selectionOf(one) });
+    }
+  };
+
+  /** A chosen element's drawing taken away. */
+  const undraw = (id: string) => {
+    held.delete(id);
+    waiting.delete(id);
+    drawHeld();
+  };
+
+  /* Keeping the drawing through the page's changes --------------------- */
+
+  /** Every chosen element drawn again: its reach found anew and its gates read again (after the page's sheets changed, or a drawn element was replaced). */
+  const redraw = () => {
+    for (const [id, now] of [...held]) {
       const one = chosen.get(id);
       if (one) {
-        const parts = readParts(one.el);
-        one.parts = one.parts.map((part, at) => ({
-          ...part,
-          read: parts[at] ?? part.read,
-        }));
+        // The chosen element replaced by the page (a re-render): the one its line draws at its place now.
+        const own = stampOf(one.el);
+        if (!one.el.isConnected && own) {
+          const found = stamped(
+            keyOf(own, one.root),
+            one.root,
+            CSS.escape(one.el.localName)
+          );
+          one.el = found[one.place] ?? found[0] ?? one.el;
+        }
+        one.gates.clear();
+        one.reaches.clear();
+        preview(id, now.changes, now.ask, true);
       }
-      preview(id, held.changes, held.ask, true);
     }
     for (const waiter of [...landed]) {
       waiter();
@@ -2726,46 +2803,84 @@ export function startTune(deps: TuneDeps) {
   /** The keeps waiting for their files to land: each told of every update. */
   const landed = new Set<() => void>();
 
-  /** Whether a change under the head moved a project's sheet: a `<style>`'s text, a sheet's node come or gone; the tuner's own sheet is none. */
+  let settle: ReturnType<typeof setTimeout> | undefined;
+  /** A document's sheets changed: its probe sheets stale at once, built again once the changes settle, and every drawing gated again. */
+  const sheetsChanged = (doc: Document) => {
+    cascade.changed(doc);
+    clearTimeout(settle);
+    settle = setTimeout(() => {
+      if (picking || held.size > 0) {
+        cascade.ensure(doc).catch(() => undefined);
+      }
+      redraw();
+    }, SETTLE_MS);
+  };
+
+  /** Whether a change under the head moved a page's sheet: a `<style>`'s text, a sheet's node come or gone. */
   const sheetMoved = (records: MutationRecord[]): boolean =>
     records.some((record) =>
       [record.target, ...record.addedNodes, ...record.removedNodes].some(
         (node) => {
           const el = isA(node, "Element") ? node : node.parentElement;
           return (
-            (isA(el, "HTMLStyleElement") ||
-              (isA(el, "HTMLLinkElement") && el.rel === "stylesheet")) &&
-            !(OWN_SHEET in el.dataset)
+            isA(el, "HTMLStyleElement") ||
+            (isA(el, "HTMLLinkElement") && el.rel === "stylesheet")
           );
         }
       )
     );
+
   /**
-   * Vite replaces a sheet's text on its module's update (its client's
-   * `updateStyle`), in each document that loads it (a design graph's width
-   * documents each hold their own): seen as the sheet's node changes under
-   * `doc`'s head, before the next frame; and once more after the stage's
-   * own work on the same change. A width's document also says each update
-   * it applied (`cawco:after-update`, the stage host's `entryModule`).
+   * Vite replaces a sheet's text on its module's update, in each document
+   * that loads it: seen as the sheet's node changes under `doc`'s head. A
+   * width's document also says each update it applied
+   * (`cawco:after-update`, the stage host's `entryModule`).
    */
   const hearSheets = (view: Window) => {
     const doc = view.document;
     new (viewOf(doc).MutationObserver)((records) => {
       if (sheetMoved(records)) {
-        redraw();
-        setTimeout(redraw, 0);
+        sheetsChanged(doc);
       }
     }).observe(doc.head, {
       childList: true,
       subtree: true,
       characterData: true,
     });
-    view.addEventListener("cawco:after-update", redraw);
+    view.addEventListener("cawco:after-update", () => sheetsChanged(doc));
   };
-  // And on Vite's own word that an update landed (`vite:afterUpdate`),
-  // where the page is served by Vite: a hot context of the page's own client
-  // (the module its page loads, a stage's at its keyed address), never a
-  // second client with a socket of its own.
+
+  /** Each document's watch for a drawn element taken out of the page (a re-render that replaced it): its drawing found again on what stands now. */
+  const replacedWatch = new Map<Document, MutationObserver>();
+  const watchReplaced = () => {
+    const docs = new Set(drawings.elements().map((el) => el.ownerDocument));
+    for (const [doc, observer] of replacedWatch) {
+      if (!docs.has(doc)) {
+        observer.disconnect();
+        replacedWatch.delete(doc);
+      }
+    }
+    for (const doc of docs) {
+      if (replacedWatch.has(doc) || !doc.body) {
+        continue;
+      }
+      let due = false;
+      const observer = new (viewOf(doc).MutationObserver)(() => {
+        if (due || drawings.elements().every((el) => el.isConnected)) {
+          return;
+        }
+        due = true;
+        setTimeout(() => {
+          due = false;
+          redraw();
+        }, 0);
+      });
+      observer.observe(doc.body, { childList: true, subtree: true });
+      replacedWatch.set(doc, observer);
+    }
+  };
+
+  // And on Vite's own word that an update landed (`vite:afterUpdate`), where the page is served by Vite.
   const viteClient = (): string | null =>
     [
       ...document.querySelectorAll<HTMLScriptElement>(
@@ -2785,7 +2900,11 @@ export function startTune(deps: TuneDeps) {
           on: (event: string, listener: () => void) => void;
         };
       };
-      module.createHotContext?.("/@cawco/tune").on("vite:afterUpdate", redraw);
+      module.createHotContext?.("/@cawco/tune").on("vite:afterUpdate", () => {
+        for (const doc of documents()) {
+          sheetsChanged(doc);
+        }
+      });
     } catch {
       // Not Vite's client after all: the sheets' own changes alone.
     }
@@ -2800,18 +2919,7 @@ export function startTune(deps: TuneDeps) {
 
   /** What a kept change gives once its files reach the page: each element of its reach read against the step. */
   const checkKept = (check: KeptCheck): TuneHeld[] => {
-    const root = [...chosen.values()][0]?.traced.root ?? "";
-    const index = indexOf(root);
-    // A longhand any change of the keep is for (a field's row gap from a class, its column gap from a rule) is the keep's own on every change of it.
-    const keptOn = (el: Element): Set<string> =>
-      new Set(
-        check.kept.flatMap((change) =>
-          (isRemoveStep(change.step)
-            ? (removedSides(change.step, change.sides) ?? change.sides)
-            : change.sides
-          ).flatMap((side) => twinsOf(el, longhandOf(change.property, side)))
-        )
-      );
+    const root = [...chosen.values()][0]?.root ?? "";
     return check.changes.map(
       ({
         beaten,
@@ -2824,9 +2932,8 @@ export function startTune(deps: TuneDeps) {
         stamps,
       }) => {
         if (each) {
-          // A removal: each element against what it falls back to.
           const reach = each.flatMap((one) => {
-            const el = index.byStamp.get(one.key)?.[one.at];
+            const el = stamped(one.key, root, CSS.escape(one.tag))[one.at];
             return el && reachedAt(el, covers, beaten)
               ? [{ el, expected: one.expected }]
               : [];
@@ -2836,9 +2943,8 @@ export function startTune(deps: TuneDeps) {
           ).length;
           return { change, held: missed === 0 && reach.length > 0, missed };
         }
-        // Its lines draw at every width; at a width it doesn't reach, an element keeps its own value.
         const reach = stamps
-          .flatMap((key) => index.byStamp.get(key) ?? [])
+          .flatMap((one) => stamped(one.key, root, CSS.escape(one.tag)))
           .filter((el) => reachedAt(el, covers, beaten));
         const missed = reach.filter(
           (el) => styleOf(el).getPropertyValue(longhand) !== expected
@@ -2888,30 +2994,44 @@ export function startTune(deps: TuneDeps) {
     });
   };
 
+  /** The lines and tags of a reach, each once. */
+  const stampsIn = (
+    one: Chosen,
+    reach: Element[]
+  ): { key: string; tag: string }[] => {
+    const out = new Map<string, string>();
+    for (const el of reach) {
+      const stamp = stampOf(el);
+      if (stamp) {
+        out.set(keyOf(stamp, one.root), el.localName);
+      }
+    }
+    return [...out].map(([key, tag]) => ({ key, tag }));
+  };
+
   /** A kept step's check: each element of its reach, at the widths it covers, against the step's value. */
   const keptStep = (
     one: Chosen,
-    part: ChosenPart,
-    change: TuneChange,
-    index: Index
+    change: TuneChange
   ): KeptCheck["changes"][number] | null => {
-    const said = part.traced.scopes[change.scope];
-    const source = said?.writable ? said.sources[change.source] : undefined;
+    const p = partAtOf(one, change);
+    const part = one.parts[p];
+    const scoped = part?.traced?.scopes[change.scope];
+    const source = scoped?.writable ? scoped.sources[change.source] : undefined;
     const step = one.steps
       .get(change.property)
       ?.find((each) => each.token === change.step);
-    const rawVal = manualValueOf(change.step);
-    const manualVal =
-      rawVal === null ? null : validManualValue(change.property, rawVal);
+    const manual = manualValueOf(change.step);
+    const valid =
+      manual === null ? null : validManualValue(change.property, manual);
     const expected =
       step?.value ??
-      (manualVal ? measureRaw(one.el, change.property, manualVal) : undefined);
+      (valid ? measureRaw(one.el, change.property, valid) : undefined);
     if (!(source && expected)) {
       return null;
     }
-    // Elements drawn at widths the change doesn't cover keep their own value.
     const { beaten, covers } = source;
-    const reach = reachOf(one, part, source, index).filter((el) =>
+    const reach = reachOf(one, p, change.scope, change.source).filter((el) =>
       reachedAt(el, covers, beaten)
     );
     // Read at rest as the panel drew it: once the keep is under way, the page may hold its written file already.
@@ -2923,51 +3043,42 @@ export function startTune(deps: TuneDeps) {
       covers,
       expected,
       longhand: longhandOf(change.property, change.sides[0] ?? "all"),
-      stamps: [
-        ...new Set(
-          reach
-            .map((el) => index.keys.get(el)?.own)
-            .filter((key): key is string => typeof key === "string")
-        ),
-      ],
+      stamps: stampsIn(one, reach),
     };
   };
 
-  /** A kept removal's check: each element of its reach, at the widths it covers, against what it falls back to (as its drawing read it, else read now). */
+  /** A kept removal's check: each element of its reach against what it falls back to, as its drawing read it. */
   const keptRemoval = (
     one: Chosen,
-    part: ChosenPart,
     change: TuneChange,
-    index: Index,
     drew: Map<Element, string> | undefined
   ): KeptCheck["changes"][number] | null => {
-    const said = part.traced.remove[change.scope];
+    const p = partAtOf(one, change);
+    const said = one.parts[p]?.traced?.remove[change.scope];
     const sides = removedSides(change.step, change.sides);
-    const won = part.read.links[0]?.winner ?? null;
-    if (!(said.removable && sides && won)) {
+    if (!(said?.removable && sides)) {
       return null;
     }
     const longhand = longhandOf(change.property, sides[0] ?? "all");
-    const reach = removeReachOf(one, part, said.reach, index).filter((el) =>
+    const reach = removalReachOf(one, p, change.scope).filter((el) =>
       reachedAt(el, said.covers, null)
     );
-    const read = drew
-      ? null
-      : readWithout(reach, won, [longhand], (doc) =>
-          won === "inline" ? null : sameRuleIn(won.rule, doc)
-        );
+    const { root } = one;
     const each = reach.flatMap((el) => {
-      const key = index.keys.get(el)?.own;
-      const expected = drew?.get(el) ?? read?.get(el)?.[0];
-      return key && expected !== undefined
-        ? [
-            {
-              key,
-              at: (index.byStamp.get(key) ?? []).indexOf(el),
-              expected,
-            },
-          ]
-        : [];
+      const stamp = stampOf(el);
+      const expected = drew?.get(el);
+      if (!stamp || expected === undefined) {
+        return [];
+      }
+      const key = keyOf(stamp, root);
+      return [
+        {
+          key,
+          tag: el.localName,
+          at: stamped(key, root, CSS.escape(el.localName)).indexOf(el),
+          expected,
+        },
+      ];
     });
     return {
       beaten: null,
@@ -2976,7 +3087,7 @@ export function startTune(deps: TuneDeps) {
       each,
       expected: each[0]?.expected ?? "",
       longhand,
-      stamps: [...new Set(each.map((entry) => entry.key))],
+      stamps: stampsIn(one, reach),
     };
   };
 
@@ -2991,37 +3102,20 @@ export function startTune(deps: TuneDeps) {
       deps.post(TUNE_CHECKED, { ask, id, held: [], unseen: true });
       return;
     }
-    const index = indexOf(one.traced.root);
     const check: KeptCheck = {
       at: Date.now(),
       ask,
       id,
       kept: changes,
       changes: changes.flatMap((change) => {
-        const part = one.parts.find(
-          (each) =>
-            each.read.winner.property === change.property &&
-            each.read.winner.sides.every((side) => change.sides.includes(side))
-        );
-        if (isRemoveStep(change.step)) {
-          const removal = part
-            ? keptRemoval(
-                one,
-                part,
-                change,
-                index,
-                known.get(changeKey(change))
-              )
-            : null;
-          return removal ? [removal] : [];
-        }
-        const step = part ? keptStep(one, part, change, index) : null;
-        return step ? [step] : [];
+        const made = isRemoveStep(change.step)
+          ? keptRemoval(one, change, known.get(changeKey(change)))
+          : keptStep(one, change);
+        return made ? [made] : [];
       }),
     };
     restBesides.delete(id);
     sessionStorage.setItem(KEPT_KEY, JSON.stringify(check));
-    // No update at all: the files never reached the page.
     const unseen = setTimeout(() => {
       landed.delete(heard);
       answerKept(check, true);
@@ -3032,14 +3126,11 @@ export function startTune(deps: TuneDeps) {
         return;
       }
       clearTimeout(unseen);
-      // A sheet's update and its modules' land apart (the stylesheet first,
-      // the component's new class a frame or more later): read until every
-      // element carries the step, or the update has had its while.
       const since = Date.now();
       reading = setInterval(() => {
-        const held = checkKept(check);
+        const now = checkKept(check);
         if (
-          held.every((each) => each.held) ||
+          now.every((each) => each.held) ||
           Date.now() - since > KEPT_SETTLE_MS
         ) {
           clearInterval(reading);
@@ -3048,7 +3139,7 @@ export function startTune(deps: TuneDeps) {
           deps.post(TUNE_CHECKED, {
             ask: check.ask,
             id: check.id,
-            held,
+            held: now,
             unseen: false,
           } satisfies TuneChecked);
         }
@@ -3063,9 +3154,7 @@ export function startTune(deps: TuneDeps) {
     addEventListener(
       "load",
       () => setTimeout(() => answerKept(pending, false), KEPT_RELOAD_MS),
-      {
-        once: true,
-      }
+      { once: true }
     );
   } else {
     sessionStorage.removeItem(KEPT_KEY);
@@ -3087,17 +3176,9 @@ export function startTune(deps: TuneDeps) {
       return;
     }
     const ladder = ladderOf(target);
-    if (
-      ladder.length === 0 &&
-      (markedId !== null ||
-        documents().some((doc) => doc.querySelector("[data-cawco-src]")))
-    ) {
-      last = null;
-      marks.mark(null);
-      deps.post(TUNE_SELECTED, { ask: 0, selection: null });
-      return;
+    if (ladder.length > 0) {
+      choose(ladder, pickRung(ladder, last?.el ?? null, event), 0);
     }
-    choose(ladder, pickRung(ladder, last?.el ?? null, event), 0);
   };
 
   /* Marks ---------------------------------------------------------------- */
@@ -3109,7 +3190,6 @@ export function startTune(deps: TuneDeps) {
       deps.post(TUNE_GRIP, { id: markedId, ...action } satisfies TuneGripped);
     }
   });
-  // While a click chooses, the element it would choose is edged (Cmd/Ctrl previews direct deepest select).
   let lastHoverTarget: Element | null = null;
   let deepSelect = false;
   const updateHover = (target: Element | null) => {
@@ -3153,14 +3233,12 @@ export function startTune(deps: TuneDeps) {
     marks.hover(null);
   };
 
-  /** The documents heard: each once, a frame's new document as it loads. */
   const heardDocs = new WeakSet<Document>();
   /**
    * The person heard in `view`: this window, and each same-origin frame's
-   * (page.ts hands every one as it comes, frames.ts `watchFrames`), whose
-   * presses, pointer and keys never reach this window's listeners: on a
-   * design graph every width's stories draw in a frame of their own. Its
-   * sheets' updates are heard there too, and the marks hear it.
+   * (page.ts hands every one as it comes), whose presses, pointer and keys
+   * never reach this window's listeners. Its sheets' updates are heard
+   * there too, and the marks hear it.
    */
   const hear = (view: Window) => {
     const doc = view.document;
@@ -3185,6 +3263,9 @@ export function startTune(deps: TuneDeps) {
     doc.documentElement.addEventListener("pointerleave", onLeave);
     hearSheets(view);
     marks.hear(view);
+    if (picking) {
+      armIn(doc);
+    }
   };
   hear(window);
 
@@ -3199,17 +3280,8 @@ export function startTune(deps: TuneDeps) {
     const { outline } = said;
     let reach: Element[] = [];
     if (outline) {
-      const found = sourceFor(one, {
-        property: outline.property,
-        sides: outline.sides,
-        scope: outline.scope,
-        source: outline.source,
-        step: "",
-      });
-      reach =
-        typeof found === "string"
-          ? []
-          : reachOf(one, found.part, found.source, indexOf(one.traced.root));
+      const p = partAtOf(one, { ...outline, step: "" });
+      reach = p >= 0 ? reachOf(one, p, outline.scope, outline.source) : [];
     }
     marks.mark({
       el: one.el,
@@ -3232,19 +3304,21 @@ export function startTune(deps: TuneDeps) {
       return;
     }
     let { el } = one;
-    if (!el.isConnected) {
-      const drawnNow =
-        indexOf(one.traced.root).byStamp.get(
-          keyOf(one.ask.stamp, one.traced.root)
-        ) ?? [];
-      el = drawnNow[one.place] ?? drawnNow[0] ?? el;
+    const own = stampOf(el);
+    if (!el.isConnected && own) {
+      const now = stamped(
+        keyOf(own, one.root),
+        one.root,
+        CSS.escape(el.localName)
+      );
+      el = now[one.place] ?? now[0] ?? el;
     }
     if (!el.isConnected) {
       deps.post(TUNE_SELECTED, {
         ask,
         refusal: refusalOf(
           "no-element",
-          words.noElement(stampKey(one.ask.stamp))
+          words.noElement(own ? stampKey(own) : el.localName)
         ),
       });
       return;
@@ -3266,13 +3340,20 @@ export function startTune(deps: TuneDeps) {
 
   return {
     hear,
-    /** A click on the page chooses an element, or presses it again. */
+    /** A click on the page chooses an element, or presses it again; on, every document's probe sheet is built away from any pick, off, taken down. */
     pick: (on: boolean) => {
       picking = on;
-      if (!on) {
+      if (on) {
+        for (const doc of documents()) {
+          armIn(doc);
+        }
+      } else {
         lastHoverTarget = null;
         deepSelect = false;
         marks.hover(null);
+        if (held.size === 0) {
+          cascade.disarm();
+        }
       }
     },
     /** The element at a point of the viewport, chosen; or a chosen one read again. */
@@ -3293,17 +3374,36 @@ export function startTune(deps: TuneDeps) {
         });
       }
     },
-    mark: markChosen,
-    preview,
+    mark: (said: TuneMark) => {
+      const one = said.id ? chosen.get(said.id) : undefined;
+      const { outline } = said;
+      markChosen(
+        one && outline
+          ? {
+              ...said,
+              outline: {
+                ...outline,
+                source: fromPanel(one, { ...outline, step: "" }).source,
+              },
+            }
+          : said
+      );
+    },
+    preview: (id: string, changes: TuneChange[], ask: number) => {
+      const one = chosen.get(id);
+      preview(
+        id,
+        one ? changes.map((change) => fromPanel(one, change)) : changes,
+        ask
+      );
+    },
     /** A chosen element's drawing taken away, or every element's. */
     clear: (id: string | null) => {
-      const ids = id === null ? [...drawn.keys()] : [id];
+      const ids = id === null ? [...held.keys()] : [id];
       const affected = new Set<Element>();
       for (const one of ids) {
-        for (const entry of drawn.get(one)?.drawn ?? []) {
-          for (const el of entry.marked) {
-            affected.add(el);
-          }
+        for (const el of held.get(one)?.drawn.keys() ?? []) {
+          affected.add(el);
         }
       }
       if (affected.size > 0) {
@@ -3313,6 +3413,13 @@ export function startTune(deps: TuneDeps) {
         undraw(one);
       }
     },
-    kept,
+    kept: (id: string, changes: TuneChange[], ask: number) => {
+      const one = chosen.get(id);
+      kept(
+        id,
+        one ? changes.map((change) => fromPanel(one, change)) : changes,
+        ask
+      );
+    },
   };
 }
