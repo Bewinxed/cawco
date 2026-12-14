@@ -143,7 +143,8 @@ export function classKeysOf(
   tag: Node,
   jsx: JsxClass
 ): { key: string; list: string | null } {
-  if (code.fragment) {
+  // A template's tags take `class` (Svelte's, Vue's, an HTML file's; Astro's JSX too).
+  if (code.fragment || code.classKey === "class") {
     return { key: "class", list: null };
   }
   const written = ["className", "class"].find((key) =>
