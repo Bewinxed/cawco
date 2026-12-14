@@ -1,0 +1,24 @@
+language js
+
+// A custom property written on the document's root or body restyles every
+// element under it in Chromium, whoever reads it: every element that uses
+// var() or declares a custom property of its own takes the new inherited
+// set (nearly all of the dashboard's: 2,157 elements, 41 ms at 1×, on a
+// transcript), and the root's universal `::selection` (tokens/selection.css)
+// carries the root's custom properties, so even one no element below it
+// inherits (shadowed, or registered `inherits: false`) restyles all of them.
+// Measured on the scratch stack in Chromium 160, 2026-12-14. A value the
+// script sets is written on the smallest box whose subtree reads it.
+// app.html's own scripts run before the body parses, with no element yet to
+// restyle: the first paint's rail width (`--rail-w`) is set there once.
+or {
+  `$doc.documentElement.style.setProperty($name, $...)`,
+  `$doc?.documentElement.style.setProperty($name, $...)`,
+  `$doc.body.style.setProperty($name, $...)`,
+  `$doc?.body.style.setProperty($name, $...)`
+} as $hit where {
+  $name <: r"[\"'`]--.*",
+  $filename <: includes "apps/dashboard/src/",
+  $filename <: not includes "apps/dashboard/src/app.html",
+  register_diagnostic(span=$hit, message="Write this custom property on the smallest box whose subtree reads it: on the document's root or body it restyles every element on the page in Chromium (every element under them that uses var() takes the new set, and the root's ::selection carries it to the rest).")
+}

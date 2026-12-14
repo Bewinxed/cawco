@@ -1,7 +1,17 @@
 /* The browser's selection in the highlight (--color-highlight in theme.css:
    coral at 20%), its value written out by hand: a var() here restyles every
    element that declares a custom property of its own. Change it with the
-   token. */
+   token.
+
+   Universal, the root included. Chromium resolves the root's selection
+   again on each restyle of the root, carrying the root's custom properties,
+   so a custom property set on the root restyles every element even where
+   none inherits it; a script sets none there
+   (scripts/lint/no-root-custom-property.grit). Off the root it costs more:
+   `body::selection` leaves the rest of the page Firefox's default blue (no
+   highlight inheritance in Firefox 159), and `:not(:root)::selection` is
+   matched as a non-universal rule, which resolves each restyled element's
+   selection again (1.8x the elements on a full restyle in Chromium 160). */
 @layer base {
   ::selection {
     background: light-dark(oklch(51% 0.17 33 / 0.2), oklch(70% 0.15 36 / 0.2));
