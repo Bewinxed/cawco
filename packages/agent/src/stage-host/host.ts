@@ -212,7 +212,7 @@ import {
   releaseLinks,
 } from "./link";
 import { confirmedAsk } from "./place-confirm";
-import { stampedModule } from "./stamp";
+import { type StampKind, stampedModule } from "./stamp";
 import {
   loadedNuxt,
   type Nuxt,
@@ -241,6 +241,7 @@ import {
 } from "./tune/host-trace";
 import { tuneWritten } from "./tune/write";
 import { statesFileAt, statesNamesOf, uiMocks } from "./ui-mocks";
+import { type VueParse, vueRead } from "./vue-sfc";
 
 /** What the stage uses of a module node in Vite's graph. */
 interface ModuleNode {
@@ -5126,6 +5127,7 @@ const answerTune = (req: IncomingMessage, res: ServerResponse) =>
       return tuneTraced(root, confirmedAsk(root, ask), {
         resolve: resolved,
         package: projectPackage,
+        customElement: () => vueCustomElements,
       });
     })
     .then(
@@ -6374,16 +6376,21 @@ function stageHot() {
 }
 
 /**
- * Stamps every element a React, Preact, Solid or Vue file writes with its
- * own place (./stamp.ts), with the map back to the file as written. A
- * Svelte element carries its place already (`__svelte_meta`, in a dev
- * compile). Before the framework's own plugin, which compiles the markup
- * away.
+ * Stamps every element a React, Preact, Solid or Vue file writes
+ * with its own place (./stamp.ts), with the map back to the file as
+ * written. A Svelte element carries its place already (`__svelte_meta`, in
+ * a dev compile). Before the framework's own plugin, which compiles the
+ * markup away. A Vue file's components are told by the project's own SFC
+ * compiler, with the custom elements its Vue plugin is told of
+ * ({@link vueStampRead}).
  */
 function stamp() {
   return {
     name: "cawco:stage-stamp",
     enforce: "pre" as const,
+    configResolved(config: { plugins: readonly { name: string }[] }) {
+      vueCustomElements = customElementsOf(config.plugins);
+    },
     // Ahead of every plugin's transform, a framework's own `pre` one too:
     // vite-plugin-solid compiles JSX away in its, and a project's plugins
     // stand before the stage's in the merged config.
@@ -6398,12 +6405,57 @@ function stamp() {
 /** A file whose elements are stamped: a Vue component's, or JSX's, never a part of one by a query. */
 const STAMPED = /\.(?:vue|[jt]sx)$/u;
 
+/** The project's Vue plugin's `isCustomElement`, as its Vite config resolved it; undefined where it sets none. */
+let vueCustomElements: ((tag: string) => boolean) | undefined;
+
+/** plugin-vue's own options (its `api.options`): the `isCustomElement` its templates compile with. */
+function customElementsOf(
+  list: readonly { name: string }[]
+): ((tag: string) => boolean) | undefined {
+  const vue = list.find((one) => one.name === "vite:vue") as
+    | {
+        api?: {
+          options?: {
+            template?: {
+              compilerOptions?: { isCustomElement?: unknown };
+            };
+          };
+        };
+      }
+    | undefined;
+  const given = vue?.api?.options?.template?.compilerOptions?.isCustomElement;
+  return typeof given === "function"
+    ? (given as (tag: string) => boolean)
+    : undefined;
+}
+
+let vueParseKept: Promise<VueParse> | undefined;
+
+/** The project's own `vue/compiler-sfc` `parse`, loaded once. */
+const vueParse = (): Promise<VueParse> => {
+  vueParseKept ??= import(projectPackage("vue", "./compiler-sfc").href).then(
+    (module: { parse?: VueParse }) => {
+      if (!module.parse) {
+        throw new Error("the project's vue/compiler-sfc exports no parse.");
+      }
+      return module.parse;
+    }
+  );
+  return vueParseKept;
+};
+
+/** How the stamp reads a Vue file: with the project's compiler and its custom elements. */
+const vueStampRead = async (): Promise<StampKind> => ({
+  fileType: "vue",
+  read: vueRead(await vueParse(), vueCustomElements),
+});
+
 /**
  * One module stamped (./stamp.ts); null when it is none the stage stamps,
  * and when its stamp failed, which Vite's own warning says (the plugin's
  * `this.warn`, on the stage's log at "warn").
  */
-function stampTransform(
+async function stampTransform(
   this: { warn: (message: string) => void },
   code: string,
   id: string
@@ -6411,18 +6463,25 @@ function stampTransform(
   if (id.includes("?") || id.includes(`${sep}node_modules${sep}`)) {
     return null;
   }
-  let fileType: "vue" | "jsx" | null = null;
-  if (id.endsWith(".vue")) {
-    fileType = "vue";
-  } else if (JSX_FILE.test(id)) {
-    fileType = "jsx";
-  }
-  if (!(fileType && id.startsWith(`${root}${sep}`))) {
+  if (!id.startsWith(`${root}${sep}`)) {
     return null;
   }
-  return stampedModule(code, id, root, fileType, (message) =>
-    this.warn(message)
-  );
+  const warn = this.warn.bind(this);
+  if (id.endsWith(".vue")) {
+    let kind: StampKind;
+    try {
+      kind = await vueStampRead();
+    } catch (error) {
+      warn(
+        `CawCo serves ${id} unstamped, so Tune places its elements without a stamp: ${error instanceof Error ? error.message : String(error)}`
+      );
+      return null;
+    }
+    return stampedModule(code, id, root, kind, warn);
+  }
+  return JSX_FILE.test(id)
+    ? stampedModule(code, id, root, { fileType: "jsx" }, warn)
+    : null;
 }
 /** A Kit stub's id: `cawco:kit/navigation`. */
 const KIT_STUB = "cawco:kit/";
@@ -6971,7 +7030,7 @@ const CONFIGS = ["ts", "mts", "js", "mjs", "cts", "cjs"].map(
   (ext) => `vite.config.${ext}`
 );
 
-/** The stage's plugins for the Vite inside any toolchain: a Svelte element carries its place already; the stand-ins serve SvelteKit's client modules and each story's own. */
+/** The stage's plugins for the Vite inside any toolchain; the stand-ins serve SvelteKit's client modules and each story's own. */
 const plugins = () => [
   readStamps(),
   uiMocks(root),
@@ -7238,7 +7297,11 @@ if (process.env[DOCGEN_CHILD] === "1") {
           ? `node ${process.version}`
           : `bun ${Bun.version}`,
     });
-    preloadTune(root, { resolve: resolved, package: projectPackage });
+    preloadTune(root, {
+      resolve: resolved,
+      package: projectPackage,
+      customElement: () => vueCustomElements,
+    });
     setInterval(() => say("beat"), BEAT_MS);
     for (const signal of ["SIGINT", "SIGTERM"] as const) {
       process.on(signal, () => {
