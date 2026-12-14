@@ -431,6 +431,8 @@ const config = {
         "src/harnesses/opencode-plugin-module.ts",
         // The passkey bridge's service worker, which Chromium loads from its manifest: browser/passkey-extension/manifest.json.
         "browser/passkey-extension/background.js",
+        // Tune's setter for each longhand (Phase 3 of the rework, tune-architecture-plan-v3.md 3.4-3.6), built ahead of its caller: trace.ts answers through it once Phase 2's TuneOffer lands, and this entry goes with that wiring.
+        "src/stage-host/tune/setter/setters.ts",
       ],
       // System binaries the passkey relay spawns: BlueZ's `bluetoothctl` (src/browser/passkey-capture.ts) and macOS's `system_profiler` (src/browser/passkey-detect.ts) to scan and find a BLE adapter, and systemd's `busctl` (src/browser/passkey-inject.ts) to find the virtual adapter on the system bus.
       ignoreBinaries: ["bluetoothctl", "busctl", "system_profiler"],
