@@ -7,22 +7,34 @@
  *
  * - The element's own place must open its tag (`<button` for a `button`),
  *   or the trace is refused: a place a step away (another column, the
- *   element's component's call) would write someone else's class.
+ *   element's component's call) would write someone else's class. An
+ *   element a library draws (its place in a package's file, or none on
+ *   disk) is no one's to write there: it is kept as the page read it, and
+ *   the trace starts at its nearest project use site (setter core
+ *   `placeOf`), so it needs one.
  * - An ancestor's place that a value inherits from must open a host tag.
- * - Each use site must open its component's tag (`<Button`, or `<UI.Box`
- *   for `Box`); one that does not is left out, so no scope writes there.
+ * - Each use site must open a component's tag at exactly its place (`<Button`,
+ *   `<UI.Box`, or a renamed import's `<TogglePrimitive`); one that does not
+ *   is left out, so no scope writes there.
  *
  * Each file is named from the root; an absolute one inside the root (React
  * 18's `_debugSource`, a source map's `file:`) is named from it here.
+ *
+ * A place the page read off React's fibers (the ask's `runtime`) in a file
+ * edited since the page loaded is refused as one that opens no tag: React
+ * keeps a reused fiber's first stack, and a server component's edit sends
+ * the page no hot update, so the place may name the old code's line.
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, sep } from "node:path";
-import type {
-  TuneAsk,
-  TuneCall,
-  TuneHolder,
-  TuneStamp,
+import {
+  stampKey,
+  type TuneAsk,
+  type TuneCall,
+  type TuneHolder,
+  type TuneStamp,
 } from "@cawco/core/stage-tune";
+import { tuneWords as words } from "@cawco/core/words/tune";
 import { StoryRefusal } from "./story-file";
 
 /** A file whose places this confirms: React's (JSX and the scripts it is written in). */
@@ -56,6 +68,14 @@ function textAt(
       };
 }
 
+/** Whether a place is a library's: in a package's file, or outside the project. */
+function library(root: string, place: TuneStamp): boolean {
+  const abs = isAbsolute(place.file) ? place.file : join(root, place.file);
+  return (
+    !abs.startsWith(`${root}${sep}`) || abs.includes(`${sep}node_modules${sep}`)
+  );
+}
+
 /** The tag that opens at `place`, and its file from the root; null where none does. */
 function openedAt(
   root: string,
@@ -64,6 +84,25 @@ function openedAt(
   const at = textAt(root, place);
   const tag = at?.text.match(OPENING)?.[1];
   return at && tag ? { file: at.file, tag } : null;
+}
+
+/** An ask's run-time places, and when its page loaded. */
+interface Read {
+  loaded: number | null;
+  runtime: ReadonlySet<string>;
+}
+
+/** Whether a place read at run time is in a file edited since its page loaded. */
+function old(root: string, read: Read, place: TuneStamp): boolean {
+  if (read.loaded === null || !read.runtime.has(stampKey(place))) {
+    return false;
+  }
+  try {
+    const abs = isAbsolute(place.file) ? place.file : join(root, place.file);
+    return statSync(abs).mtimeMs > read.loaded;
+  } catch {
+    return false;
+  }
 }
 
 /** `place` as confirmed opening a tag `fits` takes: named from the root; null where none does. */
@@ -86,30 +125,55 @@ const isTag =
   (written: string): boolean =>
     written.toLowerCase() === tag.toLowerCase();
 
-/** Whether a tag as written uses `component`: by its name, or as a member (`UI.Box`). */
-const usesComponent =
-  (component: string) =>
-  (written: string): boolean =>
-    written === component || written.endsWith(`.${component}`);
+/**
+ * Whether a tag as written is a use of a component: one opening at exactly
+ * the place React gave. Its name needn't be React's: an import renames it
+ * (`Toggle as TogglePrimitive`), and a `memo` or `forwardRef` names it
+ * otherwise; a host tag there is no use.
+ */
+const usesComponent = (written: string): boolean => !HOST_TAG.test(written);
 
-const confirmedCalls = (root: string, calls: TuneCall[]): TuneCall[] =>
-  calls.flatMap(
-    (call) => confirmed(root, call, usesComponent(call.component)) ?? []
+const confirmedCalls = (
+  root: string,
+  read: Read,
+  calls: TuneCall[]
+): TuneCall[] =>
+  calls.flatMap((call) =>
+    old(root, read, call) ? [] : (confirmed(root, call, usesComponent) ?? [])
   );
 
-function confirmedHolder(root: string, holder: TuneHolder): TuneHolder {
+function confirmedHolder(
+  root: string,
+  read: Read,
+  holder: TuneHolder
+): TuneHolder {
+  if (old(root, read, holder.stamp)) {
+    throw new StoryRefusal({ message: words.placeOld(holder.stamp.file) });
+  }
   const stamp = confirmed(root, holder.stamp, (tag) => HOST_TAG.test(tag));
   if (!stamp) {
     throw new StoryRefusal({
       message: `${holder.stamp.file}:${holder.stamp.line}:${holder.stamp.column} opens no element there, so the value ${holder.name} passes on isn't traced from it.`,
     });
   }
-  return { ...holder, stamp, calls: confirmedCalls(root, holder.calls) };
+  return { ...holder, stamp, calls: confirmedCalls(root, read, holder.calls) };
 }
 
 /** `ask` with each place it names confirmed in its file under `root`; refused where the element's own isn't. */
 export function confirmedAsk(root: string, ask: TuneAsk): TuneAsk {
-  const stamp = confirmed(root, ask.stamp, isTag(ask.tag));
+  const read: Read = {
+    loaded: ask.loaded ?? null,
+    runtime: new Set(ask.runtime ?? []),
+  };
+  if (old(root, read, ask.stamp)) {
+    throw new StoryRefusal({ message: words.placeOld(ask.stamp.file) });
+  }
+  const calls = confirmedCalls(root, read, ask.calls);
+  const drawn =
+    library(root, ask.stamp) &&
+    calls.some((call) => !library(root, call)) &&
+    ask.stamp;
+  const stamp = drawn || confirmed(root, ask.stamp, isTag(ask.tag));
   if (!stamp) {
     throw new StoryRefusal({
       message: `${ask.stamp.file}:${ask.stamp.line}:${ask.stamp.column} doesn't open a <${ask.tag}> there, so Tune won't trace or write at it.`,
@@ -118,12 +182,12 @@ export function confirmedAsk(root: string, ask: TuneAsk): TuneAsk {
   return {
     ...ask,
     stamp,
-    calls: confirmedCalls(root, ask.calls),
+    calls,
     winners: ask.winners.map((winner) => ({
       ...winner,
       chain: winner.chain.map((link) => ({
         ...link,
-        holder: link.holder ? confirmedHolder(root, link.holder) : null,
+        holder: link.holder ? confirmedHolder(root, read, link.holder) : null,
       })),
     })),
   };

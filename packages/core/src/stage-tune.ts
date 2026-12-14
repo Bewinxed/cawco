@@ -357,13 +357,25 @@ const ASK = object({
   declared: array(string()),
   /** The file of the sheet that holds the page's utilities (Tailwind's `@layer utilities`); null where none does. */
   utilities: nullable(string()),
+  /** The custom properties some rule of the page reads (`var(--x)`), each with the properties of the declarations that read it: a class setting one that a declaration of another property reads sets more than its property (plan 3.6). */
+  reads: optional(record(string(), array(string()))),
+  /** When the page loaded, ms since the epoch: a place read off React's fibers predates any edit of its file since (React keeps a reused fiber's first stack, and a server component's edit sends the page no word). */
+  loaded: optional(number()),
+  /** The places (`file:line:column`, {@link stampKey}) the page read off React's fibers at run time, not from the source's own stamp. */
+  runtime: optional(array(string())),
 });
 export type TuneAsk = InferOutput<typeof ASK>;
 
 /* --- What the host answers ------------------------------------------- */
 
 /** One step of a scale: its token and the name the design system calls it by. */
-const STEP_NAME = object({ token: string(), name: string() });
+const STEP_NAME = object({
+  token: string(),
+  name: string(),
+  /** Its value as the project's theme declares it, where the page may have no variable for it (`@theme inline` writes the value in each class's place). */
+  value: optional(string()),
+});
+export type TuneStepName = InferOutput<typeof STEP_NAME>;
 
 /**
  * Who a source moves, as the page finds them:
