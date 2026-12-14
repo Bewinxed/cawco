@@ -15,18 +15,18 @@
  * - else Caw's head asleep, still: the icon the page is served with.
  *
  * Every picture is drawn ahead from Caw's own files by `bun run tab-icon`,
- * so the page draws nothing and loads no Rive for its icon. A still runs
- * nothing at all: no clock, no canvas ("always restore the canonical
- * favicon", same guide). Under Reduced Motion every state is its still.
+ * so the page loads no Rive for its icon. A still runs nothing at all: no
+ * clock, no canvas ("always restore the canonical favicon", same guide).
+ * Under Reduced Motion every state is its still.
  *
  * Moving is swapping the icon's href between the wave's drawings ("JavaScript
  * can swap icon URLs", same guide; css-tricks.com/the-making-of-an-animated-
  * favicon assigns a PNG data URL as the href), 12 times a second: the pace
  * his loops are held at, on twos, so no drawing of his is skipped and none is
- * shown twice ("Keep frames and updates infrequent"). Each beat shows the
- * drawing the time gone by asks for, so he keeps his pace however late a beat
- * lands (css-tricks, same page: "detect how much time has actually passed
- * between each frame").
+ * shown twice ("Keep frames and updates infrequent"). A worker (wave.ts) cuts
+ * the drawings and keeps the beat, so the page's main thread does no more for
+ * the icon than set its href: cutting the strip there took a 30 ms task at 4×
+ * CPU, on the main thread, each time something began to need the operator.
  *
  * He waves only where his icon can be seen: while the tab is in the
  * background, or in front in a browser that draws its tabs' icons beside the
@@ -44,7 +44,8 @@ import workingStill from "#lib/assets/brand/tab-icon-working.png";
 import { motionOk } from "#lib/platform/motion/curves.svelte.js";
 import { home } from "../home/home-state.svelte";
 import { pageVisible } from "../page-visible.svelte";
-import Ticker from "./ticker.ts?worker";
+import type { WaveAsk } from "./wave.ts";
+import Wave from "./wave.ts?worker";
 
 /** Drawings a second: Caw's loops are held on twos of 24. */
 const PACE = 12;
@@ -84,42 +85,10 @@ function doing(): Doing {
 }
 
 /**
- * The wave's drawings, each a PNG data URL: its strip of square drawings cut
- * up once, the first time something needs the operator.
- */
-let wave: Promise<string[]> | undefined;
-function waveDrawings(): Promise<string[]> {
-  wave ??= (async () => {
-    const strip = new Image();
-    strip.src = needsYouWave;
-    await strip.decode();
-    const side = strip.height;
-    const canvas = document.createElement("canvas");
-    canvas.width = side;
-    canvas.height = side;
-    const context = canvas.getContext("2d");
-    if (!context) {
-      throw new Error("The tab icon has no 2D canvas");
-    }
-    return Array.from({ length: strip.width / side }, (_, i) => {
-      context.clearRect(0, 0, side, side);
-      context.drawImage(strip, -i * side, 0);
-      return canvas.toDataURL("image/png");
-    });
-  })();
-  // A strip that did not load is asked for again next time.
-  wave.catch(() => {
-    wave = undefined;
-  });
-  return wave;
-}
-
-/**
  * Makes the page's `<link rel="icon">` (app.html's) follow the fleet. Run in an
  * effect; returns its teardown.
  */
 export function tabIcon(link: HTMLLinkElement) {
-  let asked = 0;
   let clock: Worker | undefined;
 
   // The home's lists move often; the icon hears only a change of state.
@@ -127,48 +96,36 @@ export function tabIcon(link: HTMLLinkElement) {
 
   /** Shows a state's still, and with it stops his wave. */
   function still(state: Doing) {
-    asked += 1;
     clock?.terminate();
     clock = undefined;
     link.href = STILL[state];
   }
 
-  /** Waves on a worker's clock; his still stands until the strip is in. */
-  async function hail() {
+  /** Waves on a worker; his still stands until its first drawing is in. */
+  function hail() {
     still("needs-you");
-    const mine = asked;
-    const drawings = await waveDrawings();
-    if (mine !== asked) {
-      return;
-    }
-    const began = performance.now();
-    let beat = -1;
-    clock = new Ticker();
-    clock.addEventListener("message", () => {
-      const now =
-        Math.floor(((performance.now() - began) / 1000) * PACE) %
-        drawings.length;
-      // Beats that queued behind a busy page are one drawing, not a burst.
-      if (now === beat) {
-        return;
+    const wave = new Wave();
+    clock = wave;
+    // A drawing already on its way when the wave was stopped is not shown.
+    wave.addEventListener("message", (event: MessageEvent<string>) => {
+      if (clock === wave) {
+        link.href = event.data;
       }
-      beat = now;
-      link.href = drawings[beat];
     });
-    clock.postMessage(1000 / PACE);
+    wave.addEventListener("error", (event) => {
+      console.error("[cawco] the tab icon did not move:", event.message);
+    });
+    const ask: WaveAsk = {
+      strip: new URL(needsYouWave, document.baseURI).href,
+      pace: PACE,
+    };
+    wave.postMessage(ask);
   }
 
   $effect(() => {
     const state = status;
-    if (state === "needs-you" && motionOk.current && iconSeen()) {
-      untrack(() => {
-        hail().catch((error: unknown) => {
-          console.error("[cawco] the tab icon did not move:", error);
-        });
-      });
-      return;
-    }
-    untrack(() => still(state));
+    const waving = state === "needs-you" && motionOk.current && iconSeen();
+    untrack(() => (waving ? hail() : still(state)));
   });
 
   return () => still("sleeping");
