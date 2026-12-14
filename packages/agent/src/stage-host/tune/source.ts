@@ -289,6 +289,8 @@ export interface Hit {
   /** The key is a class directive (`class:name`). */
   directive: boolean;
   end: number;
+  /** A class object's key: its whole property, which goes with its last class. */
+  entry?: { end: number; start: number };
   file: string;
   /** The literal holding it: its span, for finding it again and for its other classes. */
   literal: { end: number; start: number };
