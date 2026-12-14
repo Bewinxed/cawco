@@ -12,6 +12,12 @@ export const tuneWords = {
   /** The class is built by code the trace can't follow (a template with parts, data, a spread). */
   computed: (code: string, at: string) =>
     `${at} builds this class in code (\`${code}\`).`,
+  /** The class comes from somewhere the trace can't read, said with why (a Vue root's class passed in at a use site the page can't name). */
+  stopped: (at: string, why: string) =>
+    `${at}: ${why.charAt(0).toUpperCase()}${why.slice(1)}.`,
+  /** The element's inline style is built by code (`:style="{ … }"`, `style={{ … }}`): only a style written as text is written. */
+  styleComputed: (code: string, at: string) =>
+    `${at} sets this style in code (\`${code}\`).`,
   /** An object key that is a variable's own name (`{ active }`). */
   shorthandKey: (name: string, at: string) =>
     `${at} takes the class name from the variable \`${name}\`.`,
@@ -179,6 +185,8 @@ export const tuneWords = {
   variantIs: (group: string, option: string) => `${group}: ${option}`,
   /** The condition a conditional's other branch applies under. */
   notWhile: (test: string) => `not ${test}`,
+  /** The condition one element of a list a template draws one element per item of applies under: its place in the list, from 1. */
+  listItem: (position: number) => `item ${position} of its list`,
   /**
    * The agent's whole brief for a change Tune hands it (plan section 2):
    * the element's place and use sites, the property and sides, the value
