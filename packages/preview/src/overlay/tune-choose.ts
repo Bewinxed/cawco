@@ -59,7 +59,48 @@ export function stampOf(el: Element): TuneStamp | null {
     : null;
 }
 
-/** The component call sites an element stands in, innermost first: Svelte's dev stack, else React's owners. */
+/** A Vue component instance, as far as Tune reads it: its component's file (plugin-vue's `__file`, in a dev build) and the instance that renders it. */
+interface VueInstance {
+  parent: VueInstance | null;
+  type?: { __file?: string };
+}
+
+/** Whether file `a` and `b` are one, either named from the root or absolute. */
+const sameFile = (a: string, b: string): boolean =>
+  a === b || a.endsWith(`/${b}`) || b.endsWith(`/${a}`);
+
+/**
+ * The component call sites a Vue element stands in, innermost first: each
+ * instance from the one whose file writes the element (slot content is
+ * mounted by the component it is passed to, `__vueParentComponent`), each
+ * named by the file that uses it and the component's own file, its line 0:
+ * the host finds its one tag in that file (agent tune/vue-uses.ts). A
+ * library's component (no `__file`) ends the chain. Null where Vue didn't
+ * render the element.
+ */
+function vueCalls(el: Element): TuneCall[] | null {
+  let at = (el as Element & { __vueParentComponent?: VueInstance })
+    .__vueParentComponent;
+  if (!at) {
+    return null;
+  }
+  const own = writtenAt(el)?.file;
+  while (at && own && !sameFile(at.type?.__file ?? "", own)) {
+    at = at.parent ?? undefined;
+  }
+  const calls: TuneCall[] = [];
+  for (; at?.parent; at = at.parent) {
+    const file = at.parent.type?.__file;
+    const component = at.type?.__file;
+    if (!(file && component)) {
+      break;
+    }
+    calls.push({ file, line: 0, column: 0, component });
+  }
+  return calls;
+}
+
+/** The component call sites an element stands in, innermost first: Svelte's dev stack, else Vue's instances, else React's owners. */
 export function callsOf(el: Element): TuneCall[] {
   const calls: TuneCall[] = [];
   for (
@@ -78,6 +119,10 @@ export function callsOf(el: Element): TuneCall[] {
   }
   if (calls.length > 0 || svelteLoc(el)) {
     return calls;
+  }
+  const vue = vueCalls(el);
+  if (vue) {
+    return vue;
   }
   return (reactRead(el)?.uses ?? []).map((use) => ({
     file: use.file,
