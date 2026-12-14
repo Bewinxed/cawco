@@ -195,6 +195,32 @@ const conditionsOf = (stack: (string | null)[]): string[] =>
 export const tokenOf = (value: string): string | null =>
   value.trim().match(VAR_OF)?.[1] ?? null;
 
+/**
+ * The declaration of a property a class serves where Tailwind prints the
+ * property more than once for it (a plugin's rule and core's, merged in one
+ * print in an order that need not be the page's): the one at `at`, the
+ * place the page's served value has among them; its one, else its last.
+ */
+export const servedAt = (
+  all: readonly Written[],
+  at: number | null
+): Written | undefined =>
+  all.length > 1 && at !== null && at < all.length ? all[at] : all.at(-1);
+
+/** A theme token's value as the project's theme declares it (`8px` for `--radius-sm`); null for a token the theme doesn't declare. */
+export function themeValueOf(tw: Tailwind, token: string): string | null {
+  const name = token.slice(2);
+  for (let at = name.indexOf("-"); at > 0; at = name.indexOf("-", at + 1)) {
+    const value = tw.system.theme
+      .namespace(`--${name.slice(0, at)}`)
+      .get(name.slice(at + 1));
+    if (value !== undefined) {
+      return value;
+    }
+  }
+  return null;
+}
+
 /** A length as px, when it is written in px or rem; null otherwise. */
 const pxOf = (value: string): number | null => {
   const px = value.trim().match(PX)?.[1];
@@ -674,13 +700,15 @@ export const writtenAfter = (
  * (`p-space-2` → `pt-space-2`, `md:-m-2` → `md:-mt-2`), its variants,
  * value, modifier and `!` kept: the class a side that stays keeps when a
  * removal splits a shorthand. Null where Tailwind makes no such class, or
- * it gives any of `longhands` another value than `candidate` does.
+ * it gives any of `longhands` another value than `candidate` serves (`at`,
+ * {@link servedAt}).
  */
 export function rootSwapped(
   tw: Tailwind,
   candidate: string,
   root: string,
-  longhands: readonly string[]
+  longhands: readonly string[],
+  at: number | null
 ): string | null {
   const { base, variants } = baseOf(candidate);
   const [parsed] = parseCandidate(tw, base);
@@ -697,7 +725,10 @@ export function rootSwapped(
     return null;
   }
   const valueAt = (list: Written[], longhand: string): string | null =>
-    list.find((one) => reaches(one.property, longhand))?.value ?? null;
+    servedAt(
+      list.filter((one) => reaches(one.property, longhand)),
+      at
+    )?.value ?? null;
   return longhands.every((longhand) => {
     const value = valueAt(was, longhand);
     return value !== null && valueAt(now, longhand) === value;
