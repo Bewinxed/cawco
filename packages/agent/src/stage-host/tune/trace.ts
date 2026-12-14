@@ -19,7 +19,7 @@
  */
 
 import { existsSync, readFileSync } from "node:fs";
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { basename, isAbsolute, relative, resolve, sep } from "node:path";
 import {
   arbitraryClassOf,
   isColorProperty,
@@ -87,6 +87,7 @@ import {
   attributeName,
   attributesOf,
   type Code,
+  childrenOf,
   elementAt,
   elementAtOffset,
   findNode,
@@ -175,6 +176,8 @@ interface Ctx {
   /** Each winner's setter answers, by its chain's links (null for a link no rule sets): the class path's one source of where a class is written. */
   answers: Map<TuneWinner, (SetterAnswer | null)[]>;
   ask: TuneAsk;
+  /** The ask as the page sent it: its Vue use sites as the page named them, before any was placed or left out (./vue-uses.ts). */
+  asked: TuneAsk;
   css: CssParse | null;
   host: TuneHost;
   /** Where This line can add a class to the clicked element (setter/setters.ts `lineFacts`); null where its place isn't confirmed. */
@@ -219,6 +222,8 @@ const PREPROCESSED = /\.(?:s[ac]ss|less|styl(?:us)?)$/u;
 const CSS_FILE = /\.(?:css|pcss|postcss)$/u;
 const QUERY = /\?.*$/u;
 const LEADING_SLASH = /^\//u;
+/** A file's extension, which a library's component name (`Button.js`) leaves off. */
+const EXTENSION = /\.[^.]+$/u;
 /** A width condition's lower bound, px: `width >= 900px`, `min-width: 900px`. */
 const MIN_WIDTH =
   /width\s*>=?\s*(\d+(?:\.\d+)?)px|min-width:\s*(\d+(?:\.\d+)?)px/u;
@@ -275,8 +280,9 @@ const twEntry = (ctx: Ctx): string | null =>
 const placeOf = (root: string, file: string, text: string, offset: number) =>
   `${fromRoot(root, file)}:${lineAt(text, offset)}`;
 
-/** A stamp's place, `file:line`. */
-const stampPlace = (stamp: TuneStamp): string => `${stamp.file}:${stamp.line}`;
+/** A stamp's place, `file:line`; the file alone for a place with no line (a Vue library component's, overlay tune-choose.ts `vueLibraryPlace`). */
+const stampPlace = (stamp: TuneStamp): string =>
+  stamp.line > 0 ? `${stamp.file}:${stamp.line}` : stamp.file;
 
 /* --- The scale and the band ------------------------------------------- */
 
@@ -1459,7 +1465,7 @@ const briefOf = (
     uses: ask.calls
       .filter((one) => !one.file.includes(NODE_MODULES))
       .slice(0, USES_SAID)
-      .map((one) => `${one.component} at ${one.file}:${one.line}`),
+      .map((one) => `${one.component} at ${stampPlace(one)}`),
     property: part.winner.property,
     value: part.winner.value,
     scope,
@@ -1796,6 +1802,30 @@ const openSaid = (open: { text: string; why: string }, at: string): string =>
     ? words.stopped(at, open.why)
     : words.computed(open.text, at);
 
+/**
+ * Why an element a library draws has no setter: its library and the file
+ * that uses it, where no one tag there could be named (a component used
+ * more than once in the file, or nowhere the page reads); null for any
+ * other element.
+ */
+function libraryUnplaced(
+  ctx: Ctx,
+  owner: Owner,
+  reason: string
+): string | null {
+  if (reason !== "no-place" || !libraryPlace(ctx, owner.stamp)) {
+    return null;
+  }
+  const calls = owner.stamp === ctx.ask.stamp ? ctx.asked.calls : owner.calls;
+  const use = calls.find((one) => !libraryPlace(ctx, one));
+  const library = basename(owner.stamp.file).replace(EXTENSION, "");
+  if (!use) {
+    return words.drawnBy(library, stampPlace(owner.stamp));
+  }
+  const file = fromRoot(ctx.host.root, fileOf(ctx.host.root, use.file));
+  return words.drawnBy(library, use.line > 0 ? `${file}:${use.line}` : file);
+}
+
 /** Why no setter is proven, as a refusal carrying every candidate for the agent's brief. */
 function notProven(part: Part): Refused {
   const { answer, ctx, setter } = part;
@@ -1821,7 +1851,8 @@ function notProven(part: Part): Refused {
   ];
   const said = open
     ? openSaid(open, `${fromRoot(root, open.file)}:${open.line}`)
-    : `${answer.said.charAt(0).toUpperCase()}${answer.said.slice(1)}.`;
+    : (libraryUnplaced(ctx, setter.owner, answer.reason) ??
+      `${answer.said.charAt(0).toUpperCase()}${answer.said.slice(1)}.`);
   return new Refused({
     code: answer.reason,
     words: said,
@@ -3301,6 +3332,7 @@ interface RemovePlace {
 }
 
 const WHITESPACE = /\s/u;
+const SPACE_OR_TAB = /[ \t]/u;
 const IMPORTANT_HEAD = /^\s*!\s*important/iu;
 const BLANK_REST = /^[ \t]*(?:\r?\n|$)/u;
 const ROW_SPACE = /^[ \t]*/u;
@@ -3449,7 +3481,7 @@ function classSpan(
     anchor: { ...hit.literal, text: literal },
     sides: covered,
     keeps,
-    wipe: wipeOfClass(text, hit, start, end),
+    wipe: wipeOfClass(text, hit, start, end, ctx.reader.read(hit.file)),
   };
 }
 
@@ -3458,13 +3490,15 @@ function classSpan(
  * directive whole; a class object's property whole where the class is its
  * key's last (`{ "p-4": on }` left as `{ "": on }` is a key Solid 1's
  * `classList` throws on, and an identifier key left empty no parser reads);
- * else the class with the space that parts it from the literal's others.
+ * a class attribute whole where the class is all it holds; else the class
+ * with the space that parts it from the literal's others.
  */
 function wipeOfClass(
   text: string,
   hit: Hit,
   start: number,
-  end: number
+  end: number,
+  code: Code
 ): TuneRemoveSpan["wipe"] {
   if (hit.directive) {
     return wipeOf(text, start, end, { start: 0, end: text.length });
@@ -3472,7 +3506,60 @@ function wipeOfClass(
   if (hit.entry && hit.classes.length === 1) {
     return entryWipe(text, hit.entry);
   }
-  return wipeOf(text, start, end, hit.literal);
+  // A class attribute written as this class alone (`class="px-4"`): the attribute goes, with the space that parts it from the tag's others.
+  const attribute =
+    hit.classes.length === 1 ? attributeAt(code, hit.literal) : null;
+  return attribute
+    ? attributeWipe(text, attribute)
+    : wipeOf(text, start, end, hit.literal);
+}
+
+/** The attribute whose whole value is the literal at `literal`: a template's text (`class="…"` in Svelte and Vue), a JSX or Astro string; null where it is none. */
+function attributeAt(
+  code: Code,
+  literal: { end: number; start: number }
+): Node | null {
+  const holds = (node: Node | null | undefined) =>
+    node?.start === literal.start && node.end === literal.end;
+  const visit = (node: Node): Node | null => {
+    if (node.type === "Attribute" || node.type === "JSXAttribute") {
+      const { value } = node;
+      const [only, more] = Array.isArray(value) ? value : [value];
+      return holds(only as Node | null) && more === undefined ? node : null;
+    }
+    for (const child of childrenOf(node)) {
+      if (child.start <= literal.start && literal.end <= child.end) {
+        const hit = visit(child);
+        if (hit) {
+          return hit;
+        }
+      }
+    }
+    return null;
+  };
+  for (const root of [code.fragment, ...code.programs]) {
+    const hit = root ? visit(root) : null;
+    if (hit) {
+      return hit;
+    }
+  }
+  return null;
+}
+
+/** An attribute with the space before it: on a line of its own, the line break and indent before it, so the tag's other lines stand as they were. */
+function attributeWipe(text: string, attribute: Node): TuneRemoveSpan["wipe"] {
+  let { start } = attribute;
+  while (start > 0 && SPACE_OR_TAB.test(text[start - 1] ?? "")) {
+    start -= 1;
+  }
+  if (text[start - 1] === "\n") {
+    start -= text[start - 2] === "\r" ? 2 : 1;
+  }
+  return {
+    start,
+    end: attribute.end,
+    text: text.slice(start, attribute.end),
+  };
 }
 
 /** An object's property `entry` with the comma that parts it from the next property, else from the one before. */
@@ -4232,6 +4319,7 @@ export async function traced(
     answers: new Map(),
     line: null,
     ask,
+    asked,
     css: await host.postcss(),
     host,
     reader,
