@@ -16,10 +16,17 @@
  *   the transform only inserts text, and without a map every later column
  *   on a stamped line moved (React's `_debugStack` places among them).
  *
- * A transform that fails says so: code-inspector's own swallows its error
- * and hands the source back unstamped (`transformCode`'s catch), which the
- * build of every bundle carrying this module turns into a throw
- * (build.ts `codeInspectorAsUsed`).
+ * A file the transform can't stamp is served as written, and its toolchain
+ * is told why once for each version of it (`warn`): code-inspector's parser
+ * takes no Babel plugins of the caller's and refuses syntax the project's
+ * own compiler takes (import attributes, `using`, a decorator's
+ * `accessor`), and a stamper never turns a module that compiles into one
+ * that doesn't. Its elements are placed as an unstamped file's are (a
+ * React element from its fiber, preview overlay react-place.ts).
+ * code-inspector's `transformCode` catches the error itself and hands the
+ * source back as it was, as it does a file with no element; the build of
+ * every bundle carrying this module turns that catch into a throw
+ * (build.ts `codeInspectorAsUsed`), so the two read apart here.
  */
 import { existsSync } from "node:fs";
 import { sep } from "node:path";
@@ -35,11 +42,36 @@ export interface Stamped {
   map: SourceMap;
 }
 
+/** Each file whose stamp failed, with the version of it its toolchain was told of. */
+const refused = new Map<string, string>();
+
 /**
  * `code` of `file` (absolute, under `root`) stamped; null where the
- * transform stamped nothing (a file with no element).
+ * transform stamped nothing (a file with no element), and where it failed,
+ * after `warn` was told why (once for each version of the file).
  */
 export async function stampedModule(
+  code: string,
+  file: string,
+  root: string,
+  fileType: "jsx" | "vue",
+  warn: (message: string) => void
+): Promise<Stamped | null> {
+  try {
+    return await stamped(code, file, root, fileType);
+  } catch (error) {
+    if (refused.get(file) !== code) {
+      refused.set(file, code);
+      warn(
+        `CawCo serves ${file} unstamped, so Tune places its elements without a stamp: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+    return null;
+  }
+}
+
+/** `code` of `file` stamped; null where it has no element; a throw where the transform failed. */
+async function stamped(
   code: string,
   file: string,
   root: string,
@@ -48,27 +80,27 @@ export async function stampedModule(
   if (!existsSync(file)) {
     // The transform stamps only a file on disk, and hands any other back as it is.
     throw new Error(
-      `${file} isn't on disk, so code-inspector can't stamp its elements.`
+      "it isn't on disk, and code-inspector stamps only a file that is."
     );
   }
-  const stamped = await transformCode({
+  const out = await transformCode({
     content: code,
     filePath: file,
     fileType,
     escapeTags: fileType === "jsx" ? COMPONENT_TAGS : [],
     pathType: "absolute",
   });
-  if (stamped === code) {
+  if (out === code) {
     return null;
   }
   const fromRoot = rootCut(root);
-  const out = new MagicString(code);
-  for (const [at, text] of insertionsOf(code, stamped)) {
-    out.appendLeft(at, fromRoot(text));
+  const written = new MagicString(code);
+  for (const [at, text] of insertionsOf(code, out)) {
+    written.appendLeft(at, fromRoot(text));
   }
   return {
-    code: out.toString(),
-    map: out.generateMap({
+    code: written.toString(),
+    map: written.generateMap({
       hires: "boundary",
       source: file,
       includeContent: true,
@@ -91,14 +123,14 @@ const rootCut = (root: string): ((text: string) => string) => {
 };
 
 /**
- * Where the transform inserted text into `code` to make `stamped`: each
+ * Where the transform inserted text into `code` to make `out`: each
  * insertion's offset in `code` and its text. It only inserts, and never a
  * line break (a stamp is a one-line attribute, prop or argument), so lines
  * pair one to one.
  */
-function insertionsOf(code: string, stamped: string): [number, string][] {
+function insertionsOf(code: string, out: string): [number, string][] {
   const from = code.split("\n");
-  const to = stamped.split("\n");
+  const to = out.split("\n");
   if (from.length !== to.length) {
     throw new Error(
       `code-inspector's stamp changed ${from.length} lines into ${to.length}; it only inserts within a line.`
