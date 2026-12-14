@@ -12,11 +12,17 @@
  *   one they stand in;
  * - the work it started that landed (its work item's commit and headline).
  *
+ * A delegate's records are its starter's: said in the nearest session up
+ * the chain that talks with the person.
+ *
  * Built from the hub's own records, never a session's words, and no turn is
- * sent to anyone. A session gets one only when something of it happened in
- * the stretch: a wait raised, a task moved, work landed; what still waits
- * on them rides with it. Kept on the session's row (`session_lines` kind
- * `recap`), so a later read of its transcript draws it where it landed.
+ * sent to anyone. Every return draws it in each such session that has any of
+ * these (PRD §5.5, "has something of the stretch: what of the session waits
+ * on them now, …"): a wait raised before they left still waits on them, so
+ * it is said on every return, at the foot of the transcript they come back
+ * to, unless the line the last return drew there still stands at the foot
+ * saying the same ({@link saidAlready}). Kept on the session's row (`session_lines` kind `recap`), so a later
+ * read of its transcript draws it where it landed.
  */
 
 import type { ArtifactNeed } from "@cawco/core/artifact-needs";
@@ -26,6 +32,7 @@ import { RETURN_RECAP } from "@cawco/core/harness";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { sessionLink, taskLink } from "@cawco/core/references";
 import type { ReturnRecap } from "@cawco/core/return-recap";
+import { ReturnRecapSchema } from "@cawco/core/stored-shapes";
 import type { HubLineMessage } from "./compaction";
 import type { DbShape } from "./db";
 import type { AwayStretch } from "./db/presence";
@@ -34,20 +41,17 @@ import { talksWithPerson } from "./roles";
 export interface ReturnRecapDeps {
   db: Pick<
     DbShape,
-    "asks" | "getInstancesByIds" | "noteRecapLine" | "returnRecap" | "taskIndex"
+    | "asks"
+    | "getInstancesByIds"
+    | "noteRecapLine"
+    | "recapLinesOf"
+    | "returnRecap"
+    | "taskIndex"
   >;
   /** Draws a line of the hub's in a session's transcript, live (transcripts.ts `line`). */
   line: (row: InstanceRow, message: HubLineMessage) => void;
   /** Needs you as it stands (artifacts/lane.ts `now`). */
   needs: () => readonly ArtifactNeed[];
-}
-
-/** A session's recap as it is gathered: what moved of it, and whether any of it happened in the stretch. */
-interface Gathered {
-  fresh: boolean;
-  landed: ReturnRecap["landed"];
-  moved: ReturnRecap["moved"];
-  waiting: string[];
 }
 
 /**
@@ -65,6 +69,16 @@ export const recapLine = (
   content: line.content,
   timestamp: new Date(line.at).toISOString(),
 });
+
+/** A recap as its line keeps it (JSON); null for content that is none. */
+const recapOf = (content: string): ReturnRecap | null => {
+  try {
+    const read = ReturnRecapSchema.safeParse(JSON.parse(content));
+    return read.success ? read.data : null;
+  } catch {
+    return null;
+  }
+};
 
 export const createReturnRecap = (deps: ReturnRecapDeps) => {
   const { db } = deps;
@@ -88,108 +102,158 @@ export const createReturnRecap = (deps: ReturnRecapDeps) => {
     return taskLink(projectId, taskId, title ?? taskId);
   };
 
-  /** Every session's recap for the stretch from `since` to `back`, gathered from the records. */
-  const gather = (since: Date, back: Date): Map<string, Gathered> => {
-    const gathered = new Map<string, Gathered>();
-    const of = (instanceId: string): Gathered => {
-      const known = gathered.get(instanceId);
-      if (known) {
-        return known;
-      }
-      const fresh: Gathered = {
-        fresh: false,
-        waiting: [],
-        moved: [],
-        landed: [],
-      };
-      gathered.set(instanceId, fresh);
-      return fresh;
-    };
-    const from = since.getTime();
-    for (const need of unparked(deps.needs())) {
-      const one = of(need.instanceId);
-      one.waiting.push(need.link);
-      one.fresh ||= need.raisedAt >= from;
+  /**
+   * The session `instanceId`'s records are said in: the nearest that talks
+   * with the person, from where it goes on up the sessions that started it.
+   * A delegate's ask, card, task or landing is its starter's news, said
+   * where the person reads that starter. Undefined when none up the chain
+   * talks with them.
+   */
+  const saidIn = (instanceId: string): InstanceRow | undefined => {
+    const seen = new Set<string>();
+    let row = goingOn(instanceId);
+    while (row && !talksWithPerson(row) && !seen.has(row.id)) {
+      seen.add(row.id);
+      row = row.parentInstanceId ? goingOn(row.parentInstanceId) : undefined;
     }
-    for (const ask of db.asks.open()) {
-      const one = of(ask.instanceId);
-      one.waiting.push(askLink(ask));
-      one.fresh ||= ask.raisedAt >= from;
-    }
-    const moves = Map.groupBy(
+    return row && talksWithPerson(row) ? row : undefined;
+  };
+
+  /** The tasks whose stage moved from `since` to `back`, each from the stage it left first to the one it stands in. */
+  const movesOf = (since: Date, back: Date) => {
+    const runs = Map.groupBy(
       db.returnRecap.movesBetween(since, back),
       (move) => `${move.projectId}\t${move.taskId}`
     );
-    for (const run of moves.values()) {
+    return [...runs.values()].flatMap((run) => {
       const [first] = run;
       const last = run.at(-1);
-      if (!(first && last) || first.from === last.to) {
-        continue;
-      }
-      const moved = {
-        task: taskNamed(first.projectId, first.taskId),
-        from: first.from,
-        to: last.to,
-      };
-      for (const instanceId of db.returnRecap.hearing(
-        first.projectId,
-        first.taskId
-      )) {
-        const one = of(instanceId);
-        one.moved.push(moved);
-        one.fresh = true;
-      }
-    }
-    for (const item of db.returnRecap.landedBetween(since, back)) {
-      const one = of(item.parentInstanceId);
-      one.landed.push({
-        work: sessionLink(item.instanceId, item.title),
-        commit: item.landedSha,
-        headline: item.headline,
-      });
-      one.fresh = true;
-    }
-    return gathered;
+      return first && last && first.from !== last.to
+        ? [
+            {
+              hearing: db.returnRecap.hearing(first.projectId, first.taskId),
+              moved: {
+                task: taskNamed(first.projectId, first.taskId),
+                from: first.from,
+                to: last.to,
+              },
+            },
+          ]
+        : [];
+    });
   };
 
   /**
    * The recaps of the stretch from `since` to `back`, by the session each is
-   * drawn in: each that talks with the person and has something of the
-   * stretch, one continued drawn where it goes on.
+   * drawn in ({@link saidIn}), gathered from the records: each such session
+   * that has anything waiting on the person, a task moved or work landed.
    */
   const recapsOf = (since: Date, back: Date): Map<string, ReturnRecap> => {
     const recaps = new Map<string, ReturnRecap>();
-    for (const [instanceId, one] of gather(since, back)) {
-      const row = one.fresh ? goingOn(instanceId) : undefined;
-      if (!(row && talksWithPerson(row))) {
-        continue;
+    const of = (instanceId: string): ReturnRecap | undefined => {
+      const row = saidIn(instanceId);
+      if (!row) {
+        return;
       }
-      const had = recaps.get(row.id);
-      recaps.set(row.id, {
+      const made = recaps.get(row.id) ?? {
         since: since.getTime(),
         back: back.getTime(),
-        waiting: [...new Set([...(had?.waiting ?? []), ...one.waiting])],
-        moved: [...(had?.moved ?? []), ...one.moved],
-        landed: [...(had?.landed ?? []), ...one.landed],
+        waiting: [],
+        moved: [],
+        landed: [],
+      };
+      recaps.set(row.id, made);
+      return made;
+    };
+    // An ask routed to its asker's parent is that session's to answer, off
+    // the person's screens (core asks.ts `routedTo`): nothing waits on them.
+    const waits = [
+      ...unparked(deps.needs()).map((need) => ({
+        instanceId: need.instanceId,
+        link: need.link,
+      })),
+      ...db.asks
+        .open()
+        .filter((ask) => ask.routedTo !== "parent")
+        .map((ask) => ({ instanceId: ask.instanceId, link: askLink(ask) })),
+    ];
+    for (const { instanceId, link } of waits) {
+      const one = of(instanceId);
+      if (one && !one.waiting.includes(link)) {
+        one.waiting.push(link);
+      }
+    }
+    for (const { hearing, moved } of movesOf(since, back)) {
+      const told = new Set(hearing.map(of));
+      for (const one of told) {
+        one?.moved.push(moved);
+      }
+    }
+    for (const item of db.returnRecap.landedBetween(since, back)) {
+      of(item.parentInstanceId)?.landed.push({
+        work: sessionLink(item.instanceId, item.title),
+        commit: item.landedSha,
+        headline: item.headline,
       });
     }
     return recaps;
   };
 
-  /** Draws `recap` in session `instanceId`'s transcript, once: kept on its row, then live. */
-  const draw = (instanceId: string, recap: ReturnRecap): void => {
+  /**
+   * Whether the session's newest recap already says `recap` where the person
+   * reads: it holds the same waits and this one has no task moved and no
+   * work landed, and nothing of the session moved since it was drawn (no
+   * activity, turn end or send of his after it, no turn under way), so it
+   * still stands at the foot. An
+   * idle session waiting on them otherwise stacked one identical line per
+   * return (five returns, five lines "While you were away: 1 waiting on
+   * you" one under another, scratch stack 2026-12-14).
+   */
+  const saidAlready = (row: InstanceRow, recap: ReturnRecap): boolean => {
+    if (recap.moved.length > 0 || recap.landed.length > 0) {
+      return false;
+    }
+    const newest = db
+      .recapLinesOf(row.id)
+      .reduce<{ at: number; content: string } | undefined>(
+        (last, one) => (last && last.at >= one.at ? last : one),
+        undefined
+      );
+    if (!newest || row.status === "running") {
+      return false;
+    }
+    // Its last word, its turn's end, his send to it: any after the line
+    // put rows under it.
+    const moved = Math.max(
+      ...[row.updatedAt, row.turnEndedAt, row.wroteAt].map((at) =>
+        at ? new Date(at).getTime() : 0
+      )
+    );
+    const said = recapOf(newest.content);
+    return (
+      said !== null &&
+      moved <= newest.at &&
+      said.waiting.length === recap.waiting.length &&
+      recap.waiting.every((link) => said.waiting.includes(link))
+    );
+  };
+
+  /** Draws `recap` in session `instanceId`'s transcript, once: kept on its row, then live. Whether it was drawn. */
+  const draw = (instanceId: string, recap: ReturnRecap): boolean => {
     const [row] = db.getInstancesByIds([instanceId]);
-    if (!row) {
-      return;
+    if (!row || saidAlready(row, recap)) {
+      return false;
     }
     const line = {
       at: recap.back,
       id: `recap-${recap.back}`,
       content: JSON.stringify(recap),
     };
-    if (db.noteRecapLine(row.id, line)) {
-      deps.line(row, recapLine(row, line));
+    if (!db.noteRecapLine(row.id, line)) {
+      return false;
     }
+    deps.line(row, recapLine(row, line));
+    return true;
   };
 
   return {
@@ -200,11 +264,11 @@ export const createReturnRecap = (deps: ReturnRecapDeps) => {
         return;
       }
       const recaps = recapsOf(awaySince, backAt);
-      for (const [instanceId, recap] of recaps) {
-        draw(instanceId, recap);
-      }
+      const drawn = [...recaps].filter(([instanceId, recap]) =>
+        draw(instanceId, recap)
+      ).length;
       console.log(
-        `[presence] the person is back after away since ${awaySince.toISOString()}: a recap drawn in ${recaps.size} session(s), from the records`
+        `[presence] the person is back after away since ${awaySince.toISOString()}: a recap drawn in ${drawn} session(s), from the records; ${recaps.size - drawn} more still showing the same at their foot`
       );
     },
   };
