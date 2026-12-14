@@ -986,7 +986,8 @@ function stageFor(
   const framework =
     FRAMEWORK_PACKAGES.find(([, name]) => deps.has(name))?.[0] ?? null;
   const design = workspaceIdKind(tree.ref.id) === "design";
-  if (!(framework || design || toolchain === "tune")) {
+  // Tune reads any Vite project's elements by the stage's stamp, a framework no sheet mounts (Qwik) among them.
+  if (!(framework || design || tuneOnly || toolchain === "tune")) {
     throw new StageRefusal(
       `${dir}'s package.json names none of Svelte, Vue, React, Solid or Preact, the frameworks a sheet mounts. ${AS_PAGE}`
     );
