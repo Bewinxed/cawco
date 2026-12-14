@@ -4,13 +4,14 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./proxy": "./src/proxy.ts",
+    "./html-places": "./src/html-places.ts",
     "./overlay/artifact": "./src/overlay/artifact.ts",
     "./overlay/frames": "./src/overlay/frames.ts",
     "./overlay/host-origin": "./src/overlay/host-origin.ts",
     "./overlay/react-place": "./src/overlay/react-place.ts",
     "./overlay/tune-choose": "./src/overlay/tune-choose.ts",
-    "./overlay/tune-marks": "./src/overlay/tune-marks.ts"
+    "./overlay/tune-marks": "./src/overlay/tune-marks.ts",
+    "./proxy": "./src/proxy.ts"
   },
   "scripts": {
     "fmt": "bun ../../scripts/fmt.ts ."
@@ -22,6 +23,7 @@
     "colorjs.io": "0.7.1",
     "idiomorph": "0.8.0",
     "modern-screenshot": "4.7.0",
+    "parse5": "8.1.1",
     "perfect-freehand": "1.2.3",
     "postcss-selector-parser": "7.2.1",
     "y-indexeddb": "9.0.12",

@@ -14,7 +14,7 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { parse as cawcoParse } from "postcss";
+import { parse as postcssParse } from "postcss";
 import { shorthandsOf } from "./tailwind";
 
 /** What Tune uses of a PostCSS node. */
@@ -67,7 +67,7 @@ export async function projectPostcss(root: string): Promise<CssParse> {
       // Not resolvable from here: the next.
     }
   }
-  return cawcoParse as unknown as CssParse;
+  return postcssParse as unknown as CssParse;
 }
 
 /** A declaration found: where its value is, and what stands round it. */
