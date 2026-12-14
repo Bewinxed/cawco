@@ -3,11 +3,11 @@
  * page's cascade named (click-to-tune-mechanics.md §2, "a file's rule by
  * parsing the file its sheet names"): the sheet's file (a `.css` file, and
  * every file it imports by a relative path, which its build inlines; or a
- * Svelte or Vue component's style block) parsed with the project's
+ * Svelte, Vue or Astro component's style block) parsed with the project's
  * own PostCSS, the rule matched by its selector, the rules it is nested in
  * and its property, its group rules telling apart two that match alike. A
- * framework's scoping (Svelte's `.svelte-1rfc7py`, Vue's `[data-v-7a7a37b1]`)
- * is the page's alone; `:global(…)`,
+ * framework's scoping (Svelte's `.svelte-1rfc7py`, Vue's `[data-v-7a7a37b1]`,
+ * Astro's `[data-astro-cid-…]`) is the page's alone; `:global(…)`,
  * `:deep(…)` and `:slotted(…)` the file's alone.
  */
 
@@ -93,10 +93,12 @@ export interface Found {
   value: { end: number; start: number; text: string };
 }
 
-/** A framework's scoping in a served selector: Svelte's class, Vue's `[data-v-…]` (and a slotted one's `-s`). */
-const HASH = /\.svelte-[\da-z]+|\[data-v-[\da-f]+(?:-s)?\]/gu;
-const WHERE_HASH = /:where\(\.svelte-[\da-z]+\)/gu;
-/** A pseudo-class a component's style block writes round a selector its scoping passes over: Svelte's `:global()`, Vue's `:deep()`, `:slotted()` and `:global()`. */
+/** A framework's scoping in a served selector: Svelte's class, Vue's `[data-v-…]` (and a slotted one's `-s`), Astro's `[data-astro-cid-…]` or its class strategy's `.astro-…`. */
+const HASH =
+  /\.svelte-[\da-z]+|\[data-v-[\da-f]+(?:-s)?\]|\[data-astro-cid-[\da-z]+\]|\.astro-[\da-z]+/gu;
+const WHERE_HASH =
+  /:where\((?:\.svelte-[\da-z]+|\[data-astro-cid-[\da-z]+\]|\.astro-[\da-z]+)\)/gu;
+/** A pseudo-class a component's style block writes round a selector its scoping passes over: Svelte's and Astro's `:global()`, Vue's `:deep()`, `:slotted()` and `:global()`. */
 const GLOBAL = /:(?:global|deep|slotted)\(((?:[^()]|\([^()]*\))*)\)/gu;
 const SPACE = /\s+/gu;
 const COMBINATOR_SPACE = /\s*([>+~,])\s*/gu;

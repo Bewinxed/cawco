@@ -3547,6 +3547,17 @@ export function startTune(deps: TuneDeps) {
         beaten,
         change,
         covers,
+        // Each element by its place among its line's, so a page the write reloads (Astro's, a server's) is read on the elements it moved, not on every element its line draws.
+        each: reach.map((el) => {
+          const line = lineKeyOf(el, one.root) ?? "";
+          const tag = el.localName;
+          return {
+            key: line,
+            tag,
+            at: stamped(line, one.root, CSS.escape(tag)).indexOf(el),
+            expected,
+          };
+        }),
         expected,
         longhand,
         stamps: stampsIn(one, reach),
