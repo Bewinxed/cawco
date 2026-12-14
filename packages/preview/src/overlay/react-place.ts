@@ -1,0 +1,582 @@
+/**
+ * Where a React element is written, read at run time off its fiber: its own
+ * place (the opening tag of the host element) and its use sites (each
+ * component it stands in, where that component is used, innermost first),
+ * on any React and bundler, for an element no stamp places (a project's own
+ * dev server, Next 15, a library's root).
+ *
+ * Read with bippy (`bippy/source`, MIT) and only by its exact reads (Tune
+ * plan v3 §1.2, Phase 0 check C4):
+ * - React 18 and older: the fiber's `_debugSource`, the place itself.
+ * - React 19: the fiber's own `_debugStack`, captured where its element was
+ *   created, when React marked it as made inside a render (its bottom
+ *   frame; `formatOwnerStack` is empty otherwise, as for a root rendered by
+ *   `createRoot().render`), its first frame mapped back to the file:
+ *   - a module the page loaded, through its source map, read with bippy's
+ *     `getSourceMap` and `getSourceFromSourceMap`. bippy looks a 1-based
+ *     stack column up as 0-based and answers the map's 0-based column, so
+ *     the column goes in less one and comes out plus one; and a source
+ *     named bare (Vite's `Body.tsx`) is resolved against the module's
+ *     address, as the source map spec has it;
+ *   - a frame bippy can't fetch (webpack's `webpack-internal:` eval
+ *     modules, a server component's replayed `about://React/Server/…`)
+ *     through Next's own dev endpoint, `/__nextjs_original-stack-frames`.
+ * bippy's other reads (an owned child's frame, the owner stack by a
+ * component's name) answer somewhere near the place, never at it, and are
+ * not used.
+ *
+ * A React 19 fiber kept across a hot update of the component that wrote
+ * it still holds the stack of the old code, so it has no place until it is
+ * made again ({@link stale}).
+ *
+ * Each module's map is fetched once and kept until that module's hot
+ * update; a read waits at most {@link PLACE_DEADLINE_MS} for its maps and
+ * Next's answers, and is no place past it (a later read finds the map kept).
+ * A place read here is the page's word only: the host confirms the file has
+ * the tag opening there before anything writes at it (stage-host
+ * place-confirm.ts).
+ */
+import {
+  formatOwnerStack,
+  getSourceFromSourceMap,
+  getSourceMap,
+  parseStack,
+  type SourceMap,
+  type StackFrame,
+} from "bippy/source";
+import { z } from "zod";
+
+/** A place in a file the person wrote: from the project's root (or absolute where a map names it so), line and column 1-based. */
+interface ReactPlace {
+  column: number;
+  file: string;
+  line: number;
+}
+
+/** Where a component an element stands in is used: the place of its tag, and its name. */
+interface ReactUse extends ReactPlace {
+  component: string;
+}
+
+/** An element's places as read now: its own (none where React keeps none), and the use sites above it, innermost first. */
+interface ReactPlaces {
+  /** The innermost component it stands in, by name, whether or not a place is known. */
+  component?: string;
+  own: ReactPlace | null;
+  uses: ReactUse[];
+}
+
+/**
+ * How long a read waits for the maps and Next's answers it needs, set by
+ * Tune's rework (Phase 4): past it a place is not used for a write. C4's
+ * scaffolds answered cold in 0–21 ms; a large app's first chunk map takes
+ * longer to fetch and decode.
+ */
+// @limit external: Tune plan v3 Phase 4's deadline on a run-time place
+const PLACE_DEADLINE_MS = 4000;
+
+/** What React keeps on a fiber of a dev build that this reads. */
+interface Fiber {
+  _debugOwner?: Fiber | ServerComponent | null;
+  /** React 18 and before: where its element is written. */
+  _debugSource?: {
+    columnNumber?: number;
+    fileName: string;
+    lineNumber: number;
+  };
+  /** React 19: an Error captured where its element was created. */
+  _debugStack?: unknown;
+  /** Its other copy: React renders into one while the other stands on screen. */
+  alternate?: Fiber | null;
+  /** The type of the element the fiber was made for; a hot update leaves it, and moves `type` on. */
+  elementType?: unknown;
+  tag: number;
+  type?: unknown;
+}
+
+/** A server component in a fiber's owners (React's `ReactComponentInfo`): its name, its own owner, and where its element was created. */
+interface ServerComponent {
+  debugStack?: unknown;
+  name?: string;
+  owner?: Fiber | ServerComponent | null;
+}
+
+const isFiber = (owner: Fiber | ServerComponent): owner is Fiber =>
+  typeof (owner as Fiber).tag === "number";
+
+/** React's tag of a `memo` of a plain function, whose fiber's `type` is the function inside. */
+const SIMPLE_MEMO = 15;
+
+/**
+ * Whether a component's code was hot-updated since its fiber was made: React
+ * moves a kept fiber's `type` on to the new code (`resolveTypeForHotReloading`
+ * in `createWorkInProgress`) and leaves its `elementType`, which stands for
+ * the same code until then (a `memo`'s by the function inside, a `lazy`'s by
+ * what it loaded).
+ */
+const swapped = (fiber: Fiber): boolean => {
+  const made = loaded(fiber.elementType);
+  const code =
+    fiber.tag === SIMPLE_MEMO
+      ? (made as { type?: unknown } | undefined)?.type
+      : made;
+  return code !== undefined && code !== null && code !== fiber.type;
+};
+
+/** React's mark of a `lazy` type: a client component a server component renders is one. */
+const LAZY = Symbol.for("react.lazy");
+
+/**
+ * A type as React renders it: a `lazy` one by what it loaded, as React
+ * resolves it (`resolveLazy`), which a fiber that rendered has; null where
+ * it can't be read.
+ */
+function loaded(type: unknown): unknown {
+  const lazy = type as {
+    $$typeof?: symbol;
+    _init?: (payload: unknown) => unknown;
+    _payload?: unknown;
+  } | null;
+  if (lazy?.$$typeof !== LAZY || typeof lazy._init !== "function") {
+    return type;
+  }
+  try {
+    return lazy._init(lazy._payload);
+  } catch {
+    return null;
+  }
+}
+
+/** Whether either of a fiber's two copies (the one on screen and the one React works on) was hot-updated: an element may hold either. */
+const eitherSwapped = (fiber: Fiber): boolean =>
+  swapped(fiber) || (!!fiber.alternate && swapped(fiber.alternate));
+
+/**
+ * Whether a React 19 fiber's stack may predate its file as it stands: React
+ * keeps the stack captured when the fiber was made (`createFiberFromElement`)
+ * and doesn't take a kept fiber's new element's, so once the component whose
+ * render wrote it is hot-updated, the stack names a line of the old code.
+ * React 18 sets `_debugSource` from each render's element.
+ */
+const stale = (fiber: Fiber): boolean => {
+  const owner = fiber._debugOwner;
+  return (
+    fiber._debugSource === undefined &&
+    !!owner &&
+    isFiber(owner) &&
+    eitherSwapped(owner)
+  );
+};
+
+/** A frame as a dev server's stack names it: its script's address, line and column, 1-based. */
+interface Frame {
+  column: number;
+  line: number;
+  url: string;
+}
+
+/** The schemes Next's dev endpoint answers for: webpack's eval modules and React's server replays. */
+const NEXT_FRAME = /^(?:webpack-internal:|about:\/\/React\/|rsc:\/\/React\/)/u;
+/** React's address of a replayed server frame, before the server's own file (react-grab's `devirtualizeServerUrl`). */
+const SERVER_REPLAY = /^(?:about|rsc):\/\/React\/[^/]+\//u;
+const HTTP = /^https?:/u;
+/** A source a map names by its own scheme, or from the root. */
+const SCHEMED = /^(?:[a-z][\w+.-]*:|\/)/iu;
+
+/** Vite's client's own path, past the base it is served under. */
+const VITE_CLIENT = /@vite\/client$/u;
+/** A webpack source's path before the project's files (`webpack://<app>/./src/…`). */
+const WEBPACK_ROOT = /^\/+(?:\.\/)?/u;
+/** A Turbopack source's path before the project's files (`turbopack:///[project]/src/…`). */
+const TURBOPACK_ROOT = /^\/+(?:\[project\]\/)?/u;
+/** An address with a scheme (`http://`, `file:///`, `webpack://`, `turbopack:///`), not a path (a Windows drive's included). */
+const ADDRESS = /^[a-z][\w+.-]*:\/\//iu;
+/** Turbopack's name of the project's root before a file in it. */
+const TURBOPACK_PROJECT = /^\[project\]\//u;
+/** Next's static chunks' path, after the base it is served under. */
+const NEXT_STATIC = /^(.*?)\/_next\/static\//u;
+
+/** The text of an Error's stack as the engine prints it: a page's own formatter (source-map-support's) would print another shape. */
+const stackText = (error: unknown): string => {
+  if (!(error instanceof Error)) {
+    return typeof error === "string" ? error : "";
+  }
+  const engine = Error as { prepareStackTrace?: unknown };
+  const prepare = engine.prepareStackTrace;
+  engine.prepareStackTrace = undefined;
+  try {
+    return String(error.stack ?? "");
+  } finally {
+    engine.prepareStackTrace = prepare;
+  }
+};
+
+const frameOf = (frame: StackFrame | undefined): Frame | null =>
+  frame?.fileName &&
+  frame.lineNumber !== undefined &&
+  frame.columnNumber !== undefined
+    ? {
+        url: frame.fileName,
+        line: frame.lineNumber,
+        column: frame.columnNumber,
+      }
+    : null;
+
+/**
+ * Where an element was created: the first frame of its stack past React's
+ * own JSX call, where React marked the stack as made inside a render (a
+ * fiber's `_debugStack`, a server component's `debugStack`, replayed in the
+ * page with the same frames); none otherwise.
+ */
+const creationFrame = (stack: unknown): Frame | null =>
+  frameOf(
+    parseStack(formatOwnerStack(stackText(stack))).find(
+      (frame) => frame.fileName
+    )
+  );
+
+/**
+ * The base a Vite dev server serves the project under (`base`, `/` by
+ * default), read off its client's script; `/` on any other server.
+ */
+function servedBase(): string {
+  const client = document.querySelector<HTMLScriptElement>(
+    'script[src*="/@vite/client"]'
+  );
+  return client ? new URL(client.src).pathname.replace(VITE_CLIENT, "") : "/";
+}
+
+/**
+ * A source map's source as a file from the project's root: a dev server's
+ * address by its path (Vite's `/@fs/` outside the root as the absolute
+ * path), webpack's and Turbopack's own schemes past their project prefix,
+ * `file:` as its path, Turbopack's bare `[project]/` past it.
+ */
+function projectFile(source: string): string {
+  if (!ADDRESS.test(source)) {
+    // A path (React 18's `_debugSource`), Turbopack's own name for the project's root before it.
+    return source.replace(TURBOPACK_PROJECT, "");
+  }
+  const url = new URL(source);
+  const path = decodeURIComponent(url.pathname);
+  switch (url.protocol) {
+    case "file:":
+      return path;
+    case "webpack:":
+      return path.replace(WEBPACK_ROOT, "");
+    case "turbopack:":
+      return path.replace(TURBOPACK_ROOT, "");
+    default: {
+      if (path.startsWith("/@fs/")) {
+        return path.slice("/@fs".length);
+      }
+      const base = servedBase();
+      return path.startsWith(base) ? path.slice(base.length) : path.slice(1);
+    }
+  }
+}
+
+/** The base Next serves the page under (its `basePath`), read off its own chunks' addresses. */
+function nextBase(): string {
+  for (const script of document.scripts) {
+    const at = script.src && new URL(script.src).pathname.match(NEXT_STATIC);
+    if (at) {
+      return at[1] ?? "";
+    }
+  }
+  return "";
+}
+
+/** A module's address without the version Vite's hot updates add (`?t=`): the module it is. */
+const moduleOf = (url: string): string => {
+  const at = new URL(url);
+  at.searchParams.delete("t");
+  return at.href;
+};
+
+/** Each module's map, fetched once: by the module, with the address it was fetched at. A hot update loads the module at a new address, which fetches it again. */
+const maps = new Map<string, { map: Promise<SourceMap | null>; url: string }>();
+
+const mapOf = (url: string): Promise<SourceMap | null> => {
+  const key = moduleOf(url);
+  const kept = maps.get(key);
+  if (kept?.url === url) {
+    return kept.map;
+  }
+  const map = getSourceMap(url, false).catch(() => null);
+  maps.set(key, { url, map });
+  return map;
+};
+
+/** A frame of a module the page loaded, through its map. */
+async function mapped(frame: Frame): Promise<ReactPlace | null> {
+  const map = await mapOf(frame.url);
+  if (!map) {
+    return null;
+  }
+  const source = getSourceFromSourceMap(map, frame.line, frame.column - 1);
+  if (!(
+    source?.fileName &&
+    source.lineNumber !== undefined &&
+    source.columnNumber !== undefined
+  )) {
+    return null;
+  }
+  const base =
+    map.sourceMapUrl && !map.sourceMapUrl.startsWith("data:")
+      ? map.sourceMapUrl
+      : frame.url;
+  const file = SCHEMED.test(source.fileName)
+    ? source.fileName
+    : new URL(source.fileName, base).href;
+  return {
+    file: projectFile(file),
+    line: source.lineNumber,
+    column: source.columnNumber + 1,
+  };
+}
+
+/** One frame Next's endpoint answers, and who waits on it. */
+interface Asked {
+  done: (place: ReactPlace | null) => void;
+  frame: Frame;
+}
+
+let asking: Asked[] = [];
+
+/** One answer of Next's endpoint, a `PromiseSettledResult`, as far as its place. */
+const NextAnswerSchema = z.object({
+  status: z.literal("fulfilled"),
+  value: z.object({
+    originalStackFrame: z.object({
+      column1: z.number(),
+      file: z.string(),
+      ignored: z.boolean().optional(),
+      line1: z.number(),
+    }),
+  }),
+});
+
+/** One answer of Next's endpoint: its place, where it names one in the project. */
+const answerOf = (answer: unknown): ReactPlace | null => {
+  const read = NextAnswerSchema.safeParse(answer);
+  if (!read.success) {
+    return null;
+  }
+  const { file, line1, column1, ignored } = read.data.value.originalStackFrame;
+  // Next's own code is named from outside the project.
+  return ignored || file.startsWith("../")
+    ? null
+    : { file: projectFile(file), line: line1, column: column1 };
+};
+
+/**
+ * A frame's file as Next's endpoint reads it: a server replay's address
+ * (`about://React/Server/<file>?<n>`) as the server's own, its replay count
+ * cut and its percent-escapes read once (react-grab's
+ * `devirtualizeServerUrl`). Turbopack names a module a hot update moved by a
+ * twice-escaped `?id=…` address, which read as it stands maps to the wrong
+ * place.
+ */
+function nextFile(url: string): string {
+  if (!SERVER_REPLAY.test(url)) {
+    return url;
+  }
+  const path = url.replace(SERVER_REPLAY, "");
+  const count = path.lastIndexOf("?");
+  const file = count > 0 ? path.slice(0, count) : path;
+  try {
+    return decodeURIComponent(file);
+  } catch {
+    return file;
+  }
+}
+
+/** The frames asked in one task, sent to Next's endpoint together. */
+async function askNext(): Promise<void> {
+  const asked = asking;
+  asking = [];
+  try {
+    const response = await fetch(
+      `${nextBase()}/__nextjs_original-stack-frames`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          frames: asked.map(({ frame }) => ({
+            file: nextFile(frame.url),
+            methodName: "<unknown>",
+            line1: frame.line,
+            column1: frame.column,
+            arguments: [],
+          })),
+          isServer: asked.some(({ frame }) => SERVER_REPLAY.test(frame.url)),
+          isEdgeServer: false,
+          isAppDirectory: true,
+        }),
+      }
+    );
+    const answers: unknown = response.ok ? await response.json() : [];
+    for (const [n, { done }] of asked.entries()) {
+      done(Array.isArray(answers) ? answerOf(answers[n]) : null);
+    }
+  } catch {
+    for (const { done } of asked) {
+      done(null);
+    }
+  }
+}
+
+/** A frame only Next's dev server can map, asked with the others of its task. */
+const fromNext = (frame: Frame): Promise<ReactPlace | null> =>
+  new Promise((done) => {
+    if (asking.length === 0) {
+      queueMicrotask(askNext);
+    }
+    asking.push({ frame, done });
+  });
+
+/** Where a frame is written: through its module's map, or Next's endpoint; none for any other. */
+const placeOfFrame = (frame: Frame | null): Promise<ReactPlace | null> => {
+  if (!frame) {
+    return Promise.resolve(null);
+  }
+  if (NEXT_FRAME.test(frame.url)) {
+    return fromNext(frame);
+  }
+  return HTTP.test(frame.url) ? mapped(frame) : Promise.resolve(null);
+};
+
+/** A fiber's or a server component's element, where it is written; null where React keeps no exact place. */
+function placeOf(holder: Fiber | ServerComponent): Promise<ReactPlace | null> {
+  if (!isFiber(holder)) {
+    return placeOfFrame(creationFrame(holder.debugStack));
+  }
+  const source = holder._debugSource;
+  if (source) {
+    return Promise.resolve({
+      file: projectFile(source.fileName),
+      line: source.lineNumber,
+      column: source.columnNumber ?? 1,
+    });
+  }
+  return placeOfFrame(creationFrame(holder._debugStack));
+}
+
+/** A component's name, as its fiber or server component names it. */
+function nameOf(holder: Fiber | ServerComponent): string | undefined {
+  if (!isFiber(holder)) {
+    return holder.name;
+  }
+  const type = holder.type as
+    | {
+        displayName?: string;
+        name?: string;
+        render?: { name?: string };
+        type?: { displayName?: string; name?: string };
+      }
+    | string
+    | undefined;
+  if (!type || typeof type === "string") {
+    return;
+  }
+  return (
+    type.displayName ||
+    type.name ||
+    type.type?.displayName ||
+    type.type?.name ||
+    type.render?.name ||
+    undefined
+  );
+}
+
+/** The fiber React keeps on a host element it rendered. */
+const fiberOf = (el: Element): Fiber | undefined => {
+  const key = Object.keys(el).find((name) => name.startsWith("__reactFiber$"));
+  return key ? (el as unknown as Record<string, Fiber>)[key] : undefined;
+};
+
+/** What a holder's read stands at: its place, none, or still reading. */
+type Read = ReactPlace | null | "pending";
+
+/**
+ * React elements' places, each holder's (a fiber's or a server
+ * component's) read once and kept with it. A place still being read is
+ * `"pending"`, and `arrived` runs once reads end, for whatever showed one
+ * to read it again. Null for an element React didn't render.
+ */
+export function reactPlaces(
+  arrived: () => void
+): (el: Element) => ReactPlaces | "pending" | null {
+  const reads = new WeakMap<object, Read>();
+  let told = false;
+  const ended = () => {
+    if (told) {
+      return;
+    }
+    told = true;
+    // The reads one look started end together: one read again for them all.
+    setTimeout(() => {
+      told = false;
+      arrived();
+    });
+  };
+  const readOf = (holder: Fiber | ServerComponent): Read => {
+    if (isFiber(holder) && stale(holder)) {
+      return null;
+    }
+    // A fiber is copied between renders; its element's stack or source is not.
+    const key =
+      (isFiber(holder)
+        ? (holder._debugSource ?? holder._debugStack)
+        : holder) ?? holder;
+    const kept = reads.get(key as object);
+    if (kept !== undefined) {
+      return kept;
+    }
+    reads.set(key as object, "pending");
+    let settled = false;
+    placeOf(holder).then((place) => {
+      settled = true;
+      reads.set(key as object, place);
+      ended();
+    });
+    // Past the deadline it is no place; one that arrives later is the next read's.
+    setTimeout(() => {
+      if (!settled) {
+        reads.set(key as object, null);
+        ended();
+      }
+    }, PLACE_DEADLINE_MS);
+    return "pending";
+  };
+  return (el) => {
+    const fiber = fiberOf(el);
+    if (!fiber) {
+      return null;
+    }
+    const own = readOf(fiber);
+    const uses: ReactUse[] = [];
+    let component: string | undefined;
+    let waiting = own === "pending";
+    for (let owner = fiber._debugOwner; owner;) {
+      const name = nameOf(owner);
+      component ??= name;
+      const use = readOf(owner);
+      if (use === "pending") {
+        waiting = true;
+      } else if (use && name) {
+        uses.push({ ...use, component: name });
+      }
+      owner = isFiber(owner) ? owner._debugOwner : owner.owner;
+    }
+    if (waiting) {
+      return "pending";
+    }
+    return {
+      own: own === "pending" ? null : own,
+      uses,
+      ...(component ? { component } : {}),
+    };
+  };
+}
