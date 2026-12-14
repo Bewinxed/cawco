@@ -32,6 +32,7 @@ import {
 } from "@cawco/core/stage-tune";
 import { tuneFaceWords, tuneWords } from "@cawco/core/words/tune";
 import { inTop, rectOf } from "./frames";
+import { coveredByFloat, onFloats } from "./top-layer";
 
 /** Pointer travel in px per design-system step while dragging a handle. */
 const STEP_PX = 12;
@@ -2077,14 +2078,32 @@ export function tuneMarks(
       hoverShown = false;
     }
     const one = reading ? null : marking;
-    const shown = one?.el.isConnected === true;
+    const target = one?.el ?? reading?.el ?? null;
+    // Under a float of the page that covers the element (a popover opened after the pick), the marks hide, as pins do.
+    const covered = target?.isConnected === true && coveredOver(target);
+    const shown = one?.el.isConnected === true && !covered;
     spin.style.display = reading ? "" : "none";
     setSelectionVisible(shown);
     if (one && shown) {
       paintChosen(one);
-    } else if (reading?.el.isConnected) {
+    } else if (reading?.el.isConnected && !covered) {
       paintReading(reading);
     }
+  };
+
+  /** Whether a float of the page stands over `el`'s middle (top-layer.ts `coveredByFloat`): a tooltip clipping its edge leaves the marks. */
+  const coveredOver = (el: Element): boolean => {
+    const box = el.getBoundingClientRect();
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    return coveredByFloat(
+      el,
+      (float) =>
+        x >= float.left &&
+        x <= float.right &&
+        y >= float.top &&
+        y <= float.bottom
+    );
   };
 
   const repaint = () => {
@@ -2092,6 +2111,11 @@ export function tuneMarks(
       frame = requestAnimationFrame(paint);
     }
   };
+  onFloats(() => {
+    if (marking || reading) {
+      repaint();
+    }
+  });
 
   const togglePopAt = (meta: HandleMeta, button: HTMLButtonElement) => {
     if (openPop?.handle.id === meta.id) {
@@ -2336,6 +2360,13 @@ export function tuneMarks(
       }
       hovered = el;
       repaint();
+    },
+    /** Paints now, in the caller's task: a pick's outline and handles drawn in the click's own task. */
+    now() {
+      if (frame) {
+        cancelAnimationFrame(frame);
+      }
+      paint();
     },
     reading(next: { el: Element; name: string } | null) {
       reading = next;
