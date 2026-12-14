@@ -62,6 +62,7 @@
     "css-tree": "3.2.1",
     "dockerode": "5.0.1",
     "effect": "4.1.6",
+    "enhanced-resolve": "5.27.2",
     "es-module-lexer": "3.0.4",
     "graphql": "17.1.0",
     "image-size": "2.0.4",
