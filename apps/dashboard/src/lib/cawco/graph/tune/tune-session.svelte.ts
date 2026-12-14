@@ -75,7 +75,7 @@ import {
   validManualValue,
 } from "@cawco/core/stage-tune";
 import { failureWords } from "#lib/platform/hub-read.js";
-import { tuneFaceWords } from "@cawco/core/words/tune";
+import { tuneFaceWords, tuneWords } from "@cawco/core/words/tune";
 
 /** What the session reaches: the page (on its own origin), and the hub's keep and word to the session. */
 export interface TuneSessionDeps {
@@ -180,6 +180,8 @@ interface Keeping {
   kind: TuneOffer<unknown>["kind"];
   plan: string;
   step: string;
+  /** The step a keep writes where it isn't the change's own: a Remove that adds the runner-up's class. */
+  writes?: string;
 }
 
 /** A step as a person reads it: ``items` (12px)`. */
@@ -1056,6 +1058,8 @@ export class TuneSession {
           kind: offer.kind,
           plan: removal.plan,
           brief: offer.brief,
+          // This line's Remove of a shared setter writes the runner-up's class as a step (plan 3.6).
+          ...(removal.step ? { writes: removal.step } : {}),
           change: {
             property,
             sides: part.sides,
@@ -1154,7 +1158,7 @@ export class TuneSession {
       this.#changesOf(one, null).map((each) => ({
         ...each,
         at,
-        step: each.change.step,
+        step: each.writes ?? each.change.step,
       }))
     );
   }
@@ -1172,20 +1176,56 @@ export class TuneSession {
   }
 
   /**
-   * Changes handed to the agent working in the workspace, each with its
-   * whole brief, and the page told to read the edit when it lands: each
+   * One brief per field handed over: its parts' briefs as one, the sides
+   * every part moves named together, each line said once.
+   */
+  #briefsOf(handed: Keeping[], why: Map<Keeping, string>): TuneTold[] {
+    const fields = new Map<string, Keeping[]>();
+    for (const one of handed) {
+      const field = `${one.at}|${one.key}`;
+      fields.set(field, [...(fields.get(field) ?? []), one]);
+    }
+    return [...fields.values()].map((parts) => {
+      // Each brief's lines by their label (`- Now:`), in the order a brief writes them: a label's lines said once each.
+      const lines = new Map<string, Set<string>>();
+      for (const one of parts) {
+        const brief = one.brief
+          .replaceAll("{to}", this.#toOf(one))
+          .replaceAll("{why}", why.get(one) ?? "");
+        for (const line of brief.split("\n")) {
+          const label = line.startsWith("- ")
+            ? line.slice(0, line.indexOf(":") + 1)
+            : "";
+          lines.set(label, (lines.get(label) ?? new Set()).add(line));
+        }
+      }
+      const [first] = parts;
+      const sides = first
+        ? sidesInOrder(
+            first.change.property,
+            parts.flatMap((one) => one.change.sides)
+          )
+        : [];
+      return {
+        kind: "ask",
+        pin: [...lines.values()]
+          .flatMap((said) => [...said])
+          .join("\n")
+          .replaceAll("{sides}", tuneWords.briefSides(sides)),
+      };
+    });
+  }
+
+  /**
+   * Changes handed to the agent working in the workspace, one whole brief
+   * per field, and the page told to read the edit when it lands: each
    * field in progress until then.
    */
   async #handOff(handed: Keeping[], why: Map<Keeping, string>) {
     if (handed.length === 0) {
       return;
     }
-    const told: TuneTold[] = handed.map((one) => ({
-      kind: "ask",
-      pin: one.brief
-        .replaceAll("{to}", this.#toOf(one))
-        .replaceAll("{why}", why.get(one) ?? ""),
-    }));
+    const told = this.#briefsOf(handed, why);
     try {
       await this.#deps.tell(told);
     } catch (error) {
@@ -1400,6 +1440,8 @@ export class TuneSession {
     held: { change: TuneChange; held: boolean; missed: number }[]
   ): TuneTold[] {
     const told: TuneTold[] = [];
+    const undo = new Set<string>();
+    const undoing: string[] = [];
     for (const one of held) {
       const kept = check.kept.find(
         (each) =>
@@ -1413,6 +1455,10 @@ export class TuneSession {
         this.status = one.held
           ? { kind: "reached", words: tuneFaceWords.reached(what) }
           : { kind: "missed", words: tuneFaceWords.notReached(what) };
+      } else if (!one.held && kept?.wrote?.undo) {
+        // A write the page didn't show is put back (plan 3.5): its offer is the agent's from now on, and the line says why.
+        undo.add(kept.wrote.undo);
+        undoing.push(what);
       } else if (!one.held && kept?.wrote) {
         const { wrote } = kept;
         told.push({ kind: "missed", missed: Math.max(1, one.missed), wrote });
@@ -1425,6 +1471,34 @@ export class TuneSession {
         };
       }
     }
+    if (undo.size > 0) {
+      this.#undo([...undo], [...new Set(undoing)].join(", "));
+    }
     return told;
+  }
+
+  /** The writes a check didn't see put back at once (one file's in one splice, as a keep writes), on Save's path: said in one line, or why one couldn't be. */
+  #undo(undo: string[], what: string) {
+    this.#deps
+      .keep({ changes: [], undo })
+      .then((written) => {
+        const failed = (written.undone ?? []).find((one) => !one.done);
+        this.status = failed
+          ? {
+              kind: "failed",
+              words: tuneFaceWords.keepFailed(
+                failed.why ?? tuneWords.undoUnread
+              ),
+            }
+          : { kind: "missed", words: tuneWords.undoneWhy(what) };
+      })
+      .catch((error: unknown) => {
+        this.status = {
+          kind: "failed",
+          words: tuneFaceWords.keepFailed(
+            error instanceof Error ? error.message : String(error)
+          ),
+        };
+      });
   }
 }
