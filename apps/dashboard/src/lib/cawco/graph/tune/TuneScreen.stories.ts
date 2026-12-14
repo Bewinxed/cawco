@@ -40,5 +40,16 @@ export const ThreeWaiting = { args: { opens: "waiting" } };
 /** The tile's corner moved to md and kept: written, the tiles standing on it, the agent told. */
 export const Kept = { args: { opens: "kept" } };
 
+/** The rail's Running count badge chosen: its ink set in four places the page can't tell apart, each listed under Text to change directly. */
+export const SetInFourPlaces = { args: { drawing: "rail", opens: "badge" } };
+
+/** The place the rail's heading passes in picked and its ink moved to tx-2: a change writes that class alone. */
+export const HeadingPlacePicked = {
+  args: { drawing: "rail", opens: "badgeUse" },
+};
+
+/** A session row chosen on This line: its padding goes to the agent, as the compact row's rule overrides a class added here, and its grips work as a write's. */
+export const PaddingByAgent = { args: { drawing: "rail", opens: "row" } };
+
 /** The same at a phone's width: the face in the graph's drawer. */
 export const ChosenPhone = { parameters: { viewport: 390 } };

@@ -40,7 +40,7 @@
   let hovered = $state<TuneStep | null>(null);
   let draft = $state("");
 
-  const disabled = $derived(view.stop !== null || view.steps.length === 0);
+  const disabled = $derived(view.pending || view.steps.length === 0);
   const zero = $derived(Number.parseFloat(view.off?.value ?? "") === 0);
   const offWarn = $derived(
     !view.step && (view.manual !== null || (view.off?.written && !zero))
