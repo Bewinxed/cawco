@@ -70,6 +70,9 @@ export const tuneWords = {
   /** No class of the project's Tailwind writes the property from that step. */
   noUtility: (property: string, step: string) =>
     `This project's Tailwind has no class for ${property} at ${step}.`,
+  /** A property whose scale has no step: the project's theme names no token for it (a default Tailwind's spacing is one multiplier, \`--spacing\`). */
+  noScale: (property: string) =>
+    `This project's theme names no ${property} steps to move between.`,
   /** A file the trace reached didn't parse. */
   unreadable: (file: string, why: string) => `Couldn't read ${file}: ${why}`,
   /** A file outside the project. */
@@ -94,6 +97,12 @@ export const tuneWords = {
   /** The rule the page named isn't in the file its sheet names. */
   noRule: (selector: string, file: string) =>
     `\`${selector}\` isn't in ${file}.`,
+  /** A rule the page serves from a bundler's chunk that no stylesheet of the project writes. */
+  notInProject: (selector: string) =>
+    `\`${selector}\` isn't in any of the project's stylesheets or CSS Modules.`,
+  /** A rule written the same in several of the project's stylesheets: which the page serves isn't known. */
+  severalRules: (selector: string, count: number) =>
+    `\`${selector}\` is written in ${count} of the project's stylesheets, and the page doesn't say which it serves.`,
   /** One use of a component whose call site can't be found. */
   noCallSite: (component: string) =>
     `Can't find this use of ${component} in its file.`,
@@ -105,6 +114,9 @@ export const tuneWords = {
   /** A class whose Tailwind print gives a property values the page serves none of. */
   unserved: (token: string, property: string, served: string) =>
     `The page serves ${property}: ${served} for ${token}, and Tailwind prints it otherwise.`,
+  /** A place read off React's fibers in a file edited since the page loaded: the fiber may keep the old code's place. */
+  placeOld: (file: string) =>
+    `${file} changed since the page loaded, so where React says this element is written may be old. Reload the page to tune it.`,
   undoUnread: "Couldn't read what to put back.",
   /** A write put back because the page didn't show it, and its offer the agent's (plan 3.5). */
   undoneWhy: (what: string) =>

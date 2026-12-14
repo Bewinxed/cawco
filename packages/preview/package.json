@@ -23,6 +23,7 @@
     "@cawco/providers": "workspace:*",
     "@noble/hashes": "2.5.1",
     "bippy": "0.7.3",
+    "colorjs.io": "0.7.1",
     "html-encoding-sniffer": "7.0.0",
     "idiomorph": "0.8.0",
     "lib0": "0.2.119",

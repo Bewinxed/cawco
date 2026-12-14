@@ -68,6 +68,7 @@ import {
   type TuneSource,
   type TuneStamp,
   type TuneStep,
+  type TuneStepName,
   type TuneTraced,
   type TuneTracedWinner,
   type TuneWinner,
@@ -79,6 +80,7 @@ import { tuneFaceWords, tuneWords as words } from "@cawco/core/words/tune";
 import { deepElementAt, frameWindows } from "./frames";
 import { traceTuned } from "./page-hub";
 import { hitsAt } from "./trees";
+import { reactClasses } from "./react-place";
 import {
   Cascade,
   type Declaration,
@@ -114,8 +116,11 @@ import {
   meantRung,
   nameOf,
   pickRung,
+  placesRead,
+  runtimePlaces,
   stampOf,
 } from "./tune-choose";
+import { sameValue } from "./tune-color";
 import { Drawings } from "./tune-draw";
 import { tuneMarks } from "./tune-marks";
 import { type Fallback, fallbackOf, itWins, shownSetter } from "./tune-proofs";
@@ -505,7 +510,7 @@ interface MoveJob {
  */
 function measured(
   el: Element,
-  scales: Partial<Record<TuneProperty, { name: string; token: string }[]>>,
+  scales: Partial<Record<TuneProperty, TuneStepName[]>>,
   jobs: readonly MoveJob[]
 ): { moved: Map<string, string>; steps: Map<TuneProperty, TuneStep[]> } {
   const wrap = wrapIn(el);
@@ -543,7 +548,7 @@ function measured(
 /** One measure node per distinct step of every scale, appended to `wrap`, by its key. */
 function stepProbes(
   wrap: HTMLElement,
-  scales: Partial<Record<TuneProperty, { name: string; token: string }[]>>
+  scales: Partial<Record<TuneProperty, TuneStepName[]>>
 ): Map<string, ProbeNode> {
   const probes = new Map<string, ProbeNode>();
   for (const property of TUNE_PROPERTIES) {
@@ -552,9 +557,11 @@ function stepProbes(
     for (const step of scales[property] ?? []) {
       const key = measureKeyOf(kind, longhand, step.token);
       if (!probes.has(key)) {
+        // A token an `@theme inline` theme writes no variable for is read by its theme value in its place.
+        const probed = step.value ? `${step.token}, ${step.value}` : step.token;
         probes.set(
           key,
-          createMeasureProbe(wrap, property, kind, longhand, step.token)
+          createMeasureProbe(wrap, property, kind, longhand, probed)
         );
       }
     }
@@ -635,11 +642,31 @@ const fileFrom = (file: string, root: string): string =>
 /** Every element drawn at `key`, found by a native selector (its tag, the classes it must carry) and then its stamp. */
 const stamped = (key: string, root: string, selector: string): Element[] =>
   documents().flatMap((doc) =>
-    [...doc.querySelectorAll(selector)].filter((el) => {
-      const stamp = stampOf(el);
-      return stamp !== null && keyOf(stamp, root) === key;
-    })
+    [...doc.querySelectorAll(selector)].filter(
+      (el) => lineKeyOf(el, root) === key
+    )
   );
+
+/** A place in a package's file: every element the package draws stands there. */
+const inPackage = (file: string): boolean => file.includes("node_modules/");
+
+/**
+ * An element's line as a key, by which it is found again after its page
+ * redraws it: its own place where the project writes it; else, for an
+ * element a library draws, its nearest project use site's (`use:` before
+ * it), which is its line; null where it has neither.
+ */
+function lineKeyOf(el: Element, root: string): string | null {
+  const own = stampOf(el);
+  if (own && !inPackage(own.file)) {
+    return keyOf(own, root);
+  }
+  const use = callsOf(el).find((call) => !inPackage(call.file));
+  if (use) {
+    return `use:${keyOf(use, root)}`;
+  }
+  return own ? keyOf(own, root) : null;
+}
 
 /* --- The chosen elements ---------------------------------------------- */
 
@@ -707,6 +734,69 @@ interface Chosen {
 type Besides = { at: number; key: string; values: [string, string][] }[];
 
 /** One kept change's check, as it waits out the files' arrival (across a reload too). */
+/** An element as kept for its check: itself, and where it stands (its tag, and its child index at each level up to its document). */
+interface KeptEl {
+  el: Element;
+  path: number[];
+  tag: string;
+}
+
+/**
+ * Each kept change's elements as the check was made on them, aligned with
+ * its `each` where it has one: kept in memory beside the check, which is
+ * stored for a reload that leaves them gone.
+ */
+const keptEls = new WeakMap<KeptCheck["changes"][number], KeptEl[]>();
+
+/** Where `el` stands: its child index at each level, from its document down. */
+const pathOf = (el: Element): number[] => {
+  const path: number[] = [];
+  for (let at: Element | null = el; at?.parentElement; at = at.parentElement) {
+    path.unshift([...at.parentElement.children].indexOf(at));
+  }
+  return path;
+};
+
+/** The element standing at `path` in `doc`, if its tag is `tag`; null where none does. */
+const atPath = (doc: Document, path: number[], tag: string): Element | null => {
+  let at: Element | null = doc.documentElement;
+  for (const index of path) {
+    at = at?.children[index] ?? null;
+  }
+  return at?.localName === tag ? at : null;
+};
+
+/** A kept change with the elements its check reads. */
+const keptWith = (
+  kept: KeptCheck["changes"][number],
+  els: Element[]
+): KeptCheck["changes"][number] => {
+  keptEls.set(
+    kept,
+    els.map((el) => ({ el, path: pathOf(el), tag: el.localName }))
+  );
+  return kept;
+};
+
+/**
+ * A kept change's elements now: those the check was made on while they
+ * stand, else the ones standing in their places (a hot update remounts a
+ * component, and a React element it drew may keep no place of its own to be
+ * found again by until a reload); null where any is gone.
+ */
+const keptNow = (kept: KeptCheck["changes"][number]): Element[] | null => {
+  const els = keptEls.get(kept);
+  if (!els) {
+    return null;
+  }
+  const now = els.map((one) =>
+    one.el.isConnected
+      ? one.el
+      : atPath(one.el.ownerDocument, one.path, one.tag)
+  );
+  return now.every((el) => el !== null) ? (now as Element[]) : null;
+};
+
 interface KeptCheck {
   ask: number;
   at: number;
@@ -1802,8 +1892,8 @@ export function startTune(deps: TuneDeps) {
     if (!(await between(live))) {
       return;
     }
-    // Task 3: the ask, with the stamp of the element or of its nearest stamped ancestor.
-    const { anchor, tuneAsk } = askOf(el, parts, said);
+    // Task 3: the ask, with the stamp of the element or of its nearest stamped ancestor; a React page's places read off its fibers first.
+    const { anchor, tuneAsk } = await askOf(el, parts, said);
     const traced = tuneAsk
       ? await traceOf(tuneAsk)
       : refusalOf("no-stamp", words.noLine);
@@ -1863,22 +1953,45 @@ export function startTune(deps: TuneDeps) {
     return (await ready(el, live)) ? read(envFor(), el) : null;
   };
 
-  /** What the host is asked of `el`'s parts, with the stamp of the element or of its nearest stamped ancestor (its anchor); null where none of them carries one. */
-  const askOf = (
+  /** `el` or its nearest ancestor that carries a place, each one's React places read to their end first; null where none does. */
+  const anchorOf = async (el: Element): Promise<Element | null> => {
+    let anchor: Element | null = el;
+    await placesRead([el]);
+    while (anchor && !stampOf(anchor)) {
+      anchor = flatParent(anchor);
+      if (anchor) {
+        await placesRead([anchor]);
+      }
+    }
+    return anchor;
+  };
+
+  /**
+   * What the host is asked of `el`'s parts, with the stamp of the element or
+   * of its nearest stamped ancestor (its anchor); null where none of them
+   * carries one. A place React's fibers give is read to its end first (each
+   * read is bounded), and named as read at run time, with when the page
+   * loaded: the host refuses one whose file changed since (plan v3 §3.3).
+   */
+  const askOf = async (
     el: Element,
     parts: ChosenPart[],
     said: Read
-  ): { anchor: Element | null; tuneAsk: TuneAsk | null } => {
-    let anchor: Element | null = el;
-    while (anchor && !stampOf(anchor)) {
-      anchor = flatParent(anchor);
-    }
+  ): Promise<{ anchor: Element | null; tuneAsk: TuneAsk | null }> => {
+    const anchor = await anchorOf(el);
     const stamp = anchor ? stampOf(anchor) : null;
     if (!(anchor && stamp)) {
       return { anchor, tuneAsk: null };
     }
+    const holders = parts.flatMap((part) =>
+      part.answer.links.flatMap((link) =>
+        link.holder && link.holder !== el ? [link.holder] : []
+      )
+    );
+    await placesRead(holders);
     const built = cascade.fresh(el.ownerDocument)?.built;
     const flow = said.flows.get(el) ?? "lt";
+    const loaded = el.ownerDocument.defaultView?.performance.timeOrigin;
     return {
       anchor,
       tuneAsk: {
@@ -1886,12 +1999,20 @@ export function startTune(deps: TuneDeps) {
         calls: callsOf(anchor),
         tag: el.localName,
         classes: [...el.classList],
-        attributeClasses: anchor === el ? svelteClasses(el) : null,
+        attributeClasses:
+          anchor === el ? (svelteClasses(el) ?? reactClasses(el)) : null,
         width: widthOf(el),
         across: flow[0] === "l" || flow[0] === "r",
         winners: parts.flatMap((part) => part.winner ?? []),
         declared: built?.allCustoms ?? [],
         utilities: built?.utilities ?? null,
+        reads: built
+          ? Object.fromEntries(
+              [...built.reads].map(([name, by]) => [name, [...by]])
+            )
+          : {},
+        runtime: [...new Set([anchor, ...holders].flatMap(runtimePlaces))],
+        ...(loaded === undefined ? {} : { loaded: Math.floor(loaded) }),
       },
     };
   };
@@ -1920,9 +2041,9 @@ export function startTune(deps: TuneDeps) {
         tags.set(keyOf(stamp, root), each.localName);
       }
     }
-    const own = stampOf(el);
+    const own = lineKeyOf(el, root);
     const place = own
-      ? stamped(keyOf(own, root), root, CSS.escape(el.localName)).indexOf(el)
+      ? stamped(own, root, CSS.escape(el.localName)).indexOf(el)
       : 0;
     return {
       demoted: new Map(),
@@ -2906,13 +3027,9 @@ export function startTune(deps: TuneDeps) {
       const one = chosen.get(id);
       if (one) {
         // The chosen element replaced by the page (a re-render): the one its line draws at its place now.
-        const own = stampOf(one.el);
+        const own = lineKeyOf(one.el, one.root);
         if (!one.el.isConnected && own) {
-          const found = stamped(
-            keyOf(own, one.root),
-            one.root,
-            CSS.escape(one.el.localName)
-          );
+          const found = stamped(own, one.root, CSS.escape(one.el.localName));
           one.el = found[one.place] ?? found[0] ?? one.el;
         }
         one.gates.clear();
@@ -3066,34 +3183,27 @@ export function startTune(deps: TuneDeps) {
   /** What a kept change gives once its files reach the page: each element of its reach read against the step. */
   const checkKept = (check: KeptCheck): TuneHeld[] => {
     const root = [...chosen.values()][0]?.root ?? "";
-    return check.changes.map(
-      ({
-        beaten,
-        besides,
-        change,
-        covers,
-        each,
-        expected,
-        longhand,
-        stamps,
-      }) => {
-        if (each) {
-          const reach = each.flatMap((one) => {
-            const el = stamped(one.key, root, CSS.escape(one.tag))[one.at];
-            return el && reachedAt(el, covers, beaten)
-              ? [{ el, expected: one.expected }]
-              : [];
-          });
-          const missed = reach.filter(
-            (one) => styleOf(one.el).getPropertyValue(longhand) !== one.expected
-          ).length;
-          return { change, held: missed === 0 && reach.length > 0, missed };
-        }
-        const reach = stamps
-          .flatMap((one) => stamped(one.key, root, CSS.escape(one.tag)))
-          .filter((el) => reachedAt(el, covers, beaten));
+    return check.changes.map((entry) => {
+      const { beaten, change, covers, each, expected, longhand, stamps } =
+        entry;
+      // The elements the check was made on, while the page that made it stands: a hot update may leave them no place to be found again by (a React fiber kept across it, a library's shared place).
+      const standing = keptNow(entry);
+      if (each) {
+        const reach = each.flatMap((one, at) => {
+          const el =
+            standing?.[at] ??
+            stamped(one.key, root, CSS.escape(one.tag))[one.at];
+          return el && reachedAt(el, covers, beaten)
+            ? [{ el, expected: one.expected }]
+            : [];
+        });
         const missed = reach.filter(
-          (el) => styleOf(el).getPropertyValue(longhand) !== expected
+          (one) =>
+            !sameValue(
+              longhand,
+              styleOf(one.el).getPropertyValue(longhand),
+              one.expected
+            )
         ).length;
         // Every other longhand of the declaration it wrote computes as it did before the keep.
         const moved = [
@@ -3127,7 +3237,16 @@ export function startTune(deps: TuneDeps) {
           ...(moved.length > 0 ? { moved } : {}),
         };
       }
-    );
+      const reach = (
+        standing ??
+        stamps.flatMap((one) => stamped(one.key, root, CSS.escape(one.tag)))
+      ).filter((el) => reachedAt(el, covers, beaten));
+      const missed = reach.filter(
+        (el) =>
+          !sameValue(longhand, styleOf(el).getPropertyValue(longhand), expected)
+      ).length;
+      return { change, held: missed === 0 && reach.length > 0, missed };
+    });
   };
 
   /** A keep's check answered: each write whose files landed and didn't show recorded as failed (the panel puts it back), then the panel told. */
@@ -3161,9 +3280,9 @@ export function startTune(deps: TuneDeps) {
   ): { key: string; tag: string }[] => {
     const out = new Map<string, string>();
     for (const el of reach) {
-      const stamp = stampOf(el);
-      if (stamp) {
-        out.set(keyOf(stamp, one.root), el.localName);
+      const key = lineKeyOf(el, one.root);
+      if (key) {
+        out.set(key, el.localName);
       }
     }
     return [...out].map(([key, tag]) => ({ key, tag }));
@@ -3191,43 +3310,47 @@ export function startTune(deps: TuneDeps) {
     }
     const { beaten, covers } = source;
     const longhand = longhandOf(change.property, change.sides[0] ?? "all");
-    const own = stampOf(one.el);
+    const key = lineKeyOf(one.el, one.root);
     // A place he picked (or the agent's edit) is read on this element alone: whether it changed is what he is told.
-    if (offered?.kind !== "write" && own) {
-      const key = keyOf(own, one.root);
-      return {
-        beaten,
-        change,
-        covers,
-        expected,
-        longhand,
-        stamps: [],
-        each: [
-          {
-            key,
-            tag: one.el.localName,
-            at: stamped(key, one.root, CSS.escape(one.el.localName)).indexOf(
-              one.el
-            ),
-            expected,
-          },
-        ],
-      };
+    if (offered?.kind !== "write" && key) {
+      return keptWith(
+        {
+          beaten,
+          change,
+          covers,
+          expected,
+          longhand,
+          stamps: [],
+          each: [
+            {
+              key,
+              tag: one.el.localName,
+              at: stamped(key, one.root, CSS.escape(one.el.localName)).indexOf(
+                one.el
+              ),
+              expected,
+            },
+          ],
+        },
+        [one.el]
+      );
     }
     const reach = reachOf(one, p, change.scope, change.source).filter((el) =>
       reachedAt(el, covers, beaten)
     );
     const write = failedKey(one, change);
-    return {
-      beaten,
-      ...(besides ? { besides } : {}),
-      change,
-      covers,
-      expected,
-      longhand,
-      stamps: stampsIn(one, reach),
-      ...(write ? { write } : {}),
-    };
+    return keptWith(
+      {
+        beaten,
+        change,
+        covers,
+        expected,
+        longhand,
+        stamps: stampsIn(one, reach),
+        ...(write ? { write } : {}),
+      },
+      reach
+    );
   };
 
   /** A kept removal's check: each element of its reach against what it falls back to, as its drawing read it. */
@@ -3247,13 +3370,14 @@ export function startTune(deps: TuneDeps) {
       reachedAt(el, said.covers, null)
     );
     const { root } = one;
+    const els: Element[] = [];
     const each = reach.flatMap((el) => {
-      const stamp = stampOf(el);
+      const key = lineKeyOf(el, root);
       const expected = drew?.get(el);
-      if (!stamp || expected === undefined) {
+      if (!key || expected === undefined) {
         return [];
       }
-      const key = keyOf(stamp, root);
+      els.push(el);
       return [
         {
           key,
@@ -3266,16 +3390,19 @@ export function startTune(deps: TuneDeps) {
     const offered = removeOfferOf(one, p, change.scope);
     const write =
       offered?.kind === "write" ? failedKey(one, change, "remove") : null;
-    return {
-      beaten: null,
-      change,
-      covers: said.covers,
-      each,
-      expected: each[0]?.expected ?? "",
-      longhand,
-      stamps: stampsIn(one, reach),
-      ...(write ? { write } : {}),
-    };
+    return keptWith(
+      {
+        beaten: null,
+        change,
+        covers: said.covers,
+        each,
+        expected: each[0]?.expected ?? "",
+        longhand,
+        stamps: stampsIn(one, reach),
+        ...(write ? { write } : {}),
+      },
+      els
+    );
   };
 
   /**
@@ -3317,10 +3444,17 @@ export function startTune(deps: TuneDeps) {
     if (!agent) {
       sessionStorage.setItem(KEPT_KEY, JSON.stringify(check));
     }
+    // No update heard by the wait's end (a dev server whose updates the page can't hear, Next's in place): read all the same, and unseen only where nothing carries the change.
     const unseen = setTimeout(
       () => {
         landed.delete(heard);
-        answerKept(check, !agent);
+        const now = checkKept(check);
+        if (now.length > 0 && now.every((each) => each.held)) {
+          sessionStorage.removeItem(KEPT_KEY);
+          answered(check, now, false);
+        } else {
+          answerKept(check, !agent);
+        }
       },
       agent ? AGENT_WAIT_MS : KEPT_WAIT_MS
     );
@@ -3526,22 +3660,15 @@ export function startTune(deps: TuneDeps) {
       return;
     }
     let { el } = one;
-    const own = stampOf(el);
+    const own = lineKeyOf(el, one.root);
     if (!el.isConnected && own) {
-      const now = stamped(
-        keyOf(own, one.root),
-        one.root,
-        CSS.escape(el.localName)
-      );
+      const now = stamped(own, one.root, CSS.escape(el.localName));
       el = now[one.place] ?? now[0] ?? el;
     }
     if (!el.isConnected) {
       deps.post(TUNE_SELECTED, {
         ask,
-        refusal: refusalOf(
-          "no-element",
-          words.noElement(own ? stampKey(own) : el.localName)
-        ),
+        refusal: refusalOf("no-element", words.noElement(own ?? el.localName)),
       });
       return;
     }

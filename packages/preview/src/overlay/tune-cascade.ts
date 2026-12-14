@@ -133,6 +133,8 @@ export interface Built {
   parts: string[];
   /** Every probe property the parts declare. */
   probes: ReadonlySet<string>;
+  /** Every custom property some page rule's value reads (`var(--x)`), tracked or not, with the properties of the declarations that read it. */
+  reads: ReadonlyMap<string, ReadonlySet<string>>;
   root: Root;
   /** The slot's two declarations, where the root has a utilities block. */
   slot: { important: Declaration; normal: Declaration } | null;
@@ -680,9 +682,13 @@ function probesFor(name: string): string[] {
   return FLOWS.flatMap((flow) => physicalOf(name, flow) ?? []).map(probeOf);
 }
 
+/** A custom property a value reads. */
+const VAR_READ = /var\(\s*(--[\w-]+)/gu;
+
 /** The probe sheet being written from the walk's rules: its declarations, its rules' text and what it indexes. */
 class Writing {
   readonly allCustoms = new Set<string>();
+  readonly reads = new Map<string, Set<string>>();
   readonly declarations: Declaration[] = [];
   readonly keys = new Set<string>([ANY_KEY]);
   readonly notCopied = new Map<string, Entry[]>();
@@ -752,6 +758,13 @@ class Writing {
   addRule(found: Extract<Found, { kind: "rule" }>): void {
     const { entry, items, frames } = found;
     const decls = items.flatMap((item) => {
+      for (const read of item.value.matchAll(VAR_READ)) {
+        const name = read[1] ?? "";
+        this.reads.set(
+          name,
+          (this.reads.get(name) ?? new Set()).add(item.name)
+        );
+      }
       if (item.name.startsWith("--")) {
         this.allCustoms.add(item.name);
         if (!this.customs.has(item.name)) {
@@ -829,6 +842,7 @@ function* finish(
   return {
     allCustoms: [...writing.allCustoms],
     customs,
+    reads: writing.reads,
     declarations: writing.declarations,
     keys: writing.keys,
     nonInheriting: walk.nonInheriting,
