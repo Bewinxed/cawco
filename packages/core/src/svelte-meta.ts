@@ -1,0 +1,37 @@
+/**
+ * Svelte's dev stack on an element (`__svelte_meta`, set by a dev compile):
+ * read in this one module, and only its `loc` and `parent` (Tune plan v3
+ * §3.3). Its other fields are Svelte's internals and change between
+ * releases (sveltejs/svelte#19315), so the rest of the code reads the
+ * element's own place and its call sites from here alone; the lint rule
+ * `scripts/lint/svelte-meta-reads.grit` holds both.
+ */
+
+/** Where an element's opening tag is written: Svelte's line is 1-based, its column 0-based. */
+export interface SvelteLoc {
+  column: number;
+  file: string;
+  line: number;
+}
+
+/** One entry of the dev stack above an element: a block or a component's call site, its column 0-based. */
+export interface SvelteFrame {
+  column: number;
+  componentTag?: string;
+  file: string;
+  line: number;
+  parent?: SvelteFrame | null;
+  type: string;
+}
+
+type Meta = Element & {
+  __svelte_meta?: { loc?: SvelteLoc; parent?: SvelteFrame | null };
+};
+
+/** Where `el` is written, by Svelte's dev compile; null for an element it didn't write. */
+export const svelteLoc = (el: Element): SvelteLoc | null =>
+  (el as Meta).__svelte_meta?.loc ?? null;
+
+/** The innermost entry of the dev stack above `el`; null for none. */
+export const svelteParent = (el: Element): SvelteFrame | null =>
+  (el as Meta).__svelte_meta?.parent ?? null;
