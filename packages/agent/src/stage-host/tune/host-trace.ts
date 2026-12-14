@@ -6,6 +6,7 @@
 
 import { readFileSync } from "node:fs";
 import type { TuneAsk, TuneTraced } from "@cawco/core/stage-tune";
+import { type VueParse, vueRead } from "../vue-sfc";
 import { forgetCallers } from "./callers";
 import {
   type CssParse,
@@ -15,32 +16,57 @@ import {
   warmCssSheet,
 } from "./css-source";
 import { forgetScales, manifestTailwind } from "./scale";
-import { forgetCode, type SvelteParse } from "./source";
+import { forgetCode, type Parsers, type SvelteParse } from "./source";
 import { forgetTailwind, preloadTailwindModule, tailwindAt } from "./tailwind";
 import { traced } from "./trace";
+import { vueCode } from "./vue";
 
-/** What the host hands a trace: Vite's resolver, and where the project's own packages are. */
+/** What the host hands a trace: Vite's resolver, where the project's own packages are, and the custom elements its Vue plugin is told of. */
 export interface HostParts {
+  /** The project's Vue plugin's `isCustomElement` (../vue-sfc.ts); none where it sets none. */
+  customElement?: () => ((tag: string) => boolean) | undefined;
   package: (name: string, subpath?: string) => { href: string };
   resolve: (source: string, importer: string) => Promise<string | null>;
 }
 
-let svelteKept: Promise<SvelteParse | null> | undefined;
-let postcssKept: Promise<CssParse> | undefined;
+let parsersKept: Promise<Parsers> | undefined;
+let postcssKept: Promise<CssParse | null> | undefined;
 const warmedCss = new Set<string>();
 
-/** The project's own Svelte compiler's `parse`; null where it has none. */
-const svelteOf = (parts: HostParts): Promise<SvelteParse | null> => {
-  svelteKept ??= (async () => {
-    try {
-      const { href } = parts.package("svelte", "./compiler");
-      const compiler = (await import(href)) as { parse?: SvelteParse };
-      return compiler.parse ?? null;
-    } catch {
-      return null;
-    }
+/** Export `name` of the project's package `pkg` (its `subpath`); null where it isn't installed or exports none. */
+async function projectExport<T>(
+  parts: HostParts,
+  pkg: string,
+  subpath: string,
+  name: string
+): Promise<T | null> {
+  try {
+    const module = (await import(parts.package(pkg, subpath).href)) as Record<
+      string,
+      unknown
+    >;
+    return (module[name] as T | undefined) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** The project's own compilers for its component files, each loaded once; null for one it has none of. */
+const parsersOf = (parts: HostParts): Promise<Parsers> => {
+  parsersKept ??= (async () => {
+    const [svelte, vue] = await Promise.all([
+      projectExport<SvelteParse>(parts, "svelte", "./compiler", "parse"),
+      projectExport<VueParse>(parts, "vue", "./compiler-sfc", "parse"),
+    ]);
+    return {
+      svelte,
+      vue: vue
+        ? (file: string, text: string) =>
+            vueCode(file, text, vueRead(vue, parts.customElement?.()))
+        : null,
+    };
   })();
-  return svelteKept;
+  return parsersKept;
 };
 
 /** The project's own PostCSS `parse`, else CawCo's. */
@@ -53,7 +79,7 @@ const CHANGED =
   /\.(?:css|pcss|postcss)$|[/\\]design[/\\]manifest\.json$|[/\\]tailwind\.config\.[cm]?[jt]s$/u;
 const CSS_FILE = /\.(?:css|pcss|postcss)$/u;
 const RAW_OR_URL_QUERY = /(?:^|&)(?:raw|url|inline)\b/u;
-const SOURCE_CHANGED = /\.(?:svelte|[cm]?[jt]sx?)$/u;
+const SOURCE_CHANGED = /\.(?:svelte|vue|[cm]?[jt]sx?)$/u;
 /** A stylesheet that loads Tailwind: v4's import, theme or plugin, or v3's directives and config. */
 const TAILWIND_MARK =
   /@import\s+(?:url\()?\s*["']tailwindcss["']|@theme\b|@plugin\b|@tailwind\b|@config\b/u;
@@ -120,7 +146,7 @@ export function tuneWarmCss(root: string, id: string): void {
 async function preloadNow(root: string, parts: HostParts): Promise<void> {
   try {
     const [, parse] = await Promise.all([
-      svelteOf(parts),
+      parsersOf(parts),
       postcssOf(root),
       preloadTailwindModule(root),
     ]);
@@ -149,7 +175,7 @@ export function tuneTraced(
     {
       root,
       resolve: parts.resolve,
-      svelte: () => svelteOf(parts),
+      parsers: () => parsersOf(parts),
       postcss: () => postcssOf(root),
     },
     ask
