@@ -146,9 +146,6 @@ export const tuneWords = {
     return `Tuned ${wrote.property}${sides}: ${wrote.from} → ${wrote.to}`;
   },
 
-  /** A source in a branch: it applies only while its condition holds. */
-  whileHolds: (condition: string) => `Only while \`${condition}\`.`,
-
   /** The grips on the chosen element, each named to a reader. */
   grips: {
     across: "Padding left and right",
@@ -159,6 +156,61 @@ export const tuneWords = {
   },
   /** A grip as a reader hears it: its name and the step it stands on. */
   grip: (name: string, step: string) => (step ? `${name}, ${step}` : name),
+
+  /** A `places` offer: why Tune can't pick among the places the value could come from. */
+  placesWhy: (count: number, conditions: string[]) =>
+    conditions.length > 0
+      ? `Set in ${count} places; which one applies depends on ${conditions.map((one) => `\`${one}\``).join(" and ")}.`
+      : `Set in ${count} places this page can't tell apart.`,
+  /** Remove handed to the agent: the class or declaration sets more than the removed property. */
+  setsMore: (code: string, others: string[]) =>
+    `\`${code}\` also sets ${others.join(", ")}.`,
+  /** A place a use site passes in (a `class` at the component's use): what it is, beside where. */
+  passedIn: "passed in",
+  /** The condition a variant option applies under: `size: small`. */
+  variantIs: (group: string, option: string) => `${group}: ${option}`,
+  /** The condition a conditional's other branch applies under. */
+  notWhile: (test: string) => `not ${test}`,
+  /**
+   * The agent's whole brief for a change Tune hands it (plan section 2):
+   * the element's place and use sites, the property and sides, the value
+   * now and the step wanted (`{to}`) or the removal, the scope, the winning
+   * declaration, each candidate, and what is wrong.
+   */
+  brief: (brief: {
+    action: "change" | "remove";
+    at: string;
+    candidates: string[];
+    declared: string;
+    property: string;
+    scope: "line" | "every";
+    sides: string[];
+    uses: string[];
+    value: string;
+    why: string;
+  }) => {
+    const sides = brief.sides.includes("all")
+      ? ""
+      : ` (${brief.sides.join(", ")})`;
+    const head =
+      brief.action === "remove"
+        ? `Remove ${brief.property}${sides} from the element at ${brief.at}.`
+        : `Set ${brief.property}${sides} on the element at ${brief.at} to {to}.`;
+    const scope =
+      brief.scope === "line"
+        ? "This line only: other uses keep their value."
+        : "Every use of where it is set.";
+    return [
+      head,
+      `- Now: ${brief.value}, from ${brief.declared}`,
+      `- Scope: ${scope}`,
+      ...(brief.uses.length > 0 ? [`- Used at: ${brief.uses.join(", ")}`] : []),
+      ...(brief.candidates.length > 0
+        ? [`- Could come from: ${brief.candidates.join("; ")}`]
+        : []),
+      `- Tune didn't write it: ${brief.why}`,
+    ].join("\n");
+  },
 
   /** The pin the agent gets in place of a write Tune can't make: where, what, from → to, and why. */
   pin: (at: string, property: string, from: string, to: string, why: string) =>
@@ -224,16 +276,27 @@ export const tuneFaceWords = {
     outlineColor: "Outline colour",
     shadow: "Shadow",
   },
+  /** Each property as the face names it, for a line about its change. */
+  properties: {
+    padding: "Padding",
+    margin: "Margin",
+    gap: "Gap",
+    radius: "Corner radius",
+    "font-size": "Font size",
+    color: "Text colour",
+    "background-color": "Background colour",
+    "border-width": "Border width",
+    "border-color": "Border colour",
+    "outline-width": "Outline width",
+    "outline-color": "Outline colour",
+    "box-shadow": "Shadow",
+  } as Record<string, string>,
   /** A value written off the design system's steps, to a reader. */
   offStep: (code: string) => `${code}, not a design token`,
   /** Two places set the value: which one a change writes. */
   setIn: "Set in",
   /** The capsule over the chosen element: how many elements a change moves in its frame. */
   moves: (count: number) => `Moves ${count} here`,
-  /** A value the scope can't write: the other scope, or the agent. */
-  useThisLine: "Change this line",
-  useEveryUse: "Change every use",
-  askAgent: "Ask the agent",
   /** Take the value off the element: its class or declaration deleted from source. */
   remove: "Remove",
   /** Remove for one side, on a band of the box. */
@@ -252,6 +315,12 @@ export const tuneFaceWords = {
   },
   /** Ask the agent sent. */
   asked: "Sent to the agent.",
+  /** A change waiting on the agent's edit, to a reader. */
+  withAgent: "With the agent",
+  /** After the agent's or a place's edit reached the page: whether this element shows it. */
+  reached: (what: string) => `The ${what.toLowerCase()} change shows here.`,
+  notReached: (what: string) =>
+    `The ${what.toLowerCase()} change doesn't show here.`,
   /** The foot: the changes waiting on every element. */
   changes: (count: number) => (count === 1 ? "1 change" : `${count} changes`),
   /** The widths a change covers. */
