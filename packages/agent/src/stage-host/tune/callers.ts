@@ -38,7 +38,7 @@ const SKIPPED = new Set([
   ".next",
   "coverage",
 ]);
-const SOURCE = /\.(?:svelte|[cm]?[jt]sx?)$/u;
+const SOURCE = /\.(?:svelte|vue|[cm]?[jt]sx?)$/u;
 
 /** Each source file under `dir`, with its modified time, read once per change. */
 const kept = new Map<string, { mtime: number; text: string }>();
