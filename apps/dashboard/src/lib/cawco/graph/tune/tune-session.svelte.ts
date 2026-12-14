@@ -1277,6 +1277,8 @@ export class TuneSession {
     const since = Date.now();
     const writing = keeping.filter((one) => one.kind !== "agent" && one.plan);
     const handed = keeping.filter((one) => !writing.includes(one));
+    // The page told first: a dev server that reloads the page for the write (Next) has it read the files once they land.
+    const told = this.#tellKept(writing, since);
     let written: TuneWritten = { tuned: [], refused: [] };
     try {
       if (writing.length > 0) {
@@ -1285,6 +1287,9 @@ export class TuneSession {
         });
       }
     } catch (error) {
+      for (const ask of told.keys()) {
+        this.#checks.delete(ask);
+      }
       this.keeping = false;
       this.status = {
         kind: "failed",
@@ -1308,7 +1313,7 @@ export class TuneSession {
       writing.filter((one) => !why.has(one)),
       written
     );
-    this.#checkWritten(byElement, written, since);
+    this.#checkWritten(told, written);
     await this.#handOff(handed, why);
     // What wasn't written still waits, drawn again on the element.
     for (const at of Object.keys(this.held)) {
@@ -1345,18 +1350,25 @@ export class TuneSession {
     return byElement;
   }
 
-  /** Each element's written changes handed to the page to read once their files land (an update since `since` is theirs). */
-  #checkWritten(
-    byElement: Map<string, Keeping[]>,
-    written: TuneWritten,
-    since: number
-  ) {
+  /**
+   * Each element's changes a keep is about to write, handed to the page to
+   * read once their files land (an update since `since` is theirs), before
+   * the files change: a page its dev server reloads for the write (Next's
+   * full reload) keeps the check across it, and answers it once loaded.
+   */
+  #tellKept(writing: Keeping[], since: number): Map<number, Keeping[]> {
+    const byElement = new Map<string, Keeping[]>();
+    for (const one of writing) {
+      byElement.set(one.at, [...(byElement.get(one.at) ?? []), one]);
+    }
+    const asks = new Map<number, Keeping[]>();
     for (const [at, group] of byElement) {
       const element = this.held[at];
       if (!element) {
         continue;
       }
       const ask = this.#next();
+      asks.set(ask, group);
       this.#checks.set(ask, {
         at,
         by: "tune",
@@ -1364,7 +1376,7 @@ export class TuneSession {
           change: one.change,
           kind: one.kind,
           key: one.key,
-          wrote: wroteOf(written, one),
+          wrote: null,
         })),
       });
       this.#post(TUNE_KEPT, {
@@ -1374,6 +1386,23 @@ export class TuneSession {
         id: element.selection.id,
         changes: group.map((one) => one.change),
       });
+    }
+    return asks;
+  }
+
+  /** The keep's writes laid on the checks the page was told of ({@link #tellKept}): a change the hub refused writes nothing, so its check reads nothing of it. */
+  #checkWritten(asks: Map<number, Keeping[]>, written: TuneWritten) {
+    for (const [ask, group] of asks) {
+      const check = this.#checks.get(ask);
+      if (check) {
+        this.#checks.set(ask, {
+          ...check,
+          kept: check.kept.map((one, at) => {
+            const made = group[at];
+            return { ...one, wrote: made ? wroteOf(written, made) : null };
+          }),
+        });
+      }
     }
   }
 
