@@ -44,6 +44,7 @@ import {
   nodeAt,
   textOf,
 } from "../source";
+import { autoImports } from "../vue-uses";
 import { exported, imported, type PackageExport } from "./modules";
 import { TuneProject } from "./project";
 import {
@@ -517,6 +518,10 @@ const namesKey = (attribute: Node, key: string): boolean =>
     attribute.type === "JSXAttribute" ||
     attribute.type === "BindDirective") &&
   attributeName(attribute) === key;
+
+/** The name a component tag calls: the binding Vue resolves a kebab-case tag to (`<my-button>` is `MyButton`, vue.ts `resolves`), else the tag as written. */
+const calledName = (code: Code, tag: Node): string =>
+  typeof tag.resolves === "string" ? tag.resolves : tagNameOf(code, tag);
 
 /** Whether two routes are the same: the same choices and the same merging calls. */
 const sameRoute = (a: Route, b: Route): boolean =>
@@ -2428,7 +2433,7 @@ class Walk {
           quiet,
           node,
           at,
-          `the prop \`${key}\` with no use site found`
+          `\`${key}\` comes from where the component is used, and the page names no one use site`
         );
         return yield* fallbackValues;
       }
@@ -2503,14 +2508,21 @@ class Walk {
   ): Walked<{ attribute: Node | null; passed: boolean; values: Value[] }> {
     return Effect.gen({ self: this }, function* () {
       const values: Value[] = [];
+      let joined: Node | null = null;
       for (const attribute of [...attributesOf(tag)].reverse()) {
+        if (attribute.mergesInto === key) {
+          // An attribute the framework joins with the tag's others of its key (Vue's `class` and `:class`): every one gives the key, and so does every spread.
+          values.push(...(yield* this.attributeValues(attribute, ctx, quiet)));
+          joined ??= attribute;
+          continue;
+        }
         if (namesKey(attribute, key)) {
           values.push(...(yield* this.attributeValues(attribute, ctx, quiet)));
           return { attribute, passed: true, values };
         }
         values.push(...(yield* this.spreadValues(attribute, key, ctx, quiet)));
       }
-      return { attribute: null, passed: false, values };
+      return { attribute: joined, passed: joined !== null, values };
     });
   }
 
@@ -2666,7 +2678,7 @@ class Walk {
 
   /** What a component tag's name evaluates to (`Button`, `Sidebar.MenuButton`), asked quietly. */
   tagValues(tag: Node, at: Ctx): Walked<Value[]> {
-    const [head, ...rest] = tagNameOf(at.scope.code, tag).split(".");
+    const [head, ...rest] = calledName(at.scope.code, tag).split(".");
     if (!head) {
       return Effect.succeed([]);
     }
@@ -2723,6 +2735,16 @@ class Walk {
         ) {
           return index;
         }
+        // A Vue component tag no script of its file binds: the auto-import (Nuxt's) of the component file its name registers.
+        if (
+          called.length === 0 &&
+          !component &&
+          tag.type === "Component" &&
+          owner.endsWith(".vue") &&
+          autoImports(owner, tagNameOf(code, tag))
+        ) {
+          return index;
+        }
       }
       return null;
     });
@@ -2730,7 +2752,7 @@ class Walk {
 
   /** What a component tag calls: the component's function (through `forwardRef`/`memo`), or a `.svelte` file's path. */
   componentsOfTag(tag: Node, at: Ctx): Walked<(Node | string)[]> {
-    const head = tagNameOf(at.scope.code, tag).split(".")[0] ?? "";
+    const head = calledName(at.scope.code, tag).split(".")[0] ?? "";
     if (!isComponentTag(tag) || head[0] === head[0]?.toLowerCase()) {
       return Effect.succeed([]);
     }
