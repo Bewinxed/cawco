@@ -5554,7 +5554,7 @@ function stageHot() {
 }
 
 /**
- * Stamps every element a React, Preact, Solid or Vue file writes
+ * Stamps every element a React, Preact, Solid, Vue or Astro file writes
  * with its own place (./stamp.ts), with the map back to the file as
  * written. A Svelte element carries its place already (`__svelte_meta`, in
  * a dev compile). Before the framework's own plugin, which compiles the
@@ -5652,6 +5652,9 @@ async function stampTransform(
       return null;
     }
     return stampedModule(code, id, root, kind, warn);
+  }
+  if (id.endsWith(".astro")) {
+    return stampedModule(code, id, root, { fileType: "astro" }, warn);
   }
   return JSX_FILE.test(id)
     ? stampedModule(code, id, root, { fileType: "jsx" }, warn)
@@ -6202,8 +6205,9 @@ const CONFIGS = ["ts", "mts", "js", "mjs", "cts", "cjs"].map(
   (ext) => `vite.config.${ext}`
 );
 
-/** The stage's stamp: none where a Svelte element carries its place already. */
-const stamps = () => (framework === "svelte" ? [] : [stamp()]);
+/** The stage's stamp: none where a Svelte element carries its place already (an Astro project's own pages need it whatever its islands are). */
+const stamps = () =>
+  framework === "svelte" && toolchain !== "astro" ? [] : [stamp()];
 
 /** The stage's plugins for the Vite inside any toolchain, the stamp among them unless `stamped` is false; the stand-ins serve SvelteKit's client modules and each story's own. */
 const plugins = (stamped = true) => [

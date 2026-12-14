@@ -30,7 +30,7 @@ export interface PackageExport {
 export type Exported =
   /** A binding a project file defines (`default` for its default export). */
   | { code: Code; kind: "binding"; name: string }
-  /** A component file's default: a `.svelte` or `.vue` file's. */
+  /** A component file's default: a `.svelte`, `.vue` or `.astro` file's. */
   | { code: Code; kind: "component" }
   /** A module's namespace (`import * as ns`). */
   | { code: Code; kind: "module" }
@@ -42,8 +42,8 @@ export type Exported =
 const REEXPORT_DEPTH = 12;
 
 const NODE_MODULES = "/node_modules/";
-/** A file whose default export is the component it writes: Svelte's, Vue's. */
-const COMPONENT_FILE = /\.(?:svelte|vue)$/u;
+/** A file whose default export is the component it writes: Svelte's, Vue's, Astro's. */
+const COMPONENT_FILE = /\.(?:svelte|vue|astro)$/u;
 const OPTIMIZER_METADATA = "_metadata.json";
 
 /** Vite's optimizer metadata, by its deps dir: each prebundled file's source, kept while the file's modified time holds. */
