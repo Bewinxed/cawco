@@ -18,8 +18,8 @@
  * can't trace and write.
  */
 
-import { readFileSync } from "node:fs";
-import { isAbsolute, relative, resolve } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 import {
   arbitraryClassOf,
   isColorProperty,
@@ -225,11 +225,26 @@ const DIRECTIVE_CLASS = /^[\w-]+$/u;
 /** The theme namespaces whose presence marks a stylesheet as a Tailwind entry. */
 const THEME_MARKS = ["--spacing", "--color"] as const;
 
-/** The file a sheet names, absolute; null for an address no file of the project stands behind. */
+/**
+ * The file a sheet names, absolute; null for an address no file of the
+ * project stands behind. A link's address names the file at its path from
+ * the root where one stands there (a server that sends the project's files
+ * as they are, a page with no build); a bundler's chunk names none.
+ */
 const sheetFile = (root: string, sheet: string): string | null => {
   const path = sheet.replace(QUERY, "");
   if (path.startsWith("http:") || path.startsWith("https:")) {
-    return null;
+    let at: string;
+    try {
+      at = resolve(root, `.${decodeURIComponent(new URL(path).pathname)}`);
+    } catch {
+      return null;
+    }
+    return at.startsWith(`${root}${sep}`) &&
+      !at.includes("/node_modules/") &&
+      existsSync(at)
+      ? at
+      : null;
   }
   const abs = isAbsolute(path)
     ? path
@@ -2346,6 +2361,7 @@ async function hitSource(
   }
   const { span, write } = hitWrite(hit, old, whole, band);
   const plan: TunePlan = {
+    css: false,
     tailwind: twEntry(ctx),
     file: fromRoot(ctx.host.root, hit.file),
     start: span.start,
@@ -2451,6 +2467,7 @@ function ruleSource(
     // Written as the file writes its rules: its indent, its own step in, set apart by a blank line where its rules are.
     const write = `${apart ? "\n\n" : "\n"}${indent}@media ${condition} {\n${indent}${inner}${found.rule.selector} {\n${longhands.map((one) => `${indent}${inner}${inner}${one}: {step};`).join("\n")}\n${indent}${inner}}\n${indent}}`;
     const plan: TunePlan = {
+      css: true,
       tailwind: twEntry(ctx),
       file: fromRoot(ctx.host.root, found.file),
       start: found.rule.end,
@@ -2492,6 +2509,7 @@ function ruleSource(
     };
   }
   const plan: TunePlan = {
+    css: true,
     tailwind: twEntry(ctx),
     file: fromRoot(ctx.host.root, found.file),
     start: spot.start,
@@ -2551,6 +2569,7 @@ function inlineSource(
     keys[step.token] = stepCss(step);
   }
   const plan: TunePlan = {
+    css: true,
     tailwind: twEntry(ctx),
     file: fromRoot(ctx.host.root, code.file),
     start: spot.start,
@@ -2992,6 +3011,7 @@ function lineSource(part: Part, keys: Record<string, string>): TuneSource {
   const end = spot.end ?? spot.at;
   const anchorEnd = Math.min(tag.end, tag.start + 4000);
   const plan: TunePlan = {
+    css: false,
     tailwind: twEntry(ctx),
     file: fromRoot(ctx.host.root, code.file),
     start: spot.at,
@@ -3062,6 +3082,7 @@ function styleSource(part: Part, code: Code, element: Node): TuneSource {
   const name = tagNameOf(element);
   const write = properties.map((one) => ` style:${one}="{step}"`).join("");
   const plan: TunePlan = {
+    css: true,
     tailwind: twEntry(ctx),
     file: fromRoot(ctx.host.root, code.file),
     start: element.start + 1 + name.length,
@@ -3871,16 +3892,26 @@ async function tailwindOf(
       )
     ),
   ];
-  // Where the page names no file for them (a bundler's chunks: Next), the project's one stylesheet that loads Tailwind.
   const named = sheets.flatMap((sheet) => {
     const file = sheet ? sheetFile(host.root, sheet) : null;
     return file ? [file] : [];
   });
-  const entries = named.length > 0 ? named : tailwindEntries(host.root);
-  for (const file of entries) {
+  // Where no file the page names loads Tailwind (a bundler's chunks: Next; the Tailwind CLI's output a page with no build links), the project's one stylesheet that does.
+  return (
+    (await tailwindIn(host.root, named)) ??
+    (await tailwindIn(host.root, tailwindEntries(host.root)))
+  );
+}
+
+/** The project's Tailwind from the first of `files` that loads it with a theme; null where none does. */
+async function tailwindIn(
+  root: string,
+  files: string[]
+): Promise<Tailwind | null> {
+  for (const file of files) {
     if (CSS_FILE.test(file)) {
       try {
-        const tw = await tailwindAt(host.root, file);
+        const tw = await tailwindAt(root, file);
         if (
           tw &&
           THEME_MARKS.some((one) => tw.system.theme.namespace(one).size > 0)
@@ -3922,7 +3953,7 @@ const setterElement = (
 async function answersOf(
   host: TuneHost,
   ask: TuneAsk,
-  /** The stylesheet the trace loaded the project's Tailwind from, where the page names none for its utilities. */
+  /** The stylesheet the trace loaded the project's Tailwind from. */
   entry: string | null
 ): Promise<Pick<Ctx, "answers" | "line">> {
   const owners = new Map<
@@ -3965,7 +3996,7 @@ async function answersOf(
     });
   }
   const sheet =
-    (ask.utilities ? sheetFile(host.root, ask.utilities) : null) ?? entry;
+    entry ?? (ask.utilities ? sheetFile(host.root, ask.utilities) : null);
   const answered = await Effect.runPromise(
     Effect.forEach([...owners.values()], (owner) =>
       settersOf({
