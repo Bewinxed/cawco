@@ -6182,7 +6182,7 @@ function stageHot() {
 }
 
 /**
- * Stamps every element a React, Preact, Solid or Vue file writes
+ * Stamps every element a React, Preact, Solid, Vue or Astro file writes
  * with its own place (./stamp.ts), with the map back to the file as
  * written. A Svelte element carries its place already (`__svelte_meta`, in
  * a dev compile). Before the framework's own plugin, which compiles the
@@ -6280,6 +6280,9 @@ async function stampTransform(
       return null;
     }
     return stampedModule(code, id, root, kind, warn);
+  }
+  if (id.endsWith(".astro")) {
+    return stampedModule(code, id, root, { fileType: "astro" }, warn);
   }
   return JSX_FILE.test(id)
     ? stampedModule(code, id, root, { fileType: "jsx" }, warn)
