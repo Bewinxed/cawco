@@ -48,15 +48,17 @@ import {
   type TuneHolder,
   type TuneLink,
   type TuneMark,
+  type TuneOffer,
+  type TuneOffers,
   type TunePart,
   type TunePreviewed,
   type TuneProperty,
-  type TuneReach,
   type TuneReached,
   type TuneReachRule,
   type TuneRead,
   type TuneRefusal,
-  type TuneRemoveReach,
+  type TuneRemoval,
+  type TuneRemoveReached,
   type TuneScope,
   type TuneSelect,
   type TuneSelected,
@@ -71,6 +73,7 @@ import {
   tuneChangeOf,
   validManualValue,
 } from "@cawco/core/stage-tune";
+import { svelteClasses } from "@cawco/core/svelte-meta";
 import { tuneWords as words } from "@cawco/core/words/tune";
 import { artifact } from "./artifact";
 import { deepElementAt, frameWindows } from "./frames";
@@ -142,6 +145,8 @@ const GLIDE_PROPS = [
 const GLIDE_CSS = `[${GLIDE_ATTR}]{transition:${GLIDE_PROPS.map((prop) => `${prop} var(--duration-slow,320ms) var(--ease-out,cubic-bezier(0.23,1,0.32,1))`).join(",")}!important}@media (prefers-reduced-motion:reduce){[${GLIDE_ATTR}]{transition:none!important}}`;
 /** How long the page waits for a kept change's files to reach it before it answers unseen. Ours: a Vite update lands in well under a second. */
 const KEPT_WAIT_MS = 8000;
+/** How long the page waits for the agent's edit of a change handed to it before it answers that the element didn't reach the value. Ours: an agent's edit of one class takes a minute or two. */
+const AGENT_WAIT_MS = 10 * 60 * 1000;
 /** How long after the first update a kept change's elements are read again until each carries the step. Ours: a component's hot update lands within a few frames of its stylesheet's. */
 const KEPT_SETTLE_MS = 3000;
 /** How often they are read meanwhile. Ours: a few frames. */
@@ -656,8 +661,8 @@ const stamped = (key: string, root: string, selector: string): Element[] =>
 /** One group of a field's sides that one declaration sets on the chosen element. */
 interface ChosenPart {
   answer: Answer;
-  /** The page's own refusal for every scope (an unseen value, an animation's), or none. */
-  blind: TuneRefusal | null;
+  /** Why the page can't see through it (an unseen value, an animation's): its writes are the agent's; null where it can. */
+  blind: string | null;
   field: string;
   /** The first side's longhand. */
   longhand: string;
@@ -682,6 +687,8 @@ interface Chosen {
   /** The element whose stamp the host is asked with: the chosen one, else its nearest stamped ancestor; null for none. */
   anchor: Element | null;
   ask: TuneAsk | null;
+  /** Writes whose first drawing didn't move the element (proof 4), by part and scope (`2:line`): the agent's now, with why. */
+  demoted: Map<string, string>;
   el: Element;
   /** What each removable part falls back to, by its place. */
   fallbacks: Map<number, TuneFallback>;
@@ -690,16 +697,12 @@ interface Chosen {
   id: string;
   /** The elements from where the click landed out to its frame, innermost first. */
   ladder: Element[];
-  /** The host's place of each source the panel was offered, by part and scope (`2:line`), in the order the panel numbers them. */
-  offered: Map<string, number[]>;
   parts: ChosenPart[];
   /** Its place among the elements its line draws: where it is found again once the page draws it anew. */
   place: number;
   /** Each source's reach, by its key. */
   reaches: Map<string, Element[]>;
   read: Read;
-  /** Sources taken back because their first drawing didn't move the element (proof 4), by key, with why. */
-  refused: Map<string, string>;
   /** The toolchain root the host names files from. */
   root: string;
   rung: number;
@@ -711,7 +714,7 @@ interface Chosen {
   traced: TuneTraced | null;
   /** Why the host gave no offers (unreachable, refused); null where it answered. */
   unanswered: TuneRefusal | null;
-  /** Each writable source's proof (null: proven), by its key. */
+  /** Each write's proof (null: proven; else why it is the agent's), by its source's key. */
   verdicts: Map<string, string | null>;
 }
 
@@ -877,22 +880,22 @@ function sidesBySetter(
   return [...groups.values()];
 }
 
-/** What the page can't see through for a part: a running animation's value, or a value the read can't name the setter of; null for neither. */
+/** Why the page can't see through a part: a running animation's value, or a value the read can't name the setter of; null for neither. */
 function blindOf(
   animated: ReadonlySet<string>,
   answer: Answer,
   property: TuneProperty,
   longhand: string
-): TuneRefusal | null {
+): string | null {
   if (heldBy(animated, longhand)) {
-    return refusalOf("animated", words.animated(property));
+    return words.animated(property);
   }
   if (answer.kind !== "unseen") {
     return null;
   }
   return answer.reason === "cross-origin"
-    ? refusalOf("cross-origin", words.crossOrigin("a sheet"))
-    : refusalOf("unseen", words.unseen);
+    ? words.crossOrigin("a sheet")
+    : words.unseen;
 }
 
 /** A link of the read as the host reads it (core stage-tune `TuneLink`). */
@@ -956,9 +959,10 @@ function partsOf(el: Element, said: Read): ChosenPart[] {
   );
 }
 
-/** A writable source the host offered for a part at a scope, with its key. */
+/** A source the host offered for a part at a scope, with its key and its offer's outcome. */
 interface OfferedSource {
   key: string;
+  kind: TuneOffer<TuneSource>["kind"];
   p: number;
   part: ChosenPart;
   s: number;
@@ -967,7 +971,7 @@ interface OfferedSource {
   traced: TuneTracedWinner;
 }
 
-/** Every writable source the host offered, of every part the page can see through. */
+/** Every source the host offered, of every part the page can see through. */
 function offeredSources(one: { parts: ChosenPart[] }): OfferedSource[] {
   return one.parts.flatMap((part, p) => {
     const { traced } = part;
@@ -975,20 +979,185 @@ function offeredSources(one: { parts: ChosenPart[] }): OfferedSource[] {
       return [];
     }
     return (["line", "every"] as const).flatMap((scope) => {
-      const scoped = traced.scopes[scope];
-      return scoped.writable
-        ? scoped.sources.map((source, s) => ({
-            key: sourceKey(p, scope, s),
-            p,
-            part,
-            s,
-            scope,
-            source,
-            traced,
-          }))
-        : [];
+      const offer = traced.offers.change[scope];
+      return offer.sources.map((source, s) => ({
+        key: sourceKey(p, scope, s),
+        kind: offer.kind,
+        p,
+        part,
+        s,
+        scope,
+        source,
+        traced,
+      }));
     });
   });
+}
+
+/** How many of the element's use sites a brief names, innermost first: past them the chain is the app's shell. */
+const USES_SAID = 4;
+
+/** Where a host's brief takes the page's words on a write it can't prove. */
+const WHY_ON_PAGE = "{why}";
+
+/** What the page says of the chosen element and a part when it writes the agent's brief itself (the host was asked nothing, or didn't answer). */
+function pageBrief(
+  one: Chosen,
+  part: ChosenPart,
+  scope: TuneScope,
+  action: "change" | "remove",
+  why: string
+): string {
+  const anchor = one.anchor ? stampOf(one.anchor) : null;
+  const [link] = part.answer.links;
+  const declared = link ? declaredOf(link) : null;
+  let said = "the browser's default";
+  if (declared?.kind === "rule") {
+    said = `\`${declared.selector} { ${declared.property}: ${declared.text} }\`${declared.sheet ? ` in ${declared.sheet}` : ""}`;
+  } else if (declared?.kind === "inline") {
+    said = `its style attribute (\`${declared.property}: ${declared.text}\`)`;
+  }
+  return words.brief({
+    action,
+    at: `${anchor ? `${anchor.file}:${anchor.line}` : "an element with no source line"} (<${one.el.localName}>)`,
+    uses: one.anchor
+      ? callsOf(one.anchor)
+          .filter((call) => !call.file.includes("/node_modules/"))
+          .slice(0, USES_SAID)
+          .map((call) => `${call.component} at ${call.file}:${call.line}`)
+      : [],
+    property: part.property,
+    sides: part.sides,
+    value: part.value,
+    scope,
+    declared: said,
+    candidates: [],
+    why,
+  });
+}
+
+/** A source only drawn, on the element alone: an `agent` offer the page makes itself. */
+const pageSource = (one: Chosen, part: ChosenPart): TuneSource => ({
+  at: "",
+  set: shownSetter(part.answer.links[0]?.setter ?? null),
+  covers: { from: null, to: null },
+  beaten: null,
+  reach: { kind: "rule" },
+  files: [],
+  note: null,
+  preview: {
+    kind: "inline",
+    replaces: null,
+    steps: Object.fromEntries(
+      (one.steps.get(part.property) ?? []).map((step) => [
+        step.token,
+        part.sides.map((side): [string, string] => [
+          longhandOf(part.property, side),
+          `var(${step.token})`,
+        ]),
+      ])
+    ),
+    css: {},
+    band: null,
+  },
+  plan: "",
+});
+
+/** Why the page stands behind none of a part's writes: it can't see through the value, or the host gave no answer; null where it can. */
+const blindOn = (one: Chosen, part: ChosenPart): string | null =>
+  part.blind ?? (part.traced ? null : (one.unanswered?.words ?? words.unseen));
+
+/**
+ * A part's change offer at a scope, as the page stands behind it (plan
+ * section 2): the host's; a write the page can't prove (it can't see
+ * through the value, "it wins" or "it moves" fails, its first drawing
+ * didn't move the element), the agent's with the page's words; the page's
+ * own agent offer where the host was asked nothing or didn't answer. The
+ * one place the page decides what a control does.
+ */
+function changeOfferOf(
+  one: Chosen,
+  p: number,
+  scope: TuneScope
+): TuneOffer<TuneSource> | null {
+  const part = one.parts[p];
+  if (!part) {
+    return null;
+  }
+  const host = part.traced?.offers.change[scope] ?? null;
+  const why =
+    blindOn(one, part) ??
+    one.demoted.get(`${p}:${scope}`) ??
+    (host?.kind === "write"
+      ? (one.verdicts.get(sourceKey(p, scope, 0)) ?? null)
+      : null);
+  if (host && (host.kind !== "write" || why === null)) {
+    return host;
+  }
+  const said = why ?? words.unseen;
+  return host
+    ? {
+        kind: "agent",
+        sources: host.sources,
+        why: said,
+        brief: host.brief.replaceAll(WHY_ON_PAGE, said),
+      }
+    : {
+        kind: "agent",
+        sources: [pageSource(one, part)],
+        why: said,
+        brief: pageBrief(one, part, scope, "change", said),
+      };
+}
+
+/** A part's Remove offer at a scope, as the page stands behind it ({@link changeOfferOf}); null where nothing on the element sets the value. */
+function removeOfferOf(
+  one: Chosen,
+  p: number,
+  scope: TuneScope
+): TuneOffer<TuneRemoval> | null {
+  const part = one.parts[p];
+  if (!part) {
+    return null;
+  }
+  const host = part.traced ? part.traced.offers.remove[scope] : undefined;
+  const [first] = part.answer.links;
+  if (
+    host === null ||
+    (host === undefined && !(first?.setter && first.holder === one.el))
+  ) {
+    return null;
+  }
+  const [removal] = host?.sources ?? [];
+  const why =
+    blindOn(one, part) ??
+    (host?.kind === "write" &&
+    removal &&
+    !(removal.reach.every((rule) => rule.kind === "rule") || stampOf(one.el))
+      ? words.noLine
+      : null);
+  if (host && (host.kind !== "write" || why === null)) {
+    return host;
+  }
+  const said = why ?? words.unseen;
+  const own: TuneRemoval = {
+    at: "",
+    set: shownSetter(first?.setter ?? null),
+    note: null,
+    alone: part.sides,
+    covers: { from: null, to: null },
+    reach: [{ kind: "rule" }],
+    files: [],
+    plan: "",
+  };
+  return {
+    kind: "agent",
+    sources: host?.sources ?? [own],
+    why: said,
+    brief: host
+      ? host.brief.replaceAll(WHY_ON_PAGE, said)
+      : pageBrief(one, part, scope, "remove", said),
+  };
 }
 
 /** A source the proofs refuse, in the panel's words. */
@@ -1030,16 +1199,12 @@ interface FallbackAsk {
 }
 
 /** Every removable part set on the element itself, with its fallback from the read's runner-up (3.2 d). */
-function fallbackAsks(one: {
-  el: Element;
-  parts: ChosenPart[];
-  read: Read;
-}): FallbackAsk[] {
+function fallbackAsks(one: Chosen): FallbackAsk[] {
   return one.parts.flatMap((part, p) => {
-    const { traced } = part;
     const [first] = part.answer.links;
     const removable =
-      traced && (traced.remove.line.removable || traced.remove.every.removable);
+      removeOfferOf(one, p, "line") !== null ||
+      removeOfferOf(one, p, "every") !== null;
     if (part.blind || !removable || first?.holder !== one.el || !first.setter) {
       return [];
     }
@@ -1648,6 +1813,7 @@ export function startTune(deps: TuneDeps) {
         calls: callsOf(anchor),
         tag: el.localName,
         classes: [...el.classList],
+        attributeClasses: anchor === el ? svelteClasses(el) : null,
         width: widthOf(el),
         across: flow[0] === "l" || flow[0] === "r",
         winners: parts.flatMap((part) => part.winner ?? []),
@@ -1686,7 +1852,7 @@ export function startTune(deps: TuneDeps) {
       ? stamped(keyOf(own, root), root, CSS.escape(el.localName)).indexOf(el)
       : 0;
     return {
-      offered: new Map(),
+      demoted: new Map(),
       fallbacks: new Map(),
       verdicts: new Map(),
       anchor: made.anchor,
@@ -1699,7 +1865,6 @@ export function startTune(deps: TuneDeps) {
       place: Math.max(0, place),
       reaches: new Map(),
       read: made.said,
-      refused: new Map(),
       root,
       rung: made.rung,
       shown: new Set(),
@@ -1809,12 +1974,17 @@ export function startTune(deps: TuneDeps) {
     let found = one.reaches.get(key);
     if (!found) {
       const part = one.parts[partAt];
-      const said = part?.traced?.scopes[scope];
-      const source = said?.writable ? said.sources[sourceAt] : undefined;
-      found =
-        part && source
-          ? reachBy(one, part, source.reach, part.traced?.link ?? 0)
-          : [];
+      const offer = changeOfferOf(one, partAt, scope);
+      const source = offer?.sources[sourceAt];
+      // An agent's change is drawn on the element alone: the agent decides what else it moves.
+      if (offer?.kind === "agent") {
+        found = [one.el];
+      } else {
+        found =
+          part && source
+            ? reachBy(one, part, source.reach, part.traced?.link ?? 0)
+            : [];
+      }
       one.reaches.set(key, found);
     }
     return found;
@@ -1830,15 +2000,20 @@ export function startTune(deps: TuneDeps) {
     let found = one.reaches.get(key);
     if (!found) {
       const part = one.parts[partAt];
-      const said = part?.traced?.remove[scope];
-      found =
-        part && said?.removable
-          ? [
-              ...new Set(
-                said.reach.flatMap((reach) => reachBy(one, part, reach, 0))
-              ),
-            ]
-          : [];
+      const offer = removeOfferOf(one, partAt, scope);
+      const [removal] = offer?.sources ?? [];
+      if (offer?.kind === "agent") {
+        found = [one.el];
+      } else {
+        found =
+          part && removal
+            ? [
+                ...new Set(
+                  removal.reach.flatMap((reach) => reachBy(one, part, reach, 0))
+                ),
+              ]
+            : [];
+      }
       one.reaches.set(key, found);
     }
     return found;
@@ -1879,21 +2054,6 @@ export function startTune(deps: TuneDeps) {
     return files.filter((file) => !drawn.has(fileFrom(file, one.root)));
   };
 
-  /** A refusal for a scope: the page's, the host's, or one of a proof. */
-  const refusedReach = (
-    code: string,
-    said: string,
-    scope: TuneScope
-  ): TuneReach => ({
-    writable: false,
-    refusal: {
-      code,
-      words: said,
-      offers: [scope === "line" ? "every" : "line", "pin"],
-      pin: "",
-    },
-  });
-
   /** The step a source's proofs are made on: the first the element resolves to a value other than its own. */
   const proofStep = (
     one: Chosen,
@@ -1908,23 +2068,25 @@ export function startTune(deps: TuneDeps) {
     ) ?? null;
 
   /**
-   * Task 4 (3.2 g, proof 4): every writable source's verdict. "It wins" is
+   * Task 4 (3.2 g, proof 4): every write's verdict (a place he picks is
+   * written as he asks, and an agent's change is the agent's). "It wins" is
    * read from the read; "it moves" on a measure node inside the element,
    * with its steps resolved there; each in one append.
    */
   const verdictsOf = (one: Chosen): void => {
     const chain = chainOf(one.el);
     one.verdicts.clear();
+    const writes = offeredSources(one).filter((item) => item.kind === "write");
     // A step's class written `!important` is tried against the slot's important rule, read only where one is.
     if (
-      offeredSources(one).some(({ source }) =>
+      writes.some(({ source }) =>
         Object.values(source.preview.css).some((css) => IMPORTANT.test(css))
       )
     ) {
       readImportant(envFor(), one.read);
     }
     const jobs: MoveJob[] = [];
-    for (const item of offeredSources(one)) {
+    for (const item of writes) {
       const { job, refusal } = verdictOf(one, item, chain);
       one.verdicts.set(item.key, refusal);
       if (job) {
@@ -1998,22 +2160,16 @@ export function startTune(deps: TuneDeps) {
     one: Chosen,
     live: () => boolean
   ): Promise<boolean> => {
-    const finds = [
-      ...offeredSources(one)
-        .filter(({ key }) => one.verdicts.get(key) === null)
-        .map(
-          ({ p, scope, s }) =>
-            () =>
-              reachOf(one, p, scope, s)
+    const finds = one.parts.flatMap((_, p) =>
+      (["line", "every"] as const).flatMap((scope) => [
+        ...(changeOfferOf(one, p, scope)?.sources ?? []).map(
+          (_source, s) => () => reachOf(one, p, scope, s)
         ),
-      ...one.parts.flatMap((part, p) =>
-        (["line", "every"] as const)
-          .filter(
-            (scope) => part.traced?.remove[scope].removable && !part.blind
-          )
-          .map((scope) => () => removalReachOf(one, p, scope))
-      ),
-    ];
+        ...(removeOfferOf(one, p, scope)
+          ? [() => removalReachOf(one, p, scope)]
+          : []),
+      ])
+    );
     let start = performance.now();
     for (const find of finds) {
       find();
@@ -2084,7 +2240,7 @@ export function startTune(deps: TuneDeps) {
       : one.el.localName;
   };
 
-  /** A part as the panel reads it. */
+  /** A part as the panel reads it: each control's offered, its sources counted. */
   const partOf = (
     one: Chosen,
     part: ChosenPart,
@@ -2093,76 +2249,50 @@ export function startTune(deps: TuneDeps) {
     fallback: TuneFallback | null
   ): TunePart => {
     const { traced } = part;
-    const blind = part.blind ?? (traced ? null : one.unanswered);
-    const scope = (name: TuneScope): TuneReach => {
-      if (blind || !traced) {
-        return {
-          writable: false,
-          refusal: blind ?? refusalOf("unreadable", words.unseen),
-        };
-      }
-      const scoped = traced.scopes[name];
-      if (!scoped.writable) {
-        return scoped;
-      }
-      const sources: TuneReached[] = [];
-      const offered: number[] = [];
-      one.offered.set(`${p}:${name}`, offered);
-      let refused: string | null = null;
-      for (const [s, source] of scoped.sources.entries()) {
-        const key = sourceKey(p, name, s);
-        const verdict = one.refused.get(key) ?? one.verdicts.get(key) ?? null;
-        if (verdict !== null) {
-          refused = verdict;
-          continue;
-        }
-        offered.push(s);
-        const reach = reachOf(one, p, name, s);
-        sources.push({
-          plan: source.plan,
-          steps: Object.keys(source.preview.steps),
-          at: source.at,
-          here: reach.filter((each) => frame.contains(each)).length,
-          graph: reach.length,
-          files: source.files,
-          beyond: beyondOf(one, source.files, reach),
-          note: source.note,
-          covers: source.covers,
-          beaten: source.beaten,
-        });
-      }
-      return sources.length > 0
-        ? { writable: true, sources }
-        : refusedReach("beaten", refused ?? words.beaten(traced.set), name);
-    };
-    const remove = (name: TuneScope): TuneRemoveReach => {
-      if (blind || !traced) {
-        return {
-          removable: false,
-          refusal: blind ?? refusalOf("unreadable", words.unseen),
-        };
-      }
-      const said = traced.remove[name];
-      if (!said.removable) {
-        return said;
-      }
-      if (!placed(one, said.reach)) {
-        return {
-          removable: false,
-          refusal: refusalOf("no-stamp", words.noLine),
-        };
-      }
-      const reach = removalReachOf(one, p, name);
+    const counted = (reach: Element[]) => ({
+      here: reach.filter((each) => frame.contains(each)).length,
+      graph: reach.length,
+    });
+    const change = (scope: TuneScope): TuneOffers["change"]["line"] => {
+      const offered = changeOfferOf(one, p, scope) as TuneOffer<TuneSource>;
       return {
-        removable: true,
-        alone: said.alone,
-        at: said.at,
-        covers: said.covers,
-        files: said.files,
-        beyond: beyondOf(one, said.files, reach),
-        here: reach.filter((each) => frame.contains(each)).length,
-        graph: reach.length,
-        plan: said.plan,
+        ...offered,
+        sources: offered.sources.map((source, s): TuneReached => {
+          const reach = reachOf(one, p, scope, s);
+          return {
+            plan: offered.kind === "agent" ? "" : source.plan,
+            steps: Object.keys(source.preview.steps),
+            at: source.at,
+            set: source.set,
+            ...counted(reach),
+            files: source.files,
+            beyond: beyondOf(one, source.files, reach),
+            note: source.note,
+            covers: source.covers,
+            beaten: source.beaten,
+          };
+        }),
+      };
+    };
+    const remove = (scope: TuneScope): TuneOffers["remove"]["line"] => {
+      const offered = removeOfferOf(one, p, scope);
+      if (!offered) {
+        return null;
+      }
+      const reach = removalReachOf(one, p, scope);
+      return {
+        ...offered,
+        sources: offered.sources.map((removal): TuneRemoveReached => ({
+          alone: removal.alone,
+          at: removal.at,
+          set: removal.set,
+          note: removal.note,
+          covers: removal.covers,
+          files: removal.files,
+          beyond: beyondOf(one, removal.files, reach),
+          ...counted(reach),
+          plan: offered.kind === "agent" ? "" : removal.plan,
+        })),
       };
     };
     const link = traced ? part.answer.links[traced.link] : part.answer.links[0];
@@ -2175,8 +2305,10 @@ export function startTune(deps: TuneDeps) {
       set: traced?.set ?? shownSetter(part.answer.links[0]?.setter ?? null),
       inherited:
         link?.holder && link.holder !== one.el ? nameOf(link.holder) : null,
-      scopes: { line: scope("line"), every: scope("every") },
-      remove: { line: remove("line"), every: remove("every") },
+      offers: {
+        change: { line: change("line"), every: change("every") },
+        remove: { line: remove("line"), every: remove("every") },
+      },
       fallback,
     };
   };
@@ -2326,13 +2458,12 @@ export function startTune(deps: TuneDeps) {
   ): GatePlan | Gate | string => {
     const p = partAtOf(one, change);
     const part = one.parts[p];
-    const traced = part?.traced;
-    if (!(part && traced) || part.blind) {
-      return part?.blind?.words ?? words.noElement(one.id);
+    if (!part) {
+      return words.noElement(one.id);
     }
     const removal = isRemoveStep(change.step);
     const key = changeKeyOf(p, change);
-    const standing = one.gates.get(key) ?? one.refused.get(key);
+    const standing = one.gates.get(key);
     if (standing) {
       return standing;
     }
@@ -2340,8 +2471,9 @@ export function startTune(deps: TuneDeps) {
     if (reach.length === 0) {
       return words.noElement(one.id);
     }
-    const scoped = traced.scopes[change.scope];
-    const won = part.answer.links[removal ? 0 : traced.link]?.setter ?? null;
+    const offered = removal ? null : changeOfferOf(one, p, change.scope);
+    const won =
+      part.answer.links[removal ? 0 : (part.traced?.link ?? 0)]?.setter ?? null;
     const longhands = movedLonghands(change, part);
     const declaration = won?.kind === "rule" ? won.declaration : null;
     return {
@@ -2352,7 +2484,7 @@ export function startTune(deps: TuneDeps) {
       part,
       reach,
       removal,
-      source: scoped.writable ? (scoped.sources[change.source] ?? null) : null,
+      source: offered?.sources[change.source] ?? null,
       won,
     };
   };
@@ -2444,20 +2576,11 @@ export function startTune(deps: TuneDeps) {
     const part = one.parts[p];
     const key = changeKeyOf(p, change);
     const gate = one.gates.get(key);
-    const scoped = part?.traced?.scopes[change.scope];
-    const source = scoped?.writable ? scoped.sources[change.source] : undefined;
-    const failure = drawFailure(
-      one,
-      key,
-      change,
-      scoped,
-      Boolean(part && gate)
-    );
-    if (failure !== null || !(part && gate)) {
-      drawing.failed.push({
-        change: at,
-        words: failure ?? words.noElement(one.id),
-      });
+    const removal = isRemoveStep(change.step);
+    const offered = removal ? null : changeOfferOf(one, p, change.scope);
+    const source = offered?.sources[change.source];
+    if (!(part && gate && (removal || source))) {
+      drawing.failed.push({ change: at, words: words.noElement(one.id) });
     } else if (!source) {
       for (const [el, declarations] of gate.fallbacks) {
         addDrawn(drawing, el, declarations);
@@ -2465,33 +2588,11 @@ export function startTune(deps: TuneDeps) {
       drawing.removals.push({ change, els: [...gate.fallbacks.keys()] });
     } else if (
       drawStep(one, change, source, gate, drawing, at) &&
+      offered?.kind === "write" &&
       !one.shown.has(key)
     ) {
       drawing.proofs.push({ change: at, key, part, step: change.step });
     }
-  };
-
-  /** Why a change can't be drawn: its source refused since, the host's refusal of its scope, no gate for it; null where it can. */
-  const drawFailure = (
-    one: Chosen,
-    key: string,
-    change: TuneChange,
-    scoped: TuneTracedWinner["scopes"]["line"] | undefined,
-    gated: boolean
-  ): string | null => {
-    const refused = one.refused.get(key);
-    if (refused) {
-      return refused;
-    }
-    if (isRemoveStep(change.step)) {
-      return gated ? null : words.noElement(one.id);
-    }
-    if (scoped && !scoped.writable) {
-      return scoped.refusal.words;
-    }
-    return gated && scoped?.sources[change.source]
-      ? null
-      : words.noElement(one.id);
   };
 
   /** A step's declarations on each element its gate draws (a token's on the smallest box that reads it, never the root); whether any was drawn. */
@@ -2536,16 +2637,6 @@ export function startTune(deps: TuneDeps) {
       drawings.draw(el, declarations);
     }
     watchReplaced();
-  };
-
-  /** A change as the panel names it, its source numbered among those offered, named by the host's place of that source: what every step below reads. */
-  const fromPanel = (one: Chosen, change: TuneChange): TuneChange => {
-    if (isRemoveStep(change.step)) {
-      return change;
-    }
-    const p = partAtOf(one, change);
-    const host = one.offered.get(`${p}:${change.scope}`)?.[change.source];
-    return host === undefined ? change : { ...change, source: host };
   };
 
   /** The ask of each chosen element's newest preview: an older one waiting a frame for its glide draws nothing. */
@@ -2600,7 +2691,7 @@ export function startTune(deps: TuneDeps) {
       const key = isRemoveStep(change.step)
         ? removalKey(p, change.scope)
         : sourceKey(p, change.scope, change.source);
-      return p >= 0 && !one.gates.has(key) && !one.refused.has(key);
+      return p >= 0 && !one.gates.has(key);
     });
     if (due) {
       // A first use: the gates read in tasks of their own; the newest preview asked meanwhile is drawn after.
@@ -2698,35 +2789,30 @@ export function startTune(deps: TuneDeps) {
     ask: number,
     proofs: { change: number; key: string; part: ChosenPart; step: string }[]
   ) => {
-    const failed: { change: number; words: string }[] = [];
-    let retract = false;
+    let demoted = false;
     for (const proof of proofs) {
       const step = one.steps
         .get(proof.part.property)
         ?.find((each) => each.token === proof.step);
       const now = settledPart(one.el, proof.part);
-      if (step && step.value !== proof.part.value && now === proof.part.value) {
-        const said = words.beaten(proof.part.traced?.set ?? "");
-        one.refused.set(proof.key, said);
-        failed.push({ change: proof.change, words: said });
-        retract = true;
+      const change = changes[proof.change];
+      if (
+        change &&
+        step &&
+        step.value !== proof.part.value &&
+        now === proof.part.value
+      ) {
+        // A write whose first drawing didn't move the element: the agent's now, its drawing left standing.
+        one.demoted.set(
+          `${partAtOf(one, change)}:${change.scope}`,
+          words.beaten(proof.part.traced?.set ?? "")
+        );
+        demoted = true;
       } else {
         one.shown.add(proof.key);
       }
     }
-    if (retract) {
-      // A source whose first drawing didn't move the element: taken back, its offer the agent's.
-      const kept = changes.filter((change) => {
-        const p = partAtOf(one, change);
-        return !one.refused.has(sourceKey(p, change.scope, change.source));
-      });
-      held.set(one.id, { ask, changes: kept, drawn: new Map() });
-      draw(one, kept, ask, true);
-      deps.post(TUNE_PREVIEWED, {
-        ask,
-        id: one.id,
-        failed,
-      } satisfies TunePreviewed);
+    if (demoted && held.get(one.id)?.ask === ask) {
       deps.post(TUNE_SELECTED, { ask: 0, selection: selectionOf(one) });
     }
   };
@@ -2760,16 +2846,20 @@ export function startTune(deps: TuneDeps) {
         preview(id, now.changes, now.ask, true);
       }
     }
+    lastLanded = Date.now();
     for (const waiter of [...landed]) {
       waiter();
     }
   };
   /** The keeps waiting for their files to land: each told of every update. */
   const landed = new Set<() => void>();
+  /** When an update last landed, epoch ms: a keep's write can reach the page before its word does. */
+  let lastLanded = 0;
 
   let settle: ReturnType<typeof setTimeout> | undefined;
   /** A document's sheets changed: its probe sheets stale at once, built again once the changes settle, and every drawing gated again. */
   const sheetsChanged = (doc: Document) => {
+    hearVite().catch(() => undefined);
     cascade.changed(doc);
     clearTimeout(settle);
     settle = setTimeout(() => {
@@ -2845,6 +2935,12 @@ export function startTune(deps: TuneDeps) {
   };
 
   // And on Vite's own word that an update landed (`vite:afterUpdate`), where the page is served by Vite.
+  /**
+   * Vite's client on this page: its own script tag, or (SvelteKit imports
+   * it from its start script, so no tag names it) the root's, where Vite
+   * serves the page's sheets (`data-vite-dev-id`). Null where Vite doesn't
+   * serve the page.
+   */
   const viteClient = (): string | null =>
     [
       ...document.querySelectorAll<HTMLScriptElement>(
@@ -2852,12 +2948,24 @@ export function startTune(deps: TuneDeps) {
       ),
     ]
       .map((one) => one.src)
-      .find((src) => new URL(src).pathname.endsWith("/@vite/client")) ?? null;
+      .find((src) => new URL(src).pathname.endsWith("/@vite/client")) ??
+    (document.querySelector("style[data-vite-dev-id]")
+      ? new URL("/@vite/client", location.origin).href
+      : null);
+  /** Vite's client heard, or being heard: once per page. */
+  let viteHeard = false;
+  /**
+   * Vite's word that an update landed (`vite:afterUpdate`), heard once its
+   * client is on the page: tried as the page loads and again as Vite puts
+   * its first sheet in (SvelteKit imports the client after the page's
+   * DOMContentLoaded).
+   */
   const hearVite = async (): Promise<void> => {
-    const client = viteClient();
+    const client = viteHeard ? null : viteClient();
     if (!client) {
       return;
     }
+    viteHeard = true;
     try {
       const module = (await import(/* @vite-ignore */ client)) as {
         createHotContext?: (path: string) => {
@@ -2940,9 +3048,8 @@ export function startTune(deps: TuneDeps) {
     change: TuneChange
   ): KeptCheck["changes"][number] | null => {
     const p = partAtOf(one, change);
-    const part = one.parts[p];
-    const scoped = part?.traced?.scopes[change.scope];
-    const source = scoped?.writable ? scoped.sources[change.source] : undefined;
+    const offered = changeOfferOf(one, p, change.scope);
+    const source = offered?.sources[change.source];
     const step = one.steps
       .get(change.property)
       ?.find((each) => each.token === change.step);
@@ -2956,6 +3063,30 @@ export function startTune(deps: TuneDeps) {
       return null;
     }
     const { beaten, covers } = source;
+    const longhand = longhandOf(change.property, change.sides[0] ?? "all");
+    const own = stampOf(one.el);
+    // A place he picked (or the agent's edit) is read on this element alone: whether it changed is what he is told.
+    if (offered?.kind !== "write" && own) {
+      const key = keyOf(own, one.root);
+      return {
+        beaten,
+        change,
+        covers,
+        expected,
+        longhand,
+        stamps: [],
+        each: [
+          {
+            key,
+            tag: one.el.localName,
+            at: stamped(key, one.root, CSS.escape(one.el.localName)).indexOf(
+              one.el
+            ),
+            expected,
+          },
+        ],
+      };
+    }
     const reach = reachOf(one, p, change.scope, change.source).filter((el) =>
       reachedAt(el, covers, beaten)
     );
@@ -2964,7 +3095,7 @@ export function startTune(deps: TuneDeps) {
       change,
       covers,
       expected,
-      longhand: longhandOf(change.property, change.sides[0] ?? "all"),
+      longhand,
       stamps: stampsIn(one, reach),
     };
   };
@@ -2976,9 +3107,9 @@ export function startTune(deps: TuneDeps) {
     drew: Map<Element, string> | undefined
   ): KeptCheck["changes"][number] | null => {
     const p = partAtOf(one, change);
-    const said = one.parts[p]?.traced?.remove[change.scope];
+    const [said] = removeOfferOf(one, p, change.scope)?.sources ?? [];
     const sides = removedSides(change.step, change.sides);
-    if (!(said?.removable && sides)) {
+    if (!(said && sides)) {
       return null;
     }
     const longhand = longhandOf(change.property, sides[0] ?? "all");
@@ -3013,8 +3144,20 @@ export function startTune(deps: TuneDeps) {
     };
   };
 
-  /** The written changes' files reaching the page: their drawing let go, then each element read once the update lands. */
-  const kept = (id: string, changes: TuneChange[], ask: number) => {
+  /**
+   * The written changes' files reaching the page: their drawing let go,
+   * then each element read once the update lands. Changes handed to the
+   * agent wait for its edits: every update that lands is read, and the
+   * check answers once every element carries them, or when the agent's
+   * wait runs out.
+   */
+  const kept = (
+    id: string,
+    changes: TuneChange[],
+    ask: number,
+    by: "tune" | "agent",
+    since: number
+  ) => {
     clearGlide();
     const one = chosen.get(id);
     const known = fellTo.get(id) ?? new Map<string, Map<Element, string>>();
@@ -3035,24 +3178,37 @@ export function startTune(deps: TuneDeps) {
         return made ? [made] : [];
       }),
     };
-    sessionStorage.setItem(KEPT_KEY, JSON.stringify(check));
-    const unseen = setTimeout(() => {
-      landed.delete(heard);
-      answerKept(check, true);
-    }, KEPT_WAIT_MS);
+    const agent = by === "agent";
+    if (!agent) {
+      sessionStorage.setItem(KEPT_KEY, JSON.stringify(check));
+    }
+    const unseen = setTimeout(
+      () => {
+        landed.delete(heard);
+        answerKept(check, !agent);
+      },
+      agent ? AGENT_WAIT_MS : KEPT_WAIT_MS
+    );
     let reading: ReturnType<typeof setInterval> | undefined;
     function heard() {
       if (reading !== undefined) {
         return;
       }
-      clearTimeout(unseen);
-      const since = Date.now();
+      if (!agent) {
+        clearTimeout(unseen);
+      }
+      const readFrom = Date.now();
       reading = setInterval(() => {
         const now = checkKept(check);
-        if (
-          now.every((each) => each.held) ||
-          Date.now() - since > KEPT_SETTLE_MS
-        ) {
+        const carried = now.every((each) => each.held);
+        if (agent && !carried && Date.now() - readFrom > KEPT_SETTLE_MS) {
+          // An agent's edit lands in several updates: this one didn't carry it yet, so the next is read.
+          clearInterval(reading);
+          reading = undefined;
+          return;
+        }
+        if (carried || Date.now() - readFrom > KEPT_SETTLE_MS) {
+          clearTimeout(unseen);
           clearInterval(reading);
           landed.delete(heard);
           sessionStorage.removeItem(KEPT_KEY);
@@ -3066,14 +3222,30 @@ export function startTune(deps: TuneDeps) {
       }, KEPT_READ_MS);
     }
     landed.add(heard);
+    // The write's update landed before its word reached the page: read it now.
+    if (lastLanded >= since) {
+      heard();
+    }
   };
 
-  // A check a full reload cut short: answered once this page has drawn.
+  // A check a full reload cut short: answered once this page has drawn its elements again (read until each carries the change, or the settle runs out: a lazy part mounts after the load).
   const pending = keptCheckOf(sessionStorage.getItem(KEPT_KEY));
   if (pending && Date.now() - pending.at < KEPT_WAIT_MS * 4) {
     addEventListener(
       "load",
-      () => setTimeout(() => answerKept(pending, false), KEPT_RELOAD_MS),
+      () =>
+        setTimeout(() => {
+          const started = Date.now();
+          const reading = setInterval(() => {
+            if (
+              checkKept(pending).every((each) => each.held) ||
+              Date.now() - started > KEPT_SETTLE_MS
+            ) {
+              clearInterval(reading);
+              answerKept(pending, false);
+            }
+          }, KEPT_READ_MS);
+        }, KEPT_RELOAD_MS),
       { once: true }
     );
   } else {
@@ -3295,27 +3467,10 @@ export function startTune(deps: TuneDeps) {
       }
     },
     mark: (said: TuneMark) => {
-      const one = said.id ? chosen.get(said.id) : undefined;
-      const { outline } = said;
-      markChosen(
-        one && outline
-          ? {
-              ...said,
-              outline: {
-                ...outline,
-                source: fromPanel(one, { ...outline, step: "" }).source,
-              },
-            }
-          : said
-      );
+      markChosen(said);
     },
     preview: (id: string, changes: TuneChange[], ask: number) => {
-      const one = chosen.get(id);
-      preview(
-        id,
-        one ? changes.map((change) => fromPanel(one, change)) : changes,
-        ask
-      );
+      preview(id, changes, ask);
     },
     /** A chosen element's drawing taken away, or every element's. */
     clear: (id: string | null) => {
@@ -3333,13 +3488,14 @@ export function startTune(deps: TuneDeps) {
         undraw(one);
       }
     },
-    kept: (id: string, changes: TuneChange[], ask: number) => {
-      const one = chosen.get(id);
-      kept(
-        id,
-        one ? changes.map((change) => fromPanel(one, change)) : changes,
-        ask
-      );
+    kept: (
+      id: string,
+      changes: TuneChange[],
+      ask: number,
+      by: "tune" | "agent",
+      since: number
+    ) => {
+      kept(id, changes, ask, by, since);
     },
   };
 }
