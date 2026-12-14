@@ -1,6 +1,6 @@
 /**
  * The project a setter is found in, as the stage host hands it to a trace
- * (trace.ts `TuneHost`): its root, its own Svelte and Vue compilers and PostCSS,
+ * (trace.ts `TuneHost`): its root, its own Svelte, Vue and Astro compilers and PostCSS,
  * the resolver its Vite resolves imports with, and its Tailwind design
  * system loaded from the stylesheet that holds the page's utilities. Files
  * are read once and kept while their modified time holds (source.ts
@@ -138,6 +138,7 @@ export class TuneProject extends Context.Service<
           Effect.orElseSucceed((): Parsers => ({
             svelte: null,
             vue: null,
+            astro: null,
           }))
         );
         const postcss = yield* fromPromise(parts.postcss).pipe(
