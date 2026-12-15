@@ -1483,6 +1483,15 @@ export function tuneMarks(
   let selectionShown = false;
   let pillShown = false;
   let frame = 0;
+  /** How the shown selection goes at the next paint, after another element was chosen or none; null when it stays. */
+  let leaving: "ghost" | "hide" | null = null;
+  /** The observer whose first notice paints the chosen element once the page is laid out ({@link paintLaidOut}); null when none waits. */
+  let laidOut: IntersectionObserver | null = null;
+  /** The chosen element's box as that notice gave it, for the paint it starts. */
+  let laidBox: { box: DOMRectReadOnly; el: Element } | null = null;
+  /** An element's box in the top viewport: the notice's where it just gave one, else read (layout clean by then). */
+  const boxOf = (el: Element): DOMRect =>
+    laidBox?.el === el ? inTop(el, DOMRect.fromRect(laidBox.box)) : rectOf(el);
 
   const closePop = () => {
     if (!openPop) {
@@ -1909,7 +1918,7 @@ export function tuneMarks(
 
   const paintChosen = (one: Marking) => {
     // Read all layout and computed styles before any DOM writes to avoid forced sync reflow.
-    const rect = rectOf(one.el);
+    const rect = boxOf(one.el);
     const style = styleOf(one.el);
     const scale = scaleOf(one.el, rect);
     const pad = padOf(style);
@@ -1957,7 +1966,7 @@ export function tuneMarks(
   };
 
   const paintReading = (target: { el: Element; name: string }) => {
-    const rect = rectOf(target.el);
+    const rect = boxOf(target.el);
     place(edge, rect, radiusOf(styleOf(target.el), scaleOf(target.el, rect)));
     placeTag(rect);
     if (!selectionShown) {
@@ -1999,8 +2008,27 @@ export function tuneMarks(
     }
   };
 
+  /** The old selection let go: faded out as a ghost where another is chosen, hidden where none is. */
+  const letGoSelection = (how: "ghost" | "hide") => {
+    if (how === "ghost") {
+      spawnGhost(edge, "edge");
+      snapHidden(edge);
+      for (const button of buttons.values()) {
+        snapHandleHidden(button);
+      }
+    } else {
+      edge.dataset.shown = "false";
+    }
+    tag.dataset.shown = "false";
+    selectionShown = false;
+  };
+
   const paint = () => {
     frame = 0;
+    if (leaving) {
+      letGoSelection(leaving);
+      leaving = null;
+    }
     const showHover = Boolean(
       hovered?.isConnected && hovered !== marking?.el && hovered !== reading?.el
     );
@@ -2053,10 +2081,56 @@ export function tuneMarks(
   };
 
   const repaint = () => {
+    // A marking's paint after layout covers what a repaint asks meanwhile, while its element stands to be noticed.
+    if (laidOut && (marking?.el ?? reading?.el)?.isConnected) {
+      return;
+    }
+    laidOut?.disconnect();
+    laidOut = null;
     if (!frame) {
       frame = requestAnimationFrame(paint);
     }
   };
+  /**
+   * Paints the chosen element once the browser has laid the page out for
+   * its next frame: an IntersectionObserver's first notice of it, which
+   * the rendering steps make with layout done and which brings its box.
+   * Every pick's marking paints so: no task of the pick's (the press's, the
+   * selection's) reads layout, which would force the page's pending style
+   * and layout into it, and the outline and handles show the frame after.
+   * A repaint asked meanwhile waits for it.
+   */
+  const paintLaidOut = () => {
+    laidOut?.disconnect();
+    laidOut = null;
+    const target = marking?.el ?? reading?.el ?? null;
+    const View = target?.ownerDocument.defaultView?.IntersectionObserver;
+    if (!(target && View)) {
+      repaint();
+      return;
+    }
+    if (frame) {
+      cancelAnimationFrame(frame);
+      frame = 0;
+    }
+    const observer = new View((entries) => {
+      observer.disconnect();
+      if (laidOut !== observer) {
+        return;
+      }
+      laidOut = null;
+      const entry = entries.at(-1);
+      laidBox = entry ? { el: target, box: entry.boundingClientRect } : null;
+      try {
+        paint();
+      } finally {
+        laidBox = null;
+      }
+    });
+    laidOut = observer;
+    observer.observe(target);
+  };
+
   onFloats(() => {
     if (marking || reading) {
       repaint();
@@ -2311,13 +2385,6 @@ export function tuneMarks(
       hovered = el;
       repaint();
     },
-    /** Paints now, in the caller's task: a pick's outline and handles drawn in the click's own task. */
-    now() {
-      if (frame) {
-        cancelAnimationFrame(frame);
-      }
-      paint();
-    },
     reading(next: { el: Element; name: string } | null) {
       reading = next;
       observeTarget(next?.el ?? marking?.el ?? null);
@@ -2329,17 +2396,8 @@ export function tuneMarks(
     mark(next: Marking | null) {
       const switched = marking?.el !== next?.el;
       if (switched && selectionShown) {
-        if (next) {
-          spawnGhost(edge, "edge");
-          snapHidden(edge);
-          for (const button of buttons.values()) {
-            snapHandleHidden(button);
-          }
-        } else {
-          edge.dataset.shown = "false";
-        }
-        tag.dataset.shown = "false";
-        selectionShown = false;
+        // The old selection let go as the next paint begins: its ghost and snaps read style, which the press's task doesn't.
+        leaving = next ? "ghost" : "hide";
       }
       reading = null;
       marking = next;
@@ -2354,9 +2412,11 @@ export function tuneMarks(
       } else if (openPop && !pop.contains(shadow.activeElement)) {
         renderPop();
       }
-      repaint();
+      paintLaidOut();
     },
     clear() {
+      laidOut?.disconnect();
+      laidOut = null;
       hovered = null;
       marking = null;
       reading = null;
@@ -2384,6 +2444,8 @@ export function tuneMarks(
     /** The person heard in another window too ({@link hear}). */
     hear,
     destroy() {
+      laidOut?.disconnect();
+      laidOut = null;
       observeTarget(null);
       resizeObserver.disconnect();
       if (frame) {
