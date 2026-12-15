@@ -415,7 +415,8 @@ const REACH_RULE = union([
     token: string(),
     except: array(object({ stamp: STAMP, any: array(string()) })),
   }),
-  object({ kind: literal("rule") }),
+  /** `applied`: other rules take the rule's body by `@apply`, so a write there moves what they style too, which the rule doesn't name. */
+  object({ kind: literal("rule"), applied: optional(boolean()) }),
 ]);
 export type TuneReachRule = InferOutput<typeof REACH_RULE>;
 
@@ -641,7 +642,7 @@ export interface TuneStep {
   value: string;
 }
 
-/** A source as the panel reads it: who it moves, counted, and what a keep of it sends back. */
+/** A source as the panel reads it: where it writes, and what a keep of it sends back. How many elements it moves is said once it is drawn ({@link TunePreviewed}): until then the page knows only which its rule could. */
 export interface TuneReached {
   at: string;
   beaten: TuneBeaten | null;
@@ -651,10 +652,6 @@ export interface TuneReached {
   covers: TuneCovers;
   /** Every file that uses it, on this page or not, from the toolchain root. */
   files: string[];
-  /** Elements it moves across the whole drawing (every frame of a design graph). */
-  graph: number;
-  /** Elements it moves in the clicked element's frame. */
-  here: number;
   /** The condition it applies under; null for none. */
   note: string | null;
   /** The host's plan of the write: what a keep sends back with the step, untouched; empty for an `agent` offer's. */
@@ -665,7 +662,7 @@ export interface TuneReached {
   steps: string[];
 }
 
-/** A removal as the panel reads it: what it moves, counted, and the plan a keep sends back. */
+/** A removal as the panel reads it: where it deletes, and the plan a keep sends back. */
 export interface TuneRemoveReached {
   alone: TuneSide[];
   at: string;
@@ -673,8 +670,6 @@ export interface TuneRemoveReached {
   beyond: string[];
   covers: TuneCovers;
   files: string[];
-  graph: number;
-  here: number;
   note: string | null;
   /** Empty for an `agent` offer's. */
   plan: string;
@@ -945,6 +940,17 @@ export interface TunePreviewed {
   /** Each change not drawn, by its place in the ask, and why. */
   failed: { change: number; words: string }[];
   id: string;
+  /**
+   * How many elements of the chosen one's frame the changes drawn move,
+   * each once: those each written change wins on and gives another value,
+   * read one by one once drawn. Null where nothing is drawn, or the number
+   * isn't known: a change is the agent's or one of several places', it is
+   * made on an ancestor or a variable (what reads that moves too) or in a
+   * body other rules take by `@apply`, its class's own variables set the
+   * property on others inside (a corner that follows its container's), or
+   * an element it may move can't be read.
+   */
+  moves: number | null;
 }
 export interface TuneClear {
   ask: number;
@@ -1169,8 +1175,6 @@ const REACHED = object({
   covers: COVERS,
   beyond: array(string()),
   files: array(string()),
-  graph: number(),
-  here: number(),
   note: nullable(string()),
   plan: string(),
   set: string(),
@@ -1183,8 +1187,6 @@ const REMOVE_REACHED = object({
   beyond: array(string()),
   covers: COVERS,
   files: array(string()),
-  graph: number(),
-  here: number(),
   note: nullable(string()),
   plan: string(),
   set: string(),
@@ -1249,6 +1251,7 @@ export const tunePreviewedOf = readAs<TunePreviewed>(
     ask: number(),
     id: string(),
     failed: array(object({ change: number(), words: string() })),
+    moves: nullable(number()),
   })
 );
 /** What the written changes gave on the page, as the panel reads it. */
@@ -1474,46 +1477,75 @@ export function validManualValue(
   return withUnit.toLowerCase();
 }
 
-const SIDE_PREFIX: Record<string, string> = {
-  "padding:top,right,bottom,left": "p",
-  "padding:left,right": "px",
-  "padding:top,bottom": "py",
-  "padding:top": "pt",
-  "padding:right": "pr",
-  "padding:bottom": "pb",
-  "padding:left": "pl",
-  "margin:top,right,bottom,left": "m",
-  "margin:left,right": "mx",
-  "margin:top,bottom": "my",
-  "margin:top": "mt",
-  "margin:right": "mr",
-  "margin:bottom": "mb",
-  "margin:left": "ml",
-  "gap:row,column": "gap",
-  "gap:row": "gap-y",
-  "gap:column": "gap-x",
-  "radius:top-left,top-right,bottom-right,bottom-left": "rounded",
-  "radius:top-left": "rounded-tl",
-  "radius:top-right": "rounded-tr",
-  "radius:bottom-right": "rounded-br",
-  "radius:bottom-left": "rounded-bl",
-  "font-size:all": "text",
-  "color:all": "text",
-  "background-color:all": "bg",
-  "border-width:top,right,bottom,left": "border",
-  "border-width:top": "border-t",
-  "border-width:right": "border-r",
-  "border-width:bottom": "border-b",
-  "border-width:left": "border-l",
-  "border-color:top,right,bottom,left": "border",
-  "border-color:top": "border-t",
-  "border-color:right": "border-r",
-  "border-color:bottom": "border-b",
-  "border-color:left": "border-l",
-  "outline-width:all": "outline",
-  "outline-color:all": "outline",
-  "box-shadow:all": "shadow",
-};
+/**
+ * The utility roots Tailwind names a side set by, for each property with
+ * sides: the root for a set of sides (by the sides joined, in the order
+ * TUNE_SIDES writes them: `right,left` is `px`).
+ */
+export const TUNE_ROOTS: Partial<Record<TuneProperty, Record<string, string>>> =
+  {
+    padding: {
+      "top,right,bottom,left": "p",
+      "right,left": "px",
+      "top,bottom": "py",
+      top: "pt",
+      right: "pr",
+      bottom: "pb",
+      left: "pl",
+    },
+    margin: {
+      "top,right,bottom,left": "m",
+      "right,left": "mx",
+      "top,bottom": "my",
+      top: "mt",
+      right: "mr",
+      bottom: "mb",
+      left: "ml",
+    },
+    gap: { "row,column": "gap", column: "gap-x", row: "gap-y" },
+    radius: {
+      "top-left,top-right,bottom-right,bottom-left": "rounded",
+      "top-left,top-right": "rounded-t",
+      "bottom-right,bottom-left": "rounded-b",
+      "top-left,bottom-left": "rounded-l",
+      "top-right,bottom-right": "rounded-r",
+      "top-left": "rounded-tl",
+      "top-right": "rounded-tr",
+      "bottom-right": "rounded-br",
+      "bottom-left": "rounded-bl",
+    },
+    "background-color": { all: "bg" },
+    "border-width": {
+      "top,right,bottom,left": "border",
+      "right,left": "border-x",
+      "top,bottom": "border-y",
+      top: "border-t",
+      right: "border-r",
+      bottom: "border-b",
+      left: "border-l",
+    },
+    "border-color": {
+      "top,right,bottom,left": "border",
+      "right,left": "border-x",
+      "top,bottom": "border-y",
+      top: "border-t",
+      right: "border-r",
+      bottom: "border-b",
+      left: "border-l",
+    },
+    "outline-width": { all: "outline" },
+    "outline-color": { all: "outline" },
+    "box-shadow": { all: "shadow" },
+  };
+
+/** The utility root that writes exactly `sides` of `property` (`px` for padding across), null where no one does; a type size and a colour are `text`. */
+export function utilityRoot(
+  property: TuneProperty,
+  sides: readonly TuneSide[]
+): string | null {
+  const roots = TUNE_ROOTS[property];
+  return roots ? (roots[sidesKey(property, sides)] ?? null) : "text";
+}
 
 const NAMED_WIDTH: Record<string, string> = {
   "0px": "-0",
@@ -1614,10 +1646,7 @@ export function arbitraryClassOf(
   sides: readonly TuneSide[],
   cssValue: string
 ): string | null {
-  const ordered = TUNE_SIDES[property].filter((s) =>
-    sides.includes(s as TuneSide)
-  );
-  const prefix = SIDE_PREFIX[`${property}:${ordered.join(",")}`];
+  const prefix = utilityRoot(property, sides);
   if (!prefix) {
     return null;
   }
@@ -1641,6 +1670,12 @@ export function arbitraryClassOf(
 /** Whether a plan writes CSS values (a declaration's, an inline style's) rather than Tailwind classes. */
 export const planWritesCssValue = (plan: TunePlan): boolean => plan.css;
 
+/** A value typed by hand as {@link TunePlan.typed} writes it: `made` the property's own class for it. */
+export const typedIn = (typed: string, made: string, value: string): string =>
+  typed
+    .replace("{class}", made)
+    .replace("{value}", value.replace(/\s+/gu, "_"));
+
 /** The key string a plan writes for `token` (either a named scale step or a validated manual value). */
 export const planKeyOf = (plan: TunePlan, token: string): string | null => {
   if (Object.hasOwn(plan.keys, token)) {
@@ -1658,11 +1693,7 @@ export const planKeyOf = (plan: TunePlan, token: string): string | null => {
     return valid;
   }
   const made = arbitraryClassOf(plan.property, plan.sides, valid);
-  return made === null
-    ? null
-    : plan.typed
-        .replace("{class}", made)
-        .replace("{value}", valid.replace(/\s+/gu, "_"));
+  return made === null ? null : typedIn(plan.typed, made, valid);
 };
 
 /** The text a plan writes in its span for the step `token`; null for a token that is none of its steps. */
