@@ -19,6 +19,11 @@
  * reads a file or a key: the dashboard's pages import it.
  */
 
+import {
+  PREVIEW_PASS_COOKIE,
+  PREVIEW_PORT_PASS_COOKIE,
+} from "./preview/routes";
+
 /** Which way the hub admits callers. */
 export type HubAuthMode = "trusted" | "pairing";
 
@@ -168,6 +173,28 @@ export const OWNER_SCHEME = "Owner";
  */
 export const OWNER_COOKIE = "cawco-owner";
 export const OWNER_COOKIE_SECURE = `__Host-${OWNER_COOKIE}`;
+
+/**
+ * Of a browser's `Cookie` value, the cookies the hub reads: the paired
+ * device's and its preview passes (preview/routes.ts), as one value; none
+ * without any. What a dashboard forwards to the hub, over HTTP and on its
+ * socket alike: the dashboard's own cookies (its prefs, a kept place, the
+ * Home Screen app's screen) stay with the dashboard.
+ */
+export const hubCookiesOf = (
+  cookie: string | null | undefined
+): string | undefined =>
+  cookie
+    ?.split(";")
+    .map((part) => part.trim())
+    .filter(
+      (part) =>
+        part.startsWith(`${OWNER_COOKIE}=`) ||
+        part.startsWith(`${OWNER_COOKIE_SECURE}=`) ||
+        part.startsWith(`${PREVIEW_PASS_COOKIE}=`) ||
+        part.startsWith(`${PREVIEW_PORT_PASS_COOKIE}=`)
+    )
+    .join("; ") || undefined;
 
 /** A machine's proof over HTTP: `<machineId> <unix ms> <nonce> <mac>`. */
 export const MACHINE_PROOF_HEADER = "x-cawco-machine-proof";

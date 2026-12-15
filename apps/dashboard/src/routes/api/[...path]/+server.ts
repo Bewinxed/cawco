@@ -1,10 +1,6 @@
 import { PAGE_ORIGIN_HEADER, PRESENCE_HEADER } from "@cawco/core/browser-gate";
 import { CAWCO_ENV, readEnv } from "@cawco/core/cawco-env";
-import { OWNER_COOKIE, OWNER_COOKIE_SECURE } from "@cawco/core/hub-auth";
-import {
-  PREVIEW_PASS_COOKIE,
-  PREVIEW_PORT_PASS_COOKIE,
-} from "@cawco/core/preview/routes";
+import { hubCookiesOf } from "@cawco/core/hub-auth";
 import { devServerWords } from "@cawco/core/words/dev-server";
 import { ownOrigin } from "#lib/cawco/own-origin.js";
 import {
@@ -12,25 +8,6 @@ import {
   HUB_UNREACHABLE_HEADER,
 } from "#lib/platform/hub-read.js";
 import type { RequestEvent, RequestHandler } from "./$types";
-
-/**
- * The browser's paired-device cookie and its preview passes (hub
- * preview-access.ts: a dashboard under host mode's domain is sent that
- * pass, one on a preview port's host the port's), as one `Cookie` value;
- * none without either.
- */
-const hubCookiesOf = (cookie: string | null): string | undefined =>
-  cookie
-    ?.split(";")
-    .map((part) => part.trim())
-    .filter(
-      (part) =>
-        part.startsWith(`${OWNER_COOKIE}=`) ||
-        part.startsWith(`${OWNER_COOKIE_SECURE}=`) ||
-        part.startsWith(`${PREVIEW_PASS_COOKIE}=`) ||
-        part.startsWith(`${PREVIEW_PORT_PASS_COOKIE}=`)
-    )
-    .join("; ") || undefined;
 
 const WS_SCHEME = /^ws(s?):\/\//u;
 const TRAILING_WS_PATH = /\/ws\/?$/u;
