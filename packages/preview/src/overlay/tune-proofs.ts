@@ -36,8 +36,6 @@ const ESCAPE = /\\(.)/gu;
 const SPACE_RUN = /\s+/gu;
 /** Trailing `@property` blocks Tailwind appends to compiled utilities. */
 const PROPERTY_AT_RULE = /@property\s+--[\w-]+\s*\{[^{}]*\}/gu;
-/** A custom property where a block declares it. */
-const CUSTOM_DECLARED = /(?:^|[{;\s])(--[\w-]+)\s*:/gu;
 /** Every class selector in a selector, as written. */
 const CLASS_TOKEN =
   /\.((?:\\.|[A-Za-z_-]|\P{ASCII})(?:\\.|[^\s{}:.,>+~[\]()\\])*)/gu;
@@ -228,12 +226,6 @@ function stepRuleOf(
 /** Whether a rule stands in no state and no container: its one class alone. */
 const isPlain = (bare: string[]): boolean =>
   bare.length === 1 && ONE_CLASS.test(bare[0] ?? "");
-
-/** The custom properties a step's class (`css`) declares beside its own. */
-export const customsIn = (css: string): string[] =>
-  [...css.replace(PROPERTY_AT_RULE, "").matchAll(CUSTOM_DECLARED)].map(
-    (one) => one[1] ?? ""
-  );
 
 /** Whether a step's class (`css`) applies now on every element that carries it, whatever its state: what the slot stands for. */
 export const appliesPlain = (css: string, target: Element): boolean => {
