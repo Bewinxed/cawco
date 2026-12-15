@@ -391,9 +391,9 @@ export class OlderPages {
       if (this.#host.pin.atBottom) {
         // The strip going with the conversation's start, under a view at the
         // tail: the browser has already clamped the view to the content's
-        // new end, which counts the parked room past the tail (an ask grown
-        // over the foot), and the pin takes a view standing in that room for
-        // the reader's own place (ScrollPin `pinBottom`). So the view is put
+        // new end, which can stand past the tail (a room held for a card
+        // that left, ScrollPin `heldRoom`), and the pin takes a view standing
+        // in that room for the reader's own place (`pinBottom`). So the view is put
         // back where it stood, less the strip's shrink: the rows on screen,
         // the last on the foot, stay where they were.
         if (shrank > 0 && stood !== null) {

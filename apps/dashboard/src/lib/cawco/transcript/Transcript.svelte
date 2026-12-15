@@ -939,12 +939,13 @@
     </div>
   {/if}
   <!-- Room past the end for what rises past the composer (the ask it grows
-       into, an offer on its tray row), which stands over the transcript's
-       foot and never pushes it (owner, a7443251: "it
-       shouldn't push the transcript up"). It moves nothing where the reader
-       is: the tail's pin follows the list and the rows, not this, so the
-       view holds still as a card parks, and the reader can scroll on to the
-       last row, clear above it. -->
+       into, find's places), which stands over the transcript's foot: the
+       tail stands on it (ScrollPin `tailTop`), so at the end the last row
+       is clear above the card, a row arriving there included. A view at
+       the tail goes with it as a card parks or leaves (ListWhole's foot
+       observer); a view anywhere else holds still, so a card never pushes
+       what the reader reads (owner, a7443251: "it shouldn't push the
+       transcript up"). -->
   <div
     aria-hidden="true"
     class="isolate invisible h-(--parked-room) pointer-events-none"
@@ -1069,7 +1070,7 @@
      transcript area's, as the pane's placeholder takes it) and in its
      geometry: the ledger's gutters and columns,
      the rows as the list draws them, and the foot they stand on at the tail
-     (`tailTop`: the parked room is past the tail, never under it), standing
+     (`tailTop`: the foot and the parked room over it), standing
      on its bottom edge when they fill the view, and at its top when they
      don't, where the list draws a short conversation. A reversed column
      scrolls from its end, so it opens on its last row with the scroll bar
@@ -1091,7 +1092,11 @@
          its foot as the list's tail does. Held to the foot, a short one's
          rows stood 148px lower than the list's on a phone, and moved there
          as the list took their place. -->
-    <div aria-hidden="true" class="isolate mb-auto h-foot-room shrink-0"></div>
+    <div
+      aria-hidden="true"
+      class="isolate mb-auto h-(--foot-height) shrink-0"
+      style:--foot-height="calc({FOOT_ROOM} + {pin.roomHeight}px)"
+    ></div>
     <!-- No room before these rows: the turns before them are the list's
          to bring, once it is drawn. The server's copy of the room drew a
          skeleton of turns above rows it had already drawn, every layer of
