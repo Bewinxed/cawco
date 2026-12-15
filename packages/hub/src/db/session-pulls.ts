@@ -112,6 +112,7 @@ export const sessionPullsDb = (db: BunSQLiteDatabase): SessionPullsDb => ({
         state: pullState(item.state),
         checks: pull.checks,
         review: pull.review,
+        head: pull.head,
         ownedAt: pull.ownedAt.getTime(),
         movedAt: pull.movedAt?.getTime() ?? null,
         problem: item.problem,

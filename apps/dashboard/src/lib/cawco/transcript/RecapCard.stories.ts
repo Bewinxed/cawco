@@ -68,7 +68,7 @@ export default {
   },
 };
 
-/** I'm back on my desk: two questions wait, two delegates landed, two tasks moved. */
+/** I'm back on my desk: two questions wait, two delegates landed, three tasks moved. */
 export const Desk = { ...DESK };
 
 /** The same night, opened on my phone. */

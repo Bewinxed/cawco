@@ -62528,26 +62528,6 @@
                   "description": "Its short name as git printed it; absent for one made quietly.",
                   "type": "string"
                 },
-                "stat": {
-                  "description": "What it changed, as git's diffstat counted it; absent where git said none (a quiet commit).",
-                  "type": "object",
-                  "properties": {
-                    "added": {
-                      "type": "number"
-                    },
-                    "files": {
-                      "type": "number"
-                    },
-                    "removed": {
-                      "type": "number"
-                    }
-                  },
-                  "required": [
-                    "added",
-                    "files",
-                    "removed"
-                  ]
-                },
                 "subject": {
                   "type": "string"
                 },
@@ -62612,28 +62592,25 @@
               ]
             }
           },
-          "replies": {
-            "description": "The replies the session wrote meanwhile, oldest first: each one's first line, its record in the transcript, and when, ms. Absent when it wrote none (and on a recap kept before the hub kept them).",
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "at": {
-                  "type": "number"
-                },
-                "line": {
-                  "type": "string"
-                },
-                "record": {
-                  "type": "string"
-                }
+          "reply": {
+            "description": "The last reply the session wrote meanwhile, where it left off: its first line, its record in the transcript, and when, ms. Absent when it wrote none (and on a recap kept before the hub kept it).",
+            "type": "object",
+            "properties": {
+              "at": {
+                "type": "number"
               },
-              "required": [
-                "at",
-                "line",
-                "record"
-              ]
-            }
+              "line": {
+                "type": "string"
+              },
+              "record": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "at",
+              "line",
+              "record"
+            ]
           },
           "since": {
             "description": "When they went away, ms epoch on the hub's clock.",
@@ -64241,6 +64218,10 @@
           "checks": {
             "$ref": "#/components/schemas/SessionPullChecks",
             "description": "Its checks on its head commit; null before they were read, or when it has none."
+          },
+          "head": {
+            "description": "Its head commit, whole, as its follow last read it; null before one did.",
+            "type": "string"
           },
           "movedAt": {
             "description": "When its follow last found it changed (its state, checks or review), ms; null before it did.",

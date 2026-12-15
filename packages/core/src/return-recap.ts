@@ -1,8 +1,9 @@
 /**
  * What happened in a session while the person was away, kept on its row as
  * they come back (hub return-recap.ts, core `RETURN_RECAP`): built by the
- * hub from what it already holds, the first line of each reply the session
- * wrote among it, so it catches them up with no turn of the session's.
+ * hub from what it already holds, the first line of the last reply the
+ * session wrote among it, so it catches them up with no turn of the
+ * session's.
  *
  * Each return's recap is a line of the session's transcript, where it
  * happened. Those the person has not put away are one card over the
@@ -24,8 +25,6 @@ export interface ReturnRecap {
     pushedTo?: string;
     /** Its short name as git printed it; absent for one made quietly. */
     sha?: string;
-    /** What it changed, as git's diffstat counted it; absent where git said none (a quiet commit). */
-    stat?: { added: number; files: number; removed: number };
     subject: string;
     /** Its page on the project's forge; absent where the hub knows none. */
     url?: string;
@@ -39,8 +38,8 @@ export interface ReturnRecap {
   }[];
   /** Tasks it plans or started work on whose stage moved meanwhile: the task's link, the stage it left first, the one it stands in, and when it moved there, ms (absent on a recap kept before it was). */
   moved: { at?: number; from: string; task: string; to: string }[];
-  /** The replies the session wrote meanwhile, oldest first: each one's first line, its record in the transcript, and when, ms. Absent when it wrote none (and on a recap kept before the hub kept them). */
-  replies?: { at: number; line: string; record: string }[];
+  /** The last reply the session wrote meanwhile, where it left off: its first line, its record in the transcript, and when, ms. Absent when it wrote none (and on a recap kept before the hub kept it). */
+  reply?: { at: number; line: string; record: string };
   /** When they went away, ms epoch on the hub's clock. */
   since: number;
   /**
@@ -106,7 +105,7 @@ export const standingRecap = (
     0
   );
   const subjects = recaps.flatMap((recap) => recap.commits ?? []);
-  const replies = recaps.flatMap((recap) => recap.replies ?? []);
+  const reply = recaps.findLast((recap) => recap.reply)?.reply;
   return {
     since: first.since,
     back: last.back,
@@ -114,7 +113,7 @@ export const standingRecap = (
     moved: movedOver(recaps),
     landed: recaps.flatMap((recap) => recap.landed),
     ...(subjects.length > 0 ? { commits: subjects } : {}),
-    ...(replies.length > 0 ? { replies } : {}),
+    ...(reply ? { reply } : {}),
     ...(turns + commits > 0 ? { worked: { turns, commits } } : {}),
   };
 };

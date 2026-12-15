@@ -40,6 +40,17 @@ export const TASKS: Record<string, { stage: string; title: string }> = {
     stage: "in-progress",
     title: "Sign-in move for stored transcripts",
   },
+  "tsk-203": {
+    stage: "done",
+    title: "دليل القواعد: أمثلة الهمزة والتنوين بلهجات الخليج والشام",
+  },
+};
+
+/** The stage each task left. */
+const LEFT: Record<string, string> = {
+  "tsk-97": "in-progress",
+  "tsk-151": "todo",
+  "tsk-203": "review",
 };
 
 /** The project's stages, as its stages.md reads: review wears its own look. */
@@ -50,38 +61,30 @@ export const STAGES: Stage[] = [
   { name: "done", kind: "done", hooks: {} },
 ];
 
-/** It worked through the night and needs nothing. */
+/** The branches its pushes went to: one under review since yesterday, one it opened a request for in the night. */
+const HAMZA = "cawco/hamza-regions";
+const LINT = "cawco/arabic-lint";
+
+/** Its commits through the night, by subject: when (minutes in), its short name, where a push sent it. */
 const COMMITS = [
-  [
-    "Keep regional hamza spellings in the hamza rule",
-    55,
-    "3f9a1c2",
-    "main",
-    [3, 64, 12],
-  ],
-  [
-    "Put tanween on the letter before a final alif",
-    230,
-    "8b04de7",
-    "main",
-    [2, 41, 9],
-  ],
-  ["No space before ، and ؛, one after", 410, "c51e9a0", null, [1, 18, 4]],
+  ["Keep regional hamza spellings in the hamza rule", 55, "3f9a1c2", HAMZA],
+  ["Leave a bare alif at the start of a verb alone", 120, "a07e5d3", HAMZA],
+  ["Put tanween on the letter before a final alif", 230, "8b04de7", LINT],
+  ["No space before ، and ؛, one after", 410, "c51e9a0", null],
+  ["Skip numbers written with a decimal comma", 440, "e92b6f4", null],
 ] as const;
 
+/** It worked through the night and needs nothing. */
 export const WORKED: ReturnRecap = {
   ...NOTHING,
-  commits: COMMITS.map(
-    ([subject, minutes, sha, pushedTo, [files, added, removed]]) => ({
-      subject,
-      at: AWAY + minutes * 60_000,
-      sha,
-      stat: { files, added, removed },
-      url: `https://github.com/robinvale/arabic-lint/commit/${sha}`,
-      ...(pushedTo ? { pushedTo } : {}),
-    })
-  ),
-  worked: { turns: 6, commits: 3 },
+  commits: COMMITS.map(([subject, minutes, sha, pushedTo]) => ({
+    subject,
+    at: AWAY + minutes * 60_000,
+    sha,
+    url: `https://github.com/robinvale/arabic-lint/commit/${sha}`,
+    ...(pushedTo ? { pushedTo } : {}),
+  })),
+  worked: { turns: 6, commits: COMMITS.length },
 };
 
 /** Two questions wait, two delegates landed, two tasks moved, and it worked itself. */
@@ -108,12 +111,12 @@ export const BOTH: ReturnRecap = {
   ],
   moved: Object.entries(TASKS).map(([id, task], n) => ({
     task: `[${task.title}](cawco:task/cockpit/${id})`,
-    from: n === 0 ? "in-progress" : "todo",
+    from: LEFT[id] ?? "todo",
     to: task.stage,
-    at: AWAY + (160 + n * 220) * 60_000,
+    at: AWAY + (160 + n * 150) * 60_000,
   })),
   commits: WORKED.commits,
-  worked: { turns: 14, commits: 3 },
+  worked: { turns: 14, commits: COMMITS.length },
 };
 
 const card = (
@@ -151,18 +154,19 @@ export const ASKED =
 /** A permission its turn waits on beside the question, which the composer leaves to the recap. */
 export const PUSH = "Push the linter branch to origin?";
 
-/** The pull requests the session owns, as its row on the board carries them: one opened in the night, one whose review moved. */
+/** The pull requests the session owns, as its row on the board carries them: one opened in the night, one whose review moved; each one's head is the last commit a push sent to its branch. */
 const PULLS: SessionPull[] = [
   {
     url: "https://github.com/robinvale/arabic-lint/pull/41",
     repo: "robinvale/arabic-lint",
     ref: "#41",
-    title: "Spacing round Arabic punctuation",
+    title: "Put tanween on the letter before a final alif",
     state: "open",
-    checks: "green",
+    checks: "pending",
     review: "approved",
+    head: "8b04de7c41a9e2f05d3b6c7a8e9f0a1b2c3d4e5f",
     problem: null,
-    ownedAt: AWAY + 420 * 60_000,
+    ownedAt: AWAY + 240 * 60_000,
     movedAt: AWAY + 500 * 60_000,
   },
   {
@@ -173,6 +177,7 @@ const PULLS: SessionPull[] = [
     state: "open",
     checks: "green",
     review: "changes",
+    head: "a07e5d3f9b21c8e64d0a7b3c5e1f2d9a8b6c4e70",
     problem: null,
     ownedAt: AWAY - 26 * 60 * 60_000,
     movedAt: AWAY + 300 * 60_000,
@@ -217,7 +222,7 @@ const SAID: [by: "user" | "assistant", words: string][] = [
   ],
   [
     "assistant",
-    "Spacing round punctuation is in: no space before `،` and `؛`, one after. Numbers with a decimal comma are skipped.\n\nAll three rules run over the sample set in 1.8 seconds. The next step is naming: the linter still calls its rules by number in 14 files outside its own folder.",
+    "The three rules are in and run over the sample set in 1.8 seconds.\n\nTanween is up for review in #41, and the spacing commits wait on the push. The next step is naming: the linter still calls its rules by number in 14 files outside its own folder.",
   ],
 ];
 
@@ -248,18 +253,18 @@ export const nightOf = (id: string, recap: ReturnRecap): Message[] => [
   lineOf({ ...recap, stands: true }, id),
 ];
 
-/** `recap` with the night's replies in it, as the hub keeps each one's first line and record. */
-export const withReplies = (id: string, recap: ReturnRecap): ReturnRecap => ({
-  ...recap,
-  replies: SAID.flatMap(([type, content], at) =>
-    type === "assistant"
-      ? [
-          {
-            line: replyHeadline(content),
-            record: `${id}-${at}`,
-            at: AWAY + at * 100 * 60_000,
-          },
-        ]
-      : []
-  ),
-});
+/** `recap` with where the night left off, as the hub keeps its last reply's first line and record. */
+export const withReply = (id: string, recap: ReturnRecap): ReturnRecap => {
+  const last = SAID.findLastIndex(([type]) => type === "assistant");
+  const [, content] = SAID[last] ?? [];
+  return content
+    ? {
+        ...recap,
+        reply: {
+          line: replyHeadline(content),
+          record: `${id}-${last}`,
+          at: AWAY + last * 100 * 60_000,
+        },
+      }
+    : recap;
+};
