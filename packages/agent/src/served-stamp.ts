@@ -1,52 +1,88 @@
 /**
- * The proxy stamp (Tune plan v3 §4.1, the last row; PortBay's tiers): a
- * page a served preview's server sends as an HTML file it holds, its
- * elements stamped with their own places in that file, the way the stage
- * stamps a component's (`data-insp-path="<file>:<line>:<column>:<tag>"`,
- * the file from the root Tune's stage names places from), so a page with
- * no build is placed, traced and written as any other. The overlay reads
- * the same attribute (preview overlay tune-choose.ts `stampOf`), and the
- * host confirms each place before a trace (stage-host place-confirm.ts).
+ * The proxy stamp (Tune plan v3 §4.1, the last three rows; PortBay's tiers):
+ * a page a served preview's server sends, its elements stamped with their
+ * own places in the project's files, the way the stage stamps a
+ * component's (`data-insp-path="<file>:<line>:<column>:<tag>"`, the file
+ * from the root Tune's stage names places from), so a page with no build,
+ * and a server's templates (Django, Jinja, Rails' ERB, Blade, WordPress,
+ * Twig, Liquid, Hugo, Jekyll, Eleventy), are placed, traced and written as
+ * any other. The overlay reads the same attribute (preview overlay
+ * tune-choose.ts `stampOf`), and the host confirms each place before a
+ * trace (stage-host place-confirm.ts).
  *
  * - A page equal to a file under the root, character for character, is
  *   that file: every element its tags write is stamped with its own place.
- *   Its server sends the file as it is, so nothing it runs updates the
- *   page for a write (the overlay loads it again, page.ts `asWritten`).
- * - Any other page (a server that adds a script, a template it fills):
- *   an element whose `id` one element of the project's HTML files carries,
- *   with the same tag, is stamped with that element's place; else one
- *   whose `class` value is written exactly once there, with the same tag;
- *   else it has no place, and Tune hands its changes to the agent.
+ * - Any other page (a server that adds a script, a template it fills),
+ *   element by element:
+ *   - an element PortBay's stamper placed (`data-pb-loc="<file>:<line>:
+ *     <column>"`, its file from the project's own root: Django's
+ *     `BASE_DIR`, `Rails.root`, Laravel's base path) has that place;
+ *   - else one whose `id` one element of the project's templates carries,
+ *     with the same tag, that element's place;
+ *   - else one whose `class` value is written as it stands at exactly one
+ *     element of the same tag there, that element's; written so at several
+ *     (and nowhere else), each of them ({@link TUNE_PLACES_ATTRIBUTE}),
+ *     which the host offers as places;
+ *   - else one whose `class` only one template's class could have filled
+ *     in (its text round the template's syntax), that element's: the host
+ *     then says the template fills it in;
+ *   - else no place, and Tune hands its changes to the agent.
+ *
+ * The project's templates are its HTML files and its template engines'
+ * files (preview html-places.ts `HTML_FILE`), as ripgrep lists them: what
+ * the project's ignore files leave out (a build's output, a package's
+ * files) is no template of its own, and neither is a site generator's
+ * output folder.
+ *
+ * The overlay's tag says two things of the page: nothing updates it for a
+ * write (core `TUNE_AS_WRITTEN_DATA`: a file sent as it is, or a page whose
+ * project runs no dev server of a build that would), so a keep loads it
+ * again; and a Django, Rails or Laravel page none of whose elements
+ * PortBay's stamper placed names its engine (`TUNE_STAMPER_DATA`), so every
+ * brief Tune hands the agent says how the stamper goes in, the person
+ * asked first.
  *
  * Elements a page's script adds are never in the page sent, so they have
  * no place either.
  */
 
-import { type Dirent, readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative, resolve, sep } from "node:path";
-import { TUNE_AS_WRITTEN_DATA } from "@cawco/core/stage-tune";
+import { execFile } from "node:child_process";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { promisify } from "node:util";
+import {
+  TUNE_AS_WRITTEN_DATA,
+  TUNE_PLACES_ATTRIBUTE,
+  TUNE_STAMPER_DATA,
+} from "@cawco/core/stage-tune";
+import type { TuneStamperEngine } from "@cawco/core/words/tune";
 import {
   attributeOf,
   everyElement,
+  HTML_FILE,
   type HtmlElement,
   htmlElements,
 } from "@cawco/preview/html-places";
 import { injectOverlay } from "@cawco/preview/proxy";
+import { ripgrep } from "./boundary/runner";
 
-/** Where a served preview's files are: the folder its server serves (its `serve.cwd`), and the root Tune's stage names places from, at or above it. */
+/** Where a served preview's files are: the folder its server serves (its `serve.cwd`), the root Tune's stage names places from, at or above it, and whether a dev server of a build updates its pages for a write. */
 export interface ServedFiles {
   folder: string;
+  /** A Vite, Astro, Nuxt, Next, Angular or webpack dev toolchain runs the project: its own updates reach the page. */
+  rebuilt: boolean;
   root: string;
 }
 
-/** A page as stamped: its HTML, and whether it is a file of the project's as it stands (no build made it). */
+/** A page as stamped: its HTML, whether it is a file of the project's as it stands, and whether PortBay's stamper placed any element of it. */
 interface StampedPage {
   asWritten: boolean;
   html: string;
+  stamped: boolean;
 }
 
-/** Folders no page's file is in: packages, builds and tools' own. */
-const SKIPPED = new Set([
+/** Folders no template of the project's is in, wherever they stand: packages, builds, tools' and environments' own. */
+const SKIPPED = [
   "node_modules",
   ".git",
   ".cawco",
@@ -54,36 +90,78 @@ const SKIPPED = new Set([
   ".svelte-kit",
   ".turbo",
   "coverage",
-]);
-const HTML_FILE = /\.html?$/u;
+  "vendor",
+  "venv",
+  "site-packages",
+  "__pycache__",
+  "_site",
+];
+/** A site generator's output folder at the root, by the file that marks the generator: Hugo writes `public` and `resources`. */
+const OUTPUTS: [RegExp, string[]][] = [
+  [/^(?:hugo|config)\.(?:toml|ya?ml|json)$/u, ["public", "resources"]],
+];
+/** The engines PortBay ships a stamper for, by the file at the project's root that marks each. */
+const ENGINES: [string, TuneStamperEngine][] = [
+  ["manage.py", "django"],
+  ["config/application.rb", "rails"],
+  ["artisan", "laravel"],
+];
 /** The attribute a stamp is (code-inspector's, which the stage and Next's loader write too). */
 const STAMP = "data-insp-path";
+/** PortBay's stampers' attribute (`<file>:<line>:<column>`). */
+const PORTBAY_STAMP = "data-pb-loc";
+const PORTBAY_PLACE = /^(.+):(\d+):(\d+)$/u;
 const ESCAPES: Record<string, string> = {
   "&": "&amp;",
   '"': "&quot;",
   "<": "&lt;",
 };
 const ESCAPED = /[&"<]/gu;
+const SPACE_RUN = /\s+/gu;
+const REGEX_SPECIAL = /[.*+?^${}()|[\]\\]/gu;
 
-/** Every HTML file under `dir`, outside {@link SKIPPED}. */
-function htmlFilesIn(dir: string, out: string[] = []): string[] {
-  let entries: Dirent[];
+const execute = promisify(execFile);
+
+/** Every template under `root` (preview html-places.ts `HTML_FILE`), as ripgrep lists them past the project's ignore files and the folders no template is in. */
+async function templatesIn(root: string): Promise<string[]> {
+  let names: string[];
   try {
-    entries = readdirSync(dir, { withFileTypes: true });
+    names = readdirSync(root);
   } catch {
-    return out;
+    return [];
   }
-  for (const entry of entries) {
-    if (entry.isDirectory()) {
-      if (!SKIPPED.has(entry.name)) {
-        htmlFilesIn(join(dir, entry.name), out);
-      }
-    } else if (entry.isFile() && HTML_FILE.test(entry.name)) {
-      out.push(join(dir, entry.name));
-    }
+  const outputs = OUTPUTS.flatMap(([marks, folders]) =>
+    names.some((name) => marks.test(name)) ? folders : []
+  );
+  try {
+    const listed = await execute(
+      ripgrep(),
+      [
+        "--files",
+        "--no-require-git",
+        "--no-messages",
+        ...SKIPPED.flatMap((name) => ["--glob", `!**/${name}/**`]),
+        ...outputs.flatMap((name) => ["--glob", `!/${name}/**`]),
+        ".",
+      ],
+      { cwd: root, maxBuffer: 64 * 1024 * 1024 }
+    );
+    return templatesOf(root, listed.stdout);
+  } catch (error) {
+    // ripgrep exits 1 when it lists nothing.
+    const out = (error as { stdout?: unknown }).stdout;
+    return typeof out === "string" ? templatesOf(root, out) : [];
   }
-  return out;
 }
+
+/** The templates of ripgrep's list, each absolute, in order. */
+const templatesOf = (root: string, listed: string): string[] =>
+  listed
+    .split("\n")
+    .filter((line) => HTML_FILE.test(line))
+    .map((line) => resolve(root, line))
+    // ripgrep lists in no fixed order: a page's places stand in one.
+    .sort();
 
 /** A file's text, or null where it can't be read. */
 const textOf = (file: string): string | null => {
@@ -113,7 +191,8 @@ function pathFiles(folder: string, path: string): string[] {
 function fileOfPage(
   page: string,
   path: string,
-  files: ServedFiles
+  files: ServedFiles,
+  templates: readonly string[]
 ): string | null {
   const size = Buffer.byteLength(page);
   const sameSize = (file: string): boolean => {
@@ -125,9 +204,7 @@ function fileOfPage(
     }
   };
   const named = pathFiles(files.folder, path);
-  const others = htmlFilesIn(files.root).filter(
-    (file) => !named.includes(file)
-  );
+  const others = templates.filter((file) => !named.includes(file));
   return (
     [...named, ...others].find(
       (file) => sameSize(file) && textOf(file) === page
@@ -136,70 +213,131 @@ function fileOfPage(
 }
 
 /** A place as a stamp writes it: the file from the root, the element's line, column and tag. */
-const stampOf = (root: string, file: string, element: HtmlElement): string =>
-  `${relative(root, file).split(sep).join("/")}:${element.line}:${element.column}:${element.tag}`;
+const placeOf = (
+  root: string,
+  file: string,
+  at: { column: number; line: number },
+  tag: string
+): string =>
+  `${relative(root, file).split(sep).join("/")}:${at.line}:${at.column}:${tag}`;
 
-/** `html` with each stamp put in after its element's tag name (`stamps`: an element's offset in `html`, its place). */
+/** `html` with each element's attributes put in after its tag's name (`stamps`: an element's offset in `html`, its attributes as written). */
 function withStamps(html: string, stamps: Map<number, string>): string {
   const at = [...stamps.keys()].sort((a, b) => a - b);
   let out = "";
   let from = 0;
   for (const offset of at) {
-    const place = stamps.get(offset) ?? "";
-    out += `${html.slice(from, offset)} ${STAMP}="${place.replaceAll(ESCAPED, (char) => ESCAPES[char] ?? char)}"`;
+    out += `${html.slice(from, offset)}${stamps.get(offset) ?? ""}`;
     from = offset;
   }
   return out + html.slice(from);
 }
 
-/** The places of the project's HTML files' elements, by the `id` each carries and by its `class` value as written. */
-interface Index {
-  byClass: Map<string, string[]>;
-  byId: Map<string, string[]>;
+/** An attribute as a stamp writes it, its value escaped. */
+const attribute = (name: string, value: string): string =>
+  ` ${name}="${value.replaceAll(ESCAPED, (char) => ESCAPES[char] ?? char)}"`;
+
+/** One element of the project's templates as the index holds it: its place and tag. */
+interface Placed {
+  place: string;
+  tag: string;
 }
 
-/** One file's elements as the index holds them, by `id` and by `class` value, kept while its modified time holds. */
+/** A `class` value a template fills in in part: what it can come to (its text round the template's syntax), at its place. */
+interface Filled extends Placed {
+  pattern: RegExp;
+}
+
+/** The places of the project's templates' elements: by the `id` each carries, by its `class` value as written, and the classes a template fills in. */
+interface Index {
+  byClass: Map<string, Placed[]>;
+  byId: Map<string, Placed[]>;
+  filled: Filled[];
+}
+
+/** One file's elements as the index holds them, kept while its modified time holds. */
 interface FileIndex {
-  classes: [string, string][];
-  ids: [string, string][];
+  classes: [string, Placed][];
+  filled: Filled[];
+  ids: [string, Placed][];
   mtime: number;
 }
 
 const indexed = new Map<string, FileIndex>();
 
-/** File `file`'s elements by `id` and by `class` value, each with its place from `root`. */
+/**
+ * What a `class` value a template fills in in part can come to: its text
+ * before the first construct and after the last as written (its classes
+ * apart, white space beside the syntax or none), and anything between,
+ * since a text run between two constructs may stand inside a conditional
+ * or a loop.
+ */
+function patternOf(
+  text: string,
+  templates: readonly { end: number; start: number }[],
+  from: number
+): RegExp {
+  const [first] = templates;
+  const last = templates.at(-1);
+  const before = first ? text.slice(0, first.start - from) : text;
+  const after = last ? text.slice(last.end - from) : "";
+  return new RegExp(
+    `^\\s*${literal(before)}[\\s\\S]*${literal(after)}\\s*$`,
+    "u"
+  );
+}
+
+/** A text run of a class as a pattern: its classes as written, white space between them. */
+const literal = (run: string): string =>
+  run
+    .split(SPACE_RUN)
+    .filter(Boolean)
+    .map((part) => part.replaceAll(REGEX_SPECIAL, "\\$&"))
+    .join("\\s+");
+
+/** File `file`'s elements by `id`, by `class` value and by the class a template fills in, each with its place from `root`. */
 function fileIndex(root: string, file: string, mtime: number): FileIndex {
-  const ids: [string, string][] = [];
-  const classes: [string, string][] = [];
+  const ids: [string, Placed][] = [];
+  const classes: [string, Placed][] = [];
+  const filled: Filled[] = [];
   for (const element of everyElement(htmlElements(textOf(file) ?? ""))) {
-    const place = stampOf(root, file, element);
-    const id = attributeOf(element, "id")?.value?.text;
-    const named = attributeOf(element, "class")?.value?.text;
-    if (id) {
-      ids.push([id, place]);
+    const placed = {
+      place: placeOf(root, file, element, element.tag),
+      tag: element.tag,
+    };
+    const id = attributeOf(element, "id")?.value;
+    const named = attributeOf(element, "class")?.value;
+    if (id?.text && id.templates.length === 0) {
+      ids.push([id.text, placed]);
     }
-    if (named?.trim()) {
-      classes.push([named, place]);
+    if (named?.text.trim() && named.templates.length === 0) {
+      classes.push([named.text, placed]);
+    } else if (named?.text.trim()) {
+      filled.push({
+        ...placed,
+        pattern: patternOf(named.text, named.templates, named.start),
+      });
     }
   }
-  return { ids, classes, mtime };
+  return { ids, classes, filled, mtime };
 }
 
 /** `entries` added to `into`, each key's places in order. */
 const addTo = (
-  into: Map<string, string[]>,
-  entries: [string, string][]
+  into: Map<string, Placed[]>,
+  entries: [string, Placed][]
 ): void => {
-  for (const [key, place] of entries) {
-    into.set(key, [...(into.get(key) ?? []), place]);
+  for (const [key, placed] of entries) {
+    into.set(key, [...(into.get(key) ?? []), placed]);
   }
 };
 
-/** The index of every HTML file under `root`. */
-function indexOf(root: string): Index {
-  const byId = new Map<string, string[]>();
-  const byClass = new Map<string, string[]>();
-  for (const file of htmlFilesIn(root)) {
+/** The index of `templates`, each place named from `root`. */
+function indexOf(root: string, templates: readonly string[]): Index {
+  const byId = new Map<string, Placed[]>();
+  const byClass = new Map<string, Placed[]>();
+  const filled: Filled[] = [];
+  for (const file of templates) {
     let mtime: number;
     try {
       mtime = statSync(file).mtimeMs;
@@ -215,66 +353,145 @@ function indexOf(root: string): Index {
     }
     addTo(byId, one.ids);
     addTo(byClass, one.classes);
+    filled.push(...one.filled);
   }
-  return { byId, byClass };
+  return { byId, byClass, filled };
 }
 
-/** The one place in `places`, where it writes the tag `tag`; null for none, several, or another tag. */
-const onlyOne = (places: string[] | undefined, tag: string): string | null => {
-  const [one] = places ?? [];
-  return places?.length === 1 && one?.endsWith(`:${tag}`) ? one : null;
-};
+/** The places of `placed` that write the tag `tag`. */
+const ofTag = (placed: readonly Placed[] | undefined, tag: string): string[] =>
+  (placed ?? []).filter((one) => one.tag === tag).map((one) => one.place);
+
+/** The place PortBay's stamp names (its file from the served folder or the root, which must hold it), with the element's tag; null where no file of the root stands there. */
+function portbayPlace(
+  stamp: string,
+  tag: string,
+  files: ServedFiles
+): string | null {
+  const [, file, line, column] = stamp.match(PORTBAY_PLACE) ?? [];
+  if (file === undefined) {
+    return null;
+  }
+  const abs = [files.folder, files.root]
+    .map((base) => (isAbsolute(file) ? file : resolve(base, file)))
+    .find((one) => one.startsWith(`${files.root}${sep}`) && existsSync(one));
+  return abs
+    ? placeOf(
+        files.root,
+        abs,
+        { line: Number(line), column: Number(column) },
+        tag
+      )
+    : null;
+}
+
+/** What the proxy stamps on one element of a page no file is: its place's attribute, its places' where it has several, or nothing. */
+function tierStamp(
+  element: HtmlElement,
+  index: Index,
+  files: ServedFiles
+): string {
+  const portbay = attributeOf(element, PORTBAY_STAMP)?.value?.text;
+  const stamped = portbay ? portbayPlace(portbay, element.tag, files) : null;
+  if (stamped) {
+    return attribute(STAMP, stamped);
+  }
+  const id = attributeOf(element, "id")?.value?.text;
+  const [byId, ...moreIds] = id ? ofTag(index.byId.get(id), element.tag) : [];
+  if (byId && moreIds.length === 0) {
+    return attribute(STAMP, byId);
+  }
+  const named = attributeOf(element, "class")?.value?.text;
+  if (!named?.trim()) {
+    return "";
+  }
+  const written = ofTag(index.byClass.get(named), element.tag);
+  const [once] = written;
+  if (once && written.length === 1) {
+    return attribute(STAMP, once);
+  }
+  if (written.length > 1) {
+    return attribute(TUNE_PLACES_ATTRIBUTE, JSON.stringify(written));
+  }
+  const filled = index.filled.filter(
+    (one) => one.tag === element.tag && one.pattern.test(named)
+  );
+  const [only] = filled;
+  return only && filled.length === 1 ? attribute(STAMP, only.place) : "";
+}
+
+/** The engine PortBay ships a stamper for that the project's folder or root runs; null for none. */
+const engineOf = (files: ServedFiles): TuneStamperEngine | null =>
+  ENGINES.find(([mark]) =>
+    [files.folder, files.root].some((dir) => existsSync(join(dir, mark)))
+  )?.[1] ?? null;
 
 /**
  * Page `html`, sent for request path `path` by the server of `files`,
- * stamped: from the file it is, else by the tiers; and whether it is a
- * file of the project's as it stands.
+ * stamped: from the file it is, else element by element by the tiers; and
+ * whether it is a file of the project's as it stands, and whether
+ * PortBay's stamper placed any element.
  */
-function stampServed(
+async function stampServed(
   html: string,
   path: string,
   files: ServedFiles
-): StampedPage {
+): Promise<StampedPage> {
   // An element its build stamped already (a stage's, Next's) keeps that place.
   const elements = [...everyElement(htmlElements(html))].filter(
     (element) => !attributeOf(element, STAMP)
   );
-  const file = fileOfPage(html, path, files);
+  const portbay = elements.some((element) =>
+    attributeOf(element, PORTBAY_STAMP)
+  );
+  const templates = await templatesIn(files.root);
+  const file = portbay ? null : fileOfPage(html, path, files, templates);
   const stamps = new Map<number, string>();
   if (file) {
     for (const element of elements) {
-      stamps.set(element.nameEnd, stampOf(files.root, file, element));
+      stamps.set(
+        element.nameEnd,
+        attribute(STAMP, placeOf(files.root, file, element, element.tag))
+      );
     }
-    return { html: withStamps(html, stamps), asWritten: true };
+    return {
+      html: withStamps(html, stamps),
+      asWritten: true,
+      stamped: false,
+    };
   }
-  const index = indexOf(files.root);
+  const index = indexOf(files.root, templates);
   for (const element of elements) {
-    const id = attributeOf(element, "id")?.value?.text;
-    const named = attributeOf(element, "class")?.value?.text;
-    const place =
-      (id ? onlyOne(index.byId.get(id), element.tag) : null) ??
-      (named?.trim() ? onlyOne(index.byClass.get(named), element.tag) : null);
-    if (place) {
-      stamps.set(element.nameEnd, place);
+    const stamp = tierStamp(element, index, files);
+    if (stamp) {
+      stamps.set(element.nameEnd, stamp);
     }
   }
-  return { html: withStamps(html, stamps), asWritten: false };
+  return {
+    html: withStamps(html, stamps),
+    asWritten: false,
+    stamped: portbay,
+  };
 }
 
 /**
  * Page `html`, sent for request path `path` by the server of `files`, as
  * the preview listener sends it on: stamped, with the overlay's tag in it,
- * which says so (core `TUNE_AS_WRITTEN_DATA`) where the page is a file of
- * the project's as it stands.
+ * which says where nothing updates the page for a write (core
+ * `TUNE_AS_WRITTEN_DATA`), and the engine whose stamper the project lacks
+ * (`TUNE_STAMPER_DATA`).
  */
-export function servedPage(
+export async function servedPage(
   html: string,
   path: string,
   files: ServedFiles
-): string {
-  const stamped = stampServed(html, path, files);
-  return injectOverlay(
-    stamped.html,
-    stamped.asWritten ? { [TUNE_AS_WRITTEN_DATA]: "" } : {}
-  );
+): Promise<string> {
+  const stamped = await stampServed(html, path, files);
+  const engine = stamped.stamped ? null : engineOf(files);
+  return injectOverlay(stamped.html, {
+    ...(stamped.asWritten || !files.rebuilt
+      ? { [TUNE_AS_WRITTEN_DATA]: "" }
+      : {}),
+    ...(engine ? { [TUNE_STAMPER_DATA]: engine } : {}),
+  });
 }

@@ -8,6 +8,7 @@
 import { isA } from "@cawco/core/realm";
 import {
   stampKey,
+  TUNE_PLACES_ATTRIBUTE,
   type TuneCall,
   type TuneStamp,
 } from "@cawco/core/stage-tune";
@@ -57,6 +58,31 @@ export function stampOf(el: Element): TuneStamp | null {
   return place
     ? { file: place.file, line: place.line, column: place.column }
     : vueLibraryPlace(el);
+}
+
+/**
+ * The places an element may be written at where it has no one place: its
+ * `class` value is written alike at each of them in a server's templates
+ * (the preview proxy's {@link TUNE_PLACES_ATTRIBUTE}). Empty for any other.
+ */
+export function placesOf(el: Element): TuneStamp[] {
+  const said = el.getAttribute(TUNE_PLACES_ATTRIBUTE);
+  if (!said || writtenAt(el)) {
+    return [];
+  }
+  let listed: unknown;
+  try {
+    listed = JSON.parse(said);
+  } catch {
+    return [];
+  }
+  return (Array.isArray(listed) ? listed : []).flatMap((one) => {
+    const [, file, line, column] =
+      (typeof one === "string" ? one.match(STAMPED) : null) ?? [];
+    return file === undefined
+      ? []
+      : [{ file, line: Number(line), column: Number(column) }];
+  });
 }
 
 /** A Vue component instance, as far as Tune reads it: its component's file (plugin-vue's `__file`, in a dev build; none for a library's) and name, the instance that renders it, and the element its render's root drew. */
