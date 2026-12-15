@@ -19,15 +19,15 @@
  */
 
 import { readFileSync, statSync } from "node:fs";
-import { Effect } from "effect";
 import {
-  type CssParse,
-  type Found,
-  foundAt,
   sameCondition,
-  sheetOrder,
-} from "../css-source";
-import { baseOf, cssOfMany, reaches, type Tailwind } from "../tailwind";
+  sameSelector,
+  wholeSelector,
+} from "@cawco/core/css-compare";
+import { utilityName } from "@cawco/core/tailwind-class";
+import { Effect } from "effect";
+import { type CssParse, type Found, foundAt, sheetOrder } from "../css-source";
+import { cssOfMany, reaches, type Tailwind } from "../tailwind";
 
 type CssNode = ReturnType<CssParse>;
 
@@ -107,11 +107,6 @@ interface Utilities {
 
 const SPACE = /\s+/gu;
 const WHITESPACE = /\s/u;
-const COMBINATOR_SPACE = /\s*([>+~])\s*/gu;
-const IMPLIED_UNIVERSAL = /(^|[\s>+~(,])\*(?=[[.:#])/gu;
-const PAREN_SPACE = /\(\s+|\s+\)/gu;
-/** An attribute selector's quoted value that is an identifier: CSSOM always quotes it, a stylesheet may not. */
-const QUOTED_VALUE = /\[([^\]=~|^$*]+[~|^$*]?=)(["'])([-\w]+)\2\]/gu;
 const IMPORTANT = /\s*!important\s*$/u;
 const LAYER = /^@layer\b/u;
 /**
@@ -120,7 +115,6 @@ const LAYER = /^@layer\b/u;
  * print (`candidatesToCss`) never does.
  */
 const COLOR_MIX_POLYFILL = "@supports (color: color-mix(in lab, red, red))";
-const BANG = /^!|!$/gu;
 /** The at-rules that group style rules: what the page's `conditions` name. */
 const GROUPS = new Set([
   "media",
@@ -133,20 +127,6 @@ const GROUPS = new Set([
 ]);
 /** How deep a utility `@apply`ing another utility is followed. */
 const UTILITY_DEPTH = 8;
-
-/** A selector as both sides are compared: white space one space, none inside parentheses or round combinators, an implied `*` left out, an identifier value unquoted. */
-const sameSelector = (selector: string): string =>
-  selector
-    .replace(SPACE, " ")
-    .replace(COMBINATOR_SPACE, "$1")
-    .replace(PAREN_SPACE, (match) => match.trim())
-    .replace(IMPLIED_UNIVERSAL, "$1")
-    .replace(QUOTED_VALUE, "[$1$3]")
-    .trim();
-
-/** A group rule as both sides are compared: white space one space. */
-/** A group rule as both sides compare it (css-source.ts `sameCondition`): white space one space, a media range as its min/max features. */
-const sameGroup = sameCondition;
 
 /** A value as both sides are compared: white space one space, no `!important`. */
 const sameValue = (value: string): string =>
@@ -209,7 +189,7 @@ function placedIn(
       placedIn(
         node.nodes ?? [],
         chain,
-        [...groups, sameGroup(preludeOf(node))],
+        [...groups, sameCondition(preludeOf(node))],
         out
       );
     } else if (node.type === "decl" && node.prop) {
@@ -284,10 +264,6 @@ function utilitiesOf(parse: CssParse, entry: string): Utilities {
   }
   return { exact, functional };
 }
-
-/** The class an element carries that names a project utility: its utility's name, without variants or `!`. */
-const utilityName = (token: string): string =>
-  baseOf(token).base.replace(BANG, "");
 
 /** Whether class `token` is one of the project's own utilities (a functional one too). */
 export function isProjectUtility(
@@ -403,7 +379,7 @@ function innerAt(node: CssNode, at: BodyAt): BodyAt | null {
   if (node.type === "atrule" && GROUPS.has(node.name ?? "")) {
     return {
       chain: at.chain,
-      groups: [...at.groups, sameGroup(preludeOf(node))],
+      groups: [...at.groups, sameCondition(preludeOf(node))],
       written: at.written,
     };
   }
@@ -430,10 +406,9 @@ function appliedCandidates(
   );
 }
 
-/** Whether two declarations stand under the same style rules and group rules. */
+/** Whether two declarations stand under the same style rules, by the selector they make together, and group rules. */
 const sameRules = (a: Placed, b: Placed): boolean =>
-  a.chain.length === b.chain.length &&
-  a.chain.every((one, at) => b.chain[at] === one) &&
+  wholeSelector(a.chain) === wholeSelector(b.chain) &&
   a.groups.length === b.groups.length &&
   a.groups.every((one, at) => b.groups[at] === one);
 
@@ -445,7 +420,7 @@ const samePlace = (a: Placed, b: Placed): boolean =>
 const winnerPlaced = (winner: RuleWinner): Placed => ({
   chain: [...winner.nested, winner.selector].map(sameSelector),
   groups: winner.conditions
-    .map(sameGroup)
+    .map(sameCondition)
     .filter((one) => !LAYER.test(one) && one !== COLOR_MIX_POLYFILL),
   property: winner.property,
   value: sameValue(winner.text),
@@ -634,7 +609,8 @@ export const ruleBodySetter = Effect.fnUntraced(function* (
     { ...ask, token: last.one.applied.name },
     utilities,
     last.one,
-    place,
+    // At its place as the file nests it, which the page's build may have taken out.
+    { ...place, chain: last.one.chain, groups: last.one.groups },
     last.file,
     [],
     0

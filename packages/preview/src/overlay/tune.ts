@@ -91,7 +91,6 @@ import { reactClasses, reactDrew } from "./react-place";
 import {
   type Built,
   Cascade,
-  type Declaration,
   glideRule,
   nextTask,
   type Root,
@@ -145,6 +144,7 @@ import {
   itWins,
   shownSetter,
 } from "./tune-proofs";
+import { type Bodies, type Body, bodiesOf } from "./tune-taken";
 
 /** What the tuner reaches of the overlay: its word to the panel, whether a node is the overlay's own, and the shadow root its marks are drawn in. */
 export interface TuneDeps {
@@ -1790,7 +1790,8 @@ const fallbackRead = (ask: FallbackAsk, value: string): TuneFallback =>
 
 /** What a gate reads for one change ({@link Gate}). */
 interface GatePlan {
-  declaration: Declaration | null;
+  /** Every declaration the change writes over: the winner's, first, and each that has its body ({@link bodiesOf}); none where no rule sets it. */
+  bodies: readonly Body[];
   key: string;
   longhands: string[];
   names: string[];
@@ -1803,6 +1804,8 @@ interface GatePlan {
   source: TuneSource | null;
   /** The custom properties that go with a deleted class and that some rule's value for the part reads: each falls back with it. */
   takes: string[];
+  /** Whether a rule with the body may be on the page unseen ({@link Bodies}). */
+  unsure: boolean;
   won: Setter | null;
 }
 
@@ -1835,10 +1838,10 @@ function roundHalves(gate: Gate): void {
 
 /** The custom properties that come or go with what a gate's change writes: its class's own, or those of the class a deletion takes (a corner class says its radius to the corners inside it). */
 const customsWith = (plan: GatePlan): string[] => {
-  const { declaration, removal, source } = plan;
+  const { bodies, removal, source } = plan;
   const declared = source
     ? (Object.values(source.preview.steps)[0] ?? []).map(([name]) => name)
-    : [...((removal?.gone && declaration?.entry.rule?.style) || [])];
+    : [...((removal?.gone && bodies[0]?.declaration.entry.rule?.style) || [])];
   return declared.filter((name) => name.startsWith("--"));
 };
 
@@ -1861,6 +1864,23 @@ function rootsOfReach(reach: Element[]): Root[] {
   return [...roots];
 }
 
+/** The body ({@link bodiesOf}) that is what sets a value, as `setter` names it; undefined where none of them is. */
+const bodyOn = (plan: GatePlan, setter: Setter | null): Body | undefined =>
+  plan.bodies.find(
+    ({ declaration }) =>
+      setterKey(setter) === setterKey({ declaration, kind: "rule" })
+  );
+
+/** What a declaration gives a longhand as written, a shorthand's part of it; null for one the browser can't take apart (a shorthand with a `var()`). */
+function givenBy(
+  [property, value]: readonly [string, string],
+  longhand: string
+): string | null {
+  const { style } = document.createElement("div");
+  style.setProperty(property, value);
+  return style.getPropertyValue(longhand) || null;
+}
+
 /** Whether `el`'s own winner for `name` is the declaration `plan` writes over (or, writing over a style, its style). */
 const ownIs = (
   plan: GatePlan,
@@ -1874,7 +1894,8 @@ const ownIs = (
   }
   // As parts are told apart ({@link setterKey}): a shorthand's sides are one declaration, each a longhand of its own to the CSSOM.
   return plan.won
-    ? setterKey(first.setter) === setterKey(plan.won)
+    ? setterKey(first.setter) === setterKey(plan.won) ||
+        bodyOn(plan, first.setter) !== undefined
     : first.setter?.kind === "inline";
 };
 
@@ -1885,16 +1906,18 @@ function stepWinsOn(
   as: Element,
   reading: Reached
 ): boolean | null {
-  const { declaration, part, source } = plan;
+  const { bodies, part, source } = plan;
+  const declaration = bodies[0]?.declaration;
   const own = reading.owns.get(part.longhand);
   if (!source) {
     return false;
   }
-  /** The rule the change was proven over on the chosen element is what sets this one too. */
+  /** The rule the change was proven over on the chosen element, or one with its body, is what sets this one too. */
   const alike =
-    declaration !== null &&
     own?.kind === "rule" &&
-    own.declaration.entry.number === declaration.entry.number;
+    bodies.some(
+      (one) => own.declaration.entry.number === one.declaration.entry.number
+    );
   switch (source.preview.kind) {
     case "in-place":
       return plan.names.every((name) => ownIs(plan, el, reading, name));
@@ -1989,11 +2012,17 @@ function removalOn(
   const beside = besideOn(el, plan.takes, runnersUp, built);
   const tries: Tried[] = [];
   for (const longhand of longhands) {
-    const fallback = fallsTo(el, longhand, removal, runners);
-    if (!fallback) {
+    // What its own block declares beside the body stands before any other rule's.
+    const own = bodyOn(plan, reading.owns.get(longhand) ?? null)?.beneath;
+    const value = own ? givenBy(own, longhand) : null;
+    const declaration =
+      value === null
+        ? fallsTo(el, longhand, removal, runners)?.declaration
+        : ([longhand, value] as const);
+    if (!declaration || (own && value === null)) {
       return null;
     }
-    tries.push({ beside, declaration: fallback.declaration, el, longhand });
+    tries.push({ beside, declaration, el, longhand });
   }
   return tries;
 }
@@ -2647,12 +2676,36 @@ export function startTune(deps: TuneDeps) {
         );
       }
       case "rule": {
-        const setter = part.answer.links[link]?.setter ?? null;
-        return setter?.kind === "rule"
-          ? stands(at, setter.declaration.entry)
-          : at === one.el;
+        return bodiesIn(one, part, reach, link).all.some(({ declaration }) =>
+          stands(at, declaration.entry)
+        );
       }
     }
+  };
+
+  /** The declarations a reach's write moves ({@link bodiesOf}), found once while the probe sheet they are of stands; none where no rule sets the link, or the reach is no rule's. */
+  const bodiesKept = new WeakMap<
+    TuneReachRule,
+    { bodies: Bodies; built: Built }
+  >();
+  const bodiesIn = (
+    one: Chosen,
+    part: ChosenPart,
+    reach: TuneReachRule,
+    link: number
+  ): Bodies => {
+    const setter = part.answer.links[link]?.setter;
+    const own = setter?.kind === "rule" ? setter.declaration : null;
+    const built = cascade.fresh(one.el.ownerDocument)?.built;
+    if (!(own && reach.kind === "rule" && reach.taken && built)) {
+      return { all: own ? [{ declaration: own }] : [], unsure: false };
+    }
+    let kept = bodiesKept.get(reach);
+    if (kept?.built !== built) {
+      kept = { bodies: bodiesOf(built, own, reach.taken), built };
+      bodiesKept.set(reach, kept);
+    }
+    return kept.bodies;
   };
 
   /** The elements a reach rule moves: each document's candidates by a native selector (a line's tag and classes, a class, a rule's selector), then {@link inReach}. */
@@ -2675,11 +2728,13 @@ export function startTune(deps: TuneDeps) {
     } else if (reach.kind === "stamps") {
       selector = `.${CSS.escape(reach.token)}`;
     } else {
-      const setter = part.answer.links[link]?.setter ?? null;
-      if (setter?.kind !== "rule") {
+      const { all } = bodiesIn(one, part, reach, link);
+      if (all.length === 0) {
         return [one.el];
       }
-      selector = setter.declaration.entry.whole;
+      selector = all
+        .map(({ declaration }) => declaration.entry.whole)
+        .join(", ");
     }
     let found: Element[];
     try {
@@ -3108,7 +3163,7 @@ export function startTune(deps: TuneDeps) {
       }
       const reading = readMany(envFor(), [el], takes, {
         trial: false,
-        off: setter.declaration.entry,
+        off: [setter.declaration.entry],
         gone: removal?.gone,
       }).get(el);
       out.set(
@@ -3125,6 +3180,32 @@ export function startTune(deps: TuneDeps) {
     return out;
   };
 
+  /** A fallback asked, past what the element's own rule declares of the value beside the body deleted ({@link Body}): that, which stands before any other rule's; none where it can't be told. */
+  const askBeneath = (one: Chosen, ask: FallbackAsk): FallbackAsk[] => {
+    const part = one.parts[ask.p];
+    const [body] = (ask.removal?.reach ?? []).flatMap((reach) =>
+      part && reach.kind === "rule" ? bodiesIn(one, part, reach, 0).all : []
+    );
+    if (body?.beneath === undefined) {
+      return [ask];
+    }
+    const { beneath, declaration } = body;
+    const value = beneath && givenBy(beneath, ask.longhand);
+    const from = shownSetter({ declaration, kind: "rule" });
+    return value
+      ? [
+          {
+            ...ask,
+            fallback: {
+              declaration: [ask.longhand, value],
+              from,
+              kind: "rule",
+            },
+          },
+        ]
+      : [];
+  };
+
   /**
    * What each removable part of the element falls back to (3.2 d,
    * extended): its runner-up's declaration set inline with `!important`
@@ -3136,7 +3217,9 @@ export function startTune(deps: TuneDeps) {
     one: Chosen,
     live: () => boolean
   ): Promise<Map<number, TuneFallback>> => {
-    const asks = fallbackKinds(fallbackAsks(one));
+    const asks = fallbackKinds(
+      fallbackAsks(one).flatMap((ask) => askBeneath(one, ask))
+    );
     const beside = await besideAsked(one, asks.onEl, live);
     return asPage([one.el], () => fallbacksRead(one.el, asks, beside));
   };
@@ -3268,7 +3351,7 @@ export function startTune(deps: TuneDeps) {
       fallbacks: new Map(),
       halves: new Map(),
       rest: new Map(),
-      unsure: false,
+      unsure: plan.unsure,
     };
     for (let at = 0; at < plan.reach.length; at += GATE_BATCH) {
       if (at > 0) {
@@ -3364,6 +3447,30 @@ export function startTune(deps: TuneDeps) {
     return takes;
   };
 
+  /**
+   * The bodies a change is written in: its source's reach's; or, for a
+   * deletion, every place's it deletes, but a copy whose block has the
+   * value from another class besides, which shows that one's, untold.
+   */
+  const bodiesMoved = (
+    one: Chosen,
+    part: ChosenPart,
+    link: number,
+    reach: TuneReachRule | TuneReachRule[] | undefined
+  ): Pick<GatePlan, "bodies" | "unsure"> => {
+    const found = [reach ?? []]
+      .flat()
+      .map((rule) => bodiesIn(one, part, rule, link));
+    const all = [...new Set(found.flatMap((each) => each.all))];
+    const bodies = Array.isArray(reach)
+      ? all.filter(({ beneath }) => beneath !== null)
+      : all;
+    return {
+      bodies,
+      unsure: bodies.length < all.length || found.some(({ unsure }) => unsure),
+    };
+  };
+
   /** What a gate reads for a change: its reach, the declaration it writes over, the longhands it moves; the gate where one stands; why there is none. */
   const gatePlanOf = (
     one: Chosen,
@@ -3388,15 +3495,14 @@ export function startTune(deps: TuneDeps) {
     const removal = source
       ? undefined
       : removeOfferOf(one, p, change.scope)?.sources[0];
-    const won =
-      part.answer.links[removed ? 0 : (part.traced?.link ?? 0)]?.setter ?? null;
+    const link = removed ? 0 : (part.traced?.link ?? 0);
+    const won = part.answer.links[link]?.setter ?? null;
     const longhands = movedLonghands(change, part);
-    const declaration = won?.kind === "rule" ? won.declaration : null;
     return {
-      declaration,
+      ...bodiesMoved(one, part, link, source?.reach ?? removal?.reach),
       key,
       longhands,
-      names: declaration ? [declaration.name] : longhands,
+      names: won?.kind === "rule" ? [won.declaration.name] : longhands,
       part,
       plain: appliesPlain(
         Object.values(source?.preview.css ?? {})[0] ?? "",
@@ -3439,7 +3545,7 @@ export function startTune(deps: TuneDeps) {
     batch: Element[],
     gate: Gate
   ): void => {
-    const { declaration, longhands, removal, source } = plan;
+    const { bodies, longhands, removal, source } = plan;
     const deletes = source === null;
     const { property, sides } = plan.part;
     drawings.atRest(batch, () => {
@@ -3461,7 +3567,10 @@ export function startTune(deps: TuneDeps) {
       [...new Set([...plan.names, ...longhands, ...plan.takes])],
       {
         trial: source?.preview.kind === "utilities",
-        off: deletes && declaration ? declaration.entry : null,
+        off:
+          deletes && bodies.length > 0
+            ? bodies.map(({ declaration }) => declaration.entry)
+            : null,
         gone: removal?.gone,
       }
     );
@@ -3701,8 +3810,8 @@ export function startTune(deps: TuneDeps) {
    * on, the ones that now settle at another value than at rest. Null where
    * those aren't every element they move: a change that isn't Tune's own
    * write of one place, one whose write reaches the chosen element through
-   * an ancestor or a variable (all that inherit or read it move too) or
-   * into a body other rules apply, or a gate that couldn't tell an element
+   * an ancestor or a variable (all that inherit or read it move too), or a
+   * gate that couldn't tell an element, or a rule that has the body written,
    * or found others its class's own variables move.
    */
   const movesOf = (one: Chosen, changes: TuneChange[]): number | null => {
@@ -3718,7 +3827,6 @@ export function startTune(deps: TuneDeps) {
         !gate?.drawn.includes(one.el) ||
         gate.unsure ||
         link > 0 ||
-        appliedElsewhere(one, p, change) ||
         keptOffer(one, p, change).kind !== "write"
       ) {
         return null;
@@ -4074,18 +4182,6 @@ export function startTune(deps: TuneDeps) {
     const els =
       kind === "write" ? new Set([one.el, ...(gate?.drawn ?? [])]) : [one.el];
     return [...els].filter((el) => reachedAt(el, covers, beaten));
-  };
-
-  /** Whether other rules take the body a change writes in by `@apply`. */
-  const appliedElsewhere = (
-    one: Chosen,
-    p: number,
-    change: TuneChange
-  ): boolean => {
-    const rules = isRemoveStep(change.step)
-      ? removeOfferOf(one, p, change.scope)?.sources[0]?.reach
-      : [changeOfferOf(one, p, change.scope)?.sources[change.source]?.reach];
-    return (rules ?? []).some((rule) => rule?.kind === "rule" && rule.applied);
   };
 
   /** A kept change's offer: its kind, and the widths it covers. */
