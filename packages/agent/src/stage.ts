@@ -52,7 +52,9 @@
  *
  * A preview's server (core `ServeSpec`, `artifact_create(kind: "preview",
  * port, serve)`), in a workspace or a place, is a stage too, keyed by its
- * port: its command run through the same executor, on the same rules,
+ * port: run through the same executor, on the same rules, as its launch
+ * reads its command at each start (preview-stamp.ts): the dev toolchain
+ * it runs started by CawCo with Tune's stamp, or the command as written,
  * `live` once its port listens ({@link ensureServed}, {@link listens}),
  * started by its `artifact_create`, a request its preview relays (the
  * person's open of it among them), or the hub as a decision page with a
@@ -114,6 +116,7 @@ import {
   REPORT_PATH,
   type RenderAsk,
   type ServedPicture,
+  type ServerStart,
   type ServeSpec,
   type SheetWeight,
   type SheetWrite,
@@ -231,7 +234,8 @@ import {
   measure,
   stagePids,
 } from "./preview-room";
-import { previewStampEnv } from "./preview-stamp";
+import { type PreviewLaunch, previewLaunch } from "./preview-stamp";
+import { ASTRO_MAJOR } from "./preview-start";
 import { fromPromise } from "./rejected";
 import type { ServedFiles } from "./served-stamp";
 import { serverRequest } from "./server-dial";
@@ -410,13 +414,6 @@ const TOOLCHAINS: [RegExp, StageToolchain][] = [
   [/^nuxt\.config\.[cm]?[jt]s$/u, "nuxt"],
   [/^vite\.config\.[cm]?[jt]s$/u, "vite"],
 ];
-/**
- * The Astro major the stage starts: Astro's `dev()` is its "Programmatic
- * Astro API (experimental)", whose "API signature may change"
- * (docs.astro.build/en/reference/programmatic-reference/). Read again and
- * moved on with each Astro major.
- */
-const ASTRO_MAJOR = 7;
 /** The first Nuxt whose Vite has the Environment API the stage runs on (Nuxt 4 ships Vite 7 on). */
 const NUXT_MAJOR = 4;
 /**
@@ -504,6 +501,8 @@ interface Stage {
   readonly runs: Runs;
   /** It slept: its next start is a wake (`waking`). */
   slept: boolean;
+  /** A preview's server's start, as its last start read its command ({@link previewLaunch}); none before it, and none for a sheet. */
+  start?: ServerStart;
   /** When its toolchain was last spawned (`Date.now()`), 0 before its first start: it read its folder as it stood then. */
   startedAt: number;
   status: StageStatus;
@@ -737,7 +736,11 @@ const stateOf = (stage: Stage): StageState => {
   };
   return stage.runs.kind === "sheet"
     ? { ...state, runs: "sheet", toolchain: stage.runs.toolchain }
-    : { ...state, runs: "serve" };
+    : {
+        ...state,
+        runs: "serve",
+        ...(stage.start ? { start: stage.start } : {}),
+      };
 };
 
 /** The stage in words: a sheet's by its toolchain root, a preview's server by its command and port. */
@@ -1851,11 +1854,14 @@ const heard = (stage: Stage, word: HostWord): boolean => {
   return false;
 };
 
-/** The stage host's command and its environment past the boundary's, for the toolchain root `at`. */
+/** A process a stage runs: the command the executor runs, and its environment past the boundary's. */
+type Spawn = [command: string, env: Record<string, string>];
+
+/** The stage host's command and environment ({@link Spawn}), for a toolchain root. */
 const hostCommand = (
   { dir, port, root }: HostPlace,
   runs: SheetRuns
-): [string, Record<string, string>] => [
+): Spawn => [
   `exec ${shellQuote(runs.runtime)} ${HOST_FILE}`,
   {
     CAWCO_STAGE: "1",
@@ -1870,24 +1876,11 @@ const hostCommand = (
   },
 ];
 
-/**
- * The command the executor runs, and its environment past the host's: the
- * stage host, or the preview's own command with `PORT` and its stamp's
- * (`stamp`, preview-stamp.ts).
- */
-const commandOf = (
-  stage: Stage,
-  stamp: Record<string, string>
-): [string, Record<string, string>] => {
-  if (stage.runs.kind === "serve") {
-    return [
-      serveScript(stage.runs.command),
-      { ...stamp, PORT: String(stage.port) },
-    ];
-  }
-  const [command, env] = hostCommand(stage, stage.runs);
-  return [command, { ...HOST_RUNTIME_ENV, ...env }];
-};
+/** A preview's server's command and environment ({@link Spawn}): its launch (preview-stamp.ts: CawCo's start of its toolchain, or its own command) with `PORT`. */
+const serveCommand = (launch: PreviewLaunch, port: number): Spawn => [
+  serveScript(launch.command),
+  { ...launch.env, PORT: String(port) },
+];
 
 /** Whether the stage's port is free within `waitMs`, asked every {@link LET_GO_POLL_MS}: a server an earlier daemon left lets go of it at its next beat. Something that holds the port and does not answer holds it. */
 const portLetGo = (stage: Stage, waitMs: number): Effect.Effect<boolean> =>
@@ -2128,11 +2121,10 @@ function weigh(stage: Stage): void {
 const spawned = (
   stage: Stage,
   exec: string,
-  stamp: Record<string, string>
+  [command, env]: Spawn
 ): Effect.Effect<ChildProcess, never, Scope.Scope> =>
   Effect.acquireRelease(
     Effect.sync(() => {
-      const [command, env] = commandOf(stage, stamp);
       stage.startedAt = Date.now();
       const child = spawn(exec, [command], {
         cwd: stage.root,
@@ -2306,17 +2298,31 @@ const starting = Effect.fnUntraced(function* (
       `port ${stage.port} in this workspace is already in use, so something else serves it and \`${stage.runs.command}\` wasn't started. Stop that server, or serve on another port.`
     );
   }
-  // A preview's stamp, where its toolchain takes one (preview-stamp.ts):
-  // one CawCo can't give is the start's error, never a preview unstamped.
-  const stamp =
-    stage.runs.kind === "serve"
-      ? yield* fromPromise(() =>
-          previewStampEnv(stage.root, stage.boundary.id)
-        ).pipe(Effect.catch((error) => refusedStart(stage, error.message)))
-      : {};
+  // A preview's launch (preview-stamp.ts): CawCo's start of its toolchain
+  // with Tune's stamp, or its own command, with why. One CawCo can't write
+  // is the start's error, never a preview started some other way.
+  let command: Spawn;
+  const { runs } = stage;
+  if (runs.kind === "serve") {
+    const launch = yield* fromPromise(() =>
+      previewLaunch({
+        boundary: stage.boundary.id,
+        command: runs.command,
+        dir: stage.root,
+        port: stage.port,
+        stampRoot: servedRoot(stage),
+      })
+    ).pipe(Effect.catch((error) => refusedStart(stage, error.message)));
+    stage.start = launch.start;
+    console.info(`[stage] ${previewName(stage)}: ${launch.start.words}`);
+    command = serveCommand(launch, stage.port);
+  } else {
+    const [host, env] = hostCommand(stage, runs);
+    command = [host, { ...HOST_RUNTIME_ENV, ...env }];
+  }
   roomFor(stage);
   const child = yield* Scope.provide(
-    spawned(stage, boundary.exec, stamp),
+    spawned(stage, boundary.exec, command),
     life
   );
   const said = yield* Scope.provide(hearing(stage, child), life);
@@ -3592,11 +3598,13 @@ export function servedFiles(source: PreviewSource): ServedFiles | null {
   if (stage?.runs.kind !== "serve") {
     return null;
   }
+  return { folder: stage.root, root: servedRoot(stage) };
+}
+
+/** The root Tune's stage for a preview's server's folder names places from ({@link tuneStage}): the root its stamp's places are from too. */
+function servedRoot(stage: Stage): string {
   const top = resolve(stage.root, relative(stage.dir, "."));
-  return {
-    folder: stage.root,
-    root: toolchainRoot(top, join(stage.root, "package.json"), true).root,
-  };
+  return toolchainRoot(top, join(stage.root, "package.json"), true).root;
 }
 
 /**
