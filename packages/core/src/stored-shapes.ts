@@ -5876,10 +5876,14 @@ const ReturnRecapShape = /* @__PURE__ */ builtOnUse(() =>
           to: z.string(),
         })
       ),
+      replies: z
+        .array(
+          z.object({ at: z.number(), line: z.string(), record: z.string() })
+        )
+        .optional(),
       since: z.number(),
       stands: z.literal(true).optional(),
       waiting: z.array(z.string()),
-      woke: z.string().optional(),
       worked: z.object({ commits: z.number(), turns: z.number() }).optional(),
     }),
     "ReturnRecap",

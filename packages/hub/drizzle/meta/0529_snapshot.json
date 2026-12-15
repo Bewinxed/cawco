@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "ebcf2fc4-3ab5-4584-877e-28f3ed0eeeb1",
+  "id": "156e7785-7472-4402-83b1-404e4546d4cf",
   "prevId": "66bc15e8-65ce-4099-8440-cdcc23277269",
   "tables": {
     "acceptance_checks": {
@@ -13867,6 +13867,60 @@
             "item_id"
           ],
           "name": "session_pulls_instance_id_item_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "session_replies": {
+      "name": "session_replies",
+      "columns": {
+        "instance_id": {
+          "name": "instance_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "record": {
+          "name": "record",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "line": {
+          "name": "line",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "at": {
+          "name": "at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "session_replies_at": {
+          "name": "session_replies_at",
+          "columns": [
+            "at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "session_replies_instance_id_record_pk": {
+          "columns": [
+            "instance_id",
+            "record"
+          ],
+          "name": "session_replies_instance_id_record_pk"
         }
       },
       "uniqueConstraints": {},

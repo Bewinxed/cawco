@@ -10,9 +10,8 @@
  *   the dashboard's socket (relay-control.ts `relayPermissionAnswer`, which
  *   answers only on a person's dashboard) and an approved action's approval;
  * - a delegate's reach ask answered from its card (reach-calls.ts `answer`);
- * - a session asked to catch them up from the recap of their return
- *   (return-recap.ts `wake`), and that recap put away (`putAway`): nothing
- *   wakes it or takes the card down but their press or their words to it;
+ * - the recap of their return put away (return-recap.ts `putAway`): nothing
+ *   takes the card down but their press or their words to the session;
  * - picks on decision cards and pages: their Send, and a write of a page's
  *   picks into its doc (artifacts/gate.ts, `agent` writers);
  * - pairing and the person's devices;
@@ -43,8 +42,6 @@ const PERMISSION =
 const REACH =
   "Answering a delegate's reach ask from its card is the person's alone.";
 export const PICK_WORDS = "A pick on a decision card is the person's alone.";
-const CATCH_UP =
-  "Asking a session to catch the person up on their return is the person's alone.";
 const PUT_AWAY =
   "Putting away the recap of the person's return is the person's alone.";
 const PAIRING = "Pairing and the person's devices are the person's alone.";
@@ -66,11 +63,6 @@ const PERSON_ACTS: readonly PersonAct[] = [
     method: "POST",
     path: /^\/api\/delegate-asks\/[^/]+\/answer$/u,
     words: REACH,
-  },
-  {
-    method: "POST",
-    path: /^\/api\/instances\/[^/]+\/recaps\/[^/]+\/wake$/u,
-    words: CATCH_UP,
   },
   {
     method: "POST",
