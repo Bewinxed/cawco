@@ -123,6 +123,26 @@ function followHeld(ids: string[], cause: "follow" | "reconnect"): void {
   }
 }
 
+/**
+ * The page shown again after it was away, its socket reading open: every
+ * watched transcript this tab holds is read now, over HTTP, beside the
+ * socket's proof (hub/socket.svelte.ts `wake`). A phone can hand a resumed
+ * page a socket it let go that still reads open, and the proof that finds
+ * it dead waits `WAKE_PROOF_MS` (lib/config.ts) for an answer that never comes:
+ * meanwhile the conversation stood as it was before the page went away,
+ * read as live (2026-12-15). The read is history (stores/transcripts
+ * `place`), so what it brings lands still; on a socket that was alive it
+ * brings nothing the stream had not.
+ */
+export function readFollowedNow(): void {
+  for (const id of subscriptionIds()) {
+    const held = sessionsState.sessions[id];
+    if (streamState.cursors[id] || held?.blocks.length) {
+      detach(readTranscript(id, "return", true), "readTranscript");
+    }
+  }
+}
+
 /** The board peeking a session subscribes it for frames; `null` closes the peek. */
 export function setPeeked(id: string | null): void {
   if (peek.id === id) {

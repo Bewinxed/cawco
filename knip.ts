@@ -112,6 +112,9 @@ export default {
         "golar.config.ts",
         // scripts/check.ts
         "scripts/lint/golar-lint.ts",
+        // scripts/scratch-stack.sh, with SCRATCH_MACHINE_TURNS; its preload by path
+        "scripts/scratch-machine.ts",
+        "scripts/scratch-machine-ports.ts",
         // scripts/check.ts
         "scripts/lint/biome-plugins.ts",
         // scripts/check.ts

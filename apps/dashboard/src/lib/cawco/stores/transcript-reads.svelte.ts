@@ -340,7 +340,13 @@ export type ReadCause =
    */
   | "deadline"
   /** The last read failed while the hub answered: read again on {@link READ_AGAIN_MS}. */
-  | "backoff";
+  | "backoff"
+  /**
+   * The page was shown again after it was away, its socket reading open but
+   * not yet proved (hub/socket.svelte.ts `proveOpen`): what the session
+   * said meanwhile is read over HTTP at once, beside the proof.
+   */
+  | "return";
 
 /**
  * A session's transcript, read once: the newest page the hub built, then its
