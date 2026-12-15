@@ -2125,7 +2125,7 @@ const starting = Effect.fnUntraced(function* (
         command: runs.command,
         dir: stage.root,
         port: stage.port,
-        stampRoot: servedRoot(stage),
+        stampRoot: servedRoot(stage).root,
       })
     ).pipe(Effect.catch((error) => refusedStart(stage, error.message)));
     stage.start = launch.start;
@@ -3302,8 +3302,9 @@ export const servedPort = (
 
 /**
  * The files a served preview's server serves (agent served-stamp.ts): its
- * folder (`serve.cwd`), and the root Tune's stage for that folder names
- * places from ({@link tuneStage}). Null for any other source, and for one
+ * folder (`serve.cwd`), the root Tune's stage for that folder names places
+ * from ({@link tuneStage}), and whether a dev toolchain of a build runs
+ * there, whose own updates reach its pages. Null for any other source, and for one
  * whose server this daemon doesn't hold.
  */
 export function servedFiles(source: PreviewSource): ServedFiles | null {
@@ -3312,13 +3313,18 @@ export function servedFiles(source: PreviewSource): ServedFiles | null {
   if (stage?.runs.kind !== "serve") {
     return null;
   }
-  return { folder: stage.root, root: servedRoot(stage) };
+  const { root, toolchain } = servedRoot(stage);
+  return {
+    folder: stage.root,
+    root,
+    rebuilt: toolchain !== "tune" || namedIn(root, NO_PLUGIN) !== null,
+  };
 }
 
-/** The root Tune's stage for a preview's server's folder names places from ({@link tuneStage}): the root its stamp's places are from too. */
-function servedRoot(stage: Stage): string {
+/** The root Tune's stage for a preview's server's folder names places from ({@link tuneStage}), which its stamp's places are from too, and the toolchain that runs there. */
+function servedRoot(stage: Stage): ReturnType<typeof toolchainRoot> {
   const top = resolve(stage.root, relative(stage.dir, "."));
-  return toolchainRoot(top, join(stage.root, "package.json"), true).root;
+  return toolchainRoot(top, join(stage.root, "package.json"), true);
 }
 
 /** Whether a stage serves `source` (a sheet's, or a port preview's recorded command), so its server is started again by itself once it stops. */
