@@ -2,8 +2,7 @@
   /**
    * What a return's recap says happened (core `ReturnRecap`), so it catches
    * the person up with nothing to open: first what waits on them, each
-   * question whole beside the act that answers it, as a delegate's card lists
-   * its asks; then, in the order it happened, what the session said (each
+   * question whole, pressed to answer it where it asks; then, in the order it happened, what the session said (each
    * reply's first line), the commits it made, the work that landed (its
    * report's headline) and the tasks that moved. Each line leads with its
    * kind's mark; one that opens somewhere is pressed whole, the list's ghost
@@ -15,7 +14,6 @@
   import { returnRecapWords } from "@cawco/core/words/return-recap";
   import type { Component } from "svelte";
   import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { IconSuccess, IconTaskList, IconTerminal } from "#lib/icons.js";
@@ -134,10 +132,17 @@
       }),
     ].sort((a, b) => a.at - b.at)
   );
-  /** What waited as the recap was drawn, on the transcript's line. */
-  const waited = $derived(
+  /** What waits on them: now, each opening where it is answered; on the transcript's line, as it waited when the recap was drawn. */
+  const waiting = $derived(
     waits
-      ? []
+      ? waits.rows.map((row): Happened => ({
+          mark: "waited",
+          key: row.key,
+          at: 0,
+          words: row.words,
+          open: () => waits.onopen(row),
+          fault: waits.faultOf(row),
+        }))
       : recap.waiting.map((link): Happened => ({
           ...linked(link),
           mark: "waited",
@@ -174,75 +179,53 @@
 
 {#snippet line(one: Happened)}
   {@render mark(one)}
-  <span class="min-w-0 flex-auto text-pretty wrap-break-word line-clamp-2"
-    >{one.words}</span
+  <!-- A reply holds two lines, its press opening it whole; the rest read whole. -->
+  <span
+    class={cn(
+      "min-w-0 flex-auto text-pretty wrap-break-word",
+      one.mark === "reply" && "line-clamp-2"
+    )}>{one.words}</span
   >
 {/snippet}
 
-{#if (waits?.rows.length ?? 0) + waited.length + happened.length > 0}
+<!-- Lines of one kind of news, each pressed whole where it opens somewhere. -->
+{#snippet lines(list: Happened[])}
+  <ol class="m-0 flex list-none flex-col p-0">
+    {#each list as one (one.key)}
+      <li class="flex flex-col">
+        {#if one.open}
+          <button
+            class="focus-inset press-tint -mx-space-2 flex items-start gap-space-2 rounded-sm border-none bg-transparent px-space-2 py-space-1 text-start type-body text-tx"
+            data-recap-open
+            onclick={one.open}
+            type="button"
+          >
+            {@render line(one)}
+          </button>
+        {:else}
+          <div
+            class="flex items-start gap-space-2 py-space-1 type-body text-tx"
+          >
+            {@render line(one)}
+          </div>
+        {/if}
+        <RowFault again={() => one.open?.()} reason={one.fault} />
+      </li>
+    {/each}
+  </ol>
+{/snippet}
+
+{#if waiting.length + happened.length > 0}
   <div
     class={cn("relative flex flex-col gap-space-3", className)}
     {@attach highlight({ rows: "[data-recap-open]" })}
   >
-    {#if waits && waits.rows.length > 0}
-      <!-- What waits on them now, each question whole with its answer's
-           act at the line's end, as a delegate's card lists its asks; under
-           a phone's width the act takes its own row from the words' edge. -->
-      <ul class="m-0 flex list-none flex-col gap-space-2 p-0">
-        {#each waits.rows as row (row.key)}
-          <li class="flex flex-col">
-            <div class="flex items-start gap-space-2 type-body text-tx">
-              <span
-                aria-hidden="true"
-                class="flex h-lh w-icon-16 flex-none items-center"
-                ><LiveDot status="needs" /></span
-              >
-              <div
-                class="flex min-w-0 flex-auto items-start gap-space-2 max-phone:flex-col max-phone:gap-space-1"
-              >
-                <span class="min-w-0 flex-auto text-pretty wrap-break-word"
-                  >{row.words}</span
-                >
-                <Button
-                  class="flex-none"
-                  label={returnRecapWords.act(row.kind)}
-                  onclick={() => waits.onopen(row)}
-                  size="sm"
-                />
-              </div>
-            </div>
-            <RowFault
-              again={() => waits.onopen(row)}
-              reason={waits.faultOf(row)}
-            />
-          </li>
-        {/each}
-      </ul>
+    <!-- What waits on them first, apart, then what happened in order. -->
+    {#if waiting.length > 0}
+      {@render lines(waiting)}
     {/if}
-    {#if waited.length + happened.length > 0}
-      <ol class="m-0 flex list-none flex-col p-0">
-        {#each [...waited, ...happened] as one (one.key)}
-          <li class="flex flex-col">
-            {#if one.open}
-              <button
-                class="focus-inset press-tint -mx-space-2 flex items-start gap-space-2 rounded-sm border-none bg-transparent px-space-2 py-space-1 text-start type-body text-tx"
-                data-recap-open
-                onclick={one.open}
-                type="button"
-              >
-                {@render line(one)}
-              </button>
-            {:else}
-              <div
-                class="flex items-start gap-space-2 py-space-1 type-body text-tx"
-              >
-                {@render line(one)}
-              </div>
-            {/if}
-            <RowFault again={() => one.open?.()} reason={one.fault} />
-          </li>
-        {/each}
-      </ol>
+    {#if happened.length > 0}
+      {@render lines(happened)}
     {/if}
   </div>
 {/if}
