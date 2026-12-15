@@ -460,6 +460,18 @@ const TAKEN: GenericSchema<TuneTaken> = object({
 });
 
 /**
+ * For a write that puts a class of its own in a literal, under a width
+ * (`desk:px-4`), `beside` one it has (`px-3`): the literal's classes, and
+ * whether it is on every element of its places. A merge that dropped the
+ * literal's class for a use site's keeps the one added, so every element
+ * that has the literal takes it, the ones that don't carry the old class
+ * too.
+ */
+const ADDED = optional(
+  object({ always: boolean(), beside: string(), literal: array(string()) })
+);
+
+/**
  * Who a source moves, as the page finds them:
  * - `stamp`: every element line `stamp` draws (the clicked element's, or
  *   the ancestor's it inherits from) that carries every class of
@@ -476,13 +488,25 @@ const TAKEN: GenericSchema<TuneTaken> = object({
  *   same declaration of a rule that has its body too (`taken`).
  */
 const REACH_RULE = union([
-  object({ kind: literal("stamp"), stamp: STAMP, signature: array(string()) }),
-  /** The elements drawn at `stamp` from the use site `call`: the clicked one's, or those of the one the class is written on. */
-  object({ kind: literal("call"), call: STAMP, stamp: STAMP }),
+  object({
+    kind: literal("stamp"),
+    stamp: STAMP,
+    signature: array(string()),
+    added: ADDED,
+  }),
+  /** The elements drawn at `stamp` from the use site `call`: the clicked one's, or those of the one the class is written on; those that carry `signature`, where its literal applies under a condition. */
+  object({
+    kind: literal("call"),
+    call: STAMP,
+    stamp: STAMP,
+    signature: array(string()),
+    added: ADDED,
+  }),
   object({
     kind: literal("stamps"),
     stamps: array(STAMP),
     token: string(),
+    added: ADDED,
     except: array(object({ stamp: STAMP, any: array(string()) })),
   }),
   object({ kind: literal("rule"), taken: optional(TAKEN) }),
