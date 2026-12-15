@@ -2256,9 +2256,21 @@ const SheetStageStateShape = /* @__PURE__ */ builtOnUse(() =>
   )
 );
 
+const ServerStartShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ by: z.enum(["cawco", "own"]), words: z.string() }),
+    "ServerStart",
+    "packages/core/src/stage.ts"
+  )
+);
+export type ServerStartOutput = z.output<typeof ServerStartShape>;
+
 const ServerStageStateShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
-    StageStateOfShape.unwrap().extend({ runs: z.literal("serve") }),
+    StageStateOfShape.unwrap().extend({
+      runs: z.literal("serve"),
+      start: ServerStartShape.unwrap().optional(),
+    }),
     "ServerStageState",
     "packages/core/src/stage.ts"
   )
