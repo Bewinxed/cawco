@@ -63,9 +63,10 @@ import {
   typedIn,
   utilityRoot,
 } from "@cawco/core/stage-tune";
+import { baseOf } from "@cawco/core/tailwind-class";
 import { tuneWords as words } from "@cawco/core/words/tune";
 import { Effect } from "effect";
-import { isApplied } from "./applied";
+import { bodyTakenBy, classesIn } from "./applied";
 import { callersOf } from "./callers";
 import {
   type Asked,
@@ -118,8 +119,6 @@ import {
 } from "./source";
 import { stepCheck } from "./step-check";
 import {
-  baseOf,
-  classToken,
   cssOfMany,
   overridden,
   ownVariablesIn,
@@ -144,6 +143,7 @@ import {
   writtenAfter,
   writtenBy,
 } from "./tailwind";
+import { isTailwind3 } from "./tailwind-v3";
 import { placedVueCalls } from "./vue-uses";
 
 /** What the trace reaches of the stage host: its root, the project's resolver and parsers. */
@@ -2078,30 +2078,75 @@ function classNamed(
 }
 
 const UTILITY_NAME = /^@utility\s+(\S+)/u;
-const CLASS_NAME = /\.((?:\\.|[\w-])+)/gu;
-const ESCAPED = /\\(.)/gu;
 
-/** The classes rule `found` is the body of: its utility, else those its selector names. */
-const bodyOf = (found: Found): string[] => {
+/** The rule a write stands in the body of: a project utility, by name, or a plain rule, by its selector. */
+type BodyOf = { selector: string } | { utility: string };
+
+/**
+ * The reach of a write in a rule's body: what the page's rule wins on, and
+ * where that body goes besides ({@link bodyTakenBy}). A utility's goes to
+ * its variants, as Tailwind v3 makes them of any class it finds in a layer,
+ * and any class's to what applies it.
+ */
+function bodyReach(part: Part, written: BodyOf): TuneReachRule {
+  const names =
+    "utility" in written ? [written.utility] : classesIn(written.selector);
+  if (names.length === 0) {
+    return { kind: "rule" };
+  }
+  const { ctx, setter, winner } = part;
+  const v3 = isTailwind3(ctx.host.root);
+  const { variable } = setter.link;
+  const taken = bodyTakenBy(
+    {
+      css: ctx.css,
+      read: (file) => ctx.reader.read(file),
+      root: ctx.host.root,
+      tw: ctx.tw,
+      v3,
+    },
+    names,
+    variable
+      ? [variable]
+      : winner.sides.map((side) => longhandOf(winner.property, side))
+  );
+  return "utility" in written || v3
+    ? { kind: "rule", taken }
+    : {
+        kind: "rule",
+        // A plain rule's own class is no utility: another rule of that class is another rule.
+        taken: {
+          ...taken,
+          utilities: taken.utilities.filter(
+            ({ name }) => !names.includes(name)
+          ),
+        },
+      };
+}
+
+/** The reach of a write in rule `found`'s body. */
+const ruleReach = (part: Part, found: Found): TuneReachRule => {
   const utility = found.conditions[0]?.match(UTILITY_NAME)?.[1];
-  return utility
-    ? [utility]
-    : [...found.rule.selector.matchAll(CLASS_NAME)].map((one) =>
-        (one[1] ?? "").replace(ESCAPED, "$1")
-      );
+  return bodyReach(
+    part,
+    utility ? { utility } : { selector: found.rule.selector }
+  );
 };
 
-/** The reach of a write in the body of the classes `names`: what the page's rule wins on, and whether other rules take that body by `@apply`. */
-const bodyReach = (ctx: Ctx, names: string[]): TuneReachRule =>
-  isApplied(ctx.host.root, names)
-    ? { kind: "rule", applied: true }
-    : { kind: "rule" };
-
-/** The classes whose body lists an `@apply`ed class: the last utility it was reached through, else the class itself. */
-const applierOf = (
-  setter: ClassSetter,
+/** The reach of a write in an `@apply`: the body of the last utility it was reached through, or, reached through none, the rule the page names (`body { @apply text-tx; }`). */
+const applierReach = (
+  part: Part,
   found: Extract<UtilitySetter, { kind: "applied" }>
-): string[] => [found.through.at(-1) ?? baseOf(setter.token).base];
+): TuneReachRule => {
+  const utility = found.through.at(-1);
+  const { set } = part.setter.link;
+  return bodyReach(
+    part,
+    utility
+      ? { utility }
+      : { selector: set.kind === "rule" ? set.selector : "" }
+  );
+};
 
 /** A project utility's setter as the rule the trace edits in place. */
 const utilityRule = (
@@ -2249,7 +2294,7 @@ async function utilitySource(
   );
   return {
     ...source,
-    reach: bodyReach(part.ctx, applierOf(setter, found)),
+    reach: applierReach(part, found),
     files: [fromRoot(part.ctx.host.root, found.file)],
   };
 }
@@ -2279,7 +2324,7 @@ async function classPlace(
   const { text } = ctx.reader.read(hit.file);
   const reached = applied
     ? {
-        reach: bodyReach(ctx, applierOf(setter, applied)),
+        reach: applierReach(part, applied),
         files: [fromRoot(ctx.host.root, hit.file)],
       }
     : await hitReach(
@@ -3211,7 +3256,7 @@ function ruleSource(
     return {
       at,
       set: found.rule.selector,
-      reach: bodyReach(ctx, bodyOf(found)),
+      reach: ruleReach(part, found),
       files: [fromRoot(ctx.host.root, found.file)],
       note: null,
       covers,
@@ -3257,7 +3302,7 @@ function ruleSource(
   return {
     at,
     set: found.rule.selector,
-    reach: bodyReach(ctx, bodyOf(found)),
+    reach: ruleReach(part, found),
     files: [fromRoot(ctx.host.root, found.file)],
     // The page reads the generated file, which takes the write when its generator prints it again.
     note: setter.built
@@ -4678,7 +4723,7 @@ function rulePlace(
   );
   return {
     at,
-    reach: bodyReach(ctx, bodyOf(found)),
+    reach: ruleReach(part, found),
     files: [fromRoot(ctx.host.root, found.file)],
     span: declarationSpan(
       part,
