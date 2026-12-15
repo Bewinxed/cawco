@@ -2,6 +2,11 @@
 # A scratch CawCo stack on the realistic fixture database, never the live hub.
 # Runs on Linux and macOS (bash 3.2, BSD date).
 # Usage: scratch-stack.sh <checkout> <scratch dir> <dashboard port> [host]
+#   SCRATCH_MACHINE_TURNS=<n>: a machine joins the hub (scratch-machine.ts),
+#   the real agent holding one conversation of <n> turns, which the newest
+#   fixture session is pointed at, so it opens; the fixture's own sessions sit
+#   on machines that are not there. `bun scripts/scratch-machine.ts append
+#   <scratch dir>/machine <n>` adds turns to it while a page watches or not.
 #   <checkout>: a clone at the commit to serve, with `bun install` run and
 #   `bun run build` run in apps/dashboard. The hub listens on <port>+1 on
 #   127.0.0.1; the dashboard (vite preview of the build) on <port> at <host>
@@ -44,6 +49,12 @@ now=$(python3 -c 'import time;print(int(time.time()*1000))')
 shift_ms=$((now - $(sqlite3 "$dir/hub.db" 'select max(updated_at) from instances') - 60000))
 sqlite3 "$dir/hub.db" "update instances set updated_at=updated_at+$shift_ms, created_at=created_at+$shift_ms;
   update instances set wrote_at=updated_at, status='sleeping' where id in (select id from instances where parent_instance_id is null order by updated_at desc limit 6);"
+machine_pid=
+if [ -n "${SCRATCH_MACHINE_TURNS:-}" ]; then
+  read -r machine session cwd < <(cd "$repo" && bun scripts/scratch-machine.ts seed "$dir/machine" "$SCRATCH_MACHINE_TURNS")
+  sqlite3 "$dir/hub.db" "update instances set machine_id='$machine', session_id='$session', cwd='$cwd', title='the long conversation', status='sleeping'
+    where id = (select id from instances where parent_instance_id is null order by updated_at desc limit 1);"
+fi
 hub & hub_pid=$!
 # Stops the hub and the preview this script started, by their pids (never
 # `kill 0`, which signals the whole process group of whoever ran it).
@@ -52,10 +63,15 @@ hub & hub_pid=$!
 preview_pid=
 stop() {
   [ -n "$preview_pid" ] && kill -TERM -- "-$preview_pid" 2>/dev/null
+  [ -n "$machine_pid" ] && kill -TERM "$machine_pid" 2>/dev/null
   kill $hub_pid 2>/dev/null || true
   wait 2>/dev/null || true
 }
 trap stop EXIT INT TERM
+if [ -n "${SCRATCH_MACHINE_TURNS:-}" ]; then
+  (cd "$repo" && exec bun scripts/scratch-machine.ts run "$dir/machine" "$hub_port" >> "$dir/machine.log" 2>&1) &
+  machine_pid=$!
+fi
 cd "$repo/apps/dashboard"
 set -m
 "${clean[@]}" CAWCO_DEV_HUB_URL=http://127.0.0.1:$hub_port bunx vite preview --port "$port" --strictPort --host "$host" &

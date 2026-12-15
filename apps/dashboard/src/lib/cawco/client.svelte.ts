@@ -111,7 +111,7 @@ import {
   trackWorking,
 } from "./stores/sessions.svelte";
 import { takeStored } from "./stores/stored.svelte";
-import { rereadFollowed } from "./stores/subscriptions.svelte";
+import { readFollowedNow, rereadFollowed } from "./stores/subscriptions.svelte";
 import { takeTailnet } from "./stores/tailnet.svelte";
 import {
   forgetSuggestions,
@@ -580,6 +580,7 @@ export function startClient(): () => void {
       () => detach(checkServedBuild(), "checkServedBuild"),
       () => detach(updates.loadPolicy(), "loadPolicy"),
     ],
+    onReturn: [readFollowedNow],
     onClose: [
       cancelFleetRead,
       dropFleetFetches,

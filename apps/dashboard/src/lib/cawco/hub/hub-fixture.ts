@@ -233,6 +233,7 @@ const wiring = {
     }
   },
   onConnect: [],
+  onReturn: [],
   onClose: [],
   onTeardown: [],
   reread: () => Promise.resolve(true),

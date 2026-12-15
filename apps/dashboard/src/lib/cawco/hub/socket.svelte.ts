@@ -160,6 +160,11 @@ interface HubWiring {
   onClose: readonly (() => void)[];
   /** Each time the hub is reached on a new socket, in order. */
   onConnect: readonly (() => void)[];
+  /**
+   * The page shown again after it was away, its socket reading open and its
+   * proof just asked (`wake`): the stores catch up over HTTP beside it.
+   */
+  onReturn: readonly (() => void)[];
   /** The socket is torn down: a new one replaces it, or the module reloads. */
   onTeardown: readonly (() => void)[];
   /** Every store's read of the hub again; true once the board's own reads landed. */
@@ -178,6 +183,7 @@ const unwired = (port: string) => () => {
 const UNWIRED: HubWiring = {
   take: unwired("take"),
   onConnect: [],
+  onReturn: [],
   onClose: [],
   onTeardown: [],
   reread: unwired("reread"),
@@ -825,9 +831,13 @@ export function openHub(): void {
   connect();
 }
 
+/** Whether the page has been put away since the last wake: its next wake is a return. */
+let wentAway = false;
+
 /** A page put away draws no frames: what waits is taken at once, and so is everything after, until it is shown again. */
 function takeWhenHidden(): void {
   if (document.hidden) {
+    wentAway = true;
     takeHeld();
   }
 }
@@ -853,9 +863,19 @@ function wake(): void {
   if (!hubHeld.asked || document.visibilityState === "hidden") {
     return;
   }
+  const returned = wentAway;
+  wentAway = false;
   const { socket } = hubHeld;
   if (socket?.readyState === WebSocket.OPEN) {
     proveOpen(socket);
+    // Back from being away on a socket not proved yet: what moved meanwhile
+    // is read now rather than after the proof, which on a socket the phone
+    // let go waits out its whole deadline (`onReturn`).
+    if (returned && proving?.socket === socket) {
+      for (const step of wiring.onReturn) {
+        step();
+      }
+    }
     return;
   }
   reconnectNow();
