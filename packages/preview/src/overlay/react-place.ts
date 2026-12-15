@@ -26,8 +26,9 @@
  * not used.
  *
  * A React 19 fiber kept across a hot update of the component that wrote
- * it still holds the stack of the old code, so it has no place until it is
- * made again ({@link stale}).
+ * it still holds the stack of the old code, so an element has no place of
+ * its own until it is made again ({@link stale}); a use site keeps its old
+ * one, which the host refuses as its file has changed.
  *
  * Each module's map is fetched once and kept until that module's hot
  * update; a read waits at most {@link PLACE_DEADLINE_MS} for its maps and
@@ -522,9 +523,6 @@ export function reactPlaces(
     });
   };
   const readOf = (holder: Fiber | ServerComponent): Read => {
-    if (isFiber(holder) && stale(holder)) {
-      return null;
-    }
     // A fiber is copied between renders; its element's stack or source is not.
     const key =
       (isFiber(holder)
@@ -550,18 +548,21 @@ export function reactPlaces(
     }, PLACE_DEADLINE_MS);
     return "pending";
   };
+  /** An element's own place: none while its stack is of code since replaced. */
+  const ownOf = (fiber: Fiber): Read => (stale(fiber) ? null : readOf(fiber));
   return (el) => {
     const fiber = fiberOf(el);
     if (!fiber) {
       return null;
     }
-    const own = readOf(fiber);
+    const own = ownOf(fiber);
     const uses: ReactUse[] = [];
     let component: string | undefined;
     let waiting = own === "pending";
     for (let owner = fiber._debugOwner; owner;) {
       const name = nameOf(owner);
       component ??= name;
+      // A use site in code hot-updated since is named all the same: the host finds its file changed and goes no further out. One left out here would pass the next one for it.
       const use = readOf(owner);
       if (use === "pending") {
         waiting = true;
