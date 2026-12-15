@@ -147,6 +147,8 @@ interface CallMet {
 interface Passage {
   /** Its attribute on the use-site tag; null where the tag passes it by a spread or not at all. */
   attribute: { end: number; start: number } | null;
+  /** Its value is what reaches the element's class: false for a prop whose value is an object the element's tag spreads (`{...triggerData}`), of which a key may. */
+  carriesClass: boolean;
   file: string;
   key: string;
   /** The merging calls between the prop's value and the element (as a route names them). */
@@ -175,9 +177,14 @@ interface Ctx {
   instance: string;
   merges: string[];
   scope: Scope;
+  /** Read as a spread's object (`{...triggerData}`): a prop read now passes the object whose keys the tag takes, not a class. */
+  spread?: true;
   /** The bindings and functions being followed, so a cycle stops. */
   trail: string[];
 }
+
+/** A context read past a spread's object: what it reads now is read as any value is. */
+const withoutSpread = ({ spread: _, ...ctx }: Ctx): Ctx => ctx;
 
 /** A recipe defined by `tv(…)` or `cva(…)`. */
 interface Recipe {
@@ -2491,6 +2498,7 @@ class Walk {
       if (!quiet) {
         this.passages.push({
           use: index,
+          carriesClass: at.spread !== true,
           file: code.file,
           tag: tag.start,
           key,
@@ -2552,18 +2560,21 @@ class Walk {
       return Effect.succeed([]);
     }
     const out: Value[] = [];
-    return this.takeEach(this.valuesOf(spread, ctx, quiet), (value) =>
-      this.project(
-        value,
-        key,
-        ctx,
-        (one) =>
-          Effect.sync(() => {
-            out.push(one);
-          }),
-        quiet,
-        spread
-      )
+    // The spread's object read as one, its key then read as any value is.
+    return this.takeEach(
+      this.valuesOf(spread, { ...ctx, spread: true }, quiet),
+      (value) =>
+        this.project(
+          { ...value, ctx: withoutSpread(value.ctx) },
+          key,
+          ctx,
+          (one) =>
+            Effect.sync(() => {
+              out.push(one);
+            }),
+          quiet,
+          spread
+        )
     ).pipe(Effect.as(out));
   }
 
