@@ -300,11 +300,11 @@ export const tuneFaceWords = {
   /** The switch of what a change moves, to a reader. */
   scope: "What a change moves",
   thisLine: "This line",
-  /** This line, with how many elements it moves in the element's frame. */
+  /** This line, with how many elements the waiting changes move in the element's frame. */
   thisLineCount: (count: number) =>
     `This line, ${count} ${count === 1 ? "element" : "elements"}`,
   everyUse: "Every use",
-  /** Every use, with how many files use the place it writes. */
+  /** Every use, with how many files use what the waiting changes write. */
   everyUseCount: (files: number) =>
     `Every use, ${files} ${files === 1 ? "file" : "files"}`,
   /** The files beyond the drawing Every use moves: the first few by name. */
@@ -384,7 +384,7 @@ export const tuneFaceWords = {
   writtenAt: (at: string) => `written at ${at}.`,
   /** Sides the agent gets, and what is wrong. */
   toAgent: (why: string) => `to the agent. ${why}`,
-  /** The capsule over the chosen element: how many elements a change moves in its frame. */
+  /** The capsule over the chosen element: how many elements the waiting changes move in its frame. */
   moves: (count: number) => `Moves ${count} here`,
   /** Take the value off the element: its class or declaration deleted from source. */
   remove: "Remove",
