@@ -497,6 +497,9 @@ const fiberOf = (el: Element): Fiber | undefined => {
   return key ? (el as unknown as Record<string, Fiber>)[key] : undefined;
 };
 
+/** Whether React rendered `el`. */
+export const reactDrew = (el: Element): boolean => fiberOf(el) !== undefined;
+
 /** What a holder's read stands at: its place, none, or still reading. */
 type Read = ReactPlace | null | "pending";
 

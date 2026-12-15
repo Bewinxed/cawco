@@ -15,7 +15,10 @@
  */
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import { previewStartWords } from "@cawco/core/words/preview-start";
+import {
+  previewStartWords,
+  type Unstamped,
+} from "@cawco/core/words/preview-start";
 import { z } from "zod";
 import type {
   AstroPlan,
@@ -38,8 +41,8 @@ const RSBUILD_MAJOR = 2;
 const SCRIPT_DEPTH = 8;
 
 /** A command read as words, or why it can't be. */
-type Read<T> = { ok: true; value: T } | { ok: false; why: string };
-const refused = <T>(why: string): Read<T> => ({ ok: false, why });
+type Read<T> = { ok: true; value: T } | { ok: false; why: Unstamped };
+const refused = <T>(why: Unstamped): Read<T> => ({ ok: false, why });
 const read = <T>(value: T): Read<T> => ({ ok: true, value });
 
 /** The characters an unquoted word can't hold and stay a plain word, by what of the shell they are. */

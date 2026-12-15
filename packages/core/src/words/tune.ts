@@ -7,6 +7,7 @@
  * is set in backticks.
  */
 const SPACES = /\s+/gu;
+const FULL_STOP = /\.$/u;
 
 /** The server template engines PortBay ships a stamper for: Django's templates, Rails' ERB, Laravel's Blade. */
 export const TUNE_STAMPER_ENGINES = ["django", "rails", "laravel"] as const;
@@ -55,6 +56,9 @@ export const tuneWords = {
       : `Code outside the project's files draws this element, inside ${at}.`,
   /** This element carries no source line (drawn by a script, or a library root that lost its stamp): only a rule in a stylesheet can be written for it. */
   noLine: "This element has no source line.",
+  /** The preview's server runs with no stamp (agent preview-stamp.ts), so no element it draws names its line: `why`, one of {@link tuneUnstampedWords}. */
+  unstamped: (why: string) =>
+    `This preview has no source lines, because ${why}.`,
   /** The page's cascade read can't name what sets the value (a browser style, a rule it can't copy, a script that strips Tune's mark). */
   unseen: "Something this page can't read sets this.",
   /** The change would stand where Tune can't prove it wins (a class whose rule has a shape of its own). */
@@ -316,6 +320,36 @@ export const tuneWords = {
   /** The pin the agent gets in place of a write Tune can't make: where, what, from → to, and why. */
   pin: (at: string, property: string, from: string, to: string, why: string) =>
     `Set ${property} on the element at ${at} from ${oneLine(from)} to ${to}. Tune couldn't write it: ${oneLine(why)}`,
+} as const;
+
+/**
+ * Why a preview's server runs with no stamp (agent preview-start.ts), each
+ * as the end of {@link tuneWords.unstamped}. The agent that made the
+ * preview reads the longer account (words/preview-start.ts).
+ */
+export const tuneUnstampedWords = {
+  nextWithoutHook: (major: number) =>
+    `Next ${major} can't add them; Next 15 and later can`,
+  moreThanServer: (command: string) =>
+    `${quoted(command)} may run more than the dev server`,
+  lifecycle: (script: string, others: string) =>
+    `running ${quoted(script)} also runs ${others}`,
+  noScript: (script: string, manifest: string) =>
+    `${manifest} has no ${quoted(script)} script`,
+  elsewhere: (command: string) => `${quoted(command)} runs in another package`,
+  noCommand: "it has no command",
+  notInstalled: (bin: string) => `${quoted(bin)} isn't installed`,
+  notDev: (command: string) => `${quoted(command)} starts no dev server`,
+  option: (toolchain: string, option: string) =>
+    `its command sets ${toolchain}'s ${quoted(option)}`,
+  argument: (toolchain: string, argument: string) =>
+    `its command gives ${toolchain} ${quoted(argument)}`,
+  tooDeep: "its scripts run one another too many times over",
+  version: (toolchain: string, read: string, installed: string) =>
+    `it runs ${toolchain} ${installed}, not ${read}`,
+  noRuntime: "this machine has neither node nor bun",
+  unread: (why: string) =>
+    `its command couldn't be read (${oneLine(why).replace(FULL_STOP, "")})`,
 } as const;
 
 /**
