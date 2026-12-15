@@ -790,6 +790,8 @@ export const TUNE_WRITTEN = "cawco:tune-written";
 export const TUNE_AS_WRITTEN_DATA = "as-written";
 /** The overlay's tag's `data-*` on a Django, Rails or Laravel page none of whose elements carries PortBay's stamp: the engine (`TuneStamperEngine`), whose stamper every brief names (words `stamperSetup`). */
 export const TUNE_STAMPER_DATA = "stamper";
+/** The overlay's tag's `data-*` on a page whose build's dev server runs with no stamp (agent preview-stamp.ts): why, which the panel says of an element no place names (words `unstamped`). */
+export const TUNE_UNSTAMPED_DATA = "unstamped";
 /** An element's attribute the preview proxy puts where its `class` value is written alike at several places of the project's templates and nowhere else (agent served-stamp.ts): each place, `file:line:column:tag`, as JSON. The host traces each, and offers them as places (plan section 2). */
 export const TUNE_PLACES_ATTRIBUTE = "data-cawco-places";
 /**
