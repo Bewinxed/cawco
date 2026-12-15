@@ -192,9 +192,22 @@ interface Keeping {
   kind: TuneOffer<unknown>["kind"];
   plan: string;
   step: string;
+  /** The field's step the keep took: a newer one, pressed while it writes, waits on. */
+  took: string | undefined;
   /** The step a keep writes where it isn't the change's own: a Remove that adds the runner-up's class. */
   writes?: string;
 }
+
+/** The changes that wait on `element` past a keep of `kept`: each field's but the step the keep took. */
+const waitingPast = (
+  kept: readonly Keeping[],
+  { fields }: Pick<Held, "fields">
+): Held["fields"] =>
+  Object.fromEntries(
+    Object.entries(fields).filter(
+      ([key, step]) => !kept.some((one) => one.key === key && one.took === step)
+    )
+  );
 
 const PX_FRACTION = /(-?\d*\.\d+)px/gu;
 
@@ -943,7 +956,7 @@ export class TuneSession {
         firstPart !== undefined &&
         valueSaid(manualValueOf(nextToken) ?? "") ===
           valueSaid(firstPart.value));
-    const { [key]: _was, ...rest } = one.fields;
+    const { [key]: was, ...rest } = one.fields;
     if (
       !sameAsWritten &&
       this.#changesOf({ ...one, fields: { [key]: nextToken } }, null).length ===
@@ -951,7 +964,9 @@ export class TuneSession {
     ) {
       return;
     }
-    const fields = sameAsWritten ? rest : { ...rest, [key]: nextToken };
+    // While a keep writes the field's change, its written step is a change of what the keep leaves.
+    const takenAway = sameAsWritten && !(this.keeping && was !== undefined);
+    const fields = takenAway ? rest : { ...rest, [key]: nextToken };
     this.held = { ...this.held, [at]: { ...one, fields } };
     this.status = null;
     this.#preview(at);
@@ -1122,7 +1137,7 @@ export class TuneSession {
   #changesOf(
     one: Held,
     pointed: { key: FieldKey; step: string } | null
-  ): Omit<Keeping, "at" | "step">[] {
+  ): Omit<Keeping, "at" | "step" | "took">[] {
     const fields = { ...one.fields };
     if (pointed) {
       fields[pointed.key] = pointed.step;
@@ -1170,7 +1185,7 @@ export class TuneSession {
     key: FieldKey,
     parts: TunePart[],
     step: string
-  ): Omit<Keeping, "at" | "step">[] {
+  ): Omit<Keeping, "at" | "step" | "took">[] {
     const [property] = key.split(":") as [TuneProperty];
     const sides = removedSides(
       step,
@@ -1291,6 +1306,7 @@ export class TuneSession {
         ...each,
         at,
         step: each.writes ?? each.change.step,
+        took: one.fields[each.key],
       }))
     );
   }
@@ -1377,13 +1393,14 @@ export class TuneSession {
       if (!element) {
         continue;
       }
-      const fields = { ...element.fields };
       const pending = { ...element.pending };
       for (const one of group) {
-        delete fields[one.key];
         pending[one.key] = one.step;
       }
-      held = { ...held, [at]: { ...element, fields, pending } };
+      held = {
+        ...held,
+        [at]: { ...element, fields: waitingPast(group, element), pending },
+      };
       const ask = this.#next();
       this.#checks.set(ask, {
         at,
@@ -1476,7 +1493,7 @@ export class TuneSession {
       if (!element) {
         continue;
       }
-      const { [one.key]: _kept, ...fields } = element.fields;
+      const fields = waitingPast([one], element);
       held = { ...held, [one.at]: { ...element, fields } };
       // What the page still draws of it is written now: its check speaks for it.
       this.#drawn.delete(one.at);
