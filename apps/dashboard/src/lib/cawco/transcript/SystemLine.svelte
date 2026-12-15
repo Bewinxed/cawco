@@ -11,7 +11,6 @@
   import { showArtifact } from "#lib/cawco/artifact-api.js";
   import { revealPreview } from "#lib/cawco/stores/previews.svelte.js";
   import * as Collapsible from "#lib/components/ui/collapsible/index.js";
-  import { Facts } from "#lib/components/ui/facts/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import {
     IconArtifactCanvas,
@@ -317,16 +316,9 @@
   <div data-tx-rail data-slot="note" class="type-label text-tx-2 rail-row">
     <span class="inline-flex max-w-full rail-line">
       {@render noteHead(returnRecapWords.noteKind)}
-      {#if recap.worked}
-        <Facts
-          class="ms-space-1"
-          facts={returnRecapWords.worked(recap.worked)}
-          figures="tabular"
-        />
-      {/if}
     </span>
     <div class="mt-space-1 rail-hang">
-      <RecapRecords {recap} />
+      <RecapRecords instanceId={message?.instanceId ?? ""} {recap} />
     </div>
   </div>
 {:else if responses}

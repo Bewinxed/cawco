@@ -225,6 +225,7 @@ import type { SessionCommits } from "./session-commits";
 import type { SessionIdentities } from "./session-identity";
 import type { createSessionLifecycle } from "./session-lifecycle";
 import type { SessionPulls } from "./session-pulls";
+import type { SessionReplies } from "./session-replies";
 import type { SettingPick } from "./setting-pick-shapes";
 import type { SshTunnels } from "./ssh-tunnels";
 import type { createStartModelMoves } from "./start-model-moves";
@@ -1241,6 +1242,8 @@ export interface ClosureContext {
   sessionName: WorkItemCallsDeps["sessionName"];
   /** Who owns a pull or merge request: the session that opened it (session-pulls.ts). */
   sessionPulls: SessionPulls;
+  /** The first line of each reply a session wrote (session-replies.ts). */
+  sessionReplies: SessionReplies;
   sessionStartOf: (
     where: SessionLocation,
     signal: AbortSignal
