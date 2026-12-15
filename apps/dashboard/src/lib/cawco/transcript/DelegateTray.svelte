@@ -79,6 +79,7 @@
   import DelegateTail, { type TailNote } from "./DelegateTail.svelte";
   import { layoutScale } from "./grown";
   import { matchesSession } from "./present";
+  import { PULL_INK, PULL_WORDS } from "./pull-look";
   import {
     admit,
     cardVisible,
@@ -706,28 +707,6 @@
       return (row && stopWords(row)) ?? chip.item.stalled;
     }
     return chip.tone;
-  };
-  /** The standings a request's chip says in words: a read not made yet says none, and an empty cell would set the row's baseline (`pullNote`). */
-  const PULL_WORDS = OPEN_STANDINGS.filter(
-    (one) => sessionPullWords.standing[one] !== ""
-  );
-  /**
-   * A request's ink, by where it stands (core `pullStanding`), on its mark
-   * and its word alike: a reviewer's ask for changes waits on the person,
-   * failing checks or a failed read fail, running checks are live, an
-   * approval is done; waiting for review, a draft and a read not made yet
-   * are quiet. A merged or closed one ends as a delegate does (`mark`):
-   * the check, a closed one's in quiet ink.
-   */
-  const PULL_INK: Record<(typeof OPEN_STANDINGS)[number], string> = {
-    reading: "text-tx-2",
-    unread: "text-danger",
-    changes: "text-needs",
-    failed: "text-danger",
-    draft: "text-tx-2",
-    checks: "text-live",
-    approved: "text-success",
-    review: "text-tx-2",
   };
   const hrefOf = (item: TrayChild) =>
     item.pull?.url ??

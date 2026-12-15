@@ -4,11 +4,16 @@
 -- is put away as of when it was drawn: none comes up as a card now. The
 -- recap also tells what a session did itself: its ended turns, read by when
 -- they ended, the first line of each reply it wrote (`session_replies`), and
--- the commits its shell made, by their subjects (`session_commits`).
+-- the commits its shell made, by their subjects, where a push sent them and
+-- what each changed (`session_commits`).
 CREATE TABLE `session_commits` (
 	`instance_id` text NOT NULL,
 	`commit` text NOT NULL,
 	`subject` text,
+	`pushed_to` text,
+	`files` integer,
+	`added` integer,
+	`removed` integer,
 	`at` integer NOT NULL,
 	PRIMARY KEY(`instance_id`, `commit`)
 );

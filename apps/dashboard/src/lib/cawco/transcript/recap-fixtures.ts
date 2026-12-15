@@ -7,7 +7,9 @@
 import { RETURN_RECAP } from "@cawco/core/harness";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { type ReturnRecap, replyHeadline } from "@cawco/core/return-recap";
+import type { SessionPull } from "@cawco/core/session-pulls";
 import type { SessionQuestion } from "@cawco/core/session-questions";
+import type { Stage } from "@cawco/core/task-views";
 import { returnRecapWords } from "@cawco/core/words/return-recap";
 import type { Message } from "../types";
 
@@ -40,19 +42,45 @@ export const TASKS: Record<string, { stage: string; title: string }> = {
   },
 };
 
+/** The project's stages, as its stages.md reads: review wears its own look. */
+export const STAGES: Stage[] = [
+  { name: "todo", kind: "todo", hooks: {} },
+  { name: "in-progress", kind: "active", hooks: {} },
+  { name: "review", kind: "waiting", icon: "eye", color: "cyan", hooks: {} },
+  { name: "done", kind: "done", hooks: {} },
+];
+
 /** It worked through the night and needs nothing. */
 const COMMITS = [
-  ["Keep regional hamza spellings in the hamza rule", 55],
-  ["Put tanween on the letter before a final alif", 230],
-  ["No space before ، and ؛, one after", 410],
+  [
+    "Keep regional hamza spellings in the hamza rule",
+    55,
+    "3f9a1c2",
+    "main",
+    [3, 64, 12],
+  ],
+  [
+    "Put tanween on the letter before a final alif",
+    230,
+    "8b04de7",
+    "main",
+    [2, 41, 9],
+  ],
+  ["No space before ، and ؛, one after", 410, "c51e9a0", null, [1, 18, 4]],
 ] as const;
 
 export const WORKED: ReturnRecap = {
   ...NOTHING,
-  commits: COMMITS.map(([subject, minutes]) => ({
-    subject,
-    at: AWAY + minutes * 60_000,
-  })),
+  commits: COMMITS.map(
+    ([subject, minutes, sha, pushedTo, [files, added, removed]]) => ({
+      subject,
+      at: AWAY + minutes * 60_000,
+      sha,
+      stat: { files, added, removed },
+      url: `https://github.com/robinvale/arabic-lint/commit/${sha}`,
+      ...(pushedTo ? { pushedTo } : {}),
+    })
+  ),
   worked: { turns: 6, commits: 3 },
 };
 
@@ -80,7 +108,7 @@ export const BOTH: ReturnRecap = {
   ],
   moved: Object.entries(TASKS).map(([id, task], n) => ({
     task: `[${task.title}](cawco:task/cockpit/${id})`,
-    from: "todo",
+    from: n === 0 ? "in-progress" : "todo",
     to: task.stage,
     at: AWAY + (160 + n * 220) * 60_000,
   })),
@@ -120,11 +148,43 @@ export const QUESTIONS: SessionQuestion[] = [
 export const ASKED =
   "The rename touches 14 files outside the linter. Rename them in this change, or leave them for a second one?";
 
+/** A permission its turn waits on beside the question, which the composer leaves to the recap. */
+export const PUSH = "Push the linter branch to origin?";
+
+/** The pull requests the session owns, as its row on the board carries them: one opened in the night, one whose review moved. */
+const PULLS: SessionPull[] = [
+  {
+    url: "https://github.com/robinvale/arabic-lint/pull/41",
+    repo: "robinvale/arabic-lint",
+    ref: "#41",
+    title: "Spacing round Arabic punctuation",
+    state: "open",
+    checks: "green",
+    review: "approved",
+    problem: null,
+    ownedAt: AWAY + 420 * 60_000,
+    movedAt: AWAY + 500 * 60_000,
+  },
+  {
+    url: "https://github.com/robinvale/arabic-lint/pull/38",
+    repo: "robinvale/arabic-lint",
+    ref: "#38",
+    title: "Hamza placement by region",
+    state: "open",
+    checks: "green",
+    review: "changes",
+    problem: null,
+    ownedAt: AWAY - 26 * 60 * 60_000,
+    movedAt: AWAY + 300 * 60_000,
+  },
+];
+
 /** The rows the board holds: the session, then the delegates its links name. */
 export const rowsFor = (id: string): InstanceRow[] =>
   [[id, "Arabic linter"] as const, ...DELEGATES].map(
     ([one, title]) =>
       ({
+        ...(one === id ? { pulls: PULLS } : {}),
         id: one,
         cwd: "/home/you/cockpit",
         harness: "claude",

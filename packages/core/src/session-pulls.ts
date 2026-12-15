@@ -36,6 +36,8 @@ export const REVIEW_DECISIONS = [
 export interface SessionPull {
   /** Its checks on its head commit; null before they were read, or when it has none. */
   checks: ChecksState | null;
+  /** When its follow last found it changed (its state, checks or review), ms; null before it did. */
+  movedAt: number | null;
   /** When the session opened it, ms. */
   ownedAt: number;
   /** Why the hub could not read it, in the forge's words; null when it could. */
