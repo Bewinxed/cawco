@@ -95,6 +95,7 @@ import {
   TUNE_PICK,
   TUNE_PREVIEW,
   TUNE_SELECT,
+  TUNE_STAMPER_DATA,
   TUNE_WRITTEN,
   tuneClearOf,
   tuneKeptOf,
@@ -107,6 +108,11 @@ import { readDraft } from "@cawco/core/unsent-words";
 import { commentWords } from "@cawco/core/words/comments";
 import { cutShort } from "@cawco/core/words/helpers";
 import { pageWritesWords } from "@cawco/core/words/page-writes";
+import {
+  TUNE_STAMPER_ENGINES,
+  type TuneStamperEngine,
+} from "@cawco/core/words/tune";
+import { type Alone, startAlone } from "./alone";
 import { answerElsewhere } from "./answer-elsewhere";
 import { answerAsks } from "./answers";
 import { artifact, type Link } from "./artifact";
@@ -2964,9 +2970,14 @@ function stageAsks(): Record<string, (message: HostMessage) => void> {
   );
 }
 
+/** The engine the overlay's tag names whose stamper the page lacks (core `TUNE_STAMPER_DATA`); null for none or another. */
+const stamperOf = (said: string | null | undefined): TuneStamperEngine | null =>
+  TUNE_STAMPER_ENGINES.find((one) => one === said) ?? null;
+
 /** Tune (core stage-tune.ts): the element the person clicks, read, traced, drawn and checked once kept. */
 const tune = startTune({
   asWritten: tag?.hasAttribute(`data-${TUNE_AS_WRITTEN_DATA}`) ?? false,
+  stamper: stamperOf(tag?.getAttribute(`data-${TUNE_STAMPER_DATA}`)),
   own: (node) =>
     !!(
       node.nodeType === Node.ELEMENT_NODE
