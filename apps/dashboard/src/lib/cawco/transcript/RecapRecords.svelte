@@ -11,6 +11,7 @@
    */
   import { referenceRuns } from "@cawco/core/reference-faces";
   import type { ReturnRecap } from "@cawco/core/return-recap";
+  import { commonWords } from "@cawco/core/words/common";
   import { returnRecapWords } from "@cawco/core/words/return-recap";
   import type { Component } from "svelte";
   import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
@@ -150,6 +151,21 @@
           at: 0,
         }))
   );
+  /** What the session said, in order. */
+  const said = $derived(happened.filter((one) => one.mark === "reply"));
+  /** What changed, a changelog's sections in the order it reads: what landed, the commits, the tasks that moved; each in order. */
+  const changes = $derived(
+    (
+      [
+        ["landed", returnRecapWords.landed],
+        ["commit", returnRecapWords.commits],
+        ["moved", returnRecapWords.tasks],
+      ] as const
+    ).flatMap(([kind, name]) => {
+      const list = happened.filter((one) => one.mark === kind);
+      return list.length > 0 ? [{ kind, name, list }] : [];
+    })
+  );
   const agent = $derived(sessionAgentMark(instanceId));
 </script>
 
@@ -189,13 +205,18 @@
 {/snippet}
 
 <!-- Lines of one kind of news, each pressed whole where it opens somewhere. -->
-{#snippet lines(list: Happened[])}
-  <ol class="m-0 flex list-none flex-col p-0">
+{#snippet lines(list: Happened[], compact = false)}
+  <ol
+    class={cn(
+      "m-0 flex list-none flex-col p-0",
+      compact ? "type-meta" : "type-body"
+    )}
+  >
     {#each list as one (one.key)}
       <li class="flex flex-col">
         {#if one.open}
           <button
-            class="focus-inset press-tint -mx-space-2 flex items-start gap-space-2 rounded-sm border-none bg-transparent px-space-2 py-space-1 text-start type-body text-tx"
+            class="focus-inset press-tint -mx-space-2 flex items-start gap-space-2 rounded-sm border-none bg-transparent px-space-2 py-space-1 text-start text-inherit text-tx"
             data-recap-open
             onclick={one.open}
             type="button"
@@ -203,9 +224,7 @@
             {@render line(one)}
           </button>
         {:else}
-          <div
-            class="flex items-start gap-space-2 py-space-1 type-body text-tx"
-          >
+          <div class="flex items-start gap-space-2 py-space-1 text-tx">
             {@render line(one)}
           </div>
         {/if}
@@ -215,17 +234,50 @@
   </ol>
 {/snippet}
 
+<!-- A section: its quiet name over its lines. -->
+{#snippet section(name: string, list: Happened[], compact = false)}
+  <section class="flex min-w-0 flex-col gap-space-1">
+    <h3 class="m-0 type-meta text-tx-2">{name}</h3>
+    {@render lines(list, compact)}
+  </section>
+{/snippet}
+
+<!-- Two columns where the room holds them: what needs them and what the
+     session said on the leading side, and what changed on the other as a
+     changelog, compact, its sections in order; one column under that, in
+     the same order, what needs them first. -->
 {#if waiting.length + happened.length > 0}
   <div
-    class={cn("relative flex flex-col gap-space-3", className)}
+    class={cn(
+      "@container relative grid grid-cols-1 gap-space-4 @tiles-pair:grid-cols-(--recap-cols)",
+      className
+    )}
+    style:--recap-cols={changes.length > 0
+      ? "minmax(0, 3fr) minmax(0, 2fr)"
+      : "minmax(0, 1fr)"}
     {@attach highlight({ rows: "[data-recap-open]" })}
   >
-    <!-- What waits on them first, apart, then what happened in order. -->
-    {#if waiting.length > 0}
-      {@render lines(waiting)}
+    {#if waiting.length + said.length > 0}
+      <div class="flex min-w-0 flex-col gap-space-4">
+        {#if waiting.length > 0}
+          {@render section(
+            waits ? commonWords.needsYou : returnRecapWords.waited,
+            waiting
+          )}
+        {/if}
+        {#if said.length > 0}
+          {@render section(returnRecapWords.said, said)}
+        {/if}
+      </div>
     {/if}
-    {#if happened.length > 0}
-      {@render lines(happened)}
+    {#if changes.length > 0}
+      <div
+        class="flex min-w-0 flex-col gap-space-4 @tiles-pair:border-s @tiles-pair:border-line @tiles-pair:ps-space-4"
+      >
+        {#each changes as group (group.kind)}
+          {@render section(group.name, group.list, true)}
+        {/each}
+      </div>
     {/if}
   </div>
 {/if}
