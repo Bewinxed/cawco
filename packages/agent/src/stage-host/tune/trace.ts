@@ -126,6 +126,7 @@ import {
   PLAIN,
   reaches,
   readsStep,
+  rootOfClass,
   rootSwapped,
   servedAt,
   servedToken,
@@ -1093,46 +1094,91 @@ const sampleOf = (property: TuneProperty): string => {
   return property === "box-shadow" ? "0 1px 2px #123456" : "13px";
 };
 
-/** The class a value typed by hand is written as in `token`'s place (core `TunePlan.typed`): under its variants and importance, or in the variable it sets. */
-function typedAs(setter: ClassSetter, variants: string): string {
+/**
+ * The class a value typed by hand is written as in `token`'s place (core
+ * `TunePlan.typed`): under its variants and importance, in the variable it
+ * sets, or of `own`, its utility where that isn't the property's
+ * ({@link ownRootOf}).
+ */
+function typedAs(
+  setter: ClassSetter,
+  variants: string,
+  own: string | null
+): string {
   const { base } = baseOf(setter.token);
   if (setter.link.variable) {
     return `${variants}[${setter.link.variable}:{value}]`;
   }
   const bang = base.startsWith("!") || base.endsWith("!") ? "!" : "";
-  return `${variants}{class}${bang}`;
+  return `${variants}${own ? `${own}-[{value}]` : "{class}"}${bang}`;
 }
 
-/** What a value typed by hand declares beside itself once `plan` writes it (core `TunePreviewRule.typed`): a border's class sets its line style too. */
+/** The utility root of a class replaced whole that gives its own value to the part though it isn't the property's root for those sides (`space-y`, its children's margins); null for any other. */
+function ownRootOf(part: Part, setter: ClassSetter): string | null {
+  const { property, sides } = part.winner;
+  const tw = part.ctx.tw as Tailwind;
+  const root = rootOfClass(tw, setter.token);
+  if (!root || root === utilityRoot(property, sides)) {
+    return null;
+  }
+  const sample = sampleOf(property);
+  const longhand = longhandOf(property, sides[0] ?? "all");
+  const gives = writtenBy(tw, `${root}-[${sample.replaceAll(" ", "_")}]`)?.some(
+    (one) => reaches(one.property, longhand) && one.value.includes(sample)
+  );
+  return gives ? root : null;
+}
+
+/** A value typed by hand where a declaration reads it (core `TunePreviewRule.typed`). */
+const TYPED_VALUE = "{value}";
+/** How Tailwind prints {@link sampleOf}'s shadow: its colour left to a shadow colour class. */
+const SHADOW_SAMPLE = "0 1px 2px var(--tw-shadow-color, #123456)";
+
+/**
+ * What a value typed by hand declares beside itself once `plan` writes it
+ * (core `TunePreviewRule.typed`): a border's class sets its line style too.
+ * Where the class puts the value in one of its own, every declaration it
+ * gives, `{value}` standing for the value: a shadow's, beside the element's
+ * ring; `space-y`'s, which gives a child's top none of it.
+ */
 function typedBeside(part: Part, plan: TunePlan): [string, string][] {
   const { winner } = part;
   const longhands = winner.sides.map((side) =>
     longhandOf(winner.property, side)
   );
-  const written = writtenWith(
-    part,
-    plan,
-    manualStep(sampleOf(winner.property))
+  const sample = sampleOf(winner.property);
+  const written = writtenWith(part, plan, manualStep(sample));
+  const standing = (
+    written ? standingOf(part, written.made, written.beside) : []
+  )
+    .filter((one) => !one.property.startsWith("--"))
+    .map((one) => ({
+      property: one.property,
+      value: one.value
+        .replaceAll(SHADOW_SAMPLE, TYPED_VALUE)
+        .replaceAll(sample, TYPED_VALUE),
+    }));
+  const ofValue = (one: { property: string }): boolean =>
+    longhands.some((longhand) => reaches(one.property, longhand));
+  const within = standing.some(
+    (one) =>
+      ofValue(one) &&
+      one.value !== TYPED_VALUE &&
+      one.value.includes(TYPED_VALUE)
   );
-  const beside = written
-    ? standingOf(part, written.made, written.beside)
-        .filter(
-          (one) =>
-            !(
-              one.property.startsWith("--") ||
-              longhands.some((longhand) => reaches(one.property, longhand))
-            )
-        )
-        .map((one): [string, string] => [
-          one.property,
-          withThemeValues(
-            part.ctx.tw as Tailwind,
-            one.value,
-            written?.made ?? null
-          ),
-        ])
-    : [];
-  return [...beside, ...lineStyleOf(part)];
+  return [
+    ...standing
+      .filter((one) => within || !ofValue(one))
+      .map((one): [string, string] => [
+        one.property,
+        withThemeValues(
+          part.ctx.tw as Tailwind,
+          one.value,
+          written?.made ?? null
+        ),
+      ]),
+    ...lineStyleOf(part),
+  ];
 }
 
 /** The line style a write gives with a width it would otherwise hide ({@link styledKeys}); none for any other. */
@@ -2786,7 +2832,7 @@ function hitKeys(
   const presets = presetKeys(
     winner.property,
     winner.sides,
-    typedAs(setter, variants)
+    typedAs(setter, variants, whole ? ownRootOf(part, setter) : null)
   );
   if (whole) {
     const stepped = classKeys(steps, (step) =>
@@ -2987,7 +3033,11 @@ async function hitSource(
       text: text.slice(hit.literal.start, hit.literal.end),
     },
     write,
-    typed: typedAs(setter, baseOf(old).variants),
+    typed: typedAs(
+      setter,
+      baseOf(old).variants,
+      whole ? ownRootOf(part, setter) : null
+    ),
     keys,
     from: old,
     property: winner.property,
