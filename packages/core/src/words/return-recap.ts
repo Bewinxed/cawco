@@ -1,7 +1,8 @@
 /**
  * The person's return, as a session's transcript draws it (core
  * return-recap.ts): one line counting what moved of its records while they
- * were away, opening to each by its link.
+ * were away, opening to each by its link, with the button that wakes the
+ * session to tell them what it held for them (hub return-recap.ts `wake`).
  */
 
 import { andList } from "@cawco/providers/names";
@@ -15,6 +16,17 @@ const counted = (n: number, one: string, many: string): string =>
 export const returnRecapWords = {
   /** The kind the transcript's line is drawn under. */
   noteKind: "While you were away",
+  /** The line's button: the session is sent one turn to tell them what it held for them. */
+  wake: "Catch me up",
+  /** The person's press as their transcript draws the send it made (CawCo's notice, its line). */
+  woke: "Asked it to catch you up",
+  /** What the session reads of the press: the hub's words, the same every time. */
+  wakeText:
+    "The person is back from being away and asked you to catch them up. In your reply, tell them what you held for them while they were away: plan steps you finished or that wait on them, work that landed, and choices still open.",
+  /** A press on a line that already woke its session. */
+  wokeAlready: "This session was already asked to catch you up.",
+  /** A press on a line its session no longer keeps. */
+  gone: "This recap is no longer kept.",
   /** The line: what it is, then what it holds, counted (a note draws its title alone). */
   title: (recap: ReturnRecap): string =>
     `${returnRecapWords.noteKind}: ${andList([

@@ -5869,6 +5869,7 @@ const ReturnRecapShape = /* @__PURE__ */ builtOnUse(() =>
       ),
       since: z.number(),
       waiting: z.array(z.string()),
+      woke: z.string().optional(),
     }),
     "ReturnRecap",
     "packages/core/src/return-recap.ts"
