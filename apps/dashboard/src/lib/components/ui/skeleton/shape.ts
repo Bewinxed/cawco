@@ -12,9 +12,11 @@
  * changes, and the sheet shows the one that fits; drawn whole, the
  * transcript's turns were 42 layers in each of a grid's copies. The server
  * draws every layer, its sheet's container queries showing the one that
- * fits; a skeleton mounted once the page has hydrated builds the one it
- * fitted last here, which its first frame's delivery corrects before that
- * frame paints where its box has since changed width.
+ * fits; a skeleton mounted once the page has hydrated builds one layer and
+ * no sheet: the one its place fitted last here, else the one its piece
+ * fitted last anywhere on this page (a place keyed per item, the next
+ * session's), which its box's first measure corrects before its frame
+ * paints.
  */
 
 import { store, stored } from "#lib/platform/storage.js";
@@ -59,12 +61,20 @@ const fittedHere = new Map<string, string>(
     : layerEntriesOf(stored("local", LAYERS_KEY))
 );
 
-/** The layer this place last fitted in this browser (client only). */
-export const fittedLayer = (place: string): string | undefined =>
-  fittedHere.get(place);
+/** The layer each piece last fitted on this page, by its name (client only). */
+const fittedPiece = new Map<string, string>();
 
-/** Keeps the layer the place's box fits now, the newest last, for this browser's next mount. */
-export function rememberSkeletonLayer(place: string, layer: string): void {
+/** The layer this place last fitted in this browser, else its piece on this page (client only). */
+export const fittedLayer = (place: string, piece: string): string | undefined =>
+  fittedHere.get(place) ?? fittedPiece.get(piece);
+
+/** Keeps the layer the place's box fits now, the newest last, for this browser's next mount, and its piece's for the next place's. */
+export function rememberSkeletonLayer(
+  place: string,
+  piece: string,
+  layer: string
+): void {
+  fittedPiece.set(piece, layer);
   if (fittedHere.get(place) === layer) {
     return;
   }
