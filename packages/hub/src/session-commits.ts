@@ -4,15 +4,18 @@
  * (session-pulls.ts `observe`): a shell call that commits is kept by its id
  * until its result comes, and each commit git prints in the result is the
  * session's. One told to print nothing is known by its call, which fails
- * when there was nothing to commit. The person's return counts them
- * (return-recap.ts).
+ * when there was nothing to commit. A push in the same way marks the
+ * session's commits not pushed yet with the branch git says it updated. The
+ * person's return tells them (return-recap.ts).
  */
 
 import {
   commitsIn,
   commitsQuietly,
+  pushedIn,
   quietSubject,
   shellCommits,
+  shellPushes,
 } from "@cawco/core/session-commits";
 import type {
   NeutralAssistantMessage,
@@ -26,7 +29,7 @@ export interface SessionCommitsDeps {
 }
 
 export const createSessionCommits = ({ db }: SessionCommitsDeps) => {
-  /** Each session's shell calls that commit, by their tool_use id, until their result comes. */
+  /** Each session's shell calls that commit or push, by their tool_use id, until their result comes. */
   const committing = new Map<string, Map<string, string>>();
 
   /** A result of a kept call: each commit it names is the session's. */
@@ -46,14 +49,32 @@ export const createSessionCommits = ({ db }: SessionCommitsDeps) => {
     const printed = commitsIn(resultText(result.content)).map((one) => ({
       commit: one.sha,
       subject: one.subject || null,
+      files: one.stat?.files ?? null,
+      added: one.stat?.added ?? null,
+      removed: one.stat?.removed ?? null,
     }));
     const made =
       printed.length === 0 && !result.error && commitsQuietly(command)
-        ? [{ commit: result.id, subject: quietSubject(command) }]
+        ? [
+            {
+              commit: result.id,
+              subject: quietSubject(command),
+              files: null,
+              added: null,
+              removed: null,
+            },
+          ]
         : printed;
     const at = new Date();
-    for (const one of made) {
+    for (const one of shellCommits(command) ? made : []) {
       db.returnRecap.noteCommit({ instanceId, ...one, at });
+    }
+    // A push git printed went where it says; one told to print nothing, or
+    // that failed, says nothing the hub can read.
+    for (const branch of shellPushes(command)
+      ? pushedIn(resultText(result.content))
+      : []) {
+      db.returnRecap.notePush(instanceId, branch, at);
     }
   };
 
@@ -64,7 +85,10 @@ export const createSessionCommits = ({ db }: SessionCommitsDeps) => {
   ): void => {
     for (const block of message.message.content) {
       const command = block.type === "tool_use" ? commandOf(block.input) : "";
-      if (block.type === "tool_use" && shellCommits(command)) {
+      if (
+        block.type === "tool_use" &&
+        (shellCommits(command) || shellPushes(command))
+      ) {
         const calls = committing.get(instanceId) ?? new Map<string, string>();
         calls.set(block.id, command);
         committing.set(instanceId, calls);

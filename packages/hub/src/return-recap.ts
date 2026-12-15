@@ -58,6 +58,7 @@ import type { HubLineMessage } from "./compaction";
 import type { DbShape } from "./db";
 import type { AwayStretch } from "./db/presence";
 import type { RecapLine } from "./db/session-lines";
+import { recordsProjectOf } from "./records-project";
 import { talksWithPerson } from "./roles";
 
 export interface ReturnRecapDeps {
@@ -65,6 +66,8 @@ export interface ReturnRecapDeps {
     DbShape,
     | "asks"
     | "getInstancesByIds"
+    | "project"
+    | "workItem"
     | "noteRecapLine"
     | "recapLinesOf"
     | "recapsStanding"
@@ -102,6 +105,9 @@ const standingContent = (content: string): string => {
  * saying whether it stands over the composer: the same on the live stream
  * and a later transcript read.
  */
+/** A commit's name as git prints it, which a page on its forge takes; a quiet one is known by its call. */
+const SHA = /^[0-9a-f]{7,64}$/u;
+
 export const recapLine = (
   row: { sessionId: string | null },
   line: RecapLine
@@ -263,6 +269,51 @@ export const createReturnRecap = (deps: ReturnRecapDeps) => {
     }
   };
 
+  /**
+   * Commit `sha`'s page on the forge of session `instanceId`'s project: its
+   * one linked repository's (`host/owner/repo`, projects.ts
+   * `normaliseRemote`), GitLab's under `/-/`. None for a project linked to
+   * no forge or to several, where which one holds the commit is not known.
+   */
+  const commitPage = (instanceId: string, sha: string): string | undefined => {
+    const [row] = db.getInstancesByIds([instanceId]);
+    const links = row
+      ? (db.project(recordsProjectOf(db, row))?.links ?? []).filter(
+          (link) => link.includes("/") && !link.startsWith("cawco/")
+        )
+      : [];
+    const [remote] = links;
+    if (!remote || links.length > 1) {
+      return;
+    }
+    const host = remote.split("/")[0] ?? "";
+    return `https://${remote}/${host.includes("gitlab") ? "-/" : ""}commit/${sha}`;
+  };
+
+  /** A commit as the card tells it: its subject, when, its short name, where it was pushed, and its forge page; none for one with no subject. */
+  const commitTold = (made: {
+    at: Date;
+    commit: string;
+    instanceId: string;
+    pushedTo: string | null;
+    stat: { added: number; files: number; removed: number } | null;
+    subject: string | null;
+  }): NonNullable<ReturnRecap["commits"]>[number] | undefined => {
+    if (!made.subject) {
+      return;
+    }
+    const sha = SHA.test(made.commit) ? made.commit : undefined;
+    const url = sha ? commitPage(made.instanceId, sha) : undefined;
+    return {
+      subject: made.subject,
+      at: made.at.getTime(),
+      ...(sha ? { sha } : {}),
+      ...(made.pushedTo ? { pushedTo: made.pushedTo } : {}),
+      ...(made.stat ? { stat: made.stat } : {}),
+      ...(url ? { url } : {}),
+    };
+  };
+
   /** What each session did itself from `since` to `back`, on the recap `own` finds for it: the turns it ended, and the commits it made, by subject. */
   const ownWork = (
     since: Date,
@@ -283,11 +334,9 @@ export const createReturnRecap = (deps: ReturnRecapDeps) => {
       const one = own(made.instanceId);
       if (one) {
         worked(one).commits += 1;
-        if (made.subject) {
-          one.commits = [
-            ...(one.commits ?? []),
-            { subject: made.subject, at: made.at.getTime() },
-          ];
+        const told = commitTold(made);
+        if (told) {
+          one.commits = [...(one.commits ?? []), told];
         }
       }
     }

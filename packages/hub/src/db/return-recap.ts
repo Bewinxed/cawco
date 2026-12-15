@@ -13,6 +13,7 @@ import {
   eq,
   gte,
   isNotNull,
+  isNull,
   like,
   lt,
   lte,
@@ -66,7 +67,14 @@ export interface ReturnRecapDb {
   readonly commitsBetween: (
     from: Date,
     to: Date
-  ) => { at: Date; instanceId: string; subject: string | null }[];
+  ) => {
+    at: Date;
+    commit: string;
+    instanceId: string;
+    pushedTo: string | null;
+    stat: { added: number; files: number; removed: number } | null;
+    subject: string | null;
+  }[];
   /**
    * The sessions that hear of task `taskId` of `projectId`: each whose plan
    * names it or one of its to-dos, and each that started work on it.
@@ -77,9 +85,13 @@ export interface ReturnRecapDb {
   /** The tasks' moves between `from` and `to`, oldest first. */
   readonly movesBetween: (from: Date, to: Date) => TaskMoveRow[];
   /** Keeps a commit a session made, once, and lets go of those past {@link TASK_MOVES_KEPT_DAYS} days. */
-  readonly noteCommit: (row: typeof sessionCommits.$inferSelect) => void;
+  readonly noteCommit: (
+    row: Omit<typeof sessionCommits.$inferSelect, "pushedTo">
+  ) => void;
   /** Keeps a task's move, and lets go of those past {@link TASK_MOVES_KEPT_DAYS} days. */
   readonly noteMove: (row: TaskMoveRow) => void;
+  /** A push of session `instanceId`'s sent what it had committed up to `at` to `branch`: each such commit not pushed yet is marked so. */
+  readonly notePush: (instanceId: string, branch: string, at: Date) => void;
   /** Keeps a reply a session wrote, once, and lets go of those past {@link TASK_MOVES_KEPT_DAYS} days. */
   readonly noteReply: (row: typeof sessionReplies.$inferSelect) => void;
   /** The replies the sessions wrote between `from` and `to`, oldest first: whose, its first line, its record, and when. */
@@ -100,6 +112,18 @@ export const returnRecapDb = (db: BunSQLiteDatabase): ReturnRecapDb => ({
     db.insert(taskMoves).values(row).onConflictDoNothing().run();
     db.delete(taskMoves)
       .where(lt(taskMoves.at, keptSince(row.at)))
+      .run();
+  },
+  notePush: (instanceId, branch, at) => {
+    db.update(sessionCommits)
+      .set({ pushedTo: branch })
+      .where(
+        and(
+          eq(sessionCommits.instanceId, instanceId),
+          isNull(sessionCommits.pushedTo),
+          lte(sessionCommits.at, at)
+        )
+      )
       .run();
   },
   noteCommit: (row) => {
@@ -130,13 +154,25 @@ export const returnRecapDb = (db: BunSQLiteDatabase): ReturnRecapDb => ({
     db
       .select({
         instanceId: sessionCommits.instanceId,
+        commit: sessionCommits.commit,
         subject: sessionCommits.subject,
+        pushedTo: sessionCommits.pushedTo,
+        files: sessionCommits.files,
+        added: sessionCommits.added,
+        removed: sessionCommits.removed,
         at: sessionCommits.at,
       })
       .from(sessionCommits)
       .where(and(gte(sessionCommits.at, from), lte(sessionCommits.at, to)))
       .orderBy(sessionCommits.at)
-      .all(),
+      .all()
+      .map(({ files, added, removed, ...made }) => ({
+        ...made,
+        stat:
+          files === null
+            ? null
+            : { files, added: added ?? 0, removed: removed ?? 0 },
+      })),
   turnsBetween: (from, to) =>
     db
       .select({ instanceId: completedTurns.instanceId, n: count() })
