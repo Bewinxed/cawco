@@ -100,8 +100,10 @@ import {
   chainOf,
   flatParent,
   type Link,
+  pointedLonghands,
   type Reached,
   type Read,
+  type ReadEnv,
   read,
   readImportant,
   readMany,
@@ -662,6 +664,79 @@ function measureRaw(
     return styleOf(probe).getPropertyValue(name);
   } finally {
     probe.remove();
+  }
+}
+
+/** The style a longhand needs beside it to show its value on a measure node: a width, its line's style. */
+const SHOWS_WITH: Record<string, [string, string]> = {
+  "border-top-width": ["border-top-style", "solid"],
+  "border-right-width": ["border-right-style", "solid"],
+  "border-bottom-width": ["border-bottom-style", "solid"],
+  "border-left-width": ["border-left-style", "solid"],
+  "outline-width": ["outline-style", "solid"],
+};
+
+/**
+ * The element's values at rest, where the pick's own pointer state
+ * changes them (a `hover:` class on the element or an ancestor): the read
+ * names the setter at rest, so the value shown with it is that setter's,
+ * resolved where it is held (its `var()`s read there), in one append per
+ * holder; into `said.values`, which the parts and their winners read.
+ */
+function readAtRest(env: ReadEnv, el: Element, said: Read): void {
+  for (const [holder, values] of restSettersOf(env, el, said)) {
+    for (const [longhand, value] of measuredAt(holder, values)) {
+      said.values.set(longhand, value);
+    }
+  }
+}
+
+/** The setter the read names at rest for each longhand the pointer changes, by the element that holds it: its value as declared. */
+function restSettersOf(
+  env: ReadEnv,
+  el: Element,
+  said: Read
+): Map<Element, [string, string][]> {
+  const byHolder = new Map<Element, [string, string][]>();
+  for (const longhand of pointedLonghands(env, el, said)) {
+    const answer = said.answers.get(longhand);
+    const link = answer?.kind === "chain" ? answer.links[0] : undefined;
+    const setter = link?.setter;
+    if (link && setter) {
+      const text =
+        setter.kind === "rule" ? setter.declaration.value : setter.value;
+      const holder = link.holder ?? el;
+      byHolder.set(holder, [...(byHolder.get(holder) ?? []), [longhand, text]]);
+    }
+  }
+  return byHolder;
+}
+
+/** Declared values computed where `holder` resolves them, on one measure node inside it: each longhand's computed value. */
+function measuredAt(
+  holder: Element,
+  values: [string, string][]
+): [string, string][] {
+  const wrap = wrapIn(holder);
+  const node = holder.ownerDocument.createElement("cawco-tune-measure");
+  node.style.cssText = MEASURE_STYLE;
+  for (const [longhand, text] of values) {
+    const shows = SHOWS_WITH[longhand];
+    if (shows) {
+      node.style.setProperty(...shows);
+    }
+    node.style.setProperty(longhand, text);
+  }
+  wrap.append(node);
+  holder.append(wrap);
+  try {
+    const style = styleOf(node);
+    return values.flatMap(([longhand]): [string, string][] => {
+      const value = style.getPropertyValue(longhand);
+      return value ? [[longhand, value]] : [];
+    });
+  } finally {
+    wrap.remove();
   }
 }
 
@@ -2025,8 +2100,10 @@ export function startTune(deps: TuneDeps) {
     if (!(said && (await between(live)))) {
       return;
     }
-    // Task 1b, its own: the proofs' reads (the slot, the runner-ups), which need nothing of the host; the parts' winners carry the runner-ups to it.
-    readProofs(envFor(), el, said);
+    // Task 1b, its own: the proofs' reads (the slot, the runner-ups), which need nothing of the host; the parts' winners carry the runner-ups to it. And the values the pointer changes, read at rest.
+    const env = envFor();
+    readProofs(env, el, said);
+    readAtRest(env, el, said);
     if (!(await between(live))) {
       return;
     }
