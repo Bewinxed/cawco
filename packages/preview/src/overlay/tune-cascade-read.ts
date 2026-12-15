@@ -832,14 +832,18 @@ export interface Reached {
 /**
  * Many elements read at once (a drawing's gate, 3.5a.1): every chain marked
  * in one go, so the batch pays one recalculation; with `trial`, the slot
- * tried on each; with `off`, that rule left out of each for its runner-up,
- * and with `gone`, every rule of that class.
+ * tried on each; with `off`, those rules left out of each for its
+ * runner-up, and with `gone`, every rule of that class.
  */
 export function readMany(
   env: ReadEnv,
   els: readonly Element[],
   longhands: readonly string[],
-  options: { gone?: string | null; off: Entry | null; trial: boolean }
+  options: {
+    gone?: string | null;
+    off: readonly Entry[] | null;
+    trial: boolean;
+  }
 ): Map<Element, Reached> {
   const out = new Map<Element, Reached>();
   const { flows, unmark } = mark(env, els);
@@ -876,18 +880,28 @@ export function readMany(
   return out;
 }
 
-/** Each read element's runner-up for `longhands`, with rule `entry` left out of every one of them at once, and past the other rules it goes with: those Tailwind prints beside it, or every one of class `gone` ({@link pastOwnClass}). */
+/** Each read element's runner-up for `longhands`, with rules `entries` left out of every one of them at once, and past the other rules the one that wins on it goes with: those Tailwind prints beside it, or every one of class `gone` ({@link pastOwnClass}). */
 function runnersUpOff(
   reader: Reader,
   out: Map<Element, Reached>,
   longhands: readonly string[],
-  entry: Entry,
+  entries: readonly Entry[],
   gone: string | null
 ): void {
-  const off = offOf(entry.number);
+  const offs = entries.map(({ number }) => offOf(number));
   for (const el of out.keys()) {
-    el.setAttribute(off, "");
+    for (const off of offs) {
+      el.setAttribute(off, "");
+    }
   }
+  const winnerOn = ({ owns }: Reached, longhand: string): Entry | undefined => {
+    const own = owns.get(longhand);
+    return (
+      entries.find(
+        (one) => own?.kind === "rule" && own.declaration.entry === one
+      ) ?? entries[0]
+    );
+  };
   reader.fresh();
   for (const [el, reached] of out) {
     for (const longhand of longhands) {
@@ -897,17 +911,19 @@ function runnersUpOff(
   pastOwnClass(
     reader,
     [...out].flatMap(([el, reached]) =>
-      longhands.map((longhand) => ({
-        el,
-        longhand,
-        runnersUp: reached.runnersUp,
-        winner: entry,
-      }))
+      longhands.flatMap((longhand) => {
+        const winner = winnerOn(reached, longhand);
+        return winner
+          ? [{ el, longhand, runnersUp: reached.runnersUp, winner }]
+          : [];
+      })
     ),
     gone ? (_, other) => ofClass(gone, other) : oneRule
   );
   for (const el of out.keys()) {
-    el.removeAttribute(off);
+    for (const off of offs) {
+      el.removeAttribute(off);
+    }
   }
 }
 
