@@ -1122,8 +1122,13 @@ function ownRootOf(part: Part, setter: ClassSetter): string | null {
   }
   const sample = sampleOf(property);
   const longhand = longhandOf(property, sides[0] ?? "all");
-  const gives = writtenBy(tw, `${root}-[${sample.replaceAll(" ", "_")}]`)?.some(
-    (one) => reaches(one.property, longhand) && one.value.includes(sample)
+  // Not as a variable's fallback, which gives nothing where the variable is set (a concentric corner's).
+  const fallback = `, ${sample})`;
+  const written = writtenBy(tw, `${root}-[${sample.replaceAll(" ", "_")}]`);
+  const gives = written?.some(
+    (one) =>
+      reaches(one.property, longhand) &&
+      one.value.replaceAll(fallback, ")").includes(sample)
   );
   return gives ? root : null;
 }
@@ -1154,6 +1159,7 @@ function typedBeside(part: Part, plan: TunePlan): [string, string][] {
     .map((one) => ({
       property: one.property,
       value: one.value
+        .replace(IMPORTANT_TAIL, "")
         .replaceAll(SHADOW_SAMPLE, TYPED_VALUE)
         .replaceAll(sample, TYPED_VALUE),
     }));
@@ -1856,14 +1862,17 @@ const NOT_NOTE = /^not /u;
 const conditionOf = (note: string): string =>
   note.replace(VARIANT_NOTE, "$1").replace(NOT_NOTE, "");
 
-/** A preview the page can draw before its stylesheet has what it reads ({@link withThemeValues}): each step's CSS, whatever it is written in. */
+/** A preview the page can draw before its stylesheet has what it reads ({@link withThemeValues}): each step's CSS, whatever it is written in, and its value alone: the page draws every one important. */
 function drawable(ctx: Ctx, preview: TunePreviewRule): TunePreviewRule {
   const { tw } = ctx;
   if (!tw) {
     return preview;
   }
   const given = (declarations: [string, string][]): [string, string][] =>
-    declarations.map(([name, value]) => [name, withThemeValues(tw, value)]);
+    declarations.map(([name, value]) => [
+      name,
+      withThemeValues(tw, value.replace(IMPORTANT_TAIL, "")),
+    ]);
   return {
     ...preview,
     steps: Object.fromEntries(
