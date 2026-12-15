@@ -236,7 +236,7 @@ function utilityWins(
       ? { wins: true }
       : { wins: false, code: "beaten", by: trial ? shownSetter(trial) : "" };
   }
-  return winnersShape(input.winner, inner, target)
+  return winnersShape(input.winner, bare, target)
     ? { wins: true }
     : { wins: false, code: "shape", by: "" };
 }
@@ -257,10 +257,10 @@ function bareOf(inner: string[], target: Element): string[] | null {
   return bare;
 }
 
-/** Whether a step rule has the winner's own shape: the same frames and selector but for the class (true by the read, as in its place). */
+/** Whether a step rule (`bare`, its frames that place it in the cascade) has the winner's own shape: the same frames and selector but for the one class each names alone, the winner's on the element (true by the read, as in its place). */
 function winnersShape(
   winner: Setter | null,
-  inner: string[],
+  bare: string[],
   target: Element
 ): boolean {
   if (winner?.kind !== "rule") {
@@ -270,14 +270,27 @@ function winnersShape(
   const theirs = fromUtilities(
     entry.kind === "style" ? [...entry.path, entry.selector] : entry.path
   );
-  const mine = new Set(classesIn(inner[0] ?? "").slice(0, 1));
-  const held = new Set(
-    classesIn(entry.selector).filter((one) => target.classList.contains(one))
-  );
+  const standing = theirs && bareOf(theirs, target);
+  if (!standing) {
+    return false;
+  }
+  const named = (frames: string[]) =>
+    new Set(
+      frames
+        .filter((one) => !one.startsWith("@"))
+        .flatMap((one) => classesIn(one))
+    );
+  const own = named(standing);
+  const step = named(bare);
+  const mine = new Set([...step].filter((one) => !own.has(one)));
+  const held = new Set([...own].filter((one) => !step.has(one)));
+  const [gone] = held;
   return (
-    theirs !== null &&
-    held.size > 0 &&
-    shapeOf(theirs, held) === shapeOf(inner, mine)
+    mine.size === 1 &&
+    held.size === 1 &&
+    gone !== undefined &&
+    target.classList.contains(gone) &&
+    shapeOf(standing, held) === shapeOf(bare, mine)
   );
 }
 
