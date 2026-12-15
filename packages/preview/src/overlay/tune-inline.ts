@@ -81,8 +81,9 @@ export function withInline<T>(
   }
 }
 
-/** One longhand of an element to compute with a declaration on it. */
+/** One longhand of an element to compute with a declaration on it, and those that stand beside it then. */
 export interface Tried {
+  beside?: [string, string][];
   declaration: Declaration;
   el: Element;
   longhand: string;
@@ -125,7 +126,11 @@ export function computedWith(tries: readonly Tried[]): string[] {
   for (const round of rounds) {
     const wanted = new Map<Element, Declaration[]>();
     for (const one of round) {
-      wanted.set(one.el, [...(wanted.get(one.el) ?? []), one.declaration]);
+      wanted.set(one.el, [
+        ...(wanted.get(one.el) ?? []),
+        one.declaration,
+        ...(one.beside ?? []),
+      ]);
     }
     withInline(wanted, () => {
       for (const one of round) {
