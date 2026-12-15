@@ -18,6 +18,7 @@ import {
   arbitraryClassOf,
   emptyGripStates,
   isColorProperty,
+  isRemoveStep,
   manualValueOf,
   TUNE_CHECKED,
   TUNE_CLEAR,
@@ -33,10 +34,8 @@ import {
   type TuneChange,
   type TuneKeep,
   type TuneMark,
-  type TuneOffer,
   type TunePart,
   type TuneProperty,
-  type TuneReached,
   type TuneScope,
   type TuneSelection,
   type TuneSide,
@@ -665,20 +664,9 @@ export class TuneBench {
     return { step: null, set: rounded, off: rounded };
   }
 
-  /** The trace's answer on the element's own measures: each step resolved on it, each value as it computes, each reach counted on the drawing. */
+  /** The trace's answer on the element's own measures: each step resolved on it, each value as it computes. */
   #measured(one: Chosen, selection: TuneSelection): TuneSelection {
     const style = getComputedStyle(one.el);
-    const reach = this.#reachOf(one.el);
-    const counted = (
-      offer: TuneOffer<TuneReached>
-    ): TuneOffer<TuneReached> => ({
-      ...offer,
-      sources: offer.sources.map((source) => ({
-        ...source,
-        here: reach.length,
-        graph: reach.length,
-      })),
-    });
     return {
       ...selection,
       properties: selection.properties.map((read) => {
@@ -703,13 +691,6 @@ export class TuneBench {
               ...part,
               value,
               ...(matched ?? {}),
-              offers: {
-                ...part.offers,
-                change: {
-                  line: counted(part.offers.change.line),
-                  every: counted(part.offers.change.every),
-                },
-              },
             };
           }),
         };
@@ -804,7 +785,33 @@ export class TuneBench {
     this.#glide(affected);
     this.#paint(affected);
     queueMicrotask(() =>
-      this.#deps.hear({ type: TUNE_PREVIEWED, ask, id, failed: [] })
+      this.#deps.hear({
+        type: TUNE_PREVIEWED,
+        ask,
+        id,
+        failed: [],
+        moves: this.#writesAll(one, changes) ? reach.length : null,
+      })
+    );
+  }
+
+  /** Whether changes wait and Tune writes every one itself: who they move is known then, as the page knows it. */
+  #writesAll(one: Chosen, changes: TuneChange[]): boolean {
+    return (
+      changes.length > 0 &&
+      changes.every((change) =>
+        one.selection.properties
+          .find((read) => read.property === change.property)
+          ?.parts.some((part) => {
+            const offers = isRemoveStep(change.step)
+              ? part.offers.remove
+              : part.offers.change;
+            return (
+              part.sides.join() === change.sides.join() &&
+              offers[change.scope]?.kind === "write"
+            );
+          })
+      )
     );
   }
 
