@@ -33,7 +33,11 @@ interface TailwindCache {
   /** Whether one class is written after another, by `next\0before`. */
   order: Map<string, boolean>;
   parsed: Map<string, readonly Candidate[]>;
+  /** The values a class's CSS registers its own variables with, by class. */
+  registered: Map<string, ReadonlyMap<string, string>>;
   step: Map<string, string | null>;
+  /** A theme token's value, by token; null for one the theme doesn't declare. */
+  themeValue: Map<string, string | null>;
   /** The tokens a class's declaration reads, by `class\0property\0value`. */
   tokens: Map<string, Tokens>;
   written: Map<string, Written[] | null>;
@@ -49,7 +53,9 @@ function cacheOf(tw: Tailwind): TailwindCache {
       css: new Map(),
       order: new Map(),
       parsed: new Map(),
+      registered: new Map(),
       step: new Map(),
+      themeValue: new Map(),
       tokens: new Map(),
       written: new Map(),
     };
@@ -333,20 +339,25 @@ const THEME_READ = /var\((--[\w-]+)\)/gu;
 const REGISTERED = /@property\s+(--[\w-]+)\s*\{([^{}]*)\}/gu;
 const INITIAL_VALUE = /initial-value:\s*([^;}]+)/u;
 
-/** The value class `candidate` registers its variable `name` with (`solid` for `border-2`'s `--tw-border-style`), in the `@property` its CSS brings; null for none. */
-function registeredValueOf(
+/** The values class `candidate` registers its own variables with (`solid` for `border-2`'s `--tw-border-style`), in each `@property` its CSS brings. */
+function registeredBy(
   tw: Tailwind,
-  candidate: string,
-  name: string
-): string | null {
-  for (const [, registered, body] of (cssOf(tw, candidate) ?? "").matchAll(
-    REGISTERED
-  )) {
-    if (registered === name) {
-      return body?.match(INITIAL_VALUE)?.[1]?.trim() ?? null;
-    }
+  candidate: string
+): ReadonlyMap<string, string> {
+  const { registered } = cacheOf(tw);
+  let had = registered.get(candidate);
+  if (!had) {
+    had = new Map(
+      [...(cssOf(tw, candidate) ?? "").matchAll(REGISTERED)].flatMap(
+        ([, name, body]): [string, string][] => {
+          const value = body?.match(INITIAL_VALUE)?.[1]?.trim();
+          return name && value ? [[name, value]] : [];
+        }
+      )
+    );
+    registered.set(candidate, had);
   }
-  return null;
+  return had;
 }
 
 /**
@@ -366,7 +377,9 @@ export const withThemeValues = (
     const value = within.includes(name)
       ? null
       : (themeValueOf(tw, name) ??
-        (candidate === null ? null : registeredValueOf(tw, candidate, name)));
+        (candidate === null
+          ? null
+          : (registeredBy(tw, candidate).get(name) ?? null)));
     return value === null
       ? read
       : `var(${name}, ${withThemeValues(tw, value, candidate, [...within, name])})`;
@@ -374,6 +387,16 @@ export const withThemeValues = (
 
 /** A theme token's value as the project's theme declares it (`8px` for `--radius-sm`); null for a token the theme doesn't declare. */
 export function themeValueOf(tw: Tailwind, token: string): string | null {
+  const { themeValue } = cacheOf(tw);
+  let had = themeValue.get(token);
+  if (had === undefined) {
+    had = readThemeValue(tw, token);
+    themeValue.set(token, had);
+  }
+  return had;
+}
+
+function readThemeValue(tw: Tailwind, token: string): string | null {
   const name = token.slice(2);
   for (let at = name.indexOf("-"); at > 0; at = name.indexOf("-", at + 1)) {
     const value = tw.system.theme
