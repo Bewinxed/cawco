@@ -806,6 +806,24 @@ const holdsPlace = (
   return vue !== undefined && keys.includes(callKey(vue, one.root));
 };
 
+/** Whether `at` is drawn at a call reach's line, from its use site. */
+const drawnFrom = (
+  at: Element,
+  root: string,
+  reach: Extract<TuneReachRule, { kind: "call" }>
+): boolean => {
+  const own = stampOf(at);
+  return (
+    own !== null &&
+    keyOf(own, root) === keyOf(reach.stamp, root) &&
+    holdsPlace(
+      callsOf(at).map((each) => callKey(each, root)),
+      { el: at, root },
+      reach.call
+    )
+  );
+};
+
 /** Every element drawn at `key`, found by a native selector (its tag, the classes it must carry) and then its stamp. */
 const stamped = (key: string, root: string, selector: string): Element[] =>
   documents().flatMap((doc) =>
@@ -2551,16 +2569,7 @@ export function startTune(deps: TuneDeps) {
           reach.signature.every((name) => at.classList.contains(name))
         );
       case "call": {
-        const mine = stampOf(one.el);
-        return (
-          mine !== null &&
-          own === keyOf(mine, root) &&
-          holdsPlace(
-            callsOf(at).map((each) => callKey(each, root)),
-            one,
-            reach.call
-          )
-        );
+        return drawnFrom(at, root, reach);
       }
       case "stamps": {
         if (!at.classList.contains(reach.token)) {
@@ -2601,7 +2610,11 @@ export function startTune(deps: TuneDeps) {
       const tag = one.tags.get(keyOf(reach.stamp, one.root));
       selector = `${tag ? CSS.escape(tag) : "*"}${reach.signature.map((name) => `.${CSS.escape(name)}`).join("")}`;
     } else if (reach.kind === "call") {
-      selector = CSS.escape(one.el.localName);
+      // The one it names is the chosen element, or one that hands it the value.
+      const named = [one.el, ...handersOf(one.el, one.read)].find((each) =>
+        drawnFrom(each, one.root, reach)
+      );
+      selector = CSS.escape((named ?? one.el).localName);
     } else if (reach.kind === "stamps") {
       selector = `.${CSS.escape(reach.token)}`;
     } else {
