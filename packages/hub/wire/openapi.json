@@ -18893,71 +18893,6 @@
         }
       }
     },
-    "/api/instances/{id}/recaps/{line}/wake": {
-      "post": {
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "line",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "operationId": "postApiInstancesByIdRecapsByLineWake",
-        "responses": {
-          "200": {
-            "description": "postApiInstancesByIdRecapsByLineWake 200",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/postApiInstancesByIdRecapsByLineWake200"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "postApiInstancesByIdRecapsByLineWake 404",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/postApiInstancesByIdRecapsByLineWake404"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "postApiInstancesByIdRecapsByLineWake 409",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/postApiInstancesByIdRecapsByLineWake409"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "postApiInstancesByIdRecapsByLineWake 422",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/postApiInstancesByIdRecapsByLineWake422"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/instances/{id}/transcript": {
       "get": {
         "parameters": [
@@ -62645,6 +62580,29 @@
               ]
             }
           },
+          "replies": {
+            "description": "The replies the session wrote meanwhile, oldest first: each one's first line, its record in the transcript, and when, ms. Absent when it wrote none (and on a recap kept before the hub kept them).",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "number"
+                },
+                "line": {
+                  "type": "string"
+                },
+                "record": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "at",
+                "line",
+                "record"
+              ]
+            }
+          },
           "since": {
             "description": "When they went away, ms epoch on the hub's clock.",
             "type": "number"
@@ -62660,10 +62618,6 @@
             "items": {
               "type": "string"
             }
-          },
-          "woke": {
-            "description": "The send that woke the session to catch the person up, once they asked\nfrom its card (hub return-recap.ts `wake`): its uuid. Absent until then,\nand a recap asks it once.",
-            "type": "string"
           },
           "worked": {
             "description": "What the session did itself meanwhile: the turns it ended and the commits it made. Absent when it did neither.",
@@ -66073,7 +66027,7 @@
             "type": "string"
           },
           "line": {
-            "description": "The newest one's line on the session's row: what Catch me up and the card's Close name it by.",
+            "description": "The newest one's line on the session's row: what the card's Close names it by.",
             "type": "string"
           },
           "recap": {
@@ -171048,166 +171002,6 @@
         ]
       },
       "postApiInstancesByIdRecapsByLinePutAway422": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "string",
-            "enum": [
-              "unknown-fields"
-            ]
-          },
-          "detail": {
-            "type": "string"
-          },
-          "instance": {
-            "type": "string"
-          },
-          "status": {
-            "type": "number",
-            "enum": [
-              422
-            ]
-          },
-          "title": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "detail",
-          "status",
-          "title",
-          "type"
-        ]
-      },
-      "postApiInstancesByIdRecapsByLineWake200": {
-        "type": "object",
-        "properties": {
-          "send": {
-            "type": "string",
-            "pattern": "^.*-.*-.*-.*-.*$"
-          }
-        },
-        "required": [
-          "send"
-        ]
-      },
-      "postApiInstancesByIdRecapsByLineWake404": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "string",
-            "enum": [
-              "recap-gone"
-            ]
-          },
-          "detail": {
-            "type": "string"
-          },
-          "instance": {
-            "type": "string"
-          },
-          "status": {
-            "type": "number",
-            "enum": [
-              404
-            ]
-          },
-          "title": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "detail",
-          "status",
-          "title",
-          "type"
-        ]
-      },
-      "postApiInstancesByIdRecapsByLineWake409": {
-        "anyOf": [
-          {
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "recap-woke"
-                ]
-              },
-              "detail": {
-                "type": "string"
-              },
-              "instance": {
-                "type": "string"
-              },
-              "status": {
-                "type": "number",
-                "enum": [
-                  409
-                ]
-              },
-              "title": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "code",
-              "detail",
-              "status",
-              "title",
-              "type"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "send-conversation-gone"
-                ]
-              },
-              "detail": {
-                "type": "string"
-              },
-              "instance": {
-                "type": "string"
-              },
-              "status": {
-                "type": "number",
-                "enum": [
-                  409
-                ]
-              },
-              "title": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "code",
-              "detail",
-              "status",
-              "title",
-              "type"
-            ]
-          }
-        ]
-      },
-      "postApiInstancesByIdRecapsByLineWake422": {
         "type": "object",
         "properties": {
           "code": {

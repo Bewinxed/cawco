@@ -1,31 +1,42 @@
 <script lang="ts">
   /**
-   * What a return's recap says happened (core `ReturnRecap`), whole and in
-   * its own words, so it reads without a press: first what waits on the
-   * person, each question in full with the act that answers it; then, in the
-   * order they happened, the commits the session made by their subjects, the
-   * work that landed by its report's headline, and the tasks that moved.
-   * Opening a record is the second act, its name a link in the line under it
-   * or in its sentence. The card over the composer (RecapCard) and the line
-   * where it happened (SystemLine) both draw it.
+   * What a return's recap says happened (core `ReturnRecap`), so it catches
+   * the person up with nothing to open: first what waits on them, each
+   * question whole beside the act that answers it, as a delegate's card lists
+   * its asks; then, in the order it happened, what the session said (each
+   * reply's first line), the commits it made, the work that landed (its
+   * report's headline) and the tasks that moved. Each line leads with its
+   * kind's mark; one that opens somewhere is pressed whole, the list's ghost
+   * under it. The card over the composer (RecapCard) and the line where it
+   * happened (SystemLine) both draw it.
    */
   import { referenceRuns } from "@cawco/core/reference-faces";
   import type { ReturnRecap } from "@cawco/core/return-recap";
   import { returnRecapWords } from "@cawco/core/words/return-recap";
+  import type { Component } from "svelte";
+  import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
+  import { LiveDot } from "#lib/components/ui/live-dot/index.js";
+  import { IconSuccess, IconTaskList, IconTerminal } from "#lib/icons.js";
   import { cn } from "#lib/utils.js";
   import RowFault from "../RowFault.svelte";
   import { followReference, referenceFace } from "../references";
   import { sessionHere } from "../session-here";
+  import { sessionAgentMark } from "../session-status";
   import { besideHere } from "../tasks/beside-here";
   import type { WaitingRow } from "../waiting/rows";
+  import { askOpenAt } from "./open-at.svelte";
 
   let {
     class: className,
+    instanceId,
     recap,
     waits,
   }: {
     class?: string;
+    /** The session it tells of: its replies open in its own transcript. */
+    instanceId: string;
     recap: ReturnRecap;
     /** What waits now, each answered where it asks; none, what waited as the recap was drawn, by its names. */
     waits?: {
@@ -36,32 +47,33 @@
     };
   } = $props();
 
-  /** A record's name and the press that opens it; none where the dashboard holds nothing by it. */
-  interface Named {
+  /** One line of what happened: its mark, its words, and where it opens. */
+  interface Happened {
+    at: number;
+    /** Why its last open did not go. */
     fault: string | null;
+    key: string;
+    mark: "reply" | "commit" | "landed" | "moved" | "waited";
     open: (() => unknown) | null;
     words: string;
   }
 
-  /** Something that happened, as its line says it. */
-  type Happened =
-    | { at?: number; key: string; kind: "commit"; subject: string }
-    | {
-        at?: number;
-        headline: string | null;
-        key: string;
-        kind: "landed";
-        work: Named;
-      }
-    | { at?: number; key: string; kind: "moved"; stage: string; task: Named };
-
   const here = sessionHere();
   const beside = besideHere();
-  /** Why a record's last open did not go, by its link. */
+  /** Why a line's last open did not go, by its key. */
   const refused = $state<Record<string, string | null>>({});
 
-  /** A record by its link, named as the dashboard names it now. */
-  function named(link: string): Named {
+  const GLYPHS: Record<
+    "commit" | "landed" | "moved",
+    Component<{ class?: string }>
+  > = {
+    commit: IconTerminal,
+    landed: IconSuccess,
+    moved: IconTaskList,
+  };
+
+  /** A record by its link: the dashboard's name for it, and its open. */
+  function linked(link: string): Pick<Happened, "open" | "words" | "fault"> {
     const run = referenceRuns(link).find((one) => "href" in one);
     if (!(run && "href" in run)) {
       return { words: link, open: null, fault: null };
@@ -81,73 +93,123 @@
 
   const happened = $derived(
     [
+      ...(recap.replies ?? []).map((one): Happened => ({
+        mark: "reply",
+        key: `reply:${one.record}`,
+        at: one.at,
+        words: one.line,
+        open: () => askOpenAt(instanceId, one.record),
+        fault: null,
+      })),
       ...(recap.commits ?? []).map((one, n): Happened => ({
-        kind: "commit",
+        mark: "commit",
         key: `commit:${n}`,
         at: one.at,
-        subject: one.subject,
+        words: one.subject,
+        open: null,
+        fault: null,
       })),
-      ...recap.landed.map((one): Happened => ({
-        kind: "landed",
-        key: one.work,
-        at: one.at,
-        headline: one.headline,
-        work: named(one.work),
-      })),
-      ...recap.moved.map((one): Happened => ({
-        kind: "moved",
-        key: one.task,
-        at: one.at,
-        // In the sentence's own case: "moved to in progress".
-        stage: one.to.replace(/[-_]+/gu, " ").trim(),
-        task: named(one.task),
-      })),
-    ].sort((a, b) => (a.at ?? 0) - (b.at ?? 0))
+      ...recap.landed.map((one): Happened => {
+        const work = linked(one.work);
+        return {
+          ...work,
+          mark: "landed",
+          key: one.work,
+          at: one.at ?? 0,
+          words: one.headline ?? work.words,
+        };
+      }),
+      ...recap.moved.map((one): Happened => {
+        const task = linked(one.task);
+        return {
+          ...task,
+          mark: "moved",
+          key: one.task,
+          at: one.at ?? 0,
+          // In the sentence's own case: "moved to in progress".
+          words: `${task.words} ${returnRecapWords.movedTo(
+            one.to.replace(/[-_]+/gu, " ").trim()
+          )}`,
+        };
+      }),
+    ].sort((a, b) => a.at - b.at)
   );
   /** What waited as the recap was drawn, on the transcript's line. */
-  const waited = $derived(waits ? [] : recap.waiting.map(named));
-
-  /** When it happened, in the reader's own time. */
-  const clock = (at: number): string =>
-    new Date(at).toLocaleTimeString(undefined, {
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    });
+  const waited = $derived(
+    waits
+      ? []
+      : recap.waiting.map((link): Happened => ({
+          ...linked(link),
+          mark: "waited",
+          key: link,
+          at: 0,
+        }))
+  );
+  const agent = $derived(sessionAgentMark(instanceId));
 </script>
 
-<!-- A record's name, opening it: the kit's link look, its words its own. -->
-{#snippet link(one: Named)}
-  {#if one.open}
-    <button
-      class="hitbox pointer-coarse:hitbox:touch-area pointer-fine:hitbox:pointer-area focus-halo inline border-none bg-transparent p-0 text-start text-inherit underline decoration-line underline-offset-2 focus-visible:rounded-xs hover:text-accent can-hover:motion-safe:transition-[color] can-hover:motion-safe:duration-(--duration-fast) can-hover:motion-safe:ease-out"
-      onclick={one.open}
-      type="button">{one.words}</button
-    >
-  {:else}
-    <span>{one.words}</span>
-  {/if}
+<!-- A line's mark, centred on its first line. -->
+{#snippet mark(one: Happened)}
+  <span aria-hidden="true" class="flex h-lh w-icon-16 flex-none items-center">
+    {#if one.mark === "reply"}
+      <AgentMark
+        agent={agent.agent ?? ""}
+        bare
+        size="dot"
+        state={agent.state}
+      />
+    {:else if one.mark === "waited"}
+      <LiveDot status="needs" />
+    {:else}
+      {@const Glyph = GLYPHS[one.mark]}
+      <Glyph
+        class={cn(
+          "size-icon-16",
+          one.mark === "landed" ? "text-success" : "text-tx-2"
+        )}
+      />
+    {/if}
+  </span>
+{/snippet}
+
+{#snippet line(one: Happened)}
+  {@render mark(one)}
+  <span class="min-w-0 flex-auto text-pretty wrap-break-word line-clamp-2"
+    >{one.words}</span
+  >
 {/snippet}
 
 {#if (waits?.rows.length ?? 0) + waited.length + happened.length > 0}
-  <div class={cn("flex flex-col gap-space-4", className)}>
+  <div
+    class={cn("relative flex flex-col gap-space-3", className)}
+    {@attach highlight({ rows: "[data-recap-open]" })}
+  >
     {#if waits && waits.rows.length > 0}
-      <!-- What waits on them now, each question whole with its answer's act. -->
+      <!-- What waits on them now, each question whole with its answer's
+           act at the line's end, as a delegate's card lists its asks; under
+           a phone's width the act takes its own row from the words' edge. -->
       <ul class="m-0 flex list-none flex-col gap-space-2 p-0">
         {#each waits.rows as row (row.key)}
-          <li class="flex flex-col gap-space-1">
-            <div class="flex items-start gap-space-3">
-              <p
-                class="m-0 min-w-0 flex-auto type-body text-pretty wrap-break-word text-tx"
+          <li class="flex flex-col">
+            <div class="flex items-start gap-space-2 type-body text-tx">
+              <span
+                aria-hidden="true"
+                class="flex h-lh w-icon-16 flex-none items-center"
+                ><LiveDot status="needs" /></span
               >
-                {row.words}
-              </p>
-              <Button
-                class="flex-none"
-                label={returnRecapWords.act(row.kind)}
-                onclick={() => waits.onopen(row)}
-                size="xs"
-              />
+              <div
+                class="flex min-w-0 flex-auto items-start gap-space-2 max-phone:flex-col max-phone:gap-space-1"
+              >
+                <span class="min-w-0 flex-auto text-pretty wrap-break-word"
+                  >{row.words}</span
+                >
+                <Button
+                  class="flex-none"
+                  label={returnRecapWords.act(row.kind)}
+                  onclick={() => waits.onopen(row)}
+                  size="sm"
+                />
+              </div>
             </div>
             <RowFault
               again={() => waits.onopen(row)}
@@ -157,59 +219,27 @@
         {/each}
       </ul>
     {/if}
-    {#if waited.length > 0}
-      <ul class="m-0 flex list-none flex-col gap-space-2 p-0">
-        {#each waited as one, n (n)}
+    {#if waited.length + happened.length > 0}
+      <ol class="m-0 flex list-none flex-col p-0">
+        {#each [...waited, ...happened] as one (one.key)}
           <li class="flex flex-col">
-            <p class="m-0 type-body text-pretty wrap-break-word text-tx">
-              {@render link(one)}
-            </p>
-            <p class="m-0 type-meta text-tx-2">{returnRecapWords.waited}</p>
-          </li>
-        {/each}
-      </ul>
-    {/if}
-    {#if happened.length > 0}
-      <!-- What happened, in order: when on the lead, what in the body's
-           words, and under it what kind of thing it was with the way to it. -->
-      <ol class="m-0 flex list-none flex-col gap-space-2 p-0">
-        {#each happened as one (one.key)}
-          <li class="flex items-baseline gap-space-3">
-            <time
-              class="min-w-ch-5 flex-none type-meta num text-tx-2"
-              datetime={one.at ? new Date(one.at).toISOString() : undefined}
-              >{one.at ? clock(one.at) : ""}</time
-            >
-            <div class="flex min-w-0 flex-auto flex-col">
-              {#if one.kind === "commit"}
-                <p class="m-0 type-body text-pretty wrap-break-word text-tx">
-                  {one.subject}
-                </p>
-              {:else if one.kind === "landed"}
-                <p class="m-0 type-body text-pretty wrap-break-word text-tx">
-                  {#if one.headline}{one.headline}{:else}{@render link(
-                      one.work
-                    )}{/if}
-                </p>
-                <p class="m-0 type-meta text-pretty wrap-break-word text-tx-2">
-                  {returnRecapWords.landed}
-                  {@render link(one.work)}
-                </p>
-                <RowFault
-                  again={() => one.work.open?.()}
-                  reason={one.work.fault}
-                />
-              {:else}
-                <p class="m-0 type-body text-pretty wrap-break-word text-tx">
-                  {@render link(one.task)}
-                  {returnRecapWords.movedTo(one.stage)}
-                </p>
-                <RowFault
-                  again={() => one.task.open?.()}
-                  reason={one.task.fault}
-                />
-              {/if}
-            </div>
+            {#if one.open}
+              <button
+                class="focus-inset press-tint -mx-space-2 flex items-start gap-space-2 rounded-sm border-none bg-transparent px-space-2 py-space-1 text-start type-body text-tx"
+                data-recap-open
+                onclick={one.open}
+                type="button"
+              >
+                {@render line(one)}
+              </button>
+            {:else}
+              <div
+                class="flex items-start gap-space-2 py-space-1 type-body text-tx"
+              >
+                {@render line(one)}
+              </div>
+            {/if}
+            <RowFault again={() => one.open?.()} reason={one.fault} />
           </li>
         {/each}
       </ol>

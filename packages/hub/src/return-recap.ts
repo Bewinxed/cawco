@@ -12,21 +12,23 @@
  *   whose stage moved (`task_moves`), from the stage they left first to the
  *   one they stand in;
  * - the work it started that landed (its work item's commit and headline);
- * - what it did itself: the turns it ended (`completed_turns`) and the
- *   commits its shell made (`session_commits`, session-commits.ts), each by
- *   the subject git gave it.
+ * - what it did itself: the turns it ended (`completed_turns`), the first
+ *   line of each reply it wrote (`session_replies`, session-replies.ts), and
+ *   the commits its shell made (`session_commits`, session-commits.ts), each
+ *   by the subject git gave it.
  *
  * Each thing that happened carries when, so the card tells the stretch in
- * order.
+ * order and catches the person up by itself, with no turn of the session's
+ * (the owner, ask_86240d78: "if this is done correctly u shouldn't need to
+ * spend a turn to catch me up").
  *
  * A delegate's records are its starter's: said in the nearest session up
  * the chain that talks with the person. Its own turns and commits are not:
  * its landing says them.
  *
- * Built from the hub's own records, never a session's words, and no turn is
- * sent to anyone as it is drawn: Catch me up, pressed, sends its session
- * one ({@link wake}), the person's act, once. Every return draws it in each
- * such session that has any of these (PRD §5.5).
+ * Built from what the hub already holds, the session's replies among it,
+ * and no turn is sent to anyone. Every return draws it in each such session
+ * that has any of these (PRD §5.5).
  *
  * It is shown twice. Its line in the transcript stands where it happened
  * (`session_lines` kind `recap`), so a later read draws it there. And until
@@ -51,14 +53,12 @@ import {
 } from "@cawco/core/return-recap";
 import { ReturnRecapSchema } from "@cawco/core/stored-shapes";
 import { returnRecapWords } from "@cawco/core/words/return-recap";
-import { ElysiaStatus, problem } from "elysia";
-import type { PersonsSend } from "./caw";
+import { problem } from "elysia";
 import type { HubLineMessage } from "./compaction";
 import type { DbShape } from "./db";
 import type { AwayStretch } from "./db/presence";
 import type { RecapLine } from "./db/session-lines";
 import { talksWithPerson } from "./roles";
-import type { createSends } from "./sends";
 
 export interface ReturnRecapDeps {
   db: Pick<
@@ -69,7 +69,6 @@ export interface ReturnRecapDeps {
     | "recapLinesOf"
     | "recapsStanding"
     | "returnRecap"
-    | "rewriteRecapLine"
     | "seeRecaps"
     | "standRecapAgain"
     | "taskIndex"
@@ -78,12 +77,6 @@ export interface ReturnRecapDeps {
   line: (row: InstanceRow, message: HubLineMessage) => void;
   /** Needs you as it stands (artifacts/lane.ts `now`). */
   needs: () => readonly ArtifactNeed[];
-  /** The person's act sent to a session through the one send path (sends.ts `deliverSend`), as the send `uuid`: its record, or the hub's refusal. */
-  send: (
-    row: InstanceRow,
-    said: Extract<PersonsSend, { by: "act" }>,
-    uuid: string
-  ) => ReturnType<ReturnType<typeof createSends>["deliverSend"]>;
   /** The recap standing over a session's composer, told to every screen; null once none does. */
   stands: (row: InstanceRow, recap: StandingRecap | null) => void;
 }
@@ -249,7 +242,25 @@ export const createReturnRecap = (deps: ReturnRecapDeps) => {
       });
     }
     ownWork(since, back, own);
+    ownReplies(since, back, own);
     return recaps;
+  };
+
+  /** The first line of each reply each session wrote from `since` to `back`, on the recap `own` finds for it. */
+  const ownReplies = (
+    since: Date,
+    back: Date,
+    own: (instanceId: string) => ReturnRecap | undefined
+  ): void => {
+    for (const said of db.returnRecap.repliesBetween(since, back)) {
+      const one = own(said.instanceId);
+      if (one) {
+        one.replies = [
+          ...(one.replies ?? []),
+          { line: said.line, record: said.record, at: said.at.getTime() },
+        ];
+      }
+    }
   };
 
   /** What each session did itself from `since` to `back`, on the recap `own` finds for it: the turns it ended, and the commits it made, by subject. */
@@ -313,7 +324,10 @@ export const createReturnRecap = (deps: ReturnRecapDeps) => {
 
   /** Whether `recap` is only what waits on the person: nothing of it happened. */
   const onlyWaits = (recap: ReturnRecap): boolean =>
-    recap.moved.length === 0 && recap.landed.length === 0 && !recap.worked;
+    recap.moved.length === 0 &&
+    recap.landed.length === 0 &&
+    !recap.worked &&
+    !recap.replies?.length;
 
   /**
    * The session's newest recap when it already says `recap`: the same waits
@@ -371,59 +385,6 @@ export const createReturnRecap = (deps: ReturnRecapDeps) => {
   };
 
   /**
-   * The person pressed Catch me up on the card of session `instanceId`,
-   * whose newest recap is `lineId`: the session is sent one turn, their act in the hub's fixed
-   * words, asking it to tell them in its reply what it held for them while
-   * they were away. The line keeps the send it made ({@link ReturnRecap.woke}),
-   * written before the send goes and only over the line as it was read, so
-   * a second press, from this screen or another, sends nothing; a send the
-   * hub refused puts it back as it was. The card stands on, told again to
-   * every screen, so each drops the button. The send's uuid, or the refusal.
-   */
-  const wake = (instanceId: string, lineId: string) => {
-    const [row] = db.getInstancesByIds([instanceId]);
-    const line = row
-      ? db.recapLinesOf(row.id).find((one) => one.id === lineId)
-      : undefined;
-    const recap = line ? recapOf(line.content) : null;
-    if (!(row && line && recap)) {
-      return problem(404, {
-        code: "recap-gone",
-        detail: returnRecapWords.gone,
-      });
-    }
-    const uuid = crypto.randomUUID();
-    const woken = {
-      ...line,
-      content: JSON.stringify({ ...recap, woke: uuid }),
-    };
-    if (
-      recap.woke ||
-      !db.rewriteRecapLine(row.id, line.id, line.content, woken.content)
-    ) {
-      return problem(409, {
-        code: "recap-woke",
-        detail: returnRecapWords.wokeAlready,
-      });
-    }
-    const sent = deps.send(
-      row,
-      {
-        by: "act",
-        line: returnRecapWords.woke,
-        text: returnRecapWords.wakeText,
-      },
-      uuid
-    );
-    if (sent instanceof ElysiaStatus) {
-      db.rewriteRecapLine(row.id, line.id, woken.content, line.content);
-      return sent;
-    }
-    sayStanding(row, []);
-    return { send: uuid };
-  };
-
-  /**
    * The person put session `instanceId`'s card away as it stood at the
    * recap `lineId`: every recap up to it is seen, and one drawn since stands.
    */
@@ -443,7 +404,6 @@ export const createReturnRecap = (deps: ReturnRecapDeps) => {
   };
 
   return {
-    wake,
     putAway,
     /** The person wrote to session `instanceId`: what stood over its composer is put away. */
     wrote(instanceId: string): void {
