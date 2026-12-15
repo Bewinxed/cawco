@@ -62621,12 +62621,34 @@
             "description": "When they came back, ms epoch on the hub's clock.",
             "type": "number"
           },
-          "landed": {
-            "description": "Work the session started that landed meanwhile: the work's link, its commit, its headline.",
+          "commits": {
+            "description": "The commits its own shell made meanwhile whose subject git printed, oldest\nfirst: the subject, and when, ms. Absent when it made none (and on a\nrecap kept before the hub read subjects).",
             "type": "array",
             "items": {
               "type": "object",
               "properties": {
+                "at": {
+                  "type": "number"
+                },
+                "subject": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "at",
+                "subject"
+              ]
+            }
+          },
+          "landed": {
+            "description": "Work the session started that landed meanwhile: the work's link, its commit, its headline, and when it landed, ms (absent on a recap kept before it was).",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "number"
+                },
                 "commit": {
                   "type": "string"
                 },
@@ -62643,11 +62665,14 @@
             }
           },
           "moved": {
-            "description": "Tasks it plans or started work on whose stage moved meanwhile: the task's link, the stage it left first, the one it stands in.",
+            "description": "Tasks it plans or started work on whose stage moved meanwhile: the task's link, the stage it left first, the one it stands in, and when it moved there, ms (absent on a recap kept before it was).",
             "type": "array",
             "items": {
               "type": "object",
               "properties": {
+                "at": {
+                  "type": "number"
+                },
                 "from": {
                   "type": "string"
                 },

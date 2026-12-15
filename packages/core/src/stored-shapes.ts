@@ -5857,15 +5857,24 @@ const ReturnRecapShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
       back: z.number(),
+      commits: z
+        .array(z.object({ at: z.number(), subject: z.string() }))
+        .optional(),
       landed: z.array(
         z.object({
+          at: z.number().optional(),
           commit: z.string().nullable(),
           headline: z.string().nullable(),
           work: z.string(),
         })
       ),
       moved: z.array(
-        z.object({ from: z.string(), task: z.string(), to: z.string() })
+        z.object({
+          at: z.number().optional(),
+          from: z.string(),
+          task: z.string(),
+          to: z.string(),
+        })
       ),
       since: z.number(),
       stands: z.literal(true).optional(),

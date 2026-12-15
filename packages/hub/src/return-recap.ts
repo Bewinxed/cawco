@@ -13,7 +13,11 @@
  *   one they stand in;
  * - the work it started that landed (its work item's commit and headline);
  * - what it did itself: the turns it ended (`completed_turns`) and the
- *   commits its shell made (`session_commits`, session-commits.ts).
+ *   commits its shell made (`session_commits`, session-commits.ts), each by
+ *   the subject git gave it.
+ *
+ * Each thing that happened carries when, so the card tells the stretch in
+ * order.
  *
  * A delegate's records are its starter's: said in the nearest session up
  * the chain that talks with the person. Its own turns and commits are not:
@@ -52,7 +56,6 @@ import type { PersonsSend } from "./caw";
 import type { HubLineMessage } from "./compaction";
 import type { DbShape } from "./db";
 import type { AwayStretch } from "./db/presence";
-import type { SessionCount } from "./db/return-recap";
 import type { RecapLine } from "./db/session-lines";
 import { talksWithPerson } from "./roles";
 import type { createSends } from "./sends";
@@ -174,6 +177,7 @@ export const createReturnRecap = (deps: ReturnRecapDeps) => {
                 task: taskNamed(first.projectId, first.taskId),
                 from: first.from,
                 to: last.to,
+                at: last.at.getTime(),
               },
             },
           ]
@@ -204,20 +208,13 @@ export const createReturnRecap = (deps: ReturnRecapDeps) => {
       const row = saidIn(instanceId);
       return row ? at(row) : undefined;
     };
-    /** Each session's own count of `what`, where it goes on; a delegate's is its landing's to say. */
-    const did = (
-      what: "turns" | "commits",
-      counts: readonly SessionCount[]
-    ) => {
-      for (const { instanceId, n } of counts) {
-        const row = goingOn(instanceId);
-        // A summary's internal worker is on no screen.
-        if (row && talksWithPerson(row) && row.kind !== "summariser") {
-          const one = at(row);
-          one.worked ??= { turns: 0, commits: 0 };
-          one.worked[what] += n;
-        }
-      }
+    /** The recap of session `instanceId`'s own work, where it goes on; a delegate's is its landing's to say. */
+    const own = (instanceId: string): ReturnRecap | undefined => {
+      const row = goingOn(instanceId);
+      // A summary's internal worker is on no screen.
+      return row && talksWithPerson(row) && row.kind !== "summariser"
+        ? at(row)
+        : undefined;
     };
     // An ask routed to its asker's parent is that session's to answer, off
     // the person's screens (core asks.ts `routedTo`): nothing waits on them.
@@ -248,11 +245,41 @@ export const createReturnRecap = (deps: ReturnRecapDeps) => {
         work: sessionLink(item.instanceId, item.title),
         commit: item.landedSha,
         headline: item.headline,
+        ...(item.endedAt ? { at: item.endedAt.getTime() } : {}),
       });
     }
-    did("turns", db.returnRecap.turnsBetween(since, back));
-    did("commits", db.returnRecap.commitsBetween(since, back));
+    ownWork(since, back, own);
     return recaps;
+  };
+
+  /** What each session did itself from `since` to `back`, on the recap `own` finds for it: the turns it ended, and the commits it made, by subject. */
+  const ownWork = (
+    since: Date,
+    back: Date,
+    own: (instanceId: string) => ReturnRecap | undefined
+  ): void => {
+    const worked = (one: ReturnRecap) => {
+      one.worked ??= { turns: 0, commits: 0 };
+      return one.worked;
+    };
+    for (const { instanceId, n } of db.returnRecap.turnsBetween(since, back)) {
+      const one = own(instanceId);
+      if (one) {
+        worked(one).turns += n;
+      }
+    }
+    for (const made of db.returnRecap.commitsBetween(since, back)) {
+      const one = own(made.instanceId);
+      if (one) {
+        worked(one).commits += 1;
+        if (made.subject) {
+          one.commits = [
+            ...(one.commits ?? []),
+            { subject: made.subject, at: made.at.getTime() },
+          ];
+        }
+      }
+    }
   };
 
   /** The recap standing over session `instanceId`'s composer; null with none. */
