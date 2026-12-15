@@ -57,6 +57,7 @@ import {
   type TuneMark,
   type TuneOffer,
   type TunePart,
+  type TunePreviewed,
   type TuneProperty,
   type TuneReached,
   type TuneRefusal,
@@ -96,6 +97,8 @@ interface Held {
   failed: Partial<Record<FieldKey, string>>;
   /** Each field's step he moved it to, by token. */
   fields: Partial<Record<FieldKey, string>>;
+  /** How many elements of its frame the changes `of` names move ({@link movedBy}), as the page counted them once drawn; null before its first answer. */
+  moved: { count: number | null; of: string } | null;
   /** Each field handed to the agent, by the change it waits on: in progress until the page reads the edit. */
   pending: Partial<Record<FieldKey, string>>;
   scope: TuneScope;
@@ -108,17 +111,23 @@ interface Held {
 const partKey = (part: TunePart, scope: TuneScope): string =>
   `${part.field}:${part.sides.join(",")}:${scope}`;
 
-/** What a scope moves, every waiting change's source taken together. */
+/** What the waiting changes move at a scope: nothing to say while none waits. */
 export interface TuneReachSum {
-  /** Files that use them which draw nothing on this page. */
+  /** Files that use what they write which draw nothing on this page. */
   beyond: string[];
-  /** Every file that uses them. */
+  /** Every file that uses what they write. */
   files: string[];
-  /** The most elements one moves across the drawing. */
-  graph: number;
-  /** The most elements one moves in the chosen element's frame. */
-  here: number;
+  /** The elements of the chosen one's frame they move; null where the page hasn't counted them. */
+  moves: number | null;
 }
+
+/** What changes write over, whatever the step each stands on: a number for one step stands while the page counts the next, a frame later. */
+const movedBy = (changes: TuneChange[]): string =>
+  changes
+    .map(({ property, scope, sides, source, step }) =>
+      [property, sides, scope, source, isRemoveStep(step) ? step : ""].join(":")
+    )
+    .join("|");
 
 /** The widths a change on the face covers, and a wider class of the element's that wins inside them. */
 export interface TuneWidths {
@@ -537,7 +546,7 @@ export class TuneSession {
       case TUNE_PREVIEWED: {
         const said = tunePreviewedOf(message);
         if (said) {
-          this.#previewed(said.id, said.ask, said.failed);
+          this.#previewed(said);
         }
         return true;
       }
@@ -593,6 +602,7 @@ export class TuneSession {
         fields: was?.fields ?? {},
         sources: was?.sources ?? {},
         failed: {},
+        moved: null,
         pending: was?.pending ?? {},
       },
     };
@@ -604,28 +614,33 @@ export class TuneSession {
     this.#mark();
   }
 
-  #previewed(
-    id: string,
-    ask: number,
-    failed: { change: number; words: string }[]
-  ) {
+  /** What the page drew of an element's newest preview: what it couldn't, and how many the changes move. Said again whenever it draws them again. */
+  #previewed({ ask, failed, id, moves }: TunePreviewed) {
     const entry = Object.entries(this.held).find(
       ([, each]) => each.selection.id === id
     );
-    const drawn = this.#drawn.get(ask);
-    this.#drawn.delete(ask);
-    if (!(entry && drawn)) {
+    const drawn = entry ? this.#drawn.get(entry[0]) : undefined;
+    if (!entry || drawn?.ask !== ask) {
       return;
     }
     const [at, one] = entry;
     const words: Partial<Record<FieldKey, string>> = {};
     for (const miss of failed) {
-      const key = drawn[miss.change];
+      const key = drawn.keys[miss.change];
       if (key) {
         words[key] = miss.words;
       }
     }
-    this.held = { ...this.held, [at]: { ...one, failed: words } };
+    // A step only pointed at in another field is drawn too: what waits moves what it did.
+    const counts = drawn.of === this.#waiting(one);
+    const moved = counts ? { count: moves, of: drawn.of } : one.moved;
+    this.held = { ...this.held, [at]: { ...one, failed: words, moved } };
+    if (
+      at === this.current &&
+      (moved?.of !== one.moved?.of || moved?.count !== one.moved?.count)
+    ) {
+      this.#mark();
+    }
   }
 
   #gripped(action: TuneGripped) {
@@ -1015,10 +1030,10 @@ export class TuneSession {
   }
 
   /**
-   * What a scope moves on the face's element: every waiting change's source
-   * at that scope taken together (the files they use, the most elements one
-   * moves here and across the drawing), else every value's that scope can
-   * write; null where it can write none.
+   * What the waiting changes move at a scope on the face's element: the
+   * files that use what they write there, and, at the scope they are drawn
+   * at, how many elements. Null where the scope can write none of them, or
+   * no value at all while none waits.
    */
   reachOf(scope: TuneScope): TuneReachSum | null {
     const one = this.element;
@@ -1028,7 +1043,7 @@ export class TuneSession {
     const keys = this.#fieldKeys(one);
     const moved = keys.filter((key) => one.fields[key] !== undefined);
     const sources = (moved.length > 0 ? moved : keys).flatMap((key) =>
-      this.#partsOf(one, key).flatMap((part): Omit<TuneReachSum, never>[] => {
+      this.#partsOf(one, key).flatMap((part): Omit<TuneReachSum, "moves">[] => {
         const step = one.fields[key];
         if (step !== undefined && isRemoveStep(step)) {
           return part.offers.remove[scope]?.sources.slice(0, 1) ?? [];
@@ -1045,12 +1060,24 @@ export class TuneSession {
     if (sources.length === 0) {
       return null;
     }
+    if (moved.length === 0) {
+      return { beyond: [], files: [], moves: null };
+    }
     return {
-      here: Math.max(...sources.map((each) => each.here)),
-      graph: Math.max(...sources.map((each) => each.graph)),
-      files: [...new Set(sources.flatMap((each) => each.files))],
       beyond: [...new Set(sources.flatMap((each) => each.beyond))],
+      files: [...new Set(sources.flatMap((each) => each.files))],
+      moves: scope === one.scope ? this.#movesOf(one) : null,
     };
+  }
+
+  /** What an element's waiting changes write over, as {@link movedBy} names it. */
+  #waiting(one: Held): string {
+    return movedBy(this.#changesOf(one, null).map((each) => each.change));
+  }
+
+  /** How many elements an element's waiting changes move: the page's count of the changes as they stand; null until it answers for them. */
+  #movesOf(one: Held): number | null {
+    return one.moved?.of === this.#waiting(one) ? one.moved.count : null;
   }
 
   #fieldKeys(one: Held): FieldKey[] {
@@ -1063,8 +1090,11 @@ export class TuneSession {
 
   /* Drawing ------------------------------------------------------------- */
 
-  /** Each preview's changes by place, by its ask: the page's failures name a change by its place. */
-  readonly #drawn = new Map<number, FieldKey[]>();
+  /** Each element's newest preview: the page answers by its ask, naming a change by its place in `keys`; `of` is what the changes write over. */
+  readonly #drawn = new Map<
+    string,
+    { ask: number; keys: FieldKey[]; of: string }
+  >();
 
   /** An element's waiting changes, each part's, at its scope and source, with what writes it. */
   #changesOf(
@@ -1168,15 +1198,13 @@ export class TuneSession {
       at === this.current ? this.pointing : null
     );
     const ask = this.#next();
-    this.#drawn.set(
+    const changes = made.map((each) => each.change);
+    this.#drawn.set(at, {
       ask,
-      made.map((each) => each.key)
-    );
-    this.#post(TUNE_PREVIEW, {
-      ask,
-      id: one.selection.id,
-      changes: made.map((each) => each.change),
+      keys: made.map((each) => each.key),
+      of: movedBy(changes),
     });
+    this.#post(TUNE_PREVIEW, { ask, id: one.selection.id, changes });
   }
 
   /** The face's element marked on the page, or none. */
@@ -1196,8 +1224,8 @@ export class TuneSession {
       },
     };
     if (one) {
-      const reach = this.reachOf(one.scope);
-      mark.tag = reach ? tuneFaceWords.moves(reach.here) : "";
+      const moves = this.#movesOf(one);
+      mark.tag = moves === null ? "" : tuneFaceWords.moves(moves);
       const outlined = this.#outlineOf(one);
       mark.outline = outlined;
       for (const grip of TUNE_GRIPS) {
@@ -1430,6 +1458,8 @@ export class TuneSession {
       }
       const { [one.key]: _kept, ...fields } = element.fields;
       held = { ...held, [one.at]: { ...element, fields } };
+      // What the page still draws of it is written now: its check speaks for it.
+      this.#drawn.delete(one.at);
       byElement.set(one.at, [...(byElement.get(one.at) ?? []), one]);
     }
     this.held = held;
