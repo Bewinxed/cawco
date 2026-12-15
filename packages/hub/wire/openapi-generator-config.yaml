@@ -221,6 +221,7 @@ typeOverrides:
     SendBackBy: OpenEnums.SendBackBy
     SendMode: OpenEnums.SendMode
     SendState: OpenEnums.SendState
+    ServerStartBy: OpenEnums.ServerStartBy
     SessionOrigin: OpenEnums.SessionOrigin
     SessionPullChecks: OpenEnums.SessionPullChecks
     SessionPullReview: OpenEnums.SessionPullReview

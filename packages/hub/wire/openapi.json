@@ -38997,6 +38997,10 @@
                       "serve"
                     ]
                   },
+                  "start": {
+                    "$ref": "#/components/schemas/ServerStart",
+                    "description": "How it was started, from its first start on."
+                  },
                   "status": {
                     "$ref": "#/components/schemas/StageStatus"
                   }
@@ -44310,6 +44314,10 @@
                     "enum": [
                       "serve"
                     ]
+                  },
+                  "start": {
+                    "$ref": "#/components/schemas/ServerStart",
+                    "description": "How it was started, from its first start on."
                   },
                   "status": {
                     "$ref": "#/components/schemas/StageStatus"
@@ -66247,6 +66255,10 @@
               "serve"
             ]
           },
+          "start": {
+            "$ref": "#/components/schemas/ServerStart",
+            "description": "How it was started, from its first start on."
+          },
           "status": {
             "$ref": "#/components/schemas/StageStatus"
           }
@@ -66257,6 +66269,31 @@
           "errors",
           "runs",
           "status"
+        ]
+      },
+      "ServerStart": {
+        "description": "How a preview's server was started, for Tune's stamp (agent\npreview-stamp.ts): CawCo's start of its toolchain, its own command\nstamped through its environment, or its own command unstamped, with why.",
+        "type": "object",
+        "properties": {
+          "by": {
+            "$ref": "#/components/schemas/ServerStartBy",
+            "description": "`cawco`: CawCo started its dev toolchain itself, the stamp added in memory; `own`: its own command runs."
+          },
+          "words": {
+            "description": "How it runs and how its elements are placed, in words (core words/preview-start.ts).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "by",
+          "words"
+        ]
+      },
+      "ServerStartBy": {
+        "type": "string",
+        "enum": [
+          "cawco",
+          "own"
         ]
       },
       "SessionAccountRead": {

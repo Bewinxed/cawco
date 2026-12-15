@@ -9501,6 +9501,44 @@ public enum OpenEnums {
         }
     }
 
+    /// `#/components/schemas/ServerStartBy`.
+    public enum ServerStartBy: OpenEnum {
+        case cawco
+        case own
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "cawco": self = .cawco
+            case "own": self = .own
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .cawco: "cawco"
+            case .own: "own"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.cawco, .own]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
     /// `#/components/schemas/SessionOrigin`.
     public enum SessionOrigin: OpenEnum {
         case check

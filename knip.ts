@@ -354,8 +354,13 @@ export default {
     "packages/agent": {
       // Codex's whole app-server protocol as its release generates it
       // (scripts/codex-protocol.ts): the adapter names the types it uses.
-      // And the Next stamp's adapter, which no module imports: it is read as text (src/stage-host/build.ts `nextStampFiles`, scripts/build-binary.ts) and loaded by Next itself through NEXT_ADAPTER_PATH (src/preview-stamp.ts).
-      ignore: ["src/harnesses/codex-protocol/**", "src/next-stamp/adapter.cjs"],
+      // And the Next stamp's adapter, preload and rules, which no module imports: each is read as text (src/stage-host/build.ts `previewStampFiles`, scripts/build-binary.ts) and loaded by Next itself, through NEXT_ADAPTER_PATH or NODE_OPTIONS (src/preview-stamp.ts).
+      ignore: [
+        "src/harnesses/codex-protocol/**",
+        "src/next-stamp/adapter.cjs",
+        "src/next-stamp/preload.cjs",
+        "src/next-stamp/rules.cjs",
+      ],
       // knip.dev/reference/configuration: "When a repository (or workspace) is self-contained or private, you may want to include entry files when reporting unused exports". This package is private and consumed only inside the repo, so its `exports` map is no public API.
       includeEntryExports: true,
       entry: [
@@ -377,8 +382,10 @@ export default {
         "src/file-viewer/viewer.ts",
         // CawCo's OpenCode plugin, a Bun.build entrypoint (src/harnesses/opencode-plugin.ts, scripts/build-binary.ts) that OpenCode loads from a directory.
         "src/harnesses/opencode-plugin-module.ts",
-        // The Next stamp's loader, a Bun.build entrypoint (src/stage-host/build.ts `buildNextStampLoader`) that Next's own Node loads by path.
+        // The stamp's loader, a Bun.build entrypoint (src/stage-host/build.ts `buildNextStampLoader`) that Next's own Node and a CawCo-started Rsbuild load by path.
         "src/next-stamp/loader.ts",
+        // The host of a preview CawCo starts, a Bun.build entrypoint (src/stage-host/build.ts `buildPreviewHost`) the project's own runtime runs, and its Nuxt layer imports.
+        "src/preview-host/host.ts",
         // The passkey bridge's service worker, which Chromium loads from its manifest: browser/passkey-extension/manifest.json.
         "browser/passkey-extension/background.js",
         // The daemon's calculated copy of a workbook, built ahead of its caller: the file viewer serves it when it serves a workbook (task tsk-589, which lands after this one).
