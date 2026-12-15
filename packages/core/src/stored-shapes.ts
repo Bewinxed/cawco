@@ -5863,13 +5863,6 @@ const ReturnRecapShape = /* @__PURE__ */ builtOnUse(() =>
             at: z.number(),
             pushedTo: z.string().optional(),
             sha: z.string().optional(),
-            stat: z
-              .object({
-                added: z.number(),
-                files: z.number(),
-                removed: z.number(),
-              })
-              .optional(),
             subject: z.string(),
             url: z.string().optional(),
           })
@@ -5891,10 +5884,8 @@ const ReturnRecapShape = /* @__PURE__ */ builtOnUse(() =>
           to: z.string(),
         })
       ),
-      replies: z
-        .array(
-          z.object({ at: z.number(), line: z.string(), record: z.string() })
-        )
+      reply: z
+        .object({ at: z.number(), line: z.string(), record: z.string() })
         .optional(),
       since: z.number(),
       stands: z.literal(true).optional(),

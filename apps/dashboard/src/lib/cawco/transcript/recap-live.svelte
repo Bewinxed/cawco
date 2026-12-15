@@ -19,7 +19,7 @@
    * transcript, whose foot keeps the card's room) and the real composer over
    * it, as PaneLeaf docks them. The mock stands at the client's stores and
    * the hub's routes: Close and a message put the recap away as the hub
-   * does. The recap's replies are the night's own, as the hub keeps them.
+   * does. The recap's last reply is the night's own, as the hub keeps it.
    */
   import type { ReturnRecap } from "@cawco/core/return-recap";
   import { onDestroy, untrack } from "svelte";
@@ -50,7 +50,7 @@
     nightOf,
     PUSH,
     rowsFor,
-    withReplies,
+    withReply,
   } from "./recap-fixtures";
 
   let {
@@ -117,8 +117,8 @@
     track(again);
     const night = recap;
     untrack(() => {
-      tell(nightOf(ID, withReplies(ID, night)));
-      stand(withReplies(ID, night));
+      tell(nightOf(ID, withReply(ID, night)));
+      stand(withReply(ID, night));
     });
   });
 
@@ -197,7 +197,7 @@
     stand(null);
     tell(
       (session?.blocks ?? []).map((row) =>
-        row.metadata?.recap?.stands ? lineOf(withReplies(ID, recap), ID) : row
+        row.metadata?.recap?.stands ? lineOf(withReply(ID, recap), ID) : row
       )
     );
   }
