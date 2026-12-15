@@ -5858,7 +5858,22 @@ const ReturnRecapShape = /* @__PURE__ */ builtOnUse(() =>
     z.object({
       back: z.number(),
       commits: z
-        .array(z.object({ at: z.number(), subject: z.string() }))
+        .array(
+          z.object({
+            at: z.number(),
+            pushedTo: z.string().optional(),
+            sha: z.string().optional(),
+            stat: z
+              .object({
+                added: z.number(),
+                files: z.number(),
+                removed: z.number(),
+              })
+              .optional(),
+            subject: z.string(),
+            url: z.string().optional(),
+          })
+        )
         .optional(),
       landed: z.array(
         z.object({

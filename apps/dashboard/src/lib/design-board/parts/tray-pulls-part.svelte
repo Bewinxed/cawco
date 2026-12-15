@@ -19,6 +19,7 @@
     {
       checks: "green",
       ownedAt: Date.now() - 2 * HOUR_MS,
+      movedAt: null,
       problem: null,
       ref: "#1067",
       repo: "inokawa/virtua",
@@ -30,6 +31,7 @@
     {
       checks: "pending",
       ownedAt: Date.now() - 40 * MINUTE_MS,
+      movedAt: null,
       problem: null,
       ref: "#12561",
       repo: "excalidraw/excalidraw",
@@ -41,6 +43,7 @@
     {
       checks: "red",
       ownedAt: Date.now() - 25 * MINUTE_MS,
+      movedAt: null,
       problem: null,
       ref: "#48",
       repo: "auvred/golar",
@@ -52,6 +55,7 @@
     {
       checks: null,
       ownedAt: Date.now() - 3 * HOUR_MS,
+      movedAt: null,
       problem: null,
       ref: "#180",
       repo: "CAMeL-Lab/camel_tools",
@@ -63,6 +67,7 @@
     {
       checks: "green",
       ownedAt: Date.now() - 90 * MINUTE_MS,
+      movedAt: null,
       problem: null,
       ref: "#16",
       repo: "CAMeL-Lab/camel_parser",
@@ -74,6 +79,7 @@
     {
       checks: null,
       ownedAt: Date.now() - 10 * MINUTE_MS,
+      movedAt: null,
       problem: null,
       ref: "!204",
       repo: "northwind/ledger-export",
@@ -89,6 +95,7 @@
     {
       checks: null,
       ownedAt: Date.now() - 1 * MINUTE_MS,
+      movedAt: null,
       problem: null,
       ref: "#17",
       repo: "CAMeL-Lab/camel_parser",
@@ -100,6 +107,7 @@
     {
       checks: null,
       ownedAt: Date.now() - 5 * MINUTE_MS,
+      movedAt: null,
       problem: "Not Found: this sign-in can't see CAMeL-Lab/camel_parser",
       ref: "#18",
       repo: "CAMeL-Lab/camel_parser",

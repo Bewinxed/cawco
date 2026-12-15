@@ -980,6 +980,12 @@ export const sessionCommits = sqliteTable(
     commit: text("commit").notNull(),
     /** Its subject as git printed it, or as a quiet commit's command gave it; null when neither said. */
     subject: text("subject"),
+    /** The branch a push of the session's, after it, sent it to, as git said; null while none has. */
+    pushedTo: text("pushed_to"),
+    /** Its diffstat as git printed it (files changed, lines added, lines removed); null when git printed none. */
+    files: integer("files"),
+    added: integer("added"),
+    removed: integer("removed"),
     at: timestamp("at").notNull(),
   },
   (table) => [
