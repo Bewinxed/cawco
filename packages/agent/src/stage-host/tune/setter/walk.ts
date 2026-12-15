@@ -143,6 +143,17 @@ interface CallMet {
   takes: "argument" | "class-key" | null;
 }
 
+/**
+ * A spread that can give a tag's attribute in place of the one written for
+ * it: one after the attribute (a later attribute replaces an earlier one),
+ * or any where the tag writes none (one added stands before the spread, or
+ * takes the place of what it gives). Its text and its line.
+ */
+export interface Replacing {
+  line: number;
+  text: string;
+}
+
 /** A component prop the walk read at a use site: where a class added at that use site goes in. */
 interface Passage {
   /** Its attribute on the use-site tag; null where the tag passes it by a spread or not at all. */
@@ -153,6 +164,8 @@ interface Passage {
   key: string;
   /** The merging calls between the prop's value and the element (as a route names them). */
   merges: string[];
+  /** The spread on the use-site tag that can give the prop in place of one written there ({@link Replacing}); null for none. */
+  replaced: Replacing | null;
   /** Where the use-site tag starts in its file. */
   tag: number;
   /** Its index in the element's chain of use sites, innermost first. */
@@ -165,6 +178,8 @@ export interface Reach {
   literals: Literal[];
   opens: Open[];
   passages: Passage[];
+  /** The spread on the start tag that can give its class in place of one written there; null for none. */
+  replaced: Replacing | null;
 }
 
 /* --- The walk's state ------------------------------------------------------- */
@@ -548,6 +563,8 @@ class Walk {
   readonly literals = new Map<string, Literal>();
   readonly opens: Open[] = [];
   readonly passages: Passage[] = [];
+  /** The spread on the start tag that can give its class in place of one written there. */
+  replaced: Replacing | null = null;
   readonly #project: TuneProject["Service"];
 
   constructor(project: TuneProject["Service"]) {
@@ -628,7 +645,8 @@ class Walk {
         }
       }
       for (const key of keys.list ? [keys.key, keys.list] : [keys.key]) {
-        const { values } = yield* this.passedAt(tag, key, ctx, false);
+        const { replaced, values } = yield* this.passedAt(tag, key, ctx, false);
+        this.replaced ??= replaced;
         for (const value of values) {
           yield* this.classesOfValue(value);
         }
@@ -2363,7 +2381,27 @@ class Walk {
     );
   }
 
-  /** Key `key` of an object literal: its field, else each spread that may carry it; a computed key takes every field. */
+  /** Key `key` of each object `spreads` puts in an object literal. */
+  eachSpread(
+    value: Extract<Value, { node: Node }>,
+    spreads: Node[],
+    key: string,
+    ctx: Ctx,
+    take: Take,
+    quiet: boolean,
+    at: Node | null
+  ): Walked<void> {
+    return Effect.forEach(
+      spreads,
+      (spread) =>
+        this.takeEach(this.valuesOf(spread, value.ctx, quiet), (inner) =>
+          this.project(inner, key, ctx, take, quiet, at)
+        ),
+      { discard: true }
+    );
+  }
+
+  /** Key `key` of an object literal: its field, and each spread after it that may carry it (every one where it has no such field); a computed key takes every field. */
   objectMember(
     value: Extract<Value, { node: Node }>,
     key: string | null,
@@ -2375,21 +2413,23 @@ class Walk {
     const { node } = value;
     const fields = fieldsOf(node);
     const field = key === null ? undefined : fields.get(key);
-    if (field) {
-      return this.takeEach(this.valuesOf(field, value.ctx, quiet), take);
-    }
+    // A spread after the field can replace it, as a tag's does its attribute ({@link passedAt}); one before it can't.
     const spreads = listAt(node, "properties")
-      .filter((one) => one.type === "SpreadElement")
+      .filter(
+        (one) =>
+          one.type === "SpreadElement" &&
+          (field === undefined || one.start > field.start)
+      )
       .map((one) => nodeAt(one, "argument"))
       .filter((one): one is Node => one !== null);
     if (key !== null) {
-      return Effect.forEach(
-        spreads,
-        (spread) =>
-          this.takeEach(this.valuesOf(spread, value.ctx, quiet), (inner) =>
-            this.project(inner, key, ctx, take, quiet, at)
-          ),
-        { discard: true }
+      const own = field
+        ? this.takeEach(this.valuesOf(field, value.ctx, quiet), take)
+        : Effect.void;
+      return own.pipe(
+        Effect.andThen(
+          this.eachSpread(value, spreads, key, ctx, take, quiet, at)
+        )
       );
     }
     const id = `${ctx.instance}|key:${value.ctx.scope.code.file}:${node.start}`;
@@ -2506,6 +2546,7 @@ class Walk {
             ? { start: found.attribute.start, end: found.attribute.end }
             : null,
           merges: at.merges,
+          replaced: found.replaced,
         });
       }
       return found;
@@ -2516,17 +2557,25 @@ class Walk {
    * What a tag passes for prop or attribute `key`: its attribute, and each
    * spread after it that may carry the key (a later one overrides an earlier
    * one; a spread may lack the key, so the ones before it still count).
-   * `passed` says an attribute names the key for certain.
+   * `passed` says an attribute names the key for certain, `replaced` the
+   * spread that can give it in that attribute's place (told where the walk
+   * opens the reach for what it can't follow, so never of a `quiet` ask).
    */
   passedAt(
     tag: Node,
     key: string,
     ctx: Ctx,
     quiet: boolean
-  ): Walked<{ attribute: Node | null; passed: boolean; values: Value[] }> {
+  ): Walked<{
+    attribute: Node | null;
+    passed: boolean;
+    replaced: Replacing | null;
+    values: Value[];
+  }> {
     return Effect.gen({ self: this }, function* () {
       const values: Value[] = [];
       let joined: Node | null = null;
+      let replaced: Replacing | null = null;
       for (const attribute of [...attributesOf(tag)].reverse()) {
         if (attribute.mergesInto === key) {
           // An attribute the framework joins with the tag's others of its key (Vue's `class` and `:class`, Astro's `class` and `class:list`): every one gives the key, and so does every spread.
@@ -2536,11 +2585,26 @@ class Walk {
         }
         if (namesKey(attribute, key)) {
           values.push(...(yield* this.attributeValues(attribute, ctx, quiet)));
-          return { attribute, passed: true, values };
+          return { attribute, passed: true, replaced, values };
         }
-        values.push(...(yield* this.spreadValues(attribute, key, ctx, quiet)));
+        const opened = this.opens.length;
+        const given = yield* this.spreadValues(attribute, key, ctx, quiet);
+        if (given.length > 0 || this.opens.length > opened) {
+          const { code } = ctx.scope;
+          replaced ??= {
+            line: lineAt(code.text, attribute.start),
+            text: textOf(code, attribute),
+          };
+        }
+        values.push(...given);
       }
-      return { attribute: joined, passed: joined !== null, values };
+      return {
+        attribute: joined,
+        passed: joined !== null,
+        // Where the framework joins every class the tag is given, none replaces another.
+        replaced: joined ? null : replaced,
+        values,
+      };
     });
   }
 
@@ -2871,5 +2935,6 @@ export const reachOf = Effect.fnUntraced(function* (
     opens: walk.opens,
     calls: walk.calls,
     passages: walk.passages,
+    replaced: walk.replaced,
   };
 });
