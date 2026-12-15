@@ -26,6 +26,7 @@ import {
   instances,
   sessionCommits,
   sessionPlanSteps,
+  sessionReplies,
   TASK_MOVES_KEPT_DAYS,
   taskMoves,
   turnUsage,
@@ -79,6 +80,13 @@ export interface ReturnRecapDb {
   readonly noteCommit: (row: typeof sessionCommits.$inferSelect) => void;
   /** Keeps a task's move, and lets go of those past {@link TASK_MOVES_KEPT_DAYS} days. */
   readonly noteMove: (row: TaskMoveRow) => void;
+  /** Keeps a reply a session wrote, once, and lets go of those past {@link TASK_MOVES_KEPT_DAYS} days. */
+  readonly noteReply: (row: typeof sessionReplies.$inferSelect) => void;
+  /** The replies the sessions wrote between `from` and `to`, oldest first: whose, its first line, its record, and when. */
+  readonly repliesBetween: (
+    from: Date,
+    to: Date
+  ) => { at: Date; instanceId: string; line: string; record: string }[];
   /** The turns each session ended between `from` and `to`, its keep-alive pings left out, by session. */
   readonly turnsBetween: (from: Date, to: Date) => SessionCount[];
 }
@@ -100,6 +108,24 @@ export const returnRecapDb = (db: BunSQLiteDatabase): ReturnRecapDb => ({
       .where(lt(sessionCommits.at, keptSince(row.at)))
       .run();
   },
+  noteReply: (row) => {
+    db.insert(sessionReplies).values(row).onConflictDoNothing().run();
+    db.delete(sessionReplies)
+      .where(lt(sessionReplies.at, keptSince(row.at)))
+      .run();
+  },
+  repliesBetween: (from, to) =>
+    db
+      .select({
+        instanceId: sessionReplies.instanceId,
+        line: sessionReplies.line,
+        record: sessionReplies.record,
+        at: sessionReplies.at,
+      })
+      .from(sessionReplies)
+      .where(and(gte(sessionReplies.at, from), lte(sessionReplies.at, to)))
+      .orderBy(sessionReplies.at)
+      .all(),
   commitsBetween: (from, to) =>
     db
       .select({
