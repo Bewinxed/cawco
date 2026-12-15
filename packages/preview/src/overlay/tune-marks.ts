@@ -47,6 +47,11 @@ const POP_MARGIN = 12;
 const HANDLE_PROXIMITY = 36;
 /** Pointer proximity radius to reveal the outer margin handle below the element, px. */
 const MARGIN_PROXIMITY = 28;
+/** The side of a handle's own press area, px (`.grip::before`). */
+const HANDLE_ROOM = 24;
+/** How far out from where it belongs a handle with no room there is tried, px, and by what step. Ours: past the other four handles round a 16px mark. */
+const HANDLE_OUT = 96;
+const HANDLE_OUT_STEP = 2;
 
 export type GripAction = Omit<TuneGripped, "id">;
 
@@ -593,7 +598,7 @@ const STYLE = `
   }
   .pop-place {
     border:0; background:transparent; width:100%; box-sizing:border-box;
-    display:grid; grid-template-columns:minmax(0,auto) minmax(0,1fr) auto; align-items:baseline; gap:8px;
+    display:grid; grid-template-columns:minmax(0,auto) minmax(0,1fr); align-items:baseline; gap:0 8px;
     padding:5px 7px; border-radius:var(--radius-sm);
     font:var(--tune-type-meta); color:var(--tune-muted); text-align:start;
     cursor:pointer;
@@ -603,7 +608,7 @@ const STYLE = `
   .pop-place[data-active="true"] { background:var(--tune-well); color:var(--tune-ink); }
   .pop-place-set { font-family:var(--font-mono); color:var(--tune-ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .pop-place-note { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .pop-place-at { color:var(--tune-subtle); font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .pop-place-at { grid-column:1 / -1; overflow:hidden; text-overflow:ellipsis; color:var(--tune-subtle); font-variant-numeric:tabular-nums; white-space:nowrap; }
 
   .pop-list {
     display:flex; flex-direction:column; gap:1px;
@@ -1010,16 +1015,42 @@ const insideExpanded = (
   pt.y >= box.top - pad &&
   pt.y <= box.bottom + pad;
 
-/** Which grip zone the pointer is currently approaching, for progressive handle reveal. */
+interface Point {
+  x: number;
+  y: number;
+}
+type Spots = Record<HandleId, Point | null>;
+
+/** The grip whose handle stands nearest a point, within the reach that reveals one. */
+const nearestGrip = (pt: Point, spots: Spots): TuneGrip | null => {
+  let best: TuneGrip | null = null;
+  let bestDist = HANDLE_PROXIMITY;
+  for (const meta of HANDLES) {
+    const spot = spots[meta.id];
+    const dist = spot
+      ? Math.hypot(pt.x - spot.x, pt.y - spot.y)
+      : Number.POSITIVE_INFINITY;
+    if (dist <= bestDist) {
+      bestDist = dist;
+      best = meta.grip;
+    }
+  }
+  return best;
+};
+
+/** Which grip zone the pointer is currently approaching, for progressive handle reveal: on an element too small for its handles ({@link spreadSpots}), the nearest one, so no field's zone covers another's. */
 const proximityGrip = (
-  pt: { x: number; y: number } | null,
+  pt: Point | null,
   rect: DOMRect,
-  spots: Record<HandleId, { x: number; y: number } | null>,
+  { crowded, spots }: { crowded: boolean; spots: Spots },
   gapGeo: GapGeometry | null,
   band: Band | null
 ): TuneGrip | null => {
   if (!pt) {
     return null;
+  }
+  if (crowded) {
+    return nearestGrip(pt, spots);
   }
   if (
     gapGeo &&
@@ -1059,6 +1090,149 @@ const proximityGrip = (
   return bestGrip;
 };
 
+/** Every way a handle can be moved out from where it belongs. */
+const ANY_WAY: readonly Point[] = [
+  { x: 0, y: 1 },
+  { x: 0, y: -1 },
+  { x: 1, y: 0 },
+  { x: -1, y: 0 },
+];
+/** The way a padding's or a corner's handle faces, which it is moved by first; none for the gap's and the margin's. */
+const facing = (meta: HandleMeta): readonly Point[] =>
+  meta.grip === "gap" || meta.grip === "margin"
+    ? []
+    : [{ x: -meta.inward.x, y: -meta.inward.y }];
+
+/** The fields in the order their handles take the room there is: those that stand inside the element first. */
+const ROOM_ORDER: readonly TuneGrip[] = [
+  "gap",
+  "across",
+  "down",
+  "corner",
+  "margin",
+];
+
+/** Whether a handle at a point stands whole inside the window, where a pointer reaches it. */
+const inWindow = (at: Point): boolean =>
+  at.x >= HANDLE_ROOM / 2 &&
+  at.y >= HANDLE_ROOM / 2 &&
+  at.x <= window.innerWidth - HANDLE_ROOM / 2 &&
+  at.y <= window.innerHeight - HANDLE_ROOM / 2;
+
+/** Whether a field's handle is one the pointer gets to where it stands: inside the window, its own zone there (`zoneAt`), and no other field's press area over it. */
+const reachable = (
+  meta: HandleMeta,
+  spots: Spots,
+  zoneAt: (at: Point) => TuneGrip | null
+): boolean => {
+  const at = spots[meta.id];
+  return (
+    at !== null &&
+    inWindow(at) &&
+    zoneAt(at) === meta.grip &&
+    HANDLES.every((other) => {
+      const spot = spots[other.id];
+      return (
+        other.grip === meta.grip ||
+        !spot ||
+        Math.abs(spot.x - at.x) > HANDLE_ROOM / 2 ||
+        Math.abs(spot.y - at.y) > HANDLE_ROOM / 2
+      );
+    })
+  );
+};
+
+/**
+ * The handles of an element too small for them where they belong (`zoneAt`
+ * gives one field's zone over another's every handle), each field's with
+ * room of its own: a handle that would stand within another field's press
+ * area is left out where its field has one that doesn't, and else moved out
+ * from the element, the shortest way, to the first place clear of the rest
+ * and inside the window. Any other element's as they are.
+ */
+const spreadSpots = (
+  spots: Spots,
+  zoneAt: (at: Point) => TuneGrip | null
+): { crowded: boolean; spots: Spots } => {
+  const reached = ROOM_ORDER.every((grip) => {
+    const mine = HANDLES.filter(
+      (meta) => meta.grip === grip && spots[meta.id] !== null
+    );
+    return (
+      mine.length === 0 || mine.some((meta) => reachable(meta, spots, zoneAt))
+    );
+  });
+  if (reached) {
+    return { crowded: false, spots };
+  }
+  const out: Spots = { ...spots };
+  const taken: Point[] = [];
+  const clear = (at: Point): boolean =>
+    inWindow(at) &&
+    taken.every((one) => Math.hypot(one.x - at.x, one.y - at.y) >= HANDLE_ROOM);
+  for (const grip of ROOM_ORDER) {
+    const mine = HANDLES.filter(
+      (meta) => meta.grip === grip && spots[meta.id] !== null
+    );
+    const kept: Point[] = [];
+    for (const meta of mine) {
+      const at = spots[meta.id] as Point;
+      if (clear(at)) {
+        kept.push(at);
+      } else {
+        out[meta.id] = null;
+      }
+    }
+    if (kept.length === 0) {
+      const moved = movedOut(mine, spots, clear);
+      if (moved) {
+        out[moved.id] = moved.at;
+        kept.push(moved.at);
+      }
+    }
+    taken.push(...kept);
+  }
+  return { crowded: true, spots: out };
+};
+
+/** Of a field's handles, the one clear of the rest after the shortest move out the way it faces, and where; else any way (the window's edge is in the way of its own), and the first where it belongs when none is. */
+const movedOut = (
+  handles: HandleMeta[],
+  spots: Spots,
+  clear: (at: Point) => boolean
+): { at: Point; id: HandleId } | null => {
+  const moved =
+    movedBy(handles, spots, clear, facing) ??
+    movedBy(handles, spots, clear, () => ANY_WAY);
+  const [first] = handles;
+  const at = first ? spots[first.id] : null;
+  return moved ?? (first && at ? { at, id: first.id } : null);
+};
+
+/** The first of a field's handles clear of the rest as each is moved out by its `ways`, a step at a time; null where none is. */
+const movedBy = (
+  handles: HandleMeta[],
+  spots: Spots,
+  clear: (at: Point) => boolean,
+  ways: (meta: HandleMeta) => readonly Point[]
+): { at: Point; id: HandleId } | null => {
+  for (let by = HANDLE_OUT_STEP; by <= HANDLE_OUT; by += HANDLE_OUT_STEP) {
+    for (const meta of handles) {
+      const from = spots[meta.id] as Point;
+      for (const way of ways(meta)) {
+        const at = {
+          x: Math.round(from.x + way.x * by),
+          y: Math.round(from.y + way.y * by),
+        };
+        if (clear(at)) {
+          return { at, id: meta.id };
+        }
+      }
+    }
+  }
+  return null;
+};
+
 const computeHandleSpots = (
   rect: DOMRect,
   pad: ReturnType<typeof padOf>,
@@ -1066,7 +1240,7 @@ const computeHandleSpots = (
   radPx: number,
   gapGeo: GapGeometry | null,
   marginAt: DOMRect | null
-): Record<HandleId, { x: number; y: number } | null> => {
+): Spots => {
   const compact = rect.height < 48 || rect.width < 110;
   const cornerIn = Math.round(
     Math.min(
@@ -1124,7 +1298,14 @@ const computeHandleSpots = (
           x: Math.round(marginAt.left + marginAt.width / 2),
           y: Math.round(marginAt.top + marginAt.height / 2),
         }
-      : { x: midX, y: Math.round(rect.bottom + 7) },
+      : {
+          x: midX,
+          // Clear of the bottom padding's handle, which stands on the edge itself where there is no padding.
+          y: Math.max(
+            Math.round(rect.bottom + 7),
+            padYBottom + HANDLE_ROOM / 2 + 1
+          ),
+        },
   };
 };
 
@@ -1250,7 +1431,16 @@ const buildPopHeader = (
   return head;
 };
 
-/** A `places` offer's list: why Tune can't pick, and each place the value could come from (what stands there, its condition, its file and line), the one a change writes marked. */
+/** What is wrong with a grip's value, a line each ({@link TuneGripState}'s `lines`). */
+const buildPopWhy = (lines: string[]): HTMLElement[] =>
+  lines.map((line) => {
+    const why = document.createElement("p");
+    why.className = "pop-why";
+    why.textContent = line;
+    return why;
+  });
+
+/** A `places` offer's list: each place the value could come from (what stands there, its condition, its file and line), the one a change writes marked. */
 const buildPopPlaces = (
   info: TuneGripState,
   onPick: (index: number) => void
@@ -1259,26 +1449,22 @@ const buildPopPlaces = (
   const box = div("pop-places");
   box.setAttribute("role", "radiogroup");
   box.setAttribute("aria-label", tuneFaceWords.setIn);
-  const why = document.createElement("p");
-  why.className = "pop-why";
-  why.textContent = change.why;
-  box.append(why);
   for (const spot of change.places) {
     const row = document.createElement("button");
     row.type = "button";
-    row.className = "pop-spot";
+    row.className = "pop-place";
     row.setAttribute("role", "radio");
     row.setAttribute("aria-checked", String(spot.index === change.chosen));
     row.dataset.active = String(spot.index === change.chosen);
     row.title = spot.at;
     const set = document.createElement("span");
-    set.className = "pop-spot-set";
+    set.className = "pop-place-set";
     set.textContent = spot.set;
     const note = document.createElement("span");
-    note.className = "pop-spot-note";
+    note.className = "pop-place-note";
     note.textContent = spot.note ?? "";
     const at = document.createElement("span");
-    at.className = "pop-spot-at";
+    at.className = "pop-place-at";
     at.textContent = spot.at.replace(FILE_DIR, "");
     row.append(set, note, at);
     row.addEventListener("click", (event) => {
@@ -1554,7 +1740,8 @@ export function tuneMarks(
       off.append(dot, code, note);
       pop.append(off);
     }
-    if (info.offer.change.kind === "places") {
+    pop.append(...buildPopWhy(info.lines));
+    if (info.offer.change.places.length > 0 && info.removed.length === 0) {
       pop.append(buildPopPlaces(info, (index) => act({ grip, source: index })));
     }
     {
@@ -1616,10 +1803,7 @@ export function tuneMarks(
     washLayer.dataset.shown = "true";
   };
 
-  const updatePill = (
-    one: Marking,
-    spots: Record<HandleId, { x: number; y: number } | null>
-  ) => {
+  const updatePill = (one: Marking, spots: Spots) => {
     const active = held ?? pointed;
     const spot = active && !openPop ? spots[active.id] : null;
     if (!(active && spot)) {
@@ -1708,7 +1892,7 @@ export function tuneMarks(
   };
 
   let lastChosenRect: DOMRect | null = null;
-  let lastChosenSpots: ReturnType<typeof computeHandleSpots> | null = null;
+  let lastChosenSpots: ReturnType<typeof spreadSpots> | null = null;
   let lastChosenOne: Marking | null = null;
 
   const placeHandles = (
@@ -1725,15 +1909,31 @@ export function tuneMarks(
               each.band.kind === "margin" && each.band.side === onBand?.side
           )?.rect ?? null)
         : null;
-    const spots = computeHandleSpots(rect, pad, scale, radPx, gapGeo, marginAt);
+    const spotsWith = (at: DOMRect | null) =>
+      computeHandleSpots(rect, pad, scale, radPx, gapGeo, at);
+    // Asked of the handles where they belong, whatever the pointer is over now: they never move under it.
+    const belong = spotsWith(null);
+    const spaced = spreadSpots(belong, (at) =>
+      proximityGrip(
+        at,
+        rect,
+        { crowded: false, spots: belong },
+        gapGeo,
+        bandAt(at)
+      )
+    );
+    const spread = spaced.crowded
+      ? spaced
+      : { crowded: false, spots: spotsWith(marginAt) };
+    const { spots } = spread;
     lastChosenRect = rect;
-    lastChosenSpots = spots;
+    lastChosenSpots = spread;
     lastChosenOne = one;
     const activeGrip =
       held?.grip ??
       openPop?.handle.grip ??
       pointed?.grip ??
-      proximityGrip(pointer, rect, spots, gapGeo, onBand);
+      proximityGrip(pointer, rect, spread, gapGeo, onBand);
     for (const meta of HANDLES) {
       const button = buttons.get(meta.id);
       if (button) {
@@ -1771,7 +1971,7 @@ export function tuneMarks(
       proximityGrip(pointer, lastChosenRect, lastChosenSpots, gapGeo, onBand);
     for (const meta of HANDLES) {
       const button = buttons.get(meta.id);
-      const spot = lastChosenSpots[meta.id];
+      const spot = lastChosenSpots.spots[meta.id];
       if (!(button && spot)) {
         continue;
       }
