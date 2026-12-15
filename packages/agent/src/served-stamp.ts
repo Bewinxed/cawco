@@ -54,6 +54,7 @@ import {
   TUNE_AS_WRITTEN_DATA,
   TUNE_PLACES_ATTRIBUTE,
   TUNE_STAMPER_DATA,
+  TUNE_UNSTAMPED_DATA,
 } from "@cawco/core/stage-tune";
 import type { TuneStamperEngine } from "@cawco/core/words/tune";
 import type { SentPage } from "@cawco/preview/encoding";
@@ -73,6 +74,8 @@ export interface ServedFiles {
   /** A Vite, Astro, Nuxt, Next, Angular or webpack dev toolchain runs the project: its own updates reach the page. */
   rebuilt: boolean;
   root: string;
+  /** Why the server runs with no stamp (preview-stamp.ts), as Tune's panel says it; null where it stamps. */
+  unstamped: string | null;
 }
 
 /** A page's stamps, whether it is a file of the project's as it stands, and whether PortBay's stamper placed any element of it. */
@@ -448,8 +451,9 @@ async function stampServed(
  * What `page`, sent for request path `path` by the server of `files`, goes on
  * with (preview proxy.ts `overlaidPage`): its stamps, and on the overlay's tag
  * where nothing updates the page for a write (core
- * `TUNE_AS_WRITTEN_DATA`), and the engine whose stamper the project lacks
- * (`TUNE_STAMPER_DATA`).
+ * `TUNE_AS_WRITTEN_DATA`), the engine whose stamper the project lacks
+ * (`TUNE_STAMPER_DATA`), and why a build's dev server runs with no stamp
+ * (`TUNE_UNSTAMPED_DATA`).
  */
 export async function servedMarks(
   page: SentPage,
@@ -459,10 +463,12 @@ export async function servedMarks(
   const { asWritten, stamped, stamps } = await stampServed(page, path, files);
   const engine = stamped ? null : engineOf(files);
   const data = {
-    ...(asWritten || !files.rebuilt
-      ? { [TUNE_AS_WRITTEN_DATA]: "" }
-      : {}),
+    ...(asWritten || !files.rebuilt ? { [TUNE_AS_WRITTEN_DATA]: "" } : {}),
     ...(engine ? { [TUNE_STAMPER_DATA]: engine } : {}),
+    // A server of templates places its elements by its templates, not by a build's stamp.
+    ...(files.rebuilt && files.unstamped
+      ? { [TUNE_UNSTAMPED_DATA]: files.unstamped }
+      : {}),
   };
   return { data, stamps };
 }
