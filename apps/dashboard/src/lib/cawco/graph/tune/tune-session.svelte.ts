@@ -142,6 +142,8 @@ export interface TuneFieldView {
   fallback: TuneFallback | null;
   field: string;
   key: FieldKey;
+  /** What is wrong, read before Keep ({@link TuneGripState}): of the change its controls make, or of the Remove waiting on it. */
+  lines: string[];
   /** User-entered manual CSS value when moved off the scale (e.g. `13px`, `#e65d46`); null when on a token or untouched. */
   manual: string | null;
   /** Off the steps, and unmoved: the class or value as written, and whether a class of its own writes it (`px-2`) rather than nothing or the page's reset. */
@@ -253,6 +255,7 @@ const gripStateOf = (view: TuneFieldView | null): TuneGripState => {
     manual: view.manual,
     value: view.manual ?? view.step?.value ?? view.off?.value ?? view.value,
     changed: view.changed,
+    lines: view.lines,
     was: view.was,
     off,
     steps: view.steps,
@@ -261,6 +264,51 @@ const gripStateOf = (view: TuneFieldView | null): TuneGripState => {
     removed: view.removed,
   };
 };
+
+const FILE_DIR = /^.*\//u;
+
+/** What one of a field's parts does on Keep: its sides, its offer, and where a write goes. */
+interface PartDoes {
+  at: string;
+  kind: TuneOffer<unknown>["kind"];
+  sides: readonly TuneSide[];
+  why: string;
+}
+
+/**
+ * What a field's controls do, as the lines read before Keep: nothing where
+ * every side is written; what is wrong, once, where every side has the same;
+ * else a line for each group of sides, saying where theirs is written or
+ * that it goes to the agent, and why.
+ */
+function linesOf(property: TuneProperty, parts: PartDoes[]): string[] {
+  const groups = new Map<string, PartDoes[]>();
+  for (const part of parts) {
+    const key = part.kind === "write" ? "" : `${part.kind}:${part.why}`;
+    groups.set(key, [...(groups.get(key) ?? []), part]);
+  }
+  if (groups.size === 1) {
+    const [first] = parts;
+    return first && first.kind !== "write" ? [first.why] : [];
+  }
+  return [...groups.values()].map((group) => {
+    const [first] = group;
+    const sides = sidesInOrder(
+      property,
+      group.flatMap((part) => part.sides)
+    ).map((side) => tuneFaceWords.sideNames[side]);
+    const places = [
+      ...new Set(group.map((part) => part.at.replace(FILE_DIR, ""))),
+    ];
+    let what = first?.why ?? "";
+    if (first?.kind === "write") {
+      what = tuneFaceWords.writtenAt(places.join(", "));
+    } else if (first?.kind === "agent") {
+      what = tuneFaceWords.toAgent(what);
+    }
+    return tuneFaceWords.sidesDo(sides, what);
+  });
+}
 
 /** A keep's changes the page is told to read once their files land. */
 interface Check {
@@ -652,12 +700,25 @@ export class TuneSession {
     return source ? { index, offer, source } : null;
   }
 
-  /** What a field's change does at the element's scope, from its first part's offer; and the steps each part's source writes. */
+  /** A field's part whose change lists several places to pick among, at the element's scope; none where no part's does. */
+  #placesPart(one: Held, parts: TunePart[]): TunePart | undefined {
+    return parts.find(
+      (part) => part.offers.change[one.scope].kind === "places"
+    );
+  }
+
+  /** What a field's change does at the element's scope: its first part's offer, the places of the part that lists several, and the steps each part's source writes. */
   #writesOf(
     one: Held,
     parts: TunePart[]
-  ): { change: TuneGripOffer["change"]; writable: Set<string>[] } {
+  ): {
+    change: TuneGripOffer["change"];
+    does: PartDoes[];
+    writable: Set<string>[];
+  } {
     const writable: Set<string>[] = [];
+    const does: PartDoes[] = [];
+    const listed = this.#placesPart(one, parts);
     let change: TuneGripOffer["change"] = {
       kind: "write",
       why: "",
@@ -669,26 +730,31 @@ export class TuneSession {
       if (!found) {
         continue;
       }
+      const { offer, source } = found;
       if (index === 0) {
-        const { offer } = found;
+        change = { ...change, kind: offer.kind, why: offer.why };
+      }
+      if (part === listed) {
         change = {
-          kind: offer.kind,
-          why: offer.why,
+          ...change,
           chosen: found.index,
-          places:
-            offer.kind === "places"
-              ? offer.sources.map((source, place) => ({
-                  at: source.at,
-                  index: place,
-                  note: source.note,
-                  set: source.set,
-                }))
-              : [],
+          places: offer.sources.map((each, place) => ({
+            at: each.at,
+            index: place,
+            note: each.note,
+            set: each.set,
+          })),
         };
       }
-      writable.push(new Set(found.source.steps));
+      does.push({
+        at: source.at,
+        kind: offer.kind,
+        sides: part.sides,
+        why: offer.why,
+      });
+      writable.push(new Set(source.steps));
     }
-    return { change, writable };
+    return { change, does, writable };
   }
 
   /** A field as the face draws it, on the element at `at` (the face's own by default). */
@@ -737,6 +803,10 @@ export class TuneSession {
       manual,
       changed: mine !== undefined,
       fallback: first.fallback,
+      lines: linesOf(
+        property,
+        removed.length > 0 ? this.#removesOf(one, parts, removed) : writes.does
+      ),
       offer: { change: writes.change, remove: this.#removeOffer(one, parts) },
       pending: one.pending[key] !== undefined,
       removed,
@@ -751,6 +821,24 @@ export class TuneSession {
   /** The steps a field can move to: those every part's source writes. */
   #stepsOf(all: TuneStep[], writable: Set<string>[]): TuneStep[] {
     return all.filter((each) => writable.every((set) => set.has(each.token)));
+  }
+
+  /** What a Remove waiting on `removed` of a field's sides does at the element's scope, part by part. */
+  #removesOf(one: Held, parts: TunePart[], removed: TuneSide[]): PartDoes[] {
+    return parts.flatMap((part) => {
+      const offer = part.offers.remove[one.scope];
+      const sides = part.sides.filter((side) => removed.includes(side));
+      return offer && sides.length > 0
+        ? [
+            {
+              at: offer.sources[0]?.at ?? "",
+              kind: offer.kind,
+              sides,
+              why: offer.why,
+            },
+          ]
+        : [];
+    });
   }
 
   /** Remove as a field's parts offer it at the element's scope: the sides it can take away and those that go each alone; null where nothing on the element sets the field. */
@@ -910,7 +998,9 @@ export class TuneSession {
   setSource(key: FieldKey, index: number) {
     const at = this.current;
     const one = at ? this.held[at] : undefined;
-    const part = one ? this.#partsOf(one, key)[0] : undefined;
+    const part = one
+      ? this.#placesPart(one, this.#partsOf(one, key))
+      : undefined;
     if (!(at && one && part)) {
       return;
     }
