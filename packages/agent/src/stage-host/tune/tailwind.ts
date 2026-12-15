@@ -16,7 +16,12 @@ import { readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { Candidate, DesignSystem, Written } from "./tailwind-system";
+import type {
+  Candidate,
+  DesignSystem,
+  Tokens,
+  Written,
+} from "./tailwind-system";
 import { isTailwind3, loadTailwind3 } from "./tailwind-v3";
 
 export type { Written } from "./tailwind-system";
@@ -29,6 +34,8 @@ interface TailwindCache {
   order: Map<string, boolean>;
   parsed: Map<string, readonly Candidate[]>;
   step: Map<string, string | null>;
+  /** The tokens a class's declaration reads, by `class\0property\0value`. */
+  tokens: Map<string, Tokens>;
   written: Map<string, Written[] | null>;
 }
 
@@ -43,6 +50,7 @@ function cacheOf(tw: Tailwind): TailwindCache {
       order: new Map(),
       parsed: new Map(),
       step: new Map(),
+      tokens: new Map(),
       written: new Map(),
     };
     caches.set(tw.system, kept);
@@ -62,6 +70,18 @@ const parseCandidate = (
   }
   return had;
 };
+
+/** The theme tokens declaration `written` of class `candidate` reads, cached per design system: one is loaded for each version of its stylesheet ({@link forgetTailwind}), so an answer never outlives the theme it was read from. */
+function tokensOf(tw: Tailwind, candidate: string, written: Written): Tokens {
+  const { tokens } = cacheOf(tw);
+  const key = `${candidate}\0${written.property}\0${written.value}`;
+  let had = tokens.get(key);
+  if (!had) {
+    had = tw.system.tokensOf(candidate, written);
+    tokens.set(key, had);
+  }
+  return had;
+}
 
 /** The CSS Tailwind writes for one class, cached per design system; null when Tailwind makes none. */
 const cssOf = (tw: Tailwind, candidate: string): string | null => {
@@ -209,9 +229,9 @@ export const servedToken = (
 ): string | null => {
   const value = valueKey(written.value);
   return (
-    tw.system.tokensOf(candidate, written).whole ??
+    tokensOf(tw, candidate, written).whole ??
     all
-      .map((each) => tw.system.tokensOf(candidate, each).whole)
+      .map((each) => tokensOf(tw, candidate, each).whole)
       .find(
         (read) =>
           read !== null && valueKey(themeValueOf(tw, read) ?? "") === value
@@ -744,7 +764,7 @@ const readsToken = (
   (writtenBy(tw, candidate) ?? []).some(
     (one) =>
       reaches(one.property, property) &&
-      tw.system.tokensOf(candidate, one).within.includes(token)
+      tokensOf(tw, candidate, one).within.includes(token)
   );
 
 /** Whether class `candidate` writes `token` in any declaration: the step a written class stands for. */
@@ -754,7 +774,7 @@ export const readsStep = (
   token: string
 ): boolean =>
   (writtenBy(tw, candidate) ?? []).some((one) =>
-    tw.system.tokensOf(candidate, one).within.includes(token)
+    tokensOf(tw, candidate, one).within.includes(token)
   );
 
 /** Whether a declaration of `written` sets longhand `longhand`: itself, a shorthand of it, or a logical name of it. */
