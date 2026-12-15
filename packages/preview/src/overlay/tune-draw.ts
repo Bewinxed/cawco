@@ -16,6 +16,8 @@
  * set it ({@link Drawings.pageStyle}).
  */
 
+import { withInline } from "./tune-inline";
+
 /** How many times one element's drawing is put back after the page writes over it before it is let go. */
 const PUT_BACKS = 200;
 
@@ -95,6 +97,31 @@ export class Drawings {
         restore(style, name, one.was, one.wasPriority);
       }
     }
+  }
+
+  /** `take`'s answer with Tune's drawing off each of `els`, as the page drew it: taken off and put back in this task, nothing easing either way. */
+  atRest<T>(els: readonly Element[], take: () => T): T {
+    const drawn = els.flatMap((el) => {
+      const set = this.held.get(el)?.set;
+      return set ? [{ set, style: (el as HTMLElement).style }] : [];
+    });
+    const still = els.filter((el) => this.held.has(el));
+    return withInline(new Map(still.map((el) => [el, []])), () => {
+      for (const { set, style } of drawn) {
+        for (const [name, one] of set) {
+          restore(style, name, one.was, one.wasPriority);
+        }
+      }
+      try {
+        return take();
+      } finally {
+        for (const { set, style } of drawn) {
+          for (const [name, one] of set) {
+            style.setProperty(name, one.value, "important");
+          }
+        }
+      }
+    });
   }
 
   /** `el`'s inline style as the page set it: Tune's declarations replaced by what they replaced; its own style where Tune draws nothing on it. */
