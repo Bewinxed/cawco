@@ -29,11 +29,21 @@ export const returnRecapWords = {
       turns > 0 ? counted(turns, "turn", "turns") : "",
       commits > 0 ? counted(commits, "commit", "commits") : "",
     ].filter(Boolean),
-  /** The transcript's line's name for what waited on them as they came back, answered since or not. */
+  /** Under what waited on them as they came back, on the transcript's line: answered since or not. */
   waited: "Waited on you",
-  /** The card's names for work that landed and for tasks whose stage moved. */
-  landed: "Landed",
-  moved: "Moved",
+  /** The press on what waits on them now, by its kind: it opens where it is answered. */
+  act: (kind: "card" | "judge" | "question" | "permission" | "connect") =>
+    ({
+      card: "Answer",
+      question: "Answer",
+      permission: "Answer",
+      judge: "Judge",
+      connect: "Connect",
+    })[kind],
+  /** Under work that landed: what happened, before the work's name. */
+  landed: "Landed from",
+  /** After a task's name: where its stage went. */
+  movedTo: (stage: string): string => `moved to ${stage}`,
   /** A press on a line that already woke its session. */
   wokeAlready: "This session was already asked to catch you up.",
   /** A press on a line its session no longer keeps. */
