@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "156e7785-7472-4402-83b1-404e4546d4cf",
+  "id": "6f4ddc20-f55a-485a-87cc-e8e16af8b038",
   "prevId": "66bc15e8-65ce-4099-8440-cdcc23277269",
   "tables": {
     "acceptance_checks": {
@@ -13279,6 +13279,34 @@
         "subject": {
           "name": "subject",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "pushed_to": {
+          "name": "pushed_to",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "files": {
+          "name": "files",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "added": {
+          "name": "added",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "removed": {
+          "name": "removed",
+          "type": "integer",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false

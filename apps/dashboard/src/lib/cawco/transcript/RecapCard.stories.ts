@@ -7,7 +7,7 @@
  */
 import { HttpResponse, http } from "msw";
 import { standHub } from "#lib/cawco/hub/hub-fixture.js";
-import { BOTH, QUESTIONS, TASKS, WORKED } from "./recap-fixtures";
+import { BOTH, QUESTIONS, STAGES, TASKS, WORKED } from "./recap-fixtures";
 import RecapLive, { ASKS, RECAP_ACT } from "./recap-live.svelte";
 
 const DESK = { args: { height: 820 }, parameters: { viewport: 1440 } };
@@ -37,6 +37,17 @@ export default {
         ),
         http.get("*/api/instances/:id/parked", () =>
           HttpResponse.json({ items: [] })
+        ),
+        http.get("*/api/projects/:project/stages", () =>
+          HttpResponse.json({
+            source: "file",
+            suggestions: [],
+            template: null,
+            stages: STAGES,
+            moves: [],
+            views: [],
+            problems: [],
+          })
         ),
         http.get("*/api/projects/:project/tasks/:task", ({ params }) => {
           const task = TASKS[String(params.task)];
@@ -75,10 +86,10 @@ export const OnlyWorkedPhone = {
   args: { ...PHONE.args, recap: WORKED },
 };
 
-/** It also stopped to ask me something: the question stands under the recap. */
+/** It also stopped to ask me something and waits on a push: the push stands under the recap, the question blocks in it beside two that don't. */
 export const WithQuestionDesk = {
   ...DESK,
-  args: { ...DESK.args, asked: true },
+  args: { ...DESK.args, asked: true, pushAsked: true },
 };
 
 /** The recap on my phone, its question folded to its bar under it. */

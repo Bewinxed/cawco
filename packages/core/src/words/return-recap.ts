@@ -20,14 +20,34 @@ export const returnRecapWords = {
       turns > 0 ? counted(turns, "turn", "turns") : "",
       commits > 0 ? counted(commits, "commit", "commits") : "",
     ].filter(Boolean),
-  /** The card's sections: what waited on them as they came back (on the transcript's line), what the session said, and the changelog's what landed, commits and tasks. */
+  /** The card's sections: the questions open to them, split by whether work waits on them; what waited as they came back (on the transcript's line); and the changelog's what landed, pull requests, commits and tasks. */
+  questions: "Open questions",
+  blocking: "Blocking",
+  notBlocking: "Not blocking",
   waited: "Waited on you",
-  said: "Said",
   landed: "Landed",
+  pulls: "Pull requests",
   commits: "Commits",
   tasks: "Tasks",
-  /** After a task's name: where its stage went. */
-  movedTo: (stage: string): string => `moved to ${stage}`,
+  /** Where a commit stands: pushed, by the branch git named, or not yet. */
+  pushedTo: (branch: string): string => `on ${branch}`,
+  notPushed: "not pushed",
+  /** The arrow between a task's stages, as a screen reader says it. */
+  stageTo: "to",
+  /** A commit's diffstat, as a screen reader says it; on screen it is `+42 −7`. */
+  changed: ({
+    files,
+    added,
+    removed,
+  }: {
+    added: number;
+    files: number;
+    removed: number;
+  }): string =>
+    `${counted(files, "file", "files")} changed, ${counted(added, "line", "lines")} added, ${removed} removed`,
+  /** A pull request that ended, after its name. */
+  merged: "merged",
+  closed: "closed",
   /** A press on a line its session no longer keeps. */
   gone: "This recap is no longer kept.",
   /** The line: what it is, then what it holds, counted (a note draws its title alone). */
