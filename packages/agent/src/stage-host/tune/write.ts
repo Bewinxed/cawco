@@ -41,12 +41,12 @@ import {
   type TuneWrote,
   utilityRoot,
 } from "@cawco/core/stage-tune";
+import { baseOf } from "@cawco/core/tailwind-class";
 import { tuneWords as words } from "@cawco/core/words/tune";
 import { z } from "zod";
 import { brokenBy } from "./intact";
 import { stepCheck } from "./step-check";
 import {
-  baseOf,
   reaches,
   rootSwapped,
   type Tailwind,
