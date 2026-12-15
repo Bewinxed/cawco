@@ -774,6 +774,7 @@ import {
   attachmentsOfPages,
 } from "./session-attachments";
 import { sessionCalls } from "./session-calls";
+import { createSessionCommits } from "./session-commits";
 import { SessionIdentities } from "./session-identity";
 import { createSessionLifecycle } from "./session-lifecycle";
 import { sessionLimitRoutes } from "./session-limits";
@@ -1817,6 +1818,8 @@ export const createServer = (
     settlePending: () => settlePending,
     touched: () => touched,
     usageCounter: () => usageCounter,
+    sessionCommits: () => sessionCommits,
+    recapWroteTo: () => (instanceId) => returnRecaps().wrote(instanceId),
     sessionPulls: () => sessionPulls,
     pullOwnersBackfill: () => pullOwnersBackfill,
     summarisers: () => summarisers,
@@ -3517,6 +3520,7 @@ export const createServer = (
   /** Counts skill, tool and MCP server uses for suggestion ranking. */
   const usageCounter = new UsageCounter(db);
   const sessionPulls = createSessionPulls({ db });
+  const sessionCommits = createSessionCommits({ db });
   /**
    * The fleet's real spend ({@link UsageSpend}): opencode's recorded cost
    * since local midnight, since this Monday and in all, its days reckoned in
@@ -4178,9 +4182,10 @@ export const createServer = (
     "planChanges",
     undefined
   );
-  // The person came back: each session's recap of what moved of its records
-  // meanwhile is drawn in its transcript, from the records, waking no one
-  // until they press its button (return-recap.ts). Made as the first return
+  // The person came back: each session's recap of what happened in it
+  // meanwhile is drawn in its transcript and stands over its composer, from
+  // the records, waking no one until they press its button, until they put
+  // it away or write to the session (return-recap.ts). Made as the first return
   // or press reads it: the transcripts and Needs you are up by then.
   let returnRecap: ReturnRecaps | undefined;
   const returnRecaps = (): ReturnRecaps => {
@@ -4188,6 +4193,17 @@ export const createServer = (
       db,
       needs: () => artifactLane.now().needs,
       line: (row, message) => transcripts.line(row.id, message, row.harness),
+      stands: (row, recap) =>
+        registry.broadcast({
+          verb: "frames",
+          machineId: row.machineId,
+          instanceId: row.id,
+          payload: {
+            kind: "return_recap",
+            instanceId: row.id,
+            recap,
+          } satisfies FramePayload,
+        }),
       send: (row, said, uuid) =>
         deliverSend({
           verb: "send",
@@ -11578,6 +11594,7 @@ export const createServer = (
       { kind: "fleet_watch.notices", notices: db.watchNotices() },
       { kind: "offers.waiting", offers: offersWaiting.list() },
       { kind: "project_offers", offers: projectOffers.open() },
+      { kind: "return_recaps", recaps: returnRecaps().standing() },
       { kind: "usage", ...usageLimits(db), spend: spendNow() },
       { kind: "tailnet.https", tailnet: tailnetHttps.state() },
       {
@@ -13874,12 +13891,14 @@ export const createServer = (
     projectRoutes(ctx),
     projectFileRoutes(fileHistory),
   ]);
-  // A session's name and its recap's button, a statement of their own for
+  // A session's name and its recap's acts, a statement of their own for
   // its depth allowance.
   const sessionLineRoutes = new Elysia().use([
     instanceTitleRenameRoutes(ctx),
     returnRecapRoutes({
       wake: (instanceId, lineId) => returnRecaps().wake(instanceId, lineId),
+      putAway: (instanceId, lineId) =>
+        returnRecaps().putAway(instanceId, lineId),
     }),
   ]);
   const hubRoutesPart1 = new Elysia().use([

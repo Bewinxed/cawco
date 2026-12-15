@@ -4,17 +4,14 @@
     ARTIFACT_RESPONSES,
     ITEM_CONCLUDED,
     MOVED_HERE,
-    RETURN_RECAP,
   } from "@cawco/core/harness";
   import { returnRecapWords } from "@cawco/core/words/return-recap";
   import { transcriptWords } from "@cawco/core/words/transcript";
   import type { Component } from "svelte";
   import { showArtifact } from "#lib/cawco/artifact-api.js";
-  import { wakeFromRecap } from "#lib/cawco/return-recap-api.js";
   import { revealPreview } from "#lib/cawco/stores/previews.svelte.js";
-  import { sessionsState } from "#lib/cawco/stores/sessions.svelte.js";
-  import { Button } from "#lib/components/ui/button/index.js";
   import * as Collapsible from "#lib/components/ui/collapsible/index.js";
+  import { Facts } from "#lib/components/ui/facts/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import {
     IconArtifactCanvas,
@@ -38,6 +35,7 @@
    * nor a tool call lands here.
    */
   import type { Message } from "../types";
+  import RecapRecords from "./RecapRecords.svelte";
   import type { HarnessNote } from "./rows";
 
   let {
@@ -165,55 +163,8 @@
       opening = false;
     }
   }
-  /**
-   * The return's recap line (core `RETURN_RECAP`) offers one button: the
-   * session is sent one turn, the person's act, to tell them what it held
-   * for them while they were away (hub return-recap.ts `wake`). It stands
-   * until pressed, pending from the press while the turn it sent runs (its
-   * send unread, then its session's turn under way with no send after it),
-   * and is gone after.
-   */
-  const recapLine = $derived(
-    message?.metadata?.subtype === RETURN_RECAP
-      ? message.metadata.recapLine
-      : undefined
-  );
-  const recapWoke = $derived(message?.metadata?.recapWoke);
-  const wakeRunning = $derived.by(() => {
-    if (!(message && recapWoke)) {
-      return false;
-    }
-    const blocks = sessionsState.sessions[message.instanceId]?.blocks ?? [];
-    const at = blocks.findIndex((block) => block.id === recapWoke);
-    const sent = blocks[at];
-    if (!sent) {
-      return false;
-    }
-    // A send drawn after it started any turn under way now.
-    const later = blocks
-      .slice(at + 1)
-      .some((block) => block.state !== undefined);
-    return (
-      sent.state === "pending" ||
-      (sessionsState.sessions[message.instanceId]?.busy === true && !later)
-    );
-  });
-  let waking = $state(false);
-  let wakeFailed = $state<string | null>(null);
-  async function wake() {
-    if (!(message && recapLine) || waking) {
-      return;
-    }
-    waking = true;
-    wakeFailed = null;
-    try {
-      await wakeFromRecap(message.instanceId, recapLine);
-    } catch (error) {
-      wakeFailed = error instanceof Error ? error.message : String(error);
-    } finally {
-      waking = false;
-    }
-  }
+  /** The return's recap where it happened (core `RETURN_RECAP`), shown whole, nothing to open, once its card over the composer is put away (rows.ts `withoutStandingRecaps`). */
+  const recap = $derived(message?.metadata?.recap);
   const eventAt = $derived(
     wokeCaw && message?.timestamp ? new Date(message.timestamp) : null
   );
@@ -261,30 +212,6 @@
       class="flex-none ms-space-2 font-normal text-tx-2 num"
       datetime={eventAt.toISOString()}>{eventClock}</time
     >
-  {/if}
-{/snippet}
-
-<!-- The recap's button, hung at the text column under its line, and why a
-     press did not go under it. -->
-{#snippet recapWake()}
-  {#if recapLine && (!recapWoke || wakeRunning)}
-    <div data-slot="recap-wake" class="mt-space-2 rail-hang">
-      <Button
-        label={returnRecapWords.wake}
-        onclick={wake}
-        pending={waking || wakeRunning}
-        pendingGlyph="sending"
-        size="xs"
-      />
-    </div>
-  {/if}
-  {#if wakeFailed}
-    <p
-      data-slot="reason"
-      class="mt-space-1 mb-0 type-meta text-danger rail-hang"
-    >
-      {wakeFailed}
-    </p>
   {/if}
 {/snippet}
 
@@ -385,6 +312,22 @@
         >Interrupted</span
       >
     </span>
+  </div>
+{:else if recap}
+  <div data-tx-rail data-slot="note" class="type-label text-tx-2 rail-row">
+    <span class="inline-flex max-w-full rail-line">
+      {@render noteHead(returnRecapWords.noteKind)}
+      {#if recap.worked}
+        <Facts
+          class="ms-space-1"
+          facts={returnRecapWords.worked(recap.worked)}
+          figures="tabular"
+        />
+      {/if}
+    </span>
+    <div class="mt-space-1 rail-hang">
+      <RecapRecords {recap} />
+    </div>
   </div>
 {:else if responses}
   <!-- An artifact's responses: the line names it, and the name is the way to
@@ -507,7 +450,6 @@
         {/if}
       </Collapsible.Content>
     </Collapsible.Root>
-    {@render recapWake()}
   </div>
 {:else}
   <!-- Nothing to open, so nothing that looks openable — the same dead-disclosure
@@ -516,6 +458,5 @@
     <span class="inline-flex max-w-full rail-line">
       {@render foldHead()}
     </span>
-    {@render recapWake()}
   </div>
 {/if}

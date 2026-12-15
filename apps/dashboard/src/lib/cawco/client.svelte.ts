@@ -98,6 +98,7 @@ import {
   takeProjectCap,
   takeProjectStop,
 } from "./stores/projects.svelte";
+import { takeReturnRecap, takeReturnRecaps } from "./stores/recaps.svelte";
 import { takeRelayJourney } from "./stores/relay.svelte";
 import { settleOpenings } from "./stores/session-start.svelte";
 import {
@@ -525,6 +526,8 @@ export function startClient(): () => void {
     onFrame("suggestions.changed", takeSuggestions),
     onFrame("project_offer", takeProjectOffer),
     onFrame("project_offers", takeProjectOffers),
+    onFrame("return_recap", takeReturnRecap),
+    onFrame("return_recaps", takeReturnRecaps),
     onFrame("pulse", takePulseFrame),
     onFrame("error", takeError),
     onFrame("control_result", takeControlResult),

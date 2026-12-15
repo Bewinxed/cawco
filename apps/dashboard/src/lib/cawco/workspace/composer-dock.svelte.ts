@@ -52,6 +52,8 @@ export interface ComposerBinding {
   prompts?: Snippet;
   /** The conversation whose sent messages the composer recalls. */
   readonly recallOf: string;
+  /** The recap of the person's return, standing over the composer until they put it away (RecapCard). */
+  recap?: Snippet;
   /** The failed send never reached the hub and its words are back in the field: Send again stands on its line. */
   readonly sendAgain?: boolean;
   /** Why the last send failed, or the last command; empty when nothing did. */
@@ -71,6 +73,8 @@ export interface ComposerBinding {
    * over the transcript, never over the preview beside it.
    */
   readonly transcriptShare: number;
+  /** Something stands in the composer's tray row, so the transcript keeps it clear. */
+  readonly trayStands?: boolean;
 }
 
 /** The conversations drawn by their group's composer that can be written to, by id. */
