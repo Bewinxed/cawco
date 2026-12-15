@@ -1245,11 +1245,11 @@ const handersOf = (el: Element, said: Read): Element[] => [
   ),
 ];
 
-/** The elements a part's walk passed: the element, and where it inherits, each ancestor up to its holder. */
+/** The elements a part's walk passed: the element, and where it inherits, by the longhand's nature or by name (`border-radius: inherit`), each ancestor up to its holder. */
 function walkedOf(el: Element, part: ChosenPart): Element[] {
   const holder = part.answer.links[0]?.holder ?? null;
   const out = [el];
-  if (inheritsLonghand(part.longhand)) {
+  if (inheritsLonghand(part.longhand) || (holder && holder !== el)) {
     for (
       let at = flatParent(el);
       at && out.at(-1) !== holder;
