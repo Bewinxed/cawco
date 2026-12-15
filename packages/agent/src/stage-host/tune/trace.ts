@@ -2761,13 +2761,14 @@ async function hitReach(
     return await sharedReach(ctx, owner, shared, token, signature);
   }
   // An element a library draws: its literal stands at its nearest project use site, where the walk started, which is its line.
+  const calls = owner.stamp === ctx.ask.stamp ? ctx.ask.calls : owner.calls;
   const use = libraryPlace(ctx, owner.stamp)
-    ? ctx.ask.calls.find((one) => !libraryPlace(ctx, one))
+    ? calls.find((one) => !libraryPlace(ctx, one))
     : undefined;
   if (use && (own || !hit.prop)) {
     const call = { file: use.file, line: use.line, column: use.column };
     return {
-      reach: { kind: "call", call },
+      reach: { kind: "call", call, stamp: owner.stamp },
       files: [use.file],
     };
   }
@@ -2784,6 +2785,7 @@ async function hitReach(
   return {
     reach: {
       kind: "call",
+      stamp: owner.stamp,
       call: {
         file,
         line: before.length,
@@ -3719,7 +3721,7 @@ function lineSource(part: Part, keys: Record<string, string>): TuneSource {
     at: placeOf(ctx.host.root, code.file, code.text, tag.start),
     set: "",
     reach: atUse
-      ? { kind: "call", call: stamp }
+      ? { kind: "call", call: stamp, stamp: ctx.ask.stamp }
       : { kind: "stamp", stamp, signature: [] },
     files: [stamp.file],
     note: null,
