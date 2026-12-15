@@ -32,8 +32,8 @@ import {
   isFrame,
   type Mapping,
   mapped,
+  mappingOf,
   meets,
-  TOP,
 } from "./frames";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -487,8 +487,23 @@ const paintsBox = (el: Element, style: CSSStyleDeclaration, view: Window) =>
     ));
 const GENERATES = /^(?!none$|normal$)./u;
 
+/** The 2 by 2 of every transform `el` stands in, its own left out: its ancestors', and those of the frames they stand in. */
+const turnRound = (el: Element): Turn => {
+  let turn = STRAIGHT;
+  let up = drawnBy(el) ?? el.ownerDocument.defaultView?.frameElement;
+  while (up) {
+    const view = up.ownerDocument.defaultView;
+    const own = view && ownTurn(view.getComputedStyle(up));
+    turn = own ? turned(own, turn) : turn;
+    up = drawnBy(up) ?? view?.frameElement;
+  }
+  return turn;
+};
+
 /** What {@link partsIn} asks of the picture it is for. */
 interface Asked {
+  /** The one element the picture is of, alone: nothing round it, behind it or clipping it. The page's whole when left out. */
+  alone?: Element;
   /** The colour a frame's document paints its canvas; null when what stands under the frame shows through it. */
   groundOf: (frame: FrameElement, view: Window) => string | null;
   /** What no picture draws. */
@@ -499,11 +514,11 @@ interface Asked {
   scale: number;
 }
 
-/** What the crop `box` of the top page shows of `view`'s document and of each same-origin frame in it, in painting order. An element thinner than one of the picture's pixels is its children, which may overflow it. */
+/** What the crop `box` of the top page shows of `view`'s document (or of `alone`, in it) and of each same-origin frame in it, in painting order. An element thinner than one of the picture's pixels is its children, which may overflow it. */
 export function partsIn(
   view: Window,
   box: Box,
-  { groundOf, leftOut, most, scale }: Asked
+  { alone, groundOf, leftOut, most, scale }: Asked
 ): Part[] {
   const parts: Part[] = [];
   const known = new Map<Element, boolean>();
@@ -631,17 +646,23 @@ export function partsIn(
       visit(child, here, drawn);
     }
   }
-  walk(view.document.documentElement, {
+  const from = alone ?? view.document.documentElement;
+  const start: Within = {
     alpha: 1,
     clips: { absolute: null, fixed: null, flow: null },
     flow: [],
     held: heldIn(view.document, view),
     items: false,
-    map: TOP,
+    map: mappingOf(from),
     stack: [],
-    turn: STRAIGHT,
+    turn: turnRound(from),
     view,
-  });
+  };
+  if (alone) {
+    visit(alone, start, false);
+  } else {
+    walk(from, start);
+  }
   return parts.sort(byPaint);
 }
 
