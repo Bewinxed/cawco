@@ -20,6 +20,12 @@ export const returnRecapWords = {
       turns > 0 ? counted(turns, "turn", "turns") : "",
       commits > 0 ? counted(commits, "commit", "commits") : "",
     ].filter(Boolean),
+  /** The card's sections: what waited on them as they came back (on the transcript's line), what the session said, and the changelog's what landed, commits and tasks. */
+  waited: "Waited on you",
+  said: "Said",
+  landed: "Landed",
+  commits: "Commits",
+  tasks: "Tasks",
   /** After a task's name: where its stage went. */
   movedTo: (stage: string): string => `moved to ${stage}`,
   /** A press on a line its session no longer keeps. */
