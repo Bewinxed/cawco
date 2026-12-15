@@ -71,6 +71,7 @@ import {
   ruleState,
   rules,
   sentMessages,
+  sessionCommits,
   sessionIdentities,
   sessionLines,
   sessionPlans,
@@ -176,6 +177,7 @@ export const OWNED_ROWS = [
   // The requests it opened: the session going on owns them; a session that
   // goes takes its ownership with it.
   { column: sessionPulls.instanceId, fold: "move", drop: "delete" },
+  { column: sessionCommits.instanceId, fold: "move", drop: "delete" },
   { column: projectOffers.instanceId, fold: "once", drop: "delete" },
   {
     column: fleetWatchNotices.instanceId,

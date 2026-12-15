@@ -328,7 +328,10 @@
     findHeight: () => findDock.findLineH + findDock.findLayerH,
     onfoot: () => onfoot,
     paneVisible: () => paneVisible,
+    recap: () => recapStack.stack,
     stack: () => offerStack.stack,
+    trayStands: () =>
+      trayRows.find((row) => row.id === showing)?.trayStands ?? true,
   });
 
   /** The field (MentionField's editable box), and the MentionField, whose caret is in the draft's offsets. */
@@ -808,6 +811,7 @@
     dock: () => dockEl,
     draft: () => draft,
     field: () => field,
+    over: () => recapStack.stack,
     pill: () => pill,
     putAway: () => {
       if (recalling.recall) {
@@ -877,6 +881,13 @@
     "linear-gradient(to top, var(--ground) calc(var(--dock-foot, 0px) + var(--layer-foot)), var(--ground-clear))";
   /** The offers standing on the tray row: each conversation's, built, the one written to seen. */
   const offerStack = new OfferStack({
+    card: (row) => row.prompts,
+    showing: () => showing,
+    trayRows: () => trayRows,
+  });
+  /** The recaps of the person's return, standing over the offer or the grown ask, as the offers are kept. */
+  const recapStack = new OfferStack({
+    card: (row) => row.recap,
     showing: () => showing,
     trayRows: () => trayRows,
   });
@@ -890,6 +901,41 @@
   const holdMenu = grownMenu.hold;
   const foldMenu = grownMenu.fold;
 </script>
+
+<!-- Each conversation's card of one stack (its offer, its recap), built,
+     standing on the stack's foot; the one written to is seen, and the stack
+     is as tall as it. What the column measures into the composer's height:
+     the card shown, and its step. Every card stands on its foot out of
+     flow, so a switch changes which is seen and the stack's height, never
+     what is laid out. -->
+{#snippet cards(stack: OfferStack)}
+  <div
+    data-slot="stack"
+    class="relative flex-none"
+    style:block-size="{stack.stack}px"
+  >
+    {#each stack.offered as row (row.id)}
+      <!-- The step under a card parked, on the card's own row; nothing
+           under a row with no card. Asked of the row, not of the stack
+           past the away cards: a class in a `:has()` before a universal
+           makes each of its changes restyle the whole row. The card of
+           a conversation not being written to: built and laid out where
+           it would stand, unseen and out of reach (`visibility` takes it
+           out of the tab order and the accessibility tree), and
+           offscreen: measured from the next frame's delivery, never as
+           it mounts (frameSize), when a conversation built in the
+           background brings its card. -->
+      <div
+        data-composer-away={row.id !== showing || undefined}
+        data-offscreen={row.id !== showing || undefined}
+        class="pointer-events-auto absolute inset-x-0 bottom-0 has-[>*]:pb-space-3 data-composer-away:invisible"
+        {@attach stack.measureOffer(row.id)}
+      >
+        {@render row.card()}
+      </div>
+    {/each}
+  </div>
+{/snippet}
 
 <!-- The dock is one column from the top of the pane down to the composer's
      resting place: what stands on the tray row (an offer) fills it and the
@@ -988,42 +1034,33 @@
          the desktop's step off the panel. -->
     <div
       data-slot="prompts"
-      class="row-start-1 not-group-data-flush/dock:desk:ms-space-1 not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-space-3 not-group-data-flush/dock:max-desk:w-auto pointer-events-none flex min-h-0 w-composer-w shrink grow basis-0 flex-col justify-end transition-fade-show group-data-asking/dock:invisible group-data-asking/dock:opacity-0 group-data-asking/dock:transition-fade-hide group-data-drawing/dock:invisible group-data-drawing/dock:opacity-0 group-data-drawing/dock:transition-fade-hide max-desk:mb-space-2"
+      class="col-start-1 row-start-1 not-group-data-flush/dock:desk:ms-space-1 not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-space-3 not-group-data-flush/dock:max-desk:w-auto pointer-events-none flex min-h-0 w-composer-w shrink grow basis-0 flex-col justify-end transition-fade-show group-data-asking/dock:invisible group-data-asking/dock:opacity-0 group-data-asking/dock:transition-fade-hide group-data-drawing/dock:invisible group-data-drawing/dock:opacity-0 group-data-drawing/dock:transition-fade-hide max-desk:mb-space-2"
       inert={grown.askRaised}
       bind:this={offerStack.offers}
       {@attach reflow({ on: ["data-open", "data-railed"] })}
     >
-      <!-- Each conversation's offer, built, standing on the stack's foot;
-           the one written to is seen, and the stack is as tall as it. What
-           the column measures into the composer's height: the offer shown,
-           and its step. Every offer stands on its foot out of flow, so a
-           switch changes which is seen and the stack's height, never what is
-           laid out. -->
+      {@render cards(offerStack)}
+    </div>
+  {/if}
+  {#if recapStack.offered.length > 0}
+    <!-- The recap of the person's return, over the offer where one stands.
+         It does not step aside for an ask: it rides up on the grown shape,
+         on its clock and curve, and back down as it folds, so the two stand
+         one over the other and the ask's room is what it leaves
+         (GrownAsk `over`). It is shown whole, up to the room over the
+         composer (`--recap-room`, the box's own height less what it stands
+         on, never under half of it), and scrolls past that. -->
+    <div
+      data-slot="recaps"
+      class="col-start-1 row-start-1 not-group-data-flush/dock:desk:ms-space-1 not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-space-3 not-group-data-flush/dock:max-desk:w-auto pointer-events-none @container-size flex min-h-0 w-composer-w shrink grow basis-0 flex-col justify-end transition-fade-show group-data-drawing/dock:invisible group-data-drawing/dock:opacity-0 group-data-drawing/dock:transition-fade-hide"
+      bind:this={recapStack.offers}
+      {@attach reflow()}
+    >
       <div
-        data-slot="stack"
-        class="relative flex-none"
-        style:block-size="{offerStack.stack}px"
+        class="flex-none -translate-y-(--recap-rise) motion-safe:transition-[translate] motion-safe:duration-(--duration-slow) motion-safe:ease-drawer"
+        style:--recap-rise="{dockFoot.recapRise}px"
       >
-        {#each offerStack.offered as row (row.id)}
-          <!-- The step under a card parked, on the card's own row; nothing
-               under a row with no card. Asked of the row, not of the stack
-               past the away offers: a class in a `:has()` before a universal
-               makes each of its changes restyle the whole row. The offer of
-               a conversation not being written to: built and laid out where
-               it would stand, unseen and out of reach (`visibility` takes it
-               out of the tab order and the accessibility tree), and
-               offscreen: measured from the next frame's delivery, never as
-               it mounts (frameSize), when a conversation built in the
-               background brings its offer. -->
-          <div
-            data-composer-away={row.id !== showing || undefined}
-            data-offscreen={row.id !== showing || undefined}
-            class="pointer-events-auto absolute inset-x-0 bottom-0 has-[>*]:pb-space-3 data-composer-away:invisible"
-            {@attach offerStack.measureOffer(row.id)}
-          >
-            {@render row.prompts?.()}
-          </div>
-        {/each}
+        {@render cards(recapStack)}
       </div>
     </div>
   {/if}
