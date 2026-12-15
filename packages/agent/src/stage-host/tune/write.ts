@@ -26,6 +26,7 @@ import {
   isColorProperty,
   isManualStep,
   isRemoveStep,
+  longhandOf,
   manualValueOf,
   planKeyOf,
   plannedText,
@@ -49,12 +50,17 @@ import {
 } from "@cawco/core/stage-tune";
 import { tuneWords as words } from "@cawco/core/words/tune";
 import { z } from "zod";
+import { utilityRoot } from "./roots";
 import { type Step, stepCss, stepsOf } from "./scale";
 import {
   baseOf,
+  reaches,
   readsStep,
+  rootSwapped,
   type Tailwind,
   tailwindAt,
+  type Written,
+  writtenAfter,
   writtenBy,
 } from "./tailwind";
 
@@ -91,7 +97,7 @@ const WRITE_TRIES = 3;
 const MULTILINE = /\.(?:css|svelte|vue|astro)$/u;
 const NODE_MODULES = "/node_modules/";
 const SPACES = /\s+/u;
-const IMPORTANT_TAIL = /\s*!\s*important\s*$/iu;
+const WHITESPACE = /\s/u;
 
 /** Why a kept change can't be written, with the pin the agent gets in its place. */
 const refused = (
@@ -172,13 +178,24 @@ function spanIn(
 /** What the session is told of one change a write makes, but where (its file and lines, once written). */
 type Told = Omit<TuneWrote, "file" | "lines">;
 
+/** The classes a step's write puts in a class list, by the plan's text round them (`{step}` for the classes: ` class="{step}"`, `, "{step}"`, ` {step}`), and the design system that reads them. */
+interface ClassList {
+  classes: string[];
+  tw: Tailwind | null;
+  write: string;
+}
+
 /** One write into a file, checked: where it goes, what it puts there, and the keep's changes it answers for, each with what the session is told and the pin it gets refused. */
 interface Checked {
   changes: { index: number; pin: (said: string) => string; told: Told }[];
+  /** The classes it writes into a class list, where its plan writes classes; null for a CSS value or a removal. */
+  list: ClassList | null;
   made: string;
   /** It deletes a class or declaration (or splits one): another write inside its span can't stand with it. */
   removes: boolean;
   spot: Spot;
+  /** The class or declaration a removal wipes whole, its separating space left out; null for any other write. */
+  wiped: { end: number; start: number } | null;
 }
 
 /** A refused change of a keep, by its place in it. */
@@ -360,7 +377,7 @@ async function checkedStep(
     made === null || key === null
       ? unplanned(plan, change.step)
       : stepProblem(root, plan, change.step, { abs, key, made }, tw);
-  if (problem || made === null) {
+  if (problem || made === null || key === null) {
     const { code, said } = problem ?? {
       code: "off-step",
       said: words.offStep(change.step, plan.property),
@@ -376,7 +393,11 @@ async function checkedStep(
     checked: {
       spot: plan,
       made,
+      list: planWritesCssValue(plan)
+        ? null
+        : { classes: key.split(SPACES).filter(Boolean), tw, write: plan.write },
       removes: false,
+      wiped: null,
       changes: [
         {
           index,
@@ -488,7 +509,9 @@ function removalWrite(
     checked: {
       spot: wipe ? { ...span.wipe, anchor: span.anchor } : span,
       made,
+      list: null,
       removes: true,
+      wiped: wipe ? { start: span.start, end: span.end } : null,
       changes: [
         ...place.takes.map((take) => ({
           index: take.index,
@@ -614,6 +637,62 @@ function writtenFile(
   };
 }
 
+/**
+ * Removals that wipe classes side by side in one literal, as one wipe:
+ * each wipe takes its class with the space that parts it from its
+ * neighbours (the space before it, or after it where it is first), so two
+ * neighbours, the first of a literal and the one after it, each take the
+ * one space between them. Taken together they go as one stretch, the
+ * classes and the spaces between them, with one space more round them:
+ * the space after them where nothing stands before them, so each class
+ * takes only its own.
+ */
+function joinedWipes(text: string, removals: Checked[]): Checked[] {
+  const out: Checked[] = [];
+  const standing = (one: Checked): boolean =>
+    text.slice(one.spot.start, one.spot.end) === one.spot.text;
+  for (const removal of removals) {
+    const at = out.findIndex(
+      (each) =>
+        each.wiped !== null &&
+        removal.wiped !== null &&
+        each.spot.anchor.start === removal.spot.anchor.start &&
+        each.spot.anchor.text === removal.spot.anchor.text &&
+        meets(each.spot, removal.spot) &&
+        standing(each) &&
+        standing(removal)
+    );
+    const other = at === -1 ? undefined : out[at];
+    if (!(other?.wiped && removal.wiped)) {
+      out.push(removal);
+      continue;
+    }
+    const tokens = {
+      start: Math.min(other.wiped.start, removal.wiped.start),
+      end: Math.max(other.wiped.end, removal.wiped.end),
+    };
+    const start = Math.min(other.spot.start, removal.spot.start);
+    let { end } = tokens;
+    if (start === tokens.start) {
+      while (end < text.length && WHITESPACE.test(text[end] ?? "")) {
+        end += 1;
+      }
+    }
+    out[at] = {
+      ...other,
+      changes: [...other.changes, ...removal.changes],
+      spot: {
+        start,
+        end,
+        text: text.slice(start, end),
+        anchor: other.spot.anchor,
+      },
+      wiped: tokens,
+    };
+  }
+  return out;
+}
+
 /** A file's writes with each removal's taken in: a removal that meets another write is refused, and that write stands alone. */
 function withRemovals(
   abs: string,
@@ -635,7 +714,7 @@ function withRemovals(
   }
   const writes: Checked[] = [...left];
   const text = removals.length > 0 ? readFileSync(abs, "utf8") : "";
-  for (const removal of removals) {
+  for (const removal of joinedWipes(text, removals)) {
     if (writes.some((one) => meets(one.spot, removal.spot))) {
       const line = text.slice(0, removal.spot.start).split("\n").length;
       refusals.push(
@@ -668,8 +747,10 @@ function undone(root: string, undo: string[]): TuneWritten["undone"] {
     const entry = byFile.get(one.file) ?? { abs, puts: [] };
     entry.puts.push({
       changes: [],
+      list: null,
       made: one.was,
       removes: false,
+      wiped: null,
       spot: one.spot,
     });
     byFile.set(one.file, entry);
@@ -704,28 +785,172 @@ function putBack(abs: string, file: string, puts: Checked[]): Checked[] {
   return puts;
 }
 
-/** A keep written (core stage-tune `TuneKeep`): each change, or why it was refused; each write it asks to put back, put back. */
+/** Whether two writes stand at one span: the same stretch, or an insertion at the same offset. */
+const sameSpan = (a: Spot, b: Spot): boolean =>
+  a.start === b.start && a.end === b.end && a.text === b.text;
+
 /**
- * A file's writes with `one` taken in: one that makes the same text at the
- * same span as a write already there (two parts one class sets, as
- * `space-y-4` sets a margin's start and end) is that write, answering for
- * both changes.
+ * `classes` as the fewest classes that write the same: where two of them
+ * carry the same variants and their declarations together are exactly
+ * what one class of the utility for both their sides writes (`desk:pl-space-3`
+ * and `desk:pr-space-3` are `desk:px-space-3`), that one class; the rest
+ * as they are. Tailwind reads each class, so a pair whose values differ,
+ * or whose shorthand writes anything more, stays two.
  */
-function withWrite(writes: Checked[], one: Checked): Checked[] {
-  const same = writes.find(
-    (each) =>
-      each.made === one.made &&
-      each.spot.start === one.spot.start &&
-      each.spot.end === one.spot.end &&
-      each.spot.text === one.spot.text
-  );
-  if (!same) {
-    return [...writes, one];
+function fewestClasses(
+  tw: Tailwind | null,
+  changes: Checked["changes"],
+  classes: string[]
+): string[] {
+  if (!tw) {
+    return classes;
   }
-  same.changes.push(...one.changes);
-  return writes;
+  const sidesOf = new Map<string, TuneSide[]>();
+  for (const change of changes) {
+    const key = change.told.to;
+    sidesOf.set(key, [...(sidesOf.get(key) ?? []), ...change.told.sides]);
+  }
+  let out = [...classes];
+  for (let joined = true; joined;) {
+    joined = false;
+    for (const [i, a] of out.entries()) {
+      for (const b of out.slice(i + 1)) {
+        const made = joinedClass(tw, changes, [a, b], sidesOf);
+        if (made) {
+          sidesOf.set(made, [
+            ...(sidesOf.get(a) ?? []),
+            ...(sidesOf.get(b) ?? []),
+          ]);
+          out = [...out.filter((one) => one !== a && one !== b), made];
+          joined = true;
+          break;
+        }
+      }
+      if (joined) {
+        break;
+      }
+    }
+  }
+  return out;
 }
 
+/** The one class that writes what classes `a` and `b` write together, for `property` on their sides together; null where none does. */
+function joinedClass(
+  tw: Tailwind,
+  changes: Checked["changes"],
+  [a, b]: [string, string],
+  sidesOf: Map<string, TuneSide[]>
+): string | null {
+  const property = changes[0]?.told.property;
+  if (!property) {
+    return null;
+  }
+  const sides = [...(sidesOf.get(a) ?? []), ...(sidesOf.get(b) ?? [])];
+  const root = utilityRoot(property, sides);
+  const wa = writtenBy(tw, a);
+  const wb = writtenBy(tw, b);
+  if (!(root && wa && wb && baseOf(a).variants === baseOf(b).variants)) {
+    return null;
+  }
+  const made = rootSwapped(tw, a, root, [], null);
+  const wm = made ? writtenBy(tw, made) : null;
+  // A class the trace proved wins by Tailwind's order over the class that set its side (written later in the sheet) is joined only into one that still does.
+  const losesOrder = changes.some(
+    (change) =>
+      (change.told.to === a || change.told.to === b) &&
+      made !== null &&
+      writtenAfter(tw, change.told.to, change.told.from) &&
+      !writtenAfter(tw, made, change.told.from)
+  );
+  if (!(made && wm) || losesOrder) {
+    return null;
+  }
+  // Each longhand of the two sides, as the pair writes it and as the one class does: the same value under the same conditions, and nothing more.
+  const longhands = sides.map((side) => longhandOf(property, side));
+  const valuesAt = (list: Written[]): string[] =>
+    longhands.flatMap((longhand) =>
+      list
+        .filter((one) => reaches(one.property, longhand))
+        .map((one) => `${longhand}\0${one.conditions.join("\0")}\0${one.value}`)
+    );
+  const pair = valuesAt([...wa, ...wb]).sort();
+  const single = valuesAt(wm).sort();
+  const writesMore = wm.some(
+    (each) => !longhands.some((longhand) => reaches(each.property, longhand))
+  );
+  return !writesMore &&
+    pair.length === longhands.length &&
+    pair.join("\n") === single.join("\n")
+    ? made
+    : null;
+}
+
+/**
+ * A file's writes with `one` taken in, or why it can't be:
+ *
+ * - one that makes the same text at the same span as a write already
+ *   there (two parts one class sets, as `space-y-4` sets a margin's start
+ *   and end) is that write, answering for both changes;
+ * - one that adds classes at the same place as another by the same text
+ *   (two sides' ` class="{step}"` on a tag with no class attribute, two
+ *   arguments added to one call) joins it: one attribute, key or argument
+ *   holding both classes, or the one class that writes both
+ *   ({@link fewestClasses});
+ * - one whose span meets another's can't stand with it, and is refused.
+ */
+function withWrite(
+  file: string,
+  text: () => string,
+  writes: Checked[],
+  one: Checked
+): { refusals: Refusal[]; writes: Checked[] } {
+  const same = writes.find(
+    (each) => each.made === one.made && sameSpan(each.spot, one.spot)
+  );
+  if (same) {
+    same.changes.push(...one.changes);
+    return { refusals: [], writes };
+  }
+  const beside = writes.find(
+    (each) =>
+      sameSpan(each.spot, one.spot) &&
+      each.list !== null &&
+      one.list !== null &&
+      each.list.write === one.list.write
+  );
+  if (beside?.list && one.list) {
+    const changes = [...beside.changes, ...one.changes];
+    const classes = fewestClasses(beside.list.tw ?? one.list.tw, changes, [
+      ...new Set([...beside.list.classes, ...one.list.classes]),
+    ]);
+    const joined: Checked = {
+      ...beside,
+      changes,
+      list: { ...beside.list, classes },
+      made: beside.list.write.replaceAll("{step}", classes.join(" ")),
+    };
+    return {
+      refusals: [],
+      writes: writes.map((each) => (each === beside ? joined : each)),
+    };
+  }
+  if (
+    writes.some(
+      (each) =>
+        meets(each.spot, one.spot) ||
+        (sameSpan(each.spot, one.spot) && each.spot.start !== each.spot.end)
+    )
+  ) {
+    const line = text().slice(0, one.spot.start).split("\n").length;
+    return {
+      refusals: refusedAll(one, "clash", words.removeClash(`${file}:${line}`)),
+      writes,
+    };
+  }
+  return { refusals: [], writes: [...writes, one] };
+}
+
+/** A keep written (core stage-tune `TuneKeep`): each change, or why it was refused; each write it asks to put back, put back. */
 export async function tuneWritten(
   root: string,
   keep: TuneKeep
@@ -747,7 +972,14 @@ export async function tuneWritten(
       refusals.push(read);
       continue;
     }
-    byFile.set(read.abs, withWrite(byFile.get(read.abs) ?? [], read.checked));
+    const taken = withWrite(
+      relative(root, read.abs),
+      () => readFileSync(read.abs, "utf8"),
+      byFile.get(read.abs) ?? [],
+      read.checked
+    );
+    refusals.push(...taken.refusals);
+    byFile.set(read.abs, taken.writes);
   }
   const { refusals: unread, removing } = removings(root, removes);
   refusals.push(...unread);
