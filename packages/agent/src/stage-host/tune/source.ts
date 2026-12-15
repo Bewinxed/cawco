@@ -446,6 +446,8 @@ export interface Hit {
   applied?: boolean;
   /** The literal's classes. */
   classes: string[];
+  /** It applies under a condition: an element of its line may not have it. */
+  conditional: boolean;
   /** The key is a class directive (`class:name`). */
   directive: boolean;
   end: number;
