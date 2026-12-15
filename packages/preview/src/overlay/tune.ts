@@ -1975,20 +1975,33 @@ function asLonghands(tries: readonly Tried[]): [string, string][] {
   ]);
 }
 
-/** A value typed by hand as its source writes it: the change's sides, and what its class declares beside them (`typed`); null for a value the property can't take. */
+/** A typed value's place in what its source declares of it (core `TunePreviewRule.typed`). */
+const TYPED_VALUE = "{value}";
+/** A shadow layer that paints nothing. */
+const NO_SHADOW = "0 0 #0000";
+
+/** A value typed by hand as its source writes it: the change's sides, and what its class declares beside them (`typed`), or what that says each side takes of it; null for a value the property can't take. */
 function manualDeclarations(
   source: TuneSource,
   change: TuneChange,
   manual: string
 ): [string, string][] | null {
   const valid = validManualValue(change.property, manual);
-  return valid === null
-    ? null
+  if (valid === null) {
+    return null;
+  }
+  const { typed } = source.preview;
+  // Among other layers (an element's ring beside its shadow), no shadow is a clear one.
+  const put =
+    change.property === "box-shadow" && valid === "none" ? NO_SHADOW : valid;
+  const given = typed.map(([name, value]): [string, string] => [
+    name,
+    value.replaceAll(TYPED_VALUE, put),
+  ]);
+  return typed.some(([, value]) => value.includes(TYPED_VALUE))
+    ? given
     : [
-        ...source.preview.typed.map(([name, value]): [string, string] => [
-          name,
-          value,
-        ]),
+        ...given,
         ...change.sides.map((side): [string, string] => [
           longhandOf(change.property, side),
           valid,
