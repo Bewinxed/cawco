@@ -439,7 +439,8 @@ export type TuneReachRule = InferOutput<typeof REACH_RULE>;
  * missing from `steps` (and `css`) can't be written at this source.
  * `typed` is what a value typed by hand declares beside itself once written
  * here (a border's class sets its line style too), so it is drawn as it
- * will be written.
+ * will be written; where one of them reads `{value}`, the value typed, they
+ * are all it declares (`space-y`'s, which gives each side its own share).
  */
 const PREVIEW_RULE = object({
   kind: picklist(["after", "in-place", "inline", "utilities"]),
@@ -1380,7 +1381,7 @@ export interface TunePlan {
   /** The stylesheet the project's Tailwind was loaded from, from the toolchain root; null where none was. */
   tailwind: string | null;
   text: string;
-  /** The class a value typed by hand is written as, where a class is written: `{class}` the property's own for it (`desk:{class}`, under the variants and importance every step's class has), or `{value}` the value in a variable's (`[--btn-gap:{value}]`); empty where a CSS value is written. */
+  /** The class a value typed by hand is written as, where a class is written: `{class}` the property's own for it (`desk:{class}`, under the variants and importance every step's class has), or `{value}` the value in a variable's (`[--btn-gap:{value}]`) or in another utility's (`space-y-[{value}]`); empty where a CSS value is written. */
   typed: string;
   /** What goes in the span for a step: `{step}` stands for the step's text from `keys`. */
   write: string;
@@ -1707,6 +1708,9 @@ export const planKeyOf = (plan: TunePlan, token: string): string | null => {
   }
   if (planWritesCssValue(plan)) {
     return valid;
+  }
+  if (!plan.typed.includes("{class}")) {
+    return typedIn(plan.typed, "", valid);
   }
   const made = arbitraryClassOf(plan.property, plan.sides, valid);
   return made === null ? null : typedIn(plan.typed, made, valid);
