@@ -14,7 +14,7 @@
     recap.moved.length > 0 ||
     recap.landed.length > 0 ||
     !!recap.worked ||
-    !!recap.replies?.length;
+    !!recap.reply;
 </script>
 
 <script lang="ts">
@@ -22,8 +22,8 @@
    * What happened in this session while the person was away (core
    * `StandingRecap`, hub return-recap.ts), standing over the composer from
    * their return until they put it away or write to the session. It catches
-   * them up by itself (RecapRecords): what waits on them, then what the
-   * session said and did, in order. Its title, and its Close at the end.
+   * them up by itself (RecapRecords): what waits on them, where the
+   * session left off, and what it did. Its title, and its Close at the end.
    */
   import type { StandingRecap } from "@cawco/core/return-recap";
   import { commonWords } from "@cawco/core/words/common";

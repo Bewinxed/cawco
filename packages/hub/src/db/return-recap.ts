@@ -72,7 +72,6 @@ export interface ReturnRecapDb {
     commit: string;
     instanceId: string;
     pushedTo: string | null;
-    stat: { added: number; files: number; removed: number } | null;
     subject: string | null;
   }[];
   /**
@@ -157,22 +156,12 @@ export const returnRecapDb = (db: BunSQLiteDatabase): ReturnRecapDb => ({
         commit: sessionCommits.commit,
         subject: sessionCommits.subject,
         pushedTo: sessionCommits.pushedTo,
-        files: sessionCommits.files,
-        added: sessionCommits.added,
-        removed: sessionCommits.removed,
         at: sessionCommits.at,
       })
       .from(sessionCommits)
       .where(and(gte(sessionCommits.at, from), lte(sessionCommits.at, to)))
       .orderBy(sessionCommits.at)
-      .all()
-      .map(({ files, added, removed, ...made }) => ({
-        ...made,
-        stat:
-          files === null
-            ? null
-            : { files, added: added ?? 0, removed: removed ?? 0 },
-      })),
+      .all(),
   turnsBetween: (from, to) =>
     db
       .select({ instanceId: completedTurns.instanceId, n: count() })
