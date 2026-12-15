@@ -88,6 +88,8 @@ export interface Route {
   choices: Choice[];
   /** The merging calls between the literal and the element, each by its id (the calls it was reached through, then its place). */
   merges: string[];
+  /** It passes an `a && b`: with `a` false the literal isn't there, and no other is in its place, so it is no choice. */
+  optional: boolean;
 }
 
 /** A class in a literal: its name and its offset in the file. */
@@ -192,6 +194,8 @@ interface Ctx {
   /** The calls into project functions and recipes on the way, so one function's conditional reached through two calls is two choices. */
   instance: string;
   merges: string[];
+  /** Inside an `a && b`'s `b` ({@link Route}). */
+  optional: boolean;
   scope: Scope;
   /** Read as a spread's object (`{...triggerData}`): a prop read now passes the object whose keys the tag takes, not a class. */
   spread?: true;
@@ -550,6 +554,7 @@ const calledName = (code: Code, tag: Node): string =>
 
 /** Whether two routes are the same: the same choices and the same merging calls. */
 const sameRoute = (a: Route, b: Route): boolean =>
+  a.optional === b.optional &&
   a.merges.length === b.merges.length &&
   a.merges.every((one, at) => b.merges[at] === one) &&
   a.choices.length === b.choices.length &&
@@ -576,7 +581,11 @@ class Walk {
 
   literal(ctx: Ctx, found: Omit<Literal, "id" | "line" | "routes">): void {
     const id = `${found.file}:${found.start}`;
-    const route: Route = { choices: ctx.choices, merges: ctx.merges };
+    const route: Route = {
+      choices: ctx.choices,
+      merges: ctx.merges,
+      optional: ctx.optional,
+    };
     const had = this.literals.get(id);
     if (!had) {
       const line = lineAt(ctx.scope.code.text, found.start);
@@ -1020,7 +1029,7 @@ class Walk {
     const left = nodeAt(node, "left");
     const right = nodeAt(node, "right");
     if (node.operator === "&&") {
-      return right ? each(right, ctx) : Effect.void;
+      return right ? each(right, { ...ctx, optional: true }) : Effect.void;
     }
     return this.branches(node, [left, right], ctx, each);
   }
@@ -1090,6 +1099,7 @@ class Walk {
               ...kind.innerCtx,
               choices: ctx.choices,
               instance: ctx.instance,
+              optional: ctx.optional,
               merges: record(kind.identity, said),
             })
           )
@@ -1235,6 +1245,7 @@ class Walk {
           ...recipe.ctx,
           choices: ctx.choices,
           instance: ctx.instance,
+          optional: ctx.optional,
           merges: ctx.merges,
           trail: ctx.trail,
           depth: ctx.depth,
@@ -2939,6 +2950,7 @@ export const reachOf = Effect.fnUntraced(function* (
     scope: scopeAt(start.code, start.path, start.uses),
     choices: [],
     merges: [],
+    optional: false,
     depth: 0,
     instance: "",
     trail: [],
