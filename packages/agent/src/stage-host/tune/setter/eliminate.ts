@@ -116,6 +116,65 @@ function judge(
     : { kind: "left" };
 }
 
+/** A class in reach that isn't on the element, and whether its literal applies there: proven to, proven not to, or not proven. */
+export interface Hidden {
+  applies: "yes" | "no" | "unsure";
+  literal: Literal;
+  name: string;
+}
+
+/**
+ * The classes a merge may have dropped from the element for another, which
+ * come back once that one goes: each class `hides` names, in a literal a
+ * merge stands after, that the element doesn't carry (`listed`, its class
+ * list). `setter` is the one that goes, and its literal. A literal an
+ * active one rules out never applied on this element, though it may on
+ * another the same source draws; nor did one with a class missing that no
+ * class on the element could have dropped (`droppable`).
+ */
+export function hiddenIn(
+  reach: Reach,
+  setter: { literal: Literal; token: string },
+  hides: (name: string) => boolean,
+  droppable: (name: string) => boolean,
+  listed: ReadonlySet<string>,
+  onElement: ReadonlySet<string> | null
+): Hidden[] {
+  // The literal of the one that goes applies: it was proven to supply it. So does one under no condition.
+  const active = onElement
+    ? activeLiterals(reach.literals, onElement)
+    : new Map<Literal, string>();
+  active.set(setter.literal, setter.token);
+  for (const literal of reach.literals) {
+    const held = literal.tokens.find((one) => listed.has(one.name));
+    if (held && literal.routes.some((one) => one.choices.length === 0)) {
+      active.set(literal, held.name);
+    }
+  }
+  return reach.literals.flatMap((literal) => {
+    if (literal.routes.every((one) => one.merges.length === 0)) {
+      return [];
+    }
+    const judged = judge(literal, active, listed, false);
+    // One of its classes missing that nothing on the element could have dropped: the literal never applied.
+    const missing = literal.tokens.some(
+      (one) => !(listed.has(one.name) || droppable(one.name))
+    );
+    const applies = {
+      in: "yes",
+      left: missing ? "no" : "unsure",
+      out: "no",
+    } as const;
+    return literal.tokens
+      .filter((one) => !listed.has(one.name) && hides(one.name))
+      .map((one) => ({
+        applies: applies[judged.kind],
+        literal,
+        name: one.name,
+      }));
+  });
+}
+
 /**
  * The setter of class `token` among `reach`'s literals, given the classes
  * the element's class attribute gave (`onElement`; null where they can't be
