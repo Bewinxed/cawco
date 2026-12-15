@@ -36,6 +36,7 @@ import {
   sidesKey,
   stampKey,
   TUNE_PRESETS,
+  TUNE_ROOTS,
   TUNE_SIDES,
   type TuneAsk,
   type TuneBeaten,
@@ -59,9 +60,12 @@ import {
   type TuneTraced,
   type TuneTracedWinner,
   type TuneWinner,
+  typedIn,
+  utilityRoot,
 } from "@cawco/core/stage-tune";
 import { tuneWords as words } from "@cawco/core/words/tune";
 import { Effect } from "effect";
+import { isApplied } from "./applied";
 import { callersOf } from "./callers";
 import {
   type Asked,
@@ -75,7 +79,6 @@ import {
   sheetOrder,
   valueParts,
 } from "./css-source";
-import { ROOTS, utilityRoot } from "./roots";
 import { rulesMatching, SKIPPED, stylesheetsIn } from "./rule-search";
 import { manifestTailwind, type Step, stepCss, stepsOf } from "./scale";
 import { TuneProject } from "./setter/project";
@@ -1331,16 +1334,17 @@ const noUtilityWords = (part: Part): string => {
 const allowsEmptyScale = (property: TuneProperty, steps: Step[]): boolean =>
   steps.length === 0 && TUNE_PRESETS[property] !== undefined;
 
-/** A scale-less property's presets as steps a class writes (core `TUNE_PRESETS`): each `raw:<value>` keyed to the value's own utility, so a write of one is proven and drawn as a step is. */
+/** A scale-less property's presets as steps a class writes (core `TUNE_PRESETS`): each `raw:<value>` keyed to the value's own utility as a value typed by hand is written (`typed`, core `TunePlan.typed`), so a write of one is proven and drawn as a step is; none where the sides have no utility of their own. */
 const presetKeys = (
   property: TuneProperty,
-  sides: TuneSide[]
+  sides: TuneSide[],
+  typed: string
 ): Record<string, string> => {
   const keys: Record<string, string> = {};
   for (const preset of TUNE_PRESETS[property] ?? []) {
     const made = arbitraryClassOf(property, sides, preset.value);
     if (made) {
-      keys[manualStep(preset.value)] = made;
+      keys[manualStep(preset.value)] = typedIn(typed, made, preset.value);
     }
   }
   return keys;
@@ -1975,6 +1979,32 @@ function classNamed(
     : setter;
 }
 
+const UTILITY_NAME = /^@utility\s+(\S+)/u;
+const CLASS_NAME = /\.((?:\\.|[\w-])+)/gu;
+const ESCAPED = /\\(.)/gu;
+
+/** The classes rule `found` is the body of: its utility, else those its selector names. */
+const bodyOf = (found: Found): string[] => {
+  const utility = found.conditions[0]?.match(UTILITY_NAME)?.[1];
+  return utility
+    ? [utility]
+    : [...found.rule.selector.matchAll(CLASS_NAME)].map((one) =>
+        (one[1] ?? "").replace(ESCAPED, "$1")
+      );
+};
+
+/** The reach of a write in the body of the classes `names`: what the page's rule wins on, and whether other rules take that body by `@apply`. */
+const bodyReach = (ctx: Ctx, names: string[]): TuneReachRule =>
+  isApplied(ctx.host.root, names)
+    ? { kind: "rule", applied: true }
+    : { kind: "rule" };
+
+/** The classes whose body lists an `@apply`ed class: the last utility it was reached through, else the class itself. */
+const applierOf = (
+  setter: ClassSetter,
+  found: Extract<UtilitySetter, { kind: "applied" }>
+): string[] => [found.through.at(-1) ?? baseOf(setter.token).base];
+
 /** A project utility's setter as the rule the trace edits in place. */
 const utilityRule = (
   setter: ClassSetter,
@@ -2121,7 +2151,7 @@ async function utilitySource(
   );
   return {
     ...source,
-    reach: { kind: "rule" },
+    reach: bodyReach(part.ctx, applierOf(setter, found)),
     files: [fromRoot(part.ctx.host.root, found.file)],
   };
 }
@@ -2149,13 +2179,17 @@ async function classPlace(
     applied ? applied.applied.name : (answer.setter as LiteralSpan).token.name
   );
   const { text } = ctx.reader.read(hit.file);
-  const reached =
-    answer.kind === "literal"
-      ? await hitReach(ctx, named, hit, answer.setter.stands === "tag")
-      : {
-          reach: { kind: "rule" } as const,
-          files: [fromRoot(ctx.host.root, hit.file)],
-        };
+  const reached = applied
+    ? {
+        reach: bodyReach(ctx, applierOf(setter, applied)),
+        files: [fromRoot(ctx.host.root, hit.file)],
+      }
+    : await hitReach(
+        ctx,
+        named,
+        hit,
+        (answer.setter as LiteralSpan).stands === "tag"
+      );
   return {
     at: placeOf(ctx.host.root, hit.file, text, hit.start),
     reach: reached.reach,
@@ -2680,6 +2714,12 @@ function hitKeys(
   const covered = sidesSet(winner.property, setter.written.property);
   const whole =
     winner.sides.length >= covered.length || setter.link.variable !== null;
+  const { variants } = baseOf(setter.token);
+  const presets = presetKeys(
+    winner.property,
+    winner.sides,
+    typedAs(setter, variants)
+  );
   if (whole) {
     const stepped = classKeys(steps, (step) =>
       stepClass(tw, setter.token, step.token, setter.written.property)
@@ -2688,11 +2728,13 @@ function hitKeys(
       return { whole, keys: stepped };
     }
     if (allowsEmptyScale(winner.property, steps)) {
-      return { whole, keys: presetKeys(winner.property, winner.sides) };
+      return { whole, keys: presets };
     }
   }
+  if (allowsEmptyScale(winner.property, steps)) {
+    return { whole: false, keys: presets };
+  }
   const root = utilityRoot(winner.property, winner.sides);
-  const { variants } = baseOf(setter.token);
   return {
     whole: false,
     keys: root
@@ -2852,10 +2894,7 @@ async function hitSource(
   const at = placeOf(ctx.host.root, hit.file, text, hit.start);
   const old = setter.token;
   const { keys, whole } = hitKeys(part, setter);
-  if (
-    Object.keys(keys).length === 0 &&
-    !allowsEmptyScale(winner.property, part.steps)
-  ) {
+  if (Object.keys(keys).length === 0) {
     throw refused(part, "no-utility", noUtilityWords(part), null);
   }
   if (
@@ -3043,7 +3082,7 @@ function ruleSource(
     return {
       at,
       set: found.rule.selector,
-      reach: { kind: "rule" },
+      reach: bodyReach(ctx, bodyOf(found)),
       files: [fromRoot(ctx.host.root, found.file)],
       note: null,
       covers,
@@ -3089,7 +3128,7 @@ function ruleSource(
   return {
     at,
     set: found.rule.selector,
-    reach: { kind: "rule" },
+    reach: bodyReach(ctx, bodyOf(found)),
     files: [fromRoot(ctx.host.root, found.file)],
     // The page reads the generated file, which takes the write when its generator prints it again.
     note: setter.built
@@ -3385,7 +3424,7 @@ function lineKeys(part: Part, band: Band): Record<string, string> {
     part,
     prefixed(
       Object.keys(keys).length === 0 && allowsEmptyScale(winner.property, steps)
-        ? presetKeys(winner.property, winner.sides)
+        ? presetKeys(winner.property, winner.sides, lineMade(part))
         : keys,
       band
     )
@@ -3699,10 +3738,7 @@ function lineSource(part: Part, keys: Record<string, string>): TuneSource {
       "every"
     );
   }
-  if (
-    Object.keys(keys).length === 0 &&
-    !allowsEmptyScale(winner.property, part.steps)
-  ) {
+  if (Object.keys(keys).length === 0) {
     throw refused(part, "no-utility", noUtilityWords(part), "every");
   }
   const { code, merges, spot, tag } = lineSpot(part, line);
@@ -3769,12 +3805,19 @@ function lineSource(part: Part, keys: Record<string, string>): TuneSource {
 function lineTyped(part: Part): string {
   const tw = part.ctx.tw as Tailwind;
   const { band, setter, styled } = part;
-  const variants = `${bandPrefix(band)}${setterStates(tw, setter)}`;
-  const made =
-    setter.link.variable && setter.link.set.kind === "rule"
-      ? `${variants}[${setter.link.variable}:{value}]`
-      : `${variants}{class}`;
-  return styled ? `${made} ${variants}${SOLID}` : made;
+  const made = `${bandPrefix(band)}${lineMade(part)}`;
+  return styled
+    ? `${made} ${bandPrefix(band)}${setterStates(tw, setter)}${SOLID}`
+    : made;
+}
+
+/** The class a typed value is written as on the line, under no band and with no line style beside it. */
+function lineMade(part: Part): string {
+  const { setter } = part;
+  const states = setterStates(part.ctx.tw as Tailwind, setter);
+  return setter.link.variable && setter.link.set.kind === "rule"
+    ? `${states}[${setter.link.variable}:{value}]`
+    : `${states}{class}`;
 }
 
 /** The class standing on the element that one of a line's classes is written before, so it loses to it: the setter's own, or the one whose line style hides a width; null where every one is written after. */
@@ -3992,7 +4035,7 @@ function rootsFor(
   property: TuneProperty,
   sides: TuneSide[]
 ): { root: string; sides: TuneSide[] }[] | null {
-  const roots = ROOTS[property];
+  const roots = TUNE_ROOTS[property];
   if (!roots) {
     return null;
   }
@@ -4506,7 +4549,7 @@ function rulePlace(
   );
   return {
     at,
-    reach: { kind: "rule" },
+    reach: bodyReach(ctx, bodyOf(found)),
     files: [fromRoot(ctx.host.root, found.file)],
     span: declarationSpan(
       part,
