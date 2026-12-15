@@ -176,7 +176,7 @@ export interface TuneFieldView {
   step: TuneStep | null;
   /** The steps it can move to at this scope and source. */
   steps: TuneStep[];
-  /** What it computes now on the element, as written. */
+  /** What it computes now on the element, as a person reads it ({@link valueSaid}). */
   value: string;
   /** Said back when its undo glyph puts it back: what it was. */
   was: string;
@@ -196,9 +196,18 @@ interface Keeping {
   writes?: string;
 }
 
-/** A step as a person reads it: ``items` (12px)`. */
+const PX_FRACTION = /(-?\d*\.\d+)px/gu;
+
+/** A computed value as a person reads it: each px to the hundredth (`16.39px` of an engine's `16.389999px`). */
+const valueSaid = (value: string): string =>
+  value.replace(
+    PX_FRACTION,
+    (_, px: string) => `${Math.round(Number(px) * 100) / 100}px`
+  );
+
+/** A step as a person reads it: `space-3 (12px)`. */
 export const stepSaid = (step: TuneStep): string =>
-  step.value ? `${step.name} (${step.value})` : step.name;
+  step.value ? `${step.name} (${valueSaid(step.value)})` : step.name;
 
 /** Off-step notice when untouched and written off the scale. */
 const offOf = (
@@ -208,7 +217,7 @@ const offOf = (
   mine === undefined && first.step === null
     ? {
         code: first.off ?? first.set,
-        value: first.value,
+        value: valueSaid(first.value),
         written: first.off !== null && first.off === first.set,
       }
     : null;
@@ -218,11 +227,7 @@ export const fallbackSaid = (fallback: TuneFallback | null): string => {
   if (!fallback) {
     return "";
   }
-  const num = Number.parseFloat(fallback.value);
-  const value =
-    Number.isFinite(num) && fallback.value.trim().endsWith("px")
-      ? `${Math.round(num * 100) / 100}px`
-      : fallback.value;
+  const value = valueSaid(fallback.value);
   return isNothing(fallback.value)
     ? value
     : tuneFaceWords.fallback(value, fallback.from, fallback.kind);
@@ -834,10 +839,10 @@ export class TuneSession {
       pending: one.pending[key] !== undefined,
       removed,
       off: offOf(mine, first),
-      value: first.value,
+      value: valueSaid(first.value),
       was: written
         ? stepSaid(written)
-        : `${first.off ?? first.set}, ${first.value}`,
+        : `${first.off ?? first.set}, ${valueSaid(first.value)}`,
     };
   }
 
@@ -936,7 +941,8 @@ export class TuneSession {
       (written === null &&
         rawManual !== null &&
         firstPart !== undefined &&
-        nextToken === manualStep(firstPart.value));
+        valueSaid(manualValueOf(nextToken) ?? "") ===
+          valueSaid(firstPart.value));
     const { [key]: _was, ...rest } = one.fields;
     if (
       !sameAsWritten &&
