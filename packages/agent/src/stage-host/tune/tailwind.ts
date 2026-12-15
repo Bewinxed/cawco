@@ -673,6 +673,12 @@ export const variantsOf = (
   return { widths, rest: JSON.stringify(rest.sort()) };
 };
 
+/** The root of a class whose utility takes a value (`space-y` of `md:space-y-4`); null for any other class. */
+export const rootOfClass = (tw: Tailwind, candidate: string): string | null => {
+  const [parsed] = parseCandidate(tw, baseOf(candidate).base);
+  return parsed?.kind === "functional" ? (parsed.root ?? null) : null;
+};
+
 /**
  * The class that writes `token` where `candidate` writes its own value:
  * the same utility with the token's key (`px-space-2` → `px-space-3`), the
