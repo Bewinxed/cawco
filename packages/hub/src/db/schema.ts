@@ -944,6 +944,29 @@ export const taskMoves = sqliteTable(
 export const TASK_MOVES_KEPT_DAYS = 30;
 
 /**
+ * The first line of each reply a session wrote, its turn's last words, as
+ * they reached the hub (session-replies.ts): what the person's return tells
+ * of what the session did while they were away (return-recap.ts), with the
+ * record that opens it. Kept {@link TASK_MOVES_KEPT_DAYS} days; the
+ * transcript keeps the reply.
+ */
+export const sessionReplies = sqliteTable(
+  "session_replies",
+  {
+    instanceId: sessionColumn("instance_id").notNull(),
+    /** The reply's record in the session's transcript (its frame's uuid), which `?at=` opens. */
+    record: text("record").notNull(),
+    /** Its first line, as core `replyHeadline` reads it. */
+    line: text("line").notNull(),
+    at: timestamp("at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.instanceId, table.record] }),
+    index("session_replies_at").on(table.at),
+  ]
+);
+
+/**
  * Each commit a session's shell made, as git printed it in the session's
  * stream (session-commits.ts): what the person's return counts of what the
  * session did while they were away (return-recap.ts). Kept {@link

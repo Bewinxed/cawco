@@ -2664,7 +2664,7 @@ export const createSends = (ctx: SendsContext) => {
       ctx.db.noteWrote(instanceId, record.acceptedAt);
     }
     // Their own words to it put its recap of their return away; another act
-    // of theirs (a pick, an answer, its Catch me up) leaves it standing.
+    // of theirs (a pick, an answer) leaves it standing.
     if (accepted && message.origin.kind === "human") {
       ctx.recapWroteTo(instanceId);
     }

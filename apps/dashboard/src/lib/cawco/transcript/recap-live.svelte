@@ -19,15 +19,12 @@
    * transcript, whose foot keeps the card's room) and the real composer over
    * it, as PaneLeaf docks them. The mock stands at the client's stores and
    * the hub's routes: Close and a message put the recap away as the hub
-   * does; Catch me up runs a turn and answers.
+   * does. The recap's replies are the night's own, as the hub keeps them.
    */
-  import { CAWCO_NOTICE } from "@cawco/core/harness";
   import type { ReturnRecap } from "@cawco/core/return-recap";
-  import { returnRecapWords } from "@cawco/core/words/return-recap";
   import { onDestroy, untrack } from "svelte";
   import { hangLayer } from "#lib/components/ui/hang-card/hang-layer.js";
   import { LadderRoot } from "#lib/components/ui/ladder-root/index.js";
-  import { newId } from "#lib/platform/id.js";
   import { track } from "#lib/platform/track.js";
   import { adoptInstances } from "../client.svelte";
   import { startPageWorkspace } from "../fixtures/page-workspace";
@@ -47,7 +44,13 @@
   } from "../workspace/composer-dock.svelte";
   import Composer from "./Composer.svelte";
   import { composerFleet } from "./composer-fleet";
-  import { ASKED, lineOf, nightOf, rowsFor } from "./recap-fixtures";
+  import {
+    ASKED,
+    lineOf,
+    nightOf,
+    rowsFor,
+    withReplies,
+  } from "./recap-fixtures";
 
   let {
     recap,
@@ -110,8 +113,8 @@
     track(again);
     const night = recap;
     untrack(() => {
-      tell(nightOf(ID, night));
-      stand(night);
+      tell(nightOf(ID, withReplies(ID, night)));
+      stand(withReplies(ID, night));
     });
   });
 
@@ -166,54 +169,12 @@
     }
   });
 
-  /** Catch me up: the person's act joins the conversation, its turn runs, and the answer comes. */
-  function catchUp(): void {
-    const woke = newId();
-    const say = (
-      type: "ui.system_note" | "assistant",
-      content: string,
-      more: Partial<Message> = {}
-    ) => {
-      const row: Message = {
-        id: newId(),
-        instanceId: ID,
-        type,
-        content,
-        timestamp: new Date().toISOString(),
-        ...more,
-      };
-      tell([...(session?.blocks ?? []), row]);
-    };
-    say("ui.system_note", returnRecapWords.wakeText, {
-      id: woke,
-      state: "read",
-      metadata: {
-        subtype: CAWCO_NOTICE,
-        noteKind: "CawCo",
-        noteTitle: returnRecapWords.woke,
-      },
-    });
-    if (session) {
-      session.busy = true;
-    }
-    stand({ ...recap, woke });
-    setTimeout(() => {
-      say(
-        "assistant",
-        "While you were away I finished the three rules and committed each. The one thing I held is the rename: the linter's rule numbers are written in 14 files outside its folder."
-      );
-      if (session) {
-        session.busy = false;
-      }
-    }, 2500);
-  }
-
   /** Put away: the card goes and its line is drawn where it happened. */
   function putAway(): void {
     stand(null);
     tell(
       (session?.blocks ?? []).map((row) =>
-        row.metadata?.recap?.stands ? lineOf(recap, ID) : row
+        row.metadata?.recap?.stands ? lineOf(withReplies(ID, recap), ID) : row
       )
     );
   }
@@ -223,11 +184,7 @@
       if (!(event instanceof CustomEvent && event.detail.id === ID)) {
         return;
       }
-      if (event.detail.act === "wake") {
-        catchUp();
-      } else {
-        putAway();
-      }
+      putAway();
     };
     addEventListener(RECAP_ACT, heard);
     return () => removeEventListener(RECAP_ACT, heard);

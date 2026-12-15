@@ -1,9 +1,8 @@
 /**
  * What happened in a session while the person was away, kept on its row as
  * they come back (hub return-recap.ts, core `RETURN_RECAP`): built by the
- * hub from its own records, never from a session's words, and no session is
- * woken for it until the person asks it to catch them up
- * ({@link ReturnRecap.woke}). Links and counts only.
+ * hub from what it already holds, the first line of each reply the session
+ * wrote among it, so it catches them up with no turn of the session's.
  *
  * Each return's recap is a line of the session's transcript, where it
  * happened. Those the person has not put away are one card over the
@@ -29,6 +28,8 @@ export interface ReturnRecap {
   }[];
   /** Tasks it plans or started work on whose stage moved meanwhile: the task's link, the stage it left first, the one it stands in, and when it moved there, ms (absent on a recap kept before it was). */
   moved: { at?: number; from: string; task: string; to: string }[];
+  /** The replies the session wrote meanwhile, oldest first: each one's first line, its record in the transcript, and when, ms. Absent when it wrote none (and on a recap kept before the hub kept them). */
+  replies?: { at: number; line: string; record: string }[];
   /** When they went away, ms epoch on the hub's clock. */
   since: number;
   /**
@@ -39,12 +40,6 @@ export interface ReturnRecap {
   stands?: true;
   /** What of the session's waits on them now, Needs you's items and its open asks, each by its link. */
   waiting: string[];
-  /**
-   * The send that woke the session to catch the person up, once they asked
-   * from its card (hub return-recap.ts `wake`): its uuid. Absent until then,
-   * and a recap asks it once.
-   */
-  woke?: string;
   /** What the session did itself meanwhile: the turns it ended and the commits it made. Absent when it did neither. */
   worked?: { commits: number; turns: number };
 }
@@ -52,7 +47,7 @@ export interface ReturnRecap {
 /** A session's recaps the person has not put away, as its card over the composer says them. */
 export interface StandingRecap {
   instanceId: string;
-  /** The newest one's line on the session's row: what Catch me up and the card's Close name it by. */
+  /** The newest one's line on the session's row: what the card's Close names it by. */
   line: string;
   recap: ReturnRecap;
 }
@@ -100,6 +95,7 @@ export const standingRecap = (
     0
   );
   const subjects = recaps.flatMap((recap) => recap.commits ?? []);
+  const replies = recaps.flatMap((recap) => recap.replies ?? []);
   return {
     since: first.since,
     back: last.back,
@@ -107,7 +103,28 @@ export const standingRecap = (
     moved: movedOver(recaps),
     landed: recaps.flatMap((recap) => recap.landed),
     ...(subjects.length > 0 ? { commits: subjects } : {}),
+    ...(replies.length > 0 ? { replies } : {}),
     ...(turns + commits > 0 ? { worked: { turns, commits } } : {}),
-    ...(last.woke ? { woke: last.woke } : {}),
   };
+};
+
+/** Markdown's marks at a line's start: a heading's, a quote's, a list item's. */
+const LINE_MARK = /^(?:#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+)+/u;
+/** A sentence's end: its stop before a space or the line's end. */
+const SENTENCE_END = /[.!?](?=\s|$)/u;
+/** Emphasis and code marks inside a line. */
+const INLINE_MARK = /(\*\*|__|`)/gu;
+/**
+ * A reply's first line as the card says it: its first non-empty line,
+ * markdown's marks taken off, then its first sentence. Empty for a reply
+ * with no words.
+ */
+export const replyHeadline = (text: string): string => {
+  const line =
+    text
+      .split("\n")
+      .map((one) => one.replace(LINE_MARK, "").replace(INLINE_MARK, "").trim())
+      .find(Boolean) ?? "";
+  const end = SENTENCE_END.exec(line);
+  return end ? line.slice(0, end.index + 1) : line;
 };

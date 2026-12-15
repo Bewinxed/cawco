@@ -6,7 +6,7 @@
  */
 import { RETURN_RECAP } from "@cawco/core/harness";
 import type { InstanceRow } from "@cawco/core/protocol";
-import type { ReturnRecap } from "@cawco/core/return-recap";
+import { type ReturnRecap, replyHeadline } from "@cawco/core/return-recap";
 import type { SessionQuestion } from "@cawco/core/session-questions";
 import { returnRecapWords } from "@cawco/core/words/return-recap";
 import type { Message } from "../types";
@@ -187,3 +187,19 @@ export const nightOf = (id: string, recap: ReturnRecap): Message[] => [
   })),
   lineOf({ ...recap, stands: true }, id),
 ];
+
+/** `recap` with the night's replies in it, as the hub keeps each one's first line and record. */
+export const withReplies = (id: string, recap: ReturnRecap): ReturnRecap => ({
+  ...recap,
+  replies: SAID.flatMap(([type, content], at) =>
+    type === "assistant"
+      ? [
+          {
+            line: replyHeadline(content),
+            record: `${id}-${at}`,
+            at: AWAY + at * 100 * 60_000,
+          },
+        ]
+      : []
+  ),
+});
