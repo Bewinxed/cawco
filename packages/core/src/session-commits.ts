@@ -23,15 +23,31 @@ const AMENDS = /\s--amend\b/u;
 export const commitsQuietly = (command: string): boolean =>
   QUIET.test(command) && !AMENDS.test(command);
 
-/** Git's line for a commit it made, and the next line's start: ` Date:` after an amend, which rewrites one and adds none. */
+/** Git's line for a commit it made, its subject, and the next line's start: ` Date:` after an amend, which rewrites one and adds none. */
 const MADE =
-  /^\[(?:detached HEAD|[^\s\]]+)(?: \(root-commit\))? ([0-9a-f]{7,64})\] .*(?:\n( Date: ))?/gmu;
+  /^\[(?:detached HEAD|[^\s\]]+)(?: \(root-commit\))? ([0-9a-f]{7,64})\] (.*)(?:\n( Date: ))?/gmu;
 
-/** The commits git says it made in `printed`, by short name, each once. */
-export const commitsIn = (printed: string): string[] => [
-  ...new Set(
-    [...printed.matchAll(MADE)].flatMap(([, sha, amended]) =>
-      sha && !amended ? [sha] : []
-    )
-  ),
-];
+/** A commit git printed: its short name and its subject. */
+export interface PrintedCommit {
+  sha: string;
+  subject: string;
+}
+
+/** The commits git says it made in `printed`, each once. */
+export const commitsIn = (printed: string): PrintedCommit[] => {
+  const made = new Map<string, string>();
+  for (const [, sha, subject, amended] of printed.matchAll(MADE)) {
+    if (sha && !amended) {
+      made.set(sha, (subject ?? "").trim());
+    }
+  }
+  return [...made].map(([sha, subject]) => ({ sha, subject }));
+};
+
+/** The subject a quiet commit's command gives it, its first `-m` message's first line; null when it gives none there. */
+const MESSAGE = /\s-[a-zA-Z]*m\s*(?:"((?:[^"\\]|\\.)*)"|'([^']*)')/u;
+export const quietSubject = (command: string): string | null => {
+  const [, double, single] = MESSAGE.exec(command) ?? [];
+  const words = (double ?? single)?.split("\n")[0]?.trim();
+  return words || null;
+};

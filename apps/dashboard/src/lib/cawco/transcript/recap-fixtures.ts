@@ -41,8 +41,18 @@ export const TASKS: Record<string, { stage: string; title: string }> = {
 };
 
 /** It worked through the night and needs nothing. */
+const COMMITS = [
+  ["Keep regional hamza spellings in the hamza rule", 55],
+  ["Put tanween on the letter before a final alif", 230],
+  ["No space before ، and ؛, one after", 410],
+] as const;
+
 export const WORKED: ReturnRecap = {
   ...NOTHING,
+  commits: COMMITS.map(([subject, minutes]) => ({
+    subject,
+    at: AWAY + minutes * 60_000,
+  })),
   worked: { turns: 6, commits: 3 },
 };
 
@@ -57,21 +67,25 @@ export const BOTH: ReturnRecap = {
     {
       work: `[${DELEGATES[0]?.[1]}](cawco:session/${DELEGATES[0]?.[0]})`,
       commit: "4f9c2e1a7b3d5e6f8091a2b3c4d5e6f708192a3b",
+      at: AWAY + 150 * 60_000,
       headline:
         "The board keeps its place when the socket drops and comes back.",
     },
     {
       work: `[${DELEGATES[1]?.[1]}](cawco:session/${DELEGATES[1]?.[0]})`,
       commit: "b81d07ce92aa4f1d0c6e8b3f5a7d9e2c4b6a8f01",
+      at: AWAY + 340 * 60_000,
       headline: "A stored transcript opens while its machine is away.",
     },
   ],
-  moved: Object.entries(TASKS).map(([id, task]) => ({
+  moved: Object.entries(TASKS).map(([id, task], n) => ({
     task: `[${task.title}](cawco:task/cockpit/${id})`,
     from: "todo",
     to: task.stage,
+    at: AWAY + (160 + n * 220) * 60_000,
   })),
-  worked: { turns: 14, commits: 5 },
+  commits: WORKED.commits,
+  worked: { turns: 14, commits: 3 },
 };
 
 const card = (

@@ -14,10 +14,21 @@
 export interface ReturnRecap {
   /** When they came back, ms epoch on the hub's clock. */
   back: number;
-  /** Work the session started that landed meanwhile: the work's link, its commit, its headline. */
-  landed: { commit: string | null; headline: string | null; work: string }[];
-  /** Tasks it plans or started work on whose stage moved meanwhile: the task's link, the stage it left first, the one it stands in. */
-  moved: { from: string; task: string; to: string }[];
+  /**
+   * The commits its own shell made meanwhile whose subject git printed, oldest
+   * first: the subject, and when, ms. Absent when it made none (and on a
+   * recap kept before the hub read subjects).
+   */
+  commits?: { at: number; subject: string }[];
+  /** Work the session started that landed meanwhile: the work's link, its commit, its headline, and when it landed, ms (absent on a recap kept before it was). */
+  landed: {
+    at?: number;
+    commit: string | null;
+    headline: string | null;
+    work: string;
+  }[];
+  /** Tasks it plans or started work on whose stage moved meanwhile: the task's link, the stage it left first, the one it stands in, and when it moved there, ms (absent on a recap kept before it was). */
+  moved: { at?: number; from: string; task: string; to: string }[];
   /** When they went away, ms epoch on the hub's clock. */
   since: number;
   /**
@@ -56,7 +67,14 @@ const movedOver = (recaps: readonly ReturnRecap[]): ReturnRecap["moved"] => {
     const [first] = run;
     const last = run.at(-1);
     return first && last && first.from !== last.to
-      ? [{ task: first.task, from: first.from, to: last.to }]
+      ? [
+          {
+            task: first.task,
+            from: first.from,
+            to: last.to,
+            ...(last.at === undefined ? {} : { at: last.at }),
+          },
+        ]
       : [];
   });
 };
@@ -81,12 +99,14 @@ export const standingRecap = (
     (sum, one) => sum + (one.worked?.commits ?? 0),
     0
   );
+  const subjects = recaps.flatMap((recap) => recap.commits ?? []);
   return {
     since: first.since,
     back: last.back,
     waiting: last.waiting,
     moved: movedOver(recaps),
     landed: recaps.flatMap((recap) => recap.landed),
+    ...(subjects.length > 0 ? { commits: subjects } : {}),
     ...(turns + commits > 0 ? { worked: { turns, commits } } : {}),
     ...(last.woke ? { woke: last.woke } : {}),
   };

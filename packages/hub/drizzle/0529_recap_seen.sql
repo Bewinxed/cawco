@@ -2,11 +2,13 @@
 -- they put it away (return-recap.ts): `session_lines.seen_at` says when. The
 -- recaps drawn before this one were lines of the transcript alone, so each
 -- is put away as of when it was drawn: none comes up as a card now. The
--- recap also counts what a session did itself, from its ended turns, read by
--- when they ended, and the commits its shell made (`session_commits`).
+-- recap also tells what a session did itself, from its ended turns, read by
+-- when they ended, and the commits its shell made, by their subjects
+-- (`session_commits`).
 CREATE TABLE `session_commits` (
 	`instance_id` text NOT NULL,
 	`commit` text NOT NULL,
+	`subject` text,
 	`at` integer NOT NULL,
 	PRIMARY KEY(`instance_id`, `commit`)
 );
