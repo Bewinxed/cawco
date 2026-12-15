@@ -781,6 +781,7 @@ import { sessionLimitRoutes } from "./session-limits";
 import { sessionReads } from "./session-list";
 import { createSessionNotes } from "./session-notes";
 import { createSessionPulls } from "./session-pulls";
+import { createSessionReplies } from "./session-replies";
 import { SessionRuntime } from "./session-runtime";
 import { sessionWord } from "./session-word";
 import type { SettingPick } from "./setting-pick-shapes";
@@ -1819,6 +1820,7 @@ export const createServer = (
     touched: () => touched,
     usageCounter: () => usageCounter,
     sessionCommits: () => sessionCommits,
+    sessionReplies: () => sessionReplies,
     recapWroteTo: () => (instanceId) => returnRecaps().wrote(instanceId),
     sessionPulls: () => sessionPulls,
     pullOwnersBackfill: () => pullOwnersBackfill,
@@ -3521,6 +3523,7 @@ export const createServer = (
   const usageCounter = new UsageCounter(db);
   const sessionPulls = createSessionPulls({ db });
   const sessionCommits = createSessionCommits({ db });
+  const sessionReplies = createSessionReplies({ db });
   /**
    * The fleet's real spend ({@link UsageSpend}): opencode's recorded cost
    * since local midnight, since this Monday and in all, its days reckoned in
@@ -4184,8 +4187,8 @@ export const createServer = (
   );
   // The person came back: each session's recap of what happened in it
   // meanwhile is drawn in its transcript and stands over its composer, from
-  // the records, waking no one until they press its button, until they put
-  // it away or write to the session (return-recap.ts). Made as the first return
+  // what the hub holds, waking no one, until they put it away or write to
+  // the session (return-recap.ts). Made as the first return
   // or press reads it: the transcripts and Needs you are up by then.
   let returnRecap: ReturnRecaps | undefined;
   const returnRecaps = (): ReturnRecaps => {
@@ -4203,13 +4206,6 @@ export const createServer = (
             instanceId: row.id,
             recap,
           } satisfies FramePayload,
-        }),
-      send: (row, said, uuid) =>
-        deliverSend({
-          verb: "send",
-          machineId: row.machineId,
-          instanceId: row.id,
-          payload: { instanceId: row.id, message: personsMessage(said, uuid) },
         }),
     });
     return returnRecap;
@@ -13891,12 +13887,11 @@ export const createServer = (
     projectRoutes(ctx),
     projectFileRoutes(fileHistory),
   ]);
-  // A session's name and its recap's acts, a statement of their own for
+  // A session's name and its recap's Close, a statement of their own for
   // its depth allowance.
   const sessionLineRoutes = new Elysia().use([
     instanceTitleRenameRoutes(ctx),
     returnRecapRoutes({
-      wake: (instanceId, lineId) => returnRecaps().wake(instanceId, lineId),
       putAway: (instanceId, lineId) =>
         returnRecaps().putAway(instanceId, lineId),
     }),

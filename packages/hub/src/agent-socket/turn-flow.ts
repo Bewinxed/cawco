@@ -49,6 +49,7 @@ export type TurnFlowContext = TurnEndedContext &
     | "keepPrompt"
     | "keepTasks"
     | "sessionCommits"
+    | "sessionReplies"
     | "sessionPulls"
     | "lastRequestContext"
     | "launchSettled"
@@ -666,6 +667,7 @@ export const turnFlowStagesOf = (ctx: TurnFlowContext) => {
       ctx.usageCounter.observe(message.instanceId, body.message);
       ctx.sessionPulls.observe(message.instanceId, body.message);
       ctx.sessionCommits.observe(message.instanceId, body.message);
+      ctx.sessionReplies.observe(message.instanceId, body.message);
       ctx.watch?.observe(message.instanceId, body.message);
       briefingsObserve(ctx.db, message.instanceId, body.message);
     }
