@@ -263,6 +263,9 @@ function collectDecls(
         groups,
         byKey
       );
+    } else if (child.type === "atrule" && child.name === "apply") {
+      // An `@apply` stands in its rule as its classes' declarations do: read by its name, its classes in its params.
+      recordDecl(byKey, rules, groups, { ...child, prop: APPLY } as CssNode);
     } else if (child.type === "atrule") {
       collectDecls(child, rules, [...groups, preludeOf(child)], byKey);
     } else if (child.type === "decl") {
@@ -354,6 +357,45 @@ export function declarationsIn(
   return (matching.length > 0 ? matching : found).map((pick) =>
     foundAt(file, fileText, offset, pick.node, pick.conditions, asked)
   );
+}
+
+/** The name an `@apply` is indexed by among a rule's declarations. */
+const APPLY = "@apply";
+
+/** An `@apply` in a rule the page named: its file, where it stands, and the classes it lists. */
+export interface Applied {
+  at: number;
+  classes: string[];
+  file: string;
+}
+
+/**
+ * Each `@apply` in the rule `asked` names (its selector, nesting and group
+ * rules) in `text`: a rule may set the value by a class it applies
+ * (`body { @apply text-tx; }`), which no declaration of the property
+ * names.
+ */
+export function appliedIn(
+  parse: CssParse,
+  file: string,
+  text: string,
+  offset: number,
+  asked: Asked
+): Applied[] {
+  const byKey = indexSheet(parse, file, text, offset);
+  const chain = [...asked.nested, asked.selector].map(sameSelector);
+  const conditions = asked.conditions
+    .filter((one) => !one.startsWith("@layer") || one.includes(" "))
+    .map(sameCondition);
+  return (byKey.get(`${chain.join("\0")}\0${APPLY}`) ?? [])
+    .filter((one) =>
+      conditions.every((condition) => one.conditions.includes(condition))
+    )
+    .map((one) => ({
+      file,
+      at: (one.node.source?.start?.offset ?? 0) + offset,
+      classes: (one.node.params ?? "").split(SPACE).filter(Boolean),
+    }));
 }
 
 /**
