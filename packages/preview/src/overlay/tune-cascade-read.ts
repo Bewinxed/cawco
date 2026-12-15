@@ -431,9 +431,20 @@ class Reader {
    * walk, the comparison starts above the highest one drawn (3.5a.6).
    */
   guard(start: Element, link: Link, path: Element[], before?: string): boolean {
-    if (link.holder === start) {
-      return true;
-    }
+    return (
+      link.holder === start ||
+      this.computesSame(start, link, path, before) ||
+      this.pointerOn(start, link.name, path)
+    );
+  }
+
+  /** Whether `link`'s value computes at `start` (above the highest element drawn on) what it computes where it settled. */
+  private computesSame(
+    start: Element,
+    link: Link,
+    path: Element[],
+    before?: string
+  ): boolean {
     let from = start;
     let clean = before;
     const drawnAt = path.findLastIndex((one) => this.env.drawn(one, link.name));
@@ -478,6 +489,24 @@ class Reader {
         ? doc.documentElement
         : installed.initial);
     return here === this.styleOf(ref).getPropertyValue(link.name).trim();
+  }
+
+  /**
+   * Whether a rule of a pick state (`:hover`) that declares `name` is in
+   * effect on the walk now: the page computes the pointer's value there,
+   * which the read, made at rest, never names, so a computed value can't
+   * check it. Asked only where the computed values differ.
+   */
+  private pointerOn(start: Element, name: string, path: Element[]): boolean {
+    const pointed = this.installed(start)?.built.pointed;
+    if (!pointed || pointed.size === 0) {
+      return false;
+    }
+    const names = [name, ...logicalNamesOf(name, this.flowAt(start))];
+    const entries = names.flatMap((one) => pointed.get(one) ?? []);
+    return entries.some((entry) =>
+      [start, ...path].some((at) => stands(at, entry))
+    );
   }
 
   /** Step 7: the named rule still declares the name and still matches its holder. */
