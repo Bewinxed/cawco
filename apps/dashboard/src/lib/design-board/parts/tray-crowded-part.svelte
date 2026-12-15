@@ -115,6 +115,7 @@
     {
       checks: "red",
       ownedAt: Date.now() - 50 * MINUTE_MS,
+      movedAt: null,
       problem: null,
       ref: "#48",
       repo: "auvred/golar",
@@ -126,6 +127,7 @@
     {
       checks: null,
       ownedAt: Date.now() - 45 * MINUTE_MS,
+      movedAt: null,
       problem: null,
       ref: "#180",
       repo: "CAMeL-Lab/camel_tools",

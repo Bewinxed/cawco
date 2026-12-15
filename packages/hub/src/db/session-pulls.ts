@@ -113,6 +113,7 @@ export const sessionPullsDb = (db: BunSQLiteDatabase): SessionPullsDb => ({
         checks: pull.checks,
         review: pull.review,
         ownedAt: pull.ownedAt.getTime(),
+        movedAt: pull.movedAt?.getTime() ?? null,
         problem: item.problem,
       };
       by.set(pull.instanceId, [...(by.get(pull.instanceId) ?? []), shown]);
