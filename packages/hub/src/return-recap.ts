@@ -13,7 +13,7 @@
  *   one they stand in;
  * - the work it started that landed (its work item's commit and headline);
  * - what it did itself: the turns it ended (`completed_turns`), the first
- *   line of each reply it wrote (`session_replies`, session-replies.ts), and
+ *   line of its last reply (`session_replies`, session-replies.ts), and
  *   the commits its shell made (`session_commits`, session-commits.ts), each
  *   by the subject git gave it.
  *
@@ -26,7 +26,7 @@
  * the chain that talks with the person. Its own turns and commits are not:
  * its landing says them.
  *
- * Built from what the hub already holds, the session's replies among it,
+ * Built from what the hub already holds, the session's last reply among it,
  * and no turn is sent to anyone. Every return draws it in each such session
  * that has any of these (PRD §5.5).
  *
@@ -252,7 +252,7 @@ export const createReturnRecap = (deps: ReturnRecapDeps) => {
     return recaps;
   };
 
-  /** The first line of each reply each session wrote from `since` to `back`, on the recap `own` finds for it. */
+  /** The first line of the last reply each session wrote from `since` to `back`, on the recap `own` finds for it. */
   const ownReplies = (
     since: Date,
     back: Date,
@@ -261,10 +261,11 @@ export const createReturnRecap = (deps: ReturnRecapDeps) => {
     for (const said of db.returnRecap.repliesBetween(since, back)) {
       const one = own(said.instanceId);
       if (one) {
-        one.replies = [
-          ...(one.replies ?? []),
-          { line: said.line, record: said.record, at: said.at.getTime() },
-        ];
+        one.reply = {
+          line: said.line,
+          record: said.record,
+          at: said.at.getTime(),
+        };
       }
     }
   };
@@ -296,7 +297,6 @@ export const createReturnRecap = (deps: ReturnRecapDeps) => {
     commit: string;
     instanceId: string;
     pushedTo: string | null;
-    stat: { added: number; files: number; removed: number } | null;
     subject: string | null;
   }): NonNullable<ReturnRecap["commits"]>[number] | undefined => {
     if (!made.subject) {
@@ -309,7 +309,6 @@ export const createReturnRecap = (deps: ReturnRecapDeps) => {
       at: made.at.getTime(),
       ...(sha ? { sha } : {}),
       ...(made.pushedTo ? { pushedTo: made.pushedTo } : {}),
-      ...(made.stat ? { stat: made.stat } : {}),
       ...(url ? { url } : {}),
     };
   };
@@ -376,7 +375,7 @@ export const createReturnRecap = (deps: ReturnRecapDeps) => {
     recap.moved.length === 0 &&
     recap.landed.length === 0 &&
     !recap.worked &&
-    !recap.replies?.length;
+    !recap.reply;
 
   /**
    * The session's newest recap when it already says `recap`: the same waits

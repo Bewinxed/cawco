@@ -20,34 +20,21 @@ export const returnRecapWords = {
       turns > 0 ? counted(turns, "turn", "turns") : "",
       commits > 0 ? counted(commits, "commit", "commits") : "",
     ].filter(Boolean),
-  /** The card's sections: the questions open to them, split by whether work waits on them; what waited as they came back (on the transcript's line); and the changelog's what landed, pull requests, commits and tasks. */
+  /** The card's lists, named for a screen reader: the questions open to them; and the changelog's what landed, pull requests, commits and tasks. */
   questions: "Open questions",
-  blocking: "Blocking",
-  notBlocking: "Not blocking",
-  waited: "Waited on you",
   landed: "Landed",
   pulls: "Pull requests",
   commits: "Commits",
   tasks: "Tasks",
-  /** Where a commit stands: pushed, by the branch git named, or not yet. */
-  pushedTo: (branch: string): string => `on ${branch}`,
-  notPushed: "not pushed",
-  /** The arrow between a task's stages, as a screen reader says it. */
-  stageTo: "to",
-  /** A commit's diffstat, as a screen reader says it; on screen it is `+42 −7`. */
-  changed: ({
-    files,
-    added,
-    removed,
-  }: {
-    added: number;
-    files: number;
-    removed: number;
-  }): string =>
-    `${counted(files, "file", "files")} changed, ${counted(added, "line", "lines")} added, ${removed} removed`,
-  /** A pull request that ended, after its name. */
-  merged: "merged",
-  closed: "closed",
+  /** What a line's mark or chip says, on hover and focus: whether work waits on a question, or it waited as they came back (on the transcript's line); where a commit stands, pushed by the branch git named or not yet; a task's move. */
+  blocking: "Blocking",
+  notBlocking: "Not blocking",
+  waited: "Waited on you",
+  pushedTo: (branch: string): string => `Pushed to ${branch}`,
+  notPushed: "Not pushed",
+  moved: (from: string, to: string): string => `${from} to ${to}`,
+  /** The commits of the night a pull request holds, after its standing. */
+  holds: (n: number): string => counted(n, "commit", "commits"),
   /** A press on a line its session no longer keeps. */
   gone: "This recap is no longer kept.",
   /** The line: what it is, then what it holds, counted (a note draws its title alone). */
