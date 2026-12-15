@@ -1,9 +1,10 @@
 <script lang="ts">
   /**
    * What a change moves, chosen at the top of Tune's inspector as one full-width
-   * segmented control: This line (elements drawn by this source line in the frame)
-   * or Every use (every file using the shared declaration), with the files beyond
-   * the drawing listed quietly underneath when Every use is active.
+   * segmented control: This line (what this source line draws) or Every use (every
+   * file using the shared declaration). While a change waits, each says what it
+   * moves: This line its elements in the frame once the page has counted them,
+   * Every use its files, with those beyond the drawing listed quietly underneath.
    */
   import type { TuneScope } from "@cawco/core/stage-tune";
   import { tuneFaceWords } from "@cawco/core/words/tune";
@@ -19,15 +20,17 @@
   }: {
     /** What a change moves now. */
     moves: TuneScope;
-    /** What This line moves; null where no value can be written there. */
+    /** What the waiting changes move at This line; null where no value can be written there. */
     line: TuneReachSum | null;
-    /** What Every use moves; null where no value can be written there. */
+    /** What the waiting changes move at Every use; null where no value can be written there. */
     every: TuneReachSum | null;
     onscope: (next: TuneScope) => void;
   } = $props();
 
   const NAMED = 3;
   const FILE_STEM = /^.*\/|\.[a-z]+$/gu;
+  const moves = $derived(line?.moves ?? null);
+  const files = $derived(every?.files.length ?? 0);
   const beyond = $derived.by(() => {
     if (scope !== "every" || !every || every.beyond.length === 0) {
       return null;
@@ -52,22 +55,22 @@
     value={scope}
   >
     <ToggleGroup.Item
-      aria-label={line
-        ? tuneFaceWords.thisLineCount(line.here)
-        : tuneFaceWords.thisLine}
+      aria-label={moves === null
+        ? tuneFaceWords.thisLine
+        : tuneFaceWords.thisLineCount(moves)}
       class="flex-1"
       compact
       disabled={!line}
       value="line"
     >
       <span class="truncate">{tuneFaceWords.thisLine}</span>
-      {#if line}
-        <span class="type-meta text-tx-3 num">{line.here}</span>
+      {#if moves !== null}
+        <span class="type-meta text-tx-3 num">{moves}</span>
       {/if}
     </ToggleGroup.Item>
     <ToggleGroup.Item
-      aria-label={every
-        ? tuneFaceWords.everyUseCount(every.files.length)
+      aria-label={files > 0
+        ? tuneFaceWords.everyUseCount(files)
         : tuneFaceWords.everyUse}
       class="flex-1"
       compact
@@ -75,8 +78,8 @@
       value="every"
     >
       <span class="truncate">{tuneFaceWords.everyUse}</span>
-      {#if every}
-        <span class="type-meta text-tx-3 num">{every.files.length}</span>
+      {#if files > 0}
+        <span class="type-meta text-tx-3 num">{files}</span>
       {/if}
     </ToggleGroup.Item>
   </ToggleGroup.Root>

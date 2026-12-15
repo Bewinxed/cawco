@@ -6,6 +6,7 @@
 
 import { readFileSync } from "node:fs";
 import type { TuneAsk, TuneTraced } from "@cawco/core/stage-tune";
+import { appliedMoved, isApplied } from "./applied";
 import { forgetCallers } from "./callers";
 import {
   type CssParse,
@@ -47,6 +48,7 @@ const TAILWIND_MARK =
 /** A file the dev server saw change: drop cached ASTs, PostCSS indexes, scales, Tailwind, and callers as needed. */
 export const tuneMoved = (file: string): void => {
   forgetCode(file);
+  appliedMoved(file);
   if (CHANGED.test(file)) {
     forgetTailwind();
     forgetCss(file);
@@ -114,13 +116,14 @@ async function preloadNow(root: string, parts: HostParts): Promise<void> {
     if (entry) {
       warmCssSheet(parse, entry);
       await tailwindAt(root, entry);
+      isApplied(root, []);
     }
   } catch {
     // Warmup failure is silent; the live trace reports real errors.
   }
 }
 
-/** Preloads parsers, manifest scales, and declared Tailwind entry in the background when the stage boots. */
+/** Preloads parsers, manifest scales, the declared Tailwind entry and the classes the project's styles apply, in the background when the stage boots. */
 export function preloadTune(root: string, parts: HostParts): void {
   preloadNow(root, parts).catch(() => undefined);
 }
