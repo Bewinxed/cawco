@@ -106,12 +106,22 @@ export interface Declaration {
 
 /** What one version of a root's stylesheets is (3.2 f). */
 interface Version {
-  sheets: {
-    disabled: boolean;
-    media: string;
-    rules: number;
-    sheet: CSSStyleSheet;
-  }[];
+  sheets: PageSheet[];
+}
+
+/** One page sheet as it stood: what says, at no cost, that it is another or was edited. */
+interface PageSheet {
+  /** The length of its `<style>`'s text; -1 for a sheet of no `<style>`. */
+  chars: number;
+  disabled: boolean;
+  /** The file its rules are named by ({@link sheetName}). */
+  file: string | null;
+  media: string;
+  /** How many rules it holds; -1 for another origin's, which can't be read. */
+  rules: number;
+  sheet: CSSStyleSheet;
+  /** Whether it says something a build reads ({@link tells}). */
+  tells: boolean;
 }
 
 /** A root's index and probe sheet's text, built once per version of its stylesheets. */
@@ -234,29 +244,138 @@ function versionOf(root: Root): Version {
         } catch {
           // Another origin's.
         }
+        const node = sheet.ownerNode;
         return {
-          sheet,
-          rules,
+          chars: isA(node, "HTMLStyleElement") ? charsOf(node) : -1,
           disabled: sheet.disabled,
+          file: sheetName(sheet),
           media: sheet.media.mediaText,
+          rules,
+          sheet,
+          tells: tellsOf(sheet, rules),
         };
       }),
   };
 }
 
-function sameVersion(a: Version, b: Version): boolean {
-  return (
-    a.sheets.length === b.sheets.length &&
-    a.sheets.every((one, i) => {
-      const other = b.sheets[i];
-      return (
-        Boolean(other) &&
-        one.sheet === other?.sheet &&
-        one.rules === other.rules &&
-        one.disabled === other.disabled &&
-        one.media === other.media
-      );
+const charsOf = (style: HTMLStyleElement): number =>
+  Array.from(style.childNodes).reduce(
+    (sum, node) => sum + (isA(node, "Text") ? node.length : 0),
+    0
+  );
+
+const sameSheet = (one: PageSheet, other: PageSheet | undefined): boolean =>
+  one.sheet === other?.sheet &&
+  one.rules === other.rules &&
+  one.disabled === other.disabled &&
+  one.media === other.media;
+
+/** Whether a rule of `rules` says something a build reads: a declaration it copies or indexes, a property's registration, the order of layers, another sheet. */
+const tells = (rules: CSSRuleList): boolean =>
+  Array.from(rules).some((rule) => {
+    switch (kindOf(rule)) {
+      case "CSSImportRule":
+      case "CSSLayerBlockRule":
+      case "CSSLayerStatementRule":
+      case "CSSPropertyRule":
+        return true;
+      case "CSSFontFaceRule":
+      case "CSSKeyframesRule":
+      case "CSSStartingStyleRule":
+        return false;
+      default: {
+        const { cssRules, style } = rule as Partial<CSSStyleRule>;
+        return (
+          (style !== undefined && Array.from(style).some(relevant)) ||
+          (cssRules !== undefined && tells(cssRules))
+        );
+      }
+    }
+  });
+
+/** Whether a sheet tells a build anything ({@link tells}), read once while it holds as many rules; another origin's may. */
+const told = new WeakMap<CSSStyleSheet, { rules: number; tells: boolean }>();
+function tellsOf(sheet: CSSStyleSheet, rules: number): boolean {
+  let had = told.get(sheet);
+  if (had?.rules !== rules) {
+    had = { rules, tells: rules < 0 || tells(sheet.cssRules) };
+    told.set(sheet, had);
+  }
+  return had.tells;
+}
+
+/** A sheet's rules as text; null for one edited since `one` was taken, that can't be read, or that takes in another sheet, whose rules are not in it. */
+function textOf({ rules, sheet }: PageSheet): string | null {
+  if (rules < 0 || sheet.cssRules.length !== rules) {
+    return null;
+  }
+  const text = Array.from(sheet.cssRules, (rule) => rule.cssText).join("\n");
+  return text.startsWith("@import") ? null : text;
+}
+
+/** One number per sheet, for a name in a comparison. */
+const sheetNumbers = new WeakMap<CSSStyleSheet, number>();
+let numbered = 0;
+const numberOf = (sheet: CSSStyleSheet): number => {
+  let number = sheetNumbers.get(sheet);
+  if (number === undefined) {
+    numbered += 1;
+    number = numbered;
+    sheetNumbers.set(sheet, number);
+  }
+  return number;
+};
+
+/**
+ * Each sheet of `versions` that tells a build something, named in its
+ * order: two alike have one name. Only sheets that could be alike (in one
+ * file, under one media, as long, of as many rules) are read as text.
+ */
+function namesIn(versions: readonly Version[]): string[][] {
+  const read = versions.map(({ sheets }) =>
+    sheets
+      .filter((one) => one.tells && !one.disabled)
+      .map((one) => ({
+        kind: [one.file, one.media, one.rules, one.chars].join("\0"),
+        one,
+      }))
+  );
+  const kinds = new Map<string, Set<CSSStyleSheet>>();
+  for (const { kind, one } of read.flat()) {
+    kinds.set(kind, (kinds.get(kind) ?? new Set()).add(one.sheet));
+  }
+  return read.map((sheets) =>
+    sheets.map(({ kind, one }) => {
+      const text = (kinds.get(kind)?.size ?? 0) > 1 ? textOf(one) : null;
+      return `${kind}\0${text ?? numberOf(one.sheet)}`;
     })
+  );
+}
+
+const sameList = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && a.every((one, i) => one === b[i]);
+
+/**
+ * Whether a build made from `a` stands for `b`: every sheet the same, or
+ * the sheets that tell a build something the same in the same order, one
+ * written twice counted once. A sheet added, replaced or taken away changes
+ * nothing where it tells nothing (a rule of `display` alone), or where its
+ * text stands beside it already. The last of two alike is the one whose
+ * order counts in the cascade, and the first the one that names its layers,
+ * so both orders are compared.
+ */
+function sameVersion(a: Version, b: Version): boolean {
+  if (
+    a.sheets.length === b.sheets.length &&
+    a.sheets.every((one, i) => sameSheet(one, b.sheets[i]))
+  ) {
+    return true;
+  }
+  const [was = [], now = []] = namesIn([a, b]);
+  const firsts = (names: readonly string[]) => [...new Set(names)];
+  return (
+    sameList(firsts(was), firsts(now)) &&
+    sameList(firsts([...was].reverse()), firsts([...now].reverse()))
   );
 }
 
@@ -1043,12 +1162,22 @@ export class Cascade {
     if (
       tail.length !== installed.sheets.length ||
       tail.some((one, i) => one !== installed.sheets[i]) ||
-      !sameVersion(installed.built.version, versionOf(root))
+      !this.standsFor(installed.built, root)
     ) {
       installed.stale = true;
       return null;
     }
     return installed;
+  }
+
+  /** Whether a build stands for the root's sheets as they are now: from then on, for these. */
+  private standsFor(built: Built, root: Root): boolean {
+    const now = versionOf(root);
+    const same = sameVersion(built.version, now);
+    if (same) {
+      built.version = now;
+    }
+    return same;
   }
 
   /** Whether the page gave up Tune's root mark on `root`'s document (a script that strips it again each time). */
@@ -1084,10 +1213,15 @@ export class Cascade {
     }
   }
 
-  /** Every root of `doc` marked stale: its sheets changed (a Vite update, a navigation's CSS). */
+  /** An update reached `doc` (Vite's, a navigation's CSS): every root of it with a page's constructed sheet is stale, whose text a script writes in place and nothing about the sheet tells; any other sheet's update is another sheet ({@link fresh}). */
   changed(doc: Document): void {
     for (const [root, installed] of this.installs) {
-      if ((isA(root, "Document") ? root : root.ownerDocument) === doc) {
+      if (
+        (isA(root, "Document") ? root : root.ownerDocument) === doc &&
+        installed.built.version.sheets.some(
+          (one) => one.file === null && one.chars < 0
+        )
+      ) {
         installed.stale = true;
       }
     }
@@ -1111,7 +1245,7 @@ export class Cascade {
       if (generation !== this.generation) {
         return null;
       }
-      if (!sameVersion(built.version, versionOf(root))) {
+      if (!this.standsFor(built, root)) {
         // A sheet changed while this one was built: once more from the sheets as they stand.
         continue;
       }
