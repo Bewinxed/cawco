@@ -80,7 +80,11 @@ import {
   validManualValue,
 } from "@cawco/core/stage-tune";
 import { svelteClasses } from "@cawco/core/svelte-meta";
-import { tuneFaceWords, tuneWords as words } from "@cawco/core/words/tune";
+import {
+  type TuneStamperEngine,
+  tuneFaceWords,
+  tuneWords as words,
+} from "@cawco/core/words/tune";
 import { artifact } from "./artifact";
 import { deepElementAt, frameWindows } from "./frames";
 import { reactClasses } from "./react-place";
@@ -124,6 +128,7 @@ import {
   meantRung,
   nameOf,
   pickRung,
+  placesOf,
   placesRead,
   runtimePlaces,
   stampOf,
@@ -143,11 +148,13 @@ import {
 
 /** What the tuner reaches of the overlay: its word to the panel, whether a node is the overlay's own, and the shadow root its marks are drawn in. */
 export interface TuneDeps {
-  /** Its server sends a file of the project's as it stands (core `TUNE_AS_WRITTEN_DATA`): nothing updates the page for a write, so a keep loads it again. */
+  /** Nothing updates the page for a write (core `TUNE_AS_WRITTEN_DATA`: its server sends a file of the project's as it stands, or renders its templates with no build's dev server), so a keep loads it again. */
   asWritten: boolean;
   own: (node: Node) => boolean;
   post: (type: string, payload: object) => void;
   shadow: ShadowRoot;
+  /** A Django, Rails or Laravel page PortBay's stamper placed nothing of (core `TUNE_STAMPER_DATA`): its engine, whose stamper every brief names; null for any other. */
+  stamper: TuneStamperEngine | null;
 }
 
 const GLIDE_ATTR = "data-cawco-tune-glide";
@@ -840,7 +847,8 @@ const inPackage = (file: string): boolean => file.includes("node_modules/");
  * it), which is its line; null where it has neither.
  */
 function lineKeyOf(el: Element, root: string): string | null {
-  const own = stampOf(el);
+  // An element written alike at several places is found again by the first.
+  const own = stampOf(el) ?? placesOf(el)[0] ?? null;
   if (own && !inPackage(own.file)) {
     return keyOf(own, root);
   }
@@ -992,6 +1000,8 @@ interface KeptOn {
 
 /** A keep's check, as it waits out the files' arrival (across a reload too). */
 interface KeptCheck {
+  /** The page was loaded again a second time for it: a server that renders the project's templates may see a write a moment late. */
+  again?: true;
   ask: number;
   at: number;
   changes: {
@@ -1116,6 +1126,7 @@ function keptCheckOf(text: string | null): KeptCheck | null {
         ask: said.ask,
         id: said.id,
         changes: kept as KeptCheck["changes"],
+        ...(said.again === true ? { again: true as const } : {}),
       }
     : null;
 }
@@ -2414,6 +2425,27 @@ export function startTune(deps: TuneDeps) {
   };
 
   /**
+   * Where `el` is asked at: its anchor ({@link anchorOf}) and its place;
+   * or, where it is written alike at several places of a server's
+   * templates, itself at each of them, the first its place (core
+   * `TUNE_PLACES_ATTRIBUTE`), so the host is asked at each.
+   */
+  const placedAt = async (
+    el: Element
+  ): Promise<{
+    anchor: Element | null;
+    places: TuneStamp[];
+    stamp: TuneStamp | null;
+  }> => {
+    const places = placesOf(el);
+    if (places.length > 1) {
+      return { anchor: el, places, stamp: places[0] ?? null };
+    }
+    const anchor = await anchorOf(el);
+    return { anchor, places: [], stamp: anchor ? stampOf(anchor) : null };
+  };
+
+  /**
    * What the host is asked of `el`'s parts, with the element's own place;
    * null, with why, where it has none: its nearest stamped ancestor (its
    * anchor) is another element, which the brief names. A place React's fibers give is read to its end first (each
@@ -2429,8 +2461,7 @@ export function startTune(deps: TuneDeps) {
     said: string;
     tuneAsk: TuneAsk | null;
   }> => {
-    const anchor = await anchorOf(el);
-    const stamp = anchor ? stampOf(anchor) : null;
+    const { anchor, places, stamp } = await placedAt(el);
     if (!(anchor && stamp)) {
       return { anchor, said: words.noLine, tuneAsk: null };
     }
@@ -2467,6 +2498,7 @@ export function startTune(deps: TuneDeps) {
             )
           : {},
         runtime: [...new Set([anchor, ...handers].flatMap(runtimePlaces))],
+        ...(places.length > 0 ? { places } : {}),
         ...(loaded === undefined ? {} : { loaded: Math.floor(loaded) }),
       },
     };
@@ -2551,8 +2583,10 @@ export function startTune(deps: TuneDeps) {
     switch (reach.kind) {
       case "stamp":
         return (
-          own === keyOf(reach.stamp, root) &&
-          reach.signature.every((name) => at.classList.contains(name))
+          // An element written alike at several places stands at each of them.
+          [own, ...placesOf(at).map((place) => keyOf(place, root))].includes(
+            keyOf(reach.stamp, root)
+          ) && reach.signature.every((name) => at.classList.contains(name))
         );
       case "call": {
         return drawnFrom(at, root, reach);
@@ -2717,7 +2751,13 @@ export function startTune(deps: TuneDeps) {
    * ancestor's, never the element's own (plan §2, proof 1).
    */
   const placed = (one: Chosen, rules: TuneReachRule[]): boolean =>
-    rules.every((rule) => rule.kind === "rule") || stampOf(one.el) !== null;
+    rules.every((rule) => rule.kind === "rule") ||
+    stampOf(one.el) !== null ||
+    placesOf(one.el).length > 1;
+
+  /** A brief as the agent gets it: on a page whose templates PortBay's stamper would place, with how it goes in, the person asked first. */
+  const briefed = (brief: string): string =>
+    deps.stamper ? `${brief}\n${words.stamperSetup(deps.stamper)}` : brief;
 
   /** Each element's files: its own line's and each call site's, read once a pick. */
   let filesKept = new WeakMap<Element, string[]>();
@@ -2947,6 +2987,7 @@ export function startTune(deps: TuneDeps) {
       const offered = changeOfferOf(one, p, scope) as TuneOffer<TuneSource>;
       return {
         ...offered,
+        brief: briefed(offered.brief),
         sources: offered.sources.map((source, s): TuneReached => {
           const reach = reachOf(one, p, scope, s);
           return {
@@ -2971,6 +3012,7 @@ export function startTune(deps: TuneDeps) {
       const reach = removalReachOf(one, p, scope);
       return {
         ...offered,
+        brief: briefed(offered.brief),
         sources: offered.sources.map((removal): TuneRemoveReached => ({
           step: removal.step ?? null,
           alone: removal.alone,
@@ -4209,7 +4251,7 @@ export function startTune(deps: TuneDeps) {
   // A check a full reload cut short: answered once this page has drawn its elements again (read until each carries the change, or the settle runs out: a lazy part mounts after the load).
   const pending = keptCheckOf(sessionStorage.getItem(KEPT_KEY));
   if (pending && Date.now() - pending.at < KEPT_WAIT_MS * 4) {
-    // A page loaded again for its writes: a stylesheet a watcher rebuilds for them (a Tailwind CLI's output) may land after the load, so its sheets are fetched once more before the check says it didn't update.
+    // A page loaded again for its writes: a stylesheet a watcher rebuilds for them (a Tailwind CLI's output) may land after the load, so its sheets are fetched once more, then the page loaded once more, before the check says it didn't update.
     let sheets = deps.asWritten;
     const readKept = () => {
       const started = Date.now();
@@ -4222,6 +4264,15 @@ export function startTune(deps: TuneDeps) {
         if (!carried && sheets) {
           sheets = false;
           sheetsAgain().then(readKept, readKept);
+          return;
+        }
+        if (!carried && deps.asWritten && !pending.again) {
+          // A server that renders the project's templates may have sent the page before it saw the write (Django's reloader looks each second): loaded once more.
+          sessionStorage.setItem(
+            KEPT_KEY,
+            JSON.stringify({ ...pending, again: true })
+          );
+          location.reload();
           return;
         }
         answerKept(pending, false);
