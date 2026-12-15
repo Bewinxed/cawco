@@ -1065,11 +1065,29 @@ function classOf(entry: Entry): string | null {
 const ofClass = (name: string, entry: Entry): boolean =>
   selectorHasClass(entry.whole, name);
 
-/** Two rules of one utility class, printed apart: in Tailwind's utilities, at the same place (the same selector made whole, in the same group rules). */
+/** Where a rule's declarations stand, outermost first, its own selector last. */
+const standsIn = (entry: Entry): string[] =>
+  entry.kind === "style" ? [...entry.path, entry.selector] : entry.path;
+
+/** The group rule a build wraps a `color-mix()` in, after the plain value it prints for a browser without it (Tailwind's and Lightning CSS's polyfill). */
+const COLOR_MIX_POLYFILL =
+  /^@supports\s*\(\s*color:\s*color-mix\(in lab,\s*red,\s*red\)\s*\)$/u;
+
+/** Whether two rules are one declaration as a build prints it: `a` its `color-mix()`, `b` the plain value printed before it. */
+const polyfilled = (a: Entry, b: Entry): boolean => {
+  const within = standsIn(a);
+  const plain = within.filter((one) => !COLOR_MIX_POLYFILL.test(one.trim()));
+  return (
+    plain.length < within.length && plain.join("\0") === standsIn(b).join("\0")
+  );
+};
+
+/** Two rules of one utility class, printed apart: in Tailwind's utilities, at the same place (the same selector made whole, in the same group rules), or a value and its polyfill ({@link polyfilled}), wherever they stand. */
 const oneRule = (a: Entry, b: Entry): boolean =>
-  a.conditions.some((one) => UTILITIES_LAYER.test(one.trim())) &&
-  a.whole === b.whole &&
-  a.path.join("\0") === b.path.join("\0");
+  polyfilled(a, b) ||
+  (a.conditions.some((one) => UTILITIES_LAYER.test(one.trim())) &&
+    a.whole === b.whole &&
+    a.path.join("\0") === b.path.join("\0"));
 
 /**
  * A class's runner-up is past every rule of the class: a plugin prints its
