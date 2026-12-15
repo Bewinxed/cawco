@@ -54,6 +54,7 @@ import {
   TUNE_AS_WRITTEN_DATA,
   TUNE_PLACES_ATTRIBUTE,
   TUNE_STAMPER_DATA,
+  TUNE_UNSTAMPED_DATA,
 } from "@cawco/core/stage-tune";
 import type { TuneStamperEngine } from "@cawco/core/words/tune";
 import {
@@ -72,6 +73,8 @@ export interface ServedFiles {
   /** A Vite, Astro, Nuxt, Next, Angular or webpack dev toolchain runs the project: its own updates reach the page. */
   rebuilt: boolean;
   root: string;
+  /** Why the server runs with no stamp (preview-stamp.ts), as Tune's panel says it; null where it stamps. */
+  unstamped: string | null;
 }
 
 /** A page as stamped: its HTML, whether it is a file of the project's as it stands, and whether PortBay's stamper placed any element of it. */
@@ -478,8 +481,9 @@ async function stampServed(
  * Page `html`, sent for request path `path` by the server of `files`, as
  * the preview listener sends it on: stamped, with the overlay's tag in it,
  * which says where nothing updates the page for a write (core
- * `TUNE_AS_WRITTEN_DATA`), and the engine whose stamper the project lacks
- * (`TUNE_STAMPER_DATA`).
+ * `TUNE_AS_WRITTEN_DATA`), the engine whose stamper the project lacks
+ * (`TUNE_STAMPER_DATA`), and why a build's dev server runs with no stamp
+ * (`TUNE_UNSTAMPED_DATA`).
  */
 export async function servedPage(
   html: string,
@@ -493,5 +497,9 @@ export async function servedPage(
       ? { [TUNE_AS_WRITTEN_DATA]: "" }
       : {}),
     ...(engine ? { [TUNE_STAMPER_DATA]: engine } : {}),
+    // A server of templates places its elements by its templates, not by a build's stamp.
+    ...(files.rebuilt && files.unstamped
+      ? { [TUNE_UNSTAMPED_DATA]: files.unstamped }
+      : {}),
   });
 }
