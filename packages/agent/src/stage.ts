@@ -486,6 +486,8 @@ interface Stage {
   /** When its toolchain was last spawned (`Date.now()`), 0 before its first start: it read its folder as it stood then. */
   startedAt: number;
   status: StageStatus;
+  /** Why that start runs with no stamp, as Tune's panel says it; null where it stamps. */
+  unstamped?: string | null;
   /** Open sockets through a preview of it. */
   viewers: number;
   /** Its toolchain's Vite server, as its host says it ({@link heard}). */
@@ -2102,6 +2104,7 @@ const starting = Effect.fnUntraced(function* (
       })
     ).pipe(Effect.catch((error) => refusedStart(stage, error.message)));
     stage.start = launch.start;
+    stage.unstamped = launch.unstamped ?? null;
     console.info(`[stage] ${previewName(stage)}: ${launch.start.words}`);
     command = serveSpawn(launch, stage.port);
   } else {
@@ -3184,6 +3187,7 @@ export function servedFiles(source: PreviewSource): ServedFiles | null {
     folder: stage.root,
     root,
     rebuilt: toolchain !== "tune" || namedIn(root, NO_PLUGIN) !== null,
+    unstamped: stage.unstamped ?? null,
   };
 }
 
