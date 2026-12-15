@@ -527,6 +527,8 @@ const REMOVAL = object({
    * to is read with every rule of that class gone.
    */
   gone: optional(nullable(string())),
+  /** The custom properties the deleted class declares, which go with it (`shadow-xs`'s `--tw-shadow`): what the element falls back to may read them. */
+  takes: optional(array(string())),
   /** The class that applies again once `gone` is (a merge had dropped it): the element falls back to what it gives. */
   back: optional(
     nullable(

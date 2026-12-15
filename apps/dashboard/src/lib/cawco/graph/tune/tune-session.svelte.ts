@@ -899,7 +899,7 @@ export class TuneSession {
     }
   }
 
-  /** A field moved to step `token` (or manual `raw:<value>`) on the face's element; its written step again takes the change away. */
+  /** A field moved to step `token` (or manual `raw:<value>`) on the face's element; its written step again takes the change away. A token none of its offers holds is refused: nothing would be written for it. */
   set(key: FieldKey, token: string, at = this.current) {
     const one = at ? this.held[at] : undefined;
     if (!(at && one)) {
@@ -938,6 +938,13 @@ export class TuneSession {
         firstPart !== undefined &&
         nextToken === manualStep(firstPart.value));
     const { [key]: _was, ...rest } = one.fields;
+    if (
+      !sameAsWritten &&
+      this.#changesOf({ ...one, fields: { [key]: nextToken } }, null).length ===
+        0
+    ) {
+      return;
+    }
     const fields = sameAsWritten ? rest : { ...rest, [key]: nextToken };
     this.held = { ...this.held, [at]: { ...one, fields } };
     this.status = null;
