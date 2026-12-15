@@ -53,7 +53,7 @@ import {
   varOf,
   writtenName,
 } from "./tune-cascade-names";
-import { subjectsOf, wholeOf } from "./tune-cascade-selectors";
+import { atRest, subjectsOf, wholeOf } from "./tune-cascade-selectors";
 
 /** Where a probe sheet stands: a document, or a shadow root its own sheets style. */
 export type Root = Document | ShadowRoot;
@@ -131,6 +131,8 @@ export interface Built {
   partEntries: number[][];
   /** The probe sheet's text, in parts, each parsed into its own sheet. */
   parts: string[];
+  /** Entries a pick state reaches (`:hover`, `:active`), by every tracked name they declare: copied at rest, so the page's computed value may be the pointer's while the read is the element's at rest. */
+  pointed: Map<string, Entry[]>;
   /** Every probe property the parts declare. */
   probes: ReadonlySet<string>;
   /** Every custom property some page rule's value reads (`var(--x)`), tracked or not, with the properties of the declarations that read it. */
@@ -564,9 +566,12 @@ function blockOf(decls: Declaration[], flow: Flow): string {
   return out.join("; ");
 }
 
+/** The frames opened as the probe sheet copies them: a parent style rule's selector at rest ({@link atRest}). */
 const opened = (frames: Frame[]): string =>
   frames
-    .map((one) => `${one.kind === "group" ? one.text : one.selector} { `)
+    .map(
+      (one) => `${one.kind === "group" ? one.text : atRest(one.selector)} { `
+    )
     .join("");
 const closed = (frames: Frame[]): string => " }".repeat(frames.length);
 
@@ -620,8 +625,9 @@ function probeRuleOf(
     if (block === "") {
       continue;
     }
+    // At rest: the pointer that made the pick is over the element (its hover rules), and the read is of the element as it stands without it.
     const selector = subjects.list
-      .map((one) => `${one.text}${markTest(one.key, flows)}${off}`)
+      .map((one) => `${atRest(one.text)}${markTest(one.key, flows)}${off}`)
       .join(", ");
     rules.push(
       `${opened(outer)}${selector} { ${opened(inner)}${block}${closed(inner)} }${closed(outer)}`
@@ -697,6 +703,7 @@ class Writing {
   slot: Built["slot"] = null;
   utilities: string | null = null;
   readonly widths = new Map<string, Entry[]>();
+  readonly pointed = new Map<string, Entry[]>();
   private readonly customs: ReadonlySet<string>;
   private readonly quirks: boolean;
   private readonly shadow: boolean;
@@ -773,6 +780,9 @@ class Writing {
       }
       if (entry.width) {
         this.listed(this.widths, item.name, entry);
+      }
+      if (atRest(entry.whole) !== entry.whole) {
+        this.listed(this.pointed, item.name, entry);
       }
       return [this.declaration({ ...item, entry, slot: null })];
     });
@@ -856,6 +866,7 @@ function* finish(
     utilities: writing.utilities,
     version,
     widths: writing.widths,
+    pointed: writing.pointed,
   };
 }
 
