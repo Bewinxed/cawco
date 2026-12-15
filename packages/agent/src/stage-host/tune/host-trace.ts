@@ -6,7 +6,7 @@
 
 import { readFileSync } from "node:fs";
 import type { TuneAsk, TuneTraced } from "@cawco/core/stage-tune";
-import { appliedMoved, isApplied } from "./applied";
+import { appliedMoved, appliedUnder } from "./applied";
 import { forgetCallers } from "./callers";
 import {
   type CssParse,
@@ -116,7 +116,7 @@ async function preloadNow(root: string, parts: HostParts): Promise<void> {
     if (entry) {
       warmCssSheet(parse, entry);
       await tailwindAt(root, entry);
-      isApplied(root, []);
+      appliedUnder(root);
     }
   } catch {
     // Warmup failure is silent; the live trace reports real errors.
