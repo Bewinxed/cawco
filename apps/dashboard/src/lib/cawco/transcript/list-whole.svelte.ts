@@ -17,6 +17,7 @@ export interface ListWholeHost {
     lastWrite: number | null;
     readonly list: VirtualizerHandle | undefined;
     readonly listing: HTMLElement | undefined;
+    readonly parkedRoom: HTMLElement | undefined;
     readonly pinned: () => boolean;
     readonly pinNext: () => void;
     readonly scroller: HTMLElement | undefined;
@@ -176,10 +177,11 @@ export class ListWhole {
    *
    * The range is where the tail stands (`tailTop`): virtua's viewport (the
    * box's content height, `getViewportSize`) against the strip before the
-   * list, the list (`listHeight`) and the foot. The parked room past the
-   * foot is not the tail's, so it is not counted. None of them is read off
+   * list, the list (`listHeight`), the foot and the parked room past it
+   * (the tail stands clear of a card parked over the foot: ScrollPin
+   * `tailTop`). None of them is read off
    * the layout: this runs in whatever task virtua's write landed in. The
-   * foot is the size its observer last delivered (`rooms`): read here as its
+   * foot and the room are the sizes their observer last delivered (`rooms`): read here as its
    * computed style, its resolved block size laid the page out in the
    * microtask behind every height virtua wrote, a whole layout per row a
    * streamed reply grew.
@@ -202,7 +204,11 @@ export class ListWhole {
       return false;
     }
     const range =
-      this.#host.older.olderRoom + height + this.rooms.foot - viewport;
+      this.#host.older.olderRoom +
+      height +
+      this.rooms.foot +
+      this.rooms.parked -
+      viewport;
     const over = range <= 0 ? 0 : ((-range % 1) + 1) % 1;
     const next = over < 0.001 || over > 0.999 ? 0 : over;
     if (Math.abs(next - this.spare) <= 0.001) {
@@ -237,16 +243,18 @@ export class ListWhole {
    * throttled 4x or 6x, 3 runs of 6).
    */
   /**
-   * The foot's height, as its observer last delivered it: after a layout,
-   * never by asking for one. It comes as the foot is first laid out and
-   * whenever it resizes (the composer's clearance changing: a tray chip
-   * arriving or leaving), and the list is made whole again for it and a
-   * pinned tail follows it. The parked room is not observed: it moves
-   * neither the tail nor the view.
+   * The foot's height and the parked room's past it, as their observer last
+   * delivered them: after a layout, never by asking for one. They come as
+   * the boxes are first laid out and whenever one resizes (the composer's
+   * clearance changing: a tray chip arriving or leaving; a card parking
+   * over the foot or leaving it), and the list is made whole again for it
+   * and a view at the tail follows it, so the last row stands clear above
+   * what the composer stands over the foot.
    */
-  readonly rooms: { foot: number; measured: boolean } = {
+  readonly rooms: { foot: number; measured: boolean; parked: number } = {
     foot: 0,
     measured: false,
+    parked: 0,
   };
 
   /**
@@ -419,28 +427,39 @@ export class ListWhole {
 
     $effect(() => {
       const footNode = this.foot;
-      if (!footNode) {
+      const parkedNode = this.#host.pin.parkedRoom;
+      if (!(footNode && parkedNode)) {
         return;
       }
       // biome-ignore lint/style/noRestrictedGlobals: the foot is read in the delivery, after the layout that sized it, and a pinned tail made whole there, so no frame paints it off the end
       const sizes = new ResizeObserver((entries) => {
-        const was = this.rooms.measured ? this.rooms.foot : null;
+        const was = this.rooms.measured
+          ? this.rooms.foot + this.rooms.parked
+          : null;
         for (const entry of entries) {
-          this.rooms.foot = entry.borderBoxSize[0]?.blockSize ?? 0;
+          const size = entry.borderBoxSize[0]?.blockSize ?? 0;
+          if (entry.target === footNode) {
+            this.rooms.foot = size;
+          } else {
+            this.rooms.parked = size;
+          }
         }
         this.rooms.measured = true;
-        // The foot resizing moves the tail by its whole change, not only the
-        // spare's part of a pixel: a tray chip arriving grows it a tray row,
-        // and a pinned tail gated on the spare stayed where it was, its last
-        // row under the chip.
+        // The foot or the parked room resizing moves the tail by its whole
+        // change, not only the spare's part of a pixel: a tray chip arriving
+        // grows the foot a tray row, a card parking grows the room its
+        // height, and a pinned tail gated on the spare stayed where it was,
+        // its last row under the chip or the card. A view anywhere else
+        // keeps its offset (`endMoved`), so no row it reads moves.
         this.keepWhole();
         if (this.#host.pin.pinned()) {
           this.#host.pin.pinNext();
         } else if (was !== null) {
-          this.#host.pin.endMoved(this.rooms.foot - was);
+          this.#host.pin.endMoved(this.rooms.foot + this.rooms.parked - was);
         }
       });
       sizes.observe(footNode);
+      sizes.observe(parkedNode);
       return () => {
         sizes.disconnect();
         this.rooms.measured = false;

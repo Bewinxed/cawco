@@ -393,6 +393,15 @@ export class ScrollPin {
     if (whose !== "reader") {
       return;
     }
+    // The reader's scroll moved the view off what this component last wrote:
+    // its tag says nothing more, so their scroll coming back to that same
+    // offset (the tail they left, where nothing arrived since) is theirs.
+    // Kept, the last scroll of their way back down read as the pin's own,
+    // and the tail was never taken back: "Jump to latest" stood at the end,
+    // and a reload returned to where they had scrolled up to (scratch
+    // stack, 2026-12-15: a wheel down at 2530, 2650, then 2710, the pin's
+    // last write). Not counted as a write (`writes`): nothing was written.
+    this.#lastWrite = null;
     // A fling goes on after the finger lifts: each scroll of it holds on.
     if (this.inputOff !== undefined) {
       this.inputEnds();
@@ -418,7 +427,7 @@ export class ScrollPin {
     const tail = this.tailTop(this.scroller);
     const distance = tail - offset;
     // Reaching the end marks where it stood; the reader is at the tail for
-    // as long as they stay at or past that mark (into the parked room
+    // as long as they stay at or past that mark (into a held room
     // included). Rows arriving while the scroll bounces off the end move the
     // end on, and the bounce settles short of it, at the end the reader
     // reached.
@@ -573,29 +582,49 @@ export class ScrollPin {
   }
 
   /**
-   * THE TAIL IS THE LIST'S END, NOT THE SCROLLER'S. The parked room past the
-   * end (an ask the composer grows into, an offer on its tray row) is room
-   * the reader may scroll into, never a place the view is taken: at the
-   * tail the last row stands on the foot whether a card is parked over it
-   * or not, so a card parking or leaving moves no row (owner, a7443251: "it
-   * shouldn't push the transcript up"; the composer's surface brief, The Composer Layer Rule).
-   * Read after the layout the scroll height has just forced, as laid out.
+   * THE TAIL STANDS CLEAR OF WHAT IS PARKED OVER THE FOOT. What the composer
+   * grows past its rows (an ask, a pick, find's places: `parkedHeight`)
+   * stands over the transcript's foot, and the room kept past the list for
+   * it (`parkedRoom`) is the tail's: at the tail the last row stands above
+   * the card, so a row arriving there (the return's recap, a new message)
+   * is read, never hidden under it (owner, 2026-12-15: "why doesn't the
+   * safe area of the transcript adjust to make these visible?"). A view at
+   * the tail goes with it as a card parks or leaves (ListWhole's foot
+   * observer); a view anywhere else holds still (`heldRoom`), so a card
+   * moves nothing the reader reads away from the end (owner, a7443251: "it
+   * shouldn't push the transcript up"). What the room holds past the card
+   * (`heldRoom`) is not the tail's. Read after the layout the scroll height
+   * has just forced, as laid out.
    */
   tailTop(node: HTMLElement): number {
-    const parked = this.parkedRoom?.getBoundingClientRect().height ?? 0;
-    return node.scrollHeight - node.clientHeight - parked;
+    const room = this.parkedRoom?.getBoundingClientRect().height ?? 0;
+    return (
+      node.scrollHeight -
+      node.clientHeight -
+      Math.max(0, room - this.#host.parkedHeight)
+    );
+  }
+
+  /** Where the list ends in the scroller, the whole parked room past it: what a held room is measured from. */
+  #listEnd(node: HTMLElement): number {
+    const room = this.parkedRoom?.getBoundingClientRect().height ?? 0;
+    return node.scrollHeight - node.clientHeight - room;
   }
 
   /**
-   * A CARD THAT LEAVES TAKES NO ROOM FROM UNDER THE READER. The reader who
-   * scrolled into the parked room (to read the last row over the card)
-   * stands that far into it; the card going shrinks the room, and the
+   * A CARD THAT LEAVES TAKES NO ROOM FROM UNDER A READER AWAY FROM THE END.
+   * The reader who scrolled up within the card's height of the end stands
+   * that far into the parked room; the card going shrinks the room, and the
    * browser would clamp the view back up by the difference, moving every
    * row. So the room is held at where they stand (`heldRoom`) as the card
-   * leaves, and given back only as they scroll out of it (`readScroll`): the
-   * end moves with them, and nothing clamps.
+   * leaves, and given back only as they scroll out of it (`readScroll`):
+   * the end moves with them, and nothing clamps. A view at the tail is held
+   * nothing: it stays at the end, the rows coming down with it.
    */
   heldRoom = $state(0);
+
+  /** The parked height the held room was last decided at (the effect in the constructor). */
+  #parkedWas = 0;
 
   readonly roomHeight = $derived.by(() =>
     Math.max(this.#host.parkedHeight, this.heldRoom)
@@ -604,7 +633,7 @@ export class ScrollPin {
   /** A room held open under a reader gives itself back as they scroll out of it (to `offset`), never under them. */
   giveRoomBack(node: HTMLElement, offset: number): void {
     if (this.heldRoom > 0) {
-      const into = offset - this.tailTop(node);
+      const into = offset - this.#listEnd(node);
       this.heldRoom = into > this.#host.parkedHeight ? into : 0;
     }
   }
@@ -636,7 +665,7 @@ export class ScrollPin {
       return;
     }
     const { bottom, was, view } = tail;
-    // At the tail already, or past it in the parked room: where the view
+    // At the tail already, or past it in a held room: where the view
     // stands is the pin's, and its scroll (the browser clamping a list that
     // got shorter under it) is told from the reader's by it (`lastWrite`).
     if (bottom - was <= 0.5) {
@@ -935,17 +964,22 @@ export class ScrollPin {
       clearTimeout(this.heldTask);
     });
 
+    // Before the room is drawn at the card's new height, on the layout it
+    // stands at: a reader at the tail is held nothing, any other reader the
+    // room they stand in.
     $effect.pre(() => {
       const next = this.#host.parkedHeight;
       untrack(() => {
+        const was = this.#parkedWas;
+        this.#parkedWas = next;
         if (!(this.scroller && this.parkedRoom)) {
           return;
         }
         if (next >= this.parkedRoom.getBoundingClientRect().height) {
           return;
         }
-        const into = this.scroller.scrollTop - this.tailTop(this.scroller);
-        this.heldRoom = into > next ? into : 0;
+        const into = this.scroller.scrollTop - this.#listEnd(this.scroller);
+        this.heldRoom = into > next && into < was - TAIL_SLACK ? into : 0;
       });
     });
 

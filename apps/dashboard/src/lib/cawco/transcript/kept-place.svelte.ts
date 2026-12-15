@@ -130,6 +130,8 @@ export interface KeptPlaceHost {
   readonly older: {
     readonly paged: () => SessionState | null;
   };
+  /** What the composer stands past its rows over the foot (a card, find's places): the band ends over it. */
+  readonly parkedHeight: number;
   readonly pin: {
     atBottom: boolean;
     readonly headStrip: HTMLElement | undefined;
@@ -286,10 +288,11 @@ export class KeptPlace {
   /**
    * The band of the view the reader sees, px down from the scroller's top:
    * under the bar floating over its top (`headRoom`, the strip's padding)
-   * and above the foot the composer stands over (`rooms`), and above what
-   * grows out of the composer while find stands (its field on the pill's
-   * top, its places as the composer's layer), which stand over the
-   * transcript without moving it (find/conversation-find).
+   * and above the foot the composer stands over (`rooms`) and the card it
+   * parks there (`parkedHeight`), and above what grows out of the composer
+   * while find stands (its field on the pill's top, its places as the
+   * composer's layer), which stand over the transcript without moving it
+   * (find/conversation-find).
    */
   band(): { top: number; bottom: number } {
     if (!this.#host.pin.scroller) {
@@ -299,7 +302,9 @@ export class KeptPlace {
       ? Number.parseFloat(getComputedStyle(this.#host.pin.headStrip).paddingTop)
       : 0;
     let bottom =
-      this.#host.pin.scroller.clientHeight - this.#host.whole.rooms.foot;
+      this.#host.pin.scroller.clientHeight -
+      this.#host.whole.rooms.foot -
+      this.#host.parkedHeight;
     if (this.#host.finder.findHere.open) {
       const view = this.#host.pin.scroller.getBoundingClientRect();
       const dock = document.querySelector<HTMLElement>(
