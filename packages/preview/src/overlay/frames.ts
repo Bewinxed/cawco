@@ -125,17 +125,17 @@ export const contentBox = (frame: FrameElement) => {
  * How a frame's document maps to the top viewport: a point `p` of its
  * viewport stands at `x + p * sx` (and `y + p * sy`) in the top one.
  */
-interface Mapping {
+export interface Mapping {
   sx: number;
   sy: number;
   x: number;
   y: number;
 }
 
-const TOP: Mapping = { x: 0, y: 0, sx: 1, sy: 1 };
+export const TOP: Mapping = { x: 0, y: 0, sx: 1, sy: 1 };
 
 /** `box`, in the viewport `to` maps, in the top viewport. */
-const mapped = (to: Mapping, box: DOMRect): DOMRect =>
+export const mapped = (to: Mapping, box: DOMRect): DOMRect =>
   new DOMRect(
     to.x + box.x * to.sx,
     to.y + box.y * to.sy,
@@ -144,7 +144,7 @@ const mapped = (to: Mapping, box: DOMRect): DOMRect =>
   );
 
 /** The mapping of `frame`'s document, `frame` standing in the document `to` maps. */
-const into = (to: Mapping, frame: FrameElement): Mapping => {
+export const into = (to: Mapping, frame: FrameElement): Mapping => {
   const box = contentBox(frame);
   return {
     x: to.x + box.x * to.sx,

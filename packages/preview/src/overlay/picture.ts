@@ -3,15 +3,13 @@
  * on it, at the screen's density up to 2 and inside {@link PICTURE_AREA}.
  *
  * The browser gives a page no screenshot of its own rect, so the crop is
- * drawn: only what stands in the box is. From the body down, each element
- * whose box meets the crop is either drawn whole by modern-screenshot (one
- * the crop holds, a replaced element, or one holding text of its own), or,
- * crossing the crop's edge with elements inside, its own background and
- * border are painted and its children are looked at the same way. So the
- * work grows with what the crop shows, never with the size of the element a
- * mark stands on: a crop over the page's top is the same work on a page of
- * ten cards as on one of two thousand. Every part shares one
- * modern-screenshot context (its default-style sandbox made once).
+ * drawn: only what stands in the box is, a part at a time (parts.ts says
+ * which, in what order, and what stands round each), each by
+ * modern-screenshot as an image of its own. A part is laid out as it is on
+ * the page: its document's own faces, its computed style, its size, and its
+ * place on the picture's pixels ({@link lay}). The parts of one document
+ * share one modern-screenshot context, and every context one default-style
+ * sandbox.
  *
  * Then the person's ink is filled over it from the ink layer's own paths,
  * which stand in the page's px.
@@ -19,17 +17,31 @@
 
 import { FORM_CONTROLS, UNSHOWN_ELEMENTS } from "@cawco/core/pin-name";
 import { createContext, destroyContext, domToCanvas } from "modern-screenshot";
-import { type Box, meets } from "./frames";
+import { type Box, isFrame, meets } from "./frames";
+import { holdLines } from "./lines";
 import { NON_INHERITED } from "./non-inherited";
+import {
+  CLEAR,
+  holdsLines,
+  laidOut,
+  ownText,
+  type Part,
+  partsIn,
+  WHOLE,
+} from "./parts";
 import { TOP_TAG } from "./top-layer";
 
 /** The pixels a picture may hold, so its PNG stays inside a send's bound. Our call. */
 const PICTURE_AREA = 1_200_000;
-/** Parts drawn whole in one picture at most; past it, the rest are their boxes alone. Our call. */
-const PARTS_MAX = 60;
+/** Parts drawn whole in a thumbnail at most; past it, the rest are their boxes alone. A mark's picture draws every one. Our call. */
+const THUMBNAIL_PARTS = 60;
+/** How far past its box a part is drawn, px: its shadow, its ring, what overflows it. Our call. */
+const BLEED = 64;
 /**
- * The styles a thumbnail's parts are drawn with: what lays a box out and
- * paints it at a glance. Copying every computed property (about 400 in
+ * The styles a thumbnail's parts are drawn with, a thumbnail's alone: what
+ * lays a box out (CSS 2.1's box, position, table and text properties,
+ * flexbox, grid, multi-column, inline layout's baselines and trims, transforms) and paints it at a
+ * glance. Any other picture's parts copy them all. Copying every computed property (about 400 in
  * WebKit, each read and compared) of every element was 6 ms an element on
  * WebKit, on the dashboard's thread; modern-screenshot's own bound for it is
  * `includeStyleProperties` ("This can be useful for performance-critical
@@ -89,8 +101,21 @@ const THUMBNAIL_STYLES = [
   "opacity",
   "transform",
   "transform-origin",
+  "translate",
+  "rotate",
+  "scale",
+  "zoom",
   "aspect-ratio",
   "object-fit",
+  "object-position",
+  "clear",
+  "column-count",
+  "column-width",
+  "table-layout",
+  "border-collapse",
+  "border-spacing",
+  "direction",
+  "writing-mode",
   "color",
   "background-color",
   "background-image",
@@ -121,7 +146,11 @@ const THUMBNAIL_STYLES = [
   "font-style",
   "line-height",
   "letter-spacing",
+  "word-spacing",
   "text-align",
+  "text-indent",
+  "-webkit-line-clamp",
+  "-webkit-box-orient",
   "text-transform",
   "text-decoration-line",
   "text-overflow",
@@ -129,11 +158,31 @@ const THUMBNAIL_STYLES = [
   "overflow-wrap",
   "word-break",
   "vertical-align",
+  "alignment-baseline",
+  "baseline-shift",
+  "baseline-source",
+  "text-box-trim",
+  "text-box-edge",
   "list-style-type",
   "fill",
   "stroke",
   "stroke-width",
 ];
+/**
+ * The styles any other picture's parts are drawn with: every property the
+ * browser computes for `view`'s root but the page's custom ones (`--name`).
+ * Those lay out and paint nothing themselves, and no computed value names
+ * one ("var() … substituted" at computed-value time, css-variables-1 3), but
+ * both browsers list them among an element's computed style where they are
+ * registered (`@property`) or set, and a copy said them all on every
+ * element: in the dashboard 44 KB each, a 67 MB image of one screen, which
+ * WebKit never drew.
+ */
+const computedNames = (view: Window) =>
+  [...view.getComputedStyle(view.document.documentElement)].filter(
+    (name) => !name.startsWith("--")
+  );
+
 /**
  * The longest a picture's clone holds the page's thread before it lets it
  * go for a task. modern-screenshot clones a part as one chain of promises,
@@ -181,9 +230,9 @@ const webFamilies = (doc: Document) =>
  * Asked for families it lacks, WebKit looks each one up and misses for every
  * face the part sets: on a phone page cloned whole that was half its image's
  * load, 160 ms of the dashboard's thread in one task. So a thumbnail draws
- * in the system's face, whose wider letters may break a line the page kept
- * whole; at 90 px that reads the same, and the box holding it grows rather
- * than spills ({@link letGrow}).
+ * in the system's face, its lines broken where the page's own face broke
+ * them (lines.ts): its wider letters run a little past the page's, which at
+ * 90 px reads the same.
  */
 function dropWebFamilies(el: Node, web: Set<string> | null) {
   if (!web) {
@@ -206,67 +255,6 @@ function dropWebFamilies(el: Node, web: Set<string> | null) {
   }
 }
 
-/**
- * The copy of `live`, an element holding words (its own or its children's)
- * whose content fits its box on the page, sized at least as it stands rather
- * than exactly: its copied `height` (and `block-size`, its twin) becomes its
- * `min-height`, so a line that
- * breaks once more in the picture than on the page grows its box, and every
- * box holding it, instead of spilling onto what stands below.
- * modern-screenshot copies every element's computed `height`
- * (copy-css-styles.ts in 4.7.0), and a grid's rows as the px they resolved
- * to ("the resolved value is the used value", css-grid-2 7.2), which hold a
- * grown item at its old height: each becomes `minmax(<px>, auto)`. A box
- * whose content overflows on the page
- * keeps its height (a clamped or scrolled box shows what its height cuts), as
- * do a replaced element or control ({@link WHOLE}) and a table's parts, where
- * `min-height` is undefined (CSS 2.1 10.7). `worded` holds the copies that
- * hold words, a copy's children heard before it.
- */
-function letGrow(live: Node | undefined, copy: Node, worded: WeakSet<Node>) {
-  if (
-    !live ||
-    live.nodeType !== Node.ELEMENT_NODE ||
-    (live as Element).namespaceURI !== HTML_NS
-  ) {
-    return;
-  }
-  const el = live as HTMLElement;
-  if (!(
-    ownText(el) || [...copy.childNodes].some((child) => worded.has(child))
-  )) {
-    return;
-  }
-  worded.add(copy);
-  const { style } = copy as HTMLElement;
-  const height = style.getPropertyValue("height");
-  if (
-    !height.endsWith("px") ||
-    WHOLE.has(el.localName) ||
-    el.scrollHeight > el.clientHeight ||
-    (el.ownerDocument.defaultView ?? window)
-      .getComputedStyle(el)
-      .display.includes("table")
-  ) {
-    return;
-  }
-  style.removeProperty("height");
-  // Its logical twin, copied beside it; in a vertical writing mode it is the width, which `width` still holds.
-  if (style.getPropertyValue("block-size") === height) {
-    style.removeProperty("block-size");
-  }
-  style.setProperty("min-height", height);
-  const rows = style.getPropertyValue("grid-template-rows");
-  if (rows) {
-    style.setProperty(
-      "grid-template-rows",
-      rows.replace(PX_TRACK, "minmax($&, auto)")
-    );
-  }
-}
-
-/** A track size in px in a resolved `grid-template-rows`, outside its `[line names]`. */
-const PX_TRACK = /(?<![-\w])[\d.]+px\b(?![^[]*\])/gu;
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 const SVG_NS = "http://www.w3.org/2000/svg";
 /**
@@ -580,6 +568,38 @@ async function slimPseudoRules(
   });
 }
 
+/** The class modern-screenshot makes for a copied pseudo-element (its `uuid`: {@link PSEUDO_RULE}). */
+const PSEUDO_CLASS = /^u[\da-z]+$/u;
+/** A computed `content`'s alternative text and the slash before it, never a slash in a string of it. */
+const CONTENT_ALT = /^((?:"(?:\\.|[^"\\])*"|[^"])*?) \/ .*$/su;
+/** What modern-screenshot takes out of a `content` that says it: an apostrophe, an escaped quote, all past a slash. */
+const CONTENT_LOST = /'|\\"| \/ /u;
+
+/**
+ * `copy`'s rules for the words its `::before` and `::after` say in `live`,
+ * where modern-screenshot's say fewer: it takes every quote mark out of a
+ * `content`, and all past a ` / `, in its words too (dist/index.mjs
+ * `copyPseudoClass`, 4.7.0 as patched), so a field's "Type / for commands"
+ * drew as "Type". Its classes stand last on the copy, in the pseudos' order.
+ */
+function pseudoWords(live: Element, copy: Element): string {
+  const view = live.ownerDocument.defaultView ?? window;
+  const classes = [...copy.classList].filter(
+    (name) => PSEUDO_CLASS.test(name) && !live.classList.contains(name)
+  );
+  let rules = "";
+  for (const pseudo of ["::before", "::after"]) {
+    const { content } = view.getComputedStyle(live, pseudo);
+    if (content && content !== "none") {
+      const name = classes.shift();
+      if (name && content.startsWith('"') && CONTENT_LOST.test(content)) {
+        rules += `.${name}${pseudo}{content:${content.replace(CONTENT_ALT, "$1")}}\n`;
+      }
+    }
+  }
+  return rules;
+}
+
 /** {@link slim} for each element child of `node`, whose own copy still stands as made. */
 function slimChildren(node: Node, defaults: UaDefaults) {
   if (node.nodeType !== Node.ELEMENT_NODE) {
@@ -796,22 +816,30 @@ const SRC_ENTRIES = /,(?![^(]*\))/u;
 const CSS_URL = /url\((["']?)([^"')]+)\1\)/u;
 
 /**
- * `face` as one `@font-face` rule whose `src` is its first `url()` entry's
- * file as a data URL, the browser's first pick (a face service lists woff2
- * first); "" when it has none or its file can't be fetched, `failed` hearing
- * which.
+ * `face` as one `@font-face` rule whose `src` is its `local()` entries and,
+ * after those before it, its first `url()` entry's file as a data URL, the
+ * browser's first pick (a face service lists woff2 first). A face of the
+ * machine's alone is said as it stands: its descriptors are the page's (a
+ * `size-adjust`, an `ascent-override`), and drawn without them its words run
+ * to another width. "" when its file can't be fetched, `failed` hearing which.
  */
 async function embedded(
   { base, rule }: FaceRule,
   failed: (message: string) => void
 ): Promise<string> {
-  const entry = rule.style
-    .getPropertyValue("src")
-    .split(SRC_ENTRIES)
-    .find((one) => CSS_URL.test(one));
-  const url = entry ? CSS_URL.exec(entry)?.[2] : undefined;
-  if (!(entry && url)) {
-    return "";
+  const entries = rule.style.getPropertyValue("src").split(SRC_ENTRIES);
+  const first = entries.findIndex((one) => CSS_URL.test(one));
+  const descriptors = Array.from({ length: rule.style.length }, (_, i) =>
+    rule.style.item(i)
+  )
+    .filter((name) => name !== "src")
+    .map((name) => `${name}: ${rule.style.getPropertyValue(name)};`)
+    .join(" ");
+  const said = (src: string[]) =>
+    `@font-face { ${descriptors} src: ${src.map((one) => one.trim()).join(", ")}; }`;
+  const url = CSS_URL.exec(entries[first] ?? "")?.[2];
+  if (!url) {
+    return said(entries);
   }
   const at = url.startsWith("data:") ? url : new URL(url, base).href;
   const data = at.startsWith("data:")
@@ -823,13 +851,10 @@ async function embedded(
     );
     return "";
   }
-  const descriptors = Array.from({ length: rule.style.length }, (_, i) =>
-    rule.style.item(i)
-  )
-    .filter((name) => name !== "src")
-    .map((name) => `${name}: ${rule.style.getPropertyValue(name)};`);
-  const src = entry.trim().replace(CSS_URL, `url("${data}")`);
-  return `@font-face { ${descriptors.join(" ")} src: ${src}; }`;
+  return said([
+    ...entries.slice(0, first),
+    entries[first].replace(CSS_URL, `url("${data}")`),
+  ]);
 }
 
 /** Of `faces`, those a use of their family draws with: its style, then its weights, then its code points; a style or weight none covers keeps them all, as the browser's match falls to the nearest. */
@@ -951,7 +976,12 @@ function useWords(
     for (const point of taken) {
       use.points.add(point);
     }
-    left = new Set([...left].filter((point) => !taken.has(point)));
+    // A family of the machine's faces alone may not be on it: the next one may draw them.
+    if (
+      faces.some(({ rule }) => CSS_URL.test(rule.style.getPropertyValue("src")))
+    ) {
+      left = new Set([...left].filter((point) => !taken.has(point)));
+    }
   }
 }
 
@@ -996,20 +1026,21 @@ async function facesOf(
 
 /**
  * A picture's {@link facesOf}: the faces a part standing on an element sets,
- * the page's rules read once, at its first part; none for a thumbnail, which
- * drops the page's web families instead (`web`, {@link dropWebFamilies}).
+ * of its own document's (a frame's document has its own sheets), each
+ * document's rules read once, at its first part; none for a `thumbnail`,
+ * which drops the page's web families instead ({@link dropWebFamilies}).
  */
 function pictureFaces(
-  view: Window,
-  web: Set<string> | null,
+  thumbnail: boolean,
   failed: (message: string) => void
-): (el: Element) => Promise<string> {
-  let rules: Promise<FaceRule[]> | undefined;
-  return async (el) => {
-    if (web) {
+): (el: Element, view: Window) => Promise<string> {
+  const read = new Map<Window, Promise<FaceRule[]>>();
+  return async (el, view) => {
+    if (thumbnail) {
       return "";
     }
-    rules ??= faceRulesOf(view.document, failed);
+    const rules = read.get(view) ?? faceRulesOf(view.document, failed);
+    read.set(view, rules);
     return await facesOf(el, view, await rules, failed);
   };
 }
@@ -1058,8 +1089,9 @@ async function styleCopy(
 }
 
 /**
- * The node a part standing on `el` at `at` hands modern-screenshot. An `<svg>`
- * it would draw as it stands is a detached copy, at the part's size, each of
+ * The node a part standing on `el`, laid as `laid`, hands modern-screenshot.
+ * An `<svg>` it would draw as it stands is a detached copy, placed in an
+ * `<svg>` of the image's size, each of
  * whose elements (a `<marker>`'s in its `<defs>` too) says inline the
  * {@link SVG_STYLES} it computes on the page, and carries `faces`, the
  * `@font-face` rules its words set ({@link facesOf}); any other element is
@@ -1071,7 +1103,7 @@ async function styleCopy(
  */
 async function partRoot(
   el: Element,
-  at: Box,
+  laid: Laid,
   faces: string,
   copying: SvgCopying
 ): Promise<Element> {
@@ -1093,22 +1125,100 @@ async function partRoot(
     return style;
   };
   await styleCopy(el, copy, styleOf, copying);
-  copy.setAttribute("width", String(at.w));
-  copy.setAttribute("height", String(at.h));
-  copy.style.setProperty("width", `${at.w}px`);
-  copy.style.setProperty("height", `${at.h}px`);
-  if (faces) {
-    copy.prepend(sheetOf(copy.ownerDocument, faces));
+  const { h, image, left, top, w } = laid;
+  for (const [name, value] of Object.entries({
+    x: left,
+    y: top,
+    width: w,
+    height: h,
+  })) {
+    copy.setAttribute(name, String(value));
+    copy.style.setProperty(name, `${value}px`);
   }
-  return copy;
+  // What an `<svg>` inside another clips to its box, one in a page may not.
+  copy.style.setProperty("overflow", styleOf(el).overflow);
+  const doc = copy.ownerDocument;
+  const holder = doc.createElementNS(SVG_NS, "svg");
+  holder.setAttribute("width", String(image.w * density()));
+  holder.setAttribute("height", String(image.h * density()));
+  holder.setAttribute("viewBox", `0 0 ${image.w} ${image.h}`);
+  if (faces) {
+    holder.append(sheetOf(doc, faces));
+  }
+  holder.append(copy);
+  return holder;
 }
 
-/** Whether the library copies the live `node` (not one {@link SKIPPED}), told into `twins` when its copy will be heard. */
-function takeTwin(node: Node, twins: Node[]) {
+/** What holds a table's rows. */
+const ROWED = new Set(["table", "thead", "tbody", "tfoot"]);
+const isRow = (node: Node): node is HTMLTableRowElement =>
+  (node as Element).localName === "tr";
+
+/** Whether the picture's crop `shown` meets any cell of `row`, in `part` (its own box is one row's, and a cell may span more), or it is its table's first, whose collapsed border sets where the rows start. */
+const rowShows = (row: HTMLTableRowElement, part: Part, shown: Box) =>
+  row.closest("table")?.rows[0] === row ||
+  [...row.cells].some((cell) => meets(part.boxOf(cell), shown));
+
+/**
+ * `copy`, of `live`, a table or a group of its rows, with a row in the place
+ * of each run of rows left out ({@link takeTwin}), as tall as the run, so the
+ * rows the crop shows stand where they do on the page, and a table of
+ * thousands of rows costs the few it shows.
+ */
+function holdRows(live: Element, copy: Element, kept: ReadonlyMap<Node, Node>) {
+  const rows = [...live.children].filter(isRow);
+  if (
+    live.localName === "table" &&
+    [...(live as HTMLTableElement).rows].some((row) => !kept.has(row))
+  ) {
+    // Its rows have their heights; its own would share out what is left of it among them.
+    const { style } = copy as HTMLElement;
+    style.setProperty("height", "auto");
+    style.removeProperty("block-size");
+  }
+  if (rows.every((row) => kept.has(row))) {
+    return;
+  }
+  const copies = [...copy.children].filter(isRow);
+  let run: DOMRect[] = [];
+  const close = (before: Element | null) => {
+    const last = run.at(-1);
+    if (last) {
+      const row = copy.ownerDocument.createElementNS(HTML_NS, "tr");
+      row.setAttribute("style", `height:${last.bottom - run[0].top}px`);
+      copy.insertBefore(row, before);
+      run = [];
+    }
+  };
+  for (const row of rows) {
+    if (kept.has(row)) {
+      close(copies.shift() ?? null);
+    } else {
+      run.push(row.getBoundingClientRect());
+    }
+  }
+  close(null);
+}
+
+/**
+ * Whether the library copies the live `node` into the copy of `part`, told
+ * into `twins` when its copy will be heard: not one {@link SKIPPED}, nothing
+ * inside an element whose box alone is drawn, no row of a table the crop
+ * `shown` shows none of, and nothing of another document's. The library copies a frame as its document's root; the copy
+ * stands there empty, and what the frame shows is drawn over it as parts of
+ * its own (parts.ts).
+ */
+function takeTwin(node: Node, part: Part, twins: Node[], shown: Box) {
+  if (part.kind === "box" || node.ownerDocument !== part.el.ownerDocument) {
+    return false;
+  }
   if (
     node.nodeType === Node.ELEMENT_NODE &&
     (node as Element).matches(SKIPPED)
   ) {
+    return false;
+  }
+  if (isRow(node) && !rowShows(node, part, shown)) {
     return false;
   }
   if (node.nodeType !== Node.TEXT_NODE) {
@@ -1130,65 +1240,6 @@ const SKIPPED = [
   "link",
   "meta",
 ].join(", ");
-/** Elements drawn whole wherever the crop meets them: their insides are not boxes of their own. */
-const WHOLE: ReadonlySet<string> = new Set([
-  "img",
-  "svg",
-  "canvas",
-  "video",
-  "iframe",
-  "frame",
-  ...FORM_CONTROLS,
-  "picture",
-  "math",
-  "object",
-  "embed",
-]);
-/** A colour that paints nothing. */
-const CLEAR = new Set(["transparent", "rgba(0, 0, 0, 0)"]);
-
-const holds = (outer: Box, inner: Box) =>
-  inner.x >= outer.x &&
-  inner.y >= outer.y &&
-  inner.x + inner.w <= outer.x + outer.w &&
-  inner.y + inner.h <= outer.y + outer.h;
-
-/** `el`'s box in its own document's px (its window's scroll added). */
-const boxOf = (el: Element): Box => {
-  const r = el.getBoundingClientRect();
-  const view = el.ownerDocument.defaultView ?? window;
-  return {
-    x: r.left + view.scrollX,
-    y: r.top + view.scrollY,
-    w: r.width,
-    h: r.height,
-  };
-};
-
-/** Whether `el` holds words of its own, beside its child elements: drawn whole, so its text is. */
-const ownText = (el: Element) => {
-  for (const node of el.childNodes) {
-    if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) {
-      return true;
-    }
-  }
-  return false;
-};
-
-/** One step of the picture, in document order: an element drawn whole, or one's own box alone. */
-interface Step {
-  box: Box;
-  el: Element;
-  whole: boolean;
-}
-
-/** Whether `el`, standing at `at`, is drawn whole in the crop `box`: the crop holds it, or its insides are no boxes of their own. */
-const drawnWhole = (el: Element, at: Box, box: Box) =>
-  holds(box, at) ||
-  WHOLE.has(el.localName) ||
-  el.childElementCount === 0 ||
-  ownText(el);
-
 /**
  * Whether `el` is left out of a picture: one {@link SKIPPED}, or an `<svg>`
  * standing at `at` with an empty box, which draws nothing ("A value of zero
@@ -1202,86 +1253,8 @@ const leftOut = (el: Element, at: Box) =>
     el.localName === "svg" &&
     (at.w === 0 || at.h === 0));
 
-/**
- * What of the page in `doc` the crop `box` shows, from the body down. A part
- * drawn whole is at least a pixel each way at the picture's `scale`: the
- * library sizes a part's canvas `Math.floor(width * scale)` by
- * `Math.floor(height * scale)` (modern-screenshot's `createStyleElement`
- * path, dist/index.mjs), and a canvas of width or height 0 is refused by
- * `drawImage` ("The image argument is a canvas element with a width or
- * height of 0"). A thinner one is walked into instead: its children,
- * overflowing it, are drawn as parts of their own.
- */
-function stepsIn(doc: Document, box: Box, scale: number): Step[] {
-  const steps: Step[] = [];
-  let wholes = 0;
-  const walk = (parent: Element) => {
-    for (const child of parent.children) {
-      const at = boxOf(child);
-      if (leftOut(child, at)) {
-        continue;
-      }
-      // `display: contents` and its like: no box of its own, its children stand for it.
-      const boxless = at.w === 0 && at.h === 0;
-      if (boxless || !meets(at, box)) {
-        if (boxless) {
-          walk(child);
-        }
-        continue;
-      }
-      if (
-        wholes < PARTS_MAX &&
-        Math.floor(at.w * scale) > 0 &&
-        Math.floor(at.h * scale) > 0 &&
-        drawnWhole(child, at, box)
-      ) {
-        wholes += 1;
-        steps.push({ el: child, box: at, whole: true });
-        continue;
-      }
-      steps.push({ el: child, box: at, whole: false });
-      walk(child);
-    }
-  };
-  if (doc.body) {
-    walk(doc.body);
-  }
-  return steps;
-}
-
-/** An element's own background and border, as its computed style has them, in the page's px. */
-function paintBox(
-  ctx: CanvasRenderingContext2D,
-  view: Window,
-  el: Element,
-  at: Box
-) {
-  const style = view.getComputedStyle(el);
-  const radius = Number.parseFloat(style.borderTopLeftRadius) || 0;
-  const shape = () => {
-    ctx.beginPath();
-    ctx.roundRect(at.x, at.y, at.w, at.h, radius);
-  };
-  if (!CLEAR.has(style.backgroundColor)) {
-    ctx.fillStyle = style.backgroundColor;
-    shape();
-    ctx.fill();
-  }
-  const width = Number.parseFloat(style.borderTopWidth) || 0;
-  if (width > 0 && style.borderTopStyle !== "none") {
-    ctx.strokeStyle = style.borderTopColor;
-    ctx.lineWidth = width;
-    shape();
-    ctx.stroke();
-  }
-}
-
-/**
- * The canvas's own colour: the root's background, else the body's, else the
- * browser's own canvas in the scheme the root draws in (`Canvas`, dark under
- * a dark `color-scheme`), as the page is painted on it.
- */
-const groundOf = (view: Window) => {
+/** The colour `view`'s document gives its canvas: its root's background, else its body's; null for none. */
+const saidGround = (view: Window) => {
   const doc = view.document;
   for (const el of [doc.documentElement, doc.body]) {
     const colour = el ? view.getComputedStyle(el).backgroundColor : "";
@@ -1289,20 +1262,44 @@ const groundOf = (view: Window) => {
       return colour;
     }
   }
-  return canvasOf(view);
+  return null;
 };
 
 /**
- * The browser's `Canvas` colour in the scheme `view`'s root draws in, read
- * off a probe that takes the root's `color-scheme`; the probe stands for one
+ * The page's canvas: the colour it gives it, else the browser's own in the
+ * scheme the root draws in (`Canvas`, dark under a dark `color-scheme`), as
+ * the page is painted on it.
+ */
+const groundOf = (view: Window) =>
+  saidGround(view) ?? canvasOf(view, view.document.documentElement);
+
+/**
+ * A frame's canvas: the colour its document gives it, else none, so what
+ * stands under the frame shows through, unless the frame and its document
+ * draw in two schemes: then the browser's own in the document's ("the
+ * embedded document's canvas … opaque", css-color-adjust-1 2.4).
+ */
+const frameGround = (frame: Element, view: Window) => {
+  const said = saidGround(view);
+  if (said) {
+    return said;
+  }
+  const own = canvasOf(view, view.document.documentElement);
+  const outer = frame.ownerDocument.defaultView ?? window;
+  return own === canvasOf(outer, frame) ? null : own;
+};
+
+/**
+ * The browser's `Canvas` colour in the scheme `el`, in `view`, draws in, read
+ * off a probe that takes its `color-scheme`; the probe stands for one
  * read and goes, inside `view`'s own overlay host when it has one (a mutation
  * there reaches none of the page's observers), else at its root.
  */
-function canvasOf(view: Window): string {
+function canvasOf(view: Window, el: Element): string {
   const doc = view.document;
   const root = doc.documentElement;
   const probe = doc.createElement("i");
-  probe.style.cssText = `all:initial;position:fixed;inline-size:0;block-size:0;visibility:hidden;color-scheme:${view.getComputedStyle(root).colorScheme};background-color:Canvas`;
+  probe.style.cssText = `all:initial;position:fixed;inline-size:0;block-size:0;visibility:hidden;color-scheme:${view.getComputedStyle(el).colorScheme};background-color:Canvas`;
   const host = doc.querySelector("cawco-overlay")?.shadowRoot ?? root;
   host.append(probe);
   const colour = view.getComputedStyle(probe).backgroundColor;
@@ -1343,6 +1340,512 @@ const onPage = (view: Window, box: Box): Box => {
   };
 };
 
+/** How a part is laid in an image of its own, in the part's px: its size, its place, the image's size and the picture's pixels each px of it gets. */
+interface Laid {
+  h: number;
+  image: { h: number; w: number };
+  k: number;
+  left: number;
+  top: number;
+  w: number;
+}
+
+/** What the picture is of: the crop, in the page's px, and its canvas. */
+interface Easel {
+  box: Box;
+  ctx: CanvasRenderingContext2D;
+  scale: number;
+}
+
+/**
+ * The screen's pixels to a px, which a part's copy is laid out at (`zoom`),
+ * as the page is: a browser puts a line, a border and an edge on whole
+ * pixels of the screen, half a px apart at 2, where an image's own px is
+ * one pixel, and the copy's lines stood up to half a px off the page's.
+ */
+const density = () => window.devicePixelRatio || 1;
+
+/** A count of pixels as px of an image `k` to one, that the library's `Math.floor(px * k)` counts back whole. */
+const pxOf = (pixels: number, k: number) => (pixels + 1e-6) / k;
+
+/**
+ * `part` laid in its image, and the image put on the picture. A part that
+ * only moves and scales is laid at its own fraction of a pixel and the image
+ * is whole pixels of the picture, put on it one to one, so its lines and
+ * edges land where the browser put them; the image is what of the part the
+ * crop shows, with what it draws past its box ({@link BLEED}). One turned or
+ * skewed is laid whole, and put on by its 2 by 2 about its centre, which a
+ * transform keeps the drawn box's.
+ */
+function lay(
+  part: Part,
+  { box, ctx, scale }: Easel
+): { laid: Laid; put: (image: HTMLCanvasElement) => void } {
+  const { el, turn } = part;
+  const { w, h } = laidOut(part);
+  const spill =
+    part.kind === "whole" &&
+    part.view.getComputedStyle(el).overflow === "visible"
+      ? { w: Math.max(w, el.scrollWidth), h: Math.max(h, el.scrollHeight) }
+      : { w, h };
+  if (turn.b === 0 && turn.c === 0 && turn.a > 0 && turn.a === turn.d) {
+    const k = scale * turn.a;
+    const x = (part.box.x - box.x) * scale;
+    const y = (part.box.y - box.y) * scale;
+    const bleed = BLEED * k;
+    const from = {
+      x: Math.floor(Math.max(0, x - bleed)),
+      y: Math.floor(Math.max(0, y - bleed)),
+    };
+    const to = {
+      x: Math.ceil(Math.min(ctx.canvas.width, x + spill.w * k + bleed)),
+      y: Math.ceil(Math.min(ctx.canvas.height, y + spill.h * k + bleed)),
+    };
+    return {
+      laid: {
+        w,
+        h,
+        k,
+        left: (x - from.x) / k,
+        top: (y - from.y) / k,
+        image: {
+          w: pxOf(Math.max(1, to.x - from.x), k),
+          h: pxOf(Math.max(1, to.y - from.y), k),
+        },
+      },
+      put: (drawn) => {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.drawImage(drawn, from.x, from.y);
+      },
+    };
+  }
+  const k =
+    scale * Math.max(Math.hypot(turn.a, turn.b), Math.hypot(turn.c, turn.d));
+  const image = {
+    w: pxOf(Math.ceil((spill.w + 2 * BLEED) * k), k),
+    h: pxOf(Math.ceil((spill.h + 2 * BLEED) * k), k),
+  };
+  return {
+    laid: { w, h, k, left: BLEED, top: BLEED, image },
+    put: (drawn) => {
+      ctx.translate(part.box.x + part.box.w / 2, part.box.y + part.box.h / 2);
+      ctx.transform(turn.a, turn.b, turn.c, turn.d, 0, 0);
+      ctx.drawImage(drawn, -w / 2 - BLEED, -h / 2 - BLEED, image.w, image.h);
+    },
+  };
+}
+
+/** A root's `display` as its image sets it: a box of its own, never one in a line, whose strut would move it (css-display-3 2.7 "blockified"). */
+const BLOCKED: Readonly<Record<string, string>> = {
+  inline: "block",
+  "inline-block": "block",
+  "inline-flex": "flex",
+  "inline-grid": "grid",
+  "inline-table": "table",
+};
+
+/** The number `item`, a list's item, counts to, as its list counts it (HTML 4.4.8 "ordinal value"). */
+const ordinalOf = (item: Element) => {
+  const list = item.parentElement;
+  if (list?.localName !== "ol") {
+    return 0;
+  }
+  const items = [...list.children].filter(
+    (child): child is HTMLLIElement => child.localName === "li"
+  );
+  const { reversed, start } = list as HTMLOListElement;
+  const step = reversed ? -1 : 1;
+  let at =
+    (reversed && !list.hasAttribute("start") ? items.length : start) - step;
+  for (const one of items) {
+    at = one.hasAttribute("value") ? one.value : at + step;
+    if (one === item) {
+      break;
+    }
+  }
+  return at;
+};
+
+/**
+ * What a part's root says over its computed style, standing alone in its
+ * image: its size as laid out, at its image's own place ({@link holdRoot}),
+ * its transforms left to the image ({@link lay}), and the containing block of
+ * what it holds. With no margin: the library deletes the root's copied
+ * margins rather than zeroing them (copy-css-styles.ts in 4.7.0, its newest),
+ * so a root `<p>` or `<h3>` took its tag's default 1em again and its line
+ * drew 1em low. The library sets its `style` option on each part's root after
+ * its copy (its `applyCssStyleWithOptions`), the workaround
+ * github.com/qq15725/modern-screenshot/issues/174 names.
+ */
+function rootStyle({ el, item, view }: Part, { h, w }: Laid) {
+  const style = view.getComputedStyle(el);
+  const { display } = style;
+  return {
+    display: BLOCKED[display] ?? display,
+    float: "none",
+    height: `${h}px`,
+    inset: "auto",
+    // Copied beside the physical ones, and said after them.
+    insetBlock: "auto",
+    insetInline: "auto",
+    margin: "0",
+    position: "relative",
+    rotate: "none",
+    scale: "none",
+    transform: "none",
+    translate: "none",
+    width: `${w}px`,
+    ...(item || holdsMargins(style) ? { contain: "layout" } : {}),
+    ...(display === "list-item"
+      ? { counterSet: `list-item ${ordinalOf(el)}` }
+      : {}),
+  };
+}
+
+const FLOWS = new Set(["block", "list-item"]);
+
+/** Whether an element in `style` keeps its children's margins inside it: a box that is no plain block, or a block formatting context (CSS 2.1 9.4.1, css-contain-2 3.3). An item of a flex or grid box is one too ({@link Part}). */
+const holdsMargins = (style: CSSStyleDeclaration) =>
+  !FLOWS.has(style.display) ||
+  style.overflowX !== "visible" ||
+  style.float !== "none" ||
+  style.position === "absolute" ||
+  style.position === "fixed" ||
+  CONTAINED.test(style.contain);
+const CONTAINED = /paint|layout|strict|content/u;
+
+/**
+ * The margin that stands out over `el`'s top from inside it: its first
+ * child's, and that one's first child's, collapsed through it (CSS 2.1
+ * 8.3.1). The page laid it outside `el`'s box; alone in an image, it would
+ * push the box down.
+ */
+function marginOver(el: Element, view: Window): number {
+  let over = 0;
+  let under = 0;
+  let at: Element | undefined = el;
+  while (at) {
+    const style = view.getComputedStyle(at);
+    if (
+      holdsMargins(style) ||
+      Number.parseFloat(style.paddingTop) > 0 ||
+      Number.parseFloat(style.borderTopWidth) > 0 ||
+      ownText(at)
+    ) {
+      break;
+    }
+    at = [...at.children].find((child) => {
+      const { display, float, position } = view.getComputedStyle(child);
+      return (
+        display !== "none" &&
+        float === "none" &&
+        position !== "absolute" &&
+        position !== "fixed"
+      );
+    });
+    if (at) {
+      const { display, marginTop } = view.getComputedStyle(at);
+      if (display.startsWith("inline")) {
+        break;
+      }
+      const margin = Number.parseFloat(marginTop) || 0;
+      over = Math.max(over, margin);
+      under = Math.min(under, margin);
+    }
+  }
+  return over + under;
+}
+
+/**
+ * The root of `svg`'s copy put at its place in its image: in a block at
+ * that place, by its margins, so the root is laid out at the fraction of a
+ * pixel it has on the page; `over`, what its first child's margin pushes it
+ * down ({@link marginOver}), taken off.
+ */
+function holdRoot(svg: SVGSVGElement, { left, top, w }: Laid, over: number) {
+  const ground = svg.querySelector(":scope > foreignObject");
+  const root = ground?.firstElementChild;
+  if (!(ground && root)) {
+    return;
+  }
+  const block = svg.ownerDocument.createElementNS(HTML_NS, "div");
+  block.setAttribute(
+    "style",
+    `display:flow-root;zoom:${density()};width:${w}px;margin:${top - over}px 0 0 ${left}px`
+  );
+  block.append(root);
+  ground.append(block);
+}
+
+/**
+ * `copy`, of `live`, a scroller, showing a scrollbar only where `live` does:
+ * one that takes room there. A copy whose lines come out a hair longer than
+ * the page's overflowed and drew a bar the page never had, and a bar that
+ * takes no room (a phone's, a Mac's) is drawn only while it scrolls.
+ */
+function holdBars(live: Element, copy: Element) {
+  const { style } = copy as HTMLElement;
+  const { clientHeight, clientWidth } = live;
+  const { offsetHeight, offsetWidth } = live as HTMLElement;
+  const of = (live.ownerDocument.defaultView ?? window).getComputedStyle(live);
+  const px = (name: string) =>
+    Number.parseFloat(of.getPropertyValue(`border-${name}-width`)) || 0;
+  for (const [axis, bar] of [
+    ["x", offsetHeight - clientHeight - px("top") - px("bottom")],
+    ["y", offsetWidth - clientWidth - px("left") - px("right")],
+  ] as const) {
+    const name = `overflow-${axis}`;
+    if (SCROLLS.has(style.getPropertyValue(name)) && bar < 1) {
+      style.setProperty(name, "hidden");
+    }
+  }
+}
+const SCROLLS = new Set(["auto", "scroll"]);
+
+/**
+ * The copy of `live`, a box scrolled from its start whose insides are lines
+ * (a `<pre>`), moved as its scroll moves it: its words are no element, so
+ * what it holds goes into one block that is. Any other scrolled box is never
+ * copied whole (parts.ts `Held`).
+ */
+function scrollLines(live: Element, copy: Element) {
+  const { scrollLeft, scrollTop } = live;
+  if (
+    !(scrollLeft || scrollTop) ||
+    WHOLE.has(live.localName) ||
+    !holdsLines(live, live.ownerDocument.defaultView ?? window)
+  ) {
+    return;
+  }
+  const block = copy.ownerDocument.createElementNS(HTML_NS, "div");
+  block.setAttribute(
+    "style",
+    `transform:translate(${-scrollLeft}px,${-scrollTop}px)`
+  );
+  block.append(...copy.childNodes);
+  copy.append(block);
+}
+
+/**
+ * A picture's parts, each drawn on `easel` as its place in the page has it:
+ * clipped, faded, over what is painted before it. `close` lets go of the
+ * frames the copies were made beside.
+ */
+function partDrawer(
+  easel: Easel,
+  failed: (message: string) => void,
+  thumbnail: boolean
+) {
+  const { box, ctx } = easel;
+  const home = document;
+  const breathe = breather();
+  const defaults = uaDefaults(home);
+  const facesIn = pictureFaces(thumbnail, failed);
+  const families = new Map<Window, Set<string>>();
+  const webOf = (view: Window) => {
+    if (!thumbnail) {
+      return null;
+    }
+    const web = families.get(view) ?? webFamilies(view.document);
+    families.set(view, web);
+    return web;
+  };
+  // modern-screenshot's own sandbox (its `Context.sandbox`) is a frame it
+  // gives a `srcdoc` and reads at once; a slice's task lets that navigation
+  // land mid-clone, and the next default it reads finds a document with no
+  // body yet ("Cannot read properties of null (reading 'appendChild')", the
+  // heavy page's mark on Chromium). One written whole has its body from the
+  // start, and one serves every document's context.
+  let sandbox: HTMLIFrameElement | null = null;
+  const contexts = new Map<
+    Window,
+    Awaited<ReturnType<typeof createContext<Element>>>
+  >();
+  // The part being drawn, how it is laid, and the faces it sets.
+  let drawing: { faces: string; laid: Laid; part: Part } | null = null;
+  // The live nodes whose copies are being made, the innermost last: the
+  // library hands `filter` each live child before copying it and
+  // `onCloneEachNode` each copy once its children are done, so the copy
+  // heard is the last live node's (a text node's copy is never heard).
+  const twins: Node[] = [];
+  // What of each live element the library copies, in order, and each live node's copy once it is made.
+  const taken = new Map<Node, Node[]>();
+  const copyOf = new Map<Node, Node>();
+  // The part's {@link pseudoWords}.
+  let words = "";
+  // The copies of frames, each heard first as its document's root.
+  const framed = new WeakSet<Node>();
+  /** `copy`, of the live element `el`, laid out and scrolled as `el` is. */
+  const held = (el: Element, copy: Element) => {
+    copyOf.set(el, copy);
+    for (const [i, child] of (taken.get(el) ?? []).entries()) {
+      copyOf.set(child, copy.childNodes[i]);
+    }
+    words += pseudoWords(el, copy);
+    scrollLines(el, copy);
+    holdBars(el, copy);
+    if (ROWED.has(el.localName)) {
+      holdRows(el, copy, copyOf);
+    }
+  };
+  const heard = (node: Node, web: Set<string> | null) => {
+    const last = twins.at(-1) as Element | undefined;
+    if (
+      last &&
+      isFrame(last) &&
+      !framed.has(node) &&
+      (node as Element).localName === "html"
+    ) {
+      framed.add(node);
+      return;
+    }
+    const live = twins.pop();
+    if (framed.has(node)) {
+      // A replaced element keeps its size in a line; a root element set in one has none.
+      const { style } = node as HTMLElement;
+      const display = style.getPropertyValue("display") || "inline";
+      style.setProperty(
+        "display",
+        display === "inline" ? "inline-block" : display
+      );
+    }
+    const el = live ?? (twins.length === 0 ? drawing?.part.el : undefined);
+    if (el?.nodeType === Node.ELEMENT_NODE) {
+      held(el as Element, node as Element);
+    }
+    dropWebFamilies(node, web);
+    slimChildren(node, defaults);
+  };
+  const contextFor = async ({ el, view }: Part) => {
+    let context = contexts.get(view);
+    if (context) {
+      return context;
+    }
+    const web = webOf(view);
+    context = await createContext(el, {
+      // Each node's children are copied before it: its own copy stands as
+      // made while theirs are slimmed, and the part's root is slimmed last.
+      onCloneEachNode: (node) => {
+        heard(node, web);
+        return breathe();
+      },
+      onCloneNode: (root) => {
+        if (root.nodeType === Node.ELEMENT_NODE) {
+          slim(root as Element, null, defaults);
+        }
+        if (drawing?.part.kind === "whole") {
+          holdLines(drawing.part.el, view, copyOf);
+        }
+      },
+      // The copied pseudo-elements' rules, before the SVG is serialized.
+      // The image the library draws the part from is made in the SVG's
+      // own document (its `createImage(dataUrl, svg.ownerDocument)`) and
+      // awaited by its `load` listener. WebKit delivers no event to a
+      // listener on a node of a document with scripts off, whoever added
+      // it: the image loads (`complete`) and its `load` is never heard,
+      // so the part waited out the library's 30 s bound (files-panel 32).
+      // Adopted into this page's document, the image is made here, where
+      // its `load` is heard.
+      onCreateForeignObjectSvg: async (svg) => {
+        await slimPseudoRules(svg, defaults, breathe);
+        if (drawing) {
+          const { faces, laid, part } = drawing;
+          holdRoot(
+            svg,
+            laid,
+            part.kind === "whole" && !part.item
+              ? marginOver(part.el, part.view)
+              : 0
+          );
+          // After the slimming, which reads the library's own sheet, the first.
+          if (faces || words) {
+            svg.append(sheetOf(svg.ownerDocument, `${faces}\n${words}`));
+          }
+        }
+        if (svg.ownerDocument !== home) {
+          home.adoptNode(svg);
+        }
+      },
+      // By node type, not `instanceof`: a copy's nodes are another window's.
+      filter: (node) => {
+        const takes = !!drawing && takeTwin(node, drawing.part, twins, box);
+        if (takes) {
+          // Pushed on `twins` itself when its copy will be heard; a text's never is.
+          const parent =
+            twins.at(node.nodeType === Node.TEXT_NODE ? -1 : -2) ??
+            drawing?.part.el;
+          if (parent) {
+            taken.set(parent, [...(taken.get(parent) ?? []), node]);
+          }
+        }
+        return takes;
+      },
+      // The parts' faces are ours ({@link facesOf}), a thumbnail's none:
+      // the library's reads no sheet of another origin, and embeds every
+      // face of a family any part so far has used into each part after it.
+      font: false,
+      ...(thumbnail
+        ? {
+            features: { copyScrollbar: false },
+            includeStyleProperties: THUMBNAIL_STYLES,
+          }
+        : { includeStyleProperties: computedNames(view) }),
+    });
+    sandbox ??= blankFrame(home);
+    context.sandbox = sandbox;
+    contexts.set(view, context);
+    return context;
+  };
+  const imageOf = async (part: Part, laid: Laid) => {
+    const context = await contextFor(part);
+    const faces = await facesIn(part.el, part.view);
+    drawing = { faces, laid, part };
+    twins.length = 0;
+    taken.clear();
+    copyOf.clear();
+    words = "";
+    context.scale = laid.k / density();
+    context.width = laid.image.w * density();
+    context.height = laid.image.h * density();
+    context.style = rootStyle(part, laid);
+    context.node = await partRoot(part.el, laid, faces, {
+      breathe,
+      defaults,
+      view: part.view,
+      web: webOf(part.view),
+    });
+    return await domToCanvas(context);
+  };
+  return {
+    draw: async (part: Part) => {
+      const { alpha, clip, colour } = part;
+      const { laid, put } = lay(part, easel);
+      const image = part.kind === "ground" ? null : await imageOf(part, laid);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      if (clip) {
+        ctx.beginPath();
+        ctx.rect(clip.x, clip.y, clip.w, clip.h);
+        ctx.clip();
+      }
+      if (image) {
+        put(image);
+      } else if (colour) {
+        ctx.fillStyle = colour;
+        ctx.fillRect(part.box.x, part.box.y, part.box.w, part.box.h);
+      }
+      ctx.restore();
+    },
+    close: () => {
+      defaults.close();
+      for (const context of contexts.values()) {
+        destroyContext(context);
+      }
+      sandbox?.remove();
+    },
+  };
+}
+
 /**
  * The page cropped to `box` (the page's px) with the person's ink, as a
  * base64 PNG of at most `area` pixels; null when nothing could be drawn,
@@ -1353,9 +1856,10 @@ const onPage = (view: Window, box: Box): Box => {
  * Worker… the bigger it is, the longer the decode", modern-screenshot's
  * maintainer, github.com/qq15725/modern-screenshot/issues/18), and the
  * system's faces for the page's web fonts ({@link dropWebFamilies}). Any
- * other picture's every part carries the page's own faces its words set
- * ({@link facesOf}). A copy holding words grows with them rather than
- * spilling ({@link letGrow}).
+ * other picture's every part carries all of its computed style and the
+ * page's own faces its words set ({@link facesOf}), so what it shows is laid
+ * out as the person saw it. Either's lines break where the page's do
+ * (lines.ts).
  * Every picture's clone runs in slices ({@link breather}), so the page's
  * thread, and on WebKit the dashboard's, is never held for the whole of it,
  * and says no tag's default over again ({@link slim}).
@@ -1369,13 +1873,19 @@ export async function cropPicture(
   }
 ): Promise<string | null> {
   const view = window;
-  const box = onPage(view, wanted);
+  const asked = onPage(view, wanted);
   // @limit measured: 2 is a retina screen's device pixel ratio; a picture drawn above it costs 4 times the pixels for no sharper look
   const scale = Math.min(
     2,
     view.devicePixelRatio || 1,
-    Math.sqrt(area / (box.w * box.h))
+    Math.sqrt(area / (asked.w * asked.h))
   );
+  // From a whole pixel of the picture, so what the page has on its pixels is on the picture's.
+  const box = {
+    ...asked,
+    x: Math.round(asked.x * scale) / scale,
+    y: Math.round(asked.y * scale) / scale,
+  };
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(box.w * scale));
   canvas.height = Math.max(1, Math.round(box.h * scale));
@@ -1387,105 +1897,17 @@ export async function cropPicture(
   ctx.setTransform(scale, 0, 0, scale, -box.x * scale, -box.y * scale);
   ctx.fillStyle = groundOf(view);
   ctx.fillRect(box.x, box.y, box.w, box.h);
-  const steps = stepsIn(view.document, box, scale);
-  const first = steps.find((step) => step.whole);
-  const breathe = breather();
-  const defaults = uaDefaults(view.document);
-  const web = thumbnail ? webFamilies(view.document) : null;
-  const copying: SvgCopying = { breathe, defaults, view, web };
-  // The faces of the part being drawn.
-  const facesIn = pictureFaces(view, web, failed);
-  let faces = "";
-  // The live nodes whose copies are being made, the innermost last: the
-  // library hands `filter` each live child before copying it and
-  // `onCloneEachNode` each copy once its children are done, so the copy
-  // heard is the last live node's (a text node's copy is never heard).
-  const twins: Node[] = [];
-  const worded = new WeakSet<Node>();
-  const context = first
-    ? await createContext(first.el, {
-        scale,
-        // A part's root stands at its box's corner, with no margin: the
-        // library deletes the root's copied margins rather than zeroing them
-        // (copy-css-styles.ts in 4.7.0, its newest), so a root `<p>` or `<h3>`
-        // took its tag's default 1em again and its line drew 1em low, cut to
-        // the tops of its letters by the part's own height (pins 20 and 21
-        // on design-graph). The library's `style` option is set on each
-        // part's root after its copy (its `applyCssStyleWithOptions`), the
-        // workaround github.com/qq15725/modern-screenshot/issues/174 names.
-        style: { margin: "0" },
-        // Each node's children are copied before it: its own copy stands as
-        // made while theirs are slimmed, and the part's root is slimmed last.
-        onCloneEachNode: (node) => {
-          letGrow(twins.pop(), node, worded);
-          dropWebFamilies(node, web);
-          slimChildren(node, defaults);
-          return breathe();
-        },
-        onCloneNode: (root) => {
-          if (root.nodeType === Node.ELEMENT_NODE) {
-            slim(root as Element, null, defaults);
-          }
-        },
-        // The copied pseudo-elements' rules, before the SVG is serialized.
-        // The image the library draws the part from is made in the SVG's
-        // own document (its `createImage(dataUrl, svg.ownerDocument)`) and
-        // awaited by its `load` listener. WebKit delivers no event to a
-        // listener on a node of a document with scripts off, whoever added
-        // it: the image loads (`complete`) and its `load` is never heard,
-        // so the part waited out the library's 30 s bound (files-panel 32).
-        // Adopted into this page's document, the image is made here, where
-        // its `load` is heard.
-        onCreateForeignObjectSvg: async (svg) => {
-          await slimPseudoRules(svg, defaults, breathe);
-          // After the slimming, which reads the library's own sheet, the first.
-          if (faces) {
-            svg.append(sheetOf(svg.ownerDocument, faces));
-          }
-          if (svg.ownerDocument !== document) {
-            document.adoptNode(svg);
-          }
-        },
-        // By node type, not `instanceof`: a copy's nodes are another window's.
-        filter: (node) => takeTwin(node, twins),
-        // The parts' faces are ours ({@link facesOf}), a thumbnail's none:
-        // the library's reads no sheet of another origin, and embeds every
-        // face of a family any part so far has used into each part after it.
-        font: false,
-        ...(thumbnail
-          ? {
-              features: { copyScrollbar: false },
-              includeStyleProperties: THUMBNAIL_STYLES,
-            }
-          : {}),
-      })
-    : null;
-  // modern-screenshot's own sandbox (its `Context.sandbox`) is a frame it
-  // gives a `srcdoc` and reads at once; a slice's task lets that navigation
-  // land mid-clone, and the next default it reads finds a document with no
-  // body yet ("Cannot read properties of null (reading 'appendChild')", the
-  // heavy page's mark on Chromium). One written whole has its body from the
-  // start; `destroyContext` removes it.
-  if (context) {
-    context.sandbox = blankFrame(view.document);
-  }
+  const parts = partsIn(view, box, {
+    groundOf: frameGround,
+    leftOut,
+    most: thumbnail ? THUMBNAIL_PARTS : Number.POSITIVE_INFINITY,
+    scale,
+  });
+  const drawer = partDrawer({ box, ctx, scale }, failed, thumbnail);
   try {
-    for (const step of steps) {
-      if (!step.whole) {
-        paintBox(ctx, view, step.el, step.box);
-        continue;
-      }
-      if (!context) {
-        continue;
-      }
-      context.width = step.box.w;
-      context.height = step.box.h;
-      twins.length = 0;
+    for (const part of parts) {
       try {
-        faces = await facesIn(step.el);
-        context.node = await partRoot(step.el, step.box, faces, copying);
-        const part = await domToCanvas(context);
-        ctx.drawImage(part, step.box.x, step.box.y, step.box.w, step.box.h);
+        await drawer.draw(part);
       } catch (reason) {
         failed(
           `A part of the mark's picture was not drawn: ${reason instanceof Error ? reason.message : String(reason)}`
@@ -1493,10 +1915,7 @@ export async function cropPicture(
       }
     }
   } finally {
-    defaults.close();
-    if (context) {
-      destroyContext(context);
-    }
+    drawer.close();
   }
   paintInk(ctx);
   return pngOf(ctx, thumbnail);
