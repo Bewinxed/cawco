@@ -39,11 +39,11 @@ import {
   type TuneSide,
   type TuneWritten,
   type TuneWrote,
+  utilityRoot,
 } from "@cawco/core/stage-tune";
 import { tuneWords as words } from "@cawco/core/words/tune";
 import { z } from "zod";
 import { brokenBy } from "./intact";
-import { utilityRoot } from "./roots";
 import { stepCheck } from "./step-check";
 import {
   baseOf,
