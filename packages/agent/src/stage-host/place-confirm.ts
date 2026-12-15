@@ -13,7 +13,10 @@
  *   disk) is no one's to write there: it is kept as the page read it, and
  *   the trace starts at its nearest project use site (setter core
  *   `placeOf`), so it needs one.
- * - An ancestor's place that a value inherits from must open a host tag.
+ * - An ancestor's place that a value inherits from must open a host tag. One
+ *   a library draws is kept as the page read it, as the element's own is:
+ *   what it sets is traced from its nearest project use site, or is the
+ *   agent's, and the element's other values are traced as they are.
  * - Each use site must open a component's tag at exactly its place (`<Button`,
  *   `<UI.Box`, or a renamed import's `<TogglePrimitive`); one that does not
  *   is left out, so no scope writes there.
@@ -161,7 +164,9 @@ function confirmedHolder(
   if (old(root, read, holder.stamp)) {
     throw new StoryRefusal({ message: words.placeOld(holder.stamp.file) });
   }
-  const stamp = confirmed(root, holder.stamp, (tag) => HOST_TAG.test(tag));
+  const stamp = library(root, holder.stamp)
+    ? holder.stamp
+    : confirmed(root, holder.stamp, (tag) => HOST_TAG.test(tag));
   if (!stamp) {
     throw new StoryRefusal({
       message: `${holder.stamp.file}:${holder.stamp.line}:${holder.stamp.column} opens no element there, so the value ${holder.name} passes on isn't traced from it.`,
