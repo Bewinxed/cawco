@@ -2169,9 +2169,23 @@ interface SheetStageState extends StageStateOf {
   toolchain: StageToolchain;
 }
 
+/**
+ * How a preview's server was started, for Tune's stamp (agent
+ * preview-stamp.ts): CawCo's start of its toolchain, its own command
+ * stamped through its environment, or its own command unstamped, with why.
+ */
+export interface ServerStart {
+  /** `cawco`: CawCo started its dev toolchain itself, the stamp added in memory; `own`: its own command runs. */
+  by: "cawco" | "own";
+  /** How it runs and how its elements are placed, in words (core words/preview-start.ts). */
+  words: string;
+}
+
 /** A workspace preview's server: the command its preview names (`serve`). */
 interface ServerStageState extends StageStateOf {
   runs: "serve";
+  /** How it was started, from its first start on. */
+  start?: ServerStart;
 }
 
 /**
