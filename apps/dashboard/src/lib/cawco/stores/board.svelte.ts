@@ -17,7 +17,7 @@ import type {
 import { page as servedPage } from "$app/state";
 import { Keyed, Pulse, type PulseReading } from "../board.svelte";
 import { type FleetFault, fleetFaults } from "../convergence";
-import { connectionState } from "../hub/socket.svelte";
+import { connectionState, connectionStore } from "../hub/socket.svelte";
 import { isLive } from "../landing";
 import type { BoardRow, InstanceIndex } from "../links";
 import type { ProjectRow } from "../projects";
@@ -476,16 +476,18 @@ export function machineConnected(machineId: string): boolean {
 
 /**
  * Whether `machineId` answers as far as the page knows: online on the board,
- * and the hub connected, or not yet reached on a cold load. Before the
- * socket's first answer the board is the server's read of the hub a moment
- * ago, and the page draws what it says (a turn's Edit and Fork, which take
- * their room on its speaker line); a failed attempt or an outage says
- * otherwise. What sends on the socket asks `machineConnected`.
+ * and the hub connected, or not yet reached on a cold load, or reached
+ * again behind a connection lost. Before the socket's first answer the
+ * board is the server's read of the hub a moment ago, and the page draws
+ * what it says (a turn's Edit and Fork, which take their room on its
+ * speaker line); a failed attempt or an outage past its deadline says
+ * otherwise (hub/socket.svelte.ts `connectionStore.hub`). What sends on
+ * the socket asks `machineConnected`.
  */
 export function machineAnswers(machineId: string): boolean {
   const hub =
     connectionState.status === "connected" ||
-    !(connectionState.failed || connectionState.outageAt !== null);
+    !(connectionState.failed || connectionStore.hub === "unreachable");
   return (
     hub &&
     machinesNow().some(

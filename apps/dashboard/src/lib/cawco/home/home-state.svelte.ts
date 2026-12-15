@@ -1123,14 +1123,18 @@ class Home {
   }
 
   /**
-   * The rows are an old read: the hub went away after the page read it
-   * live, or cannot be reached. Before the socket's first snapshot the
-   * served board is as fresh as the server's read, and is not.
+   * The rows are an old read: the hub could not be reached again after the
+   * page read it live, an attempt failing or the outage's deadline passing
+   * (pane-said.svelte.ts `hubDown`, the same rule). A connection lost and
+   * being made again is neither: a phone lets a suspended page's socket go,
+   * and every row greyed for the moment of its reconnect each time the Home
+   * Screen app came back (2026-12-15). Before the socket's first snapshot
+   * the served board is as fresh as the server's read, and is not.
    */
   get stale(): boolean {
     return (
       connectionStore.hub === "unreachable" ||
-      (!this.live && boardStore.liveRead)
+      (!this.live && boardStore.liveRead && connectionStore.connectFailed)
     );
   }
 

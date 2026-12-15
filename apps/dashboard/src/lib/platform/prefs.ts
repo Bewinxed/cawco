@@ -54,6 +54,14 @@ export const FIRST_SCREEN_PREF = "cawco-first-screen";
 export const PRESENCE_SETTLED_PREF = "cawco-presence-settled";
 /** The font set the person picked (font-set.svelte.ts): its id alone. */
 export const FONT_SET_PREF = "cawco-font-set";
+/**
+ * The screen the Home Screen app last had in front, its address (path and
+ * query), kept as the app goes to the background (workspace.svelte.ts
+ * `startWorkspace`): the app's launch from its icon opens it
+ * (routes/(app)/+page.server.ts). Only the Home Screen app writes it, and
+ * on iOS its cookies are its own, apart from Safari's.
+ */
+export const APP_SCREEN_PREF = "cawco-app-screen";
 export const PREFS = [
   RAIL_PREF,
   RAIL_HIDDEN_PREF,
@@ -62,6 +70,7 @@ export const PREFS = [
   FIRST_SCREEN_PREF,
   PRESENCE_SETTLED_PREF,
   FONT_SET_PREF,
+  APP_SCREEN_PREF,
   "cawco-recent-groups",
   "cawco-project-groups",
   "cawco-recent-folds",

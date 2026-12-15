@@ -629,10 +629,20 @@ export class KeptPlace {
 
     onDestroy(this.saveLanding);
 
-    // A reload tears the page down without destroying anything.
+    // The page put away: a reload tears it down without destroying
+    // anything, and iOS closes a Home Screen app in the background with no
+    // pagehide at all, so the page going hidden, which both pass through,
+    // is the last moment it surely runs. A scroll the rest had not kept yet
+    // was lost to a closed app, its launch landing where the reader had been
+    // before it (2026-12-15).
     $effect(() => {
-      addEventListener("pagehide", this.saveLanding);
-      return () => removeEventListener("pagehide", this.saveLanding);
+      const hidden = (): void => {
+        if (document.hidden) {
+          this.saveLanding();
+        }
+      };
+      document.addEventListener("visibilitychange", hidden);
+      return () => document.removeEventListener("visibilitychange", hidden);
     });
 
     $effect(() => {

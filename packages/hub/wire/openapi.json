@@ -13408,6 +13408,51 @@
           }
         }
       },
+      "get": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "operationId": "getApiInstancesById",
+        "responses": {
+          "200": {
+            "description": "getApiInstancesById 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiInstancesById200"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "getApiInstancesById 404",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiInstancesById404"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "getApiInstancesById 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiInstancesById422"
+                }
+              }
+            }
+          }
+        }
+      },
       "patch": {
         "parameters": [
           {
@@ -96316,6 +96361,269 @@
         }
       },
       "getApiInstances422": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "unknown-fields"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              422
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "getApiInstancesById200": {
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "cacheColdAt": {
+            "type": "number"
+          },
+          "cacheColdReason": {
+            "type": "string"
+          },
+          "cacheColdUnread": {
+            "type": "string"
+          },
+          "cacheTtl": {
+            "$ref": "#/components/schemas/KeepAliveTtl"
+          },
+          "chosenEffort": {
+            "$ref": "#/components/schemas/DelegateTypeEffort"
+          },
+          "clean": {
+            "type": "boolean"
+          },
+          "contextReadAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "contextTokens": {
+            "type": "number"
+          },
+          "continuedInto": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "cwd": {
+            "$ref": "#/components/schemas/MachinePath"
+          },
+          "delegateType": {
+            "type": "string"
+          },
+          "delegateTypeProject": {
+            "type": "string"
+          },
+          "derivedTitle": {
+            "type": "string"
+          },
+          "doneAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "effort": {
+            "$ref": "#/components/schemas/InstanceRowEffort"
+          },
+          "forkedFrom": {
+            "type": "string"
+          },
+          "harness": {
+            "$ref": "#/components/schemas/HarnessKind"
+          },
+          "hubModel": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "keepAliveEnabled": {
+            "type": "boolean"
+          },
+          "keepAliveSent": {
+            "type": "number"
+          },
+          "keepAliveStopped": {
+            "const": "stopped-cap",
+            "type": "string"
+          },
+          "keepAliveTurn": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/InstanceKind"
+          },
+          "lastError": {
+            "type": "string"
+          },
+          "lastErrorKind": {
+            "$ref": "#/components/schemas/ErrorFrameLastErrorKind"
+          },
+          "lastRequestAt": {
+            "type": "string"
+          },
+          "launchDir": {
+            "$ref": "#/components/schemas/InstanceRowLaunchDir"
+          },
+          "machineId": {
+            "type": "string"
+          },
+          "mayStart": {
+            "description": "The delegate types it may start (core `MayStart`): `[\"any\"]`, else the ones it names.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "model": {
+            "type": "string"
+          },
+          "modelUsageSeen": {
+            "type": "object"
+          },
+          "namedAccount": {
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/SessionOrigin"
+          },
+          "parentInstanceId": {
+            "type": "string"
+          },
+          "parentToolUseId": {
+            "type": "string"
+          },
+          "permissionMode": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/DelegateTypeRole"
+          },
+          "seenAt": {
+            "type": "string"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "spawnedAt": {
+            "type": "string"
+          },
+          "startingSet": {
+            "description": "The skills and MCP servers it starts with (core `StartingSet`); null: everything installed.",
+            "$ref": "#/components/schemas/StartingSet"
+          },
+          "status": {
+            "$ref": "#/components/schemas/InstanceStatus"
+          },
+          "title": {
+            "type": "string"
+          },
+          "titleSource": {
+            "$ref": "#/components/schemas/InstanceRowTitleSource"
+          },
+          "turnEndedAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "wakesItself": {
+            "type": "boolean"
+          },
+          "workItemId": {
+            "type": "string"
+          },
+          "wroteAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "clean",
+          "createdAt",
+          "cwd",
+          "harness",
+          "hubModel",
+          "id",
+          "keepAliveEnabled",
+          "keepAliveSent",
+          "kind",
+          "launchDir",
+          "machineId",
+          "mayStart",
+          "origin",
+          "status",
+          "updatedAt",
+          "wakesItself"
+        ]
+      },
+      "getApiInstancesById404": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "no-session"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              404
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "getApiInstancesById422": {
         "type": "object",
         "properties": {
           "code": {

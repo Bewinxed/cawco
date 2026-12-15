@@ -62,7 +62,8 @@ export function plugLedger(ports: LedgerPorts): () => void {
 }
 
 export const streamHost: StreamHost = {
-  applyFrame: (sessionId, frame) => ledgerPorts.applyFrame(sessionId, frame),
+  applyFrame: (sessionId, frame, replayed) =>
+    ledgerPorts.applyFrame(sessionId, frame, replayed),
   follows: (sessionId) => watchedIds().includes(sessionId),
   rereadHistory: (sessionId, cause) =>
     ledgerPorts.rereadHistory(sessionId, cause),

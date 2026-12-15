@@ -603,13 +603,13 @@ export function startClient(): () => void {
     // A session's own changes arrive only here, sequenced: what the hub's builder
     // made of each frame, and its preview's state. Everything broadcast (the
     // board, pulses, permissions, replies) comes as an envelope (`bind`).
-    applyFrame: (sessionId, payload) => {
+    applyFrame: (sessionId, payload, replayed) => {
       if (payload.kind !== "transcript") {
         takeFrame(payload);
         return;
       }
       const target = session(sessionId);
-      applyTranscript(target, payload.events);
+      applyTranscript(target, payload.events, replayed);
       trackWorking(target);
       target.lastActivityAt = new Date();
     },
