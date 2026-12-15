@@ -49,9 +49,6 @@ export const createSessionCommits = ({ db }: SessionCommitsDeps) => {
     const printed = commitsIn(resultText(result.content)).map((one) => ({
       commit: one.sha,
       subject: one.subject || null,
-      files: one.stat?.files ?? null,
-      added: one.stat?.added ?? null,
-      removed: one.stat?.removed ?? null,
     }));
     const made =
       printed.length === 0 && !result.error && commitsQuietly(command)
@@ -59,9 +56,6 @@ export const createSessionCommits = ({ db }: SessionCommitsDeps) => {
             {
               commit: result.id,
               subject: quietSubject(command),
-              files: null,
-              added: null,
-              removed: null,
             },
           ]
         : printed;
