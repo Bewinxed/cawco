@@ -372,6 +372,8 @@ const ASK = object({
   loaded: optional(number()),
   /** The places (`file:line:column`, {@link stampKey}) the page read off React's fibers at run time, not from the source's own stamp. */
   runtime: optional(array(string())),
+  /** Where the element has no one place but its `class` value is written alike at several ({@link TUNE_PLACES_ATTRIBUTE}): each, `stamp` the first. The host traces each and offers them as places. */
+  places: optional(array(STAMP)),
 });
 export type TuneAsk = InferOutput<typeof ASK>;
 
@@ -784,8 +786,12 @@ export const TUNE_KEPT = "cawco:tune-kept";
 export const TUNE_CHECKED = "cawco:tune-checked";
 /** Panel → page: a keep's writes are in the files now. A page its server sends as a file of the project's ({@link TUNE_AS_WRITTEN_DATA}) loads again for them: nothing that server runs updates it. */
 export const TUNE_WRITTEN = "cawco:tune-written";
-/** The overlay's tag's `data-*` on a page its server sends as a file of the project's as it stands (agent served-stamp.ts): no build made it, and nothing updates it for a write. */
+/** The overlay's tag's `data-*` on a page nothing updates for a write (agent served-stamp.ts): its server sends a file of the project's as it stands, or renders the project's templates with no dev server of a build to update the page; a keep loads it again. */
 export const TUNE_AS_WRITTEN_DATA = "as-written";
+/** The overlay's tag's `data-*` on a Django, Rails or Laravel page none of whose elements carries PortBay's stamp: the engine (`TuneStamperEngine`), whose stamper every brief names (words `stamperSetup`). */
+export const TUNE_STAMPER_DATA = "stamper";
+/** An element's attribute the preview proxy puts where its `class` value is written alike at several places of the project's templates and nowhere else (agent served-stamp.ts): each place, `file:line:column:tag`, as JSON. The host traces each, and offers them as places (plan section 2). */
+export const TUNE_PLACES_ATTRIBUTE = "data-cawco-places";
 /**
  * Panel → page: what the page draws over a chosen element (the pitch's
  * glass layer): its edge, its content box, the capsule over its top edge

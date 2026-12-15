@@ -13,6 +13,17 @@
  * of its own (an `<html>`, `<head>`, `<body>` or `<tbody>` the file leaves
  * out) has no place and is passed through to its children. Of an
  * attribute written twice the first stands, as in the browser.
+ *
+ * A server's template (Django, Jinja, Twig, Liquid, Nunjucks, Hugo, ERB,
+ * Blade, PHP) is read as the HTML it writes round its own syntax: each
+ * construct (`{{ }}`, `{% %}`, `{# #}`, `<% %>`, `<? ?>`, `{!! !!}`) is
+ * read as white space of its own length, so a quote or a `>` inside one
+ * neither ends a tag nor opens a value, and one before the doctype leaves
+ * the page's shape alone (PortBay's stampers skip them the same way). An
+ * element names the constructs in its start tag outside any value (`<div
+ * {% if a %}class="x"{% endif %}>`), which may write its attributes; an
+ * attribute that is Blade's directive (`@class([...])`) is marked as the
+ * template's; a value with constructs in it names their spans.
  */
 
 import { type DefaultTreeAdapterMap, parse } from "parse5";
@@ -25,9 +36,92 @@ export interface HtmlAttribute {
   end: number;
   name: string;
   start: number;
-  /** The value's text and span (inside its quotes); null for an attribute written with no value. */
-  value: { end: number; start: number; text: string } | null;
+  /** A template's directive (Blade's `@class([...])`): what it gives is the template's to say. */
+  templated: boolean;
+  /** The value's text and span (inside its quotes), with the spans of the template constructs in it; null for an attribute written with no value. */
+  value: {
+    end: number;
+    start: number;
+    templates: { end: number; start: number }[];
+    text: string;
+  } | null;
 }
+
+/**
+ * A file whose markup is HTML: a page with no build, or a server's
+ * template written round HTML (Django's and Jinja's, Twig's, Liquid's,
+ * Nunjucks', a Go template of Hugo's, ERB, Blade and PHP, Handlebars,
+ * Mustache, EJS).
+ */
+export const HTML_FILE =
+  /\.(?:html?|djhtml|jinja2?|j2|twig|liquid|njk|erb|php|hbs|handlebars|mustache|ejs|gohtml|tmpl)$/u;
+
+/** One construct of a template's syntax, by its opening and closing. */
+const CONSTRUCTS: readonly (readonly [string, string])[] = [
+  ["{!!", "!!}"],
+  ["{{", "}}"],
+  ["{%", "%}"],
+  ["{#", "#}"],
+  ["<%", "%>"],
+  ["<?", "?>"],
+];
+/** Where a construct may open. */
+const OPENER = /[{<]/u;
+const NOT_NEWLINE = /[^\n]/gu;
+/** A span of a file's text. */
+interface Span {
+  end: number;
+  start: number;
+}
+/** Blade's directive written as an attribute (`@class([...])`, `@if($open)`): Alpine's `@click` takes no parenthesis in its name. */
+const DIRECTIVE = /^@[a-z]\w*\(/iu;
+
+/** The spans of every template construct in `text`, in order; one never closed is no construct. */
+function templateSpans(text: string): { end: number; start: number }[] {
+  const spans: { end: number; start: number }[] = [];
+  let at = text.search(OPENER);
+  while (at !== -1 && at < text.length) {
+    const from = at;
+    const construct = CONSTRUCTS.find(([open]) => text.startsWith(open, from));
+    const close = construct
+      ? text.indexOf(construct[1], from + construct[0].length)
+      : -1;
+    if (construct && close !== -1) {
+      const end = close + construct[1].length;
+      spans.push({ start: from, end });
+      at = end;
+    } else {
+      at = from + 1;
+    }
+    const next = text.slice(at).search(OPENER);
+    at = next === -1 ? -1 : at + next;
+  }
+  return spans;
+}
+
+/** `text` with each construct of `spans` read as text of its own length (its lines kept), for the HTML parser. */
+const masked = (
+  text: string,
+  spans: readonly { end: number; start: number }[]
+): string => {
+  let out = "";
+  let from = 0;
+  for (const span of spans) {
+    out +=
+      text.slice(from, span.start) +
+      text.slice(span.start, span.end).replace(NOT_NEWLINE, " ");
+    from = span.end;
+  }
+  return out + text.slice(from);
+};
+
+/** The spans of `spans` that overlap `start`..`end`. */
+const overlapping = (
+  spans: readonly { end: number; start: number }[],
+  start: number,
+  end: number
+): { end: number; start: number }[] =>
+  spans.filter((span) => span.start < end && span.end > start);
 
 /** One element the file writes, at its own place. */
 export interface HtmlElement {
@@ -47,6 +141,8 @@ export interface HtmlElement {
   start: number;
   /** Its tag's name as the browser names it (lower case, an SVG tag's own case). */
   tag: string;
+  /** The template constructs in its start tag outside any attribute's value: each may write its attributes. */
+  templates: Span[];
 }
 
 /** A tag's name, read where it stands (sticky). */
@@ -92,11 +188,12 @@ function placeAt(
 
 /** An attribute's value span as written from its name's start to its end (`name="v"`, `name='v'`, `name=v`); null for none. */
 function valueSpan(
-  text: string,
+  read: Read,
   start: number,
   end: number,
   name: string
 ): HtmlAttribute["value"] {
+  const { text } = read;
   let at = start + name.length;
   while (at < end && SPACE.test(text[at] ?? "")) {
     at += 1;
@@ -112,16 +209,29 @@ function valueSpan(
   const quoted = quote === '"' || quote === "'";
   const from = quoted ? at + 1 : at;
   const to = quoted && text[end - 1] === quote ? end - 1 : end;
-  return { start: from, end: to, text: text.slice(from, to) };
+  return {
+    start: from,
+    end: to,
+    text: read.source.slice(from, to),
+    templates: overlapping(read.spans, from, to),
+  };
+}
+
+/** A file's text as the parser reads it (`text`, its template constructs masked), as written (`source`), and its constructs' spans. */
+interface Read {
+  source: string;
+  spans: { end: number; start: number }[];
+  starts: number[];
+  text: string;
 }
 
 /** `element` as written, with the elements under it; null where the parser made it with no tag of the file's. */
 function elementOf(
-  text: string,
-  starts: number[],
+  read: Read,
   element: Element,
   children: HtmlElement[]
 ): HtmlElement | null {
+  const { text, starts } = read;
   const where = element.sourceCodeLocation;
   const open = where?.startTag;
   if (!(where && open)) {
@@ -130,16 +240,31 @@ function elementOf(
   NAME.lastIndex = open.startOffset + 1;
   const name = NAME.exec(text)?.[0] ?? "";
   const attributes = Object.entries(where.attrs ?? {}).map(
-    ([key, at]): HtmlAttribute => ({
-      name: key,
-      start: at.startOffset,
-      end: at.endOffset,
-      value: valueSpan(text, at.startOffset, at.endOffset, key),
-    })
+    ([key, at]): HtmlAttribute => {
+      const value = valueSpan(read, at.startOffset, at.endOffset, key);
+      const written = read.source.slice(
+        at.startOffset,
+        at.startOffset + key.length
+      );
+      const templated = DIRECTIVE.test(written);
+      return {
+        // A directive's: its name as written, its arguments and all.
+        name: templated ? written : key,
+        start: at.startOffset,
+        end: at.endOffset,
+        templated,
+        value,
+      };
+    }
   );
   attributes.sort((a, b) => a.start - b.start);
+  const values = attributes.flatMap((one) => (one.value ? [one.value] : []));
   return {
     tag: element.tagName,
+    templates: overlapping(read.spans, open.startOffset, open.endOffset).filter(
+      (span) =>
+        !values.some((one) => one.start <= span.start && span.end <= one.end)
+    ),
     start: open.startOffset,
     nameEnd: open.startOffset + 1 + name.length,
     openEnd: open.endOffset,
@@ -151,18 +276,14 @@ function elementOf(
 }
 
 /** The elements under `node`, each at its place; an element with none passes its children up. */
-function elementsUnder(
-  text: string,
-  starts: number[],
-  node: ParentNode
-): HtmlElement[] {
+function elementsUnder(read: Read, node: ParentNode): HtmlElement[] {
   const out: HtmlElement[] = [];
   for (const child of childrenOf(node)) {
     if (!("tagName" in child)) {
       continue;
     }
-    const children = elementsUnder(text, starts, child);
-    const own = elementOf(text, starts, child, children);
+    const children = elementsUnder(read, child);
+    const own = elementOf(read, child, children);
     if (own) {
       out.push(own);
     } else {
@@ -172,12 +293,18 @@ function elementsUnder(
   return out;
 }
 
-/** The elements `text` writes, outermost first, parsed as the browser parses a page. */
+/** The elements `text` writes, outermost first, parsed as the browser parses a page, a template's constructs read round. */
 export function htmlElements(text: string): HtmlElement[] {
+  const spans = templateSpans(text);
+  const read: Read = {
+    source: text,
+    spans,
+    starts: lineStarts(text),
+    text: masked(text, spans),
+  };
   return elementsUnder(
-    text,
-    lineStarts(text),
-    parse(text, { sourceCodeLocationInfo: true })
+    read,
+    parse(read.text, { sourceCodeLocationInfo: true })
   );
 }
 
