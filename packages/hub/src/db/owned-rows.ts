@@ -76,6 +76,7 @@ import {
   sessionLines,
   sessionPlans,
   sessionPulls,
+  sessionReplies,
   skills,
   sshMachines,
   stagePlaces,
@@ -178,6 +179,7 @@ export const OWNED_ROWS = [
   // goes takes its ownership with it.
   { column: sessionPulls.instanceId, fold: "move", drop: "delete" },
   { column: sessionCommits.instanceId, fold: "move", drop: "delete" },
+  { column: sessionReplies.instanceId, fold: "move", drop: "delete" },
   { column: projectOffers.instanceId, fold: "once", drop: "delete" },
   {
     column: fleetWatchNotices.instanceId,
