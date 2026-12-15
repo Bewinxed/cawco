@@ -132,7 +132,7 @@ export interface Mapping {
   y: number;
 }
 
-export const TOP: Mapping = { x: 0, y: 0, sx: 1, sy: 1 };
+const TOP: Mapping = { x: 0, y: 0, sx: 1, sy: 1 };
 
 /** `box`, in the viewport `to` maps, in the top viewport. */
 export const mapped = (to: Mapping, box: DOMRect): DOMRect =>
@@ -200,9 +200,13 @@ export const grow = (box: Box, by: number): Box => ({
 export const meets = (a: Box, b: Box): boolean =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
+/** The mapping of the document `node` stands in. */
+export const mappingOf = (node: Node): Mapping =>
+  framesOf(node).reduce(into, TOP);
+
 /** `box`, a box in the viewport of the document `node` stands in, in the top viewport: moved and scaled by each frame that document stands in. */
 export const inTop = (node: Node, box: DOMRect): DOMRect =>
-  mapped(framesOf(node).reduce(into, TOP), box);
+  mapped(mappingOf(node), box);
 
 /** `el`'s box in the top viewport: its own, moved and scaled by each frame it stands in. */
 export const rectOf = (el: Element): DOMRect =>

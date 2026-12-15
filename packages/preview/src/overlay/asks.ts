@@ -24,8 +24,8 @@ import {
   ownBlock,
   viewBoxOf,
 } from "@cawco/core/element-asks";
-import { domToCanvas } from "modern-screenshot";
 import { z } from "zod";
+import { elementPicture } from "./picture";
 
 /** What the questions need of the page's overlay. */
 export interface AsksDeps {
@@ -123,10 +123,13 @@ function wear(el: Element, set: OptionSet): Worn {
   };
 }
 
+const isStyled = (el: Element): el is HTMLElement | SVGElement => "style" in el;
+
 /** A copy of `el` beside it, out of the page's flow and off its viewport, so nothing on the page moves or shows it: taken away by its caller. */
 function offPage(el: Element): HTMLElement | SVGElement | null {
-  const copy = el.cloneNode(true);
-  if (!(copy instanceof HTMLElement || copy instanceof SVGElement)) {
+  const copy = el.cloneNode(true) as Element;
+  // By what it has, not `instanceof`: an element in a frame is another window's.
+  if (!isStyled(copy)) {
     return null;
   }
   copy.removeAttribute("id");
@@ -163,7 +166,8 @@ function sizedByContent(el: Element): boolean {
  * A picture of `el` wearing `set`, at its real size: a copy of it wearing
  * the set stands beside it off the page ({@link offPage}), as wide as what
  * it holds where the element is, else as wide as the element, and is
- * drawn; then it goes. Null when it can't be drawn.
+ * drawn as every picture of the page is (picture.ts); then it goes. Null
+ * when it can't be drawn.
  */
 async function pictureOf(
   el: Element,
@@ -181,37 +185,7 @@ async function pictureOf(
     copy.style.boxSizing = style.boxSizing;
   }
   try {
-    const { width, height } = copy.getBoundingClientRect();
-    if (width < 1 || height < 1) {
-      return null;
-    }
-    // Its words on one line on the page stay on one line in the drawing.
-    copy.style.whiteSpace = "nowrap";
-    const oneLine = copy.getBoundingClientRect().height === height;
-    copy.style.removeProperty("white-space");
-    // Drawn in an svg, text measures a hair wider than on the page: the
-    // copy's root sizes to what it holds, in a drawing a step wider and
-    // taller than the element, so no line breaks where the page's doesn't.
-    const room = (px: number) => Math.ceil(px) + 2;
-    const canvas = await domToCanvas(copy, {
-      width: room(width),
-      height: room(height),
-      scale: Math.min(devicePixelRatio, 2),
-      // The library sets these on its copy's root last, over what it copied.
-      style: {
-        position: "static",
-        translate: "none",
-        height: "auto",
-        blockSize: "auto",
-        minHeight: "0",
-        ...(hugsContent
-          ? { width: "max-content", inlineSize: "max-content" }
-          : {}),
-        ...(oneLine ? { whiteSpace: "nowrap" } : {}),
-      },
-    });
-    const [, png] = canvas.toDataURL("image/png").split(",");
-    return png ? { png, w: room(width), h: room(height) } : null;
+    return await elementPicture(copy);
   } catch {
     return null;
   } finally {

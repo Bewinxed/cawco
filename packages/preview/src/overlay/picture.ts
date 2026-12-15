@@ -1,5 +1,6 @@
 /**
- * A mark's picture: the page cropped round a box (the page's px), its ink
+ * The overlay's pictures. A choice's ({@link elementPicture}) is one element
+ * alone. A mark's ({@link cropPicture}): the page cropped round a box (the page's px), its ink
  * on it, at the screen's density up to 2 and inside {@link PICTURE_AREA}.
  *
  * The browser gives a page no screenshot of its own rect, so the crop is
@@ -17,7 +18,7 @@
 
 import { FORM_CONTROLS, UNSHOWN_ELEMENTS } from "@cawco/core/pin-name";
 import { createContext, destroyContext, domToCanvas } from "modern-screenshot";
-import { type Box, isFrame, meets } from "./frames";
+import { type Box, isFrame, meets, pageBox } from "./frames";
 import { holdLines } from "./lines";
 import { NON_INHERITED } from "./non-inherited";
 import {
@@ -566,38 +567,6 @@ async function slimPseudoRules(
     next += 1;
     return rule;
   });
-}
-
-/** The class modern-screenshot makes for a copied pseudo-element (its `uuid`: {@link PSEUDO_RULE}). */
-const PSEUDO_CLASS = /^u[\da-z]+$/u;
-/** A computed `content`'s alternative text and the slash before it, never a slash in a string of it. */
-const CONTENT_ALT = /^((?:"(?:\\.|[^"\\])*"|[^"])*?) \/ .*$/su;
-/** What modern-screenshot takes out of a `content` that says it: an apostrophe, an escaped quote, all past a slash. */
-const CONTENT_LOST = /'|\\"| \/ /u;
-
-/**
- * `copy`'s rules for the words its `::before` and `::after` say in `live`,
- * where modern-screenshot's say fewer: it takes every quote mark out of a
- * `content`, and all past a ` / `, in its words too (dist/index.mjs
- * `copyPseudoClass`, 4.7.0 as patched), so a field's "Type / for commands"
- * drew as "Type". Its classes stand last on the copy, in the pseudos' order.
- */
-function pseudoWords(live: Element, copy: Element): string {
-  const view = live.ownerDocument.defaultView ?? window;
-  const classes = [...copy.classList].filter(
-    (name) => PSEUDO_CLASS.test(name) && !live.classList.contains(name)
-  );
-  let rules = "";
-  for (const pseudo of ["::before", "::after"]) {
-    const { content } = view.getComputedStyle(live, pseudo);
-    if (content && content !== "none") {
-      const name = classes.shift();
-      if (name && content.startsWith('"') && CONTENT_LOST.test(content)) {
-        rules += `.${name}${pseudo}{content:${content.replace(CONTENT_ALT, "$1")}}\n`;
-      }
-    }
-  }
-  return rules;
 }
 
 /** {@link slim} for each element child of `node`, whose own copy still stands as made. */
@@ -1671,8 +1640,6 @@ function partDrawer(
   // What of each live element the library copies, in order, and each live node's copy once it is made.
   const taken = new Map<Node, Node[]>();
   const copyOf = new Map<Node, Node>();
-  // The part's {@link pseudoWords}.
-  let words = "";
   // The copies of frames, each heard first as its document's root.
   const framed = new WeakSet<Node>();
   /** `copy`, of the live element `el`, laid out and scrolled as `el` is. */
@@ -1681,7 +1648,6 @@ function partDrawer(
     for (const [i, child] of (taken.get(el) ?? []).entries()) {
       copyOf.set(child, copy.childNodes[i]);
     }
-    words += pseudoWords(el, copy);
     scrollLines(el, copy);
     holdBars(el, copy);
     if (ROWED.has(el.localName)) {
@@ -1758,8 +1724,8 @@ function partDrawer(
               : 0
           );
           // After the slimming, which reads the library's own sheet, the first.
-          if (faces || words) {
-            svg.append(sheetOf(svg.ownerDocument, `${faces}\n${words}`));
+          if (faces) {
+            svg.append(sheetOf(svg.ownerDocument, faces));
           }
         }
         if (svg.ownerDocument !== home) {
@@ -1803,7 +1769,6 @@ function partDrawer(
     twins.length = 0;
     taken.clear();
     copyOf.clear();
-    words = "";
     context.scale = laid.k / density();
     context.width = laid.image.w * density();
     context.height = laid.image.h * density();
@@ -1846,6 +1811,95 @@ function partDrawer(
   };
 }
 
+/** What {@link drawParts} draws the parts of, and how. */
+interface Drawing {
+  /** The one element the picture is of (parts.ts `Asked`), on no ground. */
+  alone?: Element;
+  thumbnail: boolean;
+}
+
+/**
+ * What the crop `box` shows, drawn part by part on a canvas `scale` pixels
+ * to one of the page's: the one path of every picture. `missed` counts the
+ * parts that could not be drawn, `failed` hearing why; null where the
+ * browser gives no canvas.
+ */
+async function drawParts(
+  view: Window,
+  box: Box,
+  scale: number,
+  { alone, thumbnail }: Drawing,
+  failed: (message: string) => void
+): Promise<{ ctx: CanvasRenderingContext2D; missed: number } | null> {
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(box.w * scale));
+  canvas.height = Math.max(1, Math.round(box.h * scale));
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    failed("The browser gave no canvas to draw the picture on.");
+    return null;
+  }
+  ctx.setTransform(scale, 0, 0, scale, -box.x * scale, -box.y * scale);
+  if (!alone) {
+    ctx.fillStyle = groundOf(view);
+    ctx.fillRect(box.x, box.y, box.w, box.h);
+  }
+  const parts = partsIn(view, box, {
+    alone,
+    groundOf: frameGround,
+    leftOut,
+    most: thumbnail ? THUMBNAIL_PARTS : Number.POSITIVE_INFINITY,
+    scale,
+  });
+  const drawer = partDrawer({ box, ctx, scale }, failed, thumbnail);
+  let missed = 0;
+  try {
+    for (const part of parts) {
+      try {
+        await drawer.draw(part);
+      } catch (reason) {
+        missed += 1;
+        failed(
+          `A part of the picture was not drawn: ${reason instanceof Error ? reason.message : String(reason)}`
+        );
+      }
+    }
+  } finally {
+    drawer.close();
+  }
+  return { ctx, missed };
+}
+
+/**
+ * `el` alone, at its real size and the screen's density up to 2, on a clear
+ * ground: its base64 PNG and its size, whole px. Null when it has no box or
+ * could not be drawn whole.
+ */
+export async function elementPicture(
+  el: Element
+): Promise<{ h: number; png: string; w: number } | null> {
+  const at = pageBox(el);
+  if (at.w < 1 || at.h < 1) {
+    return null;
+  }
+  const scale = Math.min(2, window.devicePixelRatio || 1);
+  const box = {
+    x: Math.floor(at.x * scale) / scale,
+    y: Math.floor(at.y * scale) / scale,
+    w: Math.ceil(at.w),
+    h: Math.ceil(at.h),
+  };
+  const drawn = await drawParts(
+    el.ownerDocument.defaultView ?? window,
+    box,
+    scale,
+    { alone: el, thumbnail: false },
+    () => undefined
+  );
+  const png = drawn?.missed === 0 ? pngOf(drawn.ctx, false) : null;
+  return png ? { png, w: box.w, h: box.h } : null;
+}
+
 /**
  * The page cropped to `box` (the page's px) with the person's ink, as a
  * base64 PNG of at most `area` pixels; null when nothing could be drawn,
@@ -1886,39 +1940,12 @@ export async function cropPicture(
     x: Math.round(asked.x * scale) / scale,
     y: Math.round(asked.y * scale) / scale,
   };
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(box.w * scale));
-  canvas.height = Math.max(1, Math.round(box.h * scale));
-  const ctx = canvas.getContext("2d");
-  if (!ctx) {
-    failed("The browser gave no canvas to draw the mark's picture on.");
+  const drawn = await drawParts(view, box, scale, { thumbnail }, failed);
+  if (!drawn) {
     return null;
   }
-  ctx.setTransform(scale, 0, 0, scale, -box.x * scale, -box.y * scale);
-  ctx.fillStyle = groundOf(view);
-  ctx.fillRect(box.x, box.y, box.w, box.h);
-  const parts = partsIn(view, box, {
-    groundOf: frameGround,
-    leftOut,
-    most: thumbnail ? THUMBNAIL_PARTS : Number.POSITIVE_INFINITY,
-    scale,
-  });
-  const drawer = partDrawer({ box, ctx, scale }, failed, thumbnail);
-  try {
-    for (const part of parts) {
-      try {
-        await drawer.draw(part);
-      } catch (reason) {
-        failed(
-          `A part of the mark's picture was not drawn: ${reason instanceof Error ? reason.message : String(reason)}`
-        );
-      }
-    }
-  } finally {
-    drawer.close();
-  }
-  paintInk(ctx);
-  return pngOf(ctx, thumbnail);
+  paintInk(drawn.ctx);
+  return pngOf(drawn.ctx, thumbnail);
 }
 
 /**
