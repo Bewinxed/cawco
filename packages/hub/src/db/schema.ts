@@ -955,6 +955,8 @@ export const sessionCommits = sqliteTable(
     instanceId: sessionColumn("instance_id").notNull(),
     /** Its short name; one git made without printing it, the shell call that made it. */
     commit: text("commit").notNull(),
+    /** Its subject as git printed it, or as a quiet commit's command gave it; null when neither said. */
+    subject: text("subject"),
     at: timestamp("at").notNull(),
   },
   (table) => [

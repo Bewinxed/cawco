@@ -109,13 +109,20 @@
       class="flex min-w-0 flex-auto flex-wrap items-baseline gap-x-space-3"
       data-slot="head"
     >
-      <h2 class="m-0 type-label text-tx" id={titleId}>
+      <!-- Its title and its counts each hold one line; the counts go under
+           the title, whole, where the row is too narrow for both. -->
+      <h2
+        class="m-0 flex-none whitespace-nowrap type-label text-tx"
+        id={titleId}
+      >
         {returnRecapWords.noteKind}
       </h2>
       {#if recap.worked}
         <Facts
+          class="flex-none"
           facts={returnRecapWords.worked(recap.worked)}
           figures="tabular"
+          line="one"
         />
       {/if}
     </div>
@@ -141,10 +148,11 @@
     </div>
   </div>
   <RowFault reason={refused} />
-  <!-- The scroller reaches the card's foot, so a finger's area round the
-       last record stands inside it and never makes it scroll. -->
+  <!-- The scroller reaches the card's foot, and a step past its records
+       on the other sides, so a finger's area round the last record, and a
+       button's ring, stand inside it and never make it scroll or get cut. -->
   <RecapRecords
-    class="kit-edge-fade-block -mb-space-3 min-h-0 overflow-y-auto overscroll-contain pb-space-3"
+    class="kit-edge-fade-block -mx-space-1 -mt-space-1 -mb-space-3 min-h-0 overflow-y-auto overscroll-contain px-space-1 pt-space-1 pb-space-3"
     {recap}
     waits={{ rows: waits, onopen, faultOf }}
   />
