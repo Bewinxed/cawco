@@ -1098,7 +1098,7 @@ async function start(
     if (page !== null) {
       // A served preview's page: each element stamped with its place in the file it is, where it is one (served-stamp.ts).
       body = files
-        ? servedPage(page, url.pathname, files)
+        ? await servedPage(page, url.pathname, files)
         : injectOverlay(page);
       headers.delete("content-length");
       headers.delete("content-encoding");
