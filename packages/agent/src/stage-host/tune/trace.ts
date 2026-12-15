@@ -1144,7 +1144,8 @@ const SHADOW_SAMPLE = "0 1px 2px var(--tw-shadow-color, #123456)";
  * (core `TunePreviewRule.typed`): a border's class sets its line style too.
  * Where the class puts the value in one of its own, every declaration it
  * gives, `{value}` standing for the value: a shadow's, beside the element's
- * ring; `space-y`'s, which gives a child's top none of it.
+ * ring; `space-y`'s, which gives a child's top none of it; a corner's, whose
+ * variable the corners inside it are worked out from.
  */
 function typedBeside(part: Part, plan: TunePlan): [string, string][] {
   const { winner } = part;
@@ -1155,22 +1156,19 @@ function typedBeside(part: Part, plan: TunePlan): [string, string][] {
   const written = writtenWith(part, plan, manualStep(sample));
   const standing = (
     written ? standingOf(part, written.made, written.beside) : []
-  )
-    .filter((one) => !one.property.startsWith("--"))
-    .map((one) => ({
-      property: one.property,
-      value: one.value
-        .replace(IMPORTANT_TAIL, "")
-        .replaceAll(SHADOW_SAMPLE, TYPED_VALUE)
-        .replaceAll(sample, TYPED_VALUE),
-    }));
+  ).map((one) => ({
+    property: one.property,
+    value: one.value
+      .replace(IMPORTANT_TAIL, "")
+      .replaceAll(SHADOW_SAMPLE, TYPED_VALUE)
+      .replaceAll(sample, TYPED_VALUE),
+  }));
   const ofValue = (one: { property: string }): boolean =>
     longhands.some((longhand) => reaches(one.property, longhand));
   const within = standing.some(
     (one) =>
-      ofValue(one) &&
-      one.value !== TYPED_VALUE &&
-      one.value.includes(TYPED_VALUE)
+      one.value.includes(TYPED_VALUE) &&
+      (one.value !== TYPED_VALUE || !ofValue(one))
   );
   return [
     ...standing
@@ -2014,6 +2012,7 @@ function hitOf(part: Part, span: LiteralSpan): Hit {
   const code = ctx.reader.read(span.file);
   return {
     classes: span.classes,
+    conditional: span.conditional,
     when: [
       ...whenOf(ctx, span),
       ...(span.stands === "use" ? [words.passedIn] : []),
@@ -2045,6 +2044,7 @@ function appliedHit(
       .slice(start + APPLY.length, end)
       .split(SPACES)
       .filter((one) => one && one !== "!important"),
+    conditional: false,
     when: [],
     directive: false,
     end: setter.applied.end,
@@ -2331,7 +2331,8 @@ async function classPlace(
         ctx,
         named,
         hit,
-        (answer.setter as LiteralSpan).stands === "tag"
+        (answer.setter as LiteralSpan).stands === "tag",
+        false
       );
   return {
     at: placeOf(ctx.host.root, hit.file, text, hit.start),
@@ -2946,22 +2947,37 @@ function hitWrite(
     : { span, write: "{step}" };
 }
 
-/** Who a literal's change moves, and the files that use it: every tag reading the binding it stands in, the use site it stands at, or the element's own line. */
+/**
+ * Who a literal's change moves, and the files that use it: every tag
+ * reading the binding it stands in, the use site it stands at, or the
+ * element's own line. `adds` whether the write puts a class of its own
+ * beside the literal's under a width, which a merge keeps where it drops
+ * the literal's (core `TuneReachRule`).
+ */
 async function hitReach(
   ctx: Ctx,
   setter: Extract<Setter, { kind: "class" }>,
   hit: Hit,
-  own: boolean
+  own: boolean,
+  adds: boolean
 ): Promise<{ files: string[]; reach: TuneReachRule }> {
-  const { owner, token } = setter;
+  const { owner } = setter;
   const { shared } = hit;
   // A literal that applies under a condition (a branch, a variant, one item of a list) moves the elements of its line that carry its classes.
-  const signature =
-    hit.when.length > 0
-      ? hit.classes.filter((one) => owner.classes.includes(one))
-      : [];
+  const signature = hit.conditional
+    ? hit.classes.filter((one) => owner.classes.includes(one))
+    : [];
+  const added = adds
+    ? {
+        added: {
+          always: !hit.conditional,
+          beside: setter.token,
+          literal: hit.classes,
+        },
+      }
+    : {};
   if (shared) {
-    return await sharedReach(ctx, owner, shared, token, signature);
+    return await sharedReach(ctx, setter, shared, signature, added);
   }
   // An element a library draws: its literal stands at its nearest project use site, where the walk started, which is its line.
   const calls = owner.stamp === ctx.ask.stamp ? ctx.ask.calls : owner.calls;
@@ -2971,13 +2987,13 @@ async function hitReach(
   if (use && (own || !hit.prop)) {
     const call = { file: use.file, line: use.line, column: use.column };
     return {
-      reach: { kind: "call", call, stamp: owner.stamp },
+      reach: { kind: "call", call, stamp: owner.stamp, signature, ...added },
       files: [use.file],
     };
   }
   if (own || !hit.prop) {
     return {
-      reach: { kind: "stamp", stamp: owner.stamp, signature },
+      reach: { kind: "stamp", stamp: owner.stamp, signature, ...added },
       files: [own ? owner.stamp.file : fromRoot(ctx.host.root, hit.file)],
     };
   }
@@ -2994,6 +3010,8 @@ async function hitReach(
         line: before.length,
         column: (before.at(-1)?.length ?? 0) + 1,
       },
+      signature,
+      ...added,
     },
     files: [file],
   };
@@ -3019,10 +3037,10 @@ const libraryPlace = (ctx: Ctx, stamp: TuneStamp): boolean => {
  */
 async function sharedReach(
   ctx: Ctx,
-  owner: Owner,
+  { owner, token }: Extract<Setter, { kind: "class" }>,
   shared: Shared,
-  token: string,
-  signature: string[]
+  signature: string[],
+  added: Pick<TuneReachRule & { kind: "stamps" }, "added">
 ): Promise<{ files: string[]; reach: TuneReachRule }> {
   const callers = await callersOf(
     ctx.host.root,
@@ -3039,12 +3057,12 @@ async function sharedReach(
       : [owner.stamp, ...callers.stamps];
   if (stamps.length === 1) {
     return {
-      reach: { kind: "stamp", stamp: owner.stamp, signature },
+      reach: { kind: "stamp", stamp: owner.stamp, signature, ...added },
       files: [owner.stamp.file],
     };
   }
   return {
-    reach: { kind: "stamps", stamps, token, except: [] },
+    reach: { kind: "stamps", stamps, token, except: [], ...added },
     files: callers.files.includes(owner.stamp.file)
       ? callers.files
       : [owner.stamp.file, ...callers.files],
@@ -3098,7 +3116,13 @@ async function hitSource(
     sides: winner.sides,
     scope,
   };
-  const { reach, files } = await hitReach(ctx, setter, hit, own);
+  const { reach, files } = await hitReach(
+    ctx,
+    setter,
+    hit,
+    own,
+    band.kind === "up" || (!whole && band.kind === "narrow")
+  );
   const preview: TunePreviewRule = whole
     ? {
         kind: "after",
@@ -3957,7 +3981,7 @@ function lineSource(part: Part, keys: Record<string, string>): TuneSource {
     at: placeOf(ctx.host.root, code.file, code.text, tag.start),
     set: "",
     reach: atUse
-      ? { kind: "call", call: stamp, stamp: ctx.ask.stamp }
+      ? { kind: "call", call: stamp, stamp: ctx.ask.stamp, signature: [] }
       : { kind: "stamp", stamp, signature: [] },
     files: [stamp.file],
     note: null,
