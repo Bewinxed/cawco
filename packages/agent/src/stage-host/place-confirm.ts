@@ -18,8 +18,10 @@
  *   what it sets is traced from its nearest project use site, or is the
  *   agent's, and the element's other values are traced as they are.
  * - Each use site must open a component's tag at exactly its place (`<Button`,
- *   `<UI.Box`, or a renamed import's `<TogglePrimitive`); one that does not
- *   is left out, so no scope writes there.
+ *   `<UI.Box`, or a renamed import's `<TogglePrimitive`). The chain ends at
+ *   the first in the project that does not: the next one out is another
+ *   component's use, never this one's. A package's own is passed over, as
+ *   no scope writes there.
  *
  * Each file is named from the root; an absolute one inside the root (React
  * 18's `_debugSource`, a source map's `file:`) is named from it here.
@@ -137,20 +139,32 @@ const isTag =
  */
 const usesComponent = (written: string): boolean => !HOST_TAG.test(written);
 
-const confirmedCalls = (
+/** A use site confirmed; null where none opens there. */
+function placedCall(root: string, read: Read, call: TuneCall): TuneCall | null {
+  if (vueUnplaced(call)) {
+    // A Vue use site the page names by its file alone: the trace finds its one tag there (tune/vue-uses.ts), or none.
+    return call;
+  }
+  return old(root, read, call) ? null : confirmed(root, call, usesComponent);
+}
+
+/** The use sites an element stands in, innermost first, as far as each in the project is confirmed. */
+function confirmedCalls(
   root: string,
   read: Read,
   calls: TuneCall[]
-): TuneCall[] =>
-  calls.flatMap((call) => {
-    if (vueUnplaced(call)) {
-      // A Vue use site the page names by its file alone: the trace finds its one tag there (tune/vue-uses.ts), or none.
-      return [call];
+): TuneCall[] {
+  const out: TuneCall[] = [];
+  for (const call of calls) {
+    const placed = placedCall(root, read, call);
+    if (placed) {
+      out.push(placed);
+    } else if (!library(root, call)) {
+      break;
     }
-    return old(root, read, call)
-      ? []
-      : (confirmed(root, call, usesComponent) ?? []);
-  });
+  }
+  return out;
+}
 
 /** A Vue use site the page read off its component instance: its file, and line 0 for a place it can't read (tune/vue-uses.ts). */
 export const vueUnplaced = (call: TuneCall): boolean =>
@@ -185,6 +199,11 @@ export function confirmedAsk(root: string, ask: TuneAsk): TuneAsk {
     throw new StoryRefusal({ message: words.placeOld(ask.stamp.file) });
   }
   const calls = confirmedCalls(root, read, ask.calls);
+  const use = ask.calls.find((call) => !library(root, call));
+  if (use && library(root, ask.stamp) && old(root, read, use)) {
+    // A library's element is written at its nearest use site: one the file has moved since is no place to write.
+    throw new StoryRefusal({ message: words.placeOld(use.file) });
+  }
   const drawn =
     library(root, ask.stamp) &&
     calls.some((call) => !library(root, call)) &&
