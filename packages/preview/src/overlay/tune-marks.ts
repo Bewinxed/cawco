@@ -11,7 +11,9 @@
  *   pointer shows its side's handle and offers Remove for that side.
  * - Progressive proximity reveal: as the pointer approaches a corner, padding
  *   edge, smart-gap lane, or outer margin edge, only that zone's frosted
- *   Liquid Glass handle glides in cleanly.
+ *   Liquid Glass handle glides in cleanly. A finger approaches nothing: after
+ *   a touch every handle of the chosen element stands until another is
+ *   chosen, each with a fingertip's room to press.
  * - Whole-pixel even dimensions and rounded coordinates keep every orb and
  *   pill mathematically centered at 1x and 2x pixel ratios.
  * - Drag any handle to step design-system tokens live with a floating Liquid
@@ -47,11 +49,15 @@ const POP_MARGIN = 12;
 const HANDLE_PROXIMITY = 36;
 /** Pointer proximity radius to reveal the outer margin handle below the element, px. */
 const MARGIN_PROXIMITY = 28;
-/** The side of a handle's own press area, px (`.grip::before`). */
+/** The side of a handle's own press area, px (`.grip::before`): under a mouse, and under a finger (HIG's smallest target, `[data-touch]`). */
 const HANDLE_ROOM = 24;
-/** How far out from where it belongs a handle with no room there is tried, px, and by what step. Ours: past the other four handles round a 16px mark. */
-const HANDLE_OUT = 96;
+const FINGER_ROOM = 44;
+/** How far out from where it belongs a handle with no room there is tried, in press areas, and by what step, px. Ours: past the other four handles round a 16px mark. */
+const HANDLE_OUT = 4;
 const HANDLE_OUT_STEP = 2;
+/** The least a label keeps from the window's edges, and a side's figure from the opposite side's, px. */
+const LABEL_INSET = 4;
+const FIGURE_GAP = 2;
 
 export type GripAction = Omit<TuneGripped, "id">;
 
@@ -454,6 +460,7 @@ const STYLE = `
     content:""; position:absolute; left:50%; top:50%;
     width:24px; height:24px; translate:-50% -50%;
   }
+  .tune[data-touch="true"] .grip::before { width:44px; height:44px; }
   .grip::after {
     content:""; position:absolute; left:50%; top:50%;
     width:4px; height:4px; border-radius:var(--radius-pill);
@@ -1119,32 +1126,97 @@ const inWindow = (at: Point): boolean =>
   at.x <= window.innerWidth - HANDLE_ROOM / 2 &&
   at.y <= window.innerHeight - HANDLE_ROOM / 2;
 
-/** Whether a field's handle is one the pointer gets to where it stands: inside the window, its own zone there (`zoneAt`), and no other field's press area over it. */
+/** One way of a label's box: where it belongs, how long it is, the least and most its start may be, and where it goes. */
+interface LabelSpan {
+  at: number;
+  belongs: number;
+  least: number;
+  most: number;
+  size: number;
+}
+interface LabelBox {
+  x: LabelSpan;
+  y: LabelSpan;
+}
+
+/** The opposite sides of a box, each pair by the way they stand apart. */
+const OPPOSITE: readonly (readonly ["x" | "y", BoxSide, BoxSide])[] = [
+  ["x", "left", "right"],
+  ["y", "top", "bottom"],
+];
+
+const heldIn = (span: LabelSpan, at: number): number =>
+  Math.max(span.least, Math.min(at, span.most));
+
+/** A label's box (as read, moved by `was`) kept whole in the window, the shortest way, where its mark's is in it; else where it belongs. */
+const labelBox = (box: DOMRect, was: Point, near: DOMRect): LabelBox => {
+  const { innerHeight, innerWidth } = window;
+  const inside =
+    near.right > 0 &&
+    near.bottom > 0 &&
+    near.left < innerWidth &&
+    near.top < innerHeight;
+  const span = (belongs: number, size: number, room: number): LabelSpan => {
+    const made = {
+      at: belongs,
+      belongs,
+      size,
+      least: inside ? LABEL_INSET : Number.NEGATIVE_INFINITY,
+      most: inside ? room - LABEL_INSET - size : Number.POSITIVE_INFINITY,
+    };
+    return { ...made, at: heldIn(made, belongs) };
+  };
+  return {
+    x: span(box.left - was.x, box.width, innerWidth),
+    y: span(box.top - was.y, box.height, innerHeight),
+  };
+};
+
+/** Two labels that stand one after the other parted where they meet, each half the way, or one the whole way where the window holds the other. */
+const partLabels = (first: LabelSpan, second: LabelSpan): void => {
+  const over = () => first.at + first.size + FIGURE_GAP - second.at;
+  if (over() <= 0) {
+    return;
+  }
+  const half = over() / 2;
+  first.at = heldIn(first, first.at - half);
+  second.at = heldIn(second, second.at + half);
+  second.at = heldIn(second, second.at + Math.max(0, over()));
+  first.at = heldIn(first, first.at - Math.max(0, over()));
+};
+
+/** What presses the handles: the side of each one's press area, and the field whose handle a point of the window shows (`zoneAt`); null where every one is shown. */
+interface Presser {
+  room: number;
+  zoneAt: ((at: Point) => TuneGrip | null) | null;
+}
+
+/** Whether a field's handle is one that presses get to where it stands: inside the window, shown there, and no other field's press area over it. */
 const reachable = (
   meta: HandleMeta,
   spots: Spots,
-  zoneAt: (at: Point) => TuneGrip | null
+  { room, zoneAt }: Presser
 ): boolean => {
   const at = spots[meta.id];
   return (
     at !== null &&
     inWindow(at) &&
-    zoneAt(at) === meta.grip &&
+    (zoneAt === null || zoneAt(at) === meta.grip) &&
     HANDLES.every((other) => {
       const spot = spots[other.id];
       return (
         other.grip === meta.grip ||
         !spot ||
-        Math.abs(spot.x - at.x) > HANDLE_ROOM / 2 ||
-        Math.abs(spot.y - at.y) > HANDLE_ROOM / 2
+        Math.abs(spot.x - at.x) > room / 2 ||
+        Math.abs(spot.y - at.y) > room / 2
       );
     })
   );
 };
 
 /**
- * The handles of an element too small for them where they belong (`zoneAt`
- * gives one field's zone over another's every handle), each field's with
+ * The handles of an element too small for them where they belong (one
+ * field's zone or press area over another's every handle), each field's with
  * room of its own: a handle that would stand within another field's press
  * area is left out where its field has one that doesn't, and else moved out
  * from the element, the shortest way, to the first place clear of the rest
@@ -1152,15 +1224,13 @@ const reachable = (
  */
 const spreadSpots = (
   spots: Spots,
-  zoneAt: (at: Point) => TuneGrip | null
+  by: Presser
 ): { crowded: boolean; spots: Spots } => {
   const reached = ROOM_ORDER.every((grip) => {
     const mine = HANDLES.filter(
       (meta) => meta.grip === grip && spots[meta.id] !== null
     );
-    return (
-      mine.length === 0 || mine.some((meta) => reachable(meta, spots, zoneAt))
-    );
+    return mine.length === 0 || mine.some((meta) => reachable(meta, spots, by));
   });
   if (reached) {
     return { crowded: false, spots };
@@ -1169,7 +1239,7 @@ const spreadSpots = (
   const taken: Point[] = [];
   const clear = (at: Point): boolean =>
     inWindow(at) &&
-    taken.every((one) => Math.hypot(one.x - at.x, one.y - at.y) >= HANDLE_ROOM);
+    taken.every((one) => Math.hypot(one.x - at.x, one.y - at.y) >= by.room);
   for (const grip of ROOM_ORDER) {
     const mine = HANDLES.filter(
       (meta) => meta.grip === grip && spots[meta.id] !== null
@@ -1184,7 +1254,7 @@ const spreadSpots = (
       }
     }
     if (kept.length === 0) {
-      const moved = movedOut(mine, spots, clear);
+      const moved = movedOut(mine, spots, clear, by.room * HANDLE_OUT);
       if (moved) {
         out[moved.id] = moved.at;
         kept.push(moved.at);
@@ -1199,11 +1269,12 @@ const spreadSpots = (
 const movedOut = (
   handles: HandleMeta[],
   spots: Spots,
-  clear: (at: Point) => boolean
+  clear: (at: Point) => boolean,
+  furthest: number
 ): { at: Point; id: HandleId } | null => {
   const moved =
-    movedBy(handles, spots, clear, facing) ??
-    movedBy(handles, spots, clear, () => ANY_WAY);
+    movedBy(handles, spots, clear, furthest, facing) ??
+    movedBy(handles, spots, clear, furthest, () => ANY_WAY);
   const [first] = handles;
   const at = first ? spots[first.id] : null;
   return moved ?? (first && at ? { at, id: first.id } : null);
@@ -1214,9 +1285,10 @@ const movedBy = (
   handles: HandleMeta[],
   spots: Spots,
   clear: (at: Point) => boolean,
+  furthest: number,
   ways: (meta: HandleMeta) => readonly Point[]
 ): { at: Point; id: HandleId } | null => {
-  for (let by = HANDLE_OUT_STEP; by <= HANDLE_OUT; by += HANDLE_OUT_STEP) {
+  for (let by = HANDLE_OUT_STEP; by <= furthest; by += HANDLE_OUT_STEP) {
     for (const meta of handles) {
       const from = spots[meta.id] as Point;
       for (const way of ways(meta)) {
@@ -1239,7 +1311,8 @@ const computeHandleSpots = (
   scale: number,
   radPx: number,
   gapGeo: GapGeometry | null,
-  marginAt: DOMRect | null
+  marginAt: DOMRect | null,
+  room: number
 ): Spots => {
   const compact = rect.height < 48 || rect.width < 110;
   const cornerIn = Math.round(
@@ -1301,10 +1374,7 @@ const computeHandleSpots = (
       : {
           x: midX,
           // Clear of the bottom padding's handle, which stands on the edge itself where there is no padding.
-          y: Math.max(
-            Math.round(rect.bottom + 7),
-            padYBottom + HANDLE_ROOM / 2 + 1
-          ),
+          y: Math.max(Math.round(rect.bottom + 7), padYBottom + room / 2 + 1),
         },
   };
 };
@@ -1603,7 +1673,12 @@ export function tuneMarks(
   /** Each band's node: its figure, and Remove for its side while the pointer is on it. */
   const bandNodes = new Map<
     string,
-    { node: HTMLDivElement; remove: HTMLButtonElement; value: HTMLSpanElement }
+    {
+      chip: HTMLDivElement;
+      node: HTMLDivElement;
+      remove: HTMLButtonElement;
+      value: HTMLSpanElement;
+    }
   >();
   for (const band of BANDS) {
     const node = div("band");
@@ -1635,7 +1710,7 @@ export function tuneMarks(
     chip.append(value, remove);
     node.append(chip);
     boxLayer.append(node);
-    bandNodes.set(`${band.kind}:${band.side}`, { node, remove, value });
+    bandNodes.set(`${band.kind}:${band.side}`, { chip, node, remove, value });
   }
 
   root.append(
@@ -1660,6 +1735,10 @@ export function tuneMarks(
   let openPop: { handle: HandleMeta; x: number; y: number } | null = null;
   let gapGeo: GapGeometry | null = null;
   let pointer: { x: number; y: number } | null = null;
+  /** Whether the person last pressed by touch; before any press, whether a finger is what this screen is pressed with. */
+  let touched = window.matchMedia("(pointer: coarse)").matches;
+  /** Whether the chosen element's handles all stand ({@link FINGER_ROOM}): it was chosen by touch, or touched since. */
+  let byFinger = touched;
   /** The chosen element's bands as last drawn, and the one under the pointer. */
   let bands: { band: Band; px: number; rect: DOMRect }[] = [];
   let onBand: Band | null = null;
@@ -1668,6 +1747,8 @@ export function tuneMarks(
   let hoverShown = false;
   let selectionShown = false;
   let pillShown = false;
+  /** A paint's writes that wait on every one before them having its style ({@link settle}): each a transition's second half. */
+  let waits: (() => void)[] = [];
   let frame = 0;
   /** How the shown selection goes at the next paint, after another element was chosen or none; null when it stays. */
   let leaving: "ghost" | "hide" | null = null;
@@ -1829,10 +1910,11 @@ export function tuneMarks(
     }
     pill.textContent = info.said || info.short;
     if (!pillShown) {
-      flush(pill);
-      pill.dataset.instant = String(held !== null);
+      waits.push(() => {
+        pill.dataset.instant = String(held !== null);
+        pill.dataset.shown = "true";
+      });
     }
-    pill.dataset.shown = "true";
     pillShown = true;
   };
 
@@ -1864,9 +1946,12 @@ export function tuneMarks(
     button.toggleAttribute("aria-busy", info.pending);
     orientHandle(meta, button);
     if (revealed && !wasRevealed) {
-      flush(button);
+      waits.push(() => {
+        button.dataset.reveal = "true";
+      });
+    } else {
+      button.dataset.reveal = String(revealed);
     }
-    button.dataset.reveal = String(revealed);
     button.setAttribute(
       "aria-label",
       tuneWords.grip(
@@ -1909,19 +1994,24 @@ export function tuneMarks(
               each.band.kind === "margin" && each.band.side === onBand?.side
           )?.rect ?? null)
         : null;
+    const room = byFinger ? FINGER_ROOM : HANDLE_ROOM;
     const spotsWith = (at: DOMRect | null) =>
-      computeHandleSpots(rect, pad, scale, radPx, gapGeo, at);
+      computeHandleSpots(rect, pad, scale, radPx, gapGeo, at, room);
     // Asked of the handles where they belong, whatever the pointer is over now: they never move under it.
     const belong = spotsWith(null);
-    const spaced = spreadSpots(belong, (at) =>
-      proximityGrip(
-        at,
-        rect,
-        { crowded: false, spots: belong },
-        gapGeo,
-        bandAt(at)
-      )
-    );
+    const spaced = spreadSpots(belong, {
+      room,
+      zoneAt: byFinger
+        ? null
+        : (at) =>
+            proximityGrip(
+              at,
+              rect,
+              { crowded: false, spots: belong },
+              gapGeo,
+              bandUnder(at)
+            ),
+    });
     const spread = spaced.crowded
       ? spaced
       : { crowded: false, spots: spotsWith(marginAt) };
@@ -1942,7 +2032,7 @@ export function tuneMarks(
           button,
           spots[meta.id],
           one.grips[meta.grip],
-          activeGrip === meta.grip
+          byFinger || activeGrip === meta.grip
         );
       }
     }
@@ -1951,7 +2041,10 @@ export function tuneMarks(
 
   /** Lightweight pointermove update: refreshes proximity handle reveal without re-measuring layout or computed styles. */
   const updateProximity = () => {
-    if (!(lastChosenOne && lastChosenRect && lastChosenSpots && marking)) {
+    if (
+      byFinger ||
+      !(lastChosenOne && lastChosenRect && lastChosenSpots && marking)
+    ) {
       return;
     }
     const nowOn = bandAt(pointer);
@@ -1990,26 +2083,93 @@ export function tuneMarks(
   };
 
   let tagHeight = 24;
+  /** The box the name capsule stands by. */
+  let taggedRect: DOMRect | null = null;
   const placeTag = (rect: DOMRect) => {
+    taggedRect = rect;
     const below = rect.top - TAG_GAP - tagHeight < 0;
     tag.toggleAttribute("data-below", below);
     tag.style.left = `${Math.max(0, rect.left)}px`;
     tag.style.top = `${below ? rect.bottom + TAG_GAP : rect.top - TAG_GAP}px`;
   };
 
+  /** Every node a paint wrote given its style in one recalculation, what waited on it written, and the labels kept inside the window. */
+  const settle = () => {
+    flush(root);
+    const writes = waits;
+    waits = [];
+    placeLabels();
+    for (const write of writes) {
+      write();
+    }
+  };
+
+  /** How far each label is moved from where it belongs. */
+  const moves = new WeakMap<HTMLElement, Point>();
+
+  const chipOf = (kind: Band["kind"], side: BoxSide) =>
+    bandNodes.get(`${kind}:${side}`)?.chip;
+
+  /** Each label shown, where it stands: whole in the window where its mark is in it. */
+  const readLabels = (): Map<HTMLElement, LabelBox> => {
+    const shown = new Map<HTMLElement, LabelBox>();
+    const read = (label: HTMLElement | undefined, near: DOMRect | null) => {
+      if (label && near) {
+        const was = moves.get(label) ?? { x: 0, y: 0 };
+        shown.set(label, labelBox(label.getBoundingClientRect(), was, near));
+      }
+    };
+    for (const { band, rect } of boxLayer.hidden ? [] : bands) {
+      read(chipOf(band.kind, band.side), rect);
+    }
+    read(selectionShown ? tag : undefined, taggedRect);
+    read(pillShown ? pill : undefined, taggedRect);
+    return shown;
+  };
+
+  /** The labels kept inside the window, a side's figure clear of the opposite side's: all read, then all written. */
+  const placeLabels = () => {
+    const shown = readLabels();
+    for (const kind of ["margin", "padding"] as const) {
+      for (const [axis, from, to] of OPPOSITE) {
+        const first = shown.get(chipOf(kind, from) as HTMLElement);
+        const second = shown.get(chipOf(kind, to) as HTMLElement);
+        if (first && second) {
+          partLabels(first[axis], second[axis]);
+        }
+      }
+    }
+    for (const [label, { x, y }] of shown) {
+      moveLabel(label, { x: x.at - x.belongs, y: y.at - y.belongs });
+    }
+  };
+
+  const moveLabel = (label: HTMLElement, to: Point) => {
+    const was = moves.get(label) ?? { x: 0, y: 0 };
+    if (to.x !== was.x || to.y !== was.y) {
+      moves.set(label, to);
+      label.style.transform =
+        to.x || to.y ? `translate(${to.x}px, ${to.y}px)` : "";
+    }
+  };
+
   const snapHidden = (node: HTMLElement) => {
     node.dataset.snap = "true";
     node.dataset.shown = "false";
-    flush(node);
-    node.dataset.snap = "false";
+    waits.push(() => {
+      node.dataset.snap = "false";
+    });
   };
 
-  const spawnGhost = (from: HTMLElement, className: string) => {
-    if (!from.style.width) {
-      return;
-    }
-    const currentOpacity = Number.parseFloat(getComputedStyle(from).opacity);
-    if (!Number.isFinite(currentOpacity) || currentOpacity < 0.02) {
+  const spawnGhost = (
+    from: HTMLElement,
+    className: string,
+    currentOpacity: number
+  ) => {
+    if (
+      !(from.style.width && Number.isFinite(currentOpacity)) ||
+      currentOpacity < 0.02
+    ) {
       return;
     }
     const ghost = div(`box ${className}`);
@@ -2020,43 +2180,37 @@ export function tuneMarks(
     ghost.dataset.snap = "true";
     ghost.style.opacity = String(currentOpacity);
     ghostLayer.append(ghost);
-    flush(ghost);
-    ghost.dataset.snap = "false";
-    ghost.style.opacity = "0";
+    waits.push(() => {
+      ghost.dataset.snap = "false";
+      ghost.style.opacity = "0";
+    });
     const remove = () => ghost.remove();
     ghost.addEventListener("transitionend", remove, { once: true });
     setTimeout(remove, 400);
   };
 
-  /** The band under a point of the top viewport: a band's own rect, or its chip where that hangs past it. */
-  const bandAt = (pt: { x: number; y: number } | null): Band | null => {
+  const insideOf = (pt: Point, box: DOMRect): boolean =>
+    pt.x >= box.left &&
+    pt.x <= box.right &&
+    pt.y >= box.top &&
+    pt.y <= box.bottom;
+  /** The band whose own rect a point of the top viewport is in. */
+  const bandUnder = (pt: Point): Band | null =>
+    // Padding first: it lies inside the margin's own box.
+    (["padding", "margin"] as const).flatMap((kind) =>
+      bands.filter((one) => one.band.kind === kind && insideOf(pt, one.rect))
+    )[0]?.band ?? null;
+  /** The band the pointer is on: the one under it, or the one it was on while it is over that one's chip, which hangs past it. */
+  const bandAt = (pt: Point | null): Band | null => {
     if (!pt) {
       return null;
     }
-    const inside = (box: DOMRect) =>
-      pt.x >= box.left &&
-      pt.x <= box.right &&
-      pt.y >= box.top &&
-      pt.y <= box.bottom;
-    // Padding first: it lies inside the margin's own box.
-    const hit =
-      bands.find((one) => one.band.kind === "padding" && inside(one.rect)) ??
-      bands.find((one) => one.band.kind === "margin" && inside(one.rect)) ??
-      (onBand
-        ? bands.find((one) => {
-            const chip = bandNodes
-              .get(`${one.band.kind}:${one.band.side}`)
-              ?.node.querySelector(".band-chip");
-            return (
-              one.band.kind === onBand?.kind &&
-              one.band.side === onBand.side &&
-              chip !== null &&
-              chip !== undefined &&
-              inside(chip.getBoundingClientRect())
-            );
-          })
-        : undefined);
-    return hit?.band ?? null;
+    const under = bandUnder(pt);
+    if (under || !onBand) {
+      return under;
+    }
+    const chip = bandNodes.get(`${onBand.kind}:${onBand.side}`)?.chip;
+    return chip && insideOf(pt, chip.getBoundingClientRect()) ? onBand : null;
   };
 
   /** The chosen element's box drawn: each band that isn't 0 with its figure, the active grip's bands marked, the one under the pointer offering Remove for its side. */
@@ -2116,36 +2270,54 @@ export function tuneMarks(
     }
   };
 
-  const paintChosen = (one: Marking) => {
-    // Read all layout and computed styles before any DOM writes to avoid forced sync reflow.
+  /** All a paint of the chosen element reads of the page and of its own nodes. */
+  const readChosen = (one: Marking) => {
     const rect = boxOf(one.el);
     const style = styleOf(one.el);
     const scale = scaleOf(one.el, rect);
-    const pad = padOf(style);
-    const margin = marginOf(style);
-    const border = borderOf(style);
-    const radius = radiusOf(style, scale);
-    const radPx = firstRadiusPx(style, scale);
     const measuredTagH = tag.offsetHeight;
     if (measuredTagH > 0) {
       tagHeight = measuredTagH;
     }
-    gapGeo = measureGaps(one.el);
-    const others = one.reach.filter((el) => el !== one.el && el.isConnected);
-    const otherRects = others.map(rectOf);
+    return {
+      rect,
+      scale,
+      pad: padOf(style),
+      margin: marginOf(style),
+      border: borderOf(style),
+      radius: radiusOf(style, scale),
+      radPx: firstRadiusPx(style, scale),
+      gaps: measureGaps(one.el),
+      otherRects: one.reach
+        .filter((el) => el !== one.el && el.isConnected)
+        .map(rectOf),
+    };
+  };
 
+  /** The selection's outline shown: eased in where none stands. */
+  const showEdge = () => {
+    if (selectionShown) {
+      edge.dataset.shown = "true";
+    } else {
+      waits.push(() => {
+        edge.dataset.shown = "true";
+      });
+    }
+    tag.dataset.shown = "true";
+    selectionShown = true;
+  };
+
+  const paintChosen = (one: Marking, read: ReturnType<typeof readChosen>) => {
+    const { rect, scale, pad, margin, border, radius, radPx, otherRects } =
+      read;
+    gapGeo = read.gaps;
     place(edge, rect, radius);
     const active = held ?? pointed ?? openPop?.handle ?? null;
     edge.dataset.engaged = String(Boolean(active));
     syncWashes(active);
     paintBands(one, bandRects(rect, pad, margin, border, scale), active);
     placeTag(rect);
-    if (!selectionShown) {
-      flush(edge);
-    }
-    edge.dataset.shown = "true";
-    tag.dataset.shown = "true";
-    selectionShown = true;
+    showEdge();
     tagName.textContent = one.name;
     const activeInfo = held ? one.grips[held.grip] : null;
     const said = activeInfo
@@ -2165,17 +2337,20 @@ export function tuneMarks(
     }
   };
 
-  const paintReading = (target: { el: Element; name: string }) => {
-    const rect = boxOf(target.el);
-    place(edge, rect, radiusOf(styleOf(target.el), scaleOf(target.el, rect)));
+  /** An element's box and its corners, as an outline takes them. */
+  const readOutline = (el: Element): { radius: string; rect: DOMRect } => {
+    const rect = boxOf(el);
+    return { rect, radius: radiusOf(styleOf(el), scaleOf(el, rect)) };
+  };
+
+  const paintReading = (
+    name: string,
+    { radius, rect }: ReturnType<typeof readOutline>
+  ) => {
+    place(edge, rect, radius);
     placeTag(rect);
-    if (!selectionShown) {
-      flush(edge);
-    }
-    edge.dataset.shown = "true";
-    tag.dataset.shown = "true";
-    selectionShown = true;
-    tagName.textContent = target.name;
+    showEdge();
+    tagName.textContent = name;
     tagSaid.textContent = "";
   };
 
@@ -2184,8 +2359,9 @@ export function tuneMarks(
     button.dataset.reveal = "false";
     button.dataset.state = "rest";
     button.dataset.open = "false";
-    flush(button);
-    button.dataset.snap = "false";
+    waits.push(() => {
+      button.dataset.snap = "false";
+    });
   };
 
   const setSelectionVisible = (shown: boolean) => {
@@ -2209,9 +2385,9 @@ export function tuneMarks(
   };
 
   /** The old selection let go: faded out as a ghost where another is chosen, hidden where none is. */
-  const letGoSelection = (how: "ghost" | "hide") => {
+  const letGoSelection = (how: "ghost" | "hide", opacity: number) => {
     if (how === "ghost") {
-      spawnGhost(edge, "edge");
+      spawnGhost(edge, "edge", opacity);
       snapHidden(edge);
       for (const button of buttons.values()) {
         snapHandleHidden(button);
@@ -2223,46 +2399,66 @@ export function tuneMarks(
     selectionShown = false;
   };
 
-  const paint = () => {
-    frame = 0;
-    if (leaving) {
-      letGoSelection(leaving);
-      leaving = null;
-    }
-    const showHover = Boolean(
-      hovered?.isConnected && hovered !== marking?.el && hovered !== reading?.el
-    );
-    if (hovered && showHover) {
-      const hoverRect = rectOf(hovered);
-      const hoverRadius = radiusOf(
-        styleOf(hovered),
-        scaleOf(hovered, hoverRect)
-      );
-      if (hoverShown) {
-        place(hoverBox, hoverRect, hoverRadius);
-      } else {
-        hoverBox.dataset.snap = "true";
-        place(hoverBox, hoverRect, hoverRadius);
-        hoverBox.dataset.snap = "false";
-      }
-      hoverBox.dataset.shown = "true";
-      hoverShown = true;
-    } else {
+  const paintHover = (over: ReturnType<typeof readOutline> | null) => {
+    if (!over) {
       hoverBox.dataset.shown = "false";
       hoverShown = false;
+      return;
     }
-    const one = reading ? null : marking;
-    const target = one?.el ?? reading?.el ?? null;
+    if (hoverShown) {
+      place(hoverBox, over.rect, over.radius);
+    } else {
+      hoverBox.dataset.snap = "true";
+      place(hoverBox, over.rect, over.radius);
+      hoverBox.dataset.snap = "false";
+    }
+    hoverBox.dataset.shown = "true";
+    hoverShown = true;
+  };
+
+  /** All a paint reads of the page and of the marks' own nodes, what it draws told apart: the chosen element, or the one being read. */
+  const readMarks = () => {
+    const over =
+      hovered?.isConnected && hovered !== marking?.el && hovered !== reading?.el
+        ? readOutline(hovered)
+        : null;
+    const target = reading?.el ?? marking?.el ?? null;
     // Under a float of the page that covers the element (a popover opened after the pick), the marks hide, as pins do.
-    const covered = target?.isConnected === true && coveredOver(target);
-    const shown = one?.el.isConnected === true && !covered;
-    spin.style.display = reading ? "" : "none";
-    setSelectionVisible(shown);
-    if (one && shown) {
-      paintChosen(one);
-    } else if (reading?.el.isConnected && !covered) {
-      paintReading(reading);
+    const stands = target?.isConnected === true && !coveredOver(target);
+    return {
+      over,
+      chosen: marking && !reading && stands ? readChosen(marking) : null,
+      read: reading && stands ? readOutline(reading.el) : null,
+      // What the outline let go fades from.
+      opacity:
+        leaving === "ghost"
+          ? Number.parseFloat(getComputedStyle(edge).opacity)
+          : 0,
+    };
+  };
+
+  /**
+   * The marks drawn anew: every read first, while the page's own layout
+   * stands, then every write, then one recalculation for them all
+   * ({@link settle}). A read between two writes would pay one each.
+   */
+  const paint = () => {
+    frame = 0;
+    const { chosen, opacity, over, read } = readMarks();
+    if (leaving) {
+      letGoSelection(leaving, opacity);
+      leaving = null;
     }
+    paintHover(over);
+    root.dataset.touch = String(byFinger);
+    spin.style.display = reading ? "" : "none";
+    setSelectionVisible(chosen !== null);
+    if (marking && chosen) {
+      paintChosen(marking, chosen);
+    } else if (reading && read) {
+      paintReading(reading.name, read);
+    }
+    settle();
   };
 
   /** Whether a float of the page stands over `el`'s middle (top-layer.ts `coveredByFloat`): a tooltip clipping its edge leaves the marks. */
@@ -2356,12 +2552,14 @@ export function tuneMarks(
     held?.id === meta.id && (marking?.grips[meta.grip].steps.length ?? 0) > 0;
 
   const wireHandle = (meta: HandleMeta, button: HTMLButtonElement) => {
-    const drag: { moved: boolean; stepped: number; x: number; y: number } = {
-      x: 0,
-      y: 0,
-      stepped: 0,
-      moved: false,
-    };
+    const drag: {
+      moved: boolean;
+      /** The press let go where it began: its click opens the menu. */
+      pressed: boolean;
+      stepped: number;
+      x: number;
+      y: number;
+    } = { x: 0, y: 0, stepped: 0, moved: false, pressed: false };
     button.addEventListener("pointerdown", (event) => {
       if (event.button !== 0) {
         return;
@@ -2379,6 +2577,7 @@ export function tuneMarks(
       drag.y = event.clientY;
       drag.stepped = 0;
       drag.moved = false;
+      drag.pressed = false;
       repaint();
     });
     button.addEventListener("pointermove", (event) => {
@@ -2410,11 +2609,8 @@ export function tuneMarks(
       if (held?.id !== meta.id) {
         return;
       }
-      const wasClick = !drag.moved && event.type === "pointerup";
+      drag.pressed = !drag.moved && event.type === "pointerup";
       held = null;
-      if (wasClick) {
-        togglePopAt(meta, button);
-      }
       repaint();
     };
     button.addEventListener("pointerup", letGo);
@@ -2458,6 +2654,12 @@ export function tuneMarks(
     button.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
+      // At the click, not as the finger lifts: a touch's click lands on what stands under it by then, which would be the menu's own step.
+      if (drag.pressed) {
+        drag.pressed = false;
+        togglePopAt(meta, button);
+        repaint();
+      }
     });
   };
 
@@ -2475,6 +2677,13 @@ export function tuneMarks(
   }
 
   const onDocDown = (event: PointerEvent) => {
+    touched = event.pointerType === "touch";
+    if (touched && !byFinger) {
+      byFinger = true;
+      if (marking) {
+        repaint();
+      }
+    }
     if (!openPop) {
       return;
     }
@@ -2601,6 +2810,9 @@ export function tuneMarks(
       }
       reading = null;
       marking = next;
+      if (switched) {
+        byFinger = touched;
+      }
       observeTarget(next?.el ?? null);
       if (!next || switched) {
         held = null;
