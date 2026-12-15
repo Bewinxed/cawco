@@ -458,6 +458,7 @@ export type SendsContext = Pick<
   | "planChanges"
   | "pulses"
   | "push"
+  | "recapWroteTo"
   | "reconnectingFor"
   | "registry"
   | "sayCompaction"
@@ -2661,6 +2662,11 @@ export const createSends = (ctx: SendsContext) => {
     // and lists it again after a Done.
     if (accepted && byPerson(message.origin)) {
       ctx.db.noteWrote(instanceId, record.acceptedAt);
+    }
+    // Their own words to it put its recap of their return away; another act
+    // of theirs (a pick, an answer, its Catch me up) leaves it standing.
+    if (accepted && message.origin.kind === "human") {
+      ctx.recapWroteTo(instanceId);
     }
     // The send it retries goes first, so a screen folds that row away as
     // this one arrives.

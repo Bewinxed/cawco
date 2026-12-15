@@ -14,6 +14,7 @@
 
 import type { HarnessKind } from "./harness/kinds";
 import type { PermissionMode } from "./harness/modes";
+import type { ReturnRecap } from "./return-recap";
 import type {
   ModeAsk,
   NeutralStatus,
@@ -139,14 +140,8 @@ export interface BlockMetadata {
   /** `init` only, and re-reported every turn: what the session answers tools with. */
   permissionMode?: PermissionMode;
   preTokens?: number;
-  /**
-   * A return's recap line ({@link import("./harness").RETURN_RECAP}): its id
-   * on the session's row, what its button asks the hub to wake the session
-   * by (hub return-recap.ts `wake`).
-   */
-  recapLine?: string;
-  /** That line's send once its button woke the session ({@link import("./return-recap").ReturnRecap.woke}): its uuid. */
-  recapWoke?: string;
+  /** A return's recap, whole ({@link import("./harness").RETURN_RECAP}): its line shows its records with nothing to open. */
+  recap?: ReturnRecap;
   /** A delegate report's one-or-two-sentence outcome, from `finish_item`'s `headline`; the body is the full report. */
   reportHeadline?: string;
   /** Set when a `user.peer` is a delegate's auto-report rather than a hand-off. */

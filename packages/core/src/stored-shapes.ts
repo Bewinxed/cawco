@@ -5868,8 +5868,10 @@ const ReturnRecapShape = /* @__PURE__ */ builtOnUse(() =>
         z.object({ from: z.string(), task: z.string(), to: z.string() })
       ),
       since: z.number(),
+      stands: z.literal(true).optional(),
       waiting: z.array(z.string()),
       woke: z.string().optional(),
+      worked: z.object({ commits: z.number(), turns: z.number() }).optional(),
     }),
     "ReturnRecap",
     "packages/core/src/return-recap.ts"

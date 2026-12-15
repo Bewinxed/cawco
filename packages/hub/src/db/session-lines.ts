@@ -1,6 +1,6 @@
 /** A session's kept notes, by kind (limit, watch, context, machine), and where it moved from. */
 
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, lte, sql } from "drizzle-orm";
 import type { DbCore } from "./core";
 import { instances, type MachineLineKind, sessionLines } from "./schema";
 import type { SessionLineKind } from "./stored-types";
@@ -10,6 +10,9 @@ interface LimitNote {
   content: string;
   id: string;
 }
+
+/** A recap as its row keeps it: when the person put it away, null while it stands over the composer. */
+export type RecapLine = LimitNote & { seenAt: number | null };
 
 /** A machine's line as its row keeps it, with which kind it is. */
 export type MachineLine = LimitNote & { kind: MachineLineKind };
@@ -31,7 +34,7 @@ const CONTEXT_LINES_KEPT = 26;
 /** How many of a session's lines about notices that ended undelivered are kept ({@link DbShape.noteUnsentLine}). */
 const UNSENT_LINES_KEPT = 20;
 
-/** How many of a session's recaps of the person's returns are kept ({@link DbShape.noteRecapLine}). */
+/** How many of the recaps the person put away a session keeps ({@link DbShape.noteRecapLine}); one that stands is kept until they do. */
 // @limit measured: peaked at 8 per session over 12 sessions (session_lines on the hub, to 2026-11-26); kept at twice that
 const RECAP_LINES_KEPT = 16;
 
@@ -78,8 +81,9 @@ export interface SessionLinesDb {
   readonly noteMovedHere: (id: string, line: MovedHere) => void;
   /**
    * Keeps the recap of the person's return on the session's row (core
-   * `RETURN_RECAP`, its `content` the recap as JSON), the last {@link
-   * RECAP_LINES_KEPT}. False when one under its id is kept already, or the
+   * `RETURN_RECAP`, its `content` the recap as JSON), standing over the
+   * composer until they put it away, and the last {@link
+   * RECAP_LINES_KEPT} of those they did. False when one under its id is kept already, or the
    * hub keeps no row for the session.
    */
   readonly noteRecapLine: (id: string, line: LimitNote) => boolean;
@@ -92,7 +96,9 @@ export interface SessionLinesDb {
   /** Keeps a fleet-watch line on the session's row, the last {@link WATCH_LINES_KEPT}. */
   readonly noteWatchLine: (id: string, line: WatchLine) => void;
   /** The recaps of the person's returns kept on the session's row, oldest first. */
-  readonly recapLinesOf: (id: string) => LimitNote[];
+  readonly recapLinesOf: (id: string) => RecapLine[];
+  /** The sessions with a recap standing over their composer. */
+  readonly recapsStanding: () => string[];
   /**
    * Writes `to` over a recap kept on the session's row under `lineId`, only
    * while it still says `from`: what makes one press of its button the only
@@ -105,6 +111,13 @@ export interface SessionLinesDb {
     from: string,
     to: string
   ) => boolean;
+  /**
+   * The person put away the recaps standing on the session that came by
+   * `through`; with none, all of them. Those that stood, by their ids.
+   */
+  readonly seeRecaps: (id: string, at: Date, through?: Date) => string[];
+  /** A recap put away stands again: the person is back and what it says still waits on them. */
+  readonly standRecapAgain: (id: string, lineId: string) => void;
   /** The lines for notices that ended undelivered kept on the session's row, oldest first. */
   readonly unsentLinesOf: (id: string) => LimitNote[];
   /** The fleet-watch lines kept on the session's row, oldest first. */
@@ -127,7 +140,11 @@ export const sessionLinesDb = (core: DbCore): SessionLinesDb => {
       )
       .orderBy(sql`rowid`)
       .all()
-      .map((row) => ({ ...row, at: row.at.getTime() }));
+      .map((row) => ({
+        ...row,
+        at: row.at.getTime(),
+        seenAt: row.seenAt?.getTime() ?? null,
+      }));
 
   /**
    * Keeps a line of a session's, and the last `kept` of its kind, in one
@@ -179,8 +196,13 @@ export const sessionLinesDb = (core: DbCore): SessionLinesDb => {
         }
         return again;
       }
+      // A recap still standing is not history yet: only those put away count.
+      const past =
+        kind === "recap"
+          ? sql`instance_id = ${instanceId} AND kind = ${kind} AND seen_at IS NOT NULL`
+          : sql`instance_id = ${instanceId} AND kind = ${kind}`;
       tx.run(
-        sql`DELETE FROM ${sessionLines} WHERE instance_id = ${instanceId} AND kind = ${kind} AND rowid NOT IN (SELECT rowid FROM ${sessionLines} WHERE instance_id = ${instanceId} AND kind = ${kind} ORDER BY rowid DESC LIMIT ${kept})`
+        sql`DELETE FROM ${sessionLines} WHERE ${past} AND rowid NOT IN (SELECT rowid FROM ${sessionLines} WHERE ${past} ORDER BY rowid DESC LIMIT ${kept})`
       );
       return true;
     });
@@ -253,11 +275,46 @@ export const sessionLinesDb = (core: DbCore): SessionLinesDb => {
         content,
       })),
     recapLinesOf: (id) =>
-      linesOf(id, "recap").map(({ id: lineId, at, content }) => ({
+      linesOf(id, "recap").map(({ id: lineId, at, content, seenAt }) => ({
         id: lineId,
         at,
         content,
+        seenAt,
       })),
+    recapsStanding: () =>
+      db
+        .selectDistinct({ id: sessionLines.instanceId })
+        .from(sessionLines)
+        .where(and(eq(sessionLines.kind, "recap"), isNull(sessionLines.seenAt)))
+        .all()
+        .map((row) => row.id),
+    seeRecaps: (id, at, through) =>
+      db
+        .update(sessionLines)
+        .set({ seenAt: at })
+        .where(
+          and(
+            eq(sessionLines.instanceId, id),
+            eq(sessionLines.kind, "recap"),
+            isNull(sessionLines.seenAt),
+            through ? lte(sessionLines.at, through) : undefined
+          )
+        )
+        .returning({ id: sessionLines.id })
+        .all()
+        .map((row) => row.id),
+    standRecapAgain: (id, lineId) => {
+      db.update(sessionLines)
+        .set({ seenAt: null })
+        .where(
+          and(
+            eq(sessionLines.instanceId, id),
+            eq(sessionLines.kind, "recap"),
+            eq(sessionLines.id, lineId)
+          )
+        )
+        .run();
+    },
     unsentLinesOf: (id) =>
       linesOf(id, "unsent").map(({ id: lineId, at, content }) => ({
         id: lineId,

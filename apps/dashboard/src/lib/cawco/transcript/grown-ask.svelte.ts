@@ -128,6 +128,8 @@ export interface GrownAskParts {
   dock: () => HTMLElement | undefined;
   draft: () => ComposerDraft;
   field: () => HTMLDivElement | null;
+  /** The height of what stands over the ask (the recap of the person's return): room it leaves free. */
+  over: () => number;
   pill: () => HTMLFormElement | undefined;
   /** What else grows out of the pill puts itself away: the ask has it. */
   putAway: () => void;
@@ -263,6 +265,17 @@ export class GrownAsk {
       };
     });
 
+    // What stands over the ask comes, goes or changes height: the ask's room
+    // is what it leaves.
+    $effect(() => {
+      parts.over();
+      untrack(() => {
+        if (this.askBox) {
+          this.askBox.max = this.#askRoom(this.askBox.base);
+        }
+      });
+    });
+
     $effect(() => () => {
       this.#askShape?.remove();
       this.#askShape = null;
@@ -332,7 +345,7 @@ export class GrownAsk {
 
   /**
    * The room over a pill `base` tall the ask can stand in, under the pane's
-   * top: from the pill's foot (the shell's, the pill standing last in it),
+   * top and what stands over the ask, which takes half of it at most: from the pill's foot (the shell's, the pill standing last in it),
    * so it holds while the pill is drawn at another height than it is laid
    * out at.
    */
@@ -349,7 +362,8 @@ export class GrownAsk {
     // In the layout's px: the panel may still be rising out of its scale.
     const foot =
       (shell.getBoundingClientRect().bottom - top) / layoutScale(shell);
-    return Math.max(0, foot - base - gap);
+    const room = Math.max(0, foot - base - gap);
+    return room - Math.min(this.#parts.over(), room / 2);
   }
 
   /** The shape takes the card's height, from wherever it is drawn. */
