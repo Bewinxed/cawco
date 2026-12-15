@@ -2022,10 +2022,10 @@ export function startTune(deps: TuneDeps) {
   ): Promise<void> => {
     // Task 1: the read.
     const said = await readIn(el, live);
-    if (!said) {
+    if (!(said && (await between(live)))) {
       return;
     }
-    // Task 1b: the proofs' reads (the slot, the runner-ups), which need nothing of the host; the parts' winners carry the runner-ups to it.
+    // Task 1b, its own: the proofs' reads (the slot, the runner-ups), which need nothing of the host; the parts' winners carry the runner-ups to it.
     readProofs(envFor(), el, said);
     if (!(await between(live))) {
       return;
@@ -2466,12 +2466,12 @@ export function startTune(deps: TuneDeps) {
     ) ?? null;
 
   /**
-   * Task 4 (3.2 g, proof 4): every write's verdict (a place he picks is
-   * written as he asks, and an agent's change is the agent's). "It wins" is
-   * read from the read; "it moves" on a measure node inside the element,
-   * with its steps resolved there; each in one append.
+   * Task 4 (3.2 g, proof 4): every write's "it wins" (a place he picks is
+   * written as he asks, and an agent's change is the agent's), read from
+   * the read; with the measure jobs its "it moves" takes, which
+   * {@link movedOf} reads in a task of its own.
    */
-  const verdictsOf = (one: Chosen): void => {
+  const verdictsOf = (one: Chosen): MoveJob[] => {
     const chain = chainOf(one.el);
     one.verdicts.clear();
     const writes = offeredSources(one).filter((item) => item.kind === "write");
@@ -2491,7 +2491,11 @@ export function startTune(deps: TuneDeps) {
         jobs.push(job);
       }
     }
-    // Who moves: each proven source's declarations on a measure node inside the element.
+    return jobs;
+  };
+
+  /** Task 4b: who moves, each proven source's declarations on a measure node inside the element (its steps resolved there), in one append; a source whose value doesn't move is beaten. */
+  const movedOf = (one: Chosen, jobs: MoveJob[]): void => {
     const { moved } = measured(one.el, {}, jobs);
     for (const job of jobs) {
       const part = one.parts[Number(job.key.split(":")[0])];
@@ -2581,7 +2585,7 @@ export function startTune(deps: TuneDeps) {
     return true;
   };
 
-  /** Tasks 4 to 7: the steps; the verdicts; what each removable part falls back to; who each source moves; then the selection said. Null once a newer pick began. */
+  /** Tasks 4 to 7: the steps; the verdicts, then who each proven source moves; what each removable part falls back to; each source's reach; then the selection said. Null once a newer pick began. */
   const offer = async (
     one: Chosen,
     live: () => boolean
@@ -2593,7 +2597,12 @@ export function startTune(deps: TuneDeps) {
     if (!live()) {
       return null;
     }
-    verdictsOf(one);
+    const jobs = verdictsOf(one);
+    await nextTask();
+    if (!live()) {
+      return null;
+    }
+    movedOf(one, jobs);
     await nextTask();
     if (!live()) {
       return null;
