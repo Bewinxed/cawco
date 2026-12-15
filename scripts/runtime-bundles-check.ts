@@ -11,6 +11,7 @@
  */
 import {
   buildNextStampLoader,
+  buildPreviewHost,
   buildStageHost,
 } from "../packages/agent/src/stage-host/build";
 import { builtFiles } from "../packages/core/src/file-viewer";
@@ -31,8 +32,9 @@ const bundles = {
   "canvas host": buildCanvasHost,
   "design graph's canvas": buildGraphHost,
   "file viewer": builtFiles,
-  "Next stamp loader": buildNextStampLoader,
+  "preview host": buildPreviewHost,
   "preview scripts": () => Promise.all(PREVIEW_SCRIPTS.map(loadScript)),
+  "stamp loader": buildNextStampLoader,
   "stage host": buildStageHost,
 } as const;
 const failed: string[] = [];
