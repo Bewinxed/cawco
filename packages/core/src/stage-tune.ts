@@ -316,6 +316,15 @@ const LINK = object({
 });
 export type TuneLink = InferOutput<typeof LINK>;
 
+/** What the element computes once something that sets a value is gone: the next rule's declared value, the parent's (`inherited`), or the browser's own (`default`, value empty). */
+const RUNNER_UP = object({
+  kind: picklist(["rule", "inherited", "default"]),
+  value: string(),
+  /** A rule's: the element's classes its selector names (`TuneDeclared`'s `classes`). */
+  classes: optional(array(string())),
+});
+export type TuneRunnerUp = InferOutput<typeof RUNNER_UP>;
+
 /**
  * One group of a property's sides that one declaration sets, as the page's
  * cascade answered it for the clicked element.
@@ -329,22 +338,12 @@ const WINNER = object({
   chain: array(LINK),
   /** Whether another declaration of the property applies to the element at another width (one under a width condition). */
   widths: boolean(),
-  /**
-   * What the element computes once the winning declaration is gone (the
-   * runner-up the page reads, plan 3.2 d): the next rule's declared value,
-   * the parent's (`inherited`), or the browser's own (`default`, value
-   * empty). This line's Remove adds the class that gives it (plan 3.6).
-   */
-  runnerUp: optional(
-    nullable(
-      object({
-        kind: picklist(["rule", "inherited", "default"]),
-        value: string(),
-        /** A rule's: the element's classes its selector names (`TuneDeclared`'s `classes`). */
-        classes: optional(array(string())),
-      })
-    )
-  ),
+  /** The runner-up the page reads (plan 3.2 d), the winning declaration gone. This line's Remove adds the class that gives it (plan 3.6). */
+  runnerUp: optional(nullable(RUNNER_UP)),
+  /** The runner-up with the winning rule's class gone from the element, every rule it brings with it, where that is another: what deleting the class itself gives. */
+  classGone: optional(nullable(RUNNER_UP)),
+  /** A border width's: the line style that hides it (`none`, `hidden`); null where its line is drawn, absent for any other property. */
+  hidden: optional(nullable(string())),
 });
 export type TuneWinner = InferOutput<typeof WINNER>;
 
@@ -436,6 +435,9 @@ export type TuneReachRule = InferOutput<typeof REACH_RULE>;
  * change gives (`[name, value]`, Tailwind's own CSS for a class); `band`
  * the widths they apply at when the write adds a width condition. A step
  * missing from `steps` (and `css`) can't be written at this source.
+ * `typed` is what a value typed by hand declares beside itself once written
+ * here (a border's class sets its line style too), so it is drawn as it
+ * will be written.
  */
 const PREVIEW_RULE = object({
   kind: picklist(["after", "in-place", "inline", "utilities"]),
@@ -444,8 +446,17 @@ const PREVIEW_RULE = object({
   /** For `utilities`: each step's class as Tailwind writes it whole (its conditions too), put at the end of the page's utilities, its class given to the reach's marker. */
   css: record(string(), string()),
   band: nullable(object({ from: nullable(number()), to: nullable(number()) })),
+  typed: array(tuple([string(), string()])),
 });
 export type TunePreviewRule = InferOutput<typeof PREVIEW_RULE>;
+
+/** What a width only drawn declares beside itself (`TunePreviewRule.typed` of an `agent` offer's source): the line that shows it, which the agent's edit gives it too. */
+export const drawnBeside = (property: TuneProperty): [string, string][] => {
+  if (property === "border-width") {
+    return [["border-style", "solid"]];
+  }
+  return property === "outline-width" ? [["outline-style", "solid"]] : [];
+};
 
 /**
  * Why a scope can't be written, in the product's words, with what the
@@ -509,6 +520,24 @@ export type TuneSource = InferOutput<typeof SOURCE>;
  * that stay); `reach` who the deletion moves, each place's.
  */
 const REMOVAL = object({
+  /**
+   * The class the deletion takes off the element, where it deletes a class
+   * (none for a declaration, or a class added): what the element falls back
+   * to is read with every rule of that class gone.
+   */
+  gone: optional(nullable(string())),
+  /** The class that applies again once `gone` is (a merge had dropped it): the element falls back to what it gives. */
+  back: optional(
+    nullable(
+      object({
+        class: string(),
+        /** Each longhand it sets, by its declaration of it: its own name and value. */
+        gives: record(string(), tuple([string(), string()])),
+      })
+    )
+  ),
+  /** An element of the reach that carries other classes than the clicked one may get another class back, which the page can't tell: only those that carry the same fall back as it does. */
+  varies: optional(boolean()),
   at: string(),
   set: string(),
   alone: array(picklist(TUNE_SIDE_NAMES)),
@@ -516,6 +545,8 @@ const REMOVAL = object({
   reach: array(REACH_RULE),
   files: array(string()),
   note: nullable(string()),
+  /** How the page draws and proves the class a keep adds where `step` names one; none for a deletion. */
+  adds: optional(nullable(PREVIEW_RULE)),
   /** Empty for a removal only drawn (an `agent` offer's). */
   plan: string(),
   /** The step a keep writes with `plan` where this line's Remove adds the runner-up's class (plan 3.6) rather than deleting; null for a deletion. */
@@ -1329,6 +1360,8 @@ export interface TunePlan {
   /** The stylesheet the project's Tailwind was loaded from, from the toolchain root; null where none was. */
   tailwind: string | null;
   text: string;
+  /** The class a value typed by hand is written as, where a class is written: `{class}` the property's own for it (`desk:{class}`, under the variants and importance every step's class has), or `{value}` the value in a variable's (`[--btn-gap:{value}]`); empty where a CSS value is written. */
+  typed: string;
   /** What goes in the span for a step: `{step}` stands for the step's text from `keys`. */
   write: string;
 }
@@ -1345,6 +1378,7 @@ const PLAN = object({
   text: string(),
   anchor: object({ start: number(), end: number(), text: string() }),
   write: string(),
+  typed: string(),
   keys: record(string(), string()),
   from: string(),
   property: picklist(TUNE_PROPERTIES),
@@ -1616,9 +1650,15 @@ export const planKeyOf = (plan: TunePlan, token: string): string | null => {
   if (valid === null) {
     return null;
   }
-  return planWritesCssValue(plan)
-    ? valid
-    : arbitraryClassOf(plan.property, plan.sides, valid);
+  if (planWritesCssValue(plan)) {
+    return valid;
+  }
+  const made = arbitraryClassOf(plan.property, plan.sides, valid);
+  return made === null
+    ? null
+    : plan.typed
+        .replace("{class}", made)
+        .replace("{value}", valid.replace(/\s+/gu, "_"));
 };
 
 /** The text a plan writes in its span for the step `token`; null for a token that is none of its steps. */
