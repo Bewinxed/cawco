@@ -641,12 +641,17 @@ import type { TailnetServing } from "./tailnet-https";
  * 130: a project's row drops `newestTask`: a project's Caw is named by its
  *    own title as every session is. A page built for 129 reads it, so it
  *    reloads first.
+ * 131: a return's recap stands over its session's composer until the person
+ *    puts it away (frames `return_recap` and `return_recaps`), and its
+ *    transcript line carries the recap whole (`recap`) where it named the
+ *    line its button woke the session by (`recapLine`, `recapWoke`). A page
+ *    built for 130 draws that button on the line, so it reloads first.
  *
  * Two things hold across every version, because an older page finds its way
  * out through them: the snapshot is `kind: "instances"`, and it carries
  * `protocol`.
  */
-export const WIRE_PROTOCOL = 130;
+export const WIRE_PROTOCOL = 131;
 
 /**
  * The dashboard socket's address parameter a page names the board it holds

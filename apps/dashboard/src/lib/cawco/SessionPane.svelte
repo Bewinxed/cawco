@@ -115,6 +115,7 @@
   import { offersStore } from "./stores/offers.svelte";
   import { plansStore } from "./stores/plans.svelte";
   import { previewsStore } from "./stores/previews.svelte";
+  import { recapsStore } from "./stores/recaps.svelte";
   import {
     loadMcpServers,
     refreshCommands,
@@ -177,12 +178,13 @@
   import { keepDraft } from "./transcript/keep-draft.svelte";
   import ProjectOffer from "./transcript/ProjectOffer.svelte";
   import { parkedAsks } from "./transcript/present";
+  import RecapCard, { recapSays } from "./transcript/RecapCard.svelte";
   import { speakerName } from "./transcript/speaker";
   import Transcript from "./transcript/Transcript.svelte";
   import TranscriptWaiting from "./transcript/TranscriptWaiting.svelte";
   import { trayHasChips } from "./transcript/tray.svelte";
   import { setVoice } from "./turn/voice";
-  import type { WaitingAsk } from "./waiting/rows";
+  import { isAsk, type WaitingAsk } from "./waiting/rows";
   import { servedWaitsOf } from "./waiting/served-waits";
   import { SessionWaiting } from "./waiting/session-waiting.svelte";
   import WaitingCard from "./waiting/WaitingCard.svelte";
@@ -1787,6 +1789,21 @@
   const projectOffer = $derived(offersStore.projectOfferOf(viewId));
   /** The project the offer joined: the card says so where it stood. */
   const projectJoin = $derived(offersStore.projectJoinOf(viewId));
+  /** What happened here while the person was away, until they put it away or write (RecapCard). */
+  const standingRecap = $derived(recapsStore.standingOn(viewId));
+  /**
+   * What waits on the person as the recap lists it: all but the ask the
+   * composer holds right under it, unless that is all it has to say.
+   */
+  const recapWaits = $derived.by(() => {
+    const others = waitList.rows.filter(
+      (row) =>
+        (isAsk(row) ? row.requestId : `parked:${row.key}`) !== composerAskId
+    );
+    return standingRecap && recapSays(standingRecap.recap, others)
+      ? others
+      : waitList.rows;
+  });
 
   /** What this conversation has half-written, whichever composer draws it; docked, the panel's. */
   const draft = untrack(() => docked?.draft) ?? new ComposerDraft();
@@ -2107,6 +2124,10 @@
     onmenu: refreshMenu,
     onstop,
     prompts: offer,
+    recap,
+    get trayStands() {
+      return trayStands;
+    },
     get ask() {
       return composerAsk;
     },
@@ -2222,6 +2243,20 @@
         instanceId={viewId}
         joined={projectJoin}
         offer={projectOffer}
+      />
+    </div>
+  {/if}
+{/snippet}
+
+<!-- The recap of the person's return, over the composer. -->
+{#snippet recap()}
+  {#if standingRecap && recapSays(standingRecap.recap, recapWaits)}
+    <div data-flip>
+      <RecapCard
+        faultOf={waitList.faultOf}
+        onopen={waitList.open}
+        standing={standingRecap}
+        waits={recapWaits}
       />
     </div>
   {/if}
@@ -2358,7 +2393,9 @@
     sending={sends.sending}
     showing={viewId}
     {suggest}
-    trayRows={[{ delegatesOf: viewId, id: viewId, prompts: offer }]}
+    trayRows={[
+      { delegatesOf: viewId, id: viewId, prompts: offer, recap, trayStands },
+    ]}
   />
 {/snippet}
 

@@ -1,17 +1,34 @@
 /**
  * The records the person's return reads (return-recap.ts): each task's move
  * as it happened (`task_moves`), the work items that landed in a stretch,
- * and the sessions that hear of a task.
+ * the sessions that hear of a task, and what each session did itself: the
+ * turns it ended (`completed_turns`) and the commits it made
+ * (`session_commits`).
  */
 
 import { DAY_MS } from "@cawco/core/time";
-import { and, eq, gte, isNotNull, like, lt, lte, or } from "drizzle-orm";
+import {
+  and,
+  count,
+  eq,
+  gte,
+  isNotNull,
+  like,
+  lt,
+  lte,
+  notExists,
+  or,
+  sql,
+} from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import {
+  completedTurns,
   instances,
+  sessionCommits,
   sessionPlanSteps,
   TASK_MOVES_KEPT_DAYS,
   taskMoves,
+  turnUsage,
   workItems,
 } from "./schema";
 
@@ -35,7 +52,15 @@ export interface LandedItem {
   title: string;
 }
 
+/** How many of something a session did. */
+export interface SessionCount {
+  instanceId: string;
+  n: number;
+}
+
 export interface ReturnRecapDb {
+  /** The commits each session made between `from` and `to`, by session. */
+  readonly commitsBetween: (from: Date, to: Date) => SessionCount[];
   /**
    * The sessions that hear of task `taskId` of `projectId`: each whose plan
    * names it or one of its to-dos, and each that started work on it.
@@ -45,22 +70,62 @@ export interface ReturnRecapDb {
   readonly landedBetween: (from: Date, to: Date) => LandedItem[];
   /** The tasks' moves between `from` and `to`, oldest first. */
   readonly movesBetween: (from: Date, to: Date) => TaskMoveRow[];
+  /** Keeps a commit a session made, once, and lets go of those past {@link TASK_MOVES_KEPT_DAYS} days. */
+  readonly noteCommit: (row: typeof sessionCommits.$inferSelect) => void;
   /** Keeps a task's move, and lets go of those past {@link TASK_MOVES_KEPT_DAYS} days. */
   readonly noteMove: (row: TaskMoveRow) => void;
+  /** The turns each session ended between `from` and `to`, its keep-alive pings left out, by session. */
+  readonly turnsBetween: (from: Date, to: Date) => SessionCount[];
 }
+
+/** The instant the rows kept {@link TASK_MOVES_KEPT_DAYS} days reach back to from `at`. */
+const keptSince = (at: Date): Date =>
+  new Date(at.getTime() - TASK_MOVES_KEPT_DAYS * DAY_MS);
 
 export const returnRecapDb = (db: BunSQLiteDatabase): ReturnRecapDb => ({
   noteMove: (row) => {
     db.insert(taskMoves).values(row).onConflictDoNothing().run();
     db.delete(taskMoves)
-      .where(
-        lt(
-          taskMoves.at,
-          new Date(row.at.getTime() - TASK_MOVES_KEPT_DAYS * DAY_MS)
-        )
-      )
+      .where(lt(taskMoves.at, keptSince(row.at)))
       .run();
   },
+  noteCommit: (row) => {
+    db.insert(sessionCommits).values(row).onConflictDoNothing().run();
+    db.delete(sessionCommits)
+      .where(lt(sessionCommits.at, keptSince(row.at)))
+      .run();
+  },
+  commitsBetween: (from, to) =>
+    db
+      .select({ instanceId: sessionCommits.instanceId, n: count() })
+      .from(sessionCommits)
+      .where(and(gte(sessionCommits.at, from), lte(sessionCommits.at, to)))
+      .groupBy(sessionCommits.instanceId)
+      .all(),
+  turnsBetween: (from, to) =>
+    db
+      .select({ instanceId: completedTurns.instanceId, n: count() })
+      .from(completedTurns)
+      .where(
+        and(
+          gte(completedTurns.completedAt, from.toISOString()),
+          lte(completedTurns.completedAt, to.toISOString()),
+          notExists(
+            db
+              .select({ one: sql`1` })
+              .from(turnUsage)
+              .where(
+                and(
+                  eq(turnUsage.instanceId, completedTurns.instanceId),
+                  eq(turnUsage.resultId, completedTurns.resultId),
+                  eq(turnUsage.keepAlive, true)
+                )
+              )
+          )
+        )
+      )
+      .groupBy(completedTurns.instanceId)
+      .all(),
   movesBetween: (from, to) =>
     db
       .select()

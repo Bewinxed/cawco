@@ -1,29 +1,37 @@
 /**
- * THE RETURN'S RECAP (the owner, 2026-11-23, cockpit#8eabb628): as the
- * person comes back from being away (notifications.ts: the rollup of every
- * device's facts went from away to here), the hub draws, in each session
- * that talks with them, one line of what moved of that session's records
- * while they were away (core `RETURN_RECAP`, return-recap.ts `ReturnRecap`):
+ * THE RETURN'S RECAP (the owner, 2026-11-23, cockpit#8eabb628; its card,
+ * ask_f918ff45, 2026-12-15): as the person comes back from being away
+ * (notifications.ts: the rollup of every device's facts went from away to
+ * here), the hub keeps, in each session that talks with them, what happened
+ * in it while they were away (core `RETURN_RECAP`, return-recap.ts
+ * `ReturnRecap`):
  *
  * - what of it waits on them now: its items in Needs you (artifacts/lane.ts)
  *   and its open asks (asks.ts);
  * - the tasks its plan names, or that work it started was an attempt at,
  *   whose stage moved (`task_moves`), from the stage they left first to the
  *   one they stand in;
- * - the work it started that landed (its work item's commit and headline).
+ * - the work it started that landed (its work item's commit and headline);
+ * - what it did itself: the turns it ended (`completed_turns`) and the
+ *   commits its shell made (`session_commits`, session-commits.ts).
  *
  * A delegate's records are its starter's: said in the nearest session up
- * the chain that talks with the person.
+ * the chain that talks with the person. Its own turns and commits are not:
+ * its landing says them.
  *
  * Built from the hub's own records, never a session's words, and no turn is
- * sent to anyone as it is drawn: the line's button, pressed, sends its
- * session one ({@link wake}), the person's act, once. Every return draws it
- * in each such session that has any of these (PRD §5.5, "has something of the stretch: what of the session waits
- * on them now, …"): a wait raised before they left still waits on them, so
- * it is said on every return, at the foot of the transcript they come back
- * to, unless the line the last return drew there still stands at the foot
- * saying the same ({@link saidAlready}). Kept on the session's row (`session_lines` kind `recap`), so a later
- * read of its transcript draws it where it landed.
+ * sent to anyone as it is drawn: Catch me up, pressed, sends its session
+ * one ({@link wake}), the person's act, once. Every return draws it in each
+ * such session that has any of these (PRD §5.5).
+ *
+ * It is shown twice. Its line in the transcript stands where it happened
+ * (`session_lines` kind `recap`), so a later read draws it there. And until
+ * the person puts it away, by its Close or by writing to the session
+ * (`seen_at`), it stands as a card over the composer ({@link standing}):
+ * one card a session, what its recaps not yet put away say together (core
+ * `standingRecap`), so a return that never opened the session loses
+ * nothing. A return with nothing more to say than the one still standing
+ * draws none ({@link saidAlready}).
  */
 
 import type { ArtifactNeed } from "@cawco/core/artifact-needs";
@@ -32,7 +40,11 @@ import { askLink } from "@cawco/core/asks";
 import { RETURN_RECAP } from "@cawco/core/harness";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { sessionLink, taskLink } from "@cawco/core/references";
-import type { ReturnRecap } from "@cawco/core/return-recap";
+import {
+  type ReturnRecap,
+  type StandingRecap,
+  standingRecap,
+} from "@cawco/core/return-recap";
 import { ReturnRecapSchema } from "@cawco/core/stored-shapes";
 import { returnRecapWords } from "@cawco/core/words/return-recap";
 import { ElysiaStatus, problem } from "elysia";
@@ -40,6 +52,8 @@ import type { PersonsSend } from "./caw";
 import type { HubLineMessage } from "./compaction";
 import type { DbShape } from "./db";
 import type { AwayStretch } from "./db/presence";
+import type { SessionCount } from "./db/return-recap";
+import type { RecapLine } from "./db/session-lines";
 import { talksWithPerson } from "./roles";
 import type { createSends } from "./sends";
 
@@ -50,8 +64,11 @@ export interface ReturnRecapDeps {
     | "getInstancesByIds"
     | "noteRecapLine"
     | "recapLinesOf"
+    | "recapsStanding"
     | "returnRecap"
     | "rewriteRecapLine"
+    | "seeRecaps"
+    | "standRecapAgain"
     | "taskIndex"
   >;
   /** Draws a line of the hub's in a session's transcript, live (transcripts.ts `line`). */
@@ -64,23 +81,9 @@ export interface ReturnRecapDeps {
     said: Extract<PersonsSend, { by: "act" }>,
     uuid: string
   ) => ReturnType<ReturnType<typeof createSends>["deliverSend"]>;
+  /** The recap standing over a session's composer, told to every screen; null once none does. */
+  stands: (row: InstanceRow, recap: StandingRecap | null) => void;
 }
-
-/**
- * The recap of a return as its row keeps the line (core `RETURN_RECAP`):
- * the same on the live stream and a later transcript read.
- */
-export const recapLine = (
-  row: { sessionId: string | null },
-  line: { at: number; id: string; content: string }
-): HubLineMessage => ({
-  type: "system",
-  subtype: RETURN_RECAP,
-  uuid: line.id,
-  session_id: row.sessionId ?? "",
-  content: line.content,
-  timestamp: new Date(line.at).toISOString(),
-});
 
 /** A recap as its line keeps it (JSON); null for content that is none. */
 const recapOf = (content: string): ReturnRecap | null => {
@@ -91,6 +94,29 @@ const recapOf = (content: string): ReturnRecap | null => {
     return null;
   }
 };
+
+/** A standing recap's line, marked so (core `ReturnRecap.stands`). */
+const standingContent = (content: string): string => {
+  const recap = recapOf(content);
+  return recap ? JSON.stringify({ ...recap, stands: true }) : content;
+};
+
+/**
+ * The recap of a return as its row keeps the line (core `RETURN_RECAP`),
+ * saying whether it stands over the composer: the same on the live stream
+ * and a later transcript read.
+ */
+export const recapLine = (
+  row: { sessionId: string | null },
+  line: RecapLine
+): HubLineMessage => ({
+  type: "system",
+  subtype: RETURN_RECAP,
+  uuid: line.id,
+  session_id: row.sessionId ?? "",
+  content: line.seenAt === null ? standingContent(line.content) : line.content,
+  timestamp: new Date(line.at).toISOString(),
+});
 
 export const createReturnRecap = (deps: ReturnRecapDeps) => {
   const { db } = deps;
@@ -158,15 +184,12 @@ export const createReturnRecap = (deps: ReturnRecapDeps) => {
   /**
    * The recaps of the stretch from `since` to `back`, by the session each is
    * drawn in ({@link saidIn}), gathered from the records: each such session
-   * that has anything waiting on the person, a task moved or work landed.
+   * that has anything waiting on the person, a task moved, work landed, or
+   * a turn or commit of its own.
    */
   const recapsOf = (since: Date, back: Date): Map<string, ReturnRecap> => {
     const recaps = new Map<string, ReturnRecap>();
-    const of = (instanceId: string): ReturnRecap | undefined => {
-      const row = saidIn(instanceId);
-      if (!row) {
-        return;
-      }
+    const at = (row: InstanceRow): ReturnRecap => {
       const made = recaps.get(row.id) ?? {
         since: since.getTime(),
         back: back.getTime(),
@@ -176,6 +199,25 @@ export const createReturnRecap = (deps: ReturnRecapDeps) => {
       };
       recaps.set(row.id, made);
       return made;
+    };
+    const of = (instanceId: string): ReturnRecap | undefined => {
+      const row = saidIn(instanceId);
+      return row ? at(row) : undefined;
+    };
+    /** Each session's own count of `what`, where it goes on; a delegate's is its landing's to say. */
+    const did = (
+      what: "turns" | "commits",
+      counts: readonly SessionCount[]
+    ) => {
+      for (const { instanceId, n } of counts) {
+        const row = goingOn(instanceId);
+        // A summary's internal worker is on no screen.
+        if (row && talksWithPerson(row) && row.kind !== "summariser") {
+          const one = at(row);
+          one.worked ??= { turns: 0, commits: 0 };
+          one.worked[what] += n;
+        }
+      }
     };
     // An ask routed to its asker's parent is that session's to answer, off
     // the person's screens (core asks.ts `routedTo`): nothing waits on them.
@@ -208,53 +250,86 @@ export const createReturnRecap = (deps: ReturnRecapDeps) => {
         headline: item.headline,
       });
     }
+    did("turns", db.returnRecap.turnsBetween(since, back));
+    did("commits", db.returnRecap.commitsBetween(since, back));
     return recaps;
   };
 
-  /**
-   * Whether the session's newest recap already says `recap` where the person
-   * reads: it holds the same waits and this one has no task moved and no
-   * work landed, and nothing of the session moved since it was drawn (no
-   * activity, turn end or send of his after it, no turn under way), so it
-   * still stands at the foot. An
-   * idle session waiting on them otherwise stacked one identical line per
-   * return (five returns, five lines "While you were away: 1 waiting on
-   * you" one under another, scratch stack 2026-12-14).
-   */
-  const saidAlready = (row: InstanceRow, recap: ReturnRecap): boolean => {
-    if (recap.moved.length > 0 || recap.landed.length > 0) {
-      return false;
-    }
-    const newest = db
-      .recapLinesOf(row.id)
-      .reduce<{ at: number; content: string } | undefined>(
-        (last, one) => (last && last.at >= one.at ? last : one),
-        undefined
-      );
-    if (!newest || row.status === "running") {
-      return false;
-    }
-    // Its last word, its turn's end, his send to it: any after the line
-    // put rows under it.
-    const moved = Math.max(
-      ...[row.updatedAt, row.turnEndedAt, row.wroteAt].map((at) =>
-        at ? new Date(at).getTime() : 0
-      )
-    );
-    const said = recapOf(newest.content);
-    return (
-      said !== null &&
-      moved <= newest.at &&
-      said.waiting.length === recap.waiting.length &&
-      recap.waiting.every((link) => said.waiting.includes(link))
-    );
+  /** The recap standing over session `instanceId`'s composer; null with none. */
+  const standingOf = (instanceId: string): StandingRecap | null => {
+    const open = db.recapLinesOf(instanceId).flatMap((line) => {
+      const recap = line.seenAt === null ? recapOf(line.content) : null;
+      return recap ? [{ line: line.id, recap }] : [];
+    });
+    const recap = standingRecap(open.map((one) => one.recap));
+    const newest = open.at(-1);
+    return recap && newest ? { instanceId, line: newest.line, recap } : null;
   };
 
-  /** Draws `recap` in session `instanceId`'s transcript, once: kept on its row, then live. Whether it was drawn. */
+  /** Tells every screen what stands over `row`'s composer now, and `moved`, the lines that came to stand or were put away. */
+  const sayStanding = (row: InstanceRow, moved: readonly string[]): void => {
+    for (const line of db.recapLinesOf(row.id)) {
+      if (moved.includes(line.id)) {
+        deps.line(row, recapLine(row, line));
+      }
+    }
+    deps.stands(row, standingOf(row.id));
+  };
+
+  /** The person is done with what stood over `row`'s composer, up to `through`. */
+  const seen = (row: InstanceRow, through?: Date): void => {
+    const moved = db.seeRecaps(row.id, new Date(), through);
+    if (moved.length > 0) {
+      sayStanding(row, moved);
+    }
+  };
+
+  /** Whether `recap` is only what waits on the person: nothing of it happened. */
+  const onlyWaits = (recap: ReturnRecap): boolean =>
+    recap.moved.length === 0 && recap.landed.length === 0 && !recap.worked;
+
+  /**
+   * The session's newest recap when it already says `recap`: the same waits
+   * and nothing that happened since. Drawn again it would be one identical
+   * line per return (five returns, five lines "While you were away: 1
+   * waiting on you" one under another, scratch stack 2026-12-14). One the
+   * person put away says it only when the waits were all it said: what
+   * moved, landed or was done in it they have read.
+   */
+  const saidAlready = (
+    row: InstanceRow,
+    recap: ReturnRecap
+  ): RecapLine | undefined => {
+    const newest = db.recapLinesOf(row.id).at(-1);
+    const said = newest ? recapOf(newest.content) : null;
+    return newest &&
+      said &&
+      onlyWaits(recap) &&
+      (newest.seenAt === null || onlyWaits(said)) &&
+      said.waiting.length === recap.waiting.length &&
+      recap.waiting.every((link) => said.waiting.includes(link))
+      ? newest
+      : undefined;
+  };
+
+  /**
+   * `recap` stands over session `instanceId`'s composer, its line kept on
+   * its row, then live. Whether anything changed on a screen: one that
+   * stands and says it already is left; one put away that does stands again.
+   */
   const draw = (instanceId: string, recap: ReturnRecap): boolean => {
     const [row] = db.getInstancesByIds([instanceId]);
-    if (!row || saidAlready(row, recap)) {
+    if (!row) {
       return false;
+    }
+    const said = saidAlready(row, recap);
+    if (said?.seenAt === null) {
+      return false;
+    }
+    if (said) {
+      db.standRecapAgain(row.id, said.id);
+      sayStanding(row, [said.id]);
+      return true;
     }
     const line = {
       at: recap.back,
@@ -264,19 +339,19 @@ export const createReturnRecap = (deps: ReturnRecapDeps) => {
     if (!db.noteRecapLine(row.id, line)) {
       return false;
     }
-    deps.line(row, recapLine(row, line));
+    sayStanding(row, [line.id]);
     return true;
   };
 
   /**
-   * The person pressed the button on the recap `lineId` drawn in session
-   * `instanceId`: the session is sent one turn, their act in the hub's fixed
+   * The person pressed Catch me up on the card of session `instanceId`,
+   * whose newest recap is `lineId`: the session is sent one turn, their act in the hub's fixed
    * words, asking it to tell them in its reply what it held for them while
    * they were away. The line keeps the send it made ({@link ReturnRecap.woke}),
    * written before the send goes and only over the line as it was read, so
    * a second press, from this screen or another, sends nothing; a send the
-   * hub refused puts it back as it was. Said again live, so every screen
-   * drops the button. The send's uuid, or the refusal.
+   * hub refused puts it back as it was. The card stands on, told again to
+   * every screen, so each drops the button. The send's uuid, or the refusal.
    */
   const wake = (instanceId: string, lineId: string) => {
     const [row] = db.getInstancesByIds([instanceId]);
@@ -317,12 +392,42 @@ export const createReturnRecap = (deps: ReturnRecapDeps) => {
       db.rewriteRecapLine(row.id, line.id, woken.content, line.content);
       return sent;
     }
-    deps.line(row, recapLine(row, woken));
+    sayStanding(row, []);
     return { send: uuid };
+  };
+
+  /**
+   * The person put session `instanceId`'s card away as it stood at the
+   * recap `lineId`: every recap up to it is seen, and one drawn since stands.
+   */
+  const putAway = (instanceId: string, lineId: string) => {
+    const [row] = db.getInstancesByIds([instanceId]);
+    const line = row
+      ? db.recapLinesOf(row.id).find((one) => one.id === lineId)
+      : undefined;
+    if (!(row && line)) {
+      return problem(404, {
+        code: "recap-gone",
+        detail: returnRecapWords.gone,
+      });
+    }
+    seen(row, new Date(line.at));
+    return { seen: line.id };
   };
 
   return {
     wake,
+    putAway,
+    /** The person wrote to session `instanceId`: what stood over its composer is put away. */
+    wrote(instanceId: string): void {
+      const [row] = db.getInstancesByIds([instanceId]);
+      if (row) {
+        seen(row);
+      }
+    },
+    /** Every recap standing over a session's composer (the dashboard's greeting). */
+    standing: (): StandingRecap[] =>
+      db.recapsStanding().flatMap((id) => standingOf(id) ?? []),
     /** The person came back (`stretch`, its `backAt` just set): each session's recap of it is drawn, once per return. */
     returned(stretch: AwayStretch): void {
       const { awaySince, backAt } = stretch;
@@ -334,7 +439,7 @@ export const createReturnRecap = (deps: ReturnRecapDeps) => {
         draw(instanceId, recap)
       ).length;
       console.log(
-        `[presence] the person is back after away since ${awaySince.toISOString()}: a recap drawn in ${drawn} session(s), from the records; ${recaps.size - drawn} more still showing the same at their foot`
+        `[presence] the person is back after away since ${awaySince.toISOString()}: a recap drawn in ${drawn} session(s), from the records; ${recaps.size - drawn} more still standing with the same`
       );
     },
   };
