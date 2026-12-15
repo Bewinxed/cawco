@@ -24,7 +24,7 @@ import {
 } from "./source";
 
 /** The folders no source is read from: installs, builds, tools' own. */
-const SKIPPED = new Set([
+export const SKIPPED: ReadonlySet<string> = new Set([
   "node_modules",
   ".git",
   ".svelte-kit",
@@ -60,7 +60,12 @@ export function forgetCallers(file?: string): void {
   }
 }
 
-function walkSources(dir: string, into: string[] = []): string[] {
+/** Every file under `dir` whose name `named` matches, outside {@link SKIPPED}. */
+export function walkFiles(
+  dir: string,
+  named: RegExp,
+  into: string[] = []
+): string[] {
   try {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const { name } = entry;
@@ -69,8 +74,8 @@ function walkSources(dir: string, into: string[] = []): string[] {
       }
       const path = join(dir, name);
       if (entry.isDirectory()) {
-        walkSources(path, into);
-      } else if (entry.isFile() && SOURCE.test(name)) {
+        walkFiles(path, named, into);
+      } else if (entry.isFile() && named.test(name)) {
         into.push(path);
       }
     }
@@ -83,7 +88,7 @@ function walkSources(dir: string, into: string[] = []): string[] {
 function sourceFiles(root: string): string[] {
   let list = filesByRoot.get(root);
   if (!list) {
-    list = walkSources(root);
+    list = walkFiles(root, SOURCE);
     filesByRoot.set(root, list);
   }
   return list;

@@ -117,7 +117,7 @@ const NARROW = { from: null, to: 640 };
 const source = (
   at: string,
   steps: TuneStep[],
-  reach: { here: number; graph: number; beyond?: string[] },
+  beyond: string[] = [],
   note: string | null = null,
   widths: Pick<TuneReached, "beaten" | "covers"> = {
     covers: NARROW,
@@ -129,10 +129,8 @@ const source = (
   set,
   note,
   ...widths,
-  here: reach.here,
-  graph: reach.graph,
-  beyond: reach.beyond ?? [],
-  files: [at.split(":")[0] ?? at, ...(reach.beyond ?? [])],
+  beyond,
+  files: [at.split(":")[0] ?? at, ...beyond],
   plan: JSON.stringify({ at }),
   steps: tokensOf(steps),
 });
@@ -169,8 +167,6 @@ const refused = (
       note: null,
       covers: { from: null, to: null },
       beaten: null,
-      here: 1,
-      graph: 1,
       beyond: [],
       files: [],
       plan: "",
@@ -203,8 +199,6 @@ const removeAt = (
         beyond: first.beyond,
         covers: first.covers,
         files: first.files,
-        graph: first.graph,
-        here: first.here,
         plan: first.plan,
       },
     ],
@@ -238,7 +232,7 @@ const part = (
 });
 
 const tileBranch = (steps: TuneStep[]) =>
-  writes(source(ITEM, steps, { here: 3, graph: 3 }, TILES_NOTE));
+  writes(source(ITEM, steps, [], TILES_NOTE));
 
 const surfaceProps = (
   scopeOf: (steps: TuneStep[]) => TuneOffers["change"],
@@ -352,23 +346,18 @@ export function optionTile(blocked: TileBlocked = "none"): TuneSelection {
       : tileBranch(SPACING);
   const radiusLine =
     blocked === "twice"
-      ? writes(
-          source(TILES, RADIUS, { here: 3, graph: 3 }),
-          source(ITEM, RADIUS, { here: 3, graph: 3 })
-        )
-      : writes(source(TILES, RADIUS, { here: 3, graph: 3 }));
+      ? writes(source(TILES, RADIUS), source(ITEM, RADIUS))
+      : writes(source(TILES, RADIUS));
   // Every use at a phone's width and up writes a band of the tile's rule in the components layer, which the tile's own desk corner class wins over from 900 px.
   const chip =
     blocked === "beaten"
       ? writes(
-          source(TILE_RULE, RADIUS, { here: 3, graph: 3 }, null, {
+          source(TILE_RULE, RADIUS, [], null, {
             covers: { from: 640, to: null },
             beaten: { by: "desk:rounded-xl", from: 900 },
           })
         )
-      : writes(
-          source(CHIP, RADIUS, { here: 3, graph: 5, beyond: BEYOND_CHIP })
-        );
+      : writes(source(CHIP, RADIUS, BEYOND_CHIP));
   return {
     id: `tile-${blocked}`,
     ladder: { parent: true, child: true },
@@ -400,7 +389,7 @@ export function optionTile(blocked: TileBlocked = "none"): TuneSelection {
             "0px",
             null,
             {
-              line: writes(source(TILES, SPACING, { here: 3, graph: 3 })),
+              line: writes(source(TILES, SPACING)),
               every: refused(
                 "reset",
                 tuneWords.reset("margin", "*, ::file-selector-button"),
@@ -448,10 +437,8 @@ export function optionTile(blocked: TileBlocked = "none"): TuneSelection {
         steps: TYPE,
         parts: [
           part("all", ["all"], "text-base", "14px", "--text-base", {
-            line: writes(source(TILES, TYPE, { here: 3, graph: 3 })),
-            every: writes(
-              source(CHIP, TYPE, { here: 3, graph: 5, beyond: BEYOND_CHIP })
-            ),
+            line: writes(source(TILES, TYPE)),
+            every: writes(source(CHIP, TYPE, BEYOND_CHIP)),
           }),
         ],
       },
@@ -460,19 +447,15 @@ export function optionTile(blocked: TileBlocked = "none"): TuneSelection {
         steps: INK,
         parts: [
           part("all", ["all"], "text-tx", "var(--color-tx)", "--color-tx", {
-            line: writes(source(TILES, INK, { here: 3, graph: 3 })),
-            every: writes(
-              source(CHIP, INK, { here: 3, graph: 5, beyond: BEYOND_CHIP })
-            ),
+            line: writes(source(TILES, INK)),
+            every: writes(source(CHIP, INK, BEYOND_CHIP)),
           }),
         ],
       },
       ...surfaceProps(
         (steps) => ({
-          line: writes(source(TILES, steps, { here: 3, graph: 3 })),
-          every: writes(
-            source(CHIP, steps, { here: 3, graph: 5, beyond: BEYOND_CHIP })
-          ),
+          line: writes(source(TILES, steps)),
+          every: writes(source(CHIP, steps, BEYOND_CHIP)),
         }),
         {
           bg: {
@@ -501,20 +484,15 @@ export function optionTile(blocked: TileBlocked = "none"): TuneSelection {
 
 const BUTTON_XS = "src/lib/components/ui/button/button.svelte:51";
 const RETRY = "src/lib/cawco/project/settings/RowFault.svelte:172";
-const retrySite = (steps: TuneStep[]) =>
-  writes(source(RETRY, steps, { here: 1, graph: 1 }));
+const retrySite = (steps: TuneStep[]) => writes(source(RETRY, steps));
 const xsEvery = (steps: TuneStep[]) =>
   writes(
-    source(BUTTON_XS, steps, {
-      here: 1,
-      graph: 1,
-      beyond: [
-        "src/lib/cawco/transcript/CopyButton.svelte",
-        "src/lib/cawco/preview/PinCard.svelte",
-        "src/lib/cawco/tasks/TaskRow.svelte",
-        "src/lib/cawco/side/TrayChip.svelte",
-      ],
-    })
+    source(BUTTON_XS, steps, [
+      "src/lib/cawco/transcript/CopyButton.svelte",
+      "src/lib/cawco/preview/PinCard.svelte",
+      "src/lib/cawco/tasks/TaskRow.svelte",
+      "src/lib/cawco/side/TrayChip.svelte",
+    ])
   );
 
 /** Retry change under a refused pick: the kit's extra-small ghost button, its padding across `px-2` (8px), off the house steps. */
@@ -690,7 +668,7 @@ export function benchElement(
   at: string
 ): TuneSelection {
   const scopeOf = (steps: TuneStep[]) => {
-    const reach = writes(source(at, steps, { here: 1, graph: 1 }));
+    const reach = writes(source(at, steps));
     return { line: reach, every: reach };
   };
   return {
@@ -846,7 +824,7 @@ export function railBadge(id: string, name: string, at: string): TuneSelection {
     source(
       `${BADGE}:${line}`,
       INK,
-      { here: 1, graph: 41, beyond: BADGE_USERS },
+      BADGE_USERS,
       tuneWords.variantIs("variant", variant),
       EVERY_WIDTH,
       "text-tx"
@@ -855,14 +833,7 @@ export function railBadge(id: string, name: string, at: string): TuneSelection {
     option(14, "default"),
     option(17, "raised"),
     option(19, "outline"),
-    source(
-      RAIL_HEAD,
-      INK,
-      { here: 1, graph: 1 },
-      tuneWords.passedIn,
-      EVERY_WIDTH,
-      "text-tx"
-    ),
+    source(RAIL_HEAD, INK, [], tuneWords.passedIn, EVERY_WIDTH, "text-tx"),
   ];
   const places: Offer = {
     kind: "places",
@@ -899,14 +870,7 @@ export function railBadge(id: string, name: string, at: string): TuneSelection {
 export function railRow(id: string, name: string, at: string): TuneSelection {
   const base = benchElement(id, name, at);
   const every = writes(
-    source(
-      "src/design.css:3929",
-      SPACING,
-      { here: 6, graph: 6 },
-      null,
-      EVERY_WIDTH,
-      "pl-space-3"
-    )
+    source("src/design.css:3929", SPACING, [], null, EVERY_WIDTH, "pl-space-3")
   );
   const line = refused(
     "beaten",
