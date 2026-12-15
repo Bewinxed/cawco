@@ -87,7 +87,7 @@ import {
 } from "@cawco/core/words/tune";
 import { deepElementAt, frameWindows } from "./frames";
 import { traceTuned } from "./page-hub";
-import { reactClasses } from "./react-place";
+import { reactClasses, reactDrew } from "./react-place";
 import {
   type Built,
   Cascade,
@@ -155,6 +155,8 @@ export interface TuneDeps {
   shadow: ShadowRoot;
   /** A Django, Rails or Laravel page PortBay's stamper placed nothing of (core `TUNE_STAMPER_DATA`): its engine, whose stamper every brief names; null for any other. */
   stamper: TuneStamperEngine | null;
+  /** Why the page's dev server runs with no stamp (core `TUNE_UNSTAMPED_DATA`); null where it stamps. */
+  unstamped: string | null;
 }
 
 const GLIDE_ATTR = "data-cawco-tune-glide";
@@ -2475,6 +2477,20 @@ export function startTune(deps: TuneDeps) {
   };
 
   /**
+   * Why no place names `el`, in words: its page's dev server runs with no
+   * stamp (which neither React's fibers nor a Vue library's component
+   * needs); else what draws it, and the place it stands in (`around`); else
+   * that it has no line.
+   */
+  const unplacedOf = (el: Element, around: TuneStamp | null): string => {
+    const library = drawnByOf(el);
+    if (deps.unstamped && !library && !reactDrew(el)) {
+      return words.unstamped(deps.unstamped);
+    }
+    return around ? words.drawnBy(library, placeSaid(around)) : words.noLine;
+  };
+
+  /**
    * What the host is asked of `el`'s parts, with the element's own place;
    * null, with why, where it has none: its nearest stamped ancestor (its
    * anchor) is another element, which the brief names. A place React's fibers give is read to its end first (each
@@ -2491,16 +2507,9 @@ export function startTune(deps: TuneDeps) {
     tuneAsk: TuneAsk | null;
   }> => {
     const { anchor, places, stamp } = await placedAt(el);
-    if (!(anchor && stamp)) {
-      return { anchor, said: words.noLine, tuneAsk: null };
-    }
-    if (anchor !== el) {
-      // No place names the element itself: its ancestor's is another element's, so the host is not asked at it. What draws it, and where.
-      return {
-        anchor,
-        said: words.drawnBy(drawnByOf(el), placeSaid(stamp)),
-        tuneAsk: null,
-      };
+    if (anchor !== el || !stamp) {
+      // No place names the element itself: its ancestor's is another element's, so the host is not asked at it.
+      return { anchor, said: unplacedOf(el, stamp), tuneAsk: null };
     }
     const handers = handersOf(el, said);
     const built = cascade.fresh(el.ownerDocument)?.built;
@@ -2511,11 +2520,10 @@ export function startTune(deps: TuneDeps) {
       said: "",
       tuneAsk: {
         stamp,
-        calls: callsOf(anchor),
+        calls: callsOf(el),
         tag: el.localName,
         classes: [...el.classList],
-        attributeClasses:
-          anchor === el ? (svelteClasses(el) ?? reactClasses(el)) : null,
+        attributeClasses: svelteClasses(el) ?? reactClasses(el),
         width: widthOf(el),
         across: flow[0] === "l" || flow[0] === "r",
         winners: parts.flatMap((part) => part.winner ?? []),
@@ -2526,7 +2534,7 @@ export function startTune(deps: TuneDeps) {
               [...built.reads].map(([name, by]) => [name, [...by]])
             )
           : {},
-        runtime: [...new Set([anchor, ...handers].flatMap(runtimePlaces))],
+        runtime: [...new Set([el, ...handers].flatMap(runtimePlaces))],
         ...(places.length > 0 ? { places } : {}),
         ...(loaded === undefined ? {} : { loaded: Math.floor(loaded) }),
       },
