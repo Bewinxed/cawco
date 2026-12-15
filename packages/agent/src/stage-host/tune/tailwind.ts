@@ -330,16 +330,46 @@ function inlinedToken(
 
 const THEME_READ = /var\((--[\w-]+)\)/gu;
 
+const REGISTERED = /@property\s+(--[\w-]+)\s*\{([^{}]*)\}/gu;
+const INITIAL_VALUE = /initial-value:\s*([^;}]+)/u;
+
+/** The value class `candidate` registers its variable `name` with (`solid` for `border-2`'s `--tw-border-style`), in the `@property` its CSS brings; null for none. */
+function registeredValueOf(
+  tw: Tailwind,
+  candidate: string,
+  name: string
+): string | null {
+  for (const [, registered, body] of (cssOf(tw, candidate) ?? "").matchAll(
+    REGISTERED
+  )) {
+    if (registered === name) {
+      return body?.match(INITIAL_VALUE)?.[1]?.trim() ?? null;
+    }
+  }
+  return null;
+}
+
 /**
- * CSS a class prints, each theme token it reads given its theme value in
- * place of a variable the page may not have (Tailwind v4 writes a theme
- * variable into the page only once some class the build met uses it): a
- * preview of a step no class used yet draws its value, not nothing.
+ * CSS the page draws before its stylesheet has it, each variable it reads
+ * given the value it will have there, for a page that doesn't have it yet:
+ * Tailwind v4 writes a theme variable only once some class the build met
+ * uses it, and a class's own variables (`candidate`'s) come with the
+ * class. A step no class used yet draws its value, not nothing.
  */
-export const withThemeValues = (tw: Tailwind, css: string): string =>
+export const withThemeValues = (
+  tw: Tailwind,
+  css: string,
+  candidate: string | null = null,
+  within: readonly string[] = []
+): string =>
   css.replace(THEME_READ, (read, name: string) => {
-    const value = themeValueOf(tw, name);
-    return value === null ? read : `var(${name}, ${value})`;
+    const value = within.includes(name)
+      ? null
+      : (themeValueOf(tw, name) ??
+        (candidate === null ? null : registeredValueOf(tw, candidate, name)));
+    return value === null
+      ? read
+      : `var(${name}, ${withThemeValues(tw, value, candidate, [...within, name])})`;
   });
 
 /** A theme token's value as the project's theme declares it (`8px` for `--radius-sm`); null for a token the theme doesn't declare. */

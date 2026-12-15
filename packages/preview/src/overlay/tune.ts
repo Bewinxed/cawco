@@ -85,6 +85,7 @@ import { deepElementAt, frameWindows } from "./frames";
 import { traceTuned } from "./page-hub";
 import { reactClasses } from "./react-place";
 import {
+  type Built,
   Cascade,
   type Declaration,
   glideRule,
@@ -1212,6 +1213,19 @@ const tuneLinkOf = (el: Element, link: Link, at: number): TuneLink => ({
   bearer: ((bearer) => (bearer ? holderOf(bearer) : null))(bearerOf(link)),
 });
 
+/** The elements that hand `el` the values it reads: each one it inherits from, and each that carries the class that styles it. */
+const handersOf = (el: Element, said: Read): Element[] => [
+  ...new Set(
+    [...said.answers.values()].flatMap((answer) =>
+      answer.links.flatMap((link) =>
+        [link.holder, bearerOf(link)].filter(
+          (one): one is Element => one !== null && one !== el
+        )
+      )
+    )
+  ),
+];
+
 /** The elements a part's walk passed: the element, and where it inherits, each ancestor up to its holder. */
 function walkedOf(el: Element, part: ChosenPart): Element[] {
   const holder = part.answer.links[0]?.holder ?? null;
@@ -1627,6 +1641,8 @@ interface FallbackAsk {
   fallback: Fallback;
   longhand: string;
   p: number;
+  /** The deletion that gives it; undefined where each scope adds a class that gives the same. */
+  removal: TuneRemoval | undefined;
 }
 
 /** Every removable part set on the element itself, with its fallback from the read's runner-up (3.2 d). */
@@ -1648,13 +1664,9 @@ function fallbackAsks(one: Chosen): FallbackAsk[] {
     const deletes = offers.find(
       (offer) => offer.kind === "write" && !addedOf(offer.sources[0])
     );
-    const fallback = fallsTo(
-      one.el,
-      part.longhand,
-      deletes?.sources[0],
-      one.read
-    );
-    return fallback ? [{ fallback, longhand: part.longhand, p }] : [];
+    const removal = deletes?.sources[0];
+    const fallback = fallsTo(one.el, part.longhand, removal, one.read);
+    return fallback ? [{ fallback, longhand: part.longhand, p, removal }] : [];
   });
 }
 
@@ -1696,13 +1708,16 @@ const setLonghands = (change: TuneChange): string[] =>
     : change.sides
   ).map((side) => longhandOf(change.property, side));
 
-/** Of what a gate's element falls back to on every side, the sides a Remove takes. */
+/** Of what a gate's element falls back to on every side, the sides a Remove takes; and what goes with the class, where the class goes whole. */
 const takenOf = (
   change: TuneChange,
   gives: [string, string][]
 ): [string, string][] => {
   const longhands = setLonghands(change);
-  return gives.filter(([longhand]) => longhands.includes(longhand));
+  const whole = longhands.length === change.sides.length;
+  return gives.filter(([name]) =>
+    name.startsWith("--") ? whole : longhands.includes(name)
+  );
 };
 
 /** Declarations added to what a drawing sets on `el`. */
@@ -1757,16 +1772,28 @@ interface GatePlan {
   /** What a deletion takes away; undefined for a change, or a Remove that adds a class. */
   removal: TuneRemoval | undefined;
   source: TuneSource | null;
+  /** The custom properties that go with a deleted class and that some rule's value for the part reads: each falls back with it. */
+  takes: string[];
   won: Setter | null;
 }
+
+/** The shorter side of the box `el`'s corners round, its border box, before any transform: an inline element's too, which has no client size. */
+const shorterSide = (el: Element): number => {
+  const { offsetHeight, offsetWidth } = el as HTMLElement;
+  if (offsetHeight !== undefined) {
+    return Math.min(offsetHeight, offsetWidth);
+  }
+  const box = el.getBoundingClientRect();
+  return Math.min(box.height, box.width);
+};
 
 /** Half of each element a radius change is drawn on, and its corners at rest no rounder than that: one rounded past half shows as half, so no step past it moves it. */
 function roundHalves(gate: Gate): void {
   for (const el of gate.drawn) {
-    const half = Math.max(
-      1,
-      Math.ceil(Math.min(el.clientWidth, el.clientHeight) / 2)
-    );
+    const half = Math.ceil(shorterSide(el) / 2);
+    if (half === 0) {
+      continue;
+    }
     gate.halves.set(el, half);
     const rest = gate.rest.get(el);
     for (const [longhand, value] of rest ?? []) {
@@ -1883,12 +1910,42 @@ const sameClasses = (a: Element, b: Element): boolean =>
 const untold = (reading: Reached): boolean =>
   [...reading.answers.values()].some((answer) => answer.kind === "unseen");
 
+/** Every name a custom property's value reaches in the page's rules: itself, each custom property that reads it, and the longhands they set. */
+function reachedFrom(built: Built, name: string): Set<string> {
+  const met = new Set([name]);
+  // A set's walk reaches what is added on the way.
+  for (const one of met) {
+    for (const by of built.reads.get(one) ?? []) {
+      met.add(by);
+    }
+  }
+  return met;
+}
+
+/** What each of `names`, custom properties a deleted class declared, falls back to on `el` with the class gone. */
+const besideOn = (
+  el: Element,
+  names: readonly string[],
+  runnersUp: ReadonlyMap<string, Link>,
+  built: Built | undefined
+): [string, string][] =>
+  names.flatMap((name): [string, string][] => {
+    const fallback = fallbackOf(
+      el,
+      name,
+      runnersUp.get(name),
+      !built?.nonInheriting.has(name)
+    );
+    return fallback ? [[name, fallback.declaration[1]]] : [];
+  });
+
 /** What a deletion gives a reach element, each removed side's own fallback: none where the removed declaration doesn't win on it; null where it does, and what it falls back to can't be read. */
 function removalOn(
   one: { el: Element; read: Read },
   plan: GatePlan,
   el: Element,
-  reading: Reached
+  reading: Reached,
+  built: Built | undefined
 ): Tried[] | null {
   const { removal, won } = plan;
   const longhands = plan.longhands.filter(
@@ -1906,13 +1963,14 @@ function removalOn(
     el === one.el && won?.kind === "inline"
       ? one.read
       : { classGone: runnersUp, runnersUp };
+  const beside = besideOn(el, plan.takes, runnersUp, built);
   const tries: Tried[] = [];
   for (const longhand of longhands) {
     const fallback = fallsTo(el, longhand, removal, runners);
     if (!fallback) {
       return null;
     }
-    tries.push({ declaration: fallback.declaration, el, longhand });
+    tries.push({ beside, declaration: fallback.declaration, el, longhand });
   }
   return tries;
 }
@@ -2265,6 +2323,11 @@ export function startTune(deps: TuneDeps) {
     if (!(await between(live))) {
       return;
     }
+    // The places of what hands the element a value, read before the parts name them: a React page's are read off its fibers, and one read later would be in the next pick's ask and not in this one's.
+    await placesRead(handersOf(el, said));
+    if (!live()) {
+      return;
+    }
     const parts = partsOf(el, said);
     // Task 2: the width flag.
     widthsOf(el, parts, said);
@@ -2374,12 +2437,7 @@ export function startTune(deps: TuneDeps) {
         tuneAsk: null,
       };
     }
-    const holders = parts.flatMap((part) =>
-      part.answer.links.flatMap((link) =>
-        link.holder && link.holder !== el ? [link.holder] : []
-      )
-    );
-    await placesRead(holders);
+    const handers = handersOf(el, said);
     const built = cascade.fresh(el.ownerDocument)?.built;
     const flow = said.flows.get(el) ?? "lt";
     const loaded = el.ownerDocument.defaultView?.performance.timeOrigin;
@@ -2403,7 +2461,7 @@ export function startTune(deps: TuneDeps) {
               [...built.reads].map(([name, by]) => [name, [...by]])
             )
           : {},
-        runtime: [...new Set([anchor, ...holders].flatMap(runtimePlaces))],
+        runtime: [...new Set([anchor, ...handers].flatMap(runtimePlaces))],
         ...(loaded === undefined ? {} : { loaded: Math.floor(loaded) }),
       },
     };
@@ -2840,7 +2898,7 @@ export function startTune(deps: TuneDeps) {
     if (!live()) {
       return null;
     }
-    one.fallbacks = fallbacksOf(one);
+    one.fallbacks = await fallbacksOf(one, live);
     await nextTask();
     if (!(live() && (await reachesOf(one, live)))) {
       return null;
@@ -2945,16 +3003,64 @@ export function startTune(deps: TuneDeps) {
   };
 
   /**
+   * The custom properties the chosen element's fallbacks read that go with
+   * the class deleted for them, as they stand with it gone, by part (a
+   * ring's shadow composed of `--tw-shadow`, which `shadow-xs` set): read
+   * in a task each, and only for a value that reads one.
+   */
+  const besideAsked = async (
+    one: Chosen,
+    asks: readonly FallbackAsk[],
+    live: () => boolean
+  ): Promise<Map<number, [string, string][]>> => {
+    const { el } = one;
+    const out = new Map<number, [string, string][]>();
+    for (const { fallback, p, removal } of asks) {
+      const setter = one.parts[p]?.answer.links[0]?.setter;
+      const takes =
+        fallback.kind === "rule" && setter?.kind === "rule"
+          ? takenWith(el, removal, readsIn(fallback.declaration[1]))
+          : [];
+      if (takes.length === 0 || setter?.kind !== "rule") {
+        continue;
+      }
+      if (!(await ready(el, live))) {
+        break;
+      }
+      const reading = readMany(envFor(), [el], takes, {
+        trial: false,
+        off: setter.declaration.entry,
+        gone: removal?.gone,
+      }).get(el);
+      out.set(
+        p,
+        besideOn(
+          el,
+          takes,
+          reading?.runnersUp ?? new Map(),
+          cascade.fresh(rootOf(el))?.built
+        )
+      );
+      await nextTask();
+    }
+    return out;
+  };
+
+  /**
    * What each removable part of the element falls back to (3.2 d,
    * extended): its runner-up's declaration set inline with `!important`
    * on the element, every part at once where their names stand apart, read,
    * and taken back in this task; an inherited value read off the parent; an
    * inherited longhand's other declaration on a measure node inside it.
    */
-  const fallbacksOf = (one: Chosen): Map<number, TuneFallback> => {
+  const fallbacksOf = async (
+    one: Chosen,
+    live: () => boolean
+  ): Promise<Map<number, TuneFallback>> => {
     const { el } = one;
     const out = new Map<number, TuneFallback>();
     const { inherited, inMeasure, onEl } = fallbackKinds(fallbackAsks(one));
+    const beside = await besideAsked(one, onEl, live);
     for (const { longhand, p } of inherited) {
       const parent = flatParent(el);
       out.set(p, {
@@ -2965,6 +3071,7 @@ export function startTune(deps: TuneDeps) {
     }
     const computed = computedWith(
       onEl.map((ask) => ({
+        beside: beside.get(ask.p) ?? [],
         declaration: ask.fallback.declaration,
         el,
         longhand: ask.longhand,
@@ -3054,15 +3161,21 @@ export function startTune(deps: TuneDeps) {
     one: Chosen,
     change: TuneChange
   ): Promise<Gate | string> => {
-    const plan = gatePlanOf(one, change);
-    if (typeof plan === "string" || "drawn" in plan) {
-      return plan;
+    const asked = gatePlanOf(one, change);
+    if (typeof asked === "string" || "drawn" in asked) {
+      return asked;
     }
-    if (
-      !(await readyIn(rootsOfReach(plan.reach), [], () => chosen.has(one.id)))
-    ) {
+    const roots = rootsOfReach(asked.reach);
+    const live = () => chosen.has(one.id);
+    if (!(await readyIn(roots, [], live))) {
       return words.noElement(one.id);
     }
+    // What goes with a deleted class, asked of rules just read; a name they don't track yet is tracked once they are read again.
+    const takes = takenWith(one.el, asked.removal, asked.longhands);
+    if (takes.length > 0 && !(await readyIn(roots, [], live))) {
+      return words.noElement(one.id);
+    }
+    const plan: GatePlan = { ...asked, takes };
     const gate: Gate = {
       drawn: [],
       fallbacks: new Map(),
@@ -3103,18 +3216,14 @@ export function startTune(deps: TuneDeps) {
   ): boolean => {
     const built = cascade.fresh(one.el.ownerDocument)?.built;
     const fed = new Set(
-      customs.filter((name) => !built?.nonInheriting.has(name))
+      customs.flatMap((name) =>
+        built && !built.nonInheriting.has(name)
+          ? [...reachedFrom(built, name)]
+          : []
+      )
     );
     if (!built || fed.size === 0) {
       return false;
-    }
-    // And every custom property read through one of them: a set's walk reaches what is added on the way.
-    for (const name of fed) {
-      for (const by of built.reads.get(name) ?? []) {
-        if (by.startsWith("--")) {
-          fed.add(by);
-        }
-      }
     }
     const longhands = new Set(
       part.sides.map((side) => longhandOf(part.property, side))
@@ -3140,11 +3249,39 @@ export function startTune(deps: TuneDeps) {
     );
   };
 
+  /**
+   * Of the custom properties a deleted class takes with it, those that
+   * reach one of `names` in the page's rules (a longhand set by what reads
+   * them, or a custom property a value reads): each tracked from the next
+   * read on. None where another class comes back in its place.
+   */
+  const takenWith = (
+    el: Element,
+    removal: TuneRemoval | undefined,
+    names: readonly string[]
+  ): string[] => {
+    const root = rootOf(el);
+    const built = cascade.fresh(root)?.built;
+    if (!(built && removal?.takes) || removal.back) {
+      return [];
+    }
+    const takes = removal.takes.filter((name) => {
+      const met = reachedFrom(built, name);
+      return names.some((one) => met.has(one));
+    });
+    for (const name of takes) {
+      if (!built.customs.has(name)) {
+        cascade.want(root, name);
+      }
+    }
+    return takes;
+  };
+
   /** What a gate reads for a change: its reach, the declaration it writes over, the longhands it moves; the gate where one stands; why there is none. */
   const gatePlanOf = (
     one: Chosen,
     change: TuneChange
-  ): GatePlan | Gate | string => {
+  ): Omit<GatePlan, "takes"> | Gate | string => {
     const p = partAtOf(one, change);
     const part = one.parts[p];
     if (!part) {
@@ -3161,6 +3298,9 @@ export function startTune(deps: TuneDeps) {
       return words.noElement(one.id);
     }
     const source = writtenOf(one, p, change)?.source ?? null;
+    const removal = source
+      ? undefined
+      : removeOfferOf(one, p, change.scope)?.sources[0];
     const won =
       part.answer.links[removed ? 0 : (part.traced?.link ?? 0)]?.setter ?? null;
     const longhands = movedLonghands(change, part);
@@ -3176,9 +3316,7 @@ export function startTune(deps: TuneDeps) {
         one.el
       ),
       reach,
-      removal: source
-        ? undefined
-        : removeOfferOf(one, p, change.scope)?.sources[0],
+      removal,
       source,
       won,
     };
@@ -3233,7 +3371,7 @@ export function startTune(deps: TuneDeps) {
     const readings = readMany(
       envFor(),
       batch,
-      [...new Set([...plan.names, ...longhands])],
+      [...new Set([...plan.names, ...longhands, ...plan.takes])],
       {
         trial: source?.preview.kind === "utilities",
         off: deletes && declaration ? declaration.entry : null,
@@ -3260,15 +3398,19 @@ export function startTune(deps: TuneDeps) {
     readings: Map<Element, Reached>,
     gate: Gate
   ): void => {
+    const built = cascade.fresh(one.el.ownerDocument)?.built;
     const tries = [...readings].flatMap(([el, reading]) => {
-      const goes = removalOn(one, plan, el, reading);
+      const goes = removalOn(one, plan, el, reading, built);
       gate.unsure ||= goes === null || (goes.length === 0 && untold(reading));
       return goes ?? [];
     });
     for (const [at, gives] of asLonghands(tries).entries()) {
       const el = tries[at]?.el;
       if (el) {
-        gate.fallbacks.set(el, [...(gate.fallbacks.get(el) ?? []), gives]);
+        gate.fallbacks.set(el, [
+          ...(gate.fallbacks.get(el) ?? tries[at]?.beside ?? []),
+          gives,
+        ]);
       }
     }
     gate.drawn.push(...new Set(tries.map((each) => each.el)));
