@@ -138,6 +138,8 @@ export interface LiteralSpan {
   choices: readonly { branch: string; id: string }[];
   /** Every whole class it holds. */
   classes: string[];
+  /** Every route it takes passes a condition, a choice's or an `a && b`'s: an element of its line may not have it. */
+  conditional: boolean;
   end: number;
   /** A class object's key: its whole property, which goes with its last class. */
   entry?: { end: number; start: number };
@@ -530,6 +532,9 @@ const spanOf = (
 ): LiteralSpan => ({
   choices: literal.routes[0]?.choices ?? [],
   classes: literal.tokens.map((one) => one.name),
+  conditional: literal.routes.every(
+    (one) => one.choices.length > 0 || one.optional
+  ),
   file: literal.file,
   start: literal.start,
   end: literal.end,
