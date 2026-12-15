@@ -565,6 +565,82 @@ export const utilitySetter = Effect.fnUntraced(function* (
   );
 });
 
+/** Each stylesheet's bodies read, by its parse (kept while its modified time holds) and the design system that prints its `@apply`ed classes. */
+const sheetBodies = new WeakMap<CssNode, WeakMap<Tailwind, Candidate[]>>();
+
+/** Every declaration a stylesheet's style rules give, `@apply`ed classes as Tailwind prints them, each with its rules and group rules but its layer (a condition the page doesn't name); read once per version of the sheet. */
+function sheetCandidates(
+  tw: Tailwind,
+  parse: CssParse,
+  file: string
+): Candidate[] {
+  const { root, text } = sheetAt(parse, file);
+  const byTw = sheetBodies.get(root) ?? new WeakMap<Tailwind, Candidate[]>();
+  sheetBodies.set(root, byTw);
+  const kept = byTw.get(tw);
+  if (kept) {
+    return kept;
+  }
+  const candidates: Candidate[] = [];
+  candidatesOf(
+    tw,
+    parse,
+    root.nodes ?? [],
+    text,
+    { chain: [], groups: [], written: [] },
+    candidates
+  );
+  const read = candidates.map((one) => ({
+    ...one,
+    groups: one.groups.filter((group) => !LAYER.test(group)),
+  }));
+  byTw.set(tw, read);
+  return read;
+}
+
+/**
+ * The class an `@apply` lists in a style rule the project writes in its
+ * stylesheets (`body { @apply text-tx; }`), read as a utility's body is:
+ * every rule's own body (its declarations, and each `@apply`ed class as
+ * Tailwind prints it where the `@apply` stands), the page's winner matched
+ * among them by its style rules, group rules and longhand, the last of the
+ * highest importance winning as the cascade has it, and an `@apply`ed
+ * project utility followed into its own body. Null where no `@apply` there
+ * gives the winner (a declaration written in the rule is css-source's).
+ */
+export const ruleBodySetter = Effect.fnUntraced(function* (
+  ask: Omit<Ask, "token">
+): Effect.fn.Return<UtilitySetter | UtilityRefusal | null> {
+  const { parse, tw, entry, longhand } = ask;
+  const place = winnerPlaced(ask.winner);
+  const utilities = yield* Effect.sync(() => utilitiesOf(parse, entry));
+  const there: { file: string; one: Candidate }[] = [];
+  for (const file of sheetOrder(entry)) {
+    const candidates = yield* Effect.sync(() =>
+      sheetCandidates(tw, parse, file)
+    );
+    for (const one of candidates) {
+      if (sameRules(one, place) && reaches(one.property, longhand)) {
+        there.push({ file, one });
+      }
+    }
+  }
+  const important = there.some(({ one }) => one.important);
+  const last = there.filter(({ one }) => one.important === important).at(-1);
+  if (last?.one.kind !== "applied") {
+    return null;
+  }
+  return appliedSetter(
+    { ...ask, token: last.one.applied.name },
+    utilities,
+    last.one,
+    place,
+    last.file,
+    [],
+    0
+  );
+});
+
 /** The start of a candidate's text in its stylesheet: an `@apply`ed class's, or a declaration's. */
 const startOf = (one: Candidate): number =>
   one.kind === "applied"
