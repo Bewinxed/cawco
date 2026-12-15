@@ -5,11 +5,7 @@
  */
 
 import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { fileURLToPath, pathToFileURL } from "node:url";
 import type { TuneAsk, TuneTraced } from "@cawco/core/stage-tune";
-import { type VueParse, vueRead } from "../vue-sfc";
-import { type AstroParse, astroCode } from "./astro";
 import { forgetCallers } from "./callers";
 import {
   type CssParse,
@@ -18,81 +14,20 @@ import {
   sheetOrder,
   warmCssSheet,
 } from "./css-source";
+import { type HostParts, parsersFrom } from "./parsers";
 import { forgetScales, manifestTailwind } from "./scale";
-import { forgetCode, type Parsers, type SvelteParse } from "./source";
+import { forgetCode, type Parsers } from "./source";
 import { forgetTailwind, preloadTailwindModule, tailwindAt } from "./tailwind";
 import { traced } from "./trace";
-import { vueCode } from "./vue";
-
-/** What the host hands a trace: Vite's resolver, where the project's own packages are, and the custom elements its Vue plugin is told of. */
-export interface HostParts {
-  /** The project's Vue plugin's `isCustomElement` (../vue-sfc.ts); none where it sets none. */
-  customElement?: () => ((tag: string) => boolean) | undefined;
-  package: (name: string, subpath?: string) => { href: string };
-  resolve: (source: string, importer: string) => Promise<string | null>;
-}
 
 let parsersKept: Promise<Parsers> | undefined;
-let postcssKept: Promise<CssParse | null> | undefined;
-const warmedCss = new Set<string>();
-
-/** Export `name` of the project's package `pkg` (its `subpath`); null where it isn't installed or exports none. */
-async function projectExport<T>(
-  parts: HostParts,
-  pkg: string,
-  subpath: string,
-  name: string
-): Promise<T | null> {
-  try {
-    const module = (await import(parts.package(pkg, subpath).href)) as Record<
-      string,
-      unknown
-    >;
-    return (module[name] as T | undefined) ?? null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * The project's Astro's own compiler (`@astrojs/compiler-rs`, Astro 7's),
- * found from the project's `astro`, which depends on it: its `parse`; null
- * where it has no Astro.
- */
-async function astroParseOf(parts: HostParts): Promise<AstroParse | null> {
-  try {
-    const astro = fileURLToPath(parts.package("astro").href);
-    const compiler = createRequire(astro).resolve("@astrojs/compiler-rs");
-    const module = (await import(pathToFileURL(compiler).href)) as {
-      parse?: AstroParse;
-    };
-    return module.parse ?? null;
-  } catch {
-    return null;
-  }
-}
-
-/** The project's own compilers for its component files, each loaded once; null for one it has none of. */
+/** The project's own compilers for its component files, loaded once from where the host finds them. */
 const parsersOf = (parts: HostParts): Promise<Parsers> => {
-  parsersKept ??= (async () => {
-    const [svelte, vue, astro] = await Promise.all([
-      projectExport<SvelteParse>(parts, "svelte", "./compiler", "parse"),
-      projectExport<VueParse>(parts, "vue", "./compiler-sfc", "parse"),
-      astroParseOf(parts),
-    ]);
-    return {
-      svelte,
-      vue: vue
-        ? (file: string, text: string) =>
-            vueCode(file, text, vueRead(vue, parts.customElement?.()))
-        : null,
-      astro: astro
-        ? (file: string, text: string) => astroCode(file, text, astro)
-        : null,
-    };
-  })();
+  parsersKept ??= parsersFrom(parts);
   return parsersKept;
 };
+let postcssKept: Promise<CssParse | null> | undefined;
+const warmedCss = new Set<string>();
 
 /** The project's own PostCSS `parse`, else CawCo's. */
 const postcssOf = (root: string): Promise<CssParse> => {
