@@ -34,10 +34,11 @@ import { availableParallelism } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import type * as RealHarnesses from "../packages/agent/src/harnesses/index";
 import {
-  buildNextStampLoader,
   buildStageHost,
   compilerFiles,
   linkerBinding,
+  PREVIEW_STAMP_BUILT,
+  previewStampFiles,
 } from "../packages/agent/src/stage-host/build";
 import { bundled } from "../packages/core/src/bundled";
 import { fileViewerAssets } from "../packages/core/src/file-viewer";
@@ -212,13 +213,23 @@ const writeWorkFiles = async (copies: [string, string][]): Promise<void> => {
     // bun inside the workspace's boundary, never by cawco (agent stage.ts).
     (async () =>
       writeFile(join(WORK, "stage-host.mjs"), await buildStageHost()))(),
-    // The loader a Next preview's `next dev` stamps its files with, run by
-    // Next's own Node from where the agent writes it (agent preview-stamp.ts).
-    (async () =>
-      writeFile(
-        join(WORK, "next-stamp-loader.cjs"),
-        await buildNextStampLoader()
-      ))(),
+    // A preview's stamp: Next's adapter and preload, the loader Next and
+    // Rsbuild stamp a project's files with, and the host of a preview CawCo
+    // starts, each run by the project's own Node from where the agent
+    // writes them (agent preview-stamp.ts).
+    (async () => {
+      const files = await previewStampFiles();
+      await mkdir(join(WORK, "preview-stamp"), { recursive: true });
+      await Promise.all(
+        PREVIEW_STAMP_BUILT.map((name) => {
+          const text = files[name];
+          if (text === undefined) {
+            throw new Error(`The preview stamp built no ${name}.`);
+          }
+          return writeFile(join(WORK, "preview-stamp", name), text);
+        })
+      );
+    })(),
   ]);
 };
 
@@ -320,12 +331,11 @@ export async function prepareAssets(options: {
     ...compilerFiles(join(ROOT, "packages/agent/package.json")).map(
       ([name, file]): [string, string] => [`stage/${name}`, file]
     ),
-    // A Next preview's stamp: Next's adapter and its loader (agent preview-stamp.ts).
-    [
-      "stage/next-stamp/adapter.cjs",
-      join(ROOT, "packages/agent/src/next-stamp/adapter.cjs"),
-    ],
-    ["stage/next-stamp/loader.cjs", join(WORK, "next-stamp-loader.cjs")],
+    // A preview's stamp (agent preview-stamp.ts).
+    ...PREVIEW_STAMP_BUILT.map((name): [string, string] => [
+      `stage/preview-stamp/${name}`,
+      join(WORK, "preview-stamp", name),
+    ]),
     ...canvas,
     ...decision,
     ...fileViewer,

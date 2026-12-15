@@ -300,7 +300,7 @@ export const artifactCreate = {
       })
       .optional()
       .describe(
-        "With a port, its server's command: CawCo runs it with PORT, keeps it up, restarts it on open."
+        "With a port, its server's command, like the project's own `npm run dev`: CawCo starts the Vite, Astro, Nuxt or Rsbuild it runs itself, with Tune's stamp, or runs it as written with PORT where it does more; keeps it up, restarts it on open."
       ),
     elements,
     mermaid,
