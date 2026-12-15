@@ -95,7 +95,7 @@
    */
   import type { Snippet } from "svelte";
   import { untrack } from "svelte";
-  import { frameObserver } from "#lib/platform/frame-observer.js";
+  import { frameObserver, frameSize } from "#lib/platform/frame-observer.js";
   import { drawsServed } from "#lib/platform/served-root/served-root.js";
   import { cn } from "#lib/utils.js";
   import {
@@ -185,20 +185,44 @@
   /** A layer's key: its capture set and its first captured width. */
   const keyOf = (layer: { set: number; from: number }) =>
     `${layer.set}:${layer.from}`;
+  /** The layers of the capture set whose media query holds, the one with none where no other does (client only). */
+  const layersHere = () => {
+    const set = drawing.media.findIndex(
+      (media) => media !== null && matchMedia(media).matches
+    );
+    const here = set === -1 ? drawing.media.indexOf(null) : set;
+    return drawing.layers.filter((l) => l.set === here);
+  };
+  /** The layer a box `width` wide fits: the last whose start it reaches, as the sheet's container queries pick it. */
+  const layerAt = (at: number) => {
+    const here = layersHere();
+    return here.findLast((l) => l.at <= at) ?? here[0];
+  };
   /**
-   * The layer this place's box fits, as its first frame's delivery reads
-   * it (`fitLayer`): until then, once the page has hydrated, the one it
-   * fitted last in this browser (a skeleton mounted later, which its first
-   * frame's delivery corrects before that frame paints); every layer while
-   * it draws the server's HTML, which drew them all: the page's own
-   * hydration, and a served region's (served-root `drawsServed`), which
-   * hydrates after the page's has run its skeletons' effects.
+   * Mounted once the page has hydrated: it builds one layer from the start,
+   * so no sheet comes and goes with it (a sheet restyles the whole page).
+   * Drawing the server's HTML, which drew every layer, it builds them all:
+   * the page's own hydration, and a served region's (served-root
+   * `drawsServed`), which hydrates after the page's has run its skeletons'
+   * effects.
    */
-  let fits = $state<string | null>(
-    untrack(() =>
-      hydrated && !drawsServed() ? (fittedLayer(place) ?? null) : null
-    )
-  );
+  const mountedHere = untrack(() => hydrated && !drawsServed());
+  /** The bones' box's width, measured before the frame it mounts in paints (`fitLayer`). */
+  let boxWidth = $state<number | undefined>(undefined);
+  /** The layer built, by its key: the one the box fits; before its first measure, the one its place or its piece fitted last (shape.ts), else the widest; null for every one. */
+  const fits = $derived.by(() => {
+    if (boxWidth !== undefined) {
+      const fit = layerAt(boxWidth);
+      return fit ? keyOf(fit) : null;
+    }
+    if (!mountedHere) {
+      return null;
+    }
+    const last = fittedLayer(place, drawing.key);
+    const likely =
+      drawing.layers.find((l) => keyOf(l) === last) ?? layersHere().at(-1);
+    return likely ? keyOf(likely) : null;
+  });
   $effect(() => {
     hydrated = true;
   });
@@ -222,56 +246,25 @@
   );
   /**
    * One layer built stands alone: no sheet picks it, and it is shown
-   * whatever its box's width, until the box's first frame builds the one it
-   * fits (`fitLayer`). Its key is not the sheets' (`data-from`), so another
-   * skeleton's sheet of the same bones on the page leaves it shown too.
+   * whatever its box's width, until the box's first measure builds the one
+   * it fits (`fitLayer`). Its key is not the sheets' (`data-from`), so
+   * another skeleton's sheet of the same bones on the page leaves it shown
+   * too.
    */
   const lone = $derived(
     built.length === 1 && (drawing.layers.length > 1 || sheetless)
   );
-  /**
-   * The layer the bones' box fits at its width, read in a frame's delivery
-   * on the layout the frame has done: the capture set whose media query
-   * holds (the one with none where no other does), then the last of its
-   * layers whose start the width reaches, as the sheet's container queries
-   * pick it. A box that resizes past its layer builds the one it fits now.
-   */
-  const fitLayer = (node: HTMLElement) => {
-    let width: number | undefined;
-    const sized = frameObserver(
-      () => {
-        if (width === undefined) {
-          return;
-        }
-        const set = drawing.media.findIndex(
-          (media) => media !== null && matchMedia(media).matches
-        );
-        const inSet = drawing.layers.filter(
-          (l) => l.set === (set === -1 ? drawing.media.indexOf(null) : set)
-        );
-        let [fit] = inSet;
-        for (const layer of inSet) {
-          if (layer.at <= width) {
-            fit = layer;
-          }
-        }
-        if (fit) {
-          const key = keyOf(fit);
-          rememberSkeletonLayer(place, key);
-          if (key !== fits) {
-            fits = key;
-          }
-        }
-      },
-      {
-        read: () => {
-          ({ width } = node.getBoundingClientRect());
-        },
+  /** The bones' box measured: before the frame it mounts in paints, and as it resizes (`frameSize`). */
+  const fitLayer = frameSize(
+    (node: HTMLElement) => node.getBoundingClientRect().width,
+    (measured) => {
+      boxWidth = measured;
+      const fit = layerAt(measured);
+      if (fit) {
+        rememberSkeletonLayer(place, drawing.key, keyOf(fit));
       }
-    );
-    sized.observe(node);
-    return () => sized.disconnect();
-  };
+    }
+  );
   /** Each copy's steps in the hand-over start after the copy before's. */
   const cellSteps = $derived(
     Math.max(0, ...drawing.layers.flatMap((l) => l.items.map((it) => it.at))) +
