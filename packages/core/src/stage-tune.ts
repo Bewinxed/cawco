@@ -38,6 +38,7 @@
 import {
   array,
   boolean,
+  type GenericSchema,
   type InferOutput,
   literal,
   nullable,
@@ -393,6 +394,71 @@ const STEP_NAME = object({
 });
 export type TuneStepName = InferOutput<typeof STEP_NAME>;
 
+/** Where a body stands in what took it by `@apply`. */
+export interface TuneTakenAt {
+  /**
+   * What its block declares of the value beside the body, which stands once
+   * the body's goes: the declaration, its name and value; null where it
+   * can't be told; absent for none.
+   */
+  beneath?: [property: string, value: string] | null;
+  /** Listed by its own name, under no variant: what took it has the body as it is written, `within` and nothing more round it. */
+  plain: boolean;
+  /** The selectors and group rules round it there, as compared (css-compare.ts), each utility's it came through among them. */
+  within: string[];
+}
+
+/** A utility that has a body: its own, or one that lists it. */
+export interface TuneTakingUtility extends TuneTakenAt {
+  /** Its name, `tab-*` for a functional one: every class of the page written by it, under whatever variants, is a rule with the body. */
+  name: string;
+}
+
+/** A rule that has a body by `@apply`, as the page finds it among its own. */
+export interface TuneTakingRule extends TuneTakenAt {
+  /** Its selectors, outermost first, as compared (`sameSelector`). */
+  chain: string[];
+  /** Its group rules, as compared (`sameCondition`). */
+  conditions: string[];
+  /** The files the page may name its sheet by, absolute: its own, and the stylesheet that imports it. */
+  sheets: string[];
+}
+
+/**
+ * Where the body a write stands in goes past its own rule: Tailwind copies
+ * it into every rule that lists its class in an `@apply`, and into each of
+ * a utility's variants, so the page has it as rules of their own.
+ */
+export interface TuneTaken {
+  rules: TuneTakingRule[];
+  /** A style that lists it couldn't be read (Sass's, Less's): other rules may have it. */
+  unread: boolean;
+  utilities: TuneTakingUtility[];
+}
+const BENEATH = optional(nullable(tuple([string(), string()])));
+// Typed by hand: inferred through the source it stands in, the schema nests past what the type checker follows.
+const TAKEN: GenericSchema<TuneTaken> = object({
+  rules: array(
+    object({
+      beneath: BENEATH,
+      chain: array(string()),
+      conditions: array(string()),
+      plain: boolean(),
+      sheets: array(string()),
+      within: array(string()),
+    })
+  ),
+  unread: boolean(),
+  utilities: array(
+    object({
+      beneath: BENEATH,
+      name: string(),
+      plain: boolean(),
+      within: array(string()),
+    })
+  ),
+});
+
 /**
  * Who a source moves, as the page finds them:
  * - `stamp`: every element line `stamp` draws (the clicked element's, or
@@ -406,7 +472,8 @@ export type TuneStepName = InferOutput<typeof STEP_NAME>;
  *   uses), but an element drawn at an `except` stamp that carries any class
  *   of its `any` (none: every element there), where a later class in the
  *   use's own list sets the token again and wins;
- * - `rule`: every element the winning rule's declaration wins on.
+ * - `rule`: every element the winning rule's declaration wins on, or the
+ *   same declaration of a rule that has its body too (`taken`).
  */
 const REACH_RULE = union([
   object({ kind: literal("stamp"), stamp: STAMP, signature: array(string()) }),
@@ -418,8 +485,7 @@ const REACH_RULE = union([
     token: string(),
     except: array(object({ stamp: STAMP, any: array(string()) })),
   }),
-  /** `applied`: other rules take the rule's body by `@apply`, so a write there moves what they style too, which the rule doesn't name. */
-  object({ kind: literal("rule"), applied: optional(boolean()) }),
+  object({ kind: literal("rule"), taken: optional(TAKEN) }),
 ]);
 export type TuneReachRule = InferOutput<typeof REACH_RULE>;
 
