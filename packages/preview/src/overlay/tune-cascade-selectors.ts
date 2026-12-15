@@ -206,6 +206,54 @@ export function wholeOf(selectorText: string, parent: string | null): string {
 }
 
 /** Whether `el` matches `selector`; false where the engine rejects it. */
+/**
+ * The pseudo-classes the pick itself puts the element and its ancestors
+ * in: the pointer is over them as it presses (`:hover`, an ancestor's
+ * `group-hover:` too) and holds them active while it is down. A press
+ * prevents its default, so focus never moves with it: a focus state is the
+ * page's own and is read as it stands.
+ */
+const PICK_STATES = new Set([":hover", ":active"]);
+const PICK_STATE_TEXT = /:(?:hover|active)\b/iu;
+const restCache = new Map<string, string>();
+
+/**
+ * `selectorText` as it matches with the pointer away (the probe sheet's
+ * copies, so a pick reads the element at rest): each pick state a selector
+ * tests made one no element is in (`:not(*)`), so `.a:hover` never
+ * matches and `.a:not(:hover)` always does.
+ */
+export function atRest(selectorText: string): string {
+  if (!PICK_STATE_TEXT.test(selectorText)) {
+    return selectorText;
+  }
+  const hit = restCache.get(selectorText);
+  if (hit !== undefined) {
+    return hit;
+  }
+  let out = selectorText;
+  try {
+    out = parser((root) => {
+      root.walkPseudos((node) => {
+        if (PICK_STATES.has(node.value.toLowerCase())) {
+          node.replaceWith(
+            parser.pseudo({
+              value: ":not",
+              nodes: [
+                parser.selector({ nodes: [parser.universal()], value: "" }),
+              ],
+            })
+          );
+        }
+      });
+    }).processSync(selectorText);
+  } catch {
+    // A selector the parser can't read: copied as it stands (subjectsOf lists it as not copied).
+  }
+  restCache.set(selectorText, out);
+  return out;
+}
+
 export function safeMatch(el: Element, selector: string): boolean {
   try {
     return el.matches(selector);
