@@ -17,6 +17,7 @@ import { makeFolder } from "@cawco/core/folders";
 import { houseFaceSheet } from "@cawco/core/house-faces";
 import { embeddedFile, standalone } from "@cawco/core/runtime";
 import { themeVariablesCss } from "@cawco/core/theme-css";
+import { VUE_COMPILER_DOM_KEY } from "./vue-sfc";
 
 const HOST = new URL("./host.ts", import.meta.url).pathname;
 
@@ -91,12 +92,18 @@ const notice = async (): Promise<string> => {
  *   the file as written and say why (stamp.ts `stampedModule`). Its options
  *   take no Babel parser plugins to fix the error itself (2.0.9's
  *   `transformJsx` parses with its own fixed list).
+ * - Its Vue transform imports `@vue/compiler-dom` by a bare name at run
+ *   time, which resolves from the bundle's own file, outside the project:
+ *   the import takes the project's own copy where the stamp names it
+ *   (vue-sfc.ts `VUE_COMPILER_DOM_KEY`).
  */
 const CORE_DIST = /@code-inspector[/\\]core[/\\]dist[/\\]index\.mjs$/u;
 const CLIENT_READ =
   /(\w+) = (\w+)\.resolve\(\w+, "\.\/client\.(?:umd|iife)\.js"\), (\w+) = \w+\.readFileSync\(\1, "utf-8"\)/gu;
 const SWALLOWED =
   /(try \{\n\s*return \w+ === "vue" \? yield [\s\S]*?\} catch \((\w+)\) \{\n\s*)return \w+;/gu;
+const VUE_COMPILER_IMPORT =
+  /(const (\w+) = "@vue\/compiler-dom";[\s\S]*?)import\(\s*\/\* @vite-ignore \*\/\s*\2\s*\)/gu;
 const codeInspectorAsUsed: Bun.BunPlugin = {
   name: "code-inspector-as-used",
   setup(build) {
@@ -104,15 +111,20 @@ const codeInspectorAsUsed: Bun.BunPlugin = {
       const source = await readFile(path, "utf8");
       const reads = source.match(CLIENT_READ)?.length ?? 0;
       const swallows = source.match(SWALLOWED)?.length ?? 0;
-      if (reads !== 2 || swallows !== 1) {
+      const vueImports = source.match(VUE_COMPILER_IMPORT)?.length ?? 0;
+      if (reads !== 2 || swallows !== 1 || vueImports !== 1) {
         throw new Error(
-          `@code-inspector/core reads its client in ${reads} places and swallows a transform's error in ${swallows}, where this build knows 2 and 1: read its dist/index.mjs again.`
+          `@code-inspector/core reads its client in ${reads} places, swallows a transform's error in ${swallows} and imports @vue/compiler-dom by name in ${vueImports}, where this build knows 2, 1 and 1: read its dist/index.mjs again.`
         );
       }
       return {
         contents: source
           .replace(CLIENT_READ, '$1 = "", $3 = ""')
-          .replace(SWALLOWED, "$1throw $2;"),
+          .replace(SWALLOWED, "$1throw $2;")
+          .replace(
+            VUE_COMPILER_IMPORT,
+            `$1import(globalThis[Symbol.for(${JSON.stringify(VUE_COMPILER_DOM_KEY)})] ?? $2)`
+          ),
         loader: "js",
       };
     });
@@ -364,14 +376,16 @@ export async function stageHostKey(): Promise<string> {
 }
 
 const NEXT_STAMP = new URL("../next-stamp/", import.meta.url).pathname;
+const PREVIEW_HOST = new URL("../preview-host/host.ts", import.meta.url)
+  .pathname;
 
 /**
- * The loader `next dev` stamps a project's files with (next-stamp/loader.ts),
- * bundled for Node into one CommonJS file with code-inspector's transform
- * and its notice, which Next's own Node loads by path: its text.
+ * The stamp's webpack loader (next-stamp/loader.ts), which Next's own Node
+ * and a CawCo-started Rsbuild load by path, bundled for Node into one
+ * CommonJS file with code-inspector's transform and its notice: its text.
  */
 export async function buildNextStampLoader(): Promise<string> {
-  const result = await bundled("The Next stamp loader", {
+  const result = await bundled("The stamp loader", {
     entrypoints: [join(NEXT_STAMP, "loader.ts")],
     target: "node",
     format: "cjs",
@@ -379,39 +393,94 @@ export async function buildNextStampLoader(): Promise<string> {
     banner: await notice(),
     plugins: [codeInspectorAsUsed],
   });
-  return await outputText("The Next stamp loader", result.outputs);
+  return await outputText("The stamp loader", result.outputs);
 }
-
-/** The files a Next preview's stamp is two of: Next's adapter and its loader, each by name and text. */
-export interface NextStampFiles {
-  "adapter.cjs": string;
-  "loader.cjs": string;
-}
-
-let nextBuilt: Promise<NextStampFiles> | undefined;
 
 /**
- * The Next stamp's files: the binary's own copies, or the adapter as
- * written and the loader built once per process from the checkout. A
- * failed build is not kept, so the next preview tries again.
+ * The host of a preview CawCo starts (preview-host/host.ts), bundled for
+ * Node into one ES module with code-inspector's transform and its notice,
+ * run by the project's own runtime: its text.
  */
-export function nextStampFiles(): Promise<NextStampFiles> {
-  nextBuilt ??= (
+export async function buildPreviewHost(): Promise<string> {
+  const result = await bundled("The preview host", {
+    entrypoints: [PREVIEW_HOST],
+    target: "node",
+    format: "esm",
+    minify: true,
+    banner: await notice(),
+    plugins: [codeInspectorAsUsed],
+  });
+  return await outputText("The preview host", result.outputs);
+}
+
+/** The config of CawCo's Nuxt layer (`nuxt dev --extends`, preview-host/host.ts): the stamp among its Vite's plugins. */
+const NUXT_LAYER_CONFIG = `import { cawcoStamp } from "../preview.mjs";
+
+export default { vite: { plugins: [cawcoStamp()] } };
+`;
+
+/** The Next stamp's files as written, shipped as they are: Next's Node requires them from beside the loader. */
+const NEXT_STAMP_SOURCES = ["adapter.cjs", "preload.cjs", "rules.cjs"] as const;
+
+/**
+ * The files of a preview's stamp, each by its path in the folder they are
+ * written to together (agent preview-stamp.ts): Next's adapter, preload and
+ * their rules, the stamp's loader, the preview host, and its Nuxt layer.
+ */
+export type PreviewStampFiles = Record<string, string>;
+
+let previewBuilt: Promise<PreviewStampFiles> | undefined;
+
+/** The texts of the files built from the checkout, by name. */
+const builtFromCheckout = async (): Promise<PreviewStampFiles> => ({
+  ...Object.fromEntries(
+    await Promise.all(
+      NEXT_STAMP_SOURCES.map(
+        async (name) =>
+          [name, await Bun.file(join(NEXT_STAMP, name)).text()] as const
+      )
+    )
+  ),
+  "loader.cjs": await buildNextStampLoader(),
+  "preview.mjs": await buildPreviewHost(),
+});
+
+/** The built files' names, as the binary embeds them under `stage/preview-stamp/` (scripts/build-binary.ts). */
+export const PREVIEW_STAMP_BUILT = [
+  ...NEXT_STAMP_SOURCES,
+  "loader.cjs",
+  "preview.mjs",
+] as const;
+
+/**
+ * A preview's stamp files: the binary's own copies, or built once per
+ * process from the checkout. A failed build is not kept, so the next
+ * preview tries again.
+ */
+export function previewStampFiles(): Promise<PreviewStampFiles> {
+  previewBuilt ??= (
     standalone
-      ? Promise.all([
-          Bun.file(embeddedFile("stage/next-stamp/adapter.cjs")).text(),
-          Bun.file(embeddedFile("stage/next-stamp/loader.cjs")).text(),
-        ])
-      : Promise.all([
-          Bun.file(join(NEXT_STAMP, "adapter.cjs")).text(),
-          buildNextStampLoader(),
-        ])
+      ? Promise.all(
+          PREVIEW_STAMP_BUILT.map(
+            async (name) =>
+              [
+                name,
+                await Bun.file(
+                  embeddedFile(`stage/preview-stamp/${name}`)
+                ).text(),
+              ] as const
+          )
+        ).then(Object.fromEntries)
+      : builtFromCheckout()
   ).then(
-    ([adapter, loader]) => ({ "adapter.cjs": adapter, "loader.cjs": loader }),
+    (files: PreviewStampFiles) => ({
+      ...files,
+      "nuxt/nuxt.config.mjs": NUXT_LAYER_CONFIG,
+    }),
     (error: unknown) => {
-      nextBuilt = undefined;
+      previewBuilt = undefined;
       throw error;
     }
   );
-  return nextBuilt;
+  return previewBuilt;
 }
