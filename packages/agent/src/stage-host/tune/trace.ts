@@ -1124,7 +1124,11 @@ function typedBeside(part: Part, plan: TunePlan): [string, string][] {
         )
         .map((one): [string, string] => [
           one.property,
-          withThemeValues(part.ctx.tw as Tailwind, one.value),
+          withThemeValues(
+            part.ctx.tw as Tailwind,
+            one.value,
+            written?.made ?? null
+          ),
         ])
     : [];
   return [...beside, ...lineStyleOf(part)];
@@ -1227,7 +1231,7 @@ function previewSteps(
         ...standingOf(part, written.made, written.beside).map(
           (one): [string, string] => [
             one.property,
-            withThemeValues(part.ctx.tw as Tailwind, one.value),
+            withThemeValues(part.ctx.tw as Tailwind, one.value, written.made),
           ]
         ),
         ...lineStyleOf(part),
@@ -1305,7 +1309,7 @@ function standingSteps(part: Part, scopes: Scoped[]): Step[] {
     const value =
       standing === undefined
         ? (step.value ?? themeValueOf(tw, step.token) ?? undefined)
-        : withThemeValues(tw, standing);
+        : withThemeValues(tw, standing, written?.made ?? null);
     return value === undefined ? step : { ...step, value };
   });
 }
@@ -1806,21 +1810,60 @@ const NOT_NOTE = /^not /u;
 const conditionOf = (note: string): string =>
   note.replace(VARIANT_NOTE, "$1").replace(NOT_NOTE, "");
 
+/** A preview the page can draw before its stylesheet has what it reads ({@link withThemeValues}): each step's CSS, whatever it is written in. */
+function drawable(ctx: Ctx, preview: TunePreviewRule): TunePreviewRule {
+  const { tw } = ctx;
+  if (!tw) {
+    return preview;
+  }
+  const given = (declarations: [string, string][]): [string, string][] =>
+    declarations.map(([name, value]) => [name, withThemeValues(tw, value)]);
+  return {
+    ...preview,
+    steps: Object.fromEntries(
+      Object.entries(preview.steps).map(([step, declarations]) => [
+        step,
+        given(declarations),
+      ])
+    ),
+    typed: given(preview.typed),
+  };
+}
+
 /** A part's four offers: change and remove at each scope. */
-const offersOf = (
+function offersOf(
   part: Part,
   scopes: { every: Scoped; line: Scoped },
   removes: Removals
-): TuneTracedWinner["offers"] => ({
-  change: {
-    line: changeOffer(part, "line", scopes.line),
-    every: changeOffer(part, "every", scopes.every),
-  },
-  remove: {
-    line: removeOffer(part, "line", removes.line),
-    every: removeOffer(part, "every", removes.every),
-  },
-});
+): TuneTracedWinner["offers"] {
+  const change = (scope: TuneScope): ChangeOffer => {
+    const offer = changeOffer(part, scope, scopes[scope]);
+    return {
+      ...offer,
+      sources: offer.sources.map((source) => ({
+        ...source,
+        preview: drawable(part.ctx, source.preview),
+      })),
+    };
+  };
+  const remove = (scope: TuneScope): RemoveOffer | null => {
+    const offer = removeOffer(part, scope, removes[scope]);
+    return (
+      offer && {
+        ...offer,
+        sources: offer.sources.map((removal) =>
+          removal.adds
+            ? { ...removal, adds: drawable(part.ctx, removal.adds) }
+            : removal
+        ),
+      }
+    );
+  };
+  return {
+    change: { line: change("line"), every: change("every") },
+    remove: { line: remove("line"), every: remove("every") },
+  };
+}
 
 /* --- The class path: a setter answer (setter/setters.ts) as sources ------------ */
 
@@ -2258,12 +2301,36 @@ function backOf(
     ) {
       return { at: one.at, kind: "unsure", name: one.name };
     }
-    gives[longhand] = [served.written.property, served.written.value];
+    gives[longhand] = [
+      served.written.property,
+      withThemeValues(tw, served.written.value, one.name),
+    ];
     names.add(one.name);
   }
   return names.size > 0
     ? { gives, kind: "back", name: [...names].join(" ") }
     : null;
+}
+
+/** The class a class's Remove deletes: the literal's, or the one an `@apply` lists; null where it deletes a declaration of a utility's body. */
+const classDeleted = (
+  answer: Extract<SetterAnswer, { kind: "literal" | "utility" }>
+): string | null => {
+  if (answer.kind === "literal") {
+    return answer.token;
+  }
+  return answer.setter.kind === "applied" ? answer.setter.applied.name : null;
+};
+
+/** What class `name` takes with it once deleted: the custom properties it declares, where it declares any. */
+function takenBy(ctx: Ctx, name: string | null): Pick<TuneRemoval, "takes"> {
+  const written = ctx.tw && name ? (writtenBy(ctx.tw, name) ?? []) : [];
+  const takes = new Set(
+    written.flatMap((one) =>
+      one.property.startsWith("--") ? [one.property] : []
+    )
+  );
+  return takes.size > 0 ? { takes: [...takes] } : {};
 }
 
 /**
@@ -2313,6 +2380,7 @@ async function classRemovals(
         ? { gone: answer.token, varies: answer.hides.length > 0 }
         : {}),
       ...(back ? { back: { class: back.name, gives: back.gives } } : {}),
+      ...takenBy(part.ctx, classDeleted(answer)),
     };
   };
   const every = deleted("every");
