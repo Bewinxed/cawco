@@ -113,6 +113,9 @@ export const tuneWords = {
   /** The rule the page named isn't in the file its sheet names. */
   noRule: (selector: string, file: string) =>
     `\`${selector}\` isn't in ${file}.`,
+  /** The rule the page named sets the value by a class it applies (`body { @apply text-tx; }`), which Tune doesn't write. */
+  appliedRule: (selector: string, name: string, at: string) =>
+    `\`${selector}\` sets it with \`@apply ${name}\` at ${at}.`,
   /** A rule the page serves from a bundler's chunk that no stylesheet of the project writes. */
   notInProject: (selector: string) =>
     `\`${selector}\` isn't in any of the project's stylesheets or CSS Modules.`,
