@@ -90,6 +90,7 @@ import {
   glideRule,
   nextTask,
   type Root,
+  readsIn,
 } from "./tune-cascade";
 import {
   inheritsLonghand,
@@ -130,7 +131,15 @@ import { sameOn } from "./tune-color";
 import { Drawings } from "./tune-draw";
 import { computedWith, type Tried, withInline } from "./tune-inline";
 import { tuneMarks } from "./tune-marks";
-import { type Fallback, fallbackOf, itWins, shownSetter } from "./tune-proofs";
+import {
+  appliesPlain,
+  carriesAs,
+  customsIn,
+  type Fallback,
+  fallbackOf,
+  itWins,
+  shownSetter,
+} from "./tune-proofs";
 
 /** What the tuner reaches of the overlay: its word to the panel, whether a node is the overlay's own, and the shadow root its marks are drawn in. */
 export interface TuneDeps {
@@ -218,6 +227,15 @@ const documents = (): Document[] => {
 /** The drawing an element stands in on a design graph (its story's body), else its document's root. */
 const frameOf = (el: Element): Element =>
   el.closest("[data-cawco-story]") ?? el.ownerDocument.documentElement;
+
+/** The elements of `frame` a page rule's selector matches; none for one this browser won't query. */
+const matchesIn = (frame: Element, selector: string): Element[] => {
+  try {
+    return [...frame.querySelectorAll(selector)];
+  } catch {
+    return [];
+  }
+};
 
 /** The width an element is drawn at: its own window's, which its media queries answer. */
 const widthOf = (el: Element): number => viewOf(el).innerWidth;
@@ -380,6 +398,10 @@ function transitionEnd(el: Element, longhand: string): string | null {
   }
   return null;
 }
+
+/** What `el` settles at for a longhand: where its running transition ends, else what it computes now. */
+const settledAt = (el: Element, longhand: string): string =>
+  transitionEnd(el, longhand) ?? styleOf(el).getPropertyValue(longhand);
 
 /**
  * The value the chosen element settles at for `part`: a transition's end on
@@ -836,6 +858,10 @@ interface Gate {
   fallbacks: Map<Element, [string, string][]>;
   /** Half of each drawn element's smaller side, read once before its first step (3.5a.7). */
   halves: Map<Element, number>;
+  /** What each element it may move computes for its part's longhands with nothing drawn on it: what a change has to differ from to move it. */
+  rest: Map<Element, Map<string, string>>;
+  /** Whether an element it may move couldn't be told, or one its class's own variables move isn't named by it: `drawn` is then not every one it moves. */
+  unsure: boolean;
 }
 
 interface Chosen {
@@ -1725,12 +1751,46 @@ interface GatePlan {
   longhands: string[];
   names: string[];
   part: ChosenPart;
+  /** For a class written: whether it applies on every element that carries it, or only in a state or a container. */
+  plain: boolean;
   reach: Element[];
   /** What a deletion takes away; undefined for a change, or a Remove that adds a class. */
   removal: TuneRemoval | undefined;
   source: TuneSource | null;
   won: Setter | null;
 }
+
+/** Half of each element a radius change is drawn on, and its corners at rest no rounder than that: one rounded past half shows as half, so no step past it moves it. */
+function roundHalves(gate: Gate): void {
+  for (const el of gate.drawn) {
+    const half = Math.max(
+      1,
+      Math.ceil(Math.min(el.clientWidth, el.clientHeight) / 2)
+    );
+    gate.halves.set(el, half);
+    const rest = gate.rest.get(el);
+    for (const [longhand, value] of rest ?? []) {
+      if (value.endsWith("px") && Number.parseFloat(value) > half) {
+        rest?.set(longhand, `${half}px`);
+      }
+    }
+  }
+}
+
+/** The custom properties that come or go with what a gate's change writes: its class's own, or those of the class a deletion takes (a corner class says its radius to the corners inside it). */
+const customsWith = (plan: GatePlan): string[] => {
+  const { declaration, removal, source } = plan;
+  if (source) {
+    return source.preview.kind === "utilities"
+      ? customsIn(Object.values(source.preview.css)[0] ?? "")
+      : [];
+  }
+  return removal?.gone
+    ? [...(declaration?.entry.rule?.style ?? [])].filter((name) =>
+        name.startsWith("--")
+      )
+    : [];
+};
 
 /** The trees `reach` stands in: each element's document, and each shadow root on its way up. */
 function rootsOfReach(reach: Element[]): Root[] {
@@ -1768,8 +1828,13 @@ const ownIs = (
     : first.setter?.kind === "inline";
 };
 
-/** Whether the written change wins on a reach element too (3.5a.1): its rule in the winner's place, the slot, or its style. */
-function stepWinsOn(plan: GatePlan, el: Element, reading: Reached): boolean {
+/** Whether the written change wins on a reach element too (3.5a.1), as it does on the chosen one (`as`): its rule in the winner's place, the slot, or its style; null where that can't be told. */
+function stepWinsOn(
+  plan: GatePlan,
+  el: Element,
+  as: Element,
+  reading: Reached
+): boolean | null {
   const { declaration, part, source } = plan;
   const own = reading.owns.get(part.longhand);
   if (!source) {
@@ -1784,11 +1849,22 @@ function stepWinsOn(plan: GatePlan, el: Element, reading: Reached): boolean {
     case "in-place":
       return plan.names.every((name) => ownIs(plan, el, reading, name));
     case "utilities": {
+      if (alike) {
+        return true;
+      }
+      if (!plan.plain) {
+        // In a state or a container (`aria-checked:`), as the rule it takes the place of: no state on an element that carries that rule's class and isn't styled by it.
+        return declaration &&
+          carriesAs(el, as, declaration.entry) &&
+          !stands(el, declaration.entry)
+          ? false
+          : null;
+      }
       const css = Object.values(source.preview.css)[0] ?? "";
       const trials = IMPORTANT.test(css)
         ? reading.trials?.important
         : reading.trials?.normal;
-      return alike || trials?.get(part.longhand) === "slot";
+      return trials?.get(part.longhand) === "slot";
     }
     case "inline":
       return !(own?.kind === "rule" && own.declaration.important);
@@ -1803,7 +1879,11 @@ const sameClasses = (a: Element, b: Element): boolean =>
   a.classList.length === b.classList.length &&
   [...a.classList].every((one) => b.classList.contains(one));
 
-/** What a deletion gives a reach element, each removed side's own fallback; null where the removed declaration doesn't win on it, or the read can't see what it falls back to. */
+/** Whether what sets one of the read longhands on the element couldn't be told. */
+const untold = (reading: Reached): boolean =>
+  [...reading.answers.values()].some((answer) => answer.kind === "unseen");
+
+/** What a deletion gives a reach element, each removed side's own fallback: none where the removed declaration doesn't win on it; null where it does, and what it falls back to can't be read. */
 function removalOn(
   one: { el: Element; read: Read },
   plan: GatePlan,
@@ -1814,10 +1894,10 @@ function removalOn(
   const longhands = plan.longhands.filter(
     (longhand) => el === one.el || ownIs(plan, el, reading, longhand)
   );
-  if (
-    longhands.length === 0 ||
-    (el !== one.el && removal?.varies && !sameClasses(el, one.el))
-  ) {
+  if (longhands.length === 0) {
+    return [];
+  }
+  if (el !== one.el && removal?.varies && !sameClasses(el, one.el)) {
     return null;
   }
   // An inline style's runner-up is read on the chosen element alone: the one that has the style. Every other's is read with what goes gone.
@@ -2769,24 +2849,21 @@ export function startTune(deps: TuneDeps) {
   };
 
   /** The chosen element's selection as the panel reads it, from its verdicts, fallbacks and reaches as they stand. */
-  const selectionOf = (one: Chosen): TuneSelection => {
-    const frame = frameOf(one.el);
-    return {
-      id: one.id,
-      ladder: { parent: one.rung < one.ladder.length - 1, child: one.rung > 0 },
-      name: nameOf(one.el),
-      at: placeOf(one),
-      properties: TUNE_PROPERTIES.map((property): TuneRead => ({
-        property,
-        steps: one.steps.get(property) ?? [],
-        parts: one.parts.flatMap((part, p) =>
-          part.property === property
-            ? [partOf(one, part, p, frame, one.fallbacks.get(p) ?? null)]
-            : []
-        ),
-      })),
-    };
-  };
+  const selectionOf = (one: Chosen): TuneSelection => ({
+    id: one.id,
+    ladder: { parent: one.rung < one.ladder.length - 1, child: one.rung > 0 },
+    name: nameOf(one.el),
+    at: placeOf(one),
+    properties: TUNE_PROPERTIES.map((property): TuneRead => ({
+      property,
+      steps: one.steps.get(property) ?? [],
+      parts: one.parts.flatMap((part, p) =>
+        part.property === property
+          ? [partOf(one, part, p, one.fallbacks.get(p) ?? null)]
+          : []
+      ),
+    })),
+  });
 
   /** Where the chosen element is written, as the panel keys it: its stamp's line, else its anchor's with its own tag. */
   const placeOf = (one: Chosen): string => {
@@ -2800,19 +2877,14 @@ export function startTune(deps: TuneDeps) {
       : one.el.localName;
   };
 
-  /** A part as the panel reads it: each control's offered, its sources counted. */
+  /** A part as the panel reads it: each control's offered, with the files each source uses that draw nothing here. */
   const partOf = (
     one: Chosen,
     part: ChosenPart,
     p: number,
-    frame: Element,
     fallback: TuneFallback | null
   ): TunePart => {
     const { traced } = part;
-    const counted = (reach: Element[]) => ({
-      here: reach.filter((each) => frame.contains(each)).length,
-      graph: reach.length,
-    });
     const change = (scope: TuneScope): TuneOffers["change"]["line"] => {
       const offered = changeOfferOf(one, p, scope) as TuneOffer<TuneSource>;
       return {
@@ -2824,7 +2896,6 @@ export function startTune(deps: TuneDeps) {
             steps: Object.keys(source.preview.steps),
             at: source.at,
             set: source.set,
-            ...counted(reach),
             files: source.files,
             beyond: beyondOf(one, source.files, reach),
             note: source.note,
@@ -2851,7 +2922,6 @@ export function startTune(deps: TuneDeps) {
           covers: removal.covers,
           files: removal.files,
           beyond: beyondOf(one, removal.files, reach),
-          ...counted(reach),
           plan: offered.kind === "agent" ? "" : removal.plan,
         })),
       };
@@ -2993,7 +3063,13 @@ export function startTune(deps: TuneDeps) {
     ) {
       return words.noElement(one.id);
     }
-    const gate: Gate = { drawn: [], fallbacks: new Map(), halves: new Map() };
+    const gate: Gate = {
+      drawn: [],
+      fallbacks: new Map(),
+      halves: new Map(),
+      rest: new Map(),
+      unsure: false,
+    };
     for (let at = 0; at < plan.reach.length; at += GATE_BATCH) {
       if (at > 0) {
         await nextTask();
@@ -3001,17 +3077,67 @@ export function startTune(deps: TuneDeps) {
       gateBatch(one, plan, plan.reach.slice(at, at + GATE_BATCH), gate);
     }
     if (plan.source && change.property === "radius") {
-      for (const el of gate.drawn) {
-        gate.halves.set(
-          el,
-          Math.max(1, Math.ceil(Math.min(el.clientWidth, el.clientHeight) / 2))
-        );
-      }
+      roundHalves(gate);
+    }
+    const customs = customsWith(plan);
+    if (customs.length > 0 && !gate.unsure) {
+      await nextTask();
+      gate.unsure = feedsBelow(one, plan.part, customs, gate.drawn);
     }
     one.gates.set(plan.key, gate);
     // Who it moves, now each is read: what its outline marks.
     one.reaches.set(plan.key, gate.drawn);
     return gate;
+  };
+
+  /**
+   * Whether one of `customs`, inherited from the elements a change is drawn
+   * on, is read by a rule that sets the part's longhand on another inside
+   * them: that one moves too, and nothing the change is written over names it.
+   */
+  const feedsBelow = (
+    one: Chosen,
+    part: ChosenPart,
+    customs: string[],
+    drawn: Element[]
+  ): boolean => {
+    const built = cascade.fresh(one.el.ownerDocument)?.built;
+    const fed = new Set(
+      customs.filter((name) => !built?.nonInheriting.has(name))
+    );
+    if (!built || fed.size === 0) {
+      return false;
+    }
+    // And every custom property read through one of them: a set's walk reaches what is added on the way.
+    for (const name of fed) {
+      for (const by of built.reads.get(name) ?? []) {
+        if (by.startsWith("--")) {
+          fed.add(by);
+        }
+      }
+    }
+    const longhands = new Set(
+      part.sides.map((side) => longhandOf(part.property, side))
+    );
+    const readers = new Set(
+      built.declarations
+        .filter(
+          (each) =>
+            longhands.has(each.name) &&
+            readsIn(each.value).some((name) => fed.has(name))
+        )
+        .map(({ entry }) => entry.whole)
+    );
+    const on = new Set(drawn);
+    return [...readers].some((whole) =>
+      matchesIn(frameOf(one.el), whole).some((el) => {
+        let up = on.has(el) ? null : el.parentElement;
+        while (up && !on.has(up)) {
+          up = up.parentElement;
+        }
+        return up !== null;
+      })
+    );
   };
 
   /** What a gate reads for a change: its reach, the declaration it writes over, the longhands it moves; the gate where one stands; why there is none. */
@@ -3045,6 +3171,10 @@ export function startTune(deps: TuneDeps) {
       longhands,
       names: declaration ? [declaration.name] : longhands,
       part,
+      plain: appliesPlain(
+        Object.values(source?.preview.css ?? {})[0] ?? "",
+        one.el
+      ),
       reach,
       removal: source
         ? undefined
@@ -3086,6 +3216,20 @@ export function startTune(deps: TuneDeps) {
   ): void => {
     const { declaration, longhands, removal, source } = plan;
     const deletes = source === null;
+    const { property, sides } = plan.part;
+    drawings.atRest(batch, () => {
+      for (const el of batch) {
+        gate.rest.set(
+          el,
+          new Map(
+            sides.map((side) => {
+              const longhand = longhandOf(property, side);
+              return [longhand, settledAt(el, longhand)];
+            })
+          )
+        );
+      }
+    });
     const readings = readMany(
       envFor(),
       batch,
@@ -3098,15 +3242,29 @@ export function startTune(deps: TuneDeps) {
     );
     if (!deletes) {
       for (const [el, reading] of readings) {
-        if (el === one.el || stepWinsOn(plan, el, reading)) {
+        const wins = el === one.el || stepWinsOn(plan, el, one.el, reading);
+        if (wins) {
           gate.drawn.push(el);
         }
+        gate.unsure ||= wins === null || (!wins && untold(reading));
       }
       return;
     }
-    const tries = [...readings].flatMap(
-      ([el, reading]) => removalOn(one, plan, el, reading) ?? []
-    );
+    gateRemoval(one, plan, readings, gate);
+  };
+
+  /** A deletion's batch: each element the declaration goes from drawn on what it falls back to. */
+  const gateRemoval = (
+    one: Chosen,
+    plan: GatePlan,
+    readings: Map<Element, Reached>,
+    gate: Gate
+  ): void => {
+    const tries = [...readings].flatMap(([el, reading]) => {
+      const goes = removalOn(one, plan, el, reading);
+      gate.unsure ||= goes === null || (goes.length === 0 && untold(reading));
+      return goes ?? [];
+    });
     for (const [at, gives] of asLonghands(tries).entries()) {
       const el = tries[at]?.el;
       if (el) {
@@ -3243,11 +3401,11 @@ export function startTune(deps: TuneDeps) {
     watchReplaced();
   };
 
-  /** A preview asked of a chosen element; `quiet` one Tune asks of itself, which the panel isn't told of. */
+  /** A preview asked of a chosen element; `again` one drawn already, which Tune draws anew where it stands: its elements don't glide to it. */
   interface Asked {
+    again: boolean;
     ask: number;
     changes: TuneChange[];
-    quiet: boolean;
   }
   /** Each chosen element's newest preview: an older one waiting a frame for its glide draws nothing, and a stylesheet change draws this one again, drawn already or not. */
   const latest = new Map<string, Asked>();
@@ -3263,36 +3421,31 @@ export function startTune(deps: TuneDeps) {
       }
       if (waiting.get(one.id) === next) {
         waiting.delete(one.id);
-        draw(one, next.changes, next.ask, next.quiet);
+        draw(one, next);
         return;
       }
     }
   };
 
   /** A chosen element's changes drawn, replacing what was drawn of them: each on the elements it moves, inline. */
-  const preview = (
-    id: string,
-    changes: TuneChange[],
-    ask: number,
-    quiet = false
-  ) => {
+  const preview = (id: string, asked: Asked) => {
+    const { ask, changes } = asked;
     const one = chosen.get(id);
     if (!one) {
       held.delete(id);
       drawHeld();
-      if (!quiet) {
-        deps.post(TUNE_PREVIEWED, {
-          ask,
-          id,
-          failed: changes.map((_, change) => ({
-            change,
-            words: words.noElement(id),
-          })),
-        });
-      }
+      deps.post(TUNE_PREVIEWED, {
+        ask,
+        id,
+        failed: changes.map((_, change) => ({
+          change,
+          words: words.noElement(id),
+        })),
+        moves: null,
+      } satisfies TunePreviewed);
       return;
     }
-    latest.set(id, { ask, changes, quiet });
+    latest.set(id, asked);
     const due = changes.some((change) => {
       const p = partAtOf(one, change);
       const key = isRemoveStep(change.step)
@@ -3303,23 +3456,68 @@ export function startTune(deps: TuneDeps) {
     if (due) {
       // A first use: the gates read in tasks of their own; the newest preview asked meanwhile is drawn after.
       const had = waiting.has(id);
-      waiting.set(id, { ask, changes, quiet });
+      waiting.set(id, asked);
       if (!had) {
         gateThenDraw(one).catch(() => undefined);
       }
       return;
     }
     waiting.delete(id);
-    draw(one, changes, ask, quiet);
+    draw(one, asked);
+  };
+
+  /**
+   * How many elements of the chosen one's frame the changes drawn move,
+   * each once ({@link TunePreviewed}): of those a keep of them is checked
+   * on, the ones that now settle at another value than at rest. Null where
+   * those aren't every element they move: a change that isn't Tune's own
+   * write of one place, one whose write reaches the chosen element through
+   * an ancestor or a variable (all that inherit or read it move too) or
+   * into a body other rules apply, or a gate that couldn't tell an element
+   * or found others its class's own variables move.
+   */
+  const movesOf = (one: Chosen, changes: TuneChange[]): number | null => {
+    const frame = frameOf(one.el);
+    const moved = new Set<Element>();
+    for (const change of changes) {
+      const p = partAtOf(one, change);
+      const gate = one.gates.get(changeKeyOf(p, change));
+      const link = isRemoveStep(change.step)
+        ? 0
+        : (one.parts[p]?.traced?.link ?? 0);
+      if (
+        !gate?.drawn.includes(one.el) ||
+        gate.unsure ||
+        link > 0 ||
+        appliedElsewhere(one, p, change) ||
+        keptOffer(one, p, change).kind !== "write"
+      ) {
+        return null;
+      }
+      for (const el of keptOn(one, change)) {
+        const rest = gate.rest.get(el);
+        if (
+          frame.contains(el) &&
+          setLonghands(change).some(
+            (longhand) =>
+              !sameOn(
+                el,
+                longhand,
+                settledAt(el, longhand),
+                rest?.get(longhand) ?? ""
+              )
+          )
+        ) {
+          moved.add(el);
+        }
+      }
+    }
+    return changes.length > 0 ? moved.size : null;
   };
 
   /** One task (3.5a.2): every change's declarations set on the elements it moves, the previous step's taken off, the first step of each source proven on the element. */
-  const draw = (
-    one: Chosen,
-    changes: TuneChange[],
-    ask: number,
-    quiet: boolean
-  ) => {
+  const draw = (one: Chosen, asked: Asked) => {
+    const { again, ask, changes } = asked;
     const drawing: Drawing = {
       drawn: new Map(),
       failed: [],
@@ -3329,16 +3527,16 @@ export function startTune(deps: TuneDeps) {
       drawOne(one, change, at, drawing);
     }
     const { drawn, failed, proofs } = drawing;
-    if (!quiet) {
+    if (!again) {
       const prev = held.get(one.id)?.drawn.keys() ?? [];
       if (glide(new Set([...prev, ...drawn.keys()])).length > 0) {
         // Elements just given the glide: the step lands a frame later, once the browser has computed their transition.
-        latest.set(one.id, { ask, changes, quiet });
+        latest.set(one.id, asked);
         requestAnimationFrame(() =>
           setTimeout(() => {
             if (latest.get(one.id)?.ask === ask) {
               // As asked: its gates may have been let go meanwhile (a stylesheet changed), and are read again first.
-              preview(one.id, changes, ask, quiet);
+              preview(one.id, asked);
             }
           }, 0)
         );
@@ -3347,23 +3545,23 @@ export function startTune(deps: TuneDeps) {
     }
     held.set(one.id, { ask, changes, drawn });
     drawHeld();
-    if (!quiet) {
-      deps.post(TUNE_PREVIEWED, {
-        ask,
-        id: one.id,
-        failed,
-      } satisfies TunePreviewed);
-    }
-    if (proofs.length > 0) {
-      // The first step of each source read on the element a frame later, in a task of its own (proof 4, "it moves").
-      requestAnimationFrame(() =>
-        setTimeout(() => {
-          if (held.get(one.id)?.ask === ask) {
-            proveDrawn(one, changes, ask, proofs);
-          }
-        }, 0)
-      );
-    }
+    // Read a frame later, in a task of its own, the page laid out with the drawing on it: the first step of each source on the chosen one (proof 4, "it moves"), then how many elements they move.
+    requestAnimationFrame(() =>
+      setTimeout(() => {
+        if (held.get(one.id)?.ask !== ask) {
+          return;
+        }
+        if (proofs.length > 0) {
+          proveDrawn(one, changes, ask, proofs);
+        }
+        deps.post(TUNE_PREVIEWED, {
+          ask,
+          id: one.id,
+          failed,
+          moves: failed.length > 0 ? null : movesOf(one, changes),
+        } satisfies TunePreviewed);
+      }, 0)
+    );
   };
 
   /** The first step drawn of each source, read on the element: one that didn't move it is taken back, its offer the agent's. */
@@ -3439,9 +3637,9 @@ export function startTune(deps: TuneDeps) {
         }
         one.gates.clear();
         one.reaches.clear();
-        // One drawn already was said to the panel then.
-        const said = held.get(id)?.ask === next.ask;
-        preview(id, next.changes, next.ask, next.quiet || said);
+        // Said to the panel again: what it moves may have changed with the sheets.
+        const again = next.again || held.get(id)?.ask === next.ask;
+        preview(id, { ...next, again });
       }
     }
     lastLanded = Date.now();
@@ -3642,6 +3840,18 @@ export function startTune(deps: TuneDeps) {
     const els =
       kind === "write" ? new Set([one.el, ...(gate?.drawn ?? [])]) : [one.el];
     return [...els].filter((el) => reachedAt(el, covers, beaten));
+  };
+
+  /** Whether other rules take the body a change writes in by `@apply`. */
+  const appliedElsewhere = (
+    one: Chosen,
+    p: number,
+    change: TuneChange
+  ): boolean => {
+    const rules = isRemoveStep(change.step)
+      ? removeOfferOf(one, p, change.scope)?.sources[0]?.reach
+      : [changeOfferOf(one, p, change.scope)?.sources[change.source]?.reach];
+    return (rules ?? []).some((rule) => rule?.kind === "rule" && rule.applied);
   };
 
   /** A kept change's offer: its kind, and the widths it covers. */
@@ -4080,7 +4290,7 @@ export function startTune(deps: TuneDeps) {
       markChosen(said);
     },
     preview: (id: string, changes: TuneChange[], ask: number) => {
-      preview(id, changes, ask);
+      preview(id, { again: false, ask, changes });
     },
     /** A chosen element's drawing taken away, or every element's. */
     clear: (id: string | null) => {
