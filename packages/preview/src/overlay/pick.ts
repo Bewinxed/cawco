@@ -101,24 +101,44 @@ function composedIn(
   }
 }
 
-/** The words selected in `at`'s document, and the range they stand in; none when nothing is. */
-function selected(at: Window): { range: Range; words: string } | null {
+/**
+ * Where the words selected in `at`'s document stand, by their ends: read with
+ * no style or layout, which the words would take (`Range.toString` lays the
+ * text out). A selection in the cards' root is told of it by name alone.
+ * Null for none.
+ */
+function selectionEnds(at: Window): StaticRange | null {
   const selection = at.getSelection();
   const cards = cardsOf(at.document);
-  // A selection in the cards' root is told of it by name alone.
   const composed = cards && selection && composedIn(selection, cards);
-  const range = at.document.createRange();
   if (composed) {
-    range.setStart(composed.startContainer, composed.startOffset);
-    range.setEnd(composed.endContainer, composed.endOffset);
-  } else if (selection && selection.rangeCount > 0) {
-    const own = selection.getRangeAt(0);
-    range.setStart(own.startContainer, own.startOffset);
-    range.setEnd(own.endContainer, own.endOffset);
+    return composed.collapsed ? null : composed;
   }
-  const words = range.toString().trim();
-  return words ? { range, words } : null;
+  return selection && !selection.isCollapsed && selection.rangeCount > 0
+    ? new StaticRange(selection.getRangeAt(0))
+    : null;
 }
+
+/** The words selected in `at`'s document, and the ends they stand between; none when nothing is. */
+function selected(at: Window): { ends: StaticRange; words: string } | null {
+  const ends = selectionEnds(at);
+  if (!ends) {
+    return null;
+  }
+  const range = at.document.createRange();
+  range.setStart(ends.startContainer, ends.startOffset);
+  range.setEnd(ends.endContainer, ends.endOffset);
+  const words = range.toString().trim();
+  return words ? { ends, words } : null;
+}
+
+/** Whether a selection stands at `ends` as it did at `were`. */
+const standsAt = (ends: StaticRange, were: StaticRange | null): boolean =>
+  were !== null &&
+  ends.startContainer === were.startContainer &&
+  ends.startOffset === were.startOffset &&
+  ends.endContainer === were.endContainer &&
+  ends.endOffset === were.endOffset;
 
 /** The digit an option wears as its key, 1 to 9 (the kit's option group, option-group-item.svelte `digit`). */
 const DIGIT_ATTRIBUTE = "data-digit";
@@ -162,10 +182,10 @@ export function listenForPicks(
   at: Window,
   wiring: PickWiring
 ): (option: Element) => void {
-  /** The words selected as the press began: a selection the press made is new. */
-  let before = "";
+  /** Where the selection stood as the press began: a selection the press made is new. Every press on the page passes here, so nothing is laid out for it. */
+  let before: StaticRange | null = null;
   const began = () => {
-    before = selected(at)?.words ?? "";
+    before = selectionEnds(at);
   };
   // A key's press (Space, a digit) begins with its keydown: it selects nothing.
   for (const type of ["pointerdown", "keydown"] as const) {
@@ -193,9 +213,9 @@ export function listenForPicks(
     const now = selected(at);
     return (
       !!now &&
-      now.words !== before &&
-      (holder.contains(now.range.startContainer) ||
-        holder.contains(now.range.endContainer))
+      !standsAt(now.ends, before) &&
+      (holder.contains(now.ends.startContainer) ||
+        holder.contains(now.ends.endContainer))
     );
   };
   at.addEventListener(

@@ -2060,7 +2060,7 @@ export function startTune(deps: TuneDeps) {
     reads += 1;
     const mine = reads;
     const name = nameOf(el);
-    // Task 0: the outline and handles from the element's box, before any style work and before the host is asked.
+    // Task 0: the outline and handles asked of the element's box, painted once the page is laid out (no layout read in the press's task), before any style work and before the host is asked.
     markedId = null;
     marks.mark({
       el,
@@ -2070,7 +2070,6 @@ export function startTune(deps: TuneDeps) {
       grips: emptyGripStates(),
       reach: [],
     });
-    marks.now();
     deps.post(TUNE_READING, { ask, name });
     readAndOffer(ladder, rung, el, ask, () => mine === reads).catch(
       (error: unknown) => {
