@@ -4,7 +4,8 @@
  * its own `svelte/compiler` (`parse`, modern), a Vue file with its own
  * `vue/compiler-sfc` (./vue.ts), an Astro file with its own Astro's
  * compiler (./astro.ts), a script or JSX file with Babel's parser in its
- * ESTree shape, an HTML file as the browser parses it. A Vue template and
+ * ESTree shape, an HTML file or a server's template as the browser parses
+ * the HTML it writes (preview html-places.ts). A Vue template and
  * an HTML file are read into the shape Svelte gives a template, and an
  * Astro one into JSX, so one walk reads all of them. From the stamped tag's class
  * expression, the inputs are followed to string literals: a literal on the
@@ -23,7 +24,12 @@
 
 import { readFileSync, statSync } from "node:fs";
 import { parse as babelParse } from "@babel/parser";
-import { type HtmlElement, htmlElements } from "@cawco/preview/html-places";
+import {
+  HTML_FILE,
+  type HtmlAttribute,
+  type HtmlElement,
+  htmlElements,
+} from "@cawco/preview/html-places";
 
 /** A node of a syntax tree, as far as Tune reads it. */
 export interface Node {
@@ -175,8 +181,6 @@ export function offsetAt(text: string, line: number, column: number): number {
 export const lineAt = (text: string, offset: number): number =>
   text.slice(0, offset).split("\n").length;
 
-/** A page with no build: HTML, as the browser reads it. */
-const HTML_FILE = /\.html?$/u;
 /** A file Babel reads as a script: JavaScript or TypeScript, JSX or not. */
 const SCRIPT_FILE = /\.[cm]?[jt]sx?$/u;
 const TS_ONLY = /\.[cm]?ts$/u;
@@ -240,10 +244,43 @@ export function readCodeCached(file: string, parsers: Parsers): Code {
 }
 
 /**
+ * An attribute's value as Svelte gives one: its text as one `Text`, or,
+ * with a template's constructs in it, its text runs with a `TemplateTag`
+ * for each construct between them (as Svelte puts an `ExpressionTag`).
+ */
+function valueNodes(value: NonNullable<HtmlAttribute["value"]>): Node[] {
+  const text = (start: number, end: number): Node => ({
+    type: "Text",
+    start,
+    end,
+    data: value.text.slice(start - value.start, end - value.start),
+    raw: value.text.slice(start - value.start, end - value.start),
+  });
+  const out: Node[] = [];
+  let from = value.start;
+  for (const one of value.templates) {
+    const start = Math.max(one.start, value.start);
+    const end = Math.min(one.end, value.end);
+    if (start > from) {
+      out.push(text(from, start));
+    }
+    out.push({ type: "TemplateTag", start, end });
+    from = end;
+  }
+  if (from < value.end || out.length === 0) {
+    out.push(text(from, value.end));
+  }
+  return out;
+}
+
+/**
  * An HTML file's elements (preview html-places.ts) in the shape Svelte's
  * compiler gives a template, which every read of a tag's attributes takes:
  * each element a `RegularElement` at its `<`, each attribute an `Attribute`
- * whose value is its one `Text` (inside its quotes), or `true` for none.
+ * whose value is its text (inside its quotes, {@link valueNodes}), or
+ * `true` for none; a template's construct among its attributes, and a
+ * directive written as one, a `TemplateAttribute`, what it gives the
+ * template's to say.
  */
 function htmlFragment(text: string): Node {
   const nodeOf = (element: HtmlElement): Node => ({
@@ -251,23 +288,23 @@ function htmlFragment(text: string): Node {
     name: element.tag,
     start: element.start,
     end: element.end,
-    attributes: element.attributes.map((one): Node => ({
-      type: "Attribute",
-      name: one.name,
-      start: one.start,
-      end: one.end,
-      value: one.value
-        ? [
-            {
-              type: "Text",
-              start: one.value.start,
-              end: one.value.end,
-              data: one.value.text,
-              raw: one.value.text,
-            },
-          ]
-        : true,
-    })),
+    attributes: [
+      ...element.attributes.map((one): Node =>
+        one.templated
+          ? { type: "TemplateAttribute", start: one.start, end: one.end }
+          : {
+              type: "Attribute",
+              name: one.name,
+              start: one.start,
+              end: one.end,
+              value: one.value ? valueNodes(one.value) : true,
+            }
+      ),
+      ...element.templates.map((one): Node => ({
+        type: "TemplateAttribute",
+        ...one,
+      })),
+    ].sort((a, b) => a.start - b.start),
     fragment: { nodes: element.children.map(nodeOf) },
   });
   return {
@@ -282,7 +319,7 @@ function htmlFragment(text: string): Node {
 const readCode = (file: string, parsers: Parsers): Code =>
   codeOf(file, readFileSync(file, "utf8"), parsers);
 
-/** Text `text` of file `file` (absolute) parsed: Svelte, Vue and Astro by the project's own compilers, a script by Babel, HTML as the browser parses it (preview html-places.ts), anything else as text alone. */
+/** Text `text` of file `file` (absolute) parsed: Svelte, Vue and Astro by the project's own compilers, a script by Babel, HTML and a server's template as the browser parses the HTML (preview html-places.ts), anything else as text alone. */
 export function codeOf(file: string, text: string, parsers: Parsers): Code {
   if (HTML_FILE.test(file)) {
     return {

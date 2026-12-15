@@ -7,6 +7,10 @@
  * is set in backticks.
  */
 const SPACES = /\s+/gu;
+
+/** The server template engines PortBay ships a stamper for: Django's templates, Rails' ERB, Laravel's Blade. */
+export const TUNE_STAMPER_ENGINES = ["django", "rails", "laravel"] as const;
+export type TuneStamperEngine = (typeof TUNE_STAMPER_ENGINES)[number];
 /** How much of a class, a selector or a value a reason quotes before it is cut: what one line of the panel holds. */
 const CODE_LONGEST = 72;
 
@@ -23,6 +27,12 @@ export const tuneWords = {
   /** The class is built by code the trace can't follow (a template with parts, data, a spread). */
   computed: (built: string, at: string) =>
     `${at} builds this class in code (${quoted(built)}).`,
+  /** A server's template fills the class in (`{% if active %}`, `{{ tone }}`): what the page carries is the template's to say. */
+  templateFills: (construct: string) =>
+    `the template fills this class in (${quoted(construct)})`,
+  /** A template's syntax stands among a tag's attributes (`{% if a %}class="x"{% endif %}`, Blade's `@class`): which class the tag has is the template's to say. */
+  templateAttributes: (construct: string) =>
+    `the template writes this tag's attributes (${quoted(construct)})`,
   /** The class comes from somewhere the trace can't read, said with why (a Vue root's class passed in at a use site the page can't name). */
   stopped: (at: string, why: string) =>
     `${at}: ${why.charAt(0).toUpperCase()}${oneLine(why.slice(1))}.`,
@@ -211,6 +221,12 @@ export const tuneWords = {
     conditions.length > 0
       ? `Set in ${count} places; which one applies depends on ${conditions.map((one) => `\`${one}\``).join(" and ")}.`
       : `Set in ${count} places this page can't tell apart.`,
+  /** An element of a server's page whose class is written alike at several places of the project's templates, which the page doesn't tell apart (core stage-tune `TUNE_PLACES_ATTRIBUTE`). */
+  writtenAlike: (written: string, count: number) =>
+    `${quoted(written)} is written alike in ${count} places, and the page doesn't say which drew this one.`,
+  /** The brief's line naming every place such an element may be written at. */
+  writtenAlikeAt: (places: readonly string[]) =>
+    `- Written alike at: ${places.join(", ")}`,
   /** Remove handed to the agent: the class or declaration sets more than the removed property. */
   setsMore: (written: string, others: string[]) =>
     `${quoted(written)} also sets ${others.join(", ")}.`,
@@ -272,6 +288,25 @@ export const tuneWords = {
         : []),
       `- Tune didn't write it: ${oneLine(brief.why)}`,
     ].join("\n");
+  },
+
+  /**
+   * What every brief from a Django, Rails or Laravel page with no source
+   * places carries (core stage-tune `TUNE_STAMPER_DATA`): PortBay's MIT
+   * stamper for its templates, how it goes in as a dev-only dependency, and
+   * that the person is asked first (ask_b841c028: installing it waits on
+   * the person).
+   */
+  stamperSetup: (engine: TuneStamperEngine) => {
+    const install = {
+      django:
+        'add `portbay-django-stamper` to the project\'s development dependencies, install it, add `"portbay_loc"` to `INSTALLED_APPS` (it stamps only while `DEBUG` is on) and restart the server',
+      rails:
+        'add `gem "portbay-erb-stamper", group: :development` to the Gemfile, run `bundle install` and restart the server (it stamps `.html.erb` templates in development only)',
+      laravel:
+        "run `composer require --dev portbay/blade-stamper` (Laravel registers it itself), `php artisan view:clear`, and restart the server",
+    }[engine];
+    return `- Source places: this project's templates carry none, so Tune finds an element only where its class is written once. PortBay's MIT stamper gives every element its place. Ask the person before installing it; if they agree, ${install}.`;
   },
 
   /** The sides a brief names in its `{sides}`: none where the whole property moves. */
