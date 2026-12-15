@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "2514a077-5444-4752-8f0d-ea5181684327",
+  "id": "ebcf2fc4-3ab5-4584-877e-28f3ed0eeeb1",
   "prevId": "66bc15e8-65ce-4099-8440-cdcc23277269",
   "tables": {
     "acceptance_checks": {
@@ -13274,6 +13274,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
+          "autoincrement": false
+        },
+        "subject": {
+          "name": "subject",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
           "autoincrement": false
         },
         "at": {

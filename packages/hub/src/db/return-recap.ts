@@ -37,6 +37,8 @@ export type TaskMoveRow = typeof taskMoves.$inferSelect;
 
 /** A work item whose work landed: the session that ran it, who started it, and its commit. */
 export interface LandedItem {
+  /** When it ended, landed. */
+  endedAt: Date | null;
   /** Its `finish_item`'s headline; null when it gave none. */
   headline: string | null;
   id: string;
@@ -59,8 +61,11 @@ export interface SessionCount {
 }
 
 export interface ReturnRecapDb {
-  /** The commits each session made between `from` and `to`, by session. */
-  readonly commitsBetween: (from: Date, to: Date) => SessionCount[];
+  /** The commits the sessions made between `from` and `to`, oldest first: whose, its subject, and when. */
+  readonly commitsBetween: (
+    from: Date,
+    to: Date
+  ) => { at: Date; instanceId: string; subject: string | null }[];
   /**
    * The sessions that hear of task `taskId` of `projectId`: each whose plan
    * names it or one of its to-dos, and each that started work on it.
@@ -97,10 +102,14 @@ export const returnRecapDb = (db: BunSQLiteDatabase): ReturnRecapDb => ({
   },
   commitsBetween: (from, to) =>
     db
-      .select({ instanceId: sessionCommits.instanceId, n: count() })
+      .select({
+        instanceId: sessionCommits.instanceId,
+        subject: sessionCommits.subject,
+        at: sessionCommits.at,
+      })
       .from(sessionCommits)
       .where(and(gte(sessionCommits.at, from), lte(sessionCommits.at, to)))
-      .groupBy(sessionCommits.instanceId)
+      .orderBy(sessionCommits.at)
       .all(),
   turnsBetween: (from, to) =>
     db
@@ -144,6 +153,7 @@ export const returnRecapDb = (db: BunSQLiteDatabase): ReturnRecapDb => ({
         landedSha: workItems.landedSha,
         projectId: workItems.projectId,
         taskId: workItems.taskId,
+        endedAt: workItems.endedAt,
       })
       .from(workItems)
       .where(
