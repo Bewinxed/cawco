@@ -253,6 +253,13 @@ export interface LineFacts {
   props: {
     /** Its attribute on the use-site tag; null where the tag passes it by a spread or not at all. */
     attribute: { end: number; start: number } | null;
+    /** The calls the walk met in that attribute, as the tag's own call is told: where one class more goes in the call its value is. */
+    calls: {
+      at: number;
+      identity: string;
+      merges: boolean | null;
+      takes: "argument" | "class-key" | null;
+    }[];
     file: string;
     key: string;
     /** Where the use-site tag starts in its file. */
@@ -539,7 +546,7 @@ function expressionOf(attribute: Node): Node | null {
   return null;
 }
 
-/** Where This line can add a class to the walk's start tag, and the use-site props the reach passes. */
+/** Where This line can add a class to the walk's start tag, and the use-site props the reach passes whose value reaches its class. */
 function lineFacts(start: Start, reach: Reach, jsx: JsxClass): LineFacts {
   const tag = start.path.at(-1) as Node;
   const { code } = start;
@@ -571,17 +578,34 @@ function lineFacts(start: Start, reach: Reach, jsx: JsxClass): LineFacts {
     attribute = { kind: "text", start: named.start, end: named.end };
   }
   const props: LineFacts["props"] = [];
-  for (const one of reach.passages) {
+  // A use-site prop is a place for a class only where its value is what reaches the element's class; a prop the tag spreads as an object passes keys, and a class written there reaches nothing.
+  for (const one of reach.passages.filter((each) => each.carriesClass)) {
     const had = props.some(
       (each) =>
         each.file === one.file && each.tag === one.tag && each.key === one.key
     );
     if (!had) {
+      const span = one.attribute;
       props.push({
         file: one.file,
         tag: one.tag,
         key: one.key,
-        attribute: one.attribute,
+        attribute: span,
+        calls: span
+          ? reach.calls
+              .filter(
+                (call) =>
+                  call.file === one.file &&
+                  span.start <= call.at &&
+                  call.at < span.end
+              )
+              .map(({ at, identity, merges, takes }) => ({
+                at,
+                identity,
+                merges,
+                takes,
+              }))
+          : [],
       });
     }
   }
