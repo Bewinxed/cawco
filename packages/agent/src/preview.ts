@@ -1112,7 +1112,7 @@ async function start(
       const files = viewed ? null : servedFiles(source);
       const overlaid = overlaidPage(
         page,
-        files ? servedMarks(page, url.pathname, files) : undefined
+        files ? await servedMarks(page, url.pathname, files) : undefined
       );
       ({ body } = overlaid);
       headers.set("content-type", overlaid.contentType);
