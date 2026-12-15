@@ -184,6 +184,7 @@ export const MEASURED = {
   ],
   "src/lib/cawco/transcript/TranscriptBlock.svelte": ["--room"],
   "src/lib/cawco/transcript/parked-prompt-live.svelte": ["--fixture-h"],
+  "src/lib/cawco/transcript/recap-live.svelte": ["--fixture-h", "--share"],
   "src/lib/cawco/usage/ContextMeter.svelte": ["--fill-w"],
   "src/lib/cawco/usage/HistoryPlot.svelte": ["--bar-h"],
   "src/lib/cawco/usage/SessionsCount.svelte": ["--kit-anchor-width"],

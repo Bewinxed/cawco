@@ -362,7 +362,13 @@
           {...composerOf(lent)}
           showing={ID}
           trayRows={[
-            { delegatesOf: lent.delegatesOf, id: ID, prompts: lent.prompts },
+            {
+              delegatesOf: lent.delegatesOf,
+              id: ID,
+              prompts: lent.prompts,
+              recap: lent.recap,
+              trayStands: lent.trayStands,
+            },
           ]}
         />
       </div>

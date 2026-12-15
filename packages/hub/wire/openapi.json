@@ -18883,6 +18883,61 @@
         }
       }
     },
+    "/api/instances/{id}/recaps/{line}/put-away": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "line",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "operationId": "postApiInstancesByIdRecapsByLinePutAway",
+        "responses": {
+          "200": {
+            "description": "postApiInstancesByIdRecapsByLinePutAway 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiInstancesByIdRecapsByLinePutAway200"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "postApiInstancesByIdRecapsByLinePutAway 404",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiInstancesByIdRecapsByLinePutAway404"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "postApiInstancesByIdRecapsByLinePutAway 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiInstancesByIdRecapsByLinePutAway422"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/instances/{id}/recaps/{line}/wake": {
       "post": {
         "parameters": [
@@ -39664,13 +39719,9 @@
           "preTokens": {
             "type": "number"
           },
-          "recapLine": {
-            "description": "A return's recap line ({@link import (\"./harness\").RETURN_RECAP}): its id\non the session's row, what its button asks the hub to wake the session\nby (hub return-recap.ts `wake`).",
-            "type": "string"
-          },
-          "recapWoke": {
-            "description": "That line's send once its button woke the session ({@link import (\"./return-recap\").ReturnRecap.woke}): its uuid.",
-            "type": "string"
+          "recap": {
+            "$ref": "#/components/schemas/ReturnRecap",
+            "description": "A return's recap, whole ({@link import (\"./harness\").RETURN_RECAP}): its line shows its records with nothing to open."
           },
           "reportHeadline": {
             "description": "A delegate report's one-or-two-sentence outcome, from `finish_item`'s `headline`; the body is the full report.",
@@ -48743,6 +48794,12 @@
             "$ref": "#/components/schemas/RelayJourneyFrame"
           },
           {
+            "$ref": "#/components/schemas/ReturnRecapFrame"
+          },
+          {
+            "$ref": "#/components/schemas/ReturnRecapsFrame"
+          },
+          {
             "$ref": "#/components/schemas/ScratchWorktreeFrame"
           },
           {
@@ -48833,6 +48890,8 @@
             "questions.moved": "#/components/schemas/QuestionsMovedFrame",
             "recovery_unavailable": "#/components/schemas/RecoveryUnavailableFrame",
             "rejected": "#/components/schemas/RejectedFrame",
+            "return_recap": "#/components/schemas/ReturnRecapFrame",
+            "return_recaps": "#/components/schemas/ReturnRecapsFrame",
             "scratch_worktree": "#/components/schemas/ScratchWorktreeFrame",
             "send": "#/components/schemas/SendFrame",
             "session_address": "#/components/schemas/SessionAddressFrame",
@@ -62554,6 +62613,147 @@
           "version"
         ]
       },
+      "ReturnRecap": {
+        "description": "A return's recap for one session, as its transcript line keeps it (JSON).",
+        "type": "object",
+        "properties": {
+          "back": {
+            "description": "When they came back, ms epoch on the hub's clock.",
+            "type": "number"
+          },
+          "landed": {
+            "description": "Work the session started that landed meanwhile: the work's link, its commit, its headline.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "commit": {
+                  "type": "string"
+                },
+                "headline": {
+                  "type": "string"
+                },
+                "work": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "work"
+              ]
+            }
+          },
+          "moved": {
+            "description": "Tasks it plans or started work on whose stage moved meanwhile: the task's link, the stage it left first, the one it stands in.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string"
+                },
+                "task": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "from",
+                "task",
+                "to"
+              ]
+            }
+          },
+          "since": {
+            "description": "When they went away, ms epoch on the hub's clock.",
+            "type": "number"
+          },
+          "stands": {
+            "description": "Set on the line while the recap stands over the composer: the card says\nit there, so the transcript draws the line once the person put the card\naway. The row's `seen_at` keeps it, never its JSON.",
+            "const": true,
+            "type": "boolean"
+          },
+          "waiting": {
+            "description": "What of the session's waits on them now, Needs you's items and its open asks, each by its link.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "woke": {
+            "description": "The send that woke the session to catch the person up, once they asked\nfrom its card (hub return-recap.ts `wake`): its uuid. Absent until then,\nand a recap asks it once.",
+            "type": "string"
+          },
+          "worked": {
+            "description": "What the session did itself meanwhile: the turns it ended and the commits it made. Absent when it did neither.",
+            "type": "object",
+            "properties": {
+              "commits": {
+                "type": "number"
+              },
+              "turns": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "commits",
+              "turns"
+            ]
+          }
+        },
+        "required": [
+          "back",
+          "landed",
+          "moved",
+          "since",
+          "waiting"
+        ]
+      },
+      "ReturnRecapFrame": {
+        "type": "object",
+        "properties": {
+          "instanceId": {
+            "type": "string"
+          },
+          "kind": {
+            "description": "Hub-originated: the recap standing over the session's composer, or null once the person put it away.",
+            "type": "string",
+            "enum": [
+              "return_recap"
+            ]
+          },
+          "recap": {
+            "$ref": "#/components/schemas/StandingRecap"
+          }
+        },
+        "required": [
+          "instanceId",
+          "kind"
+        ]
+      },
+      "ReturnRecapsFrame": {
+        "description": "Hub-originated: every recap standing over a session's composer, whole,\nsent once as a dashboard's socket opens (dashboard-greeting.ts\n`shellNow`); each `return_recap` frame after moves one.",
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "return_recaps"
+            ]
+          },
+          "recaps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StandingRecap"
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "recaps"
+        ]
+      },
       "ReviewSetting": {
         "description": "The project's session review as its setting reads it.",
         "type": "object",
@@ -65884,6 +66084,27 @@
             ]
           }
         }
+      },
+      "StandingRecap": {
+        "description": "A session's recaps the person has not put away, as its card over the composer says them.",
+        "type": "object",
+        "properties": {
+          "instanceId": {
+            "type": "string"
+          },
+          "line": {
+            "description": "The newest one's line on the session's row: what Catch me up and the card's Close name it by.",
+            "type": "string"
+          },
+          "recap": {
+            "$ref": "#/components/schemas/ReturnRecap"
+          }
+        },
+        "required": [
+          "instanceId",
+          "line",
+          "recap"
+        ]
       },
       "StartCheck": {
         "type": "object",
@@ -171060,6 +171281,89 @@
               "type"
             ]
           }
+        ]
+      },
+      "postApiInstancesByIdRecapsByLinePutAway200": {
+        "type": "object",
+        "properties": {
+          "seen": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "seen"
+        ]
+      },
+      "postApiInstancesByIdRecapsByLinePutAway404": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "recap-gone"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              404
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "postApiInstancesByIdRecapsByLinePutAway422": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "unknown-fields"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              422
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
         ]
       },
       "postApiInstancesByIdRecapsByLineWake200": {
