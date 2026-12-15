@@ -408,7 +408,8 @@ export type TuneStepName = InferOutput<typeof STEP_NAME>;
  */
 const REACH_RULE = union([
   object({ kind: literal("stamp"), stamp: STAMP, signature: array(string()) }),
-  object({ kind: literal("call"), call: STAMP }),
+  /** The elements drawn at `stamp` from the use site `call`: the clicked one's, or those of the one the class is written on. */
+  object({ kind: literal("call"), call: STAMP, stamp: STAMP }),
   object({
     kind: literal("stamps"),
     stamps: array(STAMP),
