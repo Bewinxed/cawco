@@ -285,6 +285,9 @@ const stageWords = (
   ...(read.stage
     ? [
         `${artifactToolWords.stageAt(read.stage.runs, read.stage.dir, read.stage.status)}${read.stage.message ? `, ${read.stage.message}` : ""}.`,
+        ...(read.stage.runs === "serve" && read.stage.start
+          ? [read.stage.start.words]
+          : []),
       ]
     : []),
   ...(read.unreached
@@ -726,7 +729,7 @@ export const artifactCreatedWords = (created: Created): string =>
       ),
     ],
     created.stage &&
-      `Its ${created.stage.runs === "serve" ? "server" : "stage"}: ${created.stage.status}${created.stage.message ? `, ${created.stage.message}` : ""}.`,
+      `Its ${created.stage.runs === "serve" ? "server" : "stage"}: ${created.stage.status}${created.stage.message ? `, ${created.stage.message}` : ""}.${created.stage.runs === "serve" && created.stage.start ? ` ${created.stage.start.words}` : ""}`,
     created.render && [
       `Frames, as ${created.render.by} drew them:`,
       ...created.render.frames.map(

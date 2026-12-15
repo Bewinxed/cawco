@@ -253,8 +253,16 @@ const SheetStageStateShape = /* @__PURE__ */ builtOnUse(() =>
   })
 );
 
+const ServerStartShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({ by: z.enum(["cawco", "own"]), words: z.string() })
+);
+export type ServerStartOutput = z.output<typeof ServerStartShape>;
+
 const ServerStageStateShape = /* @__PURE__ */ builtOnUse(() =>
-  StageStateOfShape.unwrap().extend({ runs: z.literal("serve") })
+  StageStateOfShape.unwrap().extend({
+    runs: z.literal("serve"),
+    start: ServerStartShape.unwrap().optional(),
+  })
 );
 
 const StageStateShape = /* @__PURE__ */ builtOnUse(() =>
