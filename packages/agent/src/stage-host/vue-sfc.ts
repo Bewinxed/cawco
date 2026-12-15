@@ -27,6 +27,17 @@ interface VueLoc {
   start: VuePosition;
 }
 
+/**
+ * The name (`Symbol.for`) under which `globalThis` holds the file URL of
+ * the project's own `@vue/compiler-dom`, which code-inspector's Vue
+ * transform imports in place of its bare `import("@vue/compiler-dom")`
+ * (stage-host build.ts `codeInspectorAsUsed`). A bare import resolves from
+ * the bundle's own file: a preview's host is outside the project, and a
+ * pnpm project's root has no `@vue/compiler-dom` of its own to resolve,
+ * while Vue's own package depends on it (stamp-plugin.ts sets it so).
+ */
+export const VUE_COMPILER_DOM_KEY = "cawco.vueCompilerDom";
+
 /** A static attribute (`class="a b"`): type 6. */
 export interface VueAttribute {
   loc: VueLoc;
