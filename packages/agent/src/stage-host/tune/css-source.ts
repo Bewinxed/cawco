@@ -15,6 +15,12 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import {
+  sameCondition,
+  sameConditions,
+  sameSelector,
+  wholeSelector,
+} from "@cawco/core/css-compare";
 import { parse as postcssParse } from "postcss";
 import { shorthandsOf } from "./tailwind";
 
@@ -102,15 +108,7 @@ export interface Found {
   value: { end: number; start: number; text: string };
 }
 
-/** A framework's scoping in a served selector: Svelte's class, Vue's `[data-v-…]` (and a slotted one's `-s`), Astro's `[data-astro-cid-…]` or its class strategy's `.astro-…`. */
-const HASH =
-  /\.svelte-[\da-z]+|\[data-v-[\da-f]+(?:-s)?\]|\[data-astro-cid-[\da-z]+\]|\.astro-[\da-z]+/gu;
-const WHERE_HASH =
-  /:where\((?:\.svelte-[\da-z]+|\[data-astro-cid-[\da-z]+\]|\.astro-[\da-z]+)\)/gu;
-/** A pseudo-class a component's style block writes round a selector its scoping passes over: Svelte's and Astro's `:global()`, Vue's `:deep()`, `:slotted()` and `:global()`. */
-const GLOBAL = /:(?:global|deep|slotted)\(((?:[^()]|\([^()]*\))*)\)/gu;
 const SPACE = /\s+/gu;
-const COMBINATOR_SPACE = /\s*([>+~,])\s*/gu;
 const RELATIVE_IMPORT = /@import\s+(?:url\()?\s*["'](\.{1,2}\/[^"']+)["']/gu;
 const BLOCK_COMMENT = /\/\*[\s\S]*?\*\//gu;
 const LEADING_SPACE = /^[ \t]*/u;
@@ -154,43 +152,16 @@ const endOf = (text: string, at: number): number =>
   text[at - 1] === "}" ? at : Math.min(at + 1, text.length);
 const ONE_SPACE = /\s/u;
 
-/** A selector as both sides compare it: Svelte's scoping class gone, `:global()` unwrapped, white space one space. */
-const sameSelector = (selector: string): string =>
-  selector
-    .replace(WHERE_HASH, "")
-    .replace(HASH, "")
-    .replace(GLOBAL, "$1")
-    .replace(COMBINATOR_SPACE, "$1")
-    .replace(SPACE, " ")
-    .trim();
-
-const RANGE = /\(\s*(width|height)\s*(>=|<=|<|>)\s*([^)]+?)\s*\)/gu;
-const RANGE_AS: Record<string, (feature: string, value: string) => string> = {
-  ">=": (feature, value) => `(min-${feature}: ${value})`,
-  "<=": (feature, value) => `(max-${feature}: ${value})`,
-  "<": (feature, value) => `not all and (min-${feature}: ${value})`,
-  ">": (feature, value) => `not all and (max-${feature}: ${value})`,
-};
-
-/**
- * A group rule as both sides compare it: white space one space, and a
- * media range written as the min/max features a page's pipeline lowers it
- * to (Next's Lightning CSS serves Tailwind's `@media (width >= 48rem)` as
- * `@media (min-width: 48rem)`, and `(width < 48rem)` as `not all and
- * (min-width: 48rem)`).
- */
-export const sameCondition = (condition: string): string =>
-  condition
-    .replace(SPACE, " ")
-    .trim()
-    .replace(
-      RANGE,
-      (_, feature: string, operator: string, value: string) =>
-        RANGE_AS[operator]?.(feature, value) ?? _
-    );
+/** A declaration where a stylesheet writes it: its rule's selectors, outermost first, and its group rules, as compared. */
+interface Indexed {
+  chain: string[];
+  conditions: string[];
+  node: CssNode;
+}
 
 interface IndexedSheet {
-  byKey: Map<string, { conditions: string[]; node: CssNode }[]>;
+  /** By the selector its rule's nesting makes (core css-compare.ts `wholeSelector`) and its name: a page's build may take the nesting out, or put some in. */
+  byKey: Map<string, Indexed[]>;
   text: string;
 }
 
@@ -236,46 +207,37 @@ export function sheetOrder(entry: string): string[] {
   return cached;
 }
 
-function recordDecl(
-  byKey: Map<string, { conditions: string[]; node: CssNode }[]>,
-  rules: string[],
-  groups: string[],
-  node: CssNode
-): void {
-  if (!node.prop) {
-    return;
-  }
-  const lookup = `${rules.join("\0")}\0${node.prop}`;
-  let list = byKey.get(lookup);
-  if (!list) {
-    list = [];
-    byKey.set(lookup, list);
-  }
-  list.push({ node, conditions: groups.map(sameCondition) });
-}
-
 function collectDecls(
   node: CssNode,
-  rules: string[],
+  chain: string[],
   groups: string[],
-  byKey: Map<string, { conditions: string[]; node: CssNode }[]>
+  byKey: IndexedSheet["byKey"]
 ): void {
+  const whole = wholeSelector(chain);
+  const conditions = groups.map(sameCondition);
+  const record = (name: string, one: CssNode) => {
+    const key = `${whole}\0${name}`;
+    byKey.set(key, [
+      ...(byKey.get(key) ?? []),
+      { chain, conditions, node: one },
+    ]);
+  };
   for (const child of node.nodes ?? []) {
     if (child.type === "rule" && child.selector !== undefined) {
       collectDecls(
         child,
-        [...rules, sameSelector(child.selector)],
+        [...chain, sameSelector(child.selector)],
         groups,
         byKey
       );
     } else if (child.type === "atrule" && child.name === "apply") {
       // An `@apply` stands in its rule as its classes' declarations do: read by its name, its classes in its params.
-      recordDecl(byKey, rules, groups, { ...child, prop: APPLY } as CssNode);
+      record(APPLY, { ...child, prop: APPLY } as CssNode);
     } else if (child.type === "atrule") {
       const prelude = `@${child.name ?? ""}${child.params ? ` ${child.params}` : ""}`;
-      collectDecls(child, rules, [...groups, prelude], byKey);
-    } else if (child.type === "decl") {
-      recordDecl(byKey, rules, groups, child);
+      collectDecls(child, chain, [...groups, prelude], byKey);
+    } else if (child.type === "decl" && child.prop) {
+      record(child.prop, child);
     }
   }
 }
@@ -285,13 +247,13 @@ function indexSheet(
   file: string,
   text: string,
   offset: number
-): Map<string, { conditions: string[]; node: CssNode }[]> {
+): IndexedSheet["byKey"] {
   const key = `${file}\0${offset}`;
   const cached = indexedSheets.get(key);
   if (cached?.text === text) {
     return cached.byKey;
   }
-  const byKey = new Map<string, { conditions: string[]; node: CssNode }[]>();
+  const byKey: IndexedSheet["byKey"] = new Map();
   collectDecls(parse(text, { from: file }), [], [], byKey);
   indexedSheets.set(key, { text, byKey });
   return byKey;
@@ -343,11 +305,9 @@ export function declarationsIn(
   asked: Asked
 ): Found[] {
   const byKey = indexSheet(parse, file, text, offset);
-  const chain = [...asked.nested, asked.selector].map(sameSelector);
-  const conditions = asked.conditions
-    .filter((one) => !one.startsWith("@layer") || one.includes(" "))
-    .map(sameCondition);
-  const prefix = `${chain.join("\0")}\0`;
+  const whole = wholeSelector([...asked.nested, asked.selector]);
+  const conditions = sameConditions(asked.conditions);
+  const prefix = `${whole}\0`;
   let found = byKey.get(`${prefix}${asked.property}`) ?? [];
   if (found.length === 0) {
     for (const shorthand of shorthandsOf(asked.property)) {
@@ -389,19 +349,71 @@ export function appliedIn(
   asked: Asked
 ): Applied[] {
   const byKey = indexSheet(parse, file, text, offset);
-  const chain = [...asked.nested, asked.selector].map(sameSelector);
-  const conditions = asked.conditions
-    .filter((one) => !one.startsWith("@layer") || one.includes(" "))
-    .map(sameCondition);
-  return (byKey.get(`${chain.join("\0")}\0${APPLY}`) ?? [])
-    .filter((one) =>
-      conditions.every((condition) => one.conditions.includes(condition))
-    )
-    .map((one) => ({
-      file,
-      at: (one.node.source?.start?.offset ?? 0) + offset,
-      classes: (one.node.params ?? "").split(SPACE).filter(Boolean),
-    }));
+  const whole = wholeSelector([...asked.nested, asked.selector]);
+  const conditions = sameConditions(asked.conditions);
+  const found = byKey.get(`${whole}\0${APPLY}`) ?? [];
+  // A class it lists brings its own group rules (`@apply md:card`), which the rule as written has none of.
+  const matching = found.filter((one) =>
+    conditions.every((condition) => one.conditions.includes(condition))
+  );
+  return (matching.length > 0 ? matching : found).map((one) => ({
+    file,
+    at: (one.node.source?.start?.offset ?? 0) + offset,
+    classes: classesOf(one.node),
+  }));
+}
+
+/** An `@apply` where a stylesheet writes it. */
+export interface Applying {
+  /** The names its block declares after it. */
+  after: string[];
+  /** What its block declares before it. */
+  before: [property: string, value: string][];
+  /** Every class its block applies, by this one or another. */
+  beside: string[];
+  /** Its rule's selectors, outermost first, as compared. */
+  chain: string[];
+  classes: string[];
+  /** Its group rules, as compared. */
+  conditions: string[];
+}
+
+const classesOf = (node: CssNode): string[] =>
+  (node.params ?? "").split(SPACE).filter((one) => one && one !== "!important");
+
+/** Every `@apply` of `text` ({@link Applying}), an `@utility`'s body under its group rule (`@utility card`). */
+export function applyingIn(
+  parse: CssParse,
+  file: string,
+  text: string,
+  offset: number
+): Applying[] {
+  return [...indexSheet(parse, file, text, offset)].flatMap(([key, list]) =>
+    key.endsWith(`\0${APPLY}`)
+      ? list.map(({ chain, conditions, node }) => ({
+          ...roundOf(node),
+          chain,
+          classes: classesOf(node),
+          conditions,
+        }))
+      : []
+  );
+}
+
+/** What an `@apply`'s block holds beside it. */
+function roundOf(node: CssNode): Pick<Applying, "after" | "before" | "beside"> {
+  const at = node.source?.start?.offset ?? 0;
+  const block = node.parent?.nodes ?? [];
+  const isAfter = (one: CssNode) => (one.source?.start?.offset ?? 0) > at;
+  return {
+    after: block.flatMap((one) => (one.prop && isAfter(one) ? [one.prop] : [])),
+    before: block.flatMap((one): [string, string][] =>
+      one.prop && !isAfter(one) ? [[one.prop, one.value ?? ""]] : []
+    ),
+    beside: block.flatMap((one) =>
+      one.type === "atrule" && one.name === "apply" ? classesOf(one) : []
+    ),
+  };
 }
 
 const IMPORTANT = /^\s*!\s*important/iu;
