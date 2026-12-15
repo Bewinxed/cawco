@@ -940,8 +940,28 @@ export const taskMoves = sqliteTable(
   ]
 );
 
-/** How long a task's move is kept ({@link taskMoves}). */
+/** How long a task's move is kept ({@link taskMoves}), and a session's commit ({@link sessionCommits}). */
 export const TASK_MOVES_KEPT_DAYS = 30;
+
+/**
+ * Each commit a session's shell made, as git printed it in the session's
+ * stream (session-commits.ts): what the person's return counts of what the
+ * session did while they were away (return-recap.ts). Kept {@link
+ * TASK_MOVES_KEPT_DAYS} days; git keeps the commits.
+ */
+export const sessionCommits = sqliteTable(
+  "session_commits",
+  {
+    instanceId: sessionColumn("instance_id").notNull(),
+    /** Its short name; one git made without printing it, the shell call that made it. */
+    commit: text("commit").notNull(),
+    at: timestamp("at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.instanceId, table.commit] }),
+    index("session_commits_at").on(table.at),
+  ]
+);
 
 /**
  * What a task waits on (`waits_on:`), one row each, in the order its file
@@ -1759,7 +1779,11 @@ export const completedTurns = sqliteTable(
       mode: "boolean",
     }).notNull(),
   },
-  (table) => [primaryKey({ columns: [table.instanceId, table.resultId] })]
+  (table) => [
+    primaryKey({ columns: [table.instanceId, table.resultId] }),
+    // The turns that ended in a stretch of time (db/return-recap.ts).
+    index("completed_turns_completed_at").on(table.completedAt),
+  ]
 );
 
 /** Unfiled creates owned by the hub until filed, or acknowledged discarded by their machine. */
@@ -4958,8 +4982,18 @@ export const sessionLines = sqliteTable(
     content: text("content").notNull(),
     /** A move's: what stayed. */
     stayed: text("stayed"),
+    /**
+     * A recap's: when the person put it away, by its card's Close or by
+     * writing to the session; null while it stands over the composer
+     * (return-recap.ts). Null on every other kind.
+     */
+    seenAt: timestamp("seen_at"),
   },
-  (table) => [primaryKey({ columns: [table.instanceId, table.kind, table.id] })]
+  (table) => [
+    primaryKey({ columns: [table.instanceId, table.kind, table.id] }),
+    // The recaps standing, of every session at once (the dashboard's greeting).
+    index("session_lines_kind_seen").on(table.kind, table.seenAt),
+  ]
 );
 
 /**

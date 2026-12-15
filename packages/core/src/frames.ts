@@ -56,6 +56,7 @@ import type {
   WorkItemSummary,
 } from "./protocol";
 import type { LastErrorKind } from "./relaunch";
+import type { StandingRecap } from "./return-recap";
 import type {
   ModeAsk,
   NeutralMessage,
@@ -788,6 +789,24 @@ interface ProjectOffersFrame {
   offers: ProjectOfferSummary[];
 }
 
+interface ReturnRecapFrame {
+  instanceId: string;
+  /** Hub-originated: the recap standing over the session's composer, or null once the person put it away. */
+  kind: "return_recap";
+  recap: StandingRecap | null;
+}
+
+/**
+ * Hub-originated: every recap standing over a session's composer, whole,
+ * sent once as a dashboard's socket opens (dashboard-greeting.ts
+ * `shellNow`); each `return_recap` frame after moves one.
+ */
+interface ReturnRecapsFrame {
+  instanceId?: undefined;
+  kind: "return_recaps";
+  recaps: StandingRecap[];
+}
+
 export interface ProjectCapFrame {
   /** Its project's cap as it stands now; null once it has none. */
   cap: import("./areas").ProjectCap | null;
@@ -999,6 +1018,8 @@ export type FramePayload =
   | ProjectsChangedFrame
   | ProjectsFrame
   | ProjectOffersFrame
+  | ReturnRecapFrame
+  | ReturnRecapsFrame
   /** Hub-originated: the hub restarts for an update now, and is back within a deadline. */
   | HubRestartFrame
   | TailnetHttpsFrame

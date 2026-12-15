@@ -159,7 +159,13 @@
     })
   );
   function trayRowOf(id: string, binding: ComposerBinding): TrayRow {
-    return { id, prompts: binding.prompts, delegatesOf: binding.delegatesOf };
+    return {
+      id,
+      prompts: binding.prompts,
+      recap: binding.recap,
+      trayStands: binding.trayStands,
+      delegatesOf: binding.delegatesOf,
+    };
   }
 
   /**

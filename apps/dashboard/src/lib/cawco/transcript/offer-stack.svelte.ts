@@ -1,6 +1,7 @@
 /**
- * The offers standing on the tray row: one conversation's row above the
- * composer, the offer standing on it and its delegate tray. A composer keeps
+ * The cards standing on the tray row, one conversation's at a time: its
+ * offer, or the recap of the person's return (a stack each, Composer). A
+ * row above the composer holds both and the conversation's delegate tray. A composer keeps
  * the row of every conversation it can be handed (`trayRows`) and draws the
  * one it writes to (`showing`): handed the next, it shows that one's,
  * already built and laid out, where building it in the switch put its offer,
@@ -17,9 +18,15 @@ export interface TrayRow {
   id: string;
   /** What stands on the tray row: an offer, never an ask. */
   prompts?: Snippet;
+  /** The recap of the person's return, over the offer, or over the ask the composer has grown into. */
+  recap?: Snippet;
+  /** Something stands in the tray row, which the transcript then keeps clear; taken so where it is not said. */
+  trayStands?: boolean;
 }
 
 export interface OfferStackParts {
+  /** What of a conversation's row this stack stands: none, the row has no card here. */
+  card: (row: TrayRow) => Snippet | undefined;
   /** Which of `trayRows` is drawn: the conversation being written to. */
   showing: () => string;
   trayRows: () => TrayRow[];
@@ -37,9 +44,12 @@ export class OfferStack {
   readonly stack = $derived.by(
     () => this.offerHeights[this.#parts.showing()] ?? 0
   );
-  /** The rows with an offer to stand on the tray row, and those with a tray. */
+  /** The rows with a card to stand on the tray row, and those with a tray. */
   readonly offered = $derived.by(() =>
-    this.#parts.trayRows().filter((row) => row.prompts)
+    this.#parts.trayRows().flatMap((row) => {
+      const card = this.#parts.card(row);
+      return card ? [{ id: row.id, card }] : [];
+    })
   );
   readonly trayed = $derived.by(() =>
     this.#parts.trayRows().filter((row) => row.delegatesOf)

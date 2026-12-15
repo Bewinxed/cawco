@@ -3153,6 +3153,11 @@
   --spacing-row-end: var(--row-end);
   /* cawco/waiting/WaitingCard.svelte */
   --spacing-waiting-room: var(--waiting-room);
+  /* cawco/transcript/RecapCard.svelte: the room over what it stands on (`--recap-rise`, Composer) in the composer's column, never under half of it */
+  --spacing-recap-room: max(
+    50cqh,
+    calc(100cqh - var(--recap-rise) - var(--spacing-space-3))
+  );
   /* cawco/turn/Well.svelte */
   --spacing-well-pad: var(--pad);
   /* cawco/transcript/InlineTranscript.svelte */
