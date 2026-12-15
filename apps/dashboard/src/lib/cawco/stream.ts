@@ -171,8 +171,15 @@ export interface StreamHost {
   /**
    * THE CHOKEPOINT. Apply one relay frame to the session it belongs to,
    * given the unwrapped frame. The stream orders; it does not reshape.
+   * `replayed`: it came in the hub's backlog, what this page missed while
+   * it was not following (away, a socket replaced, a hole), which the
+   * transcript draws as history (transcript/arrivals.svelte.ts).
    */
-  applyFrame: (sessionId: string, frame: SessionStreamFrame) => void;
+  applyFrame: (
+    sessionId: string,
+    frame: SessionStreamFrame,
+    replayed: boolean
+  ) => void;
   clearTimer?: (handle: number) => void;
   /** Whether the dashboard follows this session's stream: a tab, the peek, a watched delegate. */
   follows: (sessionId: string) => boolean;
@@ -595,18 +602,19 @@ function applyDelta(
     return "gap";
   }
 
-  applyEvent(host, cursor, event);
+  applyEvent(host, cursor, event, false);
   return "applied";
 }
 
 function applyEvent(
   host: StreamHost,
   cursor: SessionCursor,
-  event: SessionStreamEvent
+  event: SessionStreamEvent,
+  replayed: boolean
 ): void {
   const { frame } = event;
   if (typeof frame === "object" && frame !== null) {
-    host.applyFrame(event.sessionId, frame);
+    host.applyFrame(event.sessionId, frame, replayed);
   } else if (!cursor.warned) {
     // A sequenced event the hub could not fill. The cursor still advances: this
     // seq happened, and refusing to move past it would turn one empty event
@@ -686,7 +694,7 @@ function applyBacklog(
       broken = true;
       break;
     }
-    applyEvent(host, cursor, event);
+    applyEvent(host, cursor, event, true);
   }
 
   if (!broken) {

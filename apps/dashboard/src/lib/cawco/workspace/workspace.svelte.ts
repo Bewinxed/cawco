@@ -30,6 +30,7 @@ import { hub } from "#lib/platform/hub.js";
 import { hubData } from "#lib/platform/hub-read.js";
 import { whenIdle } from "#lib/platform/idle-build.svelte.js";
 import {
+  APP_SCREEN_PREF,
   asPref,
   keepPrefs,
   WORKSPACE_CTX_PREF,
@@ -1130,7 +1131,8 @@ export const workspace = {
 /**
  * The workspace, started: its open tabs held open in the working set and
  * followed for frames (follows.svelte.ts), and the URLs a hidden page will
- * draw no frame for written at once. The app starts it once (start.ts
+ * draw no frame for written at once, with the Home Screen app's screen in
+ * front kept for its next launch. The app starts it once (start.ts
  * `startApp`); importing this module starts none of it. Until then the
  * working set refuses a visit by name, no tab is followed, and a URL waits
  * for its frame. Returns its stop.
@@ -1145,8 +1147,17 @@ export function startWorkspace(): () => void {
     machineOf: (id) => contextOf(id)?.machine,
   });
   const offHidden = on(document, "visibilitychange", () => {
-    if (document.hidden) {
-      writeUrls();
+    if (!document.hidden) {
+      return;
+    }
+    const screen =
+      unwritten.at(-1)?.url ?? `${location.pathname}${location.search}`;
+    writeUrls();
+    // The Home Screen app keeps the screen in front for its next launch
+    // (prefs.ts `APP_SCREEN_PREF`): going to the background is the last
+    // moment iOS lets it run before it may close it, with no pagehide.
+    if ((navigator as Navigator & { standalone?: boolean }).standalone) {
+      keepPrefs({ [APP_SCREEN_PREF]: screen });
     }
   });
   return () => {

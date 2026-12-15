@@ -79,7 +79,12 @@ const holdBlock = (block: Message): Message =>
  *
  * The list itself is kept wherever it changed only past its first row: the
  * transcript reads a kept list that changed as the conversation arriving, and
- * a new one as history.
+ * a new one as history (transcript/arrivals.svelte.ts). A read of the hub's
+ * pages, or its backlog replayed (`read`), is history wherever it changed
+ * the list: a reconnect that brought what the session said while the page
+ * was away added rows only past the first, and a kept list drew each as an
+ * arrival, a cascade the follow chased down to the tail as the page came
+ * back (2026-12-15).
  *
  * `kept`: how many blocks at the front the caller left as they were last
  * placed, so the list is compared and written from there on. A batch of live
@@ -88,7 +93,7 @@ const holdBlock = (block: Message): Message =>
  * on every batch a session streamed. With failure lines among the blocks, a
  * block's index is not its place in the list, and every row is compared.
  */
-export function place(target: SessionState, kept = 0): void {
+export function place(target: SessionState, kept = 0, read = false): void {
   const current = target.messages;
   const from =
     target.notes.length === 0
@@ -115,9 +120,14 @@ export function place(target: SessionState, kept = 0): void {
   }
   target.rev += 1;
   // A change at the very first row is a different transcript — a read, a
-  // page in front, a rewind to nothing — and takes a list of its own.
+  // page in front, a rewind to nothing — and takes a list of its own, as
+  // does every change a read made: the rows it kept, then what it moved.
   if (from + same === 0 && current.length > 0) {
     target.messages = next;
+    return;
+  }
+  if (read && current.length > 0) {
+    target.messages = [...current.slice(0, from + same), ...next.slice(same)];
     return;
   }
   current.splice(
@@ -525,10 +535,13 @@ function putQueue(target: SessionState, blocks: TranscriptBlock[]): number {
  * Most batches are the live tail alone (a few words streamed, the tool in
  * flight): those leave the list as it is, and nothing is placed. One that
  * moves rows places the list from the first block it touched (`kept`).
+ * `replayed`: the batch came in the hub's backlog, what this page missed,
+ * and is placed as a read's is ({@link place}).
  */
 export function applyTranscript(
   target: SessionState,
-  events: TranscriptEvent[]
+  events: TranscriptEvent[],
+  replayed: boolean
 ): void {
   noteChange("transcript stream");
   /** The blocks at the front this batch has left as they were placed; none moved yet. */
@@ -591,7 +604,7 @@ export function applyTranscript(
     }
   }
   if (kept !== Number.POSITIVE_INFINITY) {
-    place(target, kept);
+    place(target, kept, replayed);
   }
 }
 
@@ -738,7 +751,7 @@ export function adoptTranscriptPage(
   if (page.facts) {
     applyFacts(target, page.facts, false);
   }
-  place(target);
+  place(target, 0, true);
 }
 
 /**

@@ -53,6 +53,20 @@ export const instanceEditRoutes = (
   } = ctx;
   return (
     new Elysia()
+      // The session the hub holds under this id, as the board lists it,
+      // whether or not the board still lists it (it drops a session that has
+      // not moved in a day); 404 when the hub holds none. What the Home
+      // Screen app's launch asks before it opens the conversation left in
+      // front (dashboard routes/(app)/+page.server.ts).
+      .get("/api/instances/:id", ({ params }) => {
+        const [row] = db.getInstancesByIds([params.id]);
+        return row
+          ? { ...row, ...instanceTimes(row) }
+          : problem(404, {
+              code: "no-session",
+              detail: "No session with that id on this hub.",
+            });
+      })
       // A session's stored transcript over HTTP, which is the only way a page can
       // have one before its socket is up. The dashboard used to read history with
       // a `getSessionMessages` control over its own WebSocket, so a reload showed

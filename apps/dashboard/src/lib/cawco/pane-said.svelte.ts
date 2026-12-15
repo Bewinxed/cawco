@@ -53,10 +53,10 @@ let backTimer: ReturnType<typeof setTimeout> | undefined;
 
 /**
  * The hub is down as a conversation says it: an attempt to reach it failed,
- * or it is still out of reach at the outage's deadline. A socket the time
- * away closed failed nothing (hub/socket.svelte.ts `awayHeld`): the page
- * reaches the hub again behind it, and only a hub still away by the
- * deadline is said lost.
+ * or it is still out of reach at the outage's deadline. A connection lost
+ * (a socket the hub answered on, ended: hub/socket.svelte.ts `socketClosed`)
+ * failed nothing: the page reaches the hub again behind it, and only a hub
+ * still away by the deadline is said lost.
  */
 const hubDown = (): boolean =>
   connectionStore.status !== "connected" &&

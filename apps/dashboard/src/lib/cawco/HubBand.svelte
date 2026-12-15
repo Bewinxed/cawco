@@ -122,8 +122,8 @@
     // its band stays open through each try (`connectFailed` holds until the
     // hub answers) instead of shutting each time a try goes out. One that
     // had it says so once a try failed or the outage's deadline passed: a
-    // reconnect under way (a socket the time away closed, hub/socket.svelte.ts
-    // `awayHeld`) is no fault until then.
+    // reconnect under way (a connection lost, hub/socket.svelte.ts
+    // `socketClosed`) is no fault until then.
     const shown = everConnected
       ? connectionStore.connectFailed || connectionStore.hub === "unreachable"
       : connectionStore.connectFailed || graceOver;

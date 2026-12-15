@@ -1,6 +1,6 @@
 /**
  * A draft across a reload: read back once its key is known, then written as
- * it changes, at most every 250ms, and at once when the page goes away, a
+ * it changes, at most every 250ms, and at once when the page is put away, a
  * reload this tab does itself is about to run (`keepsDrafts`), or the key
  * goes. A session's pane keeps its conversation's draft under the session's
  * id; New session keeps its first prompt under this tab's own key.
@@ -92,10 +92,18 @@ export function keepDraft(
   });
 
   $effect(() => {
-    window.addEventListener("pagehide", write);
+    // The page put away, which a reload and a navigation away pass through
+    // as well as iOS putting a Home Screen app in the background, where it
+    // may close the app with no pagehide.
+    const hidden = (): void => {
+      if (document.hidden) {
+        detach(write(), "write");
+      }
+    };
+    document.addEventListener("visibilitychange", hidden);
     const release = keepsDrafts(write);
     return () => {
-      window.removeEventListener("pagehide", write);
+      document.removeEventListener("visibilitychange", hidden);
       release();
     };
   });
