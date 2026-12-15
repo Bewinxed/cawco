@@ -54,6 +54,8 @@ import {
   isProjectUtility,
   printsWinner,
   type RuleWinner,
+  ruleBodySetter,
+  type UtilityRefusal,
   type UtilitySetter,
   utilitySetter,
 } from "./utility";
@@ -709,15 +711,25 @@ const utilityAnswer = Effect.fnUntraced(function* (
   winner: SetterWinner & { declared: { kind: "rule" } },
   token: string
 ): Effect.fn.Return<SetterAnswer> {
-  const { longhand, declared, property } = winner;
   const found = yield* utilitySetter({
     entry: ctx.entry,
-    longhand,
+    longhand: winner.longhand,
     parse: ctx.css,
     token,
     tw: ctx.tw,
-    winner: declared,
+    winner: winner.declared,
   });
+  return utilityAnswered(ctx, winner, token, found);
+});
+
+/** A utility body's reading as the winner's answer: its `@apply`ed class or declaration, or why it isn't proven. */
+function utilityAnswered(
+  ctx: Context & { tw: Tailwind },
+  winner: SetterWinner,
+  token: string,
+  found: UtilitySetter | UtilityRefusal
+): SetterAnswer {
+  const { longhand, property } = winner;
   switch (found.kind) {
     case "functional":
       return notProven(
@@ -768,6 +780,33 @@ const utilityAnswer = Effect.fnUntraced(function* (
         ),
       };
   }
+}
+
+/** A rule the project writes that sets the winner by a class its `@apply` lists (`body { @apply text-tx; }`): that class, as a utility's `@apply` gives it; not a class's where no `@apply` does. */
+const appliedRuleAnswer = Effect.fnUntraced(function* (
+  ctx: Context & { css: CssParse; entry: string; tw: Tailwind },
+  winner: SetterWinner & { declared: { kind: "rule" } }
+): Effect.fn.Return<SetterAnswer> {
+  const found = yield* ruleBodySetter({
+    entry: ctx.entry,
+    longhand: winner.longhand,
+    parse: ctx.css,
+    tw: ctx.tw,
+    winner: winner.declared,
+  });
+  if (!found) {
+    return { kind: "not-a-class", longhand: winner.longhand };
+  }
+  // The class the rule applies; where it is a project utility followed into its own body, that utility.
+  let token: string;
+  if (found.kind === "applied") {
+    token = found.applied.name;
+  } else if (found.kind === "declaration") {
+    token = found.through.at(-1) ?? "";
+  } else {
+    token = found.utility;
+  }
+  return utilityAnswered(ctx, winner, token, found);
 });
 
 /** A Tailwind utility the element carries: the literal that holds it. */
@@ -866,7 +905,13 @@ const answerOf = Effect.fnUntraced(function* (
   const writing = classesWriting(tw, css, declared, longhand);
   const [token] = writing;
   if (!token) {
-    return { kind: "not-a-class", longhand };
+    // A rule of the project's that names no class of the element may still set it by a class it applies, read as a utility's body is.
+    return css
+      ? yield* appliedRuleAnswer(
+          { ...ctx, css, entry, tw },
+          { ...winner, declared }
+        )
+      : { kind: "not-a-class", longhand };
   }
   if (writing.length > 1) {
     return notProven(
