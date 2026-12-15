@@ -136,6 +136,8 @@ const REM = /^(-?\d*\.?\d+)rem$/u;
 const ROOT_PX = 16;
 const DASHES = /^--/u;
 const BANG = /!$/u;
+/** A width variant's bound before its breakpoint: `max-desk`, `min-[900px]`. */
+const WIDTH_BOUND = /^(?:max|min)-/u;
 
 /**
  * Every declaration `css` (one class's rules, as `candidatesToCss` prints
@@ -555,6 +557,39 @@ export const baseOf = (
     variants: candidate.slice(0, cut + 1),
   };
 };
+
+/**
+ * A class's variants but its widths, as written before its base
+ * (`desk:aria-checked:text-tx` → `aria-checked:`): the states it applies
+ * in, which a class that takes its place must apply in too. A width is a
+ * breakpoint's variant, its `max-` and `min-` forms and an arbitrary one.
+ */
+export function stateVariantsOf(tw: Tailwind, candidate: string): string {
+  const { variants } = baseOf(candidate);
+  const names = cacheOf(tw).breakpointsSet;
+  const segments: string[] = [];
+  let depth = 0;
+  let from = 0;
+  for (let at = 0; at < variants.length; at += 1) {
+    const c = variants[at];
+    if (c === "[" || c === "(") {
+      depth += 1;
+    } else if (c === "]" || c === ")") {
+      depth -= 1;
+    } else if (c === ":" && depth === 0) {
+      segments.push(variants.slice(from, at));
+      from = at + 1;
+    }
+  }
+  const width = (one: string): boolean => {
+    const bare = one.replace(WIDTH_BOUND, "");
+    return names.has(bare) || (bare !== one && bare.startsWith("["));
+  };
+  return segments
+    .filter((one) => !width(one))
+    .map((one) => `${one}:`)
+    .join("");
+}
 
 /** A class's variants: the breakpoints among them, by name, and every other as one key, which two classes share when they apply in the same states. */
 export interface ClassVariants {

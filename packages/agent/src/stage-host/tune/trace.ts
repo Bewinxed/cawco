@@ -34,7 +34,6 @@ import {
   sidesKey,
   stampKey,
   TUNE_PRESETS,
-  TUNE_SIDES,
   type TuneAsk,
   type TuneBeaten,
   type TuneCall,
@@ -63,6 +62,7 @@ import { Effect } from "effect";
 import { callersOf } from "./callers";
 import {
   type Asked,
+  appliedIn,
   BOX_SIDES,
   type CssParse,
   declarationIn,
@@ -71,6 +71,7 @@ import {
   sheetOrder,
   valueParts,
 } from "./css-source";
+import { ROOTS, utilityRoot } from "./roots";
 import { rulesMatching, SKIPPED, stylesheetsIn } from "./rule-search";
 import { manifestTailwind, type Step, stepCss, stepsOf } from "./scale";
 import { TuneProject } from "./setter/project";
@@ -115,9 +116,11 @@ import {
   ownVariablesIn,
   PLAIN,
   reaches,
+  readsStep,
   rootSwapped,
   servedAt,
   servedToken,
+  stateVariantsOf,
   stepClass,
   type Tailwind,
   tailwindAt,
@@ -680,9 +683,70 @@ function ruleSetter(
       refusalOf("reset", words.reset(set.property, set.selector), ["pin"], pin)
     );
   }
+  const applied = appliedRule(ctx, file, block, asked);
+  if (applied) {
+    throw new Refused(
+      refusalOf(
+        "applied-rule",
+        words.appliedRule(
+          set.selector,
+          applied.name,
+          placeOf(
+            ctx.host.root,
+            applied.file,
+            ctx.reader.read(applied.file).text,
+            applied.at
+          )
+        ),
+        ["pin"],
+        pin
+      )
+    );
+  }
   throw new Refused(
     refusalOf("no-rule", words.noRule(set.selector, where), ["pin"], pin)
   );
+}
+
+/**
+ * The class an `@apply` in the rule the page named lists that writes its
+ * property (`body { @apply text-tx; }` sets `color`), in a component's
+ * style block or a stylesheet and every file it imports; the last, as the
+ * cascade has it. Null where the rule applies none.
+ */
+function appliedRule(
+  ctx: Ctx,
+  file: string,
+  block: RegExpMatchArray | null,
+  asked: Asked
+): { at: number; file: string; name: string } | null {
+  const { css, tw } = ctx;
+  if (!(css && tw)) {
+    return null;
+  }
+  const places = block
+    ? [{ file, offset: ctx.reader.read(file).styles[Number(block[1] ?? 0)] }]
+    : sheetOrder(file).map((one) => ({ file: one, offset: undefined }));
+  let out: { at: number; file: string; name: string } | null = null;
+  for (const place of places) {
+    const { text } = ctx.reader.read(place.file);
+    const applied = place.offset
+      ? appliedIn(css, place.file, place.offset.text, place.offset.start, asked)
+      : appliedIn(css, place.file, text, 0, asked);
+    for (const one of applied) {
+      const name = one.classes.find((each) =>
+        (writtenBy(tw, each) ?? []).some(
+          (written) =>
+            written.property === asked.property ||
+            reaches(written.property, asked.property)
+        )
+      );
+      if (name) {
+        out = { at: one.at, file: one.file, name };
+      }
+    }
+  }
+  return out;
 }
 
 /** The rules of a component's style block `index` (Svelte's one, a Vue or Astro file's in its order) that the page's rule names alike. */
@@ -898,79 +962,6 @@ function fewestValues(each: string[]): string[] {
     return a === b ? [a] : [a, b];
   }
   return b === d ? [a, b, c] : [a, b, c, d];
-}
-
-/* --- Classes: where Tailwind's utility for a side set is named --------- */
-
-/**
- * The utility roots Tailwind names a side set by, for each property with
- * sides: the root for a set of sides (by the sides joined, in the order
- * TUNE_SIDES writes them).
- */
-const ROOTS: Partial<Record<TuneProperty, Record<string, string>>> = {
-  padding: {
-    "top,right,bottom,left": "p",
-    "right,left": "px",
-    "top,bottom": "py",
-    top: "pt",
-    right: "pr",
-    bottom: "pb",
-    left: "pl",
-  },
-  margin: {
-    "top,right,bottom,left": "m",
-    "right,left": "mx",
-    "top,bottom": "my",
-    top: "mt",
-    right: "mr",
-    bottom: "mb",
-    left: "ml",
-  },
-  gap: { "row,column": "gap", column: "gap-x", row: "gap-y" },
-  radius: {
-    "top-left,top-right,bottom-right,bottom-left": "rounded",
-    "top-left,top-right": "rounded-t",
-    "bottom-right,bottom-left": "rounded-b",
-    "top-left,bottom-left": "rounded-l",
-    "top-right,bottom-right": "rounded-r",
-    "top-left": "rounded-tl",
-    "top-right": "rounded-tr",
-    "bottom-right": "rounded-br",
-    "bottom-left": "rounded-bl",
-  },
-  "background-color": { all: "bg" },
-  "border-width": {
-    "top,right,bottom,left": "border",
-    "right,left": "border-x",
-    "top,bottom": "border-y",
-    top: "border-t",
-    right: "border-r",
-    bottom: "border-b",
-    left: "border-l",
-  },
-  "border-color": {
-    "top,right,bottom,left": "border",
-    "right,left": "border-x",
-    "top,bottom": "border-y",
-    top: "border-t",
-    right: "border-r",
-    bottom: "border-b",
-    left: "border-l",
-  },
-  "outline-width": { all: "outline" },
-  "outline-color": { all: "outline" },
-  "box-shadow": { all: "shadow" },
-};
-
-/** The utility root that writes exactly `sides` of `property` (`px` for padding across); a type size and a colour are `text`. */
-function utilityRoot(property: TuneProperty, sides: TuneSide[]): string | null {
-  const roots = ROOTS[property];
-  if (!roots) {
-    return "text";
-  }
-  const order = TUNE_SIDES[property] as readonly TuneSide[];
-  const key = order.filter((side) => sides.includes(side)).join(",");
-  return Object.hasOwn(roots, key) ? (roots[key] ?? null) : null;
 }
 
 /** The sides a declaration sets, by its name, for a property. */
@@ -2101,14 +2092,42 @@ function ruleRunnerUp(
   }
   for (const [index, one] of classes.entries()) {
     const read = served[index];
-    const made =
+    const swapped =
       root && read ? rootSwapped(tw, one, root, longhands, read.at) : null;
+    const made = swapped && inStates(tw, part.setter, swapped);
     if (made) {
-      const keyed = manualStep(value);
+      const keyed = runnerUpStep(part, tw, made, value);
       return { keys: { [keyed]: made }, step: keyed };
     }
   }
   return null;
+}
+
+/** The states a class setter applies in (`aria-checked:`), which a class written on the line in its place applies in too; none for any other setter. */
+const setterStates = (tw: Tailwind, setter: Setter): string =>
+  setter.kind === "class" ? stateVariantsOf(tw, setter.token) : "";
+
+/** A runner-up's class `made` in the states of the class setter it stands in for (`text-tx-2` for `aria-checked:text-tx` is `aria-checked:text-tx-2`), where it has no variants of its own. */
+const inStates = (tw: Tailwind, setter: Setter, made: string): string =>
+  baseOf(made).variants === "" ? `${setterStates(tw, setter)}${made}` : made;
+
+/**
+ * The step a keep writes the runner-up's class `made` as, named as every
+ * other step is: the scale step its value is or its class reads
+ * (`text-tx-2` reads `--color-tx-2`), which the host checks on the scale;
+ * else its value typed by hand (a reset's `0px`).
+ */
+function runnerUpStep(
+  part: Part,
+  tw: Tailwind,
+  made: string,
+  value: string
+): string {
+  const token = tokenOf(value);
+  const step =
+    part.steps.find((one) => one.token === token) ??
+    part.steps.find((one) => readsStep(tw, made, one.token));
+  return step ? step.token : manualStep(value);
 }
 
 /** The runner-up's class for the part's band, by the step a keep writes it as; null where no class on the scale gives its value. */
@@ -2141,12 +2160,12 @@ function runnerUpKeys(
     return key === wanted || (ZERO.test(key) && ZERO.test(wanted));
   };
   for (const suffix of NAMED_SUFFIXES) {
-    const made = `${root}-${suffix}`;
+    const made = inStates(ctx.tw, part.setter, `${root}-${suffix}`);
     const written = writtenBy(ctx.tw, made)?.find((one) =>
       reaches(one.property, longhand)
     );
     if (written && gives(written.value)) {
-      const step = manualStep(written.value);
+      const step = runnerUpStep(part, ctx.tw, made, written.value);
       return { keys: prefixed({ [step]: made }, part.band), step };
     }
   }
@@ -2888,9 +2907,10 @@ function lineKeys(part: Part, band: Band): Record<string, string> {
     if (setter.kind === "class") {
       const covered = sidesSet(winner.property, setter.written.property);
       if (covered.length <= winner.sides.length) {
+        // In the states the class it takes the place of applies in (`aria-checked:`): a class of no state never beats one of a state while it holds, merged or not; the band gives its widths.
         const stepped = stepClass(
           tw,
-          baseOf(setter.token).base,
+          `${setterStates(tw, setter)}${baseOf(setter.token).base}`,
           step.token,
           setter.written.property
         );
@@ -2900,7 +2920,14 @@ function lineKeys(part: Part, band: Band): Record<string, string> {
       }
     }
     return root
-      ? rootClass(tw, root, "", step.token, winner.property, winner.sides)
+      ? rootClass(
+          tw,
+          root,
+          setterStates(tw, setter),
+          step.token,
+          winner.property,
+          winner.sides
+        )
       : null;
   });
   return prefixed(
@@ -3043,13 +3070,13 @@ const attributeExpression = (attribute: Node): Node | null => {
     : null;
 };
 
-/** Where a class goes in a tag's class attribute named `key`: a new attribute where it has none, inside its text, or in its expression. */
+/** Where a class goes in a tag's class attribute named `key`: a new attribute where it has none, inside its text, or in its expression, by what the walk knows of the call it is among `calls`. */
 function attributeSpot(
   part: Part,
   code: Code,
   tag: Node,
   key: string,
-  call: CallFacts
+  calls: readonly NonNullable<CallFacts>[]
 ): Spot {
   const named = attributesOf(tag).filter(
     (one) =>
@@ -3073,6 +3100,7 @@ function attributeSpot(
   }
   const expression = attributeExpression(attribute);
   if (expression) {
+    const call = calls.find((one) => one.at === expression.start) ?? null;
     return expressionSpot(part, code, expression, call);
   }
   const { value } = attribute;
@@ -3114,7 +3142,7 @@ function lineSpot(
     return {
       code,
       tag,
-      spot: attributeSpot(part, code, tag, use.key, null),
+      spot: attributeSpot(part, code, tag, use.key, use.calls),
       merges: literal?.lineMerges.props[0] ?? null,
     };
   }
@@ -3130,7 +3158,7 @@ function lineSpot(
   }
   const call =
     line.attribute.kind === "expression" ? line.attribute.call : null;
-  const spot = attributeSpot(part, code, tag, line.key, call);
+  const spot = attributeSpot(part, code, tag, line.key, call ? [call] : []);
   return {
     code,
     tag,
@@ -4076,7 +4104,14 @@ async function removals(
     ctx,
     winner,
     setter,
-    steps: [],
+    // The scale's steps, by which a runner-up This line writes is named as every step is (`--color-tx-2`, not its value).
+    steps: stepsOf(
+      ctx.host.root,
+      SCALE_OF[property],
+      first.token,
+      ctx.tw,
+      ctx.ask.declared
+    ),
     band: NO_BAND,
     covers: bandWritten(ctx, setter, winner) ?? { from: null, to: null },
     token: null,
