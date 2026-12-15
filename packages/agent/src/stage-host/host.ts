@@ -175,6 +175,7 @@ import {
   tuneTraced,
   tuneWarmCss,
 } from "./tune/host-trace";
+import { tracedAtPlaces } from "./tune/text-places";
 import { tuneWritten } from "./tune/write";
 import { type VueParse, vueRead } from "./vue-sfc";
 
@@ -4285,11 +4286,14 @@ const answerTune = (req: IncomingMessage, res: ServerResponse) =>
           message: "A trace is a TuneAsk (core stage-tune.ts).",
         });
       }
-      return tuneTraced(root, confirmedAsk(root, ask), {
-        resolve: resolved,
-        package: projectPackage,
-        customElement: () => vueCustomElements,
-      });
+      // An element whose class is written alike at several places: each traced as its own (tune/text-places.ts).
+      return tracedAtPlaces(ask, (one) =>
+        tuneTraced(root, confirmedAsk(root, one), {
+          resolve: resolved,
+          package: projectPackage,
+          customElement: () => vueCustomElements,
+        })
+      );
     })
     .then(
       (done) => json(res, 200, done),

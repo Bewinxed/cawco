@@ -3047,8 +3047,9 @@ const keyOf = (source: PreviewSource): string | null => {
 
 /**
  * The files a served preview's server serves (agent served-stamp.ts): its
- * folder (`serve.cwd`), and the root Tune's stage for that folder names
- * places from ({@link tuneStage}). Null for any other source, and for one
+ * folder (`serve.cwd`), the root Tune's stage for that folder names places
+ * from ({@link tuneStage}), and whether a dev toolchain of a build runs
+ * there, whose own updates reach its pages. Null for any other source, and for one
  * whose server this daemon doesn't hold.
  */
 export function servedFiles(source: PreviewSource): ServedFiles | null {
@@ -3058,9 +3059,15 @@ export function servedFiles(source: PreviewSource): ServedFiles | null {
     return null;
   }
   const top = resolve(stage.root, relative(stage.dir, "."));
+  const { root, toolchain } = toolchainRoot(
+    top,
+    join(stage.root, "package.json"),
+    true
+  );
   return {
     folder: stage.root,
-    root: toolchainRoot(top, join(stage.root, "package.json"), true).root,
+    root,
+    rebuilt: toolchain !== "tune" || namedIn(root, NO_PLUGIN) !== null,
   };
 }
 
