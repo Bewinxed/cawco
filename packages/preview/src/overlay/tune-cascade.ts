@@ -691,6 +691,10 @@ function probesFor(name: string): string[] {
 /** A custom property a value reads. */
 const VAR_READ = /var\(\s*(--[\w-]+)/gu;
 
+/** The custom properties a declaration's value reads. */
+export const readsIn = (value: string): string[] =>
+  [...value.matchAll(VAR_READ)].map((one) => one[1] ?? "");
+
 /** The probe sheet being written from the walk's rules: its declarations, its rules' text and what it indexes. */
 class Writing {
   readonly allCustoms = new Set<string>();
@@ -765,8 +769,7 @@ class Writing {
   addRule(found: Extract<Found, { kind: "rule" }>): void {
     const { entry, items, frames } = found;
     const decls = items.flatMap((item) => {
-      for (const read of item.value.matchAll(VAR_READ)) {
-        const name = read[1] ?? "";
+      for (const name of readsIn(item.value)) {
         this.reads.set(
           name,
           (this.reads.get(name) ?? new Set()).add(item.name)
