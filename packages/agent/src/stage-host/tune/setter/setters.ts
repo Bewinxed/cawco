@@ -29,7 +29,7 @@
  * chain.
  */
 
-import { isAbsolute, resolve } from "node:path";
+import { isAbsolute, relative, resolve } from "node:path";
 import {
   longhandOf,
   TUNE_SIDES,
@@ -38,8 +38,14 @@ import {
 import { Effect } from "effect";
 import type { CssParse } from "../css-source";
 import { type Code, type Node, offsetAt } from "../source";
-import { reaches, shorthandsOf, type Tailwind, writtenBy } from "../tailwind";
-import { type Proof, placementOf } from "./eliminate";
+import {
+  baseOf,
+  reaches,
+  shorthandsOf,
+  type Tailwind,
+  writtenBy,
+} from "../tailwind";
+import { type Hidden, hiddenIn, type Proof, placementOf } from "./eliminate";
 import { TuneProject } from "./project";
 import type { Use } from "./scope";
 import {
@@ -63,6 +69,7 @@ import {
   type Literal,
   type Open,
   type Reach,
+  type Replacing,
   type Route,
   reachOf,
   type Start,
@@ -204,6 +211,8 @@ interface LineMerges {
 
 export type SetterAnswer =
   | {
+      /** Classes of the property in the literal's own states that a merge may have dropped from the element for it: what applies again once it goes. */
+      hides: { applies: Hidden["applies"]; at: string; name: string }[];
       kind: "literal";
       lineMerges: LineMerges;
       longhand: string;
@@ -264,9 +273,13 @@ export interface LineFacts {
     }[];
     file: string;
     key: string;
+    /** The spread on that tag that can give the prop in place of one written there; null for none. */
+    replaced: Replacing | null;
     /** Where the use-site tag starts in its file. */
     tag: number;
   }[];
+  /** The spread on the start tag that can give its class in place of one written there; null for none. */
+  replaced: Replacing | null;
   tag: { end: number; start: number };
 }
 
@@ -592,6 +605,7 @@ function lineFacts(start: Start, reach: Reach, jsx: JsxClass): LineFacts {
         file: one.file,
         tag: one.tag,
         key: one.key,
+        replaced: one.replaced,
         attribute: span,
         calls: span
           ? reach.calls
@@ -617,6 +631,7 @@ function lineFacts(start: Start, reach: Reach, jsx: JsxClass): LineFacts {
     tag: { start: tag.start, end: tag.end },
     attribute,
     props,
+    replaced: reach.replaced,
   };
 }
 
@@ -661,11 +676,15 @@ interface Context {
   css: CssParse | null;
   entry: string | null;
   jsx: JsxClass;
+  /** The element's class list. */
+  listed: ReadonlySet<string>;
   /** The classes the active and absence proofs read; null where none can be. */
   onElement: ReadonlySet<string> | null;
   reach: Reach | null;
   /** The custom properties some rule of the page reads ({@link SetterAsk}). */
   reads: Readonly<Record<string, readonly string[]>>;
+  /** The toolchain root. */
+  root: string;
   start: Start | null;
   startSaid: string;
   tw: Tailwind | null;
@@ -809,6 +828,48 @@ const appliedRuleAnswer = Effect.fnUntraced(function* (
   return utilityAnswered(ctx, winner, token, found);
 });
 
+/** The classes of `property` written under `token`'s own variants that a merge may have dropped from the element for it ({@link hiddenIn}), each with its place. */
+function hidesOf(
+  ctx: Context & { tw: Tailwind },
+  reach: Reach,
+  property: TuneProperty,
+  setter: { literal: Literal; token: string }
+): Extract<SetterAnswer, { kind: "literal" }>["hides"] {
+  const { token } = setter;
+  const names = ownNames(property);
+  const { variants } = baseOf(token);
+  const hides = (name: string): boolean =>
+    name !== token &&
+    baseOf(name).variants === variants &&
+    writtenNames(ctx.tw, name).some((one) => names.has(one));
+  // A merge drops a class for one that sets what it sets in the same states.
+  const droppable = (name: string): boolean => {
+    const sets = new Set(
+      writtenNames(ctx.tw, name).filter((one) => !one.startsWith("--"))
+    );
+    const own = baseOf(name).variants;
+    return [...ctx.listed].some(
+      (each) =>
+        baseOf(each).variants === own &&
+        writtenNames(ctx.tw, each).some(
+          (one) => sets.has(one) || [...sets].some((had) => reaches(one, had))
+        )
+    );
+  };
+  return hiddenIn(
+    reach,
+    setter,
+    hides,
+    droppable,
+    ctx.listed,
+    ctx.onElement
+  ).map((one) => ({
+    applies: one.applies,
+    at: `${relative(ctx.root, one.literal.file)}:${one.literal.line}`,
+    name: one.name,
+  }));
+}
+
 /** A Tailwind utility the element carries: the literal that holds it. */
 function literalAnswer(
   ctx: Context & { tw: Tailwind },
@@ -864,6 +925,10 @@ function literalAnswer(
       const setter = span(placement.setter);
       return {
         kind: "literal",
+        hides: hidesOf(ctx, reach, property, {
+          literal: placement.setter,
+          token,
+        }),
         longhand,
         token,
         setter,
@@ -1008,6 +1073,8 @@ export const settersOf = Effect.fn("settersOf")(function* (
     css: yield* project.postcss,
     entry,
     jsx: project.jsx,
+    listed: new Set(ask.element.classes),
+    root: project.root,
     reads: ask.reads ?? {},
     onElement: classesOn(ask.element, start, reach),
     reach,

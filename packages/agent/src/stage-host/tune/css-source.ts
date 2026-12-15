@@ -84,8 +84,17 @@ export interface Found {
   indent: string;
   /** One level of indent in, as the file writes it: its declaration's line past the rule's (`  `, a tab). */
   inner: string;
+  /**
+   * Where a group rule goes in inside the block it stands in, for a
+   * declaration that stands in no style rule's own block (an `@utility`'s
+   * body, a group rule nested in a rule): after the plain declarations that
+   * follow it, so each nested rule after it still comes later. `closed`
+   * whether the one before that place ends in its `;`. Null where its block
+   * is a style rule's: a rule of its own goes beside that one.
+   */
+  nests: { at: number; closed: boolean } | null;
   property: string;
-  /** The rule's span, and its selector as written. */
+  /** The span of the block it stands in, and the selector of its style rule as written (an `@utility`'s prelude where it stands in none). */
   rule: { end: number; selector: string; start: number };
   /** The file's text. */
   text: string;
@@ -398,6 +407,57 @@ export function appliedIn(
     }));
 }
 
+const IMPORTANT = /^\s*!\s*important/iu;
+const SEMI = /^\s*;/u;
+
+/** Where a declaration's text ends in `text`, its `!important` and its `;` with it, and whether it has the `;`: read off the text, as PostCSS's `end.offset` is past it in 8.5 and at it before. */
+function declarationEnd(
+  text: string,
+  offset: number,
+  decl: CssNode
+): { at: number; closed: boolean } {
+  const value = decl.raws.value?.raw ?? decl.value ?? "";
+  let at =
+    (decl.source?.start?.offset ?? 0) +
+    offset +
+    (decl.prop?.length ?? 0) +
+    (decl.raws.between?.length ?? 0) +
+    value.length;
+  at += text.slice(at).match(IMPORTANT)?.[0].length ?? 0;
+  const semi = text.slice(at).match(SEMI)?.[0].length;
+  return semi === undefined
+    ? { at, closed: false }
+    : { at: at + semi, closed: true };
+}
+
+/** Where a group rule goes in beside `decl` in a block that is no style rule's ({@link Found}'s `nests`). */
+function nestsAt(text: string, offset: number, decl: CssNode): Found["nests"] {
+  if (decl.parent?.type !== "atrule") {
+    return null;
+  }
+  const beside = decl.parent.nodes ?? [];
+  let last = decl;
+  for (const one of beside.slice(beside.indexOf(decl) + 1)) {
+    if (one.type !== "decl") {
+      break;
+    }
+    last = one;
+  }
+  return declarationEnd(text, offset, last);
+}
+
+/** The selector of the style rule a block stands in, or, in none, its group rule's own prelude (`@utility control`). */
+function selectorAt(block: CssNode | undefined): string | undefined {
+  for (let at = block; at; at = at.parent) {
+    if (at.type === "rule" && at.selector !== undefined) {
+      return at.selector;
+    }
+  }
+  return block?.type === "atrule"
+    ? `@${block.name ?? ""} ${block.params ?? ""}`.trim()
+    : undefined;
+}
+
 /**
  * Declaration `decl` of file `file` (parsed from its text at `offset`, a
  * style block's) as found: its spans in the file, its rule's, its group
@@ -438,8 +498,9 @@ export function foundAt(
     rule: {
       start: ruleStart,
       end: Math.min(ruleEnd, fileText.length),
-      selector: rule?.selector ?? asked.selector,
+      selector: selectorAt(rule) ?? asked.selector,
     },
+    nests: nestsAt(fileText, offset, decl),
     conditions,
     ...layoutOf(fileText, { start: ruleStart, end: ruleEnd }, start),
   };
