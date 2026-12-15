@@ -2133,7 +2133,14 @@ export function startTune(deps: TuneDeps) {
   const cascade = new Cascade((doc) =>
     doc === document ? deps.shadow : doc.documentElement
   );
-  const drawings = new Drawings();
+  const drawings = new Drawings((el) => el.hasAttribute(GLIDE_ATTR));
+  /**
+   * `take`'s answer with nothing of Tune's on `els` or on what they inherit
+   * from: what they compute is the page's own, where a change drawn on them
+   * waits, or is pressed while they are read.
+   */
+  const asPage = <T>(els: readonly Element[], take: () => T): T =>
+    drawings.atRest([...new Set(els.flatMap(chainOf))], take);
   /**
    * What a read reads with: the probe sheets standing fresh for the roots
    * it may meet, checked once as the read's task begins (a freshness check
@@ -2343,8 +2350,10 @@ export function startTune(deps: TuneDeps) {
     }
     // Task 1b, its own: the proofs' reads (the slot, the runner-ups), which need nothing of the host; the parts' winners carry the runner-ups to it. And the values the pointer changes, read at rest.
     const env = envFor();
-    readProofs(env, el, said);
-    readAtRest(env, el, said);
+    asPage([el], () => {
+      readProofs(env, el, said);
+      readAtRest(env, el, said);
+    });
     if (!(await between(live))) {
       return;
     }
@@ -2353,7 +2362,7 @@ export function startTune(deps: TuneDeps) {
     if (!live()) {
       return;
     }
-    const parts = partsOf(el, said);
+    const parts = asPage([el], () => partsOf(el, said));
     // Task 2: the width flag.
     widthsOf(el, parts, said);
     if (!(await between(live))) {
@@ -2410,14 +2419,16 @@ export function startTune(deps: TuneDeps) {
     if (!((await between(live)) && (await ready(el, live)))) {
       return null;
     }
-    const said = read(envFor(), el);
+    const said = asPage([el], () => read(envFor(), el));
     if (said.wanted.length === 0) {
       return said;
     }
     for (const one of said.wanted) {
       cascade.want(one.root, one.name);
     }
-    return (await ready(el, live)) ? read(envFor(), el) : null;
+    return (await ready(el, live))
+      ? asPage([el], () => read(envFor(), el))
+      : null;
   };
 
   /** `el` or its nearest ancestor that carries a place, each one's React places read to their end first; null where none does. */
@@ -2809,7 +2820,7 @@ export function startTune(deps: TuneDeps) {
 
   /** Task 4b: who moves, each proven source's declarations on a measure node inside the element (its steps resolved there), in one append; a source whose value doesn't move is beaten. */
   const movedOf = (one: Chosen, jobs: MoveJob[]): void => {
-    const { moved } = measured(one.el, {}, jobs);
+    const { moved } = asPage([one.el], () => measured(one.el, {}, jobs));
     for (const job of jobs) {
       const part = one.parts[Number(job.key.split(":")[0])];
       if (moved.get(job.key) === part?.value) {
@@ -2903,7 +2914,7 @@ export function startTune(deps: TuneDeps) {
   ): Promise<TuneSelection | null> => {
     filesKept = new WeakMap();
     // The steps resolved where the element resolves them, a task before the verdicts, which pick a proof's step by its value.
-    one.steps = measured(one.el, one.scales, []).steps;
+    one.steps = asPage([one.el], () => measured(one.el, one.scales, [])).steps;
     await nextTask();
     if (!live()) {
       return null;
@@ -3077,10 +3088,18 @@ export function startTune(deps: TuneDeps) {
     one: Chosen,
     live: () => boolean
   ): Promise<Map<number, TuneFallback>> => {
-    const { el } = one;
+    const asks = fallbackKinds(fallbackAsks(one));
+    const beside = await besideAsked(one, asks.onEl, live);
+    return asPage([one.el], () => fallbacksRead(one.el, asks, beside));
+  };
+
+  /** Each fallback asked, as `el` computes it, by part; `beside` what goes with the deleted class. */
+  const fallbacksRead = (
+    el: Element,
+    { inherited, inMeasure, onEl }: ReturnType<typeof fallbackKinds>,
+    beside: Map<number, [string, string][]>
+  ): Map<number, TuneFallback> => {
     const out = new Map<number, TuneFallback>();
-    const { inherited, inMeasure, onEl } = fallbackKinds(fallbackAsks(one));
-    const beside = await besideAsked(one, onEl, live);
     for (const { longhand, p } of inherited) {
       const parent = flatParent(el);
       out.set(p, {
@@ -3959,13 +3978,18 @@ export function startTune(deps: TuneDeps) {
           standing?.[at] ?? stamped(one.key, root, CSS.escape(one.tag))[one.at];
         return el && reachedAt(el, covers, beaten) ? [{ el, one }] : [];
       });
-      const missed = reach.filter(({ el, one }) => {
-        const style = styleOf(el);
-        return one.values.some(
-          ([longhand, value]) =>
-            !sameOn(el, longhand, style.getPropertyValue(longhand), value)
-        );
-      }).length;
+      // With Tune's drawing off: a step pressed since the keep is not what the files gave.
+      const missed = asPage(
+        reach.map(({ el }) => el),
+        () =>
+          reach.filter(({ el, one }) => {
+            const style = styleOf(el);
+            return one.values.some(
+              ([longhand, value]) =>
+                !sameOn(el, longhand, style.getPropertyValue(longhand), value)
+            );
+          }).length
+      );
       return { change, held: missed === 0 && reach.length > 0, missed };
     });
   };
