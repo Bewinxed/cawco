@@ -48,6 +48,7 @@
     ASKED,
     lineOf,
     nightOf,
+    PUSH,
     rowsFor,
     withReplies,
   } from "./recap-fixtures";
@@ -55,6 +56,7 @@
   let {
     recap,
     asked = false,
+    pushAsked = false,
     unfolded = false,
     again = 0,
     height = 780,
@@ -63,6 +65,8 @@
     recap: ReturnRecap;
     /** The agent's question is parked in the composer too. */
     asked?: boolean;
+    /** Its turn waits on a push's permission too, which the composer holds: the question is the recap's to list. */
+    pushAsked?: boolean;
     /** Its bar was pressed: on a phone it is folded as the session opens. */
     unfolded?: boolean;
     /** Play again's presses: the night as it was left. */
@@ -120,6 +124,7 @@
 
   $effect.pre(() => {
     const parked = asked;
+    const push = pushAsked;
     untrack(() => {
       if (session) {
         session.pending = parked
@@ -154,6 +159,24 @@
               },
             ]
           : [];
+        if (push) {
+          session.pending = [
+            ...session.pending,
+            {
+              heard: 0,
+              instanceId: ID,
+              requestId: `${ID}-push`,
+              toolName: "Bash",
+              input: { command: "git push origin cawco/arabic-lint" },
+              presentation: {
+                asker: "Claude Code",
+                changes: [],
+                fields: [],
+                summary: PUSH,
+              },
+            },
+          ];
+        }
       }
     });
   });
