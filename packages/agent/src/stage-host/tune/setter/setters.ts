@@ -35,16 +35,11 @@ import {
   TUNE_SIDES,
   type TuneProperty,
 } from "@cawco/core/stage-tune";
+import { baseOf } from "@cawco/core/tailwind-class";
 import { Effect } from "effect";
 import type { CssParse } from "../css-source";
 import { type Code, type Node, offsetAt } from "../source";
-import {
-  baseOf,
-  reaches,
-  shorthandsOf,
-  type Tailwind,
-  writtenBy,
-} from "../tailwind";
+import { reaches, shorthandsOf, type Tailwind, writtenBy } from "../tailwind";
 import { type Hidden, hiddenIn, type Proof, placementOf } from "./eliminate";
 import { TuneProject } from "./project";
 import type { Use } from "./scope";

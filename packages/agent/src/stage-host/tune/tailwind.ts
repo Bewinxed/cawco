@@ -16,6 +16,7 @@ import { readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { baseOf } from "@cawco/core/tailwind-class";
 import type {
   Candidate,
   DesignSystem,
@@ -608,28 +609,6 @@ const fromV4 = (system: V4System): DesignSystem => ({
     };
   },
 });
-
-/** A class's base: the class without its variants (`desk:hover:p-3!` → `p-3!`), split at the top level. */
-export const baseOf = (
-  candidate: string
-): { base: string; variants: string } => {
-  let depth = 0;
-  let cut = -1;
-  for (let at = 0; at < candidate.length; at += 1) {
-    const c = candidate[at];
-    if (c === "[" || c === "(") {
-      depth += 1;
-    } else if (c === "]" || c === ")") {
-      depth -= 1;
-    } else if (c === ":" && depth === 0) {
-      cut = at;
-    }
-  }
-  return {
-    base: candidate.slice(cut + 1),
-    variants: candidate.slice(0, cut + 1),
-  };
-};
 
 /**
  * A class's variants but its widths, as written before its base
