@@ -352,6 +352,10 @@ export const tuneFaceWords = {
     outlineColor: "Outline colour",
     shadow: "Shadow",
   },
+  /** A row's two fields, where a line under it is about one of them: a border's and an outline's. */
+  strokeParts: { width: "Width", colour: "Colour" },
+  /** A line about one field among several it stands with: the field, then what it says. */
+  about: (field: string, line: string) => `${field}. ${line}`,
   /** Each property as the face names it, for a line about its change. */
   properties: {
     padding: "Padding",
@@ -371,6 +375,27 @@ export const tuneFaceWords = {
   offStep: (code: string) => `${code}, not a design token`,
   /** Two places set the value: which one a change writes. */
   setIn: "Set in",
+  /** A field's sides as a line names them. */
+  sideNames: {
+    top: "Top",
+    right: "Right",
+    bottom: "Bottom",
+    left: "Left",
+    row: "Between rows",
+    column: "Between columns",
+    "top-left": "Top left",
+    "top-right": "Top right",
+    "bottom-right": "Bottom right",
+    "bottom-left": "Bottom left",
+    all: "All",
+  } satisfies Record<string, string>,
+  /** What Keep does with some of a field's sides, where the others' goes otherwise: the sides, then what. */
+  sidesDo: (sides: string[], what: string) =>
+    `${sides.map((side, at) => (at === 0 ? side : side.toLowerCase())).join(", ")}: ${what}`,
+  /** Sides Keep writes in the file, and where. */
+  writtenAt: (at: string) => `written at ${at}.`,
+  /** Sides the agent gets, and what is wrong. */
+  toAgent: (why: string) => `to the agent. ${why}`,
   /** The capsule over the chosen element: how many elements a change moves in its frame. */
   moves: (count: number) => `Moves ${count} here`,
   /** Take the value off the element: its class or declaration deleted from source. */
