@@ -227,11 +227,33 @@ function stepRuleOf(
 const isPlain = (bare: string[]): boolean =>
   bare.length === 1 && ONE_CLASS.test(bare[0] ?? "");
 
+/** How a setter stands among the page's utilities: a class with no variant (`rounded-md`), which Tailwind prints before every one that has one; a class with one (`md:rounded-md`), whose place among those isn't the page's to tell; null for any other setter. */
+export function utilityOf(setter: Setter | null): "plain" | "variant" | null {
+  if (setter?.kind !== "rule") {
+    return null;
+  }
+  const { entry } = setter.declaration;
+  const inner = fromUtilities(
+    entry.kind === "style" ? [...entry.path, entry.selector] : entry.path
+  );
+  if (!inner) {
+    return null;
+  }
+  return isPlain(inner) ? "plain" : "variant";
+}
+
 /** Whether a step's class (`css`) applies now on every element that carries it, whatever its state: what the slot stands for. */
 export const appliesPlain = (css: string, target: Element): boolean => {
   const bare = stepRuleOf(css, target)?.bare;
   return bare ? isPlain(bare) : false;
 };
+
+/** Whether a class `el` carries is what sets it: a rule whose selector names one. */
+export const setByClass = (el: Element, setter: Setter | null): boolean =>
+  setter?.kind === "rule" &&
+  classesIn(setter.declaration.entry.whole).some((name) =>
+    el.classList.contains(name)
+  );
 
 /** Whether `el` carries each class rule `entry` names that `as` carries: the rule then stands on it wherever its state holds. */
 export const carriesAs = (el: Element, as: Element, entry: Entry): boolean =>

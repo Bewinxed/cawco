@@ -92,6 +92,7 @@ import { reactClasses, reactDrew } from "./react-place";
 import {
   type Built,
   Cascade,
+  type Entry,
   glideRule,
   nextTask,
   type Root,
@@ -143,7 +144,9 @@ import {
   type Fallback,
   fallbackOf,
   itWins,
+  setByClass,
   shownSetter,
+  utilityOf,
 } from "./tune-proofs";
 import { type Bodies, type Body, bodiesOf } from "./tune-taken";
 
@@ -814,6 +817,45 @@ const holdsPlace = (
   return vue !== undefined && keys.includes(callKey(vue, one.root));
 };
 
+/** Whether `at`, an element of a literal's place, has the literal, by the classes of it the chosen one carries (none where it is on every element there); null for one without them, where the write adds a class of its own, which a merge keeps. */
+const carriesLiteral = (
+  at: Element,
+  { added, signature }: Extract<TuneReachRule, { signature: string[] }>
+): boolean | null =>
+  signature.every((name) => at.classList.contains(name)) ||
+  (added ? null : false);
+
+/** Whether `at`, whose places are `keys`, has the literal a binding shares among the reach's lines: by its class; or, where the write adds a class of its own, by every other class of a literal that stands on every element there, whose merge dropped the one (null where those can't say). */
+function atStamps(
+  one: { el: Element; root: string },
+  reach: Extract<TuneReachRule, { kind: "stamps" }>,
+  at: Element,
+  keys: string[]
+): boolean | null {
+  const { added, except, stamps, token } = reach;
+  const carries = at.classList.contains(token);
+  if (!(
+    (carries || added) &&
+    stamps.some((each) => holdsPlace(keys, one, each))
+  )) {
+    return false;
+  }
+  const excepted = except.some(
+    ({ any, stamp }) =>
+      holdsPlace(keys, one, stamp) &&
+      (any.length === 0 || any.some((name) => at.classList.contains(name)))
+  );
+  if (excepted || carries) {
+    return !excepted;
+  }
+  const others = added?.literal.filter((name) => name !== token) ?? [];
+  return added?.always &&
+    others.length > 0 &&
+    others.every((name) => at.classList.contains(name))
+    ? true
+    : null;
+}
+
 /** Whether `at` is drawn at a call reach's line, from its use site. */
 const drawnFrom = (
   at: Element,
@@ -880,6 +922,13 @@ interface ChosenPart {
   winner: TuneWinner | null;
 }
 
+/** Who a write that adds a class of its own may move, past its reach, which the page's classes can't tell: the elements of the literal's places without its classes, each one to read; and `unsure` where there is none to read. */
+interface MayReach {
+  els: Element[];
+  unsure: boolean;
+}
+const NO_OTHERS: MayReach = { els: [], unsure: false };
+
 /** A first use's gate (3.5a.1): who a source or a removal is drawn on, and for a removal each one's fallback. */
 interface Gate {
   drawn: Element[];
@@ -907,6 +956,8 @@ interface Chosen {
   id: string;
   /** The elements from where the click landed out to its frame, innermost first. */
   ladder: Element[];
+  /** By the same keys, the elements a write may move, which the page's classes can't tell ({@link MayReach}). */
+  mayReach: Map<string, MayReach>;
   parts: ChosenPart[];
   /** Its place among the elements its line draws: where it is found again once the page draws it anew. */
   place: number;
@@ -1795,6 +1846,7 @@ interface GatePlan {
   bodies: readonly Body[];
   key: string;
   longhands: string[];
+  may: MayReach;
   names: string[];
   part: ChosenPart;
   /** For a class written: whether it applies on every element that carries it, or only in a state or a container. */
@@ -1900,6 +1952,44 @@ const ownIs = (
     : first.setter?.kind === "inline";
 };
 
+/** Whether a write puts a class of its own in an element's literal, beside the one it edits (core `ADDED`). */
+const addsClass = ({ preview, reach }: TuneSource): boolean =>
+  preview.kind === "after" && reach.kind !== "rule" && Boolean(reach.added);
+
+/** Whether a class written in the state or container of rule `entry` (`aria-checked:`) applies on `el`: not on an element that carries that rule's class, as the chosen one (`as`) does, and isn't styled by it; null for any other, whose state the rule doesn't say. */
+const inStateOf = (el: Element, as: Element, entry: Entry): false | null =>
+  carriesAs(el, as, entry) && !stands(el, entry) ? false : null;
+
+/** Whether a class added under a width wins on an element the class it stands beside doesn't set: over one with no variant where the slot does, which stands in its layer; over one that has a variant, Tailwind's order says, untold here. */
+function addedWins(
+  plan: GatePlan,
+  el: Element,
+  as: Element,
+  reading: Reached
+): boolean | null {
+  const { longhand } = plan.part;
+  const own = reading.owns.get(longhand) ?? null;
+  if (plan.won?.kind !== "rule") {
+    return null;
+  }
+  if (utilityOf(plan.won) !== "plain") {
+    return inStateOf(el, as, plan.won.declaration.entry);
+  }
+  if (
+    !(
+      reading.trials &&
+      plan.names.every((name) => plan.longhands.includes(name))
+    ) ||
+    utilityOf(own) === "variant"
+  ) {
+    return null;
+  }
+  const trials = plan.won.declaration.important
+    ? reading.trials.important
+    : reading.trials.normal;
+  return trials.get(longhand) === "slot";
+}
+
 /** Whether the written change wins on a reach element too (3.5a.1), as it does on the chosen one (`as`): its rule in the winner's place, the slot, or its style; null where that can't be told. */
 function stepWinsOn(
   plan: GatePlan,
@@ -1927,12 +2017,7 @@ function stepWinsOn(
         return true;
       }
       if (!plan.plain) {
-        // In a state or a container (`aria-checked:`), as the rule it takes the place of: no state on an element that carries that rule's class and isn't styled by it.
-        return declaration &&
-          carriesAs(el, as, declaration.entry) &&
-          !stands(el, declaration.entry)
-          ? false
-          : null;
+        return declaration ? inStateOf(el, as, declaration.entry) : null;
       }
       const css = Object.values(source.preview.css)[0] ?? "";
       const trials = IMPORTANT.test(css)
@@ -1943,8 +2028,8 @@ function stepWinsOn(
     case "inline":
       return !(own?.kind === "rule" && own.declaration.important);
     case "after":
-      // In the winner's place: drawn where the winner's rule wins too.
-      return alike;
+      // In the winner's place: drawn where the winner's rule wins too, and a class of its own where a merge kept it past the winner's.
+      return alike || (addsClass(source) && addedWins(plan, el, as, reading));
   }
 }
 
@@ -2612,6 +2697,7 @@ export function startTune(deps: TuneDeps) {
       parts,
       place: Math.max(0, place),
       reaches: new Map(),
+      mayReach: new Map(),
       read: made.said,
       root,
       rung: made.rung,
@@ -2636,14 +2722,21 @@ export function startTune(deps: TuneDeps) {
 
   /* Offers --------------------------------------------------------------- */
 
-  /** Whether `at` is one of the elements a reach rule moves: drawn at its line (with its classes), or from its call site, or carrying its class at one of its lines, or matched by its rule. */
+  /**
+   * Whether `at` is one of the elements a reach rule moves: drawn at its
+   * line (with its classes), or from its call site, or carrying its class
+   * at one of its lines, or matched by its rule. Null for one at its line
+   * without the literal's classes, where the write adds a class of its own
+   * (core `ADDED`): the literal isn't on it, or a merge dropped its class
+   * and will keep the added one.
+   */
   const inReach = (
     one: Chosen,
     part: ChosenPart,
     reach: TuneReachRule,
     link: number,
     at: Element
-  ): boolean => {
+  ): boolean | null => {
     const { root } = one;
     const stamp = stampOf(at);
     const own = stamp ? keyOf(stamp, root) : null;
@@ -2653,29 +2746,16 @@ export function startTune(deps: TuneDeps) {
           // An element written alike at several places stands at each of them.
           [own, ...placesOf(at).map((place) => keyOf(place, root))].includes(
             keyOf(reach.stamp, root)
-          ) && reach.signature.every((name) => at.classList.contains(name))
+          ) && carriesLiteral(at, reach)
         );
       case "call": {
-        return drawnFrom(at, root, reach);
+        return drawnFrom(at, root, reach) && carriesLiteral(at, reach);
       }
-      case "stamps": {
-        if (!at.classList.contains(reach.token)) {
-          return false;
-        }
-        const keys = [
+      case "stamps":
+        return atStamps(one, reach, at, [
           ...(own ? [own] : []),
           ...callsOf(at).map((each) => callKey(each, root)),
-        ];
-        return (
-          reach.stamps.some((each) => holdsPlace(keys, one, each)) &&
-          !reach.except.some(
-            (each) =>
-              holdsPlace(keys, one, each.stamp) &&
-              (each.any.length === 0 ||
-                each.any.some((name) => at.classList.contains(name)))
-          )
-        );
-      }
+        ]);
       case "rule": {
         return bodiesIn(one, part, reach, link).all.some(({ declaration }) =>
           stands(at, declaration.entry)
@@ -2709,45 +2789,87 @@ export function startTune(deps: TuneDeps) {
     return kept.bodies;
   };
 
-  /** The elements a reach rule moves: each document's candidates by a native selector (a line's tag and classes, a class, a rule's selector), then {@link inReach}. */
-  const reachBy = (
+  /** A native selector every element a reach rule may move matches: a line's tag and classes, a class, a rule's selector; every element where a write adds a class of its own, which those without the old one take too. Null where no rule of the page is the reach's. */
+  const candidatesOf = (
     one: Chosen,
     part: ChosenPart,
     reach: TuneReachRule,
     link: number
-  ): Element[] => {
-    let selector = "*";
-    if (reach.kind === "stamp") {
-      const tag = one.tags.get(keyOf(reach.stamp, one.root));
-      selector = `${tag ? CSS.escape(tag) : "*"}${reach.signature.map((name) => `.${CSS.escape(name)}`).join("")}`;
-    } else if (reach.kind === "call") {
-      // The one it names is the chosen element, or one that hands it the value.
-      const named = [one.el, ...handersOf(one.el, one.read)].find((each) =>
-        drawnFrom(each, one.root, reach)
-      );
-      selector = CSS.escape((named ?? one.el).localName);
-    } else if (reach.kind === "stamps") {
-      selector = `.${CSS.escape(reach.token)}`;
-    } else {
-      const { all } = bodiesIn(one, part, reach, link);
-      if (all.length === 0) {
-        return [one.el];
+  ): string | null => {
+    switch (reach.kind) {
+      case "stamp": {
+        const tag = one.tags.get(keyOf(reach.stamp, one.root));
+        const classes = reach.added ? [] : reach.signature;
+        return `${tag ? CSS.escape(tag) : "*"}${classes.map((name) => `.${CSS.escape(name)}`).join("")}`;
       }
-      selector = all
-        .map(({ declaration }) => declaration.entry.whole)
-        .join(", ");
+      case "call": {
+        // The one it names is the chosen element, or one that hands it the value.
+        const named = [one.el, ...handersOf(one.el, one.read)].find((each) =>
+          drawnFrom(each, one.root, reach)
+        );
+        return CSS.escape((named ?? one.el).localName);
+      }
+      case "stamps":
+        return reach.added ? "*" : `.${CSS.escape(reach.token)}`;
+      case "rule": {
+        const { all } = bodiesIn(one, part, reach, link);
+        return all.length > 0
+          ? all.map(({ declaration }) => declaration.entry.whole).join(", ")
+          : null;
+      }
     }
-    let found: Element[];
+  };
+
+  /** Each document's candidates ({@link candidatesOf}) told by {@link inReach}: those that move, and those it can't tell; null where the reach's rule isn't on the page, or its selector is one this browser won't query. */
+  const toldOf = (
+    one: Chosen,
+    part: ChosenPart,
+    reach: TuneReachRule,
+    link: number
+  ): { found: Element[]; others: Element[] } | null => {
+    const selector = candidatesOf(one, part, reach, link);
+    if (selector === null) {
+      return null;
+    }
     try {
-      found = documents().flatMap((doc) =>
-        [...doc.querySelectorAll(selector)].filter((el) =>
-          inReach(one, part, reach, link, el)
-        )
-      );
+      const told = documents()
+        .flatMap((doc) => [...doc.querySelectorAll(selector)])
+        .map((el) => [el, inReach(one, part, reach, link, el)] as const);
+      const those = (moves: boolean | null): Element[] =>
+        told.filter((each) => each[1] === moves).map(([el]) => el);
+      return { found: those(true), others: those(null) };
     } catch {
+      return null;
+    }
+  };
+
+  /** The elements a reach rule moves; those the page can't tell go into `may`. */
+  const reachBy = (
+    one: Chosen,
+    part: ChosenPart,
+    reach: TuneReachRule,
+    link: number,
+    may: MayReach
+  ): Element[] => {
+    const told = toldOf(one, part, reach, link);
+    if (!told) {
       return [one.el];
     }
-    return reach.kind === "rule" ? found : borne(part, link, found);
+    const { found, others } = told;
+    if (reach.kind === "rule") {
+      return found;
+    }
+    const { added } = reach;
+    const setter = part.answer.links[link];
+    if (added && setter && bearerOf(setter)) {
+      // The class styles what is under the elements that carry it: what is under one without it, its rule doesn't name.
+      may.unsure ||=
+        others.length > 0 ||
+        found.some((el) => !el.classList.contains(added.beside));
+    } else {
+      may.els.push(...others);
+    }
+    return borne(part, link, found);
   };
 
   /**
@@ -2794,15 +2916,17 @@ export function startTune(deps: TuneDeps) {
       const offer = changeOfferOf(one, partAt, scope);
       const source = offer?.sources[sourceAt];
       // An agent's change is drawn on the element alone: the agent decides what else it moves.
+      const may: MayReach = { els: [], unsure: false };
       if (offer?.kind === "agent") {
         found = [one.el];
       } else {
         found =
           part && source
-            ? reachBy(one, part, source.reach, part.traced?.link ?? 0)
+            ? reachBy(one, part, source.reach, part.traced?.link ?? 0, may)
             : [];
       }
       one.reaches.set(key, found);
+      one.mayReach.set(key, may);
     }
     return found;
   };
@@ -2819,6 +2943,7 @@ export function startTune(deps: TuneDeps) {
       const part = one.parts[partAt];
       const offer = removeOfferOf(one, partAt, scope);
       const [removal] = offer?.sources ?? [];
+      const may: MayReach = { els: [], unsure: false };
       if (offer?.kind === "agent") {
         found = [one.el];
       } else {
@@ -2826,12 +2951,15 @@ export function startTune(deps: TuneDeps) {
           part && removal
             ? [
                 ...new Set(
-                  removal.reach.flatMap((reach) => reachBy(one, part, reach, 0))
+                  removal.reach.flatMap((reach) =>
+                    reachBy(one, part, reach, 0, may)
+                  )
                 ),
               ]
             : [];
       }
       one.reaches.set(key, found);
+      one.mayReach.set(key, may);
     }
     return found;
   };
@@ -3336,7 +3464,8 @@ export function startTune(deps: TuneDeps) {
     if (typeof asked === "string" || "drawn" in asked) {
       return asked;
     }
-    const roots = rootsOfReach(asked.reach);
+    const asks = [...asked.reach, ...asked.may.els];
+    const roots = rootsOfReach(asks);
     const live = () => chosen.has(one.id);
     if (!(await readyIn(roots, [], live))) {
       return words.noElement(one.id);
@@ -3352,13 +3481,13 @@ export function startTune(deps: TuneDeps) {
       fallbacks: new Map(),
       halves: new Map(),
       rest: new Map(),
-      unsure: plan.unsure,
+      unsure: plan.unsure || plan.may.unsure,
     };
-    for (let at = 0; at < plan.reach.length; at += GATE_BATCH) {
+    for (let at = 0; at < asks.length; at += GATE_BATCH) {
       if (at > 0) {
         await nextTask();
       }
-      gateBatch(one, plan, plan.reach.slice(at, at + GATE_BATCH), gate);
+      gateBatch(one, plan, asks.slice(at, at + GATE_BATCH), gate);
     }
     if (plan.source && change.property === "radius") {
       roundHalves(gate);
@@ -3503,6 +3632,7 @@ export function startTune(deps: TuneDeps) {
       ...bodiesMoved(one, part, link, source?.reach ?? removal?.reach),
       key,
       longhands,
+      may: one.mayReach.get(key) ?? NO_OTHERS,
       names: won?.kind === "rule" ? [won.declaration.name] : longhands,
       part,
       plain: appliesPlain(
@@ -3567,7 +3697,9 @@ export function startTune(deps: TuneDeps) {
       batch,
       [...new Set([...plan.names, ...longhands, ...plan.takes])],
       {
-        trial: source?.preview.kind === "utilities",
+        trial:
+          source !== null &&
+          (source.preview.kind === "utilities" || addsClass(source)),
         off:
           deletes && bodies.length > 0
             ? bodies.map(({ declaration }) => declaration.entry)
@@ -3575,17 +3707,34 @@ export function startTune(deps: TuneDeps) {
         gone: removal?.gone,
       }
     );
-    if (!deletes) {
-      for (const [el, reading] of readings) {
-        const wins = el === one.el || stepWinsOn(plan, el, one.el, reading);
-        if (wins) {
-          gate.drawn.push(el);
-        }
-        gate.unsure ||= wins === null || (!wins && untold(reading));
-      }
-      return;
+    if (deletes) {
+      gateRemoval(one, plan, readings, gate);
+    } else {
+      gateChange(one, plan, readings, gate);
     }
-    gateRemoval(one, plan, readings, gate);
+  };
+
+  /** A change's batch: each element the written one wins on drawn. */
+  const gateChange = (
+    one: Chosen,
+    plan: GatePlan,
+    readings: Map<Element, Reached>,
+    gate: Gate
+  ): void => {
+    for (const [el, reading] of readings) {
+      const wins = el === one.el || stepWinsOn(plan, el, one.el, reading);
+      if (plan.may.els.includes(el)) {
+        // A merge drops a literal's class only for another that sets the same: with none on the element, the literal isn't on it.
+        gate.unsure ||=
+          wins !== false &&
+          setByClass(el, reading.owns.get(plan.part.longhand) ?? null);
+        continue;
+      }
+      if (wins) {
+        gate.drawn.push(el);
+      }
+      gate.unsure ||= wins === null || (!wins && untold(reading));
+    }
   };
 
   /** A deletion's batch: each element the declaration goes from drawn on what it falls back to. */
@@ -3975,6 +4124,7 @@ export function startTune(deps: TuneDeps) {
         }
         one.gates.clear();
         one.reaches.clear();
+        one.mayReach.clear();
         // Said to the panel again: what it moves may have changed with the sheets.
         const again = next.again || held.get(id)?.ask === next.ask;
         preview(id, { ...next, again });
