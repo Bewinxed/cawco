@@ -278,9 +278,12 @@ function htmlFragment(text: string): Node {
   };
 }
 
-/** File `file` (absolute) read and parsed: Svelte, Vue and Astro by the project's own compilers, a script by Babel, HTML as the browser parses it (preview html-places.ts), anything else as text alone. */
-function readCode(file: string, parsers: Parsers): Code {
-  const text = readFileSync(file, "utf8");
+/** File `file` (absolute) read and parsed ({@link codeOf}). */
+const readCode = (file: string, parsers: Parsers): Code =>
+  codeOf(file, readFileSync(file, "utf8"), parsers);
+
+/** Text `text` of file `file` (absolute) parsed: Svelte, Vue and Astro by the project's own compilers, a script by Babel, HTML as the browser parses it (preview html-places.ts), anything else as text alone. */
+export function codeOf(file: string, text: string, parsers: Parsers): Code {
   if (HTML_FILE.test(file)) {
     return {
       file,
@@ -402,6 +405,8 @@ export const attributeName = (attribute: Node): string =>
 
 /** One place a class stands written. */
 export interface Hit {
+  /** It stands in an `@apply`'s list: its literal is the `@apply`, up to its `;`. */
+  applied?: boolean;
   /** The literal's classes. */
   classes: string[];
   /** The key is a class directive (`class:name`). */
