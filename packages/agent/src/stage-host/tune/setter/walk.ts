@@ -32,6 +32,7 @@
  * draws inside a project component, bits-ui's `child` snippet props).
  */
 
+import { tuneWords as words } from "@cawco/core/words/tune";
 import { Effect } from "effect";
 import {
   attributeName,
@@ -600,6 +601,12 @@ class Walk {
     });
   }
 
+  /** The reach opened at a server template's construct (`{% if a %}`, `{{ tone }}`), said in `say`'s words with the construct quoted. */
+  templated(node: Node, ctx: Ctx, say: (construct: string) => string): void {
+    const construct = textOf(ctx.scope.code, node);
+    this.open(node, ctx, say(construct), say(construct));
+  }
+
   /** `open` unless the walk only asks (`quiet`). */
   openUnless(
     quiet: boolean,
@@ -642,6 +649,15 @@ class Walk {
       for (const attribute of attributesOf(tag)) {
         if (attribute.type === "ClassDirective") {
           this.directive(attribute, ctx);
+        }
+        if (attribute.type === "TemplateAttribute") {
+          // A server template's syntax among the tag's attributes: it may write a class, or another in place of the one written.
+          this.templated(attribute, ctx, words.templateAttributes);
+          const { code } = ctx.scope;
+          this.replaced ??= {
+            line: lineAt(code.text, attribute.start),
+            text: textOf(code, attribute),
+          };
         }
       }
       for (const key of keys.list ? [keys.key, keys.list] : [keys.key]) {
@@ -871,6 +887,11 @@ class Walk {
   ): Walked<void> {
     const read = new Parts(ctx.scope.code, kind, segments);
     return Effect.gen({ self: this }, function* () {
+      const filled = segments.find((one) => one.type === "TemplateTag");
+      if (filled) {
+        // A server template fills part of the class in: said first, as what stops the walk.
+        this.templated(filled, ctx, words.templateFills);
+      }
       const tokens: Token[] = [];
       for (const [at, segment] of segments.entries()) {
         tokens.push(...(yield* this.part(read, at, segment, ctx)));
@@ -892,6 +913,10 @@ class Walk {
 
   /** One segment of a class built in parts: a text run's whole classes, or an expression walked as a class of its own; one glued to the other opens the reach. */
   part(read: Parts, at: number, segment: Node, ctx: Ctx): Walked<Token[]> {
+    if (segment.type === "TemplateTag") {
+      // Opened once for the whole value, by `parts`.
+      return Effect.succeed([]);
+    }
     if (read.isText(segment)) {
       const found = read.textClasses(at);
       if (found.glued) {
