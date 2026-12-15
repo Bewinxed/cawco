@@ -502,12 +502,12 @@ class Walk {
       conditions: [...at.conditions, prelude],
       frames,
     });
-    if (utilities && reason === null) {
-      // The slot stands at the end of the last utilities block: where Tailwind writes a class added on a line.
-      const before = this.found.findIndex((one) => one.kind === "slot");
-      if (before >= 0) {
-        this.found.splice(before, 1);
-      }
+    if (
+      utilities &&
+      reason === null &&
+      !this.found.some((one) => one.kind === "slot")
+    ) {
+      // The slot stands at the end of the first utilities block: Tailwind's own, where it writes a class added on a line. A block the project writes itself (`@layer utilities { .ink-accent { … } }`) stands after it, and its rules beat that class.
       this.found.push({ kind: "slot", frames, sheet: sheetName(at.sheet) });
     }
   }
