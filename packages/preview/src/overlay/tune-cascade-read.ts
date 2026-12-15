@@ -502,10 +502,10 @@ class Reader {
     if (!pointed || pointed.size === 0) {
       return false;
     }
-    const names = [name, ...logicalNamesOf(name, this.flowAt(start))];
-    const entries = names.flatMap((one) => pointed.get(one) ?? []);
-    return entries.some((entry) =>
-      [start, ...path].some((at) => stands(at, entry))
+    return pointerSets(
+      pointed,
+      [name, ...logicalNamesOf(name, this.flowAt(start))],
+      [start, ...path]
     );
   }
 
@@ -756,6 +756,53 @@ export function readProofs(env: ReadEnv, el: Element, said: Read): void {
     unmark();
   }
 }
+
+/**
+ * The longhands a rule of a pick state (`:hover`, `:active`) sets on the
+ * element's walk now (the element, and where the longhand inherits, each
+ * ancestor up to its holder): their computed values are the pointer's,
+ * while the read, made at rest, names the setter at rest.
+ */
+export function pointedLonghands(
+  env: ReadEnv,
+  el: Element,
+  said: Read
+): string[] {
+  const pointed = env.installedOf(rootOf(el))?.built.pointed;
+  if (!pointed || pointed.size === 0) {
+    return [];
+  }
+  const chain = chainOf(el);
+  const flow = said.flows.get(el) ?? "lt";
+  return [...said.answers].flatMap(([longhand, answer]) => {
+    const names = [longhand, ...logicalNamesOf(longhand, flow)];
+    if (!names.some((one) => pointed.has(one))) {
+      return [];
+    }
+    const holder = answer.links[0]?.holder ?? null;
+    const reach = inheritsLonghand(longhand)
+      ? chain.slice(
+          0,
+          holder && chain.includes(holder)
+            ? chain.indexOf(holder) + 1
+            : chain.length
+        )
+      : [el];
+    return pointerSets(pointed, names, reach) ? [longhand] : [];
+  });
+}
+
+/** Whether a rule of a pick state declaring any of `names` stands on any of `els` now. */
+const pointerSets = (
+  pointed: ReadonlyMap<string, Entry[]>,
+  names: readonly string[],
+  els: readonly Element[]
+): boolean =>
+  names.some((name) =>
+    (pointed.get(name) ?? []).some((entry) =>
+      els.some((at) => stands(at, entry))
+    )
+  );
 
 /** The slot's important rule tried on each element `said` tried its normal rule on (a step whose class is `!important`), in a task of its own; into `said`. */
 export function readImportant(env: ReadEnv, said: Read): void {
