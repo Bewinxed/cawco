@@ -18,6 +18,7 @@
 
 import { isA } from "@cawco/core/realm";
 import type { TunePreviewRule } from "@cawco/core/stage-tune";
+import type { Entry } from "./tune-cascade";
 import type { Link, Read, Setter } from "./tune-cascade-read";
 
 /** Why a write is not proven to win: what beats it (`beaten`), a band that misses the element now, a rule of a shape the slot can't stand for, or no utilities to stand in. */
@@ -35,6 +36,8 @@ const ESCAPE = /\\(.)/gu;
 const SPACE_RUN = /\s+/gu;
 /** Trailing `@property` blocks Tailwind appends to compiled utilities. */
 const PROPERTY_AT_RULE = /@property\s+--[\w-]+\s*\{[^{}]*\}/gu;
+/** A custom property where a block declares it. */
+const CUSTOM_DECLARED = /(?:^|[{;\s])(--[\w-]+)\s*:/gu;
 /** Every class selector in a selector, as written. */
 const CLASS_TOKEN =
   /\.((?:\\.|[A-Za-z_-]|\P{ASCII})(?:\\.|[^\s{}:.,>+~[\]()\\])*)/gu;
@@ -207,6 +210,43 @@ export function itWins(input: {
   return utilityWins(input, preview.css[step], read.trials.get(target));
 }
 
+/** A step's class as its one declaring rule: its frames that place it in the cascade on `target` ({@link bareOf}), and whether it is important; null for CSS of any other shape. */
+function stepRuleOf(
+  css: string,
+  target: Element
+): { bare: string[] | null; important: boolean } | null {
+  const rules = stepRulesOf(target.ownerDocument, css);
+  const [rule] = rules ?? [];
+  return rule && rules?.length === 1
+    ? {
+        bare: bareOf(fromUtilities(rule.path) ?? rule.path, target),
+        important: rule.important,
+      }
+    : null;
+}
+
+/** Whether a rule stands in no state and no container: its one class alone. */
+const isPlain = (bare: string[]): boolean =>
+  bare.length === 1 && ONE_CLASS.test(bare[0] ?? "");
+
+/** The custom properties a step's class (`css`) declares beside its own. */
+export const customsIn = (css: string): string[] =>
+  [...css.replace(PROPERTY_AT_RULE, "").matchAll(CUSTOM_DECLARED)].map(
+    (one) => one[1] ?? ""
+  );
+
+/** Whether a step's class (`css`) applies now on every element that carries it, whatever its state: what the slot stands for. */
+export const appliesPlain = (css: string, target: Element): boolean => {
+  const bare = stepRuleOf(css, target)?.bare;
+  return bare ? isPlain(bare) : false;
+};
+
+/** Whether `el` carries each class rule `entry` names that `as` carries: the rule then stands on it wherever its state holds. */
+export const carriesAs = (el: Element, as: Element, entry: Entry): boolean =>
+  classesIn(entry.whole).every(
+    (name) => !as.classList.contains(name) || el.classList.contains(name)
+  );
+
 /** A class added at the end of the utilities (3.2 g): a plain one read from the slot, one of the winner's shape true by the read, any other shape not proven. */
 function utilityWins(
   input: { longhand: string; target: Element; winner: Setter | null },
@@ -217,18 +257,15 @@ function utilityWins(
   if (!(css && trials)) {
     return { wins: false, code: "no-utilities", by: "" };
   }
-  const rules = stepRulesOf(target.ownerDocument, css);
-  const [rule] = rules ?? [];
-  if (!rule || rules?.length !== 1) {
+  const rule = stepRuleOf(css, target);
+  if (!rule) {
     return { wins: false, code: "shape", by: "" };
   }
-  const inner = fromUtilities(rule.path) ?? rule.path;
-  const bare = bareOf(inner, target);
+  const { bare } = rule;
   if (bare === null) {
     return { wins: false, code: "band", by: "" };
   }
-  const [selector] = bare;
-  if (bare.length === 1 && selector && ONE_CLASS.test(selector)) {
+  if (isPlain(bare)) {
     const trial = (rule.important ? trials.important : trials.normal).get(
       longhand
     );
