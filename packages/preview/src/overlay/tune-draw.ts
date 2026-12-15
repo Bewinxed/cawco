@@ -34,6 +34,12 @@ export class Drawings {
   private readonly observers = new WeakMap<Window, MutationObserver>();
   /** Called when the page writes over a drawing past its put-backs, or takes a drawn element out. */
   onLost: (el: Element) => void = () => undefined;
+  /** Whether an element is easing to or from a drawing. */
+  private readonly gliding: (el: Element) => boolean;
+
+  constructor(gliding: (el: Element) => boolean) {
+    this.gliding = gliding;
+  }
 
   /** Whether Tune draws `name` on `el` now. */
   drawn(el: Element, name: string): boolean {
@@ -99,13 +105,13 @@ export class Drawings {
     }
   }
 
-  /** `take`'s answer with Tune's drawing off each of `els`, as the page drew it: taken off and put back in this task, nothing easing either way. */
+  /** `take`'s answer with Tune's drawing off each of `els`, as the page drew it: taken off and put back in this task, nothing easing either way, nor on one of them that follows another. */
   atRest<T>(els: readonly Element[], take: () => T): T {
     const drawn = els.flatMap((el) => {
       const set = this.held.get(el)?.set;
       return set ? [{ set, style: (el as HTMLElement).style }] : [];
     });
-    const still = els.filter((el) => this.held.has(el));
+    const still = drawn.length > 0 || els.some(this.gliding) ? els : [];
     return withInline(new Map(still.map((el) => [el, []])), () => {
       for (const { set, style } of drawn) {
         for (const [name, one] of set) {
