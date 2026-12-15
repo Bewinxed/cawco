@@ -753,6 +753,7 @@ import { pendingRoutes } from "./routes/pending";
 import { projectFileRoutes } from "./routes/project-files";
 import { projectRoutes } from "./routes/projects";
 import { pulseRoutes } from "./routes/pulses";
+import { returnRecapRoutes } from "./routes/return-recap";
 import { ruleActivityRoutes, ruleRoutes } from "./routes/rules";
 import { sessionIdentityRoutes } from "./routes/session-identities";
 import { startCheckRoutes } from "./routes/start-check";
@@ -4179,17 +4180,27 @@ export const createServer = (
   );
   // The person came back: each session's recap of what moved of its records
   // meanwhile is drawn in its transcript, from the records, waking no one
-  // (return-recap.ts). Made as the first return reads it: the transcripts
-  // and Needs you are up by then.
+  // until they press its button (return-recap.ts). Made as the first return
+  // or press reads it: the transcripts and Needs you are up by then.
   let returnRecap: ReturnRecaps | undefined;
+  const returnRecaps = (): ReturnRecaps => {
+    returnRecap ??= createReturnRecap({
+      db,
+      needs: () => artifactLane.now().needs,
+      line: (row, message) => transcripts.line(row.id, message, row.harness),
+      send: (row, said, uuid) =>
+        deliverSend({
+          verb: "send",
+          machineId: row.machineId,
+          instanceId: row.id,
+          payload: { instanceId: row.id, message: personsMessage(said, uuid) },
+        }),
+    });
+    return returnRecap;
+  };
   notifications.onPerson((now, before) => {
     if (now.state === "here" && before.state === "away") {
-      returnRecap ??= createReturnRecap({
-        db,
-        needs: () => artifactLane.now().needs,
-        line: (row, message) => transcripts.line(row.id, message, row.harness),
-      });
-      returnRecap.returned(notifications.lastStretch());
+      returnRecaps().returned(notifications.lastStretch());
     }
   });
   // A hub that just started has heard no machine yet: each gets the window a
@@ -13863,6 +13874,14 @@ export const createServer = (
     projectRoutes(ctx),
     projectFileRoutes(fileHistory),
   ]);
+  // A session's name and its recap's button, a statement of their own for
+  // its depth allowance.
+  const sessionLineRoutes = new Elysia().use([
+    instanceTitleRenameRoutes(ctx),
+    returnRecapRoutes({
+      wake: (instanceId, lineId) => returnRecaps().wake(instanceId, lineId),
+    }),
+  ]);
   const hubRoutesPart1 = new Elysia().use([
     mcpRoutes(ctx, delegationMcp),
     delegationRoutes(ctx, delegationMcp),
@@ -13888,7 +13907,7 @@ export const createServer = (
     fileRoutes(),
     instanceEditRoutes(ctx),
     pendingRoutes(ctx),
-    instanceTitleRenameRoutes(ctx),
+    sessionLineRoutes,
     findRoutes(ctx),
     delegateEventRoutes(ctx),
     workItemRoutes(ctx),

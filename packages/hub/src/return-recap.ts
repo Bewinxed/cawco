@@ -16,8 +16,9 @@
  * the chain that talks with the person.
  *
  * Built from the hub's own records, never a session's words, and no turn is
- * sent to anyone. Every return draws it in each such session that has any of
- * these (PRD §5.5, "has something of the stretch: what of the session waits
+ * sent to anyone as it is drawn: the line's button, pressed, sends its
+ * session one ({@link wake}), the person's act, once. Every return draws it
+ * in each such session that has any of these (PRD §5.5, "has something of the stretch: what of the session waits
  * on them now, …"): a wait raised before they left still waits on them, so
  * it is said on every return, at the foot of the transcript they come back
  * to, unless the line the last return drew there still stands at the foot
@@ -33,10 +34,14 @@ import type { InstanceRow } from "@cawco/core/protocol";
 import { sessionLink, taskLink } from "@cawco/core/references";
 import type { ReturnRecap } from "@cawco/core/return-recap";
 import { ReturnRecapSchema } from "@cawco/core/stored-shapes";
+import { returnRecapWords } from "@cawco/core/words/return-recap";
+import { ElysiaStatus, problem } from "elysia";
+import type { PersonsSend } from "./caw";
 import type { HubLineMessage } from "./compaction";
 import type { DbShape } from "./db";
 import type { AwayStretch } from "./db/presence";
 import { talksWithPerson } from "./roles";
+import type { createSends } from "./sends";
 
 export interface ReturnRecapDeps {
   db: Pick<
@@ -46,12 +51,19 @@ export interface ReturnRecapDeps {
     | "noteRecapLine"
     | "recapLinesOf"
     | "returnRecap"
+    | "rewriteRecapLine"
     | "taskIndex"
   >;
   /** Draws a line of the hub's in a session's transcript, live (transcripts.ts `line`). */
   line: (row: InstanceRow, message: HubLineMessage) => void;
   /** Needs you as it stands (artifacts/lane.ts `now`). */
   needs: () => readonly ArtifactNeed[];
+  /** The person's act sent to a session through the one send path (sends.ts `deliverSend`), as the send `uuid`: its record, or the hub's refusal. */
+  send: (
+    row: InstanceRow,
+    said: Extract<PersonsSend, { by: "act" }>,
+    uuid: string
+  ) => ReturnType<ReturnType<typeof createSends>["deliverSend"]>;
 }
 
 /**
@@ -256,7 +268,61 @@ export const createReturnRecap = (deps: ReturnRecapDeps) => {
     return true;
   };
 
+  /**
+   * The person pressed the button on the recap `lineId` drawn in session
+   * `instanceId`: the session is sent one turn, their act in the hub's fixed
+   * words, asking it to tell them in its reply what it held for them while
+   * they were away. The line keeps the send it made ({@link ReturnRecap.woke}),
+   * written before the send goes and only over the line as it was read, so
+   * a second press, from this screen or another, sends nothing; a send the
+   * hub refused puts it back as it was. Said again live, so every screen
+   * drops the button. The send's uuid, or the refusal.
+   */
+  const wake = (instanceId: string, lineId: string) => {
+    const [row] = db.getInstancesByIds([instanceId]);
+    const line = row
+      ? db.recapLinesOf(row.id).find((one) => one.id === lineId)
+      : undefined;
+    const recap = line ? recapOf(line.content) : null;
+    if (!(row && line && recap)) {
+      return problem(404, {
+        code: "recap-gone",
+        detail: returnRecapWords.gone,
+      });
+    }
+    const uuid = crypto.randomUUID();
+    const woken = {
+      ...line,
+      content: JSON.stringify({ ...recap, woke: uuid }),
+    };
+    if (
+      recap.woke ||
+      !db.rewriteRecapLine(row.id, line.id, line.content, woken.content)
+    ) {
+      return problem(409, {
+        code: "recap-woke",
+        detail: returnRecapWords.wokeAlready,
+      });
+    }
+    const sent = deps.send(
+      row,
+      {
+        by: "act",
+        line: returnRecapWords.woke,
+        text: returnRecapWords.wakeText,
+      },
+      uuid
+    );
+    if (sent instanceof ElysiaStatus) {
+      db.rewriteRecapLine(row.id, line.id, woken.content, line.content);
+      return sent;
+    }
+    deps.line(row, recapLine(row, woken));
+    return { send: uuid };
+  };
+
   return {
+    wake,
     /** The person came back (`stretch`, its `backAt` just set): each session's recap of it is drawn, once per return. */
     returned(stretch: AwayStretch): void {
       const { awaySince, backAt } = stretch;

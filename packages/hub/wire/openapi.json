@@ -18838,6 +18838,71 @@
         }
       }
     },
+    "/api/instances/{id}/recaps/{line}/wake": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "line",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "operationId": "postApiInstancesByIdRecapsByLineWake",
+        "responses": {
+          "200": {
+            "description": "postApiInstancesByIdRecapsByLineWake 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiInstancesByIdRecapsByLineWake200"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "postApiInstancesByIdRecapsByLineWake 404",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiInstancesByIdRecapsByLineWake404"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "postApiInstancesByIdRecapsByLineWake 409",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiInstancesByIdRecapsByLineWake409"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "postApiInstancesByIdRecapsByLineWake 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiInstancesByIdRecapsByLineWake422"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/instances/{id}/transcript": {
       "get": {
         "parameters": [
@@ -39553,6 +39618,14 @@
           },
           "preTokens": {
             "type": "number"
+          },
+          "recapLine": {
+            "description": "A return's recap line ({@link import (\"./harness\").RETURN_RECAP}): its id\non the session's row, what its button asks the hub to wake the session\nby (hub return-recap.ts `wake`).",
+            "type": "string"
+          },
+          "recapWoke": {
+            "description": "That line's send once its button woke the session ({@link import (\"./return-recap\").ReturnRecap.woke}): its uuid.",
+            "type": "string"
           },
           "reportHeadline": {
             "description": "A delegate report's one-or-two-sentence outcome, from `finish_item`'s `headline`; the body is the full report.",
@@ -170679,6 +170752,166 @@
               "type"
             ]
           }
+        ]
+      },
+      "postApiInstancesByIdRecapsByLineWake200": {
+        "type": "object",
+        "properties": {
+          "send": {
+            "type": "string",
+            "pattern": "^.*-.*-.*-.*-.*$"
+          }
+        },
+        "required": [
+          "send"
+        ]
+      },
+      "postApiInstancesByIdRecapsByLineWake404": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "recap-gone"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              404
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "postApiInstancesByIdRecapsByLineWake409": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "recap-woke"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  409
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "send-conversation-gone"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  409
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          }
+        ]
+      },
+      "postApiInstancesByIdRecapsByLineWake422": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "unknown-fields"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              422
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
         ]
       },
       "postApiInstancesNamed200": {

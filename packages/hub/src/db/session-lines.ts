@@ -93,6 +93,18 @@ export interface SessionLinesDb {
   readonly noteWatchLine: (id: string, line: WatchLine) => void;
   /** The recaps of the person's returns kept on the session's row, oldest first. */
   readonly recapLinesOf: (id: string) => LimitNote[];
+  /**
+   * Writes `to` over a recap kept on the session's row under `lineId`, only
+   * while it still says `from`: what makes one press of its button the only
+   * one that wakes the session (hub return-recap.ts `wake`). False when it
+   * says otherwise now, or is no longer kept.
+   */
+  readonly rewriteRecapLine: (
+    id: string,
+    lineId: string,
+    from: string,
+    to: string
+  ) => boolean;
   /** The lines for notices that ended undelivered kept on the session's row, oldest first. */
   readonly unsentLinesOf: (id: string) => LimitNote[];
   /** The fleet-watch lines kept on the session's row, oldest first. */
@@ -218,6 +230,20 @@ export const sessionLinesDb = (core: DbCore): SessionLinesDb => {
     noteUnsentLine: (id, line) =>
       keepLine(id, "unsent", line, UNSENT_LINES_KEPT),
     noteRecapLine: (id, line) => keepLine(id, "recap", line, RECAP_LINES_KEPT),
+    rewriteRecapLine: (id, lineId, from, to) =>
+      db
+        .update(sessionLines)
+        .set({ content: to })
+        .where(
+          and(
+            eq(sessionLines.instanceId, id),
+            eq(sessionLines.kind, "recap"),
+            eq(sessionLines.id, lineId),
+            eq(sessionLines.content, from)
+          )
+        )
+        .returning({ id: sessionLines.id })
+        .all().length > 0,
     noteConcludedLine: (id, line) =>
       keepLine(id, "concluded", line, CONCLUDED_LINES_KEPT),
     concludedLinesOf: (id) =>

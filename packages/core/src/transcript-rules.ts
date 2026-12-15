@@ -1166,7 +1166,8 @@ export function mapFrame(
           break;
         }
         // The hub's recap of what moved of the session's records while the
-        // person was away: titled by its counts, each record by its link.
+        // person was away: titled by its counts, each record by its link,
+        // and the line its button wakes the session by, until it has.
         case RETURN_RECAP: {
           const recap = returnRecapOf(sdk.content ?? "");
           if (recap) {
@@ -1179,6 +1180,8 @@ export function mapFrame(
                   subtype: RETURN_RECAP,
                   noteKind: returnRecapWords.noteKind,
                   noteTitle: returnRecapWords.title(recap),
+                  ...(uuid ? { recapLine: uuid } : {}),
+                  ...(recap.woke ? { recapWoke: recap.woke } : {}),
                 }
               )
             );
