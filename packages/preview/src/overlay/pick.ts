@@ -50,6 +50,36 @@ function selected(at: Window): { range: Range; words: string } | null {
   return words ? { range, words } : null;
 }
 
+/** Where a selection stands as a press begins, by its range's ends: read with no style or layout, which its words would take (`Range.toString` lays the text out). Null for none. */
+interface SelectionEnds {
+  end: Node;
+  endOffset: number;
+  start: Node;
+  startOffset: number;
+}
+
+function selectionEnds(at: Window): SelectionEnds | null {
+  const selection = at.getSelection();
+  if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
+    return null;
+  }
+  const range = selection.getRangeAt(0);
+  return {
+    start: range.startContainer,
+    startOffset: range.startOffset,
+    end: range.endContainer,
+    endOffset: range.endOffset,
+  };
+}
+
+/** Whether `range` stands where `ends` did. */
+const standsAt = (range: Range, ends: SelectionEnds | null): boolean =>
+  ends !== null &&
+  range.startContainer === ends.start &&
+  range.startOffset === ends.startOffset &&
+  range.endContainer === ends.end &&
+  range.endOffset === ends.endOffset;
+
 /** Writes the pick a press on `option` makes: taken, let go, or toggled among its choice's picks. */
 function press(option: Element, wiring: PickWiring): void {
   const holder = choiceOf(option);
@@ -78,10 +108,10 @@ export function listenForPicks(
   at: Window,
   wiring: PickWiring
 ): (option: Element) => void {
-  /** The words selected as the press began: a selection the press made is new. */
-  let before = "";
+  /** Where the selection stood as the press began: a selection the press made is new. Every press on the page passes here, so nothing is laid out for it. */
+  let before: SelectionEnds | null = null;
   const began = () => {
-    before = selected(at)?.words ?? "";
+    before = selectionEnds(at);
   };
   // A key's press (Space, a digit) begins with its keydown: it selects nothing.
   for (const type of ["pointerdown", "keydown"] as const) {
@@ -92,7 +122,7 @@ export function listenForPicks(
     const now = selected(at);
     return (
       !!now &&
-      now.words !== before &&
+      !standsAt(now.range, before) &&
       (holder.contains(now.range.startContainer) ||
         holder.contains(now.range.endContainer))
     );
