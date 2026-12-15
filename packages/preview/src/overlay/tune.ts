@@ -135,7 +135,6 @@ import { tuneMarks } from "./tune-marks";
 import {
   appliesPlain,
   carriesAs,
-  customsIn,
   type Fallback,
   fallbackOf,
   itWins,
@@ -1825,16 +1824,10 @@ function roundHalves(gate: Gate): void {
 /** The custom properties that come or go with what a gate's change writes: its class's own, or those of the class a deletion takes (a corner class says its radius to the corners inside it). */
 const customsWith = (plan: GatePlan): string[] => {
   const { declaration, removal, source } = plan;
-  if (source) {
-    return source.preview.kind === "utilities"
-      ? customsIn(Object.values(source.preview.css)[0] ?? "")
-      : [];
-  }
-  return removal?.gone
-    ? [...(declaration?.entry.rule?.style ?? [])].filter((name) =>
-        name.startsWith("--")
-      )
-    : [];
+  const declared = source
+    ? (Object.values(source.preview.steps)[0] ?? []).map(([name]) => name)
+    : [...((removal?.gone && declaration?.entry.rule?.style) || [])];
+  return declared.filter((name) => name.startsWith("--"));
 };
 
 /** The trees `reach` stands in: each element's document, and each shadow root on its way up. */
