@@ -60,7 +60,7 @@ import {
 } from "node:http";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { json as streamJson } from "node:stream/consumers";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 import { QUIET_MS } from "@cawco/core/bounded";
 import {
@@ -151,7 +151,12 @@ import { runPromise, runSync } from "../daemon-runtime";
 import { fromPromise, type Rejected } from "../rejected";
 import { holdCheckers, propsOf } from "./docgen";
 import { confirmedAsk } from "./place-confirm";
-import { type StampKind, stampedModule } from "./stamp";
+import {
+  entryOf,
+  type ProjectPackage,
+  projectPackageFrom,
+} from "./project-package";
+import { viteStamp } from "./stamp-plugin";
 import {
   codeWordOf,
   readStoryFile,
@@ -170,7 +175,6 @@ import {
   tuneWarmCss,
 } from "./tune/host-trace";
 import { tuneWritten } from "./tune/write";
-import { type VueParse, vueRead } from "./vue-sfc";
 
 /** What the stage uses of a module node in Vite's graph. */
 interface ModuleNode {
@@ -413,74 +417,12 @@ const framework: StageFramework | null =
         "CAWCO_STAGE_FRAMEWORK"
       );
 
-/** An export map entry's file for an ES import: a string, or its `import` (then `default`) condition's. */
-const importOf = (entry: unknown): string | undefined => {
-  if (typeof entry === "string") {
-    return entry;
-  }
-  if (typeof entry !== "object" || entry === null) {
-    return undefined;
-  }
-  const imported = "import" in entry ? entry.import : undefined;
-  const fallback = "default" in entry ? entry.default : undefined;
-  return importOf(imported ?? fallback);
-};
-
-/** An export map's entry for `subpath`; undefined where the map is none. */
-const exportedAs = (exports: unknown, subpath: string): unknown =>
-  typeof exports === "object" && exports !== null
-    ? Reflect.get(exports, subpath)
-    : undefined;
-
-/** A package's file for an ES import of its `subpath`, by its manifest's export map, else its `module` or `main` for its root. */
-function entryOf(
-  manifest: { exports?: unknown; main?: string; module?: string },
-  subpath: string
-): string | undefined {
-  const { exports } = manifest;
-  // `"exports": "./x.js"` or a conditions object: sugar for `".": …`.
-  const sugar =
-    typeof exports === "string" ||
-    (exports &&
-      !Object.keys(exports).some((key: string) => key.startsWith(".")));
-  if (subpath !== ".") {
-    return sugar ? undefined : importOf(exportedAs(exports, subpath));
-  }
-  return (
-    importOf(sugar ? exports : exportedAs(exports, ".")) ??
-    manifest.module ??
-    manifest.main
-  );
-}
-
 /**
  * The project's own copy of `name` (its `subpath` export: `nuxt/kit` is
- * `nuxt`'s `./kit`), found from the toolchain root up (a workspace's
- * packages hoist); Node takes `import.meta.resolve`'s parent only behind a
- * flag, so the walk is the stage's own.
+ * `nuxt`'s `./kit`), found from the toolchain root up (project-package.ts).
  */
-function projectPackage(
-  name: string,
-  subpath = "."
-): { href: string; version: string } {
-  for (let dir = root; ; dir = dirname(dir)) {
-    const pkg = join(dir, "node_modules", name, "package.json");
-    if (existsSync(pkg)) {
-      const json = JSON.parse(readFileSync(pkg, "utf8"));
-      const entry = entryOf(json, subpath);
-      if (!entry) {
-        throw new Error(`${name} exports no ${subpath} under ${dir}`);
-      }
-      return {
-        href: pathToFileURL(join(dirname(pkg), entry)).href,
-        version: String(json.version),
-      };
-    }
-    if (dirname(dir) === dir) {
-      throw new Error(`${name} is not installed under ${root}`);
-    }
-  }
-}
+const projectPackage = (name: string, subpath = "."): ProjectPackage =>
+  projectPackageFrom(root, name, subpath);
 
 /** Package `name`'s real folder when it is linked (core linked-rebundle.ts `linkedFolder`), found from the project's root up. */
 const linkedFolder = (name: string): string | null =>
@@ -3988,7 +3930,7 @@ const answerTune = (req: IncomingMessage, res: ServerResponse) =>
       return tuneTraced(root, confirmedAsk(root, ask), {
         resolve: resolved,
         package: projectPackage,
-        customElement: () => vueCustomElements,
+        customElement: stamper.customElement,
       });
     })
     .then(
@@ -4915,115 +4857,9 @@ function stageHot() {
   };
 }
 
-/**
- * Stamps every element a React, Preact, Solid, Vue or Astro file writes
- * with its own place (./stamp.ts), with the map back to the file as
- * written. A Svelte element carries its place already (`__svelte_meta`, in
- * a dev compile). Before the framework's own plugin, which compiles the
- * markup away. A Vue file's components are told by the project's own SFC
- * compiler, with the custom elements its Vue plugin is told of
- * ({@link vueStampRead}).
- */
-function stamp() {
-  return {
-    name: "cawco:stage-stamp",
-    enforce: "pre" as const,
-    configResolved(config: { plugins: readonly { name: string }[] }) {
-      vueCustomElements = customElementsOf(config.plugins);
-    },
-    // Ahead of every plugin's transform, a framework's own `pre` one too:
-    // vite-plugin-solid compiles JSX away in its, and a project's plugins
-    // stand before the stage's in the merged config.
-    transform: {
-      order: "pre" as const,
-      handler: stampTransform,
-    },
-  };
-}
-
-/** The project's Vue plugin's `isCustomElement`, as its Vite config resolved it; undefined where it sets none. */
-let vueCustomElements: ((tag: string) => boolean) | undefined;
-
-/** plugin-vue's own options (its `api.options`): the `isCustomElement` its templates compile with. */
-function customElementsOf(
-  list: readonly { name: string }[]
-): ((tag: string) => boolean) | undefined {
-  const vue = list.find((one) => one.name === "vite:vue") as
-    | {
-        api?: {
-          options?: {
-            template?: {
-              compilerOptions?: { isCustomElement?: unknown };
-            };
-          };
-        };
-      }
-    | undefined;
-  const given = vue?.api?.options?.template?.compilerOptions?.isCustomElement;
-  return typeof given === "function"
-    ? (given as (tag: string) => boolean)
-    : undefined;
-}
-
-let vueParseKept: Promise<VueParse> | undefined;
-
-/** The project's own `vue/compiler-sfc` `parse`, loaded once. */
-const vueParse = (): Promise<VueParse> => {
-  vueParseKept ??= import(projectPackage("vue", "./compiler-sfc").href).then(
-    (module: { parse?: VueParse }) => {
-      if (!module.parse) {
-        throw new Error("the project's vue/compiler-sfc exports no parse.");
-      }
-      return module.parse;
-    }
-  );
-  return vueParseKept;
-};
-
-/** How the stamp reads a Vue file: with the project's compiler and its custom elements. */
-const vueStampRead = async (): Promise<StampKind> => ({
-  fileType: "vue",
-  read: vueRead(await vueParse(), vueCustomElements),
-});
-
-/**
- * One module stamped (./stamp.ts); null when it is none the stage stamps,
- * and when its stamp failed, which Vite's own warning says (the plugin's
- * `this.warn`, on the stage's log at "warn").
- */
-async function stampTransform(
-  this: { warn: (message: string) => void },
-  code: string,
-  id: string
-) {
-  if (id.includes("?") || id.includes(`${sep}node_modules${sep}`)) {
-    return null;
-  }
-  if (!id.startsWith(`${root}${sep}`)) {
-    return null;
-  }
-  const warn = this.warn.bind(this);
-  if (id.endsWith(".vue")) {
-    let kind: StampKind;
-    try {
-      kind = await vueStampRead();
-    } catch (error) {
-      warn(
-        `CawCo serves ${id} unstamped, so Tune places its elements without a stamp: ${error instanceof Error ? error.message : String(error)}`
-      );
-      return null;
-    }
-    return stampedModule(code, id, root, kind, warn);
-  }
-  if (id.endsWith(".astro")) {
-    return stampedModule(code, id, root, { fileType: "astro" }, warn);
-  }
-  return JSX_FILE.test(id)
-    ? stampedModule(code, id, root, { fileType: "jsx" }, warn)
-    : null;
-}
-
-const JSX_FILE = /\.[jt]sx$/u;
+/** The stamp of the project at the toolchain root (stamp-plugin.ts): every element its React, Preact, Solid, Vue or Astro files write stamped with its own place. */
+const stamper = viteStamp(root, projectPackage);
+const stamp = stamper.plugin;
 
 /** A Kit stub's id: `cawco:kit/navigation`. */
 const KIT_STUB = "cawco:kit/";
@@ -5643,7 +5479,7 @@ if (process.env[BUILD_CHILD] === "1") {
     preloadTune(root, {
       resolve: resolved,
       package: projectPackage,
-      customElement: () => vueCustomElements,
+      customElement: stamper.customElement,
     });
     setInterval(() => say("beat"), BEAT_MS);
     for (const signal of ["SIGINT", "SIGTERM"] as const) {
