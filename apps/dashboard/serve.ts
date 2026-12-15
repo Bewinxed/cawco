@@ -186,6 +186,28 @@ function crossSiteRefusal(req: IncomingMessage, own: string): string | null {
  */
 const PAGE_ORIGIN_HEADER = "x-cawco-page-origin";
 
+/**
+ * The cookies the hub reads, the paired device's and its preview passes
+ * (core hub-auth.ts `hubCookiesOf`, which names them from core): of a
+ * socket's `Cookie`, the relay forwards these alone, as the `/api` route
+ * does, so the dashboard's own (its prefs, a kept place, the Home Screen
+ * app's screen) stay here.
+ */
+const HUB_COOKIES = [
+  "cawco-owner=",
+  "__Host-cawco-owner=",
+  "__Secure-cawco-pass=",
+  "cawco-preview-pass=",
+];
+
+/** Of a `Cookie` value, the hub's cookies ({@link HUB_COOKIES}) as one value; none without any. */
+const hubCookiesOf = (cookie: string): string | undefined =>
+  cookie
+    .split(";")
+    .map((part) => part.trim())
+    .filter((part) => HUB_COOKIES.some((name) => part.startsWith(name)))
+    .join("; ") || undefined;
+
 /** What a relay that passed the gate leaves out: the hub behind it is not the page's origin (core `BROWSER_HEADERS`). */
 const BROWSER_HEADERS = new Set([
   "origin",
@@ -458,6 +480,14 @@ function onUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer) {
         name === PAGE_ORIGIN_HEADER ||
         BROWSER_HEADERS.has(name)
       ) {
+        continue;
+      }
+      // Of its cookies, the hub's alone: the dashboard's own stay here.
+      if (name === "cookie") {
+        const cookie = hubCookiesOf(req.rawHeaders[i + 1]);
+        if (cookie) {
+          lines.push(`${req.rawHeaders[i]}: ${cookie}`);
+        }
         continue;
       }
       lines.push(`${req.rawHeaders[i]}: ${req.rawHeaders[i + 1]}`);
