@@ -107,52 +107,93 @@
     { key: fieldKey("radius", "all"), name: words.rows.radius },
   ];
 
+  /** What is wrong with a stroke's width and colour: once where it is the same of both, else each under its own name. */
+  const strokeLines = (width: TuneFieldView, colour: TuneFieldView) =>
+    width.lines.join("\n") === colour.lines.join("\n")
+      ? width.lines
+      : [
+          ...width.lines.map((line) =>
+            words.about(words.strokeParts.width, line)
+          ),
+          ...colour.lines.map((line) =>
+            words.about(words.strokeParts.colour, line)
+          ),
+        ];
+
   const spatialEdits = $derived(
     SPATIAL_KEYS.flatMap(({ key, name }) => {
       const view = session.field(key);
       return view?.changed ? [{ key, name, view }] : [];
     })
   );
+  /** What is wrong with each, under its own name: a handle dragged on the canvas opens no popover to read it in. */
+  const spatialLines = $derived(
+    spatialEdits.flatMap(({ name, view }) =>
+      view.lines.map((line) => words.about(name, line))
+    )
+  );
 </script>
 
+{#snippet lines(said: string[])}
+  {#each said as line (line)}
+    <p class="m-0 type-meta text-pretty text-tx-2">{line}</p>
+  {/each}
+{/snippet}
+
+{#snippet notes(
+  views: TuneFieldView[],
+  label: string,
+  said = views.flatMap((view) => view.lines)
+)}
+  <!-- What is wrong with a value, in one line, or what each of its sides does;
+       and, for one Tune can't trace to one place, each place it could come
+       from, the one a change writes picked. -->
+  {@const listed = views.filter(
+    (view) => view.offer.change.places.length > 0 && view.removed.length === 0
+  )}
+  {#if said.length > 0 || listed.length > 0}
+    <div class="col-span-full flex min-w-0 flex-col gap-space-1 pt-space-1">
+      {@render lines(said)}
+      {#each listed as view (view.key)}
+        {@render places(view, label)}
+      {/each}
+    </div>
+  {/if}
+{/snippet}
+
 {#snippet places(view: TuneFieldView, label: string)}
-  <!-- A value Tune can't trace to one place: why, in one line, and each place
-       it could come from, the one a change writes picked. -->
-  <div class="flex min-w-0 flex-col gap-space-1 pt-space-1">
-    <p class="m-0 type-meta text-pretty text-tx-2">{view.offer.change.why}</p>
-    <OptionGroup
-      aria-label="{label}: {words.setIn}"
-      bind:value={
-        () => [String(view.offer.change.chosen)],
-        (next) => {
-          const [picked] = next;
-          if (
-            picked !== undefined &&
-            Number(picked) !== view.offer.change.chosen
-          ) {
-            session.setSource(view.key, Number(picked));
-          }
+  <OptionGroup
+    aria-label="{label}: {words.setIn}"
+    bind:value={
+      () => [String(view.offer.change.chosen)],
+      (next) => {
+        const [picked] = next;
+        if (
+          picked !== undefined &&
+          Number(picked) !== view.offer.change.chosen
+        ) {
+          session.setSource(view.key, Number(picked));
         }
       }
-      layout="list"
-    >
-      {#each view.offer.change.places as place (place.index)}
-        <OptionGroupItem value={String(place.index)}>
-          <span class="flex min-w-0 flex-col">
-            <span class="flex min-w-0 items-baseline gap-x-space-2">
-              <span class="truncate type-code text-tx">{place.set}</span>
-              {#if place.note}
-                <span class="truncate type-meta text-tx-2">{place.note}</span>
-              {/if}
-            </span>
-            <span class="truncate type-meta text-tx-3 num"
-              >{place.at.replace(FILE_DIR, "")}</span
-            >
+    }
+    layout="list"
+  >
+    {#each view.offer.change.places as place (place.index)}
+      <OptionGroupItem value={String(place.index)}>
+        <span class="flex min-w-0 flex-col">
+          <span class="flex min-w-0 items-baseline gap-x-space-2">
+            <span class="truncate type-code text-tx">{place.set}</span>
+            {#if place.note}
+              <span class="truncate type-meta text-tx-2">{place.note}</span>
+            {/if}
           </span>
-        </OptionGroupItem>
-      {/each}
-    </OptionGroup>
-  </div>
+          <span class="truncate type-meta text-tx-3 num"
+            >{place.at.replace(FILE_DIR, "")}</span
+          >
+        </span>
+      </OptionGroupItem>
+    {/each}
+  </OptionGroup>
 {/snippet}
 
 {#snippet removed(view: TuneFieldView)}
@@ -287,11 +328,7 @@
               {@render removeButton(row.name, () => session.remove(view.key))}
             {/if}
 
-            {#if view.offer.change.kind === "places"}
-              <div class="col-span-full min-w-0">
-                {@render places(view, row.label)}
-              </div>
-            {/if}
+            {@render notes([view], row.label)}
           </div>
         {/if}
       {:else}
@@ -346,13 +383,11 @@
               })}
             {/if}
 
-            {#each [widthView, colorView] as one (one.key)}
-              {#if one.offer.change.kind === "places"}
-                <div class="col-span-full min-w-0">
-                  {@render places(one, row.label)}
-                </div>
-              {/if}
-            {/each}
+            {@render notes(
+              [widthView, colorView],
+              row.label,
+              strokeLines(widthView, colorView)
+            )}
           </div>
         {/if}
       {/if}
@@ -392,6 +427,11 @@
             {/snippet}
           </Tip>
         {/each}
+        {#if spatialLines.length > 0}
+          <div class="flex min-w-0 basis-full flex-col gap-space-1">
+            {@render lines(spatialLines)}
+          </div>
+        {/if}
       </div></Unfold
     >
   {/if}
