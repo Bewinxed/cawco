@@ -53,7 +53,7 @@ import {
   tagKey,
   varOf,
 } from "./tune-cascade-names";
-import { safeMatch } from "./tune-cascade-selectors";
+import { safeMatch, selectorHasClass } from "./tune-cascade-selectors";
 
 const BORDER_WIDTH = /^border-(top|right|bottom|left)-width$/u;
 /** A scope's root named in a selector: `&` at its top, or `:scope`. */
@@ -95,6 +95,8 @@ interface Trials {
 
 export interface Read {
   answers: Map<string, Answer>;
+  /** For each longhand whose runner-up is another rule of the winner's own class (a class of several rules): what sets it once the class is gone, every rule of it. */
+  classGone: Map<string, Link>;
   /** Each chain element's flow token, from the clean read. */
   flows: Map<Element, Flow>;
   /** What sets each longhand on each chain element itself, inheritance aside: where a write on that element stands against (3.2 g). */
@@ -715,6 +717,7 @@ export function read(env: ReadEnv, el: Element): Read {
   }
   return {
     answers,
+    classGone: new Map(),
     flows,
     owns,
     runnersUp: new Map(),
@@ -751,7 +754,7 @@ export function readProofs(env: ReadEnv, el: Element, said: Read): void {
       said.trials,
       ["n"]
     );
-    runnersUpOf(reader, el, said.answers, said.runnersUp);
+    runnersUpOf(reader, el, said);
   } finally {
     unmark();
   }
@@ -829,13 +832,14 @@ export interface Reached {
 /**
  * Many elements read at once (a drawing's gate, 3.5a.1): every chain marked
  * in one go, so the batch pays one recalculation; with `trial`, the slot
- * tried on each; with `off`, that rule left out of each for its runner-up.
+ * tried on each; with `off`, that rule left out of each for its runner-up,
+ * and with `gone`, every rule of that class.
  */
 export function readMany(
   env: ReadEnv,
   els: readonly Element[],
   longhands: readonly string[],
-  options: { off: Entry | null; trial: boolean }
+  options: { gone?: string | null; off: Entry | null; trial: boolean }
 ): Map<Element, Reached> {
   const out = new Map<Element, Reached>();
   const { flows, unmark } = mark(env, els);
@@ -864,7 +868,7 @@ export function readMany(
       }
     }
     if (options.off !== null) {
-      runnersUpOff(reader, out, longhands, options.off);
+      runnersUpOff(reader, out, longhands, options.off, options.gone ?? null);
     }
   } finally {
     unmark();
@@ -872,12 +876,13 @@ export function readMany(
   return out;
 }
 
-/** Each read element's runner-up for `longhands`, with rule `entry` left out of every one of them at once, and past its class's other rules ({@link pastOwnClass}). */
+/** Each read element's runner-up for `longhands`, with rule `entry` left out of every one of them at once, and past the other rules it goes with: those Tailwind prints beside it, or every one of class `gone` ({@link pastOwnClass}). */
 function runnersUpOff(
   reader: Reader,
   out: Map<Element, Reached>,
   longhands: readonly string[],
-  entry: Entry
+  entry: Entry,
+  gone: string | null
 ): void {
   const off = offOf(entry.number);
   for (const el of out.keys()) {
@@ -898,7 +903,8 @@ function runnersUpOff(
         runnersUp: reached.runnersUp,
         winner: entry,
       }))
-    )
+    ),
+    gone ? (_, other) => ofClass(gone, other) : oneRule
   );
   for (const el of out.keys()) {
     el.removeAttribute(off);
@@ -943,12 +949,8 @@ function trialsOn(
  * another of them wins (it could be that one's runner-up), so a pick pays
  * one recalculation of the element for most of them.
  */
-function runnersUpOf(
-  reader: Reader,
-  el: Element,
-  answers: Map<string, Answer>,
-  runnersUp: Map<string, Link>
-): void {
+function runnersUpOf(reader: Reader, el: Element, said: Read): void {
+  const { answers, classGone, runnersUp } = said;
   const byRule = new Map<number, { declares: Set<string>; wins: string[] }>();
   for (const [longhand, answer] of answers) {
     const [first] = answer.links;
@@ -976,17 +978,34 @@ function runnersUpOf(
         keepRunnerUp(reader, el, longhand, null, runnersUp);
       }
     }
-    pastOwnClass(
-      reader,
-      pass.flatMap((number) =>
-        (byRule.get(number)?.wins ?? []).flatMap((longhand) => {
-          const winner = answers.get(longhand)?.links[0]?.setter;
-          return winner?.kind === "rule"
-            ? [{ el, longhand, runnersUp, winner: winner.declaration.entry }]
-            : [];
-        })
-      )
+    const asks = pass.flatMap((number) =>
+      (byRule.get(number)?.wins ?? []).flatMap((longhand): OwnAsk[] => {
+        const winner = answers.get(longhand)?.links[0]?.setter;
+        return winner?.kind === "rule"
+          ? [{ el, longhand, runnersUp, winner: winner.declaration.entry }]
+          : [];
+      })
     );
+    pastOwnClass(reader, asks, oneRule);
+    // A class of several rules (a plugin's, each under its own condition): what stands once the class is gone, past every one.
+    const whole = asks.flatMap((ask): OwnAsk[] => {
+      const next = runnersUp.get(ask.longhand);
+      const name = classOf(ask.winner);
+      if (!(
+        name &&
+        next?.setter?.kind === "rule" &&
+        next.holder === el &&
+        ofClass(name, next.setter.declaration.entry)
+      )) {
+        return [];
+      }
+      classGone.set(ask.longhand, next);
+      return [{ ...ask, runnersUp: classGone }];
+    });
+    pastOwnClass(reader, whole, (winner, other) => {
+      const name = classOf(winner);
+      return name !== null && ofClass(name, other);
+    });
     for (const number of pass) {
       el.removeAttribute(offOf(number));
     }
@@ -1002,12 +1021,16 @@ interface OwnAsk {
   winner: Entry;
 }
 
-/** Whether an ask's runner-up is another rule of its winner's class: that rule left out of the element (once, though several of its longhands meet it), to read again. */
-function leftOut(ask: OwnAsk, passed: Map<Element, Set<number>>): boolean {
+/** Whether an ask's runner-up goes with its winner (`goes`): that rule left out of the element (once, though several of its longhands meet it), to read again. */
+function leftOut(
+  ask: OwnAsk,
+  passed: Map<Element, Set<number>>,
+  goes: (winner: Entry, other: Entry) => boolean
+): boolean {
   const link = ask.runnersUp.get(ask.longhand);
   const setter = link?.holder === ask.el ? link.setter : null;
   if (!(
-    setter?.kind === "rule" && oneClass(ask.winner, setter.declaration.entry)
+    setter?.kind === "rule" && goes(ask.winner, setter.declaration.entry)
   )) {
     return false;
   }
@@ -1025,9 +1048,25 @@ function leftOut(ask: OwnAsk, passed: Map<Element, Set<number>>): boolean {
 const OWN_RULES = 8;
 
 const UTILITIES_LAYER = /^@layer\s+utilities$/u;
+/** The class a selector begins with, as written. */
+const LEAD_CLASS = /^\s*\.((?:\\.|[^\s.:#[\]>+~,()\\])+)/u;
+const ESCAPED = /\\(.)/gu;
+
+/** The class of a rule in Tailwind's utilities: the one its selector begins with, as the element carries it; null for any other rule. */
+function classOf(entry: Entry): string | null {
+  if (!entry.conditions.some((one) => UTILITIES_LAYER.test(one.trim()))) {
+    return null;
+  }
+  const [, name] = (entry.nested[0] ?? entry.selector).match(LEAD_CLASS) ?? [];
+  return name ? name.replace(ESCAPED, "$1") : null;
+}
+
+/** Whether a rule is of class `name`: its selector names it, so it goes with the class. */
+const ofClass = (name: string, entry: Entry): boolean =>
+  selectorHasClass(entry.whole, name);
 
 /** Two rules of one utility class, printed apart: in Tailwind's utilities, at the same place (the same selector made whole, in the same group rules). */
-const oneClass = (a: Entry, b: Entry): boolean =>
+const oneRule = (a: Entry, b: Entry): boolean =>
   a.conditions.some((one) => UTILITIES_LAYER.test(one.trim())) &&
   a.whole === b.whole &&
   a.path.join("\0") === b.path.join("\0");
@@ -1038,16 +1077,22 @@ const oneClass = (a: Entry, b: Entry): boolean =>
  * super-corners' `calc(var(--spacing) * 2)` and core's
  * `var(--spacing-space-2)`, two rules in the utilities layer with one
  * selector), and one of them taken away leaves the other. Each further
- * rule of the winner's class is left out in turn, on every element at once
- * (one recalculation a round), until each runner-up is another's. A
- * project utility's other declarations (its body's other classes, each
- * under its own variants) stand at other places and are runner-ups.
+ * rule that goes with the winner is left out in turn, on every element at
+ * once (one recalculation a round), until each runner-up is another's: the
+ * rules Tailwind printed beside it ({@link oneRule}) where a declaration
+ * goes, so a project utility's other declarations (its body's other
+ * classes, each under its own variants) are runner-ups, and every rule of
+ * the class ({@link ofClass}) where the class itself does.
  */
-function pastOwnClass(reader: Reader, asks: readonly OwnAsk[]): void {
+function pastOwnClass(
+  reader: Reader,
+  asks: readonly OwnAsk[],
+  goes: (winner: Entry, other: Entry) => boolean
+): void {
   const passed = new Map<Element, Set<number>>();
   let open = [...asks];
   for (let round = 0; round < OWN_RULES && open.length > 0; round += 1) {
-    const next = open.filter((ask) => leftOut(ask, passed));
+    const next = open.filter((ask) => leftOut(ask, passed, goes));
     if (next.length > 0) {
       reader.fresh();
       for (const ask of next) {

@@ -1,0 +1,137 @@
+/**
+ * Elements read as they would compute with declarations they don't have
+ * (Tune plan v3 §3.2 d, 3.5a): set inline with `!important`, read, and put
+ * back in the same task. Their transitions are held off while they stand
+ * and while they go, so the values read are the ones they settle at, and
+ * putting them back eases nothing in from the values tried.
+ */
+
+import { isA, styleOf } from "@cawco/core/realm";
+import { FLOWS, logicalNamesOf, shorthandsOf } from "./tune-cascade-names";
+
+type Declaration = readonly [string, string];
+
+/** What an element's style said of a name before it was tried. */
+type Was = readonly [name: string, value: string, priority: string];
+
+/** An element's inline style, where it has one. */
+const inlineOf = (el: Element): CSSStyleDeclaration | undefined =>
+  (el as HTMLElement).style as CSSStyleDeclaration | undefined;
+
+const putBack = (
+  style: CSSStyleDeclaration,
+  [name, was, priority]: Was
+): void => {
+  if (was === "") {
+    style.removeProperty(name);
+  } else {
+    style.setProperty(name, was, priority);
+  }
+};
+
+/** Whether `el` eases a change of its style in, or is easing one now. */
+const eases = (el: Element): boolean =>
+  styleOf(el)
+    .transitionDuration.split(",")
+    .some((one) => Number.parseFloat(one) > 0) ||
+  el.getAnimations().some((one) => isA(one, "CSSTransition"));
+
+/** `take`'s answer with each element's declarations set on it, every element at once. */
+export function withInline<T>(
+  wanted: ReadonlyMap<Element, readonly Declaration[]>,
+  take: () => T
+): T {
+  const els = [...wanted.keys()].filter((el) => inlineOf(el));
+  const eased = els.filter(eases);
+  const set = (el: Element, name: string, value: string): Was => {
+    const style = inlineOf(el) as CSSStyleDeclaration;
+    const was: Was = [
+      name,
+      style.getPropertyValue(name),
+      style.getPropertyPriority(name),
+    ];
+    style.setProperty(name, value, "important");
+    return was;
+  };
+  const still = eased.map((el) => [el, set(el, "transition", "none")] as const);
+  const tried = els.map(
+    (el) =>
+      [
+        el,
+        (wanted.get(el) ?? []).map(([name, value]) => set(el, name, value)),
+      ] as const
+  );
+  try {
+    return take();
+  } finally {
+    for (const [el, was] of tried) {
+      // The last set first: a name set twice goes back to what stood before either.
+      for (const one of [...was].reverse()) {
+        putBack(inlineOf(el) as CSSStyleDeclaration, one);
+      }
+    }
+    const [first] = eased;
+    if (first) {
+      // Their own values computed while nothing eases: the next style they compute starts from these.
+      styleOf(first).getPropertyValue("opacity");
+      for (const [el, was] of still) {
+        putBack(inlineOf(el) as CSSStyleDeclaration, was);
+      }
+    }
+  }
+}
+
+/** One longhand of an element to compute with a declaration on it. */
+export interface Tried {
+  declaration: Declaration;
+  el: Element;
+  longhand: string;
+}
+
+/** Whether a declaration named `name` sets `longhand`: itself, a shorthand of it, or a logical name that is it in some flow (or that name's shorthand). */
+const setsLonghand = (name: string, longhand: string): boolean =>
+  name === longhand ||
+  shorthandsOf(longhand).includes(name) ||
+  FLOWS.some((flow) =>
+    logicalNamesOf(longhand, flow).some(
+      (one) => one === name || shorthandsOf(one).includes(name)
+    )
+  );
+
+/** Whether two tries can stand at once: on elements of their own, as one declaration, or where neither's declaration sets the other's longhand. */
+const apart = (a: Tried, b: Tried): boolean =>
+  a.el !== b.el ||
+  (a.declaration[0] === b.declaration[0] &&
+    a.declaration[1] === b.declaration[1]) ||
+  !(
+    setsLonghand(a.declaration[0], b.longhand) ||
+    setsLonghand(b.declaration[0], a.longhand)
+  );
+
+/** What each try's element computes for its longhand with its declaration on it, in order: those that can stand at once read in one recalculation. */
+export function computedWith(tries: readonly Tried[]): string[] {
+  const rounds: Tried[][] = [];
+  for (const one of tries) {
+    const round = rounds.find((each) =>
+      each.every((other) => apart(one, other))
+    );
+    if (round) {
+      round.push(one);
+    } else {
+      rounds.push([one]);
+    }
+  }
+  const out = new Map<Tried, string>();
+  for (const round of rounds) {
+    const wanted = new Map<Element, Declaration[]>();
+    for (const one of round) {
+      wanted.set(one.el, [...(wanted.get(one.el) ?? []), one.declaration]);
+    }
+    withInline(wanted, () => {
+      for (const one of round) {
+        out.set(one, styleOf(one.el).getPropertyValue(one.longhand));
+      }
+    });
+  }
+  return tries.map((one) => out.get(one) ?? "");
+}
