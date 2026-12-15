@@ -110,6 +110,7 @@ import {
   TUNE_PREVIEW,
   TUNE_SELECT,
   TUNE_STAMPER_DATA,
+  TUNE_UNSTAMPED_DATA,
   TUNE_WRITTEN,
   tuneClearOf,
   tuneKeptOf,
@@ -4449,6 +4450,7 @@ const stamperOf = (said: string | null | undefined): TuneStamperEngine | null =>
 const tune = startTune({
   asWritten: tag?.hasAttribute(`data-${TUNE_AS_WRITTEN_DATA}`) ?? false,
   stamper: stamperOf(tag?.getAttribute(`data-${TUNE_STAMPER_DATA}`)),
+  unstamped: tag?.getAttribute(`data-${TUNE_UNSTAMPED_DATA}`) ?? null,
   own: (node) =>
     !!(
       node.nodeType === Node.ELEMENT_NODE
