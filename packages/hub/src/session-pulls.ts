@@ -77,7 +77,7 @@ export const toolResultOf = (
 };
 
 /** A shell call's command, as each harness names its field; "" for any other call. */
-const commandOf = (input: unknown): string => {
+export const commandOf = (input: unknown): string => {
   if (!(input && typeof input === "object")) {
     return "";
   }

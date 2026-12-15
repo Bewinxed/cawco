@@ -1,8 +1,8 @@
 /**
- * The person's return, as a session's transcript draws it (core
- * return-recap.ts): one line counting what moved of its records while they
- * were away, opening to each by its link, with the button that wakes the
- * session to tell them what it held for them (hub return-recap.ts `wake`).
+ * The person's return, as a session says it (core return-recap.ts): the
+ * card over its composer, with the button that wakes the session to tell
+ * them what it held for them (hub return-recap.ts `wake`), and the
+ * transcript's line where it happened, counting what the card lists.
  */
 
 import { andList } from "@cawco/providers/names";
@@ -14,15 +14,26 @@ const counted = (n: number, one: string, many: string): string =>
   `${n} ${n === 1 ? one : many}`;
 
 export const returnRecapWords = {
-  /** The kind the transcript's line is drawn under. */
+  /** The card's title, and the kind the transcript's line is drawn under. */
   noteKind: "While you were away",
-  /** The line's button: the session is sent one turn to tell them what it held for them. */
+  /** The card's button: the session is sent one turn to tell them what it held for them. */
   wake: "Catch me up",
   /** The person's press as their transcript draws the send it made (CawCo's notice, its line). */
   woke: "Asked it to catch you up",
   /** What the session reads of the press: the hub's words, the same every time. */
   wakeText:
     "The person is back from being away and asked you to catch them up. In your reply, tell them what you held for them while they were away: plan steps you finished or that wait on them, work that landed, and choices still open.",
+  /** What the session did itself, a fact each. */
+  worked: ({ turns, commits }: NonNullable<ReturnRecap["worked"]>): string[] =>
+    [
+      turns > 0 ? counted(turns, "turn", "turns") : "",
+      commits > 0 ? counted(commits, "commit", "commits") : "",
+    ].filter(Boolean),
+  /** The transcript's line's name for what waited on them as they came back, answered since or not. */
+  waited: "Waited on you",
+  /** The card's names for work that landed and for tasks whose stage moved. */
+  landed: "Landed",
+  moved: "Moved",
   /** A press on a line that already woke its session. */
   wokeAlready: "This session was already asked to catch you up.",
   /** A press on a line its session no longer keeps. */
@@ -39,6 +50,7 @@ export const returnRecapWords = {
       ...(recap.landed.length > 0
         ? [counted(recap.landed.length, "delegate landed", "delegates landed")]
         : []),
+      ...(recap.worked ? returnRecapWords.worked(recap.worked) : []),
     ])}`,
   /** What opens under it: each record by its link; the parts headed only when there are two or more. */
   detail: (recap: ReturnRecap): string => {

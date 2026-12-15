@@ -1,0 +1,175 @@
+/**
+ * A night away from a session, shaped as the hub keeps it (core
+ * return-recap.ts): the recaps its stories draw, the questions its tree put
+ * to the person, the tasks and delegates its links name, and the
+ * conversation it happened in.
+ */
+import { RETURN_RECAP } from "@cawco/core/harness";
+import type { InstanceRow } from "@cawco/core/protocol";
+import type { ReturnRecap } from "@cawco/core/return-recap";
+import type { SessionQuestion } from "@cawco/core/session-questions";
+import { returnRecapWords } from "@cawco/core/words/return-recap";
+import type { Message } from "../types";
+
+const BACK = Date.parse("2026-12-15T06:12:00Z");
+const AWAY = BACK - 9 * 60 * 60 * 1000;
+
+const NOTHING: ReturnRecap = {
+  since: AWAY,
+  back: BACK,
+  waiting: [],
+  moved: [],
+  landed: [],
+};
+
+/** The delegates whose work landed, as the board holds them. */
+const DELEGATES: [string, string][] = [
+  ["c3f41446-0000-4000-8000-000000000001", "Keep the board's scroll"],
+  [
+    "c3f41446-0000-4000-8000-000000000002",
+    "Move the sign-in for stored transcripts onto the hub",
+  ],
+];
+
+/** The tasks that moved, as the hub reads each. */
+export const TASKS: Record<string, { stage: string; title: string }> = {
+  "tsk-97": { stage: "review", title: "Release health tiles" },
+  "tsk-151": {
+    stage: "in-progress",
+    title: "Sign-in move for stored transcripts",
+  },
+};
+
+/** It worked through the night and needs nothing. */
+export const WORKED: ReturnRecap = {
+  ...NOTHING,
+  worked: { turns: 6, commits: 3 },
+};
+
+/** Two questions wait, two delegates landed, two tasks moved, and it worked itself. */
+export const BOTH: ReturnRecap = {
+  ...NOTHING,
+  waiting: [
+    "[Does the sheet close from its leading edge?](cawco:artifact/a-sheet)",
+    "[Release channel](cawco:artifact/a-release)",
+  ],
+  landed: [
+    {
+      work: `[${DELEGATES[0]?.[1]}](cawco:session/${DELEGATES[0]?.[0]})`,
+      commit: "4f9c2e1a7b3d5e6f8091a2b3c4d5e6f708192a3b",
+      headline:
+        "The board keeps its place when the socket drops and comes back.",
+    },
+    {
+      work: `[${DELEGATES[1]?.[1]}](cawco:session/${DELEGATES[1]?.[0]})`,
+      commit: "b81d07ce92aa4f1d0c6e8b3f5a7d9e2c4b6a8f01",
+      headline: "A stored transcript opens while its machine is away.",
+    },
+  ],
+  moved: Object.entries(TASKS).map(([id, task]) => ({
+    task: `[${task.title}](cawco:task/cockpit/${id})`,
+    from: "todo",
+    to: task.stage,
+  })),
+  worked: { turns: 14, commits: 5 },
+};
+
+const card = (
+  key: string,
+  words: string,
+  artifact: { id: string; title: string }
+): SessionQuestion => ({
+  key: `card:${key}`,
+  kind: "card",
+  words,
+  state: "open",
+  answer: null,
+  stop: { card: key },
+  artifact: { ...artifact, kind: "page" },
+  session: null,
+});
+
+/** What {@link BOTH} waits on, as the hub lists a session's questions. */
+export const QUESTIONS: SessionQuestion[] = [
+  card("edge", "Does the sheet close from its leading edge?", {
+    id: "a-sheet",
+    title: "Title bars: Close and the sheet's head",
+  }),
+  card(
+    "channel",
+    "Which release channel does the iOS build go out on: TestFlight's external group first, or the store's phased release?",
+    { id: "a-release", title: "Release channel" }
+  ),
+];
+
+/** The question its turn is parked on, in the composer. */
+export const ASKED =
+  "The rename touches 14 files outside the linter. Rename them in this change, or leave them for a second one?";
+
+/** The rows the board holds: the session, then the delegates its links name. */
+export const rowsFor = (id: string): InstanceRow[] =>
+  [[id, "Arabic linter"] as const, ...DELEGATES].map(
+    ([one, title]) =>
+      ({
+        id: one,
+        cwd: "/home/you/cockpit",
+        harness: "claude",
+        kind: "mainline",
+        launchDir: "known",
+        machineId: "build-box",
+        sessionId: null,
+        status: one === id ? "running" : "done",
+        title,
+        updatedAt: BACK,
+      }) as unknown as InstanceRow
+  );
+
+const SAID: [by: "user" | "assistant", words: string][] = [
+  [
+    "user",
+    "Finish the Arabic linter tonight, I'm off until the morning. Commit as you go.",
+  ],
+  [
+    "assistant",
+    "I'll take it rule by rule and commit each one once its cases pass: hamza placement first, then tanween, then the spacing round punctuation.",
+  ],
+  [
+    "assistant",
+    "Hamza placement is in. It reads the vowel before and after the letter, so `مسؤول` and `مسئول` are both kept where the writer's region uses them, and a bare alif at the start of a verb is left alone.",
+  ],
+  [
+    "assistant",
+    "Tanween is in. The mark goes on the letter before the final alif, and the rule now fixes the 212 places in the sample set that had it on the alif itself.",
+  ],
+  [
+    "assistant",
+    "Spacing round punctuation is in: no space before `،` and `؛`, one after. Numbers with a decimal comma are skipped.\n\nAll three rules run over the sample set in 1.8 seconds. The next step is naming: the linter still calls its rules by number in 14 files outside its own folder.",
+  ],
+];
+
+/** `recap` as the transcript draws its line. */
+export const lineOf = (recap: ReturnRecap, id = "session"): Message => ({
+  id: `${id}-recap-${recap.back}`,
+  instanceId: id,
+  type: "ui.system_note",
+  content: returnRecapWords.detail(recap),
+  timestamp: new Date(recap.back).toISOString(),
+  metadata: {
+    subtype: RETURN_RECAP,
+    noteKind: returnRecapWords.noteKind,
+    noteTitle: returnRecapWords.title(recap),
+    recap,
+  },
+});
+
+/** The session's conversation through the night to the person's return, its rows its own. */
+export const nightOf = (id: string, recap: ReturnRecap): Message[] => [
+  ...SAID.map(([type, content], at) => ({
+    id: `${id}-${at}`,
+    instanceId: id,
+    type,
+    content,
+    timestamp: new Date(AWAY + at * 100 * 60_000).toISOString(),
+  })),
+  lineOf({ ...recap, stands: true }, id),
+];

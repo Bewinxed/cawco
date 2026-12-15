@@ -4,19 +4,34 @@
    * conversation, where the person meets it as they come back, on the
    * transcript's own columns.
    */
+  import { noteArtifact } from "../artifact-names.svelte";
+  import { adoptInstances } from "../client.svelte";
   import type { Message } from "../types";
   import ConversationFrame from "./conversation-frame.svelte";
+  import { rowsFor } from "./recap-fixtures";
   import SystemLine from "./SystemLine.svelte";
 
   let {
     message,
-    open = false,
   }: {
     /** The recap's line, as the transcript builds it. */
     message: Message;
-    /** Whether the line is open. */
-    open?: boolean;
   } = $props();
+
+  // What its links name, as the board and the panes hold them.
+  adoptInstances(rowsFor("session"));
+  noteArtifact("a-sheet", {
+    instanceId: "session",
+    kind: "page",
+    name: "sheet-edge",
+    title: "Does the sheet close from its leading edge?",
+  });
+  noteArtifact("a-release", {
+    instanceId: "session",
+    kind: "page",
+    name: "release-channel",
+    title: "Release channel",
+  });
 
   const turns = [
     {
@@ -36,5 +51,8 @@
 <div
   class="tx-columns ps-space-6 pe-space-6 pb-space-6 max-desk:ps-space-4 max-desk:pe-space-4"
 >
-  <SystemLine disclosed={{ get: () => open, set: () => undefined }} {message} />
+  <SystemLine
+    disclosed={{ get: () => false, set: () => undefined }}
+    {message}
+  />
 </div>

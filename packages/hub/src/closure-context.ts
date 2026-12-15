@@ -221,6 +221,7 @@ import type { createRoutines, Routines } from "./routines";
 import type { createRuleRows } from "./rule-rows";
 import type { RuleEngine } from "./rules";
 import type { SessionCallsDeps } from "./session-calls";
+import type { SessionCommits } from "./session-commits";
 import type { SessionIdentities } from "./session-identity";
 import type { createSessionLifecycle } from "./session-lifecycle";
 import type { SessionPulls } from "./session-pulls";
@@ -1074,6 +1075,8 @@ export interface ClosureContext {
   >;
   readMarketplaceSource: (source: string) => Promise<MarketplaceRead>;
   rebalanceNotices: RebalanceNotice[];
+  /** The person wrote to the session: the recap of their return standing on it is put away (return-recap.ts `wrote`). */
+  recapWroteTo: (instanceId: string) => void;
   reconnectingFor: (machineId: string) => number;
   recordDelegateAnswer: (
     machineId: string,
@@ -1232,6 +1235,8 @@ export interface ClosureContext {
   sendToClient: SendToClient;
   sentFrame: (arg0: SendPayload) => SentMessage;
   sessionAsleep: (instanceId: string) => void;
+  /** The commits a session's shell made, recorded as its stream says them (session-commits.ts). */
+  sessionCommits: SessionCommits;
   sessionIdle: (row: { id: string; machineId: string }) => Promise<boolean>;
   sessionName: WorkItemCallsDeps["sessionName"];
   /** Who owns a pull or merge request: the session that opened it (session-pulls.ts). */

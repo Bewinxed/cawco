@@ -1433,6 +1433,17 @@ function withoutEndedWaits(rows: Row[]): Row[] {
   });
 }
 
+/**
+ * A recap of the person's return standing over the composer (core
+ * `ReturnRecap.stands`) is said there, by its card, and not a second time
+ * where it happened: its line is drawn once the card is put away.
+ */
+function withoutStandingRecaps(rows: Row[]): Row[] {
+  const stands = (row: Row): boolean =>
+    row.kind === "single" && row.message.metadata?.recap?.stands === true;
+  return rows.some(stands) ? rows.filter((row) => !stands(row)) : rows;
+}
+
 /** Each compaction's drawn row by the row it is drawn from, for as long as it stands so. */
 const drawnAs = new WeakMap<object, Row>();
 
@@ -1669,7 +1680,9 @@ export function buildRowsFrom(
     still && said === still.said
       ? still.drawn
       : {
-          rows: withoutEndedWaits(withoutEchoes(presented.rows)),
+          rows: withoutStandingRecaps(
+            withoutEndedWaits(withoutEchoes(presented.rows))
+          ),
           voices: presented.voices,
         };
   const tool =
