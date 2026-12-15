@@ -7,30 +7,41 @@
  * is set in backticks.
  */
 const SPACES = /\s+/gu;
+/** How much of a class, a selector or a value a reason quotes before it is cut: what one line of the panel holds. */
+const CODE_LONGEST = 72;
+
+/** Text on one line: a value a stylesheet writes over several reads as one. */
+const oneLine = (text: string): string => text.replace(SPACES, " ").trim();
+
+/** Code of the project's own as a reason quotes it: in backticks, on one line, cut short where it is long. */
+const quoted = (text: string): string => {
+  const line = oneLine(text);
+  return `\`${line.length > CODE_LONGEST ? `${line.slice(0, CODE_LONGEST - 1).trimEnd()}…` : line}\``;
+};
 
 export const tuneWords = {
   /** The class is built by code the trace can't follow (a template with parts, data, a spread). */
-  computed: (code: string, at: string) =>
-    `${at} builds this class in code (\`${code}\`).`,
+  computed: (built: string, at: string) =>
+    `${at} builds this class in code (${quoted(built)}).`,
   /** The class comes from somewhere the trace can't read, said with why (a Vue root's class passed in at a use site the page can't name). */
   stopped: (at: string, why: string) =>
-    `${at}: ${why.charAt(0).toUpperCase()}${why.slice(1)}.`,
+    `${at}: ${why.charAt(0).toUpperCase()}${oneLine(why.slice(1))}.`,
   /** The element's inline style is built by code (`:style="{ … }"`, `style={{ … }}`): only a style written as text is written. */
-  styleComputed: (code: string, at: string) =>
-    `${at} sets this style in code (\`${code}\`).`,
+  styleComputed: (built: string, at: string) =>
+    `${at} sets this style in code (${quoted(built)}).`,
   /** An Astro component's class read off its props: given at a use site, which Astro renders on the server and the page never names. */
   fromAstroProps:
     "the class comes from the props this component is given (`Astro.props`)",
   /** An object key that is a variable's own name (`{ active }`). */
   shorthandKey: (name: string, at: string) =>
-    `${at} takes the class name from the variable \`${name}\`.`,
+    `${at} takes the class name from the variable ${quoted(name)}.`,
   /** The element's class isn't written in any file the trace reached. */
   notFound: (name: string, at: string) =>
-    `\`${name}\` isn't in ${at} or anything it reads.`,
+    `${quoted(name)} isn't in ${at} or anything it reads.`,
   /** No place of the project's names the element (a library component draws it, or a script does), only the nearest element around it that one does: what draws it, and that place. */
   drawnBy: (library: string | null, at: string) =>
     library
-      ? `\`${library}\` draws this element, inside ${at}.`
+      ? `${quoted(library)} draws this element, inside ${at}.`
       : `Code outside the project's files draws this element, inside ${at}.`,
   /** This element carries no source line (drawn by a script, or a library root that lost its stamp): only a rule in a stylesheet can be written for it. */
   noLine: "This element has no source line.",
@@ -51,12 +62,13 @@ export const tuneWords = {
   kitNoClass: (component: string) => `${component} takes no class.`,
   /** A kit component that keeps its own class beside a passed one. */
   kitJoins: (component: string, token: string) =>
-    `${component} keeps its own \`${token}\` beside a class you pass.`,
+    `${component} keeps its own ${quoted(token)} beside a class you pass.`,
   /** Two classes of one property stand side by side, unmerged: Tailwind's order picks, and it picks the old one. */
   joined: (token: string) =>
-    `\`${token}\` stays beside the new class and wins by Tailwind's order.`,
+    `${quoted(token)} stays beside the new class and wins by Tailwind's order.`,
   /** The page drew the change and the element didn't move: something beats it. */
-  beaten: (by: string) => `${by} overrides this change.`,
+  beaten: (by: string) =>
+    `${by ? quoted(by) : "Another rule"} overrides this change.`,
   /** The span a keep writes changed since the element was chosen. */
   changed: (at: string) => `${at} changed. Choose the element again.`,
   /** The file kept changing under the write (Save's words). */
@@ -66,23 +78,23 @@ export const tuneWords = {
     `${file} takes a change on one line, and this one spans several.`,
   /** The text a step writes doesn't give the step (a class that reads another token). */
   notTheStep: (written: string, step: string) =>
-    `\`${written}\` doesn't give \`${step}\`.`,
+    `${quoted(written)} doesn't give ${quoted(step)}.`,
   /** A value typed by hand that the property doesn't take. */
   notAValue: (value: string, property: string) =>
-    `\`${value}\` isn't a ${property} value.`,
+    `${quoted(value)} isn't a ${property} value.`,
   /** A value typed by hand whose class Tailwind doesn't make. */
-  noClass: (written: string) => `Tailwind makes no \`${written}\` class.`,
+  noClass: (written: string) => `Tailwind makes no ${quoted(written)} class.`,
   /** A keep named a value that is none of the property's steps. */
   offStep: (step: string, property: string) =>
-    `\`${step}\` isn't one of ${property}'s steps.`,
+    `${quoted(step)} isn't one of ${property}'s steps.`,
   /** A style on the element would hold one value at every width, where the element has others. */
   widths: "Value varies by width. A style here applies at all widths.",
   /** A box shorthand set by one expression: its sides can't be told apart. */
-  shorthandValue: (code: string, at: string) =>
-    `${at} sets every side at once with \`${code}\`.`,
+  shorthandValue: (written: string, at: string) =>
+    `${at} sets every side at once with ${quoted(written)}.`,
   /** Only the page's reset sets it (`*, ::before, ::after`), which sets every element's. */
   reset: (property: string, selector: string) =>
-    `Only the page's reset (\`${selector.replace(SPACES, " ")}\`) sets ${property}. Editing it changes every element.`,
+    `Only the page's reset (${quoted(selector)}) sets ${property}. Editing it changes every element.`,
   /** Nothing sets it; the browser's initial value stands. */
   noSetter: (property: string) =>
     `Nothing sets its ${property}; it's the browser's default.`,
@@ -93,7 +105,8 @@ export const tuneWords = {
   noScale: (property: string) =>
     `This project's theme names no ${property} steps to move between.`,
   /** A file the trace reached didn't parse. */
-  unreadable: (file: string, why: string) => `Couldn't read ${file}: ${why}`,
+  unreadable: (file: string, why: string) =>
+    `Couldn't read ${file}: ${oneLine(why)}`,
   /** A file outside the project. */
   outside: (file: string) => `${file} is outside this project.`,
   /** Sass, Less or Stylus: not written yet (tsk-618, Out of scope). */
@@ -103,16 +116,16 @@ export const tuneWords = {
   unsupported: (file: string) => `Can't read files like ${file} yet.`,
   /** The rule the page named isn't in the file its sheet names. */
   noRule: (selector: string, file: string) =>
-    `\`${selector}\` isn't in ${file}.`,
+    `${quoted(selector)} isn't in ${file}.`,
   /** The rule the page named sets the value by a class it applies (`body { @apply text-tx; }`), which Tune doesn't write. */
   appliedRule: (selector: string, name: string, at: string) =>
-    `\`${selector}\` sets it with \`@apply ${name}\` at ${at}.`,
+    `${quoted(selector)} sets it with ${quoted(`@apply ${name}`)} at ${at}.`,
   /** A rule the page serves from a bundler's chunk that no stylesheet of the project writes. */
   notInProject: (selector: string) =>
-    `\`${selector}\` isn't in any of the project's stylesheets or CSS Modules.`,
+    `${quoted(selector)} isn't in any of the project's stylesheets or CSS Modules.`,
   /** A rule written the same in several of the project's stylesheets: which the page serves isn't known. */
   severalRules: (selector: string, count: number) =>
-    `\`${selector}\` is written in ${count} of the project's stylesheets, and the page doesn't say which it serves.`,
+    `${quoted(selector)} is written in ${count} of the project's stylesheets, and the page doesn't say which it serves.`,
   /** One use of a component whose call site can't be found. */
   noCallSite: (component: string) =>
     `Can't find this use of ${component} in its file.`,
@@ -123,7 +136,7 @@ export const tuneWords = {
   /** A write to put back whose record can't be read. */
   /** A class whose Tailwind print gives a property values the page serves none of. */
   unserved: (token: string, property: string, served: string) =>
-    `The page serves ${property}: ${served} for ${token}, and Tailwind prints it otherwise.`,
+    `The page serves ${quoted(`${property}: ${served}`)} for ${quoted(token)}, and Tailwind prints it otherwise.`,
   /** A place read off React's fibers in a file edited since the page loaded: the fiber may keep the old code's place. */
   /** This line where a parent's class sets the value and that class is written beyond the parent's tag. */
   bearerShared: (tag: string, place: string) =>
@@ -147,23 +160,23 @@ export const tuneWords = {
   removeInherited: (property: string, from: string) =>
     `Its ${property} comes from ${from}. Remove it there.`,
   /** Remove on This line, where the class is written in a place other lines read too. */
-  removeShared: (code: string, at: string) =>
-    `\`${code}\` is set at ${at}, which other lines read too.`,
+  removeShared: (written: string, at: string) =>
+    `${quoted(written)} is set at ${at}, which other lines read too.`,
   /** Remove on This line, where a rule sets the value on every element it matches. */
   removeRule: (selector: string, at: string) =>
-    `\`${selector.replace(SPACES, " ")}\` at ${at} sets it on every element it matches.`,
+    `${quoted(selector)} at ${at} sets it on every element it matches.`,
   /** Remove, where the declaration sets more than this property (`font`, `background`, `border`). */
-  removeShorthand: (code: string, at: string) =>
-    `${at} sets more than this with \`${code}\`.`,
+  removeShorthand: (written: string, at: string) =>
+    `${at} sets more than this with ${quoted(written)}.`,
   /** A keep that takes some sides off a class or declaration that can't be split so. */
-  removeApart: (code: string, sides: string) =>
-    `Can't take only ${sides} off \`${code}\`.`,
+  removeApart: (written: string, sides: string) =>
+    `Can't take only ${sides} off ${quoted(written)}.`,
   /** A keep whose removal touches a line another change of the same keep writes. */
   removeClash: (at: string) =>
     `${at} gets another change in this keep. Keep one at a time.`,
   /** The pin the agent gets in place of a removal Tune can't make. */
   removePin: (at: string, property: string, from: string, why: string) =>
-    `Remove ${property} from the element at ${at} (${from}). Tune couldn't: ${why}`,
+    `Remove ${property} from the element at ${at} (${oneLine(from)}). Tune couldn't: ${oneLine(why)}`,
   /** A kept change as the session reads of it: a step written, or sides taken away. */
   wrote: (wrote: {
     from: string;
@@ -199,8 +212,19 @@ export const tuneWords = {
       ? `Set in ${count} places; which one applies depends on ${conditions.map((one) => `\`${one}\``).join(" and ")}.`
       : `Set in ${count} places this page can't tell apart.`,
   /** Remove handed to the agent: the class or declaration sets more than the removed property. */
-  setsMore: (code: string, others: string[]) =>
-    `\`${code}\` also sets ${others.join(", ")}.`,
+  setsMore: (written: string, others: string[]) =>
+    `${quoted(written)} also sets ${others.join(", ")}.`,
+  /** Remove, where the class hides another of the property behind the merge that dropped it, and the page can't say whether that one comes back. */
+  bringsBack: (gone: string, back: string, at: string) =>
+    `Without ${quoted(gone)}, ${quoted(back)} at ${at} may apply again.`,
+  /** This line, where an object the tag spreads can give it a class of its own in place of one written there. */
+  replaced: (spread: string, at: string) =>
+    `${quoted(spread)} at ${at} can replace a class written there.`,
+  /** A border whose line style is none draws no width. */
+  noLineStyle: "Its border-style is none, so a width shows nothing.",
+  /** The file as the change would leave it doesn't parse, or its stylesheet no longer builds. */
+  breaks: (file: string, why: string) =>
+    `This change breaks ${file}: ${oneLine(why)}`,
   /** A place a use site passes in (a `class` at the component's use): what it is, beside where. */
   passedIn: "passed in",
   /** The condition a variant option applies under: `size: small`. */
@@ -228,6 +252,8 @@ export const tuneWords = {
     value: string;
     why: string;
   }) => {
+    const uses = brief.uses.map(oneLine);
+    const candidates = brief.candidates.map(oneLine);
     const head =
       brief.action === "remove"
         ? `Remove ${brief.property}{sides} from the element at ${brief.at}.`
@@ -238,13 +264,13 @@ export const tuneWords = {
         : "Every use of where it is set.";
     return [
       head,
-      `- Now: ${brief.value}, from ${brief.declared}`,
+      `- Now: ${oneLine(brief.value)}, from ${oneLine(brief.declared)}`,
       `- Scope: ${scope}`,
-      ...(brief.uses.length > 0 ? [`- Used at: ${brief.uses.join(", ")}`] : []),
-      ...(brief.candidates.length > 0
-        ? [`- Could come from: ${brief.candidates.join("; ")}`]
+      ...(uses.length > 0 ? [`- Used at: ${uses.join(", ")}`] : []),
+      ...(candidates.length > 0
+        ? [`- Could come from: ${candidates.join("; ")}`]
         : []),
-      `- Tune didn't write it: ${brief.why}`,
+      `- Tune didn't write it: ${oneLine(brief.why)}`,
     ].join("\n");
   },
 
@@ -254,7 +280,7 @@ export const tuneWords = {
 
   /** The pin the agent gets in place of a write Tune can't make: where, what, from → to, and why. */
   pin: (at: string, property: string, from: string, to: string, why: string) =>
-    `Set ${property} on the element at ${at} from ${from} to ${to}. Tune couldn't write it: ${why}`,
+    `Set ${property} on the element at ${at} from ${oneLine(from)} to ${to}. Tune couldn't write it: ${oneLine(why)}`,
 } as const;
 
 /**

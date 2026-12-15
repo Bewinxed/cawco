@@ -9,6 +9,7 @@
  * registered once.
  */
 
+import { styleOf } from "@cawco/core/realm";
 import {
   ColorSpace,
   deltaEOK,
@@ -42,6 +43,10 @@ for (const space of [
 ]) {
   ColorSpace.register(space);
 }
+
+/** A gap nothing sets. */
+const NORMAL = "normal";
+const GAP_LONGHAND = /-gap$/u;
 
 /** The largest OK Lab distance (and alpha difference) two serialisations of one colour stand apart by: their rounding. */
 const SAME = 0.001;
@@ -180,7 +185,7 @@ function sameShadows(a: string, b: string): boolean {
  * transparent layers before it), and any other value component by
  * component, each length by its number and each colour as a colour.
  */
-export function sameValue(longhand: string, a: string, b: string): boolean {
+function sameValue(longhand: string, a: string, b: string): boolean {
   if (a === b) {
     return true;
   }
@@ -199,3 +204,24 @@ export function sameValue(longhand: string, a: string, b: string): boolean {
     one.every((part, at) => sameComponent(part, other[at] ?? ""))
   );
 }
+
+/** A gap as `el` uses it: `normal` is no gap between flex and grid items, and one em between the columns of a multi-column box. */
+function usedGap(el: Element, longhand: string, value: string): string {
+  if (value !== NORMAL) {
+    return value;
+  }
+  const style = styleOf(el);
+  const columns = style.columnCount !== "auto" || style.columnWidth !== "auto";
+  return longhand === "column-gap" && columns ? style.fontSize : "0px";
+}
+
+/** Whether `a` and `b` are one value of `longhand` on `el` ({@link sameValue}), a gap compared as the element uses it. */
+export const sameOn = (
+  el: Element,
+  longhand: string,
+  a: string,
+  b: string
+): boolean =>
+  GAP_LONGHAND.test(longhand)
+    ? sameValue(longhand, usedGap(el, longhand, a), usedGap(el, longhand, b))
+    : sameValue(longhand, a, b);
