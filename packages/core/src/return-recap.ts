@@ -18,7 +18,18 @@ export interface ReturnRecap {
    * first: the subject, and when, ms. Absent when it made none (and on a
    * recap kept before the hub read subjects).
    */
-  commits?: { at: number; subject: string }[];
+  commits?: {
+    at: number;
+    /** Where a push of the session's sent it, as git said (`main`); absent while the hub has seen none. */
+    pushedTo?: string;
+    /** Its short name as git printed it; absent for one made quietly. */
+    sha?: string;
+    /** What it changed, as git's diffstat counted it; absent where git said none (a quiet commit). */
+    stat?: { added: number; files: number; removed: number };
+    subject: string;
+    /** Its page on the project's forge; absent where the hub knows none. */
+    url?: string;
+  }[];
   /** Work the session started that landed meanwhile: the work's link, its commit, its headline, and when it landed, ms (absent on a recap kept before it was). */
   landed: {
     at?: number;

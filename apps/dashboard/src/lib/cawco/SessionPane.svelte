@@ -1459,6 +1459,9 @@
       return {
         kind: first ? "question" : "permission",
         requestId: row.request.requestId,
+        // A CawCo `ask` says whether its work waits on it; a harness's
+        // permission or question holds its turn.
+        blocks: row.request.input.blocks !== false,
         summary: first
           ? first.question || first.header
           : row.request.presentation.summary,

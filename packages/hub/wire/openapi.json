@@ -62565,7 +62565,39 @@
                 "at": {
                   "type": "number"
                 },
+                "pushedTo": {
+                  "description": "Where a push of the session's sent it, as git said (`main`); absent while the hub has seen none.",
+                  "type": "string"
+                },
+                "sha": {
+                  "description": "Its short name as git printed it; absent for one made quietly.",
+                  "type": "string"
+                },
+                "stat": {
+                  "description": "What it changed, as git's diffstat counted it; absent where git said none (a quiet commit).",
+                  "type": "object",
+                  "properties": {
+                    "added": {
+                      "type": "number"
+                    },
+                    "files": {
+                      "type": "number"
+                    },
+                    "removed": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "added",
+                    "files",
+                    "removed"
+                  ]
+                },
                 "subject": {
+                  "type": "string"
+                },
+                "url": {
+                  "description": "Its page on the project's forge; absent where the hub knows none.",
                   "type": "string"
                 }
               },
@@ -64254,6 +64286,10 @@
           "checks": {
             "$ref": "#/components/schemas/SessionPullChecks",
             "description": "Its checks on its head commit; null before they were read, or when it has none."
+          },
+          "movedAt": {
+            "description": "When its follow last found it changed (its state, checks or review), ms; null before it did.",
+            "type": "number"
           },
           "ownedAt": {
             "description": "When the session opened it, ms.",
