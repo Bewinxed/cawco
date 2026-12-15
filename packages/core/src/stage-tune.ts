@@ -831,7 +831,7 @@ interface TunePlace {
 
 /** A grip's offers as the marks draw them: what a change does, and Remove's sides; nothing else decides what a grip does. */
 export interface TuneGripOffer {
-  /** A change: its outcome, the places he picks among (`places`, else none) and which one a change writes, and the plain line saying why Tune can't pick. */
+  /** A change: its first side's outcome and what is wrong with it, the places he picks among where a side's offer lists several, and which one a change writes. */
   change: {
     chosen: number;
     kind: TuneOfferKind;
@@ -845,6 +845,8 @@ export interface TuneGripOffer {
 /** Everything an on-canvas grip and its click-to-open token popover need. */
 export interface TuneGripState {
   changed: boolean;
+  /** What is wrong, read before Keep: why the value isn't written where it stands, or what each side does where they differ; none where every side is written. */
+  lines: string[];
   manual: string | null;
   off: string | null;
   offer: TuneGripOffer;
@@ -864,6 +866,7 @@ export interface TuneGripState {
 export const blankGripState = (): TuneGripState => ({
   short: "",
   said: "",
+  lines: [],
   token: null,
   manual: null,
   value: "",
@@ -1110,6 +1113,7 @@ const STEP = object({ name: string(), token: string(), value: string() });
 const SIDES = array(picklist(TUNE_SIDE_NAMES));
 const GRIP_STATE = object({
   changed: boolean(),
+  lines: array(string()),
   manual: nullable(string()),
   off: nullable(string()),
   offer: object({
