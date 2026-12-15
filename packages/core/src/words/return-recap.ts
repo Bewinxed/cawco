@@ -20,15 +20,6 @@ export const returnRecapWords = {
       turns > 0 ? counted(turns, "turn", "turns") : "",
       commits > 0 ? counted(commits, "commit", "commits") : "",
     ].filter(Boolean),
-  /** The press on what waits on them now, by its kind: it opens where it is answered. */
-  act: (kind: "card" | "judge" | "question" | "permission" | "connect") =>
-    ({
-      card: "Answer",
-      question: "Answer",
-      permission: "Answer",
-      judge: "Judge",
-      connect: "Connect",
-    })[kind],
   /** After a task's name: where its stage went. */
   movedTo: (stage: string): string => `moved to ${stage}`,
   /** A press on a line its session no longer keeps. */
