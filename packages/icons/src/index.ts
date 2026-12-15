@@ -137,9 +137,13 @@ export {
   default as IconCloseTab,
   default as IconError,
 } from "~icons/solar/close-bold-duotone";
+/** A commit a push sent to its remote (the recap's changelog). */
+export { default as IconCloudCheck } from "~icons/solar/cloud-check-bold-duotone";
 export { default as IconCloudCross } from "~icons/solar/cloud-cross-bold-duotone";
 /** Large files kept at one address of the person's own (the work path's Large files). */
 export { default as IconLargeFilesServer } from "~icons/solar/cloud-storage-bold-duotone";
+/** A commit no push has sent yet (the recap's changelog). */
+export { default as IconCloudUpload } from "~icons/solar/cloud-upload-bold-duotone";
 export { default as IconToolCode } from "~icons/solar/code-2-bold-duotone";
 export {
   default as IconTerminal,
