@@ -831,15 +831,48 @@ export function openHub(): void {
   connect();
 }
 
-/** Whether the page has been put away since the last wake: its next wake is a return. */
-let wentAway = false;
+/**
+ * The page's time away, while it is put away: a tick each second it still
+ * runs. A page the system suspends runs none (a phone's backgrounded app, a
+ * machine asleep), and its socket may have been let go while it still reads
+ * open; a desk's background tab runs them, throttled, on a socket the
+ * browser kept. Null while the page is shown.
+ */
+let away: {
+  since: number;
+  ticks: number;
+  timer: ReturnType<typeof setInterval>;
+} | null = null;
+
+/** Ticks missed while away past which the page was suspended: iOS runs a backgrounded page a few seconds before it stops it. */
+const SUSPENDED_MISSED_MS = 3000;
 
 /** A page put away draws no frames: what waits is taken at once, and so is everything after, until it is shown again. */
 function takeWhenHidden(): void {
   if (document.hidden) {
-    wentAway = true;
+    if (!away) {
+      const held = {
+        since: Date.now(),
+        ticks: 0,
+        timer: setInterval(() => {
+          held.ticks += 1;
+        }, 1000),
+      };
+      away = held;
+    }
     takeHeld();
   }
+}
+
+/** Whether the page was suspended while away: back, its time away held more than {@link SUSPENDED_MISSED_MS} of ticks it never ran. Ends the time away. */
+function suspendedAway(): boolean {
+  if (!away) {
+    return false;
+  }
+  const { since, ticks, timer } = away;
+  clearInterval(timer);
+  away = null;
+  return Date.now() - since - ticks * 1000 > SUSPENDED_MISSED_MS;
 }
 
 /**
@@ -863,15 +896,15 @@ function wake(): void {
   if (!hubHeld.asked || document.visibilityState === "hidden") {
     return;
   }
-  const returned = wentAway;
-  wentAway = false;
+  const suspended = suspendedAway();
   const { socket } = hubHeld;
   if (socket?.readyState === WebSocket.OPEN) {
     proveOpen(socket);
-    // Back from being away on a socket not proved yet: what moved meanwhile
-    // is read now rather than after the proof, which on a socket the phone
-    // let go waits out its whole deadline (`onReturn`).
-    if (returned && proving?.socket === socket) {
+    // Back from a suspension on a socket not proved yet: what moved
+    // meanwhile is read now rather than after the proof, which on a socket
+    // the phone let go waits out its whole deadline (`onReturn`). A desk's
+    // background tab kept its socket and reads nothing of its own.
+    if (suspended && proving?.socket === socket) {
       for (const step of wiring.onReturn) {
         step();
       }
