@@ -38,7 +38,10 @@ import { hostEnvironment } from "@cawco/core/session-env";
 import { shellQuote } from "@cawco/core/shell-quote";
 import type { ServerStart } from "@cawco/core/stage";
 import { readRecord, writeStateFile } from "@cawco/core/state-file";
-import { previewStartWords } from "@cawco/core/words/preview-start";
+import {
+  previewStartWords,
+  type Unstamped,
+} from "@cawco/core/words/preview-start";
 import { z } from "zod";
 import { PREVIEW_PLAN_ENV, type PreviewPlan } from "./preview-host/plan";
 import {
@@ -108,11 +111,12 @@ async function stampFolder(boundary: string): Promise<string> {
   return here;
 }
 
-/** How a preview's server starts: the command the executor runs, its environment past the host's, and how it was started, in words. */
+/** How a preview's server starts: the command the executor runs, its environment past the host's, how it was started, in words, and, where it goes unstamped, why, as Tune's panel says it. */
 export interface PreviewLaunch {
   command: string;
   env: Record<string, string>;
   start: ServerStart;
+  unstamped?: string;
 }
 
 /** What a preview's launch is read from: its command, where it runs, its workspace's boundary and its port, and the root Tune's places are from. */
@@ -135,16 +139,19 @@ const own = (
   start: { by: "own", words },
 });
 
+/** The preview's own command, as written, with no stamp, and why. */
+const unstamped = (at: PreviewAt, why: Unstamped): PreviewLaunch => ({
+  ...own(at, previewStartWords.ownUnstamped(why)),
+  unstamped: why.shown,
+});
+
 /** A Next project's own command, with the hook its major takes the stamp by. */
 async function nextLaunch(
   at: PreviewAt,
   major: number
 ): Promise<PreviewLaunch> {
   if (major < NEXT_PRELOAD_MAJOR) {
-    return own(
-      at,
-      previewStartWords.ownUnstamped(previewStartWords.nextWithoutHook(major))
-    );
+    return unstamped(at, previewStartWords.nextWithoutHook(major));
   }
   const folder = await stampFolder(at.boundary);
   if (major >= NEXT_DEV_ADAPTER_MAJOR) {
@@ -187,11 +194,11 @@ export async function previewLaunch(at: PreviewAt): Promise<PreviewLaunch> {
   try {
     const followed = followCommand(at.command, at.dir);
     if (!followed.ok) {
-      return own(at, previewStartWords.ownUnstamped(followed.why));
+      return unstamped(at, followed.why);
     }
     const planned = toolchainPlan(followed.value);
     if (!planned.ok) {
-      return own(at, previewStartWords.ownUnstamped(planned.why));
+      return unstamped(at, planned.why);
     }
     ({ toolchain } = planned.value);
     if (toolchain !== "astro" && dependsOn(followed.value.cwd, "svelte")) {
@@ -199,10 +206,7 @@ export async function previewLaunch(at: PreviewAt): Promise<PreviewLaunch> {
     }
     const runtime = runtimeOf(followed.value.bun);
     if (!runtime) {
-      return own(
-        at,
-        previewStartWords.ownUnstamped(previewStartWords.noRuntime)
-      );
+      return unstamped(at, previewStartWords.noRuntime);
     }
     launch = {
       cwd: followed.value.cwd,
@@ -216,9 +220,9 @@ export async function previewLaunch(at: PreviewAt): Promise<PreviewLaunch> {
       },
     };
   } catch (error) {
-    return own(
+    return unstamped(
       at,
-      previewStartWords.ownUnstamped(
+      previewStartWords.unread(
         error instanceof Error ? error.message : String(error)
       )
     );
