@@ -11,6 +11,7 @@
 import {
   commitsIn,
   commitsQuietly,
+  quietSubject,
   shellCommits,
 } from "@cawco/core/session-commits";
 import type {
@@ -42,14 +43,17 @@ export const createSessionCommits = ({ db }: SessionCommitsDeps) => {
     }
     // A failed call's result is read too: git printed the commit before a
     // later command in the call failed.
-    const printed = commitsIn(resultText(result.content));
+    const printed = commitsIn(resultText(result.content)).map((one) => ({
+      commit: one.sha,
+      subject: one.subject || null,
+    }));
     const made =
       printed.length === 0 && !result.error && commitsQuietly(command)
-        ? [result.id]
+        ? [{ commit: result.id, subject: quietSubject(command) }]
         : printed;
     const at = new Date();
-    for (const commit of made) {
-      db.returnRecap.noteCommit({ instanceId, commit, at });
+    for (const one of made) {
+      db.returnRecap.noteCommit({ instanceId, ...one, at });
     }
   };
 
