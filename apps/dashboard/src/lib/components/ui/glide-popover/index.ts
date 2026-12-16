@@ -46,9 +46,11 @@ export function glidePlacement(at: {
  * exists, while gliding between siblings keeps the content open and never
  * replays it; a group's surface tweens its width and height there (motion/
  * morph, NsPopoverGroup). The
- * permission rows never wrap, so their popover takes the rows' width, and
- * Full Send's question under them wraps inside it, never widening it
- * (PermissionSection); a `fit` surface (`data-fit`) takes its content's. Its rows are menu items, 44px
+ * permission rows never wrap, so their popover takes the rows' width while
+ * they are shown (a group's member kept built and unseen is `inert`: held
+ * to the rows' width by it, the effort picker opened after the permission
+ * picker shrank to its chip's 32px), and Full Send's question under them
+ * wraps inside it, never widening it (PermissionSection); a `fit` surface (`data-fit`) takes its content's. Its rows are menu items, 44px
  * tall on touch (The 44 Touch Rule); a kit control (anything the kit draws
  * names its part, `data-slot`: a Button, a crumb, a segment) keeps its drawn
  * size and reaches 44px through its own `hitbox`, so a segment stays in its
@@ -62,7 +64,7 @@ export function glidePlacement(at: {
  * ladder (theme.css `surface`), two steps above what it opens from.
  */
 export const glidePopoverVariants = tv({
-  base: "relative z-(--layer-float) grid max-h-110 w-glide-w origin-[var(--kit-origin,top_left)] translate-0 scale-100 grid-cols-1 content-start gap-ns-pop-gap overflow-auto rounded-lg surface p-space-2 opacity-100 outline-off transition-[opacity] duration-(--duration-slow) ease-drawer not-data-fit:has-[[data-slot=perms][data-embedded=true]]:w-max not-data-fit:has-[[data-slot=perms][data-embedded=true]]:max-w-float-room-w data-fit:max-h-none data-fit:w-max data-fit:max-w-float-phone-w data-fit:min-w-glide-min-w-fit data-fit:overflow-visible motion-safe:transition-[opacity,scale,translate] motion-safe:data-[state=closed]:animate-ns-pop-out motion-safe:data-[state=open]:animate-ns-pop-in max-phone:not-data-fit:max-h-glide-max-h-phone max-phone:not-data-fit:not-has-[[data-slot=perms][data-embedded=true]]:w-float-phone-w coarse:[:where(&_button:not([data-slot]))]:min-h-row",
+  base: "relative z-(--layer-float) grid max-h-110 w-glide-w origin-[var(--kit-origin,top_left)] translate-0 scale-100 grid-cols-1 content-start gap-ns-pop-gap overflow-auto rounded-lg surface p-space-2 opacity-100 outline-off transition-[opacity] duration-(--duration-slow) ease-drawer not-data-fit:has-[[data-slot=perms][data-embedded=true]:not([inert]_*)]:w-max not-data-fit:has-[[data-slot=perms][data-embedded=true]:not([inert]_*)]:max-w-float-room-w data-fit:max-h-none data-fit:w-max data-fit:max-w-float-phone-w data-fit:min-w-glide-min-w-fit data-fit:overflow-visible motion-safe:transition-[opacity,scale,translate] motion-safe:data-[state=closed]:animate-ns-pop-out motion-safe:data-[state=open]:animate-ns-pop-in max-phone:not-data-fit:max-h-glide-max-h-phone max-phone:not-data-fit:not-has-[[data-slot=perms][data-embedded=true]:not([inert]_*)]:w-float-phone-w coarse:[:where(&_button:not([data-slot]))]:min-h-row",
   variants: {
     /**
      * Its inset: the sheet's own (`roomy`), or the ladder's 4px round a menu

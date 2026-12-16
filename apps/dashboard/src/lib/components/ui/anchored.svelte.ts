@@ -45,6 +45,7 @@ import {
   nameOff,
   nameOn,
   readOwnNames,
+  scrollGaps,
   shiftTranslate,
   transformShifts,
 } from "@cawco/core/anchor-names";
@@ -310,6 +311,15 @@ function makeProxy(
   };
 }
 
+/** How far a seat is moved by its anchor's transforms (`shift`), and its clamp by its anchor's scroll (`gap`). */
+interface SeatMove {
+  gap: AnchorShift;
+  shift: AnchorShift;
+}
+
+/** A seat moved by nothing. */
+const still: SeatMove = { gap: { x: 0, y: 0 }, shift: { x: 0, y: 0 } };
+
 /**
  * The box a layer stands on: its anchor's part inside the layer's room (the
  * viewport, or the frame that holds it), `gutter` in from each edge, by
@@ -362,18 +372,22 @@ function makeSeat(
   name: string
 ): {
   box: HTMLElement;
-  keep: (gutter: number, shift: AnchorShift) => void;
+  keep: (gutter: number, shift: AnchorShift, gap: AnchorShift) => void;
 } {
   const box = layer.ownerDocument.createElement("div");
   box.dataset.kitPoint = "";
   return {
     box,
-    keep: (gutter, shift) => {
-      const kept = (edge: LayerSide, by: number) =>
-        `${edge}:clamp(${gutter}px, calc(anchor(${edge}) + ${by}px), calc(100% - ${gutter}px))`;
+    keep: (gutter, shift, gap) => {
+      // Each edge's anchor, moved by its transforms (`shift`), kept
+      // `gutter` inside the room; the bounds moved by `gap` where the engine
+      // clamps the anchor where its scrollers stand unscrolled (core
+      // `scrollGaps`).
+      const kept = (edge: LayerSide, by: number, off: number) =>
+        `${edge}:clamp(${gutter + off}px, calc(anchor(${edge}) + ${by}px), calc(100% - ${gutter - off}px))`;
       // A popover to the platform (`seatUnder`), it draws nothing and
       // sizes by its edges alone, whatever stylesheet the page holds.
-      box.style.cssText = `position:fixed;pointer-events:none;margin:0;padding:0;border:0;background:none;overflow:visible;width:auto;height:auto;position-anchor:${of};anchor-name:${name};${kept("top", shift.y)};${kept("right", -shift.x)};${kept("bottom", -shift.y)};${kept("left", shift.x)}`;
+      box.style.cssText = `position:fixed;pointer-events:none;margin:0;padding:0;border:0;background:none;overflow:visible;width:auto;height:auto;position-anchor:${of};anchor-name:${name};${kept("top", shift.y, gap.y)};${kept("right", -shift.x, -gap.x)};${kept("bottom", -shift.y, -gap.y)};${kept("left", shift.x, gap.x)}`;
     },
   };
 }
@@ -920,9 +934,10 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
     // layer under the layer from the layer's first show (top-layer.ts
     // `seatUnder`).
     const seat = makeSeat(layer, name, seated);
-    /** How far its seat is moved by its anchor's transforms (`measure`). */
-    let seatShift: AnchorShift = { x: 0, y: 0 };
-    seat.keep(gutter, seatShift);
+    /** How far its seat is moved by its anchor's transforms, and its clamp by its anchor's scroll (`measure`). */
+    let seatShift = still.shift;
+    let seatGap = still.gap;
+    seat.keep(gutter, seatShift, seatGap);
     layer.before(seat.box);
     const unseat = held(layer) ? null : seatUnder(layer, seat.box);
     let wasOpen = false;
@@ -1199,21 +1214,34 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
      * its seat, after every float the anchor can be in, its room the seat's;
      * probes in a box in the page stood on no anchor inside a float, and
      * read its whole offset from the page's corner as a transform (Firefox:
-     * New Session's popovers opened 300px under their chips). A seat not
-     * drawn (its layer not yet shown) holds no probe's box.
+     * New Session's popovers opened 300px under their chips). Where the
+     * engine clamps an anchor at its unscrolled place (core `scrollGaps`,
+     * Firefox), the seat's bounds move by the scroll too, so a tab scrolled
+     * along its strip keeps its seat on it. A seat not drawn (its layer not
+     * yet shown) holds no probe's box.
      */
-    const shiftNow = (on: Anchorable, wanted: LayerSide): AnchorShift =>
-      seat.box.getClientRects().length > 0
-        ? transformShifts(
-            [{ anchor: on, name, point: facing[wanted] }],
-            () => seat.box
-          )[0]
-        : { x: 0, y: 0 };
-    /** Its seat moved by `shift`, none under half a pixel. */
-    const moveSeat = (shift: AnchorShift) => {
-      seatShift = shiftTranslate(shift) === "" ? { x: 0, y: 0 } : shift;
-      seat.keep(gutter, seatShift);
+    const seatNow = (on: Anchorable, wanted: LayerSide): SeatMove => {
+      if (seat.box.getClientRects().length === 0) {
+        return still;
+      }
+      const into = () => seat.box;
+      const [shift] = transformShifts(
+        [{ anchor: on, name, point: facing[wanted] }],
+        into
+      );
+      const [gap] = scrollGaps([{ anchor: on, name }], into);
+      return { shift, gap };
     };
+    /** Its seat moved by `move`, none of it under half a pixel. */
+    const moveSeat = (move: SeatMove) => {
+      seatShift = shiftTranslate(move.shift) === "" ? still.shift : move.shift;
+      seatGap = shiftTranslate(move.gap) === "" ? still.gap : move.gap;
+      seat.keep(gutter, seatShift, seatGap);
+    };
+    /** Whether `move` would move its seat, by half a pixel or more. */
+    const movesSeat = (move: SeatMove): boolean =>
+      shiftTranslate(move.shift) !== shiftTranslate(seatShift) ||
+      shiftTranslate(move.gap) !== shiftTranslate(seatGap);
 
     /**
      * Where the browser placed it, read: where it stands of its anchor,
@@ -1254,8 +1282,8 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
         ...place,
         above: roomAbove,
       })["position-try-fallbacks"];
-      const shift = shiftNow(anchor, wanted);
-      const shifted = shiftTranslate(shift) !== shiftTranslate(seatShift);
+      const move = seatNow(anchor, wanted);
+      const shifted = movesSeat(move);
       const unset = Object.entries(set).filter(
         ([property, value]) => (wrote.get(property) ?? "") !== value
       );
@@ -1267,7 +1295,7 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
             put(property, value);
           }
           if (shifted) {
-            moveSeat(shift);
+            moveSeat(move);
           }
           if (again) {
             reseat(seat.box);
@@ -1330,7 +1358,7 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
         put(property, value);
       }
       gutter = place.collisionPadding ?? 0;
-      seat.keep(gutter, seatShift);
+      seat.keep(gutter, seatShift, seatGap);
     });
 
     // The anchor the site names, again whenever it names another: a layer
@@ -1415,7 +1443,8 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
     // Its placing read at an open (`measure`); and its size changing while
     // it stands open (a tooltip's words gliding to the next item's, a list
     // filtering): where it meets its anchor is read again, on the layout
-    // that frame has just done; its side stays.
+    // that frame has just done, and the side it stands on with it, where
+    // the size turned it to another.
     const sized = frameObserver(
       () => {
         const write = placeNext;
@@ -1437,13 +1466,21 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
           if (!(wasOpen && took && anchor && surface)) {
             return;
           }
-          const side = took;
-          const meet = meetOf(
-            landedBox(layer),
-            aimOf(untrack(placement), anchor.getBoundingClientRect()),
-            side
-          );
-          return () => meetAt(surface, meet);
+          const place = untrack(placement);
+          const box = landedBox(layer);
+          const at = anchor.getBoundingClientRect();
+          const aimed = aimOf(place, at);
+          const side = sideOf(box, aimed, place.side ?? "bottom");
+          const align = alignOf(box, at, side);
+          const meet = meetOf(box, aimed, side);
+          return () => {
+            if (side !== took) {
+              took = side;
+              surface.dataset.side = side;
+              surface.dataset.align = align;
+            }
+            meetAt(surface, meet);
+          };
         },
       }
     );

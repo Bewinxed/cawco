@@ -285,3 +285,88 @@ export function transformShifts(
 /** A shift as a `translate`, none under half a pixel. */
 export const shiftTranslate = ({ x, y }: AnchorShift): string =>
   Math.abs(x) < 0.5 && Math.abs(y) < 0.5 ? "" : `${x}px ${y}px`;
+
+/** Whether a math function round `anchor()` reads its anchor's scrollers unscrolled, as measured once ({@link needsUnscroll}). */
+let unscrolling: boolean | null = null;
+
+/**
+ * Whether this browser resolves a box's `anchor()` against its default
+ * anchor as though every scroller round the anchor stood at its initial
+ * scroll, then moves the box by their scroll after layout (Firefox 159,
+ * which keeps no remembered scroll offset: Bugzilla 2087555). A plain
+ * `anchor()` lands right either way; one inside a math function (a
+ * `clamp()` keeping the box in the viewport) is clamped at the unscrolled
+ * place, then moved: a seat on a tab scrolled 300px along its strip stood
+ * 300px left of the tab, 0px wide. CSS Anchor Positioning 1, "Taking
+ * Scroll Into Account", adds the remembered scroll offset to every anchor
+ * reference (Chromium, Safari). Measured once, in `into`: an anchor 100px
+ * along a scroller scrolled 50px, and a box clamped short of the unscrolled
+ * place on it.
+ */
+function needsUnscroll(into: Element): boolean {
+  if (unscrolling !== null) {
+    return unscrolling;
+  }
+  if (!CSS.supports("anchor-name", "--probe")) {
+    unscrolling = false;
+    return unscrolling;
+  }
+  const doc = into.ownerDocument;
+  const name = anchorName();
+  const hidden = "visibility:hidden;pointer-events:none;margin:0";
+  const scroller = doc.createElement("div");
+  scroller.style.cssText = `all:initial;position:fixed;top:0;left:0;width:10px;height:10px;overflow:hidden;display:block;${hidden}`;
+  const anchor = doc.createElement("div");
+  anchor.style.cssText = `all:initial;display:block;width:10px;height:10px;margin-left:100px;margin-right:100px;anchor-name:${name}`;
+  scroller.append(anchor);
+  into.append(scroller);
+  scroller.scrollLeft = 50;
+  const box = doc.createElement("div");
+  box.style.cssText = `all:initial;position:fixed;top:0;width:1px;height:1px;${hidden};position-anchor:${name};left:clamp(-100000px, anchor(left), 60px)`;
+  into.append(box);
+  unscrolling =
+    Math.abs(
+      box.getBoundingClientRect().left - anchor.getBoundingClientRect().left
+    ) >= 1;
+  scroller.remove();
+  box.remove();
+  return unscrolling;
+}
+
+/**
+ * In a browser that clamps an anchor at its unscrolled place
+ * ({@link needsUnscroll}), how far each anchor's unscrolled place stands
+ * from its scrolled one: a box clamped by `clamp(lo, anchor(left), hi)`
+ * stands right with its bounds moved by as much (`lo + gap`, `hi + gap`;
+ * the far edges' by minus as much). A probe on the anchor's name with no
+ * default anchor reads the unscrolled place, which no scroll moves after,
+ * beside one on it as its default anchor, which the scroll moves. Every
+ * other browser reads nothing: each gap is zero. `into` holds the probes,
+ * as for {@link transformShifts}.
+ */
+export function scrollGaps(
+  stands: readonly { anchor: Element; name: string }[],
+  into: (anchor: Element) => Element
+): AnchorShift[] {
+  if (stands.length === 0 || !needsUnscroll(into(stands[0].anchor))) {
+    return stands.map(() => ({ x: 0, y: 0 }));
+  }
+  const probes = stands.map(({ anchor, name }) => {
+    const scrolled = anchor.ownerDocument.createElement("div");
+    scrolled.style.cssText = probeStyle(name);
+    const still = anchor.ownerDocument.createElement("div");
+    still.style.cssText = `all:initial;position:fixed;left:anchor(${name} left);top:anchor(${name} top);width:0;height:0;visibility:hidden;pointer-events:none`;
+    into(anchor).append(scrolled, still);
+    return { scrolled, still };
+  });
+  const gaps = probes.map(({ scrolled, still }) => {
+    const at = scrolled.getBoundingClientRect();
+    const was = still.getBoundingClientRect();
+    return { x: was.left - at.left, y: was.top - at.top };
+  });
+  for (const { scrolled, still } of probes) {
+    scrolled.remove();
+    still.remove();
+  }
+  return gaps;
+}
