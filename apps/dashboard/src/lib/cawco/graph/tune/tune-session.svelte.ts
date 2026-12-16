@@ -825,12 +825,7 @@ export class TuneSession {
       mine !== undefined && isRemoveStep(mine)
         ? (removedSides(mine, sides) ?? [])
         : [];
-    const steps = this.#stepsOf(
-      all,
-      writes.writable,
-      writes.still,
-      first.step
-    );
+    const steps = this.#stepsOf(all, writes.writable, writes.still, first.step);
     const pointed =
       this.pointing?.key === key && at === this.current
         ? this.pointing.step
