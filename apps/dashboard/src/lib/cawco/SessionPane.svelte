@@ -10,6 +10,7 @@
     parkedId,
   } from "@cawco/core/parked";
   import { questionsOf } from "@cawco/core/question";
+  import type { StandingRecap } from "@cawco/core/return-recap";
   import type { PermissionResult } from "@cawco/core/session-messages";
   import { askWords } from "@cawco/core/words/asks";
   import { commonWords } from "@cawco/core/words/common";
@@ -1820,9 +1821,23 @@
   /** The project the offer joined: the card says so where it stood. */
   const projectJoin = $derived(offersStore.projectJoinOf(viewId));
   /** What happened here while the person was away, until they put it away or write (RecapCard). */
-  const standingRecap = $derived(
-    recapsStore.standingOn(viewId, servedWaits?.recap)
-  );
+  const recapNow = $derived(recapsStore.standingOn(viewId, servedWaits?.recap));
+  /** The transcript drawn in this pane. */
+  let transcript = $state<ReturnType<typeof Transcript>>();
+  /** The recap last drawn, and the one whose rows the transcript has drawn since. */
+  let recapWas: StandingRecap | undefined;
+  let uncovered = $state.raw<StandingRecap>();
+  /**
+   * The one its card draws: put away, it stands until the rows it uncovers
+   * are drawn under it, and goes with them (Transcript `cardLeaves`).
+   */
+  const standingRecap = $derived.by(() => {
+    if (recapNow) {
+      recapWas = recapNow;
+      return recapNow;
+    }
+    return transcript && recapWas !== uncovered ? recapWas : undefined;
+  });
   /**
    * What waits on the person as the recap lists it: all but the ask the
    * composer holds right under it. With nothing else to say it draws no card.
@@ -2291,7 +2306,7 @@
 <!-- The recap of the person's return, over the composer. -->
 {#snippet recap()}
   {#if recapStands && standingRecap}
-    <div in:recapIn out:recapOut>
+    <div in:recapIn inert={!recapNow} out:recapOut>
       <RecapCard
         faultOf={waitList.faultOf}
         onopen={waitList.open}
@@ -2507,11 +2522,16 @@
             <div class="flex h-full min-h-0 flex-auto flex-col">
               <RegionBoundary part="transcript">
                 <Transcript
+                  bind:this={transcript}
                   {agentName}
+                  cardLeaves={!recapNow && !!standingRecap}
                   {firstScreen}
                   {focused}
                   headRoom={docked?.headRoom}
                   latestInset={reserved ? "var(--spacing-space-2)" : undefined}
+                  onuncovered={() => {
+                    uncovered = recapWas;
+                  }}
                   onshown={(drawn) => {
                     shown = drawn;
                   }}

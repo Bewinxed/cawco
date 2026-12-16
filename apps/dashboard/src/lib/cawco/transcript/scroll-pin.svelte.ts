@@ -103,6 +103,8 @@ export interface ScrollPinHost {
   readonly shown: boolean;
   readonly slides: {
     readonly carrySlides: (scrolled: number) => void;
+    /** The view stands still while the rows a leaving card uncovers are built. */
+    readonly holding: boolean;
     readonly slideFoot: () => void;
   };
   readonly visible: boolean;
@@ -680,7 +682,7 @@ export class ScrollPin {
 
   /** Puts the view at the tail, from `tail` as read (now, if none is handed in). */
   pinBottom(tail: Tail | null = this.readTail()): void {
-    if (!(this.scroller && tail)) {
+    if (!(this.scroller && tail) || this.#host.slides.holding) {
       return;
     }
     const { bottom, was, view } = tail;

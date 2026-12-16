@@ -472,25 +472,68 @@ export class GrownShape {
    * laid out at its height once the glide has run, `beforeLand` first (the
    * rows' own place). Resolves to whether it ran to its end.
    */
-  glideBase(
-    { at, easing, from, ms, to }: GrowChange,
-    beforeLand?: () => void
-  ): Promise<boolean> {
+  glideBase(change: GrowChange, beforeLand?: () => void): Promise<boolean> {
     this.#endGlide();
     // Growing or folding, the morph takes the pill's new height on its way.
     if (this.#morph) {
       beforeLand?.();
-      this.#retarget(to);
+      this.#retarget(change.to);
       return Promise.resolve(false);
     }
+    const rows = [...this.#clips.keys()].filter(
+      (row) => !this.#carried.has(row)
+    );
+    return this.#glideTop("base", change, rows, beforeLand);
+  }
+
+  /**
+   * What stands in it was laid out taller or shorter over the same foot
+   * (`row`, which it clips, on its own foot): its top goes there and the
+   * words in the row go with it, one move on the same frames as a change of
+   * the pill's height is ({@link glideBase}). Morphed there instead
+   * ({@link morphTo}), the outline is a path the page draws each frame while
+   * the words' travel is the compositor's, a frame ahead of it: the
+   * question's title ran up to 15px past the edge it stands under. On its
+   * way up or down already, it morphs on.
+   */
+  glideExt(change: Omit<GrowChange, "at">, row: HTMLElement): void {
+    this.#endGlide();
+    const words = row.firstElementChild;
+    if (this.#morph || !(words instanceof HTMLElement)) {
+      this.morphTo(1, change.to, change.ms);
+      return;
+    }
+    this.#glideTop("ext", change, [words]);
+    // The words' foot starts past the row's, over the pill: cut there.
+    const cut = { clipPath: `inset(${OPEN} ${OPEN} 0px ${OPEN})` };
+    this.#glide?.runs.push(row.animate([cut, cut], change.ms));
+  }
+
+  /** The glide of everything over the foot as `part` goes from one height to another, `movers` with it; as {@link glideBase} says. */
+  #glideTop(
+    part: "base" | "ext",
+    {
+      at,
+      easing,
+      from,
+      ms,
+      to,
+    }: Omit<GrowChange, "at"> & Partial<Pick<GrowChange, "at">>,
+    movers: HTMLElement[],
+    beforeLand?: () => void
+  ): Promise<boolean> {
     if (!motionOk.current || ms <= 0 || Math.abs(from - to) <= 0.5) {
       beforeLand?.();
-      this.#pose = { ...this.#pose, base: to };
+      this.#pose = { ...this.#pose, [part]: to };
       this.paint();
       return Promise.resolve(false);
     }
     const laid = Math.max(from, to);
-    this.#pose = { ...this.#pose, base: laid };
+    // What moves with a change of the pill's height is laid out at the
+    // taller of the two until it lands; what changed its own height is laid
+    // out at the one it goes to.
+    const moverLaid = part === "base" ? laid : to;
+    this.#pose = { ...this.#pose, [part]: laid };
     const height = this.paint();
     const { r } = this.#size;
     this.#foot.draw(this.#drawn(this.#pose));
@@ -498,7 +541,8 @@ export class GrownShape {
     this.#foot.box.hidden = false;
     const curve = easingOf(easing);
     /** How far below where it is laid out the shape is drawn, `t` ms in. */
-    const shiftAt = (t: number) => laid - lerp(from, to, curve(t / ms));
+    const shiftAt = (t: number, stands = laid) =>
+      stands - lerp(from, to, curve(t / ms));
     const times: number[] = [];
     for (let t = 0; t < ms; t += FRAME) {
       times.push(t);
@@ -511,7 +555,9 @@ export class GrownShape {
     };
     const play = (el: HTMLElement, frames: Keyframe[]) => {
       const run = el.animate(frames, timing);
-      run.startTime = at;
+      if (at !== undefined) {
+        run.startTime = at;
+      }
       return run;
     };
     // The outline's move and its cut at the foot, each an effect of its own
@@ -531,17 +577,15 @@ export class GrownShape {
           clipPath: `inset(${OPEN} ${OPEN} ${(shiftAt(t) + r).toFixed(2)}px ${OPEN})`,
         }))
       ),
-      ...[...this.#clips.keys()]
-        .filter((row) => !this.#carried.has(row))
-        .map((row) =>
-          play(
-            row,
-            times.map((t) => ({
-              offset: t / ms,
-              transform: `translateY(${shiftAt(t).toFixed(2)}px)`,
-            }))
-          )
-        ),
+      ...movers.map((mover) =>
+        play(
+          mover,
+          times.map((t) => ({
+            offset: t / ms,
+            transform: `translateY(${shiftAt(t, moverLaid).toFixed(2)}px)`,
+          }))
+        )
+      ),
     ];
     // The drop under it stretches to the shape's height at each moment, its
     // foot on the pill's: a blur's stretch never shows.
@@ -566,7 +610,7 @@ export class GrownShape {
         }
         beforeLand?.();
         this.#endGlide();
-        this.#pose = { ...this.#pose, base: to };
+        this.#pose = { ...this.#pose, [part]: to };
         this.paint();
         return true;
       },

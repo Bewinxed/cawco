@@ -102,6 +102,8 @@
     onover,
     firstScreen = false,
     parkedHeight = 0,
+    cardLeaves = false,
+    onuncovered,
     latestInset,
     afterRows,
     afterRowsAtWork = false,
@@ -163,6 +165,10 @@
      * every row in the list each time.
      */
     parkedHeight?: number;
+    /** The card over the foot was put away and stands until `onuncovered`: the rows it uncovers are built first (SendSlides `#hold`). */
+    cardLeaves?: boolean;
+    /** The card goes now, the rows with it. */
+    onuncovered?: () => void;
     /** Where the way back to the tail rests, up from the scroller's foot, when the pane says (a docked conversation's). */
     latestInset?: string;
     /**
@@ -262,6 +268,12 @@
     },
     get parkedHeight() {
       return parkedHeight;
+    },
+    get cardLeaves() {
+      return cardLeaves;
+    },
+    get onuncovered() {
+      return onuncovered;
     },
     get session() {
       return session;
