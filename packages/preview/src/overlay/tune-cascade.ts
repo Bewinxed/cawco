@@ -32,6 +32,9 @@
  *    at most {@link PART_RULES} rules, each its own task (K3).
  * 6. Freshness: the version (each sheet's identity, rule count, disabled
  *    flag and media) and the probe sheets still adopted (K6).
+ * 7. Marking an element restyles it alone: while Tune picks, WebKit is kept
+ *    from caching a `::selection` style on the page ({@link UNSELECTABLE}),
+ *    which would have the next mark restyle everything under the element.
  */
 
 import { isA } from "@cawco/core/realm";
@@ -1087,6 +1090,29 @@ export const glideRule = (text: string): void => {
   glideText = text;
 };
 
+/**
+ * No text of the page selectable while Tune picks, when it takes every
+ * press: what keeps a pick's marks from restyling the page in WebKit.
+ * Painting an ellipsis there resolves the line's `::selection`, selected or
+ * not (LayoutIntegrationInlineContentPainter `paintEllipsis`), and caches
+ * one on every ancestor (StyleResolver
+ * `parentHighlightStyleIgnoringPendingUpdate`), made with no parent box. On
+ * a `display: contents` element in a flex or grid box, its next restyle
+ * makes that style again with the box, so it computes `display: block`
+ * where the cached one has `inline`, and WebKit takes the difference for
+ * one that restyles every descendant (StyleTreeResolver `resolveElement`):
+ * 900 ms for a rail of 11,600 elements. A line that can't be selected is
+ * painted with no `::selection` resolved. What the page cached before, the
+ * install's own restyle makes good. Editable text stays selectable
+ * whatever this says (StyleAdjuster `adjustUsedUserSelect`).
+ */
+const UNSELECTABLE =
+  "*{-webkit-user-select:none!important;user-select:none!important}";
+
+/** Whether `win`'s engine is WebKit, the one that caches a `::selection` so. */
+const isWebKit = (win: Window): boolean =>
+  win.navigator.vendor.startsWith("Apple");
+
 /** Every root's probe sheet: built, kept fresh, read only when fresh. */
 export class Cascade {
   private readonly installs = new Map<Root, Installed>();
@@ -1094,7 +1120,13 @@ export class Cascade {
   /** Custom properties reads met that a root's closure missed (an inline `var()`): its next build tracks them. */
   private readonly wanted = new Map<Root, Set<string>>();
   private readonly initials = new Map<Document, Element>();
-  private readonly glides = new Map<Document, CSSStyleSheet>();
+  /** The sheets each document adopts before its probe sheet's parts: the glide's, and {@link UNSELECTABLE}. */
+  private readonly leads = new Map<
+    Document,
+    { glide: CSSStyleSheet | null; unselectable: CSSStyleSheet | null }
+  >();
+  /** Whether a click on the page picks: {@link UNSELECTABLE} stands only then. */
+  private picking = false;
   private readonly observers = new Map<Document, MutationObserver>();
   /** Root marks put back, by document, and whether one was put back in this task. */
   private readonly tries = new Map<Document, number>();
@@ -1229,11 +1261,11 @@ export class Cascade {
     register(win, built.probes);
     const previous = this.installs.get(root);
     const old = new Set(previous?.sheets ?? []);
-    const glide = isA(root, "Document") ? this.glideOf(doc, win) : null;
-    if (glide) {
-      old.add(glide);
+    const leads = isA(root, "Document") ? this.leadsOf(doc, win) : [];
+    for (const lead of leads) {
+      old.add(lead);
     }
-    const all = glide ? [glide, ...sheets] : sheets;
+    const all = [...leads, ...sheets];
     root.adoptedStyleSheets = [
       ...root.adoptedStyleSheets.filter((one) => !old.has(one)),
       ...all,
@@ -1257,21 +1289,38 @@ export class Cascade {
     return installed;
   }
 
-  private glideOf(
+  private leadsOf(
     doc: Document,
     win: Window & typeof globalThis
-  ): CSSStyleSheet | null {
-    if (!glideText) {
-      return null;
-    }
-    let sheet = this.glides.get(doc);
-    if (!sheet) {
-      sheet = new win.CSSStyleSheet();
-      sheet.replaceSync(glideText);
+  ): CSSStyleSheet[] {
+    const made = (text: string): CSSStyleSheet => {
+      const sheet = new win.CSSStyleSheet();
+      sheet.replaceSync(text);
       ownSheets.add(sheet);
-      this.glides.set(doc, sheet);
+      return sheet;
+    };
+    let leads = this.leads.get(doc);
+    if (!leads) {
+      leads = {
+        glide: glideText ? made(glideText) : null,
+        unselectable: isWebKit(win) ? made(UNSELECTABLE) : null,
+      };
+      if (leads.unselectable) {
+        leads.unselectable.disabled = !this.picking;
+      }
+      this.leads.set(doc, leads);
     }
-    return sheet;
+    return [leads.glide, leads.unselectable].filter((one) => one !== null);
+  }
+
+  /** Whether a click on the page picks from now on: its text is selectable again once it doesn't, where a drawing keeps the probe sheet standing. */
+  picks(on: boolean): void {
+    this.picking = on;
+    for (const { unselectable } of this.leads.values()) {
+      if (unselectable) {
+        unselectable.disabled = !on;
+      }
+    }
   }
 
   /** The closed shadow root of Tune's own in `doc`, which no page rule reaches: where values are measured (tune-outside.ts). */
