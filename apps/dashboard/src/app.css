@@ -138,13 +138,6 @@
    class from the markup that hosts them. Each is anchored on the host's own
    hook. */
 @layer components {
-  /* A MorphText paragraph trims its lines as the run around it does (the
-     mark line's text-box): torph draws a morph's words in a grid, which takes
-     no trim from around it, and hands its probes the root's own. */
-  [data-slot="morph-text"][data-wrap] {
-    text-box: inherit;
-  }
-
   /* A streamed chunk's words, faded in by the markdown (@pierre/words marks
      them `data-animated` while they fade): one opacity fade at the menu's
      duration, no stagger, nothing that moves (ui/markdown `animated`, which

@@ -2908,14 +2908,14 @@
   --spacing-ask-end: var(--ask-end, 0);
   /* components/ui dropdown-menu and context-menu items: an inset item's words stand where a marked item's do (its mark's room, a cap's width, its gap) */
   --spacing-menu-inset: calc(var(--mark-px) + 1cap + var(--mark-gap));
-  /* components/ui/dialog/dialog-content.svelte: Close centred on the title's first line, the title a space-4 down */
+  /* components/ui/dialog/dialog-content.svelte: Close centred on the capitals of the title's first line, which is trimmed to them (dialog-header `lead-words`) and starts a space-4 down; read on Close's box, set in the title's type, so `1cap` is the title's */
   --spacing-dialog-close-top: calc(
-    var(--spacing-space-4) + (var(--leading-lg) - var(--spacing-control-md)) / 2
+    var(--spacing-space-4) + (1cap - var(--spacing-control-md)) / 2
   );
-  /* components/ui/dialog/dialog-content.svelte: the same on a phone's sheet, under its grabber */
+  /* components/ui/dialog/dialog-content.svelte: the same on a phone's sheet, its title under its grabber */
   --spacing-dialog-close-top-phone: calc(
-    var(--spacing-space-2) * 2 + var(--spacing) * 1.5 +
-      (var(--leading-lg) - var(--spacing-control-md)) / 2
+    var(--spacing-dialog-head-top-phone) + (1cap - var(--spacing-control-md)) /
+      2
   );
   /* components/ui/dialog/dialog-content.svelte: the room a head keeps at its end for Close */
   --spacing-dialog-close-room: calc(
