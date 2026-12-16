@@ -223,14 +223,18 @@
   }
 
   /**
-   * The wide rail's lists draw a screen of rows at a time, one budget
-   * across them (rail-build `ScreenRows`); the phone's sheet is built by
-   * `build` instead.
+   * The rail's lists draw a screen of rows at a time, one budget across
+   * them, and a screen more as it is scrolled (rail-build `ScreenRows`), in
+   * the wide rail and in the phone's kept sheet alike; the sheet builds
+   * that screen ahead of its first open (`build`). Kept whole, the sheet
+   * held every row of the fleet (187 rows, 5,452 of a long conversation's
+   * 7,485 elements), and WebKit styles a kept sheet's whole content anew
+   * each time it opens and comes to rest (`content-visibility`, as any way
+   * of keeping it out of reach would): 494-551ms an open and 334-673ms a
+   * close in Linux WebKit 27.2, 154-192ms and 128-132ms at a screen.
    */
-  if (!build) {
-    setScreenRows(new ScreenRows('[data-sidebar="content"]'));
-  }
-  const deskProjects = screenRows(
+  setScreenRows(new ScreenRows('[data-sidebar="content"]'));
+  const projectScreen = screenRows(
     RAIL_STAGE.projects,
     () => projectRows.length
   );
@@ -663,12 +667,11 @@
           )
         )
   );
-  /** The rows the list draws now: a slice at a time in the phone's sheet, a screen at a time in the wide rail. */
-  const projectRowsDrawn = $derived(
-    build
-      ? build.rows(projectRows, RAIL_STAGE.projects)
-      : (deskProjects?.of(projectRows) ?? projectRows)
-  );
+  /** The rows the list draws now: a screen at a time, built a slice at a time in the phone's sheet. */
+  const projectRowsDrawn = $derived.by(() => {
+    const screen = projectScreen?.of(projectRows) ?? projectRows;
+    return build ? build.rows(screen, RAIL_STAGE.projects) : screen;
+  });
   /** A box of older delegates' trees: their rows, flat, under the box. */
   const olderProjectRows = (trees: Branch[]): FlatRow<ProjectNode>[] =>
     flatTree(trees.map(branchNode), projectKids, projectKey);
@@ -1156,8 +1159,8 @@
                   {@render projectTreeRow(item)}
                 {/each}
               </ul>
-              {#if deskProjects?.cut(projectRows)}
-                <div aria-hidden="true" {@attach deskProjects.more}></div>
+              {#if projectScreen?.cut(projectRows)}
+                <div aria-hidden="true" {@attach projectScreen.more}></div>
               {/if}
             </div>
           {/if}
