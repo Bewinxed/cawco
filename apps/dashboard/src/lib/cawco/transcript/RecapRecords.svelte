@@ -1,31 +1,25 @@
 <script lang="ts">
   /**
    * What a return's recap says happened (core `ReturnRecap`), so it catches
-   * the person up with nothing to open. On the leading side, the questions
-   * open to them, those that block work first, each pressed to answer it
-   * where it asks, then where the session left off (its last reply's first
-   * line). On the other side, a changelog: what landed, the pull requests it
-   * opened or whose standing moved (live, from the board), the commits no
-   * request holds, and its tasks' moves, a list each. A commit a push sent
-   * to a request's branch is that request's: the request's head is the last
-   * commit pushed there.
+   * the person up with nothing to open:
    *
-   * The changelog is sections, one per kind, each headed once by its mark
-   * and its name; its rows are their words alone (the owner's pin 11:
-   * "make it sections with the icon and just put the rows, with the status
-   * chips aligned to end, no icons on statuses"). Where a row stands
-   * somewhere other than its normal, lasting state, its status is a chip of
-   * words at the column's end edge: a request's review once decided, its
-   * checks while they run or once they failed, and its end (merged, closed)
-   * or draft; a commit not pushed; a task's stage left and stage reached.
-   * A request waiting for review with its checks passed, a pushed commit
-   * and a landing draw none. On the leading side, a question work waits on
-   * is paused, and the last reply wears a message. A line's standing whole
-   * is its tooltip and the end of its accessible name. One column where the
-   * room is narrow, in that order. Every line that opens somewhere is
-   * pressed whole.
-   * The card over the composer (RecapCard) and the line where it happened
-   * (SystemLine) both draw it.
+   * 1. Where the session left off: its last reply's first sentence, set off by
+   *    a quiet leading rule with no heading, pressed to jump to that reply.
+   * 2. Sections: Open questions (blocking first with a word-only `Blocking`
+   *    badge), then the changelog — Landed, Pull requests (with commits pushed
+   *    to a PR's branch folded into it), remaining Commits, and moved Tasks.
+   *    Each kind is headed once by its icon and name; its rows start flush on
+   *    the section head's edge with no repeated icons, and any non-default
+   *    status wears a word-only kit Badge aligned to the end edge.
+   *
+   * On a desk (`@tiles-pair`), sections balance across two measured columns
+   * (`3fr` / `4fr` when questions or landings stand beside status-chipped
+   * changelog sections, or `4fr` / `3fr` when only changelog sections exist)
+   * so lines stay in a comfortable reading measure, status badges sit close to
+   * their titles, and the whole card fits without overflowing. On narrow
+   * screens they stack in reading order with status badges directly beneath
+   * each title. Both RecapCard (over the composer) and SystemLine (in the
+   * transcript) draw it.
    */
   import { referenceRuns } from "@cawco/core/reference-faces";
   import type { ReturnRecap } from "@cawco/core/return-recap";
@@ -33,14 +27,13 @@
   import { returnRecapWords } from "@cawco/core/words/return-recap";
   import { sessionPullWords } from "@cawco/core/words/session-pulls";
   import type { Component } from "svelte";
-  import { chipVariants } from "#lib/components/ui/chip/index.js";
+  import { Badge, type BadgeVariant } from "#lib/components/ui/badge/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import {
     IconCommit,
-    IconPause,
     IconPullRequest,
-    IconReply,
+    IconQuestion,
     IconStatusCheck,
     IconTaskList,
   } from "#lib/icons.js";
@@ -73,41 +66,50 @@
     };
   } = $props();
 
-  /** A mark: a glyph in its ink. */
-  interface Look {
+  /** A section's heading mark: a Solar glyph in its ink. */
+  interface Mark {
     glyph: Component<{ class?: string }>;
     ink: string;
   }
 
-  /** A status chip: its words in their status's ink, or a move's two stages by name. */
-  type Chip = { ink: string; words: string } | { from: string; to: string };
+  /** A status badge at a row's end edge: word-only status, or a task's stage transition. */
+  type StatusChip =
+    | {
+        tone?: "needs-edge" | "warning-edge";
+        variant?: BadgeVariant;
+        words: string;
+      }
+    | { from: string; to: string };
 
-  /** One line: its mark, its words, where it stands, and where it opens. */
+  /** One line in a section: its words, optional end-aligned status badges, and where it opens. */
   interface Line {
     at: number;
-    /** Where it stands, where that is not its normal, lasting state: a chip each. */
-    chips?: Chip[];
-    /** A reply's words hold two lines. */
-    clamp?: boolean;
+    /** Non-default standing shown as word-only kit badges on the trailing edge. */
+    chips?: StatusChip[];
     /** Why its last open did not go. */
     fault: string | null;
-    /** A page it opens, in a tab of its own. */
+    /** External page opened in a new tab. */
     href?: string;
     key: string;
-    /** Its mark on the leading side; none in the changelog, whose section's head wears it, nor where its words say what it is. */
-    lead?: Look;
-    /** Its press, where it opens in the dashboard. */
+    /** Dashboard action on press. */
     open: (() => unknown) | null;
-    /** Where it stands, whole: its tooltip, and its accessible name's end. */
+    /** Full standing for tooltip and accessible name. */
     state?: string;
     words: string;
+  }
+
+  /** One named section of lines with its leading mark. */
+  interface Section {
+    list: Line[];
+    mark: Mark;
+    name: string;
   }
 
   const here = sessionHere();
   const beside = besideHere();
   /** Why a line's last open did not go, by its key. */
   const refused = $state<Record<string, string | null>>({});
-  /** What each line's tooltip stands beside: its chips, else its mark's place. */
+  /** What each line's tooltip anchors beside: its status badges, else its words. */
   const anchors = $state<Record<string, Element>>({});
   const anchor = (key: string) => (node: Element) => {
     anchors[key] = node;
@@ -118,12 +120,10 @@
     };
   };
 
-  const quiet = (glyph: Component<{ class?: string }>): Look => ({
+  const quiet = (glyph: Component<{ class?: string }>): Mark => ({
     glyph,
     ink: "text-tx-2",
   });
-  /** A chip of `words` in `ink`, a status's. */
-  const chip = (words: string, ink = "text-tx-2"): Chip => ({ words, ink });
 
   /** A record by its link: the dashboard's name for it, and its open. */
   function linked(link: string): Pick<Line, "open" | "words" | "fault"> {
@@ -148,22 +148,17 @@
   const inOrder = (lines: Line[]): Line[] =>
     lines.toSorted((a, b) => a.at - b.at);
 
-  /** Where it left off: a message, its words the session's last reply. */
+  /** Where the session left off: its last reply's first line, opening in the transcript. */
   const said = $derived(
     recap.reply
-      ? [
-          {
-            lead: quiet(IconReply),
-            key: `reply:${recap.reply.record}`,
-            at: recap.reply.at,
-            words: recap.reply.line,
-            clamp: true,
-            open: () => askOpenAt(instanceId, recap.reply?.record ?? ""),
-            fault: null,
-          } satisfies Line,
-        ]
-      : []
+      ? {
+          key: `reply:${recap.reply.record}`,
+          words: recap.reply.line,
+          open: () => askOpenAt(instanceId, recap.reply?.record ?? ""),
+        }
+      : null
   );
+
   const landed = $derived(
     inOrder(
       recap.landed.map((one): Line => {
@@ -178,6 +173,7 @@
       })
     )
   );
+
   const moved = $derived(
     inOrder(
       recap.moved.map((one): Line => {
@@ -194,40 +190,48 @@
     )
   );
 
-  /** A reviewer's decision as its chip, once one was made. */
-  const REVIEW_CHIP: Partial<Record<NonNullable<SessionPull["review"]>, Chip>> =
-    {
-      approved: chip(returnRecapWords.chip.approved, "text-success"),
-      changes: chip(returnRecapWords.chip.changes, "text-needs"),
-    };
-  /** Its checks as their chip, while they run or once they failed. */
-  const CHECKS_CHIP: Partial<Record<NonNullable<SessionPull["checks"]>, Chip>> =
-    {
-      pending: chip(returnRecapWords.chip.checksRunning, "text-live"),
-      red: chip(returnRecapWords.chip.checksFailed, "text-danger"),
-    };
-  /** A request's chips: one the hub could not read; an ended one's end, or a draft; an open one's review once decided, then its checks while they run or once they failed. Waiting for review with its checks passed is its normal state, and has none. */
-  const pullChips = (pull: SessionPull): Chip[] => {
+  /** A reviewer's decision as its badge, once one was made. */
+  const REVIEW_CHIP: Partial<
+    Record<NonNullable<SessionPull["review"]>, StatusChip>
+  > = {
+    approved: { variant: "done", words: returnRecapWords.chip.approved },
+    changes: { tone: "needs-edge", words: returnRecapWords.chip.changes },
+  };
+  /** Checks as their badge, while running or once failed. */
+  const CHECKS_CHIP: Partial<
+    Record<NonNullable<SessionPull["checks"]>, StatusChip>
+  > = {
+    pending: { variant: "live", words: returnRecapWords.chip.checksRunning },
+    red: { variant: "fail", words: returnRecapWords.chip.checksFailed },
+  };
+
+  /** A pull request's status badges; normal waiting-for-review with passing checks draws none. */
+  const pullChips = (pull: SessionPull): StatusChip[] => {
     const words = returnRecapWords.chip;
     switch (pull.state) {
       case null:
-        return pull.problem === null ? [] : [chip(words.unread, "text-danger")];
+        return pull.problem === null
+          ? []
+          : [{ variant: "fail", words: words.unread }];
       case "merged":
-        return [chip(words.merged, "text-success")];
+        return [{ variant: "done", words: words.merged }];
       case "closed":
-        return [chip(words.closed)];
+        return [{ variant: "secondary", words: words.closed }];
       case "draft":
       case "open": {
         const review = REVIEW_CHIP[pull.review ?? "none"];
         const checks = pull.checks ? CHECKS_CHIP[pull.checks] : undefined;
         return [
-          ...(pull.state === "draft" ? [chip(words.draft)] : []),
+          ...(pull.state === "draft"
+            ? [{ variant: "secondary" as const, words: words.draft }]
+            : []),
           ...(review ? [review] : []),
           ...(checks ? [checks] : []),
         ];
       }
     }
   };
+
   /** Where a request stands, whole: an open one's review and checks, its state alone otherwise. */
   const pullWords = (pull: SessionPull): string[] =>
     pull.state === "open"
@@ -236,20 +240,24 @@
           ...(pull.checks ? [sessionPullWords.checks[pull.checks]] : []),
         ]
       : [sessionPullWords.state(pull)];
+
   /** Whether `at` is in the stretch the recap tells of. */
   const inStretch = (at: number | null): boolean =>
     at !== null && at >= recap.since && at <= recap.back;
-  /** The pull requests the session opened, or whose standing moved, while they were away, as they stand now (the board's row). */
+
+  /** Pull requests the session opened, or whose standing moved, while away, live from the board. */
   const owned = $derived(
     (boardStore.instanceIndex.byId.get(instanceId)?.pulls ?? []).filter(
       (pull) => inStretch(pull.ownedAt) || inStretch(pull.movedAt)
     )
   );
+
   /** The branch a request's head was pushed to, by the commit it is: where its commits went. */
   const branchOf = (pull: SessionPull): string | undefined =>
     recap.commits?.find(
       (one) => one.sha && one.pushedTo && pull.head?.startsWith(one.sha)
     )?.pushedTo;
+
   /** The branches the requests stand on, each with the commits a push sent there. */
   const held = $derived(
     new Map(
@@ -267,6 +275,7 @@
       })
     )
   );
+
   const pulls = $derived(
     owned.map((pull): Line => {
       const branch = branchOf(pull);
@@ -287,7 +296,8 @@
       };
     })
   );
-  /** The commits no request holds: one not pushed says so. */
+
+  /** Commits no pull request holds: one not yet pushed wears its caution badge. */
   const commits = $derived(
     (recap.commits ?? [])
       .filter((one) => !(one.pushedTo && held.has(one.pushedTo)))
@@ -297,7 +307,7 @@
         words: one.subject,
         chips: one.pushedTo
           ? []
-          : [chip(returnRecapWords.notPushed, "text-caution")],
+          : [{ tone: "warning-edge", words: returnRecapWords.notPushed }],
         state: one.pushedTo
           ? returnRecapWords.pushedTo(one.pushedTo)
           : returnRecapWords.notPushed,
@@ -306,16 +316,19 @@
         fault: null,
       }))
   );
-  /** What waits on them now, those work waits on first, paused; on the transcript's line, as it waited when the recap was drawn. */
+
+  /** What waits on the person now, blocking questions first with a word-only Blocking badge. */
   const asked = $derived(
     (waits?.rows ?? [])
       .map((row): Line & { blocks: boolean } => {
         const blocks = blocksWork(row);
         return {
-          ...(blocks ? { lead: { glyph: IconPause, ink: "text-needs" } } : {}),
           key: row.key,
           at: 0,
           words: row.words,
+          chips: blocks
+            ? [{ tone: "needs-edge", words: returnRecapWords.blocking }]
+            : [],
           state: blocks
             ? returnRecapWords.blocking
             : returnRecapWords.notBlocking,
@@ -326,6 +339,7 @@
       })
       .toSorted((a, b) => Number(b.blocks) - Number(a.blocks))
   );
+
   const waited = $derived(
     waits
       ? []
@@ -336,61 +350,135 @@
           state: returnRecapWords.waited,
         }))
   );
-  /** The changelog's sections, in the order it reads, each headed by its kind's mark and name. */
-  const changes = $derived(
-    [
-      {
-        name: returnRecapWords.landed,
-        mark: { glyph: IconStatusCheck, ink: "text-success" },
-        list: landed,
-      },
-      {
-        name: returnRecapWords.pulls,
-        mark: quiet(IconPullRequest),
-        list: pulls,
-      },
-      {
-        name: returnRecapWords.commits,
-        mark: quiet(IconCommit),
-        list: commits,
-      },
-      { name: returnRecapWords.tasks, mark: quiet(IconTaskList), list: moved },
-    ].filter((one) => one.list.length > 0)
-  );
+
   const questions = $derived([...asked, ...waited]);
+
+  /**
+   * Sections split across two balanced desk columns (`@tiles-pair`):
+   * - Narrative / action column: Open questions, then Landed headlines.
+   * - Status changelog column: Pull requests, Commits, Tasks.
+   * When only changelog sections exist (e.g. a quiet night with PRs and
+   * commits), the first section takes the wider leading column and the rest
+   * stand beside it, so neither column sits empty and badges stay close to
+   * their titles.
+   */
+  const columns = $derived.by(() => {
+    const narrative: Section[] = [
+      ...(questions.length > 0
+        ? [
+            {
+              name: returnRecapWords.questions,
+              mark: { glyph: IconQuestion, ink: "text-needs" },
+              list: questions,
+            },
+          ]
+        : []),
+      ...(landed.length > 0
+        ? [
+            {
+              name: returnRecapWords.landed,
+              mark: { glyph: IconStatusCheck, ink: "text-success" },
+              list: landed,
+            },
+          ]
+        : []),
+    ];
+    const status: Section[] = [
+      ...(pulls.length > 0
+        ? [
+            {
+              name: returnRecapWords.pulls,
+              mark: quiet(IconPullRequest),
+              list: pulls,
+            },
+          ]
+        : []),
+      ...(commits.length > 0
+        ? [
+            {
+              name: returnRecapWords.commits,
+              mark: quiet(IconCommit),
+              list: commits,
+            },
+          ]
+        : []),
+      ...(moved.length > 0
+        ? [
+            {
+              name: returnRecapWords.tasks,
+              mark: quiet(IconTaskList),
+              list: moved,
+            },
+          ]
+        : []),
+    ];
+    if (narrative.length > 0 && status.length > 0) {
+      return {
+        lead: narrative,
+        trail: status,
+        tracks: "minmax(0, 3fr) minmax(0, 4fr)",
+      };
+    }
+    if (narrative.length === 0 && status.length > 1) {
+      const [first, ...rest] = status;
+      return {
+        lead: first ? [first] : [],
+        trail: rest,
+        tracks: "minmax(0, 4fr) minmax(0, 3fr)",
+      };
+    }
+    return {
+      lead: [...narrative, ...status],
+      trail: [] as Section[],
+      tracks: "minmax(0, 1fr)",
+    };
+  });
+
+  const hasSections = $derived(
+    columns.lead.length > 0 || columns.trail.length > 0
+  );
 </script>
 
-<!-- A mark, in a 16px box. -->
-{#snippet look(mark: Look)}
-  <mark.glyph class="block size-icon-16 {mark.ink}" />
+{#snippet sectionHead(mark: Mark, name: string)}
+  <h3 class="m-0 flex items-center gap-space-2 type-meta font-medium text-tx-2">
+    <span aria-hidden="true" class="flex flex-none items-center">
+      <mark.glyph class="block size-icon-16 {mark.ink}" />
+    </span>
+    <span>{name}</span>
+  </h3>
 {/snippet}
 
-<!-- A line: its mark's place, centred on its first line (none in a list
-     whose head wears its mark, its words on the head's edge), its words,
-     and its chips on the column's end edge, the first on the words' first
-     baseline and any other under it. -->
-{#snippet face(one: Line, marked: boolean)}
-  {@const chips = one.chips ?? []}
-  {#if marked}
-    <span
-      aria-hidden="true"
-      class="flex h-lh w-icon-16 flex-none items-center"
-      {@attach anchor(chips.length > 0 ? `${one.key}:lead` : one.key)}
-    >
-      {#if one.lead}
-        {@render look(one.lead)}
-      {/if}
-    </span>
+{#snippet statusChip(part: StatusChip)}
+  {#if "words" in part}
+    <Badge tone={part.tone} variant={part.variant ?? "default"}>
+      <span>{part.words}</span>
+    </Badge>
+  {:else}
+    <Badge gap="tight" variant="default">
+      <span class="font-normal text-tx-2">{part.from}</span>
+      <span class="font-normal text-tx-2">→</span>
+      <span>{part.to}</span>
+    </Badge>
   {/if}
+{/snippet}
+
+<!-- One flush-left row: its words on the section head's start edge. On desk
+     columns (`@tiles-pair`), words and badges share a wrapping flex line so
+     short titles sit beside end-aligned badges (`ms-auto`) and long titles
+     keep their full width while badges drop cleanly to the end edge under
+     them. On narrow phones, badges sit flush-left directly beneath the title. -->
+{#snippet face(one: Line)}
+  {@const chips = one.chips ?? []}
   <span
-    class="flex min-w-0 flex-auto items-baseline gap-space-2 self-baseline"
-    {@attach !marked && chips.length === 0 && anchor(one.key)}
+    class={cn(
+      "flex min-w-0 flex-auto gap-x-space-2 gap-y-space-1",
+      chips.length > 0
+        ? "flex-col @tiles-pair:flex-row @tiles-pair:flex-wrap @tiles-pair:items-start"
+        : "items-start"
+    )}
+    {@attach chips.length === 0 && anchor(one.key)}
   >
-    <span
-      class={cn(
-        "min-w-0 flex-auto text-pretty wrap-break-word",
-        one.clamp && "line-clamp-2"
-      )}
+    <span class="min-w-0 max-w-full text-pretty wrap-break-word"
       ><bdi>{one.words}</bdi>{#if one.state}<span class="sr-only"
           >, {one.state}</span
         >{/if}</span
@@ -398,131 +486,113 @@
     {#if chips.length > 0}
       <span
         aria-hidden="true"
-        class="pointer-events-none -my-space-1 flex flex-none flex-col items-end gap-space-1"
+        class="pointer-events-none flex flex-none flex-wrap items-center justify-start gap-space-1 self-start @tiles-pair:ms-auto @tiles-pair:h-lh @tiles-pair:flex-nowrap @tiles-pair:justify-end"
         {@attach anchor(one.key)}
       >
         {#each chips as part, n (n)}
-          <span
-            class={chipVariants({
-              variant: "state",
-              class: cn("gap-space-1 px-space-2", "ink" in part && part.ink),
-            })}
-          >
-            {#if "ink" in part}
-              {part.words}
-            {:else}
-              <span class="text-tx-2">{part.from}</span>
-              <span class="text-tx-3">→</span>
-              <span class="text-tx">{part.to}</span>
-            {/if}
-          </span>
+          {@render statusChip(part)}
         {/each}
       </span>
     {/if}
   </span>
 {/snippet}
 
-{#snippet pressed(one: Line, tip: Record<string, unknown>, marked: boolean)}
+{#snippet pressed(one: Line, tip: Record<string, unknown>)}
   {#if one.href}
     <a
       {...tip}
-      class="focus-inset press-tint -mx-space-2 flex items-start gap-space-2 rounded-sm px-space-2 py-space-1 text-start text-tx no-underline"
+      class="focus-inset press-tint -mx-space-2 flex items-start rounded-sm px-space-2 py-space-1 text-start text-tx no-underline coarse:min-h-control-lg coarse:items-center coarse:py-space-2"
       data-recap-open
       href={one.href}
       rel="noopener noreferrer"
       target="_blank"
     >
-      {@render face(one, marked)}
+      {@render face(one)}
     </a>
   {:else if one.open}
     <button
       {...tip}
-      class="focus-inset press-tint -mx-space-2 flex items-start gap-space-2 rounded-sm border-none bg-transparent px-space-2 py-space-1 text-start text-inherit text-tx"
+      class="focus-inset press-tint -mx-space-2 flex items-start rounded-sm border-none bg-transparent px-space-2 py-space-1 text-start text-inherit text-tx coarse:min-h-control-lg coarse:items-center coarse:py-space-2"
       data-recap-open
       onclick={one.open}
       type="button"
     >
-      {@render face(one, marked)}
+      {@render face(one)}
     </button>
   {:else}
-    <div {...tip} class="flex items-start gap-space-2 py-space-1 text-tx">
-      {@render face(one, marked)}
+    <div {...tip} class="flex items-start py-space-1 text-tx">
+      {@render face(one)}
     </div>
   {/if}
 {/snippet}
 
-<!-- Lines of one kind, each pressed whole where it opens somewhere, its
-     standing's words over its chips on hover and focus; its chips end on
-     the column's end edge. -->
-{#snippet lines(list: Line[], name?: string, ink = "text-tx", marked = true)}
-  <ol
-    aria-label={name}
-    class="m-0 flex list-none flex-col gap-y-space-1 p-0 {ink}"
-  >
-    {#each list as one (one.key)}
-      <li class="flex flex-col">
-        {#if one.state}
-          <Tip anchor={anchors[one.key]} label={one.state} lazy side="top">
-            {#snippet children(tip)}
-              {@render pressed(one, tip, marked)}
-            {/snippet}
-          </Tip>
-        {:else}
-          {@render pressed(one, {}, marked)}
-        {/if}
-        <RowFault again={() => one.open?.()} reason={one.fault} />
-      </li>
-    {/each}
-  </ol>
+{#snippet sectionBlock(group: Section)}
+  <section class="flex min-w-0 flex-col gap-space-1">
+    {@render sectionHead(group.mark, group.name)}
+    <ol
+      aria-label={group.name}
+      class="m-0 flex list-none flex-col p-0 type-body text-tx @max-tiles-pair:gap-y-space-1"
+    >
+      {#each group.list as one (one.key)}
+        <li class="flex flex-col">
+          {#if one.state}
+            <Tip anchor={anchors[one.key]} label={one.state} lazy side="top">
+              {#snippet children(tip)}
+                {@render pressed(one, tip)}
+              {/snippet}
+            </Tip>
+          {:else}
+            {@render pressed(one, {})}
+          {/if}
+          <RowFault again={() => one.open?.()} reason={one.fault} />
+        </li>
+      {/each}
+    </ol>
+  </section>
 {/snippet}
 
-<!-- Two columns where the room holds them: the questions and what the
-     session said on the leading side, the changelog across a rule on the
-     other; one column under that, in the same order. -->
-{#if questions.length + said.length + changes.length > 0}
+{#if said || hasSections}
   <div
-    class={cn(
-      "@container relative grid grid-cols-1 gap-space-4 @tiles-pair:grid-cols-(--recap-cols) @tiles-pair:items-baseline",
-      className
-    )}
-    style:--recap-cols={changes.length > 0 && questions.length + said.length > 0
-      ? "minmax(0, 1fr) minmax(0, 1fr)"
-      : "minmax(0, 1fr)"}
+    class={cn("@container relative flex flex-col gap-space-3", className)}
     {@attach highlight({ rows: "[data-recap-open]" })}
   >
-    {#if questions.length + said.length > 0}
-      <div class="flex min-w-0 flex-col gap-space-3 type-body">
-        {#if questions.length > 0}
-          {@render lines(questions, returnRecapWords.questions)}
-        {/if}
-        {#if said.length > 0}
-          <!-- What the session said needs no name: the message mark leads it. -->
-          {@render lines(said, undefined, "text-tx-2")}
-        {/if}
-      </div>
-    {/if}
-    {#if changes.length > 0}
-      <div
-        class="flex min-w-0 flex-col gap-space-3 type-meta {questions.length +
-          said.length >
-        0
-          ? 'border-t border-line pt-space-4 @tiles-pair:border-t-0 @tiles-pair:border-s @tiles-pair:ps-space-4 @tiles-pair:pt-0'
-          : ''}"
+    {#if said}
+      <button
+        class="focus-inset press-tint -mx-space-2 flex items-start rounded-sm border-none bg-transparent px-space-2 py-space-1 text-start text-tx-2 coarse:min-h-control-lg coarse:items-center coarse:py-space-2"
+        data-recap-open
+        onclick={said.open}
+        type="button"
       >
-        {#each changes as group (group.name)}
-          <!-- A section: its kind's mark and name once, then its rows. -->
-          <section class="flex flex-col gap-space-1">
-            <h3 class="m-0 flex items-start gap-space-2 type-meta text-tx-2">
-              <span
-                aria-hidden="true"
-                class="flex h-lh w-icon-16 flex-none items-center"
-                >{@render look(group.mark)}</span
-              >
-              <span class="self-baseline">{group.name}</span>
-            </h3>
-            {@render lines(group.list, group.name, "text-tx", false)}
-          </section>
-        {/each}
+        <span
+          class="min-w-0 max-w-measure flex-auto border-s-2 border-ui-3 ps-space-3 type-body text-pretty wrap-break-word line-clamp-2"
+        >
+          <bdi>{said.words}</bdi>
+        </span>
+      </button>
+      {#if hasSections}
+        <hr class="m-0 border-0 border-t border-ui" />
+      {/if}
+    {/if}
+
+    {#if hasSections}
+      <div
+        class="grid grid-cols-1 gap-x-space-4 gap-y-space-3 @tiles-pair:grid-cols-(--recap-cols)"
+        style:--recap-cols={columns.tracks}
+      >
+        <div class="flex min-w-0 flex-col gap-space-3">
+          {#each columns.lead as group (group.name)}
+            {@render sectionBlock(group)}
+          {/each}
+        </div>
+        {#if columns.trail.length > 0}
+          <div
+            class="flex min-w-0 flex-col gap-space-3 border-t border-ui pt-space-3 @tiles-pair:border-t-0 @tiles-pair:border-s @tiles-pair:ps-space-4 @tiles-pair:pt-0"
+          >
+            {#each columns.trail as group (group.name)}
+              {@render sectionBlock(group)}
+            {/each}
+          </div>
+        {/if}
       </div>
     {/if}
   </div>
