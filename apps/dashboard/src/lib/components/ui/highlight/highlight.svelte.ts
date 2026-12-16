@@ -69,7 +69,14 @@ import { watchRendered } from "#lib/platform/rendered.js";
  * (`will-change`): an element lifted onto a layer of its own as its
  * transition or animation starts is drawn once before that layer is painted,
  * and the rows over it went missing for that frame (6ecede8b5). Held there,
- * the page's layers are the same at rest, mid-glide and after. A surface
+ * the page's layers are the same at rest, mid-glide and after. What holding
+ * them costs, and is kept for: in WebKit a hover that restyles a row (a row's
+ * own hover reveal) makes every row of the list its pill stands in pay for
+ * the promoted layers under them, 8.8 to 10 ms of style a hover with 400
+ * extra rows in the list against 2.9 with the pill and trail unpromoted, and
+ * 1.7 at the fixture's size (Linux WebKit, 2026-12-17); a frame's budget,
+ * and 400 rows are only mounted after a long scroll, where a missing row is
+ * a fault anyone sees. A surface
  * that does not yet stand in view (a sheet resting or on its way in, ui/sheet
  * SheetFrame `data-layers-held`) says `--layers-held` on each host, which
  * the layers read by a style query on the host: lifted while the sheet slid in from off
