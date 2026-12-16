@@ -206,6 +206,13 @@ switch (verb) {
           CAWCO_HUB_PORT: String(hubPort),
           CAWCO_MCP_PORT: String(hubPort + 3),
           CAWCO_NO_MDNS: "1",
+          // The PATH finds this computer's own Claude Code, OpenCode and
+          // the rest, and the hub keeps a joined machine's tools current:
+          // it ran `claude update` here (2026-12-16). This machine's agent
+          // installs and updates none of them, and a Claude Code it starts
+          // does not update itself.
+          CAWCO_KEEP_TOOLS: "1",
+          DISABLE_UPDATES: "1",
           BUN_CONFIG_MAX_HTTP_REQUESTS: "65535",
         },
       }
