@@ -756,7 +756,7 @@ export interface TuneReached {
   set: string;
   /** The steps it can write, by token: a step the project's Tailwind makes no class for at this source is none of them. */
   steps: string[];
-  /** Of `steps`, those the element would show as it does now on this side (a token of the same value, a corner rounder than half its box): no change of its, so no write. The step it stands on is never one. */
+  /** Of `steps`, those the element would show as it does now on this side (the step it stands on, a token of the same value, a corner rounder than half its box): no change of its, so no write. */
   still: string[];
 }
 
