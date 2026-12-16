@@ -32,15 +32,17 @@ export function finished<T>(steps: Steps<T>): T {
   }
 }
 
-/** `steps` run in slices, each its own task of about {@link SLICE_MS}, the first in the caller's; null once `live` says no. */
+/** `steps` run in slices, each its own task of about {@link SLICE_MS} a `turn` after the one before, the first in the caller's; null once `live` says no. */
 export function sliced<T>(steps: Steps<T>): Promise<T>;
 export function sliced<T>(
   steps: Steps<T>,
-  live: () => boolean
+  live: () => boolean,
+  turn?: () => Promise<void>
 ): Promise<T | null>;
 export async function sliced<T>(
   steps: Steps<T>,
-  live: () => boolean = () => true
+  live: () => boolean = () => true,
+  turn: () => Promise<void> = nextTask
 ): Promise<T | null> {
   let start = performance.now();
   for (;;) {
@@ -49,7 +51,7 @@ export async function sliced<T>(
       return step.value;
     }
     if (performance.now() - start >= SLICE_MS) {
-      await nextTask();
+      await turn();
       if (!live()) {
         // What the steps put up for themselves comes down with them.
         steps.return(undefined as never);
