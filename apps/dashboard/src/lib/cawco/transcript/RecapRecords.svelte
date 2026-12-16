@@ -29,6 +29,7 @@
   import { referenceRuns } from "@cawco/core/reference-faces";
   import type { ReturnRecap } from "@cawco/core/return-recap";
   import { pullStanding, type SessionPull } from "@cawco/core/session-pulls";
+  import { askLinkWords } from "@cawco/core/words/ask-link";
   import { returnRecapWords } from "@cawco/core/words/return-recap";
   import { sessionPullWords } from "@cawco/core/words/session-pulls";
   import type { Component } from "svelte";
@@ -144,7 +145,7 @@
     ink: "text-tx-2",
   });
 
-  /** A record by its link: the dashboard's name for it, and its open. */
+  /** A record by its link: a question's own words, else the dashboard's name for it, and its open. */
   function linked(link: string): Pick<Line, "open" | "words" | "fault"> {
     const run = referenceRuns(link).find((one) => "href" in one);
     if (!(run && "href" in run)) {
@@ -153,7 +154,7 @@
     const { href, label } = run;
     const face = referenceFace(href);
     return {
-      words: face?.words ?? label,
+      words: askLinkWords.asked(label) ?? face?.words ?? label,
       open: face
         ? async () => {
             refused[link] = await followReference(href, here?.(), beside?.());
