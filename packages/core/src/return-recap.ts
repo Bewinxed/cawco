@@ -10,6 +10,8 @@
  * composer, what they say together ({@link standingRecap}).
  */
 
+import { referenceIn } from "./references";
+
 /** A return's recap for one session, as its transcript line keeps it (JSON). */
 export interface ReturnRecap {
   /** When they came back, ms epoch on the hub's clock. */
@@ -62,11 +64,41 @@ export interface StandingRecap {
   recap: ReturnRecap;
 }
 
+/** The record a link names, whatever it is labelled: a session or a task renamed between two returns is one still. */
+const recordOf = (link: string): string => {
+  const named = referenceIn(link);
+  return named ? `${named.kind}/${named.id}` : link;
+};
+
+/**
+ * A landing by what it is: the work, and the commit it landed as. Work that
+ * landed again (its session reopened) is a landing of its own.
+ */
+export const landingId = ({
+  work,
+  commit,
+  headline,
+}: ReturnRecap["landed"][number]): string =>
+  `${recordOf(work)} ${commit ?? headline ?? ""}`;
+
+/** A commit by what it is: its name, else its subject and when, for one made quietly. */
+export const commitId = ({
+  sha,
+  subject,
+  at,
+}: NonNullable<ReturnRecap["commits"]>[number]): string =>
+  sha ?? `${at} ${subject}`;
+
+/** `list` with each thing once, as it was told last, in the order first told. */
+const once = <T>(list: readonly T[], idOf: (one: T) => string): T[] => [
+  ...new Map(list.map((one) => [idOf(one), one])).values(),
+];
+
 /** A task's moves across returns as one: from the stage it left first to the one it stands in; one back where it began is none. */
 const movedOver = (recaps: readonly ReturnRecap[]): ReturnRecap["moved"] => {
   const runs = Map.groupBy(
     recaps.flatMap((recap) => recap.moved),
-    (move) => move.task
+    (move) => recordOf(move.task)
   );
   return [...runs.values()].flatMap((run) => {
     const [first] = run;
@@ -74,7 +106,7 @@ const movedOver = (recaps: readonly ReturnRecap[]): ReturnRecap["moved"] => {
     return first && last && first.from !== last.to
       ? [
           {
-            task: first.task,
+            task: last.task,
             from: first.from,
             to: last.to,
             ...(last.at === undefined ? {} : { at: last.at }),
@@ -89,7 +121,8 @@ const movedOver = (recaps: readonly ReturnRecap[]): ReturnRecap["moved"] => {
  * oldest first, say together: what waits on them as the newest found it,
  * and all that moved, landed and was done since the first. A return that
  * never opened the session leaves its recap standing, so the next one adds
- * to it. Null for none.
+ * to it. What is told twice, by two of them or in one, is said once. Null
+ * for none.
  */
 export const standingRecap = (
   recaps: readonly ReturnRecap[]
@@ -100,18 +133,21 @@ export const standingRecap = (
     return null;
   }
   const turns = recaps.reduce((sum, one) => sum + (one.worked?.turns ?? 0), 0);
-  const commits = recaps.reduce(
-    (sum, one) => sum + (one.worked?.commits ?? 0),
-    0
-  );
-  const subjects = recaps.flatMap((recap) => recap.commits ?? []);
+  const told = recaps.flatMap((recap) => recap.commits ?? []);
+  const subjects = once(told, commitId);
+  const commits =
+    recaps.reduce((sum, one) => sum + (one.worked?.commits ?? 0), 0) -
+    (told.length - subjects.length);
   const reply = recaps.findLast((recap) => recap.reply)?.reply;
   return {
     since: first.since,
     back: last.back,
     waiting: last.waiting,
     moved: movedOver(recaps),
-    landed: recaps.flatMap((recap) => recap.landed),
+    landed: once(
+      recaps.flatMap((recap) => recap.landed),
+      landingId
+    ),
     ...(subjects.length > 0 ? { commits: subjects } : {}),
     ...(reply ? { reply } : {}),
     ...(turns + commits > 0 ? { worked: { turns, commits } } : {}),
