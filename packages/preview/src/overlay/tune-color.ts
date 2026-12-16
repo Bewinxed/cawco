@@ -24,6 +24,7 @@ import {
   type PlainColorObject,
   sRGB,
   sRGB_Linear,
+  to,
   XYZ_D50,
   XYZ_D65,
 } from "colorjs.io/fn";
@@ -58,14 +59,24 @@ const SHADOW_LONGHAND = /(?:^|-)shadow$/u;
 const LENGTH = /^(-?(?:\d+|\d*\.\d+)(?:e[-+]?\d+)?)([a-z%]*)$/iu;
 const INSET = "inset";
 
+/** Each colour read, by its text, in OK Lab, where two are compared: a palette's every step is compared with what each side of each field shows. */
+const colors = new Map<string, PlainColorObject | null>();
+
 /** `value` as a colour; null where it is none colorjs.io reads. */
 function colorOf(value: string): PlainColorObject | null {
+  const read = colors.get(value);
+  if (read !== undefined) {
+    return read;
+  }
+  let color: PlainColorObject | null = null;
   try {
     // One colour's text is one colour (an array is read only from an array).
-    return getColor(value) as PlainColorObject;
+    color = to(getColor(value) as PlainColorObject, OKLab);
   } catch {
-    return null;
+    // Not a colour.
   }
+  colors.set(value, color);
+  return color;
 }
 
 /** Whether two colours are one: the same within their rounding, alpha with them. */
