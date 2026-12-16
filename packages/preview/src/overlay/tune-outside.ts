@@ -8,14 +8,18 @@
  * `outside`), which no page rule reaches and whose changes restyle nothing
  * else, in a box that has what the element hands its values: its custom
  * properties, its font, its colour, its zoom, and the size containers round
- * it.
+ * it. The root's host is out of sight and contained for good, so the box
+ * itself is a plain block: positioned, clipped or contained, it would have
+ * a render layer of its own, and WebKit walks every layer of the page each
+ * time one comes, changes or goes (7 ms with 400 rows more in the rail).
  */
 
-import { styleOf } from "@cawco/core/realm";
+import { isA, styleOf } from "@cawco/core/realm";
 import { flatParent } from "./tune-cascade-read";
+import { computedTogether, type Tried } from "./tune-inline";
 
 const BOX_STYLE =
-  "position:absolute!important;inset-block-start:0!important;inset-inline-start:0!important;inline-size:0!important;block-size:0!important;overflow:hidden!important;visibility:hidden!important;pointer-events:none!important;contain:strict!important;transition:none!important;animation:none!important";
+  "display:block!important;transition:none!important;animation:none!important";
 
 /** What an element hands a value besides its custom properties: what `em`, `ex`, `ch` and `lh` are of, what `currentcolor` and `light-dark()` give, and which side a logical name is. */
 const HANDED = [
@@ -134,4 +138,123 @@ export function boxLike(
   }
   outside.append(box);
   return box;
+}
+
+/** The elements no browser's own sheet gives an inset, a line, a ground or a shadow: `revert` is the initial value on them, as on a measure node. */
+const BARE = new Set([
+  "a",
+  "article",
+  "aside",
+  "div",
+  "footer",
+  "header",
+  "label",
+  "li",
+  "main",
+  "nav",
+  "section",
+  "span",
+]);
+/** A value only the element itself can say: another element's, its own attributes', its place among its siblings', an anchor's. */
+const OWN_ONLY =
+  /\b(?:inherit|revert-layer|attr|anchor|anchor-size)\b|\bsibling-/u;
+/** A length of the element's font, and one of its lines. */
+const OF_FONT = /\d(?:em|ex|cap|ch|ic)\b/u;
+const OF_LINE = /\dr?lh\b/u;
+/** A size the browser writes shorter than it has it (`13.3333px`), which the box then has as written. */
+const CUT_SHORT = /\.\d{3}/u;
+/** A length of the box the element stands in, where a longhand's value is the used one. */
+const OF_PLACE = /%|\bauto\b/u;
+const USED = /^(?:padding|margin)-/u;
+const REVERT = /\brevert\b/u;
+/** What a line's width shows with: hidden, it computes to 0. */
+const LINE_STYLES = [
+  "border-top-style",
+  "border-right-style",
+  "border-bottom-style",
+  "border-left-style",
+  "outline-style",
+] as const;
+
+/** Whether no browser's own sheet sets `longhand` on `el`: any element has its ring while it is focused. */
+const isBare = (el: Element, longhand: string): boolean =>
+  isA(el, "HTMLElement") &&
+  BARE.has(el.localName) &&
+  !(longhand.startsWith("outline-") && el.matches(":focus-visible"));
+
+/** Whether `one` computes on a box like its element ({@link boxLike}) as on the element. */
+function isAlike({ beside, declaration, el, longhand }: Tried): boolean {
+  const written = [declaration[1], ...(beside ?? []).map(([, value]) => value)];
+  const values = [...written, ...customsIn(styleOf(el), written).values()];
+  // One the browser refuses leaves the element's own standing; and Firefox writes a registered length as zoomed, to be zoomed again in the box.
+  if (!CSS.supports(...declaration) || zoomOf(el) !== 1) {
+    return false;
+  }
+  const cut = CUT_SHORT.test(styleOf(el).fontSize);
+  return values.every(
+    (value) =>
+      !(
+        OWN_ONLY.test(value) ||
+        // The box's container is the box, which none of its own lengths are of.
+        OF_CONTAINER.test(value) ||
+        OF_LINE.test(value) ||
+        (cut && OF_FONT.test(value)) ||
+        (USED.test(longhand) && OF_PLACE.test(value)) ||
+        (REVERT.test(value) && !isBare(el, longhand))
+      )
+  );
+}
+
+/**
+ * What each try of one round on `el` (tune-inline.ts `roundsOf`) computes
+ * for its longhand, as {@link computedTogether} says it, with the element
+ * left as it stands wherever a box like it says the same: an inset or a
+ * line set on the element lays the page out again (22 ms in WebKit with
+ * 400 rows more in the rail), and again once it is put back.
+ */
+export function computedApart(
+  el: Element,
+  outside: ShadowRoot,
+  round: readonly Tried[]
+): string[] {
+  const alike = round.filter(isAlike);
+  const said = new Map<Tried, string>();
+  if (alike.length > 0) {
+    const declared = alike.flatMap((one) => [
+      one.declaration,
+      ...(one.beside ?? []),
+    ]);
+    const box = boxLike(
+      el,
+      outside,
+      declared.map(([, value]) => value)
+    );
+    const style = styleOf(el);
+    if (style.display === "inline") {
+      // WebKit rounds a block's margins to what it lays out, an inline's not.
+      box.style.setProperty("display", "inline", "important");
+    }
+    for (const name of LINE_STYLES) {
+      box.style.setProperty(name, style.getPropertyValue(name));
+    }
+    for (const [name, value] of declared) {
+      box.style.setProperty(name, value, "important");
+    }
+    const computed = styleOf(box);
+    for (const one of alike) {
+      said.set(one, computed.getPropertyValue(one.longhand));
+    }
+    box.remove();
+  }
+  const rest = round.filter((one) => !said.has(one));
+  for (const [at, value] of (rest.length > 0
+    ? computedTogether(rest)
+    : []
+  ).entries()) {
+    const one = rest[at];
+    if (one) {
+      said.set(one, value);
+    }
+  }
+  return round.map((one) => said.get(one) ?? "");
 }
