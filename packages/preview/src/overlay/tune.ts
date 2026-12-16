@@ -1978,6 +1978,21 @@ const shownAs = (
     : value;
 };
 
+/** Whether `el` shows `a` and `b`, values of `part`'s longhand, alike: each as it is shown ({@link shownAs}), compared as the property's value and not as text (tune-color.ts `sameOn`: one colour reads as `oklab()` in one place and `oklch()` in another). */
+const showsAlike = (
+  el: Element,
+  part: ChosenPart,
+  half: number | null,
+  a: string,
+  b: string
+): boolean =>
+  sameOn(
+    el,
+    part.longhand,
+    shownAs(part.property, half, a),
+    shownAs(part.property, half, b)
+  );
+
 /** Half of each element a radius change is drawn on, and its corners at rest no rounder than that: one rounded past half shows as half, so no step past it moves it. */
 function roundHalves(gate: Gate): void {
   for (const el of gate.drawn) {
@@ -3333,14 +3348,19 @@ export function startTune(deps: TuneDeps) {
       if (
         Object.hasOwn(source.preview.steps, each.token) &&
         each.value !== "" &&
-        (sideValue(
-          one,
-          outside,
-          source,
-          part.property,
+        !sameOn(
+          one.el,
           part.longhand,
-          each.token
-        ) ?? each.value) !== part.value
+          sideValue(
+            one,
+            outside,
+            source,
+            part.property,
+            part.longhand,
+            each.token
+          ) ?? each.value,
+          part.value
+        )
       ) {
         return each;
       }
@@ -3712,7 +3732,7 @@ export function startTune(deps: TuneDeps) {
 
   /**
    * The steps of `steps` that move nothing on this side of the element:
-   * those that give it what it shows now ({@link shownAs}), the step it
+   * those that give it what it shows now ({@link showsAlike}), the step it
    * stands on among them. A step that moves nothing is no change of the
    * part's, and nothing is written for it.
    */
@@ -3742,7 +3762,6 @@ export function startTune(deps: TuneDeps) {
     steps: readonly string[]
   ): string[] => {
     const half = part.property === "radius" ? halfOf(one) : null;
-    const now = shownAs(part.property, half, part.value);
     const resolved = one.steps.get(part.property) ?? [];
     return steps.filter((token) => {
       if (token === part.traced?.step) {
@@ -3754,7 +3773,8 @@ export function startTune(deps: TuneDeps) {
           ? resolved.find((each) => each.token === token)?.value
           : one.sides?.get(sideKey(part.longhand, text));
       return (
-        Boolean(value) && shownAs(part.property, half, value ?? "") === now
+        Boolean(value) &&
+        showsAlike(one.el, part, half, value ?? "", part.value)
       );
     });
   };
@@ -4820,13 +4840,14 @@ export function startTune(deps: TuneDeps) {
         ? (one.gates.get(proof.key)?.halves.get(one.el) ??
           shorterSide(one.el) / 2)
         : null;
-    const shown = (value: string) => shownAs(part.property, half, value);
-    const now = shown(settledPart(one.el, part));
+    const alike = (a: string, b: string) =>
+      showsAlike(one.el, part, half, a, b);
+    const now = settledPart(one.el, part);
     const target = targetOf(one, part, change, source);
-    if (target === undefined || now !== shown(part.value)) {
+    if (target === undefined || !alike(now, part.value)) {
       return null;
     }
-    return shown(target) === now
+    return alike(target, now)
       ? words.showsAlready
       : words.beaten(part.traced?.set ?? "");
   };
