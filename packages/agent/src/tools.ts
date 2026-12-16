@@ -11,6 +11,7 @@ import { homedir, platform, tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, sep } from "node:path";
 import type { PolicySettingsOrigin } from "@anthropic-ai/claude-agent-sdk";
 import { type Bounded, QUIET_MS } from "@cawco/core/bounded";
+import { CAWCO_ENV, readEnv } from "@cawco/core/cawco-env";
 import { boundedWhileLive, Unanswered } from "@cawco/core/effect/bounded";
 import { makeJoin } from "@cawco/core/effect/join";
 import { lookUntil } from "@cawco/core/effect/poll";
@@ -2309,8 +2310,9 @@ const failedWords = (
 
 /**
  * Puts `version` of a tool on, with the method {@link methodFor} chooses, or
- * says why not. What a method `needs` is never installed here: a machine
- * without it is told so ({@link noMethod}). A copy whose owner turned its
+ * says why not. A machine told to keep its tools as they are (core
+ * `CAWCO_ENV.keepTools`) runs no method at all. What a method `needs` is
+ * never installed here: a machine without it is told so ({@link noMethod}). A copy whose owner turned its
  * updates off ({@link switchedOff}) is left as it is, with why, and so is
  * one CawCo started an update of that is the person's by the time it would
  * run ({@link copyNow}).
@@ -2327,6 +2329,12 @@ const install = async (
   version: string | undefined,
   ask: InstallAsk
 ): Promise<ToolStatus> => {
+  if (readEnv(CAWCO_ENV.keepTools) === "1") {
+    return await settle(
+      spec,
+      await standing(spec, () => toolWords.kept(CAWCO_ENV.keepTools), undefined)
+    );
+  }
   const at = tracked(spec) ? await findCopy(spec) : undefined;
   const choice = await methodFor(spec, at, version, true);
   if ("refused" in choice) {

@@ -39,6 +39,13 @@ export const CAWCO_ENV = {
    */
   previewPorts: "CAWCO_PREVIEW_PORTS",
   machineId: "CAWCO_MACHINE_ID",
+  /**
+   * `1` leaves the tools on the machine as they are: its agent installs and
+   * updates none, the hub's own pass and a press alike (agent tools.ts
+   * `install`). A scratch machine runs on a person's computer and finds
+   * their Claude Code on its PATH, so it starts with it on.
+   */
+  keepTools: "CAWCO_KEEP_TOOLS",
   /** `1` stops the hub advertising itself over mDNS. */
   noMdns: "CAWCO_NO_MDNS",
   /**

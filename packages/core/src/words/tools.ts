@@ -30,6 +30,9 @@ const listed = (names: string[]): string =>
     : (names[0] ?? "");
 
 export const toolWords = {
+  /** The machine's agent runs with the variable that leaves every tool as it is (core `CAWCO_ENV.keepTools`). */
+  kept: (variable: string) =>
+    `${variable} in the environment CawCo runs in leaves this machine's tools as they are.`,
   /**
    * An install that stopped before it finished `runs` times in a row, each
    * time with the agent that ran it (a restart, an out-of-memory kill, a
