@@ -365,21 +365,27 @@
   <mark.glyph class="block size-icon-16 {mark.ink}" />
 {/snippet}
 
-<!-- A line: its mark's place, centred on its first line, its words, and
-     its chips on the column's end edge, the first on the words' first
+<!-- A line: its mark's place, centred on its first line (none in a list
+     whose head wears its mark, its words on the head's edge), its words,
+     and its chips on the column's end edge, the first on the words' first
      baseline and any other under it. -->
-{#snippet face(one: Line)}
+{#snippet face(one: Line, marked: boolean)}
   {@const chips = one.chips ?? []}
+  {#if marked}
+    <span
+      aria-hidden="true"
+      class="flex h-lh w-icon-16 flex-none items-center"
+      {@attach anchor(chips.length > 0 ? `${one.key}:lead` : one.key)}
+    >
+      {#if one.lead}
+        {@render look(one.lead)}
+      {/if}
+    </span>
+  {/if}
   <span
-    aria-hidden="true"
-    class="flex h-lh w-icon-16 flex-none items-center"
-    {@attach anchor(chips.length > 0 ? `${one.key}:lead` : one.key)}
+    class="flex min-w-0 flex-auto items-baseline gap-space-2 self-baseline"
+    {@attach !marked && chips.length === 0 && anchor(one.key)}
   >
-    {#if one.lead}
-      {@render look(one.lead)}
-    {/if}
-  </span>
-  <span class="flex min-w-0 flex-auto items-baseline gap-space-2 self-baseline">
     <span
       class={cn(
         "min-w-0 flex-auto text-pretty wrap-break-word",
@@ -416,7 +422,7 @@
   </span>
 {/snippet}
 
-{#snippet pressed(one: Line, tip: Record<string, unknown>)}
+{#snippet pressed(one: Line, tip: Record<string, unknown>, marked: boolean)}
   {#if one.href}
     <a
       {...tip}
@@ -426,7 +432,7 @@
       rel="noopener noreferrer"
       target="_blank"
     >
-      {@render face(one)}
+      {@render face(one, marked)}
     </a>
   {:else if one.open}
     <button
@@ -436,11 +442,11 @@
       onclick={one.open}
       type="button"
     >
-      {@render face(one)}
+      {@render face(one, marked)}
     </button>
   {:else}
     <div {...tip} class="flex items-start gap-space-2 py-space-1 text-tx">
-      {@render face(one)}
+      {@render face(one, marked)}
     </div>
   {/if}
 {/snippet}
@@ -448,7 +454,7 @@
 <!-- Lines of one kind, each pressed whole where it opens somewhere, its
      standing's words over its chips on hover and focus; its chips end on
      the column's end edge. -->
-{#snippet lines(list: Line[], name?: string, ink = "text-tx")}
+{#snippet lines(list: Line[], name?: string, ink = "text-tx", marked = true)}
   <ol
     aria-label={name}
     class="m-0 flex list-none flex-col gap-y-space-1 p-0 {ink}"
@@ -458,11 +464,11 @@
         {#if one.state}
           <Tip anchor={anchors[one.key]} label={one.state} lazy side="top">
             {#snippet children(tip)}
-              {@render pressed(one, tip)}
+              {@render pressed(one, tip, marked)}
             {/snippet}
           </Tip>
         {:else}
-          {@render pressed(one, {})}
+          {@render pressed(one, {}, marked)}
         {/if}
         <RowFault again={() => one.open?.()} reason={one.fault} />
       </li>
@@ -514,7 +520,7 @@
               >
               <span class="self-baseline">{group.name}</span>
             </h3>
-            {@render lines(group.list, group.name)}
+            {@render lines(group.list, group.name, "text-tx", false)}
           </section>
         {/each}
       </div>
