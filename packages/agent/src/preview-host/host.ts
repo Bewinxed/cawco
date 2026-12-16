@@ -22,12 +22,12 @@
  *   Feega's launcher starts Nuxt.
  *
  * The daemon writes this file, bundled, into the workspace's read-only dir
- * beside the loader and the Nuxt layer (agent preview-stamp.ts) and runs it
- * on the runtime the command would have run the toolchain on, with the plan
- * in {@link PREVIEW_PLAN_ENV}. It listens on the preview's port on the
- * boundary's loopback, which the preview bridge reaches; the daemon knows
- * it serves once that port listens. A start that fails ends it, its error
- * its last words.
+ * beside the stamp it imports, the loader and the Nuxt layer (agent
+ * preview-stamp.ts) and runs it on the runtime the command would have run
+ * the toolchain on, with the plan in {@link PREVIEW_PLAN_ENV}. It listens
+ * on the preview's port on the boundary's loopback, which the preview
+ * bridge reaches; the daemon knows it serves once that port listens. A
+ * start that fails ends it, its error its last words.
  */
 import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
