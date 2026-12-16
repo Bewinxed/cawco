@@ -2386,7 +2386,7 @@ const byAcceptance = (a: SendRecord, b: SendRecord): number =>
  * there (`acceptedAt`), anything else by when the harness stored it. None for
  * a placeholder that draws nothing here, or a row the harness gave no time.
  */
-const clockOf = (
+export const clockOf = (
   row: TranscriptBlock,
   records: Record<string, SendRecord>
 ): number | undefined => {
@@ -2402,10 +2402,15 @@ const clockOf = (
 /**
  * Where each anchored failure stands: after the last row its anchor names,
  * by id or by the frame the row came from (one assistant frame is several
- * rows). One whose anchor is not among `rows` is put nowhere.
+ * rows), and after what came under that row before the send was accepted
+ * ({@link clockOf}): an anchor is the last thing the harness said, and one
+ * of the hub's own lines (a return's recap) or a send read there since is
+ * no word of the harness's, so a message refused later stood above it. One
+ * whose anchor is not among `rows` is put nowhere.
  */
 function placeAnchored(
   rows: TranscriptBlock[],
+  records: Record<string, SendRecord>,
   anchored: Map<string, SendRecord[]>,
   put: (at: number, failed: SendRecord[]) => void
 ): void {
@@ -2417,10 +2422,19 @@ function placeAnchored(
       }
     }
   });
+  const clocks = rows.map((row) => clockOf(row, records));
   for (const [anchor, failed] of anchored) {
-    const at = lastAt.get(anchor);
-    if (at !== undefined) {
-      put(at, failed);
+    const named = lastAt.get(anchor);
+    if (named === undefined) {
+      continue;
+    }
+    for (const record of failed) {
+      const accepted = Date.parse(record.acceptedAt);
+      let at = named;
+      while ((clocks[at + 1] ?? accepted) < accepted) {
+        at += 1;
+      }
+      put(at, [record]);
     }
   }
 }
@@ -2502,7 +2516,7 @@ export function placeSends(
   const put = (at: number, failed: SendRecord[]): void => {
     after.set(at, [...(after.get(at) ?? []), ...failed]);
   };
-  placeAnchored(rows, anchored, put);
+  placeAnchored(rows, records, anchored, put);
   first.push(...placeDated(rows, records, dated, put));
 
   const placed: TranscriptBlock[] = first
