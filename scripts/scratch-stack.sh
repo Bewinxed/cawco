@@ -18,10 +18,13 @@
 #   TERM to this script, stops both, and every process any run of <scratch
 #   dir> started; a start first ends what an earlier run left running.
 set -euo pipefail
-repo=$(cd "$1" && pwd) dir=$2 port=$3 host=${4:-0.0.0.0}
+# The physical path: macOS links /tmp to /private/tmp, and a checkout served by
+# the link has SvelteKit's client import its components by a path Vite can't
+# resolve, so the page never hydrates.
+repo=$(cd "$1" && pwd -P) dir=$2 port=$3 host=${4:-0.0.0.0}
 hub_port=$((port + 1))
 mkdir -p "$dir/home"
-dir=$(cd "$dir" && pwd)
+dir=$(cd "$dir" && pwd -P)
 # Each process starts from an empty environment: a session's own (its
 # CAWCO_HUB_URL and credential, XDG_DATA_HOME and XDG_CONFIG_HOME) would point
 # the scratch hub at the machine's real data and config. SCRATCH_STACK_DIR
