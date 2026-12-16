@@ -2,9 +2,9 @@
  * The loader `next dev` runs on each of the project's own script files,
  * under Turbopack and under webpack, ahead of every other (./adapter.cjs
  * adds it): each element the file writes stamped with its own place, and
- * the map back to the file as written (stage-host stamp.ts). Bundled with
- * code-inspector's transform into one CommonJS file (stage-host build.ts
- * `buildNextStampLoader`), which Next's own Node loads from CawCo's install.
+ * the map back to the file as written (stage-host stamp.ts). Bundled into a
+ * CommonJS file (stage-host build.ts `buildNextStampLoader`), which Next's
+ * own Node loads from CawCo's install and which requires the stamp beside it.
  *
  * Its one option, `root`, is the project's dir: Turbopack takes a loader's
  * options only as JSON. A file it can't stamp is passed on as written, and
