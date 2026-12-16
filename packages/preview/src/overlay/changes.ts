@@ -46,7 +46,7 @@ import { readPins } from "@cawco/core/comments/model";
 import { artifact } from "./artifact";
 import type { InkChrome } from "./radial";
 import { steadyFrame } from "./steady-frame";
-import { coveredByFloat, onFloats, overlayTop } from "./top-layer";
+import { coveredByFloat, onFloats, overlayTop, standOn } from "./top-layer";
 
 /** A ring's ping, as `getAnimations()` names it. */
 const PING = "cawco-change-ping";
@@ -78,6 +78,8 @@ export interface Changes {
 interface Ring {
   box: HTMLDivElement;
   el: Anchorable | null;
+  /** Lets go of its anchor's rule (top-layer.ts `standOn`). */
+  letGo: () => void;
   name: string;
 }
 
@@ -162,6 +164,7 @@ export function startChanges(deps: ChangesDeps): Changes {
   /** Ring `ring` taken off the page at once. */
   function drop(ring: Ring) {
     ring.box.remove();
+    ring.letGo();
     if (ring.el) {
       nameOff(ring.el, ring.name);
     }
@@ -253,11 +256,9 @@ export function startChanges(deps: ChangesDeps): Changes {
     if (had) {
       return { ring: had, fresh: false };
     }
-    const ring: Ring = {
-      box: document.createElement("div"),
-      el: null,
-      name: anchorName(),
-    };
+    const box = document.createElement("div");
+    const name = anchorName();
+    const ring: Ring = { box, el: null, letGo: standOn(box, name), name };
     ring.box.setAttribute("data-change", anchor);
     const halo = document.createElement("div");
     halo.setAttribute("data-ping", "");

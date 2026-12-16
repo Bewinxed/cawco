@@ -441,9 +441,7 @@ export function elementsAt(
 ): (Element | null)[] {
   return points.map(([x, y]) => {
     const element =
-      document
-        .elementsFromPoint(x, y)
-        .find((hit) => !hit.closest(OVERLAY_OWN)) ?? null;
+      document.elementsFromPoint(x, y).find((hit) => !ownNode(hit)) ?? null;
     // In the file viewer, the spot holding the hit: a PDF's page, never a word its text layer draws.
     return markable(deepElementAt(element, x, y));
   });

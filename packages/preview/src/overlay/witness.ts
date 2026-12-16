@@ -104,6 +104,7 @@ const currentScriptOf = getterOf(Document.prototype, "currentScript");
 const { closest, getAttribute, hasAttribute, matches } = Element.prototype;
 const { contains } = Node.prototype;
 const { elementsFromPoint, querySelector } = Document.prototype;
+const { elementsFromPoint: elementsInRoot } = ShadowRoot.prototype;
 const { addEventListener } = EventTarget.prototype;
 const { postMessage: portPost, start: portStart } = MessagePort.prototype;
 const { postMessage: workerPost } = Worker.prototype;
@@ -250,6 +251,8 @@ const { stringify, parse } = JSON;
 const credits: Credits = new Map();
 /** The overlay's own elements (its layer's host): a press there names what stands under it. */
 const own: Element[] = [];
+/** The root every layer of the overlay's stands in (top-layer.ts), which the document's hits name by its host. */
+let layers: ShadowRoot | null = null;
 
 // The lists are read with the browser's own `some` and `find`, which index
 // them as they stand: an iterator a page installs on arrays never runs.
@@ -258,14 +261,26 @@ const isOwn = (el: Element): boolean =>
     call<boolean>(contains, mine, el)
   );
 
-/** What a pointer at the viewport's `x`, `y` lands on, under the overlay's own layer. */
-const underPoint = (x: number, y: number): Element | null =>
-  asElement(
-    call<unknown>(find, call(elementsFromPoint, doc, x, y), (hit: unknown) => {
+/** What a pointer at the viewport's `x`, `y` lands on, under the overlay's own layer: another layer's there (a pin's disc), else the page's. */
+const underPoint = (x: number, y: number): Element | null => {
+  const layered =
+    layers &&
+    call<unknown>(find, call(elementsInRoot, layers, x, y), (hit: unknown) => {
       const at = asElement(hit);
-      return at !== null && !isOwn(at);
-    })
+      return at !== null && call<boolean>(contains, layers, at) && !isOwn(at);
+    });
+  return asElement(
+    layered ??
+      call<unknown>(
+        find,
+        call(elementsFromPoint, doc, x, y),
+        (hit: unknown) => {
+          const at = asElement(hit);
+          return at !== null && at !== layers?.host;
+        }
+      )
   );
+};
 
 /** One entry of a press's JSON: `key`, and its credit's JSON (credit.ts `Credit`). */
 const entry = (key: string, creditJson: string): string =>
@@ -751,9 +766,10 @@ export const witness = {
   hear: (listener: (message: FromWorker) => void): void => {
     heard = listener;
   },
-  /** One of the overlay's own elements: a press on it names what stands under it. */
-  own: (el: Element): void => {
+  /** One of the overlay's own elements, in the root its layers stand in: a press on it names what stands under it. */
+  own: (el: Element, root: ShadowRoot): void => {
     own.push(el);
+    layers = root;
   },
   /** The Apple app hosts this page. */
   app: inApp,

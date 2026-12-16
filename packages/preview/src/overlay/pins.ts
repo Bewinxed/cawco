@@ -117,7 +117,7 @@ import {
   unpadFoot,
 } from "./scrollers";
 import { steadyFrame } from "./steady-frame";
-import { coveredByFloat, onFloats, overlayTop } from "./top-layer";
+import { coveredByFloat, onFloats, overlayTop, standOn } from "./top-layer";
 
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -138,8 +138,8 @@ const DRAFT_PIN = "draft";
 
 /**
  * The pills' styles, given every document a pill stands in (the page's,
- * a same-origin frame's) in its layer, unlayered so the page's own rules
- * never outrank them, each element of theirs reset first (`all: initial`).
+ * a same-origin frame's) in its layer, each element of theirs reset first
+ * (`all: initial`).
  * Each value a token gives is a custom property its layer carries
  * ({@link varsOf}); each row's point is its own (`--cawco-pin-x`,
  * `--cawco-pin-y`, percentages of its element's box from its start
@@ -516,8 +516,9 @@ export function startPins(deps: PinsDeps): Pins {
    * overlay's box in that document's top layer (top-layer.ts), after the
    * body and over every float the page shows, since a fixed box anchors
    * only to what comes before it ("acceptable anchor element",
-   * css-anchor-position-1 §3.2), and is the overlay's own (ink.ts
-   * `OVERLAY_OWN`), so what it writes is never read as the page changing.
+   * css-anchor-position-1 §3.2), in that box's own root, so no rule of the
+   * page's reaches a pill and what it writes is never read as the page
+   * changing.
    */
   const layerIn = (doc: Document): HTMLElement => {
     let held = layers.get(doc);
@@ -1251,7 +1252,12 @@ export function startPins(deps: PinsDeps): Pins {
   /** Each row's box on the page, by the element it stands on, the anchor name that element takes for it, and the point it stands on there (fractions of its box, from its left and top). */
   const rows = new Map<
     Anchorable,
-    { box: HTMLElement; name: string; point: { x: number; y: number } }
+    {
+      box: HTMLElement;
+      letGo: () => void;
+      name: string;
+      point: { x: number; y: number };
+    }
   >();
   /** The row of pills on the page as a whole, at the viewport's corner. */
   const pageRow = document.createElement("cawco-pin-group");
@@ -1264,8 +1270,7 @@ export function startPins(deps: PinsDeps): Pins {
       const name = anchorName();
       nameOn(row.anchor, name);
       const box = row.anchor.ownerDocument.createElement("cawco-pin-group");
-      box.style.setProperty("position-anchor", name);
-      kept = { box, name, point: row.point };
+      kept = { box, letGo: standOn(box, name), name, point: row.point };
       rows.set(row.anchor, kept);
     }
     kept.point = row.point;
@@ -1289,9 +1294,10 @@ export function startPins(deps: PinsDeps): Pins {
 
   /** The rows no draw stands now let go: off the page, and their names off their elements. */
   const letGoRows = (standing: Set<Anchorable>) => {
-    for (const [anchor, { box, name }] of rows) {
+    for (const [anchor, { box, letGo, name }] of rows) {
       if (!standing.has(anchor)) {
         box.remove();
+        letGo();
         nameOff(anchor, name);
         rows.delete(anchor);
       }
@@ -1814,7 +1820,6 @@ export function startPins(deps: PinsDeps): Pins {
 
   return {
     layer,
-    room,
     draw,
     open,
     pointOn,
