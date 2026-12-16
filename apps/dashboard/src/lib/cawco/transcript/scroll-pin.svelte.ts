@@ -359,7 +359,6 @@ export class ScrollPin {
       return;
     }
     this.lastTop = offset;
-    this.giveRoomBack(this.scroller, offset);
     // A far landing's scroll: what it left and the screen above follow.
     if (this.#host.mounted.narrow) {
       this.#host.mounted.catchUpRest();
@@ -384,10 +383,19 @@ export class ScrollPin {
     // held, the page before them is asked for.
     this.#host.older.askOlder(this.lastTop - this.listStart);
     if (this.#host.jumper.jumping) {
+      this.giveRoomBack(this.scroller, offset);
       this.#host.jumper.jumpScrolled(this.scroller);
       return;
     }
     const whose = this.whoseScroll(offset, shrank, height);
+    // A room held under the reader is theirs to scroll out of. Any other
+    // scroll (virtua's for rows measured above the view, the view held for
+    // them, a clamp) is read against a list that has not caught up with it:
+    // virtua's for a recap's lines put in above the reader read them 86px
+    // out of the room, gave it back, and the view clamped 262px up the list.
+    if (whose === "reader") {
+      this.giveRoomBack(this.scroller, offset);
+    }
     // Where the rows on screen are held away from the tail (ListWhole
     // `holdView`): seen at the reader's scroll and at this component's own,
     // and at no other (a smooth scroll to a row, a clamp), which its hold
@@ -651,7 +659,19 @@ export class ScrollPin {
     Math.max(this.#host.parkedHeight, this.heldRoom)
   );
 
-  /** A room held open under a reader gives itself back as they scroll out of it (to `offset`), never under them. */
+  /**
+   * The view held for a reader away from the tail (ListWhole `holdView`)
+   * reaches `short` px past the scroller's end: the room under the list
+   * holds that much more, so it is reached and not clamped. What stands
+   * under the list besides the card's room (the composer's rows, the tray
+   * row) gives up its height as the card goes too.
+   */
+  holdRoomFor(short: number): void {
+    const room = this.parkedRoom?.getBoundingClientRect().height ?? 0;
+    this.heldRoom = Math.max(this.heldRoom, room + short);
+  }
+
+  /** A room held open under a reader gives itself back as they scroll out of it (to `offset`), never under them: read at their own scroll alone (`readScroll`). */
   giveRoomBack(node: HTMLElement, offset: number): void {
     if (this.heldRoom > 0) {
       const into = offset - this.#listEnd(node);
