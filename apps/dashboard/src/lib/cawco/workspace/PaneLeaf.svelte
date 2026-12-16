@@ -573,143 +573,152 @@
     ></div>
   {/if}
 
-  <!-- Every open conversation has a slot, built in the background. Where
-       the strip can be swiped, the two neighbours are also painted, parked
-       either side, so a swipe reveals a current transcript; a pointer
-       cannot swipe, so elsewhere only the active pane is shown. The ones a
-       committed swipe or a tap brings into reach are painted once its
-       settle runs, and a tap that jumps along the strip keeps the pane it
-       left painted until it lands (gesture.svelte.ts, `veiled`, `leaving`). -->
-  <!-- Parked by delta, flush, so the seam between two panes never shows. The
-       swipe writes its travel inline over these and clears it after; only a
-       pane that can be seen is promised to the compositor. Swipe groups
-       only. A desktop pane is never parked or promoted: a transcript held on
-       its own GPU layer cannot snap its text to the pixel grid, and wherever
-       the rail's width leaves the pane on a fractional x the whole
-       transcript reads soft and hazy. The switch glide promotes the pane
-       only for its 260ms. -->
+  <!-- What stands under the strip: the conversations, and the composer over
+       them. The composer's column runs from this box's top, so nothing it
+       stands up (the return's recap, a grown ask, a layer) reaches the strip
+       or the phone's bar floating over it. -->
   <div
-    data-slot="stack"
-    data-swipe={parks || undefined}
-    class="group/stack relative flex min-h-0 min-w-0 flex-auto overflow-hidden"
-    style:--park-left="translate3d(-100%, 0, 0)"
-    style:--park-here="translate3d(0, 0, 0)"
-    style:--park-right="translate3d(100%, 0, 0)"
-    data-drop-leaf={leaf.id}
-    bind:this={stack}
-    use:swipe.action={swipeable}
-    use:paneDropTarget={leaf.id}
+    data-slot="under-strip"
+    class="relative flex min-h-0 min-w-0 flex-auto flex-col"
   >
-    {#each mounted as paneId (paneId)}
-      {@const isActive = paneId === viewId}
-      {@const delta = deltaOf(paneId)}
-      {@const shown =
-        isActive ||
-        (parks &&
-          ((Math.abs(delta) <= 1 && !swipe.veiled.includes(paneId)) ||
-            paneId === swipe.leaving))}
-      {@const laidOut = settling.has(paneId) || warm.holds(leaf.id, paneId)}
-      <!-- Inert only where it is drawn and not the one being worked in: a
-           swipe's neighbours. A pane put away is out of reach already —
-           skipped content "must not be accessible to user-agent features,
-           such as find-in-page, tab-order navigation, etc., nor be selectable
-           or focusable" (`content-visibility: hidden`, `.pane-hidden`) — and a
-           pane laid out off screen is hidden (`.pane-settling`). Said again
-           with `inert`, an inherited style (CSS `interactivity`), every switch
-           set and lifted it on two panes, restyling each of their elements. -->
-      <!-- Put away, it is also `data-offscreen` (motion/rest.ts): a skipped
-           subtree still runs its loops, and a skeleton's sweep went on in a
-           pane put away (tab-return, leg 3), so design.css's rest rule takes
-           them off the animation path. Set
-           and lifted with `.pane-hidden`, in the one update that already
-           restyles the pane whole; the skip holds back that
-           restyle under it, so the pane asks its loops' style once it has
-           painted (`holdSkipped`). Laid out off screen (`.pane-settling`:
-           its transcript built and not yet drawn) it is `data-offscreen`
-           too: invisible, its veil's skeletons pulsed on, each one restyled
-           every frame (3-5ms of style a frame, when every pane still to
-           draw was laid out, a dozen at once for the first half minute of
-           a 29-tab layout). -->
-      <div
-        data-pane-settling={(!shown && laidOut) || undefined}
-        data-pane-hidden={!(shown || laidOut) || undefined}
-        data-offscreen={!shown || undefined}
-        data-slot="pane"
-        class="absolute inset-0 flex group-data-swipe/stack:not-data-pane-hidden:not-data-pane-settling:will-change-transform group-data-swipe/stack:delta-minus-1:transform-(--park-left) group-data-swipe/stack:delta-0:transform-(--park-here) group-data-swipe/stack:delta-1:transform-(--park-right) data-pane-hidden:pointer-events-none data-pane-hidden:content-visibility-hidden data-pane-settling:invisible"
-        data-delta={delta}
-        data-pane={paneId}
-        inert={shown && !isActive && paneId !== outgoing}
-        use:slot={{
-          id: paneId,
-          front: {
-            shown,
-            active: isActive,
-            focused: isActive && isFocusedLeaf,
-          },
-        }}
-        {@attach holdSkipped(!(shown || laidOut))}
-        {@attach land(() => (isActive ? `pane:${paneId}` : undefined), {
-          mode: "clip",
-        })}
-      >
-        {#if projectOfTab(paneId)}
-          <!-- A project's tab: its page, drawn here while it is shown and
-               read again as it comes back, as it was left (ProjectPage
-               `here`); the server's read of the page entered at claimed
-               once (project-seed.ts). -->
-          {#if shown}
-            {@const projectId = projectOfTab(paneId) ?? ""}
-            {@const ProjectPage = (await projectPage()).default}
-            <div class="flex min-h-0 min-w-0 flex-1 flex-col">
-              <RegionBoundary face="page" part="page">
-                <ProjectPage
-                  front={isActive && seen}
-                  {projectId}
-                  seed={seedFor(projectId)}
-                />
-              </RegionBoundary>
-            </div>
+    <!-- Every open conversation has a slot, built in the background. Where
+         the strip can be swiped, the two neighbours are also painted, parked
+         either side, so a swipe reveals a current transcript; a pointer
+         cannot swipe, so elsewhere only the active pane is shown. The ones a
+         committed swipe or a tap brings into reach are painted once its
+         settle runs, and a tap that jumps along the strip keeps the pane it
+         left painted until it lands (gesture.svelte.ts, `veiled`, `leaving`). -->
+    <!-- Parked by delta, flush, so the seam between two panes never shows. The
+         swipe writes its travel inline over these and clears it after; only a
+         pane that can be seen is promised to the compositor. Swipe groups
+         only. A desktop pane is never parked or promoted: a transcript held on
+         its own GPU layer cannot snap its text to the pixel grid, and wherever
+         the rail's width leaves the pane on a fractional x the whole
+         transcript reads soft and hazy. The switch glide promotes the pane
+         only for its 260ms. -->
+    <div
+      data-slot="stack"
+      data-swipe={parks || undefined}
+      class="group/stack relative flex min-h-0 min-w-0 flex-auto overflow-hidden"
+      style:--park-left="translate3d(-100%, 0, 0)"
+      style:--park-here="translate3d(0, 0, 0)"
+      style:--park-right="translate3d(100%, 0, 0)"
+      data-drop-leaf={leaf.id}
+      bind:this={stack}
+      use:swipe.action={swipeable}
+      use:paneDropTarget={leaf.id}
+    >
+      {#each mounted as paneId (paneId)}
+        {@const isActive = paneId === viewId}
+        {@const delta = deltaOf(paneId)}
+        {@const shown =
+          isActive ||
+          (parks &&
+            ((Math.abs(delta) <= 1 && !swipe.veiled.includes(paneId)) ||
+              paneId === swipe.leaving))}
+        {@const laidOut = settling.has(paneId) || warm.holds(leaf.id, paneId)}
+        <!-- Inert only where it is drawn and not the one being worked in: a
+             swipe's neighbours. A pane put away is out of reach already —
+             skipped content "must not be accessible to user-agent features,
+             such as find-in-page, tab-order navigation, etc., nor be selectable
+             or focusable" (`content-visibility: hidden`, `.pane-hidden`) — and a
+             pane laid out off screen is hidden (`.pane-settling`). Said again
+             with `inert`, an inherited style (CSS `interactivity`), every switch
+             set and lifted it on two panes, restyling each of their elements. -->
+        <!-- Put away, it is also `data-offscreen` (motion/rest.ts): a skipped
+             subtree still runs its loops, and a skeleton's sweep went on in a
+             pane put away (tab-return, leg 3), so design.css's rest rule takes
+             them off the animation path. Set
+             and lifted with `.pane-hidden`, in the one update that already
+             restyles the pane whole; the skip holds back that
+             restyle under it, so the pane asks its loops' style once it has
+             painted (`holdSkipped`). Laid out off screen (`.pane-settling`:
+             its transcript built and not yet drawn) it is `data-offscreen`
+             too: invisible, its veil's skeletons pulsed on, each one restyled
+             every frame (3-5ms of style a frame, when every pane still to
+             draw was laid out, a dozen at once for the first half minute of
+             a 29-tab layout). -->
+        <div
+          data-pane-settling={(!shown && laidOut) || undefined}
+          data-pane-hidden={!(shown || laidOut) || undefined}
+          data-offscreen={!shown || undefined}
+          data-slot="pane"
+          class="absolute inset-0 flex group-data-swipe/stack:not-data-pane-hidden:not-data-pane-settling:will-change-transform group-data-swipe/stack:delta-minus-1:transform-(--park-left) group-data-swipe/stack:delta-0:transform-(--park-here) group-data-swipe/stack:delta-1:transform-(--park-right) data-pane-hidden:pointer-events-none data-pane-hidden:content-visibility-hidden data-pane-settling:invisible"
+          data-delta={delta}
+          data-pane={paneId}
+          inert={shown && !isActive && paneId !== outgoing}
+          use:slot={{
+            id: paneId,
+            front: {
+              shown,
+              active: isActive,
+              focused: isActive && isFocusedLeaf,
+            },
+          }}
+          {@attach holdSkipped(!(shown || laidOut))}
+          {@attach land(() => (isActive ? `pane:${paneId}` : undefined), {
+            mode: "clip",
+          })}
+        >
+          {#if projectOfTab(paneId)}
+            <!-- A project's tab: its page, drawn here while it is shown and
+                 read again as it comes back, as it was left (ProjectPage
+                 `here`); the server's read of the page entered at claimed
+                 once (project-seed.ts). -->
+            {#if shown}
+              {@const projectId = projectOfTab(paneId) ?? ""}
+              {@const ProjectPage = (await projectPage()).default}
+              <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+                <RegionBoundary face="page" part="page">
+                  <ProjectPage
+                    front={isActive && seen}
+                    {projectId}
+                    seed={seedFor(projectId)}
+                  />
+                </RegionBoundary>
+              </div>
+            {/if}
+          {:else}
+            <!-- A conversation: the server draws its pane here as a root of
+                 its own (ServedRoot), which PaneHost hydrates on these nodes
+                 and docks; a pane opened later PaneHost mounts. -->
+            <ServedRoot
+              boxClass={PANE_BOX}
+              component={PaneRoot}
+              context={paneContext}
+              idPrefix={servedPrefix(paneKey(paneId))}
+              key={paneKey(paneId)}
+              rendered={() => served?.settle(paneId)}
+              props={paneProps(paneId, {
+                front: () => ({
+                  shown,
+                  active: isActive,
+                  focused: isActive && isFocusedLeaf,
+                }),
+                held: () => true,
+                tail: () =>
+                  servedTails.find((tail) => tail.viewId === paneId) ?? null,
+              })}
+            />
           {/if}
-        {:else}
-          <!-- A conversation: the server draws its pane here as a root of
-               its own (ServedRoot), which PaneHost hydrates on these nodes
-               and docks; a pane opened later PaneHost mounts. -->
-          <ServedRoot
-            boxClass={PANE_BOX}
-            component={PaneRoot}
-            context={paneContext}
-            idPrefix={servedPrefix(paneKey(paneId))}
-            key={paneKey(paneId)}
-            rendered={() => served?.settle(paneId)}
-            props={paneProps(paneId, {
-              front: () => ({
-                shown,
-                active: isActive,
-                focused: isActive && isFocusedLeaf,
-              }),
-              held: () => true,
-              tail: () =>
-                servedTails.find((tail) => tail.viewId === paneId) ?? null,
-            })}
-          />
-        {/if}
-      </div>
-    {/each}
-  </div>
+        </div>
+      {/each}
+    </div>
 
-  <!-- Outside the stack the swipe moves, over the transcript's share of the
-       group: a side preview beside the transcript keeps the rest. The
-       composer's root (DockComposer), drawn here by the server and hydrated
-       in its pane's task (PaneHost), as the pane lends it its binding. -->
-  <OwnRoot
-    about="Group composer"
-    boxClass="contents"
-    component={DockComposer}
-    failed={regionFailed}
-    key="composer:{leaf.id}"
-    live={composing}
-    props={dockLive}
-    served={servedDock ?? Promise.resolve(null)}
-    part="composer-root"
-  />
+    <!-- Outside the stack the swipe moves, over the transcript's share of the
+         group: a side preview beside the transcript keeps the rest. The
+         composer's root (DockComposer), drawn here by the server and hydrated
+         in its pane's task (PaneHost), as the pane lends it its binding. -->
+    <OwnRoot
+      about="Group composer"
+      boxClass="contents"
+      component={DockComposer}
+      failed={regionFailed}
+      key="composer:{leaf.id}"
+      live={composing}
+      props={dockLive}
+      served={servedDock ?? Promise.resolve(null)}
+      part="composer-root"
+    />
+  </div>
 </LadderRoot>

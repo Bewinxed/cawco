@@ -235,42 +235,50 @@
     >
       <PaneTabs {leaf} />
       <div
-        class="relative flex min-h-0 min-w-0 flex-auto overflow-hidden"
-        data-slot="stack"
+        data-slot="under-strip"
+        class="relative flex min-h-0 min-w-0 flex-auto flex-col"
       >
-        {#key replay}
-          <div class="absolute inset-0 flex" data-slot="pane">
-            <SessionPane
-              active
-              browsing={null}
-              browsingCwd=""
-              browsingHarness="claude"
-              focused
-              viewId={ID}
-              visible
+        <div
+          class="relative flex min-h-0 min-w-0 flex-auto overflow-hidden"
+          data-slot="stack"
+        >
+          {#key replay}
+            <div class="absolute inset-0 flex" data-slot="pane">
+              <SessionPane
+                active
+                browsing={null}
+                browsingCwd=""
+                browsingHarness="claude"
+                focused
+                viewId={ID}
+                visible
+              />
+            </div>
+          {/key}
+        </div>
+        {#if lent}
+          <!-- The composer's box, as PaneLeaf docks it over the transcript. -->
+          <div
+            class="pointer-events-none absolute inset-0 z-1"
+            data-slot="dock"
+          >
+            <Composer
+              fleet={composerFleet}
+              {...composerOf(lent)}
+              showing={ID}
+              trayRows={[
+                {
+                  delegatesOf: lent.delegatesOf,
+                  id: ID,
+                  prompts: lent.prompts,
+                  recap: lent.recap,
+                  trayStands: lent.trayStands,
+                },
+              ]}
             />
           </div>
-        {/key}
+        {/if}
       </div>
-      {#if lent}
-        <!-- The composer's box, as PaneLeaf docks it over the transcript. -->
-        <div class="pointer-events-none absolute inset-0 z-1" data-slot="dock">
-          <Composer
-            fleet={composerFleet}
-            {...composerOf(lent)}
-            showing={ID}
-            trayRows={[
-              {
-                delegatesOf: lent.delegatesOf,
-                id: ID,
-                prompts: lent.prompts,
-                recap: lent.recap,
-                trayStands: lent.trayStands,
-              },
-            ]}
-          />
-        </div>
-      {/if}
     </div>
   </LadderRoot>
 </div>

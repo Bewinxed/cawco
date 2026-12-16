@@ -331,47 +331,52 @@
   <LadderRoot data-slot="leaf">
     <PaneTabs {leaf} />
     <div
-      data-slot="stack"
-      class="relative flex min-h-0 min-w-0 flex-auto overflow-hidden"
+      data-slot="under-strip"
+      class="relative flex min-h-0 min-w-0 flex-auto flex-col"
     >
-      <div data-slot="pane" class="absolute inset-0 flex">
-        <SessionPane
-          active
-          browsing={null}
-          browsingCwd=""
-          browsingHarness="claude"
-          focused
-          viewId={ID}
-          visible
-        />
-      </div>
-    </div>
-    {#if lent}
-      <!-- The composer's box, as PaneLeaf docks it: over the transcript's
-           share, and put away with the transcript when a side surface
-           expands over the whole conversation. -->
       <div
-        data-slot="dock"
-        data-pane-leaf-away={lent.transcriptShare === 0 || undefined}
-        class="pointer-events-none absolute inset-y-0 start-0 z-1 w-(--share) data-pane-leaf-away:invisible"
-        inert={lent.transcriptShare === 0}
-        style:--share="{lent.transcriptShare * 100}%"
+        data-slot="stack"
+        class="relative flex min-h-0 min-w-0 flex-auto overflow-hidden"
       >
-        <Composer
-          fleet={composerFleet}
-          {...composerOf(lent)}
-          showing={ID}
-          trayRows={[
-            {
-              delegatesOf: lent.delegatesOf,
-              id: ID,
-              prompts: lent.prompts,
-              recap: lent.recap,
-              trayStands: lent.trayStands,
-            },
-          ]}
-        />
+        <div data-slot="pane" class="absolute inset-0 flex">
+          <SessionPane
+            active
+            browsing={null}
+            browsingCwd=""
+            browsingHarness="claude"
+            focused
+            viewId={ID}
+            visible
+          />
+        </div>
       </div>
-    {/if}
+      {#if lent}
+        <!-- The composer's box, as PaneLeaf docks it: over the transcript's
+             share, and put away with the transcript when a side surface
+             expands over the whole conversation. -->
+        <div
+          data-slot="dock"
+          data-pane-leaf-away={lent.transcriptShare === 0 || undefined}
+          class="pointer-events-none absolute inset-y-0 start-0 z-1 w-(--share) data-pane-leaf-away:invisible"
+          inert={lent.transcriptShare === 0}
+          style:--share="{lent.transcriptShare * 100}%"
+        >
+          <Composer
+            fleet={composerFleet}
+            {...composerOf(lent)}
+            showing={ID}
+            trayRows={[
+              {
+                delegatesOf: lent.delegatesOf,
+                id: ID,
+                prompts: lent.prompts,
+                recap: lent.recap,
+                trayStands: lent.trayStands,
+              },
+            ]}
+          />
+        </div>
+      {/if}
+    </div>
   </LadderRoot>
 </div>

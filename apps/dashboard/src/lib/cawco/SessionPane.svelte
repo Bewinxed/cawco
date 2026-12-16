@@ -2517,11 +2517,13 @@
       </p>
     {:else if docked && writable}
       <!-- No group lends a docked pane a composer: it draws its own, where
-           the group's stands (PaneLeaf `.dock`), over the pane, taking no
-           press but the composer's own. -->
+           the group's stands (PaneLeaf `.dock`), over the pane from the foot
+           of the panel's bar (`headRoom`, as the transcript clears it),
+           taking no press but the composer's own. -->
       <div
         data-slot="composer-dock"
-        class="absolute inset-0 z-1 pointer-events-none"
+        class="absolute inset-x-0 top-bar-room bottom-0 z-1 pointer-events-none"
+        style:--bar-room={docked.headRoom ?? "0px"}
       >
         <RegionBoundary face="composer" part="composer">
           {@render ownComposer()}
