@@ -159,6 +159,7 @@ import {
 import { hold, isHeld } from "./hold";
 import { heardFromHost, toHost } from "./host-origin";
 import {
+  changesPage,
   contentNearIn,
   keepFoot,
   OVERLAY_OWN,
@@ -2540,7 +2541,7 @@ const wordsAlone = (record: MutationRecord): boolean =>
  * read for what they may make an anchor find ({@link heardChanges}).
  */
 const tally = (records: MutationRecord[]) => {
-  const page = records.filter((record) => !ownNode(record.target));
+  const page = records.filter(changesPage);
   if (page.length > 0) {
     changesSeen += 1;
     heardChanges(page);
@@ -2561,7 +2562,7 @@ const restyles = (record: MutationRecord): boolean => {
 };
 /** Lets go of the kept positions (frames.ts `positionOf`) when one of the page's own `records` may restyle it; whether one did. */
 const forgetIfRestyled = (records: MutationRecord[]): boolean => {
-  if (records.some((record) => !ownNode(record.target) && restyles(record))) {
+  if (records.some((record) => changesPage(record) && restyles(record))) {
     forgetPositions();
     return true;
   }
@@ -2595,7 +2596,7 @@ const positionsNow = () => restyledNow(restyled.takeRecords());
  * How tall the page's own foot bar stands over the viewport's foot, px: a
  * box under any of three points along the viewport's last pixel row that
  * no scroll moves (a decision page's Send, an app's tab bar), the overlay's
- * own nodes left out; 0 for none ({@link footBarTop}). Told to the host
+ * own nodes left out; 0 for none ({@link footBarOver}). Told to the host
  * (`cawco:page-foot`) as it changes, so what the host floats over the
  * page's foot (Changed since you looked, a tab's own mode capsule) stands
  * clear of it. Read in the next frame after what can change it
@@ -2605,15 +2606,21 @@ function pageFootNow(): number {
   forgetIfRestyled(restyled.takeRecords());
   const y = innerHeight - 1;
   let top = innerHeight;
+  const readOff = new Set<Element>();
   for (const share of [0.25, 0.5, 0.75]) {
     for (const el of document.elementsFromPoint(innerWidth * share, y)) {
       if (ownNode(el)) {
         continue;
       }
-      top = Math.min(top, footBarTop(el));
+      const foot = footBarOver(el);
+      top = Math.min(top, foot.top);
+      if (foot.by) {
+        readOff.add(foot.by);
+      }
       break;
     }
   }
+  hearFootBoxes(readOff);
   return Math.max(0, Math.round(innerHeight - top));
 }
 
@@ -2621,8 +2628,33 @@ function pageFootNow(): number {
 const barAtFoot = (box: DOMRect): boolean =>
   box.bottom >= innerHeight - 1 && box.height < innerHeight / 2;
 
+/** The boxes the foot was last read off ({@link footBarOver}'s `by`), each heard as it changes size. */
+const footBoxes = new Set<Element>();
 /**
- * The top of the foot bar `el` stands in, px, else the viewport's height:
+ * A bar grows with nothing written to the page that tells it (a message
+ * field taller by the line typed into it, a face that came): its size says
+ * so. Watched anew only where the boxes are others than the last read's: a
+ * box newly watched reports once, and so is read once more.
+ */
+const footSized = new ResizeObserver(tellPageFoot);
+function hearFootBoxes(now: ReadonlySet<Element>) {
+  for (const box of footBoxes) {
+    if (!now.has(box)) {
+      footBoxes.delete(box);
+      footSized.unobserve(box);
+    }
+  }
+  for (const box of now) {
+    if (!footBoxes.has(box)) {
+      footBoxes.add(box);
+      footSized.observe(box);
+    }
+  }
+}
+
+/**
+ * The top of the foot bar `el` stands in, px, else the viewport's height,
+ * and the box that says so (`by`; null where none does):
  * the first fixed or sticky box round it; or, where nothing round it
  * scrolls (no scroller whose content overflows it, and the page itself
  * fits its viewport), the outermost box round it that stands on the foot as
@@ -2632,24 +2664,24 @@ const barAtFoot = (box: DOMRect): boolean =>
  * over it) is the overlay's, never the page's height: counted, the room
  * made for what floats over the bar hid the bar from its own measure.
  */
-function footBarTop(el: Element): number {
-  let bar: DOMRect | null = null;
+function footBarOver(el: Element): { by: Element | null; top: number } {
+  let bar: { by: Element; top: number } | null = null;
   for (let at: Element | null = el; at; at = at.parentElement) {
     const box = at.getBoundingClientRect();
     if (pinnedToView(at)) {
-      return barAtFoot(box) ? box.top : innerHeight;
+      return { by: at, top: barAtFoot(box) ? box.top : innerHeight };
     }
     if (scrollsContent(at) && at.scrollHeight > at.clientHeight) {
-      return innerHeight;
+      return { by: at, top: innerHeight };
     }
     if (barAtFoot(box)) {
-      bar = box;
+      bar = { by: at, top: box.top };
     }
   }
   const root = document.scrollingElement ?? document.documentElement;
   return bar && root.scrollHeight - roomUnderFoot() <= root.clientHeight
-    ? bar.top
-    : innerHeight;
+    ? bar
+    : { by: bar?.by ?? null, top: innerHeight };
 }
 let pageFootTold = -1;
 let pageFootAsked = false;
@@ -2678,9 +2710,10 @@ function tellPageFoot() {
 }
 /*
  * What can change the foot: the page's style or elements (`restyled`, above),
- * the viewport's size, a load (the page's, a stylesheet's, an image's), a
- * transition or animation settling where a class change sent it, the host's
- * hello, and a scroll's end. A fixed bar stands where a scroll leaves it; a
+ * the size of the box it was read off (`footSized`), the viewport's size, a
+ * load (the page's, a stylesheet's, an image's), a transition or animation
+ * settling where a class change sent it, the host's hello, and a scroll's
+ * end. A fixed bar stands where a scroll leaves it; a
  * sticky one sticks or comes free by where the page is scrolled, read once
  * the scroll, the page's or any scroller's, has come to rest.
  */
@@ -4973,6 +5006,7 @@ answerEmbedder({
   at: contentAt,
   near: nearestContent,
   chain: chainOf,
+  changes: changesPage,
   locate,
   own: (node) =>
     !!(

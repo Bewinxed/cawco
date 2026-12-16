@@ -133,10 +133,12 @@ export interface EmbeddedDeps {
   at: (x: number, y: number) => Element | null;
   /** What a press on `el` may stand on, `el` first, the page's root last (page.ts `chainOf`). */
   chain: (el: Element) => Element[];
+  /** Whether a record of the page's may change what it draws, or where (ink.ts `changesPage`). */
+  changes: (record: MutationRecord) => boolean;
   locate: (anchor: PageAnchor) => AnchorFound<Element> | null;
   /** The content nearest the viewport's `x`, `y`, however far, for a mark that must move with what it covers (page.ts `nearestContent`). */
   near: (x: number, y: number) => Element | null;
-  /** Whether a node is the overlay's own: its changes move nothing the page asked of. */
+  /** Whether a node is the overlay's own, which shows nothing of the page's. */
   own: (node: Node) => boolean;
   /**
    * The embed's picture of `box`, its viewport's px, as a mark's picture is
@@ -322,7 +324,7 @@ export function answerEmbedder(deps: EmbeddedDeps): void {
     document.fonts?.addEventListener("loadingdone", moved);
     new ResizeObserver(moved).observe(document.documentElement);
     new MutationObserver((records) => {
-      if (records.some((record) => !deps.own(record.target))) {
+      if (records.some(deps.changes)) {
         moved();
       }
     }).observe(document, {
@@ -333,7 +335,7 @@ export function answerEmbedder(deps: EmbeddedDeps): void {
     });
   }
   window.parent.postMessage({ type: EMBEDDED }, "*");
-  tellDrawn(deps.own);
+  tellDrawn(deps);
 }
 
 /** The origin that asked {@link tellLaid}, where each layout goes; null before any asked. */
@@ -457,7 +459,10 @@ export function tellBroken(): void {
  * core `PreviewDown` `crashed`), what it threw as its why, and draws why in
  * its place rather than a blank frame.
  */
-function tellDrawn(own: (node: Node) => boolean): void {
+function tellDrawn({
+  changes,
+  own,
+}: Pick<EmbeddedDeps, "changes" | "own">): void {
   const arriving = tellArriving();
   const start = () => {
     const tell = () => {
@@ -473,12 +478,12 @@ function tellDrawn(own: (node: Node) => boolean): void {
     }
     broke = thrownBeforeLoad();
     tellBroken();
-    const changes = new MutationObserver((records) => {
-      if (records.some((record) => !own(record.target)) && tell()) {
-        changes.disconnect();
+    const drawing = new MutationObserver((records) => {
+      if (records.some(changes) && tell()) {
+        drawing.disconnect();
       }
     });
-    changes.observe(document.documentElement, {
+    drawing.observe(document.documentElement, {
       attributes: true,
       characterData: true,
       childList: true,
