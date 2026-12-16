@@ -4408,6 +4408,10 @@
     flex-direction: column;
     inset: auto;
     pointer-events: none;
+    /* Held at the size its surface's tween lands on (motion/morph
+       `placed`), as its style, so it is placed for that size. */
+    inline-size: var(--kit-held-inline, auto);
+    block-size: var(--kit-held-block, auto);
 
     & > [data-state] {
       min-block-size: 0;

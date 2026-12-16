@@ -656,23 +656,28 @@ export function morph({
             { duration: 0, fill: "forwards" }
           )
         );
-        // The layer's box round it held at the end size (`placed`):
-        // its `min-width: max-content` let go, so the box inside it is
-        // free to pass through every size.
+        // The layer's box round it held at the end size (`placed`), so the
+        // box inside it is free to pass through every size: by the box's
+        // own sizes (design.css `--kit-held-inline`, `--kit-held-block`),
+        // which are its style, so the engine chooses where it stands for
+        // that size as it opens. Held by an animation instead, the size
+        // was no style of the box's to Chromium and WebKit, which kept the
+        // side the box last stood on and only shifted it: the permission
+        // picker opened after the effort picker stood over its own chip,
+        // then turned above it some 110ms in, as the surface's tween grew
+        // past the room under it (its side read below, its pop rising from
+        // there).
         const parent = placed ? node.parentElement : null;
+        const sized: { cancel: () => void }[] = held;
         if (parent) {
-          held.push(
-            parent.animate(
-              [
-                {
-                  minWidth: "0px",
-                  width: `${to.w}px`,
-                  height: `${to.h}px`,
-                },
-              ],
-              { duration: 0, fill: "forwards" }
-            )
-          );
+          parent.style.setProperty("--kit-held-inline", `${to.w}px`);
+          parent.style.setProperty("--kit-held-block", `${to.h}px`);
+          sized.push({
+            cancel: () => {
+              parent.style.removeProperty("--kit-held-inline");
+              parent.style.removeProperty("--kit-held-block");
+            },
+          });
         }
         // Following unfolds, a tween is the box's own change (a sibling's
         // content glided to) and runs on its own clock, the rows' runs
@@ -681,7 +686,7 @@ export function morph({
           carried ?? begin(play(frames, moves(from, to), set ? null : clock));
         bound = to;
         release = () => {
-          for (const hold of held) {
+          for (const hold of sized) {
             hold.cancel();
           }
         };
