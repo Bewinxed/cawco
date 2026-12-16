@@ -63,6 +63,22 @@ export const hitsAt = (doc: Document, x: number, y: number): Element[] => {
     );
 };
 
+/**
+ * The topmost element at `doc`'s viewport's `x`, `y`, {@link hitsAt}'s first:
+ * by the browser's one hit test, which stops at the first box it meets.
+ */
+export const hitAt = (doc: Document, x: number, y: number): Element | null => {
+  const hit = doc.elementFromPoint(x, y);
+  const cards = hit && hit === cardsHost(doc) ? cardsOf(doc) : null;
+  if (!cards) {
+    return hit;
+  }
+  const inside = cards.elementFromPoint(x, y);
+  return inside && cards.contains(inside)
+    ? inside
+    : (hitsAt(doc, x, y)[0] ?? null);
+};
+
 /** What holds the whole page `doc` draws: its cards' host, else its body. */
 export const wholeOf = (doc: Document): HTMLElement =>
   cardsHost(doc) ?? doc.body;

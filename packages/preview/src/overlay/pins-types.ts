@@ -81,8 +81,6 @@ export interface Pins {
   placedOn: (id: string) => { el: Element | null } | null;
   /** Where on `el`'s box the viewport's `x`, `y` lands, as fractions; on all the page scrolls through for the page as a whole. */
   pointOn: (el: Element, x: number, y: number) => { x: number; y: number };
-  /** The room under the page's foot, an svg the overlay's layers size (ink.ts `fitToPage`): a re-publish keeps it. */
-  room: SVGSVGElement;
   /** Every pin shown on the page, or hidden (⇧C). */
   show: (shown: boolean) => void;
   /** The elements its pins, and the comment being written, stand on now. */
