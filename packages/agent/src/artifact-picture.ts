@@ -69,7 +69,10 @@ import {
  * half second, or holds a stream open, still reads ready. What the overlay
  * paints, inside its box `cawco-top` (an overlay served before the box, inside
  * `cawco-overlay`), and its requests to `/__cawco/` (its
- * doc's sync) are the hub's, never the page's.
+ * doc's sync) are the hub's, never the page's. An entry painted in a shadow
+ * root names no element (nor its id): the overlay's where it is no larger
+ * than one of its pins, the only words its box draws at rest, else the
+ * page's own component's.
  */
 const watchReadiness = `(() => {
   const most = ${PICTURE_LIMITS.inFlightMost};
@@ -77,10 +80,14 @@ const watchReadiness = `(() => {
   window.__cawcoPending = 0;
   window.__cawcoChangedAt = performance.now();
   const changed = () => { window.__cawcoChangedAt = performance.now(); };
-  const ours = (node) => !!node?.closest?.("cawco-top, cawco-overlay");
+  const pinned = (size) => {
+    const pins = document.querySelector("cawco-top")?.shadowRoot?.querySelectorAll("cawco-pin") ?? [];
+    return [...pins].some((pin) => { const { width, height } = pin.getBoundingClientRect(); return size <= width * height; });
+  };
+  const ours = ({ element, size }) => element ? !!element.closest("cawco-top, cawco-overlay") : pinned(size);
   new PerformanceObserver((list) => {
     for (const entry of list.getEntries()) {
-      if (!ours(entry.element)) { window.__cawcoPainted = true; changed(); }
+      if (!ours(entry)) { window.__cawcoPainted = true; changed(); }
     }
   }).observe({ type: "largest-contentful-paint", buffered: true });
   new PerformanceObserver(() => changed()).observe({ type: "longtask", buffered: true });

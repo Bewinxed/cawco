@@ -12,6 +12,8 @@
  * policy): it stays one element, named by its origin.
  */
 
+import { hitIn } from "./top-layer";
+
 const FRAME_TAGS = new Set(["iframe", "frame"]);
 
 export type FrameElement = HTMLIFrameElement | HTMLFrameElement;
@@ -362,7 +364,7 @@ export const deepElementAt = (
     const box = contentBox(el);
     px = (px - box.x) / box.sx;
     py = (py - box.y) / box.sy;
-    const inner = doc.elementFromPoint(px, py);
+    const inner = hitIn(doc, px, py);
     if (!inner || inner.closest("cawco-overlay")) {
       return el;
     }
