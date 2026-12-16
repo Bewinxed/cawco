@@ -211,7 +211,7 @@ const valueSaid = (value: string): string =>
 
 /** A step as a person reads it: `space-3 (12px)`. */
 export const stepSaid = (step: TuneStep): string =>
-  step.value ? `${step.name} (${valueSaid(step.value)})` : step.name;
+  tuneFaceWords.named(step.name, step.value && valueSaid(step.value));
 
 /** Off-step notice when untouched and written off the scale. */
 const offOf = (
@@ -252,7 +252,7 @@ const shortOf = (view: TuneFieldView | null): string => {
   if (Number.isFinite(num)) {
     return String(Math.round(num * 100) / 100);
   }
-  return view.manual ?? view.step?.name ?? view.off?.code ?? raw;
+  return (view.manual ?? view.step?.name ?? view.off?.code) || raw;
 };
 
 /** Full grip state sent to the on-canvas overlay for handles and click popovers. */
@@ -272,7 +272,7 @@ const gripStateOf = (view: TuneFieldView | null): TuneGripState => {
   } else if (view.step) {
     said = stepSaid(view.step);
   } else if (view.off) {
-    said = `${view.off.code} (${view.off.value})`;
+    said = tuneFaceWords.named(view.off.code, view.off.value);
   }
   return {
     short: shortOf(view),
@@ -846,7 +846,7 @@ export class TuneSession {
       value: valueSaid(first.value),
       was: written
         ? stepSaid(written)
-        : `${first.off ?? first.set}, ${valueSaid(first.value)}`,
+        : tuneFaceWords.setTo(first.off ?? first.set, valueSaid(first.value)),
     };
   }
 
