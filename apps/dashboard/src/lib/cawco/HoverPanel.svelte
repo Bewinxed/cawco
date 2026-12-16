@@ -288,12 +288,13 @@
 <!-- The panel comes and goes inside a box of its own that stays, so its
      opening and closing change no child of the element it is drawn in.
      Drawn in the rail (SessionHover), that element is the rail's highlight
-     host, a shadow host whose rows a `<slot>` draws: in WebKit before
-     326507@main (Safari 27.0.1 and iOS 27.2 among them), a child coming or
-     going there throws away and rebuilds the renderers and the style of the
-     whole rail (bugs.webkit.org 328882), 0.9 s at 400 extra rows. The box draws
-     nothing (`contents`): the panel places itself on its trigger or in the
-     top layer as before. -->
+     host, the list its rows and the highlight's layers stand in, which
+     keeps the same children while a card opens and closes. (The host was
+     once a shadow host drawing its rows through a `<slot>`, and WebKit before
+     326507@main rebuilt the whole rail for a child coming or going there,
+     bugs.webkit.org 328882, 0.9 s at 400 extra rows; it is no longer one,
+     components/ui/highlight.) The box draws nothing (`contents`): the panel
+     places itself on its trigger or in the top layer as before. -->
 <div class="contents" data-slot="hover-panel-slot">
   {#if key}
     <!-- Over a row of chips (`above`, the base): at its chip, pulled back inside
