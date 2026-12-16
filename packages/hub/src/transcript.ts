@@ -16,7 +16,6 @@
 
 import { everyOf } from "@cawco/core/every-of";
 import { fnv1a } from "@cawco/core/fnv1a";
-import { CONTEXT_LINE } from "@cawco/core/harness";
 import {
   isNeutralMessage,
   type NeutralMessage,
@@ -929,9 +928,16 @@ export class TranscriptBuilder {
     };
   }
 
-  /** One live frame, folded in. Returns the changes it made, in order. */
+  /**
+   * One live frame, folded in. Returns the changes it made, in order.
+   * `hubLine`: it is one of the hub's own lines ({@link applyLine}).
+   */
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one state machine over everything a frame can move, as the dashboard's frame handler was
-  applyFrame(frame: NeutralMessage, harness?: string): TranscriptEvent[] {
+  applyFrame(
+    frame: NeutralMessage,
+    harness?: string,
+    hubLine = false
+  ): TranscriptEvent[] {
     if (harness && harness !== this.facts.harness) {
       this.setFacts({ harness });
     }
@@ -1035,7 +1041,7 @@ export class TranscriptBuilder {
         block.metadata = { ...block.metadata, noteTitle: "Interrupted" };
       }
       this.causeOf(block, now);
-      this.append(branch, block);
+      this.append(branch, block, hubLine);
     }
     for (const result of mapping.toolResults) {
       this.foldResult(branch, result);
@@ -1141,7 +1147,8 @@ export class TranscriptBuilder {
   }
 
   /**
-   * One of the hub's own lines, folded in as a frame is ({@link applyFrame}).
+   * One of the hub's own lines, folded in as a frame is ({@link applyFrame});
+   * one already here takes what it says now, where it stands.
    * `after`: the rows it follows now, the nearest first, when this placed it
    * (what the hub keeps, so a later read puts it here again,
    * {@link HubLine}); null when it was already here (a line said again in
@@ -1153,7 +1160,7 @@ export class TranscriptBuilder {
   ): { events: TranscriptEvent[]; after: string[] | null } {
     const id = uuidOf(frame);
     const known = id === undefined || this.rowIds.has(id);
-    const events = this.applyFrame(frame, harness);
+    const events = this.applyFrame(frame, harness, true);
     const at = known ? -1 : this.rows.findIndex((row) => row.id === id);
     return { events, after: at < 0 ? null : precedingIds(this.rows, at) };
   }
@@ -1497,7 +1504,8 @@ export class TranscriptBuilder {
   /** A block onto the end of its transcript: a branch's, or the main one. */
   private append(
     branch: BranchState | undefined,
-    block: TranscriptBlock
+    block: TranscriptBlock,
+    hubLine: boolean
   ): void {
     if (branch) {
       if (holdOnce(branch.blocks, block)) {
@@ -1506,15 +1514,12 @@ export class TranscriptBuilder {
       return;
     }
     // A row already there — a frame replayed behind a history read — is not
-    // said twice. The hub's account line or context line said again under
-    // its id is what that line says now (a continuation's "Summarising…"
-    // turned into what came of it, a filing into "Open items filed"): it is
+    // said twice. One of the hub's own lines said again under its id is what
+    // that line says now (a continuation's "Summarising…" turned into what
+    // came of it, a return's recap put away from over the composer): it is
     // redrawn in its place.
     if (this.rowIds.has(block.id)) {
-      if (
-        block.type === "system.account_move" ||
-        block.metadata?.subtype === CONTEXT_LINE
-      ) {
+      if (hubLine) {
         this.restate(block);
       }
       return;
