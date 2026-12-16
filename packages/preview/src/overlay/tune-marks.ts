@@ -265,6 +265,7 @@ const STYLE = `
     --tune-type-label:500 var(--text-base, 0.875rem) / var(--leading-base, 1.25rem) var(--font-sans, system-ui, sans-serif);
   }
   .tune [hidden] { display:none !important; }
+  .tune[data-pressed] * { pointer-events:none !important; }
   .box { position:fixed; top:0; left:0; box-sizing:border-box; pointer-events:none; }
 
   .hover {
@@ -1747,8 +1748,10 @@ export function tuneMarks(
   let hoverShown = false;
   let selectionShown = false;
   let pillShown = false;
-  /** A paint's writes that wait on every one before them having its style ({@link settle}): each a transition's second half. */
+  /** A paint's writes that wait on every one before them having its style ({@link readSettled}): each a transition's second half. */
   let waits: (() => void)[] = [];
+  /** The frame a paint read once laid out is drawn in ({@link paintLaidOut}); 0 when none waits. */
+  let drawing = 0;
   let frame = 0;
   /** How the shown selection goes at the next paint, after another element was chosen or none; null when it stays. */
   let leaving: "ghost" | "hide" | null = null;
@@ -2093,24 +2096,38 @@ export function tuneMarks(
     tag.style.top = `${below ? rect.bottom + TAG_GAP : rect.top - TAG_GAP}px`;
   };
 
-  /** Every node a paint wrote given its style in one recalculation, what waited on it written, and the labels kept inside the window. */
-  const settle = () => {
+  /** Every node a paint wrote given its style in one recalculation, the labels read; what is written then: the labels kept inside the window, and what waited on the recalculation. */
+  const readSettled = (): (() => void) => {
     flush(root);
-    const writes = waits;
+    const writes = [placeLabels(), ...waits];
     waits = [];
-    placeLabels();
-    for (const write of writes) {
-      write();
+    return () => {
+      for (const write of writes) {
+        write();
+      }
+    };
+  };
+
+  /** What the last settling writes once its frame begins; null when nothing waits. */
+  let settled: { frame: number; write: () => void } | null = null;
+  const writeSettled = () => {
+    const due = settled;
+    settled = null;
+    if (due) {
+      cancelAnimationFrame(due.frame);
+      due.write();
     }
   };
 
   /** The notice {@link settleLaidOut} waits for; null while none is due. */
   let settling: IntersectionObserver | null = null;
   /**
-   * {@link settle} once the browser has styled and laid out what a paint
-   * wrote, in its own rendering: the recalculation of every mark (7 to
-   * 10 ms in WebKit) is the browser's step, never forced in a task of a
-   * pick's. A paint meanwhile waits for its own, with what waits still.
+   * {@link readSettled} once the browser has styled and laid out what a
+   * paint wrote, in its own rendering, and its writes as the next frame
+   * begins: the recalculation of every mark (7 to 10 ms in WebKit, and a
+   * walk of every layer of the page for a label moved) is the browser's
+   * step both times, never forced in a task of a pick's. A paint meanwhile
+   * waits for its own, with what waits still.
    */
   const settleLaidOut = () => {
     settling?.disconnect();
@@ -2118,7 +2135,10 @@ export function tuneMarks(
       observer.disconnect();
       if (settling === observer) {
         settling = null;
-        settle();
+        settled = {
+          frame: requestAnimationFrame(writeSettled),
+          write: readSettled(),
+        };
       }
     });
     settling = observer;
@@ -2148,8 +2168,8 @@ export function tuneMarks(
     return shown;
   };
 
-  /** The labels kept inside the window, a side's figure clear of the opposite side's: all read, then all written. */
-  const placeLabels = () => {
+  /** The labels kept inside the window, a side's figure clear of the opposite side's: all read, and what writes them all. */
+  const placeLabels = (): (() => void) => {
     const shown = readLabels();
     for (const kind of ["margin", "padding"] as const) {
       for (const [axis, from, to] of OPPOSITE) {
@@ -2160,9 +2180,11 @@ export function tuneMarks(
         }
       }
     }
-    for (const [label, { x, y }] of shown) {
-      moveLabel(label, { x: x.at - x.belongs, y: y.at - y.belongs });
-    }
+    return () => {
+      for (const [label, { x, y }] of shown) {
+        moveLabel(label, { x: x.at - x.belongs, y: y.at - y.belongs });
+      }
+    };
   };
 
   const moveLabel = (label: HTMLElement, to: Point) => {
@@ -2205,7 +2227,12 @@ export function tuneMarks(
       ghost.dataset.snap = "false";
       ghost.style.opacity = "0";
     });
-    const remove = () => ghost.remove();
+    // Within a frame: a node with a layer taken away is the browser's own step there, else the next task's that computes a style ({@link draw}).
+    const remove = () => {
+      requestAnimationFrame(() => {
+        ghost.remove();
+      });
+    };
     ghost.addEventListener("transitionend", remove, { once: true });
     setTimeout(remove, 400);
   };
@@ -2447,6 +2474,7 @@ export function tuneMarks(
     // Under a float of the page that covers the element (a popover opened after the pick), the marks hide, as pins do.
     const stands = target?.isConnected === true && !coveredOver(target);
     return {
+      of: { marking, reading },
       over,
       chosen: marking && !reading && stands ? readChosen(marking) : null,
       read: reading && stands ? readOutline(reading.el) : null,
@@ -2459,14 +2487,24 @@ export function tuneMarks(
   };
 
   /**
-   * The marks drawn anew: every read first, while the page's own layout
-   * stands, then every write, then one recalculation for them all
-   * ({@link settle}, the browser's own where it can be). A read between two
-   * writes would pay one each.
+   * The marks drawn anew: every read first ({@link readMarks}), while the
+   * page's own layout stands, then every write, as a frame begins, then one
+   * recalculation for them all, the browser's own where it can be. A read
+   * between two writes would pay one each, and what is written outside a
+   * frame is paid by whichever task of a pick's computes a style next.
    */
-  const paint = () => {
-    frame = 0;
-    const { chosen, opacity, over, read } = readMarks();
+  const draw = ({
+    chosen,
+    of,
+    opacity,
+    over,
+    read,
+  }: ReturnType<typeof readMarks>) => {
+    writeSettled();
+    if (of.marking !== marking || of.reading !== reading) {
+      // Read for what is marked no more: what is marked now has its own paint due.
+      return;
+    }
     if (leaving) {
       letGoSelection(leaving, opacity);
       leaving = null;
@@ -2482,10 +2520,18 @@ export function tuneMarks(
     }
     if (held) {
       // A handle dragged: its figure stands whole in the window in the frame that moves it.
-      settle();
+      readSettled()();
     } else {
       settleLaidOut();
     }
+  };
+
+  /** Read and drawn in the frame that begins now. */
+  const paint = () => {
+    frame = 0;
+    cancelAnimationFrame(drawing);
+    drawing = 0;
+    draw(readMarks());
   };
 
   /** Whether a float of the page stands over `el`'s middle (top-layer.ts `coveredByFloat`): a tooltip clipping its edge leaves the marks. */
@@ -2503,9 +2549,13 @@ export function tuneMarks(
     );
   };
 
-  const repaint = () => {
-    // A marking's paint after layout covers what a repaint asks meanwhile, while its element stands to be noticed.
-    if (laidOut && (marking?.el ?? reading?.el)?.isConnected) {
+  /** Whether a paint after layout is due, which covers what is asked meanwhile, while its element stands to be noticed. */
+  const paintDue = (): boolean =>
+    laidOut !== null &&
+    (marking?.el ?? reading?.el ?? hovered)?.isConnected === true;
+  /** The marks drawn anew in the next frame, to stand where the page has their element in it: while it scrolls, changes size with the window, or is dragged. */
+  const follow = () => {
+    if (paintDue()) {
       return;
     }
     laidOut?.disconnect();
@@ -2514,22 +2564,30 @@ export function tuneMarks(
       frame = requestAnimationFrame(paint);
     }
   };
+  const repaint = () => {
+    if (held) {
+      follow();
+    } else if (!(frame || paintDue())) {
+      paintLaidOut();
+    }
+  };
   /**
    * Paints the chosen element once the browser has laid the page out for
    * its next frame: an IntersectionObserver's first notice of it, which
    * the rendering steps make with layout done and which brings its box.
    * Every pick's marking paints so: no task of the pick's (the press's, the
    * selection's) reads layout, which would force the page's pending style
-   * and layout into it, and the outline and handles show the frame after.
-   * A repaint asked meanwhile waits for it.
+   * and layout into it. Its writes wait for the next frame to begin, which
+   * shows the outline and handles no later. A repaint asked meanwhile waits
+   * for it.
    */
   const paintLaidOut = () => {
     laidOut?.disconnect();
     laidOut = null;
-    const target = marking?.el ?? reading?.el ?? null;
+    const target = marking?.el ?? reading?.el ?? hovered;
     const View = target?.ownerDocument.defaultView?.IntersectionObserver;
-    if (!(target && View)) {
-      repaint();
+    if (!(target?.isConnected && View)) {
+      follow();
       return;
     }
     if (frame) {
@@ -2545,7 +2603,12 @@ export function tuneMarks(
       const entry = entries.at(-1);
       laidBox = entry ? { el: target, box: entry.boundingClientRect } : null;
       try {
-        paint();
+        const read = readMarks();
+        cancelAnimationFrame(drawing);
+        drawing = requestAnimationFrame(() => {
+          drawing = 0;
+          draw(read);
+        });
       } finally {
         laidBox = null;
       }
@@ -2703,7 +2766,20 @@ export function tuneMarks(
     });
   }
 
+  /**
+   * A press that began on the page ends there: a handle or a figure shown
+   * under the pointer meanwhile takes neither its release nor, with it,
+   * its click, which the browser would give to the element that holds both
+   * (`<html>`), and no pick would be made.
+   */
+  const pressedOnPage = (on: boolean) => {
+    root.toggleAttribute("data-pressed", on);
+  };
+  const onDocUp = () => {
+    pressedOnPage(false);
+  };
   const onDocDown = (event: PointerEvent) => {
+    pressedOnPage(!event.composedPath().includes(root));
     touched = event.pointerType === "touch";
     if (touched && !byFinger) {
       byFinger = true;
@@ -2745,6 +2821,10 @@ export function tuneMarks(
   const onDocMove = (view: Window, event: PointerEvent) => {
     const at = inTop(view.document, new DOMRect(event.clientX, event.clientY));
     pointer = { x: at.x, y: at.y };
+    if (event.buttons === 0) {
+      // Let go outside the window.
+      pressedOnPage(false);
+    }
     if (marking) {
       scheduleProximity();
     }
@@ -2757,7 +2837,7 @@ export function tuneMarks(
   };
   const onViewportChange = () => {
     if (hovered || marking || reading) {
-      repaint();
+      follow();
     }
   };
   let observedEl: Element | null = null;
@@ -2796,6 +2876,9 @@ export function tuneMarks(
     const { signal } = heard;
     const move = (event: PointerEvent) => onDocMove(view, event);
     view.addEventListener("pointerdown", onDocDown, { capture: true, signal });
+    for (const type of ["pointerup", "pointercancel"] as const) {
+      view.addEventListener(type, onDocUp, { capture: true, signal });
+    }
     view.addEventListener("keydown", onDocKey, { capture: true, signal });
     view.addEventListener("pointermove", move, { passive: true, signal });
     view.addEventListener("scroll", onViewportChange, {
@@ -2874,6 +2957,8 @@ export function tuneMarks(
         cancelAnimationFrame(frame);
         frame = 0;
       }
+      cancelAnimationFrame(drawing);
+      drawing = 0;
       if (proximityFrame) {
         cancelAnimationFrame(proximityFrame);
         proximityFrame = 0;
@@ -2891,6 +2976,8 @@ export function tuneMarks(
         cancelAnimationFrame(frame);
         frame = 0;
       }
+      cancelAnimationFrame(drawing);
+      drawing = 0;
       if (proximityFrame) {
         cancelAnimationFrame(proximityFrame);
         proximityFrame = 0;
