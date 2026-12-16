@@ -44,23 +44,40 @@
  * its own: absolutely positioned, which a box in the top layer keeps, so
  * its containing block is the initial one, as the layers' was when they
  * stood in the root. A layer positioned absolutely in it stands where it
- * stood and scrolls with the page; a fixed one stands on the viewport. It
- * starts from `all: initial`, so no rule of the page's on `[popover]`,
- * `:popover-open` or `::backdrop` reaches it or what it holds.
+ * stood and scrolls with the page; a fixed one stands on the viewport.
+ *
+ * Every layer stands in the box's shadow root ({@link overlayTop}), so no
+ * rule of the page's reaches one (`* { border-color: … }` matches every
+ * element of its own document) and nothing the page or Tune asks of the
+ * document's elements finds one. The box itself starts from
+ * `all: initial`, set on it as important, and its root's sheet gives it no
+ * backdrop and no `::before` or `::after`, whatever the page's rules say.
+ * What only a rule of its tree's can do for a layer (an anchor's name is
+ * the tree's) goes in the one sheet of the box's outside its root
+ * ({@link treeRule}).
  */
 
 import type { Tree } from "@cawco/core/anchor-names";
 import { styleOf } from "@cawco/core/realm";
-import { allIn, focusedIn, holds, onCards } from "./trees";
+import { allIn, focusedIn, hitAt, holds, onCards } from "./trees";
 
-/** No backdrop of the box's own, whatever a rule of the page's on `::backdrop` draws for the page's floats. */
-const TOP_SHEET = `${OVERLAY_TOP}::backdrop { all: initial !important; }`;
+/** The box's tag: the overlay's own (own-nodes.ts `OVERLAY_OWN`). */
+export const TOP_TAG = "cawco-top";
+
+/** No backdrop, `::before` or `::after` of the box's own, whatever a rule of the page's draws for its elements: an important rule of a shadow root's outranks every one of the document's on its host (css-cascade-5 §6.1). */
+const TOP_SHEET = `:host::backdrop { all: initial !important; }
+:host::before, :host::after { content: none !important; }`;
 
 const TOP_STYLE =
   "all:initial!important;display:block!important;position:absolute!important;inset:0 auto auto 0!important;width:0!important;height:0!important;overflow:visible!important;color-scheme:light dark!important";
 
+/** One tree's box: the root its layers stand in, and its sheet in the tree's own scope. */
+interface Top {
+  root: ShadowRoot;
+  rules: HTMLStyleElement;
+}
 /** Each tree's box, made the first time a layer of the overlay stands there. */
-const tops = new Map<Tree, HTMLElement>();
+const tops = new Map<Tree, Top>();
 
 /**
  * The page's floats each document has shown in its top layer, in the order
@@ -202,9 +219,7 @@ function raise(top: HTMLElement): void {
   const doc = top.ownerDocument;
   const focused = focusedIn(doc);
   const kept =
-    focused && top.contains(doc.activeElement)
-      ? (focused as HTMLElement)
-      : null;
+    focused && holds(top, focused) ? (focused as HTMLElement) : null;
   if (top.matches(":popover-open")) {
     top.hidePopover();
   }
@@ -245,7 +260,6 @@ function place(top: HTMLElement, tree: Tree): void {
  * would run before that box's own show, as the event's listener returns).
  */
 function hearTopLayer(doc: Document): void {
-  const own = () => [...tops].filter(([, top]) => top.ownerDocument === doc);
   const view = doc.defaultView ?? window;
   watched.set(doc, {
     moved: new MutationWatch(() => floatsChanged(view)),
@@ -266,8 +280,8 @@ function hearTopLayer(doc: Document): void {
     due = true;
     view.requestAnimationFrame(() => {
       due = false;
-      for (const [, top] of own()) {
-        raise(top);
+      for (const { host } of overlayTopsIn(doc)) {
+        raise(host as HTMLElement);
       }
     });
   };
@@ -308,12 +322,24 @@ function hearTopLayer(doc: Document): void {
 }
 
 /**
- * The overlay's box in `tree`'s top layer, that its layers there are put in,
- * after all it holds and shown: made the first time it is asked for, its
- * document's boxes heard from the first on, and placed again each time (a
- * morph may have made the body again).
+/**
+ * The root of the overlay's box in `tree`'s top layer, that its layers there
+ * are put in, the box after all the tree holds and shown: made the first
+ * time it is asked for, its document's boxes heard from the first on, and
+ * placed again each time (a morph may have made the body again).
  */
-export function overlayTop(tree: Tree): HTMLElement {
+export function overlayTop(tree: Tree): ShadowRoot {
+  return topIn(tree).root;
+}
+
+/** The roots of the overlay's boxes standing in `doc`'s trees. */
+export const overlayTopsIn = (doc: Document): ShadowRoot[] =>
+  [...tops.values()]
+    .map(({ root }) => root)
+    .filter((root) => root.ownerDocument === doc);
+
+/** `tree`'s box, made and placed as {@link overlayTop} says. */
+function topIn(tree: Tree): Top {
   const doc = tree.ownerDocument ?? (tree as Document);
   for (const kept of tops.keys()) {
     // Its frame went, or went on to another page.
@@ -323,16 +349,21 @@ export function overlayTop(tree: Tree): HTMLElement {
   }
   const held = tops.get(tree);
   if (held) {
-    place(held, tree);
+    place(held.root.host as HTMLElement, tree);
     return held;
   }
   const top = doc.createElement(OVERLAY_TOP);
   top.style.cssText = TOP_STYLE;
   top.popover = "manual";
+  const root = top.attachShadow({ mode: "open" });
   const sheet = doc.createElement("style");
   sheet.textContent = TOP_SHEET;
-  top.append(sheet);
-  tops.set(tree, top);
+  root.append(sheet);
+  // In no slot, it draws nothing where it stands.
+  const rules = doc.createElement("style");
+  top.append(rules);
+  const made = { root, rules };
+  tops.set(tree, made);
   place(top, tree);
   if (!watched.has(doc)) {
     hearTopLayer(doc);
@@ -342,5 +373,38 @@ export function overlayTop(tree: Tree): HTMLElement {
       once: true,
     });
   }
-  return top;
+  return made;
+}
+
+/** `css` made a rule of `tree`'s own scope, in the overlay's one sheet there; returned, what takes it out. */
+export function treeRule(tree: Tree, css: string): () => void {
+  const rule = document.createTextNode(`${css}\n`);
+  topIn(tree).rules.append(rule);
+  return () => rule.remove();
+}
+
+/**
+ * `box`, a layer's in the overlay's box in `tree`, given anchor `name` to
+ * stand on: the name is the tree's, so a rule of the tree's gives it, on the
+ * box's part of that name (core anchor-names.ts). The box's own sheet says
+ * where on the anchor it stands (`anchor()`). Returned, what lets go of it.
+ */
+export function standOn(box: Element, tree: Tree, name: string): () => void {
+  box.part.add(name);
+  const letGo = treeRule(
+    tree,
+    `${TOP_TAG}::part(${name}) { position-anchor: ${name}; }`
+  );
+  return () => {
+    letGo();
+    box.part.remove(name);
+  };
+}
+
+/** The element at `x`, `y` of `doc`'s viewport: a layer's own (a pin's disc) where one of the overlay's boxes is what is hit there. */
+export function hitIn(doc: Document, x: number, y: number): Element | null {
+  const hit = hitAt(doc, x, y);
+  return hit?.localName === TOP_TAG
+    ? (hit.shadowRoot?.elementFromPoint(x, y) ?? hit)
+    : hit;
 }

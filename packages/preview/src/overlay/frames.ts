@@ -12,8 +12,9 @@
  * policy): it stays one element, named by its origin.
  */
 
-import { drawnBy, isA, MutationWatch } from "@cawco/core/realm";
-import { allIn, hitsAt, watchTrees } from "./trees";
+import { drawnBy } from "@cawco/core/realm";
+import { hitIn } from "./top-layer";
+import { allIn, watchTrees } from "./trees";
 
 const FRAME_TAGS = new Set(["iframe", "frame"]);
 
@@ -399,7 +400,7 @@ export const deepElementAt = (
     const box = contentBox(el);
     px = (px - box.x) / box.sx;
     py = (py - box.y) / box.sy;
-    const [inner] = hitsAt(doc, px, py);
+    const inner = hitIn(doc, px, py);
     if (!inner || inner.closest("cawco-overlay")) {
       return el;
     }
