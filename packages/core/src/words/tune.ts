@@ -83,6 +83,11 @@ export const tuneWords = {
   /** The page drew the change and the element didn't move: something beats it. */
   beaten: (by: string) =>
     `${by ? quoted(by) : "Another rule"} overrides this change.`,
+  /** The value asked shows as the element does now (a corner rounder than half its box shows as that half): nothing would move. */
+  showsAlready: "It shows this already, so nothing would move.",
+  /** The element carries a class its line's class doesn't give: code sets its classes, and a class added on the line wouldn't stay. */
+  classedByCode: (token: string, at: string) =>
+    `Code puts ${quoted(token)} on this element, not ${at}, so a class added there wouldn't stay.`,
   /** The span a keep writes changed since the element was chosen. */
   changed: (at: string) => `${at} changed. Choose the element again.`,
   /** The file kept changing under the write (Save's words). */
