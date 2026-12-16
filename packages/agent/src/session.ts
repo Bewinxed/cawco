@@ -57,6 +57,7 @@ import {
   ACCOUNT_READ,
   BOUNDARY_RELAUNCH,
   CLI_OUTDATED,
+  COMMITS_READ,
   COMPACT_RELAUNCH,
   CONTAINERS_ENDED,
   CONTAINERS_UNTRACKED,
@@ -260,6 +261,7 @@ import { fromPromise } from "./rejected";
 import { removeTree } from "./remove-tree";
 import { arrive, holdNamed, keepAnswer, nameHeld } from "./request-record";
 import { fenced } from "./restart";
+import { endSessionGit, watchSessionGit } from "./session-commits";
 import {
   beginEnding,
   containersEndedWords,
@@ -3279,6 +3281,20 @@ export class SessionSupervisor {
     });
     const launchOf = (message: NeutralMessage) =>
       speaksForAccount(message) ? { processGeneration } : {};
+    // What its git commits and pushes in its project's repository, read from
+    // git as each command ends (session-commits.ts), through the outbox.
+    watchSessionGit({
+      instanceId,
+      cwd: workdir,
+      workspace: bounded?.workspace,
+      say: (commits) =>
+        this.#outbox.frame({
+          kind: "frame",
+          instanceId,
+          harness: adapter.kind,
+          message: { type: "system", subtype: COMMITS_READ, commits },
+        }),
+    });
     return {
       recordSessionAddress: (sessionId) => {
         const known = this.#addressAcknowledged.get(instanceId);
@@ -4824,6 +4840,8 @@ export class SessionSupervisor {
       // Its process is gone, and sessiond swept what it started on the host;
       // what its commands left inside its workspace's boundary goes too.
       await this.#endWork(instanceId, "stopped", cwd);
+      // What its last commands committed is said before its stop is.
+      await endSessionGit(instanceId);
       // And every pod and container its work started (session-containers.ts),
       // their ids written down first so an agent that stops midway ends
       // those, and only those, as it starts again. The stop is not held for

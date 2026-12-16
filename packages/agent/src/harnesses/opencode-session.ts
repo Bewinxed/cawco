@@ -134,6 +134,7 @@ import { placedMemoryIn } from "../placed-memory";
 import { fromPromise } from "../rejected";
 import { holdRestart, withRestartHold } from "../restart";
 import { acknowledgeSessionCredential } from "../session-identity";
+import { sessionTraceEnv } from "../session-trace";
 import { opencodeCompactsAt } from "./compaction-points";
 import { credentialControls } from "./credential-controls";
 import {
@@ -3862,6 +3863,7 @@ export class OpencodeSession implements HarnessSession {
     await storeOpencodeCredential(this.#opencodeSessionId(), {
       containerEnv: this.#ctx.containerEnv ?? {},
       credential,
+      gitTrace: sessionTraceEnv(this.#ctx),
       instanceId: this.instanceId,
       tmp: this.#ctx.hostTmp ?? null,
       workspace: this.#ctx.workspace ?? null,
