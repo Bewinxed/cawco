@@ -3610,8 +3610,8 @@ export function startTune(deps: TuneDeps) {
   /**
    * The steps of `steps` that move nothing on this side of the element:
    * those that give it what it shows now ({@link shownAs}), the step it
-   * stands on aside. A step that moves nothing is no change, and nothing
-   * is written for it.
+   * stands on among them. A step that moves nothing is no change of the
+   * part's, and nothing is written for it.
    */
   const stillOf = (
     one: Chosen,
@@ -3624,7 +3624,7 @@ export function startTune(deps: TuneDeps) {
     const resolved = one.steps.get(part.property) ?? [];
     return steps.filter((token) => {
       if (token === part.traced?.step) {
-        return false;
+        return true;
       }
       const value =
         sideValue(
