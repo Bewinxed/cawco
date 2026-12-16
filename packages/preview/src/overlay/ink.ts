@@ -244,8 +244,6 @@ export interface Ink {
   groupAt: (id: string) => { box: Box; el: Element } | null;
   /** A placed group's box in the page, px; null when it is not on the page. */
   groupBox: (id: string) => Box | null;
-  /** The svg the ink is drawn in: a re-publish keeps it (overlay `kept`). */
-  layer: SVGSVGElement;
   /** Draw every group again where its element stands now (after a morph). */
   replace: () => void;
   /** The elements its groups stand on now. */
@@ -469,7 +467,7 @@ export const fitToPage = (layer: SVGSVGElement, holds: boolean) => {
 const sizeHolding = () => {
   // Folded away under him, the room he had scrolled into took the page back to its own end.
   const stood = keptRoom > 0 ? scrollY : 0;
-  const layers = document.querySelectorAll<SVGSVGElement>(
+  const layers = overlayTop(document).querySelectorAll<SVGSVGElement>(
     "svg[data-cawco-pins]"
   );
   for (const one of layers) {
@@ -1910,7 +1908,6 @@ export function startInk(deps: InkDeps): Ink {
 
   return {
     drawing: () => drawing !== null || erasing !== null,
-    layer,
     replace: () => draw(),
     follow,
     groupAt: (id) => {
