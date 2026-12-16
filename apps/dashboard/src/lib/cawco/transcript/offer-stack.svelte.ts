@@ -20,6 +20,10 @@ export interface TrayRow {
   prompts?: Snippet;
   /** The recap of the person's return, over the offer, or over the ask the composer has grown into. */
   recap?: Snippet;
+  /** The height of what the transcript stands over that card, as CSS says it: room the card leaves; none where it is not said. */
+  recapOver?: string;
+  /** That card stands; taken so where it is not said. One leaving keeps no room while it goes. */
+  recapStands?: boolean;
   /** Something stands in the tray row, which the transcript then keeps clear; taken so where it is not said. */
   trayStands?: boolean;
 }
@@ -29,6 +33,8 @@ export interface OfferStackParts {
   card: (row: TrayRow) => Snippet | undefined;
   /** Which of `trayRows` is drawn: the conversation being written to. */
   showing: () => string;
+  /** Whether a conversation's card stands: one that says it does not keeps no room, from the update that says so. */
+  stands?: (row: TrayRow) => boolean;
   trayRows: () => TrayRow[];
 }
 
@@ -41,9 +47,13 @@ export class OfferStack {
    * column to say so.
    */
   readonly offerHeights: Record<string, number> = $state({});
-  readonly stack = $derived.by(
-    () => this.offerHeights[this.#parts.showing()] ?? 0
-  );
+  readonly stack = $derived.by(() => {
+    const showing = this.#parts.showing();
+    const row = this.#parts.trayRows().find((one) => one.id === showing);
+    return row && this.#parts.stands?.(row) === false
+      ? 0
+      : (this.offerHeights[showing] ?? 0);
+  });
   /** The rows with a card to stand on the tray row, and those with a tray. */
   readonly offered = $derived.by(() =>
     this.#parts.trayRows().flatMap((row) => {

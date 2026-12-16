@@ -98,6 +98,9 @@ export class DockFoot {
       ? "calc(-1 * var(--tray-row))"
       : `${this.recapRise}px`
   );
+  /** {@link recapRiseStyle} for a conversation not written to now: on its own offer (`stack` tall), or down on the panel while nothing stands in its tray row. Where its card stands as a swipe brings it in. */
+  readonly restRise = (stack: number, trayStands: boolean): string =>
+    stack > 0 || trayStands ? `${stack}px` : `${-this.lift}px`;
   /** How high each thing standing over the panel reaches: the offer, the grown ask, the recap; 0 with none. */
   readonly #top = $derived.by(() => {
     const row = this.panel + this.lift;

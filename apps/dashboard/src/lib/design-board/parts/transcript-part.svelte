@@ -75,6 +75,7 @@
               id: ID,
               prompts: lent.prompts,
               recap: lent.recap,
+              recapStands: lent.recapStands,
               trayStands: lent.trayStands,
             },
           ]}

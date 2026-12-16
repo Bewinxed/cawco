@@ -54,6 +54,10 @@ export interface ComposerBinding {
   readonly recallOf: string;
   /** The recap of the person's return, standing over the composer until they put it away (RecapCard). */
   recap?: Snippet;
+  /** The height of what the transcript stands over that card (the way back to the latest row, the lines over it), as CSS says it: room the card leaves. */
+  readonly recapOver?: string;
+  /** That card stands: its room over the transcript's foot is kept until this says it goes. */
+  readonly recapStands?: boolean;
   /** The failed send never reached the hub and its words are back in the field: Send again stands on its line. */
   readonly sendAgain?: boolean;
   /** Why the last send failed, or the last command; empty when nothing did. */

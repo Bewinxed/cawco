@@ -42,6 +42,7 @@ export interface ListLandingHost {
     following: number | null;
     readonly list: unknown;
     readonly listing: HTMLElement | undefined;
+    readonly parkedRoom: HTMLElement | undefined;
     readonly pinBottom: (tail?: Tail | null) => void;
     readonly readTail: () => Tail | null;
     readonly scroller: HTMLElement | undefined;
@@ -329,7 +330,10 @@ export class ListLanding {
        * Every row in the viewport is drawn and measured: virtua has rendered
        * the rows the scroll offset covers — they abut, with no gap, from the
        * top of the viewport down — and none of them is still hidden awaiting
-       * its size.
+       * its size. Under a card as tall as its room the whole view is the room
+       * kept for it and the last row ends above the view's top: the list's
+       * end stands there, and no row is waited for. Asked for a row all the
+       * same, the list was never drawn while the card stood.
        */
       const measured = (): boolean => {
         const view = node.getBoundingClientRect();
@@ -347,9 +351,10 @@ export class ListLanding {
           }
         }
         boxes.sort((a, b) => a.top - b.top);
+        const end = this.#host.pin.parkedRoom?.getBoundingClientRect().top;
         if (
           node.scrollTop > 0 &&
-          (boxes[0]?.top ?? view.bottom) > view.top + 1
+          (boxes[0]?.top ?? end ?? view.bottom) > view.top + 1
         ) {
           return false;
         }

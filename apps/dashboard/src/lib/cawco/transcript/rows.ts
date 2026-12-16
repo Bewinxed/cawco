@@ -12,6 +12,7 @@ import { connectAnswerOf, isConnectAskTool } from "@cawco/core/connect-ask";
 import type { ConnectAnswer } from "@cawco/core/frames";
 import { CAWCO_NOTICE } from "@cawco/core/harness";
 import { ASK_ORIGIN } from "@cawco/core/harness/kinds";
+import type { StandingRecap } from "@cawco/core/return-recap";
 import { COMPACT_SUMMARY_KIND } from "@cawco/core/transcript-rules";
 import type { ToolGlance } from "@cawco/core/transcript-types";
 import type { SubagentState } from "#lib/utils/flow-types.js";
@@ -1434,13 +1435,28 @@ function withoutEndedWaits(rows: Row[]): Row[] {
 }
 
 /**
- * A recap of the person's return standing over the composer (core
- * `ReturnRecap.stands`) is said there, by its card, and not a second time
- * where it happened: its line is drawn once the card is put away.
+ * A recap of the person's return standing over the composer
+ * (`card`) is said there, by its card, and not a second time
+ * where it happened: its line is drawn once the card is put away. The card
+ * is every recap from the first not put away to the newest (core
+ * `standingRecap`), so each line of that stretch is the card's until it
+ * goes, and is drawn in the update that takes it: the line's own word that
+ * it stands (`stands`) goes on the transcript's stream, ahead of the card's
+ * frame.
  */
-function withoutStandingRecaps(rows: Row[]): Row[] {
-  const stands = (row: Row): boolean =>
-    row.kind === "single" && row.message.metadata?.recap?.stands === true;
+function withoutStandingRecaps(
+  rows: Row[],
+  card: StandingRecap | undefined
+): Row[] {
+  const over = card?.recap;
+  const stands = (row: Row): boolean => {
+    const recap = row.kind === "single" && row.message.metadata?.recap;
+    return (
+      !!recap &&
+      (recap.stands === true ||
+        (!!over && recap.back > over.since && recap.back <= over.back))
+    );
+  };
   return rows.some(stands) ? rows.filter((row) => !stands(row)) : rows;
 }
 
@@ -1643,9 +1659,11 @@ function cutFor(messages: Message[], memo: FoldMemo, branches: number): number {
  */
 export function buildRowsFrom(
   session: SessionState,
-  memo: FoldMemo | null
+  memo: FoldMemo | null,
+  /** The recap standing over the composer, whose lines its card says. */
+  card?: StandingRecap
 ): Fold {
-  const gate = gatedCalls(session).join(",");
+  const gate = [...gatedCalls(session), card?.line ?? ""].join(",");
   const still = stillDrawn(session, memo, gate);
   const { messages, folded, appended } = still
     ? { messages: still.drawn.messages, folded: still, appended: true }
@@ -1681,7 +1699,8 @@ export function buildRowsFrom(
       ? still.drawn
       : {
           rows: withoutStandingRecaps(
-            withoutEndedWaits(withoutEchoes(presented.rows))
+            withoutEndedWaits(withoutEchoes(presented.rows)),
+            card
           ),
           voices: presented.voices,
         };

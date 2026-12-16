@@ -5,8 +5,10 @@
  * genuine arrivals — and blocked-on-you — through a dedicated live region
  * beside the log, never through the virtualized container itself.
  */
+import type { StandingRecap } from "@cawco/core/return-recap";
 import { onDestroy, untrack } from "svelte";
 import { track } from "#lib/platform/track.js";
+import { recapsStore } from "../stores/recaps.svelte";
 import type { SessionState } from "../stores/sessions.svelte";
 import { rebuildScheduler } from "../workspace/scheduler.svelte";
 import {
@@ -137,6 +139,7 @@ export interface RowBuildHost {
   readonly session: SessionState;
   readonly slides: {
     readonly beforeMove: Map<string, Box> | null;
+    readonly noteFoot: () => void;
     readonly noteMoves: (
       prior: Row[],
       next: Row[],
@@ -277,9 +280,16 @@ export class RowBuild {
       `${this.arrayOf(this.#host.session.messages)}:${this.#host.session.messages.length}:${settled}:${last?.id ?? ""}:${this.#host.session.streaming.length}:` +
       `${this.#host.session.thinkingStream.length}:${this.#host.session.busy ? 1 : 0}:${this.#host.session.pending.map((ask) => `${ask.requestId}${ask.routedTo ?? ""}`).join(",")}:` +
       `${this.#host.session.openBlock}:${this.#host.session.thinkingClosing}:${this.#host.session.currentTool?.toolId ?? ""}:${this.#host.session.sdkStatus}:${this.#host.session.lastCompaction?.at ?? ""}:${this.#host.session.cursor === null ? 0 : 1}:` +
-      `${last?.metadata?.sendFailed ?? ""}:${this.#host.session.rev}`
+      `${last?.metadata?.sendFailed ?? ""}:${this.#host.session.rev}:${this.recapOver()?.line ?? ""}`
     );
   };
+
+  /** The recap standing over the composer: its lines are drawn once it goes (rows.ts `withoutStandingRecaps`). */
+  readonly recapOver = (): StandingRecap | undefined =>
+    recapsStore.standingOn(this.#host.session.instanceId);
+
+  /** That recap as the last build saw it. */
+  builtRecap: StandingRecap | undefined;
 
   readonly built = $derived.by<Built>(() => {
     track(this.secondStep);
@@ -483,7 +493,14 @@ export class RowBuild {
   }
 
   build(): Built {
-    const folded = buildRowsFrom(this.#host.session, this.memo);
+    // The card over the foot went: the rows come down after it, each from
+    // where it is drawn now, the card's own among them.
+    const recap = this.recapOver();
+    if (this.builtRecap !== undefined && recap === undefined) {
+      this.#host.slides.noteFoot();
+    }
+    this.builtRecap = recap;
+    const folded = buildRowsFrom(this.#host.session, this.memo, recap);
     const { rows: next } = folded;
     ({ memo: this.memo } = folded);
     const settled = folded.memo.drawn.rows;

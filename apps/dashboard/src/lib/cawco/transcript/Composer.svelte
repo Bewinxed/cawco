@@ -27,6 +27,7 @@
    * queued edit, recall and the drafts store carry it as text.
    */
   import { type Snippet, tick } from "svelte";
+  import type { Attachment } from "svelte/attachments";
   import { MediaQuery } from "svelte/reactivity";
   import type { TransitionConfig } from "svelte/transition";
   import { Button, sendVariants } from "#lib/components/ui/button/index.js";
@@ -131,6 +132,7 @@
     onalso,
     action,
     flush = false,
+    recapSwipe,
     fleet,
     find,
     waits = false,
@@ -290,6 +292,8 @@
      * no dock foot under it, so its host is never sized from a measure.
      */
     flush?: boolean;
+    /** The swipe between conversations, on the recaps over the composer: a group that swipes its panes hands it (gesture.svelte.ts `cards`). */
+    recapSwipe?: Attachment<HTMLElement>;
     /**
      * What it reads of the fleet, and the parts a conversation's composer
      * shows (composer-fleet.ts): handed in by every composer in the app,
@@ -885,8 +889,18 @@
   const recapStack = new OfferStack({
     card: (row) => row.recap,
     showing: () => showing,
+    stands: (row) => row.recapStands ?? true,
     trayRows: () => trayRows,
   });
+
+  /** How high conversation `id`'s recap stands over the tray row. */
+  const recapRise = (id: string): string =>
+    id === showing
+      ? dockFoot.recapRiseStyle
+      : dockFoot.restRise(
+          offerStack.offerHeights[id] ?? 0,
+          trayRows.find((row) => row.id === id)?.trayStands ?? true
+        );
 
   /** The `/` and @ menus, grown out of the pill as the composer. */
   const grownMenu = new GrownMenu({
@@ -904,7 +918,7 @@
      the card shown, and its step. Every card stands on its foot out of
      flow, so a switch changes which is seen and the stack's height, never
      what is laid out. -->
-{#snippet cards(stack: OfferStack)}
+{#snippet cards(stack: OfferStack, riseOf?: (id: string) => string)}
   <div
     data-slot="stack"
     class="relative flex-none"
@@ -922,9 +936,18 @@
            it mounts (frameSize), when a conversation built in the
            background brings its card. -->
       <div
+        data-card-of={row.id}
         data-composer-away={row.id !== showing || undefined}
         data-offscreen={row.id !== showing || undefined}
-        class="pointer-events-auto absolute inset-x-0 bottom-0 has-[>*]:pb-space-3 data-composer-away:invisible"
+        class={[
+          "pointer-events-auto absolute inset-x-0 bottom-0 has-[>*]:pb-space-3 data-composer-away:invisible",
+          riseOf &&
+            "-translate-y-(--recap-rise) motion-safe:transition-[translate] motion-safe:duration-(--duration-slow) motion-safe:ease-drawer",
+        ]}
+        style:--recap-rise={riseOf?.(row.id)}
+        style:--recap-over={riseOf
+          ? trayRows.find((one) => one.id === row.id)?.recapOver
+          : undefined}
         {@attach stack.measureOffer(row.id)}
       >
         {@render row.card()}
@@ -1045,20 +1068,16 @@
          one over the other and the ask's room is what it leaves
          (GrownAsk `over`). It is shown whole, up to the room over the
          composer (`--recap-room`, the box's own height less what it stands
-         on, never under half of it, less a step under it and a step clear
-         of the top), and scrolls past that. -->
+         on, never under half of it, less a step under it, a step clear of
+         the top, and what the transcript stands over it), and scrolls past
+         that. A swipe between conversations starts on it as on the pane
+         under it, and carries each card with its own pane (`recapSwipe`). -->
     <div
       data-slot="recaps"
       class="col-start-1 row-start-1 not-group-data-flush/dock:desk:ms-space-1 not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-space-3 not-group-data-flush/dock:max-desk:w-auto pointer-events-none @container-size flex min-h-0 w-composer-w shrink grow basis-0 flex-col justify-end transition-fade-show group-data-drawing/dock:invisible group-data-drawing/dock:opacity-0 group-data-drawing/dock:transition-fade-hide"
-      bind:this={recapStack.offers}
-      {@attach reflow()}
+      {@attach recapSwipe}
     >
-      <div
-        class="flex-none -translate-y-(--recap-rise) motion-safe:transition-[translate] motion-safe:duration-(--duration-slow) motion-safe:ease-drawer"
-        style:--recap-rise={dockFoot.recapRiseStyle}
-      >
-        {@render cards(recapStack)}
-      </div>
+      {@render cards(recapStack, recapRise)}
     </div>
   {/if}
   <!-- The row standing on the composer, outside its box: the delegate
@@ -1587,11 +1606,18 @@
                waits on the person stands open (`[data-slot="waiting"]`,
                waiting/WaitingCard) it gives way under it: the list's first
                row is this same question, one press from growing it. The
-               card grows over it as it fades. -->
+               card grows over it as it fades. While the page is arriving
+               it stands on a phone alone, where the question folds to it;
+               anywhere else the composer is about to grow into the
+               question, and a row that came first stood the cards over it
+               up and down again. -->
           {@const summary = askSummaryOf(ask)}
           <div
             data-slot="asked"
-            class="flex min-w-0 basis-full opacity-(--waiting-shown,1)"
+            class={[
+              "flex min-w-0 basis-full opacity-(--waiting-shown,1)",
+              ask.arriving && "pointer-fine:hidden phone:hidden",
+            ]}
             data-minimized-bar
             in:askedIn
             out:askedOut

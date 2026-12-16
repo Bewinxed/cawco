@@ -461,6 +461,16 @@ export const asksStore = {
     return blocked;
   },
   /**
+   * What waits on the person is known: the hub's answer to this page's own
+   * read of `/api/pending`, or before it the server's for the first paint.
+   */
+  get read(): boolean {
+    return boardState.asksRead || servedNeeds() !== null;
+  },
+  /** The asks session `instanceId` itself holds, as {@link asking} has them: the server's read until this page's own lands. */
+  askedBy: (instanceId: string): PendingPermission[] =>
+    asking.find((one) => one.instanceId === instanceId)?.pending ?? [],
+  /**
    * The conversation `instanceId` is part of: the session at the top of
    * its chain of parents (`parentOf`), whose composer holds what it and
    * every delegate under it ask the person (`asksUnder`); itself when it

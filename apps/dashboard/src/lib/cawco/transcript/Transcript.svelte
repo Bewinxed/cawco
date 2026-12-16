@@ -100,6 +100,7 @@
     agentName,
     onlanded,
     onshown,
+    onover,
     firstScreen = false,
     parkedHeight = 0,
     latestInset,
@@ -132,6 +133,13 @@
     agentName: string;
     onlanded?: () => void;
     onshown?: (shown: boolean) => void;
+    /**
+     * Told the height of what the dock stands over the composer's cards, as
+     * CSS says it (the lines, the way back to the latest row or to where
+     * find left the reader), and nothing while it stands nothing: a card
+     * as tall as its room pushed them up behind the bar over the top.
+     */
+    onover?: (height: string | undefined) => void;
     /**
      * The rows are the server's first screen of this conversation (the
      * page a cold load was served with): stood in, painted at the tail from
@@ -457,6 +465,17 @@
   const jumper = new JumpToLatest(host);
 
   const finder = new TranscriptFind(host);
+
+  const pillStands = $derived(finder.showLatest || finder.showBack);
+  const dockOver = $derived(
+    pillStands
+      ? `calc(${dockRoom}px + var(--spacing-control-sm) + var(--spacing-space-2))`
+      : `${dockRoom}px`
+  );
+  $effect(() => {
+    const over = pillStands || dockRoom > 0 ? dockOver : undefined;
+    untrack(() => onover?.(over));
+  });
 
   const region = new LiveRegion(host);
 

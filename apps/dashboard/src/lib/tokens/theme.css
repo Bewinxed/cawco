@@ -3153,9 +3153,10 @@
   --spacing-row-end: var(--row-end);
   /* cawco/waiting/WaitingCard.svelte */
   --spacing-waiting-room: var(--waiting-room);
-  /* cawco/transcript/RecapCard.svelte: the room over what it stands on (`--recap-rise`, Composer) in the composer's column, never under half of it, less the step its row keeps under it (Composer `cards`) and the same step clear of the column's top, so its ring and shadow stand inside the pane */
+  /* cawco/transcript/RecapCard.svelte: the room over what it stands on (`--recap-rise`, Composer) in the composer's column, never under half of it, less the step its row keeps under it (Composer `cards`) and the same step clear of the column's top, so its ring and shadow stand inside the pane, and less what the transcript stands over the card (`--recap-over`: the way back to the latest row, the lines over it) */
   --spacing-recap-room: calc(
-    max(50cqh, 100cqh - var(--recap-rise)) - 2 * var(--spacing-space-3)
+    max(50cqh, 100cqh - var(--recap-rise)) - 2 * var(--spacing-space-3) -
+      var(--recap-over, 0px)
   );
   /* cawco/turn/Well.svelte */
   --spacing-well-pad: var(--pad);
