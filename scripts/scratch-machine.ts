@@ -11,8 +11,10 @@
  *   bun scripts/scratch-machine.ts run <dir> <hub port>
  *     Runs the agent against the hub on 127.0.0.1:<hub port> until it is
  *     stopped. Its MCP gateway takes <hub port>+3, and its browsers' ports
- *     are moved off the fixed range (core browser.ts `BROWSER_PORTS`), so it
- *     runs beside a machine's own agent.
+ *     are moved off the fixed range (core browser.ts `BROWSER_PORTS`) to
+ *     <hub port>+299 on, past the stack's previews (scratch-stack.sh: its
+ *     dashboard port, the hub one above, previews 200 to 250 above), so it
+ *     runs beside a machine's own agent and beside another stack.
  *   bun scripts/scratch-machine.ts append <dir> <turns>
  *     Adds turns to the conversation, stamped now: what it says while a page
  *     is away. The agent streams them to the hub as it would a live session.
@@ -27,6 +29,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
+import { BROWSER_PORTS } from "../packages/core/src/browser";
 import { CLAUDE_DIR_NAME } from "../packages/core/src/claude-dirs";
 
 /** The machine id the agent registers as (core machine-id.ts reads `CAWCO_MACHINE_ID`). */
@@ -179,6 +182,14 @@ switch (verb) {
       process.exit(1);
     }
     const hubPort = Number(numberArg);
+    // The browsers' range, moved past the stack's own ports (see the usage above).
+    const browsersFrom = hubPort + 299;
+    if (browsersFrom + BROWSER_PORTS.last - BROWSER_PORTS.first > 65_535) {
+      console.error(
+        `scratch-machine.ts: the browsers' ports would start at ${browsersFrom} and run past 65535; start the stack on a lower port.`
+      );
+      process.exit(1);
+    }
     const repo = resolve(import.meta.dir, "..");
     // An empty environment, as the stack's processes start from: the
     // person's own (their hub, their credentials, their config dirs) would
@@ -205,6 +216,7 @@ switch (verb) {
           CAWCO_HUB_URL: `ws://127.0.0.1:${hubPort}/ws`,
           CAWCO_HUB_PORT: String(hubPort),
           CAWCO_MCP_PORT: String(hubPort + 3),
+          SCRATCH_BROWSER_PORTS_FROM: String(browsersFrom),
           CAWCO_NO_MDNS: "1",
           // The PATH finds this computer's own Claude Code, OpenCode and
           // the rest, and the hub keeps a joined machine's tools current:
