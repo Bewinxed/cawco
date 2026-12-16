@@ -89,7 +89,7 @@
   const said = $derived(
     view.step
       ? stepSaid(view.step)
-      : tuneFaceWords.offStep(view.manual ?? view.off?.code ?? view.value)
+      : tuneFaceWords.offStep((view.manual ?? view.off?.code) || view.value)
   );
   const draftValid = $derived(validManualValue(view.property, draft));
   const HEX6 = /^#[0-9a-f]{6}$/iu;
