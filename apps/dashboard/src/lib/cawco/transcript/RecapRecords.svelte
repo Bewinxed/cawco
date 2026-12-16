@@ -463,22 +463,22 @@
 {/snippet}
 
 <!-- One flush-left row: its words on the section head's start edge. On desk
-     columns (`@tiles-pair`), words and badges share a wrapping flex line so
-     short titles sit beside end-aligned badges (`ms-auto`) and long titles
-     keep their full width while badges drop cleanly to the end edge under
-     them. On narrow phones, badges sit flush-left directly beneath the title. -->
+     columns (`@tiles-pair`), every row's status badges stay pinned on the
+     first line at the trailing end edge while longer titles wrap beside them,
+     so badges never zig-zag between inline and dropped positions. On narrow
+     phones, badges sit flush-left directly beneath every title. -->
 {#snippet face(one: Line)}
   {@const chips = one.chips ?? []}
   <span
     class={cn(
       "flex min-w-0 flex-auto gap-x-space-2 gap-y-space-1",
       chips.length > 0
-        ? "flex-col @tiles-pair:flex-row @tiles-pair:flex-wrap @tiles-pair:items-start"
+        ? "flex-col @tiles-pair:flex-row @tiles-pair:items-start @tiles-pair:justify-between"
         : "items-start"
     )}
     {@attach chips.length === 0 && anchor(one.key)}
   >
-    <span class="min-w-0 max-w-full text-pretty wrap-break-word"
+    <span class="min-w-0 flex-1 text-pretty wrap-break-word"
       ><bdi>{one.words}</bdi>{#if one.state}<span class="sr-only"
           >, {one.state}</span
         >{/if}</span
@@ -486,7 +486,7 @@
     {#if chips.length > 0}
       <span
         aria-hidden="true"
-        class="pointer-events-none flex flex-none flex-wrap items-center justify-start gap-space-1 self-start @tiles-pair:ms-auto @tiles-pair:h-lh @tiles-pair:flex-nowrap @tiles-pair:justify-end"
+        class="pointer-events-none flex flex-none flex-wrap items-center justify-start gap-space-1 self-start @tiles-pair:h-lh @tiles-pair:flex-nowrap @tiles-pair:justify-end"
         {@attach anchor(one.key)}
       >
         {#each chips as part, n (n)}
