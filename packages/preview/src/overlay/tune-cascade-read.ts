@@ -686,9 +686,9 @@ function mark(
 }
 
 /**
- * Every longhand's answer for `el`, in one task (steps 1 to 7, 9). The
- * proofs' reads (step 8), with what sets each longhand on each element of
- * its chain itself, are {@link readProofs}, a task of their own.
+ * Every longhand's answer for `el`, in one task (steps 1 to 7, 9). What sets
+ * each on each element of its chain itself ({@link readOwns}) and the
+ * proofs' reads (step 8, {@link readProofs}) are tasks of their own.
  */
 export function read(env: ReadEnv, el: Element): Read {
   const answers = new Map<string, Answer>();
@@ -720,9 +720,24 @@ export function read(env: ReadEnv, el: Element): Read {
   };
 }
 
+/** What sets each longhand on each element of `el`'s chain itself, a task of its own after the read; into `said`. */
+export function readOwns(env: ReadEnv, el: Element, said: Read): void {
+  const { chains, flows, unmark } = mark(env, [el]);
+  const reader = new Reader(env, flows);
+  try {
+    for (const at of chains.get(el) ?? []) {
+      if (env.installedOf(rootOf(at))) {
+        said.owns.set(at, reader.own(at));
+      }
+    }
+  } finally {
+    unmark();
+  }
+}
+
 /**
  * Step 8, a task of its own after the read, before the host is asked:
- * what sets each longhand on each element of the chain itself; the slot's normal rule tried where a write can stand (the element, and
+ * the slot's normal rule tried where a write can stand (the element, and
  * each element its answers name as a holder), and each declaration that
  * wins on the element taken away for its runner-up; into `said`.
  */
@@ -731,11 +746,6 @@ export function readProofs(env: ReadEnv, el: Element, said: Read): void {
   const chain = chains.get(el) ?? [];
   const reader = new Reader(env, flows);
   try {
-    for (const at of chain) {
-      if (env.installedOf(rootOf(at))) {
-        said.owns.set(at, reader.own(at));
-      }
-    }
     const holders = new Set<Element>([el]);
     for (const answer of said.answers.values()) {
       for (const link of answer.links) {
