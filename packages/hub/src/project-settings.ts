@@ -156,6 +156,7 @@ import type { createProjectEdits } from "./project-edit";
 import { accountChange, oneAccountAsked, projectName } from "./project-edit";
 
 import { projectStartingSet } from "./project-starting-set";
+import { normaliseRemote } from "./projects";
 import { type AnyProblem, isProblem } from "./refusal";
 import type { RepoPublish } from "./repo-publish";
 import { runsOnValue } from "./runs-on";
@@ -1136,14 +1137,18 @@ export const createProjectSettings = ({
   };
 
   const linkChange = (project: ProjectRow, asked: AskedChange) => {
-    const github = asked.github?.trim() ?? "";
-    if (!GITHUB_REPO.test(github)) {
+    const named = asked.github?.trim() ?? "";
+    const link = GITHUB_REPO.test(named)
+      ? normaliseRemote(`https://github.com/${named}`)
+      : null;
+    if (!link) {
       return problem(400, {
         code: "link-repo-takes-github",
         detail: "link_repo takes the GitHub repository as owner/name.",
       });
     }
-    const refused = linkable(project, `github.com/${github}`);
+    const github = link.slice("github.com/".length);
+    const refused = linkable(project, link);
     if (refused instanceof ElysiaStatus) {
       return refused;
     }
