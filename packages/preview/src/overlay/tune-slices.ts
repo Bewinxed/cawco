@@ -12,14 +12,21 @@ export type Steps<T> = Generator<void, T>;
 /** How long a slice runs before the page gets its turn, ms: about half the 12.5 ms a task of Tune's may take, so one whose last step ran long stays under it. */
 const SLICE_MS = 6;
 
-/** Gives the page its turn: `scheduler.yield()` where the engine has it, else a new task. */
+/** Gives the page its turn: `scheduler.yield()` where the engine has it, else a new task, by a message: a timer set from a timer's task waits 4 ms each time, and a pick has fifty. */
 export const nextTask = (): Promise<void> => {
   const { scheduler } = globalThis as {
     scheduler?: { yield?: () => Promise<void> };
   };
   return scheduler?.yield
     ? scheduler.yield()
-    : new Promise((resolve) => setTimeout(resolve, 0));
+    : new Promise((resolve) => {
+        const { port1, port2 } = new MessageChannel();
+        port1.onmessage = () => {
+          port1.close();
+          resolve();
+        };
+        port2.postMessage(null);
+      });
 };
 
 /** `steps` run to their end in this task. */
