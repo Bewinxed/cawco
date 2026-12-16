@@ -3465,6 +3465,14 @@
     inline-size: 0;
     line-height: 0;
     text-box: trim-both cap alphabetic;
+    /* Where the trim is read, the space keeps its line: WebKit trims no
+       line of no height, and a hanging mark stood 5 to 7px under its
+       words' cap top (a dialog's tile in Safari), where Chromium trimmed
+       it. Trimmed, its height is the cap whatever its line; untrimmed, a
+       line of none keeps it from taking room. */
+    @supports (text-box: trim-both cap alphabetic) {
+      line-height: normal;
+    }
   }
 }
 /* The words of a lead-grid box: trimmed to the first line's cap height and

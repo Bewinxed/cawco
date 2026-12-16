@@ -33,9 +33,11 @@
       /** The sheet's grabber, the drawer's own (ui/drawer), under the phone line only. */
       grabber: "phone:hidden",
       /** Close (ui/layer-close): the kit's one layer Close, ending the
-          title's line, centred on it; on the sheet, under the grabber. */
+          title's first line, centred on its capitals (the title is trimmed
+          to them); on the sheet, under the grabber. Its box is set in the
+          title's type, so the cap its top reads is the title's. */
       close:
-        "absolute z-3 end-dialog-close-end top-dialog-close-top max-phone:top-dialog-close-top-phone",
+        "type-title absolute z-3 end-dialog-close-end top-dialog-close-top max-phone:top-dialog-close-top-phone",
     },
   });
 
