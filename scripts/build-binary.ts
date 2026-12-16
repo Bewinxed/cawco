@@ -213,8 +213,8 @@ const writeWorkFiles = async (copies: [string, string][]): Promise<void> => {
     // bun inside the workspace's boundary, never by cawco (agent stage.ts).
     (async () =>
       writeFile(join(WORK, "stage-host.mjs"), await buildStageHost()))(),
-    // A preview's stamp: Next's adapter and preload, the loader Next and
-    // Rsbuild stamp a project's files with, and the host of a preview CawCo
+    // A preview's stamp: Next's adapter and preload, the stamp itself, the
+    // loader Next and Rsbuild run it by, and the host of a preview CawCo
     // starts, each run by the project's own Node from where the agent
     // writes them (agent preview-stamp.ts).
     (async () => {
