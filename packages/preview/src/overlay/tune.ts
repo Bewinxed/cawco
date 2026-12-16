@@ -2594,7 +2594,13 @@ export function startTune(deps: TuneDeps) {
     el: Element,
     live: () => boolean
   ): Promise<Read | null> => {
-    if (!((await between(live, frames.settled)) && (await ready(el, live)))) {
+    // Made ready in a task before the read's, which then only looks again: what the first asks of the page's styles is paid apart from the read.
+    if (!(
+      (await between(live)) &&
+      (await ready(el, live)) &&
+      (await between(live, frames.settled)) &&
+      (await ready(el, live))
+    )) {
       return null;
     }
     const said = asPage([el], () => read(envFor(), el));
