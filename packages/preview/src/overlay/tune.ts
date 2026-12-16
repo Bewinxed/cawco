@@ -98,8 +98,11 @@ import {
   readsIn,
 } from "./tune-cascade";
 import {
+  type Flow,
   inheritsLonghand,
+  isLonghand,
   logicalNamesOf,
+  physicalOf,
   shorthandsOf,
   varOf,
 } from "./tune-cascade-names";
@@ -196,6 +199,14 @@ const KEPT_READ_MS = 100;
 const KEPT_RELOAD_MS = 500;
 /** Where a kept change's check waits out a full reload of the page. */
 const KEPT_KEY = "cawco-tune-kept";
+/** Elements that hold a page's code, not its content: a rule for every element reaches them, and none of them is a box a count names. */
+const CODE_ELEMENTS: ReadonlySet<string> = new Set(["script", "style"]);
+/** A declared margin or padding the browser resolves from the layout: `auto`, or a percentage of its box. */
+const LAYOUT_RESOLVED = /\bauto\b|%/u;
+/** How far a pointer may move between going down and up and still press, px. Ours: a finger's wobble on a tap, under a drag's start. */
+const PRESS_SLOP = 10;
+/** How soon a press in the same place counts as the previous one's second, ms. Ours: the platforms' double-click interval. */
+const PRESS_AGAIN_MS = 500;
 /** How long the page's sheets stand still after a change before their probe sheet is built again, ms. Ours: a Vite update lands its sheets within a frame or two. */
 const SETTLE_MS = 120;
 /** Reach elements read per task when a control is first used (3.5a.1): each batch one recalculation of its chains. Ours: the rail's 51 rows in two. */
@@ -400,29 +411,47 @@ const heldBy = (animated: ReadonlySet<string>, longhand: string): boolean =>
       one.replace(KEBAB, (_, c: string) => c.toUpperCase()) === longhand
   );
 
-/** Where a running transition of `longhand` on `el` ends (the glide eases a drawing in, so the computed value starts at the old one); null where none runs. */
-function transitionEnd(el: Element, longhand: string): string | null {
-  const camel = longhand.replace(KEBAB, (_, c: string) => c.toUpperCase());
-  for (const one of el.getAnimations()) {
-    if (
-      isA(one, "CSSTransition") &&
-      one.transitionProperty === longhand &&
-      one.playState === "running"
-    ) {
-      const frames =
-        (one.effect as KeyframeEffect | null)?.getKeyframes() ?? [];
-      const end = frames.at(-1)?.[camel];
-      if (typeof end === "string") {
-        return end;
-      }
+/** The running transitions of `longhand` on `el`. */
+const transitionsOf = (el: Element, longhand: string): Animation[] =>
+  el
+    .getAnimations()
+    .filter(
+      (one) =>
+        isA(one, "CSSTransition") &&
+        one.transitionProperty === longhand &&
+        one.playState === "running"
+    );
+
+/**
+ * What each `[el, longhand]` settles at, as the element computes it: where
+ * a running transition of it ends (the glide eases a drawing in, so the
+ * computed value starts at the old one), else what it computes now. Each
+ * such transition is sought to its end, where it no longer applies (it
+ * fills backwards only), every value read, and each put back where it stood
+ * in the same task, so nothing of it shows or fires. A keyframe's own value
+ * can't stand for the end: a transition to `currentcolor` keeps a colour of
+ * no element's (Chromium gives black).
+ */
+function settledMany(asks: readonly (readonly [Element, string])[]): string[] {
+  const sought = asks.flatMap(([el, longhand]) => transitionsOf(el, longhand));
+  const was = sought.map((one) => one.currentTime);
+  try {
+    for (const one of sought) {
+      one.currentTime = Number(one.effect?.getComputedTiming().endTime ?? 0);
+    }
+    return asks.map(([el, longhand]) => styleOf(el).getPropertyValue(longhand));
+  } finally {
+    for (const [at, one] of sought.entries()) {
+      one.currentTime = was[at] ?? null;
     }
   }
-  return null;
 }
 
-/** What `el` settles at for a longhand: where its running transition ends, else what it computes now. */
-const settledAt = (el: Element, longhand: string): string =>
-  transitionEnd(el, longhand) ?? styleOf(el).getPropertyValue(longhand);
+/** Where a running transition of `longhand` on `el` ends, as the element computes it ({@link settledMany}); null where none runs. */
+const transitionEnd = (el: Element, longhand: string): string | null =>
+  transitionsOf(el, longhand).length > 0
+    ? (settledMany([[el, longhand]])[0] ?? null)
+    : null;
 
 /**
  * The value the chosen element settles at for `part`: a transition's end on
@@ -954,8 +983,17 @@ interface MayReach {
 }
 const NO_OTHERS: MayReach = { els: [], unsure: false };
 
+/** How many times the page has mounted elements of its own (CawCo's aside) in a document Tune hears: a reach found at one count may leave out an element mounted after it. */
+interface Mounts {
+  count: number;
+}
+
 /** A first use's gate (3.5a.1): who a source or a removal is drawn on, and for a removal each one's fallback. */
 interface Gate {
+  /** For a margin or padding: what each element of the frame whose own value the browser resolves from the layout (an `auto` margin, a percentage) computes for the part's longhands with nothing drawn: a change that moves a box moves those too. */
+  around: Map<Element, Map<string, string>>;
+  /** For a change: the declarations of its step not drawn on an element, by name, which set longhands past the change's own sides there that the written change doesn't win (a parent's `space-y` sets a child's top margin that its own `mt-3` keeps). */
+  beside: Map<Element, Set<string>>;
   drawn: Element[];
   /** For a deletion: each drawn element's declarations, its own fallback for each side it takes. */
   fallbacks: Map<Element, [string, string][]>;
@@ -978,6 +1016,8 @@ interface Chosen {
   fallbacks: Map<number, TuneFallback>;
   /** Each source's gate, by its key. */
   gates: Map<string, Gate>;
+  /** Half its shorter side, px, read once where a radius part asks (a corner rounder than that shows as that). */
+  half?: number;
   id: string;
   /** The elements from where the click landed out to its frame, innermost first. */
   ladder: Element[];
@@ -986,6 +1026,8 @@ interface Chosen {
   parts: ChosenPart[];
   /** Its place among the elements its line draws: where it is found again once the page draws it anew. */
   place: number;
+  /** When the reaches were found, by the page's count of mounts ({@link Mounts}): a reach found before the page mounted an element may leave it out. */
+  reachedAt: number;
   /** Each source's reach, by its key. */
   reaches: Map<string, Element[]>;
   read: Read;
@@ -1544,9 +1586,11 @@ const blindOn = (one: Chosen, part: ChosenPart): string | null =>
  * A part's change offer at a scope, as the page stands behind it (plan
  * section 2): the host's; a write the page can't prove (it can't see
  * through the value, "it wins" or "it moves" fails, its first drawing
- * didn't move the element), the agent's with the page's words; the page's
- * own agent offer where the host was asked nothing or didn't answer. The
- * one place the page decides what a control does.
+ * didn't move the element), the agent's with the page's words; places of
+ * which one isn't proven to win on the element likewise, each place being
+ * a write he picks; the page's own agent offer where the host was asked
+ * nothing or didn't answer. The one place the page decides what a control
+ * does.
  */
 function changeOfferOf(
   one: Chosen,
@@ -1567,10 +1611,12 @@ function changeOfferOf(
     blindOn(one, part) ??
     (failed ? failedWrites.get(failed) : undefined) ??
     one.demoted.get(`${p}:${scope}`) ??
-    (host?.kind === "write"
-      ? (one.verdicts.get(sourceKey(p, scope, 0)) ?? null)
+    (host && host.kind !== "agent"
+      ? (host.sources
+          .map((_, s) => one.verdicts.get(sourceKey(p, scope, s)) ?? null)
+          .find((verdict) => verdict !== null) ?? null)
       : null);
-  if (host && (host.kind !== "write" || why === null)) {
+  if (host && (host.kind === "agent" || why === null)) {
     return host;
   }
   const said = why ?? words.unseen;
@@ -1908,6 +1954,27 @@ const shorterSide = (el: Element): number => {
   return Math.min(box.height, box.width);
 };
 
+/**
+ * A value as the element shows it: a corner's radius no rounder than half
+ * the element's shorter side (`half`), which a rounder one shows as; any
+ * other value as it is. Two values the element shows alike move nothing
+ * between them.
+ */
+const shownAs = (
+  property: TuneProperty,
+  half: number | null,
+  value: string
+): string => {
+  const px = Number.parseFloat(value);
+  return property === "radius" &&
+    half !== null &&
+    value.endsWith("px") &&
+    Number.isFinite(px) &&
+    px > half
+    ? `${half}px`
+    : value;
+};
+
 /** Half of each element a radius change is drawn on, and its corners at rest no rounder than that: one rounded past half shows as half, so no step past it moves it. */
 function roundHalves(gate: Gate): void {
   for (const el of gate.drawn) {
@@ -2026,6 +2093,111 @@ function addedWins(
   return trials.get(longhand) === "slot";
 }
 
+/** The custom property a change writes over where it writes at a variable (a later link of the chain: `--card-spacing` that the padding reads); null where it writes the longhand's own declaration. */
+const variableOf = (plan: GatePlan): string | null => {
+  const name = plan.won?.kind === "rule" ? plan.won.declaration.name : null;
+  return name?.startsWith("--") ? name : null;
+};
+
+const longhandsKept = new Map<string, string[]>();
+/** The physical longhands a declaration sets in `flow`: itself, its side, or each one a shorthand covers. */
+function longhandsOfName(name: string, value: string, flow: Flow): string[] {
+  const key = `${flow}\u0000${name}\u0000${value}`;
+  let found = longhandsKept.get(key);
+  if (!found) {
+    const { style } = document.createElement("div");
+    style.setProperty(name, value);
+    found = [
+      ...new Set([...style].map((item) => physicalOf(item, flow) ?? item)),
+    ].filter(isLonghand);
+    longhandsKept.set(key, found);
+  }
+  return found;
+}
+
+/**
+ * Whether the written change wins longhand `longhand` on the element
+ * `reading` read, past the change's own sides (a class that sets more than
+ * the part: `space-y` its children's top margin beside their bottom):
+ * where the rule it is written over sets the longhand, only where that
+ * rule is what sets it there; else as the source's kind wins anything (the
+ * slot, a style); null where that can't be told.
+ */
+function winsBeside(
+  plan: GatePlan,
+  reading: Reached,
+  longhand: string,
+  flow: Flow
+): boolean | null {
+  const { bodies, source, won } = plan;
+  const own = reading.owns.get(longhand) ?? null;
+  const entries = new Set([
+    ...(won?.kind === "rule" ? [won.declaration.entry.number] : []),
+    ...bodies.map(({ declaration }) => declaration.entry.number),
+  ]);
+  if (own?.kind === "rule" && entries.has(own.declaration.entry.number)) {
+    return true;
+  }
+  const style = won?.kind === "rule" ? won.declaration.entry.rule?.style : null;
+  const names = [
+    longhand,
+    ...logicalNamesOf(longhand, flow),
+    ...shorthandsOf(longhand),
+  ];
+  if (style && names.some((name) => style.getPropertyValue(name) !== "")) {
+    // The rule it takes the place of sets it, and something else wins it here: so does over the written one.
+    return false;
+  }
+  switch (source?.preview.kind) {
+    case "utilities": {
+      const trials = reading.trials?.normal;
+      return trials ? trials.get(longhand) === "slot" : null;
+    }
+    case "inline":
+      return !(own?.kind === "rule" && own.declaration.important);
+    default:
+      return null;
+  }
+}
+
+/** The names of a change's step declarations not to draw on the element `reading` read ({@link Gate.beside}): each whose every longhand lies past the change's sides, where the written change doesn't win it. */
+function besideSkipped(
+  plan: GatePlan,
+  reading: Reached,
+  flow: Flow
+): Set<string> {
+  const skipped = new Set<string>();
+  const { part, source } = plan;
+  if (!source) {
+    return skipped;
+  }
+  const own = new Set(
+    part.sides.map((side) => longhandOf(part.property, side))
+  );
+  const declared = [
+    ...(Object.values(source.preview.steps)[0] ?? []),
+    ...source.preview.typed,
+  ];
+  for (const [name, value] of declared) {
+    const longhands = longhandsOfName(
+      name,
+      value.replaceAll("{value}", "0px"),
+      flow
+    );
+    if (
+      longhands.length > 0 &&
+      longhands.every(
+        (longhand) =>
+          !own.has(longhand) &&
+          winsBeside(plan, reading, longhand, flow) === false
+      )
+    ) {
+      skipped.add(name);
+    }
+  }
+  return skipped;
+}
+
 /** Whether the written change wins on a reach element too (3.5a.1), as it does on the chosen one (`as`): its rule in the winner's place, the slot, or its style; null where that can't be told. */
 function stepWinsOn(
   plan: GatePlan,
@@ -2039,12 +2211,14 @@ function stepWinsOn(
   if (!source) {
     return false;
   }
-  /** The rule the change was proven over on the chosen element, or one with its body, is what sets this one too. */
-  const alike =
-    own?.kind === "rule" &&
-    bodies.some(
-      (one) => own.declaration.entry.number === one.declaration.entry.number
-    );
+  const variable = variableOf(plan);
+  /** The rule the change was proven over on the chosen element, or one with its body, is what sets this one too: for a variable, what sets the variable on the element itself (those that read it below move with it). */
+  const alike = variable
+    ? ownIs(plan, el, reading, variable)
+    : own?.kind === "rule" &&
+      bodies.some(
+        (one) => own.declaration.entry.number === one.declaration.entry.number
+      );
   switch (source.preview.kind) {
     case "in-place":
       return plan.names.every((name) => ownIs(plan, el, reading, name));
@@ -2428,6 +2602,9 @@ export function startTune(deps: TuneDeps) {
   };
 
   /** Tune armed in `doc`: its probe sheet built and installed, then its shadow roots'. */
+  /** The page's mounts heard ({@link Mounts}). */
+  const mounts: Mounts = { count: 0 };
+
   const armIn = (doc: Document): void => {
     cascade
       .ensure(doc)
@@ -2772,6 +2949,7 @@ export function startTune(deps: TuneDeps) {
     }
     return {
       demoted: new Map(),
+      reachedAt: mounts.count,
       fallbacks: new Map(),
       verdicts: new Map(),
       anchor: made.anchor,
@@ -3145,7 +3323,8 @@ export function startTune(deps: TuneDeps) {
   const verdictSteps = function* (one: Chosen): Steps<MoveJob[]> {
     const chain = chainOf(one.el);
     one.verdicts.clear();
-    const writes = offeredSources(one).filter((item) => item.kind === "write");
+    // A place he picks is a write too: offered only where it wins on the element.
+    const writes = offeredSources(one).filter((item) => item.kind !== "agent");
     // A step's class written `!important` is tried against the slot's important rule, read only where one is.
     if (
       writes.some(({ source }) =>
@@ -3325,10 +3504,69 @@ export function startTune(deps: TuneDeps) {
       return null;
     }
     one.fallbacks = fallbacks;
-    if (!((await sliced(reachesSteps(one), live)) && (await between(live)))) {
+    await unstampedPlaces(one);
+    const foundAt = mounts.count;
+    if (!(
+      live() &&
+      (await sliced(reachesSteps(one), live)) &&
+      (await between(live))
+    )) {
       return null;
     }
+    one.reachedAt = foundAt;
     return sliced(selectionSteps(one), live);
+  };
+
+  /** The native selector of each reach rule a part's offers name that stands on lines ({@link candidatesOf}): a rule's own reach needs no place. */
+  const lineSelectorsOf = (one: Chosen): Set<string> => {
+    const selectors = new Set<string>();
+    for (const [p, part] of one.parts.entries()) {
+      const link = part.traced?.link ?? 0;
+      for (const scope of ["line", "every"] as const) {
+        const rules = [
+          ...(changeOfferOf(one, p, scope)?.sources ?? []).map(
+            (source) => source.reach
+          ),
+          ...(removeOfferOf(one, p, scope)?.sources[0]?.reach ?? []),
+        ].filter((rule) => rule.kind !== "rule");
+        for (const rule of rules) {
+          const selector = candidatesOf(one, part, rule, link);
+          if (selector) {
+            selectors.add(selector);
+          }
+        }
+      }
+    }
+    return selectors;
+  };
+
+  /**
+   * On a page React drew without stamps, the places of every element a
+   * reach may name, read to their end: an element whose place is still
+   * being read is no element of its line, and a reach found then leaves it
+   * out (a card a chart draws among the others).
+   */
+  const unstampedPlaces = async (one: Chosen): Promise<void> => {
+    const els = new Set<Element>();
+    for (const selector of lineSelectorsOf(one)) {
+      for (const el of queried(selector)) {
+        if (reactDrew(el) && stampOf(el) === null) {
+          els.add(el);
+        }
+      }
+    }
+    if (els.size > 0) {
+      await placesRead([...els]);
+    }
+  };
+
+  /** Every element of every document a native selector matches; none for one this browser won't query. */
+  const queried = (selector: string): Element[] => {
+    try {
+      return documents().flatMap((doc) => [...doc.querySelectorAll(selector)]);
+    } catch {
+      return [];
+    }
   };
 
   /** The chosen element's selection as the panel reads it, from its verdicts, fallbacks and reaches as they stand. */
@@ -3364,6 +3602,46 @@ export function startTune(deps: TuneDeps) {
       : one.el.localName;
   };
 
+  /** Half the chosen element's shorter side, read once for its radius (a corner rounder than that shows as that). */
+  const halfOf = (one: Chosen): number => {
+    one.half ??= shorterSide(one.el) / 2;
+    return one.half;
+  };
+
+  /**
+   * The steps of `steps` that move nothing on this side of the element:
+   * those that give it what it shows now ({@link shownAs}), the step it
+   * stands on aside. A step that moves nothing is no change, and nothing
+   * is written for it.
+   */
+  const stillOf = (
+    one: Chosen,
+    part: ChosenPart,
+    source: TuneSource,
+    steps: readonly string[]
+  ): string[] => {
+    const half = part.property === "radius" ? halfOf(one) : null;
+    const now = shownAs(part.property, half, part.value);
+    const resolved = one.steps.get(part.property) ?? [];
+    return steps.filter((token) => {
+      if (token === part.traced?.step) {
+        return false;
+      }
+      const value =
+        sideValue(
+          one,
+          cascade.outside(one.el.ownerDocument),
+          source,
+          part.property,
+          part.longhand,
+          token
+        ) ?? resolved.find((each) => each.token === token)?.value;
+      return (
+        Boolean(value) && shownAs(part.property, half, value ?? "") === now
+      );
+    });
+  };
+
   /** A part as the panel reads it: each control's offered, with the files each source uses that draw nothing here. */
   const partSteps = function* (
     one: Chosen,
@@ -3379,9 +3657,11 @@ export function startTune(deps: TuneDeps) {
       const sources: TuneReached[] = [];
       for (const [s, source] of offered.sources.entries()) {
         const reach = yield* reachSteps(one, p, scope, s);
+        const steps = Object.keys(source.preview.steps);
         sources.push({
           plan: offered.kind === "agent" ? "" : source.plan,
-          steps: Object.keys(source.preview.steps),
+          steps,
+          still: stillOf(one, part, source, steps),
           at: source.at,
           set: source.set,
           files: source.files,
@@ -3648,7 +3928,10 @@ export function startTune(deps: TuneDeps) {
     if (typeof asked === "string" || "drawn" in asked) {
       return asked;
     }
-    const asks = [...asked.reach, ...asked.may.els];
+    // CawCo's own elements are never the page's: nothing is drawn on them.
+    const asks = [...asked.reach, ...asked.may.els].filter(
+      (el) => !deps.own(el)
+    );
     const roots = rootsOfReach(asks);
     const live = () => chosen.has(one.id);
     if (!(await readyIn(roots, [], live))) {
@@ -3661,6 +3944,8 @@ export function startTune(deps: TuneDeps) {
     }
     const plan: GatePlan = { ...asked, takes };
     const gate: Gate = {
+      around: new Map(),
+      beside: new Map(),
       drawn: [],
       fallbacks: new Map(),
       halves: new Map(),
@@ -3673,18 +3958,32 @@ export function startTune(deps: TuneDeps) {
       }
       gateBatch(one, plan, asks.slice(at, at + GATE_BATCH), gate);
     }
-    if (plan.source && change.property === "radius") {
+    await gateRead(one, plan, gate);
+    one.gates.set(plan.key, gate);
+    // Who it moves, now each is read: what its outline marks.
+    one.reaches.set(plan.key, gate.drawn);
+    return gate;
+  };
+
+  /** A gate's reads past its batches, each in a task of its own: a radius's halves, the layout's resolved values a box moves, and whether a variable of the change feeds others below. */
+  const gateRead = async (
+    one: Chosen,
+    plan: GatePlan,
+    gate: Gate
+  ): Promise<void> => {
+    const { property } = plan.part;
+    if (plan.source && property === "radius") {
       roundHalves(gate);
+    }
+    if (property === "margin" || property === "padding") {
+      await nextTask();
+      aroundAtRest(one, plan.part, gate);
     }
     const customs = customsWith(plan);
     if (customs.length > 0 && !gate.unsure) {
       await nextTask();
       gate.unsure = feedsBelow(one, plan.part, customs, gate.drawn);
     }
-    one.gates.set(plan.key, gate);
-    // Who it moves, now each is read: what its outline marks.
-    one.reaches.set(plan.key, gate.drawn);
-    return gate;
   };
 
   /**
@@ -3797,6 +4096,7 @@ export function startTune(deps: TuneDeps) {
     if (standing) {
       return standing;
     }
+    reachesFresh(one);
     const reach = reachForChange(one, p, change);
     if (reach.length === 0) {
       return words.noElement(one.id);
@@ -3824,6 +4124,15 @@ export function startTune(deps: TuneDeps) {
       source,
       won,
     };
+  };
+
+  /** The chosen element's reaches let go where the page mounted elements since they were found (a hover's card, a row opened): each is found again as it is first drawn. */
+  const reachesFresh = (one: Chosen): void => {
+    if (mounts.count !== one.reachedAt) {
+      one.reaches.clear();
+      one.mayReach.clear();
+      one.reachedAt = mounts.count;
+    }
   };
 
   /** What a change writes over the elements it moves: its source and step, a Remove's that adds a class among them; null for a deletion. */
@@ -3860,14 +4169,18 @@ export function startTune(deps: TuneDeps) {
     const deletes = source === null;
     const { property, sides } = plan.part;
     drawings.atRest(batch, () => {
-      for (const el of batch) {
+      const own = sides.map((side) => longhandOf(property, side));
+      const values = settledMany(
+        batch.flatMap((el) => own.map((longhand) => [el, longhand] as const))
+      );
+      for (const [at, el] of batch.entries()) {
         gate.rest.set(
           el,
           new Map(
-            sides.map((side) => {
-              const longhand = longhandOf(property, side);
-              return [longhand, settledAt(el, longhand)];
-            })
+            own.map((longhand, l) => [
+              longhand,
+              values[at * own.length + l] ?? "",
+            ])
           )
         );
       }
@@ -3894,6 +4207,73 @@ export function startTune(deps: TuneDeps) {
     }
   };
 
+  /**
+   * Each element of the chosen one's frame, past the gate's, whose value
+   * for the part's property the browser resolves from the layout (a
+   * declaration of it the page writes `auto` or a percentage, a style that
+   * does), with what it computes now: a margin or a padding that moves a box
+   * moves those too (an `ms-auto` sibling's margin), which the count says.
+   */
+  const aroundAtRest = (one: Chosen, part: ChosenPart, gate: Gate): void => {
+    const doc = one.el.ownerDocument;
+    const built = cascade.fresh(doc)?.built;
+    const frame = frameOf(one.el);
+    const flow = one.read.flows.get(one.el) ?? "lt";
+    const longhands = TUNE_SIDES[part.property].map((side: TuneSide) =>
+      longhandOf(part.property, side)
+    );
+    const ours = new Set(longhands);
+    const resolved = (value: string) => LAYOUT_RESOLVED.test(value);
+    const selectors = new Set(
+      (built?.declarations ?? []).flatMap(({ entry, name, value }) =>
+        ours.has(physicalOf(name, flow) ?? name) && resolved(value)
+          ? [entry.whole]
+          : []
+      )
+    );
+    const found = new Set<Element>();
+    for (const selector of selectors) {
+      try {
+        for (const el of doc.querySelectorAll(selector)) {
+          found.add(el);
+        }
+      } catch {
+        // A selector this browser won't query: none of its elements is read.
+      }
+    }
+    for (const el of doc.querySelectorAll("[style]")) {
+      const { style } = el as HTMLElement;
+      if (
+        longhands.some((longhand) =>
+          resolved(style?.getPropertyValue(longhand) ?? "")
+        )
+      ) {
+        found.add(el);
+      }
+    }
+    const els = [...found].filter(
+      (el) => frame.contains(el) && !gate.rest.has(el)
+    );
+    drawings.atRest(els, () => {
+      const values = settledMany(
+        els.flatMap((el) =>
+          longhands.map((longhand) => [el, longhand] as const)
+        )
+      );
+      for (const [at, el] of els.entries()) {
+        gate.around.set(
+          el,
+          new Map(
+            longhands.map((longhand, l) => [
+              longhand,
+              values[at * longhands.length + l] ?? "",
+            ])
+          )
+        );
+      }
+    });
+  };
+
   /** A change's batch: each element the written one wins on drawn. */
   const gateChange = (
     one: Chosen,
@@ -3901,6 +4281,7 @@ export function startTune(deps: TuneDeps) {
     readings: Map<Element, Reached>,
     gate: Gate
   ): void => {
+    const flow = one.read.flows.get(one.el) ?? "lt";
     for (const [el, reading] of readings) {
       const wins = el === one.el || stepWinsOn(plan, el, one.el, reading);
       if (plan.may.els.includes(el)) {
@@ -3912,6 +4293,10 @@ export function startTune(deps: TuneDeps) {
       }
       if (wins) {
         gate.drawn.push(el);
+        const skipped = besideSkipped(plan, reading, flow);
+        if (skipped.size > 0) {
+          gate.beside.set(el, skipped);
+        }
       }
       gate.unsure ||= wins === null || (!wins && untold(reading));
     }
@@ -4010,14 +4395,14 @@ export function startTune(deps: TuneDeps) {
         at
       ) &&
       !removed &&
-      changeOfferOf(one, p, change.scope)?.kind === "write" &&
+      (changeOfferOf(one, p, change.scope)?.kind ?? "agent") !== "agent" &&
       !one.shown.has(key)
     ) {
       drawing.proofs.push({ change: at, key, part, step: change.step });
     }
   };
 
-  /** A step's declarations on each element its gate draws (a token's on the smallest box that reads it, never the root); whether any was drawn. */
+  /** A step's declarations on each element its gate draws (a token's on the smallest box that reads it, never the root); whether the step has declarations to draw (a gate that draws on none moves nothing, which its proof says). */
   const drawStep = (
     one: Chosen,
     change: TuneChange,
@@ -4035,13 +4420,26 @@ export function startTune(deps: TuneDeps) {
       return false;
     }
     for (const el of gate.drawn) {
+      const own = besideOf(gate, el, declarations);
       addDrawn(
         drawing,
-        drawnOn(one, el, declarations),
-        clamped(one, change, gate, el, declarations)
+        drawnOn(one, el, own),
+        clamped(one, change, gate, el, own)
       );
     }
-    return gate.drawn.length > 0;
+    return true;
+  };
+
+  /** A step's declarations as they are drawn on `el`: those setting longhands past the change's sides that the written change doesn't win there left out ({@link Gate.beside}). */
+  const besideOf = (
+    gate: Gate,
+    el: Element,
+    declarations: [string, string][]
+  ): [string, string][] => {
+    const skipped = gate.beside.get(el);
+    return skipped
+      ? declarations.filter(([name]) => !skipped.has(name))
+      : declarations;
   };
 
   /** Where declarations for `el` are drawn: a variable's on the smallest box that reads it ({@link boxFor}), any other's on the element. */
@@ -4138,14 +4536,12 @@ export function startTune(deps: TuneDeps) {
    * How many elements of the chosen one's frame the changes drawn move,
    * each once ({@link TunePreviewed}): of those a keep of them is checked
    * on, the ones that now settle at another value than at rest. Null where
-   * those aren't every element they move: a change that isn't Tune's own
-   * write of one place, one whose write reaches the chosen element through
+   * those aren't every element they move: the agent's change, one whose write reaches the chosen element through
    * an ancestor or a variable (all that inherit or read it move too), or a
    * gate that couldn't tell an element, or a rule that has the body written,
    * or found others its class's own variables move.
    */
   const movesOf = (one: Chosen, changes: TuneChange[]): number | null => {
-    const frame = frameOf(one.el);
     const moved = new Set<Element>();
     for (const change of changes) {
       const p = partAtOf(one, change);
@@ -4157,29 +4553,47 @@ export function startTune(deps: TuneDeps) {
         !gate?.drawn.includes(one.el) ||
         gate.unsure ||
         link > 0 ||
-        keptOffer(one, p, change).kind !== "write"
+        keptOffer(one, p, change).kind === "agent"
       ) {
         return null;
       }
-      for (const el of keptOn(one, change)) {
-        const rest = gate.rest.get(el);
-        if (
-          frame.contains(el) &&
-          setLonghands(change).some(
-            (longhand) =>
-              !sameOn(
-                el,
-                longhand,
-                settledAt(el, longhand),
-                rest?.get(longhand) ?? ""
-              )
-          )
-        ) {
-          moved.add(el);
-        }
+      for (const el of movedBy(one, change, gate)) {
+        moved.add(el);
       }
     }
     return changes.length > 0 ? moved.size : null;
+  };
+
+  /** The elements of the chosen one's frame a drawn change moves from where they rest: each it is drawn on, by the sides it sets; each the layout resolves a value of ({@link Gate.around}), by every side; a code element ({@link CODE_ELEMENTS}) never. */
+  const movedBy = (one: Chosen, change: TuneChange, gate: Gate): Element[] => {
+    const frame = frameOf(one.el);
+    const asked = new Map<Element, Map<string, string>>();
+    const own = setLonghands(change);
+    for (const el of keptOn(one, change)) {
+      if (frame.contains(el)) {
+        const rest = gate.rest.get(el);
+        asked.set(
+          el,
+          new Map(own.map((longhand) => [longhand, rest?.get(longhand) ?? ""]))
+        );
+      }
+    }
+    for (const [el, rest] of gate.around) {
+      if (!asked.has(el)) {
+        asked.set(el, rest);
+      }
+    }
+    const pairs = [...asked]
+      .filter(([el]) => !CODE_ELEMENTS.has(el.localName))
+      .flatMap(([el, rest]) =>
+        [...rest].map(([longhand, was]) => ({ el, longhand, was }))
+      );
+    const now = settledMany(
+      pairs.map(({ el, longhand }) => [el, longhand] as const)
+    );
+    return pairs.flatMap(({ el, longhand, was }, at) =>
+      sameOn(el, longhand, now[at] ?? "", was) ? [] : [el]
+    );
   };
 
   /** One task (3.5a.2): every change's declarations set on the elements it moves, the previous step's taken off, the first step of each source proven on the element. */
@@ -4231,7 +4645,81 @@ export function startTune(deps: TuneDeps) {
     );
   };
 
-  /** The first step drawn of each source, read on the element: one that didn't move it is taken back, its offer the agent's. */
+  /** What a step or a value typed by hand gives the chosen element's side `part.longhand` once written at `source`: its own where the source sets the sides apart (a step leaves `space-y`'s start at 0); undefined where the page can't resolve it. */
+  const targetOf = (
+    one: Chosen,
+    part: ChosenPart,
+    change: TuneChange,
+    source: TuneSource | undefined
+  ): string | undefined => {
+    const step = one.steps
+      .get(part.property)
+      ?.find((each) => each.token === change.step);
+    if (step) {
+      return (
+        sideValue(
+          one,
+          cascade.outside(one.el.ownerDocument),
+          source,
+          part.property,
+          part.longhand,
+          step.token
+        ) ??
+        (step.value || undefined)
+      );
+    }
+    const manual = manualValueOf(change.step);
+    if (manual === null) {
+      return undefined;
+    }
+    const flow = one.read.flows.get(one.el) ?? "lt";
+    const names = new Set([
+      part.longhand,
+      ...logicalNamesOf(part.longhand, flow),
+    ]);
+    const declared = source ? stepDeclarations(source, change) : null;
+    const own = declared?.filter(([name]) => names.has(name)).at(-1)?.[1];
+    return (
+      measureRaw(
+        one.el,
+        cascade.outside(one.el.ownerDocument),
+        part.property,
+        own ?? manual
+      ) || undefined
+    );
+  };
+
+  /** Why a change's first drawing didn't move the chosen element as it shows it: what wins over it, or that it shows as the element does now; null where it moved it, or where what the step gives can't be told. */
+  const unmoved = (
+    one: Chosen,
+    proof: { key: string; part: ChosenPart },
+    change: TuneChange
+  ): string | null => {
+    const { part } = proof;
+    const source = changeOfferOf(one, partAtOf(one, change), change.scope)
+      ?.sources[change.source];
+    const half =
+      part.property === "radius"
+        ? (one.gates.get(proof.key)?.halves.get(one.el) ??
+          shorterSide(one.el) / 2)
+        : null;
+    const shown = (value: string) => shownAs(part.property, half, value);
+    const now = shown(settledPart(one.el, part));
+    const target = targetOf(one, part, change, source);
+    if (target === undefined || now !== shown(part.value)) {
+      return null;
+    }
+    return shown(target) === now
+      ? words.showsAlready
+      : words.beaten(part.traced?.set ?? "");
+  };
+
+  /**
+   * The first step drawn of each source (a value typed by hand too), read
+   * on the element as it shows it: one that didn't move it is taken back,
+   * its offer the agent's, with why: what wins over it, or that it shows as
+   * the element does now (a corner rounder than half its box).
+   */
   const proveDrawn = (
     one: Chosen,
     changes: TuneChange[],
@@ -4240,38 +4728,11 @@ export function startTune(deps: TuneDeps) {
   ) => {
     let demoted = false;
     for (const proof of proofs) {
-      const step = one.steps
-        .get(proof.part.property)
-        ?.find((each) => each.token === proof.step);
-      const now = settledPart(one.el, proof.part);
       const change = changes[proof.change];
-      const source = change
-        ? changeOfferOf(one, partAtOf(one, change), change.scope)?.sources[
-            change.source
-          ]
-        : undefined;
-      // What the step gives this side: its own where the source sets the sides apart (a step leaves `space-y`'s start at 0).
-      const target = step
-        ? (sideValue(
-            one,
-            cascade.outside(one.el.ownerDocument),
-            source,
-            proof.part.property,
-            proof.part.longhand,
-            step.token
-          ) ?? step.value)
-        : undefined;
-      if (
-        change &&
-        target !== undefined &&
-        target !== proof.part.value &&
-        now === proof.part.value
-      ) {
+      const why = change ? unmoved(one, proof, change) : null;
+      if (change && why) {
         // A write whose first drawing didn't move the element: the agent's now, its drawing left standing.
-        one.demoted.set(
-          `${partAtOf(one, change)}:${change.scope}`,
-          words.beaten(proof.part.traced?.set ?? "")
-        );
+        one.demoted.set(`${partAtOf(one, change)}:${change.scope}`, why);
         demoted = true;
       } else {
         one.shown.add(proof.key);
@@ -4374,6 +4835,52 @@ export function startTune(deps: TuneDeps) {
 
   /** Each document's watch for a drawn element taken out of the page (a re-render that replaced it): its drawing found again on what stands now. */
   const replacedWatch = new Map<Document, MutationObserver>();
+  /** The native selector of each held change's reach ({@link candidatesOf}): every element it may draw on matches one. */
+  const heldSelectors = (): string[] =>
+    [...held].flatMap(([id, { changes }]) => {
+      const one = chosen.get(id);
+      return one
+        ? changes.flatMap((change) => changeSelectors(one, change))
+        : [];
+    });
+
+  /** A change's reach rules as native selectors. */
+  const changeSelectors = (one: Chosen, change: TuneChange): string[] => {
+    const p = partAtOf(one, change);
+    const part = one.parts[p];
+    if (!part) {
+      return [];
+    }
+    const removed = isRemoveStep(change.step);
+    const rules = removed
+      ? (removeOfferOf(one, p, change.scope)?.sources[0]?.reach ?? [])
+      : [writtenOf(one, p, change)?.source.reach].filter(
+          (rule): rule is TuneReachRule => rule !== undefined
+        );
+    const link = removed ? 0 : (part.traced?.link ?? 0);
+    return rules.flatMap((rule) => candidatesOf(one, part, rule, link) ?? []);
+  };
+
+  /** Whether one of `nodes` the page just mounted (or one inside it) is a candidate of a held change's reach: the drawing is made again, so it stands on that one too. */
+  const mountsHeld = (nodes: NodeList): boolean => {
+    const added = [...nodes].filter(
+      (node): node is Element =>
+        isA(node, "Element") && !node.localName.startsWith("cawco-")
+    );
+    if (added.length === 0) {
+      return false;
+    }
+    return heldSelectors().some((selector) =>
+      added.some((el) => {
+        try {
+          return el.matches(selector) || el.querySelector(selector) !== null;
+        } catch {
+          return false;
+        }
+      })
+    );
+  };
+
   const watchReplaced = () => {
     const docs = new Set(drawings.elements().map((el) => el.ownerDocument));
     for (const [doc, observer] of replacedWatch) {
@@ -4387,8 +4894,12 @@ export function startTune(deps: TuneDeps) {
         continue;
       }
       let due = false;
-      const observer = new (viewOf(doc).MutationObserver)(() => {
-        if (due || drawings.elements().every((el) => el.isConnected)) {
+      const observer = new (viewOf(doc).MutationObserver)((records) => {
+        if (
+          due ||
+          (drawings.elements().every((el) => el.isConnected) &&
+            !records.some((record) => mountsHeld(record.addedNodes)))
+        ) {
           return;
         }
         due = true;
@@ -4509,13 +5020,13 @@ export function startTune(deps: TuneDeps) {
   const answerKept = (check: KeptCheck, unseen: boolean) =>
     answered(check, unseen ? [] : checkKept(check), unseen);
 
-  /** Every element a kept change moves: those its gate found the written change wins on, and the chosen one, which a variable's change on an ancestor moves; a place he picked or the agent's edit, the chosen one alone (whether it changed is what he is told). */
+  /** Every element a kept change moves: those its gate found the written change wins on (a place he picked is a write), and the chosen one, which a variable's change on an ancestor moves; the agent's edit, the chosen one alone (whether it changed is what he is told). */
   const keptOn = (one: Chosen, change: TuneChange): Element[] => {
     const p = partAtOf(one, change);
     const gate = one.gates.get(changeKeyOf(p, change));
     const { covers, beaten, kind } = keptOffer(one, p, change);
     const els =
-      kind === "write" ? new Set([one.el, ...(gate?.drawn ?? [])]) : [one.el];
+      kind === "agent" ? [one.el] : new Set([one.el, ...(gate?.drawn ?? [])]);
     return [...els].filter((el) => reachedAt(el, covers, beaten));
   };
 
@@ -4563,9 +5074,11 @@ export function startTune(deps: TuneDeps) {
         ? stepDeclarations(written.source, { ...change, step: written.step })
         : null;
       for (const el of gate?.drawn ?? []) {
+        const own =
+          declarations && gate ? besideOf(gate, el, declarations) : null;
         add(
-          declarations ? drawnOn(one, el, declarations) : el,
-          declarations ?? takenOf(change, gate?.fallbacks.get(el) ?? [])
+          own ? drawnOn(one, el, own) : el,
+          own ?? takenOf(change, gate?.fallbacks.get(el) ?? [])
         );
       }
     }
@@ -4606,13 +5119,13 @@ export function startTune(deps: TuneDeps) {
         const p = partAtOf(one, change);
         const { beaten, covers, kind } = keptOffer(one, p, change);
         const write =
-          kind === "write"
-            ? failedKey(
+          kind === "agent"
+            ? null
+            : failedKey(
                 one,
                 change,
                 isRemoveStep(change.step) ? "remove" : "change"
-              )
-            : null;
+              );
         return keptWith(
           {
             beaten,
@@ -4755,22 +5268,98 @@ export function startTune(deps: TuneDeps) {
 
   /* Picking -------------------------------------------------------------- */
 
+  /** The innermost element holding both `a` and `b` (one, where it holds the other): what a press that went down on one and up on the other pressed, as a click's target is. */
+  const commonOf = (a: Element, b: Element): Element => {
+    for (let at: Element | null = a; at; at = at.parentElement) {
+      if (at.contains(b)) {
+        return at;
+      }
+    }
+    return b;
+  };
+
+  /** The press a pointer began on the page while picking: where, on what. */
+  let pressed: {
+    id: number;
+    target: Element;
+    x: number;
+    y: number;
+  } | null = null;
+  /** The last press that chose, for a second one in its place: what a click's count is to it. */
+  let lastPress: { at: number; count: number; x: number; y: number } | null =
+    null;
+
+  /**
+   * Every press of the page while picking is Tune's: the page's own
+   * handlers hear none of it. One choose path for mouse, pen and touch: a
+   * pointer let go where it went down (within {@link PRESS_SLOP}) chooses
+   * what both ends stand in. Pointer events reach a disabled control
+   * (`<button disabled>`) as they do any other, where a browser sends it no
+   * click, so it and the group it fills are chosen as any element is. A
+   * press let go again in its place within {@link PRESS_AGAIN_MS} counts
+   * as a click's second (one rung inward).
+   */
   const onPress = (event: MouseEvent) => {
     if (!picking || event.button !== 0) {
       return;
     }
     const target = isA(event.target, "Element") ? event.target : null;
+    const down = event.type === "pointerup" ? pressed : null;
+    if (event.type === "pointerup") {
+      pressed = null;
+    }
     if (!target || deps.own(target)) {
       return;
     }
     event.preventDefault();
     event.stopPropagation();
-    if (event.type !== "click") {
+    if (!isA(event, "PointerEvent")) {
       return;
     }
-    const ladder = ladderOf(target);
+    if (event.type === "pointerdown") {
+      pressed = {
+        id: event.pointerId,
+        target,
+        x: event.clientX,
+        y: event.clientY,
+      };
+    } else if (down) {
+      pressedUp(down, event, target);
+    }
+  };
+
+  /** A pointer let go on `target` after going down at `down`: where both ends stand chosen, a second press in its place one rung inward; nothing where it moved away or is another pointer. */
+  const pressedUp = (
+    down: NonNullable<typeof pressed>,
+    event: PointerEvent,
+    target: Element
+  ) => {
+    const { clientX: x, clientY: y } = event;
+    if (
+      down.id !== event.pointerId ||
+      Math.hypot(x - down.x, y - down.y) > PRESS_SLOP
+    ) {
+      return;
+    }
+    const again =
+      lastPress !== null &&
+      event.timeStamp - lastPress.at < PRESS_AGAIN_MS &&
+      Math.hypot(x - lastPress.x, y - lastPress.y) <= PRESS_SLOP;
+    const count = again && lastPress ? lastPress.count + 1 : 1;
+    lastPress = { at: event.timeStamp, count, x, y };
+    const ladder = ladderOf(commonOf(down.target, target));
     if (ladder.length > 0) {
-      choose(ladder, pickRung(ladder, last?.el ?? null, event), 0);
+      const { ctrlKey, metaKey } = event;
+      choose(
+        ladder,
+        pickRung(ladder, last?.el ?? null, { ctrlKey, metaKey, detail: count }),
+        0
+      );
+    }
+  };
+  const onCancel = (event: PointerEvent) => {
+    if (pressed?.id === event.pointerId) {
+      pressed = null;
     }
   };
 
@@ -4839,9 +5428,19 @@ export function startTune(deps: TuneDeps) {
       return;
     }
     heardDocs.add(doc);
-    for (const type of ["pointerdown", "mousedown", "click"] as const) {
+    for (const type of [
+      "pointerdown",
+      "mousedown",
+      "pointerup",
+      "mouseup",
+      "click",
+    ] as const) {
       view.addEventListener(type, onPress as EventListener, { capture: true });
     }
+    view.addEventListener("pointercancel", onCancel as EventListener, {
+      capture: true,
+      passive: true,
+    });
     view.addEventListener("pointermove", onMove as EventListener, {
       capture: true,
       passive: true,
@@ -4854,6 +5453,18 @@ export function startTune(deps: TuneDeps) {
     }
     view.addEventListener("blur", onBlur);
     doc.documentElement.addEventListener("pointerleave", onLeave);
+    new (viewOf(doc).MutationObserver)((records) => {
+      if (
+        records.some((record) =>
+          [...record.addedNodes].some(
+            (node) =>
+              isA(node, "Element") && !node.localName.startsWith("cawco-")
+          )
+        )
+      ) {
+        mounts.count += 1;
+      }
+    }).observe(doc.documentElement, { childList: true, subtree: true });
     hearSheets(view);
     marks.hear(view);
     if (picking) {
