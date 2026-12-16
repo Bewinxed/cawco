@@ -5,18 +5,22 @@
  *
  * Chromium moves the page's clock for a task that asks for a style, and
  * computes every running animation's element again at the new time: 50 ms
- * at 4x for the spinners of 400 rows more in the dashboard's rail, in each
- * of a pick's tasks. It holds the clock while a frame is asked for
- * (PageAnimator `PostAnimate`), so one is, from within each frame, as long
- * as a pick reads or its marks do ({@link holdClock}). Nothing waits for it.
+ * at 4x for the spinners of 400 rows more in the dashboard's rail. It holds
+ * the clock while a frame is asked for (PageAnimator `PostAnimate`), so
+ * Tune's marks ask for one, from within each frame, while their observers
+ * wait ({@link holdClock}). A pick asks for none: a frame asked for all
+ * through it was drawn inside it, 115 ms at 4x with 100 rows more, and its
+ * tasks stood under 50 ms without it. Nothing waits for a frame there.
  *
  * WebKit settles what the page and Tune's marks changed in whichever task
- * first asks for a style, and walks every layer of the page for a layer
- * moved, faded or taken away: 13 to 40 ms with the same rows. There a task
- * that reads styles waits for the frame, where something changed since the
- * last one and settling it is dear, as settling last took; where it is not,
- * and once a frame was long, it is settled in a task of its own, and the
- * next turn taken at once.
+ * first asks for a style: 13 to 56 ms with the same rows where the page has
+ * just mounted something (the rail's hover card), which a style asked for
+ * with Tune never on pays as well (22 to 35 ms). There a task that reads
+ * styles waits for the frame where settling is dear, as settling last took;
+ * else, and once a frame was long, it is settled in a task of its own, and
+ * the next turn taken at once. Waiting for a frame wherever the page changed
+ * what it draws made picks slower and left as many tasks over: the
+ * dashboard changes its body all the time.
  */
 
 import { nextTask } from "./tune-slices";
@@ -89,22 +93,23 @@ export class PageFrames {
     }
   }
 
-  /** A pick of an element of `doc` began: a frame is always asked for, and where a pick waits for frames, what changes is watched, until {@link rest}. */
+  /** A pick of an element of `doc` began: where a pick waits for frames (WebKit), each frame is counted and what changes is watched, until {@link rest}. */
   watch(doc: Document): void {
     this.rest();
     this.picks += 1;
     const mine = this.picks;
     this.pick = mine;
+    if (!this.waits) {
+      return;
+    }
+    // Each frame, while the pick is read: the changes it draws are counted ({@link frame}).
     holdClock(() => {
       const read = this.pick === mine;
-      if (read && this.waits) {
+      if (read) {
         this.frame();
       }
       return read;
     });
-    if (!this.waits) {
-      return;
-    }
     this.changes = 1;
     this.waited = 0;
     // Tune's own marks, taken off an element once it is read, count too.
@@ -196,8 +201,7 @@ export class PageFrames {
       this.waited += 1;
       const asked = performance.now();
       await this.drawn();
-      const late = performance.now() - asked > LONG_FRAME_MS;
-      if (late) {
+      if (performance.now() - asked > LONG_FRAME_MS) {
         this.waited = WAITS;
       }
     }
