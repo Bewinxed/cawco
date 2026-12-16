@@ -21,6 +21,7 @@
     live = true,
     key,
     boxClass = "",
+    hostClass = "contents",
     part,
     about,
     failed,
@@ -39,6 +40,13 @@
     key: string;
     /** The box's classes: `contents` where the region lays out as if it stood in place. */
     boxClass?: string;
+    /**
+     * The host's classes: `contents` unless the site asks for a box. A site
+     * in a flex or grid parent over a large region asks for one: there
+     * WebKit restyles a `contents` element's whole subtree on its next
+     * restyle once the page's selection style has been read (Shell's rail).
+     */
+    hostClass?: string;
     /** What the region is called where it fails. */
     about: string;
     /** Hears a served region that did not hydrate (served-root `takeRoot`). */
@@ -79,7 +87,7 @@
   });
 </script>
 
-<div bind:this={host} class="contents" data-slot={part}>
+<div bind:this={host} class={hostClass} data-slot={part}>
   <ServedRoot
     {boxClass}
     {component}

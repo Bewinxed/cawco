@@ -281,6 +281,13 @@
    (typography.config.ts) in the same layer by weight. */
 @custom-variant prose-root (& .prose);
 @custom-variant prose-block (& .prose > *);
+/* The last block, where it can carry a foot margin of its own: the house's
+   prose takes every other block's off (typography.config.ts `FLUSH`), and a
+   fenced block (a Mermaid diagram) keeps one (app.css). Named by its
+   attribute: a rule asking `.prose`'s last child of every element had
+   WebKit test each one on the page for being a last child, and a box put in
+   beside a long list restyled the whole list. */
+@custom-variant prose-last-fence (& .prose > [data-markdown="code-block"]:last-child);
 @custom-variant prose-heading (& .prose :is(h1, h2, h3, h4, h5, h6):not(:where([class~="not-prose"], [class~="not-prose"] *)));
 @custom-variant prose-block-heading (& .prose > :is(h1, h2, h3, h4):where(:not(:first-child)));
 @custom-variant prose-item (& .prose li:where(:not(:first-child)));
