@@ -967,20 +967,21 @@ export const sessionReplies = sqliteTable(
 );
 
 /**
- * Each commit a session's shell made, as git printed it in the session's
- * stream (session-commits.ts): what the person's return counts of what the
- * session did while they were away (return-recap.ts). Kept {@link
+ * Each commit a session's git made in its project's repository, as it now
+ * stands, read from git by its machine (agent session-commits.ts, hub
+ * session-commits.ts): what the person's return counts of what the session
+ * did while they were away (return-recap.ts). Kept {@link
  * TASK_MOVES_KEPT_DAYS} days; git keeps the commits.
  */
 export const sessionCommits = sqliteTable(
   "session_commits",
   {
     instanceId: sessionColumn("instance_id").notNull(),
-    /** Its short name; one git made without printing it, the shell call that made it. */
+    /** Its full name. */
     commit: text("commit").notNull(),
-    /** Its subject as git printed it, or as a quiet commit's command gave it; null when neither said. */
-    subject: text("subject"),
-    /** The branch a push of the session's, after it, sent it to, as git said; null while none has. */
+    /** Its subject; empty for a commit made with an empty message. */
+    subject: text("subject").notNull(),
+    /** The branch a push of the session's, after it, sent it to, as git's reflog of it says; null while none has. */
     pushedTo: text("pushed_to"),
     at: timestamp("at").notNull(),
   },

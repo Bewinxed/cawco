@@ -322,6 +322,7 @@ import {
   acknowledgeSessionCredential,
   CredentialUnknown,
 } from "../session-identity";
+import { sessionTraceEnv } from "../session-trace";
 import {
   type BridgeRing,
   endProc,
@@ -1471,7 +1472,12 @@ const sessionEnv = (
   specEnv: Record<string, string | undefined> | undefined,
   ctx: Pick<
     HarnessContext,
-    "boundary" | "containerEnv" | "hostTmp" | "instanceId" | "sessionCredential"
+    | "boundary"
+    | "containerEnv"
+    | "hostTmp"
+    | "instanceId"
+    | "sessionCredential"
+    | "workspace"
   >,
   root: boolean = runsAsRoot()
 ): Record<string, string | undefined> => ({
@@ -1503,6 +1509,8 @@ const sessionEnv = (
   ...(ctx.hostTmp ? { TMPDIR: ctx.hostTmp, CLAUDE_CODE_TMPDIR: tmpdir() } : {}),
   // The session's git reaches the hub's remote as this session (git-credential.ts).
   ...sessionGitEnv({ ...process.env, ...specEnv }),
+  // And writes what it runs where the agent reads its commits (session-commits.ts).
+  ...sessionTraceEnv(ctx, { ...process.env, ...specEnv }),
   // Its container runtimes through its own doors (session-containers.ts):
   // what its work starts there stops as it ends.
   ...ctx.containerEnv,

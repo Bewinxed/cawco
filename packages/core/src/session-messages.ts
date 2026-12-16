@@ -1146,6 +1146,8 @@ export interface NeutralSystemMessage {
   account_id?: string | null;
   // commands_changed
   commands?: SlashCommand[];
+  // commits ({@link import("./harness").COMMITS_READ}) — what the session's git did in its project's repository
+  commits?: import("./session-commits").CommitsRead;
   /** A failed compaction's words; {@link compact_failure} is what a reader decides on. */
   compact_error?: string;
   /** How a compaction failed, typed ({@link CompactionFailure}); with `compact_result: "failed"`. */

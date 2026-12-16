@@ -6,12 +6,14 @@
  * (`session_commits`).
  */
 
+import type { CommitsRead } from "@cawco/core/session-commits";
 import { DAY_MS } from "@cawco/core/time";
 import {
   and,
   count,
   eq,
   gte,
+  inArray,
   isNotNull,
   isNull,
   like,
@@ -72,7 +74,7 @@ export interface ReturnRecapDb {
     commit: string;
     instanceId: string;
     pushedTo: string | null;
-    subject: string | null;
+    subject: string;
   }[];
   /**
    * The sessions that hear of task `taskId` of `projectId`: each whose plan
@@ -83,14 +85,16 @@ export interface ReturnRecapDb {
   readonly landedBetween: (from: Date, to: Date) => LandedItem[];
   /** The tasks' moves between `from` and `to`, oldest first. */
   readonly movesBetween: (from: Date, to: Date) => TaskMoveRow[];
-  /** Keeps a commit a session made, once, and lets go of those past {@link TASK_MOVES_KEPT_DAYS} days. */
-  readonly noteCommit: (
-    row: Omit<typeof sessionCommits.$inferSelect, "pushedTo">
-  ) => void;
+  /**
+   * What session `instanceId`'s git did (core `CommitsRead`), in one
+   * transaction: each commit it made kept once; each an amend or rebase of
+   * its replaced let go, so the commit is told as it now stands; then each
+   * push marks the session's commits it sent, not pushed before, with its
+   * branch. Rows past {@link TASK_MOVES_KEPT_DAYS} days go.
+   */
+  readonly noteCommits: (instanceId: string, read: CommitsRead) => void;
   /** Keeps a task's move, and lets go of those past {@link TASK_MOVES_KEPT_DAYS} days. */
   readonly noteMove: (row: TaskMoveRow) => void;
-  /** A push of session `instanceId`'s sent what it had committed up to `at` to `branch`: each such commit not pushed yet is marked so. */
-  readonly notePush: (instanceId: string, branch: string, at: Date) => void;
   /** Keeps a reply a session wrote, once, and lets go of those past {@link TASK_MOVES_KEPT_DAYS} days. */
   readonly noteReply: (row: typeof sessionReplies.$inferSelect) => void;
   /** The replies the sessions wrote between `from` and `to`, oldest first: whose, its first line, its record, and when. */
@@ -113,23 +117,50 @@ export const returnRecapDb = (db: BunSQLiteDatabase): ReturnRecapDb => ({
       .where(lt(taskMoves.at, keptSince(row.at)))
       .run();
   },
-  notePush: (instanceId, branch, at) => {
-    db.update(sessionCommits)
-      .set({ pushedTo: branch })
-      .where(
-        and(
-          eq(sessionCommits.instanceId, instanceId),
-          isNull(sessionCommits.pushedTo),
-          lte(sessionCommits.at, at)
-        )
-      )
-      .run();
-  },
-  noteCommit: (row) => {
-    db.insert(sessionCommits).values(row).onConflictDoNothing().run();
-    db.delete(sessionCommits)
-      .where(lt(sessionCommits.at, keptSince(row.at)))
-      .run();
+  noteCommits: (instanceId, { made, replaced, pushed }) => {
+    db.transaction((tx) => {
+      for (const commit of made) {
+        tx.insert(sessionCommits)
+          .values({
+            instanceId,
+            commit: commit.sha,
+            subject: commit.subject,
+            at: new Date(commit.at),
+          })
+          .onConflictDoNothing()
+          .run();
+      }
+      if (replaced.length > 0) {
+        tx.delete(sessionCommits)
+          .where(
+            and(
+              eq(sessionCommits.instanceId, instanceId),
+              inArray(sessionCommits.commit, replaced)
+            )
+          )
+          .run();
+      }
+      for (const push of pushed) {
+        if (push.commits.length > 0) {
+          tx.update(sessionCommits)
+            .set({ pushedTo: push.branch })
+            .where(
+              and(
+                eq(sessionCommits.instanceId, instanceId),
+                isNull(sessionCommits.pushedTo),
+                inArray(sessionCommits.commit, push.commits)
+              )
+            )
+            .run();
+        }
+      }
+      const newest = Math.max(0, ...made.map((commit) => commit.at));
+      if (newest > 0) {
+        tx.delete(sessionCommits)
+          .where(lt(sessionCommits.at, keptSince(new Date(newest))))
+          .run();
+      }
+    });
   },
   noteReply: (row) => {
     db.insert(sessionReplies).values(row).onConflictDoNothing().run();

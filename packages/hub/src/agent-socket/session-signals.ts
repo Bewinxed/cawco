@@ -1,6 +1,11 @@
 /** What a session says of its conversation, its settings, its sends and its effort. */
 
-import { EFFORT_READ, SESSION_DIR_READ, SPENT_READ } from "@cawco/core/harness";
+import {
+  COMMITS_READ,
+  EFFORT_READ,
+  SESSION_DIR_READ,
+  SPENT_READ,
+} from "@cawco/core/harness";
 import { EFFORT_NONE, isEffortLevel } from "@cawco/core/harness/kinds";
 import { Effect } from "effect";
 import { cutCommandsWords } from "../cut-turns";
@@ -24,6 +29,7 @@ export type SessionSignalsContext = Pick<
   | "releaseHeld"
   | "reportedMachinePath"
   | "resumeCutTurn"
+  | "sessionCommits"
   | "takeSendSignal"
   | "turnInFlight"
   | "turnOver"
@@ -259,7 +265,21 @@ export const sessionSignalStagesOf = (ctx: SessionSignalsContext) => {
     return "stop";
   });
 
+  const commitsRead = onSessionFrame((_run, frame, instanceId) => {
+    // What the session's git committed and pushed, as its machine read it
+    // from git: recorded for the person's return. No screen's line.
+    const neutral = frame.message;
+    if (neutral.type !== "system" || neutral.subtype !== COMMITS_READ) {
+      return "continue";
+    }
+    if (neutral.commits) {
+      ctx.sessionCommits.note(instanceId, neutral.commits);
+    }
+    return "stop";
+  });
+
   return {
+    commitsRead,
     spentRead,
     sessionNamed,
     settingsFiled,

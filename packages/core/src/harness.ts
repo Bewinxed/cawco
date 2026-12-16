@@ -146,6 +146,15 @@ export const EFFORT_READ = "effort";
 export const SPENT_READ = "spent";
 
 /**
+ * The `system` subtype an agent says what a session's git did in its
+ * project's repository in (`commits`, session-commits.ts `CommitsRead`), as
+ * it read it from git (agent session-commits.ts): every commit once, by its
+ * full name, a frame said again changing nothing. The hub records it for
+ * the person's return (hub session-commits.ts); it never reaches a screen.
+ */
+export const COMMITS_READ = "commits";
+
+/**
  * The `system` subtype an agent says, for a Claude session it attached to,
  * that the session's CLI runs a boundary hook that fails open (the form
  * before the workspace's hook script, naming cawco's versioned binary): said

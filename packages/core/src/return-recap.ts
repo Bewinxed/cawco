@@ -15,15 +15,15 @@ export interface ReturnRecap {
   /** When they came back, ms epoch on the hub's clock. */
   back: number;
   /**
-   * The commits its own shell made meanwhile whose subject git printed, oldest
-   * first: the subject, and when, ms. Absent when it made none (and on a
-   * recap kept before the hub read subjects).
+   * The commits its own git made meanwhile in its project's repository, as
+   * they now stand, oldest first: the subject, and when, ms. Absent when it
+   * made none (and on a recap kept before the hub read subjects).
    */
   commits?: {
     at: number;
-    /** Where a push of the session's sent it, as git said (`main`); absent while the hub has seen none. */
+    /** Where a push of the session's sent it, by the branch's name on the remote (`main`); absent while the hub has seen none. */
     pushedTo?: string;
-    /** Its short name as git printed it; absent for one made quietly. */
+    /** Its name; absent on a recap kept while the hub read commits off the shell's text and one was made quietly. */
     sha?: string;
     subject: string;
     /** Its page on the project's forge; absent where the hub knows none. */

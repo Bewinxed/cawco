@@ -14,8 +14,8 @@
  * - the work it started that landed (its work item's commit and headline);
  * - what it did itself: the turns it ended (`completed_turns`), the first
  *   line of its last reply (`session_replies`, session-replies.ts), and
- *   the commits its shell made (`session_commits`, session-commits.ts), each
- *   by the subject git gave it.
+ *   the commits its git made in its project's repository
+ *   (`session_commits`, session-commits.ts), each by its subject.
  *
  * Each thing that happened carries when, so the card tells the stretch in
  * order and catches the person up by itself, with no turn of the session's
@@ -105,9 +105,6 @@ const standingContent = (content: string): string => {
  * saying whether it stands over the composer: the same on the live stream
  * and a later transcript read.
  */
-/** A commit's name as git prints it, which a page on its forge takes; a quiet one is known by its call. */
-const SHA = /^[0-9a-f]{7,64}$/u;
-
 export const recapLine = (
   row: { sessionId: string | null },
   line: RecapLine
@@ -291,23 +288,22 @@ export const createReturnRecap = (deps: ReturnRecapDeps) => {
     return `https://${remote}/${host.includes("gitlab") ? "-/" : ""}commit/${sha}`;
   };
 
-  /** A commit as the card tells it: its subject, when, its short name, where it was pushed, and its forge page; none for one with no subject. */
+  /** A commit as the card tells it: its subject, when, its name, where it was pushed, and its forge page; none for one made with an empty message. */
   const commitTold = (made: {
     at: Date;
     commit: string;
     instanceId: string;
     pushedTo: string | null;
-    subject: string | null;
+    subject: string;
   }): NonNullable<ReturnRecap["commits"]>[number] | undefined => {
     if (!made.subject) {
       return;
     }
-    const sha = SHA.test(made.commit) ? made.commit : undefined;
-    const url = sha ? commitPage(made.instanceId, sha) : undefined;
+    const url = commitPage(made.instanceId, made.commit);
     return {
       subject: made.subject,
       at: made.at.getTime(),
-      ...(sha ? { sha } : {}),
+      sha: made.commit,
       ...(made.pushedTo ? { pushedTo: made.pushedTo } : {}),
       ...(url ? { url } : {}),
     };

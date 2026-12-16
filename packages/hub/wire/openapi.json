@@ -41725,6 +41725,35 @@
           "at"
         ]
       },
+      "CommitsRead": {
+        "description": "What one read of a session's git found: the commits it made, the commits\nan amend or a rebase of its replaced (none of them stands as the\nsession's any more), and the branches its pushes updated.",
+        "type": "object",
+        "properties": {
+          "made": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MadeCommit"
+            }
+          },
+          "pushed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PushedBranch"
+            }
+          },
+          "replaced": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "made",
+          "pushed",
+          "replaced"
+        ]
+      },
       "CompactMethod": {
         "description": "How a session's context is made small as it moves to another organization,\nwhose cache it can't read: its harness's own `/compact` after a turn that\nfiles its open items (`native`), a fresh conversation of the same session\nopened on a summary {@link Compaction.summarizer} writes (`summary`), or\nnothing, the conversation moved as it is (`whole`).",
         "type": "string",
@@ -53107,6 +53136,26 @@
           "status"
         ]
       },
+      "MadeCommit": {
+        "description": "A commit the session's git made, as it now stands: its full name and subject.",
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "number"
+          },
+          "sha": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "sha",
+          "subject"
+        ]
+      },
       "MarketplaceLink": {
         "description": "A link of the marketplace at `source`, asked for: under way (`fetching`),\nlinked (`marketplace`, the row), or refused (`error`).",
         "type": "object",
@@ -55427,6 +55476,9 @@
             "items": {
               "$ref": "#/components/schemas/SlashCommand"
             }
+          },
+          "commits": {
+            "$ref": "#/components/schemas/CommitsRead"
           },
           "compact_error": {
             "description": "A failed compaction's words; {@link compact_failure} is what a reader decides on.",
@@ -60843,6 +60895,25 @@
           "status"
         ]
       },
+      "PushedBranch": {
+        "description": "A branch a push of the session's updated, by its name on the remote, and the commits it sent there.",
+        "type": "object",
+        "properties": {
+          "branch": {
+            "type": "string"
+          },
+          "commits": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "branch",
+          "commits"
+        ]
+      },
       "QuestionClosed": {
         "description": "What `question_close` answers: the question, by its link, as it stands now.",
         "type": "object",
@@ -62594,7 +62665,7 @@
             "type": "number"
           },
           "commits": {
-            "description": "The commits its own shell made meanwhile whose subject git printed, oldest\nfirst: the subject, and when, ms. Absent when it made none (and on a\nrecap kept before the hub read subjects).",
+            "description": "The commits its own git made meanwhile in its project's repository, as\nthey now stand, oldest first: the subject, and when, ms. Absent when it\nmade none (and on a recap kept before the hub read subjects).",
             "type": "array",
             "items": {
               "type": "object",
@@ -62603,11 +62674,11 @@
                   "type": "number"
                 },
                 "pushedTo": {
-                  "description": "Where a push of the session's sent it, as git said (`main`); absent while the hub has seen none.",
+                  "description": "Where a push of the session's sent it, by the branch's name on the remote (`main`); absent while the hub has seen none.",
                   "type": "string"
                 },
                 "sha": {
-                  "description": "Its short name as git printed it; absent for one made quietly.",
+                  "description": "Its name; absent on a recap kept while the hub read commits off the shell's text and one was made quietly.",
                   "type": "string"
                 },
                 "subject": {
