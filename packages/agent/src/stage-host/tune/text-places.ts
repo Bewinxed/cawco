@@ -5,11 +5,11 @@
  * say which drew it, so each place is traced as the element's own, and
  * their offers joined (plan section 2, the owner's decision 1).
  *
- * - A change at a scope that every place writes is `places`: each place's
- *   source, edited as he picks, with one line saying why Tune can't pick.
- * - A change any place can't write, and every Remove (a deletion at one of
- *   them is a guess at which line drew the element), is the agent's, its
- *   brief naming every place.
+ * - Every change and every Remove is the agent's, its brief naming every
+ *   place: a write at one of them moves the element only where that line
+ *   drew it, which nothing on the page proves (a place is offered only
+ *   where its write is proven to win on the element), and a deletion at one
+ *   of them is the same guess.
  * - Where no place traces at all, the first's refusal stands.
  */
 
@@ -32,22 +32,13 @@ const WHY_ON_PAGE = "{why}";
 const briefFor = (brief: string, why: string, places: string[]): string =>
   `${brief.replaceAll(WHY_ON_PAGE, why)}\n${words.writtenAlikeAt(places)}`;
 
-/** One scope's change, joined across the places' traces of one winner. */
+/** One scope's change, the agent's, joined across the places' traces of one winner. */
 function changeAcross(
   offers: ChangeOffer[],
-  whole: boolean,
   why: string,
   places: string[]
 ): ChangeOffer {
   const [first] = offers as [ChangeOffer, ...ChangeOffer[]];
-  if (whole && offers.every((one) => one.kind === "write")) {
-    return {
-      kind: "places",
-      sources: offers.flatMap((one) => one.sources),
-      why,
-      brief: briefFor(first.brief, why, places),
-    };
-  }
   const [drawn] = first.sources;
   return {
     kind: "agent",
@@ -98,7 +89,6 @@ export async function tracedAtPlaces(
   if (!first) {
     throw (each[0] as { error: unknown }).error;
   }
-  const whole = done.length === places.length;
   const said = places.map((one) => stampKey(one));
   const why = words.writtenAlike(ask.classes.join(" "), places.length);
   return {
@@ -108,7 +98,6 @@ export async function tracedAtPlaces(
       const change = (scope: TuneScope) =>
         changeAcross(
           across.map((one) => one.offers.change[scope]),
-          whole,
           why,
           said
         );
