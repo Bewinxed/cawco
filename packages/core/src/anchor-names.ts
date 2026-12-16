@@ -29,7 +29,10 @@
  * A name is the document's (a tree-scoped name), and so is the rule that
  * reads it: a box in a shadow root takes it through a rule of the
  * document's on its part (`::part`), never through its own sheet, which
- * Chromium, WebKit and Firefox all leave unanchored.
+ * Chromium, WebKit and Firefox all leave unanchored. Given its
+ * `position-anchor` so, it may stand by its own sheet's `anchor()`. The
+ * shadow root is one of the document's own elements': through a second one
+ * (`exportparts`), Firefox 162 leaves the box unanchored.
  */
 
 /** An element that takes an inline style: what a box can anchor to. */
@@ -265,6 +268,8 @@ export function transformShifts(
   const probes = stands.map(({ anchor, name }) => {
     const probe = anchor.ownerDocument.createElement("div");
     probe.style.cssText = probeStyle(name);
+    // In a shadow root, the document's rule for the box it stands in for names its anchor.
+    probe.part.add(name);
     into(anchor).append(probe);
     return probe;
   });
