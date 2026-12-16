@@ -73,7 +73,7 @@
   const said = $derived(
     view.step
       ? stepSaid(view.step)
-      : tuneFaceWords.offStep(view.manual ?? view.off?.code ?? view.value)
+      : tuneFaceWords.offStep((view.manual ?? view.off?.code) || view.value)
   );
   const draftValid = $derived(validManualValue("font-size", draft));
 
