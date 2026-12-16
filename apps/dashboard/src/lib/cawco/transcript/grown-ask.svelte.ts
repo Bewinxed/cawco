@@ -47,8 +47,8 @@ import { GrownShape, layoutScale, measureShape } from "./grown";
 interface AskCommon {
   /** Who asks, as the conversation names its agent ("Caw" in a project's conversation). */
   asker: string;
-  /** How many more asks wait behind this one. */
-  more: number;
+  /** The asks waiting behind this one, by their ids (`askIdOf`). */
+  behind: readonly string[];
 }
 
 /**
@@ -186,7 +186,7 @@ export class GrownAsk {
     return grownAsk && drawnAsk && askIdOf(drawnAsk) === askIdOf(grownAsk)
       ? {
           at: this.#parts.draft().askRun + 1,
-          of: this.#parts.draft().askRun + 1 + grownAsk.more,
+          of: this.#parts.draft().askRun + 1 + grownAsk.behind.length,
         }
       : null;
   });
@@ -220,6 +220,7 @@ export class GrownAsk {
           return;
         }
         this.#askTurn += 1;
+        this.#countRun();
         const { grownAsk } = this;
         if (!grownAsk) {
           // Minimized, the question folds away but is still parked: the
@@ -280,6 +281,23 @@ export class GrownAsk {
       this.#askShape?.remove();
       this.#askShape = null;
     });
+  }
+
+  /**
+   * The run's count goes on by one as the ask taken up last is done: it no
+   * longer waits, up front or behind. One that only stepped back for another
+   * (a row of what waits pressed, a newer one over a folded one) still does,
+   * and is counted when it is answered.
+   */
+  #countRun(): void {
+    const ask = this.#parts.ask();
+    const draft = this.#parts.draft();
+    const up = ask ? askIdOf(ask) : null;
+    const last = draft.askTaken;
+    if (ask && last !== null && last !== up && !ask.behind.includes(last)) {
+      draft.askRun += 1;
+    }
+    draft.askTaken = up;
   }
 
   async minimizeAsk(): Promise<void> {
@@ -458,7 +476,6 @@ export class GrownAsk {
     const same = !!this.drawnAsk && askIdOf(this.drawnAsk) === askIdOf(next);
     this.askRaised = true;
     if (!same) {
-      this.#parts.draft().askRun += 1;
       this.askShown = false;
       if (motionOk.current) {
         await new Promise((done) => setTimeout(done, dur("--duration-base")));

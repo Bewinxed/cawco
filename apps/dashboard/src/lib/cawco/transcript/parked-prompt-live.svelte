@@ -183,14 +183,14 @@
 
   const ask = $derived.by((): ComposerAsk | null => {
     const [first] = waiting;
-    const more = waiting.length - (questionWaits ? 0 : 1);
+    const behind = waiting.slice(questionWaits ? 0 : 1).map(parkedId);
     if (first && !questionWaits) {
       const kept = choices[first.artifact.id] ?? {};
       return {
         kind: "parked",
         item: first,
         asker: AGENT,
-        more,
+        behind,
         choices: there
           ? { ...kept, picked: entry({ value: there.key }) }
           : kept,
@@ -228,7 +228,7 @@
     }
     return {
       asker: AGENT,
-      more,
+      behind,
       onanswer: () => {
         asked.add("q");
         return null;

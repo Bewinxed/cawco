@@ -135,7 +135,7 @@
     return {
       kind: "parked",
       asker: ASKERS[id] ?? artifact.title,
-      more: 0,
+      behind: [],
       item: pick,
       choices: choices[id] ?? {},
       elsewhere: null,
@@ -179,7 +179,7 @@
                 item: one.key,
                 ask: {
                   asker: one.title,
-                  more: 0,
+                  behind: [],
                   request: one.request,
                   onanswer: () => {
                     leave(one.key);
@@ -205,7 +205,14 @@
   const ask = $derived.by((): ComposerAsk | null => {
     const first =
       waiting.find((one) => askIdOf(one.ask) === front) ?? waiting[0];
-    return first ? { ...first.ask, more: waiting.length - 1 } : null;
+    return first
+      ? {
+          ...first.ask,
+          behind: waiting
+            .filter((one) => one !== first)
+            .map((one) => askIdOf(one.ask)),
+        }
+      : null;
   });
 
   // A story's args are the live instance's inputs; Start again starts afresh.

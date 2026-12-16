@@ -143,22 +143,22 @@ const PLAN = [
 /** An ask as a conversation hands it to its composer: its request, how many wait behind it, and who asks when it is not the agent. */
 export interface AskMade {
   asker?: string;
-  more: number;
+  behind: readonly string[];
   request: PendingPermission;
 }
 
 /** The ask kinds the composer grows into, each as the hub parks it. */
 export const COMPOSER_ASKS = {
   /** A question with one answer. */
-  question: () => ({ request: question([WHERE]), more: 0 }),
+  question: () => ({ request: question([WHERE]), behind: [] }),
   /** A question with several answers. */
-  several: () => ({ request: question([BRANCHES]), more: 0 }),
+  several: () => ({ request: question([BRANCHES]), behind: [] }),
   /** A question answered in the reader's own words, on its Other line. */
-  other: () => ({ request: question([WHERE]), more: 0 }),
+  other: () => ({ request: question([WHERE]), behind: [] }),
   /** The first of three questions waiting. */
-  inARow: () => ({ request: question([STALE]), more: 2 }),
+  inARow: () => ({ request: question([STALE]), behind: ["second", "third"] }),
   /** Two questions in one ask. */
-  twoInOne: () => ({ request: question([WHERE, BRANCHES]), more: 0 }),
+  twoInOne: () => ({ request: question([WHERE, BRANCHES]), behind: [] }),
   /** A command to run. */
   bash: () => ({
     request: parked("Bash", {
@@ -166,7 +166,7 @@ export const COMPOSER_ASKS = {
         "cp ~/.cawco/hub.db /tmp/hub-copy.db && bun run check:migrations --branch nightly --db /tmp/hub-copy.db",
       description: "Copy the hub's database and run the check on the copy",
     }),
-    more: 0,
+    behind: [],
   }),
   /** A file edit, its change drawn as a diff. */
   edit: () => ({
@@ -182,7 +182,7 @@ export const COMPOSER_ASKS = {
         "}",
       ].join("\n"),
     }),
-    more: 0,
+    behind: [],
   }),
   /** A web page to fetch. */
   webFetch: () => ({
@@ -190,7 +190,7 @@ export const COMPOSER_ASKS = {
       url: "https://docs.northwind.example/hub/migrations#pending",
       prompt: "How does the hub report a migration that has not run yet?",
     }),
-    more: 0,
+    behind: [],
   }),
   /** Another server's tool, through MCP. */
   mcp: () => ({
@@ -201,7 +201,7 @@ export const COMPOSER_ASKS = {
         "The check reads a migration still to run as the branch being ahead. Nightly is blocked on 0142_ledger_cursor.sql.",
       priority: 2,
     }),
-    more: 0,
+    behind: [],
   }),
   /** A change to the fleet's configuration: the fleet's CLAUDE.md. */
   fleetMemory: () => ({
@@ -211,12 +211,12 @@ export const COMPOSER_ASKS = {
       reason:
         "The check locked the live database twice this week: every session should copy it first.",
     }),
-    more: 0,
+    behind: [],
   }),
   /** A starting set trimmed of what its sessions never call. */
-  startingSet: () => ({ request: TRIM_REQUEST, more: 0 }),
+  startingSet: () => ({ request: TRIM_REQUEST, behind: [] }),
   /** A plan to approve before the work starts. */
-  plan: () => ({ request: parked("ExitPlanMode", { plan: PLAN }), more: 0 }),
+  plan: () => ({ request: parked("ExitPlanMode", { plan: PLAN }), behind: [] }),
   /** A browser that needs the person's hands. */
   browser: () => {
     const reason =
@@ -236,7 +236,7 @@ export const COMPOSER_ASKS = {
           },
         }
       ),
-      more: 0,
+      behind: [],
     };
   },
   /** A delegate's command, put to the person in its parent's composer. */
@@ -250,11 +250,11 @@ export const COMPOSER_ASKS = {
       },
       { asker: DELEGATE_TITLE, instanceId: DELEGATES.asking }
     ),
-    more: 0,
+    behind: [],
     asker: DELEGATE_TITLE,
   }),
   /** A question folded to its bar over the composer. */
-  minimized: () => ({ request: question([STALE]), more: 0 }),
+  minimized: () => ({ request: question([STALE]), behind: [] }),
 } satisfies Record<string, () => AskMade>;
 
 export type ComposerAskKind = keyof typeof COMPOSER_ASKS;

@@ -70,7 +70,7 @@
           askedBy: SESSIONS.asking,
         },
         asker: AGENT,
-        more: 0,
+        behind: [],
         choices: {},
         elsewhere: null,
         drawing: direction,
@@ -89,7 +89,7 @@
     if (of === "minimized") {
       minimizedAsks.set(request.requestId, true);
     }
-    return { request, more: made.more, asker, onanswer: nothing };
+    return { request, behind: made.behind, asker, onanswer: nothing };
   }
 
   const ask = untrack(() => askOf(kind));
