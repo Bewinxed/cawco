@@ -69,7 +69,7 @@ const readPane = async (
   waits: ServedWaits | null;
 }> => {
   const hub = hubThrough(fetch);
-  const [read, items, questions, parked] = await Promise.all([
+  const [read, items, questions, parked, recap] = await Promise.all([
     readWithin(FIRST_SCREEN_WAIT_MS, (signal) =>
       hubAsk(
         hub.api.instances({ id: viewId }).transcript.get({
@@ -83,16 +83,19 @@ const readPane = async (
     hubRead(hub.api["work-items"].get({ query: { parent: viewId } })),
     hubRead(hub.api.instances({ id: viewId }).questions.get()),
     hubRead(hub.api.instances({ id: viewId }).parked.get()),
+    hubRead(hub.api.instances({ id: viewId }).recap.get()),
   ]);
   const tray = items.ok ? { parent: viewId, items: items.value } : null;
-  // What it waits on the person for (waiting/served-waits.ts): both read, or
-  // neither served, so a pane never stands half of it.
+  // What it waits on the person for, and the recap listing it
+  // (waiting/served-waits.ts): all read, or none served, so a pane never
+  // stands half of it.
   const waits =
-    questions.ok && parked.ok
+    questions.ok && parked.ok && recap.ok
       ? {
           viewId,
           questions: questions.value.questions,
           parked: parked.value.items,
+          recap: recap.value.recap,
         }
       : null;
   if (read.kind === "unanswered") {

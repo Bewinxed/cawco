@@ -1059,7 +1059,7 @@
     >
       <div
         class="flex-none -translate-y-(--recap-rise) motion-safe:transition-[translate] motion-safe:duration-(--duration-slow) motion-safe:ease-drawer"
-        style:--recap-rise="{dockFoot.recapRise}px"
+        style:--recap-rise={dockFoot.recapRiseStyle}
       >
         {@render cards(recapStack)}
       </div>
