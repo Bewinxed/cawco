@@ -270,8 +270,8 @@ const { stringify, parse } = JSON;
 const credits: Credits = noCredits();
 /** The overlay's own elements (its layer's host): a press there is on CawCo's own control, and lets the page write nothing. */
 const own: Element[] = [];
-/** The one thing in them a press goes through, to what stands under it: the layer that covers the page, while `when` names it. */
-let cover: { el: Element; when: string } | null = null;
+/** The root every layer of the overlay's stands in (top-layer.ts), which the document's hits name by its host. */
+let layers: ShadowRoot | null = null;
 
 // The lists are read with the browser's own `some` and `find`, which index
 // them as they stand: an iterator a page installs on arrays never runs.
@@ -290,21 +290,35 @@ const cardsRoot = (): unknown => {
 const inCards = (el: Element): boolean =>
   carded && call(getRootNode, el) === cardsRoot();
 
-/** What a pointer at the viewport's `x`, `y` lands on, under the overlay's own layer: in a decision page's cards, what stands there in their shadow root. */
+/**
+ * What a pointer at the viewport's `x`, `y` lands on, under the overlay's own
+ * layer: another layer's there (a pin's disc), else the page's; in a decision
+ * page's cards, what stands there in their shadow root.
+ */
 const underPoint = (x: number, y: number): Element | null => {
-  const under = (hits: unknown) =>
+  // A root's hits may name what stands outside it too.
+  const inRoot = (root: unknown) =>
     asElement(
-      call<unknown>(find, hits, (hit: unknown) => {
+      call<unknown>(find, call(hitsInRoot, root, x, y), (hit: unknown) => {
         const at = asElement(hit);
-        return at !== null && !isOwn(at);
+        return at !== null && call<boolean>(contains, root, at) && !isOwn(at);
       })
     );
-  const at = under(call(elementsFromPoint, doc, x, y));
+  const layered = layers && inRoot(layers);
+  if (layered) {
+    return layered;
+  }
+  const at = asElement(
+    call<unknown>(find, call(elementsFromPoint, doc, x, y), (hit: unknown) => {
+      const under = asElement(hit);
+      return under !== null && under !== layers?.host;
+    })
+  );
   const cards =
     at && at === call(getElementById, doc, CARDS_HOST)
       ? call<unknown>(shadowOf, at)
       : null;
-  return cards ? under(call(hitsInRoot, cards, x, y)) : at;
+  return cards ? inRoot(cards) : at;
 };
 
 /**
@@ -1222,10 +1236,10 @@ export const witness = {
   hear: (listener: (message: FromWorker) => void): void => {
     heard = listener;
   },
-  /** One of the overlay's own elements, a press on which is on nothing of the page's; but one on `layer`, which covers the page, goes through to it while `when` names the layer. */
-  own: (el: Element, layer: Element, when: string): void => {
+  /** One of the overlay's own elements, in the root its layers stand in: a press on it names what stands under it. */
+  own: (el: Element, root: ShadowRoot): void => {
     own.push(el);
-    cover = { el: layer, when };
+    layers = root;
   },
   /** The Apple app hosts this page. */
   app: inApp,
