@@ -1660,7 +1660,9 @@
        on an iPhone (the owner's recording, 2026-12-11), so the app stood
        shifted down with black above it once the keyboard had gone. Out of
        the page's flow, it never makes the page taller than the window, so
-       no scroll is left once a keyboard goes. As wide as the window, it is
+       no scroll is left once a keyboard goes. While an iPhone's Home Screen
+       app launches, iOS has not sized the window yet and the page says its
+       height (app.html, `cawco-launch`). As wide as the window, it is
        the `shell` container the bar's glass takes its form from (BarGlass
        `@max-desk/shell`): the bar beside a docked rail is narrower than
        the window, so it could not be. `data-first-paint` while it still

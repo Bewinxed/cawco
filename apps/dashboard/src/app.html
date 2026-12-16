@@ -251,6 +251,130 @@
         /* No storage, or a value that is not a width: the cookie's, else the c-sidebar-w token's, stands. */
       }
     </script>
+    <!--
+      The window as an iPhone's Home Screen app settles it, from the first
+      frame. iOS draws a launch before it has sized it: the page is as tall as
+      the whole screen, with no safe areas (innerHeight 874, 100dvh 874, inset
+      0 on an iPhone 18 Pro), and only some 350ms later as tall as the room
+      under the status bar (812, inset 34), and `100dvh` comes 170ms behind
+      `innerHeight` (Simulator, iOS 27.2). So the composer stood 96px too low,
+      then 65, then in its place. WebKit has had the late insets open since
+      2018 (bug 191872). A fixed box held by `bottom: 0` is no way round it:
+      WebKit lays it out in the rect `dvh` reads (LocalFrameView
+      `layoutViewportRect`), so it comes as late.
+
+      So what a launch settled at is kept, by the size it began at, and the
+      next one is drawn there from its first frame: the shell's height and the
+      foot's inset, held until the window says the same. With nothing kept yet
+      (the first launch, another screen), or a window that settles elsewhere,
+      the shell takes `innerHeight` in the frame it changes, its inset with
+      it and not eased (design.css `--safe-bottom`): one step. iOS alone has
+      `navigator.standalone`; anywhere else this does nothing.
+    -->
+    <script>
+      "use strict";
+      (() => {
+        if (navigator.standalone !== true) {
+          return;
+        }
+        const KEY = "cawco-launch";
+        // @limit measured: an iPhone 18 Pro's launch had settled 1,101ms after the page began (Simulator, iOS 27.2)
+        const SETTLE_MS = 3000;
+        const width = innerWidth;
+        const began = innerHeight;
+        const size = `${width}x${began}`;
+        let launches = {};
+        try {
+          launches = JSON.parse(localStorage.getItem(KEY)) ?? {};
+        } catch {
+          /* No storage, or not what was kept: the launch settles in one step. */
+        }
+        const kept = launches[size];
+        // Over every layer of the app's own sheets.
+        const held = document.createElement("style");
+        const hold = (height, bottom) => {
+          const shell =
+            height === undefined
+              ? ""
+              : `.hang-layer-screen { --shell-h: ${height}px; height: ${height}px; }`;
+          const foot =
+            bottom === undefined ? "" : `--safe-bottom: ${bottom}px;`;
+          held.textContent = `${shell} [data-safe-bottom] { ${foot} transition-property: none; }`;
+        };
+        hold(kept?.height, kept?.bottom);
+        document.head.append(held);
+        // `100dvh` and the inset as they stand, heard as they change.
+        const probe = document.createElement("div");
+        probe.style.cssText =
+          "position: fixed; top: 0; left: 0; width: 0; height: 100dvh; box-sizing: content-box; border: 0 solid transparent; border-bottom-width: env(safe-area-inset-bottom); visibility: hidden;";
+        document.body.append(probe);
+        let drawn = { height: began, bottom: 0 };
+        const letGo = () => {
+          clearTimeout(late);
+          sizes.disconnect();
+          removeEventListener("resize", read);
+          removeEventListener("focusin", letGo);
+          held.remove();
+          probe.remove();
+        };
+        const keepSize = () => {
+          // Two sizes at most: the phone upright, and on its side.
+          const others = Object.entries(launches)
+            .filter(([other]) => other !== size)
+            .slice(-1);
+          try {
+            localStorage.setItem(
+              KEY,
+              JSON.stringify(Object.fromEntries([...others, [size, drawn]]))
+            );
+          } catch {
+            /* No storage: the next launch settles in one step too. */
+          }
+          letGo();
+        };
+        const read = () => {
+          // Turned meanwhile: not the launch that began.
+          if (innerWidth !== width) {
+            letGo();
+            return;
+          }
+          const height = innerHeight;
+          const whole = drawn.height === height;
+          if (
+            whole &&
+            (kept?.height === height
+              ? kept.bottom === drawn.bottom
+              : height !== began)
+          ) {
+            keepSize();
+          } else if (height !== began && height !== kept?.height) {
+            hold(height);
+          }
+        };
+        const sizes = new ResizeObserver((entries) => {
+          const { borderBoxSize, contentBoxSize } = entries.at(-1);
+          const [{ blockSize: height }] = contentBoxSize;
+          drawn = {
+            height: Math.round(height),
+            bottom: Math.round(borderBoxSize[0].blockSize - height),
+          };
+          read();
+        });
+        sizes.observe(probe, { box: "border-box" });
+        addEventListener("resize", read);
+        // A field taking the keyboard stands on it, not on the inset.
+        addEventListener("focusin", letGo);
+        // Kept only once the insets are in: a launch not sized by now would
+        // have every later one drawn as iOS first drew this.
+        const late = setTimeout(() => {
+          if (drawn.height === innerHeight && drawn.bottom > 0) {
+            keepSize();
+          } else {
+            letGo();
+          }
+        }, SETTLE_MS);
+      })();
+    </script>
     <div style="display: contents">%sveltekit.body%</div>
   </body>
 </html>

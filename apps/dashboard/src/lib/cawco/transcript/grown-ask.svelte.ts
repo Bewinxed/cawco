@@ -34,9 +34,9 @@ import {
 } from "@cawco/core/parked";
 import { questionsOf } from "@cawco/core/question";
 import type { PermissionResult } from "@cawco/core/session-messages";
-import { type Snippet, tick, untrack } from "svelte";
+import { flushSync, type Snippet, tick, untrack } from "svelte";
 import { frameObserver } from "#lib/platform/frame-observer.js";
-import { dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
+import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
 import type { GrowChange } from "#lib/platform/motion/grow-cut.js";
 import { minimizedAsks } from "../minimized-asks.svelte";
 import type { PendingPermission } from "../stores/sessions.svelte";
@@ -276,11 +276,7 @@ export class GrownAsk {
     // is what it leaves.
     $effect(() => {
       parts.over();
-      untrack(() => {
-        if (this.askBox) {
-          this.askBox.max = this.#askRoom(this.askBox.base);
-        }
-      });
+      untrack(() => this.#takeRoom());
     });
 
     $effect(() => () => {
@@ -388,6 +384,47 @@ export class GrownAsk {
       (shell.getBoundingClientRect().bottom - top) / layoutScale(shell);
     const room = Math.max(0, foot - base - gap);
     return room - Math.min(this.#parts.over(), room / 2);
+  }
+
+  /**
+   * What stands over the ask left it another room (the recap put away): the
+   * card is laid out in it and the shape sets out for its height before the
+   * frame is drawn, on the clock what stood over it goes on. Heard from the
+   * card's own resize instead, a frame later, the card stood a frame past
+   * its shape's top, and the rows under it moved twice.
+   */
+  async #takeRoom(): Promise<void> {
+    const box = this.askBox;
+    if (!box) {
+      return;
+    }
+    box.max = this.#askRoom(box.base);
+    const turn = this.#askTurn;
+    // Out of the effect that heard it, where nothing may be flushed, and in
+    // its frame still: `tick` waits for the next one.
+    await Promise.resolve();
+    flushSync();
+    if (turn === this.#askTurn && this.askRaised) {
+      this.#glideAsk(dur("--duration-slow"));
+    }
+  }
+
+  /** The shape goes to the height the card was just laid out at, its words with its top edge (GrownShape `glideExt`). */
+  #glideAsk(ms: number): void {
+    const panel = this.askPanel;
+    const shape = this.#askShape;
+    if (!(panel && shape && this.askBox)) {
+      return;
+    }
+    const to = panel.offsetHeight;
+    if (Math.abs(to - this.askBox.ext) < 0.5) {
+      return;
+    }
+    this.askBox.ext = to;
+    shape.glideExt(
+      { easing: ease("--ease-drawer"), from: shape.ext, ms, to },
+      panel
+    );
   }
 
   /** The shape takes the card's height, from wherever it is drawn. */

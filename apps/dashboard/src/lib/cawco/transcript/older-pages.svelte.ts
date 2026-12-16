@@ -44,6 +44,7 @@ export interface OlderPagesHost {
     readonly list: VirtualizerHandle | undefined;
     readonly listing: HTMLElement | undefined;
     readonly pinBottom: () => void;
+    readonly tailTop: (node: HTMLElement) => number;
     readonly scroller: HTMLElement | undefined;
     readonly touchScroll: boolean;
   };
@@ -395,9 +396,17 @@ export class OlderPages {
         // that left, ScrollPin `heldRoom`), and the pin takes a view standing
         // in that room for the reader's own place (`pinBottom`). So the view is put
         // back where it stood, less the strip's shrink: the rows on screen,
-        // the last on the foot, stay where they were.
+        // the last on the foot, stay where they were. Never short of the
+        // tail: virtua's scroll for the page that took the strip is heard
+        // first when it lands in the same frame, and where the view stood is
+        // past the shrink already. Taken off it again, every cold load of a
+        // conversation of two pages stood the strip's height (1,314px) over
+        // its end, its newest rows out of sight.
         if (shrank > 0 && stood !== null) {
-          const back = Math.max(0, stood - shrank);
+          const back = Math.max(
+            this.#host.pin.tailTop(scroller),
+            stood - shrank
+          );
           if (scroller.scrollTop !== back) {
             scroller.scrollTop = back;
           }

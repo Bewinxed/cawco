@@ -47,21 +47,32 @@ export interface Box {
 
 /** The name a slide's animation goes by, so a newer one can take it over. */
 const SLIDE = "send-slide";
-/** How long after the card left its rows' old places are still where they were drawn, ms: past it the pin that comes is another change's. */
-// @limit measured: the pin comes in the frame the card leaves in, or once the rows it lands among are built a few frames on (ScrollPin `pinBottom`, `stageFar`), under 300ms at 4x CPU
+/** How long the card waits for the rows it uncovers to be drawn before it goes without them, and how long after it went its rows' old places are still where they were drawn, ms: past it the pin that comes is another change's. */
+// @limit measured: the rows are drawn one to three frames after the card is put away, under 300ms at 4x CPU
 const FOOT_NOTED_MS = 600;
 export interface SendSlidesHost {
   readonly arrivals: {
     readonly tickets: Map<string, Ticket>;
     readonly watched: boolean;
   };
+  /** The recap over the foot was put away, and its card stands until `onuncovered`. */
+  readonly cardLeaves: boolean;
   readonly landed: boolean;
+  readonly mounted: {
+    readonly narrow: boolean;
+    staged: number;
+    stagedReady: boolean;
+    readonly staging: boolean;
+  };
+  readonly onuncovered: (() => void) | undefined;
   readonly pin: {
     readonly list: VirtualizerHandle | undefined;
     readonly listing: HTMLElement | undefined;
     readonly parkedRoom: HTMLElement | undefined;
     readonly pinned: () => boolean;
+    readonly pinNext: () => void;
     readonly scroller: HTMLElement | undefined;
+    readonly viewHeight: number;
   };
   readonly rowBuild: {
     readonly frozenSettled: Row[];
@@ -132,7 +143,7 @@ export class SendSlides {
     settled: Row[]
   ): void {
     // The card leaving the foot moves every row already (`slideFoot`).
-    if (this.footWas) {
+    if (this.#noted || this.#held || this.footWas) {
       return;
     }
     if (
@@ -295,14 +306,25 @@ export class SendSlides {
   }
 
   /**
-   * The card over the foot leaves (the return's recap, put away): what is
-   * drawn is measured before the update that takes it. A reader at the tail
-   * alone: the rows of any other stand where they are (ScrollPin
-   * `heldRoom`).
+   * THE CARD GOES ONCE WHAT IT UNCOVERS IS DRAWN. Put away (the return's
+   * recap), the card's own rows come into the list, and virtua draws them
+   * once it has measured them: in the same frame, or frames later (WebKit,
+   * a slow phone). Let go at once, the card went down over a list still
+   * finding its end: the rows jumped under it, the screen stood empty, and
+   * they came down 75ms after the card had gone. So the screen is held as
+   * it stands, card and all, while those rows are built under it, unseen
+   * (`#hold`), and the card, the rows and the question under them set out in
+   * one frame (`#uncover`).
+   *
+   * What is drawn as the recap goes, by its rows and the list's height, read
+   * before the update that brings the new rows. A reader at the tail alone:
+   * the rows of any other stand where they are (ScrollPin `heldRoom`).
    */
   noteFoot(): void {
-    const { parkedRoom, pinned } = this.#host.pin;
+    const { listing, parkedRoom, pinned } = this.#host.pin;
+    this.#noted = null;
     if (!(
+      listing &&
       parkedRoom &&
       untrack(
         () =>
@@ -314,16 +336,177 @@ export class SendSlides {
     )) {
       return;
     }
-    this.footWas = {
-      at: performance.now(),
-      end: parkedRoom.getBoundingClientRect().top,
-      feet: new Map(
-        [...this.#rowNodes(), ...this.#under()].map((node) => [
-          node,
-          node.getBoundingClientRect().bottom,
-        ])
-      ),
+    this.#noted = {
+      height: listing.getBoundingClientRect().height,
+      rows: new Set(this.#rowNodes()),
     };
+  }
+
+  /** What was drawn as the recap went (`noteFoot`), until its card is answered for. */
+  #noted: { height: number; rows: Set<HTMLElement> } | null = null;
+
+  /** The screen held while the rows the card uncovers are built. */
+  #held: { frame: number; rows: Set<HTMLElement>; since: number } | null = null;
+
+  /** The view stands still under a card about to go: nothing pins it. */
+  get holding(): boolean {
+    return this.#held !== null;
+  }
+
+  /**
+   * The list stands as tall as it was, cut at its old end: what comes in
+   * past it is laid out and measured, moves nothing under the list and is
+   * not seen.
+   */
+  #hold(): void {
+    const noted = this.#noted;
+    const { listing } = this.#host.pin;
+    this.#noted = null;
+    if (!(noted && listing)) {
+      this.#host.onuncovered?.();
+      return;
+    }
+    listing.style.height = `${noted.height}px`;
+    listing.style.overflowY = "clip";
+    const wait = (): number =>
+      requestAnimationFrame(() => {
+        const held = this.#held;
+        if (!held) {
+          return;
+        }
+        if (
+          this.#host.pin.pinned() &&
+          performance.now() - held.since < FOOT_NOTED_MS &&
+          (this.#landUnseen() || !this.#tailDrawn())
+        ) {
+          held.frame = wait();
+          return;
+        }
+        this.#uncover(held.rows);
+      });
+    this.#held = {
+      frame: wait(),
+      rows: noted.rows,
+      since: performance.now(),
+    };
+  }
+
+  /** The hold let go, its card gone or standing again: the list is as tall as its rows. */
+  #release(): void {
+    const { listing } = this.#host.pin;
+    if (this.#held) {
+      cancelAnimationFrame(this.#held.frame);
+      this.#held = null;
+    }
+    if (listing) {
+      listing.style.height = "";
+      listing.style.overflowY = "";
+    }
+  }
+
+  /**
+   * Where the list's end stands at the tail, clear of the card, on the
+   * screen: a row drawn past it is behind the card. Null with no list.
+   */
+  #clear(): number | null {
+    const { parkedRoom, scroller } = this.#host.pin;
+    if (!(parkedRoom && scroller)) {
+      return null;
+    }
+    const { top } = parkedRoom.getBoundingClientRect();
+    const past = scroller.scrollHeight - scroller.clientHeight;
+    return Math.min(top, top + scroller.scrollTop - past);
+  }
+
+  /**
+   * A row arriving behind the card lands there: nobody sees its entrance,
+   * and played on as the card went, its place stood bare under the rows
+   * coming down until it had opened and faded in. Answers whether one did:
+   * it is measured in the frame about to be drawn.
+   */
+  #landUnseen(): boolean {
+    const clear = this.#clear();
+    if (clear === null) {
+      return false;
+    }
+    const arriving = this.#rowNodes()
+      .filter((node) => node.getBoundingClientRect().bottom > clear + 1)
+      .flatMap((node) => node.getAnimations({ subtree: true }))
+      .filter(
+        (run) =>
+          run.playState === "running" &&
+          Number.isFinite(Number(run.effect?.getComputedTiming().endTime))
+      );
+    for (const run of arriving) {
+      run.finish();
+    }
+    return arriving.length > 0;
+  }
+
+  /**
+   * The rows that fill a view from the list's end are drawn, each at its
+   * measured size (virtua hides one it has not measured); those not mounted
+   * yet are asked for (MountedRows `staged`).
+   */
+  #tailDrawn(): boolean {
+    const { list, listing, viewHeight } = this.#host.pin;
+    const rows = this.#host.rowDraw.renderedRows;
+    if (!(list && listing)) {
+      return true;
+    }
+    let need = 0;
+    for (let height = 0; need < rows.length && height < viewHeight; need += 1) {
+      height += list.getItemSize(rows.length - 1 - need);
+    }
+    const drawn = rows.slice(rows.length - need).every((row) => {
+      const item = listing.querySelector<HTMLElement>(
+        `[data-row="${CSS.escape(row.key)}"]`
+      )?.parentElement;
+      return !!item && item.style.visibility !== "hidden";
+    });
+    if (!drawn && this.#host.mounted.staged < need) {
+      this.#host.mounted.staged = need;
+    }
+    return drawn;
+  }
+
+  /**
+   * The card goes and the rows set out: each is read where it is drawn, and
+   * the update that takes the card and its room puts the view at the tail
+   * before the frame is painted (`slideFoot`, from the pin). A row drawn
+   * past the place the tail kept clear of the card stood behind it, and is
+   * not seen to move from there.
+   */
+  #uncover(rows: Set<HTMLElement>): void {
+    const { mounted } = this.#host;
+    const end = this.#clear();
+    if (end !== null && this.#host.pin.pinned()) {
+      const feet = new Map<HTMLElement, number>();
+      for (const node of [...rows, ...this.#under()]) {
+        const foot = node.isConnected
+          ? node.getBoundingClientRect().bottom
+          : Number.POSITIVE_INFINITY;
+        if (foot <= end + 1) {
+          feet.set(node, foot);
+        }
+      }
+      this.footWas = { at: performance.now(), end, feet };
+      // The rows it lands among are built: the pin lands at once, however
+      // far (ScrollPin `pinBottom`).
+      mounted.stagedReady = true;
+    }
+    this.#release();
+    this.#host.onuncovered?.();
+    this.#host.pin.pinNext();
+    requestAnimationFrame(() =>
+      setTimeout(() => {
+        mounted.stagedReady = false;
+        // A far landing lets its built rows go itself (`catchUpRest`).
+        if (!(mounted.staging || mounted.narrow)) {
+          mounted.staged = 0;
+        }
+      })
+    );
   }
 
   /**
@@ -574,5 +757,19 @@ export class SendSlides {
   constructor(host: SendSlidesHost) {
     this.#host = host;
     this.foldMove = false;
+
+    // After the update that brought the rows the card uncovers, before it
+    // is painted.
+    $effect(() => {
+      const leaves = host.cardLeaves;
+      untrack(() => {
+        if (leaves) {
+          this.#hold();
+        } else {
+          this.#release();
+        }
+      });
+    });
+    $effect(() => () => this.#release());
   }
 }
