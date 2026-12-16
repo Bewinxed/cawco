@@ -582,6 +582,24 @@ export class ScrollPin {
   }
 
   /**
+   * The view put at a record the reader pressed comes to rest there as their
+   * own scroll would ({@link onscrollend}): one the end stopped is at the
+   * tail and follows it, any other stands away from it. Left standing away
+   * at the end itself, the next row came in behind the card over the foot.
+   */
+  restsAtRecord(): void {
+    if (
+      this.scroller &&
+      this.tailTop(this.scroller) - this.scroller.scrollTop <= TAIL_SLACK
+    ) {
+      this.atBottom = true;
+      this.farFromLatest = false;
+      return;
+    }
+    this.standsAway();
+  }
+
+  /**
    * THE TAIL STANDS CLEAR OF WHAT IS PARKED OVER THE FOOT. What the composer
    * grows past its rows (an ask, a pick, find's places: `parkedHeight`)
    * stands over the transcript's foot, and the room kept past the list for
@@ -966,7 +984,11 @@ export class ScrollPin {
 
     // Before the room is drawn at the card's new height, on the layout it
     // stands at: a reader at the tail is held nothing, any other reader the
-    // room they stand in.
+    // room they stand in. At the tail is the pin's to say: a card folding
+    // takes its bar's row off the foot first (a phone's answered question),
+    // and the view clamped to that end stood short of the card's height,
+    // read as scrolled up. The room held then left every later tail that
+    // much short, the newest rows under whatever parked next.
     $effect.pre(() => {
       const next = this.#host.parkedHeight;
       untrack(() => {
@@ -976,6 +998,10 @@ export class ScrollPin {
           return;
         }
         if (next >= this.parkedRoom.getBoundingClientRect().height) {
+          return;
+        }
+        if (this.pinned()) {
+          this.heldRoom = 0;
           return;
         }
         const into = this.scroller.scrollTop - this.#listEnd(this.scroller);
