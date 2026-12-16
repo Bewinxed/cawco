@@ -54,6 +54,7 @@ import {
   writtenName,
 } from "./tune-cascade-names";
 import { atRest, subjectsOf, wholeOf } from "./tune-cascade-selectors";
+import { nextTask, type Steps, sliced } from "./tune-slices";
 
 /** Where a probe sheet stands: a document, or a shadow root its own sheets style. */
 export type Root = Document | ShadowRoot;
@@ -172,8 +173,6 @@ export interface Installed {
 
 /** Probe rules per parsed part: a part of 600 rules parses in about 30 ms at 4× in Chromium (K3). */
 const PART_RULES = 500;
-/** How long one slice of a build runs before the page gets its turn, ms. */
-const SLICE_MS = 6;
 /** How many times a root mark the page strips is put back before Tune gives up on the root (K6: a sanitizer that strips it loops without end otherwise). */
 const MARK_TRIES = 3;
 
@@ -437,10 +436,7 @@ class Walk {
   private number = 0;
 
   /** Visits a rule list; yields after each rule, so a driver can cut the walk into tasks. */
-  *visit(
-    list: CSSStyleSheet | CSSGroupingRule,
-    at: Where
-  ): Generator<void, void> {
+  *visit(list: CSSStyleSheet | CSSGroupingRule, at: Where): Steps<void> {
     for (const rule of Array.from(list.cssRules)) {
       yield;
       const kind = kindOf(rule);
@@ -513,7 +509,7 @@ class Walk {
     });
   }
 
-  private *style(rule: CSSStyleRule, at: Where): Generator<void, void> {
+  private *style(rule: CSSStyleRule, at: Where): Steps<void> {
     const whole = wholeOf(rule.selectorText, at.parent);
     this.add(rule, "style", rule.selectorText, whole, at);
     if (rule.cssRules.length > 0) {
@@ -537,7 +533,7 @@ class Walk {
     this.add(rule, "nested", at.nested.at(-1) ?? at.parent, at.parent, at);
   }
 
-  private *imported(rule: CSSImportRule, at: Where): Generator<void, void> {
+  private *imported(rule: CSSImportRule, at: Where): Steps<void> {
     const sheet = rule.styleSheet;
     if (!sheet) {
       return;
@@ -570,11 +566,7 @@ class Walk {
     }
   }
 
-  private *group(
-    rule: CSSGroupingRule,
-    kind: string,
-    at: Where
-  ): Generator<void, void> {
+  private *group(rule: CSSGroupingRule, kind: string, at: Where): Steps<void> {
     const insideStyle = at.frames.some((one) => one.kind === "style");
     let prelude: string;
     let { reason, scopes } = at;
@@ -769,7 +761,7 @@ function slotRulesOf(
 }
 
 /** The whole build as steps: the walk of the root's sheets, then the probe rules' text; each `yield` is a place to cut a task. */
-function* steps(root: Root, extra: Iterable<string>): Generator<void, Built> {
+function* steps(root: Root, extra: Iterable<string>): Steps<Built> {
   // The version is taken first: a sheet that changes while a sliced build runs makes the result stale at once.
   const version = versionOf(root);
   const walk = new Walk();
@@ -941,7 +933,7 @@ function* finish(
   walk: Walk,
   extra: Iterable<string>,
   version: Version
-): Generator<void, Built> {
+): Steps<Built> {
   const doc = isA(root, "Document") ? root : root.ownerDocument;
   const customs = closureOf(walk.found, extra);
   const writing = new Writing(
@@ -990,37 +982,6 @@ function* finish(
     widths: writing.widths,
     pointed: writing.pointed,
   };
-}
-
-/** Gives the page its turn: `scheduler.yield()` where the engine has it, else a new task. */
-export const nextTask = (): Promise<void> => {
-  const { scheduler } = globalThis as {
-    scheduler?: { yield?: () => Promise<void> };
-  };
-  return scheduler?.yield
-    ? scheduler.yield()
-    : new Promise((resolve) => setTimeout(resolve, 0));
-};
-
-/** Builds in slices, each its own task of about {@link SLICE_MS}. */
-async function buildSliced(
-  root: Root,
-  extra: Iterable<string>
-): Promise<Built> {
-  const run = steps(root, extra);
-  for (;;) {
-    const start = performance.now();
-    for (;;) {
-      const step = run.next();
-      if (step.done) {
-        return step.value;
-      }
-      if (performance.now() - start >= SLICE_MS) {
-        break;
-      }
-    }
-    await nextTask();
-  }
 }
 
 const OFF_NUMBER = /data-cawco-o(\d+)\]/u;
@@ -1231,7 +1192,7 @@ export class Cascade {
     const { generation } = this;
     for (let round = 0; round < 3; round += 1) {
       await nextTask();
-      const built = await buildSliced(root, this.wanted.get(root) ?? []);
+      const built = await sliced(steps(root, this.wanted.get(root) ?? []));
       const sheets: CSSStyleSheet[] = [];
       for (let part = 0; part < built.parts.length; part += 1) {
         await nextTask();
@@ -1313,13 +1274,21 @@ export class Cascade {
     return sheet;
   }
 
+  /** The closed shadow root of Tune's own in `doc`, which no page rule reaches: where values are measured (tune-outside.ts). */
+  outside(doc: Document): ShadowRoot {
+    return this.initialOf(doc).getRootNode() as ShadowRoot;
+  }
+
   private initialOf(doc: Document): Element {
     let span = this.initials.get(doc);
     if (!span?.isConnected) {
       const host = doc.createElement("cawco-probe-initial");
-      host.setAttribute("hidden", "");
+      host.setAttribute("aria-hidden", "true");
+      host.style.cssText =
+        "position:absolute!important;inset:0 auto auto 0!important;width:0!important;height:0!important;visibility:hidden!important;contain:strict!important";
       const shadow = host.attachShadow({ mode: "closed" });
       span = doc.createElement("span");
+      span.setAttribute("hidden", "");
       shadow.append(span);
       this.referenceIn(doc).append(host);
       this.initials.set(doc, span);
