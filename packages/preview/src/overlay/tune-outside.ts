@@ -117,9 +117,10 @@ function zoomOf(el: Element): number {
 export function boxLike(
   el: Element,
   outside: ShadowRoot,
-  values: readonly string[]
+  values: readonly string[],
+  tag = "cawco-tune-measure"
 ): HTMLElement {
-  const box = el.ownerDocument.createElement("cawco-tune-measure");
+  const box = el.ownerDocument.createElement(tag);
   box.style.cssText = BOX_STYLE;
   const style = styleOf(el);
   for (const name of HANDED) {
@@ -155,6 +156,18 @@ const BARE = new Set([
   "section",
   "span",
 ]);
+/** Those it gives some, by the tag alone, whatever they stand in: `revert` is the same on another of the tag. */
+const BY_TAG = new Set([
+  "blockquote",
+  "figure",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "p",
+  "pre",
+]);
 /** A value only the element itself can say: another element's, its own attributes', its place among its siblings', an anchor's. */
 const OWN_ONLY =
   /\b(?:inherit|revert-layer|attr|anchor|anchor-size)\b|\bsibling-/u;
@@ -176,10 +189,10 @@ const LINE_STYLES = [
   "outline-style",
 ] as const;
 
-/** Whether no browser's own sheet sets `longhand` on `el`: any element has its ring while it is focused. */
-const isBare = (el: Element, longhand: string): boolean =>
+/** Whether a box says what a browser's own sheet gives `el` for `longhand`: any element has its ring while it is focused. */
+const revertsAlike = (el: Element, longhand: string): boolean =>
   isA(el, "HTMLElement") &&
-  BARE.has(el.localName) &&
+  (BARE.has(el.localName) || BY_TAG.has(el.localName)) &&
   !(longhand.startsWith("outline-") && el.matches(":focus-visible"));
 
 /** Whether `one` computes on a box like its element ({@link boxLike}) as on the element. */
@@ -200,7 +213,7 @@ function isAlike({ beside, declaration, el, longhand }: Tried): boolean {
         OF_LINE.test(value) ||
         (cut && OF_FONT.test(value)) ||
         (USED.test(longhand) && OF_PLACE.test(value)) ||
-        (REVERT.test(value) && !isBare(el, longhand))
+        (REVERT.test(value) && !revertsAlike(el, longhand))
       )
   );
 }
@@ -227,7 +240,8 @@ export function computedApart(
     const box = boxLike(
       el,
       outside,
-      declared.map(([, value]) => value)
+      declared.map(([, value]) => value),
+      BY_TAG.has(el.localName) ? el.localName : undefined
     );
     const style = styleOf(el);
     if (style.display === "inline") {
