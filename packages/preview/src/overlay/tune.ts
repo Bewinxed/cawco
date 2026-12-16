@@ -4745,9 +4745,31 @@ export function startTune(deps: TuneDeps) {
     proofs: { change: number; key: string; part: ChosenPart; step: string }[]
   ) => {
     let demoted = false;
-    for (const proof of proofs) {
+    const told = proofs.map((proof) => {
       const change = changes[proof.change];
-      const why = change ? unmoved(one, proof, change) : null;
+      return { change, why: change ? unmoved(one, proof, change) : null };
+    });
+    // A part the step leaves as it shows now (`space-y`'s top, held at 0) moves nothing of its own: a fault only where nothing else the press changes of the field moves either.
+    const movesField = new Set([
+      ...told.flatMap(({ change, why }) =>
+        change && !why ? [change.property] : []
+      ),
+      // A source proven by an earlier step of the press's field moves what it did then.
+      ...changes.flatMap((change) =>
+        one.shown.has(changeKeyOf(partAtOf(one, change), change))
+          ? [change.property]
+          : []
+      ),
+    ]);
+    for (const [at, proof] of proofs.entries()) {
+      const { change, why: said } = told[at] ?? {
+        change: undefined,
+        why: null,
+      };
+      const why =
+        said === words.showsAlready && change && movesField.has(change.property)
+          ? null
+          : said;
       if (change && why) {
         // A write whose first drawing didn't move the element: the agent's now, its drawing left standing.
         one.demoted.set(`${partAtOf(one, change)}:${change.scope}`, why);
