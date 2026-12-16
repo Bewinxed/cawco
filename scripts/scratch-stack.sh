@@ -13,10 +13,13 @@
 #   (default 0.0.0.0, so the tailnet and a Simulator reach it). Ctrl-C, or a
 #   TERM to this script, stops both.
 set -euo pipefail
-repo=$(cd "$1" && pwd) dir=$2 port=$3 host=${4:-0.0.0.0}
+# The physical path: macOS links /tmp to /private/tmp, and a checkout served by
+# the link has SvelteKit's client import its components by a path Vite can't
+# resolve, so the page never hydrates.
+repo=$(cd "$1" && pwd -P) dir=$2 port=$3 host=${4:-0.0.0.0}
 hub_port=$((port + 1))
 mkdir -p "$dir/home"
-dir=$(cd "$dir" && pwd)
+dir=$(cd "$dir" && pwd -P)
 # A fresh database each start: a write-ahead log left by an earlier run, read
 # against a new copy, is a corrupt database (SQLITE_CORRUPT, orphan index).
 rm -f "$dir/hub.db" "$dir/hub.db-wal" "$dir/hub.db-shm" "$dir/hub.db.lock"
