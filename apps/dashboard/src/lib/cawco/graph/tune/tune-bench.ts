@@ -791,6 +791,7 @@ export class TuneBench {
         id,
         failed: [],
         moves: this.#writesAll(one, changes) ? reach.length : null,
+        still: [],
       })
     );
   }
