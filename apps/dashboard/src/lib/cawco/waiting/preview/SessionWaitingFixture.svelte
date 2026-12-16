@@ -179,7 +179,7 @@
     return {
       request,
       asker: request.presentation.asker,
-      more: 0,
+      behind: [],
       onanswer: () => {
         taken.add(request.requestId);
         return null;

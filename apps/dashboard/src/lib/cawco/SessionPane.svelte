@@ -1566,7 +1566,7 @@
   const parkedPick = (
     item: ParkedItem,
     from: string | null
-  ): Omit<ParkedAsk, "more"> => ({
+  ): Omit<ParkedAsk, "behind"> => ({
     kind: "parked",
     item,
     asker: from ?? agentName,
@@ -1658,9 +1658,11 @@
   /** That ask, as the composer grows into it. */
   const firstAsk = $derived.by((): ComposerAsk | null => {
     const next = composerAsks.find((one) => one.id === composerAskId);
-    const more = composerAsks.length - 1;
+    const behind = composerAsks
+      .filter((one) => one.id !== composerAskId)
+      .map((one) => one.id);
     if (next?.item) {
-      return { ...parkedPick(next.item, next.from), more };
+      return { ...parkedPick(next.item, next.from), behind };
     }
     const first = next?.row;
     const askedIn = first?.under?.instanceId ?? "";
@@ -1674,7 +1676,7 @@
           ...(first.under
             ? { ontaken: () => detach(goto(rowHref(askedIn)), "goto asker") }
             : {}),
-          more,
+          behind,
           onanswer: (result) => onanswer(first.request, first.machine, result),
         }
       : null;

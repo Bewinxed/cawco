@@ -1621,9 +1621,9 @@
                 class="min-w-0 flex-auto overflow-clip text-start text-ellipsis whitespace-nowrap"
                 >{summary}</span
               >
-              {#if ask.more > 0}
+              {#if ask.behind.length > 0}
                 <span data-slot="num" class="flex-none font-normal num"
-                  >+{ask.more}</span
+                  >+{ask.behind.length}</span
                 >
               {/if}
               <IconChevronUp
