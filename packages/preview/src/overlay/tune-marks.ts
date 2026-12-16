@@ -2104,6 +2104,27 @@ export function tuneMarks(
     }
   };
 
+  /** The notice {@link settleLaidOut} waits for; null while none is due. */
+  let settling: IntersectionObserver | null = null;
+  /**
+   * {@link settle} once the browser has styled and laid out what a paint
+   * wrote, in its own rendering: the recalculation of every mark (7 to
+   * 10 ms in WebKit) is the browser's step, never forced in a task of a
+   * pick's. A paint meanwhile waits for its own, with what waits still.
+   */
+  const settleLaidOut = () => {
+    settling?.disconnect();
+    const observer = new IntersectionObserver(() => {
+      observer.disconnect();
+      if (settling === observer) {
+        settling = null;
+        settle();
+      }
+    });
+    settling = observer;
+    observer.observe(edge);
+  };
+
   /** How far each label is moved from where it belongs. */
   const moves = new WeakMap<HTMLElement, Point>();
 
@@ -2440,7 +2461,8 @@ export function tuneMarks(
   /**
    * The marks drawn anew: every read first, while the page's own layout
    * stands, then every write, then one recalculation for them all
-   * ({@link settle}). A read between two writes would pay one each.
+   * ({@link settle}, the browser's own where it can be). A read between two
+   * writes would pay one each.
    */
   const paint = () => {
     frame = 0;
@@ -2458,7 +2480,12 @@ export function tuneMarks(
     } else if (reading && read) {
       paintReading(reading.name, read);
     }
-    settle();
+    if (held) {
+      // A handle dragged: its figure stands whole in the window in the frame that moves it.
+      settle();
+    } else {
+      settleLaidOut();
+    }
   };
 
   /** Whether a float of the page stands over `el`'s middle (top-layer.ts `coveredByFloat`): a tooltip clipping its edge leaves the marks. */
