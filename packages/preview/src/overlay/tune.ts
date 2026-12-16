@@ -134,15 +134,10 @@ import {
 } from "./tune-choose";
 import { sameOn } from "./tune-color";
 import { Drawings } from "./tune-draw";
-import {
-  computedTogether,
-  computedWith,
-  roundsOf,
-  type Tried,
-  withInline,
-} from "./tune-inline";
+import { PageFrames } from "./tune-frames";
+import { computedWith, roundsOf, type Tried, withInline } from "./tune-inline";
 import { tuneMarks } from "./tune-marks";
-import { boxLike } from "./tune-outside";
+import { boxLike, computedApart } from "./tune-outside";
 import {
   appliesPlain,
   carriesAs,
@@ -2268,6 +2263,7 @@ export function startTune(deps: TuneDeps) {
   let picking = false;
 
   glideRule(GLIDE_CSS);
+  const frames = new PageFrames(deps.shadow);
   const cascade = new Cascade((doc) =>
     doc === document ? deps.shadow : doc.documentElement
   );
@@ -2463,8 +2459,14 @@ export function startTune(deps: TuneDeps) {
       reach: [],
     });
     deps.post(TUNE_READING, { ask, name });
-    readAndOffer(ladder, rung, el, ask, () => mine === reads).catch(
-      (error: unknown) => {
+    frames.watch(el.ownerDocument);
+    readAndOffer(ladder, rung, el, ask, () => mine === reads)
+      .finally(() => {
+        if (mine === reads) {
+          frames.rest();
+        }
+      })
+      .catch((error: unknown) => {
         // A defect in a later task: said, the marks left standing.
         deps.post(TUNE_SELECTED, {
           ask,
@@ -2476,8 +2478,7 @@ export function startTune(deps: TuneDeps) {
             )
           ),
         });
-      }
-    );
+      });
   };
 
   /** Tasks 1 and 2: what sets each of `el`'s values and what would stand behind it, as its parts; null once a newer pick began. */
@@ -2487,7 +2488,7 @@ export function startTune(deps: TuneDeps) {
   ): Promise<{ parts: ChosenPart[]; said: Read } | null> => {
     // Task 1: the read.
     const said = await readIn(el, live);
-    if (!(said && (await between(live)))) {
+    if (!(said && (await between(live, frames.settled)))) {
       return null;
     }
     // Task 1b, its own: the proofs' reads (the slot, the runner-ups), which need nothing of the host; the parts' winners carry the runner-ups to it. Then, its own too, the values the pointer changes, read at rest.
@@ -2579,9 +2580,12 @@ export function startTune(deps: TuneDeps) {
     });
   };
 
-  /** A task's end: the page's turn, and whether this pick is still the newest. */
-  const between = async (live: () => boolean): Promise<boolean> => {
-    await nextTask();
+  /** A task's end: the page's turn, a frame's where the next one computes styles (tune-frames.ts), and whether this pick is still the newest. */
+  const between = async (
+    live: () => boolean,
+    turn: () => Promise<void> = nextTask
+  ): Promise<boolean> => {
+    await turn();
     return live();
   };
 
@@ -2590,7 +2594,7 @@ export function startTune(deps: TuneDeps) {
     el: Element,
     live: () => boolean
   ): Promise<Read | null> => {
-    if (!((await between(live)) && (await ready(el, live)))) {
+    if (!((await between(live, frames.settled)) && (await ready(el, live)))) {
       return null;
     }
     const said = asPage([el], () => read(envFor(), el));
@@ -3251,7 +3255,13 @@ export function startTune(deps: TuneDeps) {
   ): Promise<TuneSelection | null> => {
     filesKept = new WeakMap();
     // The steps resolved where the element resolves them, before the verdicts, which pick a proof's step by its value. All of them: the panel's menus list each with its value, in order of size, and a step pressed is drawn at once.
-    const values = await sliced(measured(one, stepMeasures(one.scales)), live);
+    const values =
+      (await between(live, frames.settled)) &&
+      (await sliced(
+        measured(one, stepMeasures(one.scales)),
+        live,
+        frames.settled
+      ));
     if (!values) {
       return null;
     }
@@ -3261,15 +3271,16 @@ export function startTune(deps: TuneDeps) {
         resolvedSteps(property, one.scales[property] ?? [], values),
       ])
     );
-    if (!(await between(live))) {
+    if (!(await between(live, frames.settled))) {
       return null;
     }
-    const jobs = await sliced(verdictSteps(one), live);
-    if (!(jobs && (await between(live)))) {
+    const jobs = await sliced(verdictSteps(one), live, frames.settled);
+    if (!(jobs && (await between(live, frames.settled)))) {
       return null;
     }
     if (!(
-      (await sliced(movedSteps(one, jobs), live)) && (await between(live))
+      (await sliced(movedSteps(one, jobs), live, frames.settled)) &&
+      (await between(live))
     )) {
       return null;
     }
@@ -3466,9 +3477,10 @@ export function startTune(deps: TuneDeps) {
 
   /**
    * What each removable part of the element falls back to (3.2 d,
-   * extended): its runner-up's declaration set inline with `!important`
-   * on the element, those whose names stand apart at once, read, and taken
-   * back in the same task, each such round a task of its own; an inherited
+   * extended): its runner-up's declaration computed on a box like the
+   * element, or where only the element says it, set inline on it with
+   * `!important`, read, and taken back in the same task, those whose names
+   * stand apart at once, each such round a task of its own; an inherited
    * value read off the parent; an inherited longhand's other declaration on
    * a measure node inside it. Null once a newer pick began.
    */
@@ -3481,7 +3493,7 @@ export function startTune(deps: TuneDeps) {
       fallbackAsks(one).flatMap((ask) => askBeneath(one, ask))
     );
     const beside = await besideAsked(one, onEl, live);
-    if (!(beside && (await between(live)))) {
+    if (!(beside && (await between(live, frames.settled)))) {
       return null;
     }
     const out = new Map<number, TuneFallback>();
@@ -3511,10 +3523,12 @@ export function startTune(deps: TuneDeps) {
       longhand: ask.longhand,
     }));
     for (const round of roundsOf(tries)) {
-      if (!(await between(live))) {
+      if (!(await between(live, frames.settled))) {
         return null;
       }
-      const values = asPage([el], () => computedTogether(round));
+      const values = asPage([el], () =>
+        computedApart(el, cascade.outside(el.ownerDocument), round)
+      );
       for (const [at, { ask }] of round.entries()) {
         out.set(ask.p, fallbackRead(ask, values[at] ?? ""));
       }
@@ -4879,6 +4893,7 @@ export function startTune(deps: TuneDeps) {
     /** A click on the page chooses an element, or presses it again; on, every document's probe sheet is built away from any pick, off, taken down. */
     pick: (on: boolean) => {
       picking = on;
+      cascade.picks(on);
       if (on) {
         for (const doc of documents()) {
           armIn(doc);
