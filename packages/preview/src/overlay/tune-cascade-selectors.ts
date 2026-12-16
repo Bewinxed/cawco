@@ -284,6 +284,9 @@ export function selectorHasClass(selector: string, name: string): boolean {
 /** The combinators past which a compound stands on an ancestor: a child's (`>`) and a descendant's (white space). */
 const ANCESTOR_COMBINATORS = new Set([">", " "]);
 
+/** Each selector's answer of {@link ancestorClassesOf}: a pick asks it of the same few for every part. */
+const ancestorsKept = new Map<string, readonly string[]>();
+
 /**
  * The classes a selector names on an ancestor of the element it styles:
  * each class of a compound followed by a child or descendant combinator,
@@ -291,7 +294,16 @@ const ANCESTOR_COMBINATORS = new Set([">", " "]);
  * (`:where(.space-y-4 > :not(:last-child))` names `space-y-4`). None inside
  * `:not()`, which an element matches by lacking it.
  */
-export function ancestorClassesOf(selector: string): string[] {
+export function ancestorClassesOf(selector: string): readonly string[] {
+  let names = ancestorsKept.get(selector);
+  if (!names) {
+    names = readAncestorClasses(selector);
+    ancestorsKept.set(selector, names);
+  }
+  return names;
+}
+
+function readAncestorClasses(selector: string): string[] {
   let root: parser.Root;
   try {
     root = parser().astSync(selector);
