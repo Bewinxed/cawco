@@ -117,6 +117,7 @@ import {
   read,
   readImportant,
   readMany,
+  readOwns,
   readProofs,
   rootOf,
   type Setter,
@@ -257,8 +258,17 @@ const frameOf = (el: Element): Element =>
   el.closest("[data-cawco-story]") ?? el.ownerDocument.documentElement;
 
 /** Every document's elements `selector` matches; throws for one this browser won't query. */
-const matching = (selector: string): Element[] =>
-  documents().flatMap((doc) => [...doc.querySelectorAll(selector)]);
+const matching = (selector: string): Element[] => {
+  const had = reachPass?.matched.get(selector);
+  if (had) {
+    return had;
+  }
+  const found = documents().flatMap((doc) => [
+    ...doc.querySelectorAll(selector),
+  ]);
+  reachPass?.matched.set(selector, found);
+  return found;
+};
 
 /** The elements of `frame` a page rule's selector matches; none for one this browser won't query. */
 const matchesIn = (frame: Element, selector: string): Element[] => {
@@ -813,6 +823,36 @@ const callKey = (call: TuneCall, root: string): string =>
     ? `${fileFrom(call.file, root)}:0:0:${fileFrom(call.component, root)}`
     : keyOf(call, root);
 
+/** An element's places as the page compares them: its own line's key, every place its template writes it alike at, and its use sites'. */
+interface LineKeys {
+  calls: string[];
+  own: string | null;
+  places: string[];
+  root: string;
+}
+/** What one pass over a chosen element's reaches has found of the page: each element's keys, and each selector's elements. Every source asks both of the same hundreds of elements. */
+interface ReachPass {
+  keys: WeakMap<Element, LineKeys>;
+  matched: Map<string, Element[]>;
+}
+/** The pass under way; null outside one. */
+let reachPass: ReachPass | null = null;
+const lineKeysAt = (at: Element, root: string): LineKeys => {
+  const had = reachPass?.keys.get(at);
+  if (had?.root === root) {
+    return had;
+  }
+  const stamp = stampOf(at);
+  const keys = {
+    calls: callsOf(at).map((each) => callKey(each, root)),
+    own: stamp ? keyOf(stamp, root) : null,
+    places: placesOf(at).map((place) => keyOf(place, root)),
+    root,
+  };
+  reachPass?.keys.set(at, keys);
+  return keys;
+};
+
 /**
  * Whether `keys` (an element's place and use sites, {@link callKey}) hold a
  * reach's place: its own key, or, where the chosen element's Vue use site
@@ -878,15 +918,10 @@ const drawnFrom = (
   root: string,
   reach: Extract<TuneReachRule, { kind: "call" }>
 ): boolean => {
-  const own = stampOf(at);
+  const { calls, own } = lineKeysAt(at, root);
   return (
-    own !== null &&
-    keyOf(own, root) === keyOf(reach.stamp, root) &&
-    holdsPlace(
-      callsOf(at).map((each) => callKey(each, root)),
-      { el: at, root },
-      reach.call
-    )
+    own === keyOf(reach.stamp, root) &&
+    holdsPlace(calls, { el: at, root }, reach.call)
   );
 };
 
@@ -1017,7 +1052,7 @@ interface Chosen {
   /** Each source's gate, by its key. */
   gates: Map<string, Gate>;
   /** Half its shorter side, px, from its box once the page was laid out after its pick (a corner rounder than that shows as that); none until then. */
-  half?: number;
+  half?: number | null;
   id: string;
   /** The elements from where the click landed out to its frame, innermost first. */
   ladder: Element[];
@@ -2599,26 +2634,21 @@ export function startTune(deps: TuneDeps) {
 
   /**
    * When Tune arms, away from any pick: every open shadow root of `doc` but
-   * the overlay's own given its probe sheet, and every size container
-   * pinned (tune-cascade.ts `pin`), so a pick that crosses either reads at
-   * once. Walked in slices, each its own task.
+   * the overlay's own given its probe sheet, so a pick that crosses one
+   * reads at once. Its size containers are marked with its own sheet
+   * (tune-cascade.ts `install`).
    */
   const armShadows = async (doc: Document): Promise<void> => {
-    const all = doc.querySelectorAll("*");
-    const SLICE = 400;
-    for (let at = 0; at < all.length && picking; at += SLICE) {
-      await nextTask();
-      const slice = [...all]
-        .slice(at, at + SLICE)
-        .filter((el) => !deps.own(el));
-      for (const el of slice) {
+    const walk = function* (): Steps<void> {
+      for (const el of doc.querySelectorAll("*")) {
         const root = el.shadowRoot;
-        if (root) {
+        if (root && !deps.own(el)) {
           cascade.ensure(root).catch(() => undefined);
         }
+        yield;
       }
-      cascade.pin(slice);
-    }
+    };
+    await sliced(walk(), () => picking);
   };
 
   /** Tune armed in `doc`: its probe sheet built and installed, then its shadow roots'. */
@@ -2687,6 +2717,7 @@ export function startTune(deps: TuneDeps) {
     });
     deps.post(TUNE_READING, { ask, name });
     frames.watch(el.ownerDocument);
+    boxAsked = { el, half: halfLaidOut(el) };
     readAndOffer(ladder, rung, el, ask, () => mine === reads)
       .finally(() => {
         if (mine === reads) {
@@ -2715,10 +2746,18 @@ export function startTune(deps: TuneDeps) {
   ): Promise<{ parts: ChosenPart[]; said: Read } | null> => {
     // Task 1: the read.
     const said = await readIn(el, live);
-    if (!(said && (await between(live, frames.settled)))) {
+    if (!(
+      said &&
+      (await between(live, frames.settled)) &&
+      (await ready(el, live))
+    )) {
       return null;
     }
-    // Task 1b, its own: the proofs' reads (the slot, the runner-ups), which need nothing of the host; the parts' winners carry the runner-ups to it. Then, its own too, the values the pointer changes, read at rest.
+    // Task 1b, its own: what sets each value on each element of the chain itself. Then, each its own too, the proofs' reads (the slot, the runner-ups), which need nothing of the host, as the parts' winners carry the runner-ups to it; and the values the pointer changes, read at rest.
+    asPage([el], () => readOwns(envFor(), el, said));
+    if (!(await between(live, frames.settled))) {
+      return null;
+    }
     asPage([el], () => readProofs(envFor(), el, said));
     if (!(await between(live))) {
       return null;
@@ -2823,7 +2862,7 @@ export function startTune(deps: TuneDeps) {
   ): Promise<Read | null> => {
     // Made ready in a task before the read's, which then only looks again: what the first asks of the page's styles is paid apart from the read.
     if (!(
-      (await between(live)) &&
+      (await between(live, frames.settled)) &&
       (await ready(el, live)) &&
       (await between(live, frames.settled)) &&
       (await ready(el, live))
@@ -3012,24 +3051,21 @@ export function startTune(deps: TuneDeps) {
     at: Element
   ): boolean | null => {
     const { root } = one;
-    const stamp = stampOf(at);
-    const own = stamp ? keyOf(stamp, root) : null;
     switch (reach.kind) {
-      case "stamp":
+      case "stamp": {
+        const { own, places } = lineKeysAt(at, root);
+        const key = keyOf(reach.stamp, root);
         return (
           // An element written alike at several places stands at each of them.
-          [own, ...placesOf(at).map((place) => keyOf(place, root))].includes(
-            keyOf(reach.stamp, root)
-          ) && carriesLiteral(at, reach)
+          (own === key || places.includes(key)) && carriesLiteral(at, reach)
         );
-      case "call": {
-        return drawnFrom(at, root, reach) && carriesLiteral(at, reach);
       }
-      case "stamps":
-        return atStamps(one, reach, at, [
-          ...(own ? [own] : []),
-          ...callsOf(at).map((each) => callKey(each, root)),
-        ]);
+      case "call":
+        return drawnFrom(at, root, reach) && carriesLiteral(at, reach);
+      case "stamps": {
+        const { calls, own } = lineKeysAt(at, root);
+        return atStamps(one, reach, at, own ? [own, ...calls] : calls);
+      }
       case "rule": {
         return bodiesIn(one, part, reach, link).all.some(({ declaration }) =>
           stands(at, declaration.entry)
@@ -3467,16 +3503,26 @@ export function startTune(deps: TuneDeps) {
 
   /** Every source's and removal's reach found, kept on `one`. */
   const reachesSteps = function* (one: Chosen): Steps<true> {
-    for (const p of one.parts.keys()) {
-      for (const scope of ["line", "every"] as const) {
-        for (const s of (changeOfferOf(one, p, scope)?.sources ?? []).keys()) {
-          yield* reachSteps(one, p, scope, s);
+    const pass: ReachPass = { keys: new WeakMap(), matched: new Map() };
+    reachPass = pass;
+    try {
+      for (const p of one.parts.keys()) {
+        for (const scope of ["line", "every"] as const) {
+          for (const s of (
+            changeOfferOf(one, p, scope)?.sources ?? []
+          ).keys()) {
+            yield* reachSteps(one, p, scope, s);
+            yield;
+          }
+          if (removeOfferOf(one, p, scope)) {
+            yield* removalReachSteps(one, p, scope);
+          }
           yield;
         }
-        if (removeOfferOf(one, p, scope)) {
-          yield* removalReachSteps(one, p, scope);
-        }
-        yield;
+      }
+    } finally {
+      if (reachPass === pass) {
+        reachPass = null;
       }
     }
     return true;
@@ -3494,8 +3540,8 @@ export function startTune(deps: TuneDeps) {
     live: () => boolean
   ): Promise<TuneSelection | null> => {
     filesKept = new WeakMap();
-    // A radius step past half the box shows as half: the box is read once the page is laid out, for the selection's still steps.
-    const laidOut = halfLaidOut(one);
+    // A radius step past half the box shows as half, for the selection's still steps: the box asked for at the press.
+    const half = boxAsked?.el === one.el ? boxAsked.half : halfLaidOut(one.el);
     // The steps resolved where the element resolves them, before the verdicts, which pick a proof's step by its value. All of them: the panel's menus list each with its value, in order of size, and a step pressed is drawn at once.
     // With each side's own value its sources' steps declare apart from the others, in the same box.
     const values =
@@ -3543,7 +3589,7 @@ export function startTune(deps: TuneDeps) {
       return null;
     }
     one.reachedAt = foundAt;
-    await laidOut;
+    one.half = await half;
     return sliced(selectionSteps(one), live);
   };
 
@@ -3677,28 +3723,28 @@ export function startTune(deps: TuneDeps) {
   const halfOf = (one: Chosen): number | null => one.half ?? null;
 
   /**
-   * Half the chosen element's shorter side, from an IntersectionObserver's
-   * first notice of it, which the browser makes once the page is laid out
-   * and which brings its box: no task of the pick's reads layout for it
-   * (6485e7bace). Settles at the next rendering step.
+   * Half an element's shorter side, from an IntersectionObserver's first
+   * notice of it, which the browser makes once the page is laid out and
+   * which brings its box: no task of the pick's reads layout for it
+   * (6485e7bace). Settles a frame or two later, so it is asked for at the
+   * press: 150 ms of a pick in Chromium at 4x, asked for with the offers.
    */
-  const halfLaidOut = (one: Chosen): Promise<void> =>
+  const halfLaidOut = (el: Element): Promise<number | null> =>
     new Promise((done) => {
-      const View = one.el.ownerDocument.defaultView?.IntersectionObserver;
+      const View = el.ownerDocument.defaultView?.IntersectionObserver;
       if (!View) {
-        done();
+        done(null);
         return;
       }
       const observer = new View((entries) => {
         observer.disconnect();
         const box = entries.at(-1)?.boundingClientRect;
-        if (box) {
-          one.half = Math.min(box.width, box.height) / 2;
-        }
-        done();
+        done(box ? Math.min(box.width, box.height) / 2 : null);
       });
-      observer.observe(one.el);
+      observer.observe(el);
     });
+  /** The element last pressed, with half its box. */
+  let boxAsked: { el: Element; half: Promise<number | null> } | null = null;
 
   /**
    * The steps of `steps` that move nothing on this side of the element:
