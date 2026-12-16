@@ -1,17 +1,30 @@
 /**
- * When a pick's next task may ask for a style. What the page and Tune's
- * marks change is settled by the browser in its next frame, its own step.
- * Until then WebKit settles it in whichever task first asks for a style,
- * and walks every layer of the page for a layer moved, faded or taken away:
- * 13 to 40 ms with 400 rows more in the dashboard's rail. So a task that
- * reads styles waits for the frame, where something changed since the last
- * one; where nothing did, it takes the next turn at once.
+ * What the page moves while a pick reads it, left to the browser's frames:
+ * a style asked for between two frames would pay it in a task of Tune's, at
+ * a cost that grows with the page. Each engine has its own.
+ *
+ * Chromium moves the page's clock for a task that asks for a style, and
+ * computes every running animation's element again at the new time: 50 ms
+ * at 4x for the spinners of 400 rows more in the dashboard's rail, in each
+ * of a pick's tasks. It holds the clock while a frame is asked for
+ * (PageAnimator `PostAnimate`), so one is, from within each frame, as long
+ * as a pick reads or its marks do ({@link holdClock}). Nothing waits for it.
+ *
+ * WebKit settles what the page and Tune's marks changed in whichever task
+ * first asks for a style, and walks every layer of the page for a layer
+ * moved, faded or taken away: 13 to 40 ms with the same rows. There a task
+ * that reads styles waits for the frame, where something changed since the
+ * last one and settling it is dear; where it is not, it is settled in a
+ * task of its own, and the next turn taken at once.
  */
 
+import { isWebKit } from "./tune-cascade";
 import { nextTask } from "./tune-slices";
 
-/** A frame this long leaves the page's timers due, which change it again before the task that waited for it. */
-const LONG_FRAME_MS = 50;
+/** A frame this long leaves the page's timers due, whose changes the frames after it settle: they are waited for too. */
+const LONG_FRAME_MS = 200;
+/** The frame worth waiting for, ms: what is settled before it takes a third to all of it, and a task of Tune's may take 12.5. A changed frame takes 8 ms on the dashboard, 16 with 100 rows more in the rail, 45 with 400. */
+const DEAR_FRAME_MS = 14;
 /** How many frames a pick waits for in all, a few more than its steps that read styles: a page that changes in every frame, each 100 ms and more (2,000 rows more in the rail), is read between them from then on, or its picks take a minute. */
 const WAITS = 10;
 
@@ -22,70 +35,142 @@ const WATCHED: MutationObserverInit = {
   subtree: true,
 };
 
+/** The page's clock held from its next frame on, as long as `needed` says so as each frame begins: what asks for a style meanwhile (a pick's task, an observer's notice a frame or two away) finds the page's animations where the last frame drew them. */
+export const holdClock = (needed: () => boolean): void => {
+  const frame = () => {
+    if (needed()) {
+      requestAnimationFrame(frame);
+    }
+  };
+  requestAnimationFrame(frame);
+};
+
 /** The page's frames while a pick reads it. */
 export class PageFrames {
   /** How often anything changed since the last frame. */
   private changes = 0;
-  /** The next frame drawn, with how long it took, ms: one for all who wait, so what changes once they go on is never taken for settled in it. */
-  private next: Promise<number> | null = null;
+  /** How long the last frame that had something to settle took, ms; the first pick waits for one to tell. */
+  private cost = Number.POSITIVE_INFINITY;
   private observer: MutationObserver | null = null;
   private readonly own: Node;
+  /** The pick being read; 0 for none. */
+  private pick = 0;
+  private picks = 0;
+  /** A node of Tune's own, not drawn, changed to have styles computed ({@link settle}). */
+  private readonly touched = document.createElement("cawco-tune-touched");
   private waited = 0;
+  /** The tasks that wait for the next frame, each told how long it took, ms. */
+  private waiting: ((ms: number) => void)[] = [];
+  private readonly waits = isWebKit(window);
 
   /** `own`: what Tune draws its marks in. */
   constructor(own: Node) {
     this.own = own;
+    if (this.waits) {
+      // There from the start: a node added to the marks' own costs a walk by itself.
+      this.touched.hidden = true;
+      own.appendChild(this.touched);
+    }
   }
 
-  /** A pick of an element of `doc` began: what changes is watched until {@link rest}. */
+  /** A pick of an element of `doc` began: a frame is always asked for, and where a pick waits for frames, what changes is watched, until {@link rest}. */
   watch(doc: Document): void {
     this.rest();
+    this.picks += 1;
+    const mine = this.picks;
+    this.pick = mine;
+    holdClock(() => {
+      const read = this.pick === mine;
+      if (read && this.waits) {
+        this.frame();
+      }
+      return read;
+    });
+    if (!this.waits) {
+      return;
+    }
     this.changes = 1;
     this.waited = 0;
     // Tune's own marks, taken off an element once it is read, count too.
-    const observer = new MutationObserver(() => {
+    this.observer = new MutationObserver(() => {
       this.changes += 1;
     });
-    observer.observe(doc, WATCHED);
-    observer.observe(this.own, WATCHED);
-    this.observer = observer;
-    this.next ??= this.frame();
+    this.observer.observe(doc, WATCHED);
+    this.observer.observe(this.own, WATCHED);
   }
 
   /** The pick is read, or given up. */
   rest(): void {
+    this.pick = 0;
     this.observer?.disconnect();
     this.observer = null;
+    this.taken()(0);
   }
 
-  /** The next frame, then a task by a message, ahead of the page's timers: what changed before it is settled. Another follows while a pick reads. */
-  private frame(): Promise<number> {
+  /** What waits for a frame, taken: the next to wait is for another. */
+  private taken(): (ms: number) => void {
+    const { waiting } = this;
+    this.waiting = [];
+    return (ms) => {
+      for (const drawn of waiting) {
+        drawn(ms);
+      }
+    };
+  }
+
+  /** A frame begins. Once it is drawn, by a message, ahead of the page's timers, what changed before it is settled, and who waited before it goes on: a task may come between the two, whose changes are the next frame's. */
+  private frame(): void {
+    const { changes } = this;
+    const go = this.taken();
+    const began = performance.now();
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => {
+      port1.close();
+      const took = performance.now() - began;
+      this.changes = Math.max(0, this.changes - changes);
+      if (changes > 0) {
+        this.cost = took;
+      }
+      go(took);
+    };
+    port2.postMessage(null);
+  }
+
+  /** The next frame drawn, or the pick done with: how long the frame took, ms. */
+  private drawn(): Promise<number> {
     return new Promise((resolve) => {
-      requestAnimationFrame(() => {
-        const began = performance.now();
-        const { port1, port2 } = new MessageChannel();
-        port1.onmessage = () => {
-          port1.close();
-          this.observer?.takeRecords();
-          this.changes = 0;
-          this.next = this.observer ? this.frame() : null;
-          resolve(performance.now() - began);
-        };
-        port2.postMessage(null);
-      });
+      if (this.observer) {
+        this.waiting.push(resolve);
+      } else {
+        resolve(0);
+      }
     });
   }
 
-  /** A task's end, where the next one asks for styles: the page's turn, then a frame where something waits for one. A page not shown draws none. */
+  /** What a style asked for now would settle, settled. WebKit looks at the layers only where some style is computed, so one is. */
+  private settle(): void {
+    const { touched } = this;
+    touched.style.setProperty("--touched", String(performance.now()));
+    touched.getBoundingClientRect();
+    this.observer?.takeRecords();
+    this.changes = 0;
+  }
+
+  /** A task's end, where the next one asks for styles: the page's turn, then in WebKit what changed settled, by a frame first where it is dear, and what is left in a task apart. A page not shown draws no frame. */
   readonly settled = async (): Promise<void> => {
     await nextTask();
-    if (this.changes === 0 || document.hidden || this.waited >= WAITS) {
+    if (!this.observer || this.changes === 0) {
       return;
     }
-    this.waited += 1;
-    if (((await this.next) ?? 0) > LONG_FRAME_MS) {
+    if (this.cost >= DEAR_FRAME_MS && this.waited < WAITS && !document.hidden) {
       this.waited += 1;
-      await this.next;
+      const late = (await this.drawn()) > LONG_FRAME_MS;
+      while (late && this.changes > 0 && this.waited < WAITS) {
+        this.waited += 1;
+        await this.drawn();
+      }
     }
+    this.settle();
+    await nextTask();
   };
 }
