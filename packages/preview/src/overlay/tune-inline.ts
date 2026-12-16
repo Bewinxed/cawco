@@ -109,9 +109,9 @@ const apart = (a: Tried, b: Tried): boolean =>
     setsLonghand(b.declaration[0], a.longhand)
   );
 
-/** What each try's element computes for its longhand with its declaration on it, in order: those that can stand at once read in one recalculation. */
-export function computedWith(tries: readonly Tried[]): string[] {
-  const rounds: Tried[][] = [];
+/** `tries` in rounds, each those that can stand at once. */
+export function roundsOf<T extends Tried>(tries: readonly T[]): T[][] {
+  const rounds: T[][] = [];
   for (const one of tries) {
     const round = rounds.find((each) =>
       each.every((other) => apart(one, other))
@@ -122,21 +122,32 @@ export function computedWith(tries: readonly Tried[]): string[] {
       rounds.push([one]);
     }
   }
+  return rounds;
+}
+
+/** What each try of one round ({@link roundsOf}) computes for its longhand with its declaration on its element, in order: every one in one recalculation. */
+export function computedTogether(round: readonly Tried[]): string[] {
+  const wanted = new Map<Element, Declaration[]>();
+  for (const one of round) {
+    wanted.set(one.el, [
+      ...(wanted.get(one.el) ?? []),
+      one.declaration,
+      ...(one.beside ?? []),
+    ]);
+  }
+  return withInline(wanted, () =>
+    round.map((one) => styleOf(one.el).getPropertyValue(one.longhand))
+  );
+}
+
+/** {@link computedTogether} for tries that may not stand at once: what each computes, in order, a round after another in this task. */
+export function computedWith(tries: readonly Tried[]): string[] {
   const out = new Map<Tried, string>();
-  for (const round of rounds) {
-    const wanted = new Map<Element, Declaration[]>();
-    for (const one of round) {
-      wanted.set(one.el, [
-        ...(wanted.get(one.el) ?? []),
-        one.declaration,
-        ...(one.beside ?? []),
-      ]);
+  for (const round of roundsOf(tries)) {
+    const values = computedTogether(round);
+    for (const [at, one] of round.entries()) {
+      out.set(one, values[at] ?? "");
     }
-    withInline(wanted, () => {
-      for (const one of round) {
-        out.set(one, styleOf(one.el).getPropertyValue(one.longhand));
-      }
-    });
   }
   return tries.map((one) => out.get(one) ?? "");
 }
