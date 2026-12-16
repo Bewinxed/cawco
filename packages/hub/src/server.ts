@@ -13894,6 +13894,7 @@ export const createServer = (
     returnRecapRoutes({
       putAway: (instanceId, lineId) =>
         returnRecaps().putAway(instanceId, lineId),
+      standingOn: (instanceId) => returnRecaps().standingOn(instanceId),
     }),
   ]);
   const hubRoutesPart1 = new Elysia().use([

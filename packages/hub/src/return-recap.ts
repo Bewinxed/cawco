@@ -460,6 +460,8 @@ export const createReturnRecap = (deps: ReturnRecapDeps) => {
         seen(row);
       }
     },
+    /** What stands over session `instanceId`'s composer, or null (its page's server load). */
+    standingOn: standingOf,
     /** Every recap standing over a session's composer (the dashboard's greeting). */
     standing: (): StandingRecap[] =>
       db.recapsStanding().flatMap((id) => standingOf(id) ?? []),

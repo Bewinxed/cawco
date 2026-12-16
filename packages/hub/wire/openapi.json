@@ -18883,6 +18883,43 @@
         }
       }
     },
+    "/api/instances/{id}/recap": {
+      "get": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "operationId": "getApiInstancesByIdRecap",
+        "responses": {
+          "200": {
+            "description": "getApiInstancesByIdRecap 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiInstancesByIdRecap200"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "getApiInstancesByIdRecap 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiInstancesByIdRecap422"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/instances/{id}/recaps/{line}/put-away": {
       "post": {
         "parameters": [
@@ -103088,6 +103125,50 @@
             "type": "number",
             "enum": [
               504
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "getApiInstancesByIdRecap200": {
+        "type": "object",
+        "properties": {
+          "recap": {
+            "$ref": "#/components/schemas/StandingRecap"
+          }
+        }
+      },
+      "getApiInstancesByIdRecap422": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "unknown-fields"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              422
             ]
           },
           "title": {

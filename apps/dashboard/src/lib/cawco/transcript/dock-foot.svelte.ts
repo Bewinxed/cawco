@@ -88,6 +88,16 @@ export class DockFoot {
     }
     return stack > 0 || this.#parts.trayStands() ? stack : -this.lift;
   });
+  /**
+   * That rise as its style says it: before the row is measured (the server's
+   * paint), the row's own token, so the card stands in the first paint where
+   * it stands once the page is live.
+   */
+  readonly recapRiseStyle = $derived.by(() =>
+    this.lift === 0 && this.recapRise === 0 && !this.#parts.trayStands()
+      ? "calc(-1 * var(--tray-row))"
+      : `${this.recapRise}px`
+  );
   /** How high each thing standing over the panel reaches: the offer, the grown ask, the recap; 0 with none. */
   readonly #top = $derived.by(() => {
     const row = this.panel + this.lift;

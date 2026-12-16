@@ -1795,7 +1795,9 @@
   /** The project the offer joined: the card says so where it stood. */
   const projectJoin = $derived(offersStore.projectJoinOf(viewId));
   /** What happened here while the person was away, until they put it away or write (RecapCard). */
-  const standingRecap = $derived(recapsStore.standingOn(viewId));
+  const standingRecap = $derived(
+    recapsStore.standingOn(viewId, servedWaits?.recap)
+  );
   /**
    * What waits on the person as the recap lists it: all but the ask the
    * composer holds right under it. With nothing else to say it draws no card.
