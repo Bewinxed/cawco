@@ -173,6 +173,14 @@ interface RemoveFacts {
  * Why no setter is proven, in words, with each candidate.
  */
 interface NotProven {
+  /**
+   * Of `holders` where elimination left several (`several`), those proven
+   * to apply on the element: under no condition on some route, or holding
+   * a class on the element no other literal in reach holds. A class added
+   * beside one of these moves the element; beside any other holder it may
+   * not, which the page can't tell.
+   */
+  applying: LiteralSpan[];
   /** The literals holding the class that elimination left (every holder where the reach is open). */
   holders: LiteralSpan[];
   kind: "not-proven";
@@ -697,13 +705,16 @@ const notProven = (
   token: string | null,
   reason: NotProven["reason"],
   said: string,
-  more: Partial<Pick<NotProven, "holders" | "opens" | "utility">> = {}
+  more: Partial<
+    Pick<NotProven, "applying" | "holders" | "opens" | "utility">
+  > = {}
 ): NotProven => ({
   kind: "not-proven",
   longhand,
   token,
   reason,
   said,
+  applying: more.applying ?? [],
   holders: more.holders ?? [],
   opens: more.opens ?? [],
   utility: more.utility ?? [],
@@ -904,14 +915,31 @@ function literalAnswer(
         "none",
         `\`${token}\` is in no literal the class expression reaches`
       );
-    case "several":
+    case "several": {
+      const active = new Set(
+        placement.proofs.flatMap((one) =>
+          one.how === "active" ? [one.literal] : []
+        )
+      );
+      const holders = placement.holders.map((one) => ({
+        literal: one,
+        span: span(one),
+      }));
       return notProven(
         longhand,
         token,
         "several",
         `\`${token}\` is in ${placement.holders.length} literals the page's classes don't tell apart`,
-        { holders: placement.holders.map(span) }
+        {
+          holders: holders.map((one) => one.span),
+          applying: holders.flatMap((one) =>
+            !one.span.conditional || active.has(one.literal.id)
+              ? [one.span]
+              : []
+          ),
+        }
       );
+    }
     case "contradiction":
       return notProven(
         longhand,
