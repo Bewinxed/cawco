@@ -7,7 +7,7 @@
  * Babel and all (5.8 MB, the spike's measure); its MIT notice heads the file.
  */
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { refuseSchemeLowering } from "@cawco/core/bundle-css-guard";
 import { bundled } from "@cawco/core/bundled";
 import { houseFaceSheet } from "@cawco/core/house-faces";
@@ -284,36 +284,80 @@ const NEXT_STAMP = new URL("../next-stamp/", import.meta.url).pathname;
 const PREVIEW_HOST = new URL("../preview-host/host.ts", import.meta.url)
   .pathname;
 
+const STAMP = new URL("./stamp.ts", import.meta.url).pathname;
+
+/** The stamp's file in a preview's stamp folder, which the loader and the preview host each load from beside them. */
+const STAMP_FILE = "stamp.cjs";
+const STAMP_IMPORT = /\/stamp$/u;
+
+/**
+ * The stamp (stamp.ts) left out of a bundle and loaded from its own file
+ * beside it ({@link STAMP_FILE}): code-inspector's transform, Babel and all,
+ * is 5.8 MB, and the loader and the preview host both stamp with it.
+ */
+const stampBeside: Bun.BunPlugin = {
+  name: "stamp-beside",
+  setup(build) {
+    build.onResolve({ filter: STAMP_IMPORT }, ({ importer, path }) =>
+      Bun.resolveSync(path, dirname(importer)) === STAMP
+        ? { path: `./${STAMP_FILE}`, external: true }
+        : undefined
+    );
+  },
+};
+
+/**
+ * The stamp the loader and the preview host load ({@link stampBeside}),
+ * bundled for Node into one CommonJS file with code-inspector's transform
+ * and its notice: its text. The loader is CommonJS and requires it; the
+ * preview host is an ES module and imports it by name, and Node reads a
+ * CommonJS file's names from its text, so its last line says them in the
+ * form Node knows, as esbuild's CommonJS output does.
+ */
+async function buildStamp(): Promise<string> {
+  const { exports } = new Bun.Transpiler({ loader: "ts" }).scan(
+    await readFile(STAMP, "utf8")
+  );
+  const result = await bundled("The stamp", {
+    entrypoints: [STAMP],
+    target: "node",
+    format: "cjs",
+    minify: true,
+    banner: await notice(),
+    footer: `0 && (module.exports = { ${exports.join(", ")} });`,
+    plugins: [codeInspectorAsUsed],
+  });
+  return await outputText("The stamp", result.outputs);
+}
+
 /**
  * The stamp's webpack loader (next-stamp/loader.ts), which Next's own Node
  * and a CawCo-started Rsbuild load by path, bundled for Node into one
- * CommonJS file with code-inspector's transform and its notice: its text.
+ * CommonJS file beside the stamp it requires: its text.
  */
-export async function buildNextStampLoader(): Promise<string> {
+async function buildNextStampLoader(): Promise<string> {
   const result = await bundled("The stamp loader", {
     entrypoints: [join(NEXT_STAMP, "loader.ts")],
     target: "node",
     format: "cjs",
     minify: true,
-    banner: await notice(),
-    plugins: [codeInspectorAsUsed],
+    plugins: [stampBeside],
   });
   return await outputText("The stamp loader", result.outputs);
 }
 
 /**
  * The host of a preview CawCo starts (preview-host/host.ts), bundled for
- * Node into one ES module with code-inspector's transform and its notice,
- * run by the project's own runtime: its text.
+ * Node into one ES module beside the stamp it imports, run by the project's
+ * own runtime: its text.
  */
-export async function buildPreviewHost(): Promise<string> {
+async function buildPreviewHost(): Promise<string> {
   const result = await bundled("The preview host", {
     entrypoints: [PREVIEW_HOST],
     target: "node",
     format: "esm",
     minify: true,
-    banner: await notice(),
-    plugins: [codeInspectorAsUsed],
+    plugins: [stampBeside],
   });
   return await outputText("The preview host", result.outputs);
 }
@@ -330,7 +374,7 @@ const NEXT_STAMP_SOURCES = ["adapter.cjs", "preload.cjs", "rules.cjs"] as const;
 /**
  * The files of a preview's stamp, each by its path in the folder they are
  * written to together (agent preview-stamp.ts): Next's adapter, preload and
- * their rules, the stamp's loader, the preview host, and its Nuxt layer.
+ * their rules, the stamp, its loader, the preview host, and its Nuxt layer.
  */
 export type PreviewStampFiles = Record<string, string>;
 
@@ -346,6 +390,7 @@ const builtFromCheckout = async (): Promise<PreviewStampFiles> => ({
       )
     )
   ),
+  [STAMP_FILE]: await buildStamp(),
   "loader.cjs": await buildNextStampLoader(),
   "preview.mjs": await buildPreviewHost(),
 });
@@ -353,6 +398,7 @@ const builtFromCheckout = async (): Promise<PreviewStampFiles> => ({
 /** The built files' names, as the binary embeds them under `stage/preview-stamp/` (scripts/build-binary.ts). */
 export const PREVIEW_STAMP_BUILT = [
   ...NEXT_STAMP_SOURCES,
+  STAMP_FILE,
   "loader.cjs",
   "preview.mjs",
 ] as const;
