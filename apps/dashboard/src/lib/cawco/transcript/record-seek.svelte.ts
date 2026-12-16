@@ -45,6 +45,7 @@ export interface RecordSeekHost {
     farFromLatest: boolean;
     readonly lastTop: number;
     readonly pinBottom: () => void;
+    readonly restsAtRecord: () => void;
     readonly scroller: HTMLElement | undefined;
     readonly standsAway: () => void;
     readonly stopFollow: () => void;
@@ -80,7 +81,8 @@ export class RecordSeek {
    * before the rows held, one at a time, until one holds it, and draws the
    * list there; once drawn, `seeking` does the same in place. Either way the
    * view then stands off the tail, so nothing that arrives there moves it,
-   * until the reader scrolls. A record the whole conversation does not hold opens at
+   * until the reader scrolls; one that came to rest on the tail follows it
+   * (ScrollPin `restsAtRecord`). A record the whole conversation does not hold opens at
    * the latest row, and the dock says so.
    */
   /** Bumped by each ask: what re-runs a reveal under way to read back to it. */
@@ -158,10 +160,13 @@ export class RecordSeek {
     );
     // The finder's own words for the key that brought the reader here
     // ("↵ open at that line", docs/tom/find-and-mention-chosen.md).
-    if (!found) {
+    // Find steps on from a match, so its view stays at it, the end included.
+    if (found) {
+      this.#host.pin.standsAway();
+    } else {
       this.#host.region.announcement = "Opened at that line.";
+      this.#host.pin.restsAtRecord();
     }
-    this.#host.pin.standsAway();
   }
 
   /** The reader has moved on: the mark fades where it stands, and the note goes. */
