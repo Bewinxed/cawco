@@ -104,7 +104,15 @@ interface Held {
   selection: TuneSelection;
   /** The place each part writes where its offer lists several (`places`), by {@link partKey}. */
   sources: Record<string, number>;
+  /** The values typed by hand the page found it shows already, by {@link stillKey}: no change, so nothing is written or asked for them. */
+  still: ReadonlySet<string>;
 }
+
+/** A typed value of a field's part, as the page says it shows already ({@link TunePreviewed.still}). */
+const stillKey = (
+  key: FieldKey,
+  change: Pick<TuneChange, "sides" | "step">
+): string => [key, change.sides.join(","), change.step].join("\u0000");
 
 /** A part at a scope, as its chosen source is held. */
 const partKey = (part: TunePart, scope: TuneScope): string =>
@@ -652,6 +660,7 @@ export class TuneSession {
         failed: {},
         moved: null,
         pending: was?.pending ?? {},
+        still: new Set(),
       },
     };
     if (reread === undefined || this.current === reread) {
@@ -663,7 +672,7 @@ export class TuneSession {
   }
 
   /** What the page drew of an element's newest preview: what it couldn't, and how many the changes move. Said again whenever it draws them again. */
-  #previewed({ ask, failed, id, moves }: TunePreviewed) {
+  #previewed({ ask, failed, id, moves, still }: TunePreviewed) {
     const entry = Object.entries(this.held).find(
       ([, each]) => each.selection.id === id
     );
@@ -682,7 +691,26 @@ export class TuneSession {
     // A step only pointed at in another field is drawn too: what waits moves what it did.
     const counts = drawn.of === this.#waiting(one);
     const moved = counts ? { count: moves, of: drawn.of } : one.moved;
-    this.held = { ...this.held, [at]: { ...one, failed: words, moved } };
+    // A typed value the element shows already is no change: it waits no longer, and the next preview draws without it.
+    const shown = still.flatMap((change) => {
+      const key = drawn.keys[change];
+      const made = drawn.changes[change];
+      return key && made ? [stillKey(key, made)] : [];
+    });
+    this.held = {
+      ...this.held,
+      [at]: {
+        ...one,
+        failed: words,
+        moved,
+        still: shown.length > 0 ? new Set([...one.still, ...shown]) : one.still,
+      },
+    };
+    if (shown.length > 0) {
+      this.#preview(at);
+      this.#mark();
+      return;
+    }
     if (
       at === this.current &&
       (moved?.of !== one.moved?.of || moved?.count !== one.moved?.count)
@@ -1161,10 +1189,10 @@ export class TuneSession {
 
   /* Drawing ------------------------------------------------------------- */
 
-  /** Each element's newest preview: the page answers by its ask, naming a change by its place in `keys`; `of` is what the changes write over. */
+  /** Each element's newest preview: the page answers by its ask, naming a change by its place in `changes` (and its field's in `keys`); `of` is what the changes write over. */
   readonly #drawn = new Map<
     string,
-    { ask: number; keys: FieldKey[]; of: string }
+    { ask: number; changes: TuneChange[]; keys: FieldKey[]; of: string }
   >();
 
   /** An element's waiting changes, each part's, at its scope and source, with what writes it. */
@@ -1194,7 +1222,7 @@ export class TuneSession {
           (manual === null
             ? found.source.steps.includes(step) &&
               !found.source.still.includes(step)
-            : valueSaid(manual) !== valueSaid(part.value))
+            : !one.still.has(stillKey(key, { sides: part.sides, step })))
         )) {
           return [];
         }
@@ -1277,6 +1305,7 @@ export class TuneSession {
     const changes = made.map((each) => each.change);
     this.#drawn.set(at, {
       ask,
+      changes,
       keys: made.map((each) => each.key),
       of: movedBy(changes),
     });
