@@ -95,6 +95,7 @@
         success: "text-success",
         muted: "text-tx-2",
         subtle: "text-tx-2",
+        "needs-edge": "lift-tint ink-needs",
         "warning-edge": "lift-tint ink-caution",
         "muted-edge": "text-tx-2",
       },

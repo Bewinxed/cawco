@@ -28,7 +28,7 @@
   import type { StandingRecap } from "@cawco/core/return-recap";
   import { commonWords } from "@cawco/core/words/common";
   import { returnRecapWords } from "@cawco/core/words/return-recap";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { IconClose } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
@@ -72,30 +72,39 @@
   class={elevatedVariants({
     look: "panel",
     class:
-      "flex max-h-recap-room flex-col gap-space-2 p-space-3 motion-safe:animate-rise-in",
+      "flex max-h-recap-room flex-col overflow-clip p-0 motion-safe:animate-rise-in",
   })}
   aria-labelledby={titleId}
   data-return-recap={standing.instanceId}
 >
-  <div class="flex items-center gap-space-2">
+  <!-- Close stands one step in from the card's top and trailing edges alike,
+       the title on its centre line, matching the other composer cards. -->
+  <header
+    class="flex flex-none items-center gap-space-2 py-space-2 ps-space-4 pe-space-2"
+  >
     <h2 class="m-0 min-w-0 flex-auto truncate type-label text-tx" id={titleId}>
       {returnRecapWords.noteKind}
     </h2>
-    <Button
-      aria-label={commonWords.close}
-      disabled={closing}
-      icon={IconClose}
-      onclick={putAway}
-      size="icon-sm"
-      variant="ghost"
-    />
-  </div>
-  <RowFault reason={refused} />
-  <!-- The scroller reaches the card's foot, and a step past its records on
-       the other sides, so a pressed row's ground, a button's ring and a
-       finger's area stand inside it and never make it scroll or get cut. -->
+    <BarGlass form="group">
+      <BarItem
+        icon={IconClose}
+        label={commonWords.close}
+        onclick={putAway}
+        props={{ disabled: closing }}
+      />
+    </BarGlass>
+  </header>
+  {#if refused}
+    <div class="px-space-4 pb-space-2">
+      <RowFault reason={refused} />
+    </div>
+  {/if}
+  <!-- The scroller runs edge-to-edge inside the panel, padded on the card's
+       text edge so hover pills and focus rings stand inside it cleanly.
+       `no-scrollbar` keeps it from stacking an OS scrollbar inside the
+       transcript's own scroller; `kit-edge-fade-block` signals overflow. -->
   <RecapRecords
-    class="kit-edge-fade-block -mx-space-2 -mt-space-1 -mb-space-3 min-h-0 overflow-y-auto overscroll-contain px-space-2 pt-space-1 pb-space-3"
+    class="kit-edge-fade-block no-scrollbar min-h-0 flex-auto overflow-y-auto overscroll-contain touch-pan-y px-space-4 pb-space-4"
     instanceId={standing.instanceId}
     recap={standing.recap}
     waits={{ rows: waits, onopen, faultOf }}
