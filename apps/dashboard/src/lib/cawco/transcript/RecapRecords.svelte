@@ -3,18 +3,21 @@
    * What a return's recap says happened (core `ReturnRecap`), so it catches
    * the person up with nothing to open:
    *
-   * 1. Where the session left off: its last reply's first sentence, set off by
-   *    a quiet leading rule with no heading, pressed to jump to that reply.
+   * 1. Where the session left off: its last reply's first sentence, as a plain
+   *    lead line flush on the card's edge with no quote chrome, pressed to jump
+   *    to that reply.
    * 2. Sections: Open questions (blocking first with a word-only `Blocking`
    *    badge), then the changelog — Landed, Pull requests (with commits pushed
    *    to a PR's branch folded into it), remaining Commits, and moved Tasks.
-   *    Each kind is headed once by its icon and name; its rows start flush on
-   *    the section head's edge with no repeated icons, and any non-default
-   *    status wears a word-only kit Badge aligned to the end edge.
+   *    Each kind is headed once by its icon and name (`type-label text-tx`);
+   *    its rows start flush on the section head's edge with no repeated icons,
+   *    any non-default status wears a word-only kit Badge aligned to the end
+   *    edge, and tooltips appear only where they add information not already
+   *    drawn on the row.
    *
    * On a desk (`@tiles-pair`), sections balance across two measured columns
-   * (`3fr` / `4fr` when questions or landings stand beside status-chipped
-   * changelog sections, or `4fr` / `3fr` when only changelog sections exist)
+   * (`5fr` / `8fr` when questions or landings stand beside status-chipped
+   * changelog sections, or `3fr` / `2fr` when only changelog sections exist)
    * so lines stay in a comfortable reading measure, status badges sit close to
    * their titles, and the whole card fits without overflowing. On narrow
    * screens they stack in reading order with status badges directly beneath
@@ -27,11 +30,15 @@
   import { returnRecapWords } from "@cawco/core/words/return-recap";
   import { sessionPullWords } from "@cawco/core/words/session-pulls";
   import type { Component } from "svelte";
+  import type { SVGAttributes } from "svelte/elements";
   import { Badge, type BadgeVariant } from "#lib/components/ui/badge/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
+  import type { GlyphStatus } from "#lib/components/ui/live-dot/glyph.js";
+  import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import {
     IconCommit,
+    IconGitMerge,
     IconPullRequest,
     IconQuestion,
     IconStatusCheck,
@@ -72,13 +79,15 @@
     ink: string;
   }
 
-  /** A status badge at a row's end edge: word-only status, or a task's stage transition. */
+  /** A status badge at a row's end edge: word/icon status, 2-slot checks status, or an aligned task stage move. */
   type StatusChip =
     | {
+        icon?: Component<SVGAttributes<SVGSVGElement>>;
         tone?: "needs-edge" | "warning-edge";
         variant?: BadgeVariant;
         words: string;
       }
+    | { checks: NonNullable<SessionPull["checks"]> }
     | { from: string; to: string };
 
   /** One line in a section: its words, optional end-aligned status badges, and where it opens. */
@@ -93,13 +102,15 @@
     key: string;
     /** Dashboard action on press. */
     open: (() => unknown) | null;
-    /** Full standing for tooltip and accessible name. */
-    state?: string;
+    /** Extra standing not already shown on the row, for a hover/focus tooltip. */
+    tip?: string;
     words: string;
   }
 
   /** One named section of lines with its leading mark. */
   interface Section {
+    /** Share stage-move columns across every row so arrows align down the list. */
+    alignedMoves?: boolean;
     list: Line[];
     mark: Mark;
     name: string;
@@ -168,7 +179,6 @@
           key: one.work,
           at: one.at ?? 0,
           words: one.headline ?? work.words,
-          state: returnRecapWords.landed,
         };
       })
     )
@@ -184,7 +194,6 @@
           key: one.task,
           at: one.at ?? 0,
           chips: [{ from, to }],
-          state: returnRecapWords.moved(from, to),
         };
       })
     )
@@ -197,15 +206,30 @@
     approved: { variant: "done", words: returnRecapWords.chip.approved },
     changes: { tone: "needs-edge", words: returnRecapWords.chip.changes },
   };
-  /** Checks as their badge, while running or once failed. */
-  const CHECKS_CHIP: Partial<
-    Record<NonNullable<SessionPull["checks"]>, StatusChip>
+  /** 2-slot Checks chip look, dot-matrix glyph and screen-reader words per checks state. */
+  const CHECKS_VARIANT: Record<
+    NonNullable<SessionPull["checks"]>,
+    BadgeVariant
   > = {
-    pending: { variant: "live", words: returnRecapWords.chip.checksRunning },
-    red: { variant: "fail", words: returnRecapWords.chip.checksFailed },
+    pending: "live",
+    green: "done",
+    red: "fail",
+  };
+  const CHECKS_GLYPH: Record<
+    NonNullable<SessionPull["checks"]>,
+    GlyphStatus
+  > = {
+    pending: "loading",
+    green: "done",
+    red: "failed",
+  };
+  const CHECKS_SR: Record<NonNullable<SessionPull["checks"]>, string> = {
+    pending: returnRecapWords.chip.checksRunning,
+    green: returnRecapWords.chip.checksPassed,
+    red: returnRecapWords.chip.checksFailed,
   };
 
-  /** A pull request's status badges; normal waiting-for-review with passing checks draws none. */
+  /** A pull request's status badges: terminal state (with git merge icon on Merged), or open/draft review + 2-slot Checks chip. */
   const pullChips = (pull: SessionPull): StatusChip[] => {
     const words = returnRecapWords.chip;
     switch (pull.state) {
@@ -214,32 +238,41 @@
           ? []
           : [{ variant: "fail", words: words.unread }];
       case "merged":
-        return [{ variant: "done", words: words.merged }];
+        return [{ icon: IconGitMerge, variant: "done", words: words.merged }];
       case "closed":
         return [{ variant: "secondary", words: words.closed }];
       case "draft":
       case "open": {
         const review = REVIEW_CHIP[pull.review ?? "none"];
-        const checks = pull.checks ? CHECKS_CHIP[pull.checks] : undefined;
         return [
           ...(pull.state === "draft"
             ? [{ variant: "secondary" as const, words: words.draft }]
             : []),
           ...(review ? [review] : []),
-          ...(checks ? [checks] : []),
+          ...(pull.checks ? [{ checks: pull.checks }] : []),
         ];
       }
     }
   };
 
-  /** Where a request stands, whole: an open one's review and checks, its state alone otherwise. */
-  const pullWords = (pull: SessionPull): string[] =>
-    pull.state === "open"
-      ? [
-          sessionPullWords.review[pull.review ?? "none"],
-          ...(pull.checks ? [sessionPullWords.checks[pull.checks]] : []),
-        ]
-      : [sessionPullWords.state(pull)];
+  /** Only what a pull request's chips do not already show: unread reason, unchipped waiting-for-review, and folded commit count. */
+  const pullTip = (pull: SessionPull, holds: number): string | undefined => {
+    const parts: string[] = [];
+    if (pull.state === null) {
+      parts.push(pull.problem ?? sessionPullWords.unread);
+    } else if (
+      pull.state === "open" &&
+      pull.review !== "approved" &&
+      pull.review !== "changes"
+    ) {
+      parts.push(sessionPullWords.review[pull.review ?? "none"]);
+    }
+    if (holds > 0) {
+      parts.push(returnRecapWords.holds(holds));
+    }
+    const words = parts.join(", ");
+    return words ? words.charAt(0).toUpperCase() + words.slice(1) : undefined;
+  };
 
   /** Whether `at` is in the stretch the recap tells of. */
   const inStretch = (at: number | null): boolean =>
@@ -280,24 +313,21 @@
     owned.map((pull): Line => {
       const branch = branchOf(pull);
       const holds = branch ? (held.get(branch) ?? 0) : 0;
-      const words = [
-        ...pullWords(pull),
-        ...(holds > 0 ? [returnRecapWords.holds(holds)] : []),
-      ].join(", ");
+      const tip = pullTip(pull, holds);
       return {
         key: pull.url,
         at: pull.ownedAt,
         words: pull.title || pull.ref,
         href: pull.url,
         chips: pullChips(pull),
-        state: words.charAt(0).toUpperCase() + words.slice(1),
+        ...(tip ? { tip } : {}),
         open: null,
         fault: null,
       };
     })
   );
 
-  /** Commits no pull request holds: one not yet pushed wears its caution badge. */
+  /** Commits no pull request holds: unpushed ones wear a caution badge; pushed ones name their branch in a tooltip. */
   const commits = $derived(
     (recap.commits ?? [])
       .filter((one) => !(one.pushedTo && held.has(one.pushedTo)))
@@ -308,9 +338,9 @@
         chips: one.pushedTo
           ? []
           : [{ tone: "warning-edge", words: returnRecapWords.notPushed }],
-        state: one.pushedTo
-          ? returnRecapWords.pushedTo(one.pushedTo)
-          : returnRecapWords.notPushed,
+        ...(one.pushedTo
+          ? { tip: returnRecapWords.pushedTo(one.pushedTo) }
+          : {}),
         ...(one.url ? { href: one.url } : {}),
         open: null,
         fault: null,
@@ -329,9 +359,6 @@
           chips: blocks
             ? [{ tone: "needs-edge", words: returnRecapWords.blocking }]
             : [],
-          state: blocks
-            ? returnRecapWords.blocking
-            : returnRecapWords.notBlocking,
           open: () => waits?.onopen(row),
           fault: waits?.faultOf(row) ?? null,
           blocks,
@@ -347,7 +374,6 @@
           ...linked(link),
           key: link,
           at: 0,
-          state: returnRecapWords.waited,
         }))
   );
 
@@ -405,6 +431,7 @@
       ...(moved.length > 0
         ? [
             {
+              alignedMoves: true,
               name: returnRecapWords.tasks,
               mark: quiet(IconTaskList),
               list: moved,
@@ -416,7 +443,7 @@
       return {
         lead: narrative,
         trail: status,
-        tracks: "minmax(0, 3fr) minmax(0, 4fr)",
+        tracks: "minmax(0, 5fr) minmax(0, 8fr)",
       };
     }
     if (narrative.length === 0 && status.length > 1) {
@@ -424,7 +451,7 @@
       return {
         lead: first ? [first] : [],
         trail: rest,
-        tracks: "minmax(0, 4fr) minmax(0, 3fr)",
+        tracks: "minmax(0, 3fr) minmax(0, 2fr)",
       };
     }
     return {
@@ -440,7 +467,7 @@
 </script>
 
 {#snippet sectionHead(mark: Mark, name: string)}
-  <h3 class="m-0 flex items-center gap-space-2 type-meta font-medium text-tx-2">
+  <h3 class="m-0 flex items-center gap-space-2 type-label text-tx">
     <span aria-hidden="true" class="flex flex-none items-center">
       <mark.glyph class="block size-icon-16 {mark.ink}" />
     </span>
@@ -448,16 +475,41 @@
   </h3>
 {/snippet}
 
-{#snippet statusChip(part: StatusChip)}
+{#snippet statusChip(part: StatusChip, comma: boolean)}
   {#if "words" in part}
-    <Badge tone={part.tone} variant={part.variant ?? "default"}>
-      <span>{part.words}</span>
+    <Badge
+      icon={part.icon}
+      tone={part.tone}
+      variant={part.variant ?? "default"}
+    >
+      {#if comma}<span class="sr-only">, </span>{/if}<span>{part.words}</span>
+    </Badge>
+  {:else if "checks" in part}
+    <Badge kind="split" variant={CHECKS_VARIANT[part.checks]}>
+      <span aria-hidden="true" class="px-space-2 font-normal text-tx-2"
+        >{returnRecapWords.chip.checks}</span
+      >
+      <span
+        aria-hidden="true"
+        class="flex h-full items-center border-s border-(--ring) px-space-1"
+      >
+        <LiveDot status={CHECKS_GLYPH[part.checks]} />
+      </span>
+      <span class="sr-only"
+        >{#if comma},
+        {/if}{CHECKS_SR[part.checks]}</span
+      >
     </Badge>
   {:else}
-    <Badge gap="tight" variant="default">
-      <span class="font-normal text-tx-2">{part.from}</span>
-      <span class="font-normal text-tx-2">→</span>
-      <span>{part.to}</span>
+    <Badge class="col-span-3" gap="tight" kind="subgrid" variant="default">
+      <span aria-hidden="true" class="justify-self-end font-normal text-tx-2"
+        >{part.from}</span
+      >
+      <span aria-hidden="true" class="justify-self-center font-normal text-tx-2"
+        >→</span
+      >
+      <span aria-hidden="true" class="justify-self-start">{part.to}</span>
+      <span class="sr-only">{returnRecapWords.moved(part.from, part.to)}</span>
     </Badge>
   {/if}
 {/snippet}
@@ -479,29 +531,83 @@
     {@attach chips.length === 0 && anchor(one.key)}
   >
     <span class="min-w-0 flex-1 text-pretty wrap-break-word"
-      ><bdi>{one.words}</bdi>{#if one.state}<span class="sr-only"
-          >, {one.state}</span
+      ><bdi>{one.words}</bdi>{#if chips.length > 0}<span class="sr-only"
+          >,
+        </span>{/if}{#if one.tip && !(one.href || one.open)}<span
+          class="sr-only">, {one.tip}</span
         >{/if}</span
     >
     {#if chips.length > 0}
       <span
-        aria-hidden="true"
         class="pointer-events-none flex flex-none flex-wrap items-center justify-start gap-space-1 self-start @tiles-pair:h-lh @tiles-pair:flex-nowrap @tiles-pair:justify-end"
         {@attach anchor(one.key)}
       >
         {#each chips as part, n (n)}
-          {@render statusChip(part)}
+          {@render statusChip(part, n > 0)}
         {/each}
       </span>
     {/if}
   </span>
 {/snippet}
 
-{#snippet pressed(one: Line, tip: Record<string, unknown>)}
-  {#if one.href}
+<!-- A task stage-move row sharing the section's 4 subgrid tracks so every
+     `from → to` chip takes one uniform width and every arrow aligns down
+     the list at both desk and phone widths. -->
+{#snippet alignedMoveFace(one: Line)}
+  {@const chip = one.chips?.[0]}
+  <span
+    class="col-span-full min-w-0 text-pretty wrap-break-word @tiles-pair:col-span-1 @tiles-pair:pe-space-1"
+    ><bdi>{one.words}</bdi>{#if chip}<span class="sr-only">, </span>{/if}</span
+  >
+  {#if chip}
+    <span
+      class="pointer-events-none col-span-3 grid grid-cols-subgrid items-center self-start @tiles-pair:col-start-2 @tiles-pair:h-lh"
+      {@attach anchor(one.key)}
+    >
+      {@render statusChip(chip, false)}
+    </span>
+  {/if}
+{/snippet}
+
+{#snippet pressed(
+  one: Line,
+  tip: Record<string, unknown>,
+  alignedMoves = false
+)}
+  {#if alignedMoves}
+    {#if one.href}
+      <a
+        {...tip}
+        class="focus-inset press-tint col-span-full grid grid-cols-subgrid items-start gap-y-space-1 rounded-sm px-space-2 py-space-1 text-start text-inherit no-underline coarse:min-h-control-lg coarse:py-space-2"
+        data-recap-open
+        href={one.href}
+        rel="noopener noreferrer"
+        target="_blank"
+      >
+        {@render alignedMoveFace(one)}
+      </a>
+    {:else if one.open}
+      <button
+        {...tip}
+        class="focus-inset press-tint col-span-full grid grid-cols-subgrid items-start gap-y-space-1 rounded-sm border-none bg-transparent px-space-2 py-space-1 text-start text-inherit coarse:min-h-control-lg coarse:py-space-2"
+        data-recap-open
+        onclick={one.open}
+        type="button"
+      >
+        {@render alignedMoveFace(one)}
+      </button>
+    {:else}
+      <div
+        {...tip}
+        class="col-span-full grid grid-cols-subgrid items-start gap-y-space-1 px-space-2 py-space-1 text-inherit"
+      >
+        {@render alignedMoveFace(one)}
+      </div>
+    {/if}
+  {:else if one.href}
     <a
       {...tip}
-      class="focus-inset press-tint -mx-space-2 flex items-start rounded-sm px-space-2 py-space-1 text-start text-tx no-underline coarse:min-h-control-lg coarse:items-center coarse:py-space-2"
+      class="focus-inset press-tint -mx-space-2 flex items-start rounded-sm px-space-2 py-space-1 text-start text-inherit no-underline coarse:min-h-control-lg coarse:items-center coarse:py-space-2"
       data-recap-open
       href={one.href}
       rel="noopener noreferrer"
@@ -512,7 +618,7 @@
   {:else if one.open}
     <button
       {...tip}
-      class="focus-inset press-tint -mx-space-2 flex items-start rounded-sm border-none bg-transparent px-space-2 py-space-1 text-start text-inherit text-tx coarse:min-h-control-lg coarse:items-center coarse:py-space-2"
+      class="focus-inset press-tint -mx-space-2 flex items-start rounded-sm border-none bg-transparent px-space-2 py-space-1 text-start text-inherit coarse:min-h-control-lg coarse:items-center coarse:py-space-2"
       data-recap-open
       onclick={one.open}
       type="button"
@@ -520,7 +626,7 @@
       {@render face(one)}
     </button>
   {:else}
-    <div {...tip} class="flex items-start py-space-1 text-tx">
+    <div {...tip} class="flex items-start py-space-1 text-inherit">
       {@render face(one)}
     </div>
   {/if}
@@ -531,20 +637,43 @@
     {@render sectionHead(group.mark, group.name)}
     <ol
       aria-label={group.name}
-      class="m-0 flex list-none flex-col p-0 type-body text-tx @max-tiles-pair:gap-y-space-1"
+      class={cn(
+        "m-0 list-none p-0 type-body text-tx-2 @max-tiles-pair:gap-y-space-1",
+        group.alignedMoves
+          ? "-mx-space-2 grid grid-cols-(--move-cols-phone) gap-x-space-1 @tiles-pair:grid-cols-(--move-cols-desk)"
+          : "flex flex-col"
+      )}
+      style:--move-cols-desk={group.alignedMoves
+        ? "minmax(0, 1fr) auto auto auto"
+        : undefined}
+      style:--move-cols-phone={group.alignedMoves
+        ? "auto auto auto minmax(0, 1fr)"
+        : undefined}
     >
       {#each group.list as one (one.key)}
-        <li class="flex flex-col">
-          {#if one.state}
-            <Tip anchor={anchors[one.key]} label={one.state} lazy side="top">
+        <li
+          class={group.alignedMoves
+            ? "col-span-full grid grid-cols-subgrid"
+            : "flex flex-col"}
+        >
+          {#if one.tip}
+            <Tip anchor={anchors[one.key]} label={one.tip} lazy side="top">
               {#snippet children(tip)}
-                {@render pressed(one, tip)}
+                {@render pressed(one, tip, group.alignedMoves)}
               {/snippet}
             </Tip>
           {:else}
-            {@render pressed(one, {})}
+            {@render pressed(one, {}, group.alignedMoves)}
           {/if}
-          <RowFault again={() => one.open?.()} reason={one.fault} />
+          {#if one.fault}
+            <div
+              class={group.alignedMoves
+                ? "col-span-full px-space-2"
+                : undefined}
+            >
+              <RowFault again={() => one.open?.()} reason={one.fault} />
+            </div>
+          {/if}
         </li>
       {/each}
     </ol>
@@ -564,7 +693,7 @@
         type="button"
       >
         <span
-          class="min-w-0 max-w-measure flex-auto border-s-2 border-ui-3 ps-space-3 type-body text-pretty wrap-break-word line-clamp-2"
+          class="min-w-0 max-w-measure flex-auto type-body text-pretty wrap-break-word line-clamp-2"
         >
           <bdi>{said.words}</bdi>
         </span>

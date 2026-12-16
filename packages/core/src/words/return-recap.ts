@@ -31,12 +31,14 @@ export const returnRecapWords = {
   notBlocking: "Not blocking",
   waited: "Waited on you",
   pushedTo: (branch: string): string => `Pushed to ${branch}`,
-  notPushed: "Not pushed",
-  /** A pull request's status chips in the changelog, where it stands other than waiting for review with its checks passed. */
+  notPushed: "Local",
+  /** A pull request's status chips in the changelog: review decision, 2-slot checks status, and terminal/draft states. */
   chip: {
     approved: "Approved",
     changes: "Changes requested",
+    checks: "Checks",
     checksRunning: "Checks running",
+    checksPassed: "Checks passed",
     checksFailed: "Checks failed",
     merged: "Merged",
     closed: "Closed",

@@ -12,6 +12,7 @@ export * from "@cawco/icons";
 // Duotone Rule).
 export { default as IconCheck } from "#lib/components/icons/CheckRead.svelte";
 export { default as IconClose } from "#lib/components/icons/Close.svelte";
+export { default as IconGitMerge } from "#lib/components/icons/GitMerge.svelte";
 export { default as IconInfo } from "#lib/components/icons/Info.svelte";
 export { default as IconNotYet } from "#lib/components/icons/NotYet.svelte";
 export { default as IconToolMcp } from "#lib/components/icons/Plug.svelte";

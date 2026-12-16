@@ -82,7 +82,7 @@
   <header
     class="flex flex-none items-center gap-space-2 py-space-2 ps-space-4 pe-space-2"
   >
-    <h2 class="m-0 min-w-0 flex-auto truncate type-label text-tx" id={titleId}>
+    <h2 class="m-0 min-w-0 flex-auto truncate type-title text-tx" id={titleId}>
       {returnRecapWords.noteKind}
     </h2>
     <BarGlass form="group">
