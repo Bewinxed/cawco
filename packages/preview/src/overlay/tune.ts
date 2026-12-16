@@ -1076,6 +1076,8 @@ interface Chosen {
   shown: Set<string>;
   /** Each side's value a source's step declares apart from its other sides (`space-y`'s start at 0), as the element computes it, by {@link sideKey}: measured once a pick, with the steps. */
   sides?: Map<string, string>;
+  /** The parts a Remove leaves showing as they do now, every side of them: nothing to take away. */
+  stays: Set<number>;
   steps: Map<TuneProperty, TuneStep[]>;
   /** The tag each line it knows draws: a stamp's elements are found by their tag. */
   tags: Map<string, string>;
@@ -1694,7 +1696,20 @@ function removeVerdict(
     : words.unseen;
 }
 
-/** A part's Remove offer at a scope, as the page stands behind it ({@link changeOfferOf}); null where nothing on the element sets the value. */
+/** Whether a Remove of a part would take something away: the element shows otherwise without it ({@link Chosen.stays}), and, where the host was asked nothing (`host` undefined), a value of its own is set there. */
+function removable(
+  one: Chosen,
+  p: number,
+  host: TuneOffer<TuneRemoval> | undefined
+): boolean {
+  const [first] = one.parts[p]?.answer.links ?? [];
+  return (
+    !one.stays.has(p) &&
+    (host !== undefined || Boolean(first?.setter && first.holder === one.el))
+  );
+}
+
+/** A part's Remove offer at a scope, as the page stands behind it ({@link changeOfferOf}); null where nothing on the element sets the value, or the element shows as it does now without it ({@link Chosen.stays}). */
 function removeOfferOf(
   one: Chosen,
   p: number,
@@ -1706,10 +1721,7 @@ function removeOfferOf(
   }
   const host = part.traced ? part.traced.offers.remove[scope] : undefined;
   const [first] = part.answer.links;
-  if (
-    host === null ||
-    (host === undefined && !(first?.setter && first.holder === one.el))
-  ) {
+  if (host === null || !removable(one, p, host)) {
     return null;
   }
   const [removal] = host?.sources ?? [];
@@ -1830,7 +1842,7 @@ function fallsTo(
   return fallbackOf(el, longhand, next, inheritsLonghand(longhand));
 }
 
-/** A removable part set on the chosen element itself, with what it falls back to. */
+/** A side of a removable part set on the chosen element itself, with what it falls back to. */
 interface FallbackAsk {
   fallback: Fallback;
   longhand: string;
@@ -1839,7 +1851,7 @@ interface FallbackAsk {
   removal: TuneRemoval | undefined;
 }
 
-/** Every removable part set on the element itself, with its fallback from the read's runner-up (3.2 d). */
+/** Every side of each removable part set on the element itself, with its fallback from the read's runner-up (3.2 d): sides set as one may fall to different rules (`m-0` over `mb-4`). */
 function fallbackAsks(one: Chosen): FallbackAsk[] {
   return one.parts.flatMap((part, p) => {
     const [first] = part.answer.links;
@@ -1859,8 +1871,11 @@ function fallbackAsks(one: Chosen): FallbackAsk[] {
       (offer) => offer.kind === "write" && !addedOf(offer.sources[0])
     );
     const removal = deletes?.sources[0];
-    const fallback = fallsTo(one.el, part.longhand, removal, one.read);
-    return fallback ? [{ fallback, longhand: part.longhand, p, removal }] : [];
+    return part.sides.flatMap((side) => {
+      const longhand = longhandOf(part.property, side);
+      const fallback = fallsTo(one.el, longhand, removal, one.read);
+      return fallback ? [{ fallback, longhand, p, removal }] : [];
+    });
   });
 }
 
@@ -3040,6 +3055,7 @@ export function startTune(deps: TuneDeps) {
       demoted: new Map(),
       reachedAt: mounts.count,
       fallbacks: new Map(),
+      stays: new Set(),
       verdicts: new Map(),
       anchor: made.anchor,
       ask: made.tuneAsk,
@@ -3906,7 +3922,7 @@ export function startTune(deps: TuneDeps) {
 
   /**
    * The custom properties the chosen element's fallbacks read that go with
-   * the class deleted for them, as they stand with it gone, by part (a
+   * the class deleted for them, as they stand with it gone, by what asks (a
    * ring's shadow composed of `--tw-shadow`, which `shadow-xs` set): read
    * in a task each, and only for a value that reads one. Null once a newer
    * pick began.
@@ -3915,16 +3931,25 @@ export function startTune(deps: TuneDeps) {
     one: Chosen,
     asks: readonly FallbackAsk[],
     live: () => boolean
-  ): Promise<Map<number, [string, string][]> | null> => {
+  ): Promise<Map<FallbackAsk, [string, string][]> | null> => {
     const { el } = one;
-    const out = new Map<number, [string, string][]>();
-    for (const { fallback, p, removal } of asks) {
+    const out = new Map<FallbackAsk, [string, string][]>();
+    // Sides that fall to one declaration read the same beside it.
+    const told = new Map<string, [string, string][]>();
+    for (const ask of asks) {
+      const { fallback, p, removal } = ask;
       const setter = one.parts[p]?.answer.links[0]?.setter;
       const takes =
         fallback.kind === "rule" && setter?.kind === "rule"
           ? takenWith(el, removal, readsIn(fallback.declaration[1]))
           : [];
       if (takes.length === 0 || setter?.kind !== "rule") {
+        continue;
+      }
+      const key = `${p} ${fallback.declaration.join(":")}`;
+      const had = told.get(key);
+      if (had) {
+        out.set(ask, had);
         continue;
       }
       if (!((await between(live)) && (await ready(el, live)))) {
@@ -3935,15 +3960,14 @@ export function startTune(deps: TuneDeps) {
         off: [setter.declaration.entry],
         gone: removal?.gone,
       }).get(el);
-      out.set(
-        p,
-        besideOn(
-          el,
-          takes,
-          reading?.runnersUp ?? new Map(),
-          cascade.fresh(rootOf(el))?.built
-        )
+      const beside = besideOn(
+        el,
+        takes,
+        reading?.runnersUp ?? new Map(),
+        cascade.fresh(rootOf(el))?.built
       );
+      told.set(key, beside);
+      out.set(ask, beside);
     }
     return out;
   };
@@ -3974,8 +3998,35 @@ export function startTune(deps: TuneDeps) {
       : [];
   };
 
+  /** The parts whose every side shows what it falls back to as it shows now ({@link showsAlike}): a Remove of one moves nothing. One with a side that can't be told isn't. */
+  const staysOf = (
+    one: Chosen,
+    said: readonly { ask: FallbackAsk; back: TuneFallback }[]
+  ): Set<number> => {
+    const alike = new Map<number, number>();
+    for (const { ask, back } of said) {
+      const { longhand, p } = ask;
+      const part = one.parts[p];
+      const now = one.read.values.get(longhand);
+      const half = part?.property === "radius" ? halfOf(one) : null;
+      if (
+        part &&
+        now &&
+        back.value &&
+        showsAlike(one.el, part, half, back.value, now)
+      ) {
+        alike.set(p, (alike.get(p) ?? 0) + 1);
+      }
+    }
+    return new Set(
+      [...alike].flatMap(([p, sides]) =>
+        sides === one.parts[p]?.sides.length ? [p] : []
+      )
+    );
+  };
+
   /**
-   * What each removable part of the element falls back to (3.2 d,
+   * What each side of each removable part of the element falls back to (3.2 d,
    * extended): its runner-up's declaration computed on a box like the
    * element, or where only the element says it, set inline on it with
    * `!important`, read, and taken back in the same task, those whose names
@@ -3995,15 +4046,16 @@ export function startTune(deps: TuneDeps) {
     if (!(beside && (await between(live, frames.settled)))) {
       return null;
     }
-    const out = new Map<number, TuneFallback>();
+    const said: { ask: FallbackAsk; back: TuneFallback }[] = [];
     asPage([el], () => {
       const parent = flatParent(el);
-      for (const { longhand, p } of inherited) {
-        out.set(p, {
+      for (const ask of inherited) {
+        const back: TuneFallback = {
           kind: "inherited",
           from: parent ? nameOf(parent) : null,
-          value: parent ? styleOf(parent).getPropertyValue(longhand) : "",
-        });
+          value: parent ? styleOf(parent).getPropertyValue(ask.longhand) : "",
+        };
+        said.push({ ask, back });
       }
       const values = measuredIn(
         el,
@@ -4011,12 +4063,12 @@ export function startTune(deps: TuneDeps) {
         inMeasure
       );
       for (const [at, ask] of inMeasure.entries()) {
-        out.set(ask.p, fallbackRead(ask, values[at] ?? ""));
+        said.push({ ask, back: fallbackRead(ask, values[at] ?? "") });
       }
     });
     const tries = onEl.map((ask) => ({
       ask,
-      beside: beside.get(ask.p) ?? [],
+      beside: beside.get(ask) ?? [],
       declaration: ask.fallback.declaration,
       el,
       longhand: ask.longhand,
@@ -4029,10 +4081,16 @@ export function startTune(deps: TuneDeps) {
         computedApart(el, cascade.outside(el.ownerDocument), round)
       );
       for (const [at, { ask }] of round.entries()) {
-        out.set(ask.p, fallbackRead(ask, values[at] ?? ""));
+        said.push({ ask, back: fallbackRead(ask, values[at] ?? "") });
       }
     }
-    return out;
+    one.stays = staysOf(one, said);
+    // A part's value is its first side's, and so is what it falls back to.
+    return new Map(
+      said.flatMap(({ ask: { longhand, p }, back }) =>
+        longhand === one.parts[p]?.longhand ? [[p, back] as const] : []
+      )
+    );
   };
 
   /* Drawing ------------------------------------------------------------- */
