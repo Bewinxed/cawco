@@ -112,6 +112,8 @@ export {
   default as IconTranscript,
   default as IconComment,
 } from "~icons/solar/chat-round-bold-duotone";
+/** What a session said: its last reply, on a return's recap. */
+export { default as IconReply } from "~icons/solar/chat-round-line-bold-duotone";
 export { default as IconChat } from "~icons/solar/chat-square-bold-duotone";
 export { default as IconSuccessBold } from "~icons/solar/check-bold";
 export { default as IconSuccess } from "~icons/solar/check-bold-duotone";
@@ -183,6 +185,8 @@ export { default as IconDatabase } from "~icons/solar/database-bold-duotone";
 // A new conversation: two speech bubbles. Its full-weight marks are as large as
 // a menu's other glyphs' (an add mark inside a tile read smaller beside them).
 export { default as IconChatAdd } from "~icons/solar/dialog-2-bold-duotone";
+/** A reviewer asked a pull request for changes: the thumb down. */
+export { default as IconChangesRequested } from "~icons/solar/dislike-bold-duotone";
 export { default as IconDocumentAlt } from "~icons/solar/document-bold-duotone";
 export {
   default as IconArtifactPage,
@@ -236,8 +240,11 @@ export {
   default as IconGitRepo,
   default as IconLandBranch,
 } from "~icons/solar/git-branch-bold-duotone";
-/** Where finished work goes (the work path's Work lands): commits straight onto the default branch. */
-export { default as IconLandCommit } from "~icons/solar/git-commit-bold-duotone";
+/** Where finished work goes (the work path's Work lands): commits straight onto the default branch; a commit, on a return's recap. */
+export {
+  default as IconLandCommit,
+  default as IconCommit,
+} from "~icons/solar/git-commit-bold-duotone";
 /** What differs between two states: Compare (bare: the scale stands on a tile, The Solar Duotone Rule). */
 export { default as IconCompare } from "~icons/solar/git-diff-bold-duotone";
 export { default as IconCompareLinear } from "~icons/solar/git-diff-linear";
@@ -270,6 +277,8 @@ export { default as IconLayersLinear } from "~icons/solar/layers-linear";
 export { default as IconLayersMinimal } from "~icons/solar/layers-minimalistic-bold-duotone";
 export { default as IconLeaf } from "~icons/solar/leaf-bold-duotone";
 /** A connection: Configure › Connections' rail glyph, and a row whose service has no mark. */
+/** A reviewer approved a pull request: the thumb up. */
+export { default as IconApproved } from "~icons/solar/like-bold-duotone";
 export { default as IconConnection } from "~icons/solar/link-bold-duotone";
 export { default as IconLink } from "~icons/solar/link-minimalistic-2-bold-duotone";
 /** Files' artifacts one row each (FilesList's Thumbnails | List). */
