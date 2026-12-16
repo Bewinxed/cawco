@@ -27,11 +27,23 @@ gunzip -c "$repo/packages/hub/fixtures/realistic-db.sqlite.gz" > "$dir/hub.db"
 clean=(env -i PATH="$PATH" HOME="$dir/home" TMPDIR="${TMPDIR:-/tmp}" LANG="${LANG:-en_US.UTF-8}")
 # The fixtures' hub key (packages/hub/scripts/hub-in-process.ts writeFixtureKey).
 python3 -c "import hashlib,sys;open(sys.argv[1],'wb').write(hashlib.sha256(b'cawco fixture hub key').digest())" "$dir/secrets.key"
+# The hub refuses a key others can read ("make it 0600"), and answers a
+# preview's tab with that refusal.
+chmod 600 "$dir/secrets.key"
 hub() {
   cd "$repo/packages/hub" &&
     exec "${clean[@]}" CAWCO_NO_MDNS=1 CAWCO_DB_PATH="$dir/hub.db" \
       CAWCO_HUB_PORT=$hub_port CAWCO_PREVIEW_PORTS=$((port + 200))-$((port + 250)) CAWCO_DASHBOARD_PORT=$port HOST=127.0.0.1 \
       bun src/index.ts >> "$dir/hub.log" 2>&1
+}
+# The preview origins are held by a process of their own (`cawco preview`,
+# hub preview-server), which the hub hands ports to: without it a preview's
+# port answers nothing. Same environment as the hub.
+preview_server() {
+  cd "$repo/packages/cli" &&
+    exec "${clean[@]}" CAWCO_NO_MDNS=1 CAWCO_DB_PATH="$dir/hub.db" \
+      CAWCO_HUB_PORT=$hub_port CAWCO_PREVIEW_PORTS=$((port + 200))-$((port + 250)) CAWCO_DASHBOARD_PORT=$port HOST=127.0.0.1 \
+      bun src/cli.ts preview >> "$dir/preview-server.log" 2>&1
 }
 # A first start runs the migrations over the fixture, so the rows below are
 # edited in the schema this hub reads. The hub answers /health before its
@@ -56,6 +68,15 @@ if [ -n "${SCRATCH_MACHINE_TURNS:-}" ]; then
     where id = (select id from instances where parent_instance_id is null order by updated_at desc limit 1);"
 fi
 hub & hub_pid=$!
+# macOS keeps every CawCo socket in one folder per user whatever HOME says
+# (core paths/roots.ts `darwinSocketRoot`), so beside a running preview server
+# this one would take its socket: then the stack runs without its own.
+preview_server_pid=
+if [ "$(uname)" = Darwin ] && python3 -c "import socket,sys;s=socket.socket(socket.AF_UNIX);s.settimeout(1);s.connect(sys.argv[1])" "/private/tmp/cawco-$(id -u)/preview.sock" 2>/dev/null; then
+  echo "scratch-stack.sh: a preview server already answers on this Mac; the stack runs without its own, so its previews won't open" >&2
+else
+  preview_server & preview_server_pid=$!
+fi
 # Stops the hub and the preview this script started, by their pids (never
 # `kill 0`, which signals the whole process group of whoever ran it).
 # The preview runs in a process group of its own (`set -m`): bunx starts vite
@@ -69,6 +90,7 @@ stop() {
   [ -z "$preview_pid" ] || kill -TERM -- "-$preview_pid" 2>/dev/null || true
   [ -z "$machine_pid" ] || kill -TERM "$machine_pid" 2>/dev/null || true
   kill $hub_pid 2>/dev/null || true
+  [ -z "$preview_server_pid" ] || kill $preview_server_pid 2>/dev/null || true
   wait 2>/dev/null || true
   local sessiond
   for sessiond in $(lsof -t "$dir/machine/home/.cawco/sessiond.sock" 2>/dev/null); do
