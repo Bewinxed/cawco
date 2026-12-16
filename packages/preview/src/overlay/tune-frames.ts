@@ -14,18 +14,21 @@
  * first asks for a style, and walks every layer of the page for a layer
  * moved, faded or taken away: 13 to 40 ms with the same rows. There a task
  * that reads styles waits for the frame, where something changed since the
- * last one and settling it is dear; where it is not, it is settled in a
- * task of its own, and the next turn taken at once.
+ * last one and settling it is dear, as settling last took; where it is not,
+ * and once a frame was long, it is settled in a task of its own, and the
+ * next turn taken at once.
  */
 
 import { nextTask } from "./tune-slices";
 
 /** Whether the engine is WebKit, which walks every layer when a style is asked for. One taken for another waits for no frame, and reads the same. */
 const isWebKit = (): boolean => navigator.vendor.startsWith("Apple");
-/** A wait this long had the page's own work in it, which leaves its timers due: the frames that settle their changes are waited for too. */
+/** A frame this long is the page's own work, and the ones after it have more of it: a pick that waited for one waits for no other, and settles what they would in tasks of its own. */
 const LONG_FRAME_MS = 200;
-/** The frame worth waiting for, ms: what is settled before it takes a third to all of it, and a task of Tune's may take 12.5. A changed frame takes 8 ms on the dashboard, 16 with 100 rows more in the rail, 45 with 400. */
-const DEAR_FRAME_MS = 14;
+/** The frame worth waiting for, ms, where no settling has told yet what it takes ({@link DEAR_SETTLE_MS}). A changed frame takes 8 ms on the dashboard, 16 with 100 rows more in the rail, 45 with 400. */
+const DEAR_FRAME_MS = 20;
+/** What settling takes where it is the frame's to do, ms: a task of Tune's may take 12.5, and it varies by a half. */
+const DEAR_SETTLE_MS = 8;
 /** How many frames a pick waits for in all, a few more than its steps that read styles: a page that changes in every frame, each 100 ms and more (2,000 rows more in the rail), is read between them from then on, or its picks take a minute. */
 const WAITS = 10;
 
@@ -69,6 +72,8 @@ export class PageFrames {
   private picks = 0;
   /** A node of Tune's own, not drawn, changed to have styles computed ({@link settle}). */
   private readonly touched = document.createElement("cawco-tune-touched");
+  /** What settling last took with no frame waited for, ms; null where none has told, or a whole frame took less than a dear one since. */
+  private walk: number | null = null;
   private waited = 0;
   /** The tasks that wait for the next frame. */
   private waiting: (() => void)[] = [];
@@ -141,6 +146,9 @@ export class PageFrames {
       this.changes = Math.max(0, this.changes - changes);
       if (changes > 0) {
         this.cost = took;
+        if (took < DEAR_SETTLE_MS) {
+          this.walk = null;
+        }
       }
       go();
     };
@@ -158,13 +166,15 @@ export class PageFrames {
     });
   }
 
-  /** What a style asked for now would settle, settled. WebKit looks at the layers only where some style is computed, so one is. */
-  private settle(): void {
+  /** What a style asked for now would settle, settled; how long it took, ms. WebKit looks at the layers only where some style is computed, so one is. */
+  private settle(): number {
     const { touched } = this;
+    const from = performance.now();
     touched.style.setProperty("--touched", String(performance.now()));
     touched.getBoundingClientRect();
     this.observer?.takeRecords();
     this.changes = 0;
+    return performance.now() - from;
   }
 
   /** A task's end, where the next one asks for styles: the page's turn, then in WebKit what changed settled, by a frame first where it is dear, and what is left in a task apart. A page not shown draws no frame. */
@@ -173,14 +183,22 @@ export class PageFrames {
     if (!this.observer || this.changes === 0) {
       return;
     }
-    if (this.cost >= DEAR_FRAME_MS && this.waited < WAITS && !document.hidden) {
+    const dear =
+      this.walk === null
+        ? this.cost >= DEAR_FRAME_MS
+        : this.walk >= DEAR_SETTLE_MS;
+    if (!dear) {
+      this.walk = this.settle();
+      await nextTask();
+      return;
+    }
+    if (this.waited < WAITS && !document.hidden) {
       this.waited += 1;
       const asked = performance.now();
       await this.drawn();
       const late = performance.now() - asked > LONG_FRAME_MS;
-      while (late && this.changes > 0 && this.waited < WAITS) {
-        this.waited += 1;
-        await this.drawn();
+      if (late) {
+        this.waited = WAITS;
       }
     }
     this.settle();
