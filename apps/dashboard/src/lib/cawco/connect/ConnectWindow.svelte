@@ -313,7 +313,7 @@
              title (its departure, ReachStep); from then on the title morphs. -->
         {#key step === "reach"}
           <span
-            class="block min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
+            class="line-clip min-w-0"
             {@attach land(() => "connect-title", { uniform: true })}
             ><MorphText text={title} /></span
           >

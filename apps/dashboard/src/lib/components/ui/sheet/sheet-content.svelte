@@ -2,12 +2,11 @@
   import type { VariantProps } from "tailwind-variants/lite";
   import { tv } from "#lib/utils.js";
 
-  /** Its callers' looks: a sheet whose content pads itself; a sheet that
-      stands only under the drawer line (DESIGN.md, Breakpoints: at 900px
-      "the rail becomes a burger sheet"), gone past it however it was left. */
+  /** Its callers' looks: a sheet that stands only under the drawer
+      line (DESIGN.md, Breakpoints: at 900px "the rail becomes a burger
+      sheet"), gone past it however it was left. */
   const sheetContentVariants = tv({
     variants: {
-      pad: { none: "p-0" },
       narrow: { true: "desk:hidden" },
     },
   });
@@ -59,7 +58,6 @@
        tabs in WebKit, began to move about 200ms sooner. */
     preventScroll = false,
     keep = false,
-    pad,
     narrow,
     title,
     titleHidden = false,
@@ -157,10 +155,14 @@
        finger's element up to the nearest scroller, so a scrolling list in the
        sheet would otherwise claim a sideways drag (motion/drag.svelte.ts).
        The theme's `sheet-pan` component rule says it, keyed on this
-       element's data-slot and data-side. -->
+       element's data-slot and data-side.
+       What it holds stands clear of the screen's insets on the edges it
+       reaches (design.css `safe-sides`, `data-safe-bottom`), its ground
+       running under them, and it is that much wider (`box-content`), as the
+       wide rail is (Shell `ps-rail-notch`). -->
   <SheetPrimitive.Content
     class={cn(
-      "fixed side-bottom:inset-x-0 side-top:inset-x-0 side-left:inset-y-0 side-right:inset-y-0 side-top:top-0 side-right:right-0 side-bottom:bottom-0 side-left:left-0 z-(--layer-float) flex side-bottom:h-auto side-left:h-full side-right:h-full side-top:h-auto side-left:w-3/4 side-right:w-3/4 side-left:phone:max-w-96 side-right:phone:max-w-96 flex-col surface bg-clip-padding text-tx type-label head-fade-scope",
+      "fixed safe-sides side-left:[--safe-right:0px] side-right:[--safe-left:0px] box-content px-safe side-bottom:pb-safe-bottom side-left:pb-safe-bottom side-right:pb-safe-bottom side-bottom:inset-x-0 side-top:inset-x-0 side-left:inset-y-0 side-right:inset-y-0 side-top:top-0 side-right:right-0 side-bottom:bottom-0 side-left:left-0 z-(--layer-float) flex side-bottom:h-auto side-left:h-auto side-right:h-auto side-top:h-auto side-left:w-3/4 side-right:w-3/4 side-left:phone:max-w-96 side-right:phone:max-w-96 flex-col surface bg-clip-padding text-tx type-label head-fade-scope",
       /* It travels its whole size from the edge it belongs to (`--sheet-away`),
          over --duration-slow on the drawer curve, and leaves the same way over
          --duration-base; the entrance holds no end (no fill), since a drag writes
@@ -180,9 +182,10 @@
          rest and again as it opened (566 elements, 71ms at 4x CPU in
          Chromium, in New Session's slide as the sidebar left under it). */
       "data-rest:transform-(--sheet-away) data-rest:opacity-0 data-rest:content-visibility-hidden",
-      sheetContentVariants({ pad, narrow }),
+      sheetContentVariants({ narrow }),
       className
     )}
+    data-safe-bottom
     data-side={side}
     data-slot="sheet-content"
     {preventOverflowTextSelection}
@@ -216,7 +219,7 @@
           <div
             class={cn(
               head.head(),
-              "absolute inset-x-0 top-0 z-2 px-space-4 pt-space-4"
+              "absolute inset-x-0 top-0 z-2 px-safe-space-4 pt-space-4"
             )}
             data-slot="sheet-header"
             {@attach frameSize(

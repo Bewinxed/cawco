@@ -788,11 +788,12 @@
            stood inside it as a second sheet the page's ground, its own
            corners rounded under the grabber (The Frame Recesses Rule: no
            card in a card). The card fills it from its top, under the
-           grabber, which stands over it. -->
+           grabber, which stands over it, and clear of the screen's side
+           insets, which the host runs under. -->
       <div
         class={elevatedVariants({
           look: "pane-sheet",
-          class: "relative flex flex-1 flex-col min-h-0",
+          class: "safe-sides relative flex flex-1 flex-col min-h-0 px-safe",
         })}
         data-slot="sheet"
         {@attach land(() => share, { mode: "clip" })}

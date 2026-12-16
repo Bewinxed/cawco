@@ -2921,6 +2921,10 @@
   --spacing-dialog-close-room: calc(
     var(--spacing-control-md) + var(--spacing-space-3)
   );
+  /* components/ui/dialog/dialog-content.svelte: Close's room at the dialog's end, past the screen's inset where the dialog is the phone's sheet (design.css `safe-sides`) */
+  --spacing-dialog-close-end: calc(
+    var(--spacing-space-4) + var(--safe-right, 0px)
+  );
   /* components/ui/dialog/dialog-header.svelte: a phone sheet's head under its grabber */
   --spacing-dialog-head-top-phone: calc(
     var(--spacing-space-2) * 2 + var(--spacing) * 1.5

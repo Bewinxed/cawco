@@ -105,6 +105,11 @@ const twMergeConfig = {
       pe: ["pe-to-measure"],
       "color-scheme": ["scheme-inherit"],
       "max-h": ["max-h-inherit"],
+      // design.css's safe-area pads and width: each sets what its side's
+      // group sets, so a later pad replaces it.
+      px: [{ "px-safe": ["", validators.isAny] }],
+      pr: [{ "pr-safe": [validators.isAny] }],
+      "max-w": [{ "max-w-safe": [validators.isInteger] }],
       "align-items": ["items-box-start", "items-box-end", "items-unsafe-end"],
       "justify-content": ["justify-box-end"],
       "justify-self": ["justify-self-box-start"],

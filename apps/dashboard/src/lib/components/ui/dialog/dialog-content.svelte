@@ -20,19 +20,22 @@
    * 16px plus the safe area above the foot, up to 85dvh; it slides its whole
    * height in over --duration-slow on the drawer curve and out over --duration-base,
    * fading over --duration-fast with reduced motion, and a finger drags it
-   * down to put it away. Every kit dialog and alert dialog, with no change
-   * at the site.
+   * down to put it away. At every width what it holds stands clear of the
+   * screen's side insets (design.css `safe-sides`): the sheet pads by them,
+   * and past the phone line the dialog is never wider than the room between
+   * them, so its body has none left to clear. Every kit
+   * dialog and alert dialog, with no change at the site.
    */
   export const dialogTrayVariants = tv({
     slots: {
-      tray: "surface fixed phone:top-1/2 phone:left-1/2 z-(--layer-float) flex phone:max-h-dvh-85 w-full phone:max-w-112 phone:-translate-x-1/2 phone:-translate-y-1/2 flex-col phone:rounded-xl outline-none phone:transition-opacity phone:duration-(--duration-slow) phone:ease-out phone:data-closed:opacity-0 phone:starting:data-open:opacity-0 phone:data-closed:duration-(--duration-base) phone:motion-safe:[transition-property:opacity,transform] phone:motion-safe:data-closed:[transform:translateY(var(--spacing-space-2))] phone:motion-safe:starting:data-open:[transform:translateY(var(--spacing-space-2))] max-phone:inset-x-0 max-phone:bottom-0 max-phone:max-h-dvh-85 max-phone:w-full max-phone:rounded-t-lg max-phone:motion-reduce:data-closed:animate-fade-out max-phone:motion-reduce:data-closed:anim-dur-fast max-phone:motion-reduce:data-open:animate-fade-in max-phone:motion-reduce:data-open:anim-dur-fast max-phone:motion-safe:data-closed:animate-sheet-out max-phone:motion-safe:data-open:animate-sheet-in",
-      body: "phone:p-space-4 max-phone:px-space-4 max-phone:pb-safe-space-4",
+      tray: "safe-sides surface fixed phone:top-1/2 phone:left-1/2 z-(--layer-float) flex phone:max-h-dvh-85 w-full phone:max-w-safe-112 phone:-translate-x-1/2 phone:-translate-y-1/2 flex-col phone:rounded-xl outline-none phone:transition-opacity phone:duration-(--duration-slow) phone:ease-out phone:data-closed:opacity-0 phone:starting:data-open:opacity-0 phone:data-closed:duration-(--duration-base) phone:motion-safe:[transition-property:opacity,transform] phone:motion-safe:data-closed:[transform:translateY(var(--spacing-space-2))] phone:motion-safe:starting:data-open:[transform:translateY(var(--spacing-space-2))] max-phone:inset-x-0 max-phone:bottom-0 max-phone:max-h-dvh-85 max-phone:w-full max-phone:rounded-t-lg max-phone:motion-reduce:data-closed:animate-fade-out max-phone:motion-reduce:data-closed:anim-dur-fast max-phone:motion-reduce:data-open:animate-fade-in max-phone:motion-reduce:data-open:anim-dur-fast max-phone:motion-safe:data-closed:animate-sheet-out max-phone:motion-safe:data-open:animate-sheet-in",
+      body: "phone:p-space-4 max-phone:px-safe-space-4 max-phone:pb-safe-space-4",
       /** The sheet's grabber, the drawer's own (ui/drawer), under the phone line only. */
       grabber: "phone:hidden",
       /** Close (ui/layer-close): the kit's one layer Close, ending the
           title's line, centred on it; on the sheet, under the grabber. */
       close:
-        "absolute z-3 end-space-4 top-dialog-close-top max-phone:end-4 max-phone:top-dialog-close-top-phone",
+        "absolute z-3 end-dialog-close-end top-dialog-close-top max-phone:top-dialog-close-top-phone",
     },
   });
 
@@ -45,13 +48,13 @@
     variants: {
       size: {
         default: "",
-        sm: "phone:max-w-80",
+        sm: "phone:max-w-safe-80",
       },
       width: {
-        form: "phone:max-w-128",
-        report: "phone:max-w-168",
-        document: "phone:max-w-320",
-        connect: "phone:max-w-120",
+        form: "phone:max-w-safe-128",
+        report: "phone:max-w-safe-168",
+        document: "phone:max-w-safe-320",
+        connect: "phone:max-w-safe-120",
       },
     },
   });
@@ -71,7 +74,8 @@
    */
   const dialogBodyVariants = tv({
     slots: {
-      frame: "relative flex min-h-0 flex-1 flex-col type-body text-tx",
+      frame:
+        "phone:[--safe-left:0px] phone:[--safe-right:0px] relative flex min-h-0 flex-1 flex-col type-body text-tx",
       /* A header that leads with an icon tile puts every other part of the
          dialog on its title's line (the lead grid's text edge: the lead
          column and its gutter), so all the dialog's words start at one edge
@@ -87,7 +91,7 @@
     variants: {
       bodyPad: {
         flush: {
-          grid: "gap-0 p-0 phone:p-0 max-phone:px-0 max-phone:pb-safe-bottom",
+          grid: "gap-0 p-0 phone:p-0 max-phone:px-safe max-phone:pb-safe-bottom",
         },
       },
       body: { document: { grid: "flex flex-col overflow-hidden" } },

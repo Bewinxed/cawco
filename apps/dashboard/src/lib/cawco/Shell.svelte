@@ -2096,7 +2096,6 @@
             class="w-rail-sheet"
             keep
             narrow
-            pad="none"
             bind:ref={railSheet}
             onOpenAutoFocus={focusRailFirst}
             onCloseAutoFocus={(event) => {

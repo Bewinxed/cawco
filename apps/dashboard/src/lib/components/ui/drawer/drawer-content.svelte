@@ -6,10 +6,11 @@
   const drawerContentVariants = tv({
     variants: {
       /** Its foot: none at all, a bottom sheet's safe-area foot included (its
-          content keeps the safe area clear itself); or the safe area alone,
-          on a bottom sheet only. */
+          content keeps the safe area clear itself), its sides by the safe
+          area alone; or its foot by the safe area alone, on a bottom sheet
+          only. */
       pad: {
-        none: "p-0 vaul-drawer-direction-bottom:pb-0",
+        none: "p-0 px-safe vaul-drawer-direction-bottom:pb-0",
         "sheet-safe-bottom": "vaul-drawer-direction-bottom:pb-safe-bottom",
       },
       /** A sheet in a column that may shrink below its content; or a bottom
@@ -151,7 +152,7 @@
        * over the surface's foot wherever the surface stands (a panel's well
        * on a desk, a phone's sheet at any of its stops). The kit does not
        * place it on the window's foot, and it keeps no safe area
-       * clear: the surface's foot is not the screen's.
+       * clear: the surface's edges are not the screen's.
        */
       contained?: boolean;
       /** As its root's `modal`: false, the page under it stays live, to a screen reader too. */
@@ -300,19 +301,23 @@
        stands in it climbs from there (`steps-float`). A bottom sheet's is full-bleed: edge to edge and flush
        on the screen's foot, its top corners rounded, its ring past the
        screen's edges but along its top.
-       Its foot keeps the safe area clear, the same for every sheet. Under
+       Its foot and the sides it reaches keep the safe area clear, the same
+       for every sheet (`pb-safe-*`, `safe-sides`), its head by the same
+       insets; the surface under them runs to the screen's edge. Under
        reduced motion it fades in and out over --duration-fast instead of
        sliding (DESIGN.md, Sheet: "with reduced motion it fades over
        120ms"); vaul's slide stands in the `vendor` layer under it
        (vite.config.ts, vendorComponentSheets). -->
   <DrawerPrimitive.Content
     class={cn(
-      "steps-float motion-reduce:sheet-fade group/drawer-content fixed z-(--layer-float) flex flex-col bg-transparent p-space-4 text-tx type-label before:absolute before:inset-2 before:-z-1 before:rounded-lg before:surface data-[vaul-drawer-direction=bottom]:inset-x-0 data-[vaul-drawer-direction=top]:inset-x-0 data-[vaul-drawer-direction=left]:inset-y-0 data-[vaul-drawer-direction=right]:inset-y-0 data-[vaul-drawer-direction=top]:top-0 data-[vaul-drawer-direction=right]:right-0 data-[vaul-drawer-direction=left]:left-0 data-[vaul-drawer-direction=top]:mb-drawer-top-room data-[vaul-drawer-direction=top]:max-h-[80vh] data-[vaul-drawer-direction=left]:w-3/4 data-[vaul-drawer-direction=right]:w-3/4 data-[vaul-drawer-direction=left]:phone:max-w-96 data-[vaul-drawer-direction=right]:phone:max-w-96 data-[vaul-drawer-direction=bottom]:pb-safe-space-4 data-[vaul-drawer-direction=bottom]:before:inset-x-0 data-[vaul-drawer-direction=bottom]:before:bottom-0 data-[vaul-drawer-direction=bottom]:before:rounded-b-none",
+      "safe-sides data-[vaul-drawer-direction=left]:[--safe-right:0px] data-[vaul-drawer-direction=right]:[--safe-left:0px] steps-float motion-reduce:sheet-fade group/drawer-content fixed z-(--layer-float) flex flex-col bg-transparent p-space-4 px-safe-space-4 text-tx type-label before:absolute before:inset-2 before:-z-1 before:rounded-lg before:surface data-[vaul-drawer-direction=bottom]:inset-x-0 data-[vaul-drawer-direction=top]:inset-x-0 data-[vaul-drawer-direction=left]:inset-y-0 data-[vaul-drawer-direction=right]:inset-y-0 data-[vaul-drawer-direction=top]:top-0 data-[vaul-drawer-direction=right]:right-0 data-[vaul-drawer-direction=left]:left-0 data-[vaul-drawer-direction=top]:mb-drawer-top-room data-[vaul-drawer-direction=top]:max-h-[80vh] data-[vaul-drawer-direction=left]:w-3/4 data-[vaul-drawer-direction=right]:w-3/4 data-[vaul-drawer-direction=left]:phone:max-w-96 data-[vaul-drawer-direction=right]:phone:max-w-96 data-[vaul-drawer-direction=bottom]:pb-safe-space-4 data-[vaul-drawer-direction=left]:pb-safe-space-4 data-[vaul-drawer-direction=right]:pb-safe-space-4 data-[vaul-drawer-direction=bottom]:before:inset-x-0 data-[vaul-drawer-direction=bottom]:before:bottom-0 data-[vaul-drawer-direction=bottom]:before:rounded-b-none",
       /* Its entrance or exit waits at its start until the next frame
          (DrawerFrame `data-motion-waits`). `!`: the reduced-motion fade's
          `animation` shorthand sets the play state back to running. */
       "data-motion-waits:[animation-play-state:paused]!",
       drawerContentVariants({ pad, height, width, closed, look }),
+      /* Its edges are its host's, not the screen's. */
+      (hosted || contained) && "[--safe-left:0px] [--safe-right:0px]",
       hosted &&
         "absolute inset-0 z-1 m-0 h-full max-h-none w-full p-0 outline-off before:hidden data-[vaul-drawer-direction=bottom]:pb-0",
       contained &&
@@ -411,7 +416,7 @@
          bottom sheet's grabber keeps that space-2 above itself as its own
          margin (grabberVariants), as the dialog's sheet's grabber does. -->
     <div
-      class="absolute inset-x-0 top-space-2 z-2 flex flex-col px-space-4 pt-space-2 group-data-[vaul-drawer-direction=bottom]/drawer-content:pt-0"
+      class="absolute inset-x-0 top-space-2 z-2 flex flex-col px-safe-space-4 pt-space-2 group-data-[vaul-drawer-direction=bottom]/drawer-content:pt-0"
       data-slot="drawer-head"
       {@attach frameSize(
         (node: HTMLElement) => ({
