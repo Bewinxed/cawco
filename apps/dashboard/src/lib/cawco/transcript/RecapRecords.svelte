@@ -30,8 +30,8 @@
   import { returnRecapWords } from "@cawco/core/words/return-recap";
   import { sessionPullWords } from "@cawco/core/words/session-pulls";
   import type { Component } from "svelte";
-  import type { SVGAttributes } from "svelte/elements";
   import { Badge, type BadgeVariant } from "#lib/components/ui/badge/index.js";
+  import { Chip } from "#lib/components/ui/chip/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import type { GlyphStatus } from "#lib/components/ui/live-dot/glyph.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
@@ -73,20 +73,24 @@
     };
   } = $props();
 
+  /** Equal left/right stage tracks with a centred arrow inside each kit Badge. */
+  const MOVE_CHIP_COLS =
+    "minmax(max-content, 1fr) auto minmax(max-content, 1fr)";
+
   /** A section's heading mark: a Solar glyph in its ink. */
   interface Mark {
     glyph: Component<{ class?: string }>;
     ink: string;
   }
 
-  /** A status badge at a row's end edge: word/icon status, 2-slot checks status, or an aligned task stage move. */
+  /** A status chip at a row's end edge: kit Badge, kit inline Chip (Merged with lead mark, Checks with live trail), or an aligned task stage move. */
   type StatusChip =
     | {
-        icon?: Component<SVGAttributes<SVGSVGElement>>;
-        tone?: "needs-edge" | "warning-edge";
+        tone?: "warning-edge";
         variant?: BadgeVariant;
         words: string;
       }
+    | { merged: true }
     | { checks: NonNullable<SessionPull["checks"]> }
     | { from: string; to: string };
 
@@ -204,17 +208,9 @@
     Record<NonNullable<SessionPull["review"]>, StatusChip>
   > = {
     approved: { variant: "done", words: returnRecapWords.chip.approved },
-    changes: { tone: "needs-edge", words: returnRecapWords.chip.changes },
+    changes: { variant: "attn", words: returnRecapWords.chip.changes },
   };
-  /** 2-slot Checks chip look, dot-matrix glyph and screen-reader words per checks state. */
-  const CHECKS_VARIANT: Record<
-    NonNullable<SessionPull["checks"]>,
-    BadgeVariant
-  > = {
-    pending: "live",
-    green: "done",
-    red: "fail",
-  };
+  /** Kit inline Chip trail glyph and screen-reader suffix per checks state. */
   const CHECKS_GLYPH: Record<
     NonNullable<SessionPull["checks"]>,
     GlyphStatus
@@ -223,13 +219,13 @@
     green: "done",
     red: "failed",
   };
-  const CHECKS_SR: Record<NonNullable<SessionPull["checks"]>, string> = {
-    pending: returnRecapWords.chip.checksRunning,
-    green: returnRecapWords.chip.checksPassed,
-    red: returnRecapWords.chip.checksFailed,
+  const CHECKS_SR_TAIL: Record<NonNullable<SessionPull["checks"]>, string> = {
+    pending: "running",
+    green: "passed",
+    red: "failed",
   };
 
-  /** A pull request's status badges: terminal state (with git merge icon on Merged), or open/draft review + 2-slot Checks chip. */
+  /** A pull request's status chips: Merged as a kit inline Chip with lead merge mark, or open/draft review + Checks inline Chip with live trail. */
   const pullChips = (pull: SessionPull): StatusChip[] => {
     const words = returnRecapWords.chip;
     switch (pull.state) {
@@ -238,7 +234,7 @@
           ? []
           : [{ variant: "fail", words: words.unread }];
       case "merged":
-        return [{ icon: IconGitMerge, variant: "done", words: words.merged }];
+        return [{ merged: true }];
       case "closed":
         return [{ variant: "secondary", words: words.closed }];
       case "draft":
@@ -357,7 +353,7 @@
           at: 0,
           words: row.words,
           chips: blocks
-            ? [{ tone: "needs-edge", words: returnRecapWords.blocking }]
+            ? [{ variant: "attn", words: returnRecapWords.blocking }]
             : [],
           open: () => waits?.onopen(row),
           fault: waits?.faultOf(row) ?? null,
@@ -477,38 +473,46 @@
 
 {#snippet statusChip(part: StatusChip, comma: boolean)}
   {#if "words" in part}
-    <Badge
-      icon={part.icon}
-      tone={part.tone}
-      variant={part.variant ?? "default"}
-    >
+    <Badge size="cell" tone={part.tone} variant={part.variant ?? "default"}>
       {#if comma}<span class="sr-only">, </span>{/if}<span>{part.words}</span>
     </Badge>
+  {:else if "merged" in part}
+    {#if comma}<span class="sr-only">, </span>{/if}<Chip
+      as="span"
+      name={returnRecapWords.chip.merged}
+      variant="inline"
+    >
+      {#snippet lead()}
+        <IconGitMerge class="block size-full text-success" />
+      {/snippet}
+    </Chip>
   {:else if "checks" in part}
-    <Badge kind="split" variant={CHECKS_VARIANT[part.checks]}>
-      <span aria-hidden="true" class="px-space-2 font-normal text-tx-2"
-        >{returnRecapWords.chip.checks}</span
-      >
-      <span
-        aria-hidden="true"
-        class="flex h-full items-center border-s border-(--ring) px-space-1"
-      >
-        <LiveDot status={CHECKS_GLYPH[part.checks]} />
-      </span>
-      <span class="sr-only"
-        >{#if comma},
-        {/if}{CHECKS_SR[part.checks]}</span
-      >
-    </Badge>
+    {#if comma}<span class="sr-only">, </span>{/if}<Chip
+      as="span"
+      name={returnRecapWords.chip.checks}
+      variant="inline"
+    >
+      {#snippet trail()}
+        <LiveDot aria-hidden="true" status={CHECKS_GLYPH[part.checks]} />
+        <span class="sr-only"> {CHECKS_SR_TAIL[part.checks]}</span>
+      {/snippet}
+    </Chip>
   {:else}
-    <Badge class="col-span-3" gap="tight" kind="subgrid" variant="default">
-      <span aria-hidden="true" class="justify-self-end font-normal text-tx-2"
-        >{part.from}</span
+    <Badge class="w-full" size="cell">
+      <span
+        class="grid w-full grid-cols-(--move-chip-cols) items-center gap-x-space-1"
+        style:--move-chip-cols={MOVE_CHIP_COLS}
       >
-      <span aria-hidden="true" class="justify-self-center font-normal text-tx-2"
-        >→</span
-      >
-      <span aria-hidden="true" class="justify-self-start">{part.to}</span>
+        <span
+          aria-hidden="true"
+          class="justify-self-start font-normal text-tx-2">{part.from}</span
+        >
+        <span
+          aria-hidden="true"
+          class="justify-self-center font-normal text-tx-2">→</span
+        >
+        <span aria-hidden="true" class="justify-self-end">{part.to}</span>
+      </span>
       <span class="sr-only">{returnRecapWords.moved(part.from, part.to)}</span>
     </Badge>
   {/if}
@@ -518,7 +522,9 @@
      columns (`@tiles-pair`), every row's status badges stay pinned on the
      first line at the trailing end edge while longer titles wrap beside them,
      so badges never zig-zag between inline and dropped positions. On narrow
-     phones, badges sit flush-left directly beneath every title. -->
+     phones, badges sit flush-left directly beneath every title. Each title
+     decides its own writing direction (`dir="auto"`) so RTL text lays out
+     from the right edge of its own column while keeping the row's end rail. -->
 {#snippet face(one: Line)}
   {@const chips = one.chips ?? []}
   <span
@@ -530,8 +536,10 @@
     )}
     {@attach chips.length === 0 && anchor(one.key)}
   >
-    <span class="min-w-0 flex-1 text-pretty wrap-break-word"
-      ><bdi>{one.words}</bdi>{#if chips.length > 0}<span class="sr-only"
+    <span
+      class="min-w-0 flex-1 text-start text-pretty wrap-break-word"
+      dir="auto"
+      >{one.words}{#if chips.length > 0}<span class="sr-only"
           >,
         </span>{/if}{#if one.tip && !(one.href || one.open)}<span
           class="sr-only">, {one.tip}</span
@@ -550,18 +558,19 @@
   </span>
 {/snippet}
 
-<!-- A task stage-move row sharing the section's 4 subgrid tracks so every
-     `from → to` chip takes one uniform width and every arrow aligns down
-     the list at both desk and phone widths. -->
+<!-- A task stage-move row sharing the section's 2 grid tracks so every
+     `from → to` chip takes one uniform width, `from` hugs the left edge, `to`
+     hugs the right edge, and every arrow aligns down the list. -->
 {#snippet alignedMoveFace(one: Line)}
   {@const chip = one.chips?.[0]}
   <span
-    class="col-span-full min-w-0 text-pretty wrap-break-word @tiles-pair:col-span-1 @tiles-pair:pe-space-1"
-    ><bdi>{one.words}</bdi>{#if chip}<span class="sr-only">, </span>{/if}</span
+    class="col-span-full min-w-0 text-start text-pretty wrap-break-word @tiles-pair:col-span-1"
+    dir="auto"
+    >{one.words}{#if chip}<span class="sr-only">, </span>{/if}</span
   >
   {#if chip}
     <span
-      class="pointer-events-none col-span-3 grid grid-cols-subgrid items-center self-start @tiles-pair:col-start-2 @tiles-pair:h-lh"
+      class="pointer-events-none flex items-center self-start @tiles-pair:col-start-2 @tiles-pair:h-lh"
       {@attach anchor(one.key)}
     >
       {@render statusChip(chip, false)}
@@ -640,14 +649,14 @@
       class={cn(
         "m-0 list-none p-0 type-body text-tx-2 @max-tiles-pair:gap-y-space-1",
         group.alignedMoves
-          ? "-mx-space-2 grid grid-cols-(--move-cols-phone) gap-x-space-1 @tiles-pair:grid-cols-(--move-cols-desk)"
+          ? "-mx-space-2 grid grid-cols-(--move-cols-phone) gap-x-space-2 @tiles-pair:grid-cols-(--move-cols-desk)"
           : "flex flex-col"
       )}
       style:--move-cols-desk={group.alignedMoves
-        ? "minmax(0, 1fr) auto auto auto"
+        ? "minmax(0, 1fr) auto"
         : undefined}
       style:--move-cols-phone={group.alignedMoves
-        ? "auto auto auto minmax(0, 1fr)"
+        ? "auto minmax(0, 1fr)"
         : undefined}
     >
       {#each group.list as one (one.key)}
@@ -693,9 +702,10 @@
         type="button"
       >
         <span
-          class="min-w-0 max-w-measure flex-auto type-body text-pretty wrap-break-word line-clamp-2"
+          class="min-w-0 max-w-measure flex-auto text-start type-body text-pretty wrap-break-word line-clamp-2"
+          dir="auto"
         >
-          <bdi>{said.words}</bdi>
+          {said.words}
         </span>
       </button>
       {#if hasSections}

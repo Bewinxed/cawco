@@ -10,9 +10,6 @@ import { standHub } from "#lib/cawco/hub/hub-fixture.js";
 import { BOTH, QUESTIONS, STAGES, TASKS, WORKED } from "./recap-fixtures";
 import RecapLive, { ASKS, RECAP_ACT } from "./recap-live.svelte";
 
-const DESK = { args: { height: 820 }, parameters: { viewport: 1440 } };
-const PHONE = { args: { height: 780 }, parameters: { viewport: 390 } };
-
 /** The card put away, as the hub takes it: the page hears that it is gone. */
 const putAway = http.post(
   "*/api/instances/:id/recaps/:line/put-away",
@@ -25,7 +22,8 @@ const putAway = http.post(
 export default {
   title: "Composer/While you were away",
   component: RecapLive,
-  args: { recap: BOTH },
+  parameters: { viewport: "desk" },
+  args: { height: 800, recap: BOTH },
   async beforeEach() {
     await standHub({
       http: [
@@ -68,44 +66,25 @@ export default {
   },
 };
 
-/** I'm back on my desk: two questions wait, two delegates landed, three tasks moved. */
-export const Desk = { ...DESK };
+/** Two questions wait, two delegates landed, three tasks moved. */
+export const Return = {};
 
-/** The same night, opened on my phone. */
-export const Phone = { ...PHONE };
-
-/** It worked all night by itself and needs nothing from me. */
-export const OnlyWorkedDesk = {
-  ...DESK,
-  args: { ...DESK.args, recap: WORKED },
+/** It worked all night by itself and needs nothing from you. */
+export const OnlyWorked = {
+  args: { recap: WORKED },
 };
 
-/** It worked all night by itself, on my phone. */
-export const OnlyWorkedPhone = {
-  ...PHONE,
-  args: { ...PHONE.args, recap: WORKED },
+/** Stopped to ask a question and waits on a push: the blocking question stands beside the others. */
+export const WithQuestion = {
+  args: { asked: true, pushAsked: true },
 };
 
-/** It also stopped to ask me something and waits on a push: the push stands under the recap, the question blocks in it beside two that don't. */
-export const WithQuestionDesk = {
-  ...DESK,
-  args: { ...DESK.args, asked: true, pushAsked: true },
+/** The agent's question stands open under the recap. */
+export const QuestionOpen = {
+  args: { asked: true, unfolded: true },
 };
 
-/** The recap on my phone, its question folded to its bar under it. */
-export const WithQuestionPhone = {
-  ...PHONE,
-  args: { ...PHONE.args, asked: true },
-};
-
-/** I pressed that bar: the question opens under the recap. */
-export const QuestionOpenPhone = {
-  ...PHONE,
-  args: { ...PHONE.args, asked: true, unfolded: true },
-};
-
-/** A question open under a night it only worked through. */
+/** A question stands open under a night it only worked through. */
 export const OnlyWorkedWithQuestion = {
-  ...PHONE,
-  args: { ...PHONE.args, asked: true, unfolded: true, recap: WORKED },
+  args: { asked: true, unfolded: true, recap: WORKED },
 };
