@@ -6,8 +6,7 @@
  * its look is written anywhere but here.
  *
  * Until that design is chosen, every kind below is today's shared inline
- * chip (ui/chip `inline`): its label, and its state after the label in the
- * muted ink; a task, a commit and a file wear their finder row's mark
+ * chip (ui/chip `inline`): its label, and how it stands after it; a task, a commit and a file wear their finder row's mark
  * before it, as their chip in the composer does. The owner asked for a design that tells
  * the kinds apart; it replaces these entries.
  */
@@ -32,18 +31,13 @@ import type { ThingKind } from "./reference-things.svelte";
 export interface ReferenceLook {
   /** Its mark before its label ({@link markLook}); null: no mark. */
   mark: ReferenceMark | null;
-  /** The classes its state words take after its label. */
-  state: string;
 }
 
-/** Today's shared look: the inline chip as it is, no mark, the state in the muted ink. */
-const SHARED: ReferenceLook = { mark: null, state: "text-tx-2" };
+/** Today's shared look: the inline chip as it is, no mark. */
+const SHARED: ReferenceLook = { mark: null };
 
 /** The shared look with the mark its kind's finder row wears (find/find-rows.ts). */
-const marked = (mark: ReferenceMark): ReferenceLook => ({
-  ...SHARED,
-  mark,
-});
+const marked = (mark: ReferenceMark): ReferenceLook => ({ mark });
 
 export const REFERENCE_LOOKS: Record<ThingKind, ReferenceLook> = {
   task: marked({ of: "task" }),

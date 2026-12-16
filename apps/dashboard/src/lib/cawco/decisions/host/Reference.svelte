@@ -26,7 +26,7 @@
   const look = $derived(face?.mark ? markLook(face.mark) : null);
   const words = $derived(face?.words || label);
   const name = $derived(
-    face?.title ?? (face?.state ? `${words}, ${face.state}` : words)
+    face?.title ?? (face?.standing ? `${words}, ${face.standing.words}` : words)
   );
   let refused = $state<string | null>(null);
 
@@ -41,7 +41,7 @@
     as="span"
     data-reference-chip={href}
     glyph={look?.glyph}
-    state={face?.state}
+    standing={face?.standing}
     title={name}
     {words}
   />
@@ -52,7 +52,7 @@
     data-reference-chip={href}
     glyph={look?.glyph}
     onclick={press}
-    state={face?.state}
+    standing={face?.standing}
     title={name}
     type="button"
     {words}

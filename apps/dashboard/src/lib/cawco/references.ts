@@ -78,7 +78,7 @@ interface ReferenceElement {
 /** A face whose words are the link's written label. */
 const labelled = (mark: ReferenceFace["mark"]): ReferenceFace => ({
   words: null,
-  state: null,
+  standing: null,
   mark,
   title: null,
 });
@@ -94,10 +94,12 @@ const thing = (kind: ThingKind): ReferenceElement => ({
     const named = thingNamed(kind, id);
     return {
       words: named?.label || null,
-      state: named?.state ?? null,
+      standing: named?.standing ?? null,
       mark: REFERENCE_LOOKS[kind].mark,
       title:
-        named?.label && named.state ? `${named.label}, ${named.state}` : null,
+        named?.label && named.standing
+          ? `${named.label}, ${named.standing.words}`
+          : null,
     };
   },
   follow: async (id, _here, beside) => {
@@ -126,7 +128,7 @@ const REFERENCE_ELEMENTS: Record<ReferenceKind, ReferenceElement> = {
     find: sessionNamed,
     face: (id) => ({
       words: sessionLabel(id),
-      state: null,
+      standing: null,
       mark: { of: "session", ...sessionAgentMark(id) },
       title: null,
     }),
@@ -166,7 +168,7 @@ const REFERENCE_ELEMENTS: Record<ReferenceKind, ReferenceElement> = {
       const kind = (at && artifactNamed(at.artifact)?.kind) || "page";
       return {
         words: pin ? pinName(pin) : null,
-        state: null,
+        standing: null,
         mark: { of: "artifact", kind },
         title: null,
       };
@@ -217,7 +219,7 @@ const REFERENCE_ELEMENTS: Record<ReferenceKind, ReferenceElement> = {
       const named = artifactNamed(id);
       return {
         words: named?.title ?? null,
-        state: null,
+        standing: null,
         mark: { of: "artifact", kind: named?.kind ?? "page" },
         title: null,
       };
