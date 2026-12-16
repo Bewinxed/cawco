@@ -626,10 +626,6 @@
   const stops = $derived(busy && !draft.lifted);
 
   function onaction(): void {
-    // An ask folding back into the pill: nothing is sent until it has landed.
-    if (grown.askOpen && !busy) {
-      return;
-    }
     if (held) {
       sender.submit();
       return;
