@@ -1796,17 +1796,14 @@
   const standingRecap = $derived(recapsStore.standingOn(viewId));
   /**
    * What waits on the person as the recap lists it: all but the ask the
-   * composer holds right under it, unless that is all it has to say.
+   * composer holds right under it. With nothing else to say it draws no card.
    */
-  const recapWaits = $derived.by(() => {
-    const others = waitList.rows.filter(
+  const recapWaits = $derived(
+    waitList.rows.filter(
       (row) =>
         (isAsk(row) ? row.requestId : `parked:${row.key}`) !== composerAskId
-    );
-    return standingRecap && recapSays(standingRecap.recap, others)
-      ? others
-      : waitList.rows;
-  });
+    )
+  );
 
   /** What this conversation has half-written, whichever composer draws it; docked, the panel's. */
   const draft = untrack(() => docked?.draft) ?? new ComposerDraft();
