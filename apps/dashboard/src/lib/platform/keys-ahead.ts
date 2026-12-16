@@ -1,3 +1,17 @@
+/** The stand-in's own marker (app.html). */
+const STAND = "data-keys-ahead";
+
+/** The page's one stand-in, app.html's. */
+function standIn(): HTMLTextAreaElement {
+  const stand = document.querySelector<HTMLTextAreaElement>(
+    `textarea[${STAND}]`
+  );
+  if (!stand) {
+    throw new Error(`keys-ahead: app.html holds no textarea[${STAND}]`);
+  }
+  return stand;
+}
+
 /**
  * The keys for a field in a surface still moving in, taken in the press
  * that opened it.
@@ -19,20 +33,27 @@
  * instead, WebKit panned the page by the keyboard's height as it rose, in 2
  * of 3 opens, and the sheet was out of view for 30-50ms.
  *
+ * The stand-in is one element for the page's life (app.html
+ * `data-keys-ahead`), placed and focused at each press and parked after,
+ * never put in the page or taken out in a press: with the app under a
+ * `display: contents` root, and once anything had held a selection, WebKit
+ * restyled the whole page for a child of <body> put in, and again for a
+ * once-focused field taken out (New Session's open, 200-310ms each at 3,684
+ * elements in Linux WebKit 27.2; 0-2ms once it stays).
+ *
  * `take` focuses the field and is handed what was typed. Returns the call
- * off, which drops the stand-in.
+ * off, which parks the stand-in.
  */
 export function keysAhead(
   at: { top: number; left: number },
   settled: Promise<unknown>,
   take: (typed: string) => void
 ): () => void {
-  const stand = document.createElement("textarea");
-  stand.setAttribute("aria-hidden", "true");
-  stand.tabIndex = -1;
-  stand.autocapitalize = "sentences";
-  // 16px, so iOS does not zoom to it; unseen, where the field will stand.
-  stand.style.cssText = `position: fixed; top: ${at.top}px; left: ${at.left}px; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; font-size: 16px; pointer-events: none; resize: none`;
+  const stand = standIn();
+  stand.value = "";
+  // Where the field will stand once the surface rests.
+  stand.style.top = `${at.top}px`;
+  stand.style.left = `${at.left}px`;
   // The surface's own focus trap (bits-ui FocusScope, on the document's
   // capture) takes back a focus outside it, the stand-in's too, and the
   // keyboard never came: the window's capture hears it first, and keeps it
@@ -43,13 +64,15 @@ export function keysAhead(
     }
   };
   addEventListener("focusin", held, true);
-  document.body.append(stand);
   stand.focus({ preventScroll: true });
   let live = true;
   const drop = () => {
     live = false;
     removeEventListener("focusin", held, true);
-    stand.remove();
+    if (document.activeElement === stand) {
+      stand.blur();
+    }
+    stand.value = "";
   };
   settled.then(
     () => {

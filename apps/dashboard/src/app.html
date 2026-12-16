@@ -376,5 +376,28 @@
       })();
     </script>
     <div style="display: contents">%sveltekit.body%</div>
+    <!-- The stand-in that takes a field's keys while its surface moves in
+         (lib/platform/keys-ahead.ts): one for the page's life, so a press
+         never puts a child in <body> or takes one out. 16px, so iOS does
+         not zoom to it; unseen. -->
+    <textarea
+      aria-hidden="true"
+      autocapitalize="sentences"
+      data-keys-ahead
+      style="
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        border: 0;
+        opacity: 0;
+        font-size: 16px;
+        pointer-events: none;
+        resize: none;
+      "
+      tabindex="-1"
+    ></textarea>
   </body>
 </html>
