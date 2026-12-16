@@ -142,6 +142,7 @@ import { computedWith, roundsOf, type Tried, withInline } from "./tune-inline";
 import { tuneMarks } from "./tune-marks";
 import { boxLike, computedApart } from "./tune-outside";
 import {
+  appliesOn,
   appliesPlain,
   carriesAs,
   type Fallback,
@@ -2204,7 +2205,6 @@ function stepWinsOn(
   reading: Reached
 ): boolean | null {
   const { bodies, part, source } = plan;
-  const declaration = bodies[0]?.declaration;
   const own = reading.owns.get(part.longhand);
   if (!source) {
     return false;
@@ -2220,25 +2220,41 @@ function stepWinsOn(
   switch (source.preview.kind) {
     case "in-place":
       return plan.names.every((name) => ownIs(plan, el, reading, name));
-    case "utilities": {
-      if (alike) {
-        return true;
-      }
-      if (!plan.plain) {
-        return declaration ? inStateOf(el, as, declaration.entry) : null;
-      }
-      const css = Object.values(source.preview.css)[0] ?? "";
-      const trials = IMPORTANT.test(css)
-        ? reading.trials?.important
-        : reading.trials?.normal;
-      return trials?.get(part.longhand) === "slot";
-    }
+    case "utilities":
+      return alike || utilityWinsOn(plan, el, as, reading);
     case "inline":
       return !(own?.kind === "rule" && own.declaration.important);
     case "after":
       // In the winner's place: drawn where the winner's rule wins too, and a class of its own where a merge kept it past the winner's.
       return alike || (addsClass(source) && addedWins(plan, el, as, reading));
   }
+}
+
+/** Whether a class added at the end of the utilities wins on a reach element: a plain one by the slot; one under a width or a container (`xl:@[250px]/card:text-4xl`), which Tailwind prints after every plain one, over a plain one wherever its conditions hold on the element; else as the chosen one's state says. */
+function utilityWinsOn(
+  plan: GatePlan,
+  el: Element,
+  as: Element,
+  reading: Reached
+): boolean | null {
+  const { bodies, part, source } = plan;
+  const css = Object.values(source?.preview.css ?? {})[0] ?? "";
+  if (plan.plain) {
+    const trials = IMPORTANT.test(css)
+      ? reading.trials?.important
+      : reading.trials?.normal;
+    return trials?.get(part.longhand) === "slot";
+  }
+  const applies = appliesOn(css, el);
+  if (applies === false) {
+    return false;
+  }
+  const own = reading.owns.get(part.longhand) ?? null;
+  if (applies && (own === null || utilityOf(own) === "plain")) {
+    return true;
+  }
+  const declaration = bodies[0]?.declaration;
+  return declaration ? inStateOf(el, as, declaration.entry) : null;
 }
 
 /** Whether two elements carry the same classes. */
