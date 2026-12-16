@@ -755,9 +755,11 @@ export class TuneSession {
   ): {
     change: TuneGripOffer["change"];
     does: PartDoes[];
+    still: Set<string>[];
     writable: Set<string>[];
   } {
     const writable: Set<string>[] = [];
+    const still: Set<string>[] = [];
     const does: PartDoes[] = [];
     const listed = this.#placesPart(one, parts);
     let change: TuneGripOffer["change"] = {
@@ -794,8 +796,9 @@ export class TuneSession {
         why: offer.why,
       });
       writable.push(new Set(source.steps));
+      still.push(new Set(source.still));
     }
-    return { change, does, writable };
+    return { change, does, still, writable };
   }
 
   /** A field as the face draws it, on the element at `at` (the face's own by default). */
@@ -823,7 +826,7 @@ export class TuneSession {
       mine !== undefined && isRemoveStep(mine)
         ? (removedSides(mine, sides) ?? [])
         : [];
-    const steps = this.#stepsOf(all, writes.writable);
+    const steps = this.#stepsOf(all, writes.writable, writes.still);
     const pointed =
       this.pointing?.key === key && at === this.current
         ? this.pointing.step
@@ -859,9 +862,17 @@ export class TuneSession {
     };
   }
 
-  /** The steps a field can move to: those every part's source writes. */
-  #stepsOf(all: TuneStep[], writable: Set<string>[]): TuneStep[] {
-    return all.filter((each) => writable.every((set) => set.has(each.token)));
+  /** The steps a field can move to: those every part's source writes, and that move one of its parts (a step every part would show as it does now is no change). */
+  #stepsOf(
+    all: TuneStep[],
+    writable: Set<string>[],
+    still: Set<string>[]
+  ): TuneStep[] {
+    return all.filter(
+      (each) =>
+        writable.every((set) => set.has(each.token)) &&
+        !(still.length > 0 && still.every((set) => set.has(each.token)))
+    );
   }
 
   /** What a Remove waiting on `removed` of a field's sides does at the element's scope, part by part. */
@@ -1153,9 +1164,12 @@ export class TuneSession {
       }
       return parts.flatMap((part) => {
         const found = this.#sourceOf(one, part);
+        // A step this part would show as it does now changes nothing of it: nothing is written for it.
         if (!(
           found &&
-          (isManualStep(step) || found.source.steps.includes(step))
+          (isManualStep(step) ||
+            (found.source.steps.includes(step) &&
+              !found.source.still.includes(step)))
         )) {
           return [];
         }
@@ -1570,9 +1584,9 @@ export class TuneSession {
 
   /**
    * The page read a keep's changes once their files landed: a write that
-   * didn't show is said and told to the agent; a place he picked, or the
-   * agent's edit, says plainly whether this element reached the value,
-   * reverting nothing. The element is read again.
+   * didn't show (a place he picked is one) is put back, or said and told to
+   * the agent; the agent's edit says plainly whether this element reached
+   * the value, reverting nothing. The element is read again.
    */
   #checked(
     ask: number,
@@ -1618,7 +1632,7 @@ export class TuneSession {
     );
   }
 
-  /** What the page read once the files landed: a place's or the agent's change said plainly, here; a write that didn't show said and told to the session. */
+  /** What the page read once the files landed: the agent's change said plainly, here; a write that didn't show (a place's too) put back, or said and told to the session. */
   #read(
     check: Check,
     held: { change: TuneChange; held: boolean; missed: number }[]
@@ -1635,7 +1649,7 @@ export class TuneSession {
       );
       const what =
         tuneFaceWords.properties[one.change.property] ?? one.change.property;
-      if (kept && kept.kind !== "write") {
+      if (kept && kept.kind === "agent") {
         this.status = one.held
           ? { kind: "reached", words: tuneFaceWords.reached(what) }
           : { kind: "missed", words: tuneFaceWords.notReached(what) };

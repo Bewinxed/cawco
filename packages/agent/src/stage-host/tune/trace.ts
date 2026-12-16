@@ -65,6 +65,7 @@ import {
 } from "@cawco/core/stage-tune";
 import { baseOf } from "@cawco/core/tailwind-class";
 import { tuneWords as words } from "@cawco/core/words/tune";
+import { HTML_FILE } from "@cawco/preview/html-places";
 import { Effect } from "effect";
 import { bodyTakenBy, classesIn } from "./applied";
 import { callersOf } from "./callers";
@@ -1785,19 +1786,10 @@ function changeOffer(
       };
     }
     if (one) {
-      const conditions = [
-        ...new Set(
-          said.sources.flatMap((source) =>
-            source.note
-              ? source.note
-                  .split(", ")
-                  .filter((note) => note !== words.passedIn)
-                  .map(conditionOf)
-              : []
-          )
-        ),
-      ];
-      const why = words.placesWhy(said.sources.length, conditions);
+      const why = words.placesWhy(
+        said.sources.length,
+        conditionsOf(said.sources.flatMap((source) => source.note ?? []))
+      );
       return {
         kind: "places",
         sources: said.sources,
@@ -2232,7 +2224,16 @@ function notProven(part: Part): Refused {
   });
 }
 
-/** Every use of a class: its literal, alone or by elimination; a project utility's own declaration; each holder where none is proven and every holder is writable; else refused with every candidate. */
+/**
+ * Every use of a class: its literal, alone or by elimination; a project
+ * utility's own declaration; where several literals hold it and none is
+ * proven the setter, each holder proven to apply on the element (a class
+ * added beside it moves the element: plan section 2's places, each a write
+ * that wins there); else refused with every candidate. A holder under a
+ * condition the page's classes don't prove (a variant group's option, a
+ * conditional's branch) is never offered: its write may move other
+ * elements and not this one.
+ */
 async function classEvery(
   part: Part,
   setter: ClassSetter
@@ -2256,10 +2257,10 @@ async function classEvery(
   if (
     answer?.kind === "not-proven" &&
     answer.reason === "several" &&
-    answer.holders.length > 1
+    answer.applying.length > 0
   ) {
     const sources: TuneSource[] = [];
-    for (const span of answer.holders) {
+    for (const span of answer.applying) {
       sources.push(
         await hitSource(
           part,
@@ -2272,8 +2273,51 @@ async function classEvery(
     }
     return sources;
   }
+  if (answer?.kind === "not-proven" && answer.reason === "several") {
+    throw await unprovenPlaces(part, setter, answer.holders);
+  }
   throw notProven(part);
 }
+
+/** Why several literals that hold a class, none proven to apply on the element, go to the agent: what each one's place depends on, with every candidate for the brief. */
+async function unprovenPlaces(
+  part: Part,
+  setter: ClassSetter,
+  holders: readonly LiteralSpan[]
+): Promise<Refused> {
+  const notes: string[] = [];
+  for (const span of holders) {
+    try {
+      const { note } = await hitSource(
+        part,
+        classNamed(part, setter, span.token.name),
+        hitOf(part, span),
+        span.stands === "tag",
+        "every"
+      );
+      notes.push(...(note ? [note] : []));
+    } catch {
+      // A holder Tune can't write at says no condition of its own: the others' still say what the choice depends on.
+    }
+  }
+  const { refusal } = notProven(part);
+  return new Refused({
+    ...refusal,
+    words: words.placesWhy(holders.length, conditionsOf(notes)),
+  });
+}
+
+/** What the notes of several places depend on, each once: a variant group's name, a conditional's test. */
+const conditionsOf = (notes: readonly string[]): string[] => [
+  ...new Set(
+    notes.flatMap((note) =>
+      note
+        .split(", ")
+        .filter((one) => one !== words.passedIn)
+        .map(conditionOf)
+    )
+  ),
+];
 
 /** A project utility's setter as a source: its declaration edited in place, or the class its `@apply` lists replaced; every element the utility's rule wins on moves. */
 async function utilitySource(
@@ -3217,18 +3261,17 @@ function ruleSource(
   for (const step of steps) {
     keys[step.token] = stepCss(step);
   }
-  const declared = (token: string): [string, string][] => {
-    const value = `${found.text.slice(spot.whole.start, spot.start)}${spot.write.replaceAll("{step}", keys[token] ?? "")}${found.text.slice(spot.end, spot.whole.end)}`;
-    return [[found.property, value.replace(IMPORTANT_TAIL, "")]];
+  const splice = (value: string): [string, string][] => {
+    const whole = `${found.text.slice(spot.whole.start, spot.start)}${spot.write.replaceAll("{step}", value)}${found.text.slice(spot.end, spot.whole.end)}`;
+    return [[found.property, whole.replace(IMPORTANT_TAIL, "")]];
   };
+  const declared = (token: string): [string, string][] =>
+    splice(keys[token] ?? "");
   const stepsDeclared = Object.fromEntries(
     Object.keys(keys).map((token) => [token, declared(token)])
   );
-  const inside = {
-    name: found.property,
-    start: found.value.start,
-    text: found.value.text,
-  };
+  // A value typed at a variable is the variable's, as a step is: drawn on the sides' longhands, it would stand on the variable's holder, which doesn't show them.
+  const { variable } = setter.link;
   if (band.kind !== "none") {
     // A rule of its own under the band, after this one: the rule as written keeps every other width.
     const condition =
@@ -3245,7 +3288,6 @@ function ruleSource(
         ? widerClass(ctx, setter.owner, winner, band.px, PLAIN)
         : null;
     // A variable's declaration is the variable's under the band too. Else one shorthand where the change holds every side, as a rule is written, or the sides it changes.
-    const { variable } = setter.link;
     const names = variable
       ? [variable]
       : declaredNames(winner.property, winner.sides, ctx.ask.across);
@@ -3293,7 +3335,7 @@ function ruleSource(
         ),
         css: {},
         band: covers,
-        typed: [],
+        typed: variable ? [[variable, "{value}"]] : [],
       },
       plan: planText(plan),
     };
@@ -3334,7 +3376,7 @@ function ruleSource(
       steps: stepsDeclared,
       css: {},
       band: null,
-      typed: [],
+      typed: variable ? splice("{value}") : [],
     },
     plan: planText(plan),
   };
@@ -3908,6 +3950,55 @@ function lineSpot(
   };
 }
 
+/**
+ * Refuses a class added on the element's line where code, not the line,
+ * gives the element its classes, so it may set them again over what the
+ * line says (a script that sets `className`, an action that adds one):
+ * - a line the browser parses as written (an HTML file, a server's
+ *   template) whose class text doesn't hold a class the element carries;
+ * - the class that sets the value, which the setter core read the line's
+ *   class whole for and found in no literal of it.
+ */
+function lineHolds(part: Part): void {
+  const { answer, setter, ctx } = part;
+  const at = stampPlace(ctx.ask.stamp);
+  const { line } = ctx;
+  if (line && HTML_FILE.test(line.file)) {
+    const { attribute } = line;
+    const written = new Set(
+      attribute.kind === "text"
+        ? ctx.reader
+            .read(line.file)
+            .text.slice(attribute.start, attribute.end)
+            .split(SPACES)
+            .filter(Boolean)
+        : []
+    );
+    const coded = ctx.ask.classes.find((one) => !written.has(one));
+    if (coded !== undefined) {
+      throw refused(
+        part,
+        "classed-by-code",
+        words.classedByCode(coded, at),
+        "every"
+      );
+    }
+  }
+  if (
+    setter.owner.stamp === ctx.ask.stamp &&
+    setter.kind === "class" &&
+    answer?.kind === "not-proven" &&
+    answer.reason === "none"
+  ) {
+    throw refused(
+      part,
+      "classed-by-code",
+      words.classedByCode(setter.token, at),
+      "every"
+    );
+  }
+}
+
 /** The setter's class where the place a line's class goes merges it away (`merges`), so what is written stands alone; none where the list keeps it. */
 const droppedBy = (
   part: Part,
@@ -3919,6 +4010,7 @@ const droppedBy = (
 
 /** A class added on the element's own line (plan 3.5), its steps `keys`: placed by the setter core's line facts, proven to win over the setter where the list joins rather than merges. */
 function lineSource(part: Part, keys: Record<string, string>): TuneSource {
+  lineHolds(part);
   const { ctx, winner } = part;
   const tw = ctx.tw as Tailwind;
   const { line } = ctx;
