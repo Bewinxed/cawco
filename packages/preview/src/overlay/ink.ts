@@ -453,6 +453,37 @@ export const ownNode = (node: Node | null): boolean => {
       : (node?.parentElement ?? null);
   return !!el?.closest(OVERLAY_OWN);
 };
+/** What a document's head holds that bears on what the page draws: its stylesheets, and the metas its viewport and colours are read from. */
+const HEAD_DRAWS =
+  'style, link[rel~="stylesheet" i], meta[name="viewport" i], meta[name="color-scheme" i]';
+const headDraws = (node: Node): boolean =>
+  node.nodeType === Node.ELEMENT_NODE && (node as Element).matches(HEAD_DRAWS);
+/**
+ * Whether `record` may change what the page draws, or where: never one of
+ * the overlay's own ({@link ownNode}), nor one in the head that touches no
+ * {@link HEAD_DRAWS}. A page keeps writing its head while nothing on it
+ * moves (a tab icon drawn frame by frame into its `<link rel="icon">`, a
+ * title that counts), and each write read as the page's measured its foot
+ * and placed its marks again, for as long as the page stood open.
+ */
+export const changesPage = (record: MutationRecord): boolean => {
+  const { target } = record;
+  if (ownNode(target)) {
+    return false;
+  }
+  const el =
+    target.nodeType === Node.ELEMENT_NODE
+      ? (target as Element)
+      : target.parentElement;
+  return (
+    !el?.closest("head") ||
+    headDraws(el) ||
+    // What made it one of them is gone from it: a sheet turned off by its `rel`.
+    record.attributeName === "rel" ||
+    record.attributeName === "name" ||
+    [...record.addedNodes, ...record.removedNodes].some(headDraws)
+  );
+};
 /** Every change a mark's element may move by: nodes, attributes, words, anywhere in the document. */
 const MOVES: MutationObserverInit = {
   attributes: true,
@@ -759,12 +790,12 @@ export function startInk(deps: InkDeps): Ink {
   /**
    * What moves an element without resizing it or the page: content put in
    * or taken out round it, a class, a style or words changed. While any
-   * mark stands (`holding`), every change to the page and to each
-   * same-origin frame's document but the overlay's own places the marks
-   * again on the next frame; with none, nothing is watched.
+   * mark stands (`holding`), every change to what the page or a same-origin
+   * frame's document draws ({@link changesPage}) places the marks again on
+   * the next frame; with none, nothing is watched.
    */
   const moves = new MutationObserver((records) => {
-    const page = records.filter((record) => !ownNode(record.target));
+    const page = records.filter(changesPage);
     if (page.length > 0) {
       forgetDrawnBy(page);
       later();
