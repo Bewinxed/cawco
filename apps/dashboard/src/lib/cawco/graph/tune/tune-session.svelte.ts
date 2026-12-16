@@ -345,9 +345,23 @@ interface Check {
     change: TuneChange;
     key: FieldKey;
     kind: Keeping["kind"];
+    /** What the keep writes or the agent was asked for ({@link Keeping.step}). */
+    step: string;
     wrote: TuneWrote | null;
   }[];
+  /** The press that made it: what the check finds is said of that press alone ({@link TuneSession.status}). */
+  press: number;
 }
+
+/** A keep's changes as a check holds them, before its files are written. */
+const keptOf = (group: readonly Keeping[]): Check["kept"] =>
+  group.map((one) => ({
+    change: one.change,
+    key: one.key,
+    kind: one.kind,
+    step: one.step,
+    wrote: null,
+  }));
 
 /** A keep's write paired with the change that made it: its plan's file, property, sides and scope. */
 function wroteOf(written: TuneWritten, one: Keeping): TuneWrote | null {
@@ -422,7 +436,10 @@ export class TuneSession {
   pointing = $state<{ key: FieldKey; step: string } | null>(null);
   /** A keep under way. */
   keeping = $state(false);
+  /** What the last press came to; null while it has come to nothing yet. */
   status = $state<TuneStatus | null>(null);
+  /** Each press that changes what waits or keeps it, counted ({@link #pressed}). */
+  #press = 0;
 
   constructor(deps: TuneSessionDeps) {
     this.#deps = deps;
@@ -435,6 +452,20 @@ export class TuneSession {
   #next(): number {
     this.#ask += 1;
     return this.#ask;
+  }
+
+  /** A press begun: what the one before it came to is said no more, and a check of its that answers later says nothing ({@link #say}). */
+  #pressed(): number {
+    this.status = null;
+    this.#press += 1;
+    return this.#press;
+  }
+
+  /** What `check` found, said while its press is the last one: an agent's edit lands long after the ask, when the foot may speak of another press. */
+  #say(check: Check, status: TuneStatus) {
+    if (check.press === this.#press) {
+      this.status = status;
+    }
   }
 
   /** The element on the face. */
@@ -972,7 +1003,7 @@ export class TuneSession {
     const takenAway = sameAsWritten && !(this.keeping && was !== undefined);
     const fields = takenAway ? rest : { ...rest, [key]: nextToken };
     this.held = { ...this.held, [at]: { ...one, fields } };
-    this.status = null;
+    this.#pressed();
     this.#preview(at);
     this.#mark();
   }
@@ -1032,7 +1063,7 @@ export class TuneSession {
       ])
     );
     this.pointing = null;
-    this.status = null;
+    this.#pressed();
     this.#post(TUNE_CLEAR, { ask: this.#next(), id: null });
     this.#mark();
   }
@@ -1376,9 +1407,9 @@ export class TuneSession {
   /**
    * Changes handed to the agent working in the workspace, one whole brief
    * per field, and the page told to read the edit when it lands: each
-   * field in progress until then.
+   * field in progress until then. `press` is the keep's.
    */
-  async #handOff(handed: Keeping[], why: Map<Keeping, string>) {
+  async #handOff(handed: Keeping[], why: Map<Keeping, string>, press: number) {
     if (handed.length === 0) {
       return;
     }
@@ -1414,12 +1445,8 @@ export class TuneSession {
       this.#checks.set(ask, {
         at,
         by: "agent",
-        kept: group.map((one) => ({
-          change: one.change,
-          kind: one.kind,
-          key: one.key,
-          wrote: null,
-        })),
+        kept: keptOf(group),
+        press,
       });
       this.#post(TUNE_KEPT, {
         ask,
@@ -1440,12 +1467,12 @@ export class TuneSession {
       return;
     }
     this.keeping = true;
-    this.status = null;
+    const press = this.#pressed();
     const since = Date.now();
     const writing = keeping.filter((one) => one.kind !== "agent" && one.plan);
     const handed = keeping.filter((one) => !writing.includes(one));
     // The page told first: a dev server that reloads the page for the write (Next) has it read the files once they land.
-    const told = this.#tellKept(writing, since);
+    const told = this.#tellKept(writing, since, press);
     let written: TuneWritten = { tuned: [], refused: [] };
     try {
       if (writing.length > 0) {
@@ -1464,7 +1491,6 @@ export class TuneSession {
       };
       return;
     }
-    this.keeping = false;
     // A write the hub refused (its line changed since the pick) is the agent's, with why.
     const why = new Map<Keeping, string>();
     for (const no of written.refused) {
@@ -1483,7 +1509,8 @@ export class TuneSession {
       // The files hold the writes now: a page no server updates for them loads again (core TUNE_WRITTEN).
       this.#post(TUNE_WRITTEN, {});
     }
-    await this.#handOff(handed, why);
+    await this.#handOff(handed, why, press);
+    this.keeping = false;
     // What wasn't written still waits, drawn again on the element.
     for (const at of Object.keys(this.held)) {
       if (!byElement.has(at)) {
@@ -1526,8 +1553,13 @@ export class TuneSession {
    * read once their files land (an update since `since` is theirs), before
    * the files change: a page its dev server reloads for the write (Next's
    * full reload) keeps the check across it, and answers it once loaded.
+   * `press` is the keep's.
    */
-  #tellKept(writing: Keeping[], since: number): Map<number, Keeping[]> {
+  #tellKept(
+    writing: Keeping[],
+    since: number,
+    press: number
+  ): Map<number, Keeping[]> {
     const byElement = new Map<string, Keeping[]>();
     for (const one of writing) {
       byElement.set(one.at, [...(byElement.get(one.at) ?? []), one]);
@@ -1543,12 +1575,8 @@ export class TuneSession {
       this.#checks.set(ask, {
         at,
         by: "tune",
-        kept: group.map((one) => ({
-          change: one.change,
-          kind: one.kind,
-          key: one.key,
-          wrote: null,
-        })),
+        kept: keptOf(group),
+        press,
       });
       this.#post(TUNE_KEPT, {
         ask,
@@ -1597,18 +1625,21 @@ export class TuneSession {
     const element = this.held[check.at];
     if (element && check.by === "agent") {
       const pending = { ...element.pending };
-      for (const { key } of check.kept) {
-        delete pending[key];
+      for (const { key, step } of check.kept) {
+        // A later press asked the agent for another step of the field: that one still waits.
+        if (pending[key] === step) {
+          delete pending[key];
+        }
       }
       this.held = { ...this.held, [check.at]: { ...element, pending } };
     }
     const told = unseen ? this.#unseen(check) : this.#read(check, held);
     if (told.length > 0) {
       this.#deps.tell(told).catch((error: unknown) => {
-        this.status = {
+        this.#say(check, {
           kind: "failed",
-          words: failureWords(error),
-        };
+          words: error instanceof Error ? error.message : String(error),
+        });
       });
     }
     // Read again: the written line is the element's now, and what waits is drawn on it.
@@ -1622,7 +1653,7 @@ export class TuneSession {
 
   /** Files that never reached the page: said, and each write told to the session. */
   #unseen(check: Check): TuneTold[] {
-    this.status = { kind: "unseen", words: tuneFaceWords.unseen };
+    this.#say(check, { kind: "unseen", words: tuneFaceWords.unseen });
     return check.kept.flatMap(({ wrote }) =>
       wrote ? [{ kind: "unseen" as const, wrote }] : []
     );
@@ -1646,12 +1677,18 @@ export class TuneSession {
       const what =
         tuneFaceWords.properties[one.change.property] ?? one.change.property;
       if (kept && kept.kind === "agent") {
-        this.status = one.held
-          ? { kind: "reached", words: tuneFaceWords.reached(what) }
-          : { kind: "missed", words: tuneFaceWords.notReached(what) };
+        this.#say(
+          check,
+          one.held
+            ? { kind: "reached", words: tuneFaceWords.reached(what) }
+            : { kind: "missed", words: tuneFaceWords.notReached(what) }
+        );
       } else if (kept?.kind === "places" && one.held) {
         // The place he picked shows here: said plainly, as he chose where it goes.
-        this.status = { kind: "reached", words: tuneFaceWords.reached(what) };
+        this.#say(check, {
+          kind: "reached",
+          words: tuneFaceWords.reached(what),
+        });
       } else if (!one.held && kept?.wrote?.undo) {
         // A write the page didn't show is put back (plan 3.5): its offer is the agent's from now on, and the line says why.
         undo.add(kept.wrote.undo);
@@ -1659,43 +1696,46 @@ export class TuneSession {
       } else if (!one.held && kept?.wrote) {
         const { wrote } = kept;
         told.push({ kind: "missed", missed: Math.max(1, one.missed), wrote });
-        this.status = {
+        this.#say(check, {
           kind: "missed",
           words: tuneFaceWords.missed(
             `${wrote.property} ${wrote.from} → ${wrote.to}`,
             Math.max(1, one.missed)
           ),
-        };
+        });
       }
     }
     if (undo.size > 0) {
-      this.#undo([...undo], [...new Set(undoing)].join(", "));
+      this.#undo(check, [...undo], [...new Set(undoing)].join(", "));
     }
     return told;
   }
 
   /** The writes a check didn't see put back at once (one file's in one splice, as a keep writes), on Save's path: said in one line, or why one couldn't be. */
-  #undo(undo: string[], what: string) {
+  #undo(check: Check, undo: string[], what: string) {
     this.#deps
       .keep({ changes: [], undo })
       .then((written) => {
         const failed = (written.undone ?? []).find((one) => !one.done);
-        this.status = failed
-          ? {
-              kind: "failed",
-              words: tuneFaceWords.keepFailed(
-                failed.why ?? tuneWords.undoUnread
-              ),
-            }
-          : { kind: "missed", words: tuneWords.undoneWhy(what) };
+        this.#say(
+          check,
+          failed
+            ? {
+                kind: "failed",
+                words: tuneFaceWords.keepFailed(
+                  failed.why ?? tuneWords.undoUnread
+                ),
+              }
+            : { kind: "missed", words: tuneWords.undoneWhy(what) }
+        );
       })
       .catch((error: unknown) => {
-        this.status = {
+        this.#say(check, {
           kind: "failed",
           words: tuneFaceWords.keepFailed(
             error instanceof Error ? error.message : String(error)
           ),
-        };
+        });
       });
   }
 }
