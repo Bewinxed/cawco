@@ -198,7 +198,7 @@ import { reactPlaces } from "./react-place";
 import { scrollerRound, scrollsContent } from "./scrollers";
 import { spotName } from "./spot-name";
 import { setResizing, steadyFrame } from "./steady-frame";
-import { overlayTop } from "./top-layer";
+import { documentRule, hitIn, overlayTop, TOP_TAG } from "./top-layer";
 import { startTune } from "./tune";
 import { NOT_PRESSED, witness } from "./witness";
 
@@ -326,10 +326,10 @@ sheet.textContent = `
   .layer.comment { pointer-events:auto; }
   .layer.comment.picking { cursor:default; }
   .layer.draw { pointer-events:auto; touch-action:none; }
-  .rect { position:fixed; pointer-events:none; outline:1px solid var(--color-accent); outline-offset:0; border-radius:var(--radius-xs); background:oklch(from var(--color-accent) l c h / 0.08); }
-  .rect[data-bare] { outline-offset:calc(var(--spacing) * 0.5); }
-  .rect[data-rest] { outline-style:none; }
-  .rect[data-root] { outline-style:dashed; outline-offset:calc(-1 * (var(--spacing-space-1) + 1px)); background:none; }
+  ::slotted(.rect) { position:fixed; pointer-events:none; outline:1px solid var(--color-accent); outline-offset:0; border-radius:var(--radius-xs); background:oklch(from var(--color-accent) l c h / 0.08); }
+  ::slotted(.rect[data-bare]) { outline-offset:calc(var(--spacing) * 0.5); }
+  ::slotted(.rect[data-rest]) { outline-style:none; }
+  ::slotted(.rect[data-root]) { outline-style:dashed; outline-offset:calc(-1 * (var(--spacing-space-1) + 1px)); background:none; }
   .label { position:fixed; top:0; left:0; pointer-events:none; max-width:100%; box-sizing:border-box; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:var(--spacing-space-1) var(--spacing-space-2); border-radius:var(--radius-xs); background:var(--color-bg); color:var(--color-tx); font:var(--font-weight-normal) var(--text-sm) / var(--leading-sm) var(--font-sans); box-shadow:var(--edge-flat-shadow), var(--float-shadow); }
 `;
 const layer = document.createElement("div");
@@ -340,29 +340,31 @@ const label = document.createElement("div");
 label.className = "label";
 highlight.hidden = true;
 label.hidden = true;
-shadow.append(sheet, layer, highlight, label);
-// A press on the overlay's own layer (Comment mode's) names what stands under it.
-witness.own(host);
+shadow.append(sheet, layer, document.createElement("slot"), label);
+// In the host's slot: in the tree of the overlay's box, whose parts a rule of the document's names (top-layer.ts), drawn between the layer and the label.
+host.append(highlight);
 /**
  * The One Target's anchor: the target of this page's document takes it,
  * and the highlight stands on it (core anchor-names.ts), through the document's
  * own rule on its part, the one way a box in a shadow root takes a name of
- * the document's. The rule stands in the host's own children, which a
- * morph keeps (`kept`).
+ * the document's (top-layer.ts `documentRule`).
  */
 const TARGET_ANCHOR = anchorName();
 const TARGET_PART = "cawco-target";
-const anchoring = document.createElement("style");
+const overlayBox = overlayTop(document);
+overlayBox.append(host);
+// A press on the overlay's own layer (Comment mode's) names what stands under it.
+witness.own(host, overlayBox);
 // The anchor's rule, and the page's scrollbar left undrawn where the host
 // asks (`:root[data-cawco-bare-scroll]`, the artifact panel's): the page
 // still scrolls, by wheel, touch and keys, and no bar of its own stands
 // in the panel between the page and the glass beside it.
-anchoring.textContent = `cawco-overlay::part(${TARGET_PART}) { ${onAnchor(TARGET_ANCHOR)} }
+documentRule(
+  document,
+  `${TOP_TAG}::part(${TARGET_PART}) { ${onAnchor(TARGET_ANCHOR)} }
 :root[data-cawco-bare-scroll] { scrollbar-width: none !important; }
-:root[data-cawco-bare-scroll]::-webkit-scrollbar { display: none !important; }`;
-host.append(anchoring);
-const overlayBox = overlayTop(document);
-overlayBox.append(host);
+:root[data-cawco-bare-scroll]::-webkit-scrollbar { display: none !important; }`
+);
 
 const chrome = inkChrome(shadow);
 
@@ -713,10 +715,10 @@ function freehand(event: PointerEvent): boolean {
 
 /** The pin whose disc stands at the viewport's `x`, `y`, under the overlay's layer; null when none does. */
 function pinUnder(x: number, y: number): string | null {
-  return (
-    elementAt(x, y)?.closest("[data-pin-id]")?.getAttribute("data-pin-id") ??
-    null
-  );
+  layer.style.pointerEvents = "none";
+  const hit = deepElementAt(hitIn(document, x, y), x, y);
+  layer.style.removeProperty("pointer-events");
+  return hit?.closest("[data-pin-id]")?.getAttribute("data-pin-id") ?? null;
 }
 
 /** The ink drawn on the page, a pen's in any mode and any pointer's in Draw, and the icon and menu at a stroke's end (ink.ts, radial.ts). */
@@ -1415,12 +1417,7 @@ if (document.readyState === "loading") {
  * iframe lays a page out).
  */
 const kept = (node: Node): boolean =>
-  node === overlayBox ||
-  node === host ||
-  node === ink.layer ||
-  node === pins.layer ||
-  node === pins.room ||
-  node === changes.layer ||
+  node === overlayBox.host ||
   (node instanceof Element && node.hasAttribute("data-cawco-host")) ||
   (node instanceof HTMLScriptElement &&
     OVERLAY_SRC.test(node.getAttribute("src") ?? ""));
@@ -2101,17 +2098,9 @@ function selectorOf(element: Element): string {
   return path.join(" > ");
 }
 
-/** The deepest element at the viewport's `x`, `y`: inside every same-origin frame it lands on (frames.ts). */
-function elementAt(x: number, y: number): Element | null {
-  layer.style.pointerEvents = "none";
-  const element = document.elementFromPoint(x, y);
-  layer.style.removeProperty("pointer-events");
-  return element === host ? null : markable(deepElementAt(element, x, y));
-}
-
 /**
  * The page's own deepest element at each of the viewport's points, seen
- * through the overlay's host and its ink and pin layers (a pin's disc on a
+ * through the overlay's box and all it holds (a pin's disc on a
  * card is not what a stroke over the card marks): the first of the
  * browser's hits there (`elementsFromPoint`) that is the page's, into every
  * same-origin frame it lands on.
@@ -2119,9 +2108,7 @@ function elementAt(x: number, y: number): Element | null {
 function elementsAt(points: [x: number, y: number][]): (Element | null)[] {
   return points.map(([x, y]) => {
     const element =
-      document
-        .elementsFromPoint(x, y)
-        .find((hit) => hit !== host && !hit.closest(OVERLAY_OWN)) ?? null;
+      document.elementsFromPoint(x, y).find((hit) => !ownNode(hit)) ?? null;
     // In the file viewer, the spot holding the hit: a PDF's page, never a word its text layer draws.
     return markable(deepElementAt(element, x, y));
   });
@@ -3395,7 +3382,6 @@ async function pageDrawn(
       { area: THUMB_AREA, thumbnail: true }
     );
   const read = await readWhileLive(async (signal, alive) => {
-    const ours = document.querySelector("cawco-overlay");
     // The next change waited on, told at each sign of the page's life.
     let changed: (() => void) | undefined;
     const moved = () => {
@@ -3403,7 +3389,7 @@ async function pageDrawn(
       changed?.();
     };
     const seen = new MutationObserver((records) => {
-      if (records.some((record) => !ours?.contains(record.target))) {
+      if (records.some((record) => !ownNode(record.target))) {
         moved();
       }
     });
@@ -3992,11 +3978,7 @@ window.addEventListener(
   "pointerdown",
   (event) => {
     const target = event.target instanceof Element ? event.target : null;
-    if (
-      commenting() ||
-      target?.closest("[data-pin-id], cawco-overlay") ||
-      !artifact.keeps()
-    ) {
+    if (commenting() || target?.localName === TOP_TAG || !artifact.keeps()) {
       return;
     }
     post("cawco:press");
@@ -4484,12 +4466,7 @@ const tune = startTune({
   asWritten: tag?.hasAttribute(`data-${TUNE_AS_WRITTEN_DATA}`) ?? false,
   stamper: stamperOf(tag?.getAttribute(`data-${TUNE_STAMPER_DATA}`)),
   unstamped: tag?.getAttribute(`data-${TUNE_UNSTAMPED_DATA}`) ?? null,
-  own: (node) =>
-    !!(
-      node.nodeType === Node.ELEMENT_NODE
-        ? (node as Element)
-        : node.parentElement
-    )?.closest(OVERLAY_OWN),
+  own: ownNode,
   post,
   shadow,
 });
@@ -4991,12 +4968,7 @@ answerEmbedder({
   chain: chainOf,
   changes: changesPage,
   locate,
-  own: (node) =>
-    !!(
-      node.nodeType === Node.ELEMENT_NODE
-        ? (node as Element)
-        : node.parentElement
-    )?.closest(OVERLAY_OWN),
+  own: ownNode,
   // The box as this page's viewport has it, drawn from its page.
   picture: (box, undrawn) =>
     cropPicture(
