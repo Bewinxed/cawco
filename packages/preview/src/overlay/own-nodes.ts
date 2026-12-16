@@ -15,21 +15,26 @@ export const STAND_INS = "data-cawco-stand-ins";
 export const COVER_TAG = "cawco-cover";
 
 /**
- * The overlay's own elements in the page: its host, its ink, pin and change
- * layers (the pins' room under the page's foot, and their pills' layer in
- * this document and in each same-origin frame's), and its stand-ins and
- * covers over frames of another origin (embeds.ts, finger.ts). What changes in them is never the
- * page's: a pill painted in its layer, read as the page's, placed every
- * mark again on the next frame, which painted the pill again, every frame.
+ * The overlay's own elements in a page's trees: its box in each, whose root
+ * holds every layer it draws there (top-layer.ts), and its stand-ins and
+ * covers over frames of another origin (embeds.ts, finger.ts). What changes
+ * in them is never the page's.
  */
-export const OVERLAY_OWN = `${OVERLAY_TOP}, cawco-overlay, svg[data-cawco-ink], svg[data-cawco-pins], cawco-pins, cawco-foot, [data-cawco-changes], [${STAND_INS}], ${COVER_TAG}`;
-/** Whether `node` is the overlay's own or stands in it (a node of a frame's document included). */
+export const OVERLAY_OWN = `${TOP_TAG}, [${STAND_INS}], ${COVER_TAG}`;
+/** Whether `node` is the overlay's own or stands in it, its box's root included (a node of a frame's document too). */
 export const ownNode = (node: Node | null): boolean => {
   const el =
     node?.nodeType === Node.ELEMENT_NODE
       ? (node as Element)
       : (node?.parentElement ?? null);
-  return !!el?.closest(OVERLAY_OWN);
+  if (!el) {
+    return false;
+  }
+  if (el.closest(OVERLAY_OWN)) {
+    return true;
+  }
+  const root = el.getRootNode();
+  return "host" in root && ownNode((root as ShadowRoot).host);
 };
 /** What a document's head holds that bears on what the page draws: its stylesheets, and the metas its viewport and colours are read from. */
 const HEAD_DRAWS =
