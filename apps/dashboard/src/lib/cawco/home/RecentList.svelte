@@ -95,9 +95,9 @@
     active: string | null;
   } = $props();
 
-  /** The phone's sheet built before its first open: its rows come a few a slice (rail-build). */
+  /** The phone's sheet built before its first open: its screen of rows comes a few a slice (rail-build). */
   const build = railKept()?.build;
-  /** The wide rail's and the phone home's: a screen of rows at a time (rail-build `ScreenRows`). */
+  /** The rail's (wide or the phone's sheet) and the phone home's: a screen of rows at a time (rail-build `ScreenRows`). */
   const screen = screenRows(RAIL_STAGE.recent, () => rows.length);
 
   const list: TreeList = $derived(
@@ -259,10 +259,11 @@
         }))
       : headedTree(flatTree(groups.map(groupNode), kidsOf, keyOf))
   );
-  /** The rows the list draws now: a slice at a time in the phone's sheet, a screen at a time in the wide rail and on the phone's home. */
-  const rowsDrawn = $derived(
-    build ? build.rows(rows, RAIL_STAGE.recent) : (screen?.of(rows) ?? rows)
-  );
+  /** The rows the list draws now: a screen at a time, built a slice at a time in the phone's sheet. */
+  const rowsDrawn = $derived.by(() => {
+    const shown = screen?.of(rows) ?? rows;
+    return build ? build.rows(shown, RAIL_STAGE.recent) : shown;
+  });
   /** A box of older delegates' trees: their rows, flat, under the box. */
   const olderRows = (trees: Branch[]): FlatRow<Node>[] =>
     flatTree(trees.map(branchNode), kidsOf, keyOf);

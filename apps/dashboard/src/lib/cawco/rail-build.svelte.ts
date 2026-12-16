@@ -2,9 +2,10 @@
  * The phone's sidebar, kept in its sheet: built before its first open (Shell
  * `railBuild`), the stage each of its parts opens at and the build its lists
  * take their rows from, and what it reads held while the sheet is closed
- * (`railHeld`), handed down the rail as context. The wide rail's lists and
- * the phone home's Recent draw their first screen of rows and a screen more
- * as their scroller is scrolled near their end (`ScreenRows`).
+ * (`railHeld`), handed down the rail as context. The rail's lists (wide, or
+ * in the phone's sheet) and the phone home's Recent draw their first screen
+ * of rows and a screen more as their scroller is scrolled near their end
+ * (`ScreenRows`); the sheet builds its first screen ahead of its first open.
  */
 import { createContext } from "svelte";
 import type { IdleBuild } from "#lib/platform/idle-build.svelte.js";
@@ -135,7 +136,7 @@ const [screenOf, setScreenRows, hasScreenRows] = createContext<ScreenRows>();
 
 export { setScreenRows };
 
-/** A list draws its rows from its scroller's one budget ({@link ScreenRows}) where one is set; elsewhere (the phone's sheet), none. */
+/** A list draws its rows from its scroller's one budget ({@link ScreenRows}) where one is set; elsewhere, none. */
 export const screenRows = (
   place: number,
   length: () => number
