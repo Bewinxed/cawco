@@ -1038,6 +1038,8 @@ interface Chosen {
   scales: Partial<Record<TuneProperty, TuneStepName[]>>;
   /** Sources whose first step moved the element. */
   shown: Set<string>;
+  /** Each side's value a source's step declares apart from its other sides (`space-y`'s start at 0), as the element computes it, by {@link sideKey}: measured once a pick, in one pass. */
+  sides?: Map<string, string>;
   steps: Map<TuneProperty, TuneStep[]>;
   /** The tag each line it knows draws: a stamp's elements are found by their tag. */
   tags: Map<string, string>;
@@ -2382,6 +2384,20 @@ function sideValue(
   longhand: string,
   token: string
 ): string | undefined {
+  const value = sideTextOf(one, source, property, longhand, token);
+  return value === undefined
+    ? undefined
+    : measureRaw(one.el, outside, property, value) || undefined;
+}
+
+/** What step `token` declares for one side (`longhand`) of `property` where its source writes the sides values of their own, as written; undefined where its sides take one value. */
+function sideTextOf(
+  one: Chosen,
+  source: TuneSource | undefined,
+  property: TuneProperty,
+  longhand: string,
+  token: string
+): string | undefined {
   const flow = one.read.flows.get(one.el) ?? "lt";
   const declared = source?.preview.steps[token] ?? [];
   const valueOn = (at: string): string | undefined => {
@@ -2394,8 +2410,12 @@ function sideValue(
   );
   return value === undefined || sides.every((each) => each === value)
     ? undefined
-    : measureRaw(one.el, outside, property, value) || undefined;
+    : value;
 }
+
+/** The key a side's declared value is measured under ({@link sideMeasures}). */
+const sideKey = (longhand: string, text: string): string =>
+  `side\u0000${longhand}\u0000${text}`;
 
 /**
  * The page's own linked stylesheets fetched again, each new one in before
@@ -3499,8 +3519,50 @@ export function startTune(deps: TuneDeps) {
       return null;
     }
     one.reachedAt = foundAt;
+    const sides = await sliced(measured(one, sideMeasures(one)), live);
+    if (!(sides && (await between(live)))) {
+      return null;
+    }
+    one.sides = sides;
     return sliced(selectionSteps(one), live);
   };
+
+  /** A measure for each value a source's step declares for one side apart from the others (`space-y`'s start), each text once: what the selection's still steps compare ({@link stillOf}). */
+  const sideMeasures = (one: Chosen): Measure[] => {
+    const texts = new Map<string, MoveJob>();
+    for (const [p, part] of one.parts.entries()) {
+      const sources = (["line", "every"] as const).flatMap(
+        (scope) => changeOfferOf(one, p, scope)?.sources ?? []
+      );
+      for (const source of sources) {
+        for (const job of sideJobs(one, part, source)) {
+          texts.set(job.key, job);
+        }
+      }
+    }
+    return jobMeasures(one.el, [...texts.values()]);
+  };
+
+  /** A source's steps' side values for one part as measure jobs, each under its {@link sideKey}. */
+  const sideJobs = (
+    one: Chosen,
+    part: ChosenPart,
+    source: TuneSource
+  ): MoveJob[] =>
+    Object.keys(source.preview.steps).flatMap((token) => {
+      const { longhand, property } = part;
+      const text = sideTextOf(one, source, property, longhand, token);
+      return text === undefined
+        ? []
+        : [
+            {
+              key: sideKey(longhand, text),
+              longhand,
+              property,
+              declarations: [[longhand, text]],
+            },
+          ];
+    });
 
   /** The native selector of each reach rule a part's offers name that stands on lines ({@link candidatesOf}): a rule's own reach needs no place. */
   const lineSelectorsOf = (one: Chosen): Set<string> => {
@@ -3631,15 +3693,11 @@ export function startTune(deps: TuneDeps) {
       if (token === part.traced?.step) {
         return true;
       }
+      const text = sideTextOf(one, source, part.property, part.longhand, token);
       const value =
-        sideValue(
-          one,
-          cascade.outside(one.el.ownerDocument),
-          source,
-          part.property,
-          part.longhand,
-          token
-        ) ?? resolved.find((each) => each.token === token)?.value;
+        text === undefined
+          ? resolved.find((each) => each.token === token)?.value
+          : one.sides?.get(sideKey(part.longhand, text));
       return (
         Boolean(value) && shownAs(part.property, half, value ?? "") === now
       );
