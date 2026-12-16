@@ -17,20 +17,26 @@
    * A session as the person comes back to it, the recap of their return
    * standing over its composer (RecapCard.stories.ts): the real pane (its
    * transcript, whose foot keeps the card's room) and the real composer over
-   * it, as PaneLeaf docks them. The mock stands at the client's stores and
+   * it, as PaneLeaf docks them, under the real tab row, which a phone's bar
+   * floats over. The mock stands at the client's stores and
    * the hub's routes: Close and a message put the recap away as the hub
    * does. The recap's last reply is the night's own, as the hub keeps it.
    */
   import type { ReturnRecap } from "@cawco/core/return-recap";
+  import { sidebarWords } from "@cawco/core/words/sidebar";
   import { onDestroy, untrack } from "svelte";
+  import { BarGlass } from "#lib/components/ui/bar-glass/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
   import { hangLayer } from "#lib/components/ui/hang-card/hang-layer.js";
   import { LadderRoot } from "#lib/components/ui/ladder-root/index.js";
+  import { IconSidebar } from "#lib/icons.js";
   import { track } from "#lib/platform/track.js";
   import { adoptInstances } from "../client.svelte";
   import { startPageWorkspace } from "../fixtures/page-workspace";
   import { provideMarkdownFleet } from "../markdown-fleet";
   import { liveMarkdown } from "../markdown-live";
   import { minimizedAsks } from "../minimized-asks.svelte";
+  import NeedsCaw from "../NeedsCaw.svelte";
   import { fleetPane } from "../preview/fleet-pane.svelte";
   import { setPaneFleet } from "../preview/pane-fleet";
   import SessionPane from "../SessionPane.svelte";
@@ -42,6 +48,8 @@
     composerBindings,
     composerOf,
   } from "../workspace/composer-dock.svelte";
+  import PaneTabs from "../workspace/PaneTabs.svelte";
+  import type { LeafNode } from "../workspace/workspace.svelte";
   import Composer from "./Composer.svelte";
   import { composerFleet } from "./composer-fleet";
   import {
@@ -82,6 +90,12 @@
   const ID = untrack(() => nextId(recap.waiting.length > 0));
   const frame = $props.id();
   const layer = hangLayer(frame);
+  const leaf = $state<LeafNode>({
+    id: `recap-${ID}`,
+    t: "l",
+    tabs: [ID],
+    active: ID,
+  });
 
   adoptInstances(rowsFor(ID));
   // The board and what is parked are read: the composer grows into an ask.
@@ -228,44 +242,73 @@
   style:--shell-h="{height}px"
 >
   <LadderRoot data-slot="leaf">
+    <PaneTabs {leaf} />
+    <!-- The phone's bar, floating over the two ends of the tab row as the
+         shell's does (Shell `data-floating`): the sidebar's toggle and Caw's
+         glass. A desk's bar hosts the tabs, so the row alone is it. -->
     <div
-      data-slot="stack"
-      class="relative flex min-h-0 min-w-0 flex-auto overflow-hidden"
+      class="pointer-events-none absolute inset-x-0 top-0 z-(--layer-bar) hidden h-top-bar items-center ps-top-inset-start pe-top-inset-end *:pointer-events-auto max-desk:flex"
     >
-      <div data-slot="pane" class="absolute inset-0 flex">
-        <SessionPane
-          active
-          browsing={null}
-          browsingCwd=""
-          browsingHarness="claude"
-          focused
-          viewId={ID}
-          visible
-        />
+      <Button
+        variant="ghost"
+        size="icon-lg"
+        look="burger"
+        aria-label={sidebarWords.openNavigation}
+        class="max-desk:self-start"
+      >
+        <IconSidebar class="size-icon-20" />
+      </Button>
+      <div class="ms-auto flex items-center self-stretch">
+        <BarGlass>
+          {#snippet head()}
+            <NeedsCaw />
+          {/snippet}
+        </BarGlass>
       </div>
     </div>
-    {#if lent}
+    <div
+      data-slot="under-strip"
+      class="relative flex min-h-0 min-w-0 flex-auto flex-col"
+    >
       <div
-        data-slot="dock"
-        class="pointer-events-none absolute inset-y-0 start-0 z-1 w-(--share)"
-        style:--share="{lent.transcriptShare * 100}%"
+        data-slot="stack"
+        class="relative flex min-h-0 min-w-0 flex-auto overflow-hidden"
       >
-        <Composer
-          fleet={composerFleet}
-          {...composerOf(lent)}
-          onsubmit={putAway}
-          showing={ID}
-          trayRows={[
-            {
-              delegatesOf: lent.delegatesOf,
-              id: ID,
-              prompts: lent.prompts,
-              recap: lent.recap,
-              trayStands: lent.trayStands,
-            },
-          ]}
-        />
+        <div data-slot="pane" class="absolute inset-0 flex">
+          <SessionPane
+            active
+            browsing={null}
+            browsingCwd=""
+            browsingHarness="claude"
+            focused
+            viewId={ID}
+            visible
+          />
+        </div>
       </div>
-    {/if}
+      {#if lent}
+        <div
+          data-slot="dock"
+          class="pointer-events-none absolute inset-y-0 start-0 z-1 w-(--share)"
+          style:--share="{lent.transcriptShare * 100}%"
+        >
+          <Composer
+            fleet={composerFleet}
+            {...composerOf(lent)}
+            onsubmit={putAway}
+            showing={ID}
+            trayRows={[
+              {
+                delegatesOf: lent.delegatesOf,
+                id: ID,
+                prompts: lent.prompts,
+                recap: lent.recap,
+                trayStands: lent.trayStands,
+              },
+            ]}
+          />
+        </div>
+      {/if}
+    </div>
   </LadderRoot>
 </div>

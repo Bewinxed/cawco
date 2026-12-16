@@ -608,7 +608,7 @@
     const composer = node
       .closest('[data-slot="leaf"]')
       ?.querySelector<HTMLElement>(
-        ':scope > [data-slot="composer-root"] [data-slot="lift"]'
+        ':scope > [data-slot="under-strip"] > [data-slot="composer-root"] [data-slot="lift"]'
       )?.parentElement;
     composerNode = composer ?? undefined;
     const measure = () => {
