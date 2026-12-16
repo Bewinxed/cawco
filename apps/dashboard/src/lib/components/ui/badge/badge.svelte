@@ -95,22 +95,14 @@
         success: "text-success",
         muted: "text-tx-2",
         subtle: "text-tx-2",
-        "needs-edge": "lift-tint ink-needs",
         "warning-edge": "lift-tint ink-caution",
         "muted-edge": "text-tx-2",
       },
       /** Its glyph and words a hairline apart. */
       gap: { tight: "gap-space-1" },
-      /**
-       * A row's meta tag: the recess with no edge, at body weight, muted ink held;
-       * its words in the meta role and the room round them every badge's are (`mark-box`).
-       * `split`: a two-slot badge whose inner slots own their padding and hairline divider.
-       * `subgrid`: a badge spanning shared subgrid columns across sibling rows so parts align.
-       */
+      /** A row's meta tag: the recess with no edge, at body weight, muted ink held; its words in the meta role and the room round them every badge's are (`mark-box`). */
       kind: {
         meta: "ground-below font-normal text-tx-2",
-        split: "gap-0 px-0 py-0",
-        subgrid: "grid! w-full grid-cols-subgrid items-center",
       },
     },
     defaultVariants: {
