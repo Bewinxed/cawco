@@ -14,6 +14,7 @@
    * `drawerFirst`): beside the surface's floor, or the whole group where
    * the surface will be the sheet.
    */
+  import type { Attachment } from "svelte/attachments";
   import RegionBoundary from "../RegionBoundary.svelte";
   import Composer from "../transcript/Composer.svelte";
   import { composerFleet } from "../transcript/composer-fleet";
@@ -27,6 +28,7 @@
     trayRows,
     showing,
     switchDir,
+    recapSwipe,
   }: {
     /** The binding of the conversation it writes to, kept as last lent while it goes. */
     lent: ComposerBinding;
@@ -39,6 +41,8 @@
     showing: string;
     /** Which way the last switch went along the strip. */
     switchDir: number;
+    /** The group's swipe, on the recaps standing over its panes (gesture.svelte.ts `cards`). */
+    recapSwipe: Attachment<HTMLElement>;
   } = $props();
 </script>
 
@@ -56,6 +60,7 @@
       {...composerOf(lent)}
       {held}
       {landing}
+      {recapSwipe}
       {showing}
       {switchDir}
       {trayRows}

@@ -151,6 +151,10 @@ export function createSwipe(
   // for values no template reads. Only a change of target or of side of the
   // commit point reaches the header.
   let root: HTMLElement | null = null;
+  /** The cards over the panes (`cards`, below); null with none. */
+  let cards: HTMLElement | null = null;
+  /** The group takes the swipe now. */
+  let live = false;
   let offset = 0;
   /** The stack's width, kept by an observer so neither a claim nor a tap lays the page out to learn it. */
   let width = 0;
@@ -208,8 +212,20 @@ export function createSwipe(
     };
   };
 
+  /** A pane and the card standing over it, if one does and the pane is painted: they move as one. */
+  const withCard = (pane: Pane): Pane[] => {
+    const id = pane.el.dataset.pane;
+    const card =
+      cards && id && !veiled.includes(id)
+        ? cards.querySelector<HTMLElement>(
+            `[data-card-of="${CSS.escape(id)}"]:not(:empty)`
+          )
+        : null;
+    return card ? [pane, { el: card, delta: pane.delta }] : [pane];
+  };
+
   const gather = (): Pane[] =>
-    gatherParked(root, '[data-slot="pane"][data-pane]');
+    gatherParked(root, '[data-slot="pane"][data-pane]').flatMap(withCard);
 
   /** A pane's parking place, in px: the stylesheet's `±100%`, evaluated. */
   const rest = (delta: number) => delta * width;
@@ -217,12 +233,18 @@ export function createSwipe(
   const paint = (x: number) => {
     for (const { el, delta } of panes) {
       el.style.transform = `translate3d(${rest(delta) + x}px, 0, 0)`;
+      // The card of a conversation not being written to is put away
+      // (Composer `cards`): seen for as long as its pane is moving in or out.
+      if (el.dataset.cardOf !== undefined) {
+        el.style.visibility = "visible";
+      }
     }
   };
 
   const clear = () => {
     for (const { el } of panes) {
       el.style.transform = "";
+      el.style.visibility = "";
     }
   };
 
@@ -478,7 +500,7 @@ export function createSwipe(
     );
     panes = gather().filter((pane) => pane.delta !== -dir);
     if (out) {
-      panes.push({ el: out, delta: -dir });
+      panes.push(...withCard({ el: out, delta: -dir }));
     }
     offset = (now?.x ?? 0) + dir * width;
     // The strip's choice rides the settle, as after a swipe, whether the tab
@@ -489,6 +511,149 @@ export function createSwipe(
     paint(offset);
     spring(now?.v ?? 0);
     unveil();
+  }
+
+  /**
+   * A finger's listeners on `node`, the stack or the cards over it. `touchmove`
+   * must be non-passive so the gesture can claim the touch once it owns it.
+   */
+  function listen(node: HTMLElement): () => void {
+    /** Stand down: whatever was under the finger goes back to its place. */
+    const standDown = () => {
+      if (phase === "decided") {
+        release(false);
+      } else if (phase === "tracking") {
+        caught.resume();
+      }
+      phase = "idle";
+    };
+
+    const onStart = (event: TouchEvent) => {
+      if (!live) {
+        return;
+      }
+      // A second finger means the deck's gesture, not this one: stand down
+      // and put the pane back before the pair is claimed.
+      if (event.touches.length > 1) {
+        standDown();
+        return;
+      }
+      if (phase !== "idle" || event.touches.length !== 1) {
+        return;
+      }
+      // A switch still waiting for its frame is made before the touch
+      // reads which tabs stand either side.
+      switchNow();
+      const { target } = event;
+      if (
+        !(target instanceof Element && node.contains(target)) ||
+        target.closest(KEEPS)
+      ) {
+        return;
+      }
+      scrollers = scrollersUnder(target, node);
+      const [touch] = event.touches;
+      startX = touch.clientX;
+      startY = touch.clientY;
+      hand.clear();
+      hand.push(touch.clientX, performance.now());
+      phase = "tracking";
+      caught.hold();
+    };
+
+    // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: the one-finger tab-swipe touchmove handler — one state machine, not split in this pass
+    const onMove = (event: TouchEvent) => {
+      if (phase !== "tracking" && phase !== "decided") {
+        return;
+      }
+      if (event.touches.length !== 1) {
+        standDown();
+        return;
+      }
+      const [touch] = event.touches;
+      const dx = touch.clientX - startX;
+      const dy = touch.clientY - startY;
+
+      hand.push(touch.clientX, performance.now());
+
+      const { prev, next } = neighbours();
+      if (phase === "tracking") {
+        if (Math.abs(dx) < SLOP && Math.abs(dy) < SLOP) {
+          return;
+        }
+        // A scroll, or a sideways scroller's own travel: stand down for
+        // the rest of this touch.
+        if (
+          Math.abs(dy) > Math.abs(dx) * SLOPE ||
+          scrollers.some((el) => roomToward(el, dx))
+        ) {
+          caught.resume();
+          phase = "idle";
+          return;
+        }
+        if (!(prev || next)) {
+          phase = "idle";
+          return;
+        }
+        // Taking hold mid-settle picks the pane up where the finger
+        // stopped it; the settle is dropped, not rewound. A far tap's
+        // leaving pane is out of reach of a drag, so it goes now.
+        caught.drop();
+        base = offset;
+        if (leaving) {
+          clear();
+          leaving = null;
+        }
+        panes = gather();
+        phase = "decided";
+        move(true);
+      }
+
+      // Claimed: the page owns this gesture now, so the browser must not
+      // also scroll with it.
+      event.preventDefault();
+      const open = base + dx < 0 ? next : prev;
+      offset = open
+        ? Math.max(-width, Math.min(width, base + dx))
+        : base + resist(dx);
+      paint(offset);
+      if (offset < 0) {
+        targetId = next;
+      } else {
+        targetId = offset > 0 ? prev : null;
+      }
+      past = width > 0 && Math.abs(offset) / width > COMMIT;
+      // With less motion the strip does not scrub under the finger: the
+      // choice moves when the swipe lets go.
+      toward = reduced() ? null : targetId;
+      fraction = travelled();
+    };
+
+    const onEnd = (event: TouchEvent) => {
+      if (phase === "decided") {
+        // The page had this touch: the row or link it started on does not
+        // also get the click a lifted finger would send it.
+        event.preventDefault();
+        release(true);
+      } else if (phase === "tracking") {
+        caught.resume();
+      }
+      phase = "idle";
+    };
+
+    // `touchend` is not passive either: cancelling it is what keeps the
+    // click from a claimed touch.
+    node.addEventListener("touchstart", onStart, { passive: true });
+    node.addEventListener("touchmove", onMove, { passive: false });
+    node.addEventListener("touchend", onEnd, { passive: false });
+    node.addEventListener("touchcancel", standDown, { passive: true });
+
+    return () => {
+      node.removeEventListener("touchstart", onStart);
+      node.removeEventListener("touchmove", onMove);
+      node.removeEventListener("touchend", onEnd);
+      node.removeEventListener("touchcancel", standDown);
+    };
   }
 
   return {
@@ -543,15 +708,14 @@ export function createSwipe(
     },
 
     /**
-     * Attaches the listeners. `touchmove` must be non-passive so the gesture
-     * can claim the touch once it owns it.
+     * Attaches the listeners ({@link listen}).
      *
      * `enabled` is a parameter rather than a condition on the `use:` because
      * a directive cannot be applied conditionally — and detaching listeners
      * mid-gesture would strand the state machine part-way through a drag.
      */
     action(node: HTMLElement, enabled = true) {
-      let live = enabled;
+      live = enabled;
       root = node;
       // Taken from each report's own size inside the delivery (frameObserver
       // `read`), its first in the first delivery after it mounts: the stack
@@ -587,135 +751,7 @@ export function createSwipe(
       };
       node.addEventListener("scroll", unscroll, { passive: true });
 
-      /** Stand down: whatever was under the finger goes back to its place. */
-      const standDown = () => {
-        if (phase === "decided") {
-          release(false);
-        } else if (phase === "tracking") {
-          caught.resume();
-        }
-        phase = "idle";
-      };
-
-      const onStart = (event: TouchEvent) => {
-        if (!live) {
-          return;
-        }
-        // A second finger means the deck's gesture, not this one: stand down
-        // and put the pane back before the pair is claimed.
-        if (event.touches.length > 1) {
-          standDown();
-          return;
-        }
-        if (phase !== "idle" || event.touches.length !== 1) {
-          return;
-        }
-        // A switch still waiting for its frame is made before the touch
-        // reads which tabs stand either side.
-        switchNow();
-        const { target } = event;
-        if (
-          !(target instanceof Element && node.contains(target)) ||
-          target.closest(KEEPS)
-        ) {
-          return;
-        }
-        scrollers = scrollersUnder(target, node);
-        const [touch] = event.touches;
-        startX = touch.clientX;
-        startY = touch.clientY;
-        hand.clear();
-        hand.push(touch.clientX, performance.now());
-        phase = "tracking";
-        caught.hold();
-      };
-
-      // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: the one-finger tab-swipe touchmove handler — one state machine, not split in this pass
-      const onMove = (event: TouchEvent) => {
-        if (phase !== "tracking" && phase !== "decided") {
-          return;
-        }
-        if (event.touches.length !== 1) {
-          standDown();
-          return;
-        }
-        const [touch] = event.touches;
-        const dx = touch.clientX - startX;
-        const dy = touch.clientY - startY;
-
-        hand.push(touch.clientX, performance.now());
-
-        const { prev, next } = neighbours();
-        if (phase === "tracking") {
-          if (Math.abs(dx) < SLOP && Math.abs(dy) < SLOP) {
-            return;
-          }
-          // A scroll, or a sideways scroller's own travel: stand down for
-          // the rest of this touch.
-          if (
-            Math.abs(dy) > Math.abs(dx) * SLOPE ||
-            scrollers.some((el) => roomToward(el, dx))
-          ) {
-            caught.resume();
-            phase = "idle";
-            return;
-          }
-          if (!(prev || next)) {
-            phase = "idle";
-            return;
-          }
-          // Taking hold mid-settle picks the pane up where the finger
-          // stopped it; the settle is dropped, not rewound. A far tap's
-          // leaving pane is out of reach of a drag, so it goes now.
-          caught.drop();
-          base = offset;
-          if (leaving) {
-            clear();
-            leaving = null;
-          }
-          panes = gather();
-          phase = "decided";
-          move(true);
-        }
-
-        // Claimed: the page owns this gesture now, so the browser must not
-        // also scroll with it.
-        event.preventDefault();
-        const open = base + dx < 0 ? next : prev;
-        offset = open
-          ? Math.max(-width, Math.min(width, base + dx))
-          : base + resist(dx);
-        paint(offset);
-        if (offset < 0) {
-          targetId = next;
-        } else {
-          targetId = offset > 0 ? prev : null;
-        }
-        past = width > 0 && Math.abs(offset) / width > COMMIT;
-        // With less motion the strip does not scrub under the finger: the
-        // choice moves when the swipe lets go.
-        toward = reduced() ? null : targetId;
-        fraction = travelled();
-      };
-
-      const onEnd = (event: TouchEvent) => {
-        if (phase === "decided") {
-          // The page had this touch: the row or link it started on does not
-          // also get the click a lifted finger would send it.
-          event.preventDefault();
-          release(true);
-        } else if (phase === "tracking") {
-          caught.resume();
-        }
-        phase = "idle";
-      };
-
-      // `touchend` is not passive either: cancelling it is what keeps the
-      // click from a claimed touch.
-      node.addEventListener("touchstart", onStart, { passive: true });
-      node.addEventListener("touchmove", onMove, { passive: false });
-      node.addEventListener("touchend", onEnd, { passive: false });
-      node.addEventListener("touchcancel", standDown, { passive: true });
+      const unlisten = listen(node);
 
       return {
         update(next: boolean) {
@@ -735,11 +771,23 @@ export function createSwipe(
           sizes.disconnect();
           node.removeEventListener("scroll", unscroll);
           root = null;
-          node.removeEventListener("touchstart", onStart);
-          node.removeEventListener("touchmove", onMove);
-          node.removeEventListener("touchend", onEnd);
-          node.removeEventListener("touchcancel", standDown);
+          unlisten();
+          live = false;
         },
+      };
+    },
+    /**
+     * The box of cards standing over the panes in the composer's root, each
+     * named for its conversation (`data-card-of`): the return's recap
+     * (Composer `recapSwipe`). A finger starts the swipe on one as it does
+     * on the pane under it, and each card travels with its own pane.
+     */
+    cards(node: HTMLElement) {
+      cards = node;
+      const unlisten = listen(node);
+      return () => {
+        unlisten();
+        cards = null;
       };
     },
   };

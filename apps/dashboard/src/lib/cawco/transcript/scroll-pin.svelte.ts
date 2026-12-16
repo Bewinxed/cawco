@@ -103,6 +103,7 @@ export interface ScrollPinHost {
   readonly shown: boolean;
   readonly slides: {
     readonly carrySlides: (scrolled: number) => void;
+    readonly slideFoot: () => void;
   };
   readonly visible: boolean;
   readonly whole: {
@@ -688,6 +689,7 @@ export class ScrollPin {
     // got shorter under it) is told from the reader's by it (`lastWrite`).
     if (bottom - was <= 0.5) {
       this.lastWrite = was;
+      this.#host.slides.slideFoot();
       return;
     }
     // Short of the tail, it is put there.
@@ -716,6 +718,7 @@ export class ScrollPin {
       carry(this.listing, was - this.scroller.scrollTop);
       this.#host.slides.carrySlides(this.scroller.scrollTop - was);
     }
+    this.#host.slides.slideFoot();
   }
 
   /**

@@ -543,6 +543,11 @@ export const boardStore = {
     return boardState.liveRead;
   },
   /** The asks parked before the page came are in: the connect-time read of them answered or failed. */
+  /** The board is known: the socket's first snapshot, or before it the server's read for the first paint. */
+  get read(): boolean {
+    return boardState.liveRead || servedBoard() !== null;
+  },
+
   get asksRead() {
     return boardState.asksRead;
   },

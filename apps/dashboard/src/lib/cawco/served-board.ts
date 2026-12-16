@@ -37,7 +37,8 @@ export interface MachineVerdict {
 /**
  * A session row's fields the first paint reads: where it is, its kind and
  * status, its titles, its place in its tree, the stamps Recent orders,
- * groups, ages and marks it by, and what it may start and starts with.
+ * groups, ages and marks it by, what it may start and starts with, and the
+ * requests it owns.
  * Every required field of `InstanceRow` is here (the store's `instances` is
  * typed so, and checks it).
  */
@@ -74,6 +75,10 @@ export const ROW_KEYS = [
   "concluded",
   "mayStart",
   "startingSet",
+  // The requests it owns: chips in its tray and, after a return, rows of its
+  // recap's card (transcript/RecapRecords). Brought by the snapshot, they
+  // grew the card and stood the tray's row up a second into the page.
+  "pulls",
 ] as const satisfies readonly (keyof InstanceRow)[];
 
 export type FirstPaintRow = Pick<InstanceRow, (typeof ROW_KEYS)[number]>;

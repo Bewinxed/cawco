@@ -47,6 +47,9 @@ export interface Box {
 
 /** The name a slide's animation goes by, so a newer one can take it over. */
 const SLIDE = "send-slide";
+/** How long after the card left its rows' old places are still where they were drawn, ms: past it the pin that comes is another change's. */
+// @limit measured: the pin comes in the frame the card leaves in, or once the rows it lands among are built a few frames on (ScrollPin `pinBottom`, `stageFar`), under 300ms at 4x CPU
+const FOOT_NOTED_MS = 600;
 export interface SendSlidesHost {
   readonly arrivals: {
     readonly tickets: Map<string, Ticket>;
@@ -56,6 +59,9 @@ export interface SendSlidesHost {
   readonly pin: {
     readonly list: VirtualizerHandle | undefined;
     readonly listing: HTMLElement | undefined;
+    readonly parkedRoom: HTMLElement | undefined;
+    readonly pinned: () => boolean;
+    readonly scroller: HTMLElement | undefined;
   };
   readonly rowBuild: {
     readonly frozenSettled: Row[];
@@ -125,6 +131,10 @@ export class SendSlides {
     ended: Fold["ended"],
     settled: Row[]
   ): void {
+    // The card leaving the foot moves every row already (`slideFoot`).
+    if (this.footWas) {
+      return;
+    }
     if (
       !untrack(
         () =>
@@ -247,6 +257,149 @@ export class SendSlides {
   };
 
   /**
+   * Where each row was drawn, by its foot on the screen, and where the list
+   * ended, as the card over the transcript's foot left; null with none
+   * leaving.
+   */
+  footWas: {
+    at: number;
+    end: number;
+    feet: Map<HTMLElement, number>;
+  } | null = null;
+
+  /** The boxes that stand under the list, over the room kept for the card. */
+  #under(): HTMLElement[] {
+    return [
+      ...(this.#host.pin.scroller?.querySelectorAll<HTMLElement>(
+        ':scope > [data-slot="after-rows"], :scope > [data-slot="loose-stop"]'
+      ) ?? []),
+    ];
+  }
+
+  /** Where `node` stands, off any slide it is on. */
+  #standing(node: HTMLElement): { bottom: number; top: number } {
+    const { bottom, top } = node.getBoundingClientRect();
+    const item = this.sliding > 0 ? node.parentElement : null;
+    const shift =
+      item && node.dataset.row !== undefined
+        ? top - item.getBoundingClientRect().top - node.offsetTop
+        : 0;
+    return { bottom: bottom - shift, top: top - shift };
+  }
+
+  #rowNodes(): HTMLElement[] {
+    return [
+      ...(this.#host.pin.listing?.querySelectorAll<HTMLElement>("[data-row]") ??
+        []),
+    ];
+  }
+
+  /**
+   * The card over the foot leaves (the return's recap, put away): what is
+   * drawn is measured before the update that takes it. A reader at the tail
+   * alone: the rows of any other stand where they are (ScrollPin
+   * `heldRoom`).
+   */
+  noteFoot(): void {
+    const { parkedRoom, pinned } = this.#host.pin;
+    if (!(
+      parkedRoom &&
+      untrack(
+        () =>
+          this.#host.landed &&
+          this.#host.arrivals.watched &&
+          motionOk.current &&
+          pinned()
+      )
+    )) {
+      return;
+    }
+    this.footWas = {
+      at: performance.now(),
+      end: parkedRoom.getBoundingClientRect().top,
+      feet: new Map(
+        [...this.#rowNodes(), ...this.#under()].map((node) => [
+          node,
+          node.getBoundingClientRect().bottom,
+        ])
+      ),
+    };
+  }
+
+  /**
+   * THE ROWS COME DOWN INTO THE ROOM A CARD LEAVES. The pin has put the tail
+   * at the foot the card stood on: each row starts where it was drawn and
+   * travels to where it stands now, the card going down ahead of the last of
+   * them on the same clock (recap-motion.ts). A row the card said until now
+   * (its own recap's) was drawn nowhere: it comes out from under the row
+   * above it as that one moves, cut at that row's foot, travelling with the
+   * row under it, or with the list's end. One flight per row, on the
+   * compositor, and what moves them again before they land is carried into
+   * it (`carrySlides`).
+   */
+  slideFoot(): void {
+    const was = this.footWas;
+    const { listing, parkedRoom, scroller } = this.#host.pin;
+    if (!(was && listing && parkedRoom && scroller)) {
+      return;
+    }
+    if (performance.now() - was.at > FOOT_NOTED_MS) {
+      this.footWas = null;
+      return;
+    }
+    // From the list's end up: a row drawn nowhere before goes with the one
+    // under it. The end where it was: the card's room is not given back yet.
+    let under = was.end - parkedRoom.getBoundingClientRect().top;
+    if (Math.abs(under) <= 0.5) {
+      return;
+    }
+    this.footWas = null;
+    const timing = {
+      duration: dur("--duration-slow"),
+      easing: ease("--ease-in-out"),
+    };
+    const view = scroller.getBoundingClientRect();
+    const origin = listing.getBoundingClientRect().top;
+    const first = this.#host.rowDraw.renderedRows[0]?.key;
+    const front = first === undefined ? 0 : (this.offsetOf(first) ?? 0);
+    const boxes = [...this.#rowNodes(), ...this.#under()].map((node) => ({
+      node,
+      item: node.dataset.row === undefined ? null : node.parentElement,
+      known: was.feet.get(node),
+      now: this.#standing(node),
+    }));
+    const moves = boxes
+      .toReversed()
+      .map((box) => {
+        under = box.known === undefined ? under : box.known - box.now.bottom;
+        return { ...box, by: under };
+      })
+      .toReversed();
+    for (const [index, { node, item, known, now, by }] of moves.entries()) {
+      const seen =
+        Math.min(now.top, now.top + by) < view.bottom &&
+        Math.max(now.bottom, now.bottom + by) > view.top;
+      if (Math.abs(by) <= 0.5 || !seen) {
+        continue;
+      }
+      if (item && first !== undefined) {
+        this.slidFrom.set(node, {
+          first,
+          front,
+          top: item.getBoundingClientRect().top - origin,
+        });
+      }
+      const above = moves[index - 1]?.by ?? by;
+      this.#travel(
+        node,
+        by,
+        known === undefined ? Math.max(0, above - by) : 0,
+        timing
+      );
+    }
+  }
+
+  /**
    * Where each sliding row's list item stood, in the list, when its slide
    * last took its place: what a later placing of the row is measured from.
    * With it, the row that was first in the list then (`first`) and where
@@ -328,7 +481,16 @@ export class SendSlides {
     const gained = byTop
       ? 0
       : Math.max(0, height - box.height - node.offsetTop);
-    const open = `${-BLEED}px`;
+    this.#travel(node, delta, gained, timing);
+  }
+
+  /** `node` sets out from `delta` px off its place, `gained` px of its top cut and opening as it travels. */
+  #travel(
+    node: HTMLElement,
+    delta: number,
+    gained: number,
+    timing: KeyframeAnimationOptions
+  ): void {
     for (const running of node.getAnimations()) {
       if (running.id === SLIDE) {
         running.cancel();
@@ -342,6 +504,10 @@ export class SendSlides {
       [{ translate: `0 ${delta}px` }, { translate: "0 0" }],
       timing
     );
+    if (gained <= 0) {
+      return;
+    }
+    const open = `${-BLEED}px`;
     this.startSlide(
       node,
       [

@@ -46,6 +46,7 @@
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
+  import { firstRender } from "#lib/platform/first-render.svelte.js";
   import {
     crossIn,
     crossOut,
@@ -179,6 +180,7 @@
   import ProjectOffer from "./transcript/ProjectOffer.svelte";
   import { parkedAsks } from "./transcript/present";
   import RecapCard, { recapSays } from "./transcript/RecapCard.svelte";
+  import { recapIn, recapOut } from "./transcript/recap-motion";
   import { speakerName } from "./transcript/speaker";
   import Transcript from "./transcript/Transcript.svelte";
   import TranscriptWaiting from "./transcript/TranscriptWaiting.svelte";
@@ -318,15 +320,22 @@
    * (`waitingAsks`), each leading back to its card.
    */
   const connectsOpen = $derived(
-    (sessionsStore.session(viewId)?.pending ?? []).flatMap((request) =>
+    asksStore.askedBy(viewId).flatMap((request) =>
       request.connectAsk &&
       connectSignIns.of(request.requestId).stage !== "done"
-        ? [{ requestId: request.requestId, server: request.connectAsk.server }]
+        ? [
+            {
+              requestId: request.requestId,
+              server: request.connectAsk.server,
+            },
+          ]
         : []
     )
   );
   /** How far what stands on the composer rises past its rows (the grown ask, find's places): the transcript keeps that much room past its end. */
   let parkedRoom = $state(0);
+  /** The height of what the transcript stands over the composer's cards (Transcript `onover`): the recap's card leaves it that room. */
+  let recapOver = $state<string | undefined>();
   /**
    * The composer's rows over this conversation's foot as last drawn while it
    * was in front (Composer's `rows`: its panel, a minimized question's bar
@@ -1421,7 +1430,7 @@
       request: PendingPermission;
     }[]
   >([
-    ...parkedAsks(session?.pending ?? [])
+    ...parkedAsks(asksStore.askedBy(viewId))
       .filter((request) => !asksElsewhere?.(request))
       .map((request) => ({
         request,
@@ -1628,6 +1637,8 @@
    * order, while it waits.
    */
   let broughtUp = $state<{ view: string; id: string } | null>(null);
+  /** The ask that stood first as what waited was folded on arrival: its bar is the one that stays, none brought forward by the fold. */
+  let arrivedOn = $state<string | null>(null);
   /**
    * Brings the ask `id` up in the composer, unminimized; false when the
    * composer parks no ask of that id.
@@ -1643,7 +1654,8 @@
   /**
    * The id of the ask the composer grows into, one at a time: the one
    * brought up while it waits, else the first in order the reader has not
-   * folded to its bar, else the first. One asked while an older one stands
+   * folded to its bar, else the one that stood first as the page folded
+   * them all (`arrivedOn`), else the first. One asked while an older one stands
    * folded grows, and the older one's bar comes back once it is answered or
    * folded.
    */
@@ -1653,7 +1665,8 @@
       return up;
     }
     const open = composerAsks.find((one) => !minimizedAsks.has(one.id));
-    return (open ?? composerAsks[0])?.id ?? null;
+    const stood = composerAsks.find((one) => one.id === arrivedOn);
+    return (open ?? stood ?? composerAsks[0])?.id ?? null;
   });
   /** That ask, as the composer grows into it. */
   const firstAsk = $derived.by((): ComposerAsk | null => {
@@ -1694,15 +1707,20 @@
    * did, the first he has not folded himself up front (the owner,
    * 2026-12-06, on his desk: "why are these asks NEVER showing up to me?
    * most are just hidden behind the button"). A permission has no bar to
-   * fold to and holds its agent's turn: it grows either way. What waited is known once the
-   * socket's first board has landed, the page's read of what is parked
-   * (`/api/pending`) has answered and the picks parked here and under its
-   * delegates are read, each landed or failed; until then the composer
-   * grows into no question or pick, so none rises and folds on arrival.
+   * fold to and holds its agent's turn: it grows either way. What waited is
+   * known once the board, what is parked (`/api/pending`) and the picks
+   * parked here and under its delegates are read: by the server for the
+   * page's first paint, or by the page, each landed or failed. Until then
+   * the composer grows into no question or pick, so none rises and folds on
+   * arrival; on a phone the one the server read stands as its bar from the
+   * first paint (`opening`), the row it folds to. The folds are this
+   * browser's own, which the first paint does not draw by (minimized-asks),
+   * so they wait for it to let go.
    */
   const asksRead = $derived(
-    boardStore.liveRead &&
-      boardStore.asksRead &&
+    !firstRender.held &&
+      boardStore.read &&
+      asksStore.read &&
       parkedQueue.ownRead &&
       parkedQueue.othersRead
   );
@@ -1711,6 +1729,8 @@
     !!one.item ||
     !!(one.row && questionsOf(one.row.request.toolName, one.row.request.input));
   let arrived = $state(false);
+  /** The page the server drew it on is still arriving. */
+  let opening = $state(servedWaits !== undefined);
   $effect(() => {
     if (!here) {
       arrived = false;
@@ -1724,6 +1744,7 @@
       // breakpoint (an iPad's regular width and every desk are not).
       if (onPhone() && layoutPolicy.compact) {
         const up = broughtUp?.view === viewId ? broughtUp.id : null;
+        arrivedOn = composerAskId;
         for (const one of composerAsks) {
           if (folds(one) && one.id !== up) {
             minimizedAsks.set(one.id, true);
@@ -1731,12 +1752,16 @@
         }
       }
       arrived = true;
+      opening = false;
     });
   });
   /** The ask the composer grows into: a permission at once, a question or a pick once the page knows what waited on arrival. */
   const composerAsk = $derived.by(() => {
     const entry = composerAsks.find((one) => one.id === composerAskId);
-    return arrived || (entry && !folds(entry)) ? firstAsk : null;
+    if (arrived || (entry && !folds(entry))) {
+      return firstAsk;
+    }
+    return opening && firstAsk ? { ...firstAsk, arriving: true } : null;
   });
 
   /** The id of the ask a Needs you item stands for on this composer: a question's, or its page's or design's first open pick; none while the composer holds none of it. */
@@ -1807,6 +1832,11 @@
       (row) =>
         (isAsk(row) ? row.requestId : `parked:${row.key}`) !== composerAskId
     )
+  );
+
+  /** Its card stands over the composer: it has something to say. */
+  const recapStands = $derived(
+    !!standingRecap && recapSays(standingRecap.recap, recapWaits)
   );
 
   /** What this conversation has half-written, whichever composer draws it; docked, the panel's. */
@@ -2129,6 +2159,12 @@
     onstop,
     prompts: offer,
     recap,
+    get recapStands() {
+      return recapStands;
+    },
+    get recapOver() {
+      return recapOver;
+    },
     get trayStands() {
       return trayStands;
     },
@@ -2254,8 +2290,8 @@
 
 <!-- The recap of the person's return, over the composer. -->
 {#snippet recap()}
-  {#if standingRecap && recapSays(standingRecap.recap, recapWaits)}
-    <div data-flip>
+  {#if recapStands && standingRecap}
+    <div in:recapIn out:recapOut>
       <RecapCard
         faultOf={waitList.faultOf}
         onopen={waitList.open}
@@ -2398,7 +2434,15 @@
     showing={viewId}
     {suggest}
     trayRows={[
-      { delegatesOf: viewId, id: viewId, prompts: offer, recap, trayStands },
+      {
+        delegatesOf: viewId,
+        id: viewId,
+        prompts: offer,
+        recap,
+        recapStands,
+        recapOver,
+        trayStands,
+      },
     ]}
   />
 {/snippet}
@@ -2470,6 +2514,9 @@
                   latestInset={reserved ? "var(--spacing-space-2)" : undefined}
                   onshown={(drawn) => {
                     shown = drawn;
+                  }}
+                  onover={(height) => {
+                    recapOver = height;
                   }}
                   parkedHeight={writable ? parkedRoom : 0}
                   session={held}

@@ -45,6 +45,8 @@ import { GrownShape, layoutScale, measureShape } from "./grown";
 
 /** What every ask parked on a composer carries. */
 interface AskCommon {
+  /** It waited before the page came, which is still arriving: it stands as its bar until the page knows whether it folds here. */
+  arriving?: boolean;
   /** Who asks, as the conversation names its agent ("Caw" in a project's conversation). */
   asker: string;
   /** The asks waiting behind this one, by their ids (`askIdOf`). */
@@ -169,10 +171,14 @@ export class GrownAsk {
   readonly askParks = $derived.by(
     () => !!this.askQuestions || this.#parts.ask()?.kind === "parked"
   );
-  /** The parked ask is one the reader minimized here. */
+  /** The parked ask stands as its bar: the reader minimized it here, or the page it waited for is still arriving (`arriving`). */
   readonly minimized = $derived.by(() => {
     const ask = this.#parts.ask();
-    return !!(ask && this.askParks && minimizedAsks.has(askIdOf(ask)));
+    return !!(
+      ask &&
+      this.askParks &&
+      (ask.arriving || minimizedAsks.has(askIdOf(ask)))
+    );
   });
   /** The ask the composer grows into: the parked one, unless it is minimized. */
   readonly grownAsk = $derived.by(() =>

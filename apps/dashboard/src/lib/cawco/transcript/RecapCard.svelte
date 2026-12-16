@@ -71,8 +71,7 @@
 <section
   class={elevatedVariants({
     look: "panel",
-    class:
-      "flex max-h-recap-room flex-col overflow-clip p-0 motion-safe:animate-rise-in",
+    class: "flex max-h-recap-room flex-col overflow-clip p-0",
   })}
   aria-labelledby={titleId}
   data-return-recap={standing.instanceId}
