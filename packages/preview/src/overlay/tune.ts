@@ -832,6 +832,8 @@ interface LineKeys {
 }
 /** What one pass over a chosen element's reaches has found of the page: each element's keys, and each selector's elements. Every source asks both of the same hundreds of elements. */
 interface ReachPass {
+  /** Each document's probe build, as it stood when first asked in the pass: asked again for every element a rule's reach tests, it read the version of every sheet of the page each time (280 ms of a pick in Chromium at 4x with 400 rows more). A sheet changed meanwhile draws every reach again. */
+  built: Map<Document, Built | undefined>;
   keys: WeakMap<Element, LineKeys>;
   matched: Map<string, Element[]>;
 }
@@ -3127,6 +3129,15 @@ export function startTune(deps: TuneDeps) {
     TuneReachRule,
     { bodies: Bodies; built: Built }
   >();
+  /** A document's probe build as it stands, asked once a reach pass. */
+  const freshBuilt = (doc: Document): Built | undefined => {
+    if (reachPass?.built.has(doc)) {
+      return reachPass.built.get(doc);
+    }
+    const built = cascade.fresh(doc)?.built;
+    reachPass?.built.set(doc, built);
+    return built;
+  };
   const bodiesIn = (
     one: Chosen,
     part: ChosenPart,
@@ -3135,7 +3146,7 @@ export function startTune(deps: TuneDeps) {
   ): Bodies => {
     const setter = part.answer.links[link]?.setter;
     const own = setter?.kind === "rule" ? setter.declaration : null;
-    const built = cascade.fresh(one.el.ownerDocument)?.built;
+    const built = freshBuilt(one.el.ownerDocument);
     if (!(own && reach.kind === "rule" && reach.taken && built)) {
       return { all: own ? [{ declaration: own }] : [], unsure: false };
     }
@@ -3551,7 +3562,11 @@ export function startTune(deps: TuneDeps) {
 
   /** Every source's and removal's reach found, kept on `one`. */
   const reachesSteps = function* (one: Chosen): Steps<true> {
-    const pass: ReachPass = { keys: new WeakMap(), matched: new Map() };
+    const pass: ReachPass = {
+      built: new Map(),
+      keys: new WeakMap(),
+      matched: new Map(),
+    };
     reachPass = pass;
     try {
       for (const p of one.parts.keys()) {
