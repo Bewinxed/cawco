@@ -1016,7 +1016,7 @@ interface Chosen {
   fallbacks: Map<number, TuneFallback>;
   /** Each source's gate, by its key. */
   gates: Map<string, Gate>;
-  /** Half its shorter side, px, read once where a radius part asks (a corner rounder than that shows as that). */
+  /** Half its shorter side, px, from its box once the page was laid out after its pick (a corner rounder than that shows as that); none until then. */
   half?: number;
   id: string;
   /** The elements from where the click landed out to its frame, innermost first. */
@@ -1038,7 +1038,7 @@ interface Chosen {
   scales: Partial<Record<TuneProperty, TuneStepName[]>>;
   /** Sources whose first step moved the element. */
   shown: Set<string>;
-  /** Each side's value a source's step declares apart from its other sides (`space-y`'s start at 0), as the element computes it, by {@link sideKey}: measured once a pick, in one pass. */
+  /** Each side's value a source's step declares apart from its other sides (`space-y`'s start at 0), as the element computes it, by {@link sideKey}: measured once a pick, with the steps. */
   sides?: Map<string, string>;
   steps: Map<TuneProperty, TuneStep[]>;
   /** The tag each line it knows draws: a stamp's elements are found by their tag. */
@@ -3474,11 +3474,14 @@ export function startTune(deps: TuneDeps) {
     live: () => boolean
   ): Promise<TuneSelection | null> => {
     filesKept = new WeakMap();
+    // A radius step past half the box shows as half: the box is read once the page is laid out, for the selection's still steps.
+    const laidOut = halfLaidOut(one);
     // The steps resolved where the element resolves them, before the verdicts, which pick a proof's step by its value. All of them: the panel's menus list each with its value, in order of size, and a step pressed is drawn at once.
+    // With each side's own value its sources' steps declare apart from the others, in the same box.
     const values =
       (await between(live, frames.settled)) &&
       (await sliced(
-        measured(one, stepMeasures(one.scales)),
+        measured(one, [...stepMeasures(one.scales), ...sideMeasures(one)]),
         live,
         frames.settled
       ));
@@ -3491,6 +3494,7 @@ export function startTune(deps: TuneDeps) {
         resolvedSteps(property, one.scales[property] ?? [], values),
       ])
     );
+    one.sides = values;
     if (!(await between(live, frames.settled))) {
       return null;
     }
@@ -3519,20 +3523,16 @@ export function startTune(deps: TuneDeps) {
       return null;
     }
     one.reachedAt = foundAt;
-    const sides = await sliced(measured(one, sideMeasures(one)), live);
-    if (!(sides && (await between(live)))) {
-      return null;
-    }
-    one.sides = sides;
+    await laidOut;
     return sliced(selectionSteps(one), live);
   };
 
-  /** A measure for each value a source's step declares for one side apart from the others (`space-y`'s start), each text once: what the selection's still steps compare ({@link stillOf}). */
+  /** A measure for each value a source the host offers declares for one side apart from the others in a step (`space-y`'s start), each text once: what the selection's still steps compare ({@link stillOf}). */
   const sideMeasures = (one: Chosen): Measure[] => {
     const texts = new Map<string, MoveJob>();
-    for (const [p, part] of one.parts.entries()) {
+    for (const part of one.parts) {
       const sources = (["line", "every"] as const).flatMap(
-        (scope) => changeOfferOf(one, p, scope)?.sources ?? []
+        (scope) => part.traced?.offers.change[scope].sources ?? []
       );
       for (const source of sources) {
         for (const job of sideJobs(one, part, source)) {
@@ -3650,10 +3650,31 @@ export function startTune(deps: TuneDeps) {
   };
 
   /** Half the chosen element's shorter side, read once for its radius (a corner rounder than that shows as that). */
-  const halfOf = (one: Chosen): number => {
-    one.half ??= shorterSide(one.el) / 2;
-    return one.half;
-  };
+  const halfOf = (one: Chosen): number | null => one.half ?? null;
+
+  /**
+   * Half the chosen element's shorter side, from an IntersectionObserver's
+   * first notice of it, which the browser makes once the page is laid out
+   * and which brings its box: no task of the pick's reads layout for it
+   * (6485e7bace). Settles at the next rendering step.
+   */
+  const halfLaidOut = (one: Chosen): Promise<void> =>
+    new Promise((done) => {
+      const View = one.el.ownerDocument.defaultView?.IntersectionObserver;
+      if (!View) {
+        done();
+        return;
+      }
+      const observer = new View((entries) => {
+        observer.disconnect();
+        const box = entries.at(-1)?.boundingClientRect;
+        if (box) {
+          one.half = Math.min(box.width, box.height) / 2;
+        }
+        done();
+      });
+      observer.observe(one.el);
+    });
 
   /**
    * The steps of `steps` that move nothing on this side of the element:
