@@ -1202,8 +1202,8 @@ export const socketRefusal = ({ status, why }: SocketRefused): Response =>
  * it rewrites to match, and a server that checks one against the other
  * (Vite's HMR, a dashboard's `/ws` gate) refuses the socket when they
  * differ. A `ws+unix://` URL alone would say `Host: localhost`, and a TCP
- * one `127.0.0.1:<port>`. The wait is bounded by {@link SOCKET_OPEN_MS},
- * never by the server's idle limit.
+ * one the address it was dialled at. The wait is bounded by
+ * {@link SOCKET_OPEN_MS}, never by the server's idle limit.
  */
 export async function upgradePreview(
   request: Request,

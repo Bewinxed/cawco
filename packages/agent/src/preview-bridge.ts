@@ -7,8 +7,8 @@
  * boundary's network, and
  * to the user namespace that owns that network ({@link JOIN}), listens on a
  * unix socket in the agent's own runtime dir (a path, so in no network) and
- * carries each connection to 127.0.0.1:<port> in there, every connection on
- * its one event loop.
+ * carries each connection to the port in there, on whichever loopback address
+ * its server listens (server-dial.ts), every connection on its one event loop.
  *
  * Each request chooses its network: the newest generation of the workspace
  * whose sandbox runs and listens on the port, else the current one's
@@ -47,6 +47,7 @@ import { listeners, workspaceNetworks } from "./boundary/sandboxes";
 import { bridgeRelay } from "./bridge-relay";
 import { runPromise } from "./daemon-runtime";
 import { fromPromise } from "./rejected";
+import { accepts } from "./server-dial";
 
 /** The workspace a preview names has no boundary running on this machine. */
 export class WorkspaceDown extends PreviewStartDown {
@@ -444,6 +445,32 @@ const bridgeTo = (
 /** Whether no boundary of workspace `workspace` runs on this machine now. */
 export const workspaceGone = async (workspace: string): Promise<boolean> =>
   (await workspaceNetworks(workspace)).length === 0;
+
+/**
+ * Whether a server listens on `port`, on either loopback address: in
+ * workspace `workspace`'s boundary (its network's own TCP tables,
+ * boundary/sandboxes.ts `listeners`), or on this machine's loopback, for no
+ * workspace and where boundaries share the host's network (macOS), where the
+ * port accepts a connection. No request reaches the server. False when no
+ * boundary of the workspace runs.
+ */
+export const portServed = async (
+  workspace: string | undefined,
+  port: number
+): Promise<boolean> => {
+  const networks =
+    workspace === undefined
+      ? (["host"] as const)
+      : await workspaceNetworks(workspace);
+  const each = await Promise.all(
+    networks.map(async (network) =>
+      network === "host"
+        ? accepts(port)
+        : (await listeners(network.inner)).some((one) => one.port === port)
+    )
+  );
+  return each.includes(true);
+};
 
 /**
  * Where one request of preview `instanceId` for workspace `workspace`'s

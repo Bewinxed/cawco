@@ -1,9 +1,11 @@
 import { BUN_SCRIPT_ENV, bunScriptRuntime } from "./bun-runtime";
+import { SERVER_HOST } from "./server-dial";
 
 /**
  * The relay, a bun program: it listens on the unix socket its first argument
- * names and carries each connection to 127.0.0.1 at the port its second
- * names, both ways, holding what a side can't take yet until it drains.
+ * names and carries each connection to the server on the port its second
+ * names ({@link SERVER_HOST}: on either loopback address), both ways,
+ * holding what a side can't take yet until it drains.
  * Every connection is its event loop's, so a canvas's burst of module
  * requests opens no process: socat with `fork` took one per connection (a
  * relay trace on build-box: 300 GETs through the agent spawned 78 to 299).
@@ -36,7 +38,7 @@ Bun.listen({
     open(client) {
       client.data = { held: [], early: [], upstream: null, ending: false };
       Bun.connect({
-        hostname: "127.0.0.1",
+        hostname: ${JSON.stringify(SERVER_HOST)},
         port: Number(port),
         socket: {
           open(upstream) {
