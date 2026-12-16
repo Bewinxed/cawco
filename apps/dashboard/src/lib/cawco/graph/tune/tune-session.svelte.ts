@@ -22,7 +22,6 @@ import {
   blankGripState,
   GRIP_FIELD,
   isColorProperty,
-  isManualStep,
   isNothing,
   isRemoveStep,
   manualStep,
@@ -828,7 +827,12 @@ export class TuneSession {
       mine !== undefined && isRemoveStep(mine)
         ? (removedSides(mine, sides) ?? [])
         : [];
-    const steps = this.#stepsOf(all, writes.writable, writes.still);
+    const steps = this.#stepsOf(
+      all,
+      writes.writable,
+      writes.still,
+      first.step
+    );
     const pointed =
       this.pointing?.key === key && at === this.current
         ? this.pointing.step
@@ -866,16 +870,18 @@ export class TuneSession {
     };
   }
 
-  /** The steps a field can move to: those every part's source writes, and that move one of its parts (a step every part would show as it does now is no change). */
+  /** The steps a field can move to: those every part's source writes, and that move one of its parts (a step every part would show as it does now is no change), the step it stands on kept for where it stands. */
   #stepsOf(
     all: TuneStep[],
     writable: Set<string>[],
-    still: Set<string>[]
+    still: Set<string>[],
+    standing: string | null
   ): TuneStep[] {
     return all.filter(
       (each) =>
         writable.every((set) => set.has(each.token)) &&
-        !(still.length > 0 && still.every((set) => set.has(each.token)))
+        (each.token === standing ||
+          !(still.length > 0 && still.every((set) => set.has(each.token))))
     );
   }
 
@@ -1168,12 +1174,14 @@ export class TuneSession {
       }
       return parts.flatMap((part) => {
         const found = this.#sourceOf(one, part);
-        // A step this part would show as it does now changes nothing of it: nothing is written for it.
+        // A step or a value this part would show as it does now changes nothing of it: nothing is written for it.
+        const manual = manualValueOf(step);
         if (!(
           found &&
-          (isManualStep(step) ||
-            (found.source.steps.includes(step) &&
-              !found.source.still.includes(step)))
+          (manual === null
+            ? found.source.steps.includes(step) &&
+              !found.source.still.includes(step)
+            : valueSaid(manual) !== valueSaid(part.value))
         )) {
           return [];
         }
@@ -1587,8 +1595,9 @@ export class TuneSession {
   /**
    * The page read a keep's changes once their files landed: a write that
    * didn't show (a place he picked is one) is put back, or said and told to
-   * the agent; the agent's edit says plainly whether this element reached
-   * the value, reverting nothing. The element is read again.
+   * the agent; a place that shows, and the agent's edit, say plainly
+   * whether this element reached the value, the agent's reverting nothing.
+   * The element is read again.
    */
   #checked(
     ask: number,
@@ -1634,7 +1643,7 @@ export class TuneSession {
     );
   }
 
-  /** What the page read once the files landed: the agent's change said plainly, here; a write that didn't show (a place's too) put back, or said and told to the session. */
+  /** What the page read once the files landed: a place that shows and the agent's change said plainly, here; a write that didn't show (a place's too) put back, or said and told to the session. */
   #read(
     check: Check,
     held: { change: TuneChange; held: boolean; missed: number }[]
@@ -1655,6 +1664,9 @@ export class TuneSession {
         this.status = one.held
           ? { kind: "reached", words: tuneFaceWords.reached(what) }
           : { kind: "missed", words: tuneFaceWords.notReached(what) };
+      } else if (kept?.kind === "places" && one.held) {
+        // The place he picked shows here: said plainly, as he chose where it goes.
+        this.status = { kind: "reached", words: tuneFaceWords.reached(what) };
       } else if (!one.held && kept?.wrote?.undo) {
         // A write the page didn't show is put back (plan 3.5): its offer is the agent's from now on, and the line says why.
         undo.add(kept.wrote.undo);
