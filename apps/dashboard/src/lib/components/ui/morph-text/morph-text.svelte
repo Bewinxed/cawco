@@ -10,6 +10,11 @@
    * line moves with it on the same clock, unless it is `steady`. At rest
    * torph holds the words as plain text, one text node, and splits them
    * into boxes only while a morph runs (the build vendor/README.md names).
+   * Its box stands on its line's baseline, where the words it replaces
+   * would: torph aligns it to the line's top (`vertical-align: top` in a
+   * stylesheet of its own, outside every layer, so `!`), and WebKit takes a
+   * trimmed line's top at its trim (`lead-words`), which hung a dialog's
+   * title 5px under its line.
    *
    * `steady`: a figure beside other words (a count, a reading) that never
    * moves them. torph publishes no option to hold its box, so the
@@ -143,7 +148,7 @@
 {#snippet morph()}
   {#if browser}
     <TextMorph
-      class={wrap ? "block" : undefined}
+      class={wrap ? "block" : "align-baseline!"}
       {disabled}
       duration={morphMs}
       ease={morphEase}
@@ -152,16 +157,14 @@
     />
   {:else}
     <!-- The server's draw: the words as torph holds them at rest, one text
-         node in its root's box (its stylesheet: an inline-block, top-aligned
-         and unbroken), for torph's root draws them only once it mounts.
+         node in its root's box (its stylesheet: an inline-block, unbroken),
+         for torph's root draws them only once it mounts.
          Drawn empty, every button's and every name's words stood at no
          width in the first paint and pushed what stood beside them along
          as the page hydrated. The page's first render puts torph in its
          place, holding the same words. -->
-    <span
-      class={wrap
-        ? "block"
-        : "relative inline-block align-top whitespace-nowrap"}>{text}</span
+    <span class={wrap ? "block" : "relative inline-block whitespace-nowrap"}
+      >{text}</span
     >
   {/if}
 {/snippet}

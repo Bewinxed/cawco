@@ -2197,6 +2197,37 @@
   padding-block-end: calc(--value(--spacing-*) + var(--safe-bottom));
 }
 
+/* The screen's side insets (the Dynamic Island's and the home indicator's
+   room on a phone held sideways), on a surface that stands on the screen's
+   sides: a sheet, a drawer or a dialog says `safe-sides`, sets to 0px the
+   side it does not reach, and what it holds pads by them: `px-safe` the
+   insets alone, `px-safe-space-4` a spacing step and the insets. The
+   surface itself runs to the screen's edge. Physical sides, as the insets
+   are. Handed down, so a head laid over the surface pads by the same. */
+@utility safe-sides {
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+}
+@utility px-safe {
+  padding-right: var(--safe-right, 0px);
+  padding-left: var(--safe-left, 0px);
+}
+@utility px-safe-* {
+  padding-right: calc(--value(--spacing-*) + var(--safe-right, 0px));
+  padding-left: calc(--value(--spacing-*) + var(--safe-left, 0px));
+}
+@utility pr-safe-* {
+  padding-right: calc(--value(--spacing-*) + var(--safe-right, 0px));
+}
+/* A centred surface's greatest width, on the number scale, and never past
+   the safe area: `max-w-safe-112`. */
+@utility max-w-safe-* {
+  max-width: min(
+    calc(var(--spacing) * --value(integer)),
+    calc(100% - 2 * max(var(--safe-left, 0px), var(--safe-right, 0px)))
+  );
+}
+
 /* A line pinned to its end whose start fades out over its first 30%
    (Thinking's folded tail: the newest words show, the oldest fade). */
 @utility tail-fade {

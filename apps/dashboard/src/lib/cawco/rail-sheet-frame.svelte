@@ -39,7 +39,6 @@
       escapeKeydownBehavior="ignore"
       interactOutsideBehavior="ignore"
       onOpenAutoFocus={(event) => event.preventDefault()}
-      pad="none"
       side="left"
       title="Navigation"
       titleHidden
