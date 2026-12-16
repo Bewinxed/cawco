@@ -154,7 +154,7 @@ export const ASKED =
 /** A permission its turn waits on beside the question, which the composer leaves to the recap. */
 export const PUSH = "Push the linter branch to origin?";
 
-/** The pull requests the session owns, as its row on the board carries them: one opened in the night, one whose review moved, one merged; each one's head is the last commit a push sent to its branch. */
+/** The pull requests the session owns, as its row on the board carries them: checks running, checks failed, waiting for review, changes requested, and merged; pushed commits fold into their branch's request. */
 const PULLS: SessionPull[] = [
   {
     url: "https://github.com/robinvale/arabic-lint/pull/41",
@@ -168,6 +168,32 @@ const PULLS: SessionPull[] = [
     problem: null,
     ownedAt: AWAY + 240 * 60_000,
     movedAt: AWAY + 500 * 60_000,
+  },
+  {
+    url: "https://github.com/robinvale/arabic-lint/pull/40",
+    repo: "robinvale/arabic-lint",
+    ref: "#40",
+    title: "Strip tatweel before matching root letters",
+    state: "open",
+    checks: "red",
+    review: "none",
+    head: "7d3e9c1b4a82f06e5c1a9d3b7e4f2a8c6d0e1f32",
+    problem: null,
+    ownedAt: AWAY + 190 * 60_000,
+    movedAt: AWAY + 420 * 60_000,
+  },
+  {
+    url: "https://github.com/robinvale/arabic-lint/pull/39",
+    repo: "robinvale/arabic-lint",
+    ref: "#39",
+    title: "Preserve dialect particles in stemmer",
+    state: "open",
+    checks: "green",
+    review: "required",
+    head: "4a9c2e8f1b50d73a6e2c8f4b9d1a3e7c5f0b2a48",
+    problem: null,
+    ownedAt: AWAY + 140 * 60_000,
+    movedAt: AWAY + 360 * 60_000,
   },
   {
     url: "https://github.com/robinvale/arabic-lint/pull/38",
