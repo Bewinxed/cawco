@@ -28,6 +28,7 @@ import {
   readFileSync,
   writeFileSync,
 } from "node:fs";
+import { connect } from "node:net";
 import { join, resolve } from "node:path";
 import { BROWSER_PORTS } from "../packages/core/src/browser";
 import { CLAUDE_DIR_NAME } from "../packages/core/src/claude-dirs";
@@ -39,6 +40,17 @@ const WORDS =
   "the socket page transcript scroll resume hub board layout frame composer sidebar sheet render virtual row measure height anchor offset cache reload shown hidden".split(
     " "
   );
+
+/** Whether something answers on the unix socket at `path`: a running process's, not a file left behind. */
+const answers = (path: string): Promise<boolean> =>
+  new Promise((done) => {
+    const socket = connect(path);
+    socket.once("connect", () => {
+      socket.destroy();
+      done(true);
+    });
+    socket.once("error", () => done(false));
+  });
 
 const [, , verb, dirArg, numberArg] = process.argv;
 if (!(verb && dirArg)) {
@@ -175,7 +187,14 @@ switch (verb) {
     // under XDG_RUNTIME_DIR, which the empty environment below leaves
     // unset, so they go in this machine's own home.
     const shared = `/private/tmp/cawco-${process.getuid?.()}/git-credential.sock`;
-    if (process.platform === "darwin" && existsSync(shared)) {
+    // A socket file an agent left when it stopped answers nobody: only one
+    // something answers on is a running agent's (2026-12-16, a stale file
+    // after `launchctl bootout` refused the scratch machine).
+    if (
+      process.platform === "darwin" &&
+      existsSync(shared) &&
+      (await answers(shared))
+    ) {
       console.error(
         `scratch-machine.ts: a machine's own agent runs here (${shared}): on macOS the scratch agent would take its sockets. Run it where no agent runs.`
       );
