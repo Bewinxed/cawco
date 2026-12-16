@@ -24,14 +24,18 @@
  * is one rounded box with its row's own corners, so a fill never has a seam
  * to show. It moves by `translate` and shows by its `opacity`: a glide
  * between rows of one size and a fade run on the compositor, however busy
- * the page's main thread is (`draw`). They stand in the
- * container's shadow root, beside a `<slot>` that draws its own children as
- * they were: the list's children are its own still, so no child walk of a
- * consumer's (`firstElementChild`, `children`, a `> *` rule) ever meets them,
- * and they take no part in the list's layout. A container is a shadow host
- * (a `div`, `nav`, `section`, …; a `ul` stands inside one). Nothing observes
- * the list's own box for size (its frame line), so a list whose height is written
- * from inside a ResizeObserver loops none.
+ * the page's main thread is (`draw`). They stand in a shadow root of their
+ * own, on the container's last child (`layersOf`): a `highlight-layers`
+ * element that draws no box (`contents`), so the layers are placed in the
+ * container's own frame and take no part in its layout, and a rule or walk
+ * that names a tag (`> div`, `> li`) never meets it. The container is no
+ * shadow host: drawn through a `<slot>` there, every child the list put in
+ * or took out had WebKit before 326507@main (Safari 27.0.1, iOS 27.2;
+ * bugs.webkit.org 328882) throw away and rebuild the renderers and the
+ * style of the whole list, 60-110 ms for the rail's lists at their fixture
+ * size, a second at 400 extra rows. Nothing observes the list's own box
+ * for size (its frame line), so a list whose height is written from inside
+ * a ResizeObserver loops none.
  *
  * Rows can move under a pointer that stays still — one closes and the rest
  * slide over. The browser says so with a `pointerover` on whatever is under
@@ -113,8 +117,8 @@ import { watchRendered } from "#lib/platform/rendered.js";
  *   supposed to be level up but it's level down").
  *
  * A host that steps (a menu, a select's list) holds its own rung, so the
- * layers and the rows the root slots, which inherit from it, stand on the
- * float's rung, as what stands in a float does (theme.css `surface`).
+ * layers, which inherit from it as the rows do, stand on the float's
+ * rung, as what stands in a float does (theme.css `surface`).
  */
 const LAYERS = `
 [data-slot^="highlight-"] {
@@ -200,26 +204,30 @@ const sheetOfLayers = (): CSSStyleSheet => {
   return layersSheet;
 };
 
+/** The element a list's layers stand in. */
+const LAYERS_HOST = "highlight-layers";
+
 /**
- * The container's shadow root, holding the layers and the `<slot>` that
- * draws its children. A shadow root stays once made: a list attached again
- * (its options changed) finds its own.
+ * The shadow root a list's layers stand in, on its own element at the end
+ * of the container: no box of its own (`contents`, important, over any
+ * `> *` rule of the list's), nothing a reflow or morph round the list
+ * measures (`data-in-place`), and nothing read out. It stays once made: a
+ * list attached again (its options changed) finds its own.
  */
-const rootOf = (container: HTMLElement): ShadowRoot => {
-  // A root the server declared is the parser's already (highlight-root).
-  // One a list made on the page drew as a template of its own, inert, is
-  // let go of: its root is attached here.
-  for (const inert of container.querySelectorAll(
-    ":scope > template[shadowrootmode]"
-  )) {
-    inert.remove();
+const layersOf = (container: HTMLElement): ShadowRoot => {
+  let host = [...container.children].find(
+    (child) => child.localName === LAYERS_HOST
+  );
+  if (!host) {
+    host = document.createElement(LAYERS_HOST);
+    host.setAttribute("style", "display: contents !important");
+    host.setAttribute("aria-hidden", "true");
+    host.setAttribute("data-in-place", "");
+    container.append(host);
   }
-  const root = container.shadowRoot ?? container.attachShadow({ mode: "open" });
+  const root = host.shadowRoot ?? host.attachShadow({ mode: "open" });
   if (!root.adoptedStyleSheets.includes(sheetOfLayers())) {
     root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheetOfLayers()];
-  }
-  if (!root.querySelector("slot")) {
-    root.append(document.createElement("slot"));
   }
   return root;
 };
@@ -789,8 +797,21 @@ export function highlight(options: HighlightOptions) {
     const baseHost = document.createElement("span");
     baseHost.dataset.highlightBases = "";
     baseHost.setAttribute("aria-hidden", "true");
-    // First in the shadow root, before the slot: drawn under the children.
-    rootOf(container).prepend(
+    // Drawn under the rows by their z-index (-1, the list isolating).
+    const layers = layersOf(container);
+    /**
+     * Put back where the list took it: an `{#each}` that is its element's
+     * only child empties the element whole as its last item goes (Svelte's
+     * `clear_text_content`), and the layers' element with it. Its shadow
+     * root, and the layers in it, go back with it.
+     */
+    const keepLayers = new MutationObserver(() => {
+      if (layers.host.parentNode !== container) {
+        container.append(layers.host);
+      }
+    });
+    keepLayers.observe(container, { childList: true });
+    layers.prepend(
       line,
       ...(bases ? [baseHost] : []),
       ...(withGhost ? [ghost.el] : []),
@@ -2191,6 +2212,7 @@ export function highlight(options: HighlightOptions) {
       rowWatch.disconnect();
       baseWatch.disconnect();
       baseHost.remove();
+      keepLayers.disconnect();
       watch.disconnect();
       sizes.disconnect();
       watching.stop();

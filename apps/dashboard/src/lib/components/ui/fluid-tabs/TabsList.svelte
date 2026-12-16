@@ -75,7 +75,6 @@
   import { type Snippet, untrack } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
-  import HighlightRoot from "#lib/components/ui/highlight/highlight-root.svelte";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { glide } from "#lib/platform/motion/sideways.js";
   import { cn } from "#lib/utils.js";
@@ -599,7 +598,6 @@
   })}
   {...rest}
 >
-  <HighlightRoot />
   <!-- The segment and the ring are placed by `transform`, not `left`/`top`:
        moving between tabs is then a compositor-only translate. Only the
        width change lays out, and it lays out one empty absolutely-positioned

@@ -31,7 +31,6 @@
   import { sidebarWords } from "@cawco/core/words/sidebar";
   import { waitWords } from "@cawco/core/words/waits";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
-  import HighlightRoot from "#lib/components/ui/highlight/highlight-root.svelte";
   import pickersRecentListBones from "#lib/components/ui/skeleton/bones/pickers-recent-list.bones.json";
   import pickersRecentListEmptyBones from "#lib/components/ui/skeleton/bones/pickers-recent-list.empty.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
@@ -437,7 +436,6 @@
     {:else}
       <!-- The open conversation's row takes the list's pill (highlight). -->
       <div {@attach highlight(ROW_PILL)}>
-        <HighlightRoot />
         <!-- One flat tree, every row keyed (`rows`); a heading keeps a
            section's room above it. -->
         <ul
