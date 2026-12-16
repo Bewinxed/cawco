@@ -24,6 +24,7 @@ import { markerTag, readMarkerTag } from "./injected";
 import { answerShare } from "./prompt-budget";
 import { sessionLink } from "./references";
 import type { UserAnswers, UserQuestion } from "./session-messages";
+import { askLinkWords } from "./words/ask-link";
 
 export type AskState = "open" | "answered" | "withdrawn";
 
@@ -322,8 +323,8 @@ export const newAskId = (): string => `ask_${crypto.randomUUID()}`;
 /** What an ask is called where its link names it: "approval of admin_hooks_write", "question: Keep /v1?". */
 const askLabel = (asked: AskRecord["asked"]): string =>
   asked.kind === "question"
-    ? `question: ${asked.questions[0]?.question ?? ""}`
-    : `approval of ${asked.tool}`;
+    ? askLinkWords.question(asked.questions[0]?.question ?? "")
+    : askLinkWords.approval(asked.tool);
 
 /** An ask's link, in the session that asked it. */
 export const askLink = (ask: Pick<AskRecord, "asked" | "instanceId">): string =>
