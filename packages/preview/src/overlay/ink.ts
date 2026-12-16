@@ -233,8 +233,6 @@ export interface Ink {
   groupAt: (id: string) => { box: Box; el: Element } | null;
   /** A placed group's box in the page, px; null when it is not on the page. */
   groupBox: (id: string) => Box | null;
-  /** The svg the ink is drawn in: a re-publish keeps it (overlay `kept`). */
-  layer: SVGSVGElement;
   /** Draw every group again where its element stands now (after a morph). */
   replace: () => void;
   /** The elements its groups stand on now. */
@@ -437,21 +435,26 @@ export const OVERLAY_LAYER_STYLE =
 const holding = new Set<SVGSVGElement>();
 
 /**
- * The overlay's own elements in the page: its host, its ink, pin and change
- * layers (the pins' room under the page's foot, and their pills' layer in
- * this document and in each same-origin frame's), and its stand-ins over
+ * The overlay's own elements in a document's tree: its box, whose root
+ * holds every layer it draws there (top-layer.ts), and its stand-ins over
  * frames of another origin (embeds.ts). What changes in them is never the
- * page's: a pill painted in its layer, read as the page's, placed every
- * mark again on the next frame, which painted the pill again, every frame.
+ * page's.
  */
-export const OVERLAY_OWN = `${TOP_TAG}, cawco-overlay, svg[data-cawco-ink], svg[data-cawco-pins], cawco-pins, [data-cawco-changes], [${STAND_INS}]`;
-/** Whether `node` is the overlay's own or stands in it (a node of a frame's document included). */
+export const OVERLAY_OWN = `${TOP_TAG}, [${STAND_INS}]`;
+/** Whether `node` is the overlay's own or stands in it, its box's root included (a node of a frame's document too). */
 export const ownNode = (node: Node | null): boolean => {
   const el =
     node?.nodeType === Node.ELEMENT_NODE
       ? (node as Element)
       : (node?.parentElement ?? null);
-  return !!el?.closest(OVERLAY_OWN);
+  if (!el) {
+    return false;
+  }
+  if (el.closest(OVERLAY_OWN)) {
+    return true;
+  }
+  const root = el.getRootNode();
+  return "host" in root && ownNode((root as ShadowRoot).host);
 };
 /** Every change a mark's element may move by: nodes, attributes, words, anywhere in the document. */
 const MOVES: MutationObserverInit = {
@@ -506,7 +509,7 @@ export const fitToPage = (layer: SVGSVGElement, holds: boolean) => {
  * the drawing.
  */
 const sizeHolding = () => {
-  const layers = document.querySelectorAll<SVGSVGElement>(
+  const layers = overlayTop(document).querySelectorAll<SVGSVGElement>(
     "svg[data-cawco-pins]"
   );
   for (const one of layers) {
@@ -1926,7 +1929,6 @@ export function startInk(deps: InkDeps): Ink {
   }
 
   return {
-    layer,
     replace: () => draw(),
     follow,
     groupAt: (id) => {
