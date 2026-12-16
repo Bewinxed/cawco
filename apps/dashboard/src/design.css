@@ -1569,16 +1569,17 @@
   align-items: center;
 }
 /* An inline chip's raised section (ui/chip `chipSections`): its lead or its
-   trail, one step above the chip (`lift`) with no ring of its own, the chip
-   alone drawing the edge; it fills the chip's height, holds what it holds
-   centred, and parts from the name by a soft divider on its inner side. The
+   trail, one step above the chip with the step's own ring and shadow
+   (`lift`), as every raised piece has; its ring parts it from the name. With
+   no ring of its own its shadow fell on the chip's ring, darker under it by
+   day, and by night its ground, the chip's ring's own ink, left it no edge.
+   It fills the chip's height and holds what it holds centred. The
    chip's hover wash (`--chip-wash`) lies over it as over the rest, so the
    chip hovers as one piece. A section holding a mark (a glyph, a status
    glyph) is square, the room round the mark the same on every side
    (`--chip-room`); one holding words takes a step of room either side. */
 @utility chip-section {
-  @apply lift flex-none self-stretch border-ui;
-  --lift-ring: transparent;
+  @apply lift flex-none self-stretch;
   box-sizing: content-box;
   background-image: linear-gradient(var(--chip-wash), var(--chip-wash));
   padding: var(--chip-room);
@@ -1588,7 +1589,7 @@
   }
 }
 @utility chip-lead {
-  @apply chip-section grid place-items-center rounded-s-xs border-e;
+  @apply chip-section grid place-items-center rounded-s-xs;
   /* Its glyph (`data-lead-glyph`) a piece standing on the slot's step, in
      the opposite scheme (the owner's pick of the raised lead, 2026-12-07):
      the ground of the level it stands at (two steps up from the chip's
@@ -1611,7 +1612,7 @@
   }
 }
 @utility chip-trail {
-  @apply chip-section flex items-center justify-center gap-space-1 rounded-e-xs border-s;
+  @apply chip-section flex items-center justify-center gap-space-1 rounded-e-xs;
 }
 
 /* Cards of mixed heights in lanes (ui/bento): CSS Grid Lanes, each card
