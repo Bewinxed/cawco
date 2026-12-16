@@ -24,8 +24,8 @@
  * - A Svelte project's own command: Svelte's compiler places each element
  *   itself (`__svelte_meta`).
  *
- * The stamp's files (Next's adapter and preload, the loader, the preview
- * host and its Nuxt layer) ship in CawCo's install (stage-host build.ts
+ * The stamp's files (Next's adapter and preload, the stamp, its loader, the
+ * preview host and its Nuxt layer) ship in CawCo's install (stage-host build.ts
  * `previewStampFiles`) and are written into the workspace's read-only dir,
  * which its boundary reads and the project never sees.
  */
