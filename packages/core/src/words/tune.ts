@@ -431,6 +431,11 @@ export const tuneFaceWords = {
     "outline-color": "Outline colour",
     "box-shadow": "Shadow",
   } as Record<string, string>,
+  /** A value by its name and what it comes to (`space-3 (12px)`); the value alone where nothing names it. */
+  named: (name: string, value: string) =>
+    name && value ? `${name} (${value})` : name || value,
+  /** What Reset goes back to for a value off the steps: what sets it, then the value; the value alone where nothing sets it. */
+  setTo: (by: string, value: string) => (by ? `${by}, ${value}` : value),
   /** A value written off the design system's steps, to a reader. */
   offStep: (code: string) => `${code}, not a design token`,
   /** Two places set the value: which one a change writes. */
