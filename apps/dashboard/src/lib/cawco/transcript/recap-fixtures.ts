@@ -154,7 +154,7 @@ export const ASKED =
 /** A permission its turn waits on beside the question, which the composer leaves to the recap. */
 export const PUSH = "Push the linter branch to origin?";
 
-/** The pull requests the session owns, as its row on the board carries them: one opened in the night, one whose review moved; each one's head is the last commit a push sent to its branch. */
+/** The pull requests the session owns, as its row on the board carries them: one opened in the night, one whose review moved, one merged; each one's head is the last commit a push sent to its branch. */
 const PULLS: SessionPull[] = [
   {
     url: "https://github.com/robinvale/arabic-lint/pull/41",
@@ -181,6 +181,19 @@ const PULLS: SessionPull[] = [
     problem: null,
     ownedAt: AWAY - 26 * 60 * 60_000,
     movedAt: AWAY + 300 * 60_000,
+  },
+  {
+    url: "https://github.com/robinvale/arabic-lint/pull/36",
+    repo: "robinvale/arabic-lint",
+    ref: "#36",
+    title: "Read the rules from one table",
+    state: "merged",
+    checks: "green",
+    review: "approved",
+    head: "5c2e9a41d7b03f86e1a4c9d2b7f05e3a6c8d1b94",
+    problem: null,
+    ownedAt: AWAY - 30 * 60 * 60_000,
+    movedAt: AWAY + 90 * 60_000,
   },
 ];
 
