@@ -32,12 +32,14 @@
  * it is placed (`data-placing`, popover-content.svelte's `popMotion`) and
  * opens from there with the side known. In a browser whose anchors stand
  * where their element is laid out rather than where its transforms draw it
- * (core `needsShifts`: Firefox, Safari 26), the layer is moved
- * by the anchor's transform then too, never on a frame of its own.
+ * (core `needsShifts`: Firefox, Safari 26), the box it stands on is moved
+ * by the anchor's transform then too (`makeSeat`), never on a frame of its
+ * own.
  */
 
 import {
   type Anchorable,
+  type AnchorShift,
   anchorable,
   anchorName,
   nameOff,
@@ -55,7 +57,7 @@ import { frameObserver } from "#lib/platform/frame-observer.js";
 import { PLACED, type Placed } from "#lib/platform/layer-placed.js";
 import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
 import { browser } from "$app/env";
-import { held, ownPresses, raise, topLayer } from "./top-layer.js";
+import { held, ownPresses, raise, seatUnder, topLayer } from "./top-layer.js";
 
 type LayerSide = "top" | "right" | "bottom" | "left";
 type LayerAlign = "start" | "center" | "end";
@@ -228,8 +230,8 @@ function setPoint(point: HTMLElement): void {
 
 /**
  * A 0×0 box at the pointer's point, for a context menu to stand on: just
- * before the layer, so it is laid out before it (a fixed anchor of a fixed
- * box comes first in tree order).
+ * before the layer's seat (`at`), so it is laid out before the seat (a
+ * fixed anchor of a fixed box comes first in tree order).
  *
  * It and the boxes a spot or a pair stands (`makeSpot`, `makeProxy`) draw
  * nothing of their own, and stay visible: an anchor box with `visibility:
@@ -240,13 +242,13 @@ function setPoint(point: HTMLElement): void {
  * row under it until the point was made visible). A point is fixed, so no
  * scroll takes it out of sight (`inSight`).
  */
-function makePoint(layer: HTMLElement): HTMLElement {
+function makePoint(at: HTMLElement): HTMLElement {
   hearPointer();
   const point = document.createElement("div");
   point.dataset.kitPoint = "";
   point.style.cssText = "position:fixed;width:0;height:0;pointer-events:none";
   setPoint(point);
-  layer.before(point);
+  at.before(point);
   points.add(point);
   return point;
 }
@@ -254,24 +256,24 @@ function makePoint(layer: HTMLElement): HTMLElement {
 /**
  * A box at `spot`'s place inside its element, standing on the element by
  * anchor positioning at that offset from its corner, for a layer to stand
- * on: just before the layer, as a point is. `move` sets it where the spot
- * is now.
+ * on: just before the layer's seat (`at`), as a point is. `move` sets it
+ * where the spot is now.
  */
 function makeSpot(
-  layer: HTMLElement,
+  at: HTMLElement,
   within: Anchorable
 ): { box: HTMLElement; drop: () => void; move: (spot: AnchorSpot) => void } {
   const name = anchorName(KIND);
   nameOn(within, name);
   const box = document.createElement("div");
   box.dataset.kitPoint = "";
-  layer.before(box);
+  at.before(box);
   return {
     box,
     move: (spot) => {
-      const at = spot.rect();
+      const now = spot.rect();
       const of = within.getBoundingClientRect();
-      box.style.cssText = `position:fixed;pointer-events:none;margin:0;left:calc(anchor(${name} left) + ${at.left - of.left}px);top:calc(anchor(${name} top) + ${at.top - of.top}px);width:${at.width}px;height:${at.height}px`;
+      box.style.cssText = `position:fixed;pointer-events:none;margin:0;left:calc(anchor(${name} left) + ${now.left - of.left}px);top:calc(anchor(${name} top) + ${now.top - of.top}px);width:${now.width}px;height:${now.height}px`;
     },
     drop: () => {
       box.remove();
@@ -282,11 +284,11 @@ function makeSpot(
 
 /**
  * A box across `x` and along `y` (an `AnchorPair`), standing on both by
- * anchor positioning, for a layer to stand on: just before the layer, as a
- * point is.
+ * anchor positioning, for a layer to stand on: just before the layer's
+ * seat (`at`), as a point is.
  */
 function makeProxy(
-  layer: HTMLElement,
+  at: HTMLElement,
   x: Anchorable,
   y: Anchorable
 ): { box: HTMLElement; drop: () => void } {
@@ -297,7 +299,7 @@ function makeProxy(
   const box = document.createElement("div");
   box.dataset.kitPoint = "";
   box.style.cssText = `position:fixed;pointer-events:none;margin:0;left:anchor(${across} left);right:anchor(${across} right);top:anchor(${along} top);bottom:anchor(${along} bottom)`;
-  layer.before(box);
+  at.before(box);
   return {
     box,
     drop: () => {
@@ -312,8 +314,34 @@ function makeProxy(
  * The box a layer stands on: its anchor's part inside the layer's room (the
  * viewport, or the frame that holds it), `gutter` in from each edge, by
  * anchor positioning on the anchor named `of`; named `name` itself, for the
- * layer to stand on. It stands in the kit's own box (`seatsIn`), or just
- * before a layer a frame holds (`seatFor`).
+ * layer to stand on. It is put just before its layer as the layer mounts,
+ * and stays there; it stands in the top layer just under its layer
+ * (top-layer.ts `seatUnder`), unless a frame holds the layer in the page
+ * (top-layer.ts `held`, a states file's frame), where it stands in the
+ * frame's room, clamped to it.
+ *
+ * An anchor is laid out before what stands on it (CSS Anchor Positioning
+ * 1, "acceptable anchor element"), and the top layer is laid out after the
+ * whole page, each float in the order it was shown. A seat in the page
+ * stood on no control inside a float: New Session's sheet and its desk
+ * popover, a dialog, a menu opened from a popover are each in the top
+ * layer, so the seat's `anchor()` was invalid, it fell to the page's
+ * top-left corner, and every popover, select list and the effort slider's
+ * popover opened at the top of the screen (Chromium 159, Firefox 159 and
+ * Linux WebKit, 2026-12-16; the owner on iOS Safari). In the top layer,
+ * shown right before its layer, it stands after every float its anchor can
+ * be in, its room is the viewport whatever transform the float carries
+ * (the desk dialog's centring `translate`, the sheet's `will-change`), and
+ * the layer, shown after it, stands on it. Firefox (159) also asks that a
+ * fixed anchor come before what stands on it in the tree itself, top layer
+ * or not: a seat kept in a box at the body's end, after its layer, held no
+ * layer there. Before the layer, it comes after the float that holds both.
+ * Put there in the flush that mounts the layer, it restyles nothing the
+ * mount does not; a child put in the body or taken from it later restyled
+ * the whole page (about 200ms apiece in Mobile Safari on a conversation of
+ * 4,650 elements, iOS 18.5 Simulator, 2026-12-13), so it is never moved
+ * after (`reseat`), and a point, a spot or a pair it stands on is put
+ * before it.
  *
  * The position-area grid runs to its anchor's edge where the anchor runs
  * past its room (CSS Anchor Positioning 1, "Resolving the Position Area
@@ -332,68 +360,36 @@ function makeSeat(
   layer: HTMLElement,
   of: string,
   name: string
-): { box: HTMLElement; keep: (gutter: number) => void } {
+): {
+  box: HTMLElement;
+  keep: (gutter: number, shift: AnchorShift) => void;
+} {
   const box = layer.ownerDocument.createElement("div");
   box.dataset.kitPoint = "";
   return {
     box,
-    keep: (gutter) => {
-      const kept = (edge: LayerSide) =>
-        `${edge}:clamp(${gutter}px, anchor(${edge}), calc(100% - ${gutter}px))`;
-      box.style.cssText = `position:fixed;pointer-events:none;margin:0;position-anchor:${of};anchor-name:${name};${kept("top")};${kept("right")};${kept("bottom")};${kept("left")}`;
+    keep: (gutter, shift) => {
+      const kept = (edge: LayerSide, by: number) =>
+        `${edge}:clamp(${gutter}px, calc(anchor(${edge}) + ${by}px), calc(100% - ${gutter}px))`;
+      // A popover to the platform (`seatUnder`), it draws nothing and
+      // sizes by its edges alone, whatever stylesheet the page holds.
+      box.style.cssText = `position:fixed;pointer-events:none;margin:0;padding:0;border:0;background:none;overflow:visible;width:auto;height:auto;position-anchor:${of};anchor-name:${name};${kept("top", shift.y)};${kept("right", -shift.x)};${kept("bottom", -shift.y)};${kept("left", shift.x)}`;
     },
   };
 }
 
-/** The box every seat of a layer in the top layer stands in ({@link seatsIn}). */
-let seats: HTMLElement | null = null;
-
 /**
- * Where a layer's seat stands: one empty box of the kit's own at the body's
- * end, so a seat put back in it as its anchor scrolls (`follow`) restyles
- * that box alone. A child put in the body or taken from it restyled the
- * whole page: about 200ms apiece in Mobile Safari on a conversation of
- * 4,650 elements, 2ms inside a button (iOS 18.5 Simulator, 2026-12-13).
- * Seen, as a seat must be (`makePoint`), and no containing block of its
- * own (no transform, no `contain`), so a seat in it is fixed to the
- * viewport. A layer in the top layer is laid out after the whole page, so
- * a seat here, after the layer in the tree, is laid out before it.
+ * Its seat laid out again on its anchor where the anchor is now: its box
+ * dropped by one style pass and made again (`display`), which is a new
+ * anchor recalculation point (CSS Anchor Positioning 1, "Taking Scroll
+ * Into Account"). It stays where it stands in the tree, so it keeps its
+ * place in the top layer, under its layer, and no parent of it is
+ * restyled.
  */
-function seatsIn(doc: Document): HTMLElement {
-  if (seats?.isConnected && seats.ownerDocument === doc) {
-    return seats;
-  }
-  seats = doc.createElement("div");
-  seats.dataset.kitSeats = "";
-  seats.style.cssText =
-    "all:initial;position:fixed;top:0;left:0;width:0;height:0;pointer-events:none";
-  doc.body.append(seats);
-  return seats;
-}
-
-/**
- * Its seat put where it stands, laid out before the layer: in the kit's box
- * (`seatsIn`), or, for a layer a frame holds in the page (top-layer.ts
- * `held`, a states file's frame), just before the layer, after a point, a
- * spot or a pair it stands on, as a fixed anchor of a fixed box in one
- * layer must come before it in the tree; and in the frame's room, clamped
- * to it. `again`: taken out and put back, so it is laid out on its anchor
- * where it is now.
- */
-function seatFor(layer: HTMLElement, box: HTMLElement, again = false): void {
-  if (again) {
-    box.remove();
-  }
-  if (held(layer)) {
-    if (box.nextElementSibling !== layer) {
-      layer.before(box);
-    }
-    return;
-  }
-  const home = seatsIn(layer.ownerDocument);
-  if (box.parentElement !== home) {
-    home.append(box);
-  }
+function reseat(box: HTMLElement): void {
+  box.style.display = "none";
+  getComputedStyle(box).getPropertyValue("display");
+  box.style.removeProperty("display");
 }
 
 /**
@@ -870,28 +866,6 @@ const found = (at: Element | string): Element | null =>
 const aimOf = (place: Placement, anchor: DOMRect): DOMRect =>
   (place.pointsAt && found(place.pointsAt)?.getBoundingClientRect()) || anchor;
 
-/** The box a placing's probes stand in ({@link probesIn}). */
-let probes: HTMLElement | null = null;
-
-/**
- * Where a placing's probes stand (core `transformShifts`): one empty fixed
- * box of the kit's own, so a probe added and taken away restyles that box
- * alone. Added to the body and taken from it, each probe restyled the whole
- * page: about 200ms apiece in Mobile Safari on an idle conversation of
- * 4,650 elements, 2ms inside a button (iOS 18.5 Simulator, 2026-12-13).
- */
-function probesIn(doc: Document): HTMLElement {
-  if (probes?.isConnected && probes.ownerDocument === doc) {
-    return probes;
-  }
-  probes = doc.createElement("div");
-  probes.dataset.anchorProbes = "";
-  probes.style.cssText =
-    "all:initial;position:fixed;top:0;left:0;width:0;height:0;visibility:hidden;pointer-events:none";
-  doc.body.append(probes);
-  return probes;
-}
-
 /**
  * The layer's attachment, on its fixed box round the surface: names its
  * anchor, writes where it stands, and reads the side it took at each open.
@@ -938,11 +912,19 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       move: (at: AnchorSpot) => void;
       within: Element;
     } | null = null;
-    let seat: ReturnType<typeof makeSeat> | null = null;
     /** A scroll moved its anchor since its last placing (`follower`). */
     let followDue = false;
     /** Its gutter, as the site says it now: how far in from its room's edges its seat is kept. */
     let gutter = untrack(placement).collisionPadding ?? 0;
+    // Its seat, made as it mounts, just before it, so it stands in the top
+    // layer under the layer from the layer's first show (top-layer.ts
+    // `seatUnder`).
+    const seat = makeSeat(layer, name, seated);
+    /** How far its seat is moved by its anchor's transforms (`measure`). */
+    let seatShift: AnchorShift = { x: 0, y: 0 };
+    seat.keep(gutter, seatShift);
+    layer.before(seat.box);
+    const unseat = held(layer) ? null : seatUnder(layer, seat.box);
     let wasOpen = false;
     /**
      * What its placing last wrote on it, by property, which a placing
@@ -1030,27 +1012,18 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       sight = { observer, on };
     };
 
-    /** Its seat, made at its first anchor, and put where it stands (`seatFor`). */
-    const seatBefore = () => {
-      if (!seat) {
-        seat = makeSeat(layer, name, seated);
-        seat.keep(gutter);
-      }
-      seatFor(layer, seat.box);
-    };
-
     /**
      * Its anchor scrolled while it stands open. The platform moves its seat
      * with the scroll by the offset it took at its last placing (CSS Anchor
      * Positioning 1, "Taking Scroll Into Account"), never laying it out
      * again, so the seat's clamp held where it was and the layer slid off
-     * screen with its anchor (a tab's menu as the strip scrolls). Put back
-     * in its box (`seatFor`), the seat is laid out on its anchor where it is
-     * now, kept inside its room, and the layer turns there; then its side is
-     * read. It is put back only on a scrolled frame whose read (`seatStale`,
-     * in the frame's delivery) finds it elsewhere than a layout would put
-     * it, which is only while its anchor runs past the room's gutter. Put
-     * back on every scrolled frame, the move cost 9ms a frame in Mobile
+     * screen with its anchor (a tab's menu as the strip scrolls). Laid out
+     * again (`reseat`), the seat stands on its anchor where it is now, kept
+     * inside its room, and the layer turns there; then its side is read. It
+     * is laid out again only on a scrolled frame whose read (`seatStale`, in
+     * the frame's delivery) finds it elsewhere than a layout would put it,
+     * which is only while its anchor runs past the room's gutter. Put back
+     * in the page on every scrolled frame, the move cost 9ms a frame in Mobile
      * Safari 27.2 on a page of 4,426 elements, wherever the seat stood (an
      * open menu's scroll at 26ms a frame, 17ms with none). Now a scroll
      * inside the room puts it back never (17ms a frame, as with no menu),
@@ -1064,7 +1037,7 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
         return [anchor, ...standsOn()].some((el) => target.contains(el));
       },
       follow: () => {
-        if (!(wasOpen && anchor && seat)) {
+        if (!(wasOpen && anchor)) {
           return;
         }
         followDue = true;
@@ -1078,18 +1051,7 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
      * the frame, not the viewport.
      */
     const seatMoved = (at: DOMRect): boolean =>
-      !!seat &&
-      (held(layer) || seatStale(seat.box.getBoundingClientRect(), at, gutter));
-
-    /** A new anchor taken: its seat before the layer, and, open, its sight watched. */
-    const standOn = (el: Element | null) => {
-      if (el) {
-        seatBefore();
-      }
-      if (wasOpen || isOpen(surfaceOf(layer))) {
-        inSight();
-      }
-    };
+      held(layer) || seatStale(seat.box.getBoundingClientRect(), at, gutter);
 
     const hold = (next: Element | null, glide = false) => {
       const el = next && anchorable(next) ? next : null;
@@ -1102,7 +1064,10 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
           : null;
       rename(anchor, el, name);
       anchor = el;
-      standOn(el);
+      // A new anchor taken while open: its sight watched.
+      if (wasOpen || isOpen(surfaceOf(layer))) {
+        inSight();
+      }
       if (from && el) {
         glideFrom(layer, from);
       }
@@ -1115,7 +1080,7 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       }
       if (spot?.within !== at.within) {
         spot?.drop();
-        spot = { ...makeSpot(layer, at.within), within: at.within };
+        spot = { ...makeSpot(seat.box, at.within), within: at.within };
       }
       spot.move(at);
       return spot.box;
@@ -1130,7 +1095,7 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       }
       if (proxy?.x !== x || proxy.y !== y) {
         proxy?.drop();
-        proxy = { ...makeProxy(layer, x, y), x, y };
+        proxy = { ...makeProxy(seat.box, x, y), x, y };
       }
       return proxy.box;
     };
@@ -1157,7 +1122,7 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       const surface = surfaceOf(layer);
       const named = given(place);
       if (place.atPointer) {
-        point ??= makePoint(layer);
+        point ??= makePoint(seat.box);
         setPoint(point);
         hold(point);
       } else if (named === undefined) {
@@ -1222,6 +1187,35 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
     };
 
     /**
+     * How far its anchor's transforms move the anchor's facing point, where
+     * anchors stand as laid out (core `transformShifts`): its seat moves by
+     * as much, inside its clamp (`moveSeat`), so the seat is kept in the
+     * viewport where the anchor is drawn and the layer on it needs no move
+     * of its own. Read at each placing (`measure`), never on a frame of its
+     * own. Moved as a `translate` on the layer, the seat stood clamped where
+     * the anchor is laid out: in Firefox a control in a desk dialog, laid
+     * out half the dialog's size off where its centring `translate` draws
+     * it, had its seat 240px right and 188px down of it. The probes stand in
+     * its seat, after every float the anchor can be in, its room the seat's;
+     * probes in a box in the page stood on no anchor inside a float, and
+     * read its whole offset from the page's corner as a transform (Firefox:
+     * New Session's popovers opened 300px under their chips). A seat not
+     * drawn (its layer not yet shown) holds no probe's box.
+     */
+    const shiftNow = (on: Anchorable, wanted: LayerSide): AnchorShift =>
+      seat.box.getClientRects().length > 0
+        ? transformShifts(
+            [{ anchor: on, name, point: facing[wanted] }],
+            () => seat.box
+          )[0]
+        : { x: 0, y: 0 };
+    /** Its seat moved by `shift`, none under half a pixel. */
+    const moveSeat = (shift: AnchorShift) => {
+      seatShift = shiftTranslate(shift) === "" ? { x: 0, y: 0 } : shift;
+      seat.keep(gutter, seatShift);
+    };
+
+    /**
      * Where the browser placed it, read: where it stands of its anchor,
      * and, entering, the surface let go of its closed look into its open
      * one from there. A placing that must first write what the browser
@@ -1260,25 +1254,23 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
         ...place,
         above: roomAbove,
       })["position-try-fallbacks"];
-      // Where anchors stand as laid out, the layer moves by its anchor's
-      // transform: measured here, at the open, never on a frame of its own.
-      const [shift] = transformShifts(
-        [{ anchor, name, point: facing[wanted] }],
-        (on) => probesIn(on.ownerDocument)
-      );
-      set.translate = shiftTranslate(shift);
+      const shift = shiftNow(anchor, wanted);
+      const shifted = shiftTranslate(shift) !== shiftTranslate(seatShift);
       const unset = Object.entries(set).filter(
         ([property, value]) => (wrote.get(property) ?? "") !== value
       );
-      const reseat = followDue && seatMoved(at);
+      const again = followDue && seatMoved(at);
       followDue = false;
-      if (unset.length > 0 || reseat) {
+      if (unset.length > 0 || again || shifted) {
         placeNext = () => {
           for (const [property, value] of unset) {
             put(property, value);
           }
-          if (reseat && seat) {
-            seatFor(layer, seat.box, true);
+          if (shifted) {
+            moveSeat(shift);
+          }
+          if (again) {
+            reseat(seat.box);
           }
         };
         sized.request();
@@ -1338,7 +1330,7 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
         put(property, value);
       }
       gutter = place.collisionPadding ?? 0;
-      seat?.keep(gutter);
+      seat.keep(gutter, seatShift);
     });
 
     // The anchor the site names, again whenever it names another: a layer
@@ -1485,7 +1477,8 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       }
       proxy?.drop();
       spot?.drop();
-      seat?.box.remove();
+      unseat?.();
+      seat.box.remove();
     };
   };
 }

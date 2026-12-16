@@ -9,7 +9,8 @@
  * there by its recipe (theme.css `surface`, tokens.css), with no script
  * deciding a level (the owner, 2026-12-09: "we do not need js for this!").
  * It stands on its anchor by CSS anchor positioning (anchored.svelte.ts),
- * which a top-layer box takes as any fixed box does.
+ * which a top-layer box takes as any fixed box does, through a seat that
+ * stands in the top layer just under it (`seatUnder`).
  *
  * A float shown before the float it opens in (both open as they mount) is
  * shown again over it, so a float always stands over the one it opened in.
@@ -49,15 +50,50 @@ let shows = 0;
 /** A kept float at rest (shut, its exit played) says so on its own box (motion/rest). */
 const RESTS = "data-offscreen";
 
+/** Each float's seat (anchored.svelte.ts `makeSeat`), by float ({@link seatUnder}). */
+const seats = new WeakMap<HTMLElement, HTMLElement>();
+
+/**
+ * `seat` stands in the top layer just under `node` whenever `node` stands
+ * there: shown again right before each show of `node`, and taken out with
+ * it. A kit layer's seat is the box the layer stands on, itself standing on
+ * the layer's anchor (anchored.svelte.ts `makeSeat`); an anchor is laid out
+ * before what stands on it, and the top layer is laid out after the whole
+ * page, in the order its floats were shown, so the seat sees an anchor in
+ * the page or in any float shown before it (a sheet, a dialog, a popover),
+ * and the layer sees the seat. Said as the float mounts, before its first
+ * show (`placeOnceMounted` shows it once its mount is done). Returns its
+ * undoing.
+ */
+export function seatUnder(node: HTMLElement, seat: HTMLElement): () => void {
+  seat.popover = "manual";
+  seats.set(node, seat);
+  return () => {
+    seats.delete(node);
+  };
+}
+
+/** Its seat shown, then `node` over it. */
+function showOver(node: HTMLElement): void {
+  const seat = seats.get(node);
+  if (seat?.isConnected) {
+    if (seat.matches(":popover-open")) {
+      seat.hidePopover();
+    }
+    seat.showPopover();
+  }
+  node.showPopover();
+}
+
 /** Shown in the top layer, over every float shown before it, and the floats open inside it over it in turn. */
 function show(node: HTMLElement): void {
   node.removeAttribute(TO_SHOW);
-  node.showPopover();
+  showOver(node);
   shows += 1;
   shownAt.set(node, shows);
   for (const inner of node.querySelectorAll<HTMLElement>(":popover-open")) {
     inner.hidePopover();
-    inner.showPopover();
+    showOver(inner);
     shows += 1;
     shownAt.set(inner, shows);
   }
@@ -143,6 +179,10 @@ function leave(node: HTMLElement): void {
     node.hidePopover();
   }
   node.removeAttribute("popover");
+  const seat = seats.get(node);
+  if (seat?.matches(":popover-open")) {
+    seat.hidePopover();
+  }
 }
 
 /**
