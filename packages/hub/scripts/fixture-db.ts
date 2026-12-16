@@ -147,8 +147,7 @@ function seedProjects(db: HubDb): string[] {
         machineId,
         path: fixturePath(`/home/dev/src/project-${p + 1}`),
       },
-      remote:
-        p % 3 === 0 ? null : `https://example.invalid/dev/project-${p + 1}.git`,
+      remote: p % 3 === 0 ? null : `example.invalid/dev/project-${p + 1}`,
     });
     projects.push(projectId);
   }
