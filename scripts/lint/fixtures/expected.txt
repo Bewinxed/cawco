@@ -220,3 +220,7 @@ scripts/lint/fixtures/design/planted-click-stop.ts:11:5 house/click-stop-follows
 scripts/lint/fixtures/dev-hooks/planted-context.ts:14:17 house/no-tooling-context
 scripts/lint/fixtures/dev-hooks/planted-context.ts:28:28 house/no-tooling-context
 scripts/lint/fixtures/dev-hooks/planted-context.ts:31:14 house/no-tooling-context
+scripts/lint/fixtures/design/planted-keyed-position.svelte:3:18 house/keyed-position
+scripts/lint/fixtures/design/planted-keyed-position.svelte:8:15 house/keyed-position
+scripts/lint/fixtures/design/planted-keyed-position.svelte:8:44 house/keyed-position
+scripts/lint/fixtures/design/planted-keyed-position.svelte:12:18 house/keyed-position

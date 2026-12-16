@@ -27,6 +27,7 @@ import {
 import { kbdByHand, nativePicks } from "./house-elements.mjs";
 import { iconCuts } from "./icon-cut.mjs";
 import { iconSizes } from "./icon-size.mjs";
+import { keyedPositions } from "./keyed-position.mjs";
 import { MEASURED } from "./measured.mjs";
 import { DASHBOARD, ignored, modelOf, reportAt } from "./model.mjs";
 import { monoInCodeRole } from "./mono-face.mjs";
@@ -397,6 +398,7 @@ const PLACEMENT_CLASSES = PLACEMENT.filter(
 
 const FIND = {
   "house/group-not-needs-ancestor": groupNotNeedsAncestor,
+  "house/keyed-position": keyedPositions,
   "house/icon-size": iconSizes,
   "house/icon-cut": iconCuts,
   "house/no-raw-duration-read": rawDurationReads,

@@ -54,7 +54,10 @@ const FLUSH = { marginTop: "0", marginBottom: "0" };
  *   after a block a larger one (`space-4`); within a list each item one
  *   step (`space-1`) under the last, a list in an item likewise, and its
  *   paragraphs flush but for one gap between two. Every element's own
- *   margins are off, so these gaps are the only room between blocks.
+ *   margins are off, so these gaps are the only room between blocks. A
+ *   setting that spaces its blocks closer says so on its root
+ *   (`--prose-gap`, `--prose-heading-gap`: ToolProse, `markdown-plain`),
+ *   never with a rule of its own on the blocks' places.
  */
 const HOUSE = {
   fontSize: "var(--text-base)",
@@ -96,9 +99,11 @@ const HOUSE = {
   },
   "li + li": { marginTop: "var(--spacing-space-1)" },
   "p + p": { marginTop: "var(--spacing-space-3)" },
-  "> :not(:first-child)": { marginTop: "var(--spacing-space-3)" },
+  "> :not(:first-child)": {
+    marginTop: "var(--prose-gap, var(--spacing-space-3))",
+  },
   "> :is(h1, h2, h3, h4, h5, h6):not(:first-child)": {
-    marginTop: "var(--spacing-space-4)",
+    marginTop: "var(--prose-heading-gap, var(--spacing-space-4))",
   },
 };
 

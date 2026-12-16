@@ -5,10 +5,12 @@
    * the kinds' line (a column of the view's two holds two); a card that
    * would stand alone on the last line takes the whole line, so none stands
    * alone beside an empty track. One a line only where two would crush a
-   * tile's words.
+   * tile's words. The cards are named by what they are (a decider's
+   * `article`, Add's `button`): a rule that asks only for the last child
+   * has WebKit test every element of the page for being one.
    */
   export const DECIDERS_COLS =
-    "grid-cols-1 @min-sm/deciders:grid-cols-2 @min-sm/deciders:[&>:last-child:nth-child(odd)]:col-span-2 @min-[72.25rem]/deciders:grid-cols-4 @min-[72.25rem]/deciders:[&>:last-child:nth-child(odd)]:col-span-1 @min-[72.25rem]/deciders:[&>:last-child:nth-child(4n+1)]:col-span-4";
+    "grid-cols-1 @min-sm/deciders:grid-cols-2 @min-sm/deciders:[&>:is(article,button):last-child:nth-child(odd)]:col-span-2 @min-[72.25rem]/deciders:grid-cols-4 @min-[72.25rem]/deciders:[&>:is(article,button):last-child:nth-child(odd)]:col-span-1 @min-[72.25rem]/deciders:[&>:is(article,button):last-child:nth-child(4n+1)]:col-span-4";
 </script>
 
 <script lang="ts">

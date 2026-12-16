@@ -16,6 +16,14 @@
     },
   });
 
+  /**
+   * Its words' stack. The caller's words carry no class or attribute to
+   * name them by; `* + *` cost Chromium 31ms of a page's load, and a flex
+   * gap drops `lead-words`' text-box trim (markup, below).
+   */
+  // golar-ignore-next-line house/keyed-position -- the caller's words carry no class or attribute to name; `* + *` and a flex gap each cost more (see the markup's comment)
+  const WORDS = "lead-words min-w-0 flex-1 [&>:not(:first-child)]:mt-space-2";
+
   type DialogHeaderLooks = Omit<
     VariantProps<typeof dialogHeaderVariants>,
     "closed"
@@ -97,11 +105,12 @@
   <!-- Its words a step apart, each after the first (not `* + *`: a rule
        ending in a universal sibling made every element put into or taken
        out of the page restyle its parent's whole subtree, the body's
-       included: 31ms of a session page's load at 1x). -->
-  <div
-    class="lead-words min-w-0 flex-1 [&>:not(:first-child)]:mt-space-2"
-    data-slot="dialog-words"
-  >
+       included: 31ms of a session page's load at 1x). Nor a flex gap: a
+       flex box drops `lead-words`' text-box trim, and the title's box grew
+       from 37.2 to 48px at 1440 and from 41.9 to 56px at 390, in WebKit and
+       Chromium alike. The words are the caller's, with nothing of their
+       own to name them by. -->
+  <div class={WORDS} data-slot="dialog-words">
     {@render children?.()}
   </div>
 </div>

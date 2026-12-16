@@ -1456,10 +1456,18 @@
   );
 }
 
+/* A tool's markdown (ToolProse): its blocks a step closer than a reply's,
+   on the house prose's rhythm (typography.config.ts `--prose-gap`). */
+@utility prose-close {
+  --prose-gap: var(--spacing-space-2);
+  --prose-heading-gap: var(--spacing-space-2);
+}
+
 /* Rendered markdown that keeps the type of the text it stands in: prose-sm
    restates its own size and colour on its root, so they are handed back;
-   block margins collapse, each block taking the gap above it and the first
-   giving it back, so the block is exactly as tall as its text. A utility:
+   each block takes a step's gap above it and the first none, the house
+   prose's rhythm at this gap (typography.config.ts `--prose-gap`), so the
+   block is exactly as tall as its text. A utility:
    @tailwindcss/typography writes `.prose` into the utilities layer, which a
    components rule cannot outrank. */
 @utility markdown-plain {
@@ -1467,17 +1475,13 @@
     font-size: inherit;
     line-height: inherit;
     color: inherit;
+    --prose-gap: var(--spacing-space-1);
+    --prose-heading-gap: var(--spacing-space-1);
   }
   & p,
   & ul,
   & ol {
     margin-block: 0;
-  }
-  & .prose > * {
-    margin-block: var(--spacing-space-1) 0;
-  }
-  & .prose > :first-child {
-    margin-block-start: 0;
   }
   & ul,
   & ol {
