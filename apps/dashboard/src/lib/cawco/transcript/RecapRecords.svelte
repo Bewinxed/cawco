@@ -6,32 +6,34 @@
    * 1. Where the session left off: its last reply's first sentence, as a plain
    *    lead line flush on the card's edge with no quote chrome, pressed to jump
    *    to that reply.
-   * 2. Sections: Open questions (blocking first with a word-only `Blocking`
-   *    badge), then the changelog — Landed, Pull requests (with commits pushed
-   *    to a PR's branch folded into it), remaining Commits, and moved Tasks.
-   *    Each kind is headed once by its icon and name (`type-label text-tx`);
-   *    its rows start flush on the section head's edge with no repeated icons,
-   *    any non-default status wears a word-only kit Badge aligned to the end
-   *    edge, and tooltips appear only where they add information not already
-   *    drawn on the row.
+   * 2. Sections: Open questions (blocking first with a `Blocking` chip), then
+   *    the changelog — Landed, Pull requests (with commits pushed to a PR's
+   *    branch folded into it, showing one standing chip from core
+   *    `pullStanding`), remaining Commits, and moved Tasks. Each kind is headed
+   *    once by its icon and name (`type-label text-tx`); its rows start flush
+   *    on the section head's edge with no repeated icons, every status uses the
+   *    kit's inline `Chip` (`name` for its title, `trail` for its status icon;
+   *    `lead` omitted because the section head already names the kind), and
+   *    tooltips appear only where they add information not already drawn in
+   *    words on the row.
    *
    * On a desk (`@tiles-pair`), sections balance across two measured columns
-   * (`5fr` / `8fr` when questions or landings stand beside status-chipped
+   * (`5fr` / `9fr` when questions or landings stand beside status-chipped
    * changelog sections, or `3fr` / `2fr` when only changelog sections exist)
-   * so lines stay in a comfortable reading measure, status badges sit close to
+   * so lines stay in a comfortable reading measure, status chips sit close to
    * their titles, and the whole card fits without overflowing. On narrow
-   * screens they stack in reading order with status badges directly beneath
+   * screens they stack in reading order with status chips directly beneath
    * each title. Both RecapCard (over the composer) and SystemLine (in the
    * transcript) draw it.
    */
   import { referenceRuns } from "@cawco/core/reference-faces";
   import type { ReturnRecap } from "@cawco/core/return-recap";
-  import type { SessionPull } from "@cawco/core/session-pulls";
+  import { pullStanding, type SessionPull } from "@cawco/core/session-pulls";
   import { returnRecapWords } from "@cawco/core/words/return-recap";
   import { sessionPullWords } from "@cawco/core/words/session-pulls";
   import type { Component } from "svelte";
-  import { Badge, type BadgeVariant } from "#lib/components/ui/badge/index.js";
-  import { Chip } from "#lib/components/ui/chip/index.js";
+  import type { SVGAttributes } from "svelte/elements";
+  import { Chip, chipVariants } from "#lib/components/ui/chip/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import type { GlyphStatus } from "#lib/components/ui/live-dot/glyph.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
@@ -39,6 +41,7 @@
   import {
     IconCommit,
     IconGitMerge,
+    IconLaptop,
     IconPullRequest,
     IconQuestion,
     IconStatusCheck,
@@ -73,7 +76,7 @@
     };
   } = $props();
 
-  /** Equal left/right stage tracks with a centred arrow inside each kit Badge. */
+  /** Equal left/right stage tracks with a centred arrow inside each kit inline chip. */
   const MOVE_CHIP_COLS =
     "minmax(max-content, 1fr) auto minmax(max-content, 1fr)";
 
@@ -83,22 +86,21 @@
     ink: string;
   }
 
-  /** A status chip at a row's end edge: kit Badge, kit inline Chip (Merged with lead mark, Checks with live trail), or an aligned task stage move. */
+  /** One status chip at a row's end edge: kit inline Chip (`name` title, `trail` status mark — `lead` omitted under a section head that names the kind) or an aligned task stage move on the same inline chip recipe. */
   type StatusChip =
     | {
-        tone?: "warning-edge";
-        variant?: BadgeVariant;
-        words: string;
+        name: string;
+        trail?:
+          | { glyph: GlyphStatus; sr?: string; tone?: "muted" }
+          | { icon: Component<SVGAttributes<SVGSVGElement>>; ink: string };
       }
-    | { merged: true }
-    | { checks: NonNullable<SessionPull["checks"]> }
     | { from: string; to: string };
 
-  /** One line in a section: its words, optional end-aligned status badges, and where it opens. */
+  /** One line in a section: its words, optional end-aligned status chip, and where it opens. */
   interface Line {
     at: number;
-    /** Non-default standing shown as word-only kit badges on the trailing edge. */
-    chips?: StatusChip[];
+    /** Single non-default standing shown as a kit inline chip on the trailing edge. */
+    chip?: StatusChip;
     /** Why its last open did not go. */
     fault: string | null;
     /** External page opened in a new tab. */
@@ -106,8 +108,10 @@
     key: string;
     /** Dashboard action on press. */
     open: (() => unknown) | null;
-    /** Extra standing not already shown on the row, for a hover/focus tooltip. */
+    /** Extra standing not already shown on the row, for a hover/focus tooltip and screen readers. */
     tip?: string;
+    /** Whether `tip` already states the chip's standing too, so screen readers hear it once. */
+    tipReplacesChip?: boolean;
     words: string;
   }
 
@@ -197,77 +201,97 @@
           ...linked(one.task),
           key: one.task,
           at: one.at ?? 0,
-          chips: [{ from, to }],
+          chip: { from, to },
         };
       })
     )
   );
 
-  /** A reviewer's decision as its badge, once one was made. */
-  const REVIEW_CHIP: Partial<
-    Record<NonNullable<SessionPull["review"]>, StatusChip>
-  > = {
-    approved: { variant: "done", words: returnRecapWords.chip.approved },
-    changes: { variant: "attn", words: returnRecapWords.chip.changes },
-  };
-  /** Kit inline Chip trail glyph and screen-reader suffix per checks state. */
-  const CHECKS_GLYPH: Record<
-    NonNullable<SessionPull["checks"]>,
-    GlyphStatus
-  > = {
-    pending: "loading",
-    green: "done",
-    red: "failed",
-  };
-  const CHECKS_SR_TAIL: Record<NonNullable<SessionPull["checks"]>, string> = {
-    pending: "running",
-    green: "passed",
-    red: "failed",
-  };
-
-  /** A pull request's status chips: Merged as a kit inline Chip with lead merge mark, or open/draft review + Checks inline Chip with live trail. */
-  const pullChips = (pull: SessionPull): StatusChip[] => {
+  /** A pull request's single standing chip (core `pullStanding`), following `icon | title | status`. */
+  const pullChip = (pull: SessionPull): StatusChip | undefined => {
     const words = returnRecapWords.chip;
-    switch (pull.state) {
-      case null:
-        return pull.problem === null
-          ? []
-          : [{ variant: "fail", words: words.unread }];
+    switch (pullStanding(pull)) {
+      case "reading":
+      case "review":
+        return undefined;
+      case "unread":
+        return { name: words.unread, trail: { glyph: "failed" } };
       case "merged":
-        return [{ merged: true }];
+        return {
+          name: words.merged,
+          trail: { icon: IconGitMerge, ink: "text-success" },
+        };
       case "closed":
-        return [{ variant: "secondary", words: words.closed }];
+        return { name: words.closed, trail: { glyph: "done", tone: "muted" } };
+      case "changes":
+        return {
+          name: words.review,
+          trail: { glyph: "needs", sr: sessionPullWords.review.changes },
+        };
+      case "failed":
+        return { name: words.checks, trail: { glyph: "failed", sr: "failed" } };
       case "draft":
-      case "open": {
-        const review = REVIEW_CHIP[pull.review ?? "none"];
-        return [
-          ...(pull.state === "draft"
-            ? [{ variant: "secondary" as const, words: words.draft }]
-            : []),
-          ...(review ? [review] : []),
-          ...(pull.checks ? [{ checks: pull.checks }] : []),
-        ];
-      }
+        return { name: words.draft, trail: { glyph: "idle" } };
+      case "checks":
+        return {
+          name: words.checks,
+          trail: { glyph: "loading", sr: "running" },
+        };
+      case "approved":
+        return {
+          name: words.review,
+          trail: { glyph: "done", sr: sessionPullWords.review.approved },
+        };
     }
   };
 
-  /** Only what a pull request's chips do not already show: unread reason, unchipped waiting-for-review, and folded commit count. */
-  const pullTip = (pull: SessionPull, holds: number): string | undefined => {
-    const parts: string[] = [];
+  /** Review and checks words for an open or draft pull request, once either adds information past the chip's title. */
+  const openPullTipParts = (
+    pull: SessionPull
+  ): { parts: string[]; replacesChip: boolean } => {
+    const review =
+      pull.state === "open" || pull.review === "changes"
+        ? sessionPullWords.review[pull.review ?? "none"]
+        : null;
+    const checks = pull.checks ? sessionPullWords.checks[pull.checks] : null;
+    const standing = pullStanding(pull);
+    if (standing === "draft" && !review && !checks) {
+      return { parts: [], replacesChip: false };
+    }
+    return {
+      parts: [...(review ? [review] : []), ...(checks ? [checks] : [])],
+      replacesChip: standing !== "review" && standing !== "draft",
+    };
+  };
+
+  /** Full standing (review + checks together, unread reason, folded commits) whenever the row's single chip does not say it in words. */
+  const pullTip = (
+    pull: SessionPull,
+    holds: number
+  ): { replacesChip: boolean; tip: string } | undefined => {
+    let base: { parts: string[]; replacesChip: boolean } = {
+      parts: [],
+      replacesChip: false,
+    };
     if (pull.state === null) {
-      parts.push(pull.problem ?? sessionPullWords.unread);
-    } else if (
-      pull.state === "open" &&
-      pull.review !== "approved" &&
-      pull.review !== "changes"
-    ) {
-      parts.push(sessionPullWords.review[pull.review ?? "none"]);
+      base = {
+        parts: [pull.problem ?? sessionPullWords.unread],
+        replacesChip: false,
+      };
+    } else if (pull.state === "open" || pull.state === "draft") {
+      base = openPullTipParts(pull);
     }
-    if (holds > 0) {
-      parts.push(returnRecapWords.holds(holds));
-    }
+    const parts = [
+      ...base.parts,
+      ...(holds > 0 ? [returnRecapWords.holds(holds)] : []),
+    ];
     const words = parts.join(", ");
-    return words ? words.charAt(0).toUpperCase() + words.slice(1) : undefined;
+    return words
+      ? {
+          tip: words.charAt(0).toUpperCase() + words.slice(1),
+          replacesChip: base.replacesChip,
+        }
+      : undefined;
   };
 
   /** Whether `at` is in the stretch the recap tells of. */
@@ -309,21 +333,22 @@
     owned.map((pull): Line => {
       const branch = branchOf(pull);
       const holds = branch ? (held.get(branch) ?? 0) : 0;
+      const chip = pullChip(pull);
       const tip = pullTip(pull, holds);
       return {
         key: pull.url,
         at: pull.ownedAt,
         words: pull.title || pull.ref,
         href: pull.url,
-        chips: pullChips(pull),
-        ...(tip ? { tip } : {}),
+        ...(chip ? { chip } : {}),
+        ...(tip ? { tip: tip.tip, tipReplacesChip: tip.replacesChip } : {}),
         open: null,
         fault: null,
       };
     })
   );
 
-  /** Commits no pull request holds: unpushed ones wear a caution badge; pushed ones name their branch in a tooltip. */
+  /** Commits no pull request holds: unpushed ones wear a Local chip with laptop status in trail; pushed ones name their branch in a tooltip. */
   const commits = $derived(
     (recap.commits ?? [])
       .filter((one) => !(one.pushedTo && held.has(one.pushedTo)))
@@ -331,19 +356,21 @@
         key: `commit:${one.sha ?? n}`,
         at: one.at,
         words: one.subject,
-        chips: one.pushedTo
-          ? []
-          : [{ tone: "warning-edge", words: returnRecapWords.notPushed }],
         ...(one.pushedTo
           ? { tip: returnRecapWords.pushedTo(one.pushedTo) }
-          : {}),
+          : {
+              chip: {
+                name: returnRecapWords.notPushed,
+                trail: { icon: IconLaptop, ink: "text-caution" },
+              },
+            }),
         ...(one.url ? { href: one.url } : {}),
         open: null,
         fault: null,
       }))
   );
 
-  /** What waits on the person now, blocking questions first with a word-only Blocking badge. */
+  /** What waits on the person now, blocking questions first with a Blocking chip and needs status mark. */
   const asked = $derived(
     (waits?.rows ?? [])
       .map((row): Line & { blocks: boolean } => {
@@ -352,9 +379,14 @@
           key: row.key,
           at: 0,
           words: row.words,
-          chips: blocks
-            ? [{ variant: "attn", words: returnRecapWords.blocking }]
-            : [],
+          ...(blocks
+            ? {
+                chip: {
+                  name: returnRecapWords.blocking,
+                  trail: { glyph: "needs" as const },
+                },
+              }
+            : {}),
           open: () => waits?.onopen(row),
           fault: waits?.faultOf(row) ?? null,
           blocks,
@@ -439,7 +471,7 @@
       return {
         lead: narrative,
         trail: status,
-        tracks: "minmax(0, 5fr) minmax(0, 8fr)",
+        tracks: "minmax(0, 5fr) minmax(0, 9fr)",
       };
     }
     if (narrative.length === 0 && status.length > 1) {
@@ -471,89 +503,83 @@
   </h3>
 {/snippet}
 
-{#snippet statusChip(part: StatusChip, comma: boolean)}
-  {#if "words" in part}
-    <Badge size="cell" tone={part.tone} variant={part.variant ?? "default"}>
-      {#if comma}<span class="sr-only">, </span>{/if}<span>{part.words}</span>
-    </Badge>
-  {:else if "merged" in part}
-    {#if comma}<span class="sr-only">, </span>{/if}<Chip
+{#snippet statusChip(part: StatusChip)}
+  {#if "name" in part}
+    {#snippet chipTrail()}
+      {#if part.trail && "icon" in part.trail}
+        {@const Icon = part.trail.icon}
+        <Icon
+          aria-hidden="true"
+          class={cn("block size-icon-16 flex-none", part.trail.ink)}
+        />
+      {:else if part.trail}
+        <LiveDot
+          aria-hidden="true"
+          status={part.trail.glyph}
+          tone={part.trail.tone}
+        />
+        {#if part.trail.sr}<span class="sr-only"> {part.trail.sr}</span>{/if}
+      {/if}
+    {/snippet}
+    <Chip
       as="span"
-      name={returnRecapWords.chip.merged}
+      name={part.name}
+      trail={part.trail ? chipTrail : undefined}
       variant="inline"
-    >
-      {#snippet lead()}
-        <IconGitMerge class="block size-full text-success" />
-      {/snippet}
-    </Chip>
-  {:else if "checks" in part}
-    {#if comma}<span class="sr-only">, </span>{/if}<Chip
-      as="span"
-      name={returnRecapWords.chip.checks}
-      variant="inline"
-    >
-      {#snippet trail()}
-        <LiveDot aria-hidden="true" status={CHECKS_GLYPH[part.checks]} />
-        <span class="sr-only"> {CHECKS_SR_TAIL[part.checks]}</span>
-      {/snippet}
-    </Chip>
+    />
   {:else}
-    <Badge class="w-full" size="cell">
+    <span class={chipVariants({ variant: "inline", class: "w-full" })}>
       <span
         class="grid w-full grid-cols-(--move-chip-cols) items-center gap-x-space-1"
         style:--move-chip-cols={MOVE_CHIP_COLS}
       >
-        <span
-          aria-hidden="true"
-          class="justify-self-start font-normal text-tx-2">{part.from}</span
-        >
-        <span
-          aria-hidden="true"
-          class="justify-self-center font-normal text-tx-2">→</span
-        >
+        <span aria-hidden="true" class="justify-self-start">{part.from}</span>
+        <span aria-hidden="true" class="justify-self-center text-tx-2">→</span>
         <span aria-hidden="true" class="justify-self-end">{part.to}</span>
       </span>
       <span class="sr-only">{returnRecapWords.moved(part.from, part.to)}</span>
-    </Badge>
+    </span>
   {/if}
 {/snippet}
 
 <!-- One flush-left row: its words on the section head's start edge. On desk
-     columns (`@tiles-pair`), every row's status badges stay pinned on the
-     first line at the trailing end edge while longer titles wrap beside them,
-     so badges never zig-zag between inline and dropped positions. On narrow
-     phones, badges sit flush-left directly beneath every title. Each title
+     columns (`@tiles-pair`), every row's status chip stays pinned on the
+     first line at the trailing end edge while longer titles wrap beside it,
+     so chips never zig-zag between inline and dropped positions. On narrow
+     phones, the chip sits flush-left directly beneath the title. Each title
      decides its own writing direction (`dir="auto"`) so RTL text lays out
      from the right edge of its own column while keeping the row's end rail. -->
 {#snippet face(one: Line)}
-  {@const chips = one.chips ?? []}
+  {@const chip = one.chip}
   <span
     class={cn(
       "flex min-w-0 flex-auto gap-x-space-2 gap-y-space-1",
-      chips.length > 0
+      chip
         ? "flex-col @tiles-pair:flex-row @tiles-pair:items-start @tiles-pair:justify-between"
         : "items-start"
     )}
-    {@attach chips.length === 0 && anchor(one.key)}
+    {@attach !chip && anchor(one.key)}
   >
     <span
       class="min-w-0 flex-1 text-start text-pretty wrap-break-word"
       dir="auto"
-      >{one.words}{#if chips.length > 0}<span class="sr-only"
+      >{one.words}{#if chip && !one.tipReplacesChip}<span class="sr-only"
           >,
-        </span>{/if}{#if one.tip && !(one.href || one.open)}<span
-          class="sr-only">, {one.tip}</span
+        </span>{/if}{#if one.tip && one.tipReplacesChip}<span class="sr-only"
+          >, {one.tip}</span
         >{/if}</span
     >
-    {#if chips.length > 0}
+    {#if chip}
       <span
-        class="pointer-events-none flex flex-none flex-wrap items-center justify-start gap-space-1 self-start @tiles-pair:h-lh @tiles-pair:flex-nowrap @tiles-pair:justify-end"
+        aria-hidden={one.tipReplacesChip ? "true" : undefined}
+        class="pointer-events-none flex flex-none items-center justify-start self-start @tiles-pair:h-lh @tiles-pair:justify-end"
         {@attach anchor(one.key)}
       >
-        {#each chips as part, n (n)}
-          {@render statusChip(part, n > 0)}
-        {/each}
+        {@render statusChip(chip)}
       </span>
+    {/if}
+    {#if one.tip && !one.tipReplacesChip}
+      <span class="sr-only">, {one.tip}</span>
     {/if}
   </span>
 {/snippet}
@@ -562,7 +588,7 @@
      `from → to` chip takes one uniform width, `from` hugs the left edge, `to`
      hugs the right edge, and every arrow aligns down the list. -->
 {#snippet alignedMoveFace(one: Line)}
-  {@const chip = one.chips?.[0]}
+  {@const chip = one.chip}
   <span
     class="col-span-full min-w-0 text-start text-pretty wrap-break-word @tiles-pair:col-span-1"
     dir="auto"
@@ -573,7 +599,7 @@
       class="pointer-events-none flex items-center self-start @tiles-pair:col-start-2 @tiles-pair:h-lh"
       {@attach anchor(one.key)}
     >
-      {@render statusChip(chip, false)}
+      {@render statusChip(chip)}
     </span>
   {/if}
 {/snippet}

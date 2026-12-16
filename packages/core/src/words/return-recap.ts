@@ -26,20 +26,14 @@ export const returnRecapWords = {
   pulls: "Pull requests",
   commits: "Commits",
   tasks: "Tasks",
-  /** What a line's mark or chip says, on hover and focus: whether work waits on a question, or it waited as they came back (on the transcript's line); where a commit stands, pushed by the branch git named or not yet (a commit's chip); a task's move. */
+  /** What a line's chip or tooltip says: whether work waits on a question; where a commit stands, pushed by the branch git named or local; a task's move. */
   blocking: "Blocking",
-  notBlocking: "Not blocking",
-  waited: "Waited on you",
   pushedTo: (branch: string): string => `Pushed to ${branch}`,
   notPushed: "Local",
-  /** A pull request's status chips in the changelog: review decision, 2-slot checks status, and terminal/draft states. */
+  /** A pull request's single standing chip title (core `pullStanding`). */
   chip: {
-    approved: "Approved",
-    changes: "Changes requested",
+    review: "Review",
     checks: "Checks",
-    checksRunning: "Checks running",
-    checksPassed: "Checks passed",
-    checksFailed: "Checks failed",
     merged: "Merged",
     closed: "Closed",
     draft: "Draft",
