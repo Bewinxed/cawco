@@ -29,6 +29,7 @@ import {
   type BranchEvent,
   type BranchState,
   branchFor,
+  clockOf,
   compactSummaryRow,
   type FrameMapping,
   mapFrame,
@@ -150,20 +151,19 @@ const precedingIds = (rows: readonly TranscriptBlock[], at: number): string[] =>
 
 /**
  * Where a line goes among `rows`: after its anchor, else before the first row
- * stored after it, else at the end; past any line this pass put there.
+ * dated after it (a send by its record, core `clockOf`), else at the end;
+ * past any line this pass put there.
  */
 function placeAt(
   rows: readonly TranscriptBlock[],
+  records: Record<string, SendRecord>,
   line: HubLine,
   anchor: string | undefined,
   thisPass: ReadonlySet<string>
 ): number {
   let at =
     anchor === undefined
-      ? rows.findIndex(
-          (row) =>
-            row.timestamp !== undefined && Date.parse(row.timestamp) > line.at
-        )
+      ? rows.findIndex((row) => (clockOf(row, records) ?? line.at) > line.at)
       : rows.findIndex((row) => row.id === anchor) + 1;
   if (at < 0) {
     at = rows.length;
@@ -193,6 +193,7 @@ function placeAt(
 function placeLines(
   instanceId: string,
   rows: TranscriptBlock[],
+  records: Record<string, SendRecord>,
   lines: readonly HubLine[],
   complete: boolean,
   held: ReadonlySet<string> = new Set()
@@ -228,7 +229,7 @@ function placeLines(
     for (const block of blocks) {
       block.timestamp = storedAt(entry);
     }
-    const at = placeAt(rows, line, anchor, thisPass);
+    const at = placeAt(rows, records, line, anchor, thisPass);
     rows.splice(at, 0, ...blocks);
     for (const block of blocks) {
       ids.add(block.id);
@@ -470,9 +471,11 @@ export class TranscriptBuilder {
     complete = true
   ): { events: TranscriptEvent[]; placed: LinePlaced[]; front: boolean } {
     const { rows: read, branches } = this.build(entries);
+    this.hold(entries, records);
     const { placed, pending } = placeLines(
       this.instanceId,
       read,
+      this.records,
       lines,
       complete,
       this.reads === 0 ? undefined : this.rowIds
@@ -483,7 +486,6 @@ export class TranscriptBuilder {
       ),
       ...pending,
     ];
-    this.hold(entries, records);
     const init = read.findLast((row) => row.type === "system.init");
     const commands = {
       ...this.facts.commands,
@@ -551,15 +553,16 @@ export class TranscriptBuilder {
         this.movedFrom.set(id, this.placed[at + 1]?.id ?? null);
       }
     }
+    this.hold(entries, records);
     const { placed, pending } = placeLines(
       this.instanceId,
       older,
+      this.records,
       this.pendingLines,
       complete,
       this.rowIds
     );
     this.pendingLines = pending;
-    this.hold(entries, records);
     for (const [toolUseId, branch] of branches) {
       if (!this.branches.has(toolUseId)) {
         this.branches.set(toolUseId, branch);
