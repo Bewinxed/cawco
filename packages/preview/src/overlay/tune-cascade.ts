@@ -1109,8 +1109,8 @@ export const glideRule = (text: string): void => {
 const UNSELECTABLE =
   "*{-webkit-user-select:none!important;user-select:none!important}";
 
-/** Whether `win`'s engine is WebKit, the one that caches a `::selection` so. */
-const isWebKit = (win: Window): boolean =>
+/** Whether `win`'s engine is WebKit: the one that caches a `::selection` so, and that walks every layer of the page when a style is asked for (tune-frames.ts). */
+export const isWebKit = (win: Window): boolean =>
   win.navigator.vendor.startsWith("Apple");
 
 /** Every root's probe sheet: built, kept fresh, read only when fresh. */
