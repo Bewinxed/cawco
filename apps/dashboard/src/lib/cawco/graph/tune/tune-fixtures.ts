@@ -134,6 +134,7 @@ const source = (
   files: [at.split(":")[0] ?? at, ...beyond],
   plan: JSON.stringify({ at }),
   steps: tokensOf(steps),
+  still: [],
 });
 /** A change's offer at a scope. */
 type Offer = TuneOffer<TuneReached>;
@@ -172,6 +173,7 @@ const refused = (
       files: [],
       plan: "",
       steps: tokensOf([...SPACING, ...RADIUS, ...TYPE, ...INK, ...FILL]),
+      still: [],
     },
   ],
   why: words,

@@ -297,6 +297,26 @@ function stepOfMultiple(
   return keys.size === 1 && keys.has(null) ? `${namespace}-${times}` : null;
 }
 
+const STEP_OF = /^(--[\w-]+?)-(\d+(?:\.\d+)?)$/u;
+
+/**
+ * A numbered step of a one-multiplier namespace (`--spacing-5`), which the
+ * page has no variable for: its namespace and number, by which Tailwind
+ * names its class (`p-5`) and its value in an arbitrary one
+ * (`--spacing(5)`). Null for any other token.
+ */
+function multipleOf(
+  system: DesignSystem,
+  token: string
+): { namespace: string; times: string } | null {
+  const [, namespace, times] = token.match(STEP_OF) ?? [];
+  if (!(namespace && times && system.theme.declared)) {
+    return null;
+  }
+  const keys = system.theme.namespace(namespace);
+  return keys.size === 1 && keys.has(null) ? { namespace, times } : null;
+}
+
 /** The numbered steps a value reads anywhere in it, each a multiple of a one-multiplier namespace ({@link multipliedToken}). */
 const multipliedWithin = (system: V4System, value: string): string[] =>
   [...value.matchAll(MULTIPLES)].flatMap(([, namespace, times]) => {
@@ -728,6 +748,10 @@ function computeStepClass(
     const whole = wholeOf(one);
     return readsToken(tw, whole, token, property) ? whole : null;
   };
+  const multiple = multipleOf(tw.system, token);
+  if (multiple) {
+    return multipleClass(tw, parsed, multiple, wholeOf, base, property);
+  }
   if (parsed.kind === "arbitrary") {
     return made(`[${parsed.property}:var(${token})]`);
   }
@@ -746,6 +770,35 @@ function computeStepClass(
   const siblings = familyClasses(tw, family);
   cssOfMany(tw, siblings.map(wholeOf));
   return siblings.map(made).find((one) => one !== null) ?? null;
+}
+
+/**
+ * The class of a one-multiplier namespace's step (which the page has no
+ * variable for) in `parsed`'s shape, made whole by `wholeOf` (its variants
+ * and importance): the class Tailwind numbers so (`p-1`, which it prints
+ * `var(--spacing)`), or the arbitrary value Tailwind's own `--spacing(5)`;
+ * null where it doesn't write `property`, or `parsed` is of neither shape.
+ */
+function multipleClass(
+  tw: Tailwind,
+  parsed: Candidate,
+  multiple: { namespace: string; times: string },
+  wholeOf: (one: string) => string,
+  base: string,
+  property: string
+): string | null {
+  let one: string | null = null;
+  if (parsed.kind === "arbitrary") {
+    one = `[${parsed.property}:${multiple.namespace}(${multiple.times})]`;
+  } else if (parsed.kind === "functional" && parsed.root) {
+    one = `${parsed.root}-${multiple.times}${modifierOf(base)}`;
+  }
+  if (one === null) {
+    return null;
+  }
+  const whole = wholeOf(one);
+  cssOfMany(tw, [whole]);
+  return writesProperty(tw, whole, property) ? whole : null;
 }
 
 /** A class's modifier as written (`/50`), or nothing. */
@@ -803,6 +856,16 @@ const readsToken = (
     (one) =>
       reaches(one.property, property) &&
       tokensOf(tw, candidate, one).within.includes(token)
+  );
+
+/** Whether class `candidate` writes `property` (itself, a shorthand of it, or a logical name of it), whatever value. */
+const writesProperty = (
+  tw: Tailwind,
+  candidate: string,
+  property: string
+): boolean =>
+  (writtenBy(tw, candidate) ?? []).some((one) =>
+    reaches(one.property, property)
   );
 
 /** Whether class `candidate` writes `token` in any declaration: the step a written class stands for. */
