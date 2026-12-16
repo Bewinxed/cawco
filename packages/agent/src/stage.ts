@@ -198,13 +198,13 @@ import { z } from "zod";
 import type { AgentPorts } from "./agent-ports";
 import { drawPage } from "./artifact-picture";
 import { ensureBoundary } from "./boundary/ensure";
-import { listeners, workspaceNetworks } from "./boundary/sandboxes";
 import { agentServerStarted } from "./boundary/servers";
 import { excludeFromCheckout } from "./checkout-exclude";
 import { letGo, runFork, runPromise, runSync } from "./daemon-runtime";
 import { type MemoryNow, memoryNow } from "./machine-room";
 import {
   bridgeClosed,
+  portServed,
   reachWorkspace,
   workspaceReached,
 } from "./preview-bridge";
@@ -218,6 +218,7 @@ import {
   stagePids,
 } from "./preview-room";
 import { fromPromise } from "./rejected";
+import { serverRequest } from "./server-dial";
 import {
   buildFolderOf,
   buildRecord,
@@ -1136,10 +1137,9 @@ const askStage = Effect.fnUntraced(function* <T>(
         stage.hearers.add(alive);
         watchStage(stage, alive, watching.signal);
         try {
+          const { url, via } = serverRequest(reached, stage.port, path);
           const response = await fetchHeard(
-            reached === "host"
-              ? `http://127.0.0.1:${stage.port}${path}`
-              : `http://localhost:${stage.port}${path}`,
+            url,
             {
               signal,
               ...(body
@@ -1149,7 +1149,7 @@ const askStage = Effect.fnUntraced(function* <T>(
                     headers: { "content-type": "application/json" },
                   }
                 : {}),
-              ...(reached === "host" ? {} : { unix: reached }),
+              ...via,
             },
             alive
           ).catch(cut);
@@ -1338,44 +1338,15 @@ function crashed(stage: Stage, why: string): void {
   );
 }
 
-/** Whether something on the host's loopback accepts a connection on `port`: opened and closed, nothing sent. */
-const accepts = (port: number): Promise<boolean> =>
-  Bun.connect({
-    hostname: "127.0.0.1",
-    port,
-    socket: {
-      open: (socket) => {
-        socket.end();
-      },
-      data: () => undefined,
-    },
-  }).then(
-    () => true,
-    () => false
-  );
-
 /**
- * Whether a preview's server is up: a socket listens on its port in its
- * boundary's network (the network's own TCP tables, boundary/sandboxes.ts
- * `listeners`), or, where boundaries share the host's network (macOS), the
- * port accepts a connection. No request reaches the app: asking it for `/`
- * had the dashboard's dev server render its home page at every look, and a
- * look that waited a fixed time on a busy server killed a
- * working one as a crash. False when no boundary of its workspace runs.
+ * Whether a preview's server is up: something listens on its port
+ * (preview-bridge.ts `portServed`). No request reaches the app: asking it
+ * for `/` had the dashboard's dev server render its home page at every look,
+ * and a look that waited a fixed time on a busy server killed a working one
+ * as a crash.
  */
-async function listens(stage: Stage): Promise<boolean> {
-  const networks = await workspaceNetworks(stage.boundary.id);
-  const each = await Promise.all(
-    networks.map(async (network) =>
-      network === "host"
-        ? accepts(stage.port)
-        : (await listeners(network.inner)).some(
-            (socket) => socket.port === stage.port
-          )
-    )
-  );
-  return each.includes(true);
-}
+const listens = (stage: Stage): Promise<boolean> =>
+  portServed(stage.boundary.id, stage.port);
 
 /**
  * Whether the stage serves: a sheet's host answers {@link HEALTH_PATH} with
@@ -2442,7 +2413,9 @@ export async function drawServed(
   const release = viewing(stage);
   try {
     return await drawPage(
-      `http://127.0.0.1:${listener ? listener.port : stage.port}${ask.path}`,
+      listener
+        ? `http://127.0.0.1:${listener.port}${ask.path}`
+        : serverRequest("host", stage.port, ask.path).url,
       ask.width,
       ask.name,
       signal

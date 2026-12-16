@@ -50,6 +50,7 @@ import { type BrowserRecord, portsOf, readBrowser } from "./browser/state";
 import { letGo, runFork, runPromise, runSync } from "./daemon-runtime";
 import {
   closeBridge,
+  portServed,
   previewEnded,
   previewStarting,
   reachWorkspace,
@@ -57,6 +58,7 @@ import {
   workspaceGone,
 } from "./preview-bridge";
 import { asThrown, fromPromise } from "./rejected";
+import { type ServerReach, serverRequest, serverSocket } from "./server-dial";
 import {
   networkOf,
   sourceEnded,
@@ -292,13 +294,11 @@ export function stopPreview({
 const upstreamOf = async (
   instanceId: string,
   source: { port: number; stage?: unknown; workspace?: string }
-): Promise<{ unix: string } | "host"> => {
+): Promise<ServerReach> => {
   const network = networkOf(source);
-  if (network === undefined) {
-    return "host";
-  }
-  const reached = await reachWorkspace(instanceId, network, source.port);
-  return reached === "host" ? "host" : { unix: reached };
+  return network === undefined
+    ? "host"
+    : await reachWorkspace(instanceId, network, source.port);
 };
 
 /** The workspace networks the ports of the previews this process serves are in: each holds its boundary open (boundary/looks.ts `watchQuietBoundaries`). */
@@ -657,11 +657,15 @@ export function listenBrowsers(
 }
 
 /** Why a request to `source`'s port got no answer, in the down page's words. */
-const unanswered = (
-  source: { port: number; workspace?: string },
+const unanswered = async (
+  source: { port: number; stage?: unknown; workspace?: string },
   error: unknown
-): string =>
-  `port ${source.port}${source.workspace ? ` in workspace ${source.workspace}` : ""} didn't answer the agent's listener: ${causeOf(error)}`;
+): Promise<string> => {
+  const at = `port ${source.port}${source.workspace ? ` in workspace ${source.workspace}` : ""}`;
+  return (await portServed(networkOf(source), source.port))
+    ? `${at} didn't answer the agent's listener: ${causeOf(error)}`
+    : `nothing listens on ${at}, on 127.0.0.1 or ::1`;
+};
 
 /** A port source with the parts a start names, and none it leaves out. */
 const portSource = (
@@ -845,7 +849,7 @@ async function start(
           : downResponse("reach", 502, causeOf(error));
       }
     }
-    let upstream: Awaited<ReturnType<typeof upstreamOf>>;
+    let upstream: ServerReach;
     try {
       upstream = await upstreamOf(instanceId, source);
     } catch (error) {
@@ -859,24 +863,20 @@ async function start(
       boundedRead(
         PING_ASK_MS,
         fromPromise(async (signal) => {
-          const answer = await fetch(
-            upstream === "host"
-              ? `http://127.0.0.1:${source.port}/`
-              : `http://localhost:${source.port}/`,
-            {
-              method: "HEAD",
-              headers: { host: `localhost:${source.port}` },
-              redirect: "manual",
-              signal,
-              ...(upstream === "host" ? {} : { unix: upstream.unix }),
-            }
-          );
+          const { url, via } = serverRequest(upstream, source.port, "/");
+          const answer = await fetch(url, {
+            method: "HEAD",
+            headers: { host: `localhost:${source.port}` },
+            redirect: "manual",
+            signal,
+            ...via,
+          });
           await answer.body?.cancel();
         })
       ).pipe(Effect.result)
     );
     return heard._tag === "Failure" && !(heard.failure instanceof Unanswered)
-      ? serverDown(unanswered(source, asThrown(heard.failure)))
+      ? serverDown(await unanswered(source, asThrown(heard.failure)))
       : ok;
   };
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one path for a request's header rewriting, its stage's wake, its socket or fetch, and its answer's HTML injection.
@@ -961,7 +961,7 @@ async function start(
     if (asleep) {
       return asleep;
     }
-    let upstream: Awaited<ReturnType<typeof upstreamOf>>;
+    let upstream: ServerReach;
     try {
       upstream = await upstreamOf(instanceId, source);
     } catch (error) {
@@ -979,10 +979,7 @@ async function start(
     }
     const at = `${url.pathname}${url.search}`;
     if (request.headers.get("upgrade")?.toLowerCase() === "websocket") {
-      const ws =
-        upstream === "host"
-          ? `ws://127.0.0.1:${source.port}${at}`
-          : `ws+unix://${upstream.unix}:${at}`;
+      const ws = serverSocket(upstream, source.port, at);
       const socketRefused = await upgradePreview(request, server, ws, asked, {
         hop: "agent listener",
         instanceId,
@@ -993,19 +990,16 @@ async function start(
       });
       return socketRefused && socketRefusal(socketRefused);
     }
-    const ask = (): Promise<Response> =>
-      fetch(
-        upstream === "host"
-          ? `http://127.0.0.1:${source.port}${at}`
-          : `http://localhost:${source.port}${at}`,
-        {
-          method: request.method,
-          headers: asked,
-          body: request.body,
-          redirect: "manual",
-          ...(upstream === "host" ? {} : { unix: upstream.unix }),
-        }
-      );
+    const ask = (): Promise<Response> => {
+      const { url: to, via } = serverRequest(upstream, source.port, at);
+      return fetch(to, {
+        method: request.method,
+        headers: asked,
+        body: request.body,
+        redirect: "manual",
+        ...via,
+      });
+    };
     try {
       response = await ask();
     } catch (error) {
@@ -1025,7 +1019,7 @@ async function start(
         return again.answer;
       }
       if (again?.kind !== "answered") {
-        const why = unanswered(source, error);
+        const why = await unanswered(source, error);
         previewFailed("agent listener", instanceId, why);
         return serverDown(why);
       }
