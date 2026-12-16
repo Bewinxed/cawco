@@ -18,10 +18,11 @@
  * task of its own, and the next turn taken at once.
  */
 
-import { isWebKit } from "./tune-cascade";
 import { nextTask } from "./tune-slices";
 
-/** A frame this long leaves the page's timers due, whose changes the frames after it settle: they are waited for too. */
+/** Whether the engine is WebKit, which walks every layer when a style is asked for. One taken for another waits for no frame, and reads the same. */
+const isWebKit = (): boolean => navigator.vendor.startsWith("Apple");
+/** A wait this long had the page's own work in it, which leaves its timers due: the frames that settle their changes are waited for too. */
 const LONG_FRAME_MS = 200;
 /** The frame worth waiting for, ms: what is settled before it takes a third to all of it, and a task of Tune's may take 12.5. A changed frame takes 8 ms on the dashboard, 16 with 100 rows more in the rail, 45 with 400. */
 const DEAR_FRAME_MS = 14;
@@ -45,6 +46,16 @@ export const holdClock = (needed: () => boolean): void => {
   requestAnimationFrame(frame);
 };
 
+/** The page's next frame drawn, then a task: what the page changed is settled in its own step. Its next turn where it isn't shown, and draws none. */
+export const nextFrame = (): Promise<void> =>
+  document.hidden
+    ? nextTask()
+    : new Promise((resolve) => {
+        requestAnimationFrame(() => {
+          nextTask().then(resolve);
+        });
+      });
+
 /** The page's frames while a pick reads it. */
 export class PageFrames {
   /** How often anything changed since the last frame. */
@@ -59,9 +70,9 @@ export class PageFrames {
   /** A node of Tune's own, not drawn, changed to have styles computed ({@link settle}). */
   private readonly touched = document.createElement("cawco-tune-touched");
   private waited = 0;
-  /** The tasks that wait for the next frame, each told how long it took, ms. */
-  private waiting: ((ms: number) => void)[] = [];
-  private readonly waits = isWebKit(window);
+  /** The tasks that wait for the next frame. */
+  private waiting: (() => void)[] = [];
+  private readonly waits = isWebKit();
 
   /** `own`: what Tune draws its marks in. */
   constructor(own: Node) {
@@ -104,16 +115,16 @@ export class PageFrames {
     this.pick = 0;
     this.observer?.disconnect();
     this.observer = null;
-    this.taken()(0);
+    this.taken()();
   }
 
   /** What waits for a frame, taken: the next to wait is for another. */
-  private taken(): (ms: number) => void {
+  private taken(): () => void {
     const { waiting } = this;
     this.waiting = [];
-    return (ms) => {
+    return () => {
       for (const drawn of waiting) {
-        drawn(ms);
+        drawn();
       }
     };
   }
@@ -131,18 +142,18 @@ export class PageFrames {
       if (changes > 0) {
         this.cost = took;
       }
-      go(took);
+      go();
     };
     port2.postMessage(null);
   }
 
-  /** The next frame drawn, or the pick done with: how long the frame took, ms. */
-  private drawn(): Promise<number> {
+  /** The next frame drawn, or the pick done with. */
+  private drawn(): Promise<void> {
     return new Promise((resolve) => {
       if (this.observer) {
         this.waiting.push(resolve);
       } else {
-        resolve(0);
+        resolve();
       }
     });
   }
@@ -164,7 +175,9 @@ export class PageFrames {
     }
     if (this.cost >= DEAR_FRAME_MS && this.waited < WAITS && !document.hidden) {
       this.waited += 1;
-      const late = (await this.drawn()) > LONG_FRAME_MS;
+      const asked = performance.now();
+      await this.drawn();
+      const late = performance.now() - asked > LONG_FRAME_MS;
       while (late && this.changes > 0 && this.waited < WAITS) {
         this.waited += 1;
         await this.drawn();
