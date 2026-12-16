@@ -32,9 +32,10 @@
  *    at most {@link PART_RULES} rules, each its own task (K3).
  * 6. Freshness: the version (each sheet's identity, rule count, disabled
  *    flag and media) and the probe sheets still adopted (K6).
- * 7. Marking an element restyles it alone: while Tune picks, WebKit is kept
- *    from caching a `::selection` style on the page ({@link UNSELECTABLE}),
- *    which would have the next mark restyle everything under the element.
+ * 7. Marking an element restyles it alone: while Tune picks, the page's text
+ *    can't be selected ({@link UNSELECTABLE}), which keeps WebKit from
+ *    caching a `::selection` style that would have the next mark restyle
+ *    everything under the element.
  */
 
 import { isA } from "@cawco/core/realm";
@@ -57,6 +58,7 @@ import {
   writtenName,
 } from "./tune-cascade-names";
 import { atRest, subjectsOf, wholeOf } from "./tune-cascade-selectors";
+import { nextFrame } from "./tune-frames";
 import { nextTask, type Steps, sliced } from "./tune-slices";
 
 /** Where a probe sheet stands: a document, or a shadow root its own sheets style. */
@@ -132,6 +134,8 @@ interface PageSheet {
 export interface Built {
   /** Every custom property a page rule declares, tracked or not: a project without Tailwind takes its steps from these. */
   allCustoms: string[];
+  /** The selectors of the rules that make an element a size container, at rest. */
+  containers: readonly string[];
   /** Every tracked custom property: the closure through one-`var()` values, plus the names reads asked for. */
   customs: ReadonlySet<string>;
   declarations: Declaration[];
@@ -174,8 +178,8 @@ export interface Installed {
   stale: boolean;
 }
 
-/** Probe rules per parsed part: a part of 600 rules parses in about 30 ms at 4× in Chromium (K3). */
-const PART_RULES = 500;
+/** Probe rules per parsed part: a part of 600 rules parses in about 30 ms at 4× in Chromium (K3), one of 500 in 13 to 23 ms in WebKit at 1×. */
+const PART_RULES = 200;
 /** How many times a root mark the page strips is put back before Tune gives up on the root (K6: a sanitizer that strips it loops without end otherwise). */
 const MARK_TRIES = 3;
 
@@ -432,7 +436,14 @@ type Found =
   | { frames: Frame[]; kind: "slot"; sheet: string | null };
 
 /** The walk's first pass: every rule with relevant items, in page order. */
+/** Whether a rule's declarations may make what it styles a size container. */
+const makesContainer = (style: CSSStyleDeclaration): boolean =>
+  !["", "normal"].includes(style.getPropertyValue("container-type")) ||
+  style.getPropertyValue("container").includes("var(");
+
 class Walk {
+  /** The selectors, at rest, of the rules that make an element a size container. */
+  readonly containers = new Set<string>();
   readonly found: Found[] = [];
   readonly nonInheriting = new Set<string>();
   readonly unread: string[] = [];
@@ -440,8 +451,15 @@ class Walk {
 
   /** Visits a rule list; yields after each rule, so a driver can cut the walk into tasks. */
   *visit(list: CSSStyleSheet | CSSGroupingRule, at: Where): Steps<void> {
-    for (const rule of Array.from(list.cssRules)) {
+    // One at a time: a list taken whole makes every rule's object at once, 16 ms in WebKit for a built Tailwind sheet.
+    const { cssRules } = list;
+    for (let index = 0; index < cssRules.length; index += 1) {
       yield;
+      const rule = cssRules.item(index);
+      if (!rule) {
+        // Taken out while the page had its turn: the sheets are another version now, and built again.
+        return;
+      }
       const kind = kindOf(rule);
       switch (kind) {
         case "CSSStyleRule":
@@ -515,6 +533,9 @@ class Walk {
   private *style(rule: CSSStyleRule, at: Where): Steps<void> {
     const whole = wholeOf(rule.selectorText, at.parent);
     this.add(rule, "style", rule.selectorText, whole, at);
+    if (makesContainer(rule.style)) {
+      this.containers.add(atRest(whole));
+    }
     if (rule.cssRules.length > 0) {
       yield* this.visit(rule, {
         ...at,
@@ -534,6 +555,9 @@ class Walk {
       return;
     }
     this.add(rule, "nested", at.nested.at(-1) ?? at.parent, at.parent, at);
+    if (makesContainer(rule.style)) {
+      this.containers.add(atRest(at.parent));
+    }
   }
 
   private *imported(rule: CSSImportRule, at: Where): Steps<void> {
@@ -627,26 +651,40 @@ class Walk {
   }
 }
 
-/** The closure of tracked custom properties: every one a tracked declaration's one-`var()` value reaches, through custom properties' own one-`var()` values. */
-function closureOf(found: Found[], extra: Iterable<string>): Set<string> {
-  const items = found.flatMap((one) => (one.kind === "rule" ? one.items : []));
-  const byName = new Map<string, string[]>();
-  for (const item of items.filter((one) => one.name.startsWith("--"))) {
-    byName.set(item.name, [...(byName.get(item.name) ?? []), item.value]);
+/** `value` put last in the list `map` has under `key`. */
+const listUnder = <T>(map: Map<string, T[]>, key: string, value: T): void => {
+  const had = map.get(key);
+  if (had) {
+    had.push(value);
+  } else {
+    map.set(key, [value]);
   }
-  const work: string[] = [
-    ...extra,
-    ...items
-      .filter((one) => !one.name.startsWith("--"))
-      .flatMap((one) => varOf(one.value) ?? []),
-  ];
+};
+
+/** The closure of tracked custom properties: every one a tracked declaration's one-`var()` value reaches, through custom properties' own one-`var()` values. */
+function* closureOf(
+  found: Found[],
+  extra: Iterable<string>
+): Steps<Set<string>> {
+  const byName = new Map<string, string[]>();
+  const work: string[] = [...extra];
+  for (const one of found) {
+    yield;
+    for (const { name, value } of one.kind === "rule" ? one.items : []) {
+      const read = varOf(value);
+      if (read && name.startsWith("--")) {
+        listUnder(byName, name, read);
+      } else if (read) {
+        work.push(read);
+      }
+    }
+  }
   const out = new Set<string>();
   for (let name = work.pop(); name !== undefined; name = work.pop()) {
+    yield;
     if (!out.has(name)) {
       out.add(name);
-      work.push(
-        ...(byName.get(name) ?? []).flatMap((value) => varOf(value) ?? [])
-      );
+      work.push(...(byName.get(name) ?? []));
     }
   }
   return out;
@@ -832,10 +870,6 @@ class Writing {
     this.shadow = shadow;
   }
 
-  private listed(map: Map<string, Entry[]>, name: string, entry: Entry): void {
-    map.set(name, [...(map.get(name) ?? []), entry]);
-  }
-
   private declaration(d: Omit<Declaration, "id">): Declaration {
     const made = { ...d, id: this.declarations.length + 1 };
     this.declarations.push(made);
@@ -896,10 +930,10 @@ class Writing {
         }
       }
       if (entry.width) {
-        this.listed(this.widths, item.name, entry);
+        listUnder(this.widths, item.name, entry);
       }
       if (atRest(entry.whole) !== entry.whole) {
-        this.listed(this.pointed, item.name, entry);
+        listUnder(this.pointed, item.name, entry);
       }
       return [this.declaration({ ...item, entry, slot: null })];
     });
@@ -916,7 +950,7 @@ class Writing {
       entry.copied = false;
       entry.reason ??= made.uncopyable;
       for (const d of decls) {
-        this.listed(this.notCopied, d.name, entry);
+        listUnder(this.notCopied, d.name, entry);
       }
       return;
     }
@@ -938,7 +972,7 @@ function* finish(
   version: Version
 ): Steps<Built> {
   const doc = isA(root, "Document") ? root : root.ownerDocument;
-  const customs = closureOf(walk.found, extra);
+  const customs = yield* closureOf(walk.found, extra);
   const writing = new Writing(
     customs,
     doc.compatMode === "BackCompat",
@@ -958,16 +992,19 @@ function* finish(
   for (const one of [...LONGHANDS, ...customs, ...writing.allCustoms]) {
     writing.probes.add(probeOf(one));
   }
+  yield;
   const { rules } = writing;
   const parts: string[] = [];
   const partEntries: number[][] = [];
   for (let at = 0; at < rules.length; at += PART_RULES) {
+    yield;
     const slice = rules.slice(at, at + PART_RULES);
     parts.push(slice.map((one) => one.text).join("\n"));
     partEntries.push(slice.map((one) => one.number));
   }
   return {
     allCustoms: [...writing.allCustoms],
+    containers: [...walk.containers],
     customs,
     reads: writing.reads,
     declarations: writing.declarations,
@@ -1077,6 +1114,43 @@ export const flowTokenOf = (el: Element): Flow => {
   return flowOf(style.writingMode, style.direction);
 };
 
+/** An element's flow where it is a size container in the page now; null where it is none, or has left the page. */
+const containerFlow = (el: Element): Flow | null => {
+  const style = getComputedStyle(el);
+  return el.isConnected && style.containerType !== "normal"
+    ? flowOf(style.writingMode, style.direction)
+    : null;
+};
+
+/** The size containers of `root` now, each with its flow: those its rules may make (`selectors`) and those an inline style may. */
+function* containersIn(
+  root: Document,
+  selectors: readonly string[]
+): Steps<[Element, Flow][]> {
+  const seen = new Set<Element>();
+  const out: [Element, Flow][] = [];
+  for (const selector of [...selectors, '[style*="container"]']) {
+    yield;
+    let matched: Element[] = [];
+    try {
+      matched = [...root.querySelectorAll(selector)];
+    } catch {
+      // One this browser won't query: a pick that crosses its elements marks them.
+    }
+    for (const el of matched) {
+      if (!(seen.has(el) || el.hasAttribute(ROOT_MARK))) {
+        seen.add(el);
+        const flow = containerFlow(el);
+        if (flow) {
+          out.push([el, flow]);
+        }
+        yield;
+      }
+    }
+  }
+  return out;
+}
+
 /** The document's two roots, which carry the root mark while a probe sheet stands. */
 const rootsOf = (doc: Document): Element[] =>
   [doc.documentElement, doc.body].filter((one): one is HTMLElement =>
@@ -1091,9 +1165,9 @@ export const glideRule = (text: string): void => {
 };
 
 /**
- * No text of the page selectable while Tune picks, when it takes every
- * press: what keeps a pick's marks from restyling the page in WebKit.
- * Painting an ellipsis there resolves the line's `::selection`, selected or
+ * No text of the page selectable while Tune picks, in every engine: a press
+ * then picks and selects nothing. In WebKit it is also what keeps a pick's
+ * marks from restyling the page. Painting an ellipsis there resolves the line's `::selection`, selected or
  * not (LayoutIntegrationInlineContentPainter `paintEllipsis`), and caches
  * one on every ancestor (StyleResolver
  * `parentHighlightStyleIgnoringPendingUpdate`), made with no parent box. On
@@ -1103,15 +1177,12 @@ export const glideRule = (text: string): void => {
  * one that restyles every descendant (StyleTreeResolver `resolveElement`):
  * 900 ms for a rail of 11,600 elements. A line that can't be selected is
  * painted with no `::selection` resolved. What the page cached before, the
- * install's own restyle makes good. Editable text stays selectable
- * whatever this says (StyleAdjuster `adjustUsedUserSelect`).
+ * install's own restyle makes good. Editable text stays selectable in every
+ * engine whatever this says (css-ui-4 `user-select`: the used value there is
+ * always `contain`).
  */
 const UNSELECTABLE =
   "*{-webkit-user-select:none!important;user-select:none!important}";
-
-/** Whether `win`'s engine is WebKit: the one that caches a `::selection` so, and that walks every layer of the page when a style is asked for (tune-frames.ts). */
-export const isWebKit = (win: Window): boolean =>
-  win.navigator.vendor.startsWith("Apple");
 
 /** Every root's probe sheet: built, kept fresh, read only when fresh. */
 export class Cascade {
@@ -1123,7 +1194,7 @@ export class Cascade {
   /** The sheets each document adopts before its probe sheet's parts: the glide's, and {@link UNSELECTABLE}. */
   private readonly leads = new Map<
     Document,
-    { glide: CSSStyleSheet | null; unselectable: CSSStyleSheet | null }
+    { glide: CSSStyleSheet | null; unselectable: CSSStyleSheet }
   >();
   /** Whether a click on the page picks: {@link UNSELECTABLE} stands only then. */
   private picking = false;
@@ -1234,6 +1305,12 @@ export class Cascade {
         }
         sheets.push(sheet);
       }
+      // The install reads the roots' flow: what the page has pending is its frame's, not the install's.
+      await nextFrame();
+      // A shadow root's are marked by a pick that crosses them: reading them here would settle the sheet of the one installed before it.
+      const containers = isA(root, "Document")
+        ? await sliced(containersIn(root, built.containers))
+        : [];
       await nextTask();
       if (generation !== this.generation) {
         return null;
@@ -1242,13 +1319,17 @@ export class Cascade {
         // A sheet changed while this one was built: once more from the sheets as they stand.
         continue;
       }
-      return this.install(built, sheets);
+      return this.install(built, sheets, containers);
     }
     return null;
   }
 
-  /** One task (K3's order): both roots' flow read while style is clean, then the probe properties registered, every part adopted at once, the roots marked; no style read between. */
-  private install(built: Built, sheets: CSSStyleSheet[]): Installed | null {
+  /** One task (K3's order): both roots' flow read while style is clean, then the probe properties registered, every part adopted at once, the roots and the size containers marked; no style read between, so the page restyles once for all of it. */
+  private install(
+    built: Built,
+    sheets: CSSStyleSheet[],
+    containers: readonly (readonly [Element, Flow])[]
+  ): Installed | null {
     const { root } = built;
     const win = windowOf(root);
     if (!win) {
@@ -1273,6 +1354,12 @@ export class Cascade {
     for (const [el, flow] of flows) {
       if (el.getAttribute(ROOT_MARK) !== flow) {
         el.setAttribute(ROOT_MARK, flow);
+      }
+    }
+    for (const [el, flow] of containers) {
+      if (!el.hasAttribute(ROOT_MARK)) {
+        el.setAttribute(ROOT_MARK, flow);
+        this.pinned.add(el);
       }
     }
     if (isA(root, "Document")) {
@@ -1303,23 +1390,21 @@ export class Cascade {
     if (!leads) {
       leads = {
         glide: glideText ? made(glideText) : null,
-        unselectable: isWebKit(win) ? made(UNSELECTABLE) : null,
+        unselectable: made(UNSELECTABLE),
       };
-      if (leads.unselectable) {
-        leads.unselectable.disabled = !this.picking;
-      }
+      leads.unselectable.disabled = !this.picking;
       this.leads.set(doc, leads);
     }
-    return [leads.glide, leads.unselectable].filter((one) => one !== null);
+    return leads.glide
+      ? [leads.glide, leads.unselectable]
+      : [leads.unselectable];
   }
 
   /** Whether a click on the page picks from now on: its text is selectable again once it doesn't, where a drawing keeps the probe sheet standing. */
   picks(on: boolean): void {
     this.picking = on;
     for (const { unselectable } of this.leads.values()) {
-      if (unselectable) {
-        unselectable.disabled = !on;
-      }
+      unselectable.disabled = !on;
     }
   }
 
@@ -1416,13 +1501,10 @@ export class Cascade {
   pin(chain: readonly Element[]): boolean {
     const due = chain
       .filter((el) => !el.hasAttribute(ROOT_MARK))
-      .map((el) => {
-        const style = getComputedStyle(el);
-        return style.containerType === "normal"
-          ? null
-          : ([el, flowOf(style.writingMode, style.direction)] as const);
-      })
-      .filter((one) => one !== null);
+      .flatMap((el): [Element, Flow][] => {
+        const flow = containerFlow(el);
+        return flow ? [[el, flow]] : [];
+      });
     for (const [el, flow] of due) {
       el.setAttribute(ROOT_MARK, flow);
       this.pinned.add(el);
