@@ -4,61 +4,64 @@
    * the person up with nothing to open. On the leading side, the questions
    * open to them, those that block work first, each pressed to answer it
    * where it asks, then where the session left off (its last reply's first
-   * line, marked by its agent). On the other side, a changelog: what
-   * landed, the pull requests it opened or whose standing moved (live, from
-   * the board), the commits no request holds, and its tasks' moves, a list
-   * each. A commit a push sent to a request's branch is that request's: the
-   * request's head is the last commit pushed there.
+   * line). On the other side, a changelog: what landed, the pull requests it
+   * opened or whose standing moved (live, from the board), the commits no
+   * request holds, and its tasks' moves, a list each. A commit a push sent
+   * to a request's branch is that request's: the request's head is the last
+   * commit pushed there.
    *
-   * Every line is its kind's mark, its words, and, where it can stand more
-   * than one way, one chip of icons at its end: a request's review and its
-   * checks, a commit pushed or only on its machine, a task's stage left and
-   * stage now. What a chip or a mark says is its line's tooltip and part of
-   * its accessible name. One column where the room is narrow, in that order.
-   * Every line that opens somewhere is pressed whole. The card over the
-   * composer (RecapCard) and the line where it happened (SystemLine) both
-   * draw it.
+   * Every line is its kind's mark, its words, and, where it stands somewhere
+   * a person acts on, one chip at its end. Each mark carries its meaning
+   * drawn, with no legend (the owner's pin 10: "all the icons are
+   * meaningless here"): a request's mark is GitHub's for its state (open,
+   * draft, merged, closed), its chip a reviewer's thumb up or down and its
+   * checks as GitHub marks them (a check, a cross, a dot while they run); a
+   * commit is git's commit mark, and one not pushed carries git's outgoing
+   * arrow; a question work waits on is paused; a task's chip is the stage it
+   * left and the stage it reached, by their names, since a stage is a column
+   * its project names and no glyph reads for it. A state that is normal and
+   * perpetual (a request waiting for review, a commit pushed, a question work
+   * goes on without) draws no mark. What a chip or a mark says is its line's
+   * tooltip and part of its accessible name. One column where the room is
+   * narrow, in that order. Every line that opens somewhere is pressed whole.
+   * The card over the composer (RecapCard) and the line where it happened
+   * (SystemLine) both draw it.
    */
-  import {
-    referenceRuns,
-    type SessionMarkState,
-  } from "@cawco/core/reference-faces";
-  import { referenceIn } from "@cawco/core/references";
+  import { referenceRuns } from "@cawco/core/reference-faces";
   import type { ReturnRecap } from "@cawco/core/return-recap";
-  import { pullStanding, type SessionPull } from "@cawco/core/session-pulls";
+  import type { SessionPull } from "@cawco/core/session-pulls";
   import { returnRecapWords } from "@cawco/core/words/return-recap";
   import { sessionPullWords } from "@cawco/core/words/session-pulls";
   import type { Component } from "svelte";
-  import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
-  import type { GlyphStatus } from "#lib/components/ui/live-dot/glyph.js";
-  import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import {
+    IconApproved,
     IconArrowRight,
-    IconAsk,
-    IconCloudCheck,
-    IconCloudCross,
-    IconCloudUpload,
-    IconComment,
-    IconEye,
-    IconPenLine,
+    IconChangesRequested,
+    IconCommit,
+    IconPause,
     IconPullRequest,
-    IconStop,
-    IconSuccess,
+    IconPullRequestClosed,
+    IconPullRequestDraft,
+    IconPullRequestMerged,
+    IconReply,
+    IconStatusAlert,
+    IconStatusCheck,
+    IconStatusClose,
+    IconStatusPush,
+    IconStatusRunning,
+    IconTaskList,
   } from "#lib/icons.js";
+  import { loopInStep } from "#lib/platform/motion/in-step.svelte.js";
   import { cn } from "#lib/utils.js";
   import { stageLabel } from "../project-tasks";
   import RowFault from "../RowFault.svelte";
-  import { markLook } from "../reference-looks";
   import { followReference, referenceFace } from "../references";
   import { sessionHere } from "../session-here";
-  import { sessionAgentMark } from "../session-status";
   import { boardStore } from "../stores/board.svelte";
   import { besideHere } from "../tasks/beside-here";
-  import { markOf } from "../tasks/stage-look";
-  import { stageOfTask } from "../tasks/stage-looks.svelte";
   import { blocksWork, type WaitingRow } from "../waiting/rows";
   import { askOpenAt } from "./open-at.svelte";
 
@@ -81,22 +84,18 @@
     };
   } = $props();
 
-  /** A mark: a glyph in its ink, the kit's live glyph, or a session's harness's live mark. */
-  type Look =
-    | {
-        glyph: Component<{ class?: string }>;
-        /** A board column's own colour, for `text-(--stage-hue)`. */
-        hue?: string;
-        ink: string;
-      }
-    | { dot: GlyphStatus; tone?: "muted" }
-    | { agent: { agent: string | null; state: SessionMarkState } };
+  /** A mark: a glyph in its ink, breathing in step while what it says is running. */
+  interface Look {
+    glyph: Component<{ class?: string }>;
+    ink: string;
+    live?: boolean;
+  }
 
   /** One line: its mark, its words, where it stands, and where it opens. */
   interface Line {
     at: number;
-    /** Where it stands: its icons in one chip, a move's with an arrow between. */
-    chip?: { marks: Look[]; move?: boolean };
+    /** Where it stands: its marks in one chip, or a move's two stages by name. */
+    chip?: { marks: Look[] } | { from: string; to: string };
     /** A reply's words hold two lines. */
     clamp?: boolean;
     /** Why its last open did not go. */
@@ -104,7 +103,8 @@
     /** A page it opens, in a tab of its own. */
     href?: string;
     key: string;
-    lead: Look;
+    /** Its mark; none where its state is the normal one and its words say what it is. */
+    lead?: Look;
     /** Its press, where it opens in the dashboard. */
     open: (() => unknown) | null;
     /** What its chip, or its mark where it has none, says in words: its tooltip, and its accessible name's end. */
@@ -131,24 +131,6 @@
     glyph,
     ink: "text-tx-2",
   });
-  const TASK = markLook({ of: "task" }).glyph;
-  const COMMIT = markLook({ of: "commit" }).glyph;
-
-  /** Stage `name` of the task `task` links to, as its board column marks it: its own look, else its kind's, in the muted ink until its project's stages are read. */
-  const stageOf = (
-    task: string,
-    name: string
-  ): { look: Look; name: string } => {
-    const ref = referenceIn(task);
-    const stage = ref?.kind === "task" ? stageOfTask(ref.id, name) : null;
-    const look = stage ? markOf(stage) : null;
-    return {
-      name: stageLabel(name),
-      look: look
-        ? { glyph: look.glyph, ink: "text-(--stage-hue)", hue: look.hue }
-        : quiet(TASK),
-    };
-  };
 
   /** A record by its link: the dashboard's name for it, and its open. */
   function linked(link: string): Pick<Line, "open" | "words" | "fault"> {
@@ -173,13 +155,12 @@
   const inOrder = (lines: Line[]): Line[] =>
     lines.toSorted((a, b) => a.at - b.at);
 
-  const agent = $derived(sessionAgentMark(instanceId));
-  /** Where it left off: its mark plays no state, which the composer under the card shows. */
+  /** Where it left off: a message, its words the session's last reply. */
   const said = $derived(
     recap.reply
       ? [
           {
-            lead: { agent: { agent: agent.agent, state: "idle" } },
+            lead: quiet(IconReply),
             key: `reply:${recap.reply.record}`,
             at: recap.reply.at,
             words: recap.reply.line,
@@ -196,7 +177,7 @@
         const work = linked(one.work);
         return {
           ...work,
-          lead: { glyph: IconSuccess, ink: "text-success" },
+          lead: { glyph: IconStatusCheck, ink: "text-success" },
           key: one.work,
           at: one.at ?? 0,
           words: one.headline ?? work.words,
@@ -208,56 +189,61 @@
   const moved = $derived(
     inOrder(
       recap.moved.map((one): Line => {
-        const from = stageOf(one.task, one.from);
-        const to = stageOf(one.task, one.to);
+        const from = stageLabel(one.from);
+        const to = stageLabel(one.to);
         return {
           ...linked(one.task),
-          lead: quiet(TASK),
+          lead: quiet(IconTaskList),
           key: one.task,
           at: one.at ?? 0,
-          chip: { marks: [from.look, to.look], move: true },
-          state: returnRecapWords.moved(from.name, to.name),
+          chip: { from, to },
+          state: returnRecapWords.moved(from, to),
         };
       })
     )
   );
 
-  /** A request's review, then its checks, as the chip's icons: one icon once it ended, or while it is not read. */
-  /** A request's review as its chip's icon. */
-  const REVIEW: Record<NonNullable<SessionPull["review"]>, Look> = {
-    none: quiet(IconEye),
-    required: quiet(IconEye),
-    changes: { glyph: IconComment, ink: "text-needs" },
-    approved: { glyph: IconSuccess, ink: "text-success" },
+  /** A request's mark, GitHub's for its state: open, draft, merged or closed; the open one quiet until it is read. */
+  const pullLead = (pull: SessionPull): Look => {
+    switch (pull.state) {
+      case "merged":
+        return { glyph: IconPullRequestMerged, ink: "text-success" };
+      case "closed":
+        return quiet(IconPullRequestClosed);
+      case "draft":
+        return quiet(IconPullRequestDraft);
+      case "open":
+        return { glyph: IconPullRequest, ink: "text-live" };
+      case null:
+        return { glyph: IconPullRequest, ink: "text-tx-3" };
+    }
   };
-  /** A request's checks as its chip's live glyph. */
+  /** A reviewer's decision, where one was made: waiting for review is an open request's normal state, and draws none. */
+  const REVIEW: Partial<Record<NonNullable<SessionPull["review"]>, Look>> = {
+    approved: { glyph: IconApproved, ink: "text-success" },
+    changes: { glyph: IconChangesRequested, ink: "text-caution" },
+  };
+  /** Its checks as GitHub marks them. */
   const CHECKS: Record<NonNullable<SessionPull["checks"]>, Look> = {
-    green: { dot: "done" },
-    red: { dot: "failed" },
-    pending: { dot: "working" },
+    green: { glyph: IconStatusCheck, ink: "text-success" },
+    red: { glyph: IconStatusClose, ink: "text-danger" },
+    pending: { glyph: IconStatusRunning, ink: "text-caution", live: true },
   };
+  /** An open or draft request's chip: its review, where decided, then its checks; a request the hub could not read, the alert alone; an ended one, none. */
   const pullMarks = (pull: SessionPull): Look[] => {
-    const standing = pullStanding(pull);
-    if (standing === "merged") {
-      return [{ dot: "done" }];
+    if (pull.state === null) {
+      return pull.problem === null
+        ? []
+        : [{ glyph: IconStatusAlert, ink: "text-danger" }];
     }
-    if (standing === "closed") {
-      return [quiet(IconStop)];
+    if (pull.state === "merged" || pull.state === "closed") {
+      return [];
     }
-    if (standing === "reading") {
-      return [{ dot: "loading", tone: "muted" }];
-    }
-    if (standing === "unread") {
-      return [{ glyph: IconCloudCross, ink: "text-danger" }];
-    }
-    const review =
-      pull.state === "draft"
-        ? quiet(IconPenLine)
-        : REVIEW[pull.review ?? "none"];
-    const checks = pull.checks ? CHECKS[pull.checks] : null;
-    return checks ? [review, checks] : [review];
+    const review = REVIEW[pull.review ?? "none"];
+    const checks = pull.checks ? CHECKS[pull.checks] : undefined;
+    return [review, checks].filter((one): one is Look => one !== undefined);
   };
-  /** Where a request stands, as its chip's icons say it: an open one's review and checks, its state alone otherwise. */
+  /** Where a request stands, as its marks say it: an open one's review and checks, its state alone otherwise. */
   const pullWords = (pull: SessionPull): string[] =>
     pull.state === "open"
       ? [
@@ -304,35 +290,36 @@
         ...pullWords(pull),
         ...(holds > 0 ? [returnRecapWords.holds(holds)] : []),
       ].join(", ");
+      const marks = pullMarks(pull);
       return {
-        lead: quiet(IconPullRequest),
+        lead: pullLead(pull),
         key: pull.url,
         at: pull.ownedAt,
         words: pull.title || pull.ref,
         href: pull.url,
-        chip: { marks: pullMarks(pull) },
+        ...(marks.length > 0 ? { chip: { marks } } : {}),
         state: words.charAt(0).toUpperCase() + words.slice(1),
         open: null,
         fault: null,
       };
     })
   );
-  /** The commits no request holds. */
+  /** The commits no request holds: one not pushed carries git's outgoing arrow. */
   const commits = $derived(
     (recap.commits ?? [])
       .filter((one) => !(one.pushedTo && held.has(one.pushedTo)))
       .map((one, n): Line => ({
-        lead: quiet(COMMIT),
+        lead: quiet(IconCommit),
         key: `commit:${one.sha ?? n}`,
         at: one.at,
         words: one.subject,
-        chip: {
-          marks: [
-            one.pushedTo
-              ? { glyph: IconCloudCheck, ink: "text-success" }
-              : { glyph: IconCloudUpload, ink: "text-caution" },
-          ],
-        },
+        ...(one.pushedTo
+          ? {}
+          : {
+              chip: {
+                marks: [{ glyph: IconStatusPush, ink: "text-caution" }],
+              },
+            }),
         state: one.pushedTo
           ? returnRecapWords.pushedTo(one.pushedTo)
           : returnRecapWords.notPushed,
@@ -341,13 +328,13 @@
         fault: null,
       }))
   );
-  /** What waits on them now, those work waits on first; on the transcript's line, as it waited when the recap was drawn. */
+  /** What waits on them now, those work waits on first, paused; on the transcript's line, as it waited when the recap was drawn. */
   const asked = $derived(
     (waits?.rows ?? [])
       .map((row): Line & { blocks: boolean } => {
         const blocks = blocksWork(row);
         return {
-          lead: blocks ? { dot: "needs" } : quiet(IconAsk),
+          ...(blocks ? { lead: { glyph: IconPause, ink: "text-needs" } } : {}),
           key: row.key,
           at: 0,
           words: row.words,
@@ -366,7 +353,6 @@
       ? []
       : recap.waiting.map((link): Line => ({
           ...linked(link),
-          lead: quiet(IconAsk),
           key: link,
           at: 0,
           state: returnRecapWords.waited,
@@ -386,19 +372,12 @@
 
 <!-- A mark, in a 16px box. -->
 {#snippet look(mark: Look)}
-  {#if "agent" in mark}
-    <AgentMark
-      agent={mark.agent.agent ?? ""}
-      bare
-      size="dot"
-      state={mark.agent.state}
-    />
-  {:else if "dot" in mark}
-    <LiveDot status={mark.dot} tone={mark.tone} />
-  {:else}
-    <span class="contents" style:--stage-hue={mark.hue}
+  {#if mark.live}
+    <span class="breathe loops contents" {@attach loopInStep}
       ><mark.glyph class="block size-icon-16 {mark.ink}" /></span
     >
+  {:else}
+    <mark.glyph class="block size-icon-16 {mark.ink}" />
   {/if}
 {/snippet}
 
@@ -410,12 +389,15 @@
     class="flex h-lh w-icon-16 flex-none items-center"
     {@attach anchor(one.chip ? `${one.key}:lead` : one.key)}
   >
-    {@render look(one.lead)}
+    {#if one.lead}
+      {@render look(one.lead)}
+    {/if}
   </span>
   <span
     class={cn(
-      "min-w-0 flex-auto self-baseline text-pretty wrap-break-word",
-      one.clamp && "line-clamp-2"
+      "min-w-0 self-baseline text-pretty wrap-break-word",
+      one.clamp && "line-clamp-2",
+      !one.chip && "col-span-2"
     )}
     ><bdi>{one.words}</bdi>{#if one.state}<span class="sr-only"
         >, {one.state}</span
@@ -426,19 +408,25 @@
       aria-hidden="true"
       class={chipVariants({
         variant: "state",
-        class:
-          "pointer-events-none -my-space-1 flex-none gap-space-1 px-space-1",
+        class: cn(
+          "pointer-events-none -my-space-1 gap-space-1 justify-self-start",
+          // A move's names share the line's baseline; its marks centre on its first line.
+          "marks" in one.chip ? "px-space-1" : "self-baseline px-space-2"
+        ),
       })}
       {@attach anchor(one.key)}
     >
-      {#each one.chip.marks as mark, n (n)}
-        {#if one.chip.move && n > 0}
-          <IconArrowRight class="block size-icon-16 text-tx-3" />
-        {/if}
-        <span class="grid size-icon-16 place-items-center"
-          >{@render look(mark)}</span
-        >
-      {/each}
+      {#if "marks" in one.chip}
+        {#each one.chip.marks as mark, n (n)}
+          <span class="grid size-icon-16 place-items-center"
+            >{@render look(mark)}</span
+          >
+        {/each}
+      {:else}
+        <span class="text-tx-2">{one.chip.from}</span>
+        <IconArrowRight class="block size-icon-16 text-tx-3" />
+        <span class="text-tx">{one.chip.to}</span>
+      {/if}
     </span>
   {/if}
 {/snippet}
@@ -447,7 +435,7 @@
   {#if one.href}
     <a
       {...tip}
-      class="focus-inset press-tint -mx-space-2 flex items-start gap-space-2 rounded-sm px-space-2 py-space-1 text-start text-tx no-underline"
+      class="focus-inset press-tint -mx-space-2 row-cells items-start rounded-sm px-space-2 py-space-1 text-start text-tx no-underline"
       data-recap-open
       href={one.href}
       rel="noopener noreferrer"
@@ -458,7 +446,7 @@
   {:else if one.open}
     <button
       {...tip}
-      class="focus-inset press-tint -mx-space-2 flex items-start gap-space-2 rounded-sm border-none bg-transparent px-space-2 py-space-1 text-start text-inherit text-tx"
+      class="focus-inset press-tint -mx-space-2 row-cells items-start rounded-sm border-none bg-transparent px-space-2 py-space-1 text-start text-inherit text-tx"
       data-recap-open
       onclick={one.open}
       type="button"
@@ -466,21 +454,23 @@
       {@render face(one)}
     </button>
   {:else}
-    <div {...tip} class="flex items-start gap-space-2 py-space-1 text-tx">
+    <div {...tip} class="row-cells items-start py-space-1 text-tx">
       {@render face(one)}
     </div>
   {/if}
 {/snippet}
 
 <!-- Lines of one kind, each pressed whole where it opens somewhere, its
-     state's words over its chip on hover and focus. -->
+     state's words over its chip on hover and focus: the list owns its
+     columns (mark, words, chip), so its chips start on one edge, and each
+     list's words keep the room its own chips leave. -->
 {#snippet lines(list: Line[], name?: string, ink = "text-tx")}
   <ol
     aria-label={name}
-    class="m-0 flex list-none flex-col gap-space-1 p-0 {ink}"
+    class="m-0 rows-grid list-none gap-x-space-2 gap-y-space-1 p-0 {ink}"
   >
     {#each list as one (one.key)}
-      <li class="flex flex-col">
+      <li class="row-cells [&>*]:col-span-full">
         {#if one.state}
           <Tip anchor={anchors[one.key]} label={one.state} lazy side="top">
             {#snippet children(tip)}
@@ -508,6 +498,7 @@
     style:--recap-cols={changes.length > 0 && questions.length + said.length > 0
       ? "minmax(0, 1fr) minmax(0, 1fr)"
       : "minmax(0, 1fr)"}
+    style:--row-cols="var(--spacing-icon-16) minmax(0, 1fr) auto"
     {@attach highlight({ rows: "[data-recap-open]" })}
   >
     {#if questions.length + said.length > 0}
@@ -516,7 +507,7 @@
           {@render lines(questions, returnRecapWords.questions)}
         {/if}
         {#if said.length > 0}
-          <!-- What the session said needs no name: its agent's mark leads each line. -->
+          <!-- What the session said needs no name: the message mark leads it. -->
           {@render lines(said, undefined, "text-tx-2")}
         {/if}
       </div>

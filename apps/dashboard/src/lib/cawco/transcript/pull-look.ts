@@ -1,7 +1,6 @@
 /**
  * How a pull or merge request a session owns looks by where it stands
- * (core `pullStanding`), wherever it is drawn: the tray's chip
- * (DelegateTray) and the recap's changelog (RecapRecords). A reviewer's ask
+ * (core `pullStanding`) on the tray's chip (DelegateTray). A reviewer's ask
  * for changes waits on the person, failing checks or a failed read fail,
  * running checks are live, an approval is done; waiting for review, a draft
  * and a read not made yet are quiet.
