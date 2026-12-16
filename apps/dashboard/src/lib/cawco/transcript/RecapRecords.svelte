@@ -195,7 +195,6 @@
           ...work,
           key: landingId(one),
           at: one.at ?? 0,
-          words: one.headline ?? work.words,
         };
       })
     )
@@ -418,7 +417,7 @@
 
   /**
    * Sections split across two balanced desk columns (`@tiles-pair`):
-   * - Narrative / action column: Open questions, then Landed headlines.
+   * - Narrative / action column: Open questions, then what Landed, by its work's title.
    * - Status changelog column: Pull requests, Commits, Tasks.
    * When only changelog sections exist (e.g. a quiet night with PRs and
    * commits), the first section takes the wider leading column and the rest
