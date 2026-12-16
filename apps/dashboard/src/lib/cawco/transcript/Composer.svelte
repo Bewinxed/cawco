@@ -1049,7 +1049,8 @@
          one over the other and the ask's room is what it leaves
          (GrownAsk `over`). It is shown whole, up to the room over the
          composer (`--recap-room`, the box's own height less what it stands
-         on, never under half of it), and scrolls past that. -->
+         on, never under half of it, less a step under it and a step clear
+         of the top), and scrolls past that. -->
     <div
       data-slot="recaps"
       class="col-start-1 row-start-1 not-group-data-flush/dock:desk:ms-space-1 not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-space-3 not-group-data-flush/dock:max-desk:w-auto pointer-events-none @container-size flex min-h-0 w-composer-w shrink grow basis-0 flex-col justify-end transition-fade-show group-data-drawing/dock:invisible group-data-drawing/dock:opacity-0 group-data-drawing/dock:transition-fade-hide"
