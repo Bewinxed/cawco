@@ -36,6 +36,7 @@ import {
 import { tuneFaceWords, tuneWords } from "@cawco/core/words/tune";
 import { inTop, rectOf } from "./frames";
 import { coveredByFloat, onFloats } from "./top-layer";
+import { holdClock } from "./tune-frames";
 
 /** Pointer travel in px per design-system step while dragging a handle. */
 const STEP_PX = 12;
@@ -2143,6 +2144,7 @@ export function tuneMarks(
     });
     settling = observer;
     observer.observe(edge);
+    holdClock(() => settling === observer);
   };
 
   /** How far each label is moved from where it belongs. */
@@ -2615,6 +2617,7 @@ export function tuneMarks(
     });
     laidOut = observer;
     observer.observe(target);
+    holdClock(() => laidOut === observer && target.isConnected);
   };
 
   onFloats(() => {
