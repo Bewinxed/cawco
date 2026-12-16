@@ -15,16 +15,17 @@
 
 import { machineLabel } from "@cawco/core/machine-names";
 import { isOneOf } from "@cawco/core/one-of";
-import type { SessionPlan } from "@cawco/core/plan";
+import type { PlanStep, SessionPlan } from "@cawco/core/plan";
+import type { ReferenceStanding } from "@cawco/core/reference-faces";
 import {
   commitReference,
   fileReference,
   type ReferenceKind,
   referenceParts,
 } from "@cawco/core/references";
+import type { StageKind } from "@cawco/core/views";
 import { planWords } from "@cawco/core/words/plan";
 import { SvelteMap } from "svelte/reactivity";
-import type { GlyphStatus } from "#lib/components/ui/live-dot/glyph.js";
 import { hub } from "#lib/platform/hub.js";
 import { hubData, type Refused } from "#lib/platform/hub-read.js";
 import { conversationHref } from "./links";
@@ -74,39 +75,34 @@ export interface Thing {
   /** Its peek's lines under the label: its facts, in words. */
   peek: string[];
   place: ThingPlace;
-  /** Its share done as the kit's progress bar (a plan's steps), the chip's trail in place of "k of n". */
-  progress?: { done: number; total: number } | null;
-  /** Its state in a word or two: a task's stage, ticked or not, k of n, a step's status; its chip says it for a screen reader. */
-  state: string | null;
-  /**
-   * Its state as the kit's status glyph (ui/live-dot), the chip's trail in
-   * place of the word (the owner's pins on "Doing" and "Offline": "status
-   * icons, we already have these instead of wordmarks"); none: the word.
-   */
-  status?: ThingStatus | null;
+  /** How it stands: a task's stage, ticked or not, a plan's share done, a step's status; null: it has no state. */
+  standing: ReferenceStanding | null;
 }
 
-/** A state as the kit's status glyph, its ink the status's own unless `tone` says. */
-export interface ThingStatus {
-  glyph: GlyphStatus;
-  tone?: "muted" | "live" | "accent" | "needs" | "success" | "danger";
-}
+type StandingGlyph = Extract<ReferenceStanding, { as: "glyph" }>["glyph"];
+
+/** A standing drawn as the kit's status glyph, `words` what it says. */
+const glyphed = (
+  words: string,
+  glyph: StandingGlyph,
+  live = false
+): ReferenceStanding => ({ as: "glyph", glyph, live, words });
 
 /** A task stage's kind as its status glyph. */
-const STAGE_STATUS: Record<string, ThingStatus> = {
-  todo: { glyph: "queued" },
-  active: { glyph: "working" },
-  waiting: { glyph: "idle" },
-  you: { glyph: "needs" },
-  done: { glyph: "done" },
-  dropped: { glyph: "idle" },
+const STAGE_GLYPH: Record<StageKind, StandingGlyph> = {
+  todo: "queued",
+  active: "working",
+  waiting: "idle",
+  you: "needs",
+  done: "done",
+  dropped: "idle",
 };
 
-/** A plan step's status as its status glyph. */
-const STEP_STATUS: Record<string, ThingStatus> = {
-  pending: { glyph: "queued" },
-  in_progress: { glyph: "working" },
-  completed: { glyph: "done" },
+/** A plan step's status as its words and its status glyph. */
+const STEP_STANDING: Record<PlanStep["status"], ReferenceStanding> = {
+  pending: glyphed("To do", "queued"),
+  in_progress: glyphed("Under way", "working"),
+  completed: glyphed("Done", "done"),
 };
 
 /** A routine as the hub answers it. */
@@ -174,7 +170,7 @@ const answeredOpens = new SvelteMap<string, Opens | null>();
  */
 const inItem = (item: WorkItem): Thing => ({
   label: "",
-  state: null,
+  standing: null,
   peek: [item.title],
   place: {
     href: conversationHref(item.instanceId, boardStore.instanceIndex),
@@ -194,7 +190,7 @@ const opened = (opens: Opens): Thing => {
     case "session":
       return {
         label: "",
-        state: null,
+        standing: null,
         peek: [],
         place: {
           href: conversationHref(opens.instanceId, boardStore.instanceIndex),
@@ -203,7 +199,7 @@ const opened = (opens: Opens): Thing => {
     case "artifact":
       return {
         label: "",
-        state: null,
+        standing: null,
         peek: [],
         place: { artifact: opens.artifactId },
       };
@@ -213,7 +209,7 @@ const opened = (opens: Opens): Thing => {
       );
       return {
         label: "",
-        state: null,
+        standing: null,
         peek: machine ? [machineLabel(machine.hostname)] : [],
         place: { machines: opens.machineId },
       };
@@ -242,14 +238,8 @@ const planOf = (session: string): SessionPlan | null | undefined =>
     hubData(hub.api.instances({ id: session }).plan.get(), statusOf)
   );
 
-const STEP_WORDS: Record<string, string> = {
-  pending: "To do",
-  in_progress: "Under way",
-  completed: "Done",
-};
-
-const TICKED = "Done";
-const UNTICKED = "To do";
+const TICKED = glyphed("Done", "done");
+const UNTICKED = glyphed("To do", "queued");
 
 /** What a plan is called: its first step's words, else Plan. */
 const planName = (plan: SessionPlan): string =>
@@ -271,7 +261,7 @@ const READS: Record<ThingKind, (id: string) => Thing | null | undefined> = {
     return project
       ? {
           label: project.name,
-          state: null,
+          standing: null,
           peek: project.links,
           place: { href: projectHref(id) },
         }
@@ -282,11 +272,10 @@ const READS: Record<ThingKind, (id: string) => Thing | null | undefined> = {
     return machine
       ? {
           label: machineLabel(machine.hostname),
-          state: machine.status === "online" ? "Online" : "Offline",
-          status:
+          standing:
             machine.status === "online"
-              ? { glyph: "idle", tone: "live" }
-              : { glyph: "away" },
+              ? glyphed("Online", "idle", true)
+              : glyphed("Offline", "away"),
           peek: [machine.hostname],
           place: { machines: id },
         }
@@ -304,8 +293,11 @@ const READS: Record<ThingKind, (id: string) => Thing | null | undefined> = {
     }
     return {
       label: view.title,
-      state: stageLabel(view.stage),
-      status: view.kind ? STAGE_STATUS[view.kind] : null,
+      // A stage the project's stages.md names no longer has no kind: it stands still.
+      standing: glyphed(
+        stageLabel(view.stage),
+        view.kind ? STAGE_GLYPH[view.kind] : "idle"
+      ),
       peek: [
         `${view.id} in ${projectsStore.project(project)?.name ?? project}`,
         view.description.split("\n").find((line) => line.trim()) ?? "",
@@ -330,8 +322,7 @@ const READS: Record<ThingKind, (id: string) => Thing | null | undefined> = {
     return found
       ? {
           label: found.text,
-          state: found.done ? TICKED : UNTICKED,
-          status: found.done ? { glyph: "done" } : { glyph: "queued" },
+          standing: found.done ? TICKED : UNTICKED,
           peek: [`${view.id}: ${view.title}`],
           place: {
             href: `${projectHref(project)}?task=${encodeURIComponent(task)}&todo=${encodeURIComponent(todo)}`,
@@ -348,15 +339,17 @@ const READS: Record<ThingKind, (id: string) => Thing | null | undefined> = {
     const { done, total } = planProgress(plan);
     return {
       label: planName(plan),
-      state: total > 0 ? `${done} of ${total}` : null,
-      progress: total > 0 ? { done, total } : null,
+      standing:
+        total > 0
+          ? { as: "share", done, total, words: `${done} of ${total}` }
+          : null,
       peek: plan.steps
         .filter((step) => step.depth === 0)
         .slice(
           0,
           /* @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows */ 3
         )
-        .map((step) => `${STEP_WORDS[step.status] ?? ""}: ${step.content}`),
+        .map((step) => `${STEP_STANDING[step.status].words}: ${step.content}`),
       place: { plan: id },
     };
   },
@@ -374,8 +367,7 @@ const READS: Record<ThingKind, (id: string) => Thing | null | undefined> = {
     return step
       ? {
           label: step.content,
-          state: STEP_WORDS[step.status] ?? null,
-          status: STEP_STATUS[step.status] ?? null,
+          standing: STEP_STANDING[step.status],
           peek: [planName(plan)],
           place: { plan: session, step: stepId },
         }
@@ -401,10 +393,9 @@ const READS: Record<ThingKind, (id: string) => Thing | null | undefined> = {
     return routine.projectId
       ? {
           label: routine.name,
-          state: routine.enabled ? "On" : "Paused",
-          status: routine.enabled
-            ? { glyph: "idle", tone: "live" }
-            : { glyph: "away" },
+          standing: routine.enabled
+            ? glyphed("On", "idle", true)
+            : glyphed("Paused", "away"),
           peek: [routine.prompt.split("\n")[0] ?? ""].filter(Boolean),
           place: {
             href: `${projectHref(routine.projectId)}?view=routines&routine=${encodeURIComponent(id)}`,

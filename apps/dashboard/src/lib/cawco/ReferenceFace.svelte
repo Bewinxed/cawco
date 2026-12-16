@@ -2,7 +2,7 @@
   /**
    * Every reference chip (`[label](cawco:<kind>/<id>)`, core references.ts)
    * as the kit's chip (ui/chip `Chip`, `inline`): its mark in the lead, its
-   * words as the name, its state in the trail, on the element its caller
+   * words as the name, how it stands in the trail, on the element its caller
    * asks for (a button, a link, or a span inside a control pressed for
    * itself). It reads no fleet: the dashboard's chips hand it what they read
    * of the store, and a page of another origin (a decision page's words)
@@ -13,26 +13,25 @@
    * mark (`agent`, ui/agent-mark, bare: the chip is its tile), or `mark`
    * drawn whole in the lead's box.
    */
-  import type { SessionMarkState } from "@cawco/core/reference-faces";
+  import type {
+    ReferenceStanding,
+    SessionMarkState,
+  } from "@cawco/core/reference-faces";
   import type { Component, Snippet } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
   import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
   import { Chip } from "#lib/components/ui/chip/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { Progress } from "#lib/components/ui/progress/index.js";
-  import type { ThingStatus } from "./reference-things.svelte";
 
   let {
     ref = $bindable(),
     as = "button",
     words,
-    state = null,
-    stateClass = "text-tx-2",
+    standing = null,
     glyph: Glyph,
     agent,
     mark,
-    status = null,
-    progress = null,
     ...rest
   }: HTMLAttributes<HTMLElement> & {
     ref?: HTMLElement;
@@ -41,18 +40,12 @@
     href?: string;
     type?: "button";
     words: string;
-    /** Its state after its words (a task's stage); none: nothing. */
-    state?: string | null;
-    /** The classes its state takes. */
-    stateClass?: string;
+    /** How it stands, in the trail: a status glyph or a progress bar, its words kept for a screen reader; none: no trail. */
+    standing?: ReferenceStanding | null;
     glyph?: Component<{ class?: string; "data-lead-glyph"?: boolean }>;
     /** A session's: its harness (null: the neutral mark) and what its mark plays. */
     agent?: { agent: string | null; state: SessionMarkState };
     mark?: Snippet;
-    /** Its state as the kit's status glyph in the trail, the word kept for a screen reader. */
-    status?: ThingStatus | null;
-    /** Its share done as the kit's progress bar in the trail, "k of n" kept for a screen reader. */
-    progress?: { done: number; total: number } | null;
   } = $props();
 </script>
 
@@ -66,19 +59,21 @@
   {/if}
 {/snippet}
 
-{#snippet stateWords()}
-  {#if status}
-    <LiveDot aria-hidden="true" status={status.glyph} tone={status.tone} />
-    <span class="sr-only" data-slot="state">{state}</span>
-  {:else if progress}
-    <Progress
-      aria-label={state ?? undefined}
-      max={progress.total}
-      steps={progress.total}
-      value={progress.done}
+{#snippet standingMark()}
+  {#if standing?.as === "glyph"}
+    <LiveDot
+      aria-hidden="true"
+      status={standing.glyph}
+      tone={standing.live ? "live" : undefined}
     />
-  {:else}
-    <span data-slot="state" class={stateClass}>{state}</span>
+    <span class="sr-only" data-slot="state">{standing.words}</span>
+  {:else if standing}
+    <Progress
+      aria-label={standing.words}
+      max={standing.total}
+      steps={standing.total}
+      value={standing.done}
+    />
   {/if}
 {/snippet}
 
@@ -86,7 +81,7 @@
   {as}
   lead={mark || agent || Glyph ? leadMark : undefined}
   name={words}
-  trail={state ? stateWords : undefined}
+  trail={standing ? standingMark : undefined}
   variant="inline"
   bind:ref
   {...rest}

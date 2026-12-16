@@ -2,10 +2,15 @@
   /**
    * The parts every chip lays out in one order (the owner's pick on the
    * reusable chip, 2026-12-05: "Lead and trail"): the lead before the name,
-   * for its mark or icon, in a box of the look's mark size; the name, the
-   * chip's own text and the one part that truncates; the trail after it,
-   * for its state or count ("Online", "1 of 3"), or an end control the chip
-   * carries (an attachment's remove), never cut. Written once here, for this
+   * for the icon of the kind of thing it is (a pull request, a commit), in
+   * a box of the look's mark size; the name, the thing's title in words and
+   * the one part that truncates; the trail after it, for how the thing
+   * stands, a mark and never words (a status glyph, a progress bar, its
+   * words for a screen reader), or a count, a size or an end control the
+   * chip carries (an attachment's remove), never cut. Any of them may be
+   * left out, the lead where a heading over the chip already names the kind
+   * (the owner's rule, 2026-12-16: "icon | title | status", "the STATUS slot
+   * is ICON ONLY"). Written once here, for this
    * component and for a chip a field builds in script (MentionField's atoms,
    * `chipParts`), so every chip lines up the same way.
    */
@@ -93,9 +98,9 @@
     name: string;
     /** The end of the name kept whole as the rest truncates (a file's extension), taken off `name`'s end. */
     keep?: string;
-    /** Its mark or icon, in the lead's box. */
+    /** The icon of the kind of thing it is, in the lead's box. */
     lead?: Snippet;
-    /** Its state, count or end control, after the name. */
+    /** How it stands as a mark, its count or its end control, after the name. */
     trail?: Snippet;
     /** A span's press on its lead and name (`as` "span"): they become its one button. */
     onpress?: () => void;

@@ -66,12 +66,38 @@ export type ReferenceMark =
   | { of: "routine" }
   | { of: "event" };
 
+/** The status glyphs a thing's standing draws as (a subset of the dashboard's `GlyphStatus`). */
+const STANDING_GLYPHS = [
+  "idle",
+  "away",
+  "working",
+  "needs",
+  "queued",
+  "done",
+] as const;
+type StandingGlyph = (typeof STANDING_GLYPHS)[number];
+
+/**
+ * How a thing stands, its chip's trail: a status glyph or its share done as
+ * a bar, never words (the owner's rule, 2026-12-16: "the STATUS slot is
+ * ICON ONLY"). `words` say it to a screen reader and in the chip's peek.
+ */
+export type ReferenceStanding =
+  | {
+      as: "glyph";
+      glyph: StandingGlyph;
+      /** On now (a machine online, a routine on): the glyph in the live ink. */
+      live: boolean;
+      words: string;
+    }
+  | { as: "share"; done: number; total: number; words: string };
+
 /** A reference's face: what its chip shows, as the dashboard reads it now. */
 export interface ReferenceFace {
   /** Its mark before its words; null: none. */
   mark: ReferenceMark | null;
-  /** Its state after its words (a task's stage, a step's status); null: none. */
-  state: string | null;
+  /** How it stands, after its words (a task's stage, a step's status); null: none. */
+  standing: ReferenceStanding | null;
   /** Its whole name, its tip and its accessible name; null: its words. */
   title: string | null;
   /** Its words; null: the link's written label. */
@@ -123,21 +149,42 @@ function markOf(value: unknown): ReferenceMark | null | undefined {
   }
 }
 
+function standingOf(value: unknown): ReferenceStanding | null | undefined {
+  if (value === null) {
+    return null;
+  }
+  if (!isRecord(value) || typeof value.words !== "string") {
+    return undefined;
+  }
+  const { words } = value;
+  if (value.as === "glyph") {
+    const glyph = STANDING_GLYPHS.find((one) => one === value.glyph);
+    return glyph && typeof value.live === "boolean"
+      ? { as: "glyph", glyph, live: value.live, words }
+      : undefined;
+  }
+  return value.as === "share" &&
+    typeof value.done === "number" &&
+    typeof value.total === "number"
+    ? { as: "share", done: value.done, total: value.total, words }
+    : undefined;
+}
+
 /** A host's face, whole; null when it is not one. */
 function faceOf(value: unknown): ReferenceFace | null {
   if (!isRecord(value)) {
     return null;
   }
   const words = wordsOf(value.words);
-  const state = wordsOf(value.state);
+  const standing = standingOf(value.standing);
   const title = wordsOf(value.title);
   const mark = markOf(value.mark);
   return words === undefined ||
-    state === undefined ||
+    standing === undefined ||
     title === undefined ||
     mark === undefined
     ? null
-    : { words, state, mark, title };
+    : { words, standing, mark, title };
 }
 
 /** Whether `href` is a destination a page may ask a face of, or to open. */

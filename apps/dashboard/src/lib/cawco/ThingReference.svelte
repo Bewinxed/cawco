@@ -49,7 +49,9 @@
   };
   const mark = $derived(markOf());
   const words = $derived(thing?.label || label);
-  const name = $derived(thing?.state ? `${words}, ${thing.state}` : words);
+  const name = $derived(
+    thing?.standing ? `${words}, ${thing.standing.words}` : words
+  );
 
   /** The conversation it stands in, which a task or a to-do stands beside. */
   const beside = besideHere();
@@ -85,10 +87,7 @@
     }}
     onpointerenter={peek.rest}
     onpointerleave={peek.leave}
-    progress={thing?.progress}
-    state={thing?.state}
-    status={thing?.status}
-    stateClass={look.state}
+    standing={thing?.standing}
     type="button"
     {words}
     bind:ref={chip}
@@ -113,8 +112,8 @@
       <span class="type-label text-tx text-pretty wrap-anywhere"
         >{thing.label}</span
       >
-      {#if thing.state}
-        <span class="type-meta text-tx-2">{thing.state}</span>
+      {#if thing.standing}
+        <span class="type-meta text-tx-2">{thing.standing.words}</span>
       {/if}
       {#each thing.peek as line, at (at)}
         <span class="type-meta text-tx-2 line-clamp-2 text-pretty wrap-anywhere"
