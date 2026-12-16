@@ -1,7 +1,10 @@
 <script lang="ts">
   /**
    * The one way the product swaps words in place: torph's TextMorph, as its
-   * maintainers publish it, the old words morphing into the new ones when
+   * maintainers publish it but for its stylesheet, which stays in the page
+   * from torph's load (patches/torph@0.2.0.patch, lochie/torph#77: WebKit
+   * restyled the whole page as it came and went with the first and last
+   * morph on screen), the old words morphing into the new ones when
    * `text` changes. It runs on the house's clock, --duration-base on
    * --ease-out unless `clock` names another, and with less motion it lands
    * without a morph (torph's own `respectReducedMotion`). The first draw
@@ -9,7 +12,7 @@
    * the old words' size to the new ones', so what stands beside it in a
    * line moves with it on the same clock, unless it is `steady`. At rest
    * torph holds the words as plain text, one text node, and splits them
-   * into boxes only while a morph runs (the build vendor/README.md names).
+   * into boxes only while a morph runs.
    * Its box stands on its line's baseline, where the words it replaces
    * would: torph aligns it to the line's top (`vertical-align: top` in a
    * stylesheet of its own, outside every layer, so `!`), and WebKit takes a
@@ -89,10 +92,10 @@
   };
   /**
    * Whether the change landing now goes without a morph, asked again only
-   * as the text changes: torph builds its morph again whenever an option
-   * changes (its `MorphController` takes options only in `attach`), and
-   * `still` or `wrap` turning while the words stand changes nothing anyone
-   * sees, so it waits for the next change of the words.
+   * as the text changes: torph takes a changed option into its next morph
+   * (its `MorphController.configure`), and `still` or `wrap` turning while
+   * the words stand changes nothing anyone sees, so it waits for the next
+   * change of the words.
    */
   const disabled = $derived.by(() => {
     track(text);
