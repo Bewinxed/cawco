@@ -72,7 +72,10 @@ repo=$dir/trees/$commit
 hub_port=$((port + 1))
 [ -z "${SCRATCH_ASKS:-}" ] || : "${SCRATCH_MACHINE_TURNS:?SCRATCH_ASKS puts its conversations on the scratch machine}"
 mkdir -p "$dir/home"
-dir=$(cd "$dir" && pwd) repo=$(cd "$repo" && pwd)
+# The physical path: macOS links /tmp to /private/tmp, and a tree served by the
+# link has SvelteKit's client import its components by a path Vite can't
+# resolve, so the page never hydrates.
+dir=$(cd "$dir" && pwd -P) repo=$(cd "$repo" && pwd -P)
 # Each process starts from an empty environment: a session's own (its
 # CAWCO_HUB_URL and credential, XDG_DATA_HOME and XDG_CONFIG_HOME) would point
 # the scratch hub at the machine's real data and config. SCRATCH_STACK_DIR
