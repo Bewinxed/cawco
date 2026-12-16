@@ -23,6 +23,7 @@
 
 import { type FrameElement, frameDocument, framesIn, layOver } from "./frames";
 import { COVER_TAG } from "./own-nodes";
+import { overlayTopsIn } from "./top-layer";
 import { treesOf } from "./trees";
 
 /**
@@ -58,6 +59,9 @@ export interface Finger {
   /** What `look` finds under a point, the page answering its hit tests as it does out of Comment mode. */
   through: <T>(look: () => T) => T;
 }
+
+/** What a finger meets in `doc`: its trees, and the overlay's own layers over them. */
+const met = (doc: Document) => [...treesOf(doc), ...overlayTopsIn(doc)];
 
 export function startFinger(): Finger {
   /** Each document reached, and its sheet while Comment mode is on. */
@@ -104,7 +108,7 @@ export function startFinger(): Finger {
       sheet.replaceSync(SHEET);
       sheets.set(doc, sheet);
     }
-    for (const tree of treesOf(doc)) {
+    for (const tree of met(doc)) {
       if (!tree.adoptedStyleSheets.includes(sheet)) {
         tree.adoptedStyleSheets = [...tree.adoptedStyleSheets, sheet];
       }
@@ -113,7 +117,7 @@ export function startFinger(): Finger {
 
   const take = (doc: Document, sheet: CSSStyleSheet | null) => {
     if (sheet) {
-      for (const tree of treesOf(doc)) {
+      for (const tree of met(doc)) {
         tree.adoptedStyleSheets = tree.adoptedStyleSheets.filter(
           (one) => one !== sheet
         );

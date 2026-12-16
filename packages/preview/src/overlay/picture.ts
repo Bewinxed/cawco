@@ -22,6 +22,7 @@ import { createContext, destroyContext, domToCanvas } from "modern-screenshot";
 import { type Box, isFrame, meets, pageBox } from "./frames";
 import { holdLines } from "./lines";
 import { NON_INHERITED } from "./non-inherited";
+import { OVERLAY_OWN } from "./own-nodes";
 import {
   CLEAR,
   holdsLines,
@@ -31,6 +32,7 @@ import {
   partsIn,
   WHOLE,
 } from "./parts";
+import { overlayTop, TOP_TAG } from "./top-layer";
 
 /** The pixels a picture may hold, so its PNG stays inside a send's bound. Our call. */
 const PICTURE_AREA = 1_200_000;
@@ -333,7 +335,7 @@ interface UaDefaults {
 /**
  * A hidden frame in `doc` holding a blank standards-mode document (as the
  * picture's SVG draws in), written at once: its body stands from the first
- * read, with no navigation to land later. It stands inside the overlay's host
+ * read, with no navigation to land later. It stands inside the overlay's box
  * when it has one, so none of the page's observers see it.
  */
 function blankFrame(doc: Document): HTMLIFrameElement {
@@ -341,9 +343,7 @@ function blankFrame(doc: Document): HTMLIFrameElement {
   frame.width = "0";
   frame.height = "0";
   frame.style.cssText = "position:fixed;visibility:hidden;border:0";
-  (
-    doc.querySelector("cawco-overlay")?.shadowRoot ?? doc.documentElement
-  ).append(frame);
+  (doc.querySelector(TOP_TAG)?.shadowRoot ?? doc.documentElement).append(frame);
   const blank = frame.contentDocument;
   blank?.open();
   blank?.write("<!DOCTYPE html><title></title><body>");
@@ -1198,17 +1198,7 @@ function takeTwin(node: Node, part: Part, twins: Node[], shown: Box) {
 
 const PNG_PREFIX = /^data:image\/png;base64,/u;
 /** What a picture never draws: the overlay's own UI and layers, and what has no box. */
-const SKIPPED = [
-  OVERLAY_TOP,
-  "cawco-overlay",
-  "svg[data-cawco-ink]",
-  "svg[data-cawco-pins]",
-  "cawco-pins",
-  "[data-cawco-stand-ins]",
-  ...UNSHOWN_ELEMENTS,
-  "link",
-  "meta",
-].join(", ");
+const SKIPPED = [OVERLAY_OWN, ...UNSHOWN_ELEMENTS, "link", "meta"].join(", ");
 /**
  * Whether `el` is left out of a picture: one {@link SKIPPED}, or an `<svg>`
  * standing at `at` with an empty box, which draws nothing ("A value of zero
@@ -1261,7 +1251,7 @@ const frameGround = (frame: Element, view: Window) => {
 /**
  * The browser's `Canvas` colour in the scheme `el`, in `view`, draws in, read
  * off a probe that takes its `color-scheme`; the probe stands for one
- * read and goes, inside `view`'s own overlay host when it has one (a mutation
+ * read and goes, inside `view`'s own overlay box when it has one (a mutation
  * there reaches none of the page's observers), else at its root.
  */
 function canvasOf(view: Window, el: Element): string {
@@ -1269,8 +1259,8 @@ function canvasOf(view: Window, el: Element): string {
   const root = doc.documentElement;
   const probe = doc.createElement("i");
   probe.style.cssText = `all:initial;position:fixed;inline-size:0;block-size:0;visibility:hidden;color-scheme:${view.getComputedStyle(el).colorScheme};background-color:Canvas`;
-  const host = doc.querySelector("cawco-overlay")?.shadowRoot ?? root;
-  host.append(probe);
+  const holder = doc.querySelector(TOP_TAG)?.shadowRoot ?? root;
+  holder.append(probe);
   const colour = view.getComputedStyle(probe).backgroundColor;
   probe.remove();
   return colour && !CLEAR.has(colour) ? colour : "#fff";
@@ -1278,7 +1268,7 @@ function canvasOf(view: Window, el: Element): string {
 
 /** The person's ink as the ink layer draws it now, filled over the crop. */
 function paintInk(ctx: CanvasRenderingContext2D) {
-  for (const path of document.querySelectorAll<SVGPathElement>(
+  for (const path of overlayTop(document).querySelectorAll<SVGPathElement>(
     "svg[data-cawco-ink] g[data-ink-group] path"
   )) {
     const d = path.getAttribute("d");
