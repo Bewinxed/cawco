@@ -3623,6 +3623,10 @@ export function startTune(deps: TuneDeps) {
    * out (a card a chart draws among the others).
    */
   const unstampedPlaces = async (one: Chosen): Promise<void> => {
+    // A page React didn't draw has no place to read: the chosen element says which the page is.
+    if (!(reactDrew(one.el) || (one.anchor && reactDrew(one.anchor)))) {
+      return;
+    }
     const els = new Set<Element>();
     for (const selector of lineSelectorsOf(one)) {
       for (const el of queried(selector)) {
