@@ -105,7 +105,7 @@
   const words = $derived(Math.max(1, at.line, at.cost, at.builds));
 </script>
 
-<!-- Its line, cost or builds, on its row of the card's. Plain words stand in the tile; words naming a `cawco:` reference stand over the tile's row on its text edge (the tile's own transparent edge, `--border-w`, and its side room, `px-tile-px`), passing every press but their references' to the tile. -->
+<!-- Its line, cost or builds, on its row of the card's. Plain words stand in the tile; words naming a `cawco:` reference stand over the tile's row on its text edge (the tile's own transparent edge, `--border-w`, and its side room, `px-tile-px`; on the tile's last row its foot too, `pb-tile-py`), passing every press but their references' to the tile. -->
 {#snippet optionPart(
   part: "line" | "cost" | "builds",
   text: unknown,
@@ -121,6 +121,9 @@
           "row-start-(--row)",
           linked &&
             "pointer-events-none relative z-3 col-start-1 border-x-(length:--border-w) border-transparent px-tile-px [&_button]:pointer-events-auto",
+          linked &&
+            at[part] === words &&
+            "border-b-(length:--border-w) pb-tile-py",
         ]}
         id="{uid}-{part}"
         style:--row={at[part]}><Words text={said} /></span
@@ -140,11 +143,11 @@
   data-slot="option-cell"
   style:--span={at.span}
 >
-  <!-- The tile spans its words' rows, the card's rows shared by subgrid. -->
+  <!-- The tile spans its words' rows, the card's rows shared by subgrid, from the first: placed, as the words over it are, or the grid places it clear of them, under the row they hold. -->
   <OptionGroupItem
     aria-describedby={described}
     aria-labelledby="{uid}-label"
-    class="row-span-(--words)"
+    class="col-start-1 row-start-1 row-span-(--words)"
     data-option={id}
     digit={keycap > 0 && keycap < 10 ? keycap : undefined}
     id="{uid}-chip"
