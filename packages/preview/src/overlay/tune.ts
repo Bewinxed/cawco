@@ -4799,6 +4799,7 @@ export function startTune(deps: TuneDeps) {
           words: words.noElement(id),
         })),
         moves: null,
+        still: [],
       } satisfies TunePreviewed);
       return;
     }
@@ -4931,10 +4932,30 @@ export function startTune(deps: TuneDeps) {
           id: one.id,
           failed,
           moves: failed.length > 0 ? null : movesOf(one, changes),
+          still: typedStill(one, changes),
         } satisfies TunePreviewed);
       }, 0)
     );
   };
+
+  /** Each value typed by hand among `changes`, by its place, that gives the chosen element what it shows now, compared as a step is ({@link showsAlike}): `1rem` on a margin of 16px, a colour in another notation. */
+  const typedStill = (one: Chosen, changes: TuneChange[]): number[] =>
+    changes.flatMap((change, at) => {
+      const p = partAtOf(one, change);
+      const part = one.parts[p];
+      if (!part || manualValueOf(change.step) === null) {
+        return [];
+      }
+      const source = changeOfferOf(one, p, change.scope)?.sources[
+        change.source
+      ];
+      const target = targetOf(one, part, change, source);
+      const half = part.property === "radius" ? halfOf(one) : null;
+      return target !== undefined &&
+        showsAlike(one.el, part, half, target, part.value)
+        ? [at]
+        : [];
+    });
 
   /** What a step or a value typed by hand gives the chosen element's side `part.longhand` once written at `source`: its own where the source sets the sides apart (a step leaves `space-y`'s start at 0); undefined where the page can't resolve it. */
   const targetOf = (
