@@ -172,11 +172,14 @@
      its container while it scrolls, which restyled every row under it.
      `inherit` (never `visible` or `auto`, which would paint through a hidden
      ancestor or pass a press through a modal's lock). An inline declaration
-     yields only to an important one. */
+     yields only to an important one. Its container is the list's one `div`
+     (the highlight's layers stand in its shadow root): asked for as the
+     first child, WebKit tested every div of the page for being one, and a
+     box put in beside a long list restyled the whole list. */
   [data-slot="listing"] [data-item][data-drawn] {
     visibility: inherit !important;
   }
-  [data-slot="listing"] > div:first-child {
+  [data-slot="listing"] > div {
     pointer-events: inherit !important;
   }
   /* The transcript's dock stands at zero height over its foot, taking no

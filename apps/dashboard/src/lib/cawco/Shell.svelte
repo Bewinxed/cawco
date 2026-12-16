@@ -2034,12 +2034,17 @@
       >
         <!-- A root of its own (DeskRail): the server draws it on every
              screen, and the page makes it live only where it is shown, so a
-             phone neither hydrates nor builds the rail it never shows. -->
+             phone neither hydrates nor builds the rail it never shows. Its
+             host and box are boxes of the rail's width: drawing none
+             (`contents`) in the aside's flex row, each restyled every row of
+             the rail in WebKit once a selection's style had been read there
+             (4 s at 2,000 rows). -->
         <OwnRoot
           about="Desk rail"
-          boxClass="contents"
+          boxClass="flex min-w-0 flex-1"
           component={DeskRail}
           failed={regionFailed}
+          hostClass="flex min-w-0 flex-1"
           key={DESK_RAIL}
           live={deskRailShown}
           props={deskRailProps}

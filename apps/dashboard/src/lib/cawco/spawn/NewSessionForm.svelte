@@ -455,10 +455,14 @@
                 <!-- Where it runs, on a line of its own on a desk: a chip whose words
                      change (the location's, between a folder and a repository)
                      gives way within it, cut short, and never moves another
-                     chip to the next line. -->
+                     chip to the next line. That chip says so itself
+                     (`data-gives-way`): a rule asking for the row's last
+                     child had WebKit test every element of the page for
+                     being a last child, and a box put in beside a long list
+                     restyled the whole list. -->
                 <div
                   data-slot="where"
-                  class="flex min-w-0 basis-full items-center gap-space-2 *:shrink-0 *:last:min-w-0 *:last:shrink max-phone:flex-wrap"
+                  class="flex min-w-0 basis-full items-center gap-space-2 *:shrink-0 *:data-gives-way:min-w-0 *:data-gives-way:shrink max-phone:flex-wrap"
                 >
                   {@render fixed(
                     I.IconServerSquare,
@@ -466,17 +470,27 @@
                     draft.machineName,
                     "text-label-cyan"
                   )}
-                  {@render fixed(I.IconFolderOpen, tilde(draft.fork.cwd))}
+                  {@render fixed(
+                    I.IconFolderOpen,
+                    tilde(draft.fork.cwd),
+                    undefined,
+                    undefined,
+                    true
+                  )}
                 </div>
                 {@render fixed(I.IconFire, spawnWords.lifetime.ephemeral)}
               {:else}
                 <!-- Where it runs, on a line of its own on a desk: a chip whose words
                      change (the location's, between a folder and a repository)
                      gives way within it, cut short, and never moves another
-                     chip to the next line. -->
+                     chip to the next line. That chip says so itself
+                     (`data-gives-way`): a rule asking for the row's last
+                     child had WebKit test every element of the page for
+                     being a last child, and a box put in beside a long list
+                     restyled the whole list. -->
                 <div
                   data-slot="where"
-                  class="flex min-w-0 basis-full items-center gap-space-2 *:shrink-0 *:last:min-w-0 *:last:shrink max-phone:flex-wrap"
+                  class="flex min-w-0 basis-full items-center gap-space-2 *:shrink-0 *:data-gives-way:min-w-0 *:data-gives-way:shrink max-phone:flex-wrap"
                 >
                   <MachinesChip
                     {...pop("machines")}
@@ -717,10 +731,12 @@
   icon: Component<{ class?: string }>,
   label: string,
   title = label,
-  ink = "text-label-orange"
+  ink = "text-label-orange",
+  givesWay = false
 )}
   {@const Icon = icon}
   <span
+    data-gives-way={givesWay || undefined}
     data-variant="static"
     class={chipVariants({ variant: "setting", class: "min-w-0" })}
     {title}

@@ -27,8 +27,10 @@
       },
       /** `end`: its value at its end, before its mark, as a number field
           writes its figure (the design graph's Controls: a select whose
-          options are a figure and a unit). */
-      align: { end: "[&>*:first-child]:flex-1 [&>*:first-child]:text-end" },
+          options are a figure and a unit). Its words' box by its own class:
+          a rule asking for the trigger's first child had WebKit test every
+          element of the page for being a first child. */
+      align: { end: "[&>.mark-text]:flex-1 [&>.mark-text]:text-end" },
       /** A filter chip that is on (`data-on`): the selected pair, no edge,
           its ink held over the placeholder's. */
       chosen: {

@@ -368,6 +368,13 @@ const HOUSE = `/* Hover only where a pointer can rest on it: a fine pointer that
    (typography.config.ts) in the same layer by weight. */
 @custom-variant prose-root (& .prose);
 @custom-variant prose-block (& .prose > *);
+/* The last block, where it can carry a foot margin of its own: the house's
+   prose takes every other block's off (typography.config.ts \`FLUSH\`), and a
+   fenced block (a Mermaid diagram) keeps one (app.css). Named by its
+   attribute: a rule asking \`.prose\`'s last child of every element had
+   WebKit test each one on the page for being a last child, and a box put in
+   beside a long list restyled the whole list. */
+@custom-variant prose-last-fence (& .prose > [data-markdown="code-block"]:last-child);
 @custom-variant prose-heading (& .prose :is(h1, h2, h3, h4, h5, h6):not(:where([class~="not-prose"], [class~="not-prose"] *)));
 @custom-variant prose-block-heading (& .prose > :is(h1, h2, h3, h4):where(:not(:first-child)));
 @custom-variant prose-item (& .prose li:where(:not(:first-child)));
@@ -381,7 +388,7 @@ const HOUSE = `/* Hover only where a pointer can rest on it: a fine pointer that
 
 /** Names Tailwind or the house already give a variant, or begin a functional one. */
 const RESERVED =
-  /^(hover|can-hover|no-hover|hover-none|coarse|fine|dark|light|pressed|reduced-transparency|hit-pressed|hover-hover|beside-ghost|unhovered|has-link-active|unhidden|glass-item|short-window|tall-window|narrow|wide|side-drawer|under|details-marker|reordering|details-gliding|prose-root|prose-block|prose-heading|prose-block-heading|prose-item|prose-chip|theme-flip|node-focus-visible|focus-within|focus-visible|placeholder-shown|read-only|in-range|out-of-range|user-valid|user-invalid|motion-safe|motion-reduce|contrast-more|contrast-less|forced-colors|inverted-colors|pointer-.*|any-pointer-.*|details-content|(group|peer|has|not|in|data|supports|max|min|nth|nth-last|nth-of-type|nth-last-of-type)-.*)$/u;
+  /^(hover|can-hover|no-hover|hover-none|coarse|fine|dark|light|pressed|reduced-transparency|hit-pressed|hover-hover|beside-ghost|unhovered|has-link-active|unhidden|glass-item|short-window|tall-window|narrow|wide|side-drawer|under|details-marker|reordering|details-gliding|prose-root|prose-block|prose-last-fence|prose-heading|prose-block-heading|prose-item|prose-chip|theme-flip|node-focus-visible|focus-within|focus-visible|placeholder-shown|read-only|in-range|out-of-range|user-valid|user-invalid|motion-safe|motion-reduce|contrast-more|contrast-less|forced-colors|inverted-colors|pointer-.*|any-pointer-.*|details-content|(group|peer|has|not|in|data|supports|max|min|nth|nth-last|nth-of-type|nth-last-of-type)-.*)$/u;
 
 interface Pair {
   attr: string;

@@ -87,6 +87,7 @@
     class: "min-w-0",
   })}
   tall
+  triggerData={{ "data-gives-way": true }}
   width="calc(var(--spacing) * 100)"
 >
   {#snippet trigger()}
