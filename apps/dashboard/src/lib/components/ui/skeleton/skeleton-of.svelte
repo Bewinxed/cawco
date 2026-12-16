@@ -209,12 +209,26 @@
     return one.length ? one : drawing.layers;
   });
   /**
+   * A drawing of one layer in one capture set that every media takes: its
+   * sheet would show that layer at every width, which it does with none.
+   * Drawn with its sheet, each mount and each hand-over added or took away a
+   * `<style>` of the page's, and WebKit restyles the whole document for
+   * either (a session card's tail in the rail: 0.9 s at 400 extra rows).
+   */
+  const sheetless = $derived(
+    drawing.layers.length === 1 &&
+      drawing.media.length === 1 &&
+      drawing.media[0] === null
+  );
+  /**
    * One layer built stands alone: no sheet picks it, and it is shown
    * whatever its box's width, until the box's first frame builds the one it
    * fits (`fitLayer`). Its key is not the sheets' (`data-from`), so another
    * skeleton's sheet of the same bones on the page leaves it shown too.
    */
-  const lone = $derived(built.length === 1 && drawing.layers.length > 1);
+  const lone = $derived(
+    built.length === 1 && (drawing.layers.length > 1 || sheetless)
+  );
   /**
    * The layer the bones' box fits at its width, read in a frame's delivery
    * on the layout the frame has done: the capture set whose media query

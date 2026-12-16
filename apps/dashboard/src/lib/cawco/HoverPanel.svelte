@@ -285,70 +285,81 @@
   }
 </script>
 
-{#if key}
-  <!-- Over a row of chips (`above`, the base): at its chip, pulled back inside
-       the row's end, and raised by --rise over whatever stands on the row
-       between them. Beside a list (`right`): level with its row, pulled back
-       inside the viewport by its own height (the 100%), --spacing-space-2
-       clear of either edge; it grows from its row's centre, which is --origin
-       under the row's top (--y) wherever the panel's own top (--top) ends up;
-       standing over its trigger (`edge` bottom), from its own bottom edge.
-       The 4px bridge between the panel and its trigger is its `after:`. -->
-  <div
-    {...rest}
-    class={elevatedVariants({
-      look: "float",
-      flush: true,
-      class:
-        "pointer-events-auto absolute start-0 bottom-(--panel-bottom) z-2 w-max origin-(--panel-origin-above) translate-x-(--panel-x) side-right:fixed side-right:start-(--x) side-right:top-0 side-right:bottom-auto side-right:z-(--layer-float) side-right:origin-(--panel-origin-right) side-right:translate-x-0 side-right:translate-y-(--top) motion-safe:data-gliding:transition-[translate] motion-safe:data-gliding:duration-(--duration-base) motion-safe:data-gliding:ease-drawer side-above:after:absolute side-above:after:inset-x-0 side-above:after:top-full side-above:after:h-space-1 side-right:after:absolute side-right:after:inset-y-0 side-right:after:end-full side-right:after:w-space-1",
-    })}
-    data-gliding={gliding || undefined}
-    data-side={side}
-    style:--panel-bottom="calc(100% + var(--spacing-space-1) + var(--rise, 0px))"
-    style:--panel-origin-above="var(--origin) 100%"
-    style:--panel-origin-right="0 calc(var(--y) + {growsFrom} - var(--top))"
-    style:--panel-x="max(0px, min(var(--x), calc(var(--span) - 100%)))"
-    style:--top={"clamp(var(--spacing-space-2), var(--y), calc(100dvh - 100% - var(--spacing-space-2)))"}
-    onintroend={() => {
-      entered = true;
-    }}
-    onintrostart={() => {
-      entered = false;
-    }}
-    in:panelIn
-    out:panelOut
-    {@attach side === "right" ? topLayer : undefined}
-    {@attach followed}
-    {@attach entered ? morph({ width: true }) : undefined}
-  >
-    <!-- The content's own width, capped at 440px or the room (less the
-         border): never the panel's, so the panel's size tween (morph, which
-         watches this box) does not resize what it is watching. -->
+<!-- The panel comes and goes inside a box of its own that stays, so its
+     opening and closing change no child of the element it is drawn in.
+     Drawn in the rail (SessionHover), that element is the rail's highlight
+     host, a shadow host whose rows a `<slot>` draws: in WebKit before
+     326507@main (Safari 27.0.1 and iOS 27.2 among them), a child coming or
+     going there throws away and rebuilds the renderers and the style of the
+     whole rail (bugs.webkit.org 328882), 0.9 s at 400 extra rows. The box draws
+     nothing (`contents`): the panel places itself on its trigger or in the
+     top layer as before. -->
+<div class="contents" data-slot="hover-panel-slot">
+  {#if key}
+    <!-- Over a row of chips (`above`, the base): at its chip, pulled back inside
+         the row's end, and raised by --rise over whatever stands on the row
+         between them. Beside a list (`right`): level with its row, pulled back
+         inside the viewport by its own height (the 100%), --spacing-space-2
+         clear of either edge; it grows from its row's centre, which is --origin
+         under the row's top (--y) wherever the panel's own top (--top) ends up;
+         standing over its trigger (`edge` bottom), from its own bottom edge.
+         The 4px bridge between the panel and its trigger is its `after:`. -->
     <div
-      class={[
-        "relative grid w-max max-w-(--cell-max) max-h-hover-room py-space-3",
-        fit
-          ? "grid-rows-1 overflow-clip"
-          : "overflow-y-auto overscroll-contain",
-        !flush && "px-space-3",
-      ]}
-      style:--cell-max={"calc(min(calc(var(--spacing) * 110), var(--span, calc(var(--spacing) * 110))) - 2 * var(--border-w))"}
+      {...rest}
+      class={elevatedVariants({
+        look: "float",
+        flush: true,
+        class:
+          "pointer-events-auto absolute start-0 bottom-(--panel-bottom) z-2 w-max origin-(--panel-origin-above) translate-x-(--panel-x) side-right:fixed side-right:start-(--x) side-right:top-0 side-right:bottom-auto side-right:z-(--layer-float) side-right:origin-(--panel-origin-right) side-right:translate-x-0 side-right:translate-y-(--top) motion-safe:data-gliding:transition-[translate] motion-safe:data-gliding:duration-(--duration-base) motion-safe:data-gliding:ease-drawer side-above:after:absolute side-above:after:inset-x-0 side-above:after:top-full side-above:after:h-space-1 side-right:after:absolute side-right:after:inset-y-0 side-right:after:end-full side-right:after:w-space-1",
+      })}
+      data-gliding={gliding || undefined}
+      data-side={side}
+      style:--panel-bottom={"calc(100% + var(--spacing-space-1) + var(--rise, 0px))"}
+      style:--panel-origin-above="var(--origin) 100%"
+      style:--panel-origin-right="0 calc(var(--y) + {growsFrom} - var(--top))"
+      style:--panel-x="max(0px, min(var(--x), calc(var(--span) - 100%)))"
+      style:--top={"clamp(var(--spacing-space-2), var(--y), calc(100dvh - 100% - var(--spacing-space-2)))"}
+      onintroend={() => {
+        entered = true;
+      }}
+      onintrostart={() => {
+        entered = false;
+      }}
+      in:panelIn
+      out:panelOut
+      {@attach side === "right" ? topLayer : undefined}
+      {@attach followed}
+      {@attach entered ? morph({ width: true }) : undefined}
     >
-      {#key key}
-        <div
-          class={[
-            "col-start-1 row-start-1 min-w-0",
-            fit && "flex min-h-0 flex-col",
-          ]}
-          style:block-size={pending && held ? `${held.h}px` : null}
-          style:inline-size={pending && held ? `${held.w}px` : null}
-          in:swapIn
-          out:swapOut
-          {@attach measure}
-        >
-          {@render children(key)}
-        </div>
-      {/key}
+      <!-- The content's own width, capped at 440px or the room (less the
+           border): never the panel's, so the panel's size tween (morph, which
+           watches this box) does not resize what it is watching. -->
+      <div
+        class={[
+          "relative grid w-max max-w-(--cell-max) max-h-hover-room py-space-3",
+          fit
+            ? "grid-rows-1 overflow-clip"
+            : "overflow-y-auto overscroll-contain",
+          !flush && "px-space-3",
+        ]}
+        style:--cell-max={"calc(min(calc(var(--spacing) * 110), var(--span, calc(var(--spacing) * 110))) - 2 * var(--border-w))"}
+      >
+        {#key key}
+          <div
+            class={[
+              "col-start-1 row-start-1 min-w-0",
+              fit && "flex min-h-0 flex-col",
+            ]}
+            style:block-size={pending && held ? `${held.h}px` : null}
+            style:inline-size={pending && held ? `${held.w}px` : null}
+            in:swapIn
+            out:swapOut
+            {@attach measure}
+          >
+            {@render children(key)}
+          </div>
+        {/key}
+      </div>
     </div>
-  </div>
-{/if}
+  {/if}
+</div>

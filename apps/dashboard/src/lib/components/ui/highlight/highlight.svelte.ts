@@ -315,6 +315,115 @@ function distanceTo(
 }
 
 /** A computed radius length, `8px` or `50%` of `of`. */
+/** Where a box is drawn along a list's axis (down, for `xy`), in the list's frame. */
+interface Span {
+  from: number;
+  to: number;
+}
+
+/** A box's span, none for one that draws no box of its own. */
+type SpanOf = (box: Element) => Span | undefined;
+
+/** Below this many children a box's children are read whole: halving saves nothing. */
+const HALVES_PAST = 16;
+
+/** The span of the child at `index`, none past the end or for one that draws no box. */
+const spanAt = (children: HTMLCollection, index: number, spanOf: SpanOf) => {
+  const child = children[index];
+  return child ? spanOf(child) : undefined;
+};
+
+/**
+ * The child drawn nearest `point` along the axis, found by halving the
+ * children, which stand in the order they are drawn. None for a short run
+ * of them, or where a child met draws no box of its own.
+ */
+function nearestChild(
+  children: HTMLCollection,
+  point: number,
+  spanOf: SpanOf
+): Element | null {
+  if (children.length < HALVES_PAST) {
+    return null;
+  }
+  let low = 0;
+  let high = children.length - 1;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    const span = spanAt(children, middle, spanOf);
+    if (!span) {
+      return null;
+    }
+    if (span.to < point) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
+  return children[low] ?? null;
+}
+
+/** Where the reach of a point ends either way along the axis, and the box it is searched from. */
+interface Reach {
+  high: number;
+  low: number;
+  own: Span;
+}
+
+/**
+ * The boxes beside `searched` one way (`step`), as far as the first one
+ * drawn past the reach. None where one stands on its other side: the
+ * order cannot say where to stop.
+ */
+function walkOut(
+  searched: Element,
+  step: "previousElementSibling" | "nextElementSibling",
+  { own, low, high }: Reach,
+  spanOf: SpanOf
+): Element[] | null {
+  const forward = step === "nextElementSibling";
+  const near: Element[] = [];
+  for (let box = searched[step]; box; box = box[step]) {
+    near.push(box);
+    const span = spanOf(box);
+    if (!span) {
+      continue;
+    }
+    if (forward ? span.to <= own.from : span.from >= own.to) {
+      return null;
+    }
+    if (forward ? span.from > high : span.to < low) {
+      break;
+    }
+  }
+  return near;
+}
+
+/**
+ * The boxes beside `searched` that its parent draws within a row's reach of
+ * `point` along the axis: out from it each way, as far as the first one
+ * drawn past the reach. Every child read instead, a pointer between two
+ * rows of a long list read each row's rect (912 in the rail at 400 extra
+ * rows). None where the order cannot say where to stop (`searched` draws no
+ * box, or a box beside it stands on its other side): every child is read
+ * then.
+ */
+function besideReach(
+  searched: Element,
+  point: number,
+  spanOf: SpanOf
+): Element[] | null {
+  const own = spanOf(searched);
+  if (!own) {
+    return null;
+  }
+  const reach = { own, low: point - REACH - 1, high: point + REACH + 1 };
+  const before = walkOut(searched, "previousElementSibling", reach, spanOf);
+  const after =
+    before && walkOut(searched, "nextElementSibling", reach, spanOf);
+  return before && after ? [...before, ...after] : null;
+}
+
 const lengthOf = (value: string, of: number): number =>
   value.endsWith("%")
     ? (Number.parseFloat(value) / 100) * of
@@ -1252,20 +1361,49 @@ export function highlight(options: HighlightOptions) {
       at: { x: number; y: number }
     ): HTMLElement[] => {
       const found: HTMLElement[] = [];
+      const point = axis === "x" ? at.x : at.y;
+      const spanOf = (box: Element): Span | undefined => {
+        const rect = box.getBoundingClientRect();
+        if (rect.width === 0 && rect.height === 0) {
+          return;
+        }
+        const start = inFrame(frame, rect.left, rect.top);
+        return axis === "x"
+          ? { from: start.x, to: start.x + rect.width / frame.sx }
+          : { from: start.y, to: start.y + rect.height / frame.sy };
+      };
+      /**
+       * The children of `box` that can reach the point: out from the one
+       * searched (or, the point in the gap between a long list's rows, from
+       * the one drawn nearest it) as far as the reach goes, else all.
+       */
+      const nearBy = (box: Element, searched: Element | null): Element[] => {
+        const anchor =
+          searched ??
+          (box === under ? nearestChild(box.children, point, spanOf) : null);
+        const beside = anchor ? besideReach(anchor, point, spanOf) : null;
+        if (!beside) {
+          return [...box.children].filter((child) => child !== searched);
+        }
+        return anchor && !searched ? [anchor, ...beside] : beside;
+      };
+      const visit = (child: Element) => {
+        const within = drawnWithin(child, frame, at);
+        if (
+          within === true ||
+          (within === undefined &&
+            getComputedStyle(child).display === "contents")
+        ) {
+          take(child, null);
+        }
+      };
       const take = (box: Element, searched: Element | null) => {
         if (box instanceof HTMLElement && box.matches(rows)) {
           found.push(box);
           return;
         }
-        for (const child of box.children) {
-          const within = child !== searched && drawnWithin(child, frame, at);
-          if (
-            within === true ||
-            (within === undefined &&
-              getComputedStyle(child).display === "contents")
-          ) {
-            take(child, null);
-          }
+        for (const child of nearBy(box, searched)) {
+          visit(child);
         }
       };
       let inner: Element | null = null;
