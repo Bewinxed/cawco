@@ -27,7 +27,12 @@
    * transcript) draw it.
    */
   import { referenceRuns } from "@cawco/core/reference-faces";
-  import type { ReturnRecap } from "@cawco/core/return-recap";
+  import {
+    commitId,
+    landingId,
+    type ReturnRecap,
+    standingRecap,
+  } from "@cawco/core/return-recap";
   import { pullStanding, type SessionPull } from "@cawco/core/session-pulls";
   import { askLinkWords } from "@cawco/core/words/ask-link";
   import { returnRecapWords } from "@cawco/core/words/return-recap";
@@ -61,7 +66,7 @@
   let {
     class: className,
     instanceId,
-    recap,
+    recap: kept,
     waits,
   }: {
     class?: string;
@@ -76,6 +81,9 @@
       rows: WaitingRow[];
     };
   } = $props();
+
+  /** The recap, each thing it tells told once (a delegate that landed the same commit twice): what keys the rows. */
+  const recap = $derived(standingRecap([kept]) ?? kept);
 
   /** Equal left/right stage tracks with a centred arrow inside each kit inline chip. */
   const MOVE_CHIP_COLS =
@@ -185,7 +193,7 @@
         const work = linked(one.work);
         return {
           ...work,
-          key: one.work,
+          key: landingId(one),
           at: one.at ?? 0,
           words: one.headline ?? work.words,
         };
@@ -353,8 +361,8 @@
   const commits = $derived(
     (recap.commits ?? [])
       .filter((one) => !(one.pushedTo && held.has(one.pushedTo)))
-      .map((one, n): Line => ({
-        key: `commit:${one.sha ?? n}`,
+      .map((one): Line => ({
+        key: `commit:${commitId(one)}`,
         at: one.at,
         words: one.subject,
         ...(one.pushedTo
