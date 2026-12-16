@@ -2147,16 +2147,15 @@ function winsBeside(
     // The rule it takes the place of sets it, and something else wins it here: so does over the written one.
     return false;
   }
-  switch (source?.preview.kind) {
-    case "utilities": {
-      const trials = reading.trials?.normal;
-      return trials ? trials.get(longhand) === "slot" : null;
-    }
-    case "inline":
-      return !(own?.kind === "rule" && own.declaration.important);
-    default:
-      return null;
+  if (source?.preview.kind === "utilities") {
+    const trials = reading.trials?.normal;
+    return trials ? trials.get(longhand) === "slot" : null;
   }
+  if (source?.preview.kind === "inline") {
+    return !(own?.kind === "rule" && own.declaration.important);
+  }
+  // A rule in the winner's place, or its own edited: which wins a longhand it doesn't set isn't told here.
+  return null;
 }
 
 /** The names of a change's step declarations not to draw on the element `reading` read ({@link Gate.beside}): each whose every longhand lies past the change's sides, where the written change doesn't win it. */
@@ -3614,6 +3613,25 @@ export function startTune(deps: TuneDeps) {
    * part's, and nothing is written for it.
    */
   const stillOf = (
+    one: Chosen,
+    part: ChosenPart,
+    source: TuneSource,
+    steps: readonly string[]
+  ): string[] => {
+    // Read once a pick: what the element shows and what each step gives it stand while it is chosen.
+    const kept = stillKept.get(source);
+    if (kept?.part === part) {
+      return kept.still;
+    }
+    const still = stillRead(one, part, source, steps);
+    stillKept.set(source, { part, still });
+    return still;
+  };
+  const stillKept = new WeakMap<
+    TuneSource,
+    { part: ChosenPart; still: string[] }
+  >();
+  const stillRead = (
     one: Chosen,
     part: ChosenPart,
     source: TuneSource,
