@@ -93,6 +93,7 @@
       body: { document: { grid: "flex flex-col overflow-hidden" } },
       closed: {
         true: {
+          // golar-ignore-next-line house/keyed-position -- a headless dialog's first child is the caller's own content, which no class or attribute names; WebKit's restyle of a sibling's subtree is bounded by a dialog body's size
           grid: "[&>*:first-child]:pe-dialog-close-room",
         },
       },

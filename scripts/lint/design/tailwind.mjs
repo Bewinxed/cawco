@@ -103,6 +103,30 @@ function compiled(token) {
   return compiledRules.get(token);
 }
 
+/**
+ * The selector of each style rule a class compiles to, through its
+ * at-rules, a nested rule's `&` standing for its parent's.
+ */
+export function selectorsOf(token) {
+  const out = [];
+  const visit = (nodes, parent) => {
+    for (const node of nodes ?? []) {
+      if (node.kind === "rule") {
+        const selector =
+          parent && node.selector.includes("&")
+            ? node.selector.replaceAll("&", parent)
+            : node.selector;
+        out.push(selector);
+        visit(node.nodes, selector);
+      } else if (node.kind === "at-rule") {
+        visit(node.nodes, parent);
+      }
+    }
+  };
+  visit(compiled(token), null);
+  return out;
+}
+
 /** Whether Tailwind reads the class as one of its utilities, drawn or not. */
 export function parses(token) {
   try {
