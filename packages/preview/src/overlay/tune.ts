@@ -1041,10 +1041,19 @@ interface Gate {
   unsure: boolean;
 }
 
+/** An element's box asked of the browser: half its shorter side as last told, null until it is. */
+interface BoxAsked {
+  readonly el: Element;
+  half: number | null;
+  readonly told: Promise<void>;
+}
+
 interface Chosen {
   /** The element whose stamp the host is asked with: the chosen one, else its nearest stamped ancestor; null for none. */
   anchor: Element | null;
   ask: TuneAsk | null;
+  /** Its box as last laid out, for a corner rounder than half of it, which shows as that. */
+  box?: BoxAsked;
   /** Writes whose first drawing didn't move the element (proof 4), by part and scope (`2:line`): the agent's now, with why. */
   demoted: Map<string, string>;
   el: Element;
@@ -1052,8 +1061,6 @@ interface Chosen {
   fallbacks: Map<number, TuneFallback>;
   /** Each source's gate, by its key. */
   gates: Map<string, Gate>;
-  /** Half its shorter side, px, from its box once the page was laid out after its pick (a corner rounder than that shows as that); none until then. */
-  half?: number | null;
   id: string;
   /** The elements from where the click landed out to its frame, innermost first. */
   ladder: Element[];
@@ -1584,13 +1591,24 @@ function pageBrief(
   });
 }
 
+/** Each part's own source as the page last wrote it, with the steps it is of: what is read of a source (its still steps) is kept by it. */
+const pageSources = new WeakMap<
+  ChosenPart,
+  { source: TuneSource; steps: TuneStep[] | undefined }
+>();
+
 /** A source only drawn, on the element alone: an `agent` offer the page makes itself. */
 const pageSource = (one: Chosen, part: ChosenPart): TuneSource => {
+  const steps = one.steps.get(part.property);
+  const kept = pageSources.get(part);
+  if (kept && kept.steps === steps) {
+    return kept.source;
+  }
   // The value a step carries where the page can't resolve its token (core `STEP_NAME`).
   const carried = new Map(
     one.scales[part.property]?.map(({ token, value }) => [token, value])
   );
-  return {
+  const source: TuneSource = {
     at: "",
     set: shownSetter(part.answer.links[0]?.setter ?? null),
     covers: { from: null, to: null },
@@ -1602,7 +1620,7 @@ const pageSource = (one: Chosen, part: ChosenPart): TuneSource => {
       kind: "inline",
       replaces: null,
       steps: Object.fromEntries(
-        (one.steps.get(part.property) ?? []).map((step) => [
+        (steps ?? []).map((step) => [
           step.token,
           part.sides.map((side): [string, string] => [
             longhandOf(part.property, side),
@@ -1616,6 +1634,8 @@ const pageSource = (one: Chosen, part: ChosenPart): TuneSource => {
     },
     plan: "",
   };
+  pageSources.set(part, { source, steps });
+  return source;
 };
 
 /** Why the page stands behind none of a part's writes: it can't see through the value, or the host gave no answer; null where it can. */
@@ -2485,6 +2505,18 @@ function sideValue(
     : measureRaw(one.el, outside, property, value) || undefined;
 }
 
+/** The names a declaration may set `longhand` by in `flow`, kept: every step of every source is asked for each side's. */
+const namesKept = new Map<string, Set<string>>();
+const namesOfSide = (longhand: string, flow: Flow): Set<string> => {
+  const key = `${longhand} ${flow}`;
+  let names = namesKept.get(key);
+  if (!names) {
+    names = new Set([longhand, ...logicalNamesOf(longhand, flow)]);
+    namesKept.set(key, names);
+  }
+  return names;
+};
+
 /** What step `token` declares for one side (`longhand`) of `property` where its source writes the sides values of their own, as written; undefined where its sides take one value. */
 function sideTextOf(
   one: Chosen,
@@ -2496,14 +2528,14 @@ function sideTextOf(
   const flow = one.read.flows.get(one.el) ?? "lt";
   const declared = source?.preview.steps[token] ?? [];
   const valueOn = (at: string): string | undefined => {
-    const names = new Set([at, ...logicalNamesOf(at, flow)]);
-    return declared.filter(([name]) => names.has(name)).at(-1)?.[1];
+    const names = namesOfSide(at, flow);
+    return declared.findLast(([name]) => names.has(name))?.[1];
   };
   const value = valueOn(longhand);
-  const sides = TUNE_SIDES[property].map((side: TuneSide) =>
-    valueOn(longhandOf(property, side))
-  );
-  return value === undefined || sides.every((each) => each === value)
+  return value === undefined ||
+    TUNE_SIDES[property].every(
+      (side: TuneSide) => valueOn(longhandOf(property, side)) === value
+    )
     ? undefined
     : value;
 }
@@ -2762,7 +2794,7 @@ export function startTune(deps: TuneDeps) {
     });
     deps.post(TUNE_READING, { ask, name });
     frames.watch(el.ownerDocument);
-    boxAsked = { el, half: halfLaidOut(el) };
+    askBox(el);
     readAndOffer(ladder, rung, el, ask, () => mine === reads)
       .finally(() => {
         if (mine === reads) {
@@ -3586,8 +3618,9 @@ export function startTune(deps: TuneDeps) {
     live: () => boolean
   ): Promise<TuneSelection | null> => {
     filesKept = new WeakMap();
-    // A radius step past half the box shows as half, for the selection's still steps: the box asked for at the press.
-    const half = boxAsked?.el === one.el ? boxAsked.half : halfLaidOut(one.el);
+    // A radius step past half the box shows as half, for the selection's still steps and Removes: the box asked for as the pointer came to it, and at the press.
+    const box = boxOf(one.el);
+    one.box = box;
     // The steps resolved where the element resolves them, before the verdicts, which pick a proof's step by its value. All of them: the panel's menus list each with its value, in order of size, and a step pressed is drawn at once.
     // With each side's own value its sources' steps declare apart from the others, in the same box.
     const values =
@@ -3635,7 +3668,7 @@ export function startTune(deps: TuneDeps) {
       return null;
     }
     one.reachedAt = foundAt;
-    one.half = await half;
+    await (box.half ?? box.told);
     return sliced(selectionSteps(one), live);
   };
 
@@ -3766,14 +3799,13 @@ export function startTune(deps: TuneDeps) {
   };
 
   /** Half the chosen element's shorter side, read once for its radius (a corner rounder than that shows as that). */
-  const halfOf = (one: Chosen): number | null => one.half ?? null;
+  const halfOf = (one: Chosen): number | null => one.box?.half ?? null;
 
   /**
    * Half an element's shorter side, from an IntersectionObserver's first
    * notice of it, which the browser makes once the page is laid out and
    * which brings its box: no task of the pick's reads layout for it
-   * (6485e7bace). Settles a frame or two later, so it is asked for at the
-   * press: 150 ms of a pick in Chromium at 4x, asked for with the offers.
+   * (6485e7bace). Settles a frame or two later ({@link askBox}).
    */
   const halfLaidOut = (el: Element): Promise<number | null> =>
     new Promise((done) => {
@@ -3789,8 +3821,22 @@ export function startTune(deps: TuneDeps) {
       });
       observer.observe(el);
     });
-  /** The element last pressed, with half its box. */
-  let boxAsked: { el: Element; half: Promise<number | null> } | null = null;
+  /** The element last pointed at or pressed, with its box. */
+  let boxAsked: BoxAsked | null = null;
+  /** The box of `el` asked for, the one told before standing until then: as the pointer comes to it, so a pick waits for no frame (a whole one of 118 ms in Chromium at 4x with 100 rows more, its work done), and again at the press, the page laid out anew since. */
+  const askBox = (el: Element): BoxAsked => {
+    const asked: BoxAsked = {
+      el,
+      half: boxAsked?.el === el ? boxAsked.half : null,
+      told: halfLaidOut(el).then((half) => {
+        asked.half = half;
+      }),
+    };
+    boxAsked = asked;
+    return asked;
+  };
+  const boxOf = (el: Element): BoxAsked =>
+    boxAsked?.el === el ? boxAsked : askBox(el);
 
   /**
    * The steps of `steps` that move nothing on this side of the element:
@@ -3824,7 +3870,12 @@ export function startTune(deps: TuneDeps) {
     steps: readonly string[]
   ): string[] => {
     const half = part.property === "radius" ? halfOf(one) : null;
-    const resolved = one.steps.get(part.property) ?? [];
+    const resolved = new Map(
+      (one.steps.get(part.property) ?? []).map(({ token, value }) => [
+        token,
+        value,
+      ])
+    );
     return steps.filter((token) => {
       if (token === part.traced?.step) {
         return true;
@@ -3832,7 +3883,7 @@ export function startTune(deps: TuneDeps) {
       const text = sideTextOf(one, source, part.property, part.longhand, token);
       const value =
         text === undefined
-          ? resolved.find((each) => each.token === token)?.value
+          ? resolved.get(token)
           : one.sides?.get(sideKey(part.longhand, text));
       return (
         Boolean(value) &&
@@ -5641,7 +5692,11 @@ export function startTune(deps: TuneDeps) {
   const updateHover = (target: Element | null) => {
     const ladder = target && !deps.own(target) ? ladderOf(target) : [];
     const rung = deepSelect ? 0 : meantRung(ladder);
-    marks.hover(ladder[rung] ?? null);
+    const el = ladder[rung] ?? null;
+    marks.hover(el);
+    if (el) {
+      boxOf(el);
+    }
   };
   const onMove = (event: PointerEvent) => {
     if (!picking) {
