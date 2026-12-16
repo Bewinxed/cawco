@@ -14,6 +14,7 @@ export interface ListWholeHost {
   readonly pin: {
     readonly atBottom: boolean;
     readonly endMoved: (shift: number) => void;
+    readonly holdRoomFor: (short: number) => void;
     lastWrite: number | null;
     readonly list: VirtualizerHandle | undefined;
     readonly listing: HTMLElement | undefined;
@@ -329,6 +330,14 @@ export class ListWhole {
         flushSync();
       }
       if (offset !== now) {
+        // Where the view is held is never past the end: what stood under
+        // the list can shrink with what was put in above it (a recap's card
+        // going, as its lines come in), and the view clamped there.
+        const short = offset - (scroller.scrollHeight - scroller.clientHeight);
+        if (short > 0) {
+          this.#host.pin.holdRoomFor(short);
+          flushSync();
+        }
         scroller.scrollTop = offset;
       }
     }
@@ -386,10 +395,33 @@ export class ListWhole {
   }
 
   wholeHeight = (node: HTMLElement) => {
-    const inner = node.firstElementChild;
-    if (!inner) {
-      return;
-    }
+    // virtua's container comes after the list does: a cold load's list
+    // waits for the server's rows to be measured (Transcript `served`).
+    // Wired only as the list mounted, it was never wired there, and a view
+    // away from the tail was held by nothing: a return's recap put in over
+    // the row being read drew it 328px lower for two frames.
+    let wired: Element | null = null;
+    let unwire: (() => void) | undefined;
+    const wire = (): void => {
+      const inner = node.firstElementChild;
+      if (inner === wired) {
+        return;
+      }
+      unwire?.();
+      wired = inner;
+      unwire = inner ? this.#watchHeight(inner) : undefined;
+    };
+    wire();
+    const children = new MutationObserver(wire);
+    children.observe(node, { childList: true });
+    return () => {
+      children.disconnect();
+      unwire?.();
+    };
+  };
+
+  /** The height virtua writes on its container `inner`, heard as it is written (`wholeHeight`). */
+  #watchHeight(inner: Element): () => void {
     this.keepWhole();
     let size = this.#host.pin.list?.getScrollSize() ?? 0;
     const watch = new MutationObserver(() => {
@@ -413,7 +445,7 @@ export class ListWhole {
     });
     watch.observe(inner, { attributes: true, attributeFilter: ["style"] });
     return () => watch.disconnect();
-  };
+  }
 
   constructor(host: ListWholeHost) {
     this.#host = host;

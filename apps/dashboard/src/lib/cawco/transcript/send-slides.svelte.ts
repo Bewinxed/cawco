@@ -66,6 +66,7 @@ export interface SendSlidesHost {
   };
   readonly onuncovered: (() => void) | undefined;
   readonly pin: {
+    readonly atBottom: boolean;
     readonly list: VirtualizerHandle | undefined;
     readonly listing: HTMLElement | undefined;
     readonly parkedRoom: HTMLElement | undefined;
@@ -81,6 +82,8 @@ export interface SendSlidesHost {
     readonly presentation: { readonly handed: ReadonlyMap<string, Handoff> };
     readonly renderedRows: Row[];
   };
+  /** The row a reader away from the tail sees at the view's top, which the view is held by (ListWhole `seen`). */
+  readonly whole: { readonly seen: { readonly row: HTMLElement } | null };
 }
 
 export class SendSlides {
@@ -208,6 +211,13 @@ export class SendSlides {
    * where it was drawn. A row new to the list arrives by its own entrance; a
    * live row that settled moves from where the live row was; a row that was
    * not on screen before is not seen to move.
+   *
+   * Away from the tail the view is held by the row the reader sees at its
+   * top (ListWhole `holdView`, KeptPlace `holdPlace`): whatever is put in
+   * above it, that row stays where it is on the screen, so every row moves
+   * on the screen by its own move in the list less that row's. Slid by its
+   * move in the list alone, the row being read set out 328px up, the height
+   * of a return's recap put in above it, and came back down.
    */
   slideMoves = (): void => {
     const boxes = this.beforeMove;
@@ -226,6 +236,7 @@ export class SendSlides {
       return;
     }
     const origin = this.#host.pin.listing.getBoundingClientRect().top;
+    const held = this.#heldBy(boxes, origin);
     // A row put in above that opens its own place from nothing (its arrival,
     // Row's `arrive`) moves every row under it as it opens: they slide by
     // whatever else moved them, never by its place too. Slid by it as well,
@@ -252,7 +263,7 @@ export class SendSlides {
       if (box) {
         this.slide(
           node,
-          box,
+          { ...box, top: box.top + held },
           now.top - origin - opening,
           now.height,
           timing,
@@ -266,6 +277,16 @@ export class SendSlides {
       }
     }
   };
+
+  /** How far the row a reader away from the tail is held by moved in the list in that update, as it was drawn (`boxes`): 0 at the tail. */
+  #heldBy(boxes: Map<string, Box>, origin: number): number {
+    const row = this.#host.pin.atBottom ? null : this.#host.whole.seen?.row;
+    const box = row?.dataset.row ? boxes.get(row.dataset.row) : undefined;
+    const item = row?.isConnected ? row.parentElement : null;
+    return box && item
+      ? item.getBoundingClientRect().top - origin - box.top
+      : 0;
+  }
 
   /**
    * Where each row was drawn, by its foot on the screen, and where the list
