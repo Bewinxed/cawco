@@ -686,30 +686,23 @@ function mark(
 }
 
 /**
- * Every longhand's answer for `el`, and what sets each on each element of
- * its chain itself, in one task (steps 1 to 7, 9). The proofs' reads
- * (step 8) are {@link readProofs}, a task of their own.
+ * Every longhand's answer for `el`, in one task (steps 1 to 7, 9). The
+ * proofs' reads (step 8), with what sets each longhand on each element of
+ * its chain itself, are {@link readProofs}, a task of their own.
  */
 export function read(env: ReadEnv, el: Element): Read {
   const answers = new Map<string, Answer>();
-  const owns = new Map<Element, Map<string, Setter | null>>();
   // 1. Clean reads: the element's values (each chain element's flow is read as it is marked).
   const clean = getComputedStyle(el);
   const before = new Map(
     LONGHANDS.map((one) => [one, clean.getPropertyValue(one)])
   );
   // 2. Mark.
-  const { chains, flows, unmark } = mark(env, [el]);
-  const chain = chains.get(el) ?? [];
+  const { flows, unmark } = mark(env, [el]);
   const reader = new Reader(env, flows);
   try {
     for (const longhand of LONGHANDS) {
       answers.set(longhand, reader.answer(el, longhand, before.get(longhand)));
-    }
-    for (const at of chain) {
-      if (env.installedOf(rootOf(at))) {
-        owns.set(at, reader.own(at));
-      }
     }
   } finally {
     // 9. Unmark.
@@ -719,7 +712,7 @@ export function read(env: ReadEnv, el: Element): Read {
     answers,
     classGone: new Map(),
     flows,
-    owns,
+    owns: new Map(),
     runnersUp: new Map(),
     trials: new Map(),
     values: before,
@@ -729,7 +722,7 @@ export function read(env: ReadEnv, el: Element): Read {
 
 /**
  * Step 8, a task of its own after the read, before the host is asked:
- * the slot's normal rule tried where a write can stand (the element, and
+ * what sets each longhand on each element of the chain itself; the slot's normal rule tried where a write can stand (the element, and
  * each element its answers name as a holder), and each declaration that
  * wins on the element taken away for its runner-up; into `said`.
  */
@@ -738,6 +731,11 @@ export function readProofs(env: ReadEnv, el: Element, said: Read): void {
   const chain = chains.get(el) ?? [];
   const reader = new Reader(env, flows);
   try {
+    for (const at of chain) {
+      if (env.installedOf(rootOf(at))) {
+        said.owns.set(at, reader.own(at));
+      }
+    }
     const holders = new Set<Element>([el]);
     for (const answer of said.answers.values()) {
       for (const link of answer.links) {
