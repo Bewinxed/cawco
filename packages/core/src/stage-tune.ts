@@ -1055,6 +1055,8 @@ export interface TunePreviewed {
    * an element it may move can't be read.
    */
   moves: number | null;
+  /** Each value typed by hand, by its place in the ask, that the element would show as it does now: no change of it, so nothing is written or asked for it. */
+  still: number[];
 }
 export interface TuneClear {
   ask: number;
@@ -1357,6 +1359,7 @@ export const tunePreviewedOf = readAs<TunePreviewed>(
     id: string(),
     failed: array(object({ change: number(), words: string() })),
     moves: nullable(number()),
+    still: array(number()),
   })
 );
 /** What the written changes gave on the page, as the panel reads it. */
