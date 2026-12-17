@@ -672,7 +672,6 @@ keeper_lists() {
 # The pids of the live children held under one id, on any keeper (one number when there is exactly one child, as there must be).
 child_pids() { keeper_lists "$1" | jsonl "d => d.flatMap(k => k.procs).filter(p => p.alive && p.procId === '$2').map(p => p.pid).join(',')"; }
 children_with() { keeper_lists "$1" | jsonl "d => d.flatMap(k => k.procs).filter(p => p.alive && p.procId.startsWith('$2')).length"; }
-children_total() { keeper_lists "$1" | jsonl "d => d.flatMap(k => k.procs).filter(p => p.alive).length"; }
 # The endpoint of the keeper holding a live child under the id (sessiond-<build>.sock), empty when none does.
 holder_of() { keeper_lists "$1" | jsonl "d => d.find(k => k.procs.some(p => p.alive && p.procId === '$2'))?.endpoint"; }
 # The current keeper's own endpoint, as the machine's endpoint names it.
@@ -720,6 +719,26 @@ starts_said() {
   echo "children: $(keeper_lists "$container" | jsonl "d => d.flatMap(k => k.procs.filter(p => p.alive && p.procId.startsWith('$prefix-')).map(p => p.procId + '@' + k.endpoint)).sort().join(' ')")"
   echo "rows: $(hub_api /api/instances | json "d => d.filter(r => r.id.startsWith('$prefix-')).map(r => r.id + ':' + r.status).sort().join(' ')")"
 }
+# No start of one kind is still to come, and each of its running sessions has one live child. The hub keeps a start it
+# took during the install on its row, `starting`, and sends the kept ones 1.5 s apart (hub start-holds.ts
+# SPAWN_PACE_MS), so the children equal the running rows between any two of them too: a start the watcher sent last and
+# did not count as accepted can come between two counts read one after the other (one process short on 63a515353a).
+# The rows are read before the children, so nothing starts after a reading with none to come.
+starts_settled() {
+  local container=$1 prefix=$2 rows
+  rows=$(hub_api /api/instances | json "d => { const of = d.filter(r => r.id.startsWith('$prefix-')); return of.some(r => r.status === 'starting' || r.status === 'unknown') ? 'to come' : of.filter(r => r.status === 'running').length; }")
+  [[ $rows =~ ^[0-9]+$ && "$(children_with "$container" "$prefix-")" == "$rows" ]]
+}
+# The pids of a machine's session processes, and of the live children its keepers list (one listed by two keepers is
+# there twice), each sorted on one line.
+sleep_pids() { as_user "$1" pgrep -x sleep | sort -n | paste -sd ' '; }
+held_pids() { keeper_lists "$1" | jsonl "d => d.flatMap(k => k.procs).filter(p => p.alive).map(p => p.pid).sort((a, b) => a - b).join(' ')"; }
+# Every session process on a machine is a child one keeper holds, and every child held is there.
+processes_held() {
+  local held
+  held=$(held_pids "$1")
+  [[ -n $held && "$(sleep_pids "$1")" == "$held" ]]
+}
 # Every start accepted during the update runs once: one child under its id, none extra on the machine.
 accepted_ran_once() {
   local machine=$1 container=$2 prefix=$3 accepted=$4 id twice
@@ -732,12 +751,11 @@ accepted_ran_once() {
   # No start of this kind ran twice: no id has more than one live child, on any keeper.
   twice=$(keeper_lists "$container" | jsonl "d => { const n = {}; for (const p of d.flatMap(k => k.procs)) { if (p.alive && p.procId.startsWith('$prefix-')) { n[p.procId] = (n[p.procId] ?? 0) + 1; } } return Object.keys(n).filter(id => n[id] > 1).join(' '); }")
   [[ -z $twice ]] || { echo "more than one live child under: $twice"; starts_said "$container" "$prefix"; return 1; }
-  # One child per running session of this kind on the hub, once the hub's rows have caught up with the children (the
-  # last start the loop sent may still be on its way to running when the loop stops), and no process outside the
-  # session holder.
-  wait_until 60 '[[ "$(children_with "'"$container"'" "'"$prefix"'-")" == "$(hub_api /api/instances | json "d => d.filter(r => r.id.startsWith(\"'"$prefix"'-\") && r.status === \"running\").length")" ]]' \
-    || { starts_said "$container" "$prefix"; return 1; }
-  [[ "$(as_user "$container" sh -c 'pgrep -x sleep | wc -l')" == "$(children_total "$container")" ]]
+  # Every start of this kind the hub took has ended up somewhere, with one child per running session; then, with nothing
+  # left to start, the machine's processes are the children its keepers hold, pid for pid.
+  wait_until 120 "starts_settled $container $prefix" || { starts_said "$container" "$prefix"; return 1; }
+  wait_until 60 "processes_held $container" \
+    || { echo "processes: $(sleep_pids "$container")"; echo "held: $(held_pids "$container")"; starts_said "$container" "$prefix"; return 1; }
 }
 # The main process of a keeper's unit (the current keeper's when no unit is named).
 keeper_pid() { as_user "$1" systemctl --user show -p MainPID --value "${2:-$(current_unit "$1")}"; }
@@ -781,7 +799,7 @@ apply_record() { as_user "$1" sh -c 'cat /home/cawco/.local/share/cawco/binary/a
 # The machine has an IPv6 loopback (`::1` on lo), as the installer judges before it names [::1] in the dashboard socket.
 has_ipv6_loopback() { as_user "$1" grep -q '^00000000000000000000000000000001 ' /proc/net/if_inet6; }
 export TEST_RUNNER
-export -f diagnose as_user put_executable user_exec test_runner run_script need_hub hub_api json jsonl machine_id build_version phase field retiring kept_of update_row plant_in_unit wait_until use_feed put_policy learn install_now_request spawn_child watch_install watched_ids start_session keeper_lists child_pids children_with children_total holder_of current_endpoint endpoint_of unit_of current_unit session_running start_before survived starts_said accepted_ran_once keeper_pid stop_session untouched on_exit pids_under end_children keeper_link current_link has_file has_version builds_in install_order custody_of apply_record has_ipv6_loopback
+export -f diagnose as_user put_executable user_exec test_runner run_script need_hub hub_api json jsonl machine_id build_version phase field retiring kept_of update_row plant_in_unit wait_until use_feed put_policy learn install_now_request spawn_child watch_install watched_ids start_session keeper_lists child_pids children_with holder_of current_endpoint endpoint_of unit_of current_unit session_running start_before survived starts_said starts_settled sleep_pids held_pids processes_held accepted_ran_once keeper_pid stop_session untouched on_exit pids_under end_children keeper_link current_link has_file has_version builds_in install_order custody_of apply_record has_ipv6_loopback
 
 # ---------------------------------------------------------------- a rig's machines
 
