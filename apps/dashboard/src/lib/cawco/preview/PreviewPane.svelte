@@ -109,6 +109,7 @@
     instanceId,
     switcher,
     switcherAt = "start",
+    onclose,
     sheet = false,
     inset = false,
     tab = false,
@@ -141,6 +142,12 @@
     switcher?: Snippet;
     /** Where the switch stands in the bar (SideSurface `switcherAt`). */
     switcherAt?: "start" | "end";
+    /**
+     * Its card's Close: none given, it closes the preview; null, the card
+     * has no Close (a conversation's pane, put away by its toggle); a
+     * function, it does that (the pane's sheet, put down).
+     */
+    onclose?: (() => void) | null;
   } = $props();
   /*
    * Off screen, the page is held (the overlay's hold.ts: no frames, timers
@@ -351,6 +358,17 @@
     paneSubject,
     paneLayout,
   });
+  /**
+   * The card's Close: none on an artifact's own tab, where nothing stands
+   * beside it to return to; the caller's (none where it gives null);
+   * else the preview closes.
+   */
+  const cardClose = (): (() => void) | undefined => {
+    if (tab) {
+      return;
+    }
+    return onclose === undefined ? paneClose.close : (onclose ?? undefined);
+  };
   /**
    * What the preview's tool pill stands over of the frame's foot, while it
    * stands there (PreviewTools: `bottom-space-3`, lifted by `lift`, its own
@@ -1206,7 +1224,9 @@
       : paneMode.mode}
     items={headItems}
     label={sideWords.preview}
-    onclose={tab ? undefined : paneClose.close}
+    onclose={cardClose()}
+    pageUnder={!!(previewReach.paneOrigin && previewFrame.frame) &&
+      !paneSubject.isCanvas}
     placement={sheet ? "sheet" : "beside"}
     subtitle={paneSheet.graphHead ? paneSheet.graphHead.line : paneDoc.headLine}
     subtitleId={`${paneId}-line`}
@@ -1244,6 +1264,11 @@
   <TuneFace session={tune} />
 {/snippet}
 
+<!-- The page runs to the card's top under the floating head, every page
+     alike (the owner's pins 9 and 29: the floating bar reserves no band);
+     the head's edge effect stands over a framed page at rest, so the title
+     and its glass read over whatever the page draws there, and a page CawCo
+     draws pads its own scroller by the head's room (`place.headRoom`). -->
 {#snippet frameTags()}
   {#if previewReach.paneOrigin && previewFrame.frame}
     {@const { key, src } = previewFrame.frame}
@@ -1253,12 +1278,8 @@
       data-ready={(!covered &&
         (previewFrame.loaded || previewFrame.standing !== null)) ||
         undefined}
-      class={[
-        "absolute start-0 block w-full scheme-light scheme-dark:scheme-dark bg-system-canvas opacity-0 transition-[opacity] duration-(--duration-fast) ease-out data-ready:opacity-100",
-        paneSubject.underHead || paneSheet.inGraph
-          ? "top-0 h-full"
-          : "top-side-room h-page-under-head",
-      ]}
+      class="absolute start-0 top-0 block h-full w-full scheme-light scheme-dark:scheme-dark bg-system-canvas opacity-0 transition-[opacity] duration-(--duration-fast) ease-out data-ready:opacity-100"
+      data-under-head
       allow="clipboard-write"
       onerror={() => previewFrame.loadedFrame(key)}
       onload={() => {

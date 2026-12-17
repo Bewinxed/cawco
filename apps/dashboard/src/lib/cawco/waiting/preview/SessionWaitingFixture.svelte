@@ -13,9 +13,8 @@
    * floating over its turns.
    *
    * The composer, the chip, the card, the list and the ring are the
-   * product's; the composer's fleet is the app's (composer-fleet.ts), and
-   * its delegate tray (DelegateTray) reads the work items the states file
-   * seeds for ORCHESTRATOR (fixtures.ts). `asked`: the agent's question
+   * product's; the composer's fleet is the app's (composer-fleet.ts).
+   * `asked`: the agent's question
    * folded to its bar on the tray row (minimized-asks.svelte.ts), the chip
    * beside it.
    *
@@ -74,7 +73,6 @@
   import { isAsk, type WaitingRow } from "../rows";
   import WaitingCard from "../WaitingCard.svelte";
   import WaitingChip from "../WaitingChip.svelte";
-  import { ORCHESTRATOR } from "./fixtures";
 
   let {
     rows,
@@ -267,7 +265,7 @@
         onsubmit={nothing}
         planRing={trailing}
         showing={SESSION}
-        trayRows={[{ delegatesOf: ORCHESTRATOR, id: SESSION }]}
+        trayRows={[{ id: SESSION }]}
       />
     </div>
   </div>
