@@ -18,7 +18,8 @@ import { isA, styleOf } from "@cawco/core/realm";
 import { flatParent } from "./tune-cascade-read";
 import { computedTogether, type Tried } from "./tune-inline";
 
-const BOX_STYLE =
+/** A box's and a measure node's own style: a plain block, never moving between values. */
+export const MEASURE_STYLE =
   "display:block!important;transition:none!important;animation:none!important";
 
 /** What an element hands a value besides its custom properties: what `em`, `ex`, `ch` and `lh` are of, what `currentcolor` and `light-dark()` give, and which side a logical name is. */
@@ -130,7 +131,7 @@ export function boxLike(
   }: { handed?: ReadonlyMap<string, string>; tag?: string } = {}
 ): HTMLElement {
   const box = el.ownerDocument.createElement(tag);
-  box.style.cssText = BOX_STYLE;
+  box.style.cssText = MEASURE_STYLE;
   const style = styleOf(el);
   for (const name of HANDED) {
     box.style.setProperty(name, style.getPropertyValue(name), "important");
@@ -151,6 +152,72 @@ export function boxLike(
   }
   outside.append(box);
   return box;
+}
+
+/**
+ * A measure node in `box`: it carries each custom property the box is
+ * given, since one registered as not inheriting (Tailwind's
+ * `--tw-ring-shadow`, `--tw-shadow`) reads its initial value on a child, and
+ * a shadow composed of them would compute as none.
+ */
+export function measureNodeIn(box: HTMLElement): HTMLElement {
+  const node = box.ownerDocument.createElement("cawco-tune-measure");
+  node.style.cssText = MEASURE_STYLE;
+  for (const name of box.style) {
+    if (name.startsWith("--")) {
+      node.style.setProperty(
+        name,
+        box.style.getPropertyValue(name),
+        box.style.getPropertyPriority(name)
+      );
+    }
+  }
+  box.append(node);
+  return node;
+}
+
+/** Tags whose node, made, loads or runs something: a frame's document, a plugin. */
+const LOADS = new Set(["embed", "frame", "iframe", "object", "portal"]);
+/** The attributes the browser's own sheet reads of an element whose inherited values it sets (`a:link`, `input[type]`). */
+const SHEET_READS = ["href", "type"] as const;
+
+/**
+ * Whether the browser's own sheet gives `el` a value of the inheriting
+ * `longhand` other than its parent's (`small { font-size: smaller }`,
+ * `button { color: buttontext }`): a node of its tag, with the attributes
+ * that sheet reads, in a box like its parent computes another. No page rule
+ * reaches the box. A custom element's tag the sheet never styles, and one
+ * whose node would load something is said to, so its own is computed.
+ */
+export function sheetSets(
+  el: Element,
+  outside: ShadowRoot,
+  longhand: string
+): boolean {
+  const parent = flatParent(el);
+  if (el.localName.includes("-")) {
+    return false;
+  }
+  if (!parent || LOADS.has(el.localName)) {
+    return true;
+  }
+  const box = boxLike(parent, outside, []);
+  const node = el.ownerDocument.createElementNS(el.namespaceURI, el.localName);
+  for (const name of SHEET_READS) {
+    const value = el.getAttribute(name);
+    if (value !== null) {
+      node.setAttribute(name, value);
+    }
+  }
+  box.append(node);
+  try {
+    return (
+      styleOf(node).getPropertyValue(longhand) !==
+      styleOf(box).getPropertyValue(longhand)
+    );
+  } finally {
+    box.remove();
+  }
 }
 
 /** The elements no browser's own sheet gives an inset, a line, a ground or a shadow: `revert` is the initial value on them, as on a measure node. */
