@@ -987,7 +987,11 @@
      cards keep the composer's 11px edges. It stays absolute
      (docked at the bottom of the transcript pane) rather than viewport-fixed,
      so it sits ABOVE the thumb bar instead of overlapping it — the thumb bar
-     owns the safe-area inset.
+     owns the safe-area inset. Typed in under a finger, its foot stands on
+     the keyboard (its `--safe-bottom`, design.css) and its fields take the
+     focus with no pan of Safari's (`data-keyboard-rides`,
+     platform/keyboard.svelte.ts): it rides the keys, and the page under it
+     stays where it is.
 
      Each part has a track of its own, the composer's at least its panel at
      rest (`--composer-panel`): painted as the page's HTML brings it, the
@@ -1013,6 +1017,7 @@
   class="group/dock pointer-events-none z-(--layer-dock) grid dock-tracks grid-cols-1 justify-items-center not-data-flush:absolute not-data-flush:inset-x-0 not-data-flush:top-0 not-data-flush:bottom-dock-foot data-flush:relative"
   data-composer-dock
   data-keeps-draft
+  data-keyboard-rides
   data-safe-bottom
   bind:this={dockEl}
   style:--dock-foot={flush ? undefined : "var(--float-foot)"}

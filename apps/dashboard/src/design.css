@@ -76,10 +76,10 @@
   initial-value: 0px;
 }
 
-/* How much of the window's foot a software keyboard still covers past the
-   room the platform made, written on the boxes that hold the field being
-   typed in (platform/keyboard-overlap): not inherited, so a keyboard
-   settling restyles those boxes alone, as the inset does. */
+/* How much of the window's foot a software keyboard covers past the room
+   the platform made, written on the boxes that hold the field being typed
+   in (platform/keyboard.svelte.ts): not inherited, so a keyboard settling
+   restyles those boxes alone, as the inset does. */
 @property --keyboard-overlap {
   syntax: "<length>";
   inherits: false;
@@ -433,7 +433,7 @@
     --tray-row: calc(var(--spacing-row-compact) + var(--spacing-items));
     /* The most of the composer's column a card over the conversation takes
        (theme.css `--spacing-recap-room`, `--spacing-ask-room`), and the most
-       a pick's pictures take it to (`--spacing-pick-room`). */
+       an ask's answer takes it to (`--spacing-ask-room`). */
     --pane-share: 0.4;
     --pane-most: 0.6;
 
@@ -605,32 +605,28 @@
   /* The screen's bottom inset (the home indicator's room), which a software
      keyboard over the screen's bottom takes away: a box that stands on the
      screen's bottom carries data-safe-bottom and pads by var(--safe-bottom),
-     not by env() (@property --safe-bottom, above). Under a finger, a box
-     holding the field being typed in stands on the keyboard, so it pads by
-     the keyboard's overlap alone (--keyboard-overlap, @property above):
-     Safari keeps env() while its keyboard is up, and the composer stood a
-     home indicator's height over it; and Safari's room for its keyboard
-     leaves its form accessory bar over the window's foot, which hid the
-     composer's foot. Read off the focus itself, in the frame the field
-     takes it, and eased over the keyboard's rise (about 250ms
-     decelerating in the owner's recording) rather than stepped before it. */
+     not by env() (@property --safe-bottom, above). A box holding the field
+     being typed in stands on the keyboard (`data-on-keyboard`), so it pads
+     by what the keyboard covers of the screen's foot (--keyboard-overlap,
+     @property above), the screen's inset until a keyboard is read: both
+     written by platform/keyboard.svelte.ts from the keyboard's first frame
+     rising and falling, and eased on the keyboard's own curve
+     (`--ease-keyboard`), so the box rides it. */
   [data-safe-bottom] {
     --safe-bottom: env(safe-area-inset-bottom);
   }
-  @media (pointer: coarse) {
-    [data-safe-bottom]:has(:read-write:focus) {
-      --safe-bottom: var(--keyboard-overlap);
-    }
-    /* A box that ends over what stands on the foot, beside the field (an
-       edge pull over the composer): the composer stands on the keyboard's
-       overlap while typed in, which can be more than the inset. */
-    [data-safe-bottom][data-keyboard-clear] {
-      --safe-bottom: max(env(safe-area-inset-bottom), var(--keyboard-overlap));
-    }
+  [data-safe-bottom][data-on-keyboard] {
+    --safe-bottom: var(--keyboard-overlap);
+  }
+  /* A box that ends over what stands on the foot, beside the field (an edge
+     pull over the composer): the composer stands on the keyboard's overlap
+     while typed in, which can be more than the inset. */
+  [data-safe-bottom][data-keyboard-clear] {
+    --safe-bottom: max(env(safe-area-inset-bottom), var(--keyboard-overlap));
   }
   @media (prefers-reduced-motion: no-preference) {
     [data-safe-bottom] {
-      transition: --safe-bottom var(--duration-slow) var(--ease-out);
+      transition: --safe-bottom var(--duration-keyboard) var(--ease-keyboard);
     }
   }
 

@@ -26,7 +26,7 @@
   }: {
     /** What stands over the foot already (a decision page's own Send bar), px: the tools stand above it. */
     lift?: number;
-    /** Stepped aside below the foot while the drawing scrolls down (a phone's, a narrow card's): a scroll up or a press brings it back. */
+    /** Stepped aside below the foot: while the drawing scrolls down (a phone's, a narrow card's), where a scroll up or a press brings it back, or while a field in the page is typed in. */
     away?: boolean;
     /** Its groups stand at the two ends (the mode leading, the view trailing), not centred. */
     spread?: boolean;

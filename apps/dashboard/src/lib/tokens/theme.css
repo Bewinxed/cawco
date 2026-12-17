@@ -637,17 +637,55 @@
   --default-ring-width: 1px;
 
   /* =========================================================================
-     Motion — 4 durations, 5 curves
+     Motion — 5 durations, 6 curves
      ========================================================================= */
 
   --duration-fast: 120ms;
   --duration-base: 200ms;
   --duration-slow: 320ms;
   --duration-loop: 1000ms;
+  /* The iPhone's keyboard rising or falling, to within half a pixel
+     (`--ease-keyboard`): what stands on it moves on its clock. */
+  --duration-keyboard: 350ms;
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  /* The iPhone's keyboard: 1 - e^(-t / 55ms), measured off its rise in
+     Mobile Safari (iOS 27.2, iPhone 17 Pro, 120Hz frames), over
+     `--duration-keyboard`, as linear() stops. A box standing on the
+     keyboard eases on it from the keyboard's first frame, so it stays on
+     the keys as they rise and fall. */
+  --ease-keyboard: linear(
+    0,
+    0.2103,
+    0.3765,
+    0.5078,
+    0.6115,
+    0.6934,
+    0.7582,
+    0.8093,
+    0.8497,
+    0.8816,
+    0.9068,
+    0.9268,
+    0.9425,
+    0.9549,
+    0.9648,
+    0.9725,
+    0.9787,
+    0.9835,
+    0.9873,
+    0.9904,
+    0.9927,
+    0.9946,
+    0.9961,
+    0.9973,
+    0.9982,
+    0.999,
+    0.9995,
+    1
+  );
   /* The settle: Apple's spring with no bounce (the model the house's hand-
      driven settle uses, platform/motion/spring.ts, and Family's motion),
      1 - e^(-2πτ)(1 + 2πτ) over 1.25 of its response, as linear() stops.
@@ -2587,16 +2625,8 @@
   --spacing-ask-end-in: var(--ask-end-in);
   /* cawco/AskHere.svelte */
   --spacing-ask-indent-in: var(--ask-indent-in);
-  /* cawco/transcript/Prompt.svelte: an ask over the composer stands at most at the recap card's share of the composer's column (`--ask-column` less the tray row, Composer), so the conversation stays in view and what is read before the answer scrolls; past it only by what the answer needs (`--ask-answer`) and three lines of what is read (`--ask-read`, ask-needs.svelte.ts), and never past the room over the pill (`--ask-max`) */
+  /* cawco/transcript/Prompt.svelte, ParkedPrompt.svelte: an ask over the composer (a question, a permission, a pick) stands at the recap card's share of the composer's column (`--pane-share` of `--ask-column` less the tray row, Composer), so the conversation stays in view and what is read before the answer scrolls; past it only by what the answer needs (`--ask-answer`, its options with what each says or shows) and three lines of what is read (`--ask-read`, ask-needs.svelte.ts), up to `--pane-most`, where the rest scrolls, and never past the room over the pill (`--ask-max`). The column is the pane's over the pill where the pill comes to rest, a keyboard's room taken out of it (grown-ask.svelte.ts). */
   --spacing-ask-room: min(
-    var(--ask-max),
-    max(
-      calc(var(--pane-share) * (var(--ask-column) - var(--tray-row))),
-      calc(var(--ask-answer, 0px) + var(--ask-read, 0px))
-    )
-  );
-  /* cawco/transcript/ParkedPrompt.svelte: the same for a pick, whose answer is its options with what each shows: past the share by what they need, up to `--pane-most`, where taller pictures scroll */
-  --spacing-pick-room: min(
     var(--ask-max),
     max(
       calc(var(--pane-share) * (var(--ask-column) - var(--tray-row))),
@@ -2605,6 +2635,11 @@
         calc(var(--ask-answer, 0px) + var(--ask-read, 0px))
       )
     )
+  );
+  /* cawco/preview/PinFloat.svelte: the foot sheet's rise onto a keyboard its field is typed in on: how far the well's foot stands under the keyboard's top (`--under-keys`), less the home indicator's room its foot keeps, which the keyboard covers */
+  --spacing-under-keys: max(
+    0px,
+    calc(var(--under-keys, 0px) - env(safe-area-inset-bottom))
   );
   /* cawco/transcript/Prompt.svelte: the least of what is read that shows */
   --spacing-ask-read: var(--ask-read, 0px);

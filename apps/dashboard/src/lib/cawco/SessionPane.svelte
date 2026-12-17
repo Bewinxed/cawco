@@ -2084,7 +2084,10 @@
    * inset (`--composer-clearance`, `reserved`), read on the box that
    * carries both (`body`, data-safe-bottom): without it, on a phone with a home
    * indicator the composer and its tray row stood 34px higher than the
-   * room kept for them, over the transcript's last line.
+   * room kept for them, over the transcript's last line. The composer is
+   * drawn outside this box, so it stands clear of the keyboard the composer
+   * rides (`data-keyboard-clear`, platform/keyboard.svelte.ts): the room
+   * rises with the composer, and the last line stays over it.
    */
   const composerRoom = $derived(
     writable
@@ -2459,6 +2462,7 @@
   <div
     data-slot="body"
     class="relative flex min-h-0 min-w-0 flex-auto flex-col pb-(--reserved)"
+    data-keyboard-clear
     data-safe-bottom
     style:--composer-clearance={reserved
       ? "var(--spacing-groups)"
