@@ -12,7 +12,7 @@
    * keyboard or a pointer it is the muted ink. Its colour eases over
    * --duration-fast, with motion only.
    */
-  const LINE = [
+  export const LINE = [
     "bg-ui",
     "before:pointer-events-none before:absolute before:rounded-pill before:top-0 before:bottom-0 before:left-1/2 before:w-1 before:-translate-x-1/2",
     "data-[direction=vertical]:before:top-1/2 data-[direction=vertical]:before:bottom-auto data-[direction=vertical]:before:left-0 data-[direction=vertical]:before:h-1 data-[direction=vertical]:before:w-full data-[direction=vertical]:before:translate-x-0 data-[direction=vertical]:before:-translate-y-1/2",

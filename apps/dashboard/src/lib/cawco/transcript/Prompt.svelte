@@ -107,8 +107,10 @@
     type PendingPermission,
     sessionsStore,
   } from "../stores/sessions.svelte";
+  import AskGrips from "./AskGrips.svelte";
   import AskSubject from "./AskSubject.svelte";
   import { askNeeds } from "./ask-needs.svelte";
+  import { askSize as size } from "./ask-size.svelte";
   import { trimLeadingBlank } from "./present";
   import SetChangeTable from "./SetChangeTable.svelte";
 
@@ -667,6 +669,10 @@
     // The question it shows, its own-words field, the line under its buttons, the command opened whole.
     () => [current, otherAt, waiting, commandOpen]
   );
+  // How the person sized the card on a desk, kept on this device (AskGrips).
+  $effect(() => {
+    size.load();
+  });
   /**
    * The card's inline inset, on each of its parts (its title, its body and
    * its foot) rather than on the card, so a body that scrolls clips at the
@@ -884,11 +890,14 @@
   data-slot="hitl"
   aria-label={cardLabel}
   class={[
-    "group/hitl flex flex-col",
+    "group/hitl relative flex flex-col",
     seated ? "pt-items" : "max-h-ask-room ask-columns",
   ]}
   style:--ask-answer={needs.answer}
   style:--ask-read={needs.read}
+  style:--ask-floor={needs.floor > 0 ? `${needs.floor}px` : undefined}
+  style:--ask-h={size.height === null ? undefined : `${size.height}px`}
+  style:--ask-read-share={size.read ?? undefined}
   ontouchcancel={() => {
     swipe = null;
   }}
@@ -1261,6 +1270,9 @@
         {/if}
         {@render wait()}
       </div>
+    {/if}
+    {#if !seated}
+      <AskGrips {card} floor={needs.floor} {read} />
     {/if}
   {:else}
     {@render title(who)}

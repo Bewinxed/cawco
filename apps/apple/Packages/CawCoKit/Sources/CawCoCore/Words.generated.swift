@@ -1763,6 +1763,11 @@ public enum Words {
 
         public static let previousQuestion = "Back"
 
+        /// A question card's grips on a desk, read out: its height, and the split between what is read and the answer.
+        public static let resizeCard = "Resize the question"
+
+        public static let resizeColumns = "Resize the context beside the question"
+
         /// A question's own answer field.
         public static let yourAnswer = "Your answer…"
 

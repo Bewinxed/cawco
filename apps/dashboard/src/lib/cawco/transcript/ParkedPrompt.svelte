@@ -61,7 +61,9 @@
   } from "../decisions/host/page.svelte";
   import DirectionPick from "../graph/DirectionPick.svelte";
   import { sessionAgentMark } from "../session-status";
+  import AskGrips from "./AskGrips.svelte";
   import { askNeeds } from "./ask-needs.svelte";
+  import { askSize as size } from "./ask-size.svelte";
 
   const primary = claimPrimary();
 
@@ -317,6 +319,11 @@
     () => [otherOpen, hasFoot, refused, elsewhere]
   );
 
+  // How the person sized the card on a desk, kept on this device (AskGrips).
+  $effect(() => {
+    size.load();
+  });
+
   /** The card as the page's program would hand it its Decision. */
   const decisionProps = $derived(
     item.kind === "card" ? cardProps(item.card) : null
@@ -378,13 +385,16 @@
      whole inside that padding. -->
 <section
   aria-label={title}
-  class="group/hitl @container/parked ask-columns flex max-h-ask-room flex-col"
+  class="group/hitl @container/parked ask-columns relative flex max-h-ask-room flex-col"
   data-prompt-shown={shown || undefined}
   data-reads={(item.kind === "card" && !!item.card.why) || undefined}
   data-slot="hitl"
   data-parked={item.kind}
   style:--ask-answer={needs.answer}
   style:--ask-read={needs.read}
+  style:--ask-floor={needs.floor > 0 ? `${needs.floor}px` : undefined}
+  style:--ask-h={size.height === null ? undefined : `${size.height}px`}
+  style:--ask-read-share={size.read ?? undefined}
   bind:this={card}
 >
   <h2
@@ -571,5 +581,8 @@
         {/if}
       </div>
     </div>
+  {/if}
+  {#if item.kind === "card" && item.card.why}
+    <AskGrips card={card ?? null} floor={needs.floor} {read} />
   {/if}
 </section>

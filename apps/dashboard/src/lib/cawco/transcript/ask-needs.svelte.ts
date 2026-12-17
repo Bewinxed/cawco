@@ -38,15 +38,30 @@ const endOf = (node: HTMLElement, body: HTMLElement): number => {
   );
 };
 
+/** The answers a card's answer column holds: its options, else its field. */
+const ANSWERS =
+  '[role="radio"], [role="checkbox"], input:not([type="hidden"]), textarea';
+
+/** How far down `answer`'s content its first answer ends, its padding under it: the least of it a card shows. */
+const firstAnswerEnd = (answer: HTMLElement): number => {
+  const first = answer.querySelector<HTMLElement>(ANSWERS);
+  const { paddingBottom } = getComputedStyle(answer);
+  return first
+    ? Math.ceil(endOf(first, answer)) + Number.parseFloat(paddingBottom)
+    : answer.scrollHeight;
+};
+
 const needsOf = ({ card, body, read, through, answer, foot }: AskParts) => {
   const around = card.offsetHeight - body.offsetHeight;
   // Two columns: the answer's column and its foot under the title, and what
   // is read beside them, each its whole height (the body spans the foot's
   // row, so `around` is the title's).
   if (answer && read && getComputedStyle(card).display === "grid") {
+    const footHeight = foot?.offsetHeight ?? 0;
     return {
-      answer: around + answer.scrollHeight + (foot?.offsetHeight ?? 0),
+      answer: around + answer.scrollHeight + footHeight,
       read: around + read.scrollHeight,
+      floor: around + firstAnswerEnd(answer) + footHeight,
     };
   }
   if (through) {
@@ -57,10 +72,12 @@ const needsOf = ({ card, body, read, through, answer, foot }: AskParts) => {
     return {
       answer: around + end + bodyFoot,
       read: Math.min(rest, PEEK * Number.parseFloat(lineHeight)),
+      floor: 0,
     };
   }
   return {
     answer: around + body.scrollHeight - (read?.offsetHeight ?? 0),
+    floor: 0,
     read: read
       ? Math.min(
           read.scrollHeight,
@@ -103,6 +120,10 @@ export function askNeeds(parts: () => AskParts | null, on: () => unknown) {
     /** What its answer needs, as `--ask-answer`. */
     get answer(): string | undefined {
       return needs ? `${needs.answer}px` : undefined;
+    },
+    /** In two columns, the least the card stands at: its question, one answer and its foot, px. */
+    get floor(): number {
+      return needs?.floor ?? 0;
     },
     /** What always shows of what scrolls, as `--ask-read`. */
     get read(): string | undefined {
