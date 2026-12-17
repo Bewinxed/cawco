@@ -46,12 +46,12 @@
   {...rest}
   aria-label={label}
   class="relative flex min-h-0 flex-1 flex-col head-fade-scope"
-  style:--side-room="var(--spacing-top-bar)"
+  style:--side-room="var(--spacing-bar-band)"
 >
   <HeadFade band="var(--side-room)" tint="ground-here" />
   <header
     data-slot="page-head"
-    class="absolute inset-x-0 top-0 z-2 flex h-top-bar items-center gap-space-2 pe-space-4 ps-space-3"
+    class="absolute inset-x-0 top-0 z-2 flex h-bar-band items-center gap-space-2 pe-space-4 ps-space-3"
   >
     <BarGlass form="group">
       <BarItem
