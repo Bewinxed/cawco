@@ -19,13 +19,10 @@ export const shellWords = {
   /** The error page's title, a missing page or any other failure. */
   pageNotFound: "Page not found",
   somethingWentWrong: "Something went wrong",
-  /** The phone sheet's search, by what it finds. */
-  searchAll: "Search sessions, projects, machines",
-  /** The app's places: the board of every machine's sessions, and the files of the conversation on screen. */
+  /** The search (⌘K): beside Caw in a desk's bar, beside Start session in a phone's sheet. */
+  search: "Search",
+  /** The app's place: the board of every machine's sessions. */
   fleet: "Fleet",
-  files: "Files",
-  /** The Files row's name with its count. */
-  filesCounted: (count: number) => `Files, ${count}`,
   /** The sessions page with no machine to run on. */
   noMachines: "Connect a machine to run sessions",
   noneOnline: "None of your machines are online",
