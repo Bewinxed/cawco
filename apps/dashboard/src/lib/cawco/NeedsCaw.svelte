@@ -67,7 +67,7 @@
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { type CawFile, type CawHead, stageCaw } from "./home/Caw.svelte";
-  import CawFace from "./home/CawFace.svelte";
+  import CawFace, { servedFaceSets } from "./home/CawFace.svelte";
   import { cawNotices } from "./home/caw-notices.svelte";
   import {
     CAW_HEAD_CENTRE,
@@ -393,6 +393,14 @@
     window.addEventListener("pointercancel", lift);
   }
 
+  /**
+   * His face as the server draws it, fetched from the page's head: asked
+   * for by his box's style alone, it came the frame the page first painted,
+   * and a launch on a phone drew the bar without him for 0.35s (Simulator,
+   * iOS 27.2). Both schemes: the page picks its scheme only as it starts.
+   */
+  const servedSets = untrack(() => servedFaceSets(face, head));
+
   /* ── His panel ─────────────────────────────────────────────────────── */
   /** The open asked for by the press now drawing its own frame, if any. */
   let opening = 0;
@@ -420,6 +428,13 @@
     });
   }
 </script>
+
+<svelte:head>
+  {#if servedSets}
+    <link as="image" imagesrcset={servedSets.light} rel="preload" />
+    <link as="image" imagesrcset={servedSets.dark} rel="preload" />
+  {/if}
+</svelte:head>
 
 <!-- A bar item in Caw's head's form (BarItem `head`: a square whatever the
      beat's reach past it), what waits on the person its count. -->

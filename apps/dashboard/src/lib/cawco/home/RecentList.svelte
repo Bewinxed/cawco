@@ -435,8 +435,11 @@
         {sidebarWords.recentNone}
       </p>
     {:else}
-      <!-- The open conversation's row takes the list's pill (highlight). -->
-      <div {@attach highlight(ROW_PILL)}>
+      <!-- The open conversation's row takes the list's pill (highlight).
+           Isolated in its markup, so the server's paint stacks its rows'
+           marks inside the list as the page does once highlight holds it:
+           until then they stood over the phone home's Start session. -->
+      <div class="isolate" {@attach highlight(ROW_PILL)}>
         <!-- One flat tree, every row keyed (`rows`); a heading keeps a
            section's room above it. -->
         <ul
@@ -448,7 +451,13 @@
           {/each}
         </ul>
         {#if screen?.cut(rows)}
-          <div aria-hidden="true" {@attach screen.more}></div>
+          <!-- The room of the rows still to be drawn (rail-build `left`). -->
+          <div
+            aria-hidden="true"
+            class="rows-left"
+            style:--rows-left={screen.left(rows)}
+            {@attach screen.more}
+          ></div>
         {/if}
       </div>
     {/if}

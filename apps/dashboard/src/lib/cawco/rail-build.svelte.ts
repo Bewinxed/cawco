@@ -85,10 +85,12 @@ export const sheetRows = (): number =>
  * page), one budget for all of them (`RAIL_STAGE` order): its first screen of
  * rows from the first paint, filled from the top (each list draws what the
  * lists above it leave), and a screen more each time the scroller is scrolled
- * to near a list's last row (`more`, on a mark after it), so rows nobody
- * scrolled to are never built, and each is there before it scrolls into
- * view. The lists grow below the scroller's bottom edge, where nothing moves
- * that anyone sees.
+ * to near a list's last row (`more`, on the room its undrawn rows hold
+ * under it, `left`), so rows nobody scrolled to are never built, and each is
+ * there before it scrolls into view. The rows drawn take the room held for
+ * them, so the scroller keeps its height under a moving finger: grown at
+ * its end mid-flick instead, a fast flick on a phone reached the end the
+ * list had then and stopped there.
  */
 export class ScreenRows {
   shown: number = $state(0);
@@ -158,6 +160,15 @@ export class ListRows {
   /** Whether rows of the list are still to be drawn. */
   cut(rows: readonly unknown[]): boolean {
     return rows.length > this.#screen.roomAt(this.#place);
+  }
+
+  /**
+   * How many of the list's rows are still to be drawn: their room stands
+   * under the drawn ones (`rows-left`, design.css), so the list is as tall
+   * from its first screen as it will be once whole.
+   */
+  left(rows: readonly unknown[]): number {
+    return Math.max(0, rows.length - this.#screen.roomAt(this.#place));
   }
 
   /** The mark after the list's last row: in reach, the scroller draws more. */

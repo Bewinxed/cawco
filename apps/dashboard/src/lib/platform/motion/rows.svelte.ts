@@ -546,6 +546,66 @@ function placesIn(node: HTMLElement): Map<HTMLElement, Placed> {
   return places;
 }
 
+/** A point of content: where it was drawn and where it is now, against a scroller's content. */
+interface AnchorPoint {
+  now: number;
+  was: number;
+}
+
+/**
+ * The content a change keeps still in a scroller's view (Reflow `#anchor`),
+ * as CSS's scroll anchoring picks it (CSS Scroll Anchoring, "anchor node
+ * selection"): the first marked box whose top stands in the view, unless a
+ * box holding the view's top ends before it, which is then the anchor
+ * itself. A box holding the view's top that is a container of its own
+ * (`reflow` inside `reflow`: the home in the rail) is read through, its own
+ * rows standing for it: a box that grew at its end moved nothing anyone
+ * sees, one that grew above the view moved every row in it. `band` is the
+ * view, `at` where the boxes' container stood and stands, all against the
+ * scroller's content.
+ */
+function anchorIn(
+  rows: { placed: Map<HTMLElement, Placed>; now: Map<HTMLElement, Placed> },
+  band: { top: number; bottom: number },
+  at: { was: number; now: number }
+): AnchorPoint | null {
+  let first: AnchorPoint | null = null;
+  let holding: (AnchorPoint & { end: number }) | null = null;
+  for (const [element, was] of rows.placed) {
+    const place = rows.now.get(element);
+    const top = at.was + was.cy;
+    if (!place || top >= band.bottom || top + was.h <= band.top) {
+      continue;
+    }
+    const point = { was: top, now: at.now + place.cy };
+    const shown = top >= band.top ? point : readThrough(element, point, band);
+    if (shown && (first === null || shown.was < first.was)) {
+      first = shown;
+    }
+    if (top < band.top && (holding === null || top > holding.was)) {
+      holding = { ...point, end: top + was.h };
+    }
+  }
+  return holding && (first === null || first.was >= holding.end)
+    ? { was: holding.was, now: holding.now }
+    : first;
+}
+
+/** A box holding the view's top, read through to its own rows where it is a container moving them this frame (`anchorIn`). */
+function readThrough(
+  element: HTMLElement,
+  at: AnchorPoint,
+  band: { top: number; bottom: number }
+): AnchorPoint | null {
+  const inner = states.get(element)?.moving;
+  return inner
+    ? anchorIn(inner, band, {
+        was: at.was + inner.inset,
+        now: at.now + inner.inset,
+      })
+    : null;
+}
+
 /** How far a slide in flight still holds its element from its place. */
 function heldBy(move: Move | undefined) {
   if (!move) {
@@ -1180,6 +1240,12 @@ class Reflow {
   readonly #spans = new Map<HTMLElement, Animation>();
   /** Where each marked element was last laid out; null until the container is first read (`firstRead`). */
   #placed: Map<HTMLElement, Placed> | null = null;
+  /**
+   * Where its marked elements are laid out now, read by this frame's
+   * change (`plan`) and not yet written: a container around it reads its
+   * rows' moves through it (`anchorIn`). Null outside a change.
+   */
+  #next: Map<HTMLElement, Placed> | null = null;
   /** The scroll the rows were last drawn at (`#anchor`). */
   #scroll: number;
   /** Where the content's top is in the viewport, read once a change. */
@@ -1442,6 +1508,7 @@ class Reflow {
     const drawn = this.#drawn ?? new Map();
     this.#drawn = null;
     const now = placesIn(this.#node);
+    this.#next = now;
     const scrolled = this.#anchor(now);
     this.#view = null;
     const plan: Plan = { slides: [], stops: [], edges: [], spans: [] };
@@ -1631,17 +1698,27 @@ class Reflow {
       departure(this.#node, element, was, at, still, columns.get(element));
     }
     this.#placed = now;
+    this.#next = null;
   }
 
   /**
    * The container's own scroll anchoring, in place of the browser's (off on
-   * every reflow container): content above the first row in view grew or
-   * shrank (a tree opening in a list higher up), so the container scrolls by
-   * as much and that row stays where it is drawn. The browser's anchoring
-   * scrolls the same way, but after this has placed every slide from where
-   * rows were drawn, so each was moved twice: the whole rail jumped by the
-   * change and slid back. Here the scroll is made first and every move,
-   * copy and edge is read with it. Returns how far it scrolled.
+   * every reflow container): the content the reader sees at the top of the
+   * view moved (a tree opening in a list higher up), so the container
+   * scrolls by as much and that content stays where it is drawn. The
+   * browser's anchoring scrolls the same way, but after this has placed
+   * every slide from where rows were drawn, so each was moved twice: the
+   * whole rail jumped by the change and slid back. Here the scroll is made
+   * first and every move, copy and edge is read with it. Returns how far it
+   * scrolled.
+   *
+   * The anchor is content in view (`anchorIn`), as CSS's own anchoring
+   * picks it. Taken as the first box at or below the view's top wherever it
+   * stood, it was the box after a tall one that held the whole view: rows
+   * added at the end of the phone sheet's Recent (one box of the rail, the
+   * home's own reflow) pushed the projects' head below them down, and the
+   * rail scrolled by each screen of rows it added, so the next screen came
+   * at once, nine in a flick, and the list ran off to its end.
    */
   #anchor(now: Map<HTMLElement, Placed>): number {
     const node = this.#node;
@@ -1650,26 +1727,36 @@ class Reflow {
     // The scroll it leaves is kept here, read before anything is written:
     // read after the change's writes, it laid the page out again.
     const before = this.#scroll;
-    if (before <= 0) {
+    if (before <= 0 || this.#placed === null) {
       this.#scroll = node.scrollTop;
       return this.#scroll - before;
     }
-    let anchor: { cy: number; was: number } | null = null;
-    for (const [element, was] of this.#placed ?? []) {
-      const place = now.get(element);
-      if (
-        place &&
-        was.cy >= before &&
-        (anchor === null || was.cy < anchor.was)
-      ) {
-        anchor = { was: was.cy, cy: place.cy };
-      }
-    }
-    if (anchor && Math.abs(anchor.cy - anchor.was) >= 0.5) {
-      node.scrollTop = before + anchor.cy - anchor.was;
+    const anchor = anchorIn(
+      { placed: this.#placed, now },
+      { top: before, bottom: before + node.clientHeight },
+      { was: 0, now: 0 }
+    );
+    if (anchor && Math.abs(anchor.now - anchor.was) >= 0.5) {
+      node.scrollTop = before + anchor.now - anchor.was;
     }
     this.#scroll = node.scrollTop;
     return this.#scroll - before;
+  }
+
+  /**
+   * Its rows as this frame's change moves them, for a container around it
+   * to anchor on (`anchorIn`): where they were and where they are now,
+   * against its padding box. None where it is not moving them this frame,
+   * or scrolls them itself.
+   */
+  get moving(): {
+    placed: Map<HTMLElement, Placed>;
+    now: Map<HTMLElement, Placed>;
+    inset: number;
+  } | null {
+    return this.#placed && this.#next && this.#scroll === 0
+      ? { placed: this.#placed, now: this.#next, inset: this.#node.clientTop }
+      : null;
   }
 
   /** The reader (or a page) scrolled: rows are drawn at this scroll now. */
