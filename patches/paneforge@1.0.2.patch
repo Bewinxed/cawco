@@ -1,5 +1,74 @@
+diff --git a/dist/internal/helpers.js b/dist/internal/helpers.js
+index f8b58f2..1949c28 100644
+--- a/dist/internal/helpers.js
++++ b/dist/internal/helpers.js
+@@ -1,7 +1,7 @@
+ import { calculateAriaValues } from "./utils/aria.js";
+ import { assert } from "./utils/assert.js";
+ import { areNumbersAlmostEqual } from "./utils/compare.js";
+-import { isBrowser, isHTMLElement, isKeyDown, isMouseEvent, isTouchEvent } from "./utils/is.js";
++import { isBrowser, isHTMLElement, isKeyDown, isPointerEvent } from "./utils/is.js";
+ import { resizePane } from "./utils/resize.js";
+ export function noop() { }
+ export function updateResizeHandleAriaValues({ groupId, layout, panesArray, domContext, }) {
+@@ -266,14 +266,9 @@ export function getDeltaPercentage({ event, dragHandleId, dir, initialDragState,
+ }
+ export function getResizeEventCursorPosition(dir, e) {
+     const isHorizontal = dir === "horizontal";
+-    if (isMouseEvent(e)) {
++    if (isPointerEvent(e)) {
+         return isHorizontal ? e.clientX : e.clientY;
+     }
+-    else if (isTouchEvent(e)) {
+-        const firstTouch = e.touches[0];
+-        assert(firstTouch);
+-        return isHorizontal ? firstTouch.screenX : firstTouch.screenY;
+-    }
+     else {
+         throw new Error(`Unsupported event type "${e.type}"`);
+     }
+diff --git a/dist/internal/types.d.ts b/dist/internal/types.d.ts
+index f454b4b..42c2452 100644
+--- a/dist/internal/types.d.ts
++++ b/dist/internal/types.d.ts
+@@ -29,7 +29,7 @@ export type DragState = {
+     initialCursorPosition: number;
+     initialLayout: number[];
+ };
+-export type ResizeEvent = KeyboardEvent | MouseEvent | TouchEvent;
++export type ResizeEvent = KeyboardEvent | PointerEvent;
+ export type ResizeHandler = (event: ResizeEvent) => void;
+ export type PaneResizeHandleOnDragging = (isDragging: boolean) => void;
+ export type RefAttachment<T extends HTMLElement = HTMLElement> = ReturnType<typeof attachRef<T>>;
+diff --git a/dist/internal/utils/is.d.ts b/dist/internal/utils/is.d.ts
+index 8ac3a6f..4559061 100644
+--- a/dist/internal/utils/is.d.ts
++++ b/dist/internal/utils/is.d.ts
+@@ -2,5 +2,4 @@ import type { ResizeEvent } from "../types.js";
+ export declare const isBrowser: boolean;
+ export declare function isHTMLElement(element: unknown): element is HTMLElement;
+ export declare function isKeyDown(event: ResizeEvent): event is KeyboardEvent;
+-export declare function isMouseEvent(event: ResizeEvent): event is MouseEvent;
+-export declare function isTouchEvent(event: ResizeEvent): event is TouchEvent;
++export declare function isPointerEvent(event: ResizeEvent): event is PointerEvent;
+diff --git a/dist/internal/utils/is.js b/dist/internal/utils/is.js
+index 4d85c69..a048069 100644
+--- a/dist/internal/utils/is.js
++++ b/dist/internal/utils/is.js
+@@ -5,9 +5,6 @@ export function isHTMLElement(element) {
+ export function isKeyDown(event) {
+     return event.type === "keydown";
+ }
+-export function isMouseEvent(event) {
+-    return event.type.startsWith("mouse");
+-}
+-export function isTouchEvent(event) {
+-    return event.type.startsWith("touch");
++export function isPointerEvent(event) {
++    return event.type.startsWith("pointer");
+ }
 diff --git a/dist/internal/utils/style.js b/dist/internal/utils/style.js
-index fba01d421d11eb642bf91fa5abc3cee69d6d3604..3c041641e50d95c4f3a841b1f49312099087bca6 100644
+index fba01d4..3c04164 100644
 --- a/dist/internal/utils/style.js
 +++ b/dist/internal/utils/style.js
 @@ -1,7 +1,3 @@
@@ -57,4 +126,187 @@ index fba01d421d11eb642bf91fa5abc3cee69d6d3604..3c041641e50d95c4f3a841b1f4931209
 +        // restyled every element in both panes as the drag started and ended.
 +        // The caller covers the page for the drag instead (frames included).
      };
+ }
+diff --git a/dist/paneforge.svelte.d.ts b/dist/paneforge.svelte.d.ts
+index 41065eb..cc5126c 100644
+--- a/dist/paneforge.svelte.d.ts
++++ b/dist/paneforge.svelte.d.ts
+@@ -1,7 +1,7 @@
+ import { type ReadableBoxedValues, type WithRefProps, DOMContext } from "svelte-toolbelt";
+ import type { Direction, DragState, PaneOnCollapse, PaneOnExpand, PaneOnResize, PaneResizeHandleOnDragging, RefAttachment, ResizeEvent, ResizeHandler } from "./internal/types.js";
+ import { type PaneGroupStorage } from "./internal/utils/storage.js";
+-import type { FocusEventHandler, KeyboardEventHandler, MouseEventHandler, TouchEventHandler } from "svelte/elements";
++import type { FocusEventHandler, KeyboardEventHandler, PointerEventHandler } from "svelte/elements";
+ export declare const defaultStorage: PaneGroupStorage;
+ interface PaneGroupStateOpts extends WithRefProps, ReadableBoxedValues<{
+     autoSaveId: string | null;
+@@ -85,11 +85,11 @@ export declare class PaneResizerState {
+         readonly onkeydown: KeyboardEventHandler<HTMLElement>;
+         readonly onblur: FocusEventHandler<HTMLElement>;
+         readonly onfocus: FocusEventHandler<HTMLElement>;
+-        readonly onmousedown: MouseEventHandler<HTMLElement>;
+-        readonly onmouseup: MouseEventHandler<HTMLElement>;
+-        readonly ontouchcancel: TouchEventHandler<HTMLElement>;
+-        readonly ontouchend: TouchEventHandler<HTMLElement>;
+-        readonly ontouchstart: TouchEventHandler<HTMLElement>;
++        readonly onpointerdown: PointerEventHandler<HTMLElement>;
++        readonly onpointermove: PointerEventHandler<HTMLElement>;
++        readonly onpointerup: PointerEventHandler<HTMLElement>;
++        readonly onpointercancel: PointerEventHandler<HTMLElement>;
++        readonly onlostpointercapture: PointerEventHandler<HTMLElement>;
+     };
+ }
+ interface PaneStateOpts extends WithRefProps, ReadableBoxedValues<{
+diff --git a/dist/paneforge.svelte.js b/dist/paneforge.svelte.js
+index 26c5fbf..459ee9d 100644
+--- a/dist/paneforge.svelte.js
++++ b/dist/paneforge.svelte.js
+@@ -1,14 +1,13 @@
+-import { addEventListener, executeCallbacks, afterTick, attachRef, DOMContext, } from "svelte-toolbelt";
++import { addEventListener, afterTick, attachRef, DOMContext, } from "svelte-toolbelt";
+ import { onMount, untrack } from "svelte";
+ import { Context, watch } from "runed";
+ import { callPaneCallbacks, findPaneDataIndex, getDeltaPercentage, getPivotIndices, getResizeEventCursorPosition, getResizeHandleElement, getResizeHandleElementIndex, getResizeHandleElementsForGroup, getResizeHandlePaneIds, getUnsafeDefaultLayout, noop, paneDataHelper, updateResizeHandleAriaValues, validatePaneGroupLayout, } from "./internal/helpers.js";
+-import { isKeyDown, isMouseEvent, isTouchEvent } from "./internal/utils/is.js";
++import { isKeyDown, isPointerEvent } from "./internal/utils/is.js";
+ import { adjustLayoutByDelta } from "./internal/utils/adjust-layout.js";
+ import { areArraysEqual, areNumbersAlmostEqual } from "./internal/utils/compare.js";
+ import { computePaneFlexBoxStyle, getCursorStyle, resetGlobalCursorStyle, setGlobalCursorStyle, } from "./internal/utils/style.js";
+ import { assert } from "./internal/utils/assert.js";
+ import { initializeStorage, loadPaneGroupState, updateStorageValues, } from "./internal/utils/storage.js";
+-import { on } from "svelte/events";
+ export const defaultStorage = {
+     getItem: (name) => {
+         initializeStorage(defaultStorage);
+@@ -141,9 +140,9 @@ export class PaneGroupState {
+                 trigger: isKeyDown(event) ? "keyboard" : "mouse-or-touch",
+             });
+             const layoutChanged = !areArraysEqual(prevLayout, nextLayout);
+-            // Only update the cursor for layout changes triggered by touch/mouse events (not keyboard)
++            // Only update the cursor for layout changes triggered by pointer events (not keyboard)
+             // Update the cursor even if the layout hasn't changed (we may need to show an invalid cursor state)
+-            if (isMouseEvent(event) || isTouchEvent(event)) {
++            if (isPointerEvent(event)) {
+                 // Watch for multiple subsequent deltas; this might occur for tiny cursor movements.
+                 // In this case, Pane sizes might not change–
+                 // but updating cursor in this scenario would cause a flicker.
+@@ -410,6 +409,8 @@ export class PaneResizerState {
+     domContext;
+     #isDragging = $derived.by(() => this.#group.dragState?.dragHandleId === this.opts.id.current);
+     #isFocused = $state(false);
++    // The pointer that is dragging this handle, if any. Every other pointer is ignored.
++    #activePointerId = null;
+     resizeHandler = null;
+     constructor(opts, group) {
+         this.opts = opts;
+@@ -424,43 +425,15 @@ export class PaneResizerState {
+                 this.resizeHandler = this.#group.registerResizeHandle(this.opts.id.current);
+             }
+         });
+-        $effect(() => {
+-            const node = this.opts.ref.current;
+-            if (!node)
+-                return;
+-            const disabled = this.opts.disabled.current;
+-            const resizeHandler = this.resizeHandler;
+-            const isDragging = this.#isDragging;
+-            if (disabled || resizeHandler === null || !isDragging)
+-                return;
+-            const onMove = (e) => {
+-                resizeHandler(e);
+-            };
+-            const onMouseLeave = (e) => {
+-                resizeHandler(e);
+-            };
+-            const stopDraggingAndBlur = () => {
+-                node.blur();
+-                this.#group.stopDragging();
+-                this.opts.onDraggingChange.current(false);
+-            };
+-            const domBody = this.domContext.getDocument().body;
+-            const domWindow = this.domContext.getWindow();
+-            return executeCallbacks(on(domBody, "contextmenu", stopDraggingAndBlur), on(domBody, "mousemove", onMove), on(domBody, "touchmove", onMove, { passive: false }), on(domBody, "mouseleave", onMouseLeave), on(domWindow, "mouseup", stopDraggingAndBlur), on(domWindow, "touchend", stopDraggingAndBlur));
+-        });
+     }
+-    #startDragging = (e) => {
+-        e.preventDefault();
+-        if (this.opts.disabled.current)
++    #stopDraggingAndBlur = (e) => {
++        if (e.pointerId !== this.#activePointerId)
+             return;
+-        this.#group.startDragging(this.opts.id.current, e);
+-        this.opts.onDraggingChange.current(true);
+-    };
+-    #stopDraggingAndBlur = () => {
++        this.#activePointerId = null;
+         const node = this.opts.ref.current;
+-        if (!node)
+-            return;
+-        node.blur();
++        if (node?.hasPointerCapture(e.pointerId))
++            node.releasePointerCapture(e.pointerId);
++        node?.blur();
+         this.#group.stopDragging();
+         this.opts.onDraggingChange.current(false);
+     };
+@@ -511,20 +484,30 @@ export class PaneResizerState {
+     #onfocus = () => {
+         this.#isFocused = true;
+     };
+-    #onmousedown = (e) => {
+-        this.#startDragging(e);
++    #onpointerdown = (e) => {
++        e.preventDefault();
++        const node = this.opts.ref.current;
++        if (!node || this.opts.disabled.current || this.#activePointerId !== null)
++            return;
++        // Only the first finger, or the main button of a mouse or pen, drags.
++        if (!e.isPrimary || e.button !== 0)
++            return;
++        // Captured, every later event of this pointer comes to the handle, wherever the
++        // pointer goes: over an iframe, or released outside of the window.
++        node.setPointerCapture(e.pointerId);
++        this.#activePointerId = e.pointerId;
++        this.#group.startDragging(this.opts.id.current, e);
++        this.opts.onDraggingChange.current(true);
+     };
+-    #onmouseup = () => {
+-        this.#stopDraggingAndBlur();
+-    };
+-    #ontouchcancel = () => {
+-        this.#stopDraggingAndBlur();
+-    };
+-    #ontouchend = () => {
+-        this.#stopDraggingAndBlur();
+-    };
+-    #ontouchstart = (e) => {
+-        this.#startDragging(e);
++    #onpointermove = (e) => {
++        if (e.pointerId !== this.#activePointerId)
++            return;
++        // The main button is up, though its release never reached us (a context menu took it).
++        if ((e.buttons & 1) === 0) {
++            this.#stopDraggingAndBlur(e);
++            return;
++        }
++        this.resizeHandler?.(e);
+     };
+     props = $derived.by(() => ({
+         id: this.opts.id.current,
+@@ -550,11 +533,11 @@ export class PaneResizerState {
+         onkeydown: this.#onkeydown,
+         onblur: this.#onblur,
+         onfocus: this.#onfocus,
+-        onmousedown: this.#onmousedown,
+-        onmouseup: this.#onmouseup,
+-        ontouchcancel: this.#ontouchcancel,
+-        ontouchend: this.#ontouchend,
+-        ontouchstart: this.#ontouchstart,
++        onpointerdown: this.#onpointerdown,
++        onpointermove: this.#onpointermove,
++        onpointerup: this.#stopDraggingAndBlur,
++        onpointercancel: this.#stopDraggingAndBlur,
++        onlostpointercapture: this.#stopDraggingAndBlur,
+         ...this.attachment,
+     }));
  }
