@@ -185,6 +185,8 @@ scripts/lint/fixtures/design/planted-house-classes.svelte:48:38 house/no-hand-gr
 scripts/lint/fixtures/design/planted-house-classes.svelte:28:30 house/no-recipe-outside-kit
 scripts/lint/fixtures/design/planted-house-classes.svelte:29:38 house/no-recipe-outside-kit
 scripts/lint/fixtures/design/planted-shadow.svelte:26:13 house/no-recipe-outside-kit
+scripts/lint/fixtures/design/planted-skip-hide.svelte:7:27 house/skip-hides-by-clip
+scripts/lint/fixtures/design/planted-skip-hide.svelte:7:57 house/skip-hides-by-clip
 scripts/lint/fixtures/design/planted-house-classes.svelte:34:33 house/no-hand-control-layer
 scripts/lint/fixtures/design/planted-house-classes.svelte:36:16 house/no-hand-control-layer
 scripts/lint/fixtures/design/planted-house-classes.svelte:37:14 house/no-recipe-outside-kit

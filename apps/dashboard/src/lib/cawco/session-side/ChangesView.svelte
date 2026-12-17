@@ -12,10 +12,20 @@
    * diff to the top. What a folder holds against
    * its base is its machine's read (side-data.svelte.ts), read again each
    * time a turn ends.
+   *
+   * A change set runs to hundreds of files (810 on the owner's, 42,000 of
+   * the page's 45,000 elements while this tab stood in one pane and a
+   * second kept behind it): the tree is drawn once, in whichever place the
+   * pane's width gives it (`wide`), and only its rows near the view
+   * (virtua's `Virtualizer`, the transcript's own); each file's section is
+   * skipped while it is off screen (ChangedFile). Drawn twice and whole,
+   * every element was restyled and laid out again on every frame of a
+   * divider's drag and on every switch.
    */
   import { sessionPullWords } from "@cawco/core/words/session-pulls";
   import { sessionSideWords as words } from "@cawco/core/words/session-side";
   import type { Snippet } from "svelte";
+  import { Virtualizer } from "virtua/svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import MiddleClip from "#lib/components/ui/middle-clip/middle-clip.svelte";
@@ -25,11 +35,12 @@
     IconFolder,
     IconPullRequest,
   } from "#lib/icons.js";
+  import { frameSize } from "#lib/platform/frame-observer.js";
   import { motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { scrollMotion } from "#lib/platform/motion/keyed.svelte.js";
   import SideSurface from "../side/SideSurface.svelte";
   import TreeLine from "../TreeLine.svelte";
-  import { flatTree, lineAttrs } from "../tree-lines";
+  import { flatTree, type Line, lineAria, lineData } from "../tree-lines";
   import ChangedFile from "./ChangedFile.svelte";
   import { type ChangedNode, changedGroups } from "./changed-tree";
   import { pullFace } from "./pull-mark";
@@ -75,6 +86,51 @@
   const against = $derived(read?.repo === true ? read.against : null);
 
   let review = $state<HTMLElement>();
+  /** A row's gap above it, as kit-tree-row gives it in a flat list: none first, the root's or a level's after. */
+  const gapAbove = (line: Line, at: number): string => {
+    if (at === 0) {
+      return "0px";
+    }
+    return line.depth === 0 ? "var(--line-root-gap)" : "var(--line-gap)";
+  };
+  /** The wide column the tree stands in beside the review. */
+  let column = $state<HTMLElement>();
+  /**
+   * The pane is as wide as a phone's container line or wider
+   * (`@phone/changes`): the column beside the review stands, and the tree
+   * is drawn there, else open over the diffs. Read off the column itself,
+   * which the container query shows. Null until the pane is measured: the
+   * tree is drawn in neither place before then.
+   */
+  let wide = $state<boolean | null>(null);
+  /** Reads `wide` as the pane, or the column in it, changes size (the column mounts with the first files). */
+  const readWide = frameSize(
+    () => (column?.offsetWidth ?? 0) > 0,
+    (value: boolean) => {
+      wide = value;
+    }
+  );
+  /**
+   * The tree list's offset in the box that scrolls it, from that box's
+   * content edge: what stands above it there (virtua's `startMargin`, read
+   * against the content box virtua measures its view by, inside the
+   * scroll's padding).
+   */
+  let listAt = $state(0);
+  let list = $state<HTMLElement>();
+  /** Reads `listAt` again whenever the list, or something above it in its scroll, changes size. */
+  const placesList = frameSize(
+    () => {
+      const scroller = list?.offsetParent;
+      return list && scroller
+        ? list.offsetTop -
+            Number.parseFloat(getComputedStyle(scroller).paddingTop)
+        : 0;
+    },
+    (at: number) => {
+      listAt = at;
+    }
+  );
   /** Brings file `path`'s diff to the top of the review. */
   const jump = (path: string) => {
     const section = review?.querySelector<HTMLElement>(
@@ -108,23 +164,48 @@
 
 <!-- The files' tree: a folder a quiet line, a file a press that brings its
      diff to the top. -->
-{#snippet index()}
-  <ul
-    aria-label={words.index}
-    class="kit-tree kit-tree-files m-0 -mx-items flex list-none flex-col p-0"
+{#snippet index(scroller: HTMLElement | undefined)}
+  <!-- Each row in a box of virtua's (its `li`), so no row is its
+       neighbour's sibling: what the tree's CSS reads off the rows' order is
+       set here. Its gap above it (kit-tree-row's margin, which the box
+       holds, so virtua measures it), over kit-tree-row's `:first-child`, as
+       every row is its box's first child; and the start of its line under
+       its glyph while its first child follows it (design.css
+       `[data-line-row]:has(+ [data-line-first])`). -->
+  <div
+    bind:this={list}
+    class="kit-tree kit-tree-files m-0 -mx-items flex flex-col p-0"
     data-roots="touch"
+    {@attach placesList}
   >
-    {#each rows as { key, line, node } (key)}
-      <li
-        class="kit-tree-row"
-        {...lineAttrs(line)}
-        style:--line-depth={line.depth}
+    {#if scroller}
+      <Virtualizer
+        as="ul"
+        data={rows}
+        getKey={(row) => row.key}
+        item="li"
+        itemProps={({ item }) => lineAria(item.line)}
+        scrollRef={scroller}
+        startMargin={listAt}
       >
-        <TreeLine {line} />
-        {@render indexRow(node)}
-      </li>
-    {/each}
-  </ul>
+        {#snippet children({ line, node }, at)}
+          <div
+            class="kit-tree-row mt-(--row-gap)!"
+            {...lineData(line)}
+            style:--line-depth={line.depth}
+            style:--line-start-shown={rows[at + 1]?.line.first &&
+            rows[at + 1].line.depth > 0
+              ? "block"
+              : undefined}
+            style:--row-gap={gapAbove(line, at)}
+          >
+            <TreeLine {line} />
+            {@render indexRow(node)}
+          </div>
+        {/snippet}
+      </Virtualizer>
+    {/if}
+  </div>
 {/snippet}
 
 {#snippet indexRow(node: ChangedNode)}
@@ -184,23 +265,30 @@
        scrolling on its own; narrow, it stands open over the diffs. Head,
        rows and diffs start on the pane's inset (`px-inset`), and a row's
        pill reaches an item's room past it (`-mx-items`). -->
-  <div class="@container/changes flex min-h-0 flex-auto" data-slot="changes">
+  <div
+    class="@container/changes flex min-h-0 flex-auto"
+    data-slot="changes"
+    {@attach readWide}
+  >
     {#if data.files.length > 0}
       <nav
         aria-label={words.index}
-        class="hidden min-h-0 w-64 flex-none flex-col gap-items overflow-y-auto overscroll-contain border-e border-ui px-inset pt-side-room pb-inset head-fade-scroller @phone/changes:flex"
+        bind:this={column}
+        {@attach readWide}
+        class="relative hidden min-h-0 w-64 flex-none flex-col gap-items overflow-y-auto overscroll-contain border-e border-ui px-inset pt-side-room pb-inset head-fade-scroller @phone/changes:flex"
       >
         <p
           class="m-0 flex min-w-0 flex-wrap items-baseline gap-x-items type-meta text-tx-2"
+          {@attach placesList}
         >
           {@render summary()}
         </p>
-        {@render index()}
+        {#if wide === true}{@render index(column)}{/if}
       </nav>
     {/if}
     <div
       bind:this={review}
-      class="flex min-h-0 min-w-0 flex-auto flex-col gap-groups overflow-y-auto overscroll-contain px-inset pt-side-room pb-inset head-fade-scroller"
+      class="relative flex min-h-0 min-w-0 flex-auto flex-col gap-groups overflow-y-auto overscroll-contain px-inset pt-side-room pb-inset head-fade-scroller"
       data-slot="review"
     >
       {#if data.pulls.length > 0}
@@ -208,6 +296,7 @@
         <ul
           aria-label={words.pulls}
           class="m-0 -mx-items flex list-none flex-col gap-0 p-0"
+          {@attach placesList}
         >
           {#each data.pulls as pull (pull.url)}
             {@const face = pullFace(pull)}
@@ -264,15 +353,18 @@
         >
           <p
             class="m-0 flex min-w-0 flex-wrap items-baseline gap-x-items type-meta text-tx-2"
+            {@attach placesList}
           >
             {@render summary()}
           </p>
-          {@render index()}
+          {#if wide === false}{@render index(review)}{/if}
         </nav>
         <div class="flex flex-col">
-          {#each ordered as file (file.path)}
-            <ChangedFile {file} {instanceId} />
-          {/each}
+          {#if review}
+            {#each ordered as file (file.path)}
+              <ChangedFile {file} {instanceId} {review} />
+            {/each}
+          {/if}
         </div>
       {:else if data.changes?.failed}
         <p class="m-0 type-meta text-danger" role="alert">

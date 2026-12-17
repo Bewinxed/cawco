@@ -53,6 +53,7 @@ import {
   unknownClasses,
 } from "./shadcn.mjs";
 import { shadowsFromLadder, shadowsInScriptCss } from "./shadows.mjs";
+import { skipHidesByClip } from "./skip-hide.mjs";
 import { svgImages } from "./svg-image.mjs";
 import { readsContexts, toolingContexts } from "./tooling-context.mjs";
 import { tooltipProviderAtRoot } from "./tooltip-provider.mjs";
@@ -411,6 +412,7 @@ const FIND = {
   "house/no-scroll-into-view": scrollIntoViews,
   "house/no-render-dom-read": renderDomReads,
   "house/no-clip-with-move": clipWithMove,
+  "house/skip-hides-by-clip": skipHidesByClip,
   "house/no-svg-image": svgImages,
   "house/click-stop-follows-link": clickStops,
   "house/no-raw-class-values": rawClassValues,
