@@ -141,9 +141,9 @@ export const documentHeight = async (): Promise<number> => {
 };
 
 /**
- * Holds the document's time animations: a finite one at its end, an endless
- * one at its start, save those that run on a scroller's clock (chromium.ts
- * `holdTimeAnimations`).
+ * Holds the document's time animations: a finite one at its end, or where
+ * the page itself holds it paused, an endless one at its start, save those
+ * that run on a scroller's clock (chromium.ts `holdTimeAnimations`).
  */
 export const holdAnimations = (): void => {
   for (const run of document.getAnimations()) {
@@ -151,7 +151,9 @@ export const holdAnimations = (): void => {
       continue;
     }
     if (Number.isFinite(run.effect?.getComputedTiming().endTime)) {
-      run.finish();
+      if (run.playState !== "paused") {
+        run.finish();
+      }
     } else {
       run.cancel();
     }

@@ -131,8 +131,9 @@ export async function greet(
 /**
  * Holds `page`'s animations for a picture, in every frame it holds, as
  * Playwright's `animations: "disabled"` holds them (a finite one at its end,
- * an endless one at its start), save those that run on a scroller's clock
- * rather than time's. Playwright's own hold cancels those too, so no picture
+ * an endless one at its start), save a finite one the page holds paused (an
+ * open sheet carries its exit so, and finished it stands off the screen) and
+ * those that run on a scroller's clock rather than time's. Playwright's own hold cancels those too, so no picture
  * drew the house's scroll edges: the fade under a floating bar, the fade that
  * says a card's thread runs on past its edge. A frame that goes while it is
  * read holds nothing.
