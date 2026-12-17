@@ -302,7 +302,7 @@
           const shell =
             height === undefined
               ? ""
-              : `[data-slot="shell"] { height: ${height}px; }`;
+              : `[data-slot="app-shell"] { height: ${height}px; }`;
           const foot =
             bottom === undefined ? "" : `--safe-bottom: ${bottom}px;`;
           held.textContent = `${shell} [data-safe-bottom] { ${foot} transition-property: none; }`;
