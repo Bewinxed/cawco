@@ -24,8 +24,18 @@ const PUT_BACKS = 200;
 interface Held {
   puts: number;
   putThisTask: boolean;
-  /** Each declaration Tune set: its value, and what stood inline before. */
-  set: Map<string, { value: string; was: string; wasPriority: string }>;
+  /** Each declaration Tune set. */
+  set: Map<string, Drawn>;
+}
+
+/** One declaration Tune set on an element. */
+interface Drawn {
+  /** The value as the element's style says it back (`#123456` is `rgb(18, 52, 86)` there): what tells the page's write over it from Tune's own. */
+  said: string;
+  value: string;
+  /** What stood inline before, and its priority. */
+  was: string;
+  wasPriority: string;
 }
 
 /** Every drawing standing, across the documents Tune reaches. */
@@ -44,6 +54,11 @@ export class Drawings {
   /** Whether Tune draws `name` on `el` now. */
   drawn(el: Element, name: string): boolean {
     return this.held.get(el)?.set.has(name) === true;
+  }
+
+  /** Whether a drawing stands on `el` now. */
+  has(el: Element): boolean {
+    return this.held.has(el);
   }
 
   /** The elements a drawing stands on now. */
@@ -75,11 +90,16 @@ export class Drawings {
     for (const [name, value] of next) {
       const had = held.set.get(name);
       held.set.set(name, {
+        said: "",
         value,
         was: had ? had.was : style.getPropertyValue(name),
         wasPriority: had ? had.wasPriority : style.getPropertyPriority(name),
       });
       style.setProperty(name, value, "important");
+    }
+    // Asked once every one is set: one may set a part of another (`margin-inline`, then `margin-left`).
+    for (const [name, one] of held.set) {
+      one.said = style.getPropertyValue(name);
     }
     if (held.set.size === 0) {
       this.held.delete(el);
@@ -169,7 +189,7 @@ export class Drawings {
       }
       const over = [...held.set].filter(
         ([name, one]) =>
-          style.getPropertyValue(name) !== one.value ||
+          style.getPropertyValue(name) !== one.said ||
           style.getPropertyPriority(name) !== "important"
       );
       if (over.length === 0) {
@@ -189,6 +209,9 @@ export class Drawings {
         one.was = style.getPropertyValue(name);
         one.wasPriority = style.getPropertyPriority(name);
         style.setProperty(name, one.value, "important");
+      }
+      for (const [name, one] of held.set) {
+        one.said = style.getPropertyValue(name);
       }
     }
   }
