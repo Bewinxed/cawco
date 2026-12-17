@@ -70,7 +70,8 @@
     /** The date a task's file sets it for, said short; null without one. */
     dateOf?: (id: string) => string | null;
     onopen: (id: string) => void;
-    onmove: (taskId: string, stage: string, source: HTMLElement) => void;
+    /** Moves a dropped card; answers whether the hub took it. */
+    onmove: (taskId: string, stage: string) => Promise<boolean>;
     /** Adds a task; answers its id, so its card is brought into view. */
     oncreate: (title: string, stage: string) => Promise<string>;
     /** A card whose move the hub has not answered yet. */

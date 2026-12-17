@@ -1730,7 +1730,7 @@
     moving={(id) => id in board.moving}
     {newIn}
     oncreate={(title, stage) => board.create(title, stage)}
-    onmove={(id, stage, source) => board.drop(id, stage, source)}
+    onmove={(id, stage) => board.drop(id, stage)}
     onopen={openOne}
     onpick={pick}
     picked={isPicked}

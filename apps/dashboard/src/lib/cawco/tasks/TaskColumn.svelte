@@ -32,9 +32,11 @@
     reflowsFrom,
     reread,
   } from "#lib/platform/motion/rows.svelte.js";
-  import { land } from "#lib/platform/motion/share.svelte.js";
+  import { land, waiting } from "#lib/platform/motion/share.svelte.js";
+  import { boardDrag } from "./board-dnd.svelte.js";
   import { markOf } from "./stage-look";
   import TaskCard from "./TaskCard.svelte";
+  import { taskShare } from "./task-share.js";
 
   let {
     label,
@@ -196,11 +198,16 @@
     {#each drawn as task (task.id)}
       {@const fault = refused?.(task.id) ?? null}
       {@const on = picked?.(task.id) ?? false}
+      <!-- A card that moved here flies in, or its ghost does: its row is not
+           uncovered as a new one. -->
       <li
         class="group/card group/task data-pickable:relative data-new:[&>[data-task-card]]:animate-row-flash"
         aria-busy={moving?.(task.id) || undefined}
         data-archived={archived || undefined}
         data-flip
+        data-flip-enter={waiting(taskShare(task.id)) || boardDrag.aloft(task.id)
+          ? "own"
+          : undefined}
         data-moving={moving?.(task.id) || undefined}
         data-new={fresh === task.id || undefined}
         data-pickable={onpick ? "" : undefined}

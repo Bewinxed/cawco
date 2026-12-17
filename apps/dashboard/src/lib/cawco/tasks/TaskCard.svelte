@@ -20,8 +20,9 @@
    * tab and is shared like one; a plain click opens it beside what it was
    * pressed in (`onopen`), or follows the link where nothing stands beside
    * it (the task's own page). It
-   * is also what a drag carries, and the one object a move flies (`land`):
-   * a card that changes column travels there from where it was drawn.
+   * is also what a drag carries, and the one object a move flies: a card
+   * that changes column travels there from where it was drawn (`land`), or
+   * from the hand that dropped it (board-dnd's ghost).
    */
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
@@ -33,9 +34,9 @@
     IconNeedsYou,
     IconWarningTriangle,
   } from "#lib/icons.js";
-  import { land, waiting } from "#lib/platform/motion/share.svelte.js";
+  import { land } from "#lib/platform/motion/share.svelte.js";
   import { plainClick } from "#lib/platform/plain-click.js";
-  import { dragTask } from "./board-dnd.svelte.js";
+  import { boardDrag, dragTask } from "./board-dnd.svelte.js";
   import { actionsOf, asksOf, taskProject } from "./needs.svelte";
   import TodoCount from "./TodoCount.svelte";
   import { taskShare } from "./task-share.js";
@@ -72,8 +73,6 @@
   /** What it still waits on, its own and its whole's, as the hub settles it: a task by its id, anything else by its name. */
   const waitsOn = $derived(flags.waiting);
   const key = $derived(taskShare(task.id));
-  /** A card arriving by a move flies in; it is not uncovered as a new row. */
-  const flying = $derived(waiting(key));
 
   function open(event: MouseEvent) {
     if (!(onopen && plainClick(event))) {
@@ -89,10 +88,11 @@
     look: "inset",
     press: true,
     class:
-      "focus-inset flex flex-col gap-inside px-inset pt-items pb-items text-tx no-underline transition-[background-color,opacity] duration-(--duration-fast) ease-out data-dragging:opacity-40 not-data-dragging:group-data-moving/task:opacity-60 group-data-picked/task:bg-ui",
+      "focus-inset flex flex-col gap-inside px-inset pt-items pb-items text-tx no-underline transition-[background-color,opacity] duration-(--duration-fast) ease-out data-carried:invisible data-lifted:opacity-40 not-data-lifted:not-data-carried:group-data-moving/task:opacity-60 group-data-picked/task:bg-ui",
   })}
   data-task-card
-  data-flip-enter={flying ? "own" : undefined}
+  data-carried={boardDrag.carried(task.id, task.stage) || undefined}
+  data-lifted={boardDrag.lifted(task.id, task.stage) || undefined}
   data-share={key}
   data-task={task.id}
   {href}
