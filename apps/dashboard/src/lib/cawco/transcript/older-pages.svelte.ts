@@ -429,10 +429,10 @@ export class OlderPages {
       this.#host.whole.holdView();
     });
     // Its border box: its top padding is the head's room (`--head-room`),
-    // which a phone's pane toggle takes as it comes over a conversation with
-    // an artifact, after the list has landed. Observed by its content box,
-    // the default, that growth was never heard: the list stood 44px under the
-    // composer, and every row moved down by as much as it was drawn.
+    // which comes and goes as the conversation's group crosses the phone's
+    // width (PaneLeaf `clears-bar-float`), after the list has landed.
+    // Observed by its content box, the default, the padding is never heard:
+    // a list at its tail stood 44px under the composer.
     watch.observe(node, { box: "border-box" });
     return () => watch.disconnect();
   };
