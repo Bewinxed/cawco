@@ -29,7 +29,9 @@
  *    on iOS, and back and forward, where WebKit fails the reads in flight a
  *    task before it fires `beforeunload` or `navigate` (measured), which by
  *    the time the ask is answered has come;
- *  - `pagehide`, which every browser fires, last.
+ *  - `pagehide`, which every browser fires, last;
+ *  - either of those two heard before the gate was installed, which
+ *    app.html keeps for it (`window.goingBeforeStart`).
  *
  * A page brought back from the back/forward cache (`pageshow` with
  * `persisted`) opens it again. Nothing in the app cancels a leave (no
@@ -40,6 +42,17 @@
  *
  * SvelteKit's router listens for `beforeunload` already, so this listener
  * costs no back/forward cache entry in Firefox.
+ *
+ * A module the page imports is torn down the same way, and WebKit alone
+ * rejects each `import()` still in flight, "Importing a module script
+ * failed.", as an unhandled rejection: SvelteKit's start imports the root
+ * layout's and error page's nodes (`Promise.all([nodes[0](), nodes[1]()])`,
+ * kit client.js `_start`), so a page left in its first second rejected
+ * there, and the hub's error log took it as the dashboard's (Playwright
+ * WebKit, 6 navigations away of 6; Chromium and Firefox drop the import
+ * with no error). What the page would tell about itself goes through
+ * {@link toldWhileHere}, and {@link isLeaving} answers a listener that
+ * must decide at once.
  */
 
 /** The ways the page reads a response's body: each one's failure while leaving is held too. */
@@ -90,8 +103,38 @@ function loadsRefused(): Promise<boolean> {
   });
 }
 
+/**
+ * Whether the page has had word that it is going (`beforeunload`, a
+ * cross-document `navigate`, `pagehide`, its own {@link leaveThePage}), for
+ * a listener that must answer in the event's own task. WebKit fires
+ * `beforeunload` before it fails the imports in flight, for a navigation
+ * by script, a link, a reload or the address bar (Playwright WebKit,
+ * measured); Safari on iOS fires none for its own reload button, which
+ * {@link toldWhileHere} covers by asking.
+ */
+export const isLeaving = (): boolean => leaving;
+
+/**
+ * Runs `tell` once the page is known to stay: at once when it is here,
+ * and when it is going, on its return from the back/forward cache, which
+ * a page that goes never makes. A failure that comes with no word yet asks
+ * the browser ({@link loadsRefused}), as a failed read does.
+ */
+export async function toldWhileHere(tell: () => void): Promise<void> {
+  if (!leaving && (await loadsRefused())) {
+    leaving = true;
+  }
+  if (leaving) {
+    onReturn.push(tell);
+    return;
+  }
+  tell();
+}
+
 /** Installs the gate on the page's `fetch`; the client's init hook calls it once. */
 export function holdReadsWhileLeaving(): void {
+  // What app.html heard before this ran: a page left in its first second.
+  leaving ||= window.goingBeforeStart === true;
   const native = globalThis.fetch.bind(globalThis);
   const leave = () => {
     leaving = true;

@@ -34,6 +34,8 @@ declare global {
   interface Window {
     /** The decision overlay's bridge, once its script has run (decisions/host/page.svelte.ts). */
     cawco?: import("./lib/cawco/decisions/host/page.svelte.js").Bridge;
+    /** Whether the page heard it is going before leaving.ts started (app.html); undefined where nothing said so. */
+    goingBeforeStart?: boolean;
     /** Chromium's Idle Detection (wicg.github.io/idle-detection), where the browser has it (lib/cawco/presence.ts). */
     IdleDetector?: IdleDetectorClass;
     /** Replays the button clicks app.html held before hydration. */

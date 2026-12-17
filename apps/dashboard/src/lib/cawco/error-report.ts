@@ -16,6 +16,7 @@
 
 import { fitReport } from "@cawco/core/page-faults";
 import { PREVIEW_ERRORS_PATH } from "@cawco/core/preview/routes";
+import { isLeaving, toldWhileHere } from "#lib/cawco/leaving.js";
 import { hub } from "#lib/platform/hub.js";
 import { hubReached } from "#lib/platform/hub-read.js";
 
@@ -103,12 +104,34 @@ function thrownWords(error: unknown): string {
 }
 
 /**
+ * `body` to where this page's errors go. keepalive delivers one raised
+ * before the page began to go, as it goes; a failed delivery is dropped.
+ */
+function deliver(
+  to: ErrorSink,
+  body: Parameters<(typeof hub.api)["dashboard-errors"]["post"]>[0]
+): void {
+  (to === "preview"
+    ? fetch(PREVIEW_ERRORS_PATH, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        keepalive: true,
+      })
+    : hubReached(
+        hub.api["dashboard-errors"].post(body, { fetch: { keepalive: true } })
+      )
+  ).catch(() => undefined);
+}
+
+/**
  * `error` in the hub's log, once a minute at most for one message and first
  * frame, and 20 a minute and 200 a page at most. `about` goes before its
  * message: where it was thrown when the page knows more than its stack
  * ("Decision bar in decision page …"). Nothing until the page's reporter
- * started; reporting never becomes another uncaught error, a failed delivery
- * included.
+ * started, and nothing from a page that is going unless it comes back
+ * (leaving.ts `toldWhileHere`); reporting never becomes another uncaught
+ * error, a failed delivery included.
  */
 export function reportError(
   error: unknown,
@@ -158,18 +181,10 @@ export function reportError(
       version: sink.version,
       userAgent: navigator.userAgent,
     });
-    // keepalive also delivers while navigating away.
-    (sink.to === "preview"
-      ? fetch(PREVIEW_ERRORS_PATH, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-          keepalive: true,
-        })
-      : hubReached(
-          hub.api["dashboard-errors"].post(body, { fetch: { keepalive: true } })
-        )
-    ).catch(() => undefined);
+    const { to } = sink;
+    // An error the page's teardown raised (an import or a read it cut) is
+    // no fault of the page's: told only if the page comes back (leaving.ts).
+    toldWhileHere(() => deliver(to, body)).catch(() => undefined);
   } catch {
     // A malformed thrown value or unavailable transport must not alter the app.
   }
@@ -195,7 +210,12 @@ export function reportErrorsTo(to: ErrorSink, version: string): void {
         : "",
     });
   });
-  window.addEventListener("unhandledrejection", (event) =>
-    reportError(event.reason)
-  );
+  window.addEventListener("unhandledrejection", (event) => {
+    // A going page's rejections are its teardown's (WebKit's cut imports,
+    // leaving.ts): no console line for one, as for a held read.
+    if (isLeaving()) {
+      event.preventDefault();
+    }
+    reportError(event.reason);
+  });
 }
