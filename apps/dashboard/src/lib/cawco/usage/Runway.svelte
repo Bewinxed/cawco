@@ -107,21 +107,27 @@
 {/snippet}
 
 {#snippet list(sheet: boolean)}
-  <!-- Its height follows what it lists: an account or a provider arriving. -->
+  <!-- Its height follows what it lists: an account or a provider arriving.
+       Its words stand on the inset of the surface it opens in: a float's
+       (`steps-in-float`), or the sheet's, which pads its own sides and foot
+       by a page's (`steps-in-page`). -->
   <div
     class={[
       "flex min-h-0 flex-col",
-      sheet ? "px-space-4 pt-sheet-room pb-space-4" : "p-space-4",
+      sheet ? "steps-in-page pt-sheet-room" : "p-inset",
     ]}
     data-meter-accounts
     {@attach morph()}
   >
     <div class="dm-columns flex min-h-0 flex-col">
-      <!-- The room over the foot is the list's own: its last line's glyphs
-           reach a pixel past their line, and with no room under them a list
-           that fits stood a pixel over its box and drew a scrollbar. -->
+      <!-- The accounts scroll edge to edge of the surface, so what is drawn
+           round a control in them (a ring, a shadow) is never cut at the
+           inset. The room over the foot is the list's own: its last line's
+           glyphs reach a pixel past their line, and with no room under them
+           a list that fits stood a pixel over its box and drew a
+           scrollbar. -->
       <div
-        class="kit-edge-fade-block min-h-0 overflow-y-auto overscroll-contain pb-space-4"
+        class="kit-edge-fade-block -mx-inset min-h-0 overflow-y-auto overscroll-contain px-inset pb-groups"
       >
         <RunwayList {accounts} {now} {spans} />
       </div>
@@ -138,10 +144,12 @@
 
 {#if !(limits.shown || limits.gap || limits.read)}
   <p
-    class="mark-line flex h-runway-row items-center gap-space-2 px-space-2 type-meta text-tx-2"
+    class="mark-line row-inset flex h-runway-row items-center gap-inside type-meta text-tx-2"
     role="status"
   >
-    <LiveDot status="loading" tone="muted" /><span>{limits.empty}</span>
+    <LiveDot class="mark-room" status="loading" tone="muted" /><span
+      >{limits.empty}</span
+    >
   </p>
 {:else if touch.current}
   <Drawer.Root bind:open>
@@ -158,14 +166,15 @@
 {:else}
   <Popover.Root bind:open>
     <Popover.Trigger {...trigger}>{@render row()}</Popover.Trigger>
+    <!-- It stands on the row's fill edge, a notch from the rail's (the
+         row's `row-inset`), so its words stand on the row's line. -->
     <Popover.Content
       align="start"
-      collisionPadding={8}
+      collisionPadding={4}
       gap="none"
       onOpenAutoFocus={keepFocus}
       pad="none"
       side="top"
-      sideOffset={6}
       width="wide"
     >
       {@render list(false)}
