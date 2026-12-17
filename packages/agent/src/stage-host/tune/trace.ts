@@ -510,10 +510,25 @@ function placed(
   if (written) {
     return { kind: "class", link, owner, ...written };
   }
-  return file
+  const setter = file
     ? ruleSetter(ctx, { link, owner, file, pin })
     : searchedRule(ctx, { link, owner, pin });
+  // Tailwind's CLI prints its output over again from the project's own sources: a write there would be lost.
+  if (setter.kind === "rule" && TAILWIND_BUILT.test(setter.found.text)) {
+    throw new Refused(
+      refusalOf(
+        "built",
+        words.builtByTailwind(fromRoot(ctx.host.root, setter.found.file)),
+        ["pin"],
+        pin
+      )
+    );
+  }
+  return setter;
 }
+
+/** The banner Tailwind's CLI prints first in a stylesheet it builds. */
+const TAILWIND_BUILT = /^\s*\/\*! tailwindcss v/u;
 
 /** A rule the page serves from a sheet that names no file of the project, found in its stylesheets and CSS Modules by what it is (rule-search.ts). */
 function searchedRule(
