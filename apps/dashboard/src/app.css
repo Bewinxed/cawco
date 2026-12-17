@@ -1118,6 +1118,15 @@
     }
   }
 }
+/* A graph canvas draws in the page's own scheme. Svelte Flow's sheet puts
+   `color-scheme: light dark` on it unless a `.light` or `.dark` stands above,
+   and the house's light theme is the one with no class: on a dark system a
+   light page's graph, its cards' tokens with it, drew dark. */
+@layer components {
+  .svelte-flow {
+    color-scheme: inherit;
+  }
+}
 /* Svelte Flow's attribution (@xyflow/svelte renders it) on every graph
    canvas, in the meta role on the canvas's own ground in the subtle ink:
    Svelte Flow's grey wash and grey link read as a stray box in dark. The

@@ -15,7 +15,7 @@
    * against the set's bounds in the view's coordinates. The owner hears
    * only a change of an edge, never every frame of a pan.
    */
-  import { useStore } from "@xyflow/svelte";
+  import { useSvelteFlowStore } from "@xyflow/svelte";
   import { untrack } from "svelte";
 
   let {
@@ -26,7 +26,7 @@
     bounds: { bottom: number; left: number; right: number; top: number } | null;
     onedges: (next: PastEdges) => void;
   } = $props();
-  const store = useStore();
+  const store = useSvelteFlowStore();
   /** Less than a pixel past an edge is no more of the set: a fit stands its padding inside. */
   const SLACK = 1;
   const past = $derived.by((): PastEdges => {

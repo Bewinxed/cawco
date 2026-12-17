@@ -3,4 +3,4 @@
    loaded with the graphs that draw it (the whole set,
    a view's canvas). A layered rule of the house then wins over it whatever
    its selectors' weight (https://developer.mozilla.org/en-US/docs/Web/CSS/@import#importing_css_rules_into_a_cascade_layer). */
-@import "@xyflow/svelte/dist/style.css" layer(vendor);
+@import "@xyflow/svelte/style.css" layer(vendor);

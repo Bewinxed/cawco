@@ -5,10 +5,10 @@
    * object on every frame of a pan, and an effect that read it ran its
    * owner's write on each of them.
    */
-  import { useStore } from "@xyflow/svelte";
+  import { useSvelteFlowStore } from "@xyflow/svelte";
 
   let { onZoomChange }: { onZoomChange: (zoom: number) => void } = $props();
-  const store = useStore();
+  const store = useSvelteFlowStore();
   const zoom = $derived(store.viewport.zoom);
   $effect(() => {
     onZoomChange(zoom);

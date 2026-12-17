@@ -11,9 +11,9 @@
    * and in place when the canvas changes size while the view is still the
    * one a fit gave (`held` false). The Fit tool frames the same way.
    */
-  import { useStore, useSvelteFlow } from "@xyflow/svelte";
+  import { useSvelteFlow, useSvelteFlowStore } from "@xyflow/svelte";
   import { untrack } from "svelte";
-  import { FIT } from "#lib/components/features/flow/fit.js";
+  import { FIT, FIT_ROOM } from "#lib/components/features/flow/fit.js";
   import { onCanvasResize } from "#lib/components/features/flow/resized.svelte.js";
   import {
     dur,
@@ -44,7 +44,7 @@
   } = $props();
 
   const flow = useSvelteFlow();
-  const store = useStore();
+  const store = useSvelteFlowStore();
 
   /** Frames the graph now; `glide` moves to the frame instead of cutting. */
   export function frame(glide = false): void {
@@ -59,11 +59,10 @@
         }
       : {};
     const bounds = flow.getNodesBounds(nodes);
-    const room = 1 + FIT.padding;
     const whole = Math.min(
       FIT.maxZoom,
-      width / (bounds.width * room),
-      height / (bounds.height * room)
+      width / (bounds.width * FIT_ROOM),
+      height / (bounds.height * FIT_ROOM)
     );
     if (whole >= floor) {
       flow.fitView({ ...FIT, ...options });

@@ -1,4 +1,4 @@
-import { useStore } from "@xyflow/svelte";
+import { useSvelteFlowStore } from "@xyflow/svelte";
 import { untrack } from "svelte";
 
 /**
@@ -7,7 +7,7 @@ import { untrack } from "svelte";
  * in the setup of a component inside a Svelte Flow.
  */
 export function onCanvasResize(act: () => void): void {
-  const store = useStore();
+  const store = useSvelteFlowStore();
   let sized: string | undefined;
   $effect(() => {
     const size = `${store.width}x${store.height}`;

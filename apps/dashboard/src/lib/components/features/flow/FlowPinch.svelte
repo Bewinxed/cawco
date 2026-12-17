@@ -8,7 +8,7 @@
    * (github.com/xyflow/xyflow/issues/4416, open in 2.1.0). A wheel with Ctrl
    * or ⌘ held is left to Svelte Flow.
    */
-  import { useStore } from "@xyflow/svelte";
+  import { useSvelteFlowStore } from "@xyflow/svelte";
   import { on } from "svelte/events";
 
   let {
@@ -17,7 +17,7 @@
     /** The person pinched: the view is theirs. */
     onpinch: () => void;
   } = $props();
-  const store = useStore();
+  const store = useSvelteFlowStore();
   /**
    * A single event this large is a mouse wheel's notch (100 or 120), whose
    * Ctrl went down where this page could not hear it (inside a frame): no
