@@ -8,9 +8,7 @@
  * installs from, nothing of ours lies above it to reach one through, so
  * unpinned a bundle fails ("Could not resolve: \"react\""). Bun has no
  * `packageExtensions` to declare it (oven-sh/bun#40053), so the root declares
- * none. This is the Bun.build twin of the dashboard's vite.config.ts
- * `resolve.dedupe` (bits-ui for vaul-svelte): one copy, resolved from the
- * package that declares it.
+ * none: one copy, resolved from the package that declares it.
  */
 const AGENT_DIR = new URL("../../agent/", import.meta.url).pathname;
 const REACT = /^react(?:-dom)?(?:\/.*)?$/u;

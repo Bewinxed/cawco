@@ -37,6 +37,7 @@
 import { unhandled } from "@cawco/core/unhandled";
 import { tick } from "svelte";
 import { failureClause as errorOf } from "#lib/platform/hub-read.js";
+import { banded, unbanded } from "#lib/platform/motion/carried.js";
 import { CURVE, dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
 import {
   integrate,
@@ -72,10 +73,6 @@ import { boxCut, type ClipBox, GrownShape, measureShape } from "./grown";
 
 /** Keyframes a growth or fold of the shape is sampled at: its own curve, linear between. */
 const STEPS = 24;
-/** How much of the drag past a bound the canvas follows (DESIGN.md, Dialog, sheet and drawer: a sheet under the finger). */
-const RUBBER = 0.35;
-/** The furthest past a bound it follows, as a share of its height. */
-const RUBBER_MAX = 0.25;
 /** The shortest share of the column the canvas stands at (§5.10: "floor 40 % of the column"). */
 const FLOOR = 0.4;
 /**
@@ -983,23 +980,16 @@ export class CanvasRoom {
     };
   }
 
-  /** The value under the pointer: 1:1 inside its bounds, rubber-banded past them. */
+  /** The value under the pointer: 1:1 inside its bounds, past them the house band (motion/carried), sized by the bound it passed. */
   #follow(dim: keyof Size, value: number, sizes: Sizes): number {
     const { min, max, scale } = this.#bounds(dim, sizes);
-    const past = value > max ? value - max : Math.min(0, value - min);
-    if (past === 0) {
-      return value;
-    }
-    const bound = past > 0 ? max : min;
-    const reach = Math.min(Math.abs(past) * RUBBER, scale(bound) * RUBBER_MAX);
-    return bound + Math.sign(past) * reach;
+    return banded(value, [min, max], scale(value > max ? max : min));
   }
 
   /** The size of the hand the canvas is drawn at `value` for: a settle caught past a bound goes on from there. */
   #handAt(dim: keyof Size, value: number, sizes: Sizes): number {
     const { min, max } = this.#bounds(dim, sizes);
-    const bound = Math.min(max, Math.max(min, value));
-    return bound + (value - bound) / RUBBER;
+    return unbanded(value, [min, max]);
   }
 
   /** The size the hand has drawn, at `t` ms. */
