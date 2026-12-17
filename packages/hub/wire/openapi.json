@@ -17705,6 +17705,73 @@
         }
       }
     },
+    "/api/instances/{id}/changes": {
+      "get": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "operationId": "getApiInstancesByIdChanges",
+        "responses": {
+          "200": {
+            "description": "getApiInstancesByIdChanges 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiInstancesByIdChanges200"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "getApiInstancesByIdChanges 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiInstancesByIdChanges422"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "getApiInstancesByIdChanges 502",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiInstancesByIdChanges502"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "getApiInstancesByIdChanges 503",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiInstancesByIdChanges503"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "getApiInstancesByIdChanges 504",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiInstancesByIdChanges504"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/instances/{id}/continue": {
       "get": {
         "parameters": [
@@ -18928,6 +18995,61 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/getApiInstancesByIdTranscript504"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/instances/{id}/viewed": {
+      "put": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "digest": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "path": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "digest",
+                  "path"
+                ]
+              }
+            }
+          }
+        },
+        "operationId": "putApiInstancesByIdViewed",
+        "responses": {
+          "204": {
+            "description": "putApiInstancesByIdViewed 204"
+          },
+          "422": {
+            "description": "putApiInstancesByIdViewed 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/putApiInstancesByIdViewed422"
                 }
               }
             }
@@ -41440,6 +41562,33 @@
           "line"
         ]
       },
+      "ChangesViewedFrame": {
+        "type": "object",
+        "properties": {
+          "digest": {
+            "description": "The digest it is viewed at now; null once it is marked unviewed.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Hub-originated: the person marked a file of a session's changes viewed,\nor not, on one of their screens: every other shows it so.",
+            "type": "string",
+            "enum": [
+              "changes.viewed"
+            ]
+          },
+          "path": {
+            "type": "string"
+          },
+          "sessionId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "path",
+          "sessionId"
+        ]
+      },
       "ChannelRelease": {
         "description": "The newest signed release of one channel, as the release host shows it.",
         "type": "object",
@@ -48126,6 +48275,59 @@
           "sha"
         ]
       },
+      "FolderChangedFile": {
+        "description": "One file {@link CONTROL_FOLDER_PATCH} names.",
+        "type": "object",
+        "properties": {
+          "added": {
+            "description": "Lines added; null for a binary file.",
+            "type": "number"
+          },
+          "digest": {
+            "description": "What the file holds now, as one word: another once its content or its mode changes, the same while it holds the same, whatever its base does.",
+            "type": "string"
+          },
+          "from": {
+            "description": "The path it had at the base, where it was renamed.",
+            "type": "string"
+          },
+          "generated": {
+            "description": "The repository's own word that a tool writes the file (`linguist-generated` in its .gitattributes).",
+            "const": true,
+            "type": "boolean"
+          },
+          "patch": {
+            "description": "Its part of `git diff`'s patch, its header included.",
+            "type": "string"
+          },
+          "path": {
+            "description": "Its path from the repository's root, as it stands now.",
+            "type": "string"
+          },
+          "removed": {
+            "description": "Lines removed; null for a binary file.",
+            "type": "number"
+          },
+          "status": {
+            "$ref": "#/components/schemas/FolderChangedFileStatus"
+          }
+        },
+        "required": [
+          "digest",
+          "patch",
+          "path",
+          "status"
+        ]
+      },
+      "FolderChangedFileStatus": {
+        "type": "string",
+        "enum": [
+          "added",
+          "deleted",
+          "modified",
+          "renamed"
+        ]
+      },
       "FolderEntry": {
         "type": "object",
         "properties": {
@@ -48321,6 +48523,98 @@
           "check",
           "copy",
           "remove"
+        ]
+      },
+      "FolderPatch": {
+        "description": "A working folder's changes as {@link CONTROL_FOLDER_PATCH} answers them.",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "exitCode": {
+                "type": "number"
+              },
+              "quiet": {
+                "const": true,
+                "type": "boolean"
+              },
+              "repo": {
+                "description": "A git call that ran out or failed any way but \"not a git repository\": its exit code.",
+                "type": "string",
+                "enum": [
+                  "unread"
+                ]
+              }
+            },
+            "required": [
+              "exitCode",
+              "repo"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "limit": {
+                "type": "number"
+              },
+              "repo": {
+                "description": "The patch is larger than a page holds: the most it may be, in bytes.",
+                "type": "string",
+                "enum": [
+                  "large"
+                ]
+              }
+            },
+            "required": [
+              "limit",
+              "repo"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "repo": {
+                "type": "boolean",
+                "enum": [
+                  false
+                ]
+              }
+            },
+            "required": [
+              "repo"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "against": {
+                "description": "The ref the base was taken against (`origin/main`), or null where it is HEAD itself.",
+                "type": "string"
+              },
+              "base": {
+                "description": "The base's commit: what {@link CONTROL_FOLDER_FILE_SIDES} reads a file's before from.",
+                "type": "string"
+              },
+              "files": {
+                "description": "The files by path.",
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/FolderChangedFile"
+                }
+              },
+              "repo": {
+                "type": "boolean",
+                "enum": [
+                  true
+                ]
+              }
+            },
+            "required": [
+              "base",
+              "files",
+              "repo"
+            ]
+          }
         ]
       },
       "FolderWeight": {
@@ -48684,6 +48978,9 @@
             "$ref": "#/components/schemas/CatalogMovedFrame"
           },
           {
+            "$ref": "#/components/schemas/ChangesViewedFrame"
+          },
+          {
             "$ref": "#/components/schemas/CommandQueueFrame"
           },
           {
@@ -48862,6 +49159,7 @@
             "browser_list": "#/components/schemas/BrowserListFrame",
             "browsers": "#/components/schemas/BrowserFrame",
             "catalog_moved": "#/components/schemas/CatalogMovedFrame",
+            "changes.viewed": "#/components/schemas/ChangesViewedFrame",
             "command_queue": "#/components/schemas/CommandQueueFrame",
             "control_result": "#/components/schemas/ControlResultFrame",
             "decisions.changed": "#/components/schemas/DecisionsChangedFrame",
@@ -101309,6 +101607,169 @@
         ]
       },
       "getApiInstancesByIdAttachments504": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "machine-silent"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              504
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "getApiInstancesByIdChanges200": {
+        "type": "object",
+        "properties": {
+          "change": {
+            "$ref": "#/components/schemas/FolderPatch"
+          },
+          "viewed": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "change",
+          "viewed"
+        ]
+      },
+      "getApiInstancesByIdChanges422": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "unknown-fields"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              422
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "getApiInstancesByIdChanges502": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "changes-unread"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              502
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "getApiInstancesByIdChanges503": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "machine-away"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "machineId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              503
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "machineId",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "getApiInstancesByIdChanges504": {
         "type": "object",
         "properties": {
           "code": {
@@ -240991,6 +241452,106 @@
             "required": [
               "code",
               "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          }
+        ]
+      },
+      "putApiInstancesByIdViewed422": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "unknown-fields"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "description": "A route's 422: the exported `ValidationErrorResponse`, spelled out (and\npinned equal in `test/types`) because a consumer's d.ts prints a reference\nto it as an `import()`, which a d.ts reader such as `fromTypes` can't\nfollow. Not exported, so it prints inline. A mapped copy would print\n`detail?: string | undefined`",
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "validation"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "errors": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": {},
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "expected": {},
+              "found": {},
+              "on": {
+                "type": "string"
+              },
+              "property": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string",
+                "enum": [
+                  "Validation Error"
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "validation"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "on",
               "status",
               "title",
               "type"

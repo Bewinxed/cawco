@@ -1,6 +1,6 @@
 import { harnessesWith, traitsOf } from "@cawco/core/harness/traits";
 import type { PaneHolds, SessionAttachments } from "@cawco/core/protocol";
-import { CONTROL_FOLDER_CHANGES } from "@cawco/core/session/controls";
+import { CONTROL_FOLDER_CHANGED } from "@cawco/core/session/controls";
 import { isHubParent } from "@cawco/core/triggers";
 import { harnessWords } from "@cawco/core/words/harness";
 import { Elysia, problem, t } from "elysia";
@@ -66,15 +66,13 @@ export const instanceEditRoutes = (
     }
     const answer = await machineCalls.readStoppable(
       row.machineId,
-      CONTROL_FOLDER_CHANGES,
+      CONTROL_FOLDER_CHANGED,
       [row.cwd],
       { caller: "what a session's pane holds", signal }
     );
-    if (answer.kind === "unanswered" || !answer.value.ok) {
-      return null;
-    }
-    const { result } = answer.value;
-    return result.repo === true && result.files.length > 0;
+    return answer.kind === "answered" && answer.value.ok
+      ? answer.value.result
+      : null;
   };
   /** Whether session `id` made an artifact or its conversation carried an attachment; null where its transcript can't be read. */
   const filesMade = async (id: string): Promise<boolean | null> => {

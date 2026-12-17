@@ -5,20 +5,15 @@
     PREVIEW_PING_PATH,
   } from "@cawco/core/preview/routes";
   import {
-    CONTROL_FOLDER_CHANGES,
+    CONTROL_FOLDER_CHANGED,
     CONTROL_FOLDER_FILE_SIDES,
   } from "@cawco/core/session/controls";
   import { http } from "msw";
   import { CARRIED, FILES_OF, NOTES } from "#lib/cawco/files/files-fixture.js";
   import { standHub } from "#lib/cawco/hub/hub-fixture.js";
   import { partsHub, SESSIONS, seedParts } from "../fleet";
-  import {
-    ARTIFACTS,
-    type ChangeSet,
-    changesOf,
-    PICTURES_OF,
-    sidesOf,
-  } from "./side-fixture";
+  import { type ChangeSet, changesOf, sidesOf } from "./change-fixture";
+  import { ARTIFACTS, PICTURES_OF } from "./side-fixture";
   import type { SideScene } from "./side-scenario.svelte";
   import { sideScenario } from "./side-scenario.svelte";
 
@@ -28,20 +23,35 @@
   /** The quiet session's folder: its machine's answer is the quiet one. */
   const QUIET_DIR = "/home/omar/src/usage-tracker";
   /**
-   * The working session's folder in a story whose change set is its own
-   * (a large change, or none left against its base): a folder of its own,
-   * so its machine's read is its own whatever another story read.
+   * A story whose change set is its own has the working session in a folder
+   * of its own, so its read is its own whatever another story read.
    */
-  const DIR_OF: Partial<Record<SideScene, string>> = {
-    many: "/home/omar/src/cockpit-row-grid-wide",
-    clean: "/home/omar/src/cockpit-row-grid-merged",
+  const SET_OF: Partial<Record<SideScene, ChangeSet>> = {
+    many: "big",
+    clean: "clean",
+    skills: "skills",
+    narrow: "skills",
+    roomy: "skills",
+    wide: "wide",
+    partway: "wide",
+    unread: "unread",
+    large: "large",
   };
+  const dirOf = (scene: SideScene) =>
+    `/home/omar/src/cockpit-row-grid-${scene}`;
   /** The change set each folder's machine answers with. */
-  const SET_OF_DIR: Record<string, ChangeSet> = {
-    [QUIET_DIR]: "quiet",
-    "/home/omar/src/cockpit-row-grid-wide": "big",
-    "/home/omar/src/cockpit-row-grid-merged": "clean",
-  };
+  const SET_OF_DIR = new Map<string, ChangeSet>([
+    [QUIET_DIR, "quiet"],
+    ...Object.entries(SET_OF).map(([scene, set]): [string, ChangeSet] => [
+      dirOf(scene as SideScene),
+      set,
+    ]),
+  ]);
+  /** How many of a folder's files the person has viewed. */
+  const VIEWED = new Map([
+    [dirOf("partway"), 172],
+    [dirOf("narrow"), 4],
+  ]);
 
   /** The preview the working session made: its app, served on this page's own port. */
   const ARTIFACT = "ar-rows";
@@ -58,8 +68,8 @@
   detach(
     standHub({
       control: (_machineId, method, args) => {
-        if (method === CONTROL_FOLDER_CHANGES) {
-          return changesOf(SET_OF_DIR[String(args[0])] ?? "working");
+        if (method === CONTROL_FOLDER_CHANGED) {
+          return SET_OF_DIR.get(String(args[0])) !== "clean";
         }
         if (method === CONTROL_FOLDER_FILE_SIDES) {
           return sidesOf(String(args[2]));
@@ -67,6 +77,16 @@
         return null;
       },
       http: [
+        http.get("*/api/instances/:id/changes", ({ params }) => {
+          const dir = rowById(String(params.id))?.cwd ?? "";
+          return Response.json(
+            changesOf(SET_OF_DIR.get(dir) ?? "working", VIEWED.get(dir))
+          );
+        }),
+        http.put(
+          "*/api/instances/:id/viewed",
+          () => new Response(null, { status: 204 })
+        ),
         http.post(`*/api/artifacts/${ARTIFACT}/preview-address`, () =>
           Response.json({ port: Number(location.port) || 80 })
         ),
@@ -114,8 +134,11 @@
   import Shell from "#lib/cawco/Shell.svelte";
   import {
     keepPane,
+    SIDE_WIDTHS,
+    sideKeepOf,
     sideToggles,
   } from "#lib/cawco/session-side/side-state.svelte.js";
+  import { keepSplit } from "#lib/cawco/side/kept-split.svelte.js";
   import { patchBoardRows, rowById } from "#lib/cawco/stores/board.svelte.js";
   import { plansState } from "#lib/cawco/stores/plans.svelte.js";
   import { previewsState } from "#lib/cawco/stores/previews.svelte.js";
@@ -144,7 +167,7 @@
         {
           ...row,
           ...(quiet ? { cwd: QUIET_DIR } : {}),
-          ...(DIR_OF[scene] ? { cwd: DIR_OF[scene] } : {}),
+          ...(SET_OF[scene] ? { cwd: dirOf(scene) } : {}),
           pulls: quiet ? [] : PULLS,
           turnEndedAt: Date.now(),
         },
@@ -209,10 +232,22 @@
     diff: "changes",
     many: "changes",
     clean: "changes",
+    skills: "changes",
+    narrow: "changes",
+    roomy: "changes",
+    wide: "changes",
+    partway: "changes",
+    unread: "changes",
+    large: "changes",
     quiet: "files",
     collapsed: "files",
     caw: "files",
   } as const;
+  // The pane as wide as the story has it: 400 px, 700 px, or as it opens.
+  const SHARE: Partial<Record<SideScene, number>> = { narrow: 34, roomy: 59.5 };
+  keepSplit(sideKeepOf(ID, "changes"), {
+    share: SHARE[scene] ?? SIDE_WIDTHS.changes,
+  });
   keepPane(ID, {
     tab: TAB[scene],
     ...(scene === "collapsed" ? { away: true as const } : {}),

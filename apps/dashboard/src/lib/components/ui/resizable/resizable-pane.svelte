@@ -29,6 +29,15 @@
        * (`whole`) over the share paneforge writes on it.
        */
       drawer: { away: "side-drawer:hidden", whole: "side-drawer:grow!" },
+      /**
+       * One of two that take turns where their container is too narrow for
+       * both (`@beside`, a session's Changes): each then fills the box over
+       * the share paneforge writes on it, the one behind (`data-behind`)
+       * unseen but laid out, so it keeps its scroll and its size.
+       */
+      turns: {
+        true: "relative flex min-w-0 flex-col @max-beside/changes:absolute @max-beside/changes:inset-0 @max-beside/changes:data-behind:invisible",
+      },
       /** Before its split is measured, a side surface's floor as its own width (Split's floor, `min-w-xs`), which `minSize` holds as a share once the width is known. */
       floored: { true: "min-w-xs" },
       /** A box of no layout of its own while the grid stands as the deck (PaneGrid `deck`): its group's card stands on the deck itself, over paneforge's inline flex. */
@@ -50,6 +59,7 @@
     narrowAway,
     drawer,
     floored,
+    turns,
     deck,
     ...restProps
   }: PaneProps & ResizablePaneLooks = $props();
@@ -68,7 +78,7 @@
 
 <Pane
   class={cn(
-    resizablePaneVariants({ look, narrowAway, drawer, floored, deck }),
+    resizablePaneVariants({ look, narrowAway, drawer, floored, turns, deck }),
     className
   )}
   data-slot="resizable-pane"

@@ -3785,6 +3785,50 @@ public enum OpenEnums {
         }
     }
 
+    /// `#/components/schemas/FolderChangedFileStatus`.
+    public enum FolderChangedFileStatus: OpenEnum {
+        case added
+        case deleted
+        case modified
+        case renamed
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "added": self = .added
+            case "deleted": self = .deleted
+            case "modified": self = .modified
+            case "renamed": self = .renamed
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .added: "added"
+            case .deleted: "deleted"
+            case .modified: "modified"
+            case .renamed: "renamed"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.added, .deleted, .modified, .renamed]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
     /// `#/components/schemas/FolderEntryKind`.
     public enum FolderEntryKind: OpenEnum {
         case file

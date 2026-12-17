@@ -49,8 +49,26 @@ import { copyPathSync, inCopySync, viewRunning } from "./layer";
 import { fromPromise } from "./rejected";
 import { type DenyPaths, denyPathspecs, shimPaths } from "./worktree-guard";
 
-/** The most a command may write, stdout and stderr together, in bytes. */
+/** The most a command may write, stdout and stderr together, in bytes, unless its caller names its own ({@link OwnRun.outputLimit}). */
 const OUTPUT_LIMIT = 8 * 1024 * 1024;
+
+/** A command that wrote more than it may: it was ended, and its output dropped. */
+export class OutputOverflow extends Error {
+  readonly limit: number;
+  constructor(limit: number, cmd: string) {
+    super(`Command output passed ${limit} bytes: ${quote(cmd)}`);
+    this.name = "OutputOverflow";
+    this.limit = limit;
+  }
+}
+
+/** What a command the agent runs on its own account ({@link runHubCommand}) asks past the rest. */
+interface OwnRun {
+  /** Names a command that takes a heavy-work slot. */
+  readonly heavy?: string;
+  /** The most it may write, in bytes: {@link OUTPUT_LIMIT} when none is named. */
+  readonly outputLimit?: number;
+}
 
 /**
  * A command's limit as its caller names it (ms of its own work); none, it
@@ -456,17 +474,18 @@ export async function runFollowedCommand(
 
 /**
  * {@link runFollowedCommand} for a command the agent runs on its own account
- * (no run the hub follows, so no wait to tell it), `heavy` naming one that
- * takes a heavy-work slot.
+ * (no run the hub follows, so no wait to tell it), `own` naming what it asks
+ * of its own ({@link OwnRun}). One that writes more than it may rejects with
+ * an {@link OutputOverflow}.
  */
 export async function runHubCommand(
   cwd: string,
   cmd: string,
   timeoutMs: Limit,
   workspace?: WorkspaceRef | null,
-  heavy?: string
+  own?: OwnRun
 ): Promise<CommandResult> {
-  return await runCommand(cwd, cmd, timeoutMs, workspace, undefined, heavy);
+  return await runCommand(cwd, cmd, timeoutMs, workspace, undefined, own);
 }
 
 async function runCommand(
@@ -475,7 +494,7 @@ async function runCommand(
   timeoutMs: Limit,
   workspace: WorkspaceRef | null | undefined,
   named: Followed | undefined,
-  heavy?: string
+  { heavy, outputLimit = OUTPUT_LIMIT }: OwnRun = {}
 ): Promise<CommandResult> {
   if (named?.moves !== undefined) {
     if (!workspace) {
@@ -493,7 +512,17 @@ async function runCommand(
     return CANCELLED;
   }
   const start = (env: Record<string, string>) =>
-    spawned({ file, args, cwd, cmd, env, timeoutMs, workspace, named });
+    spawned({
+      file,
+      args,
+      cwd,
+      cmd,
+      env,
+      outputLimit,
+      timeoutMs,
+      workspace,
+      named,
+    });
   try {
     return heavy === undefined
       ? await start({})
@@ -530,6 +559,7 @@ interface Spawned {
   readonly env: Readonly<Record<string, string>>;
   readonly file: string;
   readonly named: Followed | undefined;
+  readonly outputLimit: number;
   readonly timeoutMs: Limit;
   readonly workspace: WorkspaceRef | null | undefined;
 }
@@ -542,6 +572,7 @@ const spawned = ({
   env,
   file,
   named,
+  outputLimit,
   timeoutMs,
   workspace,
 }: Spawned): Promise<CommandResult> =>
@@ -635,17 +666,11 @@ const spawned = ({
           }
           clock.heard();
           written += chunk.length;
-          if (written > OUTPUT_LIMIT) {
+          if (written > outputLimit) {
             stdout.length = 0;
             stderr.length = 0;
             running.stop("overflowed");
-            resume(
-              Effect.fail(
-                new Error(
-                  `Command output passed ${OUTPUT_LIMIT} bytes: ${quote(cmd)}`
-                )
-              )
-            );
+            resume(Effect.fail(new OutputOverflow(outputLimit, cmd)));
             return;
           }
           into.push(chunk);
@@ -939,6 +964,7 @@ const onHost = async (
           GIT_LFS_SKIP_SMUDGE: "1",
           TMPDIR: workspaceScratchDir(workspace.id),
         },
+        outputLimit: OUTPUT_LIMIT,
         timeoutMs,
         workspace,
         named: run,

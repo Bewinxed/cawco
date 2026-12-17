@@ -9,6 +9,9 @@
 
 import { CODE_THEME, codeTheme } from "@cawco/core/code-theme";
 import {
+  CodeView,
+  type CodeViewOptions,
+  type CodeViewRenderedItem,
   FileDiff,
   type FileDiffOptions,
   registerCustomTheme,
@@ -73,6 +76,15 @@ function schemeOf(host: Element, app: "light" | "dark"): "light" | "dark" {
   return said === "dark" || said === "light" ? said : app;
 }
 
+/** What every diff is drawn with, whichever of the library's parts draws it, on the box `host`. */
+const houseLook = (host: Element) => ({
+  overflow: "wrap" as const,
+  preferredHighlighter: "highlights" as const,
+  unsafeCSS: CODE_FACE,
+  theme: THEMES,
+  themeType: untrack(() => schemeOf(host, theme.resolved)),
+});
+
 /**
  * A FileDiff on the house theme, in the scheme of the box it is drawn in
  * (`host`), told again on every switch of the app's theme. Call it inside an
@@ -85,14 +97,80 @@ export function houseDiff(
 ): FileDiff<undefined, undefined> {
   const diff = new FileDiff<undefined, undefined>({
     ...layout,
-    overflow: "wrap",
-    preferredHighlighter: "highlights",
-    unsafeCSS: CODE_FACE,
-    theme: THEMES,
-    themeType: untrack(() => schemeOf(host, theme.resolved)),
+    ...houseLook(host),
   });
   $effect(() => {
     diff.setThemeType(schemeOf(host, theme.resolved));
   });
   return diff;
+}
+
+/** What a caller says of a {@link houseReview}: all but the house's look and its heads. */
+export type ReviewOptions = Omit<
+  CodeViewOptions<undefined, undefined>,
+  | "overflow"
+  | "preferredHighlighter"
+  | "renderCustomHeader"
+  | "theme"
+  | "themeType"
+>;
+
+/** A file the list has drawn now, whose head its caller puts in `element`. */
+export type DrawnFile = CodeViewRenderedItem<undefined, undefined>;
+
+/**
+ * A change's files in one scroll (the library's CodeView), on the house
+ * theme, in the scheme of the box that scrolls them (`host`), told again on
+ * every switch of the app's theme and whenever `options` says something
+ * else. Call it inside an effect (an attachment): both are followed for as
+ * long as that effect lives. `options`' own CSS goes after the house's.
+ *
+ * Each file's head is the caller's: `heads` is told the files drawn, each
+ * time they change, and puts a head in each one's element (slot
+ * `CUSTOM_HEADER_SLOT_ID`), the way the library's own React part does (its
+ * slot coordinator). Handed a head through `renderCustomHeader` instead,
+ * the list takes it out and puts it back on every frame of a scroll, and
+ * the head is styled, laid out and painted again each time (a fifth of a
+ * frame's work, measured 2026-12-18).
+ */
+export function houseReview(
+  host: HTMLElement,
+  options: () => ReviewOptions,
+  heads: (drawn: readonly DrawnFile[]) => void
+): CodeView<undefined, undefined> {
+  const dressed = (): CodeViewOptions<undefined, undefined> => {
+    const own = options();
+    return {
+      ...own,
+      ...houseLook(host),
+      // Says that the heads are the caller's; what it answers is not drawn.
+      renderCustomHeader: () => null,
+      themeType: schemeOf(host, theme.resolved),
+      unsafeCSS: `${CODE_FACE}\n${own.unsafeCSS ?? ""}`,
+    };
+  };
+  const view = new CodeView<undefined, undefined>(
+    untrack(dressed),
+    undefined,
+    true
+  );
+  view.setSlotCoordinator({
+    hasAnnotationRenderer: false,
+    hasGutterRenderer: false,
+    hasHeaderRenderers: true,
+    onSnapshotChange: (snapshot) => heads(snapshot?.items ?? []),
+  });
+  let first = true;
+  $effect(() => {
+    const next = dressed();
+    if (first) {
+      first = false;
+      return;
+    }
+    untrack(() => {
+      view.setOptions(next);
+      view.render();
+    });
+  });
+  return view;
 }

@@ -3688,6 +3688,25 @@ export const sessionTasks = sqliteTable(
 );
 
 /**
+ * A file of a session's changes the person marked viewed (its pane's
+ * Changes), with the digest of what it held then (core `FolderChangedFile`):
+ * the mark stands while the file holds the same, and a file changed since is
+ * not viewed. Kept here, so each of their screens shows the same marks.
+ */
+export const sessionViewed = sqliteTable(
+  "session_viewed",
+  {
+    instanceId: sessionColumn("instance_id")
+      .notNull()
+      .references(() => instances.id, { onDelete: "cascade" }),
+    /** The file's path from its repository's root. */
+    path: text("path").notNull(),
+    digest: text("digest").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.instanceId, table.path] })]
+);
+
+/**
  * A move a session owes to its next launch (server.ts `owedMoves`): a
  * person's, rebalance's or the at-limit controller's move to another
  * account, or a relaunch its model's change of provider asked

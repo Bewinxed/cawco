@@ -40,6 +40,7 @@ const FRAME_KINDS: ReadonlySet<string> = new Set(
     "questions.moved",
     "decisions.changed",
     "blocks.changed",
+    "changes.viewed",
     "suggestions.changed",
     "projects.changed",
     "projects",

@@ -4,133 +4,59 @@
  * - the preview: the session's panel frame (stores/previews.svelte.ts);
  * - what it made: its artifacts and attachments, as Files reads them
  *   (files/files.svelte.ts `followFiles`);
- * - its changes: what its working folder holds that its base does not,
- *   read on its machine (`CONTROL_FOLDER_CHANGES`, one file's two sides
- *   `CONTROL_FOLDER_FILE_SIDES`), again each time a turn of it ends;
- * - where they go: the pull and merge requests it opened, on its row
- *   (`pulls`), with their checks;
+ * - whether its working folder holds anything its base does not, asked of
+ *   its machine as the conversation opens and again each time a turn of it
+ *   ends (`CONTROL_FOLDER_CHANGED`); what that is, Changes reads as it is
+ *   shown (changes.svelte.ts);
+ * - where its changes go: the pull and merge requests it opened, on its row
+ *   (`pulls`), with their checks.
  */
 import { detach } from "@cawco/core/detach";
-import {
-  CONTROL_FOLDER_CHANGES,
-  CONTROL_FOLDER_FILE_SIDES,
-  type FolderChangedFile,
-  type FolderChanges,
-  type FolderFileSides,
-} from "@cawco/core/session/controls";
+import { CONTROL_FOLDER_CHANGED } from "@cawco/core/session/controls";
 import type { SessionPull } from "@cawco/core/session-pulls";
 import { SvelteMap } from "svelte/reactivity";
-import { failureWords } from "#lib/platform/hub-read.js";
 import { artifactsOf, attachmentsOf, followFiles } from "../files/files.svelte";
-import { didntAnswer } from "../hub/control";
-import { rowById } from "../stores/board.svelte";
+import { machineConnected, rowById } from "../stores/board.svelte";
 import { machineControl } from "../stores/machines";
 import { previewsStore } from "../stores/previews.svelte";
-import { TRY_AGAIN } from "../unanswered";
+import { changesOf } from "./changes.svelte";
 import { servedPaneOf } from "./served-pane";
 
-/** A session's changes as last read: kept while it is read again. */
-export interface ChangesRead {
-  /** Why the last read came back with nothing, in words; null once one answered. */
-  failed: string | null;
-  /** What the folder holds against its base; null before the first answer. */
-  read: FolderChanges | null;
-  reading: boolean;
-}
+/** Whether each session's folder holds any change, as its machine last said; none before it did. */
+const changedNow = new SvelteMap<string, boolean>();
+/** Where each session stood when that was last asked. */
+const changedAskedAt = new Map<string, string>();
 
-const changeReads = new SvelteMap<string, ChangesRead>();
-/** When a read of a session's changes that went unanswered is asked again. */
-const AGAIN_AT_TURN = "It's asked again when its turn ends.";
-/** Where each session stood when its changes were last asked for. */
-const changesAskedAt = new Map<string, string>();
-
-async function readChanges(
+/** Asks machine `machineId` whether session `instanceId`'s folder holds any change; one that can't say leaves what was said last. */
+async function askChanged(
   instanceId: string,
   machineId: string,
   cwd: string
 ): Promise<void> {
-  const was = changeReads.get(instanceId);
-  changeReads.set(instanceId, {
-    read: was?.read ?? null,
-    failed: was?.failed ?? null,
-    reading: true,
-  });
-  try {
-    const answer = await machineControl(machineId, CONTROL_FOLDER_CHANGES, [
-      cwd,
-    ]);
-    changeReads.set(
-      instanceId,
-      answer.kind === "answered"
-        ? { read: answer.value, failed: null, reading: false }
-        : {
-            read: was?.read ?? null,
-            failed: didntAnswer(machineId, answer, {
-              again: AGAIN_AT_TURN,
-            }),
-            reading: false,
-          }
-    );
-  } catch (error) {
-    changeReads.set(instanceId, {
-      read: was?.read ?? null,
-      failed: failureWords(error),
-      reading: false,
-    });
+  const answer = await machineControl(machineId, CONTROL_FOLDER_CHANGED, [cwd]);
+  if (answer.kind === "answered" && answer.value !== null) {
+    changedNow.set(instanceId, answer.value);
   }
 }
 
 /**
- * Keeps session `instanceId`'s pane read: its changes as it opens and again
- * each time a turn of it ends, and what it made as Files keeps it. Called
- * from an effect while the pane stands.
+ * Keeps session `instanceId`'s pane read: whether it changed anything, as
+ * the conversation opens and again each time a turn of it ends, and what it
+ * made as Files keeps it. Called from an effect while the conversation
+ * stands.
  */
 export function followSide(instanceId: string): void {
   followFiles(instanceId);
   const row = rowById(instanceId);
-  if (!(row?.machineId && row.cwd)) {
+  if (!(row?.machineId && row.cwd && machineConnected(row.machineId))) {
     return;
   }
   const at = `${row.cwd}|${String(row.turnEndedAt ?? "")}`;
-  if (changesAskedAt.get(instanceId) === at) {
+  if (changedAskedAt.get(instanceId) === at) {
     return;
   }
-  changesAskedAt.set(instanceId, at);
-  detach(readChanges(instanceId, row.machineId, row.cwd), "read changes");
-}
-
-/** One changed file's two sides, read when its diff is opened; cached by the base and the read it came from. */
-const sideReads = new Map<string, Promise<FolderFileSides>>();
-
-/** File `file`'s text at the base and in the working tree, of session `instanceId`'s folder. */
-export function fileSides(
-  instanceId: string,
-  file: FolderChangedFile
-): Promise<FolderFileSides> {
-  const row = rowById(instanceId);
-  const read = changeReads.get(instanceId)?.read;
-  if (!(row && read?.repo === true)) {
-    return Promise.reject(new Error("The folder's changes are not read yet."));
-  }
-  const key = `${instanceId}|${changesAskedAt.get(instanceId)}|${read.base}|${file.path}`;
-  const held = sideReads.get(key);
-  if (held) {
-    return held;
-  }
-  const asked = machineControl(row.machineId, CONTROL_FOLDER_FILE_SIDES, [
-    row.cwd,
-    read.base,
-    file.path,
-    file.from ?? null,
-  ]).then((answer) => {
-    if (answer.kind === "answered") {
-      return answer.value;
-    }
-    throw new Error(didntAnswer(row.machineId, answer, { again: TRY_AGAIN }));
-  });
-  asked.catch(() => sideReads.delete(key));
-  sideReads.set(key, asked);
-  return asked;
+  changedAskedAt.set(instanceId, at);
+  detach(askChanged(instanceId, row.machineId, row.cwd), "ask for changes");
 }
 
 /**
@@ -146,13 +72,13 @@ export function sideData(instanceId: () => string) {
   const preview = $derived(
     previewsStore.previews[instanceId()]?.state === "open"
   );
-  const changes = $derived<ChangesRead | undefined>(
-    changeReads.get(instanceId())
-  );
-  /** The files changed, once read. */
-  const files = $derived<FolderChangedFile[]>(
-    changes?.read?.repo === true ? changes.read.files : []
-  );
+  /** Its folder holds a change: as Changes last read it, else as its machine last said. */
+  const changed = $derived.by(() => {
+    const change = changesOf(instanceId())?.change;
+    return change
+      ? change.repo !== true || change.files.length > 0
+      : changedNow.get(instanceId());
+  });
   /** The pull and merge requests it opened, newest first. */
   const pulls = $derived<SessionPull[]>(
     [...(rowById(instanceId())?.pulls ?? [])].sort(
@@ -171,12 +97,6 @@ export function sideData(instanceId: () => string) {
     get preview() {
       return preview;
     },
-    get changes() {
-      return changes;
-    },
-    get files() {
-      return files;
-    },
     get pulls() {
       return pulls;
     },
@@ -185,10 +105,7 @@ export function sideData(instanceId: () => string) {
     },
     /** Changes has anything to show: files changed, or a request they go to. */
     get hasChanges() {
-      const changed = changes?.read
-        ? files.length > 0
-        : served?.changes === true;
-      return changed || pulls.length > 0;
+      return (changed ?? served?.changes === true) || pulls.length > 0;
     },
     /** Files has anything to show: what it made, or what its conversation carried. */
     get hasFiles() {

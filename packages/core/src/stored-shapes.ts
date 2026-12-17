@@ -2958,45 +2958,6 @@ const FolderCarriedShape = /* @__PURE__ */ builtOnUse(() =>
 export const FolderCarriedSchema = FolderCarriedShape;
 export type FolderCarriedOutput = z.output<typeof FolderCarriedShape>;
 
-const FolderChangedFileShape = /* @__PURE__ */ builtOnUse(() =>
-  declared(
-    z.object({
-      added: z.number().nullable(),
-      from: z.string().optional(),
-      path: z.string(),
-      removed: z.number().nullable(),
-      status: z.enum(["added", "modified", "deleted", "renamed"]),
-    }),
-    "FolderChangedFile",
-    "packages/core/src/session/controls.ts"
-  )
-);
-export type FolderChangedFileOutput = z.output<typeof FolderChangedFileShape>;
-
-const FolderChangesShape = /* @__PURE__ */ builtOnUse(() =>
-  declared(
-    z.union([
-      z.object({ repo: z.literal(false) }),
-      z.object({
-        repo: z.literal(true),
-        base: z.string(),
-        against: z.string().nullable(),
-        branch: z.string().nullable(),
-        files: z.array(FolderChangedFileShape.unwrap()),
-      }),
-      z.object({
-        repo: z.literal("unread"),
-        exitCode: z.number(),
-        quiet: z.literal(true).optional(),
-      }),
-    ]),
-    "FolderChanges",
-    "packages/core/src/session/controls.ts"
-  )
-);
-export const FolderChangesSchema = FolderChangesShape;
-export type FolderChangesOutput = z.output<typeof FolderChangesShape>;
-
 const FolderFileSidesShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.union([
@@ -3225,6 +3186,48 @@ export const FolderMoveProgressFrameShape = /* @__PURE__ */ builtOnUse(() =>
 export type FolderMoveProgressFrameOutput = z.output<
   typeof FolderMoveProgressFrameShape
 >;
+
+const FolderChangedFileShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      added: z.number().nullable(),
+      digest: z.string(),
+      from: z.string().optional(),
+      generated: z.literal(true).optional(),
+      patch: z.string(),
+      path: z.string(),
+      removed: z.number().nullable(),
+      status: z.enum(["added", "modified", "deleted", "renamed"]),
+    }),
+    "FolderChangedFile",
+    "packages/core/src/session/controls.ts"
+  )
+);
+export type FolderChangedFileOutput = z.output<typeof FolderChangedFileShape>;
+
+const FolderPatchShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({ repo: z.literal(false) }),
+      z.object({
+        repo: z.literal(true),
+        base: z.string(),
+        against: z.string().nullable(),
+        files: z.array(FolderChangedFileShape.unwrap()),
+      }),
+      z.object({ repo: z.literal("large"), limit: z.number() }),
+      z.object({
+        repo: z.literal("unread"),
+        exitCode: z.number(),
+        quiet: z.literal(true).optional(),
+      }),
+    ]),
+    "FolderPatch",
+    "packages/core/src/session/controls.ts"
+  )
+);
+export const FolderPatchSchema = FolderPatchShape;
+export type FolderPatchOutput = z.output<typeof FolderPatchShape>;
 
 const FolderRemovedShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
