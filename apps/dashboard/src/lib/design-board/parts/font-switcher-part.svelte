@@ -23,7 +23,7 @@
 <!-- A desk's screen: the shell a desk window tall, never the window's own
      height. -->
 <div class="relative h-225 w-full overflow-clip contain-strict">
-  <div class="absolute inset-0 [&_[data-slot=shell]]:h-full!">
+  <div class="absolute inset-0 [&_[data-slot=app-shell]]:h-full!">
     <Shell>
       {#snippet children()}{/snippet}
     </Shell>
