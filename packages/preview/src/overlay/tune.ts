@@ -2078,19 +2078,22 @@ function addedWins(
   if (utilityOf(plan.won) !== "plain") {
     return inStateOf(el, as, plan.won.declaration.entry);
   }
-  if (
-    !(
-      reading.trials &&
-      plan.names.every((name) => plan.longhands.includes(name))
-    ) ||
-    utilityOf(own) === "variant"
-  ) {
+  const trials = plan.won.declaration.important
+    ? reading.trials?.important
+    : reading.trials?.normal;
+  const trial = trials?.get(longhand) ?? null;
+  if (trial === null) {
     return null;
   }
-  const trials = plan.won.declaration.important
-    ? reading.trials.important
-    : reading.trials.normal;
-  return trials.get(longhand) === "slot";
+  // Beaten even at the end of the utilities, where nothing of theirs stands after it: by importance, a layer or specificity (a cell's `[&:has(…)]:pr-0`), which no place Tailwind gives the class changes.
+  if (trial !== "slot") {
+    return false;
+  }
+  // Winning there, it wins where Tailwind writes it only over a class with no variant, and only where it sets the longhands moved.
+  return plan.names.every((name) => plan.longhands.includes(name)) &&
+    utilityOf(own) !== "variant"
+    ? true
+    : null;
 }
 
 /** The custom property a change writes over where it writes at a variable (a later link of the chain: `--card-spacing` that the padding reads); null where it writes the longhand's own declaration. */
