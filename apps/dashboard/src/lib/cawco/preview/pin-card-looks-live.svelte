@@ -20,6 +20,7 @@
   import * as Popover from "#lib/components/ui/popover/index.js";
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
+  import { tokensOn } from "#lib/platform/motion/curves.svelte.js";
   import { track } from "#lib/platform/track.js";
   import { ComposerDraft } from "../transcript/composer-draft.svelte";
   import PinCard from "./PinCard.svelte";
@@ -32,6 +33,7 @@
     look = "poured",
     play = "open",
     reply = "",
+    slowed = false,
     again = 0,
   }: {
     /** How the card stands on its pin. */
@@ -40,6 +42,8 @@
     play?: "open" | "opens" | "closes";
     /** Words typed in the reply. */
     reply?: string;
+    /** The motion clock slowed (`--duration-slow` as `SLOWED`), so a still catches a move early on. */
+    slowed?: boolean;
     /** Play again's presses. */
     again?: number;
   } = $props();
@@ -85,6 +89,24 @@
   const draft = new ComposerDraft({ byReference: true });
   $effect.pre(() => {
     draft.text = reply;
+  });
+
+  /** How long a slow move takes while `slowed`: long enough that a still frame lands early in it. */
+  const SLOWED = "40s";
+  // The root's motion token, slowed for this frame and given back as it
+  // goes, the motion clock told to read its tokens again each time
+  // (curves.svelte.ts `tokensOn`), so the pour runs at the new length.
+  $effect(() => {
+    if (!slowed) {
+      return;
+    }
+    const root = document.documentElement;
+    root.style.setProperty("--duration-slow", SLOWED);
+    tokensOn(root);
+    return () => {
+      root.style.removeProperty("--duration-slow");
+      tokensOn(root);
+    };
   });
 
   const phone = new MediaQuery(PHONE_QUERY);
@@ -218,28 +240,32 @@
         <Elevated look="panel">
           <div class="flex flex-col gap-space-3">
             <h2 class="m-0 type-label text-tx">{plan.name}</h2>
-            <div
-              class="relative flex flex-col"
-              data-pin-about={plan.name === "Pro" || undefined}
-            >
-              <span class="type-kpi text-tx num">{plan.price}</span>
-              <span class="type-meta text-tx-2">{plan.seat}</span>
+            <div class="flex flex-col">
               {#if plan.name === "Pro"}
-                <!-- The pin, on the point he pressed: the price's top end. -->
-                <button
-                  class="absolute start-full top-0 ms-space-2 -translate-y-1/2 cursor-pointer appearance-none border-0 bg-transparent p-0"
-                  aria-expanded={open}
-                  aria-label="Comment {pin.number}"
-                  data-pin-at
-                  onclick={() => {
-                    open = !open;
-                  }}
-                  type="button"
-                  bind:this={markEl}
-                >
-                  <PinMark number={pin.number} state={markState(pin)} />
-                </button>
+                <!-- What the pin stands on, the one element he pressed (the
+                     overlay's anchor): the price. -->
+                <span class="relative self-start" data-pin-about>
+                  <span class="type-kpi text-tx num">{plan.price}</span>
+                  <!-- The pin's pointed corner (its tail, bottom-start) on
+                       the point he pressed, as the overlay stands it. -->
+                  <button
+                    class="absolute start-3/4 bottom-1/2 flex cursor-pointer appearance-none border-0 bg-transparent p-0"
+                    aria-expanded={open}
+                    aria-label="Comment {pin.number}"
+                    data-pin-at
+                    onclick={() => {
+                      open = !open;
+                    }}
+                    type="button"
+                    bind:this={markEl}
+                  >
+                    <PinMark number={pin.number} state={markState(pin)} />
+                  </button>
+                </span>
+              {:else}
+                <span class="type-kpi text-tx num">{plan.price}</span>
               {/if}
+              <span class="type-meta text-tx-2">{plan.seat}</span>
             </div>
             <ul
               class="m-0 flex list-none flex-col gap-space-1 p-0 type-body text-tx-2"
