@@ -1081,16 +1081,19 @@
       {@render cards(recapStack, recapRise)}
     </div>
   {/if}
-  <!-- The row standing on the composer, outside its box: the delegate
-       tray's fixed row (app.css `--tray-row`), which a transcript keeps
-       clear at its foot while something stands in it (SessionPane
-       `trayStands`), and the suggestion chips standing on it (out of flow),
-       over the transcript's foot. An offer stands on top of both. -->
-  <!-- The delegate tray's row, on the composer's width and left edge. It is
-       the positioned box the suggestion chips stand on. -->
+  <!-- The row standing on a conversation's composer, outside its box, on the
+       composer's width and leading edge: one fixed row (design.css
+       `--tray-row`) from the first render, whatever stands in it, so a chip
+       arriving late fills room already laid out. A transcript keeps it clear
+       at its foot while something stands in it (SessionPane `trayStands`),
+       an offer and the recap stand on top of it, and it is the positioned
+       box the suggestion chips stand on. -->
   <div
     data-slot="lift"
-    class="row-start-2 not-group-data-flush/dock:desk:ms-space-1 not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-space-3 not-group-data-flush/dock:max-desk:w-auto pointer-events-none relative w-composer-w flex-none transition-fade-show group-data-asking/dock:invisible group-data-asking/dock:opacity-0 group-data-asking/dock:transition-fade-hide group-data-drawing/dock:invisible group-data-drawing/dock:opacity-0 group-data-drawing/dock:transition-fade-hide"
+    class={[
+      "row-start-2 not-group-data-flush/dock:desk:ms-space-1 not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-space-3 not-group-data-flush/dock:max-desk:w-auto pointer-events-none relative w-composer-w flex-none transition-fade-show group-data-asking/dock:invisible group-data-asking/dock:opacity-0 group-data-asking/dock:transition-fade-hide group-data-drawing/dock:invisible group-data-drawing/dock:opacity-0 group-data-drawing/dock:transition-fade-hide",
+      trayRows.length > 0 && "min-h-tray-row",
+    ]}
     inert={grown.askRaised}
     {@attach dockFoot.measureLift}
   >
@@ -1110,19 +1113,16 @@
       <!-- The plan's chip (and before it, while anything waits on the
            person, the chip of what waits: waiting/WaitingChip), at the tray
            row's trailing end, standing on the tray's line: the step off the
-           panel the delegate chips stand on. The slot spans the row, so the
+           panel. The slot spans the row, so the
            plan the chip opens (PlanPane) and the list of what waits stand
            over the row across the composer's width; only the chips take the
-           pointer, and only the chips are measured. The slot is the `tray`
+           pointer. The slot is the `tray`
            container its chips fold their words by. -->
       <div
         data-slot="progress-slot"
         class="@container/tray pointer-events-none absolute inset-x-0 bottom-0 z-1 flex h-tray-row items-end justify-end pb-space-2"
       >
-        <div
-          class="pointer-events-auto flex items-end gap-space-2"
-          {@attach dockFoot.measureRing}
-        >
+        <div class="pointer-events-auto flex items-end gap-space-2">
           {@render planRing()}
         </div>
       </div>
