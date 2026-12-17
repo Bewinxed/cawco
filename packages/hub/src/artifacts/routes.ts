@@ -11,8 +11,10 @@ import { PICTURE_LIMITS } from "@cawco/core/artifact-picture";
 import { BLOCK_STILL_KEY } from "@cawco/core/block-stills";
 import { SHOWN_FAILURES } from "@cawco/core/preview/protocol";
 import type { TuneTold } from "@cawco/core/stage-tune";
+import { hubFailureWords } from "@cawco/core/words/hub-failure";
 import { Elysia, ElysiaStatus, problem, t, ValidationError } from "elysia";
 import type { BlockPicks } from "../block-picks";
+import { sessionReadOf } from "../hub-auth";
 import {
   askBody,
   citeBody,
@@ -67,7 +69,10 @@ const handQuery = t.Object({ by: t.Optional(t.Literal("agent")) });
 
 export const artifactRoutes = (artifacts: Artifacts, blockPicks: BlockPicks) =>
   new Elysia()
-    // A body the validator refused: what the tool takes, never the validator's text.
+    // A request the validator refused, never in the validator's own text. A
+    // session's own reads are told what their tool takes; every other route
+    // is the person's (a session's tools call calls.ts, never HTTP), and a
+    // screen shows them what comes back, so it is the product's words.
     .onError(({ error, request }) => {
       const { pathname: path } = new URL(request.url);
       if (!(error instanceof ValidationError && path.includes("/artifacts"))) {
@@ -80,18 +85,13 @@ export const artifactRoutes = (artifacts: Artifacts, blockPicks: BlockPicks) =>
           detail: "Files asked in a shape the hub doesn't take.",
         });
       }
-      let shape = SHAPES.read;
+      let detail = `${hubFailureWords.unreadRequest}.`;
       if (path.endsWith("/design-map")) {
-        shape = SHAPES.map;
-      } else if (request.method === "GET") {
-        // A read's query (its png's width, its frame): artifact_read's shape.
-        shape = SHAPES.read;
-      } else if (path.endsWith("/artifacts")) {
-        shape = SHAPES.create;
-      } else if (!(path.endsWith("/sheet") || path.endsWith("/view"))) {
-        shape = SHAPES.update;
+        detail = SHAPES.map;
+      } else if (sessionReadOf(request.method, path) !== null) {
+        detail = SHAPES.read;
       }
-      return problem(422, { code: "artifact-shape", detail: shape });
+      return problem(422, { code: "artifact-shape", detail });
     })
     // Every artifact the session holds: its panel's menu.
     .get("/api/instances/:id/artifacts", ({ params }) =>

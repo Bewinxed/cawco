@@ -175,10 +175,6 @@ export const DISMISSED_CARD: ParkedCard = {
   dismissed: { at: "2026-11-24T09:25:00.000Z", note: "" },
 };
 
-/** The agent's question that waits behind a pick. */
-export const QUEUED_QUESTION =
-  "The nightly is held for the host checks. Ship it now, or wait for them to pass?";
-
 /** The `artifact_create` call that opened `item`, as the transcript holds it. */
 export const createCall = (item: ParkedPick | ParkedCard): Message => ({
   id: `call-${item.artifact.id}`,

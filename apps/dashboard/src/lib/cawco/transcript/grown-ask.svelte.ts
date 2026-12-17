@@ -150,11 +150,12 @@ export class GrownAsk {
   /**
    * The grown shape's measures: the pill's height (the shape's foot, which
    * the card stands on, following the pill as the draft under the card
-   * gains and gives up lines), how far over it the card reaches, and the
-   * room the card has over the pill.
+   * gains and gives up lines), how far over it the card reaches, the pane's
+   * column over the pill, and the room the card has in it.
    */
   askBox = $state<{
     base: number;
+    column: number;
     ext: number;
     max: number;
   } | null>(null);
@@ -262,7 +263,7 @@ export class GrownAsk {
       sizes.observe(node);
       const remeasure = () => {
         if (this.askBox) {
-          this.askBox.max = this.#askRoom(this.askBox.base);
+          Object.assign(this.askBox, this.#askRoom(this.askBox.base));
         }
       };
       window.addEventListener("resize", remeasure);
@@ -338,7 +339,7 @@ export class GrownAsk {
       return;
     }
     box.base = Math.max(change.from, change.to);
-    box.max = this.#askRoom(change.to);
+    Object.assign(box, this.#askRoom(change.to));
     shape.glideBase(change, () => {
       if (this.askBox && this.#askShape === shape) {
         this.askBox.base = change.to;
@@ -360,20 +361,21 @@ export class GrownAsk {
       box.base = base;
       shape.base = base;
     }
-    box.max = this.#askRoom(base);
+    Object.assign(box, this.#askRoom(base));
   }
 
   /**
-   * The room over a pill `base` tall the ask can stand in, under the pane's
-   * top and what stands over the ask, which takes half of it at most: from the pill's foot (the shell's, the pill standing last in it),
+   * The pane's column over a pill `base` tall, and the room in it the ask
+   * can stand in, under the pane's top and what stands over the ask, which
+   * takes half of it at most: from the pill's foot (the shell's, the pill standing last in it),
    * so it holds while the pill is drawn at another height than it is laid
    * out at.
    */
-  #askRoom(base: number): number {
+  #askRoom(base: number): { column: number; max: number } {
     const dockEl = this.#parts.dock();
     const shell = this.#parts.shell();
     if (!(dockEl && shell)) {
-      return 0;
+      return { column: 0, max: 0 };
     }
     const gap = Number.parseFloat(
       getComputedStyle(shell).getPropertyValue("--spacing-space-8")
@@ -382,8 +384,9 @@ export class GrownAsk {
     // In the layout's px: the panel may still be rising out of its scale.
     const foot =
       (shell.getBoundingClientRect().bottom - top) / layoutScale(shell);
-    const room = Math.max(0, foot - base - gap);
-    return room - Math.min(this.#parts.over(), room / 2);
+    const column = Math.max(0, foot - base);
+    const room = Math.max(0, column - gap);
+    return { column, max: room - Math.min(this.#parts.over(), room / 2) };
   }
 
   /**
@@ -398,7 +401,7 @@ export class GrownAsk {
     if (!box) {
       return;
     }
-    box.max = this.#askRoom(box.base);
+    Object.assign(box, this.#askRoom(box.base));
     const turn = this.#askTurn;
     // Out of the effect that heard it, where nothing may be flushed, and in
     // its frame still: `tick` waits for the next one.
@@ -450,7 +453,7 @@ export class GrownAsk {
     }
     // Every size first, before anything is written: one layout per growth.
     const { size } = measureShape(shellEl, pillEl, fieldEl);
-    const max = this.#askRoom(size.base);
+    const room = this.#askRoom(size.base);
     // What else grows out of the pill puts itself away: the ask has it.
     this.#parts.putAway();
     if (document.activeElement === fieldEl) {
@@ -461,7 +464,7 @@ export class GrownAsk {
     // card stood up again is the same question, at the same place in the
     // same run ("2 of 3", never "1 of 2" on its way back up), its count
     // kept by its conversation's draft.
-    this.askBox = { base: size.base, ext: 0, max };
+    this.askBox = { base: size.base, ext: 0, ...room };
     this.drawnAsk = next;
     this.askRaised = true;
     this.#growing = { size, turn };
@@ -533,7 +536,7 @@ export class GrownAsk {
       }
     }
     if (this.askBox) {
-      this.askBox.max = this.#askRoom(this.askBox.base);
+      Object.assign(this.askBox, this.#askRoom(this.askBox.base));
     }
     this.#fitAsk(dur("--duration-base"), true);
     this.askShown = true;

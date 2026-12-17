@@ -1758,6 +1758,11 @@ public enum Words {
             "\(server) on the MCP page"
         }
 
+        /// Several questions in one ask, answered one at a time: on to the next, and back to the one before.
+        public static let nextQuestion = "Next"
+
+        public static let previousQuestion = "Back"
+
         /// A question's own answer field.
         public static let yourAnswer = "Your answer…"
 

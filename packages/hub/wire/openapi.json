@@ -16421,8 +16421,7 @@
                               "type": "string"
                             },
                             "step": {
-                              "minLength": 3,
-                              "pattern": "^--",
+                              "minLength": 1,
                               "type": "string"
                             }
                           },

@@ -162,6 +162,9 @@ export const askWords = {
     `Signed in to ${server}, but this session's machine did not say whether its tools arrived. Search for them before calling one.`,
   /** The record's tail, the server's name, opens the MCP page. */
   recordOnMcpPage: (server: string) => `${server} on the MCP page`,
+  /** Several questions in one ask, answered one at a time: on to the next, and back to the one before. */
+  nextQuestion: "Next",
+  previousQuestion: "Back",
   /** A question's own answer field. */
   yourAnswer: "Your answer…",
   yourAnswerTo: (question: string) => `Your answer to: ${question}`,

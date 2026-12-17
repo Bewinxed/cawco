@@ -178,7 +178,7 @@ export const TypeSetChange = {
   },
 };
 
-/** Two questions in one ask: one pick from options with a line each, then several picks, each option's keycap at its row's end. */
+/** Two questions in one ask, the first up: one pick from options with a line each, its keycap at its row's end. The pick brings up the next. */
 export const OneAndSeveral = {
   args: { request: choiceRequest, asker: "Claude Code" },
 };
