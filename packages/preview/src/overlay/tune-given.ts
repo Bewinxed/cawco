@@ -180,12 +180,20 @@ function manualDeclarations(
       ];
 }
 
-/** Two values typed by hand no element shows both of: where a source gives a side the same for each, no value moves it. */
-const TYPED_SAMPLES: Partial<Record<TuneProperty, [string, string]>> = {
+/** Two values typed by hand no element shows both of, for every property: where a source gives a side the same for each (`space-y`'s top margin, `divide-y`'s top width), no value moves it. */
+const TYPED_SAMPLES: Record<TuneProperty, [string, string]> = {
   padding: ["13px", "17px"],
   margin: ["13px", "17px"],
   gap: ["13px", "17px"],
   radius: ["13px", "17px"],
+  "font-size": ["13px", "17px"],
+  "border-width": ["13px", "17px"],
+  "outline-width": ["13px", "17px"],
+  color: ["rgb(1, 2, 3)", "rgb(4, 5, 6)"],
+  "background-color": ["rgb(1, 2, 3)", "rgb(4, 5, 6)"],
+  "border-color": ["rgb(1, 2, 3)", "rgb(4, 5, 6)"],
+  "outline-color": ["rgb(1, 2, 3)", "rgb(4, 5, 6)"],
+  "box-shadow": ["0 0 0 1px rgb(1, 2, 3)", "0 0 0 2px rgb(4, 5, 6)"],
 };
 
 const jobOf = (
@@ -239,7 +247,7 @@ export class Given {
     const shared = source.preview.typed.some(([, value]) =>
       value.includes(TYPED_VALUE)
     );
-    const typed = (shared ? (TYPED_SAMPLES[part.property] ?? []) : []).flatMap(
+    const typed = (shared ? TYPED_SAMPLES[part.property] : []).flatMap(
       (sample) => {
         const declared = manualDeclarations(source, part, sample);
         return declared ? [jobOf(part, declared)] : [];
