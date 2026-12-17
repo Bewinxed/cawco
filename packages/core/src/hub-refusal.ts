@@ -19,6 +19,16 @@ export const problemWords = (value: unknown, status: number): string => {
     : hubFailureWords.noAnswer(status);
 };
 
+/** The reason a refused answer's body text gives, where it is a problem (the hub's or what it asked, in its own words); null for any other body. */
+export const problemDetail = (body: string): string | null => {
+  try {
+    const problem = PROBLEM.safeParse(JSON.parse(body));
+    return problem.success ? problem.data.detail : null;
+  } catch {
+    return null;
+  }
+};
+
 /** {@link problemWords} of a refused answer's body text, for a request sent by `fetch` itself. */
 export const refusalWords = (body: string, status: number): string => {
   try {

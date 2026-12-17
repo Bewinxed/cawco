@@ -17,7 +17,10 @@
  *     stack column up as 0-based and answers the map's 0-based column, so
  *     the column goes in less one and comes out plus one; and a source
  *     named bare (Vite's `Body.tsx`) is resolved against the module's
- *     address, as the source map spec has it;
+ *     address, as the source map spec has it. A map of lines alone
+ *     (Rsbuild's `cheap-module-source-map` in development) gives every place
+ *     column 1: the column is where the line, in the source the map carries,
+ *     opens the one tag the element is written with;
  *   - a frame bippy can't fetch (webpack's `webpack-internal:` eval
  *     modules, a server component's replayed `about://React/Server/…`)
  *     through Next's own dev endpoint, `/__nextjs_original-stack-frames`.
@@ -309,8 +312,59 @@ const mapOf = (url: string): Promise<SourceMap | null> => {
   return map;
 };
 
-/** A frame of a module the page loaded, through its map. */
-async function mapped(frame: Frame): Promise<ReactPlace | null> {
+/** A map's own parts: itself, or each section of an indexed one. */
+type MapPart = Pick<SourceMap, "mappings" | "sources" | "sourcesContent">;
+const partsOfMap = (map: SourceMap): MapPart[] =>
+  map.sections ? map.sections.map(({ map: part }) => part) : [map];
+
+/** Whether a map names lines alone: no segment of it a column past its line's start (`cheap-module-source-map`, Rsbuild's and webpack's cheap maps in development), so every place it gives stands at column 1. Kept by the map. */
+const linesKept = new WeakMap<SourceMap, boolean>();
+function namesLinesAlone(map: SourceMap): boolean {
+  let alone = linesKept.get(map);
+  if (alone === undefined) {
+    alone = partsOfMap(map).every(({ mappings }) =>
+      mappings.every((line) =>
+        line.every((segment) => segment.length < 4 || segment[3] === 0)
+      )
+    );
+    linesKept.set(map, alone);
+  }
+  return alone;
+}
+
+/** A tag's opening in source text, its name as written. */
+const OPENINGS = /<([\w$.:-]+)/gu;
+
+/** The source text a map gives for `file`, as its sources name it; null where it carries none. */
+const textOf = (map: SourceMap, file: string): string | null => {
+  for (const part of partsOfMap(map)) {
+    const at = part.sources.indexOf(file);
+    if (at >= 0) {
+      return part.sourcesContent?.[at] ?? null;
+    }
+  }
+  return null;
+};
+
+/** The column (1-based) of the one tag `fits` takes that opens on `line` of `text`; null where none or several do. */
+function openingOn(
+  text: string,
+  line: number,
+  fits: (tag: string) => boolean
+): number | null {
+  const written = text.split("\n")[line - 1] ?? "";
+  const found = [...written.matchAll(OPENINGS)].filter(([, tag = ""]) =>
+    fits(tag)
+  );
+  const [only] = found;
+  return found.length === 1 && only ? only.index + 1 : null;
+}
+
+/** A frame of a module the page loaded, through its map; on a map of lines alone, its column where the line opens one tag the element's (`fits`), else no place. */
+async function mapped(
+  frame: Frame,
+  fits: (tag: string) => boolean
+): Promise<ReactPlace | null> {
   const map = await mapOf(frame.url);
   if (!map) {
     return null;
@@ -323,6 +377,15 @@ async function mapped(frame: Frame): Promise<ReactPlace | null> {
   )) {
     return null;
   }
+  let column = source.columnNumber + 1;
+  if (namesLinesAlone(map)) {
+    const text = textOf(map, source.fileName);
+    const opening = text ? openingOn(text, source.lineNumber, fits) : null;
+    if (opening === null) {
+      return null;
+    }
+    column = opening;
+  }
   const base =
     map.sourceMapUrl && !map.sourceMapUrl.startsWith("data:")
       ? map.sourceMapUrl
@@ -333,7 +396,7 @@ async function mapped(frame: Frame): Promise<ReactPlace | null> {
   return {
     file: projectFile(file),
     line: source.lineNumber,
-    column: source.columnNumber + 1,
+    column,
   };
 }
 
@@ -438,20 +501,35 @@ const fromNext = (frame: Frame): Promise<ReactPlace | null> =>
   });
 
 /** Where a frame is written: through its module's map, or Next's endpoint; none for any other. */
-const placeOfFrame = (frame: Frame | null): Promise<ReactPlace | null> => {
+const placeOfFrame = (
+  frame: Frame | null,
+  fits: (tag: string) => boolean
+): Promise<ReactPlace | null> => {
   if (!frame) {
     return Promise.resolve(null);
   }
   if (NEXT_FRAME.test(frame.url)) {
     return fromNext(frame);
   }
-  return HTTP.test(frame.url) ? mapped(frame) : Promise.resolve(null);
+  return HTTP.test(frame.url) ? mapped(frame, fits) : Promise.resolve(null);
+};
+
+/** A host tag as JSX writes it: lower case first. */
+const HOST_TAG = /^[a-z]/u;
+
+/** The tags a holder's element is written with: a host element's own (its case the DOM's), any component's for a component's use. */
+const writtenAs = (holder: Fiber | ServerComponent): ((tag: string) => boolean) => {
+  const type = isFiber(holder) ? holder.type : undefined;
+  return typeof type === "string"
+    ? (tag) => tag.toLowerCase() === type.toLowerCase()
+    : (tag) => !HOST_TAG.test(tag);
 };
 
 /** A fiber's or a server component's element, where it is written; null where React keeps no exact place. */
 function placeOf(holder: Fiber | ServerComponent): Promise<ReactPlace | null> {
+  const fits = writtenAs(holder);
   if (!isFiber(holder)) {
-    return placeOfFrame(creationFrame(holder.debugStack));
+    return placeOfFrame(creationFrame(holder.debugStack), fits);
   }
   const source = holder._debugSource;
   if (source) {
@@ -461,7 +539,7 @@ function placeOf(holder: Fiber | ServerComponent): Promise<ReactPlace | null> {
       column: source.columnNumber ?? 1,
     });
   }
-  return placeOfFrame(creationFrame(holder._debugStack));
+  return placeOfFrame(creationFrame(holder._debugStack), fits);
 }
 
 /** A component's name, as its fiber or server component names it. */
