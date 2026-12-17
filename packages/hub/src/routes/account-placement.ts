@@ -15,6 +15,7 @@ import { onePlanWords } from "@cawco/core/words/one-plan";
 import { Elysia, problem, t } from "elysia";
 import {
   accountForecasts,
+  accountPaces,
   carrySequence,
   carryStops,
   readPeriods,
@@ -198,6 +199,7 @@ export const accountPlacementRoutes = ({
             bench: db.accounts.bench(now),
             forecasts,
             now,
+            paces: accountPaces(accounts, readings, periods, running, now),
             readings,
             routing: db.accounts.routing(query.provider),
             signedIn,
