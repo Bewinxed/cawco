@@ -134,6 +134,7 @@ const source = (
   plan: JSON.stringify({ at }),
   steps: tokensOf(steps),
   still: [],
+  gives: {},
 });
 /** A change's offer at a scope. */
 type Offer = TuneOffer<TuneReached>;
@@ -173,6 +174,7 @@ const refused = (
       plan: "",
       steps: tokensOf([...SPACING, ...RADIUS, ...TYPE, ...INK, ...FILL]),
       still: [],
+      gives: {},
     },
   ],
   why: words,
@@ -230,7 +232,7 @@ const part = (
       every: removeAt(scopes.every, sides),
     },
   },
-  fallback: set ? { value: "0px", kind: "default", from: null } : null,
+  fallbacks: set ? [{ value: "0px", kind: "default", from: null, sides }] : [],
 });
 
 const tileBranch = (steps: TuneStep[]) =>
