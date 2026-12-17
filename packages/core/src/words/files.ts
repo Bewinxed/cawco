@@ -11,6 +11,8 @@ export const filesWords = {
   cantReadAttachments: "Couldn't read this session's attachments",
   artifacts: "Artifacts",
   attachments: "Attachments",
+  /** A phone's switch between the two lists, for the screen reader. */
+  whichList: "Which files",
   /** A list's head's switch, and its two ways: each its icon, its name the travelling label (motion/Rail). */
   showAs: {
     artifacts: "Show artifacts as",

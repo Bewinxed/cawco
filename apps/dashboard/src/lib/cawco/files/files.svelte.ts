@@ -496,6 +496,20 @@ export const filesLook = {
   },
 };
 
+/**
+ * The list each conversation's Files shows where it has room for one (a
+ * phone's sheet), the person's last pick for the page's life; its artifacts
+ * until they pick.
+ */
+const shownLists = new SvelteMap<string, FilesRegion>();
+export const filesShown = {
+  of: (instanceId: string): FilesRegion =>
+    shownLists.get(instanceId) ?? "artifacts",
+  set(instanceId: string, region: FilesRegion): void {
+    shownLists.set(instanceId, region);
+  },
+};
+
 /* ── Where it stands ──────────────────────────────────────────────── */
 
 /**

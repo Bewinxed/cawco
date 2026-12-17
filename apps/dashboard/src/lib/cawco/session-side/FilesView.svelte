@@ -6,6 +6,7 @@
    * switch's line (the owner's pick, 2026-12-13: "Library", as it holds more
    * than files). It pads no side: the list in it runs to the pane's edges
    * and insets what it holds (FilesList), so no scroll cuts a card's ring.
+   * In the phone's sheet it shows one list at a time, under a switch.
    */
   import { sessionSideWords as words } from "@cawco/core/words/session-side";
   import type { Snippet } from "svelte";
@@ -44,6 +45,11 @@
     class="flex min-h-0 flex-auto flex-col pt-side-room"
     data-slot="files-view"
   >
-    <FilesHere close={() => undefined} {instanceId} picked={onpicked} />
+    <FilesHere
+      close={() => undefined}
+      {instanceId}
+      picked={onpicked}
+      tabbed={sheet}
+    />
   </div>
 </SideSurface>

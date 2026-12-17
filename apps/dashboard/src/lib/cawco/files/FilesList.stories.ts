@@ -48,3 +48,27 @@ export const CarriedScrolling = {
 export const CarriedList = {
   args: { session: SESSIONS.carried, view: "list", whole: true },
 };
+
+/** On a phone, one list at a time: the artifacts, as it opens. */
+export const PhoneArtifacts = {
+  args: { session: SESSIONS.carried, tabbed: true },
+  parameters: { viewport: 390 },
+};
+
+/** The same, turned to what the conversation carried. */
+export const PhoneAttachments = {
+  args: { session: SESSIONS.carried, shown: "attachments", tabbed: true },
+  parameters: { viewport: 390 },
+};
+
+/** On a phone, nothing attached yet: Attach stands in the list's place. */
+export const PhoneNothingAttached = {
+  args: { session: SESSIONS.mixed, shown: "attachments", tabbed: true },
+  parameters: { viewport: 390 },
+};
+
+/** On a phone, nothing made yet: the ask stands in the list's place. */
+export const PhoneNothingMade = {
+  args: { session: SESSIONS.sent, tabbed: true },
+  parameters: { viewport: 390 },
+};
