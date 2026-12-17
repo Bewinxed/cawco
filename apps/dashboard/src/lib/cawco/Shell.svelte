@@ -97,7 +97,14 @@
   import ShellCards from "./ShellCards.svelte";
   import Sidebar from "./Sidebar.svelte";
   import { sessionLabel } from "./session-name";
-  import { sideToggles } from "./session-side/side-state.svelte";
+  import { sideData } from "./session-side/side-data.svelte";
+  import {
+    keepPaneOpen,
+    paneStandOf,
+    type SideToggle,
+    sideTabsOf,
+    sideToggles,
+  } from "./session-side/side-state.svelte";
   import { runShellShortcut, shellShortcutsAre } from "./shell-shortcut";
   import NewSessionPopover from "./spawn/NewSessionPopover.svelte";
   import { newSession, spawning } from "./spawn/new-session.svelte";
@@ -780,12 +787,32 @@
     !(page.error && !page.error.region) &&
       tabOfPath((page.shallow?.url ?? page.url).pathname) !== undefined
   );
-  /** The pane of the conversation in front, while it has anything to show (SideSplit). */
-  const paneInFront = $derived(
-    onSession && workspace.activeSessionId
-      ? sideToggles.get(workspace.activeSessionId)
-      : undefined
-  );
+  const frontId = $derived(onSession ? workspace.activeSessionId : null);
+  const frontHolds = sideData(() => frontId ?? "");
+  /**
+   * The pane of the conversation in front, while it has anything to show, as
+   * it says it (SideSplit). On the server's paint, and until that pane is
+   * live, as it will (side-state.svelte.ts `paneStandOf`): its toggle come in
+   * after it moved Caw's face a toggle's width along the bar.
+   */
+  const paneInFront = $derived.by((): SideToggle | undefined => {
+    if (!frontId) {
+      return;
+    }
+    const said = sideToggles.get(frontId);
+    if (said || !firstRender.held) {
+      return said;
+    }
+    const tabs = sideTabsOf(frontHolds, false);
+    const stand = paneStandOf(frontId, tabs);
+    return tabs.length > 0
+      ? {
+          open: stand.open,
+          sheet: true,
+          toggle: () => keepPaneOpen(frontId, stand, !stand.open),
+        }
+      : undefined;
+  });
   // "Spawn here" from anywhere in the app arrives as `?spawn=<machine>`;
   // consumed once and cleared, so a reload is not a second spawn.
   $effect(() => {
@@ -1826,8 +1853,8 @@
               <!-- A lone group's column stands over its pane from the
                    server's paint, before followPanes has measured
                    anything (`data-lone`): from the rail's edge, less the
-                   slot's own start past the toggle's room (`brand`'s
-                   `--brand-start`), to the pane's end short of Caw's
+                   slot's own start past the toggle's room (`rail-show`
+                   in its pad, and the row's gap), to the pane's end short of Caw's
                    column, read in the bar's width (`@container/top`).
                    The script then writes the same box. -->
               <div
@@ -1835,7 +1862,7 @@
                 class="group/col absolute inset-y-0 start-0 w-full flex min-w-0 overflow-hidden data-seam:shadow-(--seam-line) data-lone:start-lone-start data-lone:w-(--lone-w)"
                 data-col={leaf.id}
                 data-lone={(barLeaves.length === 1 && !railHidden) || undefined}
-                style:--lone-start={"calc(var(--rail-w, var(--spacing-rail)) + env(safe-area-inset-left, 0px) - var(--spacing-control-xs) - 2 * var(--spacing) * 2)"}
+                style:--lone-start={"calc(var(--rail-w, var(--spacing-rail)) + env(safe-area-inset-left, 0px) - var(--spacing-glass-item) - 2 * var(--spacing-items))"}
                 style:--lone-w={"min(100% - var(--lone-start), 100cqi - var(--rail-w, var(--spacing-rail)) - env(safe-area-inset-left, 0px))"}
                 data-focused={(groupsApart &&
                   workspace.focusedLeafId === leaf.id) ||

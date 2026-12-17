@@ -2910,7 +2910,7 @@
   /* cawco/Shell.svelte */
   --spacing-lone-start: calc(
     var(--rail-w, var(--spacing-rail)) + env(safe-area-inset-left, 0px) -
-      var(--spacing-control-xs) - 2 * var(--spacing-items)
+      var(--spacing-glass-item) - 2 * var(--spacing-items)
   );
   /* components/ui/button/button.svelte, components/ui/option-group/option-tiles.svelte */
   --spacing-mark-gap: var(--mark-gap);

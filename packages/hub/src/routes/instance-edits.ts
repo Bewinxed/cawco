@@ -1,5 +1,6 @@
 import { harnessesWith, traitsOf } from "@cawco/core/harness/traits";
-import type { SessionAttachments } from "@cawco/core/protocol";
+import type { PaneHolds, SessionAttachments } from "@cawco/core/protocol";
+import { CONTROL_FOLDER_CHANGES } from "@cawco/core/session/controls";
 import { isHubParent } from "@cawco/core/triggers";
 import { harnessWords } from "@cawco/core/words/harness";
 import { Elysia, problem, t } from "elysia";
@@ -31,6 +32,7 @@ export const instanceEditRoutes = (
   ctx: Pick<
     HubContext,
     | "applyPermissionMode"
+    | "artifacts"
     | "continuationNow"
     | "db"
     | "everyPage"
@@ -43,14 +45,45 @@ export const instanceEditRoutes = (
 ) => {
   const {
     applyPermissionMode,
+    artifacts,
     continuationNow,
     db,
     everyPage,
     keepAliveScheduler,
     lifetime,
+    machineCalls,
     sessionName,
     transcripts,
   } = ctx;
+  /** Whether session `id`'s working folder holds files its base does not, read on its machine; null where it did not answer. */
+  const folderChanged = async (
+    id: string,
+    signal: AbortSignal
+  ): Promise<boolean | null> => {
+    const [row] = db.getInstancesByIds([id]);
+    if (!(row?.machineId && row.cwd)) {
+      return false;
+    }
+    const answer = await machineCalls.readStoppable(
+      row.machineId,
+      CONTROL_FOLDER_CHANGES,
+      [row.cwd],
+      { caller: "what a session's pane holds", signal }
+    );
+    if (answer.kind === "unanswered" || !answer.value.ok) {
+      return null;
+    }
+    const { result } = answer.value;
+    return result.repo === true && result.files.length > 0;
+  };
+  /** Whether session `id` made an artifact or its conversation carried an attachment; null where its transcript can't be read. */
+  const filesMade = async (id: string): Promise<boolean | null> => {
+    if ((await artifacts.files(id)).length > 0) {
+      return true;
+    }
+    const read = await everyPage(id);
+    return "pages" in read ? attachmentsOfPages(read.pages).length > 0 : null;
+  };
   return (
     new Elysia()
       // The session the hub holds under this id, as the board lists it,
@@ -226,6 +259,21 @@ export const instanceEditRoutes = (
           attachments: attachmentsOfPages(read.pages),
         } satisfies SessionAttachments;
       })
+      // What the session's own pane has to show, for a page's first paint to
+      // draw it open from (core `PaneHolds`). The dashboard's server's
+      // alone, so out of the app's API document.
+      .get(
+        "/api/instances/:id/pane",
+        { detail: { hide: true } },
+        async ({ params, request }) => {
+          const id = db.instanceIdOf(params.id);
+          const [changes, files] = await Promise.all([
+            folderChanged(id, request.signal),
+            filesMade(id),
+          ]);
+          return { changes, files } satisfies PaneHolds;
+        }
+      )
       .patch(
         "/api/instances/:id",
         {

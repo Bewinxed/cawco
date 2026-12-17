@@ -49,11 +49,12 @@
   import {
     type KeptPane,
     keepPane,
-    keptPane,
-    SIDE_TABS,
+    keepPaneOpen,
+    paneStandOf,
     SIDE_WIDTHS,
     type SideTab,
     sideKeepOf,
+    sideTabsOf,
     sideToggles,
   } from "../session-side/side-state.svelte";
   import { SwitchHome } from "../session-side/switch-home.svelte";
@@ -164,36 +165,14 @@
   });
   const taskShown = $derived(taskOpen && !!task);
   /** The tabs with something in them, in the switch's order. */
-  const tabs = $derived<SideTab[]>(
-    SIDE_TABS.filter((tab) => {
-      switch (tab) {
-        case "preview":
-          return data.preview;
-        case "changes":
-          return data.hasChanges;
-        case "files":
-          return data.hasFiles;
-        case "task":
-          return taskShown;
-        default:
-          return tab satisfies never;
-      }
-    })
-  );
-  const kept = $derived(keptPane(viewId));
-  /**
-   * The tab on show: the one last chosen while it has something in it, else
-   * the first that has. Put away, or with nothing to show, it stays the one
-   * chosen, which the pane draws while it closes: a preview closed with its
-   * pane slides out with its page.
-   */
-  const shown = $derived<SideTab>(
-    kept && (tabs.includes(kept.tab) || kept.away)
-      ? kept.tab
-      : (tabs[0] ?? kept?.tab ?? "preview")
-  );
-  /** The pane is open, wherever it stands: something to show, and not put away. */
-  const open = $derived(tabs.length > 0 && kept?.away !== true);
+  const tabs = $derived<SideTab[]>(sideTabsOf(data, taskShown));
+  /** How the pane stands on them (side-state.svelte.ts `paneStandOf`). */
+  const stand = $derived(paneStandOf(viewId, tabs));
+  const kept = $derived(stand.kept);
+  /** The tab on show. */
+  const shown = $derived(stand.shown);
+  /** The pane is open, wherever it stands. */
+  const open = $derived(stand.open);
 
   /** The tab the pane stood open on as of the last update; null while it was away. */
   let stoodOn: SideTab | null = null;
@@ -293,19 +272,13 @@
     stoodOn = (phone === true ? sheetOpen : desktopOpen) ? shown : null;
   });
 
-  /**
-   * Puts the pane away, or opens it: the bar's toggle, the sheet's Close. On
-   * the tab it was left on, whatever stands in for it: pressed before what
-   * that tab holds has been read, the one standing in was kept in its place.
-   */
+  /** Puts the pane away, or opens it: the bar's toggle, the sheet's Close. */
   function toggle(): void {
-    const tab = kept?.tab ?? shown;
-    const from = kept?.from;
     if (phone === true && sheetOpen) {
       sheetAsked = false;
       return;
     }
-    keepPane(viewId, desktopOpen ? { tab, from, away: true } : { tab, from });
+    keepPaneOpen(viewId, stand, !desktopOpen);
     if (phone === true) {
       sheetAsked = true;
     }
@@ -333,6 +306,8 @@
     closePreview(viewId);
   }
   // The shell's toggle for this conversation, while its pane has anything.
+  // A pane not measured yet is a sheet's to the bar: a phone's bar holds no
+  // toggle, and a desk's shows it either way.
   $effect(() => {
     if (tabs.length === 0) {
       return;
@@ -340,7 +315,7 @@
     const id = viewId;
     sideToggles.set(id, {
       open: phone === true ? sheetOpen : desktopOpen,
-      sheet: phone === true,
+      sheet: phone !== false,
       toggle,
     });
     return () => {

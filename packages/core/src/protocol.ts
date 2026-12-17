@@ -1814,6 +1814,19 @@ export interface SessionAttachments {
   harness: import("./harness/kinds").HarnessKind;
 }
 
+/**
+ * What a session's own pane has to show besides its preview, which the board
+ * carries (`PreviewFrame`): whether its working folder holds files its base
+ * does not (`changes`), and whether it made an artifact or its conversation
+ * carried an attachment (`files`). What a page's first paint draws the pane
+ * open from; the pane reads the lists themselves. Null where the read did
+ * not answer.
+ */
+export interface PaneHolds {
+  changes: boolean | null;
+  files: boolean | null;
+}
+
 /** An artifact's promote: the project folder's commit that holds it, and when. */
 export interface ArtifactPromotion {
   at: string;

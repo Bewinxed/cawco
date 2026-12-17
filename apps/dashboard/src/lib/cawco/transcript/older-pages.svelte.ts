@@ -16,6 +16,7 @@ import { whenIdle } from "#lib/platform/idle-build.svelte.js";
 import { track } from "#lib/platform/track.js";
 import { type SessionState, sessionsStore } from "../stores/sessions.svelte";
 import { readOlderPage } from "../stores/transcript-reads.svelte";
+import { afterPaint } from "../workspace/warm.svelte";
 import type { Row } from "./rows";
 
 /** Viewports of rows kept ahead of the view at rest (`askOlder`). */
@@ -36,9 +37,6 @@ const SPEED_WEIGHT = 0.5;
 export interface OlderPagesHost {
   readonly jumper: {
     readonly jumping: boolean;
-  };
-  readonly keeper: {
-    readonly putPlace: () => boolean;
   };
   readonly landed: boolean;
   readonly pin: {
@@ -270,6 +268,18 @@ export class OlderPages {
   roomHeld = $state(false);
 
   /**
+   * THE ROOM GOES A FRAME AFTER THE PAGE THAT ENDS THE CONVERSATION. Gone in
+   * the flush that put the page in front, it took its height from under
+   * virtua's scroll for that page: a reader less than the room's height from
+   * the tail was clamped at the new end and lost their place, and the list
+   * began that much off where the scroll says it moved, which Chromium counts
+   * as everything in view shifting (0.37 of a 1440 page where no row moved).
+   * The page's frame painted, the room goes on its own, the view put back by
+   * exactly its height (`keepPlace`).
+   */
+  #roomStands = $state(false);
+
+  /**
    * What the strip before the list shows (the markup): why the page before
    * these could not be read, the room it comes into, or nothing.
    */
@@ -280,7 +290,9 @@ export class OlderPages {
     if (this.#host.session.olderFault && !this.roomHeld) {
       return "fault";
     }
-    return this.#host.rowBuild.built.before || this.roomHeld ? "room" : null;
+    return this.#host.rowBuild.built.before || this.#roomStands || this.roomHeld
+      ? "room"
+      : null;
   });
 
   /**
@@ -400,30 +412,10 @@ export class OlderPages {
         return;
       }
       if (this.#host.pin.atBottom) {
-        // The strip going with the conversation's start, under a view at the
-        // tail: the browser has already clamped the view to the content's
-        // new end, which can stand past the tail (a room held for a card
-        // that left, ScrollPin `heldRoom`), and the pin takes a view standing
-        // in that room for the reader's own place (`pinBottom`). So the view is put
-        // back where it stood, less the strip's shrink: the rows on screen,
-        // the last on the foot, stay where they were. Never short of the
-        // tail: virtua's scroll for the page that took the strip is heard
-        // first when it lands in the same frame, and where the view stood is
-        // past the shrink already. Taken off it again, every cold load of a
-        // conversation of two pages stood the strip's height (1,314px) over
-        // its end, its newest rows out of sight.
-        if (shrank > 0 && stood !== null) {
-          const back = Math.max(
-            this.#host.pin.tailTop(scroller),
-            stood - shrank
-          );
-          if (scroller.scrollTop !== back) {
-            scroller.scrollTop = back;
-          }
-          this.#host.pin.lastWrite = scroller.scrollTop;
-          return;
+        // Put back already with the strip's shrink; its growth is the pin's.
+        if (!moved) {
+          this.#host.pin.pinBottom();
         }
-        this.#host.pin.pinBottom();
         return;
       }
       this.#host.whole.holdView();
@@ -438,23 +430,28 @@ export class OlderPages {
   };
 
   /**
-   * Away from the tail, the view put back by the strip's change, before
-   * virtua hears of it: told first (its `startMargin`, in the flush after),
-   * it drew the rows for where the view stood under the strip's old
-   * height, the row the reader saw went from the page, and nothing was left
+   * The view put back by the strip's change, before virtua hears of it: told
+   * first (its `startMargin`, in the flush after), it drew the rows for where
+   * the view stood under the strip's old height, the row the reader saw went
+   * from the page, and nothing was left
    * to hold the view by (ListWhole `holdView`). Every row on screen moved by
    * the strip's height as it went with the conversation's first page:
    * 1,314px on the scratch stack, three turns under a reader who had
    * scrolled up to read, and the place a reload drew was the one they had
    * left.
    *
-   * The strip can go in the flush that puts the conversation's first page in
-   * front: virtua's scroll for that page is then clamped at an end the strip
-   * no longer holds off, and heard as where the view stood. A reader less
-   * than the strip's height from the tail was put as far up as the strip had
-   * been tall (a place 1,156px up moved to 1,365px up). What was clamped says
-   * nothing of their place, so it is put back by its block (KeptPlace
-   * `putPlace`). Says whether the view was put anywhere.
+   * At the tail, only as the strip goes with the conversation's start: the
+   * browser has already clamped the view to the content's new end, which can
+   * stand past the tail (a room held for a card that left, ScrollPin
+   * `heldRoom`), and the pin takes a view standing in that room for the
+   * reader's own place (`pinBottom`). So the view is put back where it stood,
+   * less the strip's shrink: the rows on screen, the last on the foot, stay
+   * where they were. Never short of the tail: where the view stood can be
+   * heard past the shrink already, and taken off it again, every cold load
+   * of a conversation of two pages stood the strip's height (1,314px) over
+   * its end, its newest rows out of sight.
+   *
+   * Says whether the view was put anywhere.
    */
   putBack(stood: number | null, shrank: number): boolean {
     const { scroller, atBottom, touchScroll } = this.#host.pin;
@@ -463,17 +460,14 @@ export class OlderPages {
       stood === null ||
       shrank === 0 ||
       !this.#host.landed ||
-      atBottom ||
+      (atBottom && shrank < 0) ||
       touchScroll ||
       this.#host.jumper.jumping
     ) {
       return false;
     }
-    const end = scroller.scrollHeight - scroller.clientHeight;
-    if (Math.abs(stood - end) <= 1 && this.#host.keeper.putPlace()) {
-      return true;
-    }
-    scroller.scrollTop = Math.max(0, stood - shrank);
+    const least = atBottom ? this.#host.pin.tailTop(scroller) : 0;
+    scroller.scrollTop = Math.max(least, stood - shrank);
     this.#host.pin.lastWrite = scroller.scrollTop;
     return true;
   }
@@ -484,6 +478,16 @@ export class OlderPages {
     onDestroy(() => {
       this.nearStart?.disconnect();
       this.#unidle();
+    });
+
+    $effect.pre(() => {
+      if (this.#host.rowBuild.built.before) {
+        this.#roomStands = true;
+        return;
+      }
+      return afterPaint(() => {
+        this.#roomStands = false;
+      });
     });
 
     // Rows put in front or taken from it: virtua has shifted its offsets in
