@@ -49,10 +49,32 @@ export interface MountSpec {
   render: unknown;
 }
 
-/** A mounted story: taken down, or its props changed in place. */
-export interface Mounted {
+/** What an adapter mounted: taken down, or its props changed in place. */
+interface Drawn {
   unmount: () => void;
   update: (next: Record<string, unknown>) => void;
+}
+
+/** A mounted story: `unmount` takes it down and runs what its `beforeEach` gave to clean up, unless `cleanup` has. */
+export interface Mounted extends Drawn {
+  /** What its `beforeEach` gave to clean up, run once: before the next story in its place is made ready, as Storybook does. */
+  cleanup: () => Promise<void>;
+  /** What its loaders brought, for its `play`. */
+  loaded: Record<string, unknown>;
+}
+
+/** A story made ready to mount ({@link Page.readyStory}): its loaders and `beforeEach` run on modules no mount has touched. */
+export interface Ready {
+  cleanup: () => Promise<void>;
+  /** Why it can't mount: its seed can't reach its component, or a loader or a `beforeEach` threw. */
+  error?: PageError;
+  /** What its loaders brought. */
+  loaded: Record<string, unknown>;
+  name: string;
+  /** Closes the runner of its last mount's modules, once that mount is down. */
+  retire: () => Promise<void>;
+  section: Section;
+  spec: MountSpec;
 }
 
 interface Adapter {
@@ -60,20 +82,25 @@ interface Adapter {
     target: HTMLElement,
     spec: MountSpec,
     failed: (error: unknown) => void
-  ) => Mounted;
+  ) => Drawn;
 }
 
 /** A story's play function, called with the page's context for it. */
 export type PlayFn = (context: object) => Promise<void> | void;
 
+/** A function of the project's called with a story's context: a `beforeEach`, a loader. */
+type ContextFn = (context: object) => unknown;
+
 /** A story's or a meta's CSF object as the page reads it (Storybook's CSF 3): each field kept as the page can use it, any other dropped. */
 export interface Csf {
   args?: object;
-  /** Run once before the story's frames draw, as its section loads: what it writes into the modules it imports is its frames' own (own.ts, a runner of its own). */
-  beforeEach?: (context: object) => unknown;
+  /** Run before each mount of the story (Storybook's one function or a list): what it writes into the modules it imports is that mount's own (own.ts, a runner of its own), and a function it gives back is run as the mount goes. */
+  beforeEach?: ContextFn[];
   component?: unknown;
   decorators?: unknown[];
   from?: unknown;
+  /** Run before each mount, ahead of its `beforeEach`: what each brings is in the context's `loaded`. */
+  loaders?: ContextFn[];
   name?: string;
   parameters?: object;
   play?: PlayFn;
@@ -84,6 +111,12 @@ export interface Csf {
 /** `value` as an object, or undefined where it is none. */
 export const objectOf = (value: unknown): object | undefined =>
   typeof value === "object" && value !== null ? value : undefined;
+
+/** The functions a CSF field holds, one or a list, each called on `on`, the export it is written on. */
+const functionsOf = (field: unknown, on: object): ContextFn[] =>
+  (Array.isArray(field) ? field : [field])
+    .filter((one) => typeof one === "function")
+    .map((one) => (context) => Reflect.apply(one, on, [context]));
 
 /**
  * What a states file exports for a story or its meta, read as CSF: an
@@ -98,17 +131,14 @@ export function readCsf(value: unknown): Csf | null {
     ...(typeof value === "function" ? { render: value } : {}),
     ...Object.fromEntries(Object.entries(value)),
   };
-  const { beforeEach, decorators, name, play, title } = fields;
+  const { beforeEach, decorators, loaders, name, play, title } = fields;
   return {
     args: objectOf(fields.args),
-    // The project's function, called on the export it is written on.
-    beforeEach:
-      typeof beforeEach === "function"
-        ? (context) => Reflect.apply(beforeEach, value, [context])
-        : undefined,
+    beforeEach: functionsOf(beforeEach, value),
     component: fields.component,
     decorators: Array.isArray(decorators) ? decorators : undefined,
     from: fields.from,
+    loaders: functionsOf(loaders, value),
     name: typeof name === "string" ? name : undefined,
     parameters: objectOf(fields.parameters),
     // The project's function, called on the export it is written on.
@@ -167,13 +197,19 @@ const sameSaid = (a: unknown, b: unknown): boolean => {
   );
 };
 
+/** Whether a CSF export, a story's or its meta's, runs anything before a mount. */
+const prepares = (value: unknown): boolean => {
+  const csf = readCsf(value);
+  return !!(csf?.beforeEach?.length || csf?.loaders?.length);
+};
+
 /**
  * Whether stories `one` and `other` of `section` differ in their args alone,
  * so an instance mounted as one is the other once its args are set on it.
- * Any other field of theirs that differs (a `beforeEach`, a decorator, a
- * render, a component, a parameter, and any field this page reads nothing
- * of) takes a mount of its own, as does a story that holds modules of its
- * own (own.ts): an instance reads the modules it was mounted from.
+ * Any other field of theirs that differs (a decorator, a render, a
+ * component, a parameter, and any field this page reads nothing of) takes a
+ * mount of its own, as does a story that a `beforeEach` or a loader, its own
+ * or its meta's, makes ready: they run with its context before each mount.
  */
 export function differInArgsAlone(
   section: Section,
@@ -183,8 +219,8 @@ export function differInArgsAlone(
   if (one === other) {
     return true;
   }
-  const mod = moduleOf(section, one);
-  if (mod !== moduleOf(section, other)) {
+  const mod = section.mod?.module ?? {};
+  if ([mod.default, mod[one], mod[other]].some(prepares)) {
     return false;
   }
   const a = mountFieldsOf(mod[one]);
@@ -686,11 +722,10 @@ export interface Page {
   loadSection: (section: Section) => Promise<void>;
   /** The stage's render opened the page to measure one move (core `MEASURE_PARAM`): it loads the state's section alone, reads nothing for the report and lays out nothing for a panel. */
   readonly measuring: boolean;
+  /** Mounts a story made ready into `body`; what its mount said of itself is on `into`. */
   mountInto: (
     body: HTMLElement,
-    section: Section,
-    name: string,
-    args: Record<string, unknown>,
+    ready: Ready,
     into: { error?: PageError }
   ) => Mounted | undefined;
   /** The args a story is written with: as `argsOf`, no dial's in them. */
@@ -701,6 +736,18 @@ export interface Page {
   readonly reader: Reader | null;
   /** Its width's document opened: what its stories load and mount in. */
   readonly ready: Promise<WidthFrame>;
+  /**
+   * Story `name` of `section` made ready to mount, as Storybook does before
+   * every mount: what stood in its place (`was`) cleaned up after, its
+   * modules made anew, its loaders run, then its `beforeEach`, the meta's
+   * first. `args` is read once its modules are: they may hold its args.
+   */
+  readyStory: (
+    section: Section,
+    name: string,
+    args: () => Record<string, unknown>,
+    was?: Mounted
+  ) => Promise<Ready>;
   readonly rewrite: Rewrite;
   rewriteAll: () => void;
   readonly root: string;

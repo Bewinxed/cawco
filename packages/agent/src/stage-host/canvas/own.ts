@@ -20,7 +20,7 @@
  * `import()` at run time is answered by the same rule. A runner never takes
  * a hot update: an edit to any file its section is drawn from loads the
  * section again, which makes every story's runner anew and closes the old
- * ones (runtime.ts `seeded`). Its modules get a hot context from the
+ * ones (runtime.ts `ownMade`). Its modules get a hot context from the
  * runner's own HMR client, which hears nothing: code a framework compiles
  * for the client (plugin-vue's `import.meta.hot.on`) runs, and nothing it
  * registers is ever called.
@@ -49,12 +49,18 @@ export type RunnerModule = typeof import("vite/module-runner");
 export interface OwnModules {
   /** Every runner of the section closed: its cache and hot listeners let go. */
   close: () => Promise<void>;
+  /**
+   * Story `story`'s modules as no mount has touched them, in `modules`: the
+   * ones evaluated as its section loaded for its first mount, and a runner
+   * made anew for each after it, since a press may have written any of them
+   * and its `beforeEach` writes only some. Answers the close of the runner
+   * they replace, for once its mount is down.
+   */
+  fresh: (story: string) => Promise<() => Promise<void>>;
   /** Each own story's states file, as its runner evaluated it, by the story's export name. */
   modules: Map<string, Record<string, unknown>>;
   /** Each story a built page draws beside another that seeds the page's modules (runtime.ts `sharedSeeds`), with why it is not drawn. */
   refused?: Map<string, string>;
-  /** Each story a built page doesn't draw, whose seed is not run. */
-  skipped?: Set<string>;
   /** Each own story whose seed can't reach its component, with the component's file. */
   unreached: Map<string, string>;
 }
@@ -318,24 +324,40 @@ export async function ownModulesOf(
     })
   );
   const unreached = new Map(Object.entries(answer.unreached));
-  const runners: ModuleRunner[] = [];
+  /** Each story's runner, the one its `modules` came from. */
+  const runners = new Map<string, ModuleRunner>();
   const close = async () => {
-    await Promise.all(runners.map((one) => one.close()));
+    await Promise.all([...runners.values()].map((one) => one.close()));
   };
   const modules = new Map<string, Record<string, unknown>>();
+  /** The stories whose modules a mount has had. */
+  const taken = new Set<string>();
+  const evaluated = async (story: string) => {
+    const runner = runnerOf(vite, codes, prefix);
+    try {
+      modules.set(story, await runner.import(answer.entry));
+      runners.set(story, runner);
+    } catch (error) {
+      await runner.close();
+      throw error;
+    }
+  };
+  const fresh = async (story: string) => {
+    const was = runners.get(story);
+    if (was && taken.has(story)) {
+      await evaluated(story);
+      return () => was.close();
+    }
+    taken.add(story);
+    return () => Promise.resolve();
+  };
   try {
     await Promise.all(
-      answer.stories
-        .filter((story) => !unreached.has(story))
-        .map(async (story) => {
-          const runner = runnerOf(vite, codes, prefix);
-          runners.push(runner);
-          modules.set(story, await runner.import(answer.entry));
-        })
+      answer.stories.filter((story) => !unreached.has(story)).map(evaluated)
     );
   } catch (error) {
     await close();
     throw error;
   }
-  return { close, modules, unreached };
+  return { close, fresh, modules, unreached };
 }

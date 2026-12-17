@@ -2109,7 +2109,7 @@ interface ConfigPlugin {
  * The canvas's entry in a build: the live entry ({@link entryModule}) with
  * each states file's section reached by a literal `import()`, which the
  * bundler makes a chunk of, and no module runner (a story that seeds its
- * own module state seeds the page's, canvas runtime.ts `seeded`). The house
+ * own module state seeds the page's, canvas runtime.ts `sharedSeeds`). The house
  * faces' rules name their files under the build's `base`.
  */
 function builtEntry(stories: Record<string, string[]>, base: string): string {

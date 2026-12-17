@@ -187,6 +187,7 @@ import {
   type Page,
   type PlayFn,
   type Reader,
+  type Ready,
   type Section,
   type SectionFailure,
   settledIn,
@@ -497,15 +498,34 @@ function markDrawing(
   }
 }
 
+/** `target` made ready to mount in place of `was` (page.ts `Page.readyStory`), and as it then is: its args read off its modules made anew. */
+async function readyTarget(
+  page: Page,
+  target: Target,
+  was: Live | null
+): Promise<{ ready: Ready; target: Target }> {
+  const ready = await page.readyStory(
+    target.section,
+    target.story.name,
+    () => {
+      const now = resolveState(page, target.ref);
+      return "refused" in now ? target.args : now.args;
+    },
+    was?.mounted
+  );
+  return { ready, target: { ...target, args: ready.spec.args } };
+}
+
 /**
- * `target` mounted afresh in `drawing`'s body, whatever stood there taken
- * down first and the body then dressed for it (`dress`: its scheme, its
- * width, its marks); what its mount said of itself is on its `into`.
+ * `target`, made `ready`, mounted afresh in `drawing`'s body, whatever
+ * stood there taken down first and the body then dressed for it (`dress`:
+ * its scheme, its width, its marks); what its mount said of itself is on
+ * its `into`.
  */
 function mountDrawing(
   page: Page,
   drawing: Drawing,
-  target: Target,
+  { ready, target }: { ready: Ready; target: Target },
   was: Live | null,
   dress: () => void
 ): Live {
@@ -518,13 +538,7 @@ function mountDrawing(
   dress();
   drawing.frame.hidden = false;
   const into: { error?: PageError } = {};
-  const mounted = page.mountInto(
-    drawing.body,
-    target.section,
-    target.story.name,
-    target.args,
-    into
-  );
+  const mounted = page.mountInto(drawing.body, ready, into);
   // Its frame cut to the element its story names (ink.ts `holdCrop`).
   const { crop } = target.story;
   if (crop && !into.error) {
@@ -1064,14 +1078,17 @@ export function bootStage(
   }
 
   /** `target` mounted in the drawing, at rest. */
-  async function mount(target: Target): Promise<void> {
-    handled = false;
+  async function mount(asked: Target): Promise<void> {
     replays.load([]);
+    // What stands stays drawn while the next is made ready, so a loader's wait leaves no gap.
+    const made = await readyTarget(page, asked, live);
+    const { target } = made;
+    handled = false;
     holdHeight(true);
     posed = null;
     moved = new Map();
     const swap = () => {
-      live = mountDrawing(page, stage, target, live, () => {
+      live = mountDrawing(page, stage, made, live, () => {
         frame.toggleAttribute(ARRIVING, false);
         clearFault();
         dress(drawing, target);
@@ -1556,6 +1573,7 @@ export function bootStage(
         args: current,
         canvasElement: drawing,
         canvas: queriesIn(drawing, layersOut, harnessWork),
+        loaded: live?.mounted?.loaded ?? {},
         userEvent: realUser ?? userEventIn(drawing),
         step: async (_name: string, run: () => Promise<void>) => await run(),
         update: async (next: Record<string, unknown>) => {
@@ -3245,6 +3263,8 @@ interface InColumn extends Drawing {
  * states file of it didn't load.
  */
 interface ColumnRun {
+  /** Its drawings made ready and mounted one at a time: each is mounted on what its own `beforeEach` left. */
+  drawing: Promise<void>;
   drawings: Map<string, InColumn>;
   /** What holds its width's document in the column, shown as tall and as wide as its drawings stand. */
   el: HTMLElement;
@@ -3357,6 +3377,7 @@ export function bootColumn(
         page: open(el, words.drawingFrame),
         width,
         stories: [{ file, story: story.name }],
+        drawing: Promise.resolve(),
         drawings: new Map(),
         failedCards: new Map(),
       });
@@ -3419,7 +3440,29 @@ export function bootColumn(
     one.laid = false;
     one.fault?.remove();
     one.fault = null;
-    one.live = mountDrawing(run.page, one, one.target, one.live, () =>
+    run.drawing = run.drawing
+      .then(() => drawNow(run, one))
+      .catch(run.page.heard);
+  }
+
+  /** {@link draw}, in its turn; nothing for a drawing taken down since. */
+  async function drawNow(run: ColumnRun, one: InColumn): Promise<void> {
+    const stands = () => [...run.drawings.values()].includes(one);
+    if (!stands()) {
+      return;
+    }
+    const asked = one.target;
+    const made = await readyTarget(run.page, asked, one.live);
+    if (!stands()) {
+      await made.ready.cleanup();
+      await made.ready.retire();
+      return;
+    }
+    // A target set since has a draw of its own waiting.
+    if (one.target === asked) {
+      one.target = made.target;
+    }
+    one.live = mountDrawing(run.page, one, made, one.live, () =>
       dress(run, one)
     );
     const { live } = one;
@@ -3427,6 +3470,12 @@ export function bootColumn(
       faulted(run, one, live.into.error);
       return;
     }
+    // A story with a width and no height of its own drawn as tall as its screen, as it fills a window.
+    if (run.page.fillsScreen(one.target.section, one.target.story, one.body)) {
+      dress(run, one);
+    }
+    sized(run);
+    changed();
     // The component's own observers are made in its effects, which its framework runs in a microtask after the mount: this one is made after them, so it hears what their answers lay out.
     queueMicrotask(() => {
       if (one.live === live && !one.fault) {
@@ -3689,16 +3738,6 @@ export function bootColumn(
       const drawing = run.drawings.get(`${file}|${story}`);
       if (drawing) {
         opened.holder.append(drawing.frame);
-      }
-    }
-    // A story with a width and no height of its own drawn as tall as its screen, as it fills a window.
-    for (const drawing of run.drawings.values()) {
-      if (
-        drawing.target.section === section &&
-        !drawing.fault &&
-        run.page.fillsScreen(section, drawing.target.story, drawing.body)
-      ) {
-        dress(run, drawing);
       }
     }
     sized(run);
