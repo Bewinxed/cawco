@@ -58,6 +58,7 @@
     return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0;
   };
 
+  /** Sides of widths of their own (a bottom line alone) have no one width: none is picked, and the row says each. */
   const committedPx = $derived(
     pxOf(
       widthView.manual ??
@@ -94,7 +95,7 @@
   );
 
   const syncDrafts = () => {
-    widthDraft = `${committedPx}px`;
+    widthDraft = widthView.apart ? "" : `${committedPx}px`;
     colorDraft =
       colorView.manual ??
       (HEX6.test(colorView.value) ? colorView.value : "#2b2926");
@@ -107,7 +108,7 @@
   };
 
   const ensureVisibleWidth = () => {
-    if (committedPx <= 0 && !widthDisabled) {
+    if (committedPx <= 0 && !(widthDisabled || widthView.apart)) {
       onsetWidth(manualStep(defaultWidth));
     }
   };
@@ -175,6 +176,7 @@
       () =>
         WIDTH_PRESETS.find(
           (preset) =>
+            !widthView.apart &&
             Math.abs(committedPx - Number.parseFloat(preset.value)) < 0.05
         )?.value ?? "",
       (next) => {
@@ -229,7 +231,7 @@
                 aria-hidden="true"
                 class={[
                   "block size-icon-16 flex-none rounded-pill border border-ui-2 bg-(--paint) transition duration-(--duration-slow) ease-out",
-                  shownPx <= 0 && "opacity-45",
+                  shownPx <= 0 && !widthView.apart && "opacity-45",
                 ]}
                 style:--paint={swatchPaint}
               ></span>

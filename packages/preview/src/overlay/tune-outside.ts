@@ -103,22 +103,31 @@ function contain(box: HTMLElement, el: Element): void {
   }
 }
 
-/** The zoom `el` is drawn at: its own and each one's it stands in, below the document's root, whose the box has too. */
-function zoomOf(el: Element): number {
+/** The zoom `el` is drawn at: its own and each one's it stands in. */
+function drawnAt(el: Element): number {
   let zoom = 1;
-  const root = el.ownerDocument.documentElement;
-  for (let at: Element | null = el; at && at !== root; at = flatParent(at)) {
+  for (let at: Element | null = el; at; at = flatParent(at)) {
     zoom *= Number.parseFloat(styleOf(at).getPropertyValue("zoom")) || 1;
   }
   return zoom;
 }
 
-/** A hidden box standing in `outside` in which `values` compute as they do on `el`: the measure nodes are appended to it, and it is removed once they are read. */
+/** The zoom a box standing in `outside` takes to be drawn as `el` is: the overlay undoes the document's root's (top-layer.ts), so `outside` may stand at another than the page. */
+function zoomOf(el: Element, outside: ShadowRoot): number {
+  const zoom = drawnAt(el) / drawnAt(outside.host);
+  // What undoing a zoom leaves of its rounding is none.
+  return Math.abs(zoom - 1) < 0.001 ? 1 : zoom;
+}
+
+/** A hidden box standing in `outside` in which `values` compute as they do on `el`, but for what it is `handed` in place of the element's own now (its colour at rest, tune-rest.ts): the measure nodes are appended to it, and it is removed once they are read. */
 export function boxLike(
   el: Element,
   outside: ShadowRoot,
   values: readonly string[],
-  tag = "cawco-tune-measure"
+  {
+    handed,
+    tag = "cawco-tune-measure",
+  }: { handed?: ReadonlyMap<string, string>; tag?: string } = {}
 ): HTMLElement {
   const box = el.ownerDocument.createElement(tag);
   box.style.cssText = BOX_STYLE;
@@ -130,7 +139,10 @@ export function boxLike(
   for (const [name, value] of customs) {
     box.style.setProperty(name, value);
   }
-  const zoom = zoomOf(el);
+  for (const [name, value] of handed ?? []) {
+    box.style.setProperty(name, value, "important");
+  }
+  const zoom = zoomOf(el, outside);
   if (zoom !== 1) {
     box.style.setProperty("zoom", String(zoom));
   }
@@ -196,11 +208,14 @@ const revertsAlike = (el: Element, longhand: string): boolean =>
   !(longhand.startsWith("outline-") && el.matches(":focus-visible"));
 
 /** Whether `one` computes on a box like its element ({@link boxLike}) as on the element. */
-function isAlike({ beside, declaration, el, longhand }: Tried): boolean {
+function isAlike(
+  { beside, declaration, el, longhand }: Tried,
+  outside: ShadowRoot
+): boolean {
   const written = [declaration[1], ...(beside ?? []).map(([, value]) => value)];
   const values = [...written, ...customsIn(styleOf(el), written).values()];
   // One the browser refuses leaves the element's own standing; and Firefox writes a registered length as zoomed, to be zoomed again in the box.
-  if (!CSS.supports(...declaration) || zoomOf(el) !== 1) {
+  if (!CSS.supports(...declaration) || zoomOf(el, outside) !== 1) {
     return false;
   }
   const cut = CUT_SHORT.test(styleOf(el).fontSize);
@@ -220,17 +235,19 @@ function isAlike({ beside, declaration, el, longhand }: Tried): boolean {
 
 /**
  * What each try of one round on `el` (tune-inline.ts `roundsOf`) computes
- * for its longhand, as {@link computedTogether} says it, with the element
- * left as it stands wherever a box like it says the same: an inset or a
+ * for its longhand, as {@link computedTogether} says it, what it reads of
+ * the element `handed` as it is at rest, with the element left as it
+ * stands wherever a box like it says the same: an inset or a
  * line set on the element lays the page out again (22 ms in WebKit with
  * 400 rows more in the rail), and again once it is put back.
  */
 export function computedApart(
   el: Element,
   outside: ShadowRoot,
-  round: readonly Tried[]
+  round: readonly Tried[],
+  handed: ReadonlyMap<string, string>
 ): string[] {
-  const alike = round.filter(isAlike);
+  const alike = round.filter((one) => isAlike(one, outside));
   const said = new Map<Tried, string>();
   if (alike.length > 0) {
     const declared = alike.flatMap((one) => [
@@ -241,7 +258,7 @@ export function computedApart(
       el,
       outside,
       declared.map(([, value]) => value),
-      BY_TAG.has(el.localName) ? el.localName : undefined
+      { handed, tag: BY_TAG.has(el.localName) ? el.localName : undefined }
     );
     const style = styleOf(el);
     if (style.display === "inline") {
@@ -261,8 +278,12 @@ export function computedApart(
     box.remove();
   }
   const rest = round.filter((one) => !said.has(one));
-  for (const [at, value] of (rest.length > 0
-    ? computedTogether(rest)
+  const tried = rest.map((one) => ({
+    ...one,
+    beside: [...(one.beside ?? []), ...handed],
+  }));
+  for (const [at, value] of (tried.length > 0
+    ? computedTogether(tried)
     : []
   ).entries()) {
     const one = rest[at];
