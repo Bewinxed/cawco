@@ -81,8 +81,8 @@
       & [data-sidebar="group"] {
         @apply gap-0 p-0;
       }
-      & > [data-sidebar="group"]:not(:has(~ * > [data-slot="recent"])),
-      & > [data-sidebar="group"] ~ :has(> [data-slot="recent"]) {
+      & > [data-sidebar="group"]:not(:has(~ * [data-slot="recent"])),
+      & > [data-sidebar="group"] ~ :has([data-slot="recent"]) {
         @apply mt-sections;
       }
     }
