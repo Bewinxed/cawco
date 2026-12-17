@@ -75,8 +75,8 @@ import {
   tuneSelectedOf,
   validManualValue,
 } from "@cawco/core/stage-tune";
-import { failureWords } from "#lib/platform/hub-read.js";
 import { tuneFaceWords, tuneWords } from "@cawco/core/words/tune";
+import { failureWords } from "#lib/platform/hub-read.js";
 
 /** What the session reaches: the page (on its own origin), and the hub's keep and word to the session. */
 export interface TuneSessionDeps {
@@ -1625,7 +1625,7 @@ export class TuneSession {
     } catch (error) {
       this.status = {
         kind: "failed",
-        words: error instanceof Error ? error.message : String(error),
+        words: failureWords(error),
       };
       return;
     }
@@ -1844,7 +1844,7 @@ export class TuneSession {
       this.#deps.tell(told).catch((error: unknown) => {
         this.#say(check, {
           kind: "failed",
-          words: error instanceof Error ? error.message : String(error),
+          words: failureWords(error),
         });
       });
     }
@@ -1938,9 +1938,7 @@ export class TuneSession {
       .catch((error: unknown) => {
         this.#say(check, {
           kind: "failed",
-          words: tuneFaceWords.keepFailed(
-            error instanceof Error ? error.message : String(error)
-          ),
+          words: tuneFaceWords.keepFailed(failureWords(error)),
         });
       });
   }
