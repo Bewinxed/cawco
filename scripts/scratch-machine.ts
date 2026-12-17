@@ -14,24 +14,33 @@
  *     are moved off the fixed range (core browser.ts `BROWSER_PORTS`) to
  *     <hub port>+299 on, past the stack's previews (scratch-stack.sh: its
  *     dashboard port, the hub one above, previews 200 to 250 above), so it
- *     runs beside a machine's own agent and beside another stack.
+ *     runs beside a machine's own agent and beside another stack. Its
+ *     runtime dir is <dir>/run (mode 0700, made fresh, removed on stop). A
+ *     TERM or INT, or the agent's own exit, ends every process the agent
+ *     started, however it left the agent's process group (a sessiond, a
+ *     workspace's view, a served preview), then this one: see {@link sweep}.
  *   bun scripts/scratch-machine.ts append <dir> <turns>
  *     Adds turns to the conversation, stamped now: what it says while a page
  *     is away. The agent streams them to the hub as it would a live session.
  */
+import { dlopen, FFIType } from "bun:ffi";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
   appendFileSync,
+  chmodSync,
   existsSync,
   mkdirSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { connect } from "node:net";
 import { join, resolve } from "node:path";
 import { BROWSER_PORTS } from "../packages/core/src/browser";
 import { CLAUDE_DIR_NAME } from "../packages/core/src/claude-dirs";
+import { processTable } from "../packages/core/src/process-identity";
+import { listedPid, signal } from "../packages/core/src/signal";
 
 /** The machine id the agent registers as (core machine-id.ts reads `CAWCO_MACHINE_ID`). */
 const MACHINE = "scratch-machine";
@@ -51,6 +60,108 @@ const answers = (path: string): Promise<boolean> =>
     });
     socket.once("error", () => done(false));
   });
+
+/**
+ * Makes this process the child subreaper of everything under it (Linux
+ * `prctl(PR_SET_CHILD_SUBREAPER, 1)`, prctl(2)): a process the agent starts
+ * detached (`setsid`, as its sessiond and a workspace's view holder are) or
+ * double-forked is reparented here when its parent ends, never to init, so it
+ * stays in this process's tree for {@link sweep}. The same rule as a
+ * boundary's launcher in a place (agent boundary/runner.ts). macOS has no
+ * subreaper: there a process is found only while its parent lives, which
+ * {@link sweep}'s listing, taken before anything is signalled, covers.
+ */
+const PR_SET_CHILD_SUBREAPER = 36;
+const reapOrphans = (): void => {
+  if (process.platform !== "linux") {
+    return;
+  }
+  const { prctl } = dlopen("libc.so.6", {
+    prctl: {
+      args: [FFIType.i32, FFIType.u64, FFIType.u64, FFIType.u64, FFIType.u64],
+      returns: FFIType.i32,
+    },
+  }).symbols;
+  if (prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) !== 0) {
+    console.error(
+      "scratch-machine.ts: the kernel refused prctl(PR_SET_CHILD_SUBREAPER), so a process the agent detaches can outlive the stack"
+    );
+    process.exit(1);
+  }
+};
+
+/**
+ * Every living process under this one, from core's process reader (Linux
+ * `/proc`, macOS `kern.proc.all`). A zombie is left out: it runs nothing,
+ * and an orphan reparented here is one until this process ends and init
+ * reaps it.
+ */
+const descendants = async (): Promise<number[]> => {
+  const children = new Map<number, number[]>();
+  for (const row of await processTable()) {
+    if (row.state.startsWith("Z")) {
+      continue;
+    }
+    const under = children.get(row.ppid) ?? [];
+    under.push(row.pid);
+    children.set(row.ppid, under);
+  }
+  const found: number[] = [];
+  const next = [process.pid];
+  for (let pid = next.pop(); pid !== undefined; pid = next.pop()) {
+    for (const child of children.get(pid) ?? []) {
+      found.push(child);
+      next.push(child);
+    }
+  }
+  return found;
+};
+
+/** One gone between the listing and the signal is no matter. */
+const signalAll = (pids: readonly number[], name: NodeJS.Signals): void => {
+  for (const pid of pids) {
+    signal(listedPid(pid), name);
+  }
+};
+
+/** How long the agent's processes have to end on a TERM before they are killed. */
+const SWEEP_TERM_MS = 5000;
+/** How long a killed process has to leave the listing. */
+const SWEEP_KILL_MS = 2000;
+const SWEEP_LOOK_MS = 100;
+
+/**
+ * Ends every process under this one: a TERM to each, again to any that
+ * appears while they end, then a KILL to what is left after
+ * {@link SWEEP_TERM_MS}. Returns what still runs after the KILL, which
+ * should be nothing.
+ */
+const sweep = async (): Promise<number[]> => {
+  const termUntil = Date.now() + SWEEP_TERM_MS;
+  const termed = new Set<number>();
+  for (
+    let left = await descendants();
+    left.length > 0;
+    left = await descendants()
+  ) {
+    if (Date.now() >= termUntil) {
+      signalAll(left, "SIGKILL");
+      const killUntil = Date.now() + SWEEP_KILL_MS;
+      while (left.length > 0 && Date.now() < killUntil) {
+        await Bun.sleep(SWEEP_LOOK_MS);
+        left = await descendants();
+      }
+      return left;
+    }
+    const fresh = left.filter((pid) => !termed.has(pid));
+    signalAll(fresh, "SIGTERM");
+    for (const pid of fresh) {
+      termed.add(pid);
+    }
+    await Bun.sleep(SWEEP_LOOK_MS);
+  }
+  return [];
+};
 
 const [, , verb, dirArg, numberArg] = process.argv;
 if (!(verb && dirArg)) {
@@ -184,8 +295,8 @@ switch (verb) {
     // removes and binds its git door there (agent hub-git.ts): beside a
     // machine's own agent, this one took that agent's
     // `cawco git-credential` socket from it (2026-12-15). Linux keeps them
-    // under XDG_RUNTIME_DIR, which the empty environment below leaves
-    // unset, so they go in this machine's own home.
+    // under XDG_RUNTIME_DIR, which the agent gets below as a dir of this
+    // machine's own.
     const shared = `/private/tmp/cawco-${process.getuid?.()}/git-credential.sock`;
     // A socket file an agent left when it stopped answers nobody: only one
     // something answers on is a running agent's (2026-12-16, a stale file
@@ -214,6 +325,17 @@ switch (verb) {
     // person's own (their hub, their credentials, their config dirs) would
     // point this agent at their real fleet.
     mkdirSync(join(dir, "tmp"), { recursive: true });
+    // Its own runtime dir: without one a workspace's boundary, and so a
+    // served preview, is refused ("the agent has no XDG_RUNTIME_DIR"), and
+    // the machine's own (/run/user/<uid>) holds that agent's sockets. Mode
+    // 0700, as the XDG spec asks; fresh each run, so no socket of an
+    // earlier one is met. Keep <dir> short: a socket under it holds at most
+    // 107 bytes (core paths/workspace.ts `socketPathProblem`).
+    const runtime = join(dir, "run");
+    rmSync(runtime, { recursive: true, force: true });
+    mkdirSync(runtime, { recursive: true });
+    chmodSync(runtime, 0o700);
+    reapOrphans();
     const agent = spawn(
       process.execPath,
       [
@@ -230,6 +352,7 @@ switch (verb) {
           TMPDIR: join(dir, "tmp"),
           XDG_CONFIG_HOME: join(home, ".config"),
           XDG_DATA_HOME: join(home, ".local", "share"),
+          XDG_RUNTIME_DIR: runtime,
           LANG: process.env.LANG ?? "en_US.UTF-8",
           CAWCO_MACHINE_ID: MACHINE,
           CAWCO_HUB_URL: `ws://127.0.0.1:${hubPort}/ws`,
@@ -248,12 +371,25 @@ switch (verb) {
         },
       }
     );
-    const stop = (): void => {
-      agent.kill("SIGTERM");
+    // One stop, whichever comes first: a signal to this process, or the
+    // agent ending on its own (its sessiond and views would outlive it).
+    let stopping: Promise<never> | undefined;
+    const stop = (code: number): Promise<never> => {
+      stopping ??= (async () => {
+        const left = await sweep();
+        if (left.length > 0) {
+          console.error(
+            `scratch-machine.ts: still running after a KILL: ${left.join(" ")}`
+          );
+        }
+        rmSync(runtime, { recursive: true, force: true });
+        process.exit(left.length > 0 ? 1 : code);
+      })();
+      return stopping;
     };
-    process.on("SIGTERM", stop);
-    process.on("SIGINT", stop);
-    agent.on("exit", (code) => process.exit(code ?? 0));
+    process.on("SIGTERM", () => stop(0));
+    process.on("SIGINT", () => stop(0));
+    agent.on("exit", (code) => stop(code ?? 0));
     break;
   }
   default:
