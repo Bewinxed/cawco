@@ -925,6 +925,8 @@ function searchMiss<T>(answer: Bounded<CallAnswer<T>>): string {
 const CHROME_DEVTOOLS = "chrome-devtools";
 /** A picture's address in the media store (media.ts), its name after it. */
 const MEDIA_ADDRESS = /^\/api\/media\//u;
+/** A path's trailing slashes, which a checkout's recorded folder never has. */
+const TRAILING_SLASHES = /(?<=.)\/+$/u;
 
 /**
  * At most one activity write per session per minute. The daemon pulses up to
@@ -13309,8 +13311,11 @@ export const createServer = (
 
   /**
    * Why a new start's folder refuses it, as its machine read it: it can't be
-   * read, the machine didn't say, or it is a checkout's that has gone, which
-   * is never made again (launches.ts `placeHolding`).
+   * read, the machine didn't say, or it is a checkout's own folder that has
+   * gone, which is never made again (launches.ts `placeHolding`). A folder
+   * missing inside a checkout that stands is made by the start (agent
+   * session.ts `workdirFor`), so only the checkout's own folder refuses
+   * here; a start inside one that has gone is refused by its machine.
    */
   const folderHeld = (
     machineId: string,
@@ -13324,7 +13329,9 @@ export const createServer = (
     if (folder === "unanswered") {
       return spawnWords.form.folderUnanswered(host);
     }
-    return folder === "missing" && placeHolding(machineId, cwd).place
+    return folder === "missing" &&
+      placeHolding(machineId, cwd).place ===
+        posix.normalize(cwd).replace(TRAILING_SLASHES, "")
       ? spawnWords.form.placeMissing(host)
       : undefined;
   };
