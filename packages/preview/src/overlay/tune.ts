@@ -29,6 +29,7 @@ import {
   longhandOf,
   manualValueOf,
   pageSteps,
+  planOf,
   removedSides,
   stampKey,
   TUNE_CHECKED,
@@ -150,7 +151,6 @@ import {
 } from "./tune-given";
 import { computedWith, roundsOf, type Tried, withInline } from "./tune-inline";
 import { tuneMarks } from "./tune-marks";
-import { atTheirEnd, transitionsOf } from "./tune-settled";
 import {
   boxLike,
   computedApart,
@@ -175,6 +175,7 @@ import {
   readAtRest,
   valueAtRest,
 } from "./tune-rest";
+import { atTheirEnd, transitionsOf } from "./tune-settled";
 import { finished, nextTask, type Steps, sliced } from "./tune-slices";
 import { type Bodies, type Body, bodiesOf } from "./tune-taken";
 import { hitsAt } from "./trees";
@@ -984,10 +985,10 @@ interface Chosen {
   scales: Partial<Record<TuneProperty, TuneStepName[]>>;
   /** Sources whose first step moved the element. */
   shown: Set<string>;
-  /** The parts a Remove leaves showing as they do now, every side of them: nothing to take away. */
-  stays: Set<number>;
   /** The stage's stamp each line it knows carries, by its key: every element of that line, whatever tag, carries it alike. */
   stamped: Map<string, string>;
+  /** The parts a Remove leaves showing as they do now, every side of them: nothing to take away. */
+  stays: Set<number>;
   steps: Map<TuneProperty, TuneStep[]>;
   traced: TuneTraced | null;
   /** Why the host gave no offers (unreachable, refused); null where it answered. */
@@ -1062,6 +1063,8 @@ const keptNow = (kept: KeptCheck["changes"][number]): Element[] | null => {
 /** One element a kept change moves: its line, tag and place there, by which it is found again, and what each longhand the change sets computes on it as it was drawn. */
 interface KeptOn {
   at: number;
+  /** For a step written in or beside a declaration: what the element computed before the keep for every longhand of that declaration the change wasn't offered for, none of which a keep moves. */
+  besides?: [longhand: string, value: string][];
   key: string;
   tag: string;
   values: [longhand: string, value: string][];
@@ -1099,6 +1102,28 @@ const reachedAt = (
     (covers.to === null || at < covers.to) &&
     !(beaten && at >= beaten.from && el.classList.contains(beaten.by))
   );
+};
+
+/**
+ * A longhand beside a kept step, as its check reads it on `style`: its
+ * computed value, but a line height beside a type size as its ratio to the
+ * size, which a unitless or `em` line height keeps while its pixels follow
+ * the size.
+ */
+const besideValue = (
+  style: CSSStyleDeclaration,
+  name: string,
+  change: Pick<TuneChange, "property">
+): string => {
+  const value = style.getPropertyValue(name);
+  if (!(change.property === "font-size" && name === "line-height")) {
+    return value;
+  }
+  const size = Number.parseFloat(style.getPropertyValue("font-size"));
+  const height = Number.parseFloat(value);
+  return Number.isFinite(size) && Number.isFinite(height) && size > 0
+    ? `${(height / size).toFixed(3)}em`
+    : value;
 };
 
 const bound = (value: unknown): value is number | null =>
@@ -1149,40 +1174,25 @@ const eachOf = (value: unknown): KeptOn[] =>
     ? value.flatMap((item: unknown) => {
         const one = fieldsOf(item);
         const values = valuesOf(one.values);
+        const besides = Array.isArray(one.besides)
+          ? (valuesOf(one.besides) ?? [])
+          : null;
         return typeof one.key === "string" &&
           typeof one.tag === "string" &&
           typeof one.at === "number" &&
           values
-          ? [{ key: one.key, tag: one.tag, at: one.at, values }]
+          ? [
+              {
+                key: one.key,
+                tag: one.tag,
+                at: one.at,
+                values,
+                ...(besides ? { besides } : {}),
+              },
+            ]
           : [];
       })
     : [];
-
-/** A saved step check's longhands beside it, read back: each element's line, place and values; undefined for none. */
-const besidesOf = (value: unknown): KeptCheck["changes"][number]["besides"] => {
-  if (!Array.isArray(value)) {
-    return undefined;
-  }
-  return value.flatMap((item: unknown) => {
-    const fields =
-      typeof item === "object" && item !== null
-        ? (item as Record<string, unknown>)
-        : {};
-    const values = Array.isArray(fields.values)
-      ? fields.values.filter(
-          (pair: unknown): pair is [string, string] =>
-            Array.isArray(pair) &&
-            typeof pair[0] === "string" &&
-            typeof pair[1] === "string"
-        )
-      : null;
-    return typeof fields.key === "string" &&
-      typeof fields.at === "number" &&
-      values
-      ? [{ key: fields.key, at: fields.at, values }]
-      : [];
-  });
-};
 
 /** A kept change's check as the page saved it before a reload, read back; null for none or one in no shape it saves. */
 function keptCheckOf(text: string | null): KeptCheck | null {
@@ -2283,6 +2293,19 @@ function declarationsLeaving(
   return out;
 }
 
+/** Whether the written change wins any of the part's sides on a reach element: it is drawn there, and those it doesn't win are left as they stand ({@link sidesLeft}); null where none is won and one can't be told. */
+function anySideWins(
+  plan: GatePlan,
+  el: Element,
+  as: Element,
+  reading: Reached
+): boolean | null {
+  const sides = plan.part.sides.map((side) =>
+    stepWinsOn(plan, el, as, reading, longhandOf(plan.part.property, side))
+  );
+  return sides.some(Boolean) || (sides.includes(null) ? null : false);
+}
+
 /** Whether the written change wins side `longhand` on a reach element too (3.5a.1), as it does on the chosen one (`as`): its rule in the winner's place, the slot, or its style; null where that can't be told. An element may override one side of a part (a table cell's `pr-0`): each is judged on its own. */
 function stepWinsOn(
   plan: GatePlan,
@@ -3009,12 +3032,12 @@ export function startTune(deps: TuneDeps) {
       part.traced = answered?.winners[at] ?? null;
     }
     const root = answered?.root ?? "";
-    const stamped = new Map<string, string>();
+    const stampsBy = new Map<string, string>();
     for (const each of [el, ...made.ladder, ...chainOf(el)]) {
       const stamp = stampOf(each);
       const attribute = each.getAttribute(STAMP_ATTRIBUTE);
       if (stamp && attribute !== null) {
-        stamped.set(keyOf(stamp, root), attribute);
+        stampsBy.set(keyOf(stamp, root), attribute);
       }
     }
     return {
@@ -3040,7 +3063,7 @@ export function startTune(deps: TuneDeps) {
       scales: made.scales,
       shown: new Set(),
       steps: new Map(),
-      stamped,
+      stamped: stampsBy,
       traced: answered,
       unanswered: "code" in traced ? traced : null,
     };
@@ -3133,8 +3156,8 @@ export function startTune(deps: TuneDeps) {
       case "call": {
         // Any tag: one line may draw several (`<svelte:element>`, a JSX `<Tag>`, Vue's `<component :is>`), and its stamp marks each, by its stamp's attribute where the stage stamps it.
         const classes = reach.added ? [] : reach.signature;
-        const stamped = one.stamped.get(keyOf(reach.stamp, one.root));
-        return `${stamped === undefined ? "*" : `[${STAMP_ATTRIBUTE}="${CSS.escape(stamped)}"]`}${classes.map((name) => `.${CSS.escape(name)}`).join("")}`;
+        const attribute = one.stamped.get(keyOf(reach.stamp, one.root));
+        return `${attribute === undefined ? "*" : `[${STAMP_ATTRIBUTE}="${CSS.escape(attribute)}"]`}${classes.map((name) => `.${CSS.escape(name)}`).join("")}`;
       }
       case "stamps":
         return reach.added ? "*" : `.${CSS.escape(reach.token)}`;
@@ -4131,35 +4154,46 @@ export function startTune(deps: TuneDeps) {
         said.push({ ask, back: fallbackRead(ask, values[at] ?? "") });
       }
     }
-    if (sheet.length > 0) {
-      if (!(await between(live, frames.settled))) {
-        return null;
-      }
-      // An inheriting value computes from its parent: on the element itself, which no box like it stands in.
-      const asks = sheet.map(({ fallback, longhand }) => ({
-        longhand,
-        text: fallback.declaration[1],
-      }));
-      const handed = [...handedOn(one, asks)];
-      const values = asPage([el], () =>
-        computedWith(
-          sheet.map((ask) => ({
-            beside: handed,
-            declaration: ask.fallback.declaration,
-            el,
-            longhand: ask.longhand,
-          }))
-        )
-      );
-      for (const [at, ask] of sheet.entries()) {
-        said.push({
-          ask,
-          back: { kind: "default", from: null, value: values[at] ?? "" },
-        });
-      }
+    if (sheet.length > 0 && !(await between(live, frames.settled))) {
+      return null;
     }
+    said.push(...sheetFallbacks(one, sheet));
     one.stays = staysOf(one, said);
     return fallbacksBySide(said);
+  };
+
+  /** What `asks`, inheriting values the browser's own sheet sets on the chosen element, fall to: each computed on the element itself, which no box like it stands in, as it computes from its parent. */
+  const sheetFallbacks = (
+    one: Chosen,
+    asks: readonly FallbackAsk[]
+  ): { ask: FallbackAsk; back: TuneFallback }[] => {
+    if (asks.length === 0) {
+      return [];
+    }
+    const { el } = one;
+    const handed = [
+      ...handedOn(
+        one,
+        asks.map(({ fallback, longhand }) => ({
+          longhand,
+          text: fallback.declaration[1],
+        }))
+      ),
+    ];
+    const values = asPage([el], () =>
+      computedWith(
+        asks.map((ask) => ({
+          beside: handed,
+          declaration: ask.fallback.declaration,
+          el,
+          longhand: ask.longhand,
+        }))
+      )
+    );
+    return asks.map((ask, at) => ({
+      ask,
+      back: { kind: "default", from: null, value: values[at] ?? "" },
+    }));
   };
 
   /* Drawing ------------------------------------------------------------- */
@@ -4597,19 +4631,7 @@ export function startTune(deps: TuneDeps) {
   ): void => {
     const flow = one.read.flows.get(one.el) ?? "lt";
     for (const [el, reading] of readings) {
-      // Drawn where the written change wins any of the part's sides: those it doesn't are left as they stand ({@link sidesLeft}).
-      const sides = plan.part.sides.map((side) =>
-        el === one.el
-          ? true
-          : stepWinsOn(
-              plan,
-              el,
-              one.el,
-              reading,
-              longhandOf(plan.part.property, side)
-            )
-      );
-      const wins = sides.some(Boolean) || (sides.includes(null) ? null : false);
+      const wins = el === one.el || anySideWins(plan, el, one.el, reading);
       if (plan.may.els.includes(el)) {
         // A merge drops a literal's class only for another that sets the same: with none on the element, the literal isn't on it.
         gate.unsure ||=
@@ -5318,18 +5340,37 @@ export function startTune(deps: TuneDeps) {
         return el && reachedAt(el, covers, beaten) ? [{ el, one }] : [];
       });
       // With Tune's drawing off: a step pressed since the keep is not what the files gave.
-      const missed = asPage(
+      const { missed, moved } = asPage(
         reach.map(({ el }) => el),
-        () =>
-          reach.filter(({ el, one }) => {
+        () => ({
+          missed: reach.filter(({ el, one }) => {
             const style = styleOf(el);
             return one.values.some(
               ([longhand, value]) =>
                 !sameOn(el, longhand, style.getPropertyValue(longhand), value)
             );
-          }).length
+          }).length,
+          // Every other longhand of the declaration it wrote computes as it did before the keep.
+          moved: [
+            ...new Set(
+              reach.flatMap(({ el, one }) => {
+                const style = styleOf(el);
+                return (one.besides ?? [])
+                  .filter(
+                    ([name, was]) => besideValue(style, name, change) !== was
+                  )
+                  .map(([name]) => name);
+              })
+            ),
+          ],
+        })
       );
-      return { change, held: missed === 0 && reach.length > 0, missed };
+      return {
+        change,
+        held: missed === 0 && reach.length > 0 && moved.length === 0,
+        missed,
+        ...(moved.length > 0 ? { moved } : {}),
+      };
     });
   };
 
@@ -5422,6 +5463,49 @@ export function startTune(deps: TuneDeps) {
     return out;
   };
 
+  /**
+   * For a step written in or beside a declaration (its plan's `declared`),
+   * what each of `els` computes before the keep, Tune's drawing off, for
+   * every longhand of that declaration but those the change was offered for
+   * (and their logical names): a keep moves none of them. Null for a step
+   * written in no declaration, and for a removal.
+   */
+  const besidesRead = (
+    one: Chosen,
+    change: TuneChange,
+    els: Element[]
+  ): [string, string][][] | null => {
+    const p = partAtOf(one, change);
+    const written = isRemoveStep(change.step)
+      ? null
+      : writtenOf(one, p, change);
+    const declared = written ? planOf(written.source.plan)?.declared : null;
+    // A variable the sides read is what the write is for, whole.
+    if (!declared || declared.name.startsWith("--")) {
+      return null;
+    }
+    const flow = one.read.flows.get(one.el) ?? "lt";
+    const offered = new Set(
+      change.sides.flatMap((side) => {
+        const longhand = longhandOf(change.property, side);
+        return [longhand, ...logicalNamesOf(longhand, flow)];
+      })
+    );
+    // The page's own CSSOM names a declaration's longhands.
+    const { style: scratch } = document.createElement("div");
+    scratch.setProperty(declared.name, "initial");
+    const longhands = [...scratch].filter((name) => !offered.has(name));
+    return asPage(els, () =>
+      els.map((el) => {
+        const style = styleOf(el);
+        return longhands.map((name): [string, string] => [
+          name,
+          besideValue(style, name, change),
+        ]);
+      })
+    );
+  };
+
   /** A keep's check: each change with the elements it moves, and what each computes with every change of the keep on it as it will be written. */
   const checkOf = (
     one: Chosen,
@@ -5447,6 +5531,9 @@ export function startTune(deps: TuneDeps) {
           ]);
         })
       )
+    );
+    const besides = moved.map(({ change, els }) =>
+      besidesRead(one, change, els)
     );
     return {
       at: Date.now(),
@@ -5477,6 +5564,7 @@ export function startTune(deps: TuneDeps) {
                 tag,
                 at: stamped(key, one.root, CSS.escape(tag)).indexOf(el),
                 values: values[at]?.[index] ?? [],
+                ...(besides[at] ? { besides: besides[at][index] ?? [] } : {}),
               };
             }),
             ...(write ? { write } : {}),
