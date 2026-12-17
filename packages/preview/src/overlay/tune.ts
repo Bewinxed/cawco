@@ -69,6 +69,7 @@ import {
   type TuneSelected,
   type TuneSelection,
   type TuneSide,
+  type TuneSideFallback,
   type TuneSource,
   type TuneStamp,
   type TuneStep,
@@ -77,7 +78,6 @@ import {
   type TuneTracedWinner,
   type TuneWinner,
   tuneChangeOf,
-  validManualValue,
 } from "@cawco/core/stage-tune";
 import { svelteClasses } from "@cawco/core/svelte-meta";
 import {
@@ -110,10 +110,8 @@ import {
   chainOf,
   flatParent,
   type Link,
-  pointedLonghands,
   type Reached,
   type Read,
-  type ReadEnv,
   read,
   readImportant,
   readMany,
@@ -139,6 +137,16 @@ import {
 import { sameOn } from "./tune-color";
 import { Drawings } from "./tune-draw";
 import { PageFrames } from "./tune-frames";
+import {
+  changeJob,
+  Given,
+  type GivenJob,
+  jobMeasures,
+  MEASURE_STYLE,
+  type Measure,
+  stepDeclarations,
+  throughOf,
+} from "./tune-given";
 import { computedWith, roundsOf, type Tried, withInline } from "./tune-inline";
 import { tuneMarks } from "./tune-marks";
 import { boxLike, computedApart } from "./tune-outside";
@@ -153,6 +161,13 @@ import {
   shownSetter,
   utilityOf,
 } from "./tune-proofs";
+import {
+  handedAtRest,
+  measuredAt,
+  type RestAsk,
+  readAtRest,
+  valueAtRest,
+} from "./tune-rest";
 import { finished, nextTask, type Steps, sliced } from "./tune-slices";
 import { type Bodies, type Body, bodiesOf } from "./tune-taken";
 
@@ -204,6 +219,8 @@ const KEPT_KEY = "cawco-tune-kept";
 const CODE_ELEMENTS: ReadonlySet<string> = new Set(["script", "style"]);
 /** A declared margin or padding the browser resolves from the layout: `auto`, or a percentage of its box. */
 const LAYOUT_RESOLVED = /\bauto\b|%/u;
+/** A value that is its parent's. */
+const INHERITS = /^\s*inherit\b/u;
 /** How far a pointer may move between going down and up and still press, px. Ours: a finger's wobble on a tap, under a drag's start. */
 const PRESS_SLOP = 10;
 /** How soon a press in the same place counts as the previous one's second, ms. Ours: the platforms' double-click interval. */
@@ -464,20 +481,26 @@ const transitionEnd = (el: Element, longhand: string): string | null =>
     : null;
 
 /**
- * The value the chosen element settles at for `part`: a transition's end on
- * it, or on the element it inherits the part from (a drawing there glides,
- * and the element follows it frame by frame), else what it computes now.
+ * The value the chosen element settles at for `part`: where a transition
+ * on what gives it ends, else what that computes now. What gives an
+ * inherited part is the nearest element up that the change is `drawn` on,
+ * else the part's holder: the element follows it frame by frame, and one
+ * that eases the value itself (a button's words with `transition-colors`)
+ * starts over at each, so its own transition ends at a value passed
+ * through, never at the one arrived at.
  */
-function settledPart(el: Element, part: ChosenPart): string {
+function settledPart(
+  el: Element,
+  part: ChosenPart,
+  drawn: (at: Element) => boolean
+): string {
   const holder = part.answer.links[0]?.holder ?? null;
-  const path = holder && holder !== el ? walkedOf(el, part) : [el];
-  for (const at of path) {
-    const end = transitionEnd(at, part.longhand);
-    if (end !== null) {
-      return end;
-    }
-  }
-  return styleOf(el).getPropertyValue(part.longhand);
+  const gives =
+    holder && holder !== el ? (walkedOf(el, part).find(drawn) ?? holder) : el;
+  return (
+    transitionEnd(gives, part.longhand) ??
+    styleOf(gives).getPropertyValue(part.longhand)
+  );
 }
 
 /* --- Steps where the element resolves them ---------------------------- */
@@ -534,16 +557,19 @@ const measureLonghandOf = (
   return MEASURED[property] ?? `${property}-left`;
 };
 
+/** What a step's node declares: the value the step carries (a token the page can't resolve, a colour at its class's alpha), else its token's `var()`. */
+const measuredText = ({ token, value }: TuneStepName): string =>
+  value ?? `var(${token})`;
+
+/** A measure's key: what it declares, for what. One token may carry a value of its own for each property (`red-50` whole as text, at half its alpha as an outline), each a measure of its own. */
 const measureKeyOf = (
   kind: MeasureKind,
   longhand: string,
-  token: string
-): string => `${kind}:${kind === "length" ? longhand : ""}:${token}`;
+  step: TuneStepName
+): string =>
+  `${kind}:${kind === "length" ? longhand : ""}:${measuredText(step)}`;
 
-const MEASURE_STYLE =
-  "display:block!important;transition:none!important;animation:none!important";
-
-/** A step's measure node: the step's value where it carries one (a token the page can't resolve), else its token's `var()`. */
+/** A step's measure node ({@link measuredText}). */
 function createMeasureProbe(
   wrap: HTMLElement,
   property: TuneProperty,
@@ -551,7 +577,7 @@ function createMeasureProbe(
   longhand: string,
   step: TuneStepName
 ): ProbeNode {
-  const value = step.value ?? `var(${step.token})`;
+  const value = measuredText(step);
   const doc = wrap.ownerDocument;
   const child = doc.createElement("cawco-tune-measure");
   child.style.cssText = MEASURE_STYLE;
@@ -605,22 +631,6 @@ function readMeasureProbe(probe: ProbeNode): string {
   return probe.kind === "shadow" && got === "none" ? "" : got;
 }
 
-/** One source's declarations on a measure node (proof 4, "it moves"): what the element's longhand would compute with them. */
-interface MoveJob {
-  declarations: readonly (readonly [string, string])[];
-  key: string;
-  longhand: string;
-  property: TuneProperty;
-}
-
-/** One value read on a measure node as the element computes it (tune-outside.ts): its node put in the wrap, then its value. */
-interface Measure {
-  key: string;
-  place: (wrap: HTMLElement) => () => string;
-  /** What its node declares: the custom properties these read are the element's. */
-  values: readonly string[];
-}
-
 /** One measure per distinct step of every scale. */
 function stepMeasures(
   scales: Partial<Record<TuneProperty, TuneStepName[]>>
@@ -630,11 +640,12 @@ function stepMeasures(
     const kind = measureKindOf(property);
     const longhand = measureLonghandOf(property, kind);
     for (const step of scales[property] ?? []) {
-      const key = measureKeyOf(kind, longhand, step.token);
+      const key = measureKeyOf(kind, longhand, step);
       if (!measures.has(key)) {
         measures.set(key, {
           key,
-          values: [step.value ?? `var(${step.token})`],
+          longhand,
+          values: [measuredText(step)],
           place: (wrap) => {
             const probe = createMeasureProbe(
               wrap,
@@ -652,39 +663,6 @@ function stepMeasures(
   return [...measures.values()];
 }
 
-/** A measure per source: what the element's longhand computes with its declarations. */
-function jobMeasures(el: Element, jobs: readonly MoveJob[]): Measure[] {
-  const { borderStyle } = styleOf(el);
-  return jobs.map((job) => ({
-    key: job.key,
-    values: job.declarations.map(([, value]) => value),
-    place: (wrap) => {
-      const node = jobNode(wrap, borderStyle, job);
-      return () => styleOf(node).getPropertyValue(job.longhand);
-    },
-  }));
-}
-
-/** A source's measure node (proof 4, "it moves"): its declarations, under the line style the element has (a width its style hides moves nothing there either). */
-function jobNode(
-  wrap: HTMLElement,
-  borderStyle: string,
-  job: MoveJob
-): HTMLElement {
-  const node = wrap.ownerDocument.createElement("cawco-tune-measure");
-  node.style.cssText = MEASURE_STYLE;
-  if (job.property === "border-width") {
-    node.style.setProperty("border-style", borderStyle);
-  } else if (job.property === "outline-width") {
-    node.style.setProperty("outline-style", "solid", "important");
-  }
-  for (const [name, value] of job.declarations) {
-    node.style.setProperty(name, value);
-  }
-  wrap.append(node);
-  return node;
-}
-
 /** A property's steps with the values the element resolves them to; a length's or a size's in order of size. */
 function resolvedSteps(
   property: TuneProperty,
@@ -695,108 +673,13 @@ function resolvedSteps(
   const longhand = measureLonghandOf(property, kind);
   const resolved = scale.map((step) => ({
     ...step,
-    value: values.get(measureKeyOf(kind, longhand, step.token)) ?? "",
+    value: values.get(measureKeyOf(kind, longhand, step)) ?? "",
   }));
   const size = (step: TuneStep) =>
     Number.parseFloat(step.value) || Number.POSITIVE_INFINITY;
   return kind === "length" || kind === "font"
     ? resolved.sort((a, b) => size(a) - size(b))
     : resolved;
-}
-
-/** What a CSS value (`13px`, `1rem`, `#2b2926`, `none`) computes to as `property` on `el`. */
-function measureRaw(
-  el: Element,
-  outside: ShadowRoot,
-  property: TuneProperty,
-  value: string
-): string {
-  const longhand = MEASURED[property] ?? longhandOf(property, "top");
-  const name =
-    property === "font-size" || property === "color" ? property : longhand;
-  return measuredAt(el, outside, [[name, value]])[0]?.[1] ?? "";
-}
-
-/** The style a longhand needs beside it to show its value on a measure node: a width, its line's style. */
-const SHOWS_WITH: Record<string, [string, string]> = {
-  "border-top-width": ["border-top-style", "solid"],
-  "border-right-width": ["border-right-style", "solid"],
-  "border-bottom-width": ["border-bottom-style", "solid"],
-  "border-left-width": ["border-left-style", "solid"],
-  "outline-width": ["outline-style", "solid"],
-};
-
-/**
- * The element's values at rest, where the pick's own pointer state
- * changes them (a `hover:` class on the element or an ancestor): the read
- * names the setter at rest, so the value shown with it is that setter's,
- * resolved where it is held (its `var()`s read there), in one read per
- * holder; into `said.values`, which the parts and their winners read.
- */
-function readAtRest(
-  env: ReadEnv,
-  el: Element,
-  said: Read,
-  outside: ShadowRoot
-): void {
-  for (const [holder, values] of restSettersOf(env, el, said)) {
-    for (const [longhand, value] of measuredAt(holder, outside, values)) {
-      said.values.set(longhand, value);
-    }
-  }
-}
-
-/** The setter the read names at rest for each longhand the pointer changes, by the element that holds it: its value as declared. */
-function restSettersOf(
-  env: ReadEnv,
-  el: Element,
-  said: Read
-): Map<Element, [string, string][]> {
-  const byHolder = new Map<Element, [string, string][]>();
-  for (const longhand of pointedLonghands(env, el, said)) {
-    const answer = said.answers.get(longhand);
-    const link = answer?.kind === "chain" ? answer.links[0] : undefined;
-    const setter = link?.setter;
-    if (link && setter) {
-      const text =
-        setter.kind === "rule" ? setter.declaration.value : setter.value;
-      const holder = link.holder ?? el;
-      byHolder.set(holder, [...(byHolder.get(holder) ?? []), [longhand, text]]);
-    }
-  }
-  return byHolder;
-}
-
-/** Declared values computed as `holder` resolves them, on one measure node: each longhand's computed value. */
-function measuredAt(
-  holder: Element,
-  outside: ShadowRoot,
-  values: [string, string][]
-): [string, string][] {
-  const wrap = boxLike(
-    holder,
-    outside,
-    values.map(([, text]) => text)
-  );
-  const node = holder.ownerDocument.createElement("cawco-tune-measure");
-  node.style.cssText = MEASURE_STYLE;
-  for (const [longhand, text] of values) {
-    const shows = SHOWS_WITH[longhand];
-    if (shows) {
-      node.style.setProperty(...shows);
-    }
-    node.style.setProperty(longhand, text);
-  }
-  wrap.append(node);
-  try {
-    const style = styleOf(node);
-    return values.flatMap(([longhand]): [string, string][] => {
-      const value = style.getPropertyValue(longhand);
-      return value ? [[longhand, value]] : [];
-    });
-  } finally {
-    wrap.remove();
-  }
 }
 
 /* --- Finding elements by their line, with no walk of the page ----------- */
@@ -1027,7 +910,7 @@ interface Mounts {
 
 /** A first use's gate (3.5a.1): who a source or a removal is drawn on, and for a removal each one's fallback. */
 interface Gate {
-  /** For a margin or padding: what each element of the frame whose own value the browser resolves from the layout (an `auto` margin, a percentage) computes for the part's longhands with nothing drawn: a change that moves a box moves those too. */
+  /** What each element of the frame whose own value follows another's computes for the part's longhands with nothing drawn, so a change moves it though no change is drawn on it: one the browser resolves from the layout (an `auto` margin, a percentage), which a moved box moves; one that takes its parent's (`table { border-color: inherit }`). */
   around: Map<Element, Map<string, string>>;
   /** For a change: the declarations of its step not drawn on an element, by name, which set longhands past the change's own sides there that the written change doesn't win (a parent's `space-y` sets a child's top margin that its own `mt-3` keeps). */
   beside: Map<Element, Set<string>>;
@@ -1058,10 +941,12 @@ interface Chosen {
   /** Writes whose first drawing didn't move the element (proof 4), by part and scope (`2:line`): the agent's now, with why. */
   demoted: Map<string, string>;
   el: Element;
-  /** What each removable part falls back to, by its place. */
-  fallbacks: Map<number, TuneFallback>;
+  /** What each removable part's sides fall back to, by its place. */
+  fallbacks: Map<number, TuneSideFallback[]>;
   /** Each source's gate, by its key. */
   gates: Map<string, Gate>;
+  /** What each step of each source gives the element's side (tune-given.ts): measured once a pick, with the steps. */
+  given: Given;
   id: string;
   /** The elements from where the click landed out to its frame, innermost first. */
   ladder: Element[];
@@ -1082,8 +967,6 @@ interface Chosen {
   scales: Partial<Record<TuneProperty, TuneStepName[]>>;
   /** Sources whose first step moved the element. */
   shown: Set<string>;
-  /** Each side's value a source's step declares apart from its other sides (`space-y`'s start at 0), as the element computes it, by {@link sideKey}: measured once a pick, with the steps. */
-  sides?: Map<string, string>;
   /** The parts a Remove leaves showing as they do now, every side of them: nothing to take away. */
   stays: Set<number>;
   steps: Map<TuneProperty, TuneStep[]>;
@@ -1525,16 +1408,12 @@ const failedKey = (
 /** How many of the element's use sites a brief names, innermost first: past them the chain is the app's shell. */
 const USES_SAID = 4;
 
-/** Where a host's brief takes the page's words on a write it can't prove. */
-const WHY_ON_PAGE = "{why}";
-
 /** What the page says of the chosen element and a part when it writes the agent's brief itself (the host was asked nothing, or didn't answer). */
 function pageBrief(
   one: Chosen,
   part: ChosenPart,
   scope: TuneScope,
-  action: "change" | "remove",
-  why: string
+  action: "change" | "remove"
 ): string {
   const anchor = one.anchor ? stampOf(one.anchor) : null;
   const [link] = part.answer.links;
@@ -1559,7 +1438,6 @@ function pageBrief(
     scope,
     declared: said,
     candidates: [],
-    why,
   });
 }
 
@@ -1651,20 +1529,13 @@ function changeOfferOf(
   if (host && (host.kind === "agent" || why === null)) {
     return host;
   }
-  const said = why ?? words.unseen;
-  return host
-    ? {
-        kind: "agent",
-        sources: host.sources,
-        why: said,
-        brief: host.brief.replaceAll(WHY_ON_PAGE, said),
-      }
-    : {
-        kind: "agent",
-        sources: [pageSource(one, part)],
-        why: said,
-        brief: pageBrief(one, part, scope, "change", said),
-      };
+  // What the host's source can't do isn't drawn by it either: what is asked of the agent is, on the element alone.
+  return {
+    kind: "agent",
+    sources: [pageSource(one, part)],
+    why: why ?? words.unseen,
+    brief: host?.brief ?? pageBrief(one, part, scope, "change"),
+  };
 }
 
 /** Why a Remove the host writes isn't proven on the page: the class it adds doesn't win, or the read can't see what a deletion leaves; null where it is. */
@@ -1734,7 +1605,6 @@ function removeOfferOf(
   if (host && (host.kind !== "write" || why === null)) {
     return host;
   }
-  const said = why ?? words.unseen;
   const own: TuneRemoval = {
     at: "",
     set: shownSetter(first?.setter ?? null),
@@ -1748,10 +1618,8 @@ function removeOfferOf(
   return {
     kind: "agent",
     sources: host?.sources ?? [own],
-    why: said,
-    brief: host
-      ? host.brief.replaceAll(WHY_ON_PAGE, said)
-      : pageBrief(one, part, scope, "remove", said),
+    why: why ?? words.unseen,
+    brief: host?.brief ?? pageBrief(one, part, scope, "remove"),
   };
 }
 
@@ -1765,26 +1633,6 @@ const refusalWords = (
   }
   return won.code === "band" ? words.outOfBand : words.unproven;
 };
-
-/** A write at a later link (a variable) reaches the longhand through the links before it: each declared on its measure node too. */
-const throughOf = (
-  part: ChosenPart,
-  link: number
-): (readonly [string, string])[] =>
-  part.answer.links
-    .slice(0, link)
-    .flatMap((one) =>
-      one.setter
-        ? [
-            [
-              one.setter.kind === "rule"
-                ? one.setter.declaration.declared
-                : one.setter.declared,
-              valueOfSetter(one.setter),
-            ] as const,
-          ]
-        : []
-    );
 
 /** A Remove that adds a class (plan 3.6), as the change it is drawn, proven and kept as: its source, and the step it writes; null for a deletion. */
 function addedOf(
@@ -1841,6 +1689,7 @@ interface FallbackAsk {
   p: number;
   /** The deletion that gives it; undefined where each scope adds a class that gives the same. */
   removal: TuneRemoval | undefined;
+  side: TuneSide;
 }
 
 /** Every side of each removable part set on the element itself, with its fallback from the read's runner-up (3.2 d): sides set as one may fall to different rules (`m-0` over `mb-4`). */
@@ -1866,7 +1715,7 @@ function fallbackAsks(one: Chosen): FallbackAsk[] {
     return part.sides.flatMap((side) => {
       const longhand = longhandOf(part.property, side);
       const fallback = fallsTo(one.el, longhand, removal, one.read);
-      return fallback ? [{ fallback, longhand, p, removal }] : [];
+      return fallback ? [{ fallback, longhand, p, removal, side }] : [];
     });
   });
 }
@@ -1930,42 +1779,33 @@ const addDrawn = (
   drawing.drawn.set(el, [...(drawing.drawn.get(el) ?? []), ...declarations]);
 };
 
-/** Each inherited longhand's other declaration computed on a measure node as `el` would compute it, so `el`'s subtree is not restyled. */
-function measuredIn(
-  el: Element,
-  outside: ShadowRoot,
-  asks: FallbackAsk[]
-): string[] {
-  if (asks.length === 0) {
-    return [];
-  }
-  const wrap = boxLike(
-    el,
-    outside,
-    asks.map(({ fallback }) => fallback.declaration[1])
-  );
-  const nodes = asks.map(({ fallback }) => {
-    const node = el.ownerDocument.createElement("cawco-tune-measure");
-    node.style.cssText = MEASURE_STYLE;
-    node.style.setProperty(...fallback.declaration);
-    wrap.append(node);
-    return node;
-  });
-  try {
-    return asks.map((ask, at) => {
-      const node = nodes[at];
-      return node ? styleOf(node).getPropertyValue(ask.longhand) : "";
-    });
-  } finally {
-    wrap.remove();
-  }
-}
-
 /** A fallback as the panel reads it (core stage-tune `TuneFallback`). */
 const fallbackRead = (ask: FallbackAsk, value: string): TuneFallback =>
   ask.fallback.kind === "rule"
     ? { kind: "rule", from: ask.fallback.from, value }
     : { kind: "default", from: null, value };
+
+/** Each part's fallbacks, the sides that fall to the same value from the same place as one. */
+function fallbacksBySide(
+  said: readonly { ask: FallbackAsk; back: TuneFallback }[]
+): Map<number, TuneSideFallback[]> {
+  const out = new Map<number, TuneSideFallback[]>();
+  for (const { ask, back } of said) {
+    const had = out.get(ask.p) ?? [];
+    const alike = had.find(
+      (one) =>
+        one.from === back.from &&
+        one.kind === back.kind &&
+        one.value === back.value
+    );
+    if (alike) {
+      alike.sides.push(ask.side);
+    } else {
+      out.set(ask.p, [...had, { ...back, sides: [ask.side] }]);
+    }
+  }
+  return out;
+}
 
 /** What a gate reads for one change ({@link Gate}). */
 interface GatePlan {
@@ -2409,40 +2249,6 @@ function asLonghands(tries: readonly Tried[]): [string, string][] {
   ]);
 }
 
-/** A typed value's place in what its source declares of it (core `TunePreviewRule.typed`). */
-const TYPED_VALUE = "{value}";
-/** A shadow layer that paints nothing. */
-const NO_SHADOW = "0 0 #0000";
-
-/** A value typed by hand as its source writes it: the change's sides, and what its class declares beside them (`typed`), or what that says each side takes of it; null for a value the property can't take. */
-function manualDeclarations(
-  source: TuneSource,
-  change: TuneChange,
-  manual: string
-): [string, string][] | null {
-  const valid = validManualValue(change.property, manual);
-  if (valid === null) {
-    return null;
-  }
-  const { typed } = source.preview;
-  // Among other layers (an element's ring beside its shadow), no shadow is a clear one.
-  const put =
-    change.property === "box-shadow" && valid === "none" ? NO_SHADOW : valid;
-  const given = typed.map(([name, value]): [string, string] => [
-    name,
-    value.replaceAll(TYPED_VALUE, put),
-  ]);
-  return typed.some(([, value]) => value.includes(TYPED_VALUE))
-    ? given
-    : [
-        ...given,
-        ...change.sides.map((side): [string, string] => [
-          longhandOf(change.property, side),
-          valid,
-        ]),
-      ];
-}
-
 /** One drawing's parts as {@link startTune}'s `draw` gathers them. */
 interface Drawing {
   drawn: Map<Element, [string, string][]>;
@@ -2455,66 +2261,6 @@ const sourceKey = (part: number, scope: TuneScope, source: number): string =>
   `${part}:${scope}:${source}`;
 const removalKey = (part: number, scope: TuneScope): string =>
   `${part}:remove:${scope}`;
-
-/** The tuner: what the overlay calls on the panel's words. */
-/**
- * What step `token` gives one side (`longhand`) of `property` where its
- * source writes the property's sides values of their own (`space-y-4`'s
- * `margin-block-end` is 1rem, its `margin-block-start` 0): measured on the
- * element. Undefined where its sides take one value, the scale's.
- */
-function sideValue(
-  one: Chosen,
-  outside: ShadowRoot,
-  source: TuneSource | undefined,
-  property: TuneProperty,
-  longhand: string,
-  token: string
-): string | undefined {
-  const value = sideTextOf(one, source, property, longhand, token);
-  return value === undefined
-    ? undefined
-    : measureRaw(one.el, outside, property, value) || undefined;
-}
-
-/** The names a declaration may set `longhand` by in `flow`, kept: every step of every source is asked for each side's. */
-const namesKept = new Map<string, Set<string>>();
-const namesOfSide = (longhand: string, flow: Flow): Set<string> => {
-  const key = `${longhand} ${flow}`;
-  let names = namesKept.get(key);
-  if (!names) {
-    names = new Set([longhand, ...logicalNamesOf(longhand, flow)]);
-    namesKept.set(key, names);
-  }
-  return names;
-};
-
-/** What step `token` declares for one side (`longhand`) of `property` where its source writes the sides values of their own, as written; undefined where its sides take one value. */
-function sideTextOf(
-  one: Chosen,
-  source: TuneSource | undefined,
-  property: TuneProperty,
-  longhand: string,
-  token: string
-): string | undefined {
-  const flow = one.read.flows.get(one.el) ?? "lt";
-  const declared = source?.preview.steps[token] ?? [];
-  const valueOn = (at: string): string | undefined => {
-    const names = namesOfSide(at, flow);
-    return declared.findLast(([name]) => names.has(name))?.[1];
-  };
-  const value = valueOn(longhand);
-  return value === undefined ||
-    TUNE_SIDES[property].every(
-      (side: TuneSide) => valueOn(longhandOf(property, side)) === value
-    )
-    ? undefined
-    : value;
-}
-
-/** The key a side's declared value is measured under ({@link sideMeasures}). */
-const sideKey = (longhand: string, text: string): string =>
-  `side\u0000${longhand}\u0000${text}`;
 
 /**
  * The page's own linked stylesheets fetched again, each new one in before
@@ -2557,6 +2303,7 @@ const sheetsAgain = async (): Promise<void> => {
   );
 };
 
+/** The tuner: what the overlay calls on the panel's words. */
 export function startTune(deps: TuneDeps) {
   const chosen = new Map<string, Chosen>();
   /** The changes each chosen element draws now. */
@@ -2788,6 +2535,29 @@ export function startTune(deps: TuneDeps) {
       });
   };
 
+  /** The values the pointer moves read at rest, into `said`, in a task of their own (tune-rest.ts); once more where one is made of a custom property no probe read yet. False once a newer pick began. */
+  const restRead = async (
+    el: Element,
+    said: Read,
+    live: () => boolean
+  ): Promise<boolean> => {
+    const readNow = () =>
+      asPage([el], () =>
+        readAtRest(envFor(), el, said, cascade.outside(el.ownerDocument))
+      );
+    const wanted = readNow();
+    if (wanted.length > 0) {
+      for (const one of wanted) {
+        cascade.want(one.root, one.name);
+      }
+      if (!((await between(live)) && (await ready(el, live)))) {
+        return false;
+      }
+      readNow();
+    }
+    return between(live);
+  };
+
   /** Tasks 1 and 2: what sets each of `el`'s values and what would stand behind it, as its parts; null once a newer pick began. */
   const readParts = async (
     el: Element,
@@ -2811,10 +2581,7 @@ export function startTune(deps: TuneDeps) {
     if (!(await between(live))) {
       return null;
     }
-    asPage([el], () =>
-      readAtRest(envFor(), el, said, cascade.outside(el.ownerDocument))
-    );
-    if (!(await between(live))) {
+    if (!(await restRead(el, said, live))) {
       return null;
     }
     // The places of what hands the element a value, read before the parts name them: a React page's are read off its fibers, and one read later would be in the next pick's ask and not in this one's.
@@ -3065,6 +2832,7 @@ export function startTune(deps: TuneDeps) {
       ask: made.tuneAsk,
       el,
       gates: new Map(),
+      given: new Given(),
       id: crypto.randomUUID().slice(0, 8),
       ladder: made.ladder,
       parts,
@@ -3408,7 +3176,6 @@ export function startTune(deps: TuneDeps) {
     part: ChosenPart,
     source: TuneSource
   ): Steps<TuneStep | null> {
-    const outside = cascade.outside(one.el.ownerDocument);
     for (const each of one.steps.get(part.property) ?? []) {
       if (
         Object.hasOwn(source.preview.steps, each.token) &&
@@ -3416,14 +3183,7 @@ export function startTune(deps: TuneDeps) {
         !sameOn(
           one.el,
           part.longhand,
-          sideValue(
-            one,
-            outside,
-            source,
-            part.property,
-            part.longhand,
-            each.token
-          ) ?? each.value,
+          one.given.step(source, each.token) ?? each.value,
           part.value
         )
       ) {
@@ -3440,7 +3200,7 @@ export function startTune(deps: TuneDeps) {
    * the read; with the measure jobs its "it moves" takes, which
    * {@link movedSteps} reads in a task of its own.
    */
-  const verdictSteps = function* (one: Chosen): Steps<MoveJob[]> {
+  const verdictSteps = function* (one: Chosen): Steps<GivenJob[]> {
     const chain = chainOf(one.el);
     one.verdicts.clear();
     // A place he picks is a write too: offered only where it wins on the element.
@@ -3454,7 +3214,7 @@ export function startTune(deps: TuneDeps) {
       readImportant(envFor(), one.read);
       yield;
     }
-    const jobs: MoveJob[] = [];
+    const jobs: GivenJob[] = [];
     for (const item of writes) {
       const { job, refusal } = yield* verdictOf(one, item, chain);
       one.verdicts.set(item.key, refusal);
@@ -3466,21 +3226,37 @@ export function startTune(deps: TuneDeps) {
     return jobs;
   };
 
-  /** What each of `measures` computes to as it would on the chosen element, by key: read a batch at a time in one box, whose making alone reads the element. */
+  /** What `asks` read of the chosen element that the pointer moves, as it is at rest (tune-rest.ts). */
+  const handedOn = (
+    one: Pick<Chosen, "el" | "read">,
+    asks: readonly RestAsk[]
+  ): Map<string, string> =>
+    handedAtRest(
+      envFor(),
+      one.el,
+      cascade.outside(one.el.ownerDocument),
+      asks,
+      one.read
+    );
+
+  /** What each of `measures` computes to as it would on the chosen element at rest, by key: read a batch at a time in one box, whose making alone reads the element. */
   const measured = function* (
-    { el }: Chosen,
+    one: Pick<Chosen, "el" | "read">,
     measures: readonly Measure[]
   ): Steps<Map<string, string>> {
+    const { el } = one;
     const values = new Map<string, string>();
     if (measures.length === 0) {
       return values;
     }
+    const texts = measures.flatMap((each) => each.values);
+    const asks = measures.flatMap(({ longhand, values: each }) =>
+      each.map((text) => ({ longhand, text }))
+    );
     const box = asPage([el], () =>
-      boxLike(
-        el,
-        cascade.outside(el.ownerDocument),
-        measures.flatMap((one) => one.values)
-      )
+      boxLike(el, cascade.outside(el.ownerDocument), texts, {
+        handed: handedOn(one, asks),
+      })
     );
     try {
       for (let at = 0; at < measures.length; at += MEASURE_BATCH) {
@@ -3499,7 +3275,7 @@ export function startTune(deps: TuneDeps) {
   };
 
   /** Task 4b: who moves, each proven source's declarations on a measure node (its steps resolved there); a source whose value doesn't move is beaten. */
-  const movedSteps = function* (one: Chosen, jobs: MoveJob[]): Steps<true> {
+  const movedSteps = function* (one: Chosen, jobs: GivenJob[]): Steps<true> {
     const moved = yield* measured(
       one,
       asPage([one.el], () => jobMeasures(one.el, jobs))
@@ -3513,14 +3289,40 @@ export function startTune(deps: TuneDeps) {
     return true;
   };
 
+  /** What a source's "it moves" measures: what its proof's step declares, on element `on` where it stands on one, through the links before it; null where no step moves it. */
+  const moveJob = (
+    { key, link, part: { answer, longhand, property }, source }: OfferedSource,
+    step: TuneStep | null,
+    on: Element | null
+  ): GivenJob | null => {
+    const declared = step ? source.preview.steps[step.token] : undefined;
+    return declared
+      ? {
+          declarations: [...throughOf(answer, link, on), ...declared],
+          key,
+          longhand,
+          property,
+        }
+      : null;
+  };
+
   /** One source's "it wins" (3.2 g), and the measure job its "it moves" takes; its refusal's words where it is not proven. */
   const verdictOf = function* (
     one: Chosen,
-    { key, link, part, source, traced }: OfferedSource,
+    item: OfferedSource,
     chain: Element[]
-  ): Steps<{ job: MoveJob | null; refusal: string | null }> {
+  ): Steps<{ job: GivenJob | null; refusal: string | null }> {
+    const { link, part, source, traced } = item;
     if (!placed(one, [source.reach])) {
       return { job: null, refusal: words.noLine };
+    }
+    const step = yield* proofStep(one, part, source);
+    if (!step && one.given.fixed(source)) {
+      // No step and no typed value moves the side from here (`space-y`'s start): what would change it is another setter's, the agent's to write.
+      return {
+        job: null,
+        refusal: words.fixedSide(traced.set, one.given.fixed(source) ?? ""),
+      };
     }
     // A class or a style stands on an element of the chain; a rule's own place needs none (the winner's).
     const onElement =
@@ -3531,7 +3333,6 @@ export function startTune(deps: TuneDeps) {
     if (!target) {
       return { job: null, refusal: words.beaten(traced.set) };
     }
-    const step = yield* proofStep(one, part, source);
     const won = itWins({
       covered: source.preview.band
         ? reachedAt(one.el, source.preview.band, null)
@@ -3546,17 +3347,9 @@ export function startTune(deps: TuneDeps) {
     if (!won.wins) {
       return { job: null, refusal: refusalWords(won, traced.set) };
     }
-    const declarations = step ? source.preview.steps[step.token] : null;
     return {
+      job: moveJob(item, step, onElement ? target : null),
       refusal: null,
-      job: declarations
-        ? {
-            key,
-            longhand: part.longhand,
-            property: part.property,
-            declarations: [...throughOf(part, link), ...declarations],
-          }
-        : null,
     };
   };
 
@@ -3607,11 +3400,11 @@ export function startTune(deps: TuneDeps) {
     const box = boxOf(one.el);
     one.box = box;
     // The steps resolved where the element resolves them, before the verdicts, which pick a proof's step by its value. All of them: the panel's menus list each with its value, in order of size, and a step pressed is drawn at once.
-    // With each side's own value its sources' steps declare apart from the others, in the same box.
+    // With what each source makes of a step that isn't the step itself, in the same box.
     const values =
       (await between(live, frames.settled)) &&
       (await sliced(
-        measured(one, [...stepMeasures(one.scales), ...sideMeasures(one)]),
+        measured(one, [...stepMeasures(one.scales), ...givenMeasures(one)]),
         live,
         frames.settled
       ));
@@ -3624,7 +3417,7 @@ export function startTune(deps: TuneDeps) {
         resolvedSteps(property, one.scales[property] ?? [], values),
       ])
     );
-    one.sides = values;
+    one.given.take(values);
     if (!(await between(live, frames.settled))) {
       return null;
     }
@@ -3657,42 +3450,18 @@ export function startTune(deps: TuneDeps) {
     return sliced(selectionSteps(one), live);
   };
 
-  /** A measure for each value a source the host offers declares for one side apart from the others in a step (`space-y`'s start), each text once: what the selection's still steps compare ({@link stillOf}). */
-  const sideMeasures = (one: Chosen): Measure[] => {
-    const texts = new Map<string, MoveJob>();
-    for (const part of one.parts) {
-      const sources = (["line", "every"] as const).flatMap(
-        (scope) => part.traced?.offers.change[scope].sources ?? []
-      );
-      for (const source of sources) {
-        for (const job of sideJobs(one, part, source)) {
-          texts.set(job.key, job);
-        }
+  /** The measures of what each source the host offers gives its part's side (tune-given.ts), each once. */
+  const givenMeasures = (one: Chosen): Measure[] => {
+    const flow = one.read.flows.get(one.el) ?? "lt";
+    const jobs = new Map<string, GivenJob>();
+    for (const { part, source } of offeredSources(one)) {
+      const scale = one.scales[part.property] ?? [];
+      for (const job of one.given.ask(part, source, scale, flow)) {
+        jobs.set(job.key, job);
       }
     }
-    return jobMeasures(one.el, [...texts.values()]);
+    return jobMeasures(one.el, [...jobs.values()]);
   };
-
-  /** A source's steps' side values for one part as measure jobs, each under its {@link sideKey}. */
-  const sideJobs = (
-    one: Chosen,
-    part: ChosenPart,
-    source: TuneSource
-  ): MoveJob[] =>
-    Object.keys(source.preview.steps).flatMap((token) => {
-      const { longhand, property } = part;
-      const text = sideTextOf(one, source, property, longhand, token);
-      return text === undefined
-        ? []
-        : [
-            {
-              key: sideKey(longhand, text),
-              longhand,
-              property,
-              declarations: [[longhand, text]],
-            },
-          ];
-    });
 
   /** The native selector of each reach rule a part's offers name that stands on lines ({@link candidatesOf}): a rule's own reach needs no place. */
   const lineSelectorsOf = (one: Chosen): Set<string> => {
@@ -3754,7 +3523,7 @@ export function startTune(deps: TuneDeps) {
   const selectionSteps = function* (one: Chosen): Steps<TuneSelection> {
     const parts = new Map<TuneProperty, TunePart[]>();
     for (const [p, part] of one.parts.entries()) {
-      const said = yield* partSteps(one, part, p, one.fallbacks.get(p) ?? null);
+      const said = yield* partSteps(one, part, p, one.fallbacks.get(p) ?? []);
       parts.set(part.property, [...(parts.get(part.property) ?? []), said]);
       yield;
     }
@@ -3865,11 +3634,7 @@ export function startTune(deps: TuneDeps) {
       if (token === part.traced?.step) {
         return true;
       }
-      const text = sideTextOf(one, source, part.property, part.longhand, token);
-      const value =
-        text === undefined
-          ? resolved.get(token)
-          : one.sides?.get(sideKey(part.longhand, text));
+      const value = one.given.step(source, token) ?? resolved.get(token);
       return (
         Boolean(value) &&
         showsAlike(one.el, part, half, value ?? "", part.value)
@@ -3877,12 +3642,32 @@ export function startTune(deps: TuneDeps) {
     });
   };
 
+  /** What each of `steps` gives this side once `source` writes it, where that isn't the step's own value. */
+  const givesOf = (
+    one: Chosen,
+    part: ChosenPart,
+    source: TuneSource,
+    steps: readonly string[]
+  ): Record<string, string> => {
+    const own = new Map(
+      one.steps.get(part.property)?.map(({ token, value }) => [token, value])
+    );
+    return Object.fromEntries(
+      steps.flatMap((token) => {
+        const given = one.given.step(source, token);
+        return given === undefined || given === own.get(token)
+          ? []
+          : [[token, given]];
+      })
+    );
+  };
+
   /** A part as the panel reads it: each control's offered, with the files each source uses that draw nothing here. */
   const partSteps = function* (
     one: Chosen,
     part: ChosenPart,
     p: number,
-    fallback: TuneFallback | null
+    fallbacks: TuneSideFallback[]
   ): Steps<TunePart> {
     const { traced } = part;
     const change = function* (
@@ -3897,6 +3682,7 @@ export function startTune(deps: TuneDeps) {
           plan: offered.kind === "agent" ? "" : source.plan,
           steps,
           still: stillOf(one, part, source, steps),
+          gives: givesOf(one, part, source, steps),
           at: source.at,
           set: source.set,
           files: source.files,
@@ -3952,7 +3738,7 @@ export function startTune(deps: TuneDeps) {
           every: yield* remove("every"),
         },
       },
-      fallback,
+      fallbacks,
     };
   };
 
@@ -4073,8 +3859,9 @@ export function startTune(deps: TuneDeps) {
   const fallbacksOf = async (
     one: Chosen,
     live: () => boolean
-  ): Promise<Map<number, TuneFallback> | null> => {
+  ): Promise<Chosen["fallbacks"] | null> => {
     const { el } = one;
+    const outside = cascade.outside(el.ownerDocument);
     const { inherited, inMeasure, onEl } = fallbackKinds(
       fallbackAsks(one).flatMap((ask) => askBeneath(one, ask))
     );
@@ -4089,17 +3876,25 @@ export function startTune(deps: TuneDeps) {
         const back: TuneFallback = {
           kind: "inherited",
           from: parent ? nameOf(parent) : null,
-          value: parent ? styleOf(parent).getPropertyValue(ask.longhand) : "",
+          value: parent
+            ? valueAtRest(envFor(), parent, outside, ask.longhand)
+            : "",
         };
         said.push({ ask, back });
       }
-      const values = measuredIn(
-        el,
-        cascade.outside(el.ownerDocument),
-        inMeasure
-      );
-      for (const [at, ask] of inMeasure.entries()) {
-        said.push({ ask, back: fallbackRead(ask, values[at] ?? "") });
+      const asks = inMeasure.map(({ fallback, longhand }) => {
+        const [declared, text] = fallback.declaration;
+        return { declared, longhand, text };
+      });
+      const values =
+        asks.length > 0
+          ? measuredAt(el, outside, asks, handedOn(one, asks))
+          : new Map<string, string>();
+      for (const ask of inMeasure) {
+        said.push({
+          ask,
+          back: fallbackRead(ask, values.get(ask.longhand) ?? ""),
+        });
       }
     });
     const tries = onEl.map((ask) => ({
@@ -4113,20 +3908,18 @@ export function startTune(deps: TuneDeps) {
       if (!(await between(live, frames.settled))) {
         return null;
       }
+      const asks = round.flatMap(({ beside: besides, declaration, longhand }) =>
+        [declaration, ...besides].map(([, text]) => ({ longhand, text }))
+      );
       const values = asPage([el], () =>
-        computedApart(el, cascade.outside(el.ownerDocument), round)
+        computedApart(el, outside, round, handedOn(one, asks))
       );
       for (const [at, { ask }] of round.entries()) {
         said.push({ ask, back: fallbackRead(ask, values[at] ?? "") });
       }
     }
     one.stays = staysOf(one, said);
-    // A part's value is its first side's, and so is what it falls back to.
-    return new Map(
-      said.flatMap(({ ask: { longhand, p }, back }) =>
-        longhand === one.parts[p]?.longhand ? [[p, back] as const] : []
-      )
-    );
+    return fallbacksBySide(said);
   };
 
   /* Drawing ------------------------------------------------------------- */
@@ -4252,7 +4045,7 @@ export function startTune(deps: TuneDeps) {
     if (plan.source && property === "radius") {
       roundHalves(gate);
     }
-    if (property === "margin" || property === "padding") {
+    if (!inheritsLonghand(plan.part.longhand)) {
       await nextTask();
       aroundAtRest(one, plan.part, gate);
     }
@@ -4485,11 +4278,13 @@ export function startTune(deps: TuneDeps) {
   };
 
   /**
-   * Each element of the chosen one's frame, past the gate's, whose value
-   * for the part's property the browser resolves from the layout (a
-   * declaration of it the page writes `auto` or a percentage, a style that
-   * does), with what it computes now: a margin or a padding that moves a box
-   * moves those too (an `ms-auto` sibling's margin), which the count says.
+   * Each element of the chosen one's frame the change isn't drawn on whose value
+   * for the part's property follows another element's, with what it computes
+   * now: the change moves those too, which the count says. A margin or a
+   * padding the browser resolves from the layout (`auto`, a percentage)
+   * follows a box the change moves (an `ms-auto` sibling's margin); any
+   * property but those that inherit by nature follows its parent's where
+   * the page writes `inherit` (Tailwind's `table { border-color: inherit }`).
    */
   const aroundAtRest = (one: Chosen, part: ChosenPart, gate: Gate): void => {
     const doc = one.el.ownerDocument;
@@ -4500,7 +4295,9 @@ export function startTune(deps: TuneDeps) {
       longhandOf(part.property, side)
     );
     const ours = new Set(longhands);
-    const resolved = (value: string) => LAYOUT_RESOLVED.test(value);
+    const laidOut = part.property === "margin" || part.property === "padding";
+    const resolved = (value: string) =>
+      INHERITS.test(value) || (laidOut && LAYOUT_RESOLVED.test(value));
     const selectors = new Set(
       (built?.declarations ?? []).flatMap(({ entry, name, value }) =>
         ours.has(physicalOf(name, flow) ?? name) && resolved(value)
@@ -4528,9 +4325,9 @@ export function startTune(deps: TuneDeps) {
         found.add(el);
       }
     }
-    const els = [...found].filter(
-      (el) => frame.contains(el) && !gate.rest.has(el)
-    );
+    // One the gate read and draws nothing on (the rule's selector names it, another's `inherit` wins there) follows its parent as any other does.
+    const drawn = new Set(gate.drawn);
+    const els = [...found].filter((el) => frame.contains(el) && !drawn.has(el));
     drawings.atRest(els, () => {
       const values = settledMany(
         els.flatMap((el) =>
@@ -4602,19 +4399,6 @@ export function startTune(deps: TuneDeps) {
       }
     }
     gate.drawn.push(...new Set(tries.map((each) => each.el)));
-  };
-
-  /** A step's declarations as the host sent them, or a value typed by hand as its source writes it; null for a step it has none for. */
-  const stepDeclarations = (
-    source: TuneSource,
-    change: TuneChange
-  ): [string, string][] | null => {
-    const manual = manualValueOf(change.step);
-    const sent = source.preview.steps[change.step];
-    if (sent) {
-      return sent.map(([name, value]) => [name, value]);
-    }
-    return manual === null ? null : manualDeclarations(source, change, manual);
   };
 
   /** A radius past half an element's box drawn at that half, from one box read made before the first step, so a step back eases from the corner shown (3.5a.7); any other step as it is. */
@@ -4842,7 +4626,7 @@ export function startTune(deps: TuneDeps) {
     return changes.length > 0 ? moved.size : null;
   };
 
-  /** The elements of the chosen one's frame a drawn change moves from where they rest: each it is drawn on, by the sides it sets; each the layout resolves a value of ({@link Gate.around}), by every side; a code element ({@link CODE_ELEMENTS}) never. */
+  /** The elements of the chosen one's frame a drawn change moves from where they rest: each it is drawn on, by the sides it sets; each whose value follows another's ({@link Gate.around}), by every side; a code element ({@link CODE_ELEMENTS}) never. */
   const movedBy = (one: Chosen, change: TuneChange, gate: Gate): Element[] => {
     const frame = frameOf(one.el);
     const asked = new Map<Element, Map<string, string>>();
@@ -4882,7 +4666,13 @@ export function startTune(deps: TuneDeps) {
       failed: [],
       proofs: [],
     };
-    for (const [at, change] of changes.entries()) {
+    // What the agent is asked for stands over what a write beside it declares of the same side (`space-y`'s class, which sets a child's top margin to 0 with its bottom's step).
+    const asksAgent = (change: TuneChange) =>
+      keptOffer(one, partAtOf(one, change), change).kind === "agent";
+    for (const [at, change] of [
+      ...[...changes.entries()].filter(([, each]) => !asksAgent(each)),
+      ...[...changes.entries()].filter(([, each]) => asksAgent(each)),
+    ]) {
       drawOne(one, change, at, drawing);
     }
     const { drawn, failed, proofs } = drawing;
@@ -4918,24 +4708,21 @@ export function startTune(deps: TuneDeps) {
           id: one.id,
           failed,
           moves: failed.length > 0 ? null : movesOf(one, changes),
-          still: typedStill(one, changes),
+          still: stillNow(one, changes),
         } satisfies TunePreviewed);
       }, 0)
     );
   };
 
-  /** Each value typed by hand among `changes`, by its place, that gives the chosen element what it shows now, compared as a step is ({@link showsAlike}): `1rem` on a margin of 16px, a colour in another notation. */
-  const typedStill = (one: Chosen, changes: TuneChange[]): number[] =>
+  /** Each of `changes`, by its place, that gives the chosen element what it shows now ({@link showsAlike}): `1rem` typed on a margin of 16px, a colour in another notation, a corner past half a box that has shrunk since. No change, so the panel lets it go. */
+  const stillNow = (one: Chosen, changes: TuneChange[]): number[] =>
     changes.flatMap((change, at) => {
       const p = partAtOf(one, change);
       const part = one.parts[p];
-      if (!part || manualValueOf(change.step) === null) {
+      if (!part || isRemoveStep(change.step)) {
         return [];
       }
-      const source = changeOfferOf(one, p, change.scope)?.sources[
-        change.source
-      ];
-      const target = targetOf(one, part, change, source);
+      const target = targetOf(one, p, change);
       const half = part.property === "radius" ? halfOf(one) : null;
       return target !== undefined &&
         showsAlike(one.el, part, half, target, part.value)
@@ -4943,59 +4730,44 @@ export function startTune(deps: TuneDeps) {
         : [];
     });
 
-  /** What a step or a value typed by hand gives the chosen element's side `part.longhand` once written at `source`: its own where the source sets the sides apart (a step leaves `space-y`'s start at 0); undefined where the page can't resolve it. */
+  /** What a step or a value typed by hand gives the side of part `p` the panel reads, once its source writes it (tune-given.ts); undefined where the page can't resolve it. */
   const targetOf = (
     one: Chosen,
-    part: ChosenPart,
-    change: TuneChange,
-    source: TuneSource | undefined
+    p: number,
+    change: TuneChange
   ): string | undefined => {
+    const part = one.parts[p];
+    const source = changeOfferOf(one, p, change.scope)?.sources[change.source];
     const step = one.steps
-      .get(part.property)
+      .get(change.property)
       ?.find((each) => each.token === change.step);
     if (step) {
-      return (
-        sideValue(
-          one,
-          cascade.outside(one.el.ownerDocument),
-          source,
-          part.property,
-          part.longhand,
-          step.token
-        ) ??
-        (step.value || undefined)
-      );
+      return one.given.step(source, step.token) ?? (step.value || undefined);
     }
-    const manual = manualValueOf(change.step);
-    if (manual === null) {
+    const declared = source ? stepDeclarations(source, change) : null;
+    if (!(part && declared)) {
       return undefined;
     }
-    const flow = one.read.flows.get(one.el) ?? "lt";
-    const names = new Set([
-      part.longhand,
-      ...logicalNamesOf(part.longhand, flow),
-    ]);
-    const declared = source ? stepDeclarations(source, change) : null;
-    const own = declared?.filter(([name]) => names.has(name)).at(-1)?.[1];
+    const job = changeJob(part, declared);
     return (
-      measureRaw(
-        one.el,
-        cascade.outside(one.el.ownerDocument),
-        part.property,
-        own ?? manual
-      ) || undefined
+      finished(measured(one, jobMeasures(one.el, [job]))).get(job.key) ||
+      undefined
     );
   };
 
-  /** Why a change's first drawing didn't move the chosen element as it shows it: what wins over it, or that it shows as the element does now; null where it moved it, or where what the step gives can't be told. */
-  const unmoved = (
+  /**
+   * What a change's first drawing says of its source: `moved`, the element
+   * shows otherwise (or what the step gives can't be told); `same`, the
+   * step gives what the element shows now, which says nothing of the source
+   * (a drawing of any other value might move it); else why it didn't move
+   * it: what wins over it.
+   */
+  const drawingSays = (
     one: Chosen,
     proof: { key: string; part: ChosenPart },
     change: TuneChange
-  ): string | null => {
+  ): "moved" | "same" | { why: string } => {
     const { part } = proof;
-    const source = changeOfferOf(one, partAtOf(one, change), change.scope)
-      ?.sources[change.source];
     const half =
       part.property === "radius"
         ? (one.gates.get(proof.key)?.halves.get(one.el) ??
@@ -5003,21 +4775,22 @@ export function startTune(deps: TuneDeps) {
         : null;
     const alike = (a: string, b: string) =>
       showsAlike(one.el, part, half, a, b);
-    const now = settledPart(one.el, part);
-    const target = targetOf(one, part, change, source);
+    const now = settledPart(one.el, part, (at) => drawings.has(at));
+    const target = targetOf(one, partAtOf(one, change), change);
     if (target === undefined || !alike(now, part.value)) {
-      return null;
+      return "moved";
     }
     return alike(target, now)
-      ? words.showsAlready
-      : words.beaten(part.traced?.set ?? "");
+      ? "same"
+      : { why: words.beaten(part.traced?.set ?? "") };
   };
 
   /**
    * The first step drawn of each source (a value typed by hand too), read
-   * on the element as it shows it: one that didn't move it is taken back,
-   * its offer the agent's, with why: what wins over it, or that it shows as
-   * the element does now (a corner rounder than half its box).
+   * on the element as it shows it: a source whose step should have moved it
+   * and didn't is taken back, its offer the agent's, with what wins over
+   * it. One that gives what the element shows already proves nothing: the
+   * source's next step is its proof.
    */
   const proveDrawn = (
     one: Chosen,
@@ -5026,37 +4799,18 @@ export function startTune(deps: TuneDeps) {
     proofs: { change: number; key: string; part: ChosenPart; step: string }[]
   ) => {
     let demoted = false;
-    const told = proofs.map((proof) => {
+    for (const proof of proofs) {
       const change = changes[proof.change];
-      return { change, why: change ? unmoved(one, proof, change) : null };
-    });
-    // A part the step leaves as it shows now (`space-y`'s top, held at 0) moves nothing of its own: a fault only where nothing else the press changes of the field moves either.
-    const movesField = new Set([
-      ...told.flatMap(({ change, why }) =>
-        change && !why ? [change.property] : []
-      ),
-      // A source proven by an earlier step of the press's field moves what it did then.
-      ...changes.flatMap((change) =>
-        one.shown.has(changeKeyOf(partAtOf(one, change), change))
-          ? [change.property]
-          : []
-      ),
-    ]);
-    for (const [at, proof] of proofs.entries()) {
-      const { change, why: said } = told[at] ?? {
-        change: undefined,
-        why: null,
-      };
-      const why =
-        said === words.showsAlready && change && movesField.has(change.property)
-          ? null
-          : said;
-      if (change && why) {
-        // A write whose first drawing didn't move the element: the agent's now, its drawing left standing.
-        one.demoted.set(`${partAtOf(one, change)}:${change.scope}`, why);
-        demoted = true;
-      } else {
+      const said = change ? drawingSays(one, proof, change) : "same";
+      if (said === "moved") {
         one.shown.add(proof.key);
+      } else if (change && said !== "same") {
+        // The agent's now: drawn as it is asked, on the element alone.
+        one.demoted.set(`${partAtOf(one, change)}:${change.scope}`, said.why);
+        one.gates.delete(proof.key);
+        one.reaches.delete(proof.key);
+        one.mayReach.delete(proof.key);
+        demoted = true;
       }
     }
     if (demoted && held.get(one.id)?.ask === ask) {
