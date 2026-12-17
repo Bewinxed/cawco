@@ -9,10 +9,16 @@
  * story opened outside it (layers.ts).
  */
 
-import { isA, SizeWatch, styleOf } from "@cawco/core/realm";
+import { isA, styleOf } from "@cawco/core/realm";
 import type { StoryCrop } from "@cawco/core/stage";
 import { rectOf } from "@cawco/preview/overlay/frames";
-import { reachPast, windowOf } from "./layers";
+import {
+  CUT_FRAME,
+  layersOf,
+  reachPast,
+  watchLayers,
+  windowOf,
+} from "./layers";
 
 /** A color of no alpha, as a computed value writes it. */
 const NO_ALPHA = /^rgba\(.*,\s*0\)$|\/\s*0\)$/u;
@@ -164,26 +170,47 @@ function cropBoxOf(body: HTMLElement, crop: StoryCrop): DrawnBox | null {
 /** Each cropped body's box as {@link holdCrop} last cut it. */
 const cutBoxes = new WeakMap<HTMLElement, DrawnBox>();
 
-/** Frame `frame` stood at `box` of its body `body`: as big as the box, clipping the rest, the body moved so the box stands at its start; the whole drawing where `box` is null. */
+/**
+ * Frame `frame` stood at `box` of its body `body`: as big as the box,
+ * clipping the rest, what it shows moved so the box stands at its start;
+ * the whole drawing where `box` is null. Where the frame holds the body's
+ * width's document (the stage's drawing), that document is moved and the
+ * story keeps the layout it has in the app's window, so a layer it opens
+ * above or before the box has the room the app gives it; in a column's
+ * cut, inside that document, the body is moved. Whatever is placed from
+ * the frame's corner reads where things stand off their own boxes, so the
+ * move is carried to it.
+ */
 function cutTo(frame: HTMLElement, body: HTMLElement, box: DrawnBox | null) {
   if (box) {
     cutBoxes.set(body, box);
   } else {
     cutBoxes.delete(body);
   }
+  if (box) {
+    frame.dataset[CUT_FRAME] = "";
+  } else {
+    delete frame.dataset[CUT_FRAME];
+  }
   frame.style.inlineSize = box ? `${box.w}px` : "";
   frame.style.blockSize = box ? `${box.h}px` : "";
   frame.style.overflow = box ? "clip" : "";
   frame.style.overflowClipMargin = box ? "0px" : "";
-  body.style.marginInlineStart = box ? `${-box.x}px` : "";
-  body.style.marginBlockStart = box ? `${-box.y}px` : "";
+  const host = body.ownerDocument.defaultView?.frameElement;
+  const moved =
+    isA(host, "HTMLIFrameElement") && frame.contains(host) ? host : body;
+  moved.style.marginInlineStart = box ? `${-box.x}px` : "";
+  moved.style.marginBlockStart = box ? `${-box.y}px` : "";
 }
 
 /**
  * Frame `frame` held cut to the crop its story names ({@link cropBoxOf}),
- * measured now and again in the next animation frame after its body lays
- * out anew or its content changes, so a crop of an element that arrives or
- * moves after the mount follows it. The release puts the whole drawing back.
+ * grown on every side to hold the layers its story opened (a popover that
+ * opens upward from it): the box every reading of it says
+ * ({@link drawnBox}). Measured now and again in the next animation frame
+ * after the drawing or a layer moves ({@link watchLayers}), so a crop of
+ * an element that arrives or moves after the mount follows it. The release
+ * puts the whole drawing back.
  */
 export function holdCrop(
   frame: HTMLElement,
@@ -193,7 +220,9 @@ export function holdCrop(
   let asked = 0;
   const cut = () => {
     asked = 0;
-    const box = cropBoxOf(body, crop);
+    const box = cropBoxOf(body, crop)
+      ? drawnBox(body, crop, layersOf(body))
+      : null;
     const was = cutBoxes.get(body);
     if (
       box?.x !== was?.x ||
@@ -207,15 +236,11 @@ export function holdCrop(
   const soon = () => {
     asked ||= requestAnimationFrame(cut);
   };
-  const sizes = new SizeWatch(soon);
-  sizes.observe(body);
-  const changes = new MutationObserver(soon);
-  changes.observe(body, { childList: true, subtree: true, attributes: true });
+  const unwatch = watchLayers(body, soon);
   cut();
   return () => {
     cancelAnimationFrame(asked);
-    sizes.disconnect();
-    changes.disconnect();
+    unwatch();
     cutTo(frame, body, null);
   };
 }
@@ -225,7 +250,7 @@ export const cropHeld = (body: HTMLElement): boolean => cutBoxes.has(body);
 
 /** The drawing's own box: its crop's, where its story names one ({@link holdCrop}); else at its start, as tall as it lays out and as wide as it draws ({@link inkWidth}), its whole width where it fills its screen (runtime.ts `sizeBody` set its height). */
 function ownBox(body: HTMLElement, crop?: StoryCrop | null): DrawnBox {
-  const box = cutBoxes.get(body) ?? (crop ? cropBoxOf(body, crop) : null);
+  const box = crop ? cropBoxOf(body, crop) : (cutBoxes.get(body) ?? null);
   if (box) {
     return box;
   }
@@ -238,7 +263,7 @@ function ownBox(body: HTMLElement, crop?: StoryCrop | null): DrawnBox {
   };
 }
 
-/** Box `box` of drawing `body` grown at its foot and its end to hold each of `layers`, the sides its frame grows by (layers.ts `holdLayers`), so a reading with no frame says the box its picture is. */
+/** Box `box` of drawing `body` grown to hold each of `layers` whole, on whichever side it reaches past, from the body's start: an uncut drawing's frame grows at its foot and its end (layers.ts `holdLayers`), the only sides a layer reaches past it, and a cut one's holds them on every side ({@link holdCrop}). */
 function grownBox(
   body: HTMLElement,
   box: DrawnBox,
@@ -263,18 +288,21 @@ function grownBox(
     windowOf(body)
   );
   const own = (page: number) => Math.ceil(page / scale);
+  const up = own(reach.top);
+  const back = own(reach.left);
   return {
-    ...box,
-    w: box.w + own(reach.right),
-    h: box.h + own(reach.bottom),
+    x: box.x - back,
+    y: box.y - up,
+    w: box.w + back + own(reach.right),
+    h: box.h + up + own(reach.bottom),
   };
 }
 
 /**
  * The box drawing `body` stands at for every reading of it: its own box
  * ({@link ownBox}) grown to hold each floating layer in `layers` (layers.ts
- * `layersOf`, what its story opened outside it) below it and past its end,
- * from the body's start.
+ * `layersOf`, what its story opened outside it) whole, on whichever side it
+ * reaches past, from the body's start.
  */
 export const drawnBox = (
   body: HTMLElement,

@@ -2339,7 +2339,7 @@ export function bootStage(
     found = drawn
       ? differences(
           compared.parts,
-          partsRead(drawing, Number(frame.style.zoom) || 1)
+          partsRead(drawing, frame, Number(frame.style.zoom) || 1)
         )
       : [];
     beside = drawn && room() >= 2 * drawnWidth + tokenPx(BESIDE_GAP);
@@ -2777,7 +2777,7 @@ export function bootStage(
   /** The parts of the drawing posed at `key` as Compare matches them (diff.ts), for the hub's picture of a state compared with; null when it isn't posed there. */
   function parts(key: string): PartRead[] | null {
     return posed?.key === key
-      ? partsRead(drawing, Number(frame.style.zoom) || 1)
+      ? partsRead(drawing, frame, Number(frame.style.zoom) || 1)
       : null;
   }
 

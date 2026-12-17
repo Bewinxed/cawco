@@ -58,10 +58,17 @@ function placeOf(el: Element, root: Element): string {
 
 /**
  * The parts of the drawing at `root` as Compare matches them, each with
- * its box in the drawing's own px (`scale`: how the stage draws it) and the
- * parts that hold it: what crosses from the hub's render as it is read here.
+ * its box in the drawing's own px (`scale`: how the stage draws it) from
+ * the corner of `frame`, what shows it (its picture's corner, where the
+ * rings stand: a frame cut to its crop shows the drawing from inside it),
+ * and the parts that hold it: what crosses from the hub's render as it is
+ * read here.
  */
-export function partsRead(root: Element, scale: number): PartRead[] {
+export function partsRead(
+  root: Element,
+  frame: Element,
+  scale: number
+): PartRead[] {
   /** Each part's element, by its place in the list. */
   const placed = new Map<Element, number>();
   const parts: PartRead[] = [];
@@ -91,7 +98,7 @@ export function partsRead(root: Element, scale: number): PartRead[] {
           ? el.value
           : "",
       disabled: "disabled" in el && el.disabled === true,
-      box: boxIn(el, root, scale),
+      box: boxIn(el, frame, scale),
       radius: radiusOf(el),
       holders: holdersOf(el, root, placed),
     });
@@ -116,10 +123,10 @@ const holdersOf = (
   return held;
 };
 
-const boxIn = (el: Element, root: Element, scale: number): DrawingBox => {
+const boxIn = (el: Element, origin: Element, scale: number): DrawingBox => {
   // Both in the page's viewport (the drawing's width's document mapped, frame-doc.ts), as the rings over it are placed.
   const a = rectOf(el);
-  const b = rectOf(root);
+  const b = rectOf(origin);
   return {
     x: (a.left - b.left) / scale,
     y: (a.top - b.top) / scale,

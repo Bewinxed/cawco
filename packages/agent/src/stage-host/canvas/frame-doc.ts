@@ -17,6 +17,7 @@
  */
 
 import { GENERATION_PARAM, WIDTH_DOCUMENT_PARAM } from "@cawco/core/stage";
+import { keepShell } from "./layers";
 import type { FrameEntry, WidthFrame } from "./page";
 
 declare global {
@@ -76,6 +77,8 @@ export function openFrame(holder: Element, title: string): Promise<WidthFrame> {
         }
         entry.then(
           (ran) => {
+            // The app's page it opened with is no layer any story opens.
+            keepShell(doc);
             // Where its drawings stand, one under another from its top (page-style.ts FRAME_CSS); the app's own page left empty beside it.
             const into = doc.createElement("div");
             into.id = "cawco-frame";
