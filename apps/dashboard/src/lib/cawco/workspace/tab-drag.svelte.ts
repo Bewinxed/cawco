@@ -250,7 +250,13 @@ function carry(
       return {
         kind: "pane",
         leafId: paneId,
-        edge: paneEdgeAt(paneId, pane, { clientX: x, clientY: y }, drag.leafId),
+        edge: paneEdgeAt(
+          paneId,
+          pane,
+          { clientX: x, clientY: y },
+          drag.leafId,
+          workspace.leaf(paneId)?.tabs.length ?? 0
+        ),
       };
     }
     return { kind: "none" };
