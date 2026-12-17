@@ -43,7 +43,9 @@
    * A toast arriving is marked `data-entering` for the length of its
    * entrance, so app.css's sonner rules can give the arrival its --duration-slow
    * rise while the toasts already there make room on the shorter stack
-   * timing: sonner draws both from the same attribute change.
+   * timing: sonner draws both from the same attribute change. One let go
+   * short of leaving is marked `data-returning` the same way, for the
+   * --duration-base it takes to come back: at once, where the stack eases in.
    *
    * With reduced motion, sonner's own sheet turns every transition and
    * animation off, so a toast would appear and vanish in one frame. Reduced
@@ -57,7 +59,11 @@
     if (!layer) {
       return;
     }
-    const timers = new Set<ReturnType<typeof setTimeout>>();
+    /** Each marked toast's timer to its mark's end. */
+    const marked = {
+      entering: new Map<HTMLElement, ReturnType<typeof setTimeout>>(),
+      returning: new Map<HTMLElement, ReturnType<typeof setTimeout>>(),
+    };
     const fades = new WeakMap<HTMLElement, Animation>();
     const fade = (
       toast: HTMLElement,
@@ -77,6 +83,23 @@
         })
       );
     };
+    /** Marks `toast` with `data-<mark>` for `length`, from now even if it is marked already. */
+    const markFor = (
+      toast: HTMLElement,
+      mark: "entering" | "returning",
+      length: "--duration-slow" | "--duration-base"
+    ) => {
+      const timers = marked[mark];
+      clearTimeout(timers.get(toast));
+      toast.dataset[mark] = "";
+      timers.set(
+        toast,
+        setTimeout(() => {
+          timers.delete(toast);
+          delete toast.dataset[mark];
+        }, dur(length))
+      );
+    };
     const enter = (toast: HTMLElement) => {
       // Over every float open as it arrives, unless the burger's sheet holds
       // it under its scrim.
@@ -84,12 +107,7 @@
         raise(layer);
       }
       fade(toast, 0, 1, "--duration-slow");
-      toast.dataset.entering = "";
-      const timer = setTimeout(() => {
-        timers.delete(timer);
-        delete toast.dataset.entering;
-      }, dur("--duration-slow"));
-      timers.add(timer);
+      markFor(toast, "entering", "--duration-slow");
     };
     /** A toast leaving from wherever its entrance had got to. */
     const leave = (toast: HTMLElement) => {
@@ -132,20 +150,27 @@
         if (change.type !== "attributes") {
           change.addedNodes.forEach(arrived);
         } else if (change.target instanceof HTMLElement) {
-          flagged(change.target, change.oldValue);
+          if (change.attributeName === "data-removed") {
+            flagged(change.target, change.oldValue);
+          } else if (change.oldValue === "true") {
+            // The finger let it go.
+            markFor(change.target, "returning", "--duration-base");
+          }
         }
       }
     });
     arrivals.observe(layer, {
       childList: true,
       subtree: true,
-      attributeFilter: ["data-removed"],
+      attributeFilter: ["data-removed", "data-swiping"],
       attributeOldValue: true,
     });
     return () => {
       arrivals.disconnect();
-      for (const timer of timers) {
-        clearTimeout(timer);
+      for (const timers of Object.values(marked)) {
+        for (const timer of timers.values()) {
+          clearTimeout(timer);
+        }
       }
     };
   });
