@@ -3,8 +3,9 @@
  * bundled (a Bun macro: `import … with { type: "macro" }`): the generated
  * tokens every page we serve shares (`themeVariablesCss`), its
  * comments and spacing stripped, written on `:host` where the file writes
- * `:root`. Every previewed page carries the overlay, so it carries the
- * tokens at a third of the file's size.
+ * `:root`, and each `rem` the overlay's own (top-layer.ts `OWN_REM`), not
+ * the page's root's. Every previewed page carries the overlay, so it
+ * carries the tokens at a third of the file's size.
  */
 import { themeVariablesCss } from "@cawco/core/theme-css";
 
@@ -15,6 +16,8 @@ const AROUND = /\s*([{};,])\s*/gu;
 const ROOT = /:root/gu;
 /** The dark scheme's own values (a number no `light-dark()` carries: the breath's floor): on the host while the host's theme is dark (page.ts `takeTheme`). */
 const ROOT_DARK = /:root\.dark/gu;
+/** A length of the page's root. */
+const REM = /(?<![\w.-])(\d*\.?\d+)rem\b/gu;
 
 export function hostTokens(): string {
   return themeVariablesCss()
@@ -23,5 +26,6 @@ export function hostTokens(): string {
     .replace(AROUND, "$1")
     .replace(ROOT_DARK, ":host(.dark)")
     .replace(ROOT, ":host")
+    .replace(REM, "calc(var(--cawco-rem)*$1)")
     .trim();
 }
