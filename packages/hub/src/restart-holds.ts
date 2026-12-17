@@ -8,8 +8,9 @@
  * beats, and the fence falls one quiet spell (`QUIET_MS`) after the last, so
  * an update whose agent died cannot leave it up.
  *
- * A call to a tool the hub finishes by itself ({@link RESUMABLE_CAWCO_TOOLS})
- * holds nothing and is never refused.
+ * A call that comes in while the fence stands waits the restart out
+ * ({@link waitsForHubRestart}); a call to a tool the hub finishes by itself
+ * ({@link RESUMABLE_CAWCO_TOOLS}) holds nothing and never waits.
  */
 import {
   HUB_RESTARTING,
@@ -31,18 +32,16 @@ const fenceStands = (): boolean => {
 };
 
 /**
- * Admits one call to `tool` for `actor`: the release to call when it has
- * answered, or the refusal when the fence stands.
+ * Counts one call to `tool` for `actor` while it runs: the release to call
+ * when it has answered. A call to a tool the hub finishes by itself holds
+ * nothing.
  */
 export function admitToolCall(
   tool: string,
   actor: string
-): { release: () => void } | { refused: string } {
+): { release: () => void } {
   if (RESUMABLE_CAWCO_TOOLS.has(tool)) {
     return { release: () => undefined };
-  }
-  if (fenceStands()) {
-    return { refused: HUB_RESTARTING };
   }
   const key = Symbol(tool);
   calls.set(key, `${tool}:${actor}`);
@@ -52,6 +51,30 @@ export function admitToolCall(
     },
   };
 }
+
+/**
+ * Whether a call to `tool` waits out the hub's restart: the fence stands and
+ * the tool is not one the hub finishes by itself. Read where a call comes in,
+ * before its key is taken (routes/mcp.ts, routes/delegation.ts): the call is
+ * answered 503, the hub away, and its machine's gateway sends it again under
+ * the same key until the next hub takes it (agent hub-away.ts), so a call
+ * that came in while the hub was restarting runs once, after the restart,
+ * and is never refused for it. Taken later, its key would be the call's and
+ * the next hub would answer it "not run again".
+ */
+export const waitsForHubRestart = (tool: string): boolean =>
+  !RESUMABLE_CAWCO_TOOLS.has(tool) && fenceStands();
+
+/** The answer to a call that waits out the hub's restart ({@link waitsForHubRestart}): 503, the hub away, in words for a caller that is no gateway. */
+export const hubRestartingAnswer = (id: unknown): Response =>
+  Response.json(
+    {
+      jsonrpc: "2.0",
+      id: id ?? null,
+      error: { code: -32_000, message: HUB_RESTARTING },
+    },
+    { status: 503, headers: { "Retry-After": "5" } }
+  );
 
 export function hubRestartReadiness(): RestartReadiness & { fenced: boolean } {
   const ids = [...calls.values()];

@@ -19,7 +19,7 @@ import {
   handedGateway,
   serveHanded,
 } from "./gateway-socket";
-import { HUB_AWAY_BOUND_MS, throughHubAway } from "./hub-away";
+import { HUB_AWAY_BOUND_MS, hubAwayNow, throughHubAway } from "./hub-away";
 import { PROOF_HEADER, proofHeaders } from "./hub-proof";
 import { fieldOf } from "./json-field";
 import { GATE_PATH, GATE_TOKEN_HEADER } from "./mcp-gate";
@@ -90,7 +90,7 @@ function throughDrops(
     const answer = await again();
     if ("away" in answer) {
       throw new Error(
-        `The CawCo hub could not be reached within ${HUB_AWAY_BOUND_MS / 1000} s to finish this answer (last: ${answer.away}).`,
+        `The CawCo hub could not be reached within ${RESTART_HOLD_MS / 1000} s to finish this answer (last: ${answer.away}).`,
         { cause: broke }
       );
     }
@@ -215,10 +215,19 @@ async function relayMcp(
       });
     }
   } else {
-    const answer = await throughHubAway(tryOnce, request.signal);
+    // A tool call waits out a whole restart of the hub's machine: the hub
+    // answers one that came in behind its restart's fence 503, before its
+    // key is taken (hub restart-holds.ts), then restarts.
+    const bound = keyed ? RESTART_HOLD_MS : HUB_AWAY_BOUND_MS;
+    const answer = await throughHubAway(
+      tryOnce,
+      request.signal,
+      undefined,
+      bound
+    );
     if ("away" in answer) {
       return new Response(
-        `The CawCo hub could not be reached within ${HUB_AWAY_BOUND_MS / 1000} s (last: ${answer.away}).`,
+        `The CawCo hub could not be reached within ${bound / 1000} s (last: ${answer.away}).`,
         { status: 502 }
       );
     }
@@ -230,7 +239,8 @@ async function relayMcp(
       ? throughDrops(
           response,
           response.body,
-          () => throughHubAway(tryOnce, request.signal),
+          () =>
+            throughHubAway(tryOnce, request.signal, undefined, RESTART_HOLD_MS),
           request.signal,
           `${request.method} ${incoming.pathname}`
         )
@@ -529,6 +539,9 @@ async function restartRoute(
   return Response.json({
     ...restartReadiness(supervisorHolds),
     fenced: fenced(),
+    // A call relayed now waits through the hub being away (hub-away.ts):
+    // what pi reads as a restart, not the hub's slowness (delegation.ts).
+    hubAway: hubAwayNow(),
   });
 }
 

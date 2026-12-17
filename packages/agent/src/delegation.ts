@@ -133,11 +133,19 @@ const throughAgentRestart = async (
   return answer;
 };
 
-/** Whether this machine's agent is restarting: its fence stands, or nothing answers on its gateway. */
+/**
+ * Whether this machine's agent or the hub is restarting: the agent's fence
+ * stands, a call it relays waits through the hub being away, or nothing
+ * answers on its gateway.
+ */
 const agentRestarting = async (): Promise<boolean> => {
   const read = await readWithin(5000, async (signal) => {
-    const answer = await fetch(harnessMcpUrl("/restart"), { signal });
-    return fieldOf(await answer.json(), "fenced") === true;
+    const said = await (
+      await fetch(harnessMcpUrl("/restart"), { signal })
+    ).json();
+    return (
+      fieldOf(said, "fenced") === true || fieldOf(said, "hubAway") === true
+    );
   }).catch(() => undefined);
   return read?.kind !== "answered" || read.value;
 };

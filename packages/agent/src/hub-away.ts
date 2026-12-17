@@ -72,14 +72,22 @@ const awayWords = (error: unknown): string =>
  * kept beside it, since a schedule alone does not know this process was
  * held.
  */
+/** The requests waiting through the hub being away now: what this machine's gateway says of the hub (mcp-oauth.ts `/restart`). */
+let waitingThrough = 0;
+
+/** Whether a request of this process waits through the hub being away right now: a restart of the hub, as its relayed calls see it. */
+export const hubAwayNow = (): boolean => waitingThrough > 0;
+
 export const throughHubAway = (
   tryOnce: () => Promise<Response>,
   stopped?: AbortSignal,
-  again: (status: number) => boolean = isHubAway
+  again: (status: number) => boolean = isHubAway,
+  /** The bound, when not {@link HUB_AWAY_BOUND_MS}: a tool call waits out a whole restart of the hub's machine (mcp-oauth.ts). */
+  boundMs: number = HUB_AWAY_BOUND_MS
 ): Promise<Response | { away: string }> => {
   // The bound is the hub's to use: time this process was held (a wait
   // that ran late) is given back, so a loop blocked here never spends it.
-  let deadline = Date.now() + HUB_AWAY_BOUND_MS;
+  let deadline = Date.now() + boundMs;
   /** The wait last begun, until the try after it reads how late it ran. */
   let waited: { at: number; ms: number } | undefined;
   const attempt = Effect.gen(function* () {
@@ -127,10 +135,29 @@ export const throughHubAway = (
       })
     )
   );
+  // Counted from the first away answer until the last try settles.
+  let counted = false;
+  const counting = attempt.pipe(
+    Effect.tapError(() =>
+      Effect.sync(() => {
+        if (!counted) {
+          counted = true;
+          waitingThrough += 1;
+        }
+      })
+    )
+  );
   return runPromise(
-    attempt.pipe(
+    counting.pipe(
       Effect.retry(waits),
-      Effect.catchTag("HubAway", ({ away }) => Effect.succeed({ away }))
+      Effect.catchTag("HubAway", ({ away }) => Effect.succeed({ away })),
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (counted) {
+            waitingThrough -= 1;
+          }
+        })
+      )
     )
   );
 };

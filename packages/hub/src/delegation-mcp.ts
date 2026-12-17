@@ -1228,12 +1228,6 @@ export function createDelegationMcp(options: {
         ? options.feedback.withLine(name, result)
         : result;
     const admitted = admitToolCall(name, binding ?? "unbound");
-    if ("refused" in admitted) {
-      return lined({
-        isError: true,
-        content: [{ type: "text", text: admitted.refused }],
-      });
-    }
     try {
       return lined(
         await options.callKeys.once(binding, name, callKey, () =>

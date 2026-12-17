@@ -511,7 +511,7 @@ import { HubRecord } from "./hub-record";
 import { hubRestarts } from "./hub-restart";
 import { hubHttpUrl } from "./hub-self";
 import type { AccountUse, AuthSocket, Forwarded } from "./hub-shapes";
-import { createHubTools, installBuild } from "./hub-tools";
+import { createHubTools, startInstalls } from "./hub-tools";
 import {
   BROWSER_ORIGIN,
   FOLDER_MOVE_ORIGIN,
@@ -2785,7 +2785,7 @@ export const createServer = (
       const machines = Array.isArray(input.machines)
         ? input.machines.filter((one): one is string => typeof one === "string")
         : [];
-      const built = await installBuild(buildCalls, machines);
+      const built = await startInstalls(buildCalls, machines);
       return built instanceof ElysiaStatus
         ? built.response.detail
         : machinesUpdatedWords(built);
