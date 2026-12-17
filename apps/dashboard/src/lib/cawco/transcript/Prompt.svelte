@@ -84,7 +84,12 @@
     IconTick,
   } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
-  import { dur, staggered } from "#lib/platform/motion/curves.svelte.js";
+  import {
+    appearOnMount,
+    dur,
+    staggered,
+  } from "#lib/platform/motion/curves.svelte.js";
+  import { track } from "#lib/platform/track.js";
   import { sessionProjectName } from "../home/home-state.svelte";
   import Markdown from "../Markdown.svelte";
   import MessageBody from "../MessageBody.svelte";
@@ -319,17 +324,15 @@
     questions?.length === 1 && !questions[0].multiSelect
   );
 
-  /**
-   * The question being answered: the one keyboard focus is in, and after a
-   * pick the first question still unanswered.
-   */
+  /** The question being answered, the one the card shows: several in one ask are answered one at a time. */
   let current = $state(0);
+  const last = $derived(current >= (questions?.length ?? 1) - 1);
 
   /**
-   * Each question's options are one kit option group (ui/option-group): one
-   * tab stop per question, the arrows moving inside it, a click, Space or
-   * the option's digit picking, Enter answering once every question has an
-   * answer. A digit is heard only while focus is in its question's group.
+   * A question's options are one kit option group (ui/option-group): one
+   * tab stop, the arrows moving inside it, a click, Space or the option's
+   * digit picking, Enter the foot's own press. A digit is heard only while
+   * focus is in the group.
    *
    * "Other" is one of its group's options, under a value no option label
    * can be, so the arrows and its digit reach it too.
@@ -347,12 +350,12 @@
     q.options.length > 3 || q.options.some((o) => !!o.description?.trim());
 
   /**
-   * Focus to a question's tab stop: the option it last left from, or its
+   * Focus to the question's tab stop: the option it last left from, or its
    * first; for a question with no options, its open field.
    */
-  async function focusQuestion(index: number): Promise<void> {
+  async function focusQuestion(): Promise<void> {
     await tick();
-    const stop = card?.querySelectorAll<HTMLElement>(QUESTION_STANDING)[index];
+    const stop = card?.querySelector<HTMLElement>(QUESTION_STANDING);
     (stop?.matches("[data-open-answer]")
       ? stop
       : stop?.querySelector<HTMLElement>('[tabindex="0"]')
@@ -363,7 +366,7 @@
   $effect(() => {
     if (untrack(() => handOn && questions)) {
       handOn = false;
-      focusQuestion(0);
+      focusQuestion();
     }
   });
 
@@ -378,7 +381,7 @@
     untrack(() => {
       const active = document.activeElement;
       if (active === null || active === document.body) {
-        focusQuestion(0);
+        focusQuestion();
       }
     });
   });
@@ -399,21 +402,36 @@
   });
 
   /**
-   * The digits move on to the first question still unanswered, and so does
-   * focus when it is in the card: 1, 2, 1, Enter answers three questions,
-   * as Space, Space, Space does from the chips.
+   * The card turns to question `index`, the keys with it when they are in
+   * the card. Own words already written for it stand open in their field.
    */
-  function advance(): void {
-    if (!questions) {
+  function turnTo(index: number): void {
+    const q = questions?.[index];
+    if (!q) {
       return;
     }
-    const next = questions.findIndex((q) => !isAnswered(q));
-    if (next === -1) {
+    const keys = !!card?.contains(document.activeElement);
+    turns += 1;
+    body?.scrollTo({ top: 0 });
+    current = index;
+    otherAt = q.options.length > 0 && otherPicked(q) ? index : null;
+    if (keys) {
+      focusQuestion();
+    }
+  }
+
+  /** On from a question answered: to the next, or the card's answer from the last (one left unanswered on the way comes up instead). */
+  function goOn(): void {
+    const q = questions?.[current];
+    if (!(answerable && q && isAnswered(q))) {
       return;
     }
-    current = next;
-    if (card?.contains(document.activeElement)) {
-      focusQuestion(next);
+    if (!last) {
+      turnTo(current + 1);
+    } else if (allAnswered) {
+      submitQuestion();
+    } else {
+      turnTo((questions ?? []).findIndex((one) => !isAnswered(one)));
     }
   }
 
@@ -435,7 +453,6 @@
     if (!(q && answerable && label)) {
       return;
     }
-    current = index;
     answers = { ...answers, [q.question]: label };
     // A picked option is the answer: the field's own goes back to waiting.
     if (otherAt === index) {
@@ -446,7 +463,9 @@
       submitQuestion();
       return;
     }
-    advance();
+    if (!last) {
+      turnTo(index + 1);
+    }
   }
 
   /** A multi-select's options, as its group holds them; the reader's own words stay among them. */
@@ -455,7 +474,6 @@
     if (!(q && answerable)) {
       return;
     }
-    current = index;
     const own = otherPicked(q) ? [others[q.question].trim()] : [];
     answers = {
       ...answers,
@@ -511,7 +529,6 @@
     if (!(q && answerable)) {
       return;
     }
-    current = index;
     otherAt = index;
     // Back to words already written: they are the answer again.
     writeOther(q, others[q.question] ?? "");
@@ -520,18 +537,16 @@
   }
 
   /**
-   * The keys the field's line answers: Enter sends or moves on to the next
-   * question still unanswered, Esc puts it down and hands focus back to its
-   * question's chips. Shift+Tab out of it reaches those chips on its own:
-   * they are the tab stop before it.
+   * The keys the field's line answers: Enter is the foot's press (on to the
+   * next question, or the card's answer), Esc puts it down and hands focus
+   * back to its question's chips. Shift+Tab out of it reaches those chips on
+   * its own: they are the tab stop before it.
    */
   function otherKey(event: KeyboardEvent): void {
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
-      if (otherAt !== null) {
-        focusQuestion(otherAt);
-      }
+      focusQuestion();
       otherAt = null;
       return;
     }
@@ -539,10 +554,9 @@
   }
 
   /**
-   * Enter in a field of the reader's own words: the card's answer once
-   * every question has one, else on to the next question still unanswered.
-   * A question with no options keys its open field with this alone: it has
-   * no choices for Esc to hand the focus back to.
+   * Enter in a field of the reader's own words: the foot's press. A question
+   * with no options keys its open field with this alone: it has no choices
+   * for Esc to hand the focus back to.
    */
   function ownEnter(event: KeyboardEvent): void {
     if (event.key !== "Enter" || event.shiftKey || event.isComposing) {
@@ -555,13 +569,7 @@
       denyBrowser();
       return;
     }
-    if (allAnswered) {
-      submitQuestion();
-      return;
-    }
-    // Focus is still in the field here, so `advance` carries it on.
-    advance();
-    otherAt = null;
+    goOn();
   }
 
   // A permission blocks the turn that asked it, so its answer must land exactly
@@ -636,37 +644,42 @@
   const disabledOf = (choice: Choice): boolean =>
     out ? !pendingOf(choice) : !reachable;
 
+  let card = $state<HTMLElement | null>(null);
+  let body = $state<HTMLElement | null>(null);
+  let context = $state<HTMLElement | null>(null);
   /**
-   * Which question is being answered, said where the eye is: a hairline
-   * rail on that question's lede, in the selection frame's ink, while
-   * focus is in the card's options. Every question's keycaps look alike, so
-   * with more than one question this is the one mark of where a digit
-   * lands. It moves as focus does (a pick moves it on), gliding as the
-   * house highlight's selection pill does; with reduced motion it is simply
-   * there.
+   * What the question's card can't do without, in px, for its height
+   * (theme.css `--spacing-question-room`): all of it but its context, and
+   * the three lines of context it never goes under (fewer, when the context
+   * is shorter). Null until it stands, and for an ask that is no question.
    */
-  const ledes = $state<HTMLElement[]>([]);
-  /** Focus is on one of the card's options. */
-  let choosing = $state(false);
-  let rail = $state<{ top: number; height: number } | null>(null);
+  let needs = $state<{ answer: number; read: number } | null>(null);
   $effect(() => {
-    const node = ledes[current];
-    if (!(node && choosing && questions && questions.length > 1)) {
-      rail = null;
+    const [node, scroller, read] = [card, body, context];
+    if (!(node && scroller && questions && !seated)) {
+      needs = null;
       return;
     }
+    // What changes its height by itself: the question it shows, its own-words field, the line under its buttons.
+    track([current, otherAt, waiting]);
     const measure = () => {
-      rail = { top: node.offsetTop, height: node.offsetHeight };
+      const lines =
+        3 * Number.parseFloat(getComputedStyle(read ?? scroller).lineHeight);
+      needs = {
+        answer:
+          node.offsetHeight -
+          scroller.clientHeight +
+          scroller.scrollHeight -
+          (read?.offsetHeight ?? 0),
+        read: Math.min(read?.scrollHeight ?? 0, lines),
+      };
     };
-    // Read now, and a change in the next frame (frameObserver): the rail is
-    // placed on it.
+    // Read now, and a change in the next frame (frameObserver): the card's width, and so its lines, with it.
     measure();
     const sizes = frameObserver(measure);
     sizes.observe(node);
     return () => sizes.disconnect();
   });
-
-  let card = $state<HTMLElement | null>(null);
   /**
    * The card's inline inset, on each of its parts (its title, its body and
    * its foot) rather than on the card, so a body that scrolls clips at the
@@ -676,10 +689,10 @@
    */
   const partInset = $derived(seated ? "" : "px-space-3");
   /**
-   * The body scrolls in the grown card alone, which stands as tall as the
-   * room over the pill allows, its edges fading only where there is more to
-   * scroll to (the kit's `kit-edge-fade-block`); seated in a thread it is as
-   * tall as it says, so it clips nothing and its rows draw their whole edge
+   * The body scrolls in the grown card alone, where it holds more than the
+   * card's room (a question's context gives way first), its edges fading
+   * only where there is more to scroll to (the kit's `kit-edge-fade-block`);
+   * seated in a thread it is as tall as it says, so it clips nothing and its rows draw their whole edge
    * on the thread's keyline.
    */
   const bodyScroll = $derived(
@@ -707,20 +720,13 @@
    */
   const bodyFoot = $derived(seated ? "" : "pt-space-2 pb-space-3");
 
-  /** Focus leaving a question: the rail stays only while it goes on to another of the card's. */
-  function leaveQuestion(event: FocusEvent): void {
-    choosing =
-      event.relatedTarget instanceof Element &&
-      !!card?.contains(event.relatedTarget) &&
-      !!event.relatedTarget.closest(QUESTION_STANDING);
-  }
-
-  /** Enter on an option: the card's answer, once every question has one. */
-  function enter(): void {
-    if (allAnswered) {
-      submitQuestion();
-    }
-  }
+  /** A question the card turned to fades up where the last one stood; the card's first comes up with the card. */
+  let turns = 0;
+  const turned = appearOnMount({
+    when: () => turns > 0,
+    motion: { over: "--duration-fast" },
+    reduced: { over: "--duration-fast" },
+  });
 
   function submitQuestion(): void {
     if (!(answerable && allAnswered)) {
@@ -869,15 +875,19 @@
 <!-- The grown shape is the surface (Composer draws it): the card is what
      stands in it, its title on top, its foot on the pill's top edge, and a
      long ask scrolls between the two. As tall as the room over the pill
-     allows (`--ask-max`, the composer's). -->
+     allows (`--ask-max`, the composer's); a question at most 40% of the
+     composer's column, or what its answer needs (`max-h-question-room`). -->
 <section
   data-prompt-shown={shown || undefined}
   data-slot="hitl"
   aria-label={cardLabel}
   class={[
     "group/hitl flex flex-col",
-    seated ? "pt-space-2" : "max-h-ask-max pt-space-3",
+    seated ? "pt-space-2" : "pt-space-3",
+    !seated && (questions ? "max-h-question-room" : "max-h-ask-max"),
   ]}
+  style:--ask-answer={needs ? `${needs.answer}px` : undefined}
+  style:--ask-read={needs ? `${needs.read}px` : undefined}
   ontouchcancel={() => {
     swipe = null;
   }}
@@ -1002,57 +1012,60 @@
         bodyScroll,
         bodyFoot,
         seated ? "coarse:pb-hit-reach" : "coarse:pb-space-4",
-        "group/body relative flex-auto min-h-0 min-w-0 opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
+        "relative flex flex-auto flex-col *:flex-none min-h-0 min-w-0 opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
       ]}
-      data-railed={questions.length > 1 || undefined}
+      bind:this={body}
       style:--part-delay={staggered(1)}
     >
-      <!-- The live question's rail, on its lede's inline edge. -->
-      {#if rail}
-        <span
-          data-slot="rail"
-          aria-hidden="true"
-          class="absolute top-0 {seated
-            ? 'start-0'
-            : 'start-space-3'} w-px bg-accent pointer-events-none motion-safe:transition-[translate,block-size] motion-safe:duration-(--duration-fast) motion-safe:ease-drawer"
-          style:block-size="{rail.height}px"
-          style:translate="0 {rail.top}px"
-        ></span>
-      {/if}
-      {#each questions as q, qi (q.question)}
+      <!-- Several questions are answered one at a time, each with its own
+           context: a pick brings up the next, Back the one before. -->
+      {#key current}
+        {@const qi = current}
+        {@const q = questions[qi]}
         {@const own = q.options.length}
         {@const list = listed(q)}
         {#if q.context?.trim()}
           <!-- What the person needs to answer, over the question it is for,
-               in the transcript's own words (MessageBody): the card covers
-               the transcript, so the background is read here. Long, it
-               scrolls in half the card's room (`max-h-ask-context`), the question
-               and its options under it staying where they are answered;
-               seated in a thread, nothing is capped. -->
+               in the transcript's own words (MessageBody). It gives way
+               first: long, it scrolls in what the question and its options
+               leave of the card, never under three lines
+               (`min-h-question-read`); seated in a thread, nothing is
+               capped. -->
           <div
+            bind:this={context}
             data-slot="context"
             class={[
-              "min-w-0 max-h-ask-context overflow-y-auto overscroll-contain kit-edge-fade-block group-data-railed/body:ps-space-2",
-              qi > 0 && "mt-space-2",
+              "min-w-0",
+              !seated &&
+                "flex-initial! min-h-question-read overflow-y-auto overscroll-contain kit-edge-fade-block",
             ]}
+            {@attach turned}
           >
             <MessageBody source={q.context} />
           </div>
         {/if}
-        <!-- Every lede of a several-question ask stands off the rail's edge
-             by the same step, railed or not, so nothing moves as the rail
-             does. -->
-        <p
-          data-slot="lede"
+        <div
           class={[
-            "type-body text-tx max-w-measure wrap-anywhere text-pretty group-data-railed/body:ps-space-2",
-            q.context?.trim() ? "mt-space-3" : qi > 0 && "mt-space-2",
+            "flex min-w-0 items-baseline justify-between gap-space-3",
+            q.context?.trim() && "mt-space-3",
           ]}
-          id="{claimId}-q{qi}"
-          bind:this={ledes[qi]}
+          {@attach turned}
         >
-          {q.question}
-        </p>
+          <p
+            data-slot="lede"
+            class="min-w-0 type-body text-tx max-w-measure wrap-anywhere text-pretty"
+            id="{claimId}-q{qi}"
+          >
+            {q.question}
+          </p>
+          {#if questions.length > 1}
+            <span
+              class="flex-none type-meta text-tx-2 tabular-nums"
+              data-slot="question-count"
+              >{elementAskWords.count(qi + 1, questions.length)}</span
+            >
+          {/if}
+        </div>
         <!-- An option's words and keycap: in a list, the label and the
              description under it on the row's text keyline, and the keycap
              at the row's end on the label's first line (the option row's
@@ -1109,19 +1122,13 @@
             aria-label={askWords.yourAnswerTo(q.question)}
             class="mt-space-2"
             disabled={!answerable}
-            onfocusin={() => {
-              current = qi;
-              choosing = true;
-            }}
-            onfocusout={leaveQuestion}
             oninput={(event) => writeOther(q, event.currentTarget.value)}
             onkeydown={ownEnter}
             placeholder={askWords.yourAnswer}
             value={others[q.question] ?? ""}
           />
         {:else}
-          <!-- One tab stop per question; focus in it makes it the one the
-             digits answer, and the rail moves to it. The options are the
+          <!-- The question's one tab stop. The options are the
              kit's option group (ui/option-group: a row of option chips, or
              in the list form one full-width row per option: its mark in the
              lead column, the words in the rest, which may shrink to nothing
@@ -1135,12 +1142,8 @@
             class="mt-space-2"
             layout={list ? "list" : "chips"}
             multiple={q.multiSelect}
-            onenter={enter}
-            onfocusin={() => {
-              current = qi;
-              choosing = true;
-            }}
-            onfocusout={leaveQuestion}
+            onenter={goOn}
+            {@attach turned}
             bind:value={
               () => pressedOf(q, qi),
               (labels) =>
@@ -1185,10 +1188,10 @@
             />
           {/if}
         {/if}
-      {/each}
+      {/key}
       {#if onScreen}
         <Button
-          class="mt-space-2"
+          class="mt-space-2 self-start"
           label={elementAskWords.answerOnScreen}
           onclick={() => openScreen(onScreen.artifact)}
           pending={opening}
@@ -1204,7 +1207,7 @@
       {#if presentation.detail}
         <p
           data-slot="detail"
-          class="mt-space-2 type-body text-tx-2 whitespace-pre-line wrap-anywhere text-pretty group-data-railed/body:ps-space-2"
+          class="mt-space-2 type-body text-tx-2 whitespace-pre-line wrap-anywhere text-pretty"
         >
           {presentation.detail}
         </p>
@@ -1225,18 +1228,29 @@
         style:--part-delay={staggered(2)}
       >
         {#if !(pressAnswers || onScreen)}
-          <!-- Several questions or picks: the one act sends them. -->
+          <!-- Several questions or picks: the one act goes on to the next,
+               and sends them all from the last. -->
           <Button
             {primary}
             fit="prompt-wide"
-            disabled={disabledOf("answer") || !(out || allAnswered)}
+            disabled={disabledOf("answer") ||
+              !(out || isAnswered(questions[current]))}
             failed={failedOf("answer")}
-            label="Answer"
-            onclick={submitQuestion}
+            label={last ? "Answer" : askWords.nextQuestion}
+            onclick={goOn}
             pending={pendingOf("answer")}
             pendingLabel="Answering…"
             size="sm"
           />
+          {#if current > 0}
+            <Button
+              disabled={out}
+              label={askWords.previousQuestion}
+              onclick={() => turnTo(current - 1)}
+              size="sm"
+              variant="neutral"
+            />
+          {/if}
         {/if}
         {@render wait()}
       </div>

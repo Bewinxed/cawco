@@ -25,6 +25,7 @@
     type ParkedPick,
     parkedId,
   } from "@cawco/core/parked";
+  import type { UserQuestion } from "@cawco/core/session-messages";
   import { parkedWords } from "@cawco/core/words/parked";
   import { untrack } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
@@ -40,12 +41,12 @@
   import DirectionStandIn from "./fixtures/DirectionStandIn.svelte";
   import type { ComposerAsk } from "./grown-ask.svelte";
   import ParkedRecord from "./ParkedRecord.svelte";
-  import { createCall, QUEUED_QUESTION } from "./parked-fixtures";
+  import { createCall } from "./parked-fixtures";
 
   let {
     items,
     settled = [],
-    question = false,
+    questions = [],
     drawing = "drawn",
     picked = null,
     minimized = false,
@@ -56,8 +57,8 @@
     items: ParkedItem[];
     /** Picks already answered: each record stands at its call in the turns. */
     settled?: ParkedItem[];
-    /** The agent's question waits too: it holds its turn, so it comes up ahead of the picks. */
-    question?: boolean;
+    /** What the agent asks, one ask of one or more questions: it holds its turn, so it comes up ahead of the picks. */
+    questions?: UserQuestion[];
     /** How the graph's stage draws each direction. */
     drawing?: "drawn" | "loading" | "failed";
     /** A direction picked on the graph while the pick stands here, by its name. */
@@ -179,7 +180,7 @@
   }
 
   /** The agent's question still waits: it comes up first. */
-  const questionWaits = $derived(question && !asked.has("q"));
+  const questionWaits = $derived(questions.length > 0 && !asked.has("q"));
 
   const ask = $derived.by((): ComposerAsk | null => {
     const [first] = waiting;
@@ -238,24 +239,12 @@
         instanceId: SESSION,
         requestId: "r-question",
         toolName: "AskUserQuestion",
-        input: {
-          questions: [
-            {
-              question: QUEUED_QUESTION,
-              header: "Nightly",
-              multiSelect: false,
-              options: [
-                { label: "Ship it now", description: "" },
-                { label: "Wait for the checks", description: "" },
-              ],
-            },
-          ],
-        },
+        input: { questions },
         presentation: {
           asker: AGENT,
           changes: [],
           fields: [],
-          summary: QUEUED_QUESTION,
+          summary: questions[0].question,
         },
       },
     };

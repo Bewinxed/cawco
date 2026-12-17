@@ -162,7 +162,7 @@ const canvasFields = {
   ),
 };
 
-/** What a malformed body was refused for, in the tool's words with its valid shape: never the validator's own text (design graph G3). */
+/** What a session's malformed call was refused for, in the tool's words with its valid shape: never the validator's own text (design graph G3), and never said to the person (routes.ts). */
 export const SHAPES = {
   create: CREATE_SHAPE,
   update:
@@ -336,7 +336,8 @@ export const sheetBody = t.Object({
       changes: t.Array(
         t.Object({
           plan: t.String({ minLength: 1 }),
-          step: t.String({ minLength: 3, pattern: "^--" }),
+          // A token, a typed value or a removal (core stage-tune.ts `manualStep`, `removeStep`): the stage reads it against its plan and refuses one change at a time.
+          step: t.String({ minLength: 1 }),
         }),
         { minItems: 1 }
       ),

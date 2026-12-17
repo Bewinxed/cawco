@@ -1395,6 +1395,7 @@
           inert={!grown.askShown}
           bind:this={grown.askPanel}
           style:--ask-base="{grown.askBox.base}px"
+          style:--ask-column="{grown.askBox.column}px"
           style:--ask-max="{grown.askBox.max}px"
         >
           {#key askIdOf(grown.drawnAsk)}

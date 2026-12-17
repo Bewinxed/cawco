@@ -2521,6 +2521,16 @@
   --spacing-ask-indent-in: var(--ask-indent-in);
   /* cawco/transcript/ParkedPrompt.svelte, cawco/transcript/Prompt.svelte */
   --spacing-ask-max: var(--ask-max);
+  /* cawco/transcript/Prompt.svelte: a question stands at most at the recap card's share of the composer's column (`--ask-column` less the tray row, Composer), so the conversation stays in view and a long context scrolls; past it only by what its answer needs (`--ask-answer`) and three lines of its context (`--ask-read`), and never past the room over the pill */
+  --spacing-question-room: min(
+    var(--ask-max),
+    max(
+      calc(var(--pane-share) * (var(--ask-column) - var(--tray-row))),
+      calc(var(--ask-answer, 0px) + var(--ask-read, 0px))
+    )
+  );
+  /* cawco/transcript/Prompt.svelte: the least of a question's context that shows */
+  --spacing-question-read: var(--ask-read, 0px);
   /* cawco/project/ProjectPage.svelte */
   --spacing-ask-w: min(
     calc(var(--spacing) * 95),
@@ -3159,7 +3169,7 @@
   --spacing-waiting-room: var(--waiting-room);
   /* cawco/transcript/RecapCard.svelte: at most 40% of the composer's column, so the conversation stays in view over it and a longer recap scrolls inside, folded under the last whole row that fits (recap-fold.ts; the owner's pick, 2026-12-16: "About 40% of the pane"); and never more than the room over what it stands on (`--recap-rise`, Composer), less the step its row keeps under it (Composer `cards`) and the same step clear of the column's top, so its ring and shadow stand inside the pane, and less what the transcript stands over the card (`--recap-over`: the way back to the latest row, the lines over it) */
   --spacing-recap-room: min(
-    40cqh,
+    calc(var(--pane-share) * 100cqh),
     calc(
       100cqh - var(--recap-rise) - 2 * var(--spacing-space-3) -
         var(--recap-over, 0px)
