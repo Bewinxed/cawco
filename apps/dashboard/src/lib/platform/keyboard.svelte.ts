@@ -14,6 +14,13 @@
  * for Android) the window shrinks, the shell's foot comes up with it, and
  * the figure is 0.
  *
+ * What it is measured against. The shell, as tall as the layout viewport
+ * (`100dvh`), and never `innerHeight`. On an iPhone that is the part of the
+ * page the window shows, cut at the page's end (WKWebViewIOS
+ * `_createVisibleContentRectUpdate`): a page panned 396px over the keyboard
+ * read 416 of 812 with the layout as tall as ever, which passed for the
+ * platform having made the room.
+ *
  * Where it goes. On the boxes on the screen's foot that hold the field being
  * typed in, and on the boxes beside them that stand clear of what stands on
  * that foot (`data-keyboard-clear`: the transcript), as `--keyboard-overlap`,
@@ -34,13 +41,25 @@
  * keyboard: the composer rode that scroll behind the keys, and the top bar
  * and a card's head went off the top. A box that stands on the keyboard by
  * itself says so (`data-keyboard-rides`), and a field in it takes the focus
- * with no scroll: taken by a tap or by script, it is focused again with
- * `preventScroll` inside the focus event, which WebKit takes as the focus's
- * own options while its keyboard is not yet up (WebPage `elementDidRefocus`
- * replaces the focus update it has not yet sent), so
- * `_zoomToRevealFocusedElement` scrolls nothing for it; a focus already held
- * fires no events. Elsewhere a field keeps the platform's scroll, and the
- * figure is what that scroll leaves.
+ * with no scroll: focused again with `preventScroll` before WebKit sends the
+ * focus on to its keyboard, which takes the options said last (WebPage
+ * `elementDidRefocus` replaces the update not yet sent).
+ *
+ * Last is after the caret. A press focuses the field and then places the
+ * caret in it, and placing a caret focuses its field again, with the options
+ * a focus has by default (FrameSelection `setFocusedElementIfNeeded`, then
+ * FocusController `setFocusedElement`): a `preventScroll` said in the focus's
+ * own event was undone by the press it came from, and Safari panned every
+ * time. So it is said where nothing places a caret after it and the focus is
+ * still to be sent: at the window, as the event that brought the focus ends
+ * (WebKit sends it as the click ends, `completeSyntheticClick`), and, with a
+ * keyboard up already (its ↑ ↓, a script's move to the next field), in the
+ * delivery of the frame that sends it (`updateRendering`). With none up, it
+ * is never said in a frame of its own: the focus would no longer count as
+ * the person's, and no keyboard would come.
+ *
+ * Elsewhere a field keeps the platform's scroll, which makes the keyboard's
+ * room itself, and the figure is what that scroll leaves.
  *
  * The VirtualKeyboard API (Chromium's) reports the keyboard only where the
  * page gives up the platform's room (`overlaysContent`), which Chrome for
@@ -48,12 +67,16 @@
  */
 import { untrack } from "svelte";
 import type { Attachment } from "svelte/attachments";
+import { frameObserver } from "./frame-observer";
 import { raisesKeyboard } from "./raises-keyboard";
 
 const VAR = "--keyboard-overlap";
 const ON = "data-on-keyboard";
 /** Until a keyboard is read: the screen's inset, where the box stood. */
 const UNREAD = "env(safe-area-inset-bottom)";
+
+/** The events a person's press ends in, any of which can bring a field the focus. */
+const ENDS = ["click", "pointerup", "touchend"] as const;
 
 /** The boxes on the screen's foot that hold `field`, innermost first. */
 function footBoxes(field: Element | null): HTMLElement[] {
@@ -87,11 +110,11 @@ const focusedNow = (): Element | null =>
   document.activeElement === document.body ? null : document.activeElement;
 
 class SoftKeyboard {
-  /** The keyboard's height over the window, px, wherever the page stands under it; 0 with none. */
+  /** The keyboard's height over the shell, px, wherever the page stands under it; 0 with none. */
   height = $state(0);
-  /** How much of the window's foot the keyboard covers past the platform's room, px; 0 with none. */
+  /** How much of the shell's foot the keyboard covers, px; 0 with none, or where the platform made the room or panned the page over it. */
   inset = $state(0);
-  /** The platform made the keyboard's room itself: the window shrank while the keys were taken. */
+  /** The platform made the keyboard's room itself: the layout shrank while the keys were taken. */
   roomed = $state(false);
   /** What has the focus: a field, or the frame a page's own field is in. */
   focused = $state.raw<Element | null>(null);
@@ -106,22 +129,16 @@ class SoftKeyboard {
   }
 
   /**
-   * `--keyboard-overlap` as written: the figure read, the platform's room's
-   * 0, or the screen's inset until a keyboard is read.
+   * `--keyboard-overlap` as written: the figure read while a keyboard is up,
+   * the screen's inset until one is.
    */
   get overlap(): string {
-    if (this.inset > 0) {
-      return `${this.inset}px`;
-    }
-    return this.roomed ? "0px" : UNREAD;
+    return this.up ? `${this.inset}px` : UNREAD;
   }
 
   /** {@link overlap} in px, over the screen's inset as `rest` read it: where a box on the keyboard comes to stand. */
   overlapOver(rest: number): number {
-    if (this.inset > 0) {
-      return this.inset;
-    }
-    return this.roomed ? 0 : rest;
+    return this.up ? this.inset : rest;
   }
 }
 
@@ -142,8 +159,8 @@ export const keyboardRoom: Attachment<HTMLElement> = (shell) => {
   let on: HTMLElement[] = [];
   /** Those and the boxes that stand clear of them: each carries the figure. */
   let holding: HTMLElement[] = [];
-  /** The window's height as the keys were taken, a keyboard not yet up. */
-  let rest = window.innerHeight;
+  /** The shell's height as the keys were taken, a keyboard not yet up. */
+  let rest = shell.offsetHeight;
 
   const write = () => {
     const field = document.activeElement;
@@ -184,13 +201,12 @@ export const keyboardRoom: Attachment<HTMLElement> = (shell) => {
     const zoomed = Math.abs(viewport.scale - 1) > 0.01;
     const foot = viewport.offsetTop + viewport.height;
     softKeyboard.foot = Math.round(foot);
+    const stands = shell.getBoundingClientRect();
     const height = zoomed
       ? 0
-      : Math.max(0, Math.round(window.innerHeight - viewport.height));
-    const inset = zoomed
-      ? 0
-      : Math.max(0, Math.round(shell.getBoundingClientRect().bottom - foot));
-    const roomed = keysTaken() && window.innerHeight < rest;
+      : Math.max(0, Math.round(stands.height - viewport.height));
+    const inset = zoomed ? 0 : Math.max(0, Math.round(stands.bottom - foot));
+    const roomed = keysTaken() && Math.round(stands.height) < rest;
     if (
       inset !== softKeyboard.inset ||
       roomed !== softKeyboard.roomed ||
@@ -206,20 +222,56 @@ export const keyboardRoom: Attachment<HTMLElement> = (shell) => {
   /** The focus moved: on the document, or into a page's frame, which is told on the window alone. */
   const taken = () => {
     if (!softKeyboard.up) {
-      rest = window.innerHeight;
+      rest = shell.offsetHeight;
     }
     softKeyboard.focused = focusedNow();
     measure();
     write();
   };
 
-  const refocus = (event: FocusEvent) => {
-    const field = riding(event.target);
-    if (field && event.type === "focusin") {
-      // Taken again with the scroll left out (see above).
-      field.focus({ preventScroll: true });
+  /** The riding field the focus last came to, until the frame that sends it on. */
+  let fresh: HTMLElement | null = null;
+  /** The field that has the focus takes it again with the scroll left out (see above). */
+  const hold = (field: HTMLElement) => field.focus({ preventScroll: true });
+  const sending = frameObserver(() => undefined, {
+    read: () => {
+      const field = fresh;
+      fresh = null;
+      if (field && field === document.activeElement && softKeyboard.up) {
+        hold(field);
+      }
+    },
+  });
+
+  const moved = (event: FocusEvent) => {
+    if (event.type === "focusin") {
+      fresh = riding(event.target);
+      if (fresh) {
+        // At once, for a focus no event of its own ends (a long press).
+        hold(fresh);
+        if (!sending.readInFrame()) {
+          sending.readNext();
+        }
+      }
     }
     taken();
+  };
+
+  /**
+   * The end of an event that can bring the focus: one that came in it, or a
+   * click in the field itself, which focuses a field that had the focus and
+   * no keyboard with no focus event. Any other press leaves a held focus as
+   * it is: said again there, it would bring the keyboard up.
+   */
+  const ended = (event: Event) => {
+    const field = riding(document.activeElement);
+    const pressed =
+      event.type === "click" &&
+      event.target instanceof Node &&
+      field?.contains(event.target);
+    if (field && (field === fresh || pressed)) {
+      hold(field);
+    }
   };
 
   viewport.addEventListener("resize", measure);
@@ -227,8 +279,11 @@ export const keyboardRoom: Attachment<HTMLElement> = (shell) => {
   window.addEventListener("resize", measure);
   window.addEventListener("blur", taken);
   window.addEventListener("focus", taken);
-  document.addEventListener("focusin", refocus);
-  document.addEventListener("focusout", refocus);
+  document.addEventListener("focusin", moved);
+  document.addEventListener("focusout", moved);
+  for (const type of ENDS) {
+    window.addEventListener(type, ended);
+  }
   // Read and written outside the attachment's own run, which would run
   // again on what it writes.
   untrack(() => {
@@ -241,8 +296,12 @@ export const keyboardRoom: Attachment<HTMLElement> = (shell) => {
     window.removeEventListener("resize", measure);
     window.removeEventListener("blur", taken);
     window.removeEventListener("focus", taken);
-    document.removeEventListener("focusin", refocus);
-    document.removeEventListener("focusout", refocus);
+    document.removeEventListener("focusin", moved);
+    document.removeEventListener("focusout", moved);
+    for (const type of ENDS) {
+      window.removeEventListener(type, ended);
+    }
+    sending.disconnect();
     for (const box of holding) {
       box.style.removeProperty(VAR);
       box.removeAttribute(ON);
