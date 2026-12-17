@@ -54,8 +54,6 @@ export interface DockFootParts {
 export class DockFoot {
   panel = $state(0);
   lift = $state(0);
-  /** The plan's ring's width: the delegate tray's row keeps clear of it. */
-  ringWidth = $state(0);
   readonly measurePanel = frameSize(
     (node: HTMLElement) => node.clientHeight,
     (value) => {
@@ -66,12 +64,6 @@ export class DockFoot {
     (node: HTMLElement) => node.clientHeight,
     (value) => {
       this.lift = value;
-    }
-  );
-  readonly measureRing = frameSize(
-    (node: HTMLElement) => node.clientWidth,
-    (value) => {
-      this.ringWidth = value;
     }
   );
   readonly #parts: DockFootParts;
