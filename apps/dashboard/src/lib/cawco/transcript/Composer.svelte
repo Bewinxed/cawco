@@ -1627,7 +1627,7 @@
               aria-label={ask.kind === "parked"
                 ? parkedWords.minimizedLabel(ask.asker, summary)
                 : `Show the question from ${ask.asker}: ${summary}`}
-              class="press-tint hitbox pointer-coarse:hitbox:touch-area focus-inset flex min-h-row-compact w-full min-w-0 items-center gap-space-2 rounded-xs border-none bg-transparent p-0 type-label text-caution"
+              class="press-tint hitbox pointer-coarse:hitbox:touch-area focus-inset flex min-h-row-compact w-full min-w-0 items-center gap-space-2 rounded-xs border-none bg-transparent p-0 type-label text-needs"
               onclick={() => grown.restoreAsk()}
               type="button"
               bind:this={grown.askedChip}
