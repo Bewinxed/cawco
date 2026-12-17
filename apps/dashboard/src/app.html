@@ -71,16 +71,20 @@
       just the visual one (`interactive-widget=resizes-content`), so the
       shell's and the sheets' `100dvh` and a box held by `bottom: 0` take
       the room it leaves as it moves: Chrome for Android since 108, Firefox
-      for Android since 133, WebKit from iOS 27.3 (WebKit bug 259770). An
-      engine that does not read the key ignores it, and its keyboard covers
-      the screen's foot while Safari pans to the field.
+      for Android since 133. An iPhone gets `resizes-visual` instead (the
+      script below): its keyboard covers the screen's foot, and the page
+      makes the room on the keyboard's own curve (platform/keyboard.svelte.ts).
+      Until iOS 27.3 that is all it does, whatever is asked (WebKit bug
+      259770), and there the layout would shrink in one step, ahead of a
+      keyboard still rising.
     -->
     <meta
       content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
       name="viewport"
     />
     <!--
-      No field zooms the app on an iPhone or iPad. iOS zooms the whole page
+      The keyboard's room on an iPhone or iPad, asked for as above. And no
+      field zooms the app there. iOS zooms the whole page
       to a field under 16px as it takes the focus, and holds that zoom after
       the keyboard goes. The app's own fields are 16px, but a page previewed
       in a pane is someone else's, and a small field there zoomed all of
@@ -92,7 +96,7 @@
       viewport's limits for a pinch since iOS 10 ("users can now
       pinch-to-zoom even when a website sets user-scalable=no", Apple's
       iOS 10 release notes); a Home Screen app may hold a pinch to it.
-      So iOS alone gets the cap, read by
+      So iOS alone gets both, read by
       `navigator.standalone`, which only iOS's WebKit has: Chrome for
       Android holds a pinch to `maximum-scale`, and zooms to no field.
     -->
@@ -100,7 +104,7 @@
       "use strict";
       if ("standalone" in navigator) {
         const viewport = document.querySelector('meta[name="viewport"]');
-        viewport.content = `${viewport.content}, maximum-scale=1`;
+        viewport.content = `${viewport.content.replace("resizes-content", "resizes-visual")}, maximum-scale=1`;
       }
     </script>
     <title>CawCo</title>
@@ -123,8 +127,8 @@
       beside the prefixed one (Apple's "Supported Meta Tags"), and a page with
       the unprefixed one alone opened in Safari's bars on iOS 18.3
       (grafana/grafana#100071). The status bar is `default`: iOS draws it opaque and lays the
-      page below it in either scheme, coloured from `theme-color`, which
-      ScreenEdges keeps on the bar as drawn; `black-translucent` would put
+      page below it in either scheme, coloured from the page's top edge
+      (cawco/ScreenEdges); `black-translucent` would put
       white status text over the light scheme's bar. The touch icon is the
       180 px opaque square iOS masks itself; the title is the name under it.
       No service worker and no push: installed, the board is this same page.

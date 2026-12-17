@@ -474,7 +474,7 @@ export class GrownShape {
       return;
     }
     this.#pose = { ...this.#pose, base };
-    this.paint();
+    this.#stand();
   }
 
   /** A morph let go where it stands: drawn still there, its cue called off. */
@@ -564,7 +564,7 @@ export class GrownShape {
     if (!motionOk.current || ms <= 0 || Math.abs(from - to) <= 0.5) {
       beforeLand?.();
       this.#pose = { ...this.#pose, [part]: to };
-      this.paint();
+      this.#stand();
       return Promise.resolve(false);
     }
     const laid = Math.max(from, to);
@@ -638,7 +638,7 @@ export class GrownShape {
         beforeLand?.();
         this.#endGlide();
         this.#pose = { ...this.#pose, [part]: to };
-        this.paint();
+        this.#stand();
         return true;
       },
       () => false
@@ -1096,6 +1096,19 @@ export class GrownShape {
       el.style.clipPath = sunk ? PILL_CUT : this.#cut(pose, box());
     }
     return drawn.height;
+  }
+
+  /**
+   * Painted where it stands now, its drop with it if it is in. The drop is
+   * as solid as the page: left at the height a glide down set out from, it
+   * stood over the conversation above the card, the tabs too (a question's
+   * card on a phone, the keyboard up).
+   */
+  #stand(): void {
+    this.paint();
+    if (this.#drop.hasAttribute("data-settled")) {
+      this.#settle();
+    }
   }
 
   /** The drop, once it stands grown: drawn here, once, and faded in. */
