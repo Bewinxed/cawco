@@ -436,7 +436,7 @@
       )}
     >
       {#if drawn === "rail"}
-        <div class="flex w-rail max-w-full flex-col gap-space-1">
+        <div class="flex w-rail max-w-full flex-col gap-inside">
           <SectionHeader hue="var(--color-tx-2)" label="Running">
             {#snippet right()}
               <Badge variant="outline">{RUNNING.length}</Badge>
