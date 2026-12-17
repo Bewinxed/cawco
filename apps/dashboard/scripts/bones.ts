@@ -1,7 +1,11 @@
 /**
  * Captures the kit's skeletons (SkeletonOf) at build time: starts this
  * dashboard's `vite dev` on a free port, opens /dev/bones (every piece drawn
- * by its fixture) in headless Chromium, and stops the server.
+ * by its fixture) in headless Chromium, and stops the server. The pieces
+ * are read in parallel, as many at once as the machine has cores
+ * (`availableParallelism`), each piece under each viewport on a fresh page
+ * of its own: read in one page, one viewport after another, the whole set
+ * took 23 to 49 minutes.
  *
  * A piece's layout depends on its box's width and on the viewport's media
  * (a row's least height is 44px under a phone's width or a coarse pointer
@@ -37,9 +41,10 @@
  */
 
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { fileURLToPath } from "node:url";
 import { Glob } from "bun";
-import { chromium } from "playwright-core";
+import { chromium, type Page } from "playwright-core";
 import { createServer } from "vite";
 import type {
   CaptureSet,
@@ -128,9 +133,10 @@ if (!origin) {
 // unthrottled: a piece that settles a frame after each width (Piece
 // `settle`) waits for frames at every width it is read at, which at the
 // display's 60 a second took minutes a piece. The frame rate limit and vsync
-// off are not enough in the new headless mode (59 frames a second
-// measured); with every compositor stage run before each draw, it gave
-// 43,000.
+// off give about 240 a second. Running every compositor stage before each
+// draw besides gave 43,000 on a blank page, but no frame at all on the
+// views editor's (its reply field's autosize waits a frame, which never
+// came), so it is left off.
 // The installer is playwright-core's own: `bunx playwright` ran another
 // package's Playwright (boneyard-js's), whose Chromium revision this
 // playwright-core did not launch when the two versions parted.
@@ -147,51 +153,172 @@ if (!existsSync(chromium.executablePath())) {
 }
 const browser = await chromium.launch({
   channel: "chromium",
-  args: [
-    "--disable-frame-rate-limit",
-    "--disable-gpu-vsync",
-    "--run-all-compositor-stages-before-draw",
-  ],
+  args: ["--disable-frame-rate-limit", "--disable-gpu-vsync"],
 });
-try {
-  const read: Record<string, PieceCapture>[] = [];
-  for (const { media, viewport, touch, to } of VIEWPORTS) {
-    const page = await browser.newPage({
-      viewport: { width: viewport, height: 900 },
-      hasTouch: touch,
-    });
-    const address = new URL("dev/bones", origin);
-    if (named.length) {
-      address.searchParams.set("pieces", named.join(","));
-    }
-    await page.goto(address.href, {
-      waitUntil: "networkidle",
-    });
-    await page.waitForFunction(() => window.__bonesCapture !== undefined);
-    await page.evaluate(() => document.fonts.ready);
-    const holds = await page.evaluate(
-      (query) => query === null || matchMedia(query).matches,
-      media
-    );
-    if (!holds) {
-      throw new Error(`The capture's page does not match ${media}`);
-    }
-    read.push(
-      await page.evaluate(
-        async ([a, b]) => (await window.__bonesCapture?.(a, b)) ?? {},
-        [NARROWEST, to] as const
-      )
-    );
-    await page.close();
+/** The page every piece is drawn on. */
+const BENCH = new URL("dev/bones", origin).href;
+
+/** One of {@link VIEWPORTS}, by its place in it. */
+type Viewport = (typeof VIEWPORTS)[number];
+
+/**
+ * How many pages load at once. The dev server answers each page's
+ * thousand-odd module requests: every page loading at once (one a core)
+ * kept each past its 30 seconds, and one at a time the loads, not the
+ * reads, took most of the run.
+ */
+const LOADS_AT_ONCE = 6;
+/** The loads under way, and those waiting for one of them to end. */
+let loads = 0;
+const waiting: (() => void)[] = [];
+
+/** A page of /dev/bones under `viewport` drawing `drawn` (every piece where none is named), opened once fewer than {@link LOADS_AT_ONCE} others are loading. */
+async function openBench(
+  viewport: Viewport,
+  drawn: readonly string[] = []
+): Promise<Page> {
+  if (loads >= LOADS_AT_ONCE) {
+    await new Promise<void>((go) => waiting.push(go));
   }
-  const desk = read.at(-1) ?? {};
-  const missing = named.filter((name) => !(name in desk));
+  loads += 1;
+  try {
+    return await loadBench(viewport, drawn);
+  } finally {
+    loads -= 1;
+    waiting.shift()?.();
+  }
+}
+
+/** How long a page stands with nothing in it changing before it is read: a piece that draws once something it loads has landed (Caw's canvas, a frame after Rive's runtime) has drawn by then. */
+const STILL_MS = 500;
+
+/** A page of /dev/bones under `viewport` drawing `drawn`, its capture installed, its fonts and pictures loaded and nothing in it changing. */
+async function loadBench(
+  viewport: Viewport,
+  drawn: readonly string[]
+): Promise<Page> {
+  const page = await browser.newPage({
+    viewport: { width: viewport.viewport, height: 900 },
+    hasTouch: viewport.touch,
+  });
+  const address = new URL(BENCH);
+  if (drawn.length) {
+    address.searchParams.set("pieces", drawn.join(","));
+  }
+  await page.goto(address.href, {
+    waitUntil: "networkidle",
+  });
+  await page.waitForFunction(() => window.__bonesCapture !== undefined);
+  // Its fonts, its pictures, and then nothing in it changing for
+  // STILL_MS: a piece read before what it loads has drawn draws no bone for
+  // it (Caw on the empty board).
+  const stood = await page.evaluate(async (still) => {
+    await document.fonts.ready;
+    // A lazy picture out of view never loads, so its decode never ends.
+    await Promise.all(
+      [...document.images]
+        .filter((one) => one.loading !== "lazy")
+        .map((one) => one.decode().catch(() => undefined))
+    );
+    return await new Promise<boolean>((done) => {
+      const watch = new MutationObserver(() => {
+        clearTimeout(quiet);
+        quiet = setTimeout(landed, still);
+      });
+      const landed = () => {
+        watch.disconnect();
+        clearTimeout(never);
+        done(true);
+      };
+      let quiet = setTimeout(landed, still);
+      const never = setTimeout(() => {
+        watch.disconnect();
+        clearTimeout(quiet);
+        done(false);
+      }, still * 10);
+      watch.observe(document.body, {
+        attributes: true,
+        characterData: true,
+        childList: true,
+        subtree: true,
+      });
+    });
+  }, STILL_MS);
+  if (!stood) {
+    console.error(`bones: ${drawn.join(", ")} kept changing`);
+  }
+  const holds = await page.evaluate(
+    (query) => query === null || matchMedia(query).matches,
+    viewport.media
+  );
+  if (!holds) {
+    throw new Error(`The capture's page does not match ${viewport.media}`);
+  }
+  return page;
+}
+
+/** Whether the command line asks for the piece named `name`: each piece named, with its empty state; every piece where none is named. */
+const asked = (name: string): boolean =>
+  named.length === 0 ||
+  named.some((one) => name === one || name === `${one}.empty`);
+
+try {
+  // The pieces on the page, as its boxes name them.
+  const first = await openBench(VIEWPORTS[0]);
+  const pieces = (
+    await first.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>("[data-bones-piece]")].map(
+        (box) => box.dataset.bonesPiece ?? ""
+      )
+    )
+  ).filter((name) => name !== "" && asked(name));
+  await first.close();
+  const missing = named.filter((one) => !pieces.includes(one));
   if (missing.length) {
     throw new Error(
       `No fixture on /dev/bones is named ${missing.map((n) => `"${n}"`).join(", ")}`
     );
   }
-  for (const [name, wide] of Object.entries(desk)) {
+  // Every piece under every viewport, a viewport's pieces together, so a
+  // page reads one viewport's pieces until they run out.
+  const jobs = VIEWPORTS.flatMap((_, k) => pieces.map((name) => ({ k, name })));
+  const read: Record<string, PieceCapture>[] = VIEWPORTS.map(() => ({}));
+  /**
+   * One page at a time of the pool's: the next piece, each on a page of its
+   * own, so what a piece reads never hangs on which pieces a page read
+   * before it (views-editor drew other layers after other pieces' sweeps).
+   */
+  const worker = async () => {
+    for (let job = jobs.shift(); job; job = jobs.shift()) {
+      const viewport = VIEWPORTS[job.k];
+      if (!viewport) {
+        continue;
+      }
+      const page = await openBench(viewport, [job.name]);
+      try {
+        Object.assign(
+          read[job.k] ?? {},
+          await page.evaluate(
+            async ([a, b, name]) =>
+              (await window.__bonesCapture?.(a, b, [name])) ?? {},
+            [NARROWEST, viewport.to, job.name] as const
+          )
+        );
+      } finally {
+        await page.close();
+      }
+    }
+  };
+  // One page a core: each reads its piece on its own renderer's thread.
+  const pages = Math.max(1, Math.min(availableParallelism(), jobs.length));
+  await Promise.all(Array.from({ length: pages }, worker));
+  const desk = read.at(-1) ?? {};
+  // In the page's order, whichever page read each piece first.
+  for (const name of pieces) {
+    const wide = desk[name];
+    if (!wide) {
+      continue;
+    }
     // A viewport that draws the piece as the desk does at every width it
     // reads adds nothing: the desk's reading holds there too.
     const sets: CaptureSet[] = VIEWPORTS.flatMap(({ media }, k) => {

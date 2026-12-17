@@ -113,7 +113,7 @@
        a step long (`fade-len-2`), so the last whole row over the fold
        reads whole. -->
   <RecapRecords
-    class="kit-edge-fade-block fade-len-2 no-scrollbar min-h-0 flex-auto overflow-y-auto overscroll-contain touch-pan-y px-inset pb-inset"
+    class="kit-edge-fade-block fade-len-2 no-scrollbar min-h-0 flex-auto overflow-y-auto overscroll-contain touch-pan-y px-inset scroll-foot-inset"
     instanceId={standing.instanceId}
     recap={standing.recap}
     waits={{ rows: waits, onopen, faultOf }}

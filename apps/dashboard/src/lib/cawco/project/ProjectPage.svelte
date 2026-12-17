@@ -1532,9 +1532,9 @@
   });
   /** A view that fills its pane stands on the pane's foot at its own padding. */
   const PANE_FOOT: Record<string, string> = {
-    board: "pb-0",
-    canvas: "pb-groups",
-    "decisions-page": "pb-0",
+    board: "",
+    canvas: "scroll-foot-groups",
+    "decisions-page": "",
   };
   /**
    * The pane's foot: its view's own padding, and on a phone while Caw's
@@ -1550,8 +1550,8 @@
    * frame stood 0px tall.
    */
   const paneFoot = $derived([
-    PANE_FOOT[reading.current ? "board" : paneView] ?? "pb-groups",
-    docked && "max-phone:pb-vh-85",
+    PANE_FOOT[reading.current ? "board" : paneView] ?? "scroll-foot-groups",
+    docked && "max-phone:scroll-foot-vh-85",
   ]);
   /**
    * Which box wears the house edge fade: the one that scrolls the view. On a
@@ -2158,7 +2158,7 @@
             data-project-page
             data-safe-bottom
             class={[
-              "flex h-full min-h-0 flex-1 flex-col overflow-hidden max-phone:@container-size max-phone:overflow-x-hidden max-phone:overflow-y-auto max-phone:overscroll-y-contain max-phone:pb-bar-reach project-page-reach max-phone:scroll-pb-(--reveal-foot) max-phone:fade-inset-end-(--bar-fade-inset)",
+              "flex h-full min-h-0 flex-1 flex-col overflow-hidden max-phone:@container-size max-phone:overflow-x-hidden max-phone:overflow-y-auto max-phone:overscroll-y-contain max-phone:scroll-foot-bar-reach project-page-reach max-phone:scroll-pb-(--reveal-foot) max-phone:fade-inset-end-(--bar-fade-inset)",
               fadeOn === "page" && "kit-edge-fade-block",
             ]}
             style:--reveal-foot={`max(${docked ? "85vh" : "var(--bar-reach)"}, var(--fade-foot))`}

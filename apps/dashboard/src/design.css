@@ -1670,6 +1670,16 @@
   --fade-len: --value(--spacing-*, [*]);
   --fade-len: calc(var(--spacing) * --value(number));
 }
+/* A block scroller's room under what it holds (`scroll-foot-groups`): the
+   step it names, or the reach of the lift of what stands in it where that
+   is more (tokens.css `--lift-reach`), so a lifted piece at its foot keeps
+   its whole shadow at the fold (edge-fade.css `kit-edge-fade-block`). */
+@utility scroll-foot-* {
+  padding-block-end: max(
+    --value(--spacing-*, [length]),
+    var(--lift-reach, 0px)
+  );
+}
 /* A hit area reaching past a bordered box's edge by its border (theme.css
    `--border-w`), so a neighbour's area starts where the border ends. */
 @utility hit-edge-hair {
@@ -2227,8 +2237,8 @@
 @utility w-vw-* {
   width: calc(--value(integer) * 1vw);
 }
-@utility pb-vh-* {
-  padding-bottom: calc(--value(integer) * 1vh);
+@utility scroll-foot-vh-* {
+  padding-block-end: max(calc(--value(integer) * 1vh), var(--lift-reach, 0px));
 }
 @utility h-x-height {
   height: 1ex;

@@ -425,7 +425,7 @@
 
   <div
     class={[
-      "kit-edge-fade-block relative min-h-0 min-w-0 flex-auto overflow-y-auto overscroll-contain px-inset py-groups",
+      "kit-edge-fade-block relative min-h-0 min-w-0 flex-auto overflow-y-auto overscroll-contain px-inset pt-groups scroll-foot-groups",
       PART,
     ]}
     data-slot="body"

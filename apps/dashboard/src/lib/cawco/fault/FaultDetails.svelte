@@ -39,7 +39,7 @@
   transition:unfold
 >
   <pre
-    class="kit-edge-fade-block fade-len-row m-0 max-h-48 min-w-0 flex-1 overflow-y-auto overscroll-contain py-inside text-start text-tx-2 type-code liga-none whitespace-pre-wrap wrap-anywhere">{details}</pre>
+    class="kit-edge-fade-block fade-len-row m-0 max-h-48 min-w-0 flex-1 overflow-y-auto overscroll-contain pt-inside scroll-foot-inside text-start text-tx-2 type-code liga-none whitespace-pre-wrap wrap-anywhere">{details}</pre>
   <CopyButton
     aria-label={regionFaultWords.copyError}
     class="flex-none"
