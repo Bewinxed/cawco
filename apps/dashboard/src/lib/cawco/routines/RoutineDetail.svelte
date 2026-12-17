@@ -288,16 +288,16 @@
 
 <div
   data-slot="detail"
-  class="flex flex-col gap-space-4 px-space-3 pb-space-4 @sm/table:ps-card-text"
+  class="flex flex-col gap-groups px-inset pb-inset @sm/table:ps-card-text"
 >
   {#if condition}
     <section
       data-slot="condition"
       aria-labelledby="condition-{routine.id}"
-      class="flex max-w-measure flex-col gap-space-2 pt-space-2"
+      class="flex max-w-measure flex-col gap-items pt-items"
     >
       <h4
-        class="m-0 flex flex-wrap items-baseline gap-x-space-2 type-label text-tx"
+        class="m-0 flex flex-wrap items-baseline gap-x-items type-label text-tx"
         id="condition-{routine.id}"
       >
         <span>{conditions.conditionHead}</span>
@@ -313,7 +313,7 @@
           {conditionSaid}
         </p>
       {/if}
-      <p class="m-0 flex flex-wrap gap-x-space-2 type-meta text-tx-2">
+      <p class="m-0 flex flex-wrap gap-x-items type-meta text-tx-2">
         {#if condition.state !== "met"}
           <span
             >{condition.deadline === null
@@ -331,7 +331,7 @@
       {#if askingMet}
         <p class="m-0 type-body text-tx">{conditions.markMetAsk}</p>
       {/if}
-      <div data-slot="acts" class="flex flex-wrap items-center gap-space-2">
+      <div data-slot="acts" class="flex flex-wrap items-center gap-items">
         {#if askingMet}
           <Button
             label={conditions.markMet}
@@ -396,7 +396,7 @@
     <section
       data-slot="check"
       aria-labelledby="check-{routine.id}"
-      class="flex max-w-measure flex-col gap-space-2 pt-space-2"
+      class="flex max-w-measure flex-col gap-items pt-items"
     >
       <h4 class="m-0 type-label text-tx" id="check-{routine.id}">
         {checkWords.head}
@@ -412,12 +412,12 @@
       {/if}
       <ul
         data-slot="check-machines"
-        class="m-0 flex list-none flex-col gap-space-2 p-0"
+        class="m-0 flex list-none flex-col gap-items p-0"
       >
         {#each check.machines as one (one.machine)}
-          <li data-machine class="flex flex-col gap-space-1">
+          <li data-machine class="flex flex-col gap-inside">
             <span class="type-body text-tx">{one.machine}</span>
-            <span class="flex flex-wrap items-center gap-x-space-2">
+            <span class="flex flex-wrap items-center gap-x-items">
               <RunStatus status={checkStatus(one)} text={checkSaid(one)} />
               {#if one.wokeAt !== null}
                 <span class="type-meta text-tx-2"
@@ -434,7 +434,7 @@
     </section>
   {/if}
   <!-- The schedule drawn whole: the row's strip with its days or hours. -->
-  <div data-slot="schedule-wrap" class="max-w-measure pt-space-2">
+  <div data-slot="schedule-wrap" class="max-w-measure pt-items">
     <ScheduleStrip
       label={scheduleWords}
       {now}
@@ -445,7 +445,7 @@
   </div>
   <div
     data-slot="instruction-wrap"
-    class="flex max-w-measure flex-col items-start gap-space-1"
+    class="flex max-w-measure flex-col items-start gap-inside"
   >
     <div
       data-slot="instruction"
@@ -464,7 +464,7 @@
         data-more
         aria-controls="instruction-{routine.id}"
         aria-expanded={whole}
-        class="-ms-space-2"
+        class="-ms-items"
         onclick={() => {
           whole = !whole;
         }}
@@ -478,7 +478,7 @@
     <section
       data-slot="runs"
       aria-labelledby="runs-{routine.id}"
-      class="flex flex-col gap-space-2"
+      class="flex flex-col gap-items"
     >
       <h4 class="m-0 type-label text-tx" id="runs-{routine.id}">
         {words.recentRuns}
@@ -594,7 +594,7 @@
       {#if unshown > 0}
         <Button
           data-more-runs
-          class="-ms-space-2 self-start"
+          class="-ms-items self-start"
           disabled={reading}
           onclick={showMore}
           size="xs"
@@ -613,7 +613,7 @@
     <section
       data-slot="runs"
       aria-labelledby="actions-{routine.id}"
-      class="flex flex-col gap-space-2"
+      class="flex flex-col gap-items"
     >
       <h4 class="m-0 type-label text-tx" id="actions-{routine.id}">
         {words.columnActions}

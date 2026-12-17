@@ -126,7 +126,7 @@
             {stepWords.checking(flow.forecast.machine)}
           </p>
         {:else if flow.forecast.state === "ready"}
-          <ul class="m-0 flex list-none flex-col gap-space-1 p-0">
+          <ul class="m-0 flex list-none flex-col gap-inside p-0">
             {#each flow.forecast.lines as line, at (at)}
               <li class="text-pretty text-tx type-meta">{line}</li>
             {/each}
@@ -145,9 +145,9 @@
         <!-- The agents a move pauses, each one following the files. -->
         <div class={FORM_FIELD}>
           <p class={FORM_LABEL}>{stepWords.agentsHere(flow.agents.length)}</p>
-          <ul class="m-0 flex list-none flex-col gap-space-2 p-0">
+          <ul class="m-0 flex list-none flex-col gap-items p-0">
             {#each flow.agents as agent (agent.id)}
-              <li class="flex min-w-0 flex-wrap items-center gap-space-2">
+              <li class="flex min-w-0 flex-wrap items-center gap-items">
                 <span class="min-w-0 flex-auto text-tx type-meta"
                   >{agent.name}
                   <span class="text-tx-2"
@@ -175,16 +175,13 @@
       {/if}
     {:else if phase === "running" && flow.run}
       <!-- Its stages in order, the one it stands on marked. -->
-      <ol
-        aria-live="polite"
-        class="m-0 flex list-none flex-col gap-space-1 p-0"
-      >
+      <ol aria-live="polite" class="m-0 flex list-none flex-col gap-inside p-0">
         {#each flow.run.stages as stage, at (at)}
           <li
             class={["type-meta", at === flow.run.at ? "text-tx" : "text-tx-2"]}
           >
             {stage}{#if at === flow.run.at && flow.run.progress}<span
-                class="ms-space-3 text-tx-2 num">{flow.run.progress}</span
+                class="ms-items text-tx-2 num">{flow.run.progress}</span
               >{/if}
           </li>
         {/each}
@@ -203,7 +200,7 @@
         />
       {/if}
     {:else if flow.after}
-      <ul class="m-0 flex list-none flex-col gap-space-1 p-0">
+      <ul class="m-0 flex list-none flex-col gap-inside p-0">
         {#each flow.after.lines as line, at (at)}
           <li class="text-pretty text-tx type-meta">{line}</li>
         {/each}
@@ -212,7 +209,7 @@
 
     <RowFault reason={flow.refused} />
 
-    <div class="flex justify-end gap-space-2">
+    <div class="flex justify-end gap-items">
       {#if phase === "edit"}
         <Button
           label={words.cancel}

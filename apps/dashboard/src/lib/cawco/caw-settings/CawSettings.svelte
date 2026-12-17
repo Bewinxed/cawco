@@ -99,12 +99,12 @@
 <div
   data-slot="caw-settings"
   class={[
-    "flex flex-col gap-space-4 text-tx",
+    "flex flex-col gap-groups text-tx",
     sheet
       ? [
           // The scroller reaches the sheet's edges, so the hero can too;
           // its own inset puts the rest back on the sheet's.
-          "-mx-space-4 min-h-0 overflow-y-auto px-space-4 pb-space-4",
+          "-mx-inset min-h-0 overflow-y-auto px-inset pb-inset",
           sheetScroller,
         ]
       : "w-115 max-w-full",
@@ -112,11 +112,11 @@
 >
   <CawHero disabled={hubAway} {lead} {projectId} {projectName} {sheet} />
   <!-- The settings, from the hero's edge; on the sheet its own inset holds them. -->
-  <div class={["flex flex-col", !sheet && "px-space-4 pb-space-4"]}>
+  <div class={["flex flex-col", !sheet && "px-inset pb-inset"]}>
     {#if hubAway}
       <p
         data-slot="hub-away"
-        class="m-0 flex items-center gap-space-2 mark-line pb-space-4 text-tx-2 type-meta"
+        class="m-0 flex items-center mark-inside mark-line pb-groups text-tx-2 type-meta"
         role="status"
       >
         <IconCloudCross
@@ -127,7 +127,7 @@
         <span>{words.hubAway}</span>
       </p>
     {/if}
-    <div data-slot="changes" class="grid gap-space-2 pb-space-4">
+    <div data-slot="changes" class="grid gap-items pb-groups">
       <SwitchField
         checked={changesSettings}
         disabled={hubAway}
@@ -143,7 +143,7 @@
     </div>
     <section
       data-slot="chat"
-      class="grid gap-space-2 border-t border-ui py-space-4"
+      class="grid gap-items border-t border-ui py-groups"
     >
       <h3 class="m-0 type-title text-tx">{words.chat}</h3>
       <RunsAs
@@ -167,12 +167,12 @@
     </section>
     <section
       data-slot="triggers"
-      class="grid gap-space-3 border-t border-ui pt-space-4"
+      class="grid gap-items border-t border-ui pt-groups"
     >
       <h3 class="m-0 type-title text-tx">{words.triggers}</h3>
       {#if triggers}
         <ul
-          class="m-0 grid list-none grid-cols-pickers gap-x-space-2 gap-y-space-3 p-0"
+          class="m-0 grid list-none grid-cols-pickers gap-x-items gap-y-items p-0"
         >
           {#each TRIGGER_KINDS as kind (kind)}
             <TriggerRow

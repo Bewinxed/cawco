@@ -371,7 +371,7 @@
   bind:this={form}
   data-slot="routine-form"
   aria-label={words.newRoutine}
-  class="@container flex w-full max-w-measure min-w-0 flex-col gap-space-4"
+  class="@container flex w-full max-w-measure min-w-0 flex-col gap-groups"
   novalidate
   onsubmit={create}
 >
@@ -404,7 +404,7 @@
 
   <!-- Its condition and the day its checks stop, two to a row where they
        hold: a condition makes it a check tasks wait on. -->
-  <div class="grid min-w-0 gap-space-3 @sm:grid-cols-2">
+  <div class="grid min-w-0 gap-items @sm:grid-cols-2">
     <Field
       hint={conditions.conditionHint}
       id="routine-condition"
@@ -436,8 +436,8 @@
        the custom schedule's five values), and the time zone it is read in,
        two to a row where they hold and one where they don't; right under
        them, the hub's read-back in words, then its week on the strip. -->
-  <div data-slot="when" class="flex min-w-0 flex-col gap-space-2">
-    <div class="grid min-w-0 gap-space-3 @sm:grid-cols-2">
+  <div data-slot="when" class="flex min-w-0 flex-col gap-items">
+    <div class="grid min-w-0 gap-items @sm:grid-cols-2">
       <Field id="routine-repeat" label={words.whenLabel}>
         <NativeSelect
           id="routine-repeat"
@@ -528,7 +528,7 @@
     {#if readBack}
       <div
         data-slot="read-back"
-        class="flex min-w-0 flex-col gap-space-2"
+        class="flex min-w-0 flex-col gap-items"
         in:unfold
         out:unfold
       >
@@ -614,7 +614,7 @@
 
   <!-- The commit row: what creating it does at once, in plain words; why
        a create was refused and what to do; then Cancel and Create. -->
-  <div data-slot="commit" class="flex min-w-0 flex-col gap-space-3">
+  <div data-slot="commit" class="flex min-w-0 flex-col gap-items">
     <p class="m-0 max-w-measure type-body text-pretty text-tx">
       {words.testRun}
     </p>
@@ -629,7 +629,7 @@
         {failure}
       </p>
     {/if}
-    <div class="flex min-w-0 flex-wrap justify-end gap-space-2">
+    <div class="flex min-w-0 flex-wrap justify-end gap-items">
       <Button
         disabled={saving}
         onclick={oncancel}

@@ -53,12 +53,12 @@
 
 <section
   data-slot="whole-list"
-  class="kit-edge-fade-block grid min-h-0 min-w-0 flex-1 content-start gap-space-4 overflow-y-auto overscroll-contain px-space-3 pt-face-room head-fade-scroller"
+  class="kit-edge-fade-block grid min-h-0 min-w-0 flex-1 content-start gap-groups overflow-y-auto overscroll-contain px-inset pt-face-room head-fade-scroller"
   aria-label={words.wholeMap(review.name)}
   {@attach openOnKept}
 >
   {#each review.machines as machine (machine.name)}
-    <section aria-label={machine.name} class="grid min-w-0 gap-space-2">
+    <section aria-label={machine.name} class="grid min-w-0 gap-items">
       {#if review.machines.length > 1}
         <h3
           class="m-0 truncate text-tx-2 type-meta font-medium tracking-caps uppercase"
@@ -66,7 +66,7 @@
           {machine.name}
         </h3>
       {/if}
-      <ol class="m-0 grid min-w-0 list-none gap-space-3 p-0">
+      <ol class="m-0 grid min-w-0 list-none gap-items p-0">
         {#each machine.path as id (id)}
           {@const card = cardOf(id)}
           {#if card}

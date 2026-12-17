@@ -92,14 +92,14 @@
 
 <li
   data-slot="item"
-  class="row-cells min-w-0 gap-y-space-1 rounded-sm data-flash:animate-row-flash"
+  class="row-cells min-w-0 gap-y-inside rounded-sm data-flash:animate-row-flash"
   data-flash={flash || undefined}
   data-flip
   data-row-name={name}
 >
   <div
     data-slot="row"
-    class="group/row relative row-cells lead-axis focus-fill-within min-h-control-lg gap-y-space-1 rounded-sm lead-room-control-lg transition-control has-link-active:bg-ui light:has-link-active:bg-ui-2 light:has-link-active:inks-strong"
+    class="group/row relative row-cells lead-axis focus-fill-within min-h-control-lg gap-y-inside rounded-sm lead-room-control-lg transition-control has-link-active:bg-ui light:has-link-active:bg-ui-2 light:has-link-active:inks-strong"
     data-off={enabled === false || undefined}
   >
     <IconTile
@@ -124,7 +124,7 @@
            under the name, so the name never truncates to nothing. -->
       <span
         data-slot="name"
-        class="flex min-w-0 flex-wrap items-center gap-x-space-2 gap-y-space-1 text-tx transition-opacity duration-(--duration-slow) ease-out type-label group-data-off/row:opacity-55"
+        class="flex min-w-0 flex-wrap items-center gap-x-items gap-y-inside text-tx transition-opacity duration-(--duration-slow) ease-out type-label group-data-off/row:opacity-55"
         data-mono={mono || undefined}
       >
         {#if href}
@@ -160,7 +160,7 @@
           data-slot="meta"
           data-whole={whole || undefined}
           data-code={code || undefined}
-          class="mt-space-1 line-clip text-tx-2 transition-opacity duration-(--duration-slow) ease-out type-meta group-data-off/row:opacity-55 data-code:type-code data-whole:overflow-visible data-whole:wrap-anywhere data-whole:whitespace-normal"
+          class="mt-inside line-clip text-tx-2 transition-opacity duration-(--duration-slow) ease-out type-meta group-data-off/row:opacity-55 data-code:type-code data-whole:overflow-visible data-whole:wrap-anywhere data-whole:whitespace-normal"
           title={whole ? undefined : metaFacts.filter(Boolean).join(", ")}
           ><Facts
             facts={metaFacts}
@@ -181,7 +181,7 @@
     >
       <span
         data-slot="controls"
-        class="flex items-center gap-space-2 ghost-rest-fill hit-gap-x-space-2 not-empty:ms-space-3 @max-xs/rows:ms-0 coarse:gap-space-4 coarse:hit-gap-x-space-4"
+        class="flex items-center gap-items ghost-rest-fill hit-gap-x-items not-empty:ms-items @max-xs/rows:ms-0 coarse:gap-groups coarse:hit-gap-x-groups"
       >
         {#if rollout}
           {@render rollout()}
@@ -206,12 +206,12 @@
   </div>
   {#if below || note}
     <div
-      class="col-span-2 col-start-4 flex min-w-0 flex-col gap-space-2 pb-space-2 empty:hidden max-phone:col-span-4 max-phone:col-start-2"
+      class="col-span-2 col-start-4 flex min-w-0 flex-col gap-items pb-items empty:hidden max-phone:col-span-4 max-phone:col-start-2"
     >
       {#if note}
         <p
           data-slot="note"
-          class="flex items-start gap-space-2 mark-line wrap-anywhere text-tx-2 type-meta tone-fail:text-danger"
+          class="flex items-start gap-items mark-line wrap-anywhere text-tx-2 type-meta tone-fail:text-danger"
           data-flip
           data-tone={note.tone}
           role={note.tone === "fail" ? "alert" : "status"}

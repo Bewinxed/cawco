@@ -167,7 +167,7 @@
         >
           {#each who.members as member (member.id)}
             <OptionGroupItem value={member.id}>
-              <span class="mark-line flex min-w-0 items-center gap-x-space-2">
+              <span class="mark-line flex min-w-0 items-center gap-x-items">
                 <MemberFace {member} size={24} />
                 <span class="min-w-0 wrap-anywhere">{member.name}</span>
               </span>
@@ -186,7 +186,7 @@
       aria-labelledby="{uid}-add"
       as="section"
       bind:ref={steps}
-      class="mb-space-2"
+      class="mb-items"
     >
       <div class="@container/member-setup flex min-w-0 flex-col">
         <h3 class="m-0 type-label font-medium text-tx" id="{uid}-add">
@@ -206,7 +206,7 @@
         {/each}
         <RowFault again={() => who.addKind()} reason={addFault?.reason} />
         <div
-          class="flex min-w-0 items-center justify-end gap-space-2 border-t border-ui pt-space-3"
+          class="flex min-w-0 items-center justify-end gap-items border-t border-ui pt-items"
         >
           <Button
             label={decidesWords.cancel}
@@ -240,7 +240,7 @@
     </Well>
   {:else}
     <Button
-      class="-ms-space-2 mb-space-1 self-start"
+      class="-ms-items mb-inside self-start"
       icon={IconPlus}
       label={decidesWords.addKind}
       onclick={() => who.startKind()}
@@ -252,8 +252,8 @@
 
 {#snippet panel(headId: string)}
   <div class="@container/kinds flex max-h-none min-h-0 min-w-0 flex-col">
-    <header class="flex min-w-0 items-start gap-x-space-3 p-space-3">
-      <div class="flex min-w-0 flex-auto flex-col gap-space-1">
+    <header class="flex min-w-0 items-start gap-x-items p-inset">
+      <div class="flex min-w-0 flex-auto flex-col gap-inside">
         <h2 class="m-0 type-title text-balance text-tx" id={headId}>
           {decidesWords.kindsHead}
         </h2>
@@ -261,7 +261,7 @@
           {decidesWords.kindsIntro}
         </p>
         <p
-          class="mark-line m-0 flex items-center gap-x-space-1 type-meta text-tx-2"
+          class="mark-line m-0 flex items-center gap-x-inside type-meta text-tx-2"
         >
           <IconPen aria-hidden="true" class="size-icon-16 flex-none" />
           <span>{decidesWords.addedKey}</span>
@@ -276,7 +276,7 @@
       />
     </header>
     <div
-      class="flex min-h-0 flex-auto flex-col overflow-y-auto overscroll-contain px-space-3 pb-space-3"
+      class="flex min-h-0 flex-auto flex-col overflow-y-auto overscroll-contain px-inset pb-items"
     >
       {#if who.read.state === "failed"}
         <RowFault again={() => who.load()} reason={who.read.reason} />
@@ -310,7 +310,7 @@
 
 <div
   bind:this={anchor}
-  class="flex min-w-0 flex-none flex-wrap items-center gap-x-space-2 gap-y-space-1 self-start"
+  class="flex min-w-0 flex-none flex-wrap items-center gap-x-items gap-y-inside self-start"
 >
   <Popover.Root
     bind:open={

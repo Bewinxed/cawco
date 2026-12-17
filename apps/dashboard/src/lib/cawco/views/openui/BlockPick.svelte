@@ -313,7 +313,7 @@
      they stand, the chosen one marked, taking no press. -->
 <div
   bind:this={root}
-  class={["flex min-w-0 flex-col gap-space-2", MEASURE_ROOM]}
+  class={["flex min-w-0 flex-col gap-items", MEASURE_ROOM]}
   data-slot="block-pick"
   data-state={record?.outcome ?? record?.state ?? "unasked"}
 >

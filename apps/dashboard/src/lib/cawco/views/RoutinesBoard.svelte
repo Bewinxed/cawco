@@ -757,7 +757,7 @@
        it (an empty block whose Caw can start offers him); Ask Caw beside it
        once the empty state's composer is gone. -->
   {#if !empty || canTalk}
-    <span class="flex flex-wrap justify-end gap-space-2">
+    <span class="flex flex-wrap justify-end gap-items">
       {#if !empty && canTalk}
         <Button
           onclick={() => detach(askCaw(), "ask caw")}
@@ -848,7 +848,7 @@
               <!-- Its schedule drawn on the line from the hub's own runs
                    (DESIGN.md, The Show Don't Tell Rule); the words are the
                    strip's name. -->
-              <span class="block pt-space-1 pb-space-1">
+              <span class="block pt-inside pb-inside">
                 <ScheduleStrip
                   compact
                   label={line.words}
@@ -868,7 +868,7 @@
                 <span data-slot="sub-words">{line.words}</span>
               {/if}
               {#if line.off}
-                <span class={["text-caution", !drawn && "ms-space-3"]}
+                <span class={["text-caution", !drawn && "ms-items"]}
                   >{line.off}</span
                 >
               {/if}
@@ -877,7 +877,7 @@
                 data-slot="folded"
                 class={[
                   "hidden @max-phone/table:inline",
-                  lineHasLead && "ms-space-3",
+                  lineHasLead && "ms-items",
                 ]}
               >
                 {words.lastShort}
@@ -887,7 +887,7 @@
                   text={last.text}
                   title={last.title}
                 />
-                <span class="ms-space-3"
+                <span class="ms-items"
                   >{words.nextShort}
                   <span
                     data-slot="num"
@@ -939,8 +939,8 @@
             <Table.Cell variant="detail" colspan={span}>
               <RowFault
                 again={() => again(routine, refusal.act)}
-                end="var(--spacing-space-3)"
-                indent="var(--spacing-space-3)"
+                end="var(--inset)"
+                indent="var(--inset)"
                 reason={refusal.reason}
               />
             </Table.Cell>
@@ -952,7 +952,7 @@
               <fieldset
                 data-slot="row-ask"
                 aria-label={words.removeLabel(routine.name)}
-                class="m-0 flex min-w-0 flex-wrap items-center gap-x-space-2 gap-y-space-1 border-none px-space-3 pt-0 pb-space-2 type-meta text-tx"
+                class="m-0 flex min-w-0 flex-wrap items-center gap-x-items gap-y-items border-none px-inset pt-0 pb-items type-meta text-tx"
               >
                 <span>{words.removeAsk(routine.name)}</span>
                 <Button
@@ -1025,7 +1025,7 @@
              when the name alone fills the line. -->
         <span
           data-slot="name-line"
-          class="flex flex-wrap items-center gap-x-space-2 gap-y-space-1 type-label"
+          class="flex flex-wrap items-center gap-x-items gap-y-inside type-label"
         >
           <span data-slot="name" class="min-w-0 truncate text-tx"
             >{words.trimName}</span
@@ -1041,9 +1041,7 @@
           >{words.trimReason}</span
         >
         <!-- On a narrow ledger, Turn on under why, on the name's edge. -->
-        <span
-          data-slot="folded"
-          class="hidden pt-space-2 @max-phone/table:block"
+        <span data-slot="folded" class="hidden pt-items @max-phone/table:block"
           >{@render turnOn(busy)}</span
         >
       </Table.Cell>
@@ -1072,8 +1070,8 @@
       <tr data-routine-refusal>
         <td class="p-0" colspan={span}>
           <RowFault
-            end="var(--spacing-space-3)"
-            indent="var(--spacing-space-3)"
+            end="var(--inset)"
+            indent="var(--inset)"
             reason={trimRefused}
           />
         </td>
@@ -1112,10 +1110,10 @@
 
 {#snippet routinesBody()}
   {#if empty}
-    <div data-slot="suggestions" class="w-full p-space-3">
+    <div data-slot="suggestions" class="w-full px-inset">
       {#if making}
         <!-- Create routine: the form in the empty state's place. -->
-        <div class="max-w-182">{@render routineForm()}</div>
+        <div class="max-w-182 py-inset">{@render routineForm()}</div>
       {:else if canTalk}
         <!-- The routines ledger's figure with Caw beside it; the title, the
              line and the chips under them, or Ask Caw where there is no
@@ -1191,7 +1189,7 @@
   {:else}
     {#if making}
       <!-- Create routine: the form stands over the ledger it will land in. -->
-      <div class="p-space-3">{@render routineForm()}</div>
+      <div class="p-inset">{@render routineForm()}</div>
     {/if}
     <div data-slot="ledger" {@attach countColumns}>
       <Table.Root
@@ -1250,7 +1248,7 @@
     <!-- Its one action puts the ask in Caw's composer, unsent (The Empty
          Starts Work Rule); with Caw away, why, and a machine for him to
          start on by hand. -->
-    <div class="px-space-3">
+    <div class="px-inset">
       <EmptyState
         actionSize="sm"
         byHand={{
@@ -1336,7 +1334,7 @@
                 <span data-slot="sub" class="block truncate type-meta text-tx-2"
                   >{#if poll.tool}<span
                       data-slot="code"
-                      class="me-space-3 type-code liga-none">{poll.tool}</span
+                      class="me-items type-code liga-none">{poll.tool}</span
                     >{/if}{everyOf(poll)}</span
                 >
               </Table.Cell>
@@ -1369,7 +1367,7 @@
 
 {#snippet actionsBody()}
   {#if actions.length === 0}
-    <p class="m-0 max-w-measure p-space-3 type-meta text-pretty text-tx-2">
+    <p class="m-0 max-w-measure p-inset type-meta text-pretty text-tx-2">
       {words.noActions}
     </p>
   {:else}
@@ -1377,7 +1375,7 @@
       <ActionsTable {actions} label={words.actions} {routineNames} />
     </div>
     {#if actionsLeft > 0}
-      <div class="flex flex-col items-start gap-space-1 p-space-2">
+      <div class="flex flex-col items-start gap-inside p-items">
         <Button
           data-more-actions
           disabled={readingActions}

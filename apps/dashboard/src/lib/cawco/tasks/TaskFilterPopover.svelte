@@ -131,7 +131,7 @@
     </Popover.Trigger>
   {/if}
   <Popover.Content align="end" customAnchor={anchor} width="wide">
-    <div class="flex flex-col gap-space-2 p-space-1">
+    <div class="flex flex-col gap-items">
       <Input
         aria-label="Find a task"
         autocomplete="off"
@@ -142,13 +142,13 @@
       />
       {#if find.finding}
         <span
-          class="mark-line flex items-center gap-space-1 type-meta text-tx-2"
+          class="mark-line flex items-center mark-inside type-meta text-tx-2"
           role="status"
           ><Spinner aria-hidden="true" box="small" /><span>Finding…</span></span
         >
       {/if}
       <RowFault again={() => find.again()} reason={find.problem} />
-      <div data-slot="row" class="flex min-w-0 items-center gap-space-2">
+      <div data-slot="row" class="flex min-w-0 items-center gap-items">
         <span data-slot="name" class="w-14 flex-none type-label text-tx-2"
           >Label</span
         >
@@ -172,7 +172,7 @@
           </Select.Content>
         </Select.Root>
       </div>
-      <div data-slot="row" class="flex min-w-0 items-center gap-space-2">
+      <div data-slot="row" class="flex min-w-0 items-center gap-items">
         <span data-slot="name" class="w-14 flex-none type-label text-tx-2"
           >Type</span
         >
@@ -198,7 +198,7 @@
       </div>
       {#if fieldKeys.length > 0}
         {#each rows as [key, value], index (index)}
-          <div data-slot="row" class="flex min-w-0 items-center gap-space-2">
+          <div data-slot="row" class="flex min-w-0 items-center gap-items">
             <Select.Root
               onValueChange={(next) => setField(index, next, "")}
               type="single"

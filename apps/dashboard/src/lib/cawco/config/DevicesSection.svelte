@@ -163,7 +163,7 @@
 </script>
 
 <SectionFrame problem={loaded ? null : readError} ready={loaded} {section}>
-  <div data-slot="group" class="flex flex-col gap-space-2">
+  <div data-slot="group" class="flex flex-col gap-items">
     <SectionHeader hue={HUE} icon={IconLock} label="Pairing" />
     <!-- The switch shows the change while it is confirmed, and goes back on Cancel. -->
     <SwitchField
@@ -183,14 +183,14 @@
         <div
           class={elevatedVariants({
             look: "inset",
-            class: "flex max-w-measure flex-col gap-space-3",
+            class: "flex max-w-measure flex-col gap-items",
           })}
         >
           <p data-slot="lead" class="type-body text-tx">
             Require paired devices? From the moment you confirm:
           </p>
           <ul
-            class="type-body flex list-disc flex-col gap-space-1 ps-space-4 text-tx-2"
+            class="type-body flex list-disc flex-col gap-inside ps-groups text-tx-2"
           >
             <li>This browser is the first paired device.</li>
             <li>
@@ -216,7 +216,7 @@
             </li>
             <li>Sessions keep their tools.</li>
           </ul>
-          <div class="flex justify-end gap-space-2">
+          <div class="flex justify-end gap-items">
             <Button
               disabled={saving}
               label="Cancel"
@@ -242,7 +242,7 @@
         <div
           class={elevatedVariants({
             look: "inset",
-            class: "flex max-w-measure flex-col gap-space-3",
+            class: "flex max-w-measure flex-col gap-items",
           })}
         >
           <p data-slot="lead" class="type-body text-tx">
@@ -250,7 +250,7 @@
             the fleet again. The paired devices and machine keys are forgotten:
             turning it on again starts from the device that does.
           </p>
-          <div class="flex justify-end gap-space-2">
+          <div class="flex justify-end gap-items">
             <Button
               disabled={saving}
               label="Cancel"
@@ -274,7 +274,7 @@
     {/if}
   </div>
 
-  <div data-slot="group" class="mt-space-6 flex flex-col gap-space-2">
+  <div data-slot="group" class="mt-sections flex flex-col gap-groups">
     <SectionHeader hue={HUE} icon={IconGlobe} label={browserFeelWords.group} />
     <SwitchField
       checked={sound.on}
@@ -290,7 +290,7 @@
     />
   </div>
 
-  <div data-slot="group" class="mt-space-6 flex flex-col gap-space-2">
+  <div data-slot="group" class="mt-sections flex flex-col gap-items">
     <SectionHeader hue={HUE} icon={IconSearch} label={findSecretWords.group} />
     <SwitchField
       checked={hideSecrets ?? true}
@@ -316,7 +316,7 @@
   {#if required && (hubAuth.requests.length > 0 || hubAuth.waiting.length > 0)}
     <div
       data-slot="group"
-      class="mt-space-6 flex flex-col gap-space-2"
+      class="mt-sections flex flex-col gap-items"
       transition:unfold
     >
       <SectionHeader hue={HUE} icon={IconClock} label="Waiting for you" />
@@ -324,7 +324,7 @@
         {#each hubAuth.requests as request (request.userCode)}
           <li
             data-slot="row"
-            class="flex items-center gap-space-3 py-space-3 not-first:border-t not-first:border-ui"
+            class="flex items-center gap-items py-items not-first:border-t not-first:border-ui"
           >
             <div data-slot="who" class="flex min-w-0 flex-1 flex-col">
               <span data-slot="name" class="type-body text-tx"
@@ -371,7 +371,7 @@
         {#each hubAuth.waiting as machine (machine.machineId)}
           <li
             data-slot="row"
-            class="flex items-center gap-space-3 py-space-3 not-first:border-t not-first:border-ui"
+            class="flex items-center gap-items py-items not-first:border-t not-first:border-ui"
           >
             <div data-slot="who" class="flex min-w-0 flex-1 flex-col">
               <span data-slot="name" class="type-body text-tx"
@@ -421,7 +421,7 @@
   {#if required}
     <div
       data-slot="group"
-      class="mt-space-6 flex flex-col gap-space-2"
+      class="mt-sections flex flex-col gap-items"
       transition:unfold
     >
       <SectionHeader hue={HUE} icon={IconLaptop} label="Paired devices" />
@@ -430,7 +430,7 @@
           <li
             data-slot="row"
             data-devices
-            class="flex items-center gap-space-3 py-space-3 not-first:border-t not-first:border-ui"
+            class="flex items-center gap-items py-items not-first:border-t not-first:border-ui"
           >
             <div data-slot="who" class="flex min-w-0 flex-1 flex-col">
               <span data-slot="name" class="type-body text-tx"
@@ -480,7 +480,7 @@
 
   {#if problem}
     <p
-      class="type-meta mt-space-4 wrap-anywhere whitespace-pre-wrap text-danger"
+      class="type-meta mt-groups wrap-anywhere whitespace-pre-wrap text-danger"
       role="alert"
       transition:unfold
     >

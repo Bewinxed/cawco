@@ -183,7 +183,7 @@
     <figcaption
       data-slot="row"
       data-with-body={kind !== "file" || undefined}
-      class="flex items-center gap-space-2 min-h-control-sm ps-space-3 pe-space-1 text-tx-2 data-with-body:border-b data-with-body:border-b-ui-2 mark-line"
+      class="flex items-center gap-items min-h-control-sm ps-inset pe-inside text-tx-2 data-with-body:border-b data-with-body:border-b-ui-2 mark-line"
     >
       <IconDocument class="flex-none size-icon-16" />
       <bdi
@@ -212,7 +212,7 @@
     <div
       data-slot="body"
       data-roomy={(kind === "markdown" && !compact) || undefined}
-      class="p-space-3 not-data-roomy:group-data-compact:p-space-2 data-roomy:px-space-4 data-roomy:pb-space-4"
+      class="p-inset not-data-roomy:group-data-compact:p-items data-roomy:px-inset data-roomy:pb-inset"
     >
       {#if problem || postProblem}
         <p class="m-0 type-meta text-danger">

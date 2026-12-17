@@ -39,7 +39,7 @@
   ] as const;
 </script>
 
-<div class="ground-here p-space-4">
+<div class="ground-here p-inset">
   <Elevated
     look="panel"
     flush
@@ -51,7 +51,7 @@
          run up beneath it, clear it at rest and fade under it. -->
       <HeadFade band="var(--face-top)" tint="ground-here" />
       <div
-        class="absolute inset-x-0 top-0 z-2 flex h-13 min-w-0 items-center ps-space-4 pe-space-2"
+        class="absolute inset-x-0 top-0 z-2 flex h-13 min-w-0 items-center ps-inset pe-items"
       >
         <!-- At a phone drawer's width the faces' switch draws the shown face's
            name and the others' glyphs, as the graph's drawer does. -->
@@ -63,7 +63,7 @@
           value="dials"
         />
       </div>
-      <div class="flex min-h-0 min-w-0 flex-1 flex-col px-space-4 pb-space-4">
+      <div class="flex min-h-0 min-w-0 flex-1 flex-col px-inset pb-inset">
         <Dials {...face} />
       </div>
     </div>

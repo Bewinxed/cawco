@@ -448,7 +448,7 @@
     </h1>
     {#if !main}
       <p
-        class="relative flex flex-wrap gap-x-space-3 gap-y-space-1 type-meta text-tx-2"
+        class="relative flex flex-wrap gap-x-items gap-y-inside type-meta text-tx-2"
       >
         <span
           >{words.loadedInto(loadedInto(scope, projectsStore.projects))}</span
@@ -457,7 +457,7 @@
     {/if}
     <p
       data-slot="num"
-      class="num relative flex flex-wrap gap-x-space-3 gap-y-space-1 type-meta text-tx-2"
+      class="num relative flex flex-wrap gap-x-items gap-y-inside type-meta text-tx-2"
     >
       <span>{formatBytes(bytes)}</span>
       <span
@@ -488,7 +488,7 @@
 
   <EditorSection hue={HUE} icon={IconDocument} label={words.contents}>
     {#if conflict}
-      <div class="flex flex-col gap-space-2" in:unfold out:unfold>
+      <div class="flex flex-col gap-items" in:unfold out:unfold>
         <p class="type-meta text-caution">{words.changedElsewhere}</p>
         {#key conflict.hash}
           <DiffView
@@ -497,7 +497,7 @@
             oldContent={conflict.content}
           />
         {/key}
-        <div data-slot="acts" class="flex flex-wrap gap-space-2">
+        <div data-slot="acts" class="flex flex-wrap gap-items">
           <Button
             disabled={busy}
             onclick={takeLatest}
@@ -524,7 +524,7 @@
          and its border steps to the strong control edge while the text
          inside has focus (theme.css `control-field`). -->
     <InputGroup.Root data-slot="field" look="frame">
-      <div class="min-h-80 px-space-2 py-space-1">
+      <div class="min-h-80 px-items py-inside">
         <!-- Crepe reads its text once, when it is made: it waits for a draft
            kept for this file to be back. -->
         {#if kept.restored}
@@ -555,16 +555,16 @@
       <!-- Rows that come and go (Show all, a new version) go through
            reflow, what follows sliding; a row's compare folds open inside
            it. -->
-      <div class="flex flex-col gap-space-2" {@attach reflow()}>
+      <div class="flex flex-col gap-items" {@attach reflow()}>
         <ul data-slot="list" class="m-0 flex list-none flex-col p-0">
           {#each visibleVersions as row (row.id)}
             <li
               data-slot="entry"
-              class="flex flex-col gap-space-2 py-space-2 not-first:border-t not-first:border-t-ui"
+              class="flex flex-col gap-items py-items not-first:border-t not-first:border-t-ui"
               data-flip
             >
               <div
-                class="relative flex flex-wrap items-center gap-x-space-3 gap-y-space-2"
+                class="relative flex flex-wrap items-center gap-x-items gap-y-items"
               >
                 <span
                   data-slot="memory-editor-label"
@@ -594,7 +594,7 @@
               {#if shown === row.id}
                 <!-- The compare folds open (240 / 160); inside, reading
                    cross-fades to the diff as the box follows its height. -->
-                <div class="flex flex-col gap-space-2" in:unfold out:unfold>
+                <div class="flex flex-col gap-items" in:unfold out:unfold>
                   <div
                     data-slot="swap"
                     class="relative flex flex-col"
@@ -603,7 +603,7 @@
                     {#if reading[row.id]}
                       <p
                         data-slot="note"
-                        class="mark-line flex items-center gap-space-2 type-meta max-w-measure text-tx-2"
+                        class="mark-line flex items-center mark-inside type-meta max-w-measure text-tx-2"
                         role="status"
                         in:crossIn
                         out:crossOut
@@ -614,7 +614,7 @@
                       </p>
                     {:else if contents[row.id] !== undefined}
                       <div
-                        class="flex flex-col gap-space-2"
+                        class="flex flex-col gap-items"
                         in:crossIn
                         out:crossOut
                       >

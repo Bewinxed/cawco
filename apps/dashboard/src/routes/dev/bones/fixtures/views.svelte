@@ -268,7 +268,7 @@
 </Piece>
 
 <Piece name="views-editor-sections">
-  <div class="flex flex-col gap-space-4">{@render sections()}</div>
+  <div class="flex flex-col gap-groups">{@render sections()}</div>
 </Piece>
 
 <Piece name="views-editor">

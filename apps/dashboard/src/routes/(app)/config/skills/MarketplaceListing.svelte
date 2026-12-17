@@ -39,14 +39,14 @@
     {#each plugins as plugin, row (row)}
       {@const id = `${plugin.name}@${marketplace}`}
       <li
-        class="flex flex-wrap items-center gap-space-2 py-space-2 not-first:border-t not-first:border-t-ui"
+        class="flex flex-wrap items-center gap-items py-items not-first:border-t not-first:border-t-ui"
         data-bones-row
       >
         <span
           data-slot="text"
-          class="flex min-w-0 shrink grow basis-60 flex-col gap-space-1"
+          class="flex min-w-0 shrink grow basis-60 flex-col gap-inside"
         >
-          <span class="flex flex-wrap items-baseline gap-space-2">
+          <span class="flex flex-wrap items-baseline gap-items">
             <span class="type-label text-tx">{plugin.name}</span>
             {#if plugin.version}
               <span data-slot="note" class="type-meta max-w-measure text-tx-2"

@@ -205,13 +205,13 @@
       <span class="whitespace-nowrap">{words.sessionEnded}</span>
     {:else if working(page)}
       <span
-        class="mark-line inline-flex items-center gap-space-1 whitespace-nowrap"
+        class="mark-line inline-flex items-center mark-inside whitespace-nowrap"
         ><LiveDot /><span>{words.workingOn}</span></span
       >
     {/if}
   {:else if page.state === "making"}
     <span
-      class="mark-line inline-flex items-center gap-space-1 whitespace-nowrap"
+      class="mark-line inline-flex items-center mark-inside whitespace-nowrap"
       ><LiveDot /><span>{words.makingTasks}</span></span
     >
   {:else}
@@ -237,7 +237,7 @@
   <div
     data-bones-row
     data-slot="decision-row"
-    class="press-tint rounded-sm group/row relative col-span-full grid min-h-control-lg focus-fill-within grid-cols-subgrid items-center gap-y-space-1 px-space-2 py-space-2 [&+&]:border-t [&+&]:border-ui @max-phone/decisions:items-start"
+    class="press-tint rounded-sm group/row relative col-span-full grid min-h-control-lg focus-fill-within grid-cols-subgrid items-center gap-y-inside px-items py-items [&+&]:border-t [&+&]:border-ui @max-phone/decisions:items-start"
     data-flip
     data-page={page.name}
     data-standing={page.state}
@@ -267,7 +267,7 @@
       onclick={(event) => opening(event, page.name)}>{@render hl(page.title)}</a
     >
     <span
-      class="col-start-3 row-start-1 flex min-w-0 flex-wrap items-center gap-x-space-3 type-meta num text-tx-2 @max-phone/decisions:col-span-2 @max-phone/decisions:col-start-2 @max-phone/decisions:row-start-2"
+      class="col-start-3 row-start-1 flex min-w-0 flex-wrap items-center gap-x-items type-meta num text-tx-2 @max-phone/decisions:col-span-2 @max-phone/decisions:col-start-2 @max-phone/decisions:row-start-2"
       data-slot="fact"
     >
       {@render fact(page)}
@@ -310,7 +310,7 @@
     </span>
     {#if page.after.length > 0 || page.unlocks.length > 0}
       <p
-        class="col-span-3 col-start-2 m-0 flex min-w-0 flex-wrap gap-x-space-3 gap-y-space-1 type-meta text-pretty"
+        class="col-span-3 col-start-2 m-0 flex min-w-0 flex-wrap gap-x-items gap-y-inside type-meta text-pretty"
         data-slot="links"
       >
         {#if page.after.length > 0}
@@ -329,7 +329,7 @@
         {#each hits as hit (hit)}
           <li class="min-w-0">
             <a
-              class="relative z-1 block py-space-1 type-meta text-pretty wrap-anywhere text-tx no-underline hover:underline"
+              class="relative z-1 block py-inside type-meta text-pretty wrap-anywhere text-tx no-underline hover:underline"
               data-hit
               href={hrefOf(page.name)}
               onclick={(event) => opening(event, page.name)}
@@ -363,7 +363,7 @@
     class={elevatedVariants({
       look: "panel",
       class:
-        "grid grid-cols-(--list-cols) gap-x-space-3 p-space-1 @max-phone/decisions:grid-cols-(--list-cols-narrow)",
+        "grid grid-cols-(--list-cols) gap-x-items @max-phone/decisions:grid-cols-(--list-cols-narrow)",
     })}
     data-slot="list"
     {@attach reflow()}
@@ -381,7 +381,7 @@
         data-group={group.key}
       >
         <div
-          class="col-span-full grid min-h-space-6 grid-cols-subgrid items-center px-space-2 pt-space-3 pb-space-2"
+          class="col-span-full grid min-h-6 grid-cols-subgrid items-center px-items pt-items pb-items"
         >
           <span class="grid place-items-center" data-slot="group-mark">
             {#if group.key === "open"}
@@ -399,7 +399,7 @@
             {/if}
           </span>
           <h3
-            class="col-span-3 col-start-2 m-0 flex items-baseline gap-space-2 type-label text-tx"
+            class="col-span-3 col-start-2 m-0 flex items-baseline gap-items type-label text-tx"
             id="dgroup-{group.key}"
           >
             <span>{group.title}</span>
@@ -412,7 +412,7 @@
         </div>
         {#if group.key === "open" && group.pages.length === 0}
           <p
-            class="col-span-3 col-start-2 m-0 pb-space-3 type-meta text-tx-2"
+            class="col-span-3 col-start-2 m-0 pb-items type-meta text-tx-2"
             data-slot="group-line"
           >
             {words.nothingWaits}
@@ -424,7 +424,7 @@
         {#if rest > 0}
           <Button
             aria-expanded="false"
-            class="col-span-3 col-start-2 -ms-space-2 mt-space-1 mb-space-2 justify-self-start"
+            class="col-span-3 col-start-2 -ms-items mt-inside mb-items justify-self-start"
             data-more={group.key}
             onclick={() => {
               unfolded = { ...unfolded, [group.key]: true };

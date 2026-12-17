@@ -74,7 +74,7 @@
       aria-selected={one.value === value}
       class={menuItemVariants({
         class:
-          "flex w-full items-center gap-space-2 px-space-3 py-space-1 text-start type-label text-tx select-none focus-inset",
+          "flex items-center gap-items py-inside text-start type-label text-tx select-none focus-inset",
       })}
       data-menu-item
       data-slot="item"

@@ -62,9 +62,9 @@
 
 {#snippet foot(count: number)}
   <figcaption
-    class="mt-space-2 flex min-w-0 flex-wrap items-center gap-x-space-3 gap-y-space-1"
+    class="mt-items flex min-w-0 flex-wrap items-center gap-x-items gap-y-inside"
   >
-    <span class="flex flex-none items-center gap-space-1">
+    <span class="flex flex-none items-center gap-items">
       <Button
         aria-label={transcriptWords.blockSlidePrevious}
         disabled={media.still || !canBack}
@@ -101,7 +101,7 @@
        tallest one's room is the well's. -->
   <Well flush class="min-w-0" data-slot="slides-well">
     {#if media.still}
-      <div class="min-w-0 p-space-4">{@render renderNode(slides[0])}</div>
+      <div class="min-w-0 p-inset">{@render renderNode(slides[0])}</div>
     {:else}
       <Carousel.Root
         aria-label={transcriptWords.blockSlides(slides.length)}
@@ -117,7 +117,7 @@
                 slides.length
               )}
             >
-              <div class="min-w-0 p-space-4">
+              <div class="min-w-0 p-inset">
                 {@render renderNode(slide)}
               </div>
             </Carousel.Item>

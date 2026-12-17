@@ -190,7 +190,7 @@
   {section}
 >
   {#if policy}
-    <div data-slot="group" class="flex flex-col gap-space-2">
+    <div data-slot="group" class="flex flex-col gap-items">
       <SectionHeader
         hue="var(--color-label-cyan)"
         icon={IconDownload}
@@ -254,7 +254,7 @@
             <span>What's new in {displayVersion(release.version)}</span>
           </Collapsible.Trigger>
           <Collapsible.Content>
-            <div class="type-body pt-space-2 text-tx">
+            <div class="type-body pt-items text-tx">
               <ReleaseNotes source={notes.full} />
             </div>
           </Collapsible.Content>
@@ -268,7 +268,7 @@
       label="Machines"
     >
       {#snippet right()}
-        <div data-slot="actions" class="flex items-center gap-space-2">
+        <div data-slot="actions" class="flex items-center gap-items">
           {#if waiting.length >= 2}
             <Button
               variant="neutral"

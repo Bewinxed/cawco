@@ -204,7 +204,7 @@
 </Piece>
 
 <Piece name="tasks-pane-details">
-  <div style:--pane-inline="var(--spacing-space-3)">
+  <div style:--pane-inline="var(--inset)">
     <TaskDetails
       {allowed}
       edgeProblem={null}
@@ -230,7 +230,7 @@
 <Piece name="tasks-pane-review">
   <div
     class="@container/task-frame flex h-120 flex-col"
-    style:--pane-inline="var(--spacing-space-3)"
+    style:--pane-inline="var(--inset)"
     {@attach stretchStage}
   >
     <TaskReview

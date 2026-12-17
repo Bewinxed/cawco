@@ -467,7 +467,7 @@
       <!-- The matcher comes and goes with the event: it folds (240 / 160). -->
       <div
         data-slot="fold"
-        class="flex flex-col gap-space-2"
+        class="flex flex-col gap-items"
         in:unfold
         out:unfold
       >
@@ -521,7 +521,7 @@
       {#if draft.handler.type === "command"}
         <div
           data-slot="fold"
-          class="flex flex-col gap-space-2"
+          class="flex flex-col gap-groups"
           in:crossIn
           out:crossOut
         >
@@ -583,7 +583,7 @@
       {:else if draft.handler.type === "http"}
         <div
           data-slot="fold"
-          class="flex flex-col gap-space-2"
+          class="flex flex-col gap-items"
           in:crossIn
           out:crossOut
         >
@@ -610,7 +610,7 @@
       {:else if draft.handler.type === "mcp_tool"}
         <div
           data-slot="pair"
-          class="grid gap-x-space-3 gap-y-space-2 phone:grid-cols-2"
+          class="grid gap-x-items gap-y-items phone:grid-cols-2"
           in:crossIn
           out:crossOut
         >
@@ -646,7 +646,7 @@
       {:else}
         <div
           data-slot="fold"
-          class="flex flex-col gap-space-2"
+          class="flex flex-col gap-items"
           in:crossIn
           out:crossOut
         >
@@ -693,7 +693,7 @@
     </Field>
     <div
       data-slot="pair"
-      class="grid gap-x-space-3 gap-y-space-2 phone:grid-cols-2"
+      class="grid gap-x-items gap-y-items phone:grid-cols-2"
     >
       <Field
         id="hook-timeout"

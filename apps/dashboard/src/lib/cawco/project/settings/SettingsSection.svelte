@@ -46,14 +46,14 @@
 <section
   class={elevatedVariants({
     look: "panel",
-    class: "@container flex min-w-0 flex-col gap-space-4",
+    class: "@container flex min-w-0 flex-col gap-groups",
   })}
   aria-labelledby={headingId}
   data-section={id}
   data-slot="settings-section"
   data-state={state}
 >
-  <header class="flex min-h-space-6 min-w-0 items-center gap-space-2 mark-line">
+  <header class="flex min-h-6 min-w-0 items-center gap-items mark-line">
     {#if state !== "settled"}
       <span
         aria-hidden="true"
@@ -76,7 +76,7 @@
       {@render fact()}
     {/if}
     {#if actions}
-      <span class="ms-auto flex flex-none items-center gap-space-1" data-box>
+      <span class="ms-auto flex flex-none items-center gap-inside" data-box>
         {@render actions()}
       </span>
     {/if}

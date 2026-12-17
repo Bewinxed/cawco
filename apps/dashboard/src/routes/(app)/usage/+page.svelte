@@ -61,7 +61,7 @@
   );
   /** The head's height: the first group 96px under the bar (DESIGN.md, Layout). */
   const HEAD_ROOM =
-    "calc(calc(var(--spacing) * 24) - var(--spacing-space-6) - var(--spacing-space-4))";
+    "calc(var(--spacing) * 24 - var(--spacing-groups) - var(--spacing-groups))";
 
   /** Whether the filtered project's Caw is on, once read. */
   let leadOn = $state<boolean | null>(null);
@@ -175,23 +175,21 @@
 
 <!-- The pages' one gutter: the ledger's asymmetric pair (DESIGN.md), as
      the project page stands on it, the column from that edge. -->
-<div
-  class="min-w-0 flex-auto overflow-y-auto pt-space-6 pr-space-6 pb-space-6 pl-space-6 max-desk:px-space-4 max-phone:px-space-4 max-phone:py-space-4"
->
+<div class="min-w-0 flex-auto overflow-y-auto p-inset">
   <!-- The page's width, to its gutter: as the project page stands, no cap
        of its own leaving a wider margin on the right than any other page. -->
-  <div data-slot="col" class="m-0 flex flex-col gap-space-4">
+  <div data-slot="col" class="m-0 flex flex-col gap-groups">
     <!-- No head of its own (DESIGN.md, Layout): the bar's title names the
          page, so it opens on its one line, the filters beside it, the first
          group under them. -->
     <header
       data-slot="top"
-      class="flex min-h-(--head) flex-wrap items-center gap-space-3 max-phone:contents"
+      class="flex min-h-(--head) flex-wrap items-center gap-items max-phone:contents"
       style:--head={HEAD_ROOM}
     >
       <div
         data-slot="page-head"
-        class="me-auto flex min-w-0 flex-col gap-space-1"
+        class="me-auto flex min-w-0 flex-col gap-inside"
       >
         <p class="m-0 type-body text-pretty text-tx-2">{description}</p>
       </div>
@@ -213,7 +211,7 @@
       {#if !filtered}
         <div
           data-slot="controls"
-          class="flex flex-wrap items-center gap-space-2 max-phone:order-2"
+          class="flex flex-wrap items-center gap-items max-phone:order-2"
         >
           <Tabs
             onValueChange={(next) => {
@@ -240,7 +238,7 @@
     </header>
 
     {#if usageStore.spendFailed}
-      <div class="flex flex-wrap items-center gap-space-3" role="alert">
+      <div class="flex flex-wrap items-center gap-items" role="alert">
         <p data-slot="note" class="type-meta text-tx-2">
           Could not reach the hub for usage data. Check that it is running, then
           try again.
@@ -265,7 +263,7 @@
       />
     {:else}
       <div class="max-phone:order-1"><LimitsBlock /></div>
-      <div class="flex flex-col gap-space-4 max-phone:order-3">
+      <div class="flex flex-col gap-groups max-phone:order-3">
         <WhereItGoes {since} bind:this={where} />
         <History hourly={range === "window" || range === "today"} {since} />
       </div>

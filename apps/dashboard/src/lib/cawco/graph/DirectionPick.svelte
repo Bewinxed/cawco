@@ -160,7 +160,7 @@
 
 <!-- An enlarged card's foot: Open to decide, then what its own foot says. -->
 {#snippet decideFoot()}
-  <div class="flex min-w-0 flex-col items-start gap-space-2">
+  <div class="flex min-w-0 flex-col items-start gap-items">
     {#if acts && ondecide && !still}
       <Button
         label={commonWords.openToDecide}

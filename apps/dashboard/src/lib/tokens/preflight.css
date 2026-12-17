@@ -108,7 +108,7 @@
   .\[\&\>li\:not\(\:first-child\)\]\:before\:border-ui > li:not(:first-child)
 )::before,
 :where(
-  .\[\&\>li\:not\(\:first-child\)\]\:before\:inset-x-space-2
+  .\[\&\>li\:not\(\:first-child\)\]\:before\:inset-x-items
     > li:not(:first-child)
 )::before,
 :where(
@@ -148,7 +148,7 @@
 :where(.before\:inset-0)::before,
 :where(.before\:inset-2)::before,
 :where(.before\:inset-x-0)::before,
-:where(.before\:inset-x-space-4)::before,
+:where(.before\:inset-x-inset)::before,
 :where(.before\:inset-y-0)::before,
 :where(.before\:left-1\/2)::before,
 :where(.before\:lift)::before,
@@ -278,7 +278,7 @@
 :where(.katex .mml-eqn-num)::before,
 :where(.line)::before,
 :where(.marked-off\:before\:opacity-0[data-marked="off"])::before,
-:where(.max-phone\:before\:h-space-4)::before,
+:where(.max-phone\:before\:h-4)::before,
 :where(.milkdown .crepe-placeholder)::before,
 :where(
   .milkdown .milkdown-code-block .cm-panel > label input[type="checkbox"]
@@ -317,7 +317,7 @@
 :where(.not-first\:before\:bottom-full:not(:first-child))::before,
 :where(.not-first\:before\:h-post-joint-reach:not(:first-child))::before,
 :where(.not-first\:before\:start-post-joint-x:not(:first-child))::before,
-:where(.not-first\:before\:w-space-1:not(:first-child))::before,
+:where(.not-first\:before\:w-1:not(:first-child))::before,
 :where(
   .prose-code\:before\:content-none
     :is(:where(code):not(:where([class~="not-prose"], [class~="not-prose"] *)))

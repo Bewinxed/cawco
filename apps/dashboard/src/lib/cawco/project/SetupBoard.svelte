@@ -136,7 +136,7 @@
   });
 </script>
 
-<div class="flex h-full min-h-0 flex-col gap-space-2">
+<div class="flex h-full min-h-0 flex-col gap-items">
   <SetupDraft
     {aim}
     asking={asks.length}
@@ -175,7 +175,7 @@
 {#snippet overDraft()}
   {#if also.length > 0 && pageHref}
     <p
-      class="mark-line m-0 flex max-w-measure flex-wrap items-center gap-x-space-3 gap-y-space-1 type-body text-tx-2"
+      class="mark-line m-0 flex max-w-measure flex-wrap items-center gap-x-items gap-y-inside type-body text-tx-2"
       data-slot="setup-also"
     >
       <span>{setupWords.alsoOnPage(also)}</span>
@@ -197,7 +197,7 @@
   <section
     bind:this={questions}
     aria-label={setupWords.questions}
-    class="flex w-full flex-col gap-space-3"
+    class="flex w-full flex-col gap-items"
     data-slot="setup-asks"
     {@attach reflow()}
   >

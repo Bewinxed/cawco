@@ -51,7 +51,7 @@
 <section
   bind:this={desk.frame}
   aria-labelledby="flow-settings-head"
-  class="grid w-full max-w-measure min-w-0 content-start gap-space-2 pb-(--float-room)"
+  class="grid w-full max-w-measure min-w-0 content-start gap-items pb-(--float-room)"
   data-frame="settings"
   style:--float-room={flow.open.settings ? `${floatHeight}px` : "0px"}
 >

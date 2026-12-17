@@ -233,7 +233,7 @@
     {#each DIFF as [line, sign, code], k (k)}
       <div
         class={[
-          "flex h-5 items-center gap-space-3 whitespace-pre",
+          "flex h-5 items-center gap-items whitespace-pre",
           sign === "+" && "bg-label-green-tint",
           sign === "-" && "bg-label-red-tint",
         ]}

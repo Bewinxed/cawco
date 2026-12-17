@@ -11,21 +11,20 @@
 </script>
 
 <div
-  class="grid grid-cols-(--expiry-cols) items-center gap-x-space-2 gap-y-space-1 type-meta text-tx-2"
+  class="grid grid-cols-(--expiry-cols) items-center gap-x-items gap-y-inside type-meta text-tx-2"
   data-off={off || undefined}
   data-slot="expiry-line"
   style:--expiry-cols="auto minmax(0, 1fr) auto"
 >
   <span>Today</span>
   <span class="relative flex h-icon-16 items-center" aria-hidden="true">
-    <span class="size-space-2 flex-none rounded-pill bg-live"></span>
+    <span class="size-2 flex-none rounded-pill bg-live"></span>
     <span
       class="h-px flex-1 bg-tx-2 data-off:bg-success"
       data-off={off || undefined}
     ></span>
     {#if !off}
-      <span
-        class="box-border size-space-2 flex-none rounded-pill border border-tx-2"
+      <span class="box-border size-2 flex-none rounded-pill border border-tx-2"
       ></span>
     {/if}
   </span>

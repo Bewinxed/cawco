@@ -173,13 +173,13 @@
   });
 </script>
 
-<div class="pt-space-8">
+<div class="pt-sections">
   <RadioGroup.Root
     data-cards
     aria-label="Template"
     data-slot="icon-cards"
     {disabled}
-    class={iconCardsVariants({ class: "gap-y-space-8" })}
+    class={iconCardsVariants({ class: "gap-y-sections" })}
     onValueChange={(next) => {
       selected = OFFERED_TEMPLATES.find((one) => one === next) ?? null;
     }}
@@ -232,12 +232,12 @@
           </CardFace>
           {#if acted}
             <!-- The room its action stands in, under its notice. -->
-            <span aria-hidden="true" class="mt-space-2 h-control-sm"></span>
+            <span aria-hidden="true" class="mt-items h-control-sm"></span>
           {/if}
         </RadioGroup.Item>
         {#if acted}
           <Button
-            class="absolute start-template-action-off bottom-template-action-off z-4"
+            class="absolute start-inset bottom-inset z-4"
             label={acted.label}
             onclick={acted.onclick}
             size="sm"

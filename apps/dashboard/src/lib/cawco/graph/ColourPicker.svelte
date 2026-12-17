@@ -58,12 +58,12 @@
   const thumb = edgeVariants({
     rise: "flow",
     class:
-      "block size-space-4 rounded-pill border-2 border-ground-above outline-none focus-halo",
+      "block size-4 rounded-pill border-2 border-ground-above outline-none focus-halo",
   });
 </script>
 
 <ColorPicker.Root
-  class="flex flex-col gap-space-3"
+  class="flex flex-col gap-items"
   inline
   onValueChange={pick}
   value={picked}
@@ -79,7 +79,7 @@
       onkeydown={close}
     />
   </ColorPicker.Area>
-  <div class="flex min-w-0 items-center gap-space-3">
+  <div class="flex min-w-0 items-center gap-items">
     {#if dropper}
       <ColorPicker.EyeDropperTrigger
         aria-label={words.eyedropper}
@@ -92,16 +92,13 @@
         <IconPipette />
       </ColorPicker.EyeDropperTrigger>
     {/if}
-    <div class="flex min-w-0 flex-1 flex-col gap-space-3 px-space-2">
+    <div class="flex min-w-0 flex-1 flex-col gap-items px-items">
       <ColorPicker.ChannelSlider
         channel="hue"
-        class="relative flex h-space-3 w-full touch-none items-center"
+        class="relative flex h-3 w-full touch-none items-center"
       >
         <ColorPicker.ChannelSliderTrack
-          class={[
-            "h-space-3 w-full rounded-pill",
-            edgeVariants({ rise: "sunk" }),
-          ]}
+          class={["h-3 w-full rounded-pill", edgeVariants({ rise: "sunk" })]}
         />
         <ColorPicker.ChannelSliderThumb
           aria-label={words.hue}
@@ -111,15 +108,15 @@
       </ColorPicker.ChannelSlider>
       <ColorPicker.ChannelSlider
         channel="alpha"
-        class="relative flex h-space-3 w-full touch-none items-center"
+        class="relative flex h-3 w-full touch-none items-center"
       >
         <ColorPicker.TransparencyGrid
           class="absolute inset-0 rounded-pill"
-          size="var(--spacing-space-2)"
+          size="calc(var(--spacing) * 2)"
         />
         <ColorPicker.ChannelSliderTrack
           class={[
-            "relative h-space-3 w-full rounded-pill",
+            "relative h-3 w-full rounded-pill",
             edgeVariants({ rise: "sunk" }),
           ]}
         />

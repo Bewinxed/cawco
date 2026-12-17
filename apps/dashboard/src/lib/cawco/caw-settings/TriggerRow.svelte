@@ -81,7 +81,7 @@
 <li
   data-slot="trigger-row"
   data-kind={kind}
-  class="col-span-full grid grid-cols-subgrid gap-y-space-2"
+  class="col-span-full grid grid-cols-subgrid gap-y-items"
 >
   <div class="col-span-full grid min-w-0">
     <span class="font-medium text-tx type-label">{named.name}</span>

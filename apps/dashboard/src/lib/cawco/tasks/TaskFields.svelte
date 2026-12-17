@@ -68,22 +68,22 @@
   }
 </script>
 
-<section class="flex flex-col gap-space-2">
+<section class="flex flex-col gap-items">
   <h3 class={sectionHeadVariants({ inset: "flush" })}>Fields</h3>
   {#if Object.keys(fields).length > 0}
     <!-- The Relations' key column, so the two parts' values stand on one line. -->
     <dl
       data-slot="grid"
-      class="m-0 grid grid-cols-(--cols) gap-x-space-2 gap-y-space-1"
+      class="m-0 grid grid-cols-(--cols) gap-x-items gap-y-inside"
       style:--cols="var(--spacing-task-label) minmax(0, 1fr)"
     >
       {#each Object.entries(fields) as [key, value] (key)}
-        <dt class="type-code liga-none wrap-anywhere pt-space-1 text-tx-2">
+        <dt class="type-code liga-none wrap-anywhere pt-inside text-tx-2">
           {key}
         </dt>
         <dd
           data-slot="value"
-          class="group/value m-0 flex min-w-0 items-center gap-space-1"
+          class="group/value m-0 flex min-w-0 items-center gap-inside"
         >
           {#if editing === key}
             <Input
@@ -132,7 +132,7 @@
   {/if}
   {#if adding}
     <form
-      class="flex flex-wrap items-center gap-space-1"
+      class="flex flex-wrap items-center gap-inside"
       onsubmit={(event) => {
         event.preventDefault();
         add();

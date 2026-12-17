@@ -30,7 +30,7 @@
 </script>
 
 <p
-  class="m-0 flex min-w-0 flex-wrap items-baseline gap-x-space-2 gap-y-space-1 pt-space-1 type-meta text-tx-3"
+  class="m-0 flex min-w-0 flex-wrap items-baseline gap-x-items gap-y-items pt-inside type-meta text-tx-3"
   data-slot="tune-stop"
 >
   <span class="min-w-0 text-pretty wrap-break-word">{said}</span>

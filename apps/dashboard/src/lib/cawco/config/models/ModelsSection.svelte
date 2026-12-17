@@ -453,7 +453,7 @@
   {ready}
   {section}
 >
-  <div data-slot="group" class="flex flex-col gap-space-2">
+  <div data-slot="group" class="flex flex-col gap-items">
     <SectionHeader level={2} hue={HUE} icon={IconGlobe} label="OpenRouter">
       {#snippet right()}
         {#if openrouter?.connected}
@@ -493,7 +493,7 @@
           <p
             data-slot="num"
             aria-live="polite"
-            class="num mark-line type-body col-start-1 row-start-1 flex items-center gap-space-2 text-tx-2 tone-ok:text-tx"
+            class="num mark-line type-body col-start-1 row-start-1 flex items-center gap-items text-tx-2 tone-ok:text-tx"
             data-tone={phase === "connected" ? "ok" : "off"}
             transition:crossIn
           >
@@ -528,13 +528,13 @@
 
   <form
     data-slot="group"
-    class="flex flex-col gap-space-2 border-t border-ui pt-space-4"
+    class="flex flex-col gap-groups border-t border-ui pt-groups"
     data-group="jev"
     onsubmit={saveKey}
   >
     <SectionHeader level={2} hue={HUE} icon={IconJev} label="Jev">
       {#snippet right()}
-        <div data-slot="actions" class="flex gap-space-2">
+        <div data-slot="actions" class="flex gap-items">
           {#if jev?.typesafe}
             <Button
               disabled={savingKey}
@@ -566,7 +566,7 @@
     </p>
     <p
       aria-live="polite"
-      class="mark-line type-body flex items-center gap-space-2 text-tx-2 tone-ok:text-tx"
+      class="mark-line type-body flex items-center mark-inside text-tx-2 tone-ok:text-tx"
       data-testid="jev-route"
       data-tone={jev?.route ? "ok" : "off"}
     >
@@ -576,7 +576,7 @@
     {#if trouble}
       <div
         data-slot="trouble"
-        class="flex flex-wrap items-center gap-space-2"
+        class="flex flex-wrap items-center gap-items"
         transition:unfold
       >
         <p
@@ -589,10 +589,10 @@
             {trouble.fix}
           {/if}
         </p>
-        <div data-slot="actions" class="flex items-center gap-space-2">
+        <div data-slot="actions" class="flex items-center gap-items">
           {#if trouble.href}
             <a
-              class="mark-line hitbox pointer-coarse:hitbox:touch-area pointer-fine:hitbox:pointer-area inline-flex items-center gap-space-1 type-meta whitespace-nowrap text-accent no-underline transition-[opacity] duration-(--duration-fast) ease-out hover:text-accent active:opacity-72"
+              class="mark-line hitbox pointer-coarse:hitbox:touch-area pointer-fine:hitbox:pointer-area inline-flex items-center gap-inside type-meta whitespace-nowrap text-accent no-underline transition-[opacity] duration-(--duration-fast) ease-out hover:text-accent active:opacity-72"
               href={trouble.href}
               rel="noreferrer"
               target="_blank"
@@ -637,7 +637,7 @@
           <p
             data-slot="num"
             aria-live="polite"
-            class="num mark-line type-body col-start-1 row-start-1 flex items-center gap-space-2 text-tx-2 tone-ok:text-tx"
+            class="num mark-line type-body col-start-1 row-start-1 flex items-center gap-items text-tx-2 tone-ok:text-tx"
             data-testid="typesafe-key-state"
             data-tone={keyPhase === "held" ? "ok" : "off"}
             transition:crossIn
@@ -676,7 +676,7 @@
 
   <div
     data-slot="group"
-    class="flex flex-col gap-space-2 border-t border-ui pt-space-4"
+    class="flex flex-col gap-items border-t border-ui pt-groups"
   >
     <SectionHeader level={2} hue={HUE} icon={IconRules} label="Fleet watch" />
     <p data-slot="note" class="type-meta max-w-measure text-tx-2">
@@ -695,7 +695,7 @@
     {#if watch}
       <ul
         data-slot="num"
-        class="num type-meta flex flex-col gap-space-1 text-tx-2"
+        class="num type-meta flex flex-col gap-inside text-tx-2"
       >
         {#each watchWords.limits(watch.limits, watch.jev) as line (line)}
           <li>{line}</li>

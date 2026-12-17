@@ -91,7 +91,7 @@
 <!-- A row of chips stands a step in from its row's top and foot, so its
      first line sits on the name's line, as a field's words do. -->
 <div
-  class={["min-w-0 flex-1", !(listed || segmented) && "py-space-1"]}
+  class={["min-w-0 flex-1", !(listed || segmented) && "py-inside"]}
   id={listed ? undefined : id}
 >
   {#if listed}

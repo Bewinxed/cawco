@@ -27,7 +27,7 @@
 
 <Input
   aria-label={words.name}
-  class="-mx-space-1 min-w-0 grow"
+  class="-mx-inside min-w-0 grow"
   data-cawco-keeps="name"
   data-slot="setup-name"
   look="heading"

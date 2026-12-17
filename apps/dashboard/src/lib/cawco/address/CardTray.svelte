@@ -54,15 +54,15 @@
   {@attach (node) => morph({ ms: dur("--duration-slow") })(node)}
 >
   <TrayBody
-    class="justify-items-center gap-space-4 text-center"
-    deskPad="p-space-4"
+    class="justify-items-center gap-groups text-center"
+    deskPad="p-inset"
     {form}
   >
     <Button
       aria-label="Close"
       class={[
-        "absolute end-space-3",
-        form === "desk" ? "top-space-3" : "top-space-6",
+        "absolute end-inset",
+        form === "desk" ? "top-inset" : "top-inset",
       ]}
       icon={IconClose}
       onclick={() => tray.park()}
@@ -70,13 +70,13 @@
       variant="ghost"
     />
     <div
-      class="grid w-full min-w-0 justify-items-center gap-space-4"
+      class="grid w-full min-w-0 justify-items-center gap-groups"
       data-tray-content
     >
       <TrayCaw pose={tray.pose.pose} size={CAW} />
       <h2
         id={titleId}
-        class="m-0 min-w-0 px-space-6 type-title text-balance text-tx"
+        class="m-0 min-w-0 px-inset type-title text-balance text-tx"
         data-slot="title"
       >
         <MorphText text={words.title} wrap />
@@ -84,7 +84,7 @@
       <div class="relative grid w-full min-w-0">
         {#key body}
           <div
-            class="grid w-full min-w-0 justify-items-center gap-space-3"
+            class="grid w-full min-w-0 justify-items-center gap-items"
             in:arrive
             out:depart
           >

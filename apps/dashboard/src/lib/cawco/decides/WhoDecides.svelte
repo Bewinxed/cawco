@@ -119,7 +119,7 @@
       loading={!ready}
       place={`decisions:roster:${projectId ?? "fleet"}`}
     >
-      <div class="flex flex-col gap-space-4">
+      <div class="flex flex-col gap-groups">
         {#if who.routesUnread}
           <Alert role="status" variant="warning">
             <AlertDescription>{decidesWords.routesUnread}</AlertDescription>
@@ -153,15 +153,15 @@
   <!-- Configure's section, its cards straight on the recessed ground: the
        section template's raised body would hold them card in card. -->
   <div
-    class="flex min-h-0 min-w-0 flex-auto flex-col overflow-y-auto px-space-4 py-space-2"
+    class="flex min-h-0 min-w-0 flex-auto flex-col overflow-y-auto px-inset py-items"
   >
     <!-- The roster's columns, which its skeleton's grid reads too. -->
     <div
-      class="flex max-w-245 min-w-0 flex-col gap-space-4 py-space-6"
+      class="flex max-w-245 min-w-0 flex-col gap-groups py-groups"
       style:--roster-cols={ROSTER_COLS}
     >
       <div
-        class="grid min-w-0 grid-cols-(--head-cols) items-start gap-x-space-4 gap-y-space-3 max-phone:grid-cols-1"
+        class="grid min-w-0 grid-cols-(--head-cols) items-start gap-x-groups gap-y-items max-phone:grid-cols-1"
         style:--head-cols="minmax(0, 1fr) auto"
       >
         <!-- No head of its own: the rail, or the phone's bar, names the
@@ -175,10 +175,8 @@
     </div>
   </div>
 {:else}
-  <div
-    class="min-w-0 flex-auto overflow-y-auto pt-space-4 pr-space-6 pb-space-6 pl-space-6 max-desk:px-space-4 max-phone:py-space-4"
-  >
-    <div class="flex flex-col gap-space-4" style:--roster-cols={ROSTER_COLS}>
+  <div class="min-w-0 flex-auto overflow-y-auto p-inset">
+    <div class="flex flex-col gap-groups" style:--roster-cols={ROSTER_COLS}>
       <SkeletonOf
         label={waitWords.project}
         loading={!project}
@@ -188,7 +186,7 @@
         <WhoCrumbs href={projectHref} {name} />
       </SkeletonOf>
       <div
-        class="grid min-w-0 grid-cols-(--head-cols) items-start gap-x-space-4 gap-y-space-3 max-phone:grid-cols-1"
+        class="grid min-w-0 grid-cols-(--head-cols) items-start gap-x-groups gap-y-items max-phone:grid-cols-1"
         style:--head-cols="minmax(0, 1fr) auto"
       >
         <SkeletonOf

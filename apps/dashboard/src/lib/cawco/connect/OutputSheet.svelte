@@ -158,7 +158,7 @@
        first line, in its content. -->
     <header
       data-slot="bar"
-      class="flex h-control-lg flex-none items-center gap-space-2 ps-space-4 pe-space-2"
+      class="flex h-control-lg flex-none items-center gap-items ps-inset pe-items"
     >
       <h2
         class="m-0 min-w-0 flex-1 overflow-clip text-ellipsis whitespace-nowrap type-label text-tx"
@@ -184,7 +184,7 @@
     </header>
     <p
       data-slot="step"
-      class="m-0 flex-none overflow-clip text-ellipsis whitespace-nowrap px-space-4 pb-space-2 type-meta text-tx-2"
+      class="m-0 flex-none overflow-clip text-ellipsis whitespace-nowrap px-inset pb-items type-meta text-tx-2"
       aria-live="polite"
     >
       {step}
@@ -192,14 +192,14 @@
     <AskHere
       asker={asks}
       at="stop-output"
-      class="flex-none py-space-3"
-      end="var(--spacing-space-4)"
-      indent="var(--spacing-space-4)"
+      class="flex-none py-items"
+      end="var(--inset)"
+      indent="var(--inset)"
     />
   </div>
   <div
     bind:this={scroller}
-    class="kit-edge-fade-block min-h-0 flex-1 overflow-y-auto px-space-4 pt-(--output-head) pb-space-3 head-fade-scroller"
+    class="kit-edge-fade-block min-h-0 flex-1 overflow-y-auto px-inset pt-(--output-head) pb-items head-fade-scroller"
   >
     {#if failed}
       <p class="m-0 type-meta text-danger">

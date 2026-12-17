@@ -135,7 +135,7 @@
 
 <div
   data-slot="task-body"
-  class="flex flex-auto flex-col gap-space-4 pt-space-3 px-pane-inline pb-space-6 border-t border-t-ui"
+  class="flex flex-auto flex-col gap-groups pt-items px-inset pb-groups border-t border-t-ui"
 >
   <TaskNeeds
     ended={false}
@@ -157,7 +157,7 @@
 
   {#if task.links.length > 0}
     <!-- Out by the rows' own inset, so their words stand on the pane's column and a row's hover fills the pane's inset. -->
-    <div class="-mx-space-2">
+    <div class="-mx-items">
       <TaskExternalLinks
         comments={task.comments}
         links={task.links}
@@ -198,7 +198,7 @@
     todos={task.todos}
   />
 
-  <section class="flex flex-col gap-space-2">
+  <section class="flex flex-col gap-items">
     <h3 class={sectionHeadVariants({ inset: "flush" })}>Labels</h3>
     <TaskLabels
       {known}
@@ -216,7 +216,7 @@
     }}
   />
 
-  <div class="flex flex-col gap-space-2">
+  <div class="flex flex-col gap-items">
     <TaskRelations {onlink} {onopen} {projectId} {task} {tasks} />
     <RowFault reason={edgeProblem} />
   </div>
@@ -230,7 +230,7 @@
   />
 
   {#if task.attempts.length > 0 || startProblem}
-    <section class="flex flex-col gap-space-2">
+    <section class="flex flex-col gap-items">
       <h3 class={sectionHeadVariants({ inset: "flush" })}>
         Sessions
         {#if task.attempts.length > 0}
@@ -244,7 +244,7 @@
       <RowFault reason={startProblem} />
       <ol
         data-slot="sessions"
-        class="flex flex-col gap-space-1 m-0 p-0 list-none"
+        class="flex flex-col gap-inside m-0 p-0 list-none"
       >
         {#each task.attempts as attempt (attempt.workItemId)}
           {@const word = attemptWord(attempt.state)}
@@ -255,7 +255,7 @@
                 look: "inset",
                 press: true,
                 class:
-                  "flex flex-wrap items-center gap-space-2 py-space-2 px-space-3 text-tx no-underline mark-line focus-inset",
+                  "flex flex-wrap items-center gap-items py-items px-inset text-tx no-underline mark-line focus-inset",
               })}
               href={rowHref(attempt.instanceId)}
               onclick={(event) => {

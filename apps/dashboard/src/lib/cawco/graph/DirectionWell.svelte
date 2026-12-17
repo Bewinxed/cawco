@@ -69,15 +69,15 @@
     </div>
   {/if}
   {#if drawing.state === "loading"}
-    <div class="col-start-1 row-start-1 p-space-3">
+    <div class="col-start-1 row-start-1 p-inset">
       <CoverState waiting={{ line: graphWords.drawingDirection(name) }} />
     </div>
   {:else if drawing.state === "failed"}
     <div
-      class="col-start-1 row-start-1 flex min-w-0 flex-col items-start gap-space-2 p-space-3"
+      class="col-start-1 row-start-1 flex min-w-0 flex-col items-start gap-items p-inset"
       role="alert"
     >
-      <p class="m-0 flex items-start gap-space-2 mark-line text-tx type-meta">
+      <p class="m-0 flex items-start mark-inside mark-line text-tx type-meta">
         <IconAlert
           aria-hidden="true"
           class="size-icon-16 flex-none text-danger"

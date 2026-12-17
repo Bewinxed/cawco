@@ -99,7 +99,7 @@
       <button
         aria-label="Show only rules waiting on an answer"
         aria-pressed={waitingOnly}
-        class={chipVariants({ class: "select-none mark-line gap-space-1" })}
+        class={chipVariants({ class: "select-none mark-line gap-inside" })}
         onclick={() => {
           waitingOnly = !waitingOnly;
         }}

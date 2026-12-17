@@ -284,11 +284,11 @@
 {#snippet viewMark(view: BarView)}
   {#if view.draft}
     <!-- The tag stands after the view's name, never over it. -->
-    <Badge class="ms-space-1" variant="secondary"><span>draft</span></Badge>
+    <Badge class="ms-inside" variant="secondary"><span>draft</span></Badge>
   {:else if view.count > 0}
     <!-- The Decisions tab's trail: the pages still waiting for picks, as
          Needs you's number. -->
-    <span data-slot="tab-num" class="ms-space-1 type-meta num text-tx-2"
+    <span data-slot="tab-num" class="ms-inside type-meta num text-tx-2"
       >{view.count}</span
     >
   {/if}
@@ -297,7 +297,7 @@
 <div
   bind:this={root}
   data-slot="views"
-  class="relative flex min-w-0 flex-initial items-center gap-space-1"
+  class="relative flex min-w-0 flex-initial items-center gap-inside"
 >
   {#if menu}
     <!-- Every view in one menu, its trigger saying the one on screen, or

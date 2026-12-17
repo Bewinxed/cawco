@@ -239,22 +239,22 @@
   <div
     class={[
       "flex h-(--caw-room) justify-start",
-      form === "desk" ? "ps-caw-start" : "ps-space-4",
+      form === "desk" ? "ps-inset" : "ps-inset",
     ]}
     data-tray-rise
     style:--caw-room="{CAW * LEDGE_LINE}px"
   >
     <TrayCaw ledge pose={tray.pose.pose} size={CAW} />
   </div>
-  <TraySurface class="gap-space-3" deskPad="p-space-4" {form}>
+  <TraySurface class="gap-items" deskPad="p-inset" {form}>
     <div
-      class="grid min-w-0 gap-space-3"
+      class="grid min-w-0 gap-items"
       data-tray-content
       {@attach highlight({ rows: "li > button" })}
     >
       <!-- The live station's title, ×. -->
       <div
-        class="grid grid-cols-(--head-cols) items-start gap-x-space-3"
+        class="grid grid-cols-(--head-cols) items-start gap-x-items"
         style:--head-cols="minmax(0, 1fr) auto"
       >
         <h2
@@ -266,7 +266,7 @@
         </h2>
         <Button
           aria-label="Close"
-          class="-me-space-2"
+          class="-me-items"
           icon={IconClose}
           onclick={() => tray.park()}
           size="icon-sm"
@@ -274,14 +274,12 @@
         />
       </div>
       {#if tray.step === "finding"}
-        <p
-          class="mark-line m-0 flex items-start gap-space-2 type-meta text-tx-2"
-        >
+        <p class="mark-line m-0 flex items-start gap-items type-meta text-tx-2">
           <span class="mark-cell"><LiveDot /></span>
           <span class="mark-text">Looking at this computer's networks…</span>
         </p>
       {:else if tray.step === "unsupported"}
-        <div class="grid gap-space-3" in:arrive>
+        <div class="grid gap-items" in:arrive>
           {#each words.lines as line (line)}
             <p class="m-0 type-body text-pretty text-tx-2">
               <Words text={line} />
@@ -320,7 +318,7 @@
                    optional station not done. -->
                 <button
                   aria-expanded={open || shown === station}
-                  class="mark-line press-tint focus-inset group/station grid min-h-control-lg grid-cols-(--station-cols) items-center gap-x-space-2 rounded-sm px-space-2 text-start disabled:cursor-default"
+                  class="mark-line press-tint focus-inset group/station grid min-h-control-lg grid-cols-(--station-cols) items-center gap-x-items rounded-sm px-items text-start disabled:cursor-default"
                   disabled={open}
                   onclick={() => press(station, state)}
                   style:--station-cols={STATION_COLS}
@@ -376,7 +374,7 @@
                 {#if state === "failed"}
                   {@const said = failureWords(tray, tray.cause)}
                   <div
-                    class="grid gap-space-2 ps-space-8 pe-space-2 pb-space-3"
+                    class="grid gap-items ms-items ps-icon-text pe-items pb-items"
                     transition:unfold
                   >
                     <RowFault
@@ -389,7 +387,7 @@
                   </div>
                 {:else if state === "open"}
                   <div
-                    class="grid min-w-0 gap-space-3 ps-space-8 pe-space-2 pb-space-3"
+                    class="grid min-w-0 gap-items ms-items ps-icon-text pe-items pb-items"
                     transition:unfold
                   >
                     <TrayState
@@ -415,7 +413,7 @@
                 {:else if shown === station}
                   <!-- biome-ignore-start lint/a11y/noRedundantRoles : WebKit drops a list's semantics once its markers are styled away (VoiceOver reads no list). -->
                   <ul
-                    class="m-0 grid list-none gap-space-2 ps-space-8 pe-space-2 pb-space-3"
+                    class="m-0 grid list-none gap-items ms-items ps-icon-text pe-items pb-items"
                     role="list"
                     transition:unfold
                   >
@@ -434,7 +432,7 @@
             <!-- The stations not reached yet: one line together, each
                  opening as it is reached. -->
             <li
-              class="mark-line grid min-h-control-lg grid-cols-(--station-cols) items-center gap-x-space-2 border-t border-t-ui px-space-2 type-meta text-tx-2"
+              class="mark-line grid min-h-control-lg grid-cols-(--station-cols) items-center gap-x-items border-t border-t-ui px-items type-meta text-tx-2"
               data-slot="ahead"
               style:--station-cols={STATION_COLS}
             >
@@ -453,7 +451,7 @@
       {/if}
       {#if live}
         <div
-          class="grid min-w-0 gap-space-3 border-t border-t-ui pt-space-3"
+          class="grid min-w-0 gap-items border-t border-t-ui pt-items"
           in:arrive
         >
           <p class="m-0 type-body text-tx-2">

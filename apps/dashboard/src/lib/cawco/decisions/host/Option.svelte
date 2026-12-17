@@ -105,7 +105,7 @@
   const words = $derived(Math.max(1, at.line, at.cost, at.builds));
 </script>
 
-<!-- Its line, cost or builds, on its row of the card's. Plain words stand in the tile; words naming a `cawco:` reference stand over the tile's row on its text edge (the tile's own transparent edge, `--border-w`, and its side room, `px-tile-px`; on the tile's last row its foot too, `pb-tile-py`), passing every press but their references' to the tile. -->
+<!-- Its line, cost or builds, on its row of the card's. Plain words stand in the tile; words naming a `cawco:` reference stand over the tile's row on its text edge (the tile's own transparent edge, `--border-w`, and its side room, `px-inset`; on the tile's last row its foot too, `pb-inset`), passing every press but their references' to the tile. -->
 {#snippet optionPart(
   part: "line" | "cost" | "builds",
   text: unknown,
@@ -120,10 +120,10 @@
           look,
           "row-start-(--row)",
           linked &&
-            "pointer-events-none relative z-3 col-start-1 border-x-(length:--border-w) border-transparent px-tile-px [&_button]:pointer-events-auto",
+            "pointer-events-none relative z-3 col-start-1 border-x-(length:--border-w) border-transparent px-inset [&_button]:pointer-events-auto",
           linked &&
             at[part] === words &&
-            "border-b-(length:--border-w) pb-tile-py",
+            "border-b-(length:--border-w) pb-inset",
         ]}
         id="{uid}-{part}"
         style:--row={at[part]}><Words text={said} /></span
@@ -139,7 +139,7 @@
 {/snippet}
 
 <div
-  class="grid min-w-0 row-span-(--span) grid-rows-subgrid gap-y-space-2 group-data-lone/options:last:col-span-full"
+  class="grid min-w-0 row-span-(--span) grid-rows-subgrid gap-y-items group-data-lone/options:last:col-span-full"
   data-slot="option-cell"
   style:--span={at.span}
 >
@@ -155,9 +155,9 @@
     value={id}
   >
     <span
-      class="flex w-full min-w-0 flex-wrap items-center justify-between gap-x-space-2 gap-y-tile-gap justify-self-stretch"
+      class="flex w-full min-w-0 flex-wrap items-center justify-between gap-x-items gap-y-inside justify-self-stretch"
     >
-      <span class="flex min-w-0 items-center gap-x-space-2">
+      <span class="flex min-w-0 items-center gap-x-items">
         {#if keycap > 0}<Kbd
             aria-hidden="true"
             data-box
@@ -170,7 +170,7 @@
         >
       </span>
       {#if props.recommended === true || props.current === true}
-        <span class="flex flex-wrap items-center gap-space-1">
+        <span class="flex flex-wrap items-center gap-inside">
           {#if props.recommended === true}
             <Badge id="{uid}-tag" variant="brand"
               ><span>{decisionsWords.recommended}</span></Badge

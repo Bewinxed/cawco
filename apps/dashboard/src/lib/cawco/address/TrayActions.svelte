@@ -27,9 +27,7 @@
 <div
   {...rest}
   class={[
-    form === "desk"
-      ? "flex flex-wrap justify-end gap-space-2"
-      : "grid gap-space-2",
+    form === "desk" ? "flex flex-wrap justify-end gap-items" : "grid gap-items",
     center && form === "desk" && "justify-center",
   ]}
 >

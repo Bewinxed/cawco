@@ -97,7 +97,7 @@
    * at 390 thirteen lines took the stage above the drawer.
    */
   const listShown = $derived(
-    listOpen ?? panel >= (browser ? 150 * numberOf("--spacing-space-1") : 0)
+    listOpen ?? panel >= (browser ? 150 * numberOf("--spacing") : 0)
   );
   const uid = $props.id();
 </script>
@@ -146,14 +146,14 @@
        Nothing between its glasses takes a press from the drawing. -->
   {#if stale || compare || variant}
     <div
-      class="pointer-events-none absolute inset-x-0 top-notices-top z-2 flex min-w-0 flex-col items-start gap-space-2 px-space-3 [&>*]:pointer-events-auto"
+      class="pointer-events-none absolute inset-x-0 top-notices-top z-2 flex min-w-0 flex-col items-start gap-items px-inset [&>*]:pointer-events-auto"
       data-slot="stage-notices"
     >
       {#if stale}
         <BarGlass form="group" title={words.stale}>
           <p
             role="status"
-            class="mark-line m-0 inline-flex min-w-0 items-center gap-space-1 px-space-2 type-label text-caution"
+            class="mark-line m-0 inline-flex min-w-0 items-center mark-inside px-items type-label text-caution"
             data-slot="stage-stale"
           >
             <IconCloudCross
@@ -170,13 +170,13 @@
       {#if compare || variant}
         <BarGlass form="group">
           {#if variant}
-            <span class="min-w-0 truncate px-space-2 type-label text-tx-2"
+            <span class="min-w-0 truncate px-items type-label text-tx-2"
               >{variant}</span
             >
           {/if}
           {#if compare && beside}
             <span
-              class="min-w-0 truncate px-space-2 type-label text-tx-2"
+              class="min-w-0 truncate px-items type-label text-tx-2"
               data-slot="stage-against">{words.comparedWith(compare.name)}</span
             >
           {:else if compare}
@@ -203,12 +203,12 @@
               }}
               tip={false}
             >
-              <span class="mark-line inline-flex items-center gap-space-1">
+              <span class="mark-line inline-flex items-center gap-inside">
                 {@render countWords()}
               </span>
             </BarItem>
           {:else if compare?.read?.same}
-            <span class="min-w-0 truncate px-space-2 type-label text-tx-2"
+            <span class="min-w-0 truncate px-items type-label text-tx-2"
               >{words.sameAs(compare.name)}</span
             >
           {/if}
@@ -230,13 +230,13 @@
       id="{uid}-differences"
       data-slot="differences"
       aria-label={words.differences}
-      class="-ms-space-1 m-0 flex list-none flex-col items-start p-0"
+      class="-ms-inside m-0 flex list-none flex-col items-start p-0"
     >
       {#each lines as line, at (at)}
         <li class="min-w-0">
           <button
             type="button"
-            class="press-tint mark-line hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area flex min-h-control-sm min-w-0 items-center gap-space-2 rounded-sm px-space-1 text-start type-label text-tx transition-control"
+            class="press-tint mark-line hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area flex min-h-control-sm min-w-0 items-center gap-items rounded-sm px-inside text-start type-label text-tx transition-control"
             data-kind={line.kind}
             data-slot="difference"
             onclick={() => ondifference(at)}
@@ -245,7 +245,7 @@
               aria-hidden="true"
               data-box
               class={[
-                "inline-block size-space-3 flex-none rounded-xs border-2 border-label-green",
+                "inline-block size-3 flex-none rounded-xs border-2 border-label-green",
                 line.kind === "went" && "border-dashed",
               ]}
             ></span>
@@ -254,7 +254,7 @@
         </li>
       {/each}
       {#if found.length > LINES_SHOWN}
-        <li class="flex items-center px-space-1 type-meta text-tx-2 num">
+        <li class="flex items-center px-inside type-meta text-tx-2 num">
           +{figureOf(found.length - LINES_SHOWN, lang)}
         </li>
       {/if}
@@ -268,7 +268,7 @@
   <div
     class={[
       floatingSurface({ motion: "pop" }),
-      "max-h-80 max-w-measure min-w-0 overflow-y-auto overscroll-contain ps-space-3",
+      "max-h-80 max-w-measure min-w-0 overflow-y-auto overscroll-contain ps-inset",
     ]}
     data-slot="differences-card"
   >
@@ -281,7 +281,7 @@
   <span
     aria-hidden="true"
     data-box
-    class="inline-block size-space-3 flex-none rounded-xs border-2 border-label-green"
+    class="inline-block size-3 flex-none rounded-xs border-2 border-label-green"
   ></span>
   <span class="num"
     >{words.differenceCount(found.length, figureOf(found.length, lang))}</span

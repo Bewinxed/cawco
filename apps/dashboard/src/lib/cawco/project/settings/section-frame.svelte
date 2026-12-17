@@ -14,7 +14,7 @@
     $props();
 </script>
 
-<div class="max-w-137 p-space-4">
+<div class="max-w-137 p-inset">
   <SettingsSection id={section} state="settled" title={words.sections[section]}>
     {@render children()}
   </SettingsSection>

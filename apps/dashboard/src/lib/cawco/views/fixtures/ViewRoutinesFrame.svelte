@@ -50,7 +50,7 @@
   });
 </script>
 
-<div class="flex min-h-0 w-full flex-auto flex-col ground-here p-space-4">
+<div class="flex min-h-0 w-full flex-auto flex-col ground-here p-inset">
   <ViewRoutines
     {blocks}
     {canTalk}

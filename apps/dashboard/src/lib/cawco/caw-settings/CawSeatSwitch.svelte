@@ -42,12 +42,12 @@
      them. -->
 <div
   data-slot="caw-seat-switch"
-  class="grid grid-cols-auto-fluid items-center justify-items-start gap-x-space-2 gap-y-space-3 text-tx type-label [&>*:not([data-slot=caw-seat]):not([data-glass])]:col-span-2"
+  class="grid grid-cols-auto-fluid items-center justify-items-start gap-x-items gap-y-items text-tx type-label [&>*:not([data-slot=caw-seat]):not([data-glass])]:col-span-2"
 >
   <CawSeat {lead} {projectId} {projectName} {size} />
   <BarGlass form="group">
     <!-- The switch and its word on one line in the capsule. -->
-    <span class="flex h-control-sm items-center px-space-2">
+    <span class="mx-items flex h-control-sm items-center">
       <CawLeadSwitch
         oneLine
         {label}

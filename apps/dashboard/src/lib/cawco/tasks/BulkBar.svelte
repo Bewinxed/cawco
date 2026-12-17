@@ -120,14 +120,14 @@
   class={elevatedVariants({
     look: "float",
     class:
-      "fixed inset-x-space-3 bottom-off-bottom z-(--layer-action-bar) flex min-h-bulk-bar-min-h w-fit flex-wrap items-center justify-center gap-space-1 mx-auto py-space-1 pr-space-1 pl-space-3 max-phone:bottom-bulk-bar-off-bottom-phone",
+      "fixed inset-x-inset bottom-off-bottom z-(--layer-action-bar) flex min-h-bulk-bar-min-h w-fit flex-wrap items-center justify-center gap-inside mx-auto py-inside pr-inside pl-inset max-phone:bottom-reserved",
   })}
   role="toolbar"
 >
   {#if run}
     <!-- The change in flight, drawn where it was asked for. -->
     <span
-      class="mark-line inline-flex items-center gap-space-2 pe-space-2 type-label text-tx"
+      class="mark-line inline-flex items-center gap-items pe-items type-label text-tx"
       role="status"
     >
       <TaskRing done={run.done} size="sm" total={run.total} />
@@ -157,7 +157,7 @@
       >
     {/if}
   {:else}
-    <span data-slot="count" class="pe-space-2 type-label text-tx"
+    <span data-slot="count" class="pe-items type-label text-tx"
       ><span data-slot="num" class="num">{picked.length}</span> selected</span
     >
     <DropdownMenu.Root>
@@ -191,7 +191,7 @@
         <!-- A label typed, as the sheet's label editor takes one, or one the
              project's tasks already carry. -->
         <form
-          class="flex gap-space-2 p-space-1"
+          class="flex gap-items"
           onsubmit={(event) => {
             event.preventDefault();
             label(typed);
@@ -210,14 +210,14 @@
         {#if labels.length > 0}
           <ul
             data-slot="known"
-            class="mx-0 mt-space-1 mb-0 flex max-h-56 list-none flex-col overflow-y-auto p-0"
+            class="-mx-inset mt-inside mb-0 flex max-h-56 list-none flex-col overflow-y-auto p-0"
             aria-label="The project's labels"
           >
             {#each labels as each (each)}
               <li>
                 <button
                   class={menuItemVariants({
-                    class: "select-none w-full text-start",
+                    class: "select-none text-start",
                   })}
                   data-menu-item
                   onclick={() => label(each)}
@@ -253,7 +253,7 @@
       <Popover.Content align="end" side="top" width="wide">
         <form
           data-slot="drop"
-          class="flex flex-col gap-space-2 p-space-1"
+          class="flex flex-col gap-groups"
           onsubmit={(event) => {
             event.preventDefault();
             if (reason.trim()) {
@@ -273,9 +273,9 @@
                 ? "its attempt"
                 : "their attempts"} mid-turn:
             </p>
-            <ul class="m-0 flex list-none flex-col gap-space-1 p-0">
+            <ul class="m-0 flex list-none flex-col gap-inside p-0">
               {#each running as task (task.id)}
-                <li class="flex min-w-0 items-baseline gap-space-2">
+                <li class="flex min-w-0 items-baseline gap-items">
                   <span class="flex-none type-code text-tx-2">{task.id}</span>
                   <span class="min-w-0 truncate type-label text-tx"
                     >{task.title}</span

@@ -100,7 +100,7 @@
     <!-- The last answer was given from its card: the focus it left comes
          here, the next step. -->
     <div
-      class="rail-hang pt-space-2"
+      class="rail-hang pt-items"
       data-hand-off
       {@attach (node: HTMLElement) => {
         if (takeHandOff()) {

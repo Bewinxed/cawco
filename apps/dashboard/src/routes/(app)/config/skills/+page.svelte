@@ -533,10 +533,7 @@
   fetch: () => unknown
 )}
   {@const [from, to] = updatePair(row)}
-  <div
-    data-slot="update"
-    class="flex min-w-0 flex-wrap items-center gap-space-2"
-  >
+  <div data-slot="update" class="flex min-w-0 flex-wrap items-center gap-items">
     <Badge figures="tabular" size="cell-tall">
       <span class="wrap-anywhere">{words.updateAvailable(from, to)}</span>
     </Badge>
@@ -616,7 +613,7 @@
     {@render linkMarketplace("head")}
   {/snippet}
 
-  <div data-slot="group" class="flex flex-col gap-space-2">
+  <div data-slot="group" class="flex flex-col gap-items">
     {#key trimKey}
       <SwitchField
         checked={fleetTrim ?? false}
@@ -630,7 +627,7 @@
     <RowFault data-setting-refusal="fleet-trim" reason={trimRefused} />
   </div>
 
-  <div data-slot="group" class="flex flex-col gap-space-2">
+  <div data-slot="group" class="flex flex-col gap-items">
     <SectionHeader hue={HUE} icon={IconBolt} label={words.skills} />
     {#if skills.length === 0}
       <!-- Each empty group's one action starts what fills it, by hand

@@ -422,7 +422,7 @@
       rule to fire. A model matches as a substring, so a family name covers
       every dated build of it.
     </p>
-    <div class="flex flex-wrap gap-space-2">
+    <div class="flex flex-wrap gap-items">
       <PickerChip
         label="Machine"
         onpick={(next) => narrow("machineId", next)}

@@ -331,11 +331,11 @@
 <!-- A view of the project page: its pane gives it the page's side edges and its scroller (ProjectPage `viewPane`, pane-inset `PANE_INSET`). -->
 <section
   aria-label={words.viewLabel}
-  class="@container/work-path flex w-full flex-col pt-space-4 pb-space-6 max-phone:py-space-4"
+  class="@container/work-path flex w-full flex-col pt-groups pb-groups max-phone:py-groups"
   data-slot="project-settings"
 >
   {#if !record.hubReachable}
-    <div class="mb-space-4 max-w-278">
+    <div class="mb-groups max-w-278">
       <Alert variant="warning" icon={IconCloudCross}>
         <AlertDescription>
           {words.hubOutOfReach(asOfAge)}
@@ -348,11 +348,11 @@
        side on the page's edge under the tabs, one gap between cards both
        ways; under the two-column width one card under another. -->
   <div
-    class="flex max-w-278 min-w-0 flex-col gap-space-4 @min-[41rem]/work-path:flex-row @min-[41rem]/work-path:items-start"
+    class="flex max-w-278 min-w-0 flex-col gap-groups @min-[41rem]/work-path:flex-row @min-[41rem]/work-path:items-start"
     {@attach measureFull}
   >
     {#each [COLUMNS.left, COLUMNS.right] as column, at (at)}
-      <div class="flex min-w-0 flex-1 basis-0 flex-col gap-space-4">
+      <div class="flex min-w-0 flex-1 basis-0 flex-col gap-groups">
         {#each column as section (section)}
           {@render card(section)}
         {/each}

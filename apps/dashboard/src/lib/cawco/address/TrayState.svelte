@@ -32,7 +32,7 @@
 <div class="relative grid min-w-0">
   {#key key}
     <div
-      class={["grid min-w-0 gap-space-3", center && "text-center"]}
+      class={["grid min-w-0 gap-items", center && "text-center"]}
       in:arrive
       out:depart
     >

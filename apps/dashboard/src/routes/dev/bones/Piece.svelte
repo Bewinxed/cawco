@@ -79,10 +79,10 @@
 
 {#if comparing}
   {#if shown && bones}
-    <section class="flex w-full flex-col gap-space-2" data-compare={name}>
+    <section class="flex w-full flex-col gap-items" data-compare={name}>
       <h2 class="m-0 type-label">{name}</h2>
       <div
-        class="grid w-full grid-cols-2 items-start gap-space-4 max-phone:grid-cols-1"
+        class="grid w-full grid-cols-2 items-start gap-groups max-phone:grid-cols-1"
       >
         <div class="min-w-0" data-compare-side="loaded">
           {@render children()}

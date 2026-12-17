@@ -73,7 +73,7 @@
   }
 </script>
 
-<div class="flex flex-col gap-space-3" {@attach clock.watch}>
+<div class="flex flex-col gap-items" {@attach clock.watch}>
   <p data-slot="started" class="m-0 type-meta text-tx-2">
     {install.route === "ssh"
       ? `Over SSH, started ${timeOf(install.startedAt)}`
@@ -96,14 +96,14 @@
             aria-hidden="true"
             data-box
             class={[
-              "pointer-events-none absolute start-space-2 top-space-6 -bottom-space-2 w-px -translate-x-1/2 origin-top bg-ui transition-[scale] duration-(--duration-base) ease-out",
+              "pointer-events-none absolute start-2 top-6 -bottom-2 w-px -translate-x-1/2 origin-top bg-ui transition-[scale] duration-(--duration-base) ease-out",
               row.state === "done" ? "scale-y-100" : "scale-y-0",
             ]}
           ></span>
         {/if}
         <div
           data-slot="step-row"
-          class="relative mark-line flex h-control-sm items-center gap-space-2"
+          class="relative mark-line flex h-control-sm items-center gap-items"
         >
           <StepMark state={row.state} />
           <span
@@ -125,13 +125,13 @@
         {#if row.checks.length > 0}
           <ul
             data-slot="checks"
-            class="m-0 flex list-none flex-col p-0 ps-space-6"
+            class="m-0 flex list-none flex-col p-0 ps-inset"
           >
             {#each row.checks as check (check.check)}
               <li
                 data-check={check.check}
                 data-state={check.state}
-                class="mark-line flex h-icon-20 items-center gap-space-2"
+                class="mark-line flex h-icon-20 items-center mark-inside"
                 {@attach land(() => checkKey(check.check))}
               >
                 <StepMark state={check.state} size="sm" />
@@ -157,7 +157,7 @@
         : ["Waiting for the first line…"]}
       live
     />
-    <div class="flex items-center justify-between gap-space-2">
+    <div class="flex items-center justify-between gap-items">
       <Button
         data-connect-keep
         data-output-opener

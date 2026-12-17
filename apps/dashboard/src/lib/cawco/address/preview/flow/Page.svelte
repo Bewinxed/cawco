@@ -216,11 +216,11 @@
 <!-- This mount's one tooltip provider, at its root (main.ts). -->
 <TooltipProvider>
   <div
-    class="grid min-h-dvh grid-cols-1 content-start gap-space-6 ground-here p-space-6"
+    class="grid min-h-dvh grid-cols-1 content-start gap-groups ground-here p-inset"
     data-preview="address"
   >
-    <header class="grid max-w-measure gap-space-4" data-slot="bar">
-      <div class="grid gap-space-1">
+    <header class="grid max-w-measure gap-groups" data-slot="bar">
+      <div class="grid gap-inside">
         <h1 class="m-0 type-title text-tx">Open CawCo by one word</h1>
         <p class="m-0 type-body text-pretty text-tx-2">
           One tray, at its real size: in Needs you, over Configure › Devices,
@@ -232,24 +232,24 @@
     </header>
 
     <main
-      class="flex flex-wrap items-start gap-x-space-8 gap-y-space-6"
+      class="flex flex-wrap items-start gap-x-sections gap-y-groups"
       data-slot="frames"
     >
-      <figure class="m-0 grid min-w-0 grid-cols-1 content-start gap-space-3">
+      <figure class="m-0 grid min-w-0 grid-cols-1 content-start gap-items">
         <figcaption class="type-meta text-tx-2">
           Desk, Needs you in onboarding
         </figcaption>
         <DeskNeeds bind:this={needs} {flow} />
       </figure>
       <figure
-        class="m-0 grid min-w-0 grow basis-120 grid-cols-1 content-start gap-space-3"
+        class="m-0 grid min-w-0 grow basis-120 grid-cols-1 content-start gap-items"
       >
         <figcaption class="type-meta text-tx-2">
           Desk, Configure › Devices
         </figcaption>
         <DeskSettings bind:this={settings} {flow} />
       </figure>
-      <figure class="m-0 grid min-w-0 grid-cols-1 content-start gap-space-3">
+      <figure class="m-0 grid min-w-0 grid-cols-1 content-start gap-items">
         <figcaption class="type-meta text-tx-2">Phone, 390 wide</figcaption>
         <PhoneSheet bind:this={phone} {flow} />
       </figure>

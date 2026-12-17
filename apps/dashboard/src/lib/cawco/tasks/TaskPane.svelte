@@ -421,14 +421,14 @@
     class="@container/task-frame flex flex-auto flex-col min-h-0 overflow-y-auto overscroll-contain pt-side-room head-fade-scroller"
     data-task-pane={taskId}
     style:--pane-inline={page
-      ? "var(--spacing-space-4)"
-      : "var(--spacing-space-3)"}
+      ? "var(--spacing-groups)"
+      : "var(--spacing-items)"}
   >
     <header
       data-slot="head"
-      class="flex flex-none flex-col gap-space-2 pt-space-2 px-pane-inline pb-space-3"
+      class="flex flex-none flex-col gap-items pt-items px-inset pb-items"
     >
-      <div data-slot="meta" class="flex flex-wrap items-center gap-space-2">
+      <div data-slot="meta" class="flex flex-wrap items-center gap-items">
         <!-- Its id, which no bar prints: the facts' first, as the board's
              card leads with it. -->
         <span data-slot="id" class="type-code text-tx-2">{taskId}</span>
@@ -522,7 +522,7 @@
         <AlertDescription>
           {readProblem}
           <Button
-            class="mt-space-2"
+            class="mt-items"
             onclick={() => read(taskId)}
             size="sm"
             {primary}>{commonWords.tryAgain}</Button

@@ -171,7 +171,7 @@
        the keys) shows where it is taken; its track thickens under the
        pointer, focus or a drag. A drag draws the fill to the pointer. -->
   <media-time-slider
-    class="group/scrub relative mx-space-2 coarse:mx-space-6 hit-gap-x-space-8 flex h-row-compact min-w-0 flex-1 items-center"
+    class="group/scrub relative mx-items coarse:mx-inset hit-gap-x-sections flex h-row-compact min-w-0 flex-1 items-center"
     label={madeWords.position}
   >
     <media-slider-track
@@ -193,7 +193,7 @@
 {#snippet time()}
   <media-time-group
     class={[
-      "inline-flex flex-none items-center gap-space-1 pe-space-2 type-meta num whitespace-nowrap",
+      "inline-flex flex-none items-center gap-inside pe-items type-meta num whitespace-nowrap",
       // Over a picture the glass lets its light through: the time holds its contrast in the strong ink.
       kind === "video" ? "text-tx" : "text-tx-2",
     ]}
@@ -252,7 +252,7 @@
         <!-- Shown while paused or while the pointer moves over the clip,
              and while a control holds the keyboard's focus. -->
         <media-controls-content
-          class="pointer-events-none absolute inset-x-space-2 bottom-space-2 block opacity-0 invisible transition-fade-hide data-visible:visible data-visible:opacity-100 data-visible:transition-fade-show has-focus-visible:visible has-focus-visible:opacity-100"
+          class="pointer-events-none absolute inset-x-items bottom-items block opacity-0 invisible transition-fade-hide data-visible:visible data-visible:opacity-100 data-visible:transition-fade-show has-focus-visible:visible has-focus-visible:opacity-100"
         >
           <div class="pointer-events-auto">
             <BarGlass form="group">

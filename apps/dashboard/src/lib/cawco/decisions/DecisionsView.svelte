@@ -106,7 +106,7 @@
     {#key shown}
       <div
         data-slot="dview"
-        class="flex min-h-0 flex-col gap-space-3 group-mode-page/decisions:flex-auto"
+        class="flex min-h-0 flex-col gap-items group-mode-page/decisions:flex-auto"
         out:leave
         style:animation={swap.rowAnim(0)}
       >

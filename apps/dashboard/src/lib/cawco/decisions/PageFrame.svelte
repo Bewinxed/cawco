@@ -346,7 +346,7 @@
   {#if notSent}
     <!-- The page's Send that didn't go: said over the page, never over its
          Send, which goes again from where it stands. -->
-    <div class="flex-none pb-space-2" in:reveal>
+    <div class="flex-none pb-items" in:reveal>
       <Alert variant="destructive">
         <AlertTitle>{notSent}</AlertTitle>
       </Alert>

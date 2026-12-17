@@ -112,7 +112,7 @@
        from the start edge, so a chip never stands past the card's start. -->
   <div
     data-slot="inner"
-    class="flex min-w-0 items-center justify-end gap-space-2 max-phone:flex-wrap"
+    class="flex min-w-0 items-center justify-end gap-items max-phone:flex-wrap"
   >
     {#if ondelete && deleteLabel}
       <span class="me-auto flex flex-none max-phone:hidden">
@@ -133,7 +133,7 @@
     {/if}
     <span
       data-slot="result"
-      class="flex min-w-0 flex-auto items-center justify-end gap-space-2 type-meta text-tx-2 empty:hidden max-phone:basis-full max-phone:justify-start"
+      class="flex min-w-0 flex-auto items-center justify-end gap-items type-meta text-tx-2 empty:hidden max-phone:basis-full max-phone:justify-start"
     >
       {#if result}
         {@render result()}

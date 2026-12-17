@@ -47,7 +47,7 @@
   }
 </script>
 
-<section class="flex flex-col gap-space-2">
+<section class="flex flex-col gap-items">
   <h3 class={sectionHeadVariants({ inset: "flush" })}>
     <span>{heading}</span>
     {#if draft === null}
@@ -64,7 +64,7 @@
     {/if}
   </h3>
   {#if draft !== null}
-    <div class="flex flex-col gap-space-2">
+    <div class="flex flex-col gap-items">
       <Textarea
         aria-label={heading}
         face="mono"
@@ -85,7 +85,7 @@
       {#if problem}
         <p class="type-meta text-danger" role="alert">{problem}</p>
       {/if}
-      <div data-slot="actions" class="flex justify-end gap-space-1">
+      <div data-slot="actions" class="flex justify-end gap-items">
         <Button
           onclick={() => {
             draft = null;

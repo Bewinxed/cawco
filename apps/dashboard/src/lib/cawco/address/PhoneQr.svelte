@@ -35,16 +35,16 @@
 <!-- The QR and its steps side by side, the steps' column taking what is
      left and wrapping inside it, never pushing past the tray's edge. -->
 <div
-  class="grid min-w-0 grid-cols-(--qr-cols) items-center gap-x-space-4"
+  class="grid min-w-0 grid-cols-(--qr-cols) items-center gap-x-groups"
   data-slot="phone-qr"
   style:--qr-cols="var(--address-qr, calc(var(--spacing) * 28)) minmax(0, 1fr)"
 >
   <QrCode label="QR code for {address}" size="md" value={address} />
   <!-- biome-ignore-start lint/a11y/noRedundantRoles : WebKit drops a list's semantics once its markers are styled away (VoiceOver reads no list). -->
-  <ol class="m-0 grid min-w-0 list-none gap-space-2 p-0" role="list">
+  <ol class="m-0 grid min-w-0 list-none gap-items p-0" role="list">
     <!-- biome-ignore-end lint/a11y/noRedundantRoles: the list above -->
     {#each steps as step, index (index)}
-      <li class="mark-line flex min-w-0 items-start gap-space-2 type-body">
+      <li class="mark-line flex min-w-0 items-start gap-items type-body">
         <span class="mark-cell">
           <span
             class={[

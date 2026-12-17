@@ -24,7 +24,7 @@
   } = $props();
 </script>
 
-<div class="grid grid-cols-1 gap-space-3 desk:grid-cols-2">
+<div class="grid grid-cols-1 gap-items desk:grid-cols-2">
   {#each cards as each (each.id)}
     <RecordCard card={each} {hrefOf} {onopentask} {taskOf} />
   {/each}

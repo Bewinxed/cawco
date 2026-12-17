@@ -305,7 +305,7 @@
             {...tip}
             data-slot="field"
             class={[
-              "inline-flex min-w-0 items-center gap-space-1",
+              "inline-flex min-w-0 items-center gap-inside",
               columns && "col-start-1",
             ]}
           >
@@ -330,7 +330,10 @@
                 <span data-slot="chip-label">{modelName}</span>
                 <Down data-slot="chevron" />
               {/snippet}
-              <div data-slot="model-pop" class="session-details-model-pop">
+              <div
+                data-slot="model-pop"
+                class="session-details-model-pop px-inset py-items"
+              >
                 <ModelSection
                   harness={listed}
                   {installed}
@@ -366,7 +369,7 @@
             {...tip}
             data-slot="field"
             class={[
-              "inline-flex min-w-0 items-center gap-space-1",
+              "inline-flex min-w-0 items-center gap-inside",
               columns && "col-start-2",
             ]}
           >
@@ -415,7 +418,7 @@
             {...tip}
             data-slot="field"
             class={[
-              "inline-flex min-w-0 items-center gap-space-1",
+              "inline-flex min-w-0 items-center gap-inside",
               columns && "col-start-3 [&>[data-account-chip]]:flex-1",
             ]}
           >

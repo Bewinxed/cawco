@@ -29,7 +29,7 @@
    * `baselineUnread`) says so in one line under its title, in the
    * needs-you ink: the sync waits on the task and its issue matching.
    *
-   * Its rows and heads stand `space-2` in from its own edges, the inset a
+   * Its rows and heads stand `items` in from its own edges, the inset a
    * row's hover fills: a host lines its words up with its column by
    * setting it that far out (TaskPane).
    */
@@ -171,7 +171,7 @@
     <li
       data-slot="link-comment"
       class={wellVariants({
-        class: "flex max-w-measure flex-col gap-space-2 px-space-3 py-space-2",
+        class: "flex max-w-measure flex-col gap-items px-inset py-items",
       })}
     >
       <div
@@ -187,7 +187,7 @@
           formatTimestamp(new Date(each.at)),
           words.source[via.source]
         )}
-        class="mark-line flex max-w-full flex-wrap items-center gap-x-space-2 gap-y-space-1 self-start rounded-xs type-label font-normal text-tx-2 no-underline hover:text-tx focus-inset"
+        class="mark-line flex max-w-full flex-wrap items-center gap-x-items gap-y-inside self-start rounded-xs type-label font-normal text-tx-2 no-underline hover:text-tx focus-inset"
         data-slot="comment-cite"
         href={via.url}
         rel="noreferrer"
@@ -237,13 +237,13 @@
   >
     <!-- mark-line: the glyph, age and link-out stand in cells one title line tall, on the title's first line, beside words that wrap -->
     <div
-      class="press-tint rounded-sm group/row relative col-span-full grid grid-cols-subgrid items-start focus-fill-within gap-y-space-1 px-space-2 py-space-2"
+      class="press-tint rounded-sm group/row relative col-span-full grid grid-cols-subgrid items-start focus-fill-within gap-y-inside px-items py-items"
       data-slot="link-line"
     >
       <span class="mark-cell type-title" data-slot="glyph"
         ><LinkStateGlyph {glyph} /></span
       >
-      <div class="flex min-w-0 flex-col gap-space-1" data-slot="link-main">
+      <div class="flex min-w-0 flex-col gap-inside" data-slot="link-main">
         <a
           aria-label={nameOf(link)}
           class="block min-w-0 type-title text-tx no-underline after:absolute after:inset-0 after:rounded-sm outline-off"
@@ -286,7 +286,7 @@
           </p>
         {/if}
         <span
-          class="mark-line flex min-w-0 items-center gap-x-space-3 type-label font-normal text-tx-2"
+          class="mark-line flex min-w-0 items-center gap-x-items type-label font-normal text-tx-2"
           data-slot="link-meta"
         >
           <span
@@ -349,11 +349,11 @@
 
     {#if shown.length > 0}
       <div
-        class="col-start-2 -col-end-1 flex min-w-0 flex-col items-start gap-space-2 pe-space-2 pb-space-3"
+        class="col-start-2 -col-end-1 flex min-w-0 flex-col items-start gap-items pe-items pb-items"
         data-slot="link-comments"
       >
         <ul
-          class="m-0 flex w-full min-w-0 list-none flex-col gap-space-2 p-0"
+          class="m-0 flex w-full min-w-0 list-none flex-col gap-items p-0"
           id={commentsId}
         >
           {#each shown as each (each.via?.externalId ?? each.at)}
@@ -381,11 +381,11 @@
 
 <section
   aria-labelledby="{uid}-head"
-  class="@container/links flex min-w-0 flex-col gap-space-2"
+  class="@container/links flex min-w-0 flex-col gap-items"
   data-slot="links"
 >
   <h3
-    class={cn(sectionHeadVariants({ inset: "flush" }), "px-space-2")}
+    class={cn(sectionHeadVariants({ inset: "flush" }), "px-items")}
     id="{uid}-head"
   >
     <span>{words.linksHead}</span>
@@ -394,7 +394,7 @@
     >
   </h3>
   <div
-    class="grid grid-cols-(--links-cols) gap-x-space-3 @min-phone/links:grid-cols-(--links-cols-wide) @min-phone/links:gap-x-space-4"
+    class="grid grid-cols-(--links-cols) gap-x-items @min-phone/links:grid-cols-(--links-cols-wide) @min-phone/links:gap-x-groups"
     data-slot="link-groups"
     style:--links-cols={COLS}
     style:--links-cols-wide={COLS_WIDE}
@@ -408,8 +408,8 @@
       >
         {#if headed}
           <h4
-            class="col-span-full m-0 flex items-baseline gap-space-2 px-space-2 pb-space-1 type-label text-tx-2"
-            class:pt-space-4={index > 0}
+            class="col-span-full m-0 flex items-baseline gap-items px-items pb-inside type-label text-tx-2"
+            class:pt-groups={index > 0}
             id="{uid}-{group.mode}"
           >
             <span>{words.relation[group.mode]}</span>

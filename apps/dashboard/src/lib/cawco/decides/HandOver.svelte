@@ -3,7 +3,7 @@
   export const handOverWidth = (count: number): string => {
     // @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows
     const across = Math.min(2, Math.max(1, count));
-    return `min(calc(${across} * calc(var(--spacing) * 68) + ${across - 1} * var(--spacing-space-3) + 2 * var(--spacing-space-2) + 2px), calc(100vw - 2 * var(--kit-gutter)))`;
+    return `min(calc(${across} * var(--spacing) * 68 + ${across - 1} * var(--spacing-items) + 2 * var(--spacing-items) + 2px), calc(100vw - 2 * var(--kit-gutter)))`;
   };
 </script>
 
@@ -48,27 +48,25 @@
 </script>
 
 <div
-  class="flex flex-col gap-space-1"
+  class="flex flex-col gap-inside"
   {@attach highlight({ rows: "li > button" })}
 >
-  <p class="px-space-2 pt-space-1 text-pretty text-tx-2 type-meta" id={headId}>
+  <p class="px-inset pt-inside text-pretty text-tx-2 type-meta" id={headId}>
     {said.handTo(kind.name)}
   </p>
   {#if describe && !lineOf}
-    <p
-      class="px-space-2 text-pretty text-tx-2 type-meta first-letter:uppercase"
-    >
+    <p class="px-inset text-pretty text-tx-2 type-meta first-letter:uppercase">
       {kind.example}
     </p>
   {/if}
   <ul
-    class="m-0 grid list-none grid-cols-(--rows) gap-x-space-3 gap-y-space-1 p-0"
+    class="m-0 grid list-none grid-cols-(--rows) gap-x-items gap-y-inside px-inside"
     style:--rows={"repeat(auto-fill, minmax(min(100%, calc(var(--spacing) * 68)), 1fr))"}
   >
     {#each members as member (member.id)}
       <li class="min-w-0">
         <button
-          class="press-tint flex min-h-control-lg w-full items-start gap-x-space-2 sc-concentric-xs p-space-2 text-start transition-control focus-inset"
+          class="press-tint flex min-h-control-lg w-full items-start gap-x-items sc-concentric-xs p-items text-start transition-control focus-inset"
           onclick={() => onpick(member.id)}
           type="button"
         >

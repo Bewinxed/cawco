@@ -58,7 +58,7 @@
   {@attach appearOnMount()}
 >
   <div
-    class="flex min-w-0 items-center gap-space-3 py-space-2 data-strip:gap-space-2 data-strip:py-0"
+    class="flex min-w-0 items-center gap-items py-items data-strip:py-0"
     data-strip={strip || undefined}
   >
     <span class="flex-none">
@@ -66,7 +66,7 @@
     </span>
     <div
       data-strip={strip || undefined}
-      class="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-space-3 gap-y-space-1 data-strip:justify-start"
+      class="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-items gap-y-inside data-strip:justify-start"
     >
       <p
         data-strip={strip || undefined}
@@ -78,7 +78,7 @@
       </p>
       <span
         data-strip={strip || undefined}
-        class="ms-auto flex flex-none items-center gap-space-1 data-strip:ms-0"
+        class="ms-auto flex flex-none items-center gap-inside data-strip:ms-0"
       >
         <ShowDetails controls={detailsId} quiet={!strip} size="xs" bind:shown />
         <Button
@@ -94,7 +94,7 @@
   {#if shown}
     <div
       data-strip={strip || undefined}
-      class="pb-space-2 data-strip:absolute data-strip:start-0 data-strip:top-full data-strip:z-1 data-strip:w-full data-strip:max-w-measure data-strip:pt-space-1"
+      class="pb-items data-strip:absolute data-strip:start-0 data-strip:top-full data-strip:z-1 data-strip:w-full data-strip:max-w-measure data-strip:pt-inside"
     >
       <FaultDetails {details} floating={strip} id={detailsId} />
     </div>

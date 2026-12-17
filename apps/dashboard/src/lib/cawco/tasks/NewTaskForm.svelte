@@ -77,7 +77,7 @@
 </script>
 
 {#if open}
-  <form class="flex w-full flex-col gap-space-2" onsubmit={submit}>
+  <form class="flex w-full flex-col gap-groups" onsubmit={submit}>
     <Input
       aria-label="Task title"
       autocomplete="off"
@@ -94,7 +94,7 @@
     {#if problem}
       <p class="type-meta text-danger" role="alert">{problem}</p>
     {/if}
-    <div data-slot="actions" class="flex items-center justify-end gap-space-1">
+    <div data-slot="actions" class="flex items-center justify-end gap-inside">
       {#if stages}
         <Select.Root
           onValueChange={(value) => {

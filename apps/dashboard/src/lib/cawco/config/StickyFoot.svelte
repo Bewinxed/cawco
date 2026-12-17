@@ -10,7 +10,7 @@
    * for it as it does for the page (app.html `interactive-widget`).
    *
    * Its scroller is the page (SectionFrame's, EditorFrame's), padded
-   * `space-2` at its foot: the row stands that far past the padding's edge,
+   * `items` at its foot: the row stands that far past the padding's edge,
    * on the scroller's own, so nothing shows under it.
    */
   import type { Snippet } from "svelte";
@@ -75,7 +75,7 @@
 <footer
   data-slot={slot}
   data-on-padding={onPadding || undefined}
-  class="sticky -bottom-space-2 z-1 mt-auto flex flex-none flex-col gap-space-3 ground-here pt-space-3 pb-foot-pb data-on-padding:-mb-space-6 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-10 before:bg-linear-to-b/srgb before:from-ground-clear before:to-ground-here before:opacity-0 before:transition-[opacity] before:duration-(--duration-fast) before:ease-out data-stuck:before:opacity-100 max-phone:before:h-space-4"
+  class="sticky -bottom-2 z-1 mt-auto flex flex-none flex-col gap-items ground-here pt-items pb-safe-inset data-on-padding:-mb-groups before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-10 before:bg-linear-to-b/srgb before:from-ground-clear before:to-ground-here before:opacity-0 before:transition-[opacity] before:duration-(--duration-fast) before:ease-out data-stuck:before:opacity-100 max-phone:before:h-4"
   data-safe-bottom
   data-sticky-foot
   {@attach stuck}

@@ -259,7 +259,7 @@
                 />
               {:else if column.getCanSort()}
                 <Button
-                  class="-me-space-1"
+                  class="-me-inside"
                   onclick={column.getToggleSortingHandler()}
                   size="xs"
                   tone="muted"
@@ -343,7 +343,7 @@
               {:else if cell.column.id === "title"}
                 <a
                   data-slot="title"
-                  class="flex items-baseline gap-space-2 min-w-0 text-inherit no-underline after:absolute after:inset-0 focus-inset"
+                  class="flex items-baseline gap-items min-w-0 text-inherit no-underline after:absolute after:inset-0 focus-inset"
                   href={hrefOf(task.id)}
                   onclick={(event) => open(event, task.id)}
                 >
@@ -356,7 +356,7 @@
               {:else if cell.column.id === "stage"}
                 <span
                   data-slot="stage"
-                  class="inline-flex items-center gap-space-1 min-w-0 text-tx mark-line"
+                  class="inline-flex items-center mark-inside min-w-0 text-tx mark-line"
                   data-kind={task.kind ?? "none"}
                 >
                   {#if task.kind === "you"}
@@ -368,7 +368,7 @@
                   <span class="type-label">{stageLabel(task.stage)}</span>
                 </span>
               {:else if cell.column.id === "labels"}
-                <span class="flex gap-space-1 overflow-hidden">
+                <span class="flex gap-inside overflow-hidden">
                   {#each task.labels as label (label)}
                     <Badge variant="secondary"><span>{label}</span></Badge>
                   {/each}

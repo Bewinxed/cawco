@@ -187,8 +187,8 @@
    */
   const footBox = $derived(
     footHeight > 0
-      ? `calc(${footHeight}px + var(--spacing-space-4))`
-      : "calc(var(--composer-panel) + var(--spacing-space-4))"
+      ? `calc(${footHeight}px + var(--spacing-groups))`
+      : "calc(var(--composer-panel) + var(--spacing-groups))"
   );
 
   /** The prompt a start that did not go through carried, and its id: the same prompt again is the same project. */
@@ -223,7 +223,7 @@
 </script>
 
 <main
-  class="mx-auto flex w-full max-w-288 flex-col items-center gap-space-8 px-space-6 pt-page-top pb-space-8 max-phone:gap-space-6 max-phone:px-space-4 max-phone:pt-space-6 max-phone:pb-space-6"
+  class="mx-auto flex w-full max-w-288 flex-col items-center gap-sections px-inset pt-sections pb-inset max-phone:gap-groups max-phone:pt-inset"
 >
   <!-- His slot goes with him when he peeks over a card, and comes back
        with him: the hero's height tweens (morph) rather than leaving a band. -->
@@ -231,11 +231,11 @@
        line and the chips stand on its composer's start edge (DESIGN.md, The
        Alignment Rule), each in a box as wide as the field, inset by
        the composer's drawn edge (`px-composer-edge`): its column, centred, and
-       its desk nudge (c-composer-nudge) halved by the centring (--spacing-space-3
+       its desk nudge (c-composer-nudge) halved by the centring (12px
        where the composer goes edge to edge). -->
   <div
     data-slot="ask"
-    class="flex w-full flex-col items-center gap-space-4"
+    class="flex w-full flex-col items-center gap-groups"
     {@attach morph()}
   >
     {#if caw === "page"}
@@ -252,7 +252,7 @@
     <div class="w-full max-w-142.5">
       <h1
         data-slot="title"
-        class="m-0 px-composer-edge type-title text-tx max-desk:px-space-3"
+        class="m-0 px-composer-edge type-title text-tx max-desk:px-inset"
       >
         {onboardingWords.ask}
       </h1>
@@ -292,7 +292,7 @@
       <div class="w-full max-w-142.5">
         <div
           data-slot="no-machine"
-          class="mark-line flex flex-wrap items-center gap-x-space-3 gap-y-space-2 px-composer-edge max-desk:px-space-3"
+          class="mark-line flex flex-wrap items-center gap-x-items gap-y-items px-composer-edge max-desk:px-inset"
         >
           <span class="type-body text-pretty text-tx-2"
             >{fleet === "none"
@@ -321,7 +321,7 @@
       <div
         data-slot="chips"
         class={chipsVariants({
-          class: "px-composer-edge max-desk:px-space-3",
+          class: "px-composer-edge max-desk:px-inset",
         })}
       >
         {#each STARTERS as text (text)}
@@ -341,7 +341,7 @@
   <!-- On a phone the field fills the column, inset as the house
        composer is from its dock: the cards' edges stand on the field's, as
        the chips' do. -->
-  <div data-slot="cards" class="w-full max-phone:px-space-3">
+  <div data-slot="cards" class="w-full max-phone:px-inset">
     <TemplateCards
       cards={TEMPLATE_CARDS}
       {fit}

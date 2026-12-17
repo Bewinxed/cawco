@@ -50,7 +50,7 @@
       aria-label={label}
       class={[
         "m-0 list-none p-0",
-        glyphed ? "rows-grid gap-x-space-1" : "flex flex-col",
+        glyphed ? "rows-grid gap-x-inside" : "flex flex-col",
       ]}
       style:--row-cols={glyphed
         ? "var(--spacing-row-compact) minmax(0, 1fr)"
@@ -67,8 +67,8 @@
           <button
             data-slot="suggestion"
             class={[
-              "group/item mark-line press-tint focus-inset w-full min-h-control-lg content-center items-start rounded-sm py-space-3 text-start type-body text-tx select-none transition-[background-color] duration-(--duration-fast) ease-out",
-              glyphed ? "row-cells pe-space-3" : "grid grid-cols-1 px-space-3",
+              "group/item mark-line press-tint focus-inset w-full min-h-control-lg content-center items-start rounded-sm py-items text-start type-body text-tx select-none transition-[background-color] duration-(--duration-fast) ease-out",
+              glyphed ? "row-cells pe-inset" : "grid grid-cols-1 px-inset",
             ]}
             onclick={() => onpick(suggestion)}
             type="button"
@@ -92,7 +92,7 @@
     </ul>
   </div>
 {:else if look === "rows"}
-  <ul aria-label={label} class="m-0 flex list-none flex-col gap-space-2 p-0">
+  <ul aria-label={label} class="m-0 flex list-none flex-col gap-items p-0">
     {#each items as { key, suggestion, Glyph } (key)}
       <li data-bones-row>
         <button
@@ -101,7 +101,7 @@
             press: true,
             class: cn([
               "mark-line w-full min-h-14 content-center items-start text-start text-tx",
-              glyphed ? "rows-grid gap-x-space-3" : "grid grid-cols-1",
+              glyphed ? "rows-grid gap-x-items" : "grid grid-cols-1",
             ]),
           })}
           data-slot="suggestion"
@@ -120,7 +120,7 @@
                 />{/if}</span
             >
           {/if}
-          <span class="flex min-w-0 flex-col gap-space-1" data-box>
+          <span class="flex min-w-0 flex-col gap-inside" data-box>
             <span
               data-slot="suggestion-text"
               class="type-label text-pretty wrap-anywhere"

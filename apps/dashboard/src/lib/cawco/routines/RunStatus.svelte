@@ -46,7 +46,7 @@
 <span
   data-slot="time"
   data-num
-  class="group/time mark-line num inline-flex max-w-full items-center gap-space-1 align-bottom type-meta whitespace-nowrap text-tx-2 status-failed:text-danger status-running:text-live status-waiting:text-needs"
+  class="group/time mark-line num inline-flex max-w-full items-center gap-inside align-bottom type-meta whitespace-nowrap text-tx-2 status-failed:text-danger status-running:text-live status-waiting:text-needs"
   data-status={status}
   title={title ?? undefined}
 >

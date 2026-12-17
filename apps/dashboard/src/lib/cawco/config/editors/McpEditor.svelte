@@ -317,7 +317,7 @@
       {#if mode === "bunx"}
         <div
           data-slot="fold"
-          class="flex flex-col gap-space-2"
+          class="flex flex-col gap-groups"
           in:crossIn
           out:crossOut
         >
@@ -352,7 +352,7 @@
       {:else if mode === "command"}
         <div
           data-slot="fold"
-          class="flex flex-col gap-space-2"
+          class="flex flex-col gap-groups"
           in:crossIn
           out:crossOut
         >
@@ -383,7 +383,7 @@
       {:else}
         <div
           data-slot="fold"
-          class="flex flex-col gap-space-2"
+          class="flex flex-col gap-items"
           in:crossIn
           out:crossOut
         >

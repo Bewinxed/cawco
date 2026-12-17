@@ -22,12 +22,11 @@ import {
 import { tuneWords } from "@cawco/core/words/tune";
 
 const SPACING: TuneStep[] = [
-  ["space-1", "4px"],
-  ["space-2", "8px"],
-  ["space-3", "12px"],
-  ["space-4", "16px"],
-  ["space-6", "24px"],
-  ["space-8", "32px"],
+  ["inside", "4px"],
+  ["items", "8px"],
+  ["inset", "12px"],
+  ["groups", "16px"],
+  ["sections", "32px"],
 ].map(([name, value]) => ({
   name: name ?? "",
   token: `--spacing-${name}`,
@@ -338,28 +337,14 @@ export function optionTile(blocked: TileBlocked = "none"): TuneSelection {
         property: "padding",
         steps: SPACING,
         parts: [
-          part(
-            "x",
-            ["left", "right"],
-            "px-space-3",
-            "12px",
-            "--spacing-space-3",
-            {
-              line: across,
-              every: across,
-            }
-          ),
-          part(
-            "y",
-            ["top", "bottom"],
-            "py-space-2",
-            "8px",
-            "--spacing-space-2",
-            {
-              line: tileBranch(SPACING),
-              every: tileBranch(SPACING),
-            }
-          ),
+          part("x", ["left", "right"], "px-inset", "12px", "--spacing-inset", {
+            line: across,
+            every: across,
+          }),
+          part("y", ["top", "bottom"], "py-items", "8px", "--spacing-items", {
+            line: tileBranch(SPACING),
+            every: tileBranch(SPACING),
+          }),
         ],
       },
       {
@@ -557,9 +542,9 @@ export function retryChange(): TuneSelection {
           part(
             "all",
             ["row", "column"],
-            "gap-space-1",
+            "gap-inside",
             "4px",
-            "--spacing-space-1",
+            "--spacing-inside",
             {
               line: retrySite(SPACING),
               every: xsEvery(SPACING),

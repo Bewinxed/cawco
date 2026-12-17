@@ -160,9 +160,9 @@
     data-slot="todo"
     data-todo={ref}
     data-linked={marked === ref || undefined}
-    class="group flex items-center gap-space-2 min-h-control-md ps-(--indent) rounded-sm transition-[background-color] duration-(--duration-base) ease-out data-linked:bg-ui"
+    class="group flex items-center gap-items min-h-control-md ps-(--indent) rounded-sm transition-[background-color] duration-(--duration-base) ease-out data-linked:bg-ui"
     style:--depth={todo.depth}
-    style:--indent="calc(var(--depth, 0) * var(--spacing-space-6))"
+    style:--indent="calc(var(--depth, 0) * var(--spacing-icon-text))"
   >
     <Checkbox
       aria-label={todo.text}
@@ -233,10 +233,10 @@
 {#snippet addForm(under: string, depth: number)}
   <form
     data-slot="add"
-    class="flex items-center gap-space-2 min-h-control-md ps-(--indent)"
+    class="flex items-center gap-items min-h-control-md ps-(--indent)"
     onsubmit={add}
     style:--depth={depth}
-    style:--indent="calc(var(--depth, 0) * var(--spacing-space-6))"
+    style:--indent="calc(var(--depth, 0) * var(--spacing-icon-text))"
     {@attach under ? focusOnMount : undefined}
   >
     <Input
@@ -275,7 +275,7 @@
   </form>
 {/snippet}
 
-<section class="flex flex-col gap-space-2">
+<section class="flex flex-col gap-items">
   <h3 class={sectionHeadVariants({ inset: "flush" })}>
     To-dos
     {#if groups.agreed.length > 0}
@@ -301,7 +301,7 @@
   {/if}
   {@render addForm("", 0)}
   {#if groups.offered.length > 0}
-    <section data-slot="offered" class="flex flex-col gap-space-2">
+    <section data-slot="offered" class="flex flex-col gap-items">
       <h4
         class={sectionHeadVariants({ inset: "flush" })}
         title="Left open in an attempt's plan, not agreed. Rewording one agrees to it."

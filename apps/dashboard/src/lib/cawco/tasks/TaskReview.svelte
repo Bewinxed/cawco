@@ -347,10 +347,10 @@
 
 {#snippet checkList()}
   {#if check.length > 0}
-    <h4 class="mt-space-2 mx-0 mb-0 type-label text-tx">Check</h4>
+    <h4 class="mt-items mx-0 mb-0 type-label text-tx">Check</h4>
     <ul
       data-slot="check-list"
-      class="m-0 ps-space-4 type-body text-tx list-disc marker:text-tx-2"
+      class="m-0 ps-groups type-body text-tx list-disc marker:text-tx-2"
     >
       {#each check as line, index (index)}
         <li>{line}</li>
@@ -374,13 +374,13 @@
   <div
     data-slot="result"
     style:--area="result"
-    class="row-(--area) col-(--area) flex flex-col gap-space-2 py-space-3 px-pane-inline @desk/task-frame:min-h-0 @desk/task-frame:overflow-y-auto @desk/task-frame:overscroll-contain @desk/task-frame:border-e @desk/task-frame:border-e-ui"
+    class="row-(--area) col-(--area) flex flex-col gap-items py-items px-inset @desk/task-frame:min-h-0 @desk/task-frame:overflow-y-auto @desk/task-frame:overscroll-contain @desk/task-frame:border-e @desk/task-frame:border-e-ui"
     data-band="result"
   >
     {#if from}
       <div
         data-slot="session"
-        class="flex items-center gap-space-2 min-w-0 mark-line"
+        class="flex items-center gap-items min-w-0 mark-line"
         data-session={from.instanceId}
       >
         <SessionMark
@@ -429,7 +429,7 @@
     {#if landed.length > 0}
       <p
         data-slot="landed"
-        class="flex flex-wrap items-baseline gap-x-space-2 gap-y-0 m-0 type-body text-tx"
+        class="flex flex-wrap items-baseline gap-x-items gap-y-0 m-0 type-body text-tx"
       >
         <span class="type-label">{words.landed}</span>
         {#each landed as sha (sha)}
@@ -440,7 +440,7 @@
     {#if asked.length > 0}
       <div
         data-slot="asked"
-        class="flex flex-wrap items-baseline gap-x-space-2 gap-y-space-1 type-body text-tx"
+        class="flex flex-wrap items-baseline gap-x-items gap-y-inside type-body text-tx"
       >
         <span class="flex-none type-label">{words.waitsOnAnswer}</span>
         <!-- A long question wraps or ends inside its chip, never past the
@@ -475,7 +475,7 @@
           {summary}
         </p>
         <!-- The last line: what to check, and More at its end. -->
-        <div class="flex items-baseline gap-space-2">
+        <div class="flex items-baseline gap-items">
           {#if check.length > 0}
             <p
               data-slot="check"
@@ -501,13 +501,13 @@
         </div>
       </div>
       <!-- Two columns: the words whole, what to check as the list. -->
-      <div class="hidden flex-col gap-space-2 @desk/task-frame:flex">
+      <div class="hidden flex-col gap-items @desk/task-frame:flex">
         <MessageBody source={whole} />
         {@render checkList()}
       </div>
     {/if}
     {#if attached.length > 0}
-      <div class="flex flex-wrap gap-space-3" data-band-part="attachments">
+      <div class="flex flex-wrap gap-items" data-band-part="attachments">
         {#each attached as one, index (index)}
           {@render attachment(one)}
         {/each}
@@ -524,7 +524,7 @@
   <div
     data-slot="stage"
     style:--area="stage"
-    class="row-(--area) col-(--area) flex flex-col min-h-0 py-space-3 px-pane-inline border-y border-y-ui overflow-y-auto overscroll-contain data-framed:overflow-hidden @desk/task-frame:border-b-none"
+    class="row-(--area) col-(--area) flex flex-col min-h-0 py-items px-inset border-y border-y-ui overflow-y-auto overscroll-contain data-framed:overflow-hidden @desk/task-frame:border-b-none"
     data-band="stage"
     data-framed={!!presented || undefined}
     id="stage-{task.id}"
@@ -532,7 +532,7 @@
     {#if presented}
       <Presented {presented} />
     {:else if wordsStage}
-      <div class="flex flex-col gap-space-2">
+      <div class="flex flex-col gap-items">
         <MessageBody source={whole} />
         {@render checkList()}
       </div>
@@ -553,7 +553,7 @@
        buttons; under them, who takes it up once it is sent back. -->
   {#if ended || deciding}
     <form
-      class="flex flex-col gap-space-2 pt-space-3 pb-decide-end px-pane-inline row-(--area) col-(--area) @desk/task-frame:border-t @desk/task-frame:border-t-ui"
+      class="flex flex-col gap-groups pt-items pb-decide-end px-inset row-(--area) col-(--area) @desk/task-frame:border-t @desk/task-frame:border-t-ui"
       data-band="decide"
       onsubmit={(event) => {
         event.preventDefault();
@@ -581,7 +581,7 @@
         </p>
       {/if}
       <RowFault reason={problem} />
-      <div data-slot="acts" class="flex flex-wrap items-center gap-space-2">
+      <div data-slot="acts" class="flex flex-wrap items-center gap-items">
         {#if ended}
           <Button
             {primary}

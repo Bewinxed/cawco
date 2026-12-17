@@ -34,13 +34,13 @@
 
 <span
   data-slot="head"
-  class="relative z-2 mb-space-2 flex items-center gap-space-2"
+  class="relative z-2 mb-items flex items-center gap-items"
 >
   <IconTile data-slot="tile" icon={Icon} style="color: {hue}" />
   {@render aside?.()}
 </span>
 {#if art}
-  <span class="relative z-2 mb-space-2 self-center">{@render art()}</span>
+  <span class="relative z-2 mb-items self-center">{@render art()}</span>
 {/if}
 <span data-slot="name" class="type-label relative z-2 font-medium text-tx"
   >{name}</span

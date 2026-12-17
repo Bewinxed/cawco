@@ -37,7 +37,7 @@
 
 <div
   bind:this={ref}
-  class="group/row mark-line relative grid min-h-control-lg grid-cols-(--row-cols) items-baseline gap-x-space-3 rounded-sm px-space-3 py-space-2"
+  class="group/row mark-line relative grid min-h-control-lg grid-cols-(--row-cols) items-baseline gap-x-items rounded-sm px-inset py-items"
   data-address-row
   data-kind="address"
   style:--row-cols="auto minmax(0, 1fr) auto"

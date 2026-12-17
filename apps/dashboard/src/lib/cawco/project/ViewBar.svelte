@@ -2,7 +2,7 @@
   /**
    * The project page's views on a phone (under 640px; the strip holds them
    * wider): one bar docked where a session docks its composer, full width
-   * less --spacing-space-3 a side, --spacing-space-4 and the safe area above the foot, with
+   * less 12px a side, 16px and the safe area above the foot, with
    * no ground of its own: its two groups are capsules of the composer's
    * glass. It arrives with the page and never moves. Left to right:
    *
@@ -76,7 +76,7 @@
    */
   const glass = (layout: string) =>
     dockShellVariants({
-      class: cn("rounded-pill p-space-2", layout),
+      class: cn("rounded-pill p-items", layout),
     });
 
   let shell = $state<HTMLElement | null>(null);
@@ -141,20 +141,18 @@
      Floating groups of bare symbols): the view and what filters it leading,
      Ask Caw trailing. Its list rises from the bar's whole width. -->
 <div
-  class="absolute inset-x-space-3 bottom-off-bottom z-(--layer-dock) phone:hidden"
+  class="absolute inset-x-inset bottom-off-bottom z-(--layer-dock) phone:hidden"
   data-safe-bottom
 >
   <div
     data-slot="view-bar"
-    class="group flex items-center gap-space-2"
+    class="group flex items-center gap-items"
     data-bar
     bind:this={shell}
   >
     <div
       data-slot="view-group"
-      class={glass(
-        "flex min-w-0 items-center gap-space-2 hit-gap-x-space-2 coarse:gap-space-3 coarse:hit-gap-x-space-3"
-      )}
+      class={glass("flex min-w-0 items-center gap-items hit-gap-x-items")}
     >
       <Select.Root
         onValueChange={(value) => {

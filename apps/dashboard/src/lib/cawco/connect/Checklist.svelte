@@ -42,13 +42,13 @@
     {SENTENCE}
   </p>
 {:else}
-  <div data-slot="checklist" class="flex flex-col gap-space-2">
+  <div data-slot="checklist" class="flex flex-col gap-items">
     <p id="connect-needs" class="m-0 type-meta text-tx-2">
       On it the installer needs
     </p>
     <ul
       aria-labelledby="connect-needs"
-      class="m-0 flex list-none flex-wrap gap-space-1 p-0"
+      class="m-0 flex list-none flex-wrap gap-inside p-0"
     >
       {#each INSTALL_CHECKS as check (check)}
         <li
@@ -56,7 +56,7 @@
           class={wellVariants({
             flush: true,
             class:
-              "mark-line inline-flex h-icon-20 items-center gap-space-1 rounded-xs px-space-2 type-label text-tx",
+              "mark-line inline-flex h-icon-20 items-center mark-inside rounded-xs px-items type-label text-tx",
           })}
         >
           <StepMark state="future" size="sm" />

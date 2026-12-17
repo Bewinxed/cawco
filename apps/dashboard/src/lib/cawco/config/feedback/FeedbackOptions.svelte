@@ -42,7 +42,7 @@
   };
 </script>
 
-<div class="flex min-w-0 flex-col gap-space-2" data-slot="feedback-options">
+<div class="flex min-w-0 flex-col gap-items" data-slot="feedback-options">
   <OptionGroup
     aria-label={words.question}
     layout="list"
@@ -50,7 +50,7 @@
   >
     {#each OPTIONS as option, index (option.value)}
       <OptionGroupItem digit={index + 1} value={option.value}>
-        <span class="flex min-w-0 flex-col gap-space-1">
+        <span class="flex min-w-0 flex-col gap-inside">
           <span class="text-tx type-label">{option.name}</span>
           <span class="text-pretty text-tx-2 type-meta">{option.line}</span>
         </span>

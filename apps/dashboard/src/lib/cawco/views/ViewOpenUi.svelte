@@ -59,7 +59,7 @@
   let waiting = $state(true);
 </script>
 
-<div data-slot="view-frame" class="flex min-w-0 flex-col gap-space-3">
+<div data-slot="view-frame" class="flex min-w-0 flex-col gap-items">
   {#if view.dropped.length > 0}
     <Alert data-view-dropped={dropped} variant="warning">
       <AlertDescription

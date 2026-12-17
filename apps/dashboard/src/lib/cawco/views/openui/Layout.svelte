@@ -19,7 +19,7 @@
 <div
   data-layout-row={axis === "row" || undefined}
   class={[
-    "flex min-w-0 gap-space-3",
+    "flex min-w-0 gap-items",
     axis === "row" ? "flex-row flex-wrap" : "flex-col",
     ALIGN[align ?? "stretch"],
     JUSTIFY[justify ?? "start"],

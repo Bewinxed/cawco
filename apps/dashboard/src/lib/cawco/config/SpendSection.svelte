@@ -59,7 +59,7 @@
   ready={onCap !== null}
   {section}
 >
-  <div data-slot="group" class="flex flex-col gap-space-2">
+  <div data-slot="group" class="flex flex-col gap-items">
     <p data-slot="note" class="type-meta max-w-measure text-tx-2">
       {spendWords.note}
     </p>

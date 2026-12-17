@@ -563,7 +563,7 @@
     <!-- Each pin made here stands on its element: the form's name field, marked as the overlay's pill would mark it. -->
     {#each madePins.filter((one) => !awayOf(one)) as one (one.id)}
       <span
-        class="fixed top-space-2 left-space-2 z-(--layer-float)"
+        class="fixed top-2 left-2 z-(--layer-float)"
         data-bench-pill={one.number}><PinMark number={one.number} /></span
       >
     {/each}
@@ -573,7 +573,7 @@
        pads its own by the room the graph tells it. -->
   <div
     class={[
-      "h-full min-h-0 overflow-auto ground-here p-space-4 head-fade-scroller",
+      "h-full min-h-0 overflow-auto ground-here p-inset head-fade-scroller",
       dark ? "scheme-dark" : "scheme-light",
     ]}
     {@attach frameSize(
@@ -641,7 +641,7 @@
      as a whole screen on the design graph's stage, its card stands below
      the stage's head (`--stage-room`, its top inset there). -->
 <div
-  class="flex h-dvh min-h-0 ground-here p-space-2 pt-graph-bench-top [&>*]:flex-1 max-phone:p-0 max-phone:pt-stage-room in-data-cawco-headed:p-0"
+  class="flex h-dvh min-h-0 ground-here p-items pt-bench-top [&>*]:flex-1 max-phone:p-0 max-phone:pt-stage-room in-data-cawco-headed:p-0"
 >
   <SideSurface
     label="Preview"
@@ -652,7 +652,7 @@
     {#if pins}
       <!-- The pins' cards, as the pane opens them: the real PinCard, its Show the pin the pane's own action. -->
       <div
-        class="absolute right-space-2 bottom-space-2 z-(--layer-float) flex w-80 flex-col gap-space-2"
+        class="absolute right-items bottom-items z-(--layer-float) flex w-80 flex-col gap-items"
         data-slot="bench-pins"
       >
         {#each madePins as one (one.id)}

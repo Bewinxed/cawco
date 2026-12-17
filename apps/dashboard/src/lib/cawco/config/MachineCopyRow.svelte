@@ -76,9 +76,9 @@
 
 <li
   data-slot={slot}
-  class="flex flex-col gap-space-2 py-space-2 not-first:border-t not-first:border-t-ui"
+  class="flex flex-col gap-items py-items not-first:border-t not-first:border-t-ui"
 >
-  <div class="relative flex flex-wrap items-center gap-x-space-3 gap-y-space-2">
+  <div class="relative flex flex-wrap items-center gap-x-items gap-y-items">
     <MachineRow
       hue={machineHue(index, online)}
       icon={machineIcon(machine.os)}
@@ -89,7 +89,7 @@
     {#if acts}
       <span
         data-slot="acts"
-        class="flex flex-wrap gap-space-2"
+        class="flex flex-wrap gap-items"
         in:crossIn
         out:crossOut
       >
@@ -145,7 +145,7 @@
          read as the box follows. -->
     <div
       data-slot={foldSlot}
-      class="flex flex-col gap-space-2"
+      class="flex flex-col gap-items"
       in:unfold
       out:unfold
     >
@@ -159,7 +159,7 @@
         {:else if copies.peeking[at]}
           <p
             data-slot="note"
-            class="mark-line flex items-center gap-space-2 type-meta max-w-measure text-tx-2"
+            class="mark-line flex items-center mark-inside type-meta max-w-measure text-tx-2"
             role="status"
             in:crossIn
             out:crossOut

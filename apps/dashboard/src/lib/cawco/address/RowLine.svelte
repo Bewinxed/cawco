@@ -21,7 +21,7 @@
 
 <span
   {...rest}
-  class={cn("mark-line flex min-w-0 items-start gap-space-2", look)}
+  class={cn("mark-line flex min-w-0 items-start gap-items", look)}
 >
   {#if line.live}
     <span class="mark-cell"><LiveDot /></span>

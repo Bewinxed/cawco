@@ -123,7 +123,7 @@
           <div
             class={dockShellVariants({
               class:
-                "pointer-events-auto w-composer-w min-w-0 px-space-3 max-desk:mx-space-3 max-desk:w-auto max-desk:flex-1",
+                "pointer-events-auto w-composer-w min-w-0 px-inset max-desk:mx-items max-desk:w-auto max-desk:flex-1",
             })}
           >
             <LineFault
@@ -141,7 +141,7 @@
           data-bar-over={barOver || undefined}
           class={wellVariants({
             class:
-              "relative z-1 flex min-h-control-md min-w-0 flex-none items-center px-space-3 max-desk:data-bar-over:pt-bar-room",
+              "relative z-1 flex min-h-control-md min-w-0 flex-none items-center px-inset max-desk:data-bar-over:pt-bar-room",
           })}
           style:--bar-room={"var(--spacing-fault-boundary-bar-room)"}
         >
@@ -158,7 +158,7 @@
           </div>
         </div>
       {:else}
-        <svelte:element this={as} class="block w-full min-w-0 px-space-2">
+        <svelte:element this={as} class="block w-full min-w-0 px-items">
           <LineFault
             again={rebuild.again}
             {details}

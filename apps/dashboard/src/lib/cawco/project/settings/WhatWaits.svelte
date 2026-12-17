@@ -147,7 +147,7 @@
 
 <!-- Who decides' roster as its page draws it, always open, marking tasks
      done one of its kinds; the rule file's fault over it. -->
-<div class="@container/deciders flex min-w-0 flex-col gap-space-4">
+<div class="@container/deciders flex min-w-0 flex-col gap-groups">
   {#if read.unread !== null}
     <RowFault
       again={onreread}

@@ -4,9 +4,9 @@
    * (its columns, `--roster-cols`: ROSTER_COLS, set on it or an ancestor).
    * Its skeleton lays its member card's copies out in it (WhoDecides).
    */
-  export const ROSTER_GRID = "grid gap-space-3 grid-cols-(--roster-cols)";
+  export const ROSTER_GRID = "grid gap-items grid-cols-(--roster-cols)";
   export const ROSTER_COLS =
-    "repeat(auto-fill, minmax(max(min(100%, calc(var(--spacing) * 70)), calc((100% - 3 * var(--spacing-space-3)) / 4)), 1fr))";
+    "repeat(auto-fill, minmax(max(min(100%, var(--spacing) * 70), calc((100% - 3 * var(--spacing-items)) / 4)), 1fr))";
 </script>
 
 <script lang="ts">
@@ -214,7 +214,7 @@
 </script>
 
 <div
-  class={cols ? ["grid gap-space-3", cols] : ROSTER_GRID}
+  class={cols ? ["grid gap-items", cols] : ROSTER_GRID}
   style:--roster-cols={cols ? undefined : ROSTER_COLS}
 >
   {#each members as member (member.id)}
@@ -324,7 +324,7 @@
             <Button
               {...props}
               aria-label={decidesWords.edit(member.name)}
-              class="-my-space-1"
+              class="-my-inside"
               icon={IconPen}
               size="icon-sm"
               variant="ghost"

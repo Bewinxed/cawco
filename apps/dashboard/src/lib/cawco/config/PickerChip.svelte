@@ -93,6 +93,7 @@
     gap="none"
     height="capped"
     overflow="scroll"
+    pad="rows"
     width="narrow"
   >
     <!-- The kit's ghost and pill: the pill is the choice, and a pick takes
@@ -111,7 +112,7 @@
         {#if option.group && option.group !== options[index - 1]?.group}
           <span
             data-slot="group"
-            class="pt-space-2 px-space-3 pb-space-1 type-meta text-tx-2"
+            class="pt-items px-inset pb-inside type-meta text-tx-2"
             >{option.group}</span
           >
         {/if}
@@ -120,7 +121,7 @@
           aria-selected={isChosen(option.value)}
           class={menuItemVariants({
             class:
-              "flex items-center gap-space-2 w-full px-space-3 text-start type-label text-tx focus-inset select-none",
+              "flex items-center gap-items text-start type-label text-tx focus-inset select-none",
           })}
           data-menu-item
           onclick={() => {

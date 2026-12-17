@@ -67,9 +67,9 @@
     ? elevatedVariants({
         look: "panel",
         class:
-          "grid w-full min-w-0 place-items-center not-data-[room=card]:h-full not-data-[room=card]:min-h-0 not-data-[room=card]:flex-1 not-data-[room=card]:overflow-y-auto not-data-[room=card]:overscroll-contain not-data-[room=card]:p-space-4 not-data-[room=card]:max-phone:p-space-3",
+          "grid w-full min-w-0 place-items-center not-data-[room=card]:h-full not-data-[room=card]:min-h-0 not-data-[room=card]:flex-1 not-data-[room=card]:overflow-y-auto not-data-[room=card]:overscroll-contain not-data-[room=card]:p-inset",
       })
-    : "grid w-full min-w-0 place-items-center not-data-[room=card]:h-full not-data-[room=card]:min-h-0 not-data-[room=card]:flex-1 not-data-[room=card]:overflow-y-auto not-data-[room=card]:overscroll-contain not-data-[room=card]:p-space-4 not-data-[room=card]:max-phone:p-space-3"}
+    : "grid w-full min-w-0 place-items-center not-data-[room=card]:h-full not-data-[room=card]:min-h-0 not-data-[room=card]:flex-1 not-data-[room=card]:overflow-y-auto not-data-[room=card]:overscroll-contain not-data-[room=card]:p-inset"}
   data-slot="region-fault"
   data-room={room}
   role="alert"
@@ -78,7 +78,7 @@
   <div class="flex w-full max-w-95 min-w-0 flex-col items-center">
     <div
       data-room={room}
-      class="flex-none not-data-[room=card]:mb-space-4 data-[room=card]:mb-space-3"
+      class="flex-none not-data-[room=card]:mb-groups data-[room=card]:mb-items"
     >
       {@render caw({ again, size: SIZE[room], head: false })}
     </div>
@@ -89,19 +89,19 @@
     </h2>
     {#if question}
       <p
-        class="m-0 mt-space-1 text-center text-pretty text-tx-2 type-body wrap-anywhere"
+        class="m-0 mt-inside text-center text-pretty text-tx-2 type-body wrap-anywhere"
       >
         {question}
       </p>
     {/if}
     {#if again || kept}
-      <p class="m-0 mt-space-1 text-center text-pretty text-tx-2 type-body">
+      <p class="m-0 mt-inside text-center text-pretty text-tx-2 type-body">
         {again ? regionFaultWords.reloadKeeps : kept}
       </p>
     {/if}
     <div
       data-room={room}
-      class="w-full min-w-0 not-data-[room=card]:mt-space-4 data-[room=card]:mt-space-4"
+      class="w-full min-w-0 not-data-[room=card]:mt-groups data-[room=card]:mt-groups"
     >
       <FaultActions
         {again}

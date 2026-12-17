@@ -246,7 +246,7 @@
 
 <header
   data-slot="project-head"
-  class="flex min-h-12 flex-none flex-nowrap items-center gap-x-space-4 ps-space-6 pe-space-6 pt-space-6 pb-space-4 max-desk:ps-space-4 max-desk:pe-space-4 max-desk:pt-space-4 max-desk:pb-space-3"
+  class="flex min-h-12 flex-none flex-nowrap items-center gap-x-groups p-inset max-desk:pb-items"
 >
   <!-- Leading: the name, then the place. The pair is as wide as it holds
        and gives way first: the name ends in its ellipsis before anything
@@ -254,15 +254,15 @@
        room, so the field has it to type in. -->
   <div
     data-slot="who"
-    class="flex min-w-0 shrink items-center gap-space-3 has-data-field:grow"
+    class="flex min-w-0 shrink items-center gap-items has-data-field:grow"
   >
-    <!-- The name bleeds space-1 past the page's edge on each side (its tint
+    <!-- The name bleeds `inside` past the page's edge on each side (its tint
          and field): the title takes both bleeds into its own box, so the
          name fills it whole and nothing stands outside the title. Its ring
          sits inside the name's box, which the title clips to one line. -->
     <h1
       data-slot="title"
-      class="-mx-space-1 min-w-0 shrink grow truncate type-title text-tx"
+      class="-mx-inside min-w-0 shrink grow truncate type-title text-tx"
     >
       {#if draft !== null}
         <RenameField
@@ -302,7 +302,7 @@
       {/if}
     </BarItem>
   </div>
-  <div data-slot="acts" class="ms-auto flex flex-none items-center gap-space-2">
+  <div data-slot="acts" class="ms-auto flex flex-none items-center gap-items">
     <!-- He sits at the head's end, by the capsule, so the name's start edge
          is the same whether he sits here or stands over the empty board.
          His seat holds its place while he is read; a read the hub refused
@@ -461,10 +461,7 @@
 </header>
 <!-- What the hub refused, under the head as a line of its own, in its
      words: a rename. -->
-<div
-  data-slot="head-faults"
-  class="ps-space-6 pe-space-6 max-desk:ps-space-4 max-desk:pe-space-4"
->
+<div data-slot="head-faults" class="px-inset">
   <RowFault again={commitName} reason={renameFault} />
 </div>
 <!-- Caw's settings, off More: the project's own, beside its other settings. -->
@@ -476,15 +473,11 @@
 <!-- An end asked from More, under the head, from where its title starts. -->
 <!-- The tray on the page's gutters: 25px in at the start (18 under the desk
      line, DESIGN.md, Layout) and 18 at the end, so it never meets the screen. -->
-<div
-  data-slot="project-end"
-  class="contents"
-  style:--ask-end="var(--spacing-space-4)"
->
+<div data-slot="project-end" class="contents" style:--ask-end="var(--inset)">
   <ProjectEndTray
     at={endAt}
     opener={() => more}
     projectId={project.id}
-    class="max-w-128 tray-indent-space-6 max-desk:tray-indent-space-4"
+    class="max-w-128 tray-indent-inset "
   />
 </div>

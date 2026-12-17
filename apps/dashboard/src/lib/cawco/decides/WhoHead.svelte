@@ -24,7 +24,7 @@
   } = $props();
 </script>
 
-<header class="flex min-w-0 flex-col gap-space-2">
+<header class="flex min-w-0 flex-col gap-items">
   <h1 class="m-0 type-title text-balance text-tx wrap-anywhere">
     {decidesWords.title(name)}
   </h1>
@@ -46,13 +46,13 @@
     {/if}
   </p>
   <ul
-    class="m-0 flex list-none flex-wrap items-center gap-x-space-4 gap-y-space-1 p-0 type-meta text-tx-2"
+    class="m-0 flex list-none flex-wrap items-center gap-x-groups gap-y-inside p-0 type-meta text-tx-2"
   >
-    <li class="mark-line flex items-center gap-x-space-1">
+    <li class="mark-line flex items-center gap-x-inside">
       <IconGlobe aria-hidden="true" class="size-icon-16" />
       <span>{decidesWords.followsFleet}</span>
     </li>
-    <li class="mark-line flex min-w-0 items-center gap-x-space-1">
+    <li class="mark-line flex min-w-0 items-center gap-x-inside">
       <IconFolder aria-hidden="true" class="size-icon-16 flex-none" />
       <span class="wrap-anywhere">{decidesWords.own(name)}</span>
     </li>

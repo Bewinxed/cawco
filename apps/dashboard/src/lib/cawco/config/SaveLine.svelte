@@ -24,7 +24,7 @@
 >
   {#key phase}
     <span
-      class="mark-line col-start-1 row-start-1 flex items-center gap-space-2"
+      class="mark-line col-start-1 row-start-1 flex items-center gap-items"
       transition:crossIn
     >
       {#if phase === "saving"}

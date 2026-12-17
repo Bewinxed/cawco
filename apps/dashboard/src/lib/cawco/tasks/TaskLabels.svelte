@@ -48,7 +48,7 @@
   }
 </script>
 
-<div class="flex flex-wrap items-center gap-space-1">
+<div class="flex flex-wrap items-center gap-inside">
   {#each labels as label (label)}
     <Badge
       data-task-labels-label
@@ -61,7 +61,7 @@
       <button
         data-box
         aria-label="Remove the label {label}"
-        class="select-none -me-space-1 inline-grid w-0 place-items-center overflow-hidden border-none border-current bg-transparent p-0 text-inherit opacity-0 transition-[inline-size,opacity] duration-(--duration-fast) ease-out group-hover/label:w-icon-16 group-hover/label:opacity-100 focus-visible:w-icon-16 focus-visible:opacity-100 coarse:w-icon-16 coarse:opacity-100"
+        class="select-none -me-inside inline-grid w-0 place-items-center overflow-hidden border-none border-current bg-transparent p-0 text-inherit opacity-0 transition-[inline-size,opacity] duration-(--duration-fast) ease-out group-hover/label:w-icon-16 group-hover/label:opacity-100 focus-visible:w-icon-16 focus-visible:opacity-100 coarse:w-icon-16 coarse:opacity-100"
         onclick={() => save(labels.filter((each) => each !== label))}
         type="button"><IconClose class="size-icon-16" /></button
       >

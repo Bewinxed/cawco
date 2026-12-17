@@ -76,11 +76,11 @@
    */
 </script>
 
-<div class="flex justify-center ground-here px-space-3 pt-space-4 pb-space-6">
+<div class="flex justify-center ground-here p-inset">
   <div
     class={floatingSurface({
       class:
-        "flex max-h-(--card-max) w-full max-w-dials-card-w flex-col p-space-3",
+        "flex max-h-(--card-max) w-full max-w-dials-card-w flex-col p-inset",
     })}
     data-slot="dials-card"
     style:--card-max={`${stage / 2}px`}

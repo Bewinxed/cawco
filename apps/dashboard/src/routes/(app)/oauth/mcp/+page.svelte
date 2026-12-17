@@ -49,7 +49,7 @@
 
 <svelte:head><title>Finishing sign-in</title></svelte:head>
 
-<div class="min-w-0 flex-auto overflow-y-auto p-space-6">
+<div class="min-w-0 flex-auto overflow-y-auto px-inset">
   {#if failure}
     <!-- A failure said as one: its figure, the sign-in card with its warning
          lit, the title's words, and the way back. -->
@@ -61,13 +61,13 @@
       title="Sign-in didn't finish"
     />
   {:else if signedIn}
-    <p class="type-body text-tx-2" role="status">
+    <p class="py-groups type-body text-tx-2" role="status">
       {signedIn}
       is signed in for the whole fleet. You can close this tab.
     </p>
   {:else}
     <p
-      class="mark-line flex items-center gap-space-2 type-body text-tx-2"
+      class="mark-line flex items-center mark-inside py-groups type-body text-tx-2"
       role="status"
     >
       <LiveDot /><span>Finishing sign-in…</span>

@@ -60,8 +60,8 @@ export const TwoSources = { args: { blocked: "twice" } };
 /** Changes on both elements, three writable: Keep 3. */
 export const ThreeWaiting = {
   args: {
-    moved: { "radius:all": "--radius-lg", "padding:x": "--spacing-space-4" },
-    movedBefore: { "padding:x": "--spacing-space-3" },
+    moved: { "radius:all": "--radius-lg", "padding:x": "--spacing-groups" },
+    movedBefore: { "padding:x": "--spacing-items" },
   },
 };
 

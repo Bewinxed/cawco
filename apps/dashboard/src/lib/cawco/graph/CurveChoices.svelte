@@ -57,11 +57,11 @@
 </script>
 
 {#if bend}
-  <div class="px-space-3 pt-space-2 pb-space-3">
+  <div class="px-inset pt-items pb-items">
     <CurveGraph at={bend.at} onbend={bend.onbend} />
   </div>
 {:else if springDrawn}
-  <div class="px-space-3 pt-space-2 pb-space-3">
+  <div class="px-inset pt-items pb-items">
     <CurveGraph easing={springDrawn} />
   </div>
 {/if}
@@ -70,7 +70,7 @@
   <!-- The spring's one setting: how far it overshoots. -->
   <div
     bind:this={bounceRow}
-    class="flex min-w-0 items-center gap-space-3 border-t border-ui px-space-3 pt-space-2 pb-space-1"
+    class="flex min-w-0 items-center gap-items border-t border-ui px-inset pt-items pb-inside"
   >
     <span class="type-label text-tx-2">{words.bounce}</span>
     <Slider.Root
@@ -88,7 +88,7 @@
       type="single"
       value={held ?? Math.min(spring.most, spring.bounce)}
     >
-      <span class="relative h-space-1 w-full overflow-clip rounded-pill bg-ui">
+      <span class="relative h-1 w-full overflow-clip rounded-pill bg-ui">
         <Slider.Range class="absolute h-full rounded-pill bg-tx-2" />
       </span>
       <Slider.Thumb
@@ -96,12 +96,12 @@
         class={elevatedVariants({
           look: "panel",
           class:
-            "hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area block size-space-4 cursor-ew-resize rounded-pill focus-halo p-0",
+            "hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area block size-4 cursor-ew-resize rounded-pill focus-halo p-0",
         })}
         index={0}
       />
     </Slider.Root>
-    <span class="w-space-6 text-end type-meta text-tx-2 num"
+    <span class="w-6 text-end type-meta text-tx-2 num"
       >{Math.round((held ?? spring.bounce) * 100)}%</span
     >
   </div>

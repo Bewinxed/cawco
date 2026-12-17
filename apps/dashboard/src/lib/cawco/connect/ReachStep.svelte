@@ -123,8 +123,8 @@
     field.animate(
       [
         { translate: "0 0" },
-        { translate: "calc(-1 * var(--spacing-space-1)) 0" },
-        { translate: "var(--spacing-space-1) 0" },
+        { translate: "calc(-1 * var(--spacing)) 0" },
+        { translate: "var(--spacing) 0" },
         { translate: "-2px 0" },
         { translate: "0 0" },
       ],
@@ -335,7 +335,7 @@
   );
 </script>
 
-<div class="flex flex-col gap-space-3">
+<div class="flex flex-col gap-items">
   <!-- The two ways in, the house's tab switch; each tab's details stay as
        typed while the other shows (the hub's draft). -->
   <Tabs
@@ -369,13 +369,13 @@
         id="connect-tab-panel"
         role="tabpanel"
         aria-labelledby={`connect-tab-${route}`}
-        class="col-start-1 row-start-1 flex min-w-0 flex-col gap-space-3"
+        class="col-start-1 row-start-1 flex min-w-0 flex-col gap-items"
         in:crossIn
         out:crossOut
       >
         {#if route === "ssh"}
-          <div class="flex flex-col gap-space-1">
-            <div class="flex items-center gap-space-2">
+          <div class="flex flex-col gap-inside">
+            <div class="flex items-center gap-items">
               <label for="connect-target" class="flex-none type-body text-tx"
                 >{connectWords.reachItAt}</label
               >
@@ -430,7 +430,7 @@
                     class={buttonVariants({
                       variant: "neutral",
                       class:
-                        "mark-line col-start-1 row-start-1 w-full gap-space-1 type-body",
+                        "mark-line col-start-1 row-start-1 w-full gap-inside type-body",
                     })}
                     onclick={() => {
                       // Its field takes focus in this press's own task. A
@@ -462,7 +462,7 @@
           </div>
 
           {#if noKey}
-            <div data-slot="no-key" class="flex flex-col gap-space-2">
+            <div data-slot="no-key" class="flex flex-col gap-items">
               <p class="m-0 type-body text-pretty text-tx">
                 The hub has no SSH key yet. Make one on the hub's machine; this
                 changes on its own once it exists.
@@ -475,8 +475,8 @@
               />
             </div>
           {:else}
-            <div class="flex flex-col gap-space-2">
-              <div class="mark-line flex items-center gap-space-2">
+            <div class="flex flex-col gap-items">
+              <div class="mark-line flex items-center gap-items">
                 <span class="type-body text-tx">Sign in</span>
                 <span data-box
                   ><Choice
@@ -503,7 +503,7 @@
                     : "Its password, used once"}
                 />
               {:else if connect.fields.signIn === "by-hand" && join?.sshPublicKey}
-                <div class="flex flex-col gap-space-1">
+                <div class="flex flex-col gap-inside">
                   <MonoWell
                     copy={join.sshPublicKey}
                     copyLabel="Copy the hub's public key"
@@ -524,7 +524,7 @@
           </p>
           <Checklist />
           <!-- A disabled Add machine says why in words beside it. -->
-          <div class="flex items-center justify-end gap-space-3">
+          <div class="flex items-center justify-end gap-items">
             {#if noKey}
               <p
                 id="connect-add-waits"
@@ -546,12 +546,12 @@
             />
           </div>
         {:else}
-          <div class="flex flex-col gap-space-2">
+          <div class="flex flex-col gap-items">
             <p id="connect-reaches" class="m-0 type-body text-tx">
               {connectWords.reachesHubAt}
             </p>
             {#if connect.joinFailed}
-              <div data-slot="join-failed" class="flex items-start gap-space-3">
+              <div data-slot="join-failed" class="flex items-start gap-items">
                 <p
                   class="m-0 min-w-0 flex-1 type-meta text-pretty text-danger"
                   aria-live="polite"
@@ -606,9 +606,7 @@
                         data-box
                         class={[
                           "flex min-w-0 flex-1",
-                          phone.current
-                            ? "flex-col"
-                            : "items-center gap-space-2",
+                          phone.current ? "flex-col" : "items-center gap-items",
                         ]}
                       >
                         <span
@@ -628,9 +626,7 @@
                         data-box
                         class={[
                           "flex min-w-0 flex-1",
-                          phone.current
-                            ? "flex-col"
-                            : "items-center gap-space-2",
+                          phone.current ? "flex-col" : "items-center gap-items",
                         ]}
                       >
                         <span
@@ -657,7 +653,7 @@
                   : "Reading the hub's addresses…"),
             ]}
           />
-          <div class="flex flex-col gap-space-1">
+          <div class="flex flex-col gap-inside">
             <p class="m-0 type-meta text-tx-2">
               In a real terminal it may ask you questions there.
             </p>
@@ -672,7 +668,7 @@
             </p>
           {/if}
           <!-- A disabled Copy command says why in words beside it. -->
-          <div class="flex items-center justify-end gap-space-3">
+          <div class="flex items-center justify-end gap-items">
             {#if copyWaits}
               <p
                 id="connect-copy-waits"

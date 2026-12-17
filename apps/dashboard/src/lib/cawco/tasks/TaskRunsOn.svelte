@@ -59,7 +59,7 @@
 </script>
 
 {#if hosts.length > 0}
-  <section class="flex flex-col gap-space-2" data-slot="runs-on">
+  <section class="flex flex-col gap-items" data-slot="runs-on">
     <h3 class={sectionHeadVariants({ inset: "flush" })} id="{uid}-head">
       {words.runsOn}
     </h3>

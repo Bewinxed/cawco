@@ -19,7 +19,7 @@
   }: {
     form: Form;
     class: ClassValue;
-    deskPad: "p-space-4" | "p-space-4";
+    deskPad: "p-inset" | "p-inset";
     children: Snippet;
   } = $props();
 </script>
@@ -29,7 +29,7 @@
     "relative grid min-w-0",
     form === "desk"
       ? deskPad
-      : "max-h-sheet-room overflow-y-auto overscroll-contain px-space-4 pb-safe-space-4",
+      : "max-h-sheet-room overflow-y-auto overscroll-contain px-inset pb-safe-inset",
     layout
   )}
   data-safe-bottom

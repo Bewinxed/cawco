@@ -115,7 +115,7 @@
 </script>
 
 <SectionFrame problem={loaded ? null : readError} ready={loaded} {section}>
-  <div data-slot="group" class="flex flex-col gap-space-2">
+  <div data-slot="group" class="flex flex-col gap-items">
     <SectionHeader hue={section.hue} icon={IconPhone} label="Devices">
       {#snippet right()}
         <Button
@@ -136,7 +136,7 @@
     {#each testLines as line, index (index)}
       <p
         data-slot="num"
-        class="num mark-line type-body flex items-center gap-space-2 text-tx-2 tone-ok:text-tx"
+        class="num mark-line type-body flex items-center mark-inside text-tx-2 tone-ok:text-tx"
         data-tone={line.tone}
         transition:unfold
       >
@@ -168,7 +168,7 @@
           <!-- minmax(0, 1fr) auto auto, and minmax(0, 1fr) auto on a phone (the row's tracks) -->
           <li
             data-slot="device"
-            class="grid grid-cols-(--device-cols) items-center gap-space-3 not-first:border-t not-first:border-t-ui py-space-3 max-phone:grid-cols-(--device-cols-phone)"
+            class="grid grid-cols-(--device-cols) items-center gap-items not-first:border-t not-first:border-t-ui py-items max-phone:grid-cols-(--device-cols-phone)"
             style:--device-cols="minmax(0, 1fr) auto auto"
             style:--device-cols-phone="minmax(0, 1fr) auto"
           >

@@ -29,16 +29,16 @@
   } = $props();
 </script>
 
-<figure class="m-0 grid gap-space-2" data-slot="network-strip">
+<figure class="m-0 grid gap-items" data-slot="network-strip">
   <!-- biome-ignore-start lint/a11y/noRedundantRoles : WebKit drops a list's semantics once its markers are styled away (VoiceOver reads no list). -->
   <ul
-    class="relative m-0 flex list-none flex-wrap items-center justify-between gap-space-2 p-0 before:absolute before:inset-x-space-4 before:top-1/2 before:h-px before:bg-ui-2"
+    class="relative m-0 flex list-none flex-wrap items-center justify-between gap-items p-0 before:absolute before:inset-x-inset before:top-1/2 before:h-px before:bg-ui-2"
     role="list"
   >
     <!-- biome-ignore-end lint/a11y/noRedundantRoles: the list above -->
     <li
       class={[
-        "mark-line relative flex min-w-0 items-center gap-space-1 rounded-pill ground-here px-space-2 py-space-1 type-meta text-tx",
+        "mark-line relative flex min-w-0 items-center mark-inside rounded-pill ground-here px-items py-inside type-meta text-tx",
         edgeVariants({ rise: "flat" }),
       ]}
     >
@@ -49,7 +49,7 @@
       class={wellVariants({
         flush: true,
         class:
-          "mark-line relative flex min-w-0 items-center gap-space-1 rounded-pill edge-ink-accent px-space-2 py-space-1 type-meta text-accent",
+          "mark-line relative flex min-w-0 items-center mark-inside rounded-pill edge-ink-accent px-items py-inside type-meta text-accent",
       })}
     >
       <IconPlus aria-hidden="true" class="size-icon-16" />
@@ -57,7 +57,7 @@
     </li>
     <li
       class={[
-        "mark-line relative flex min-w-0 items-center gap-space-1 rounded-pill ground-here px-space-2 py-space-1 type-meta text-tx",
+        "mark-line relative flex min-w-0 items-center mark-inside rounded-pill ground-here px-items py-inside type-meta text-tx",
         edgeVariants({ rise: "flat" }),
       ]}
     >
@@ -66,7 +66,7 @@
     </li>
   </ul>
   <figcaption
-    class="grid gap-space-1 type-meta text-center text-pretty text-tx-2"
+    class="grid gap-inside type-meta text-center text-pretty text-tx-2"
   >
     <Facts class="justify-self-center" facts={[network]} tone="inherit"
       ><span class="whitespace-nowrap">{domain}</span></Facts

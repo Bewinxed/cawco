@@ -12,7 +12,7 @@
   let { settled }: { settled: SettledBy } = $props();
 </script>
 
-<div class="flex min-w-0 flex-col gap-space-1" data-slot="decided-by">
+<div class="flex min-w-0 flex-col gap-inside" data-slot="decided-by">
   <p class="max-w-measure text-pretty text-tx-2 type-meta">
     {decidedByLine(settled)}
   </p>
@@ -20,7 +20,7 @@
     <!-- biome-ignore-start lint/a11y/noRedundantRoles : WebKit drops list semantics when list styles are removed; an explicit role="list" keeps them -->
     <ul
       aria-label="Sources"
-      class="m-0 flex list-none flex-wrap gap-x-space-3 gap-y-space-1 p-0"
+      class="m-0 flex list-none flex-wrap gap-x-items gap-y-inside p-0"
       role="list"
     >
       <!-- biome-ignore-end lint/a11y/noRedundantRoles: the list above -->

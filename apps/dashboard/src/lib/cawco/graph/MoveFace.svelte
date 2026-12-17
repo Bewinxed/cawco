@@ -55,7 +55,7 @@
    * ruler, every bar, the gridlines and the playhead are placed by one
    * rule, `t / scale` of the lane's width. The ruler's marks stand every
    * 100 ms, or every step of 1, 2 and 5 past it that keeps them
-   * `--spacing-space-2` apart; its figures thin to the lane's width.
+   * `8px` apart; its figures thin to the lane's width.
    *
    * Where the face is narrower than `--container-timeline` (the phone's
    * drawer, a room at its least), each row's name stands over a lane the
@@ -244,9 +244,9 @@
   /** How far the lanes are zoomed in (1: the whole move), and where the part shown begins, ms. */
   let zoom = $state(1);
   let viewStart = $state(0);
-  /** The step of a ruler `across` ms wide: 100 ms, else the least of 200, 500, 1000, 2000, 5000… whose marks stand `--spacing-space-2` apart on the lane. A mark every 100 ms drew 18,000 of them for a move of 30 minutes. */
+  /** The step of a ruler `across` ms wide: 100 ms, else the least of 200, 500, 1000, 2000, 5000… whose marks stand `8px` apart on the lane. A mark every 100 ms drew 18,000 of them for a move of 30 minutes. */
   const stepFor = (across: number) => {
-    const apart = browser ? numberOf("--spacing-space-2") : 1;
+    const apart = browser ? numberOf("--spacing-items") : 1;
     const most = Math.max(
       1,
       lane > 0 ? Math.floor(lane / apart) : MARKS_UNMEASURED
@@ -289,16 +289,16 @@
       (_, at) => (Math.ceil(viewFrom / step) + at) * step
     )
   );
-  /** The lane's inset, px (`px-space-2`): a figure centred on an end mark may reach into it, no further. */
-  const INSET = browser ? numberOf("--spacing-space-2") : 0;
-  /** `--spacing-space-3`: the least room between two figures. */
-  const FIGURE_GAP = browser ? numberOf("--spacing-space-3") : 0;
-  const FOUR_FIGURES = browser ? numberOf("--spacing-space-8") : 0;
+  /** The lane's inset, px (`px-items`): a figure centred on an end mark may reach into it, no further. */
+  const INSET = browser ? numberOf("--spacing-items") : 0;
+  /** `12px`: the least room between two figures. */
+  const FIGURE_GAP = browser ? numberOf("--spacing-items") : 0;
+  const FOUR_FIGURES = browser ? 8 * numberOf("--spacing") : 0;
   const figure = (n: number) => figureOf(n, lang);
   const widest = $derived(
     ruler ? inkWidth(figure(scale), ruler) : FOUR_FIGURES
   );
-  /** A figure on every mark, every second, every fourth… so each centred figure stands `--spacing-space-3` clear of the next. */
+  /** A figure on every mark, every second, every fourth… so each centred figure stands `12px` clear of the next. */
   const figureEvery = $derived.by(() => {
     const apart = lane > 0 ? (lane * step) / viewSpan : 0;
     return apart <= 0
@@ -759,7 +759,7 @@
           aria-label={move.kind === "none"
             ? words.chooseMove
             : `${words.moves}: ${words.move(move.from, move.to)}`}
-          class="-ms-space-2 max-w-full"
+          class="-ms-items max-w-full"
           data-slot="move-title"
           size="sm"
           variant="ghost"
@@ -784,6 +784,7 @@
       gap="none"
       onOpenAutoFocus={toChosen(() => movesList)}
       overflow="scroll"
+      pad="rows"
       width="wide"
     >
       <ChoiceList
@@ -807,7 +808,7 @@
   <!-- Play, Repeat and the time, one group at the ruler's leading corner
        (Motion Studio, Jitter). -->
   <div
-    class="mark-line flex min-w-0 items-center gap-space-1"
+    class="mark-line flex min-w-0 items-center gap-inside"
     data-slot="transport"
   >
     <Tip label={playing ? words.pause : words.play}>
@@ -877,7 +878,7 @@
     <!-- As wide as its widest reading, so nothing beside it moves while
          it counts (the move's name on a phone shifted at each figure). -->
     <span
-      class="ms-space-1 min-w-(--time-w) type-code whitespace-nowrap text-tx-2 num"
+      class="ms-inside min-w-(--time-w) type-code whitespace-nowrap text-tx-2 num"
       data-slot="time"
       style:--time-w="{timeWidth}ch"
       >{words.playhead(figure(handle), figure(Math.round(length)))}</span
@@ -885,7 +886,7 @@
     {#if still}
       <!-- Why Play lands the move at its end: the reader asked for less motion. -->
       <span
-        class="ms-space-1 min-w-0 overflow-clip text-ellipsis whitespace-nowrap type-meta text-tx-2"
+        class="ms-inside min-w-0 overflow-clip text-ellipsis whitespace-nowrap type-meta text-tx-2"
         >{words.motionReduced}</span
       >
     {/if}
@@ -956,7 +957,7 @@
   <div
     bind:this={overview}
     aria-label={words.overview}
-    class="relative h-space-2 w-full cursor-ew-resize touch-none rounded-pill bg-ui"
+    class="relative h-2 w-full cursor-ew-resize touch-none rounded-pill bg-ui"
     data-slot="overview"
     onpointerdown={overviewDrag}
     role="presentation"
@@ -980,7 +981,7 @@
 
 <div
   data-slot="move"
-  class="@container/move flex min-h-0 min-w-0 flex-1 flex-col gap-space-3"
+  class="@container/move flex min-h-0 min-w-0 flex-1 flex-col gap-items"
   {@attach (node: HTMLElement) => {
     node.addEventListener("keydown", closeRow);
     return () => node.removeEventListener("keydown", closeRow);
@@ -990,7 +991,7 @@
     <!-- The drawer at its head stop: Play, the time and the move on one
        line over the stage, so the move plays in sight of the stage. -->
     {#if move.kind === "ready" && clips.length > 0}
-      <div class="flex min-h-control-md min-w-0 items-center gap-space-3">
+      <div class="flex min-h-control-md min-w-0 items-center gap-items">
         {@render transport()}
         <span class="min-w-0 flex-1 truncate type-label text-tx"
           >{words.move(move.from, move.to)}</span
@@ -1012,7 +1013,7 @@
          move as it comes and goes. The title gives way first, its whole
          name in its menu. -->
     <header
-      class="flex h-control-md min-w-0 flex-none items-center gap-x-space-3"
+      class="flex h-control-md min-w-0 flex-none items-center gap-x-items"
       data-slot="move-head"
     >
       <div class="flex min-w-0 flex-1 items-center">
@@ -1031,7 +1032,7 @@
         >
       {/if}
       {#if move.kind === "ready" && changedCount > 0}
-        <div class="flex flex-none items-center gap-space-2">
+        <div class="flex flex-none items-center gap-items">
           <!-- Reset all, as the Controls face writes it: the undo glyph
                and its words, at every width. -->
           <Button
@@ -1059,7 +1060,7 @@
     {:else if move.kind === "failed"}
       <!-- Why it didn't play, and the way back: Try again plays it once
          more from its from state, as it played on arrival. -->
-      <div class="flex min-w-0 flex-col items-start gap-space-3" role="alert">
+      <div class="flex min-w-0 flex-col items-start gap-items" role="alert">
         <p class="m-0 type-body text-danger wrap-anywhere">
           {words.moveFailed(move.why)}
         </p>
@@ -1080,11 +1081,11 @@
            the step back, so a focus ring on its edge (Play's, the first
            row's) is drawn whole (The One Ring Rule). -->
       <div
-        class="-m-space-1 min-h-0 min-w-0 overflow-y-auto p-space-1 coarse:pe-space-4"
+        class="-m-inside min-h-0 min-w-0 overflow-y-auto p-inside coarse:pe-inset"
       >
         <div
           data-slot="timeline"
-          class="grid min-w-0 grid-cols-(--cols) gap-x-space-3 @max-sm/move:grid-cols-1"
+          class="grid min-w-0 grid-cols-(--cols) gap-x-items @max-sm/move:grid-cols-1"
           style:--cols={"minmax(calc(var(--spacing) * 48), 38%) minmax(0, 1fr)"}
           {@attach (node: HTMLElement) => {
             // Not passive: a pinch or a Ctrl-wheel zooms the lanes, never the page.
@@ -1102,14 +1103,14 @@
               {@render transport()}
             </div>
             <div
-              class="relative flex min-w-0 flex-col justify-end gap-space-1 px-space-2"
+              class="relative flex min-w-0 flex-col justify-end gap-inside px-items"
               data-slot="ruler"
             >
               <!-- Tall enough that its figures (at its top) and the
                    playhead's flag (at its foot) never meet: at 25px the
                    flag ran 3px into a figure standing over it. -->
               <Slider.Root
-                class="relative block h-space-8 w-full cursor-ew-resize touch-none select-none coarse:h-control-lg"
+                class="relative block h-8 w-full cursor-ew-resize touch-none select-none coarse:h-control-lg"
                 max={Math.max(viewTo, viewFrom + 1)}
                 min={viewFrom}
                 onValueChange={(next: number) => onseek(Math.min(next, length))}
@@ -1137,7 +1138,7 @@
                 >
                   {#each marks as mark (mark)}
                     <span
-                      class="absolute start-(--at) bottom-0 h-space-1 w-px -translate-x-1/2 bg-ui-2 rtl:translate-x-1/2"
+                      class="absolute start-(--at) bottom-0 h-1 w-px -translate-x-1/2 bg-ui-2 rtl:translate-x-1/2"
                       data-mark={mark}
                       style:--at={pct(mark)}
                     ></span>
@@ -1146,7 +1147,7 @@
                            lane stands from that end, so the lane's clip never
                            cuts it (its "0" stood half outside). -->
                       <span
-                        class="absolute start-(--at) top-0 -translate-x-(--shift) text-tx-2 rtl:translate-x-(--shift) coarse:top-space-2"
+                        class="absolute start-(--at) top-0 -translate-x-(--shift) text-tx-2 rtl:translate-x-(--shift) coarse:top-items"
                         style:--at={pct(mark)}
                         style:--shift={shiftOf(mark)}>{figure(mark)}</span
                       >
@@ -1165,7 +1166,7 @@
                   )}
                   class={[
                     edgeVariants({ rise: "flow" }),
-                    "hitbox pointer-fine:hitbox:pointer-area bottom-0 block h-space-4 w-space-2 cursor-ew-resize rounded-pill bg-tx coarse:w-space-3",
+                    "hitbox pointer-fine:hitbox:pointer-area bottom-0 block h-4 w-2 cursor-ew-resize rounded-pill bg-tx coarse:w-3",
                     (handle < viewFrom || handle > viewTo) && "invisible",
                   ]}
                   data-slot="playhead-head"
@@ -1179,7 +1180,7 @@
                     aria-valuemax={Math.round(length)}
                     aria-valuemin={0}
                     aria-valuenow={Math.round(loopFrom)}
-                    class="hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area absolute top-0 start-(--at) z-1 block h-space-3 w-space-1 -translate-x-1/2 cursor-ew-resize touch-none rounded-pill bg-tx-2 rtl:translate-x-1/2"
+                    class="hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area absolute top-0 start-(--at) z-1 block h-3 w-1 -translate-x-1/2 cursor-ew-resize touch-none rounded-pill bg-tx-2 rtl:translate-x-1/2"
                     data-slot="repeat-from"
                     onkeydown={loopKey}
                     onpointerdown={dragAlong(setLoopFrom, () => rulerLane)}
@@ -1206,15 +1207,12 @@
                 <button
                   aria-expanded={open}
                   aria-label={words.groupFold(entry.group, open)}
-                  class="mark-line hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area flex h-control-sm min-w-0 items-center rounded-sm pe-space-2 type-meta text-tx-2 transition-control press-tint"
+                  class="mark-line hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area flex h-control-sm min-w-0 items-center rounded-sm pe-items type-meta text-tx-2 transition-control press-tint"
                   data-move-row
                   onclick={() => foldGroup(entry.group)}
                   type="button"
                 >
-                  <span
-                    class="grid w-space-6 flex-none place-items-center"
-                    data-box
-                  >
+                  <span class="grid w-6 flex-none place-items-center" data-box>
                     <IconChevronRight
                       aria-hidden="true"
                       class={[
@@ -1249,7 +1247,7 @@
                 <div
                   class={[
                     "flex min-h-control-lg min-w-0 items-center",
-                    line.part && "ps-space-6",
+                    line.part && "ps-inset",
                   ]}
                 >
                   <!-- The row's one press: it opens or closes the row, its
@@ -1258,14 +1256,14 @@
                     type="button"
                     aria-expanded={open}
                     aria-label={name}
-                    class="hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area flex h-control-sm min-w-0 flex-1 items-center rounded-sm pe-space-1 text-start type-label transition-control press-tint"
+                    class="hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area flex h-control-sm min-w-0 flex-1 items-center rounded-sm pe-inside text-start type-label transition-control press-tint"
                     data-chosen={chosen || undefined}
                     data-move-row
                     onclick={() => press(line)}
                     title={name}
                   >
                     <span
-                      class="grid w-space-6 flex-none place-items-center"
+                      class="grid w-6 flex-none place-items-center"
                       data-box
                     >
                       <IconChevronRight
@@ -1284,7 +1282,7 @@
                        keep one width as the glyph comes and goes, and the
                        lanes never move. -->
                   <span
-                    class="flex h-control-sm w-space-6 flex-none items-center justify-center"
+                    class="flex h-control-sm w-6 flex-none items-center justify-center"
                   >
                     {#if edited}
                       {@const said = words.resetRow(name)}
@@ -1311,7 +1309,7 @@
                   </span>
                 </div>
                 <div
-                  class="relative flex min-w-0 items-center px-space-2 @max-sm/move:min-h-control-md"
+                  class="relative flex min-w-0 items-center px-items @max-sm/move:min-h-control-md"
                   data-slot="lane"
                 >
                   <!-- A press on its empty part scrubs, as the ruler does; with Shift, a press on a bar too. -->
@@ -1348,7 +1346,7 @@
                 </div>
                 {#if chosen}
                   <div
-                    class="col-span-full min-w-0 ps-space-6 pt-space-2 pb-space-3"
+                    class="col-span-full min-w-0 ps-inset pt-items pb-items"
                     in:unfold
                     out:unfold
                   >
@@ -1368,16 +1366,16 @@
              swatch the bar's own wash and edge, then its word. -->
         <ul
           aria-label={words.kindsKey}
-          class="m-0 flex list-none flex-wrap gap-x-space-4 gap-y-space-1 border-t border-ui p-0 pt-space-3"
+          class="m-0 flex list-none flex-wrap gap-x-groups gap-y-inside border-t border-ui p-0 pt-items"
           data-slot="kinds"
         >
           {#each kindsShown as kind (kind)}
             <li
-              class="mark-line flex items-center gap-space-1 type-meta text-tx-2"
+              class="mark-line flex items-center gap-inside type-meta text-tx-2"
             >
               <span
                 aria-hidden="true"
-                class={["h-space-2 w-space-4 rounded-xs border", BAR[kind]]}
+                class={["h-2 w-4 rounded-xs border", BAR[kind]]}
                 data-box
               ></span>
               <span>{words.kinds[kind]}</span>

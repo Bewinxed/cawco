@@ -37,7 +37,7 @@
   );
 </script>
 
-<div class="flex min-w-0 flex-col gap-space-2">
+<div class="flex min-w-0 flex-col gap-items">
   <OptionGroup
     aria-label={decidesWords.pictureFor(member.name)}
     layout="tiles"

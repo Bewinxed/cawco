@@ -192,9 +192,9 @@
 
 <!-- Kinds of choice hangs from its button in the kit's popover, on the
      page's floating layer, as in the app. -->
-<div class="flex flex-col gap-space-4 ground-here p-space-4 max-desk:p-space-4">
+<div class="flex flex-col gap-groups ground-here p-inset">
   <div
-    class="grid min-w-0 grid-cols-(--head-cols) items-start gap-x-space-4 gap-y-space-3 max-phone:grid-cols-1"
+    class="grid min-w-0 grid-cols-(--head-cols) items-start gap-x-groups gap-y-items max-phone:grid-cols-1"
     style:--head-cols="minmax(0, 1fr) auto"
   >
     <h1 class="m-0 type-title text-balance text-tx wrap-anywhere">

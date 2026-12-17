@@ -29,13 +29,13 @@
 <div
   class={wellVariants({
     look: "bar",
-    class: "flex flex-wrap items-center gap-x-space-4 gap-y-space-2",
+    class: "flex flex-wrap items-center gap-x-groups gap-y-items",
   })}
   data-slot="draft-bar"
   data-state="set"
 >
   <div aria-live="polite" class="min-w-0 shrink grow basis-56">
-    <p class="mark-line m-0 flex items-center gap-space-2">
+    <p class="mark-line m-0 flex items-center mark-inside">
       <IconSuccess
         aria-hidden="true"
         class="size-icon-16 flex-none text-success"

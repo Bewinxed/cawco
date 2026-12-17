@@ -76,7 +76,7 @@
   const toastOffset = $derived(
     composerLift > 0
       ? {
-          bottom: `calc(var(--float-foot) + ${composerLift}px + var(--spacing-space-3))`,
+          bottom: `calc(var(--float-foot) + ${composerLift}px + var(--spacing-items))`,
         }
       : undefined
   );

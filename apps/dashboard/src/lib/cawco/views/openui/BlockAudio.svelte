@@ -36,7 +36,7 @@
       class={wellVariants({
         look: "bar",
         class:
-          "mark-line m-0 flex min-h-control-md items-center gap-space-2 py-0 text-tx-2",
+          "mark-line m-0 flex min-h-control-md items-center mark-inside py-0 text-tx-2",
       })}
       data-slot="sound-still"
     >
@@ -49,7 +49,7 @@
   {:else}
     <MediaPlayer kind="audio" {name} {source} />
     {#if caption}
-      <figcaption class="mt-space-2 type-meta text-tx-2 wrap-anywhere">
+      <figcaption class="mt-items type-meta text-tx-2 wrap-anywhere">
         {caption}
       </figcaption>
     {/if}

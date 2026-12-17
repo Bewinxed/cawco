@@ -220,7 +220,7 @@
 
 <!-- The settings hang from their card in the kit's popover (SetupPopover),
      on the page's floating layer, as in the app. -->
-<div class="ground-here p-space-4 max-desk:p-space-4">
+<div class="ground-here p-inset">
   <WhoRoster
     facts={(member) => who.facts(member, who.lead?.project ?? undefined)}
     {project}

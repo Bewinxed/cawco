@@ -58,10 +58,10 @@
   <!-- biome-ignore-end lint/a11y/noRedundantRoles: the list above -->
   {#each rows as row (row.address)}
     <li
-      class="flex min-w-0 flex-wrap items-center gap-x-space-2 gap-y-space-1 border-b border-b-ui py-space-1 ps-space-3 pe-space-1 last:border-b-0"
+      class="flex min-w-0 flex-wrap items-center gap-x-items gap-y-inside border-b border-b-ui py-inside ps-inset pe-inside last:border-b-0"
       data-waits={row.waits ? "" : undefined}
     >
-      <span class="mark-line flex min-w-0 flex-1 items-center gap-space-1">
+      <span class="mark-line flex min-w-0 flex-1 items-center mark-inside">
         {#if row.secure}
           <IconLock
             aria-label="Secure"
@@ -76,7 +76,7 @@
       {#if row.waits}
         <span class="type-meta text-tx-2">{row.waits}</span>
       {:else}
-        <span class="flex flex-none items-center gap-space-1">
+        <span class="flex flex-none items-center gap-items">
           <Button
             data-address-open
             href={row.address}

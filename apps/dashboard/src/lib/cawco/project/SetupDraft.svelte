@@ -97,18 +97,18 @@
   });
 </script>
 
-<div class="flex h-full min-h-0 flex-col gap-space-4" data-slot="setup-draft">
+<div class="flex h-full min-h-0 flex-col gap-groups" data-slot="setup-draft">
   <div
     class={wellVariants({
       look: "bar",
-      class: "flex flex-wrap items-center gap-x-space-4 gap-y-space-2",
+      class: "flex flex-wrap items-center gap-x-groups gap-y-items",
     })}
     data-slot="draft-bar"
     data-state={barState}
   >
     <div aria-live="polite" class="min-w-0 shrink grow basis-56">
       {#if waiting > 0}
-        <p class="mark-line m-0 flex items-center gap-space-2">
+        <p class="mark-line m-0 flex items-center mark-inside">
           <IconNeedsYou
             aria-hidden="true"
             class="size-icon-16 flex-none text-needs"
@@ -118,7 +118,7 @@
         </p>
         <p class="m-0 type-meta text-tx-2">{setupWords.waitingWhy}</p>
       {:else if drafting}
-        <p class="mark-line m-0 flex items-center gap-space-2">
+        <p class="mark-line m-0 flex items-center mark-inside">
           <LiveDot />
           <span class="type-label text-tx">{setupWords.draftingHow(name)}</span>
         </p>
@@ -166,7 +166,7 @@
        scrollbar stands clear of the cards, a field's hover never meets its
        edge, and what passes under the bar fades under the house edge. -->
   <div
-    class="kit-edge-fade-block -ms-draft-bleed-start -me-draft-bleed-end flex min-h-0 flex-auto flex-col gap-space-4 overflow-y-auto ps-draft-bleed-start pe-draft-bleed-end pb-space-6"
+    class="kit-edge-fade-block -ms-draft-bleed-start -me-draft-bleed-end flex min-h-0 flex-auto flex-col gap-groups overflow-y-auto ps-draft-bleed-start pe-draft-bleed-end pb-groups"
     data-slot="draft-scroll"
   >
     {@render questions?.()}

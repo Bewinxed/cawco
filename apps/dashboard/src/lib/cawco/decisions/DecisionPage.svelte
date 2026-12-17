@@ -147,7 +147,7 @@
   let dockRoom = $state(0);
   /**
    * What the live page keeps clear at its foot: the dock, and the foot
-   * fade's dissolve over it (FootFade, `--spacing-space-8` above what it holds
+   * fade's dissolve over it (FootFade, `32px` above what it holds
    * solid), so the page's own foot (its Send picks bar) stands above the
    * fade, never under its gradient.
    */
@@ -165,7 +165,7 @@
       dockRoom = Math.round(node.offsetHeight + below);
       pageInset =
         dockRoom +
-        (Number.parseFloat(style.getPropertyValue("--spacing-space-8")) || 0);
+        (Number.parseFloat(style.getPropertyValue("--spacing-sections")) || 0);
     };
     // Read now, and a change in the next frame (frameObserver): the page
     // pads for it.
@@ -256,18 +256,18 @@
        live page scrolls itself and pads for the dock (its inset): it runs
        under the dock to the pane's foot. -->
   <div
-    class="flex min-h-0 flex-auto isolate flex-col gap-space-3 overflow-y-auto pb-(--scroll-pad) data-live:overflow-hidden data-live:pb-0"
+    class="flex min-h-0 flex-auto isolate flex-col gap-items overflow-y-auto pb-(--scroll-pad) data-live:overflow-hidden data-live:pb-0"
     data-live={!decided || undefined}
     data-slot="page-scroll"
     style:--dock-room="{dockRoom}px"
-    style:--scroll-pad="calc(var(--dock-room) + var(--spacing-space-4))"
+    style:--scroll-pad="calc(var(--dock-room) + var(--spacing) * 4)"
     bind:this={scroller}
   >
     <!-- The bar: one row, no ground; the back symbol and the title. -->
-    <div data-slot="page-head" class="flex flex-none items-center gap-space-2">
+    <div data-slot="page-head" class="flex flex-none items-center gap-items">
       <Button
         aria-label={words.back}
-        class="-ms-space-2 flex-none"
+        class="-ms-items flex-none"
         icon={IconChevronLeft}
         onclick={onback}
         size="icon-sm"
@@ -285,9 +285,9 @@
       <!-- What the page stands at, as content under the bar. -->
       <div
         data-slot="page-facts"
-        class="flex flex-none flex-wrap items-center gap-x-space-3 gap-y-space-2"
+        class="flex flex-none flex-wrap items-center gap-x-items gap-y-items"
       >
-        <span class="mark-line inline-flex items-center gap-space-2 text-tx">
+        <span class="mark-line inline-flex items-center gap-items text-tx">
           <TaskRing
             done={isDecided(shown) ? 1 : shown.picked}
             total={isDecided(shown) ? 1 : shown.cards}
@@ -303,7 +303,7 @@
             title={pill.title}
             variant={pill.tone}
             ><span>{pill.word}</span>{#if pill.who}<span
-                class="ms-space-2 min-w-0 truncate font-normal"
+                class="ms-items min-w-0 truncate font-normal"
                 data-slot="who">{pill.who}</span
               >{/if}</Badge
           >
@@ -333,7 +333,7 @@
     {/if}
 
     {#if unread && !read}
-      <p class="type-body py-space-4 text-tx-2" role="alert">
+      <p class="type-body py-groups text-tx-2" role="alert">
         {words.unread(unread)}
       </p>
     {:else if read ? decided : summary !== undefined && isDecided(summary)}
@@ -375,7 +375,7 @@
         {/if}
       </SkeletonOf>
     {:else}
-      <p class="type-body py-space-4 text-tx-2" in:reveal>{words.gone}</p>
+      <p class="type-body py-groups text-tx-2" in:reveal>{words.gone}</p>
     {/if}
   </div>
 
@@ -385,7 +385,7 @@
   <form
     data-slot="dock"
     data-safe-bottom
-    class="absolute inset-x-0 bottom-dock-bottom z-(--layer-dock) mx-auto flex w-composer-w max-w-full flex-col gap-space-2 max-desk:w-full"
+    class="absolute inset-x-0 bottom-dock-bottom z-(--layer-dock) mx-auto flex w-composer-w max-w-full flex-col gap-items max-desk:w-full"
     onsubmit={(event) => {
       event.preventDefault();
       sendNote();
@@ -395,7 +395,7 @@
     {#if refusal}
       <p
         data-slot="feedback"
-        class="type-meta m-0 px-space-3 text-danger"
+        class="type-meta m-0 px-inset text-danger"
         role="alert"
         in:appear
       >
@@ -412,7 +412,7 @@
       bind:this={shell}
       data-slot="cin"
       class={dockShellVariants({
-        class: "flex items-end gap-space-2 p-space-2 ps-space-3",
+        class: "flex items-end gap-items p-items ps-inset",
       })}
       style:--note-leading="var(--leading-lg)"
       style:--note-fs="var(--text-base)"
