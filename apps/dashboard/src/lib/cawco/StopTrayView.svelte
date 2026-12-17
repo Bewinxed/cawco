@@ -973,7 +973,7 @@
           <ul
             data-slot="sessions"
             aria-label={picks ? cawOffWords.list : "Running sessions"}
-            class="kit-tree grid grid-cols-(--tray-cols) gap-x-space-2 overflow-x-clip clip-margin-space-2"
+            class="kit-tree grid grid-cols-(--tray-cols) gap-x-space-2"
             data-roots="touch"
             style:--tray-cols={trayCols}
           >
