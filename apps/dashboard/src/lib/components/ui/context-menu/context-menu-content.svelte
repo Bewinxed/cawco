@@ -3,10 +3,7 @@
   import type { LayerPlacement } from "#lib/components/ui/anchored.svelte.js";
   import FloatingBody from "#lib/components/ui/floating-body.svelte";
   import { menuSurface } from "#lib/components/ui/menu-surface.svelte.js";
-  import {
-    type FloatingSurfaceLooks,
-    floatingSurface,
-  } from "#lib/components/ui/popover/popover-content.svelte";
+  import { floatingSurface } from "#lib/components/ui/popover/popover-content.svelte";
   import { cn } from "#lib/utils.js";
 
   let {
@@ -23,15 +20,15 @@
     preventScroll = false,
     onInteractOutside,
     onCloseAutoFocus,
-    motion,
-    child: callerChild,
     children,
     /* Off: see popover-content.svelte. */
     preventOverflowTextSelection = false,
     ...restProps
-  }: Omit<ContextMenuPrimitive.ContentStaticProps, keyof LayerPlacement> &
-    LayerPlacement &
-    FloatingSurfaceLooks & {} = $props();
+  }: Omit<
+    ContextMenuPrimitive.ContentStaticProps,
+    "child" | keyof LayerPlacement
+  > &
+    LayerPlacement = $props();
 
   /** Its layer's box: at the pointer's point, or on the element its site names (anchored.svelte.ts). */
   const surface = menuSurface(
@@ -58,11 +55,7 @@
 <ContextMenuPrimitive.ContentStatic
   {preventOverflowTextSelection}
   class={cn(
-    floatingSurface({
-      motion,
-      inset: "rows",
-      stands: motion === "hang" ? "card" : "float",
-    }),
+    floatingSurface({ inset: "rows" }),
     "relative min-w-48 origin-(--kit-origin) overflow-y-auto overflow-x-hidden outline-none",
     className
   )}
@@ -79,7 +72,6 @@
            opened (a row's title field) keeps the focus it was given, where
            the menu leaving would pull it back into itself. -->
     <FloatingBody
-      {callerChild}
       {children}
       {forceMount}
       inertClosed

@@ -4,7 +4,7 @@
  * corners follow (design.css `glass-at`). An item is the outermost
  * control or control group the glass holds: a BarItem (a BarSegments'
  * segment among them, its glass the list), a kit Button, Toggle or menu
- * trigger. What hangs from the glass in
+ * trigger. What opens from the glass in
  * its markup (a card, a menu, a dialog) is no item of it. Only the items
  * drawn are counted: a wrapper's `hidden`, a breakpoint's `display: none`
  * and an item an `{#if}` took away all move the ends.
@@ -24,16 +24,16 @@ import { frameObserver } from "#lib/platform/frame-observer.js";
 
 const PART =
   '[data-bar-item], button, a[href], [role="button"], [role="tablist"], [role="radiogroup"], [role="group"]';
-const HUNG =
-  '[data-hang], [role="menu"], [role="listbox"], [role="dialog"], [data-popover]';
+const OPENED =
+  '[data-kit-layer], [role="menu"], [role="listbox"], [role="dialog"], [data-popover]';
 
 type GlassAt = "leading" | "middle" | "trailing" | "only";
 
-/** The items of `glass`, in their order, each the outermost part between it and the glass, none inside what hangs from it. */
+/** The items of `glass`, in their order, each the outermost part between it and the glass, none inside what opens from it. */
 function partsOf(glass: HTMLElement): HTMLElement[] {
   return [...glass.querySelectorAll<HTMLElement>(PART)].filter((el) => {
     for (let up = el.parentElement; up && up !== glass; up = up.parentElement) {
-      if (up.matches(PART) || up.matches(HUNG)) {
+      if (up.matches(PART) || up.matches(OPENED)) {
         return false;
       }
     }

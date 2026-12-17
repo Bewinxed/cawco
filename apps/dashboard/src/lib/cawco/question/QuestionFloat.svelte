@@ -454,7 +454,6 @@
       interactOutsideBehavior="ignore"
       onOpenAutoFocus={(event) => event.preventDefault()}
       glides
-      morphs={{ clip: {} }}
       side="bottom"
       {sideOffset}
       trapFocus={false}

@@ -18,7 +18,6 @@
   } from "#lib/cawco/stores/sessions.svelte.js";
   import PaneTabs from "#lib/cawco/workspace/PaneTabs.svelte";
   import type { LeafNode } from "#lib/cawco/workspace/workspace.svelte.js";
-  import { hangLayer } from "#lib/components/ui/hang-card/hang-layer.js";
   import { LadderRoot } from "#lib/components/ui/ladder-root/index.js";
 
   let {
@@ -110,7 +109,6 @@
     }
   });
 
-  const layer = hangLayer(drawing);
   const leaf = $state<LeafNode>({
     id: `session-tabs-${uid}`,
     t: "l",
@@ -136,7 +134,6 @@
 
 <div
   class="@container/shell contain-layout relative flex h-40 w-full flex-col text-tx"
-  data-hang-layer={layer.id}
   {@attach hover}
 >
   <LadderRoot data-slot="leaf">

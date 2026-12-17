@@ -210,11 +210,8 @@
   --layer-action-bar: calc(var(--layer-bar) + 10);
   /* A canvas stage standing over an open sheet (CanvasStages). */
   --layer-over-sheet: calc(var(--layer-sheet) + 10);
-  /* Under the floats: a toast held under the nav (sonner), the screen's
-     hang layer and a hung card's outline over it (Shell, hang-outline). */
+  /* Under the floats: a toast held under the nav (sonner). */
   --layer-toast-held: calc(var(--layer-float) - 10);
-  --layer-hang: calc(var(--layer-float) - 6);
-  --layer-hang-outline: calc(var(--layer-float) - 3);
   /* A copy in flight between two places, over every float (lift,
      pane-close, ConnectWindow). */
   --layer-flight: calc(var(--layer-float) + 10);
@@ -1056,10 +1053,8 @@
 }
 
 /* A surface a step above where it stands with a float's edge, and what
-   stands in it a step above it: a card that hangs from its anchor as one
-   shape with it (HangCard), on the anchor's own step (a bar's glass stands
-   there, `glass-ground`), so card and anchor are one fill; the side panel
-   beside the page (SideSurface). */
+   stands in it a step above it: the side panel beside the page
+   (SideSurface). */
 @utility surface-step {
   --surface-ground: var(--ground-up);
   background-color: var(--surface-ground);
@@ -1610,7 +1605,7 @@
       :where(
         [data-glass]
           :is(
-            [data-hang],
+            [data-kit-layer],
             [role="menu"],
             [role="listbox"],
             [role="dialog"],
@@ -2591,8 +2586,6 @@
   );
   /* cawco/TreeMark.svelte */
   --spacing-cast-h: calc(var(--deck-step) * 1.5);
-  /* components/ui/bar-glass/bar-glass.svelte */
-  --spacing-caw-neck: var(--caw-neck);
   /* cawco/updates/ChannelCards.svelte */
   --spacing-caw-peek-rise: calc(var(--spacing) * 22.75);
   /* cawco/address/StationsTray.svelte */
@@ -2739,12 +2732,12 @@
     calc(var(--spacing) * 104),
     calc(100vw - var(--spacing-space-6))
   );
-  /* cawco/GlassCard.svelte, cawco/home/CawPanel.svelte */
+  /* cawco/home/CawPanel.svelte */
   --spacing-list-max: min(
     calc(var(--spacing) * 140),
     calc(100dvh - calc(var(--spacing) * 30))
   );
-  /* cawco/GlassCard.svelte, cawco/home/CawPanel.svelte */
+  /* cawco/home/CawPanel.svelte */
   --spacing-list-max-phone: calc(
     100dvh - var(--spacing-control-lg) - var(--spacing-space-3) -
       var(--safe-bottom) - calc(var(--spacing) * 24)
@@ -3044,22 +3037,6 @@
     --thinking-icon-size,
     var(--spacing-icon-16)
   );
-  /* components/ui/hang-card/hang-card.svelte: where its neck starts, its anchor's measured start less its flare */
-  --spacing-neck-from: calc(var(--neck-start) - var(--neck-flare-start, 0px));
-  /* components/ui/hang-card/hang-card.svelte: its neck across its anchor, flare to flare */
-  --spacing-neck-width: calc(
-    var(--neck-end) + var(--neck-flare-end, 0px) - var(--neck-start) +
-      var(--neck-flare-start, 0px)
-  );
-  /* components/ui/hang-card/hang-card.svelte: a neck flush with the card's start, from its border */
-  --spacing-neck-width-start-flush: calc(
-    var(--neck-end) + var(--neck-flare-end, 0px) - var(--border-w)
-  );
-  /* components/ui/hang-card/hang-card.svelte: a neck flush with the card's end, short of its ring */
-  --spacing-neck-width-end-flush: calc(
-    var(--neck-end) - var(--ring-w) - var(--neck-start) +
-      var(--neck-flare-start, 0px)
-  );
   /* cawco/SessionRow.svelte: where a row's end acts stand (`session-row-ends`) */
   --spacing-session-action-end: var(--action-end);
   /* cawco/SessionRow.svelte: Archive beside Peek, a space-1 past it */
@@ -3199,22 +3176,6 @@
   --spacing-drawer-top-room: calc(var(--spacing) * 24);
   /* components/ui/switch: the track holds its thumb this far clear on every side */
   --spacing-switch-inset: calc(var(--spacing) * 0.5);
-  /* components/ui/hang-card/hang-card.svelte */
-  --spacing-frame-h: var(--frame-h);
-  /* components/ui/hang-card/hang-card.svelte */
-  --spacing-frame-w: var(--frame-w);
-  /* lib/components/ui/hang-card/hang-card.svelte */
-  --spacing-frame-w-narrow: var(--frame-w-narrow);
-  /* lib/components/ui/hang-card/hang-card.svelte */
-  --spacing-hang-details-h: min(calc(var(--spacing) * 190), 85vh);
-  /* lib/components/ui/hang-card/hang-card.svelte */
-  --spacing-hang-details-h-phone: min(
-    calc(
-      var(--shell-h) - var(--spacing-control-lg) - 2 * var(--spacing-space-3) -
-        var(--safe-bottom)
-    ),
-    85vh
-  );
   /* lib/cawco/spawn/PromptEditor.svelte */
   --spacing-prompt-chip: calc(var(--prompt-lh) - 2 * var(--border-w));
   /* lib/components/ui/fluid-tabs/strips.ts */
@@ -3237,10 +3198,6 @@
    system's tokens alone, so the root's one value holds wherever it is read
    (scripts/codemods/lengths-to-tokens.ts). */
 @theme static {
-  /* components/ui/bar-glass/bar-glass.svelte */
-  --spacing-bar-glass-tools-neck: calc(
-    (var(--spacing-control-md) - var(--spacing-control-sm)) / 2
-  );
   /* components/ui/bar-glass/bar-glass.svelte */
   --spacing-bar-glass-tools-round: calc(var(--spacing-control-sm) / 2);
   /* components/ui/bar-glass/bar-glass.svelte */
@@ -3364,8 +3321,6 @@
   --spacing-dialog-text-edge-tile: calc(
     var(--spacing-lead) + var(--spacing-space-3)
   );
-  /* components/ui/bar-glass/bar-glass.svelte: where the glass's join edge meets its foot, its ring's width up */
-  --spacing-join-h: calc(100% - var(--ring-w));
   /* cawco/TreeMark.svelte: the hole a status dot cuts at a mark's corner, the dot's radius and its ring */
   --spacing-dot-hole: calc(var(--spacing) * 1.5 / 2 + var(--spacing) * 0.375);
   /* cawco/files/ArtifactCards.svelte, cawco/files/AttachmentCards.svelte: the narrowest a file card stands, as many columns as hold it; small, so a column more comes in soon as the pane widens and no card swells far past it (two columns from a phone's pane up, its tile never past twice this) */
@@ -3564,19 +3519,5 @@
     in srgb,
     var(--screen-raised) 72%,
     var(--edge-bottom-under)
-  );
-}
-
-/* A tab's rim's ink at the strength it wears it now, between its rest and
-   its full strength by how picked it is (`--pick`), over the interface grey. */
-@utility tab-rim-ink {
-  --hang-rim: color-mix(
-    in oklab,
-    var(--rim-ink)
-      calc(
-        (var(--rim-rest) + (var(--rim-full) - var(--rim-rest)) * var(--pick)) *
-          100%
-      ),
-    var(--color-ui-2)
   );
 }
