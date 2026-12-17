@@ -12,7 +12,7 @@
     sideOffset = 2,
     align = "start",
     alignOffset = 0,
-    collisionPadding = 0,
+    collisionPadding,
     customAnchor,
     fixedSide = false,
     class: className,

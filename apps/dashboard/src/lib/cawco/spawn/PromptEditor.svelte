@@ -418,7 +418,7 @@
          be cut, never ending mid-hint. -->
     <span
       aria-hidden="true"
-      class="pointer-events-none absolute inset-x-inset top-inset flex h-prompt-lh flex-wrap gap-x-inside overflow-hidden type-body max-phone:text-input-floor coarse:text-input-floor text-tx-2"
+      class="pointer-events-none absolute inset-x-inset top-items flex h-prompt-lh flex-wrap gap-x-inside overflow-hidden type-body max-phone:text-input-floor coarse:text-input-floor text-tx-2"
       ><span class="min-w-0 truncate">{spawnWords.form.promptPlaceholder}</span>
       <span class="whitespace-nowrap max-phone:hidden"
         >{spawnWords.form.promptKeys}</span

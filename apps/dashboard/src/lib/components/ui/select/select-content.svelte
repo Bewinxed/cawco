@@ -23,7 +23,7 @@
     sideOffset = 4,
     align = "start",
     alignOffset = 0,
-    collisionPadding = 0,
+    collisionPadding,
     customAnchor,
     children,
     preventScroll = false,

@@ -11,8 +11,6 @@
  * up with its content.
  */
 
-import { numberOf } from "#lib/platform/motion/curves.svelte.js";
-import { browser } from "$app/env";
 import { layerProps, type Placement } from "./anchored.svelte.js";
 import { pressedAway } from "./floating-presence.js";
 import { highlight } from "./highlight/highlight.svelte.js";
@@ -49,7 +47,6 @@ export function menuSurface(
 }
 
 export function submenuSurface(content: () => HTMLElement | null) {
-  const inset = browser ? numberOf("--spacing-groups") : 0;
   ghost(content);
   return {
     /**
@@ -60,7 +57,6 @@ export function submenuSurface(content: () => HTMLElement | null) {
     layer: layerProps(() => ({
       side: "right",
       align: "start",
-      collisionPadding: inset,
       below: true,
     })),
   };

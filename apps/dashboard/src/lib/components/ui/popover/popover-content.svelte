@@ -125,10 +125,8 @@
   } from "#lib/components/ui/layer-arrow/index.js";
   import { markMenuEnds } from "#lib/components/ui/menu-item/index.js";
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
-  import { numberOf } from "#lib/platform/motion/curves.svelte.js";
   import { type Morph, morph } from "#lib/platform/motion/morph.svelte.js";
   import { cn } from "#lib/utils.js";
-  import { browser } from "$app/env";
 
   let {
     ref = $bindable(null),
@@ -200,16 +198,12 @@
       ownWidth?: boolean;
     } = $props();
 
-  // Never flush with the screen's edge: it keeps the pages' gutter from it,
-  // pushed back in when its place would run it off. Under the phone line it
-  // spans the room it stands in less the screen's margin each side
-  // (DESIGN.md, Breakpoints: "popovers widen to the viewport less 24px"):
-  // the viewport, or the box that holds it drawn in place (a states
-  // file's frame). The tokens are read in the browser, where it opens.
+  // Under the phone line it spans the room it stands in less its gutter
+  // each side (DESIGN.md, Breakpoints: "popovers widen to the viewport less
+  // 24px"): the viewport, or the box that holds it drawn in place (a states
+  // file's frame). Its gutter, the pages' unless its site says one, and the
+  // safe area are the layer's (anchored.svelte.ts `gutterOf`).
   const phone = new MediaQuery(PHONE_QUERY);
-  const inset = $derived(
-    collisionPadding ?? (browser ? numberOf("--spacing-groups") : 0)
-  );
   /* A bare one is what it holds, and an `ownWidth` site sizes it to its own
      room. */
   const phoneWide = $derived(!(bare || ownWidth));
@@ -244,7 +238,7 @@
     align,
     sideOffset: arrow ? sideOffset + arrowDepth("float") : sideOffset,
     alignOffset,
-    collisionPadding: inset,
+    collisionPadding,
     customAnchor,
     fixedSide,
     pointsAt,
