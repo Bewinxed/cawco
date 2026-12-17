@@ -106,11 +106,11 @@ interface Held {
   selection: TuneSelection;
   /** The place each part writes where its offer lists several (`places`), by {@link partKey}. */
   sources: Record<string, number>;
-  /** The values typed by hand the page found it shows already, by {@link stillKey}: no change, so nothing is written or asked for them. */
+  /** The steps and typed values the page found it shows already as it drew them, by {@link stillKey}: no change, so nothing is written or asked for them. */
   still: ReadonlySet<string>;
 }
 
-/** A typed value of a field's part, as the page says it shows already ({@link TunePreviewed.still}). */
+/** A step or a typed value of a field's part, as the page says it shows already ({@link TunePreviewed.still}). */
 const stillKey = (
   key: FieldKey,
   change: Pick<TuneChange, "sides" | "step">
@@ -158,15 +158,17 @@ const KEPT_STATUS: ReadonlySet<TuneStatus["kind"]> = new Set([
 
 /** A field as the face draws it. */
 export interface TuneFieldView {
+  /** Its sides show values of their own, so no one value stands for it: each is said apart, in {@link lines} too. */
+  apart: boolean;
   /** He moved it: the step it stands on is his, or a Remove waits on it. */
   changed: boolean;
-  /** The step it stands on: his, else as written (ignoring hover preview); null off the steps. */
+  /** The step it stands on: his, else as written on every side (ignoring hover preview); null off the steps, and where its sides stand on steps of their own. */
   committed: TuneStep | null;
-  /** What it falls back to once removed; null where nothing on the element sets it. */
+  /** What it falls back to once removed, each side's apart where they differ; null where nothing on the element sets it. */
   fallback: TuneFallback | null;
   field: string;
   key: FieldKey;
-  /** What is wrong, read before Keep ({@link TuneGripState}): of the change its controls make, or of the Remove waiting on it. */
+  /** What is wrong, read before Keep ({@link TuneGripState}): of the change its controls make, or of the Remove waiting on it; before it, each side's value where they differ. */
   lines: string[];
   /** User-entered manual CSS value when moved off the scale (e.g. `13px`, `#e65d46`); null when on a token or untouched. */
   manual: string | null;
@@ -181,9 +183,9 @@ export interface TuneFieldView {
   removed: TuneSide[];
   /** The step it stands on: hovered preview, else committed; null off the steps. */
   step: TuneStep | null;
-  /** The steps it can move to at this scope and source. */
+  /** The steps it can move to at this scope and source, each with what it gives there as the page computes it ({@link TuneReached.gives}), each side's apart where they differ. */
   steps: TuneStep[];
-  /** What it computes now on the element, as a person reads it ({@link valueSaid}). */
+  /** What it computes now on the element, as a person reads it ({@link valueSaid}), each side's apart where they differ. */
   value: string;
   /** Said back when its undo glyph puts it back: what it was. */
   was: string;
@@ -201,6 +203,8 @@ interface Keeping {
   step: string;
   /** The field's step the keep took: a newer one, pressed while it writes, waits on. */
   took: string | undefined;
+  /** What is wrong, as the face shows it before Keep; none for a write. */
+  why: string;
   /** The step a keep writes where it isn't the change's own: a Remove that adds the runner-up's class. */
   writes?: string;
 }
@@ -217,6 +221,7 @@ const waitingPast = (
   );
 
 const PX_FRACTION = /(-?\d*\.\d+)px/gu;
+const PX_END = /px$/u;
 
 /** A computed value as a person reads it: each px to the hundredth (`16.39px` of an engine's `16.389999px`). */
 const valueSaid = (value: string): string =>
@@ -229,18 +234,105 @@ const valueSaid = (value: string): string =>
 export const stepSaid = (step: TuneStep): string =>
   tuneFaceWords.named(step.name, step.value && valueSaid(step.value));
 
-/** Off-step notice when untouched and written off the scale. */
-const offOf = (
-  mine: string | undefined,
-  first: TunePart
-): TuneFieldView["off"] =>
-  mine === undefined && first.step === null
-    ? {
-        code: first.off ?? first.set,
-        value: valueSaid(first.value),
-        written: first.off !== null && first.off === first.set,
-      }
+/** A value some of a field's sides have. */
+interface SideValue {
+  sides: readonly TuneSide[];
+  value: string;
+}
+
+/** Whether a field's sides have values of their own. */
+const isApart = (each: readonly SideValue[]): boolean =>
+  new Set(each.map(({ value }) => value)).size > 1;
+
+/** One value for all of a field's sides: theirs where they have the same, else each group's after its own, so what is shown is true of every side it stands for. */
+function valueOfSides(property: TuneProperty, each: SideValue[]): string {
+  const groups = new Map<string, TuneSide[]>();
+  for (const { sides, value } of each) {
+    groups.set(value, [...(groups.get(value) ?? []), ...sides]);
+  }
+  const [only = ""] = groups.keys();
+  return groups.size < 2
+    ? only
+    : tuneFaceWords.apart(
+        [...groups].map(([value, sides]) => ({
+          sides: sidesInOrder(property, sides).map(
+            (side) => tuneFaceWords.sideNames[side]
+          ),
+          value: valueSaid(value),
+        }))
+      );
+}
+
+/** The step every side of a field stands on as written; null where one stands off the steps, or on another. */
+const standingOf = (parts: TunePart[]): string | null => {
+  const [first] = parts;
+  return first && parts.every((part) => part.step === first.step)
+    ? first.step
     : null;
+};
+
+/** What a field's removed sides fall back to, as one ({@link valueOfSides}): where it comes from said where every side's is the same. */
+function fallbackOf(
+  property: TuneProperty,
+  parts: TunePart[],
+  removed: readonly TuneSide[]
+): TuneFallback | null {
+  const each = parts.flatMap((part) =>
+    part.fallbacks.flatMap((one) => {
+      const sides =
+        removed.length > 0
+          ? one.sides.filter((side) => removed.includes(side))
+          : one.sides;
+      return sides.length > 0 ? [{ ...one, sides }] : [];
+    })
+  );
+  const [first] = each;
+  if (!first) {
+    return null;
+  }
+  const alike = each.every(
+    (one) => one.from === first.from && one.kind === first.kind
+  );
+  return {
+    from: alike ? first.from : null,
+    kind: alike ? first.kind : "rule",
+    value: valueOfSides(property, each),
+  };
+}
+
+/** The sides a Remove waiting on a field (`mine`) takes away; none where none waits. */
+const removedOf = (
+  property: TuneProperty,
+  parts: TunePart[],
+  mine: string | undefined
+): TuneSide[] =>
+  mine !== undefined && isRemoveStep(mine)
+    ? (removedSides(
+        mine,
+        sidesInOrder(
+          property,
+          parts.flatMap((part) => part.sides)
+        )
+      ) ?? [])
+    : [];
+
+/** Off-step notice when untouched and written off the scale: what writes it, said where it is the same on every side. */
+function offOf(
+  property: TuneProperty,
+  parts: TunePart[]
+): TuneFieldView["off"] {
+  const [first] = parts;
+  if (!first || standingOf(parts) !== null) {
+    return null;
+  }
+  const codeOf = (part: TunePart) => part.off ?? part.set;
+  const alike = parts.every((part) => codeOf(part) === codeOf(first));
+  return {
+    code: alike ? codeOf(first) : "",
+    value: valueSaid(valueOfSides(property, parts)),
+    written: alike && first.off !== null && first.off === first.set,
+  };
+}
 
 /** What a field falls back to once removed, as the face says it: the value, and where it comes from where that isn't nothing. */
 export const fallbackSaid = (fallback: TuneFallback | null): string => {
@@ -264,7 +356,7 @@ const shortOf = (view: TuneFieldView | null): string => {
     view.step?.value ??
     view.off?.value ??
     view.value;
-  const num = Number.parseFloat(raw);
+  const num = Number(raw.replace(PX_END, ""));
   if (Number.isFinite(num)) {
     return String(Math.round(num * 100) / 100);
   }
@@ -295,7 +387,10 @@ const gripStateOf = (view: TuneFieldView | null): TuneGripState => {
     said,
     token: view.committed?.token ?? null,
     manual: view.manual,
-    value: view.manual ?? view.step?.value ?? view.off?.value ?? view.value,
+    // Sides with values of their own have no one value to start from.
+    value: view.apart
+      ? ""
+      : (view.manual ?? view.step?.value ?? view.off?.value ?? view.value),
     changed: view.changed,
     lines: view.lines,
     was: view.was,
@@ -351,6 +446,12 @@ function linesOf(property: TuneProperty, parts: PartDoes[]): string[] {
     return tuneFaceWords.sidesDo(sides, what);
   });
 }
+
+/** What a field was, said back when its undo glyph puts it back: its step, else what wrote it and its value. */
+const wasOf = (step: TuneStep | null, off: TuneFieldView["off"]): string =>
+  step
+    ? stepSaid(step)
+    : tuneFaceWords.setTo(off?.code ?? "", off?.value ?? "");
 
 /** A keep's changes the page is told to read once their files land. */
 interface Check {
@@ -700,19 +801,34 @@ export class TuneSession {
     // A step only pointed at in another field is drawn too: what waits moves what it did.
     const counts = drawn.of === this.#waiting(one);
     const moved = counts ? { count: moves, of: drawn.of } : one.moved;
-    // A typed value the element shows already is no change: it waits no longer, and the next preview draws without it.
+    // A value the element shows already is no change: it waits no longer, and the next preview draws without it.
     const shown = still.flatMap((change) => {
       const key = drawn.keys[change];
       const made = drawn.changes[change];
       return key && made ? [stillKey(key, made)] : [];
     });
+    // A field every side of which shows its change already has none waiting: it stands as written.
+    const alike = new Set(shown.length > 0 ? [...one.still, ...shown] : []);
+    const fields = Object.fromEntries(
+      Object.entries(one.fields).filter(([name, step]) => {
+        const key = name as FieldKey;
+        return !(
+          step !== undefined &&
+          shown.length > 0 &&
+          this.#partsOf(one, key).every((part) =>
+            alike.has(stillKey(key, { sides: part.sides, step }))
+          )
+        );
+      })
+    );
     this.held = {
       ...this.held,
       [at]: {
         ...one,
         failed: words,
+        fields,
         moved,
-        still: shown.length > 0 ? new Set([...one.still, ...shown]) : one.still,
+        still: shown.length > 0 ? alike : one.still,
       },
     };
     if (shown.length > 0) {
@@ -871,31 +987,27 @@ export class TuneSession {
     if (!first) {
       return null;
     }
-    const all =
-      one.selection.properties.find((read) => read.property === property)
-        ?.steps ?? [];
+    const all = this.#givenSteps(one, property, parts);
+    const standing = standingOf(parts);
     const writes = this.#writesOf(one, parts);
     const mine = one.fields[key];
-    const sides = sidesInOrder(
-      property,
-      parts.flatMap((part) => part.sides)
-    );
-    const removed =
-      mine !== undefined && isRemoveStep(mine)
-        ? (removedSides(mine, sides) ?? [])
-        : [];
-    const steps = this.#stepsOf(all, writes.writable, writes.still, first.step);
+    const removed = removedOf(property, parts, mine);
+    const steps = this.#stepsOf(all, writes.writable, writes.still, standing);
     const pointed =
       this.pointing?.key === key && at === this.current
         ? this.pointing.step
         : undefined;
-    const committedToken = mine ?? first.step;
+    const committedToken = mine ?? standing;
     const token = pointed ?? committedToken;
     const committed = all.find((each) => each.token === committedToken) ?? null;
     const step = all.find((each) => each.token === token) ?? null;
     const manual = token ? manualValueOf(token) : null;
-    const written = all.find((each) => each.token === first.step) ?? null;
+    const written = all.find((each) => each.token === standing) ?? null;
+    const off = offOf(property, parts);
+    const shown = this.#sidesNow(one, property, parts, mine);
+    const apart = removed.length === 0 && isApart(shown);
     return {
+      apart,
       key,
       property,
       field,
@@ -904,20 +1016,68 @@ export class TuneSession {
       step,
       manual,
       changed: mine !== undefined,
-      fallback: first.fallback,
-      lines: linesOf(
-        property,
-        removed.length > 0 ? this.#removesOf(one, parts, removed) : writes.does
-      ),
+      fallback: fallbackOf(property, parts, removed),
+      lines: [
+        ...(apart ? [valueOfSides(property, shown)] : []),
+        ...linesOf(
+          property,
+          removed.length > 0
+            ? this.#removesOf(one, parts, removed)
+            : writes.does
+        ),
+      ],
       offer: { change: writes.change, remove: this.#removeOffer(one, parts) },
       pending: one.pending[key] !== undefined,
       removed,
-      off: offOf(mine, first),
-      value: valueSaid(first.value),
-      was: written
-        ? stepSaid(written)
-        : tuneFaceWords.setTo(first.off ?? first.set, valueSaid(first.value)),
+      off: mine === undefined ? off : null,
+      value: valueSaid(valueOfSides(property, parts)),
+      was: wasOf(written, off),
     };
+  }
+
+  /** What a step gives each part of a field at the element's scope and source: what the page computes once the part's source writes it, or the step itself where the agent does. */
+  #sidesGiven(one: Held, parts: TunePart[], step: TuneStep): SideValue[] {
+    return parts.map((part) => {
+      const found = this.#sourceOf(one, part);
+      const gives =
+        found && found.offer.kind !== "agent" ? found.source.gives : {};
+      return { sides: part.sides, value: gives[step.token] ?? step.value };
+    });
+  }
+
+  /** A property's steps, each with what it gives a field's sides ({@link #sidesGiven}) as one value. */
+  #givenSteps(
+    one: Held,
+    property: TuneProperty,
+    parts: TunePart[]
+  ): TuneStep[] {
+    return this.#stepsNamed(one, property).map((step) => ({
+      ...step,
+      value: valueOfSides(property, this.#sidesGiven(one, parts, step)),
+    }));
+  }
+
+  #stepsNamed(one: Held, property: TuneProperty): TuneStep[] {
+    return (
+      one.selection.properties.find((read) => read.property === property)
+        ?.steps ?? []
+    );
+  }
+
+  /** What each part of a field shows with the change `mine` waiting on it: as written with none, else what its step gives; a value typed by hand is every side's. */
+  #sidesNow(
+    one: Held,
+    property: TuneProperty,
+    parts: TunePart[],
+    mine: string | undefined
+  ): SideValue[] {
+    if (mine === undefined) {
+      return parts;
+    }
+    const step = this.#stepsNamed(one, property).find(
+      (each) => each.token === mine
+    );
+    return step ? this.#sidesGiven(one, parts, step) : [];
   }
 
   /** The steps a field can move to: those every part's source writes, and that move one of its parts (a step every part would show as it does now is no change), the step it stands on kept for where it stands. */
@@ -1018,15 +1178,16 @@ export class TuneSession {
       });
       nextToken = matched ? matched.token : manualStep(valid);
     }
-    const [firstPart] = this.#partsOf(one, key);
-    const written = firstPart?.step;
+    const [property] = key.split(":") as [TuneProperty];
+    const parts = this.#partsOf(one, key);
+    const written = standingOf(parts);
     const sameAsWritten =
       nextToken === written ||
       (written === null &&
         rawManual !== null &&
-        firstPart !== undefined &&
+        parts.length > 0 &&
         valueSaid(manualValueOf(nextToken) ?? "") ===
-          valueSaid(firstPart.value));
+          valueSaid(valueOfSides(property, parts)));
     const { [key]: was, ...rest } = one.fields;
     if (
       !sameAsWritten &&
@@ -1225,14 +1386,15 @@ export class TuneSession {
       return parts.flatMap((part) => {
         const found = this.#sourceOf(one, part);
         // A step or a value this part would show as it does now changes nothing of it: nothing is written for it.
-        const manual = manualValueOf(step);
-        if (!(
-          found &&
-          (manual === null
-            ? found.source.steps.includes(step) &&
+        if (
+          !found ||
+          one.still.has(stillKey(key, { sides: part.sides, step })) ||
+          (manualValueOf(step) === null &&
+            !(
+              found.source.steps.includes(step) &&
               !found.source.still.includes(step)
-            : !one.still.has(stillKey(key, { sides: part.sides, step })))
-        )) {
+            ))
+        ) {
           return [];
         }
         const [property] = key.split(":") as [TuneProperty];
@@ -1242,6 +1404,7 @@ export class TuneSession {
             kind: found.offer.kind,
             plan: found.source.plan,
             brief: found.offer.brief,
+            why: found.offer.why,
             change: {
               property,
               sides: part.sides,
@@ -1283,6 +1446,7 @@ export class TuneSession {
           kind: offer.kind,
           plan: removal.plan,
           brief: offer.brief,
+          why: offer.why,
           // This line's Remove of a shared setter writes the runner-up's class as a step (plan 3.6).
           ...(removal.step ? { writes: removal.step } : {}),
           change: {
@@ -1394,17 +1558,22 @@ export class TuneSession {
       return tuneFaceWords.removed.toLowerCase();
     }
     const [property] = one.key.split(":") as [TuneProperty];
-    const step = this.held[one.at]?.selection.properties
-      .find((read) => read.property === property)
-      ?.steps.find((each) => each.token === one.step);
+    const held = this.held[one.at];
+    const step = held
+      ? this.#givenSteps(held, property, this.#partsOf(held, one.key)).find(
+          (each) => each.token === one.step
+        )
+      : undefined;
     return step ? stepSaid(step) : (manualValueOf(one.step) ?? one.step);
   }
 
   /**
    * One brief per field handed over: its parts' briefs as one, the sides
-   * every part moves named together, each line said once.
+   * every part moves named together, each line said once. What is wrong
+   * stands in it as the offer says it, which the face shows before Keep,
+   * or as the hub refused the write (`refused`).
    */
-  #briefsOf(handed: Keeping[], why: Map<Keeping, string>): TuneTold[] {
+  #briefsOf(handed: Keeping[], refused: Map<Keeping, string>): TuneTold[] {
     const fields = new Map<string, Keeping[]>();
     for (const one of handed) {
       const field = `${one.at}|${one.key}`;
@@ -1416,7 +1585,7 @@ export class TuneSession {
       for (const one of parts) {
         const brief = one.brief
           .replaceAll("{to}", this.#toOf(one))
-          .replaceAll("{why}", why.get(one) ?? "");
+          .replaceAll("{why}", refused.get(one) ?? one.why);
         for (const line of brief.split("\n")) {
           const label = line.startsWith("- ")
             ? line.slice(0, line.indexOf(":") + 1)

@@ -83,8 +83,9 @@ export const tuneWords = {
   /** The page drew the change and the element didn't move: something beats it. */
   beaten: (by: string) =>
     `${by ? quoted(by) : "Another rule"} overrides this change.`,
-  /** The value asked shows as the element does now (a corner rounder than half its box shows as that half): nothing would move. */
-  showsAlready: "It shows this already, so nothing would move.",
+  /** The class or rule gives this side one value whatever its step (`space-y-4` gives a child's top margin none). */
+  fixedSide: (by: string, value: string) =>
+    `${by ? quoted(by) : "Its rule"} keeps this at ${value}, whatever its step.`,
   /** The element carries a class its line's class doesn't give: code sets its classes, and a class added on the line wouldn't stay. */
   classedByCode: (token: string, at: string) =>
     `Code puts ${quoted(token)} on this element, not ${at}, so a class added there wouldn't stay.`,
@@ -274,7 +275,8 @@ export const tuneWords = {
    * The agent's whole brief for a change Tune hands it (plan section 2):
    * the element's place and use sites, the property and sides, the value
    * now and the step wanted (`{to}`) or the removal, the scope, the winning
-   * declaration, each candidate, and what is wrong. The sides stand as
+   * declaration, each candidate, and what is wrong (`{why}`: the offer's
+   * own reason, put in as Keep hands the brief over). The sides stand as
    * `{sides}` ({@link tuneWords.briefSides}): Keep hands a field's parts
    * over as one brief naming every side moved.
    */
@@ -287,7 +289,6 @@ export const tuneWords = {
     scope: "line" | "every";
     uses: string[];
     value: string;
-    why: string;
   }) => {
     const uses = brief.uses.map(oneLine);
     const candidates = brief.candidates.map(oneLine);
@@ -307,7 +308,7 @@ export const tuneWords = {
       ...(candidates.length > 0
         ? [`- Could come from: ${candidates.join("; ")}`]
         : []),
-      `- Tune didn't write it: ${oneLine(brief.why)}`,
+      "- Tune didn't write it: {why}",
     ].join("\n");
   },
 
@@ -459,6 +460,14 @@ export const tuneFaceWords = {
   /** A value written off the design system's steps, to a reader. */
   offStep: (code: string) => `${code}, not a design token`,
   /** Two places set the value: which one a change writes. */
+  /** A value whose sides differ, each group of sides after its own: `0px top; 16px right, bottom, left`. */
+  apart: (groups: readonly { sides: readonly string[]; value: string }[]) =>
+    groups
+      .map(
+        ({ sides, value }) =>
+          `${value} ${sides.map((side) => side.toLowerCase()).join(", ")}`
+      )
+      .join("; "),
   setIn: "Set in",
   /** A field's sides as a line names them. */
   sideNames: {
