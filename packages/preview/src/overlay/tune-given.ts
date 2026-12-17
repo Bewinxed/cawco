@@ -1,0 +1,294 @@
+/**
+ * What a source gives a side of the element once it writes a step or a
+ * typed value: the number and the colour Tune shows before a press, which
+ * has to be the one the page computes after it.
+ *
+ * A step's own value (`space-1`, 4px) is what it gives only where the
+ * source declares the side as the step itself (`padding-top:
+ * var(--spacing-space-1)`). A class may make another value of it: at half
+ * its alpha (`bg-red-50/50`), less the text's own room (a functional
+ * `@utility`), each side its own share (`space-y-1` gives a child's bottom
+ * margin 4px and its top none). So a source's declarations are the only
+ * ones asked: where the side's isn't the step itself, every declaration the
+ * source makes is measured on a box like the element (tune-outside.ts), as
+ * it stands written.
+ */
+
+import { styleOf } from "@cawco/core/realm";
+import {
+  longhandOf,
+  manualValueOf,
+  type TuneChange,
+  type TuneProperty,
+  type TuneSide,
+  type TuneSource,
+  type TuneStepName,
+  type TuneTracedWinner,
+  validManualValue,
+} from "@cawco/core/stage-tune";
+import {
+  type Flow,
+  logicalNamesOf,
+  shorthandsOf,
+  varOf,
+} from "./tune-cascade-names";
+import { type Answer, flatParent } from "./tune-cascade-read";
+
+type Declared = [string, string];
+
+/** One group of a field's sides as what it is given is asked: its side read, the values it goes through, and where the host writes. */
+export interface GivenPart {
+  answer: Answer;
+  longhand: string;
+  property: TuneProperty;
+  sides: TuneSide[];
+  traced: TuneTracedWinner | null;
+}
+
+/** One source's declarations on a measure node: what the element's longhand would compute with them. */
+export interface GivenJob {
+  declarations: readonly (readonly [string, string])[];
+  key: string;
+  longhand: string;
+  property: TuneProperty;
+}
+
+/** One value read on a measure node as the element computes it (tune-outside.ts): its node put in the wrap, then its value. */
+export interface Measure {
+  key: string;
+  /** The longhand read of it. */
+  longhand: string;
+  place: (wrap: HTMLElement) => () => string;
+  /** What its node declares: the custom properties these read are the element's. */
+  values: readonly string[];
+}
+
+export const MEASURE_STYLE =
+  "display:block!important;transition:none!important;animation:none!important";
+
+/** A measure for each job: what the element's longhand computes with its declarations, under the line style the element has (a width its style hides moves nothing there either). */
+export function jobMeasures(el: Element, jobs: readonly GivenJob[]): Measure[] {
+  const { borderStyle } = styleOf(el);
+  return jobs.map((job) => ({
+    key: job.key,
+    longhand: job.longhand,
+    values: job.declarations.map(([, value]) => value),
+    place: (wrap) => {
+      const node = jobNode(wrap, borderStyle, job);
+      return () => styleOf(node).getPropertyValue(job.longhand);
+    },
+  }));
+}
+
+function jobNode(
+  wrap: HTMLElement,
+  borderStyle: string,
+  job: GivenJob
+): HTMLElement {
+  const node = wrap.ownerDocument.createElement("cawco-tune-measure");
+  node.style.cssText = MEASURE_STYLE;
+  if (job.property === "border-width") {
+    node.style.setProperty("border-style", borderStyle);
+  } else if (job.property === "outline-width") {
+    node.style.setProperty("outline-style", "solid", "important");
+  }
+  for (const [name, value] of job.declarations) {
+    node.style.setProperty(name, value);
+  }
+  wrap.append(node);
+  return node;
+}
+
+/**
+ * A write at a later link (a variable) reaches the longhand through the
+ * links before it: each declared on its measure node too. One written on
+ * an element of its own (`on`) reaches those that stand in it alone: what
+ * an ancestor made of the variable, the element has as it was made.
+ */
+export const throughOf = (
+  answer: Answer,
+  link: number,
+  on: Element | null = null
+): (readonly [string, string])[] =>
+  answer.links.slice(0, link).flatMap((one) => {
+    if (!one.setter || (on && one.holder && !standsIn(one.holder, on))) {
+      return [];
+    }
+    const { declared, value } =
+      one.setter.kind === "rule" ? one.setter.declaration : one.setter;
+    return [[declared, value] as const];
+  });
+
+/** Whether `el` is `holder` or stands in it, through the shadow roots between them. */
+function standsIn(el: Element, holder: Element): boolean {
+  for (let at: Element | null = el; at; at = flatParent(at)) {
+    if (at === holder) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** The names a declaration may set `longhand` by in `flow`, its own and every shorthand's, kept: every step of every source is asked for each side's. */
+const namesKept = new Map<string, Set<string>>();
+const namesOfSide = (longhand: string, flow: Flow): Set<string> => {
+  const key = `${longhand} ${flow}`;
+  let names = namesKept.get(key);
+  if (!names) {
+    const own = [longhand, ...logicalNamesOf(longhand, flow)];
+    names = new Set(own.flatMap((one) => [one, ...shorthandsOf(one)]));
+    namesKept.set(key, names);
+  }
+  return names;
+};
+
+const SPACES = /\s+/gu;
+const plain = (text: string): string => text.replace(SPACES, "").toLowerCase();
+
+/** Whether a declaration gives a step as it stands: its token read whole, or the value it carries where the page can't resolve its token (core `STEP_NAME`). */
+const isStep = (text: string, { token, value }: TuneStepName): boolean =>
+  varOf(text) === token ||
+  (value !== undefined && plain(text) === plain(value));
+
+/** A typed value's place in what its source declares of it (core `TunePreviewRule.typed`). */
+const TYPED_VALUE = "{value}";
+/** A shadow layer that paints nothing. */
+const NO_SHADOW = "0 0 #0000";
+
+/** A value typed by hand as its source writes it: the change's sides, and what its class declares beside them (`typed`), or what that says each side takes of it; null for a value the property can't take. */
+function manualDeclarations(
+  source: TuneSource,
+  change: Pick<TuneChange, "property" | "sides">,
+  manual: string
+): Declared[] | null {
+  const valid = validManualValue(change.property, manual);
+  if (valid === null) {
+    return null;
+  }
+  const { typed } = source.preview;
+  // Among other layers (an element's ring beside its shadow), no shadow is a clear one.
+  const put =
+    change.property === "box-shadow" && valid === "none" ? NO_SHADOW : valid;
+  const given = typed.map(([name, value]): Declared => [
+    name,
+    value.replaceAll(TYPED_VALUE, put),
+  ]);
+  return typed.some(([, value]) => value.includes(TYPED_VALUE))
+    ? given
+    : [
+        ...given,
+        ...change.sides.map((side): Declared => [
+          longhandOf(change.property, side),
+          valid,
+        ]),
+      ];
+}
+
+/** Two values typed by hand no element shows both of: where a source gives a side the same for each, no value moves it. */
+const TYPED_SAMPLES: Partial<Record<TuneProperty, [string, string]>> = {
+  padding: ["13px", "17px"],
+  margin: ["13px", "17px"],
+  gap: ["13px", "17px"],
+  radius: ["13px", "17px"],
+};
+
+const jobOf = (
+  part: GivenPart,
+  declarations: readonly Declared[]
+): GivenJob => {
+  const all = [
+    ...throughOf(part.answer, part.traced?.link ?? 0),
+    ...declarations,
+  ];
+  return {
+    declarations: all,
+    key: `given\u0000${part.longhand}\u0000${JSON.stringify(all)}`,
+    longhand: part.longhand,
+    property: part.property,
+  };
+};
+
+/** What each step of each source of one element gives the side its part reads. */
+export class Given {
+  private readonly bySource = new WeakMap<
+    TuneSource,
+    { steps: Map<string, GivenJob>; typed: GivenJob[] }
+  >();
+  private values: ReadonlyMap<string, string> = new Map();
+
+  /**
+   * The measures `source` takes for `part`, whose sides stand in `flow`:
+   * one for each step it makes another value of, and, where each side
+   * takes its own share of a typed value, one for each of two typed ones.
+   */
+  ask(
+    part: GivenPart,
+    source: TuneSource,
+    scale: readonly TuneStepName[],
+    flow: Flow
+  ): GivenJob[] {
+    const link = part.traced?.link ?? 0;
+    const at = link > 0 ? part.answer.links[link]?.name : part.longhand;
+    const names =
+      link > 0 ? new Set([at ?? ""]) : namesOfSide(part.longhand, flow);
+    const named = new Map(scale.map((step) => [step.token, step]));
+    const steps = new Map<string, GivenJob>();
+    for (const [token, declared] of Object.entries(source.preview.steps)) {
+      const text = declared.findLast(([name]) => names.has(name))?.[1];
+      const step = named.get(token) ?? { name: token, token };
+      if (text !== undefined && !isStep(text, step)) {
+        steps.set(token, jobOf(part, declared));
+      }
+    }
+    const shared = source.preview.typed.some(([, value]) =>
+      value.includes(TYPED_VALUE)
+    );
+    const typed = (shared ? (TYPED_SAMPLES[part.property] ?? []) : []).flatMap(
+      (sample) => {
+        const declared = manualDeclarations(source, part, sample);
+        return declared ? [jobOf(part, declared)] : [];
+      }
+    );
+    this.bySource.set(source, { steps, typed });
+    return [...steps.values(), ...typed];
+  }
+
+  /** The measures' values, by their keys. */
+  take(values: ReadonlyMap<string, string>): void {
+    this.values = values;
+  }
+
+  /** What `source` gives its part's side for step `token`, where that isn't the step's own value; undefined where it is. */
+  step(source: TuneSource | undefined, token: string): string | undefined {
+    const job = source && this.bySource.get(source)?.steps.get(token);
+    return job ? this.values.get(job.key) || undefined : undefined;
+  }
+
+  /** The one value `source` gives its part's side whatever is typed; null where a typed value moves it. */
+  fixed(source: TuneSource): string | null {
+    const [one, other] = this.bySource.get(source)?.typed ?? [];
+    const value = one ? this.values.get(one.key) : undefined;
+    return value && other && this.values.get(other.key) === value
+      ? value
+      : null;
+  }
+}
+
+/** What a change declares where `source` writes it: the step's declarations as the host sent them, or a typed value's as its source writes it; null for a step it has none for, and for a Remove. */
+export const stepDeclarations = (
+  source: TuneSource,
+  change: Pick<TuneChange, "property" | "sides" | "step">
+): Declared[] | null => {
+  const manual = manualValueOf(change.step);
+  const sent = source.preview.steps[change.step];
+  if (sent) {
+    return sent.map(([name, value]) => [name, value]);
+  }
+  return manual === null ? null : manualDeclarations(source, change, manual);
+};
+
+/** What `part`'s side is given by a change `source` writes, as one measure. */
+export const changeJob = (
+  part: GivenPart,
+  declarations: readonly Declared[]
+): GivenJob => jobOf(part, declarations);
