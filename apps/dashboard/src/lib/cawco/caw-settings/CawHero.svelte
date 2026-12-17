@@ -32,7 +32,6 @@
   } from "#lib/cawco/project/CawLeadSwitch.svelte";
   import { BarGlass } from "#lib/components/ui/bar-glass/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
-  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { stopWork } from "../stop-work.svelte";
 
@@ -125,22 +124,13 @@
 
 <section
   data-slot="caw-hero"
-  class={[
-    "relative isolate grid",
-    sheet ? "-mx-space-4" : "overflow-clip rounded-inherit",
-  ]}
+  class={["relative isolate grid", sheet && "-mx-space-4"]}
 >
   <!-- The scene, a short 5:2 band across the panel's width: the 16:10
        picture framed on Caw, the corkboard and the lamp, its window top and
-       the desk's legs cropped away. -->
-  <div
-    aria-hidden="true"
-    class={wellVariants({
-      flush: true,
-      class: "relative aspect-5/2 w-full rounded-none",
-    })}
-    data-slot="scene"
-  >
+       the desk's legs cropped away. A picture to the card's edge, its
+       corners the card's own. -->
+  <div aria-hidden="true" class="relative aspect-5/2 w-full" data-slot="scene">
     {#each SCENES as one (one.scene)}
       <img
         alt=""
