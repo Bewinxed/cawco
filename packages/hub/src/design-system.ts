@@ -40,7 +40,8 @@
  * computed, design-tokens.ts `settle`) and checks them against the DTCG
  * schemas. Regeneration never overwrites a file the person edited: a file
  * whose bytes no longer match the fingerprint CawCo recorded when it wrote
- * it (or that CawCo never wrote) is kept as it is and listed as kept. No
+ * it (or that CawCo never wrote) is kept as it is and listed as kept; only a
+ * proposal, whose diff against their words the person approves, changes it. No
  * preset, no fixed token vocabulary, no scan of values (plan §4): the one
  * deterministic step is generating tokens.css and tokens.ts, a build, not a
  * judgment.
@@ -833,7 +834,12 @@ const contentAfter = async (
  * loaded when the write names it anew. A problem whole, with every one,
  * when a path, the manifest or the tokens do not hold.
  */
-const planDesign = async (store: DesignStore, files: DesignFile[]) => {
+const planDesign = async (
+  store: DesignStore,
+  files: DesignFile[],
+  /** The person reads the change before it is written (a proposal): a file they edited is changed as proposed, since its diff is against their own words. */
+  reviewed = false
+) => {
   const incoming = incomingFiles(files);
   if (incoming instanceof ElysiaStatus) {
     return incoming;
@@ -851,10 +857,14 @@ const planDesign = async (store: DesignStore, files: DesignFile[]) => {
   const recorded = recordedBytes
     ? (manifestOf(recordedBytes, []) ?? { sources: {}, files: {} })
     : { sources: {}, files: {} };
-  /** The person's: there, and not as CawCo last wrote it. */
+  /** The person's: there, and not as CawCo last wrote it; none of a proposal's own files, which they read. */
   const theirs = (path: string): boolean => {
     const bytes = now(path);
-    return bytes !== null && recorded.files[path] !== fingerprint(bytes);
+    return (
+      bytes !== null &&
+      recorded.files[path] !== fingerprint(bytes) &&
+      !(reviewed && incoming.has(path))
+    );
   };
 
   // The manifest is the hub's ledger, merged below; every other file is
@@ -917,8 +927,12 @@ const planDesign = async (store: DesignStore, files: DesignFile[]) => {
 };
 
 /** Writes `files` into a system ({@link planDesign}), and says what it wrote and kept. */
-const writeDesign = async (store: DesignStore, files: DesignFile[]) => {
-  const plan = await planDesign(store, files);
+const writeDesign = async (
+  store: DesignStore,
+  files: DesignFile[],
+  reviewed = false
+) => {
+  const plan = await planDesign(store, files, reviewed);
   if (plan instanceof ElysiaStatus) {
     return plan;
   }
@@ -1045,7 +1059,7 @@ const appliesAt = async (store: DesignStore, files: DesignFile[]) => {
  * only its fingerprints change. A problem as the write would answer it.
  */
 const previewDesign = async (store: DesignStore, files: DesignFile[]) => {
-  const plan = await planDesign(store, files);
+  const plan = await planDesign(store, files, true);
   if (plan instanceof ElysiaStatus) {
     return plan;
   }
@@ -1054,11 +1068,17 @@ const previewDesign = async (store: DesignStore, files: DesignFile[]) => {
   if (before instanceof ElysiaStatus) {
     return before;
   }
-  /** What the manifest says beyond its fingerprints: its token source, a theme's path or DTCG files' sources. */
+  /** What the manifest says beyond its fingerprints: its token source, a theme's path or DTCG files' sources, and the steps Tune offers. */
   const sourceOf = (bytes: Uint8Array | null | undefined): string => {
     const read = bytes ? manifestOf(bytes, []) : undefined;
     return JSON.stringify(
-      read ? { tailwind: read.tailwind ?? null, sources: read.sources } : null
+      read
+        ? {
+            tailwind: read.tailwind ?? null,
+            sources: read.sources,
+            tune: read.tune ?? null,
+          }
+        : null
     );
   };
   return out
@@ -2111,7 +2131,7 @@ export const createDesignSystem = (deps: {
     if (store instanceof ElysiaStatus) {
       return store;
     }
-    const written = await writeDesign(store, files);
+    const written = await writeDesign(store, files, true);
     if (written instanceof ElysiaStatus) {
       return written;
     }
