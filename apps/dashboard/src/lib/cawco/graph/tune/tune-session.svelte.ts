@@ -133,6 +133,13 @@ export type TuneStatus =
   | { kind: "kept" | "asked"; words: string }
   | { kind: "missed" | "unseen" | "failed"; words: string };
 
+/** The statuses of a keep that wrote files, each saying the agent was told. */
+const KEPT_STATUS: ReadonlySet<TuneStatus["kind"]> = new Set([
+  "kept",
+  "missed",
+  "unseen",
+]);
+
 /** A field as the face draws it. */
 export interface TuneFieldView {
   /** He moved it: the step it stands on is his, or a Remove waits on it. */
@@ -1473,7 +1480,10 @@ export class TuneSession {
         );
     try {
       await this.#deps.tell([{ kind: "ask", pin }]);
-      this.status = { kind: "asked", words: tuneFaceWords.asked };
+      // A keep that wrote files keeps its own status, which says the agent was told: the ask adds to it.
+      if (!(this.status && KEPT_STATUS.has(this.status.kind))) {
+        this.status = { kind: "asked", words: tuneFaceWords.asked };
+      }
     } catch (error) {
       this.status = {
         kind: "failed",
