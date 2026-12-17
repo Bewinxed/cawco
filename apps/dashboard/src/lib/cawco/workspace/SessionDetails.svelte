@@ -860,18 +860,20 @@
   {/if}
 {/snippet}
 
+<!-- While a finger has the card, or it is on its way (`data-in-hand`,
+     motion/drag), every touch on it is the card's, its scroller's with it. -->
 <div
   data-slot="session-details"
-  class="ns-theme flex max-h-inherit min-h-0 w-full min-w-0 flex-col type-body text-tx"
+  class="ns-theme flex max-h-inherit min-h-0 w-full min-w-0 flex-col type-body text-tx in-data-in-hand:touch-none"
   style:--dir={dir}
 >
   <div
     data-slot="details-body"
-    class="min-h-0 touch-pan-y overflow-y-auto overscroll-contain"
+    class="min-h-0 touch-pan-y overflow-y-auto overscroll-contain in-data-in-hand:touch-none"
   >
     <!-- The head is the tab's own surface: the card's label band. A
          finger's vertical drag on the head is the card's own (a swipe up
-         closes it, PaneTabs `swipeCardShut`), never the body's scroll,
+         closes it, PaneTabs `cardInHand`), never the body's scroll,
          which would take the touch away from it. -->
     <div data-slot="head" class="touch-pan-x">
       <div class="flex items-start gap-items px-inset pt-inset pb-inside">

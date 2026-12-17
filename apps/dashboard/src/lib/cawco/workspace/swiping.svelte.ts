@@ -11,6 +11,9 @@ import { SvelteSet } from "svelte/reactivity";
 /** The gestures moving conversations now, each by its own key. */
 const moving = new SvelteSet<object>();
 
+/** The swipes a finger has hold of now, each by its own key: from its claim until it lifts. */
+const held = new Set<object>();
+
 /** What waits for the hands to stop (`whenStill`), in the order it was asked. */
 const waiting: (() => void)[] = [];
 
@@ -27,6 +30,18 @@ export function swipingBy(owner: object, on: boolean): void {
     }
   }
 }
+
+/** A finger has taken hold of `owner`'s swipe, or let go of it. */
+export function holdingBy(owner: object, on: boolean): void {
+  if (on) {
+    held.add(owner);
+  } else {
+    held.delete(owner);
+  }
+}
+
+/** Whether a finger has hold of a swipe: a second one beside it is no pair for the deck. */
+export const swipeHeld = (): boolean => held.size > 0;
 
 /** Runs `then` now if no hand moves conversations, else once the last gesture has landed. */
 export function whenStill(then: () => void): void {

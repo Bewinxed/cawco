@@ -72,10 +72,18 @@ export function integrate(
  * at its last keyframe until the caller hands the element back. `frame` says
  * what the element looks like at a given distance from rest — its own
  * parking place plus `x`.
+ *
+ * Its clock starts at the frame now on screen, the one the hand let go in:
+ * left pending, an animation starts a frame or more on, the element
+ * standing still for it however fast the hand was going. `waits`, for a
+ * settle no hand threw (a tab chosen by a tap): it starts once the browser
+ * has drawn what the same change put on the page, and none of it is spent
+ * unseen.
  */
 export function spring(
   path: Sample[],
-  targets: ReadonlyArray<{ el: Element; frame: (x: number) => Keyframe }>
+  targets: ReadonlyArray<{ el: Element; frame: (x: number) => Keyframe }>,
+  { waits = false }: { waits?: boolean } = {}
 ): Animation[] {
   // biome-ignore lint/style/useAtIndex: integrate() always returns at least one point; .at(-1) would widen this to undefined
   const duration = path[path.length - 1].t;
@@ -90,15 +98,20 @@ export function spring(
   // biome-ignore lint/style/useAtIndex: integrate() always returns at least one point; .at(-1) would widen to undefined, and push() needs a Sample
   kept.push(path[path.length - 1]);
 
-  return targets.map(({ el, frame }) =>
-    el.animate(
+  const now = document.timeline.currentTime;
+  return targets.map(({ el, frame }) => {
+    const run = el.animate(
       kept.map((sample) => ({
         ...frame(sample.x),
         offset: sample.t / duration,
       })),
       { duration: duration * 1000, easing: "linear", fill: "forwards" }
-    )
-  );
+    );
+    if (!waits && now !== null) {
+      run.startTime = now;
+    }
+    return run;
+  });
 }
 
 /** Where a path is `seconds` after release, between its points. */
@@ -115,6 +128,30 @@ export function sampleAt(path: Sample[], seconds: number): Sample {
   const b = path[i];
   const f = (seconds - a.t) / (b.t - a.t);
   return { t: seconds, x: a.x + (b.x - a.x) * f, v: a.v + (b.v - a.v) * f };
+}
+
+/** How far counts as "meant it", as a share of the way there. */
+const COMMIT = 0.3;
+/** A flick: short but fast still counts, in px/ms. */
+const FLICK = 0.3;
+
+/**
+ * Whether a thing let go of goes on to where the hand was taking it, or
+ * back. A fast hand has said which by the way it was going, however far it
+ * had come: toward it and it goes on, back and it returns. A slow one is
+ * read by how far it had come. `travel` is that, as a share of the whole
+ * way, and `speed` the hand's in px/ms, both above 0 toward it; nothing
+ * that has not left its rest goes on.
+ */
+export function goesOn(
+  travel: number,
+  speed: number,
+  { commit = COMMIT, flick = FLICK }: { commit?: number; flick?: number } = {}
+): boolean {
+  if (travel <= 0) {
+    return false;
+  }
+  return Math.abs(speed) > flick ? speed > 0 : travel > commit;
 }
 
 /** Samples older than this say nothing about the release, in ms. */
@@ -141,11 +178,11 @@ export class Release {
   }
 
   /**
-   * Speed at the last step, px/ms; read at `now` (ms, the samples' clock),
-   * a hand that has not moved for the window is still, whatever it did
-   * before it stopped.
+   * Speed at the last step, px/ms, read at `now`, the moment of the release
+   * (ms, the samples' clock): a hand that has not moved for the window is
+   * still, whatever it did before it stopped.
    */
-  velocity(now?: number): number {
+  velocity(now: number): number {
     const last = this.#samples.at(-1);
     const first = this.#samples.find(
       (sample) => last && last.t - sample.t <= VELOCITY_WINDOW
@@ -153,7 +190,7 @@ export class Release {
     if (
       !(first && last) ||
       last.t === first.t ||
-      (now !== undefined && now - last.t > VELOCITY_WINDOW)
+      now - last.t > VELOCITY_WINDOW
     ) {
       return 0;
     }

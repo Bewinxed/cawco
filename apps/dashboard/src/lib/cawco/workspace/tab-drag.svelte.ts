@@ -20,19 +20,28 @@
  * edge or takes it into its tabs (dnd.svelte.ts `paneEdgeAt`); anywhere
  * else it goes back.
  *
- * Motion: the tab follows the pointer with no easing, as a hand moves it.
- * Its neighbours, and the tab's settle on release, move on the strip's own
- * slide (`--duration-slow`, `--ease-drawer`, PaneTabs `slide`): a neighbour's
- * as a transition of `translate` it can take over mid-way, the release as
- * the strip's FLIP of the order it writes, every moving tab on one clock.
- * With less motion nothing eases: the neighbours stand in their slots at
- * once, and so does the tab once let go.
+ * Motion: the tab follows the pointer with no easing, as a hand moves it,
+ * and let go it springs into its slot from where it is drawn at the speed
+ * the hand left it (motion/carried). Its neighbours move on the strip's own
+ * slide (`--duration-slow`, `--ease-drawer`, PaneTabs `slide`): as a
+ * transition of `translate` they can take over mid-way, and on release as
+ * the strip's FLIP of the order it writes. With less motion nothing eases:
+ * the neighbours stand in their slots at once, and so does the tab once let
+ * go.
+ *
+ * One drag has a strip at a time, from its lift until its tab has settled
+ * (`landings`). A press on the settling tab stops it where it is drawn, and
+ * a new drag in the strip takes it from there, every other tab from where
+ * it is drawn too.
  */
 
 import type { Edge } from "@atlaskit/pragmatic-drag-and-drop-hitbox/types";
+import { detach } from "@cawco/core/detach";
 import { LET_GO } from "@cawco/core/let-go";
 import { flushSync } from "svelte";
+import { Carried } from "#lib/platform/motion/carried.js";
 import { motionOk } from "#lib/platform/motion/curves.svelte.js";
+import { Release } from "#lib/platform/motion/spring.js";
 import {
   clearHints,
   coarse,
@@ -69,6 +78,32 @@ export interface TabDrag {
   onlift: () => void;
   sessionId: string;
 }
+
+/** A drag let go of, its tab on its way to its slot. */
+interface Landing {
+  /** Springs the tab home at `v` px/ms, the strip at rest once it and its neighbours are. */
+  go: (v: number) => void;
+  held: Carried;
+  /** Its tab is down: what says it is carried comes off it. */
+  setDown: () => void;
+  tab: HTMLElement;
+}
+
+/** Each strip's drag that has not landed yet, by its track. */
+const landings = new WeakMap<Element, Landing>();
+
+/** Whether the pointer has `tab`: not one let go of and on its way to its slot. */
+export const inHand = (tab: HTMLElement): boolean => {
+  const track = tab.closest('[data-slot="ff-tabs-list"]');
+  return (
+    tab.hasAttribute("data-following") &&
+    (track ? landings.get(track)?.tab : null) !== tab
+  );
+};
+
+/** Where each tab is drawn now: its left edge in the viewport. */
+const leftsOf = (tabs: HTMLElement[]): number[] =>
+  tabs.map((el) => el.getBoundingClientRect().left);
 
 /** The session a strip's tab element stands for. */
 const idOf = (tab: Element) =>
@@ -107,6 +142,13 @@ export function pressTab(
   const y0 = event.clientY;
   const pointer = event.pointerId;
   const armed = new AbortController();
+  // Pressed while it settles, it stands where it is drawn under the hand.
+  const track = tab.closest('[data-slot="ff-tabs-list"]');
+  const landing = track ? landings.get(track) : undefined;
+  const caught = landing?.tab === tab ? landing.held.at() : null;
+  if (caught) {
+    landing?.held.stand(caught.x);
+  }
   window.addEventListener(
     "pointermove",
     (e) => {
@@ -123,6 +165,9 @@ export function pressTab(
   const disarm = (e: PointerEvent) => {
     if (e.pointerId === pointer) {
       armed.abort(LET_GO);
+      if (caught) {
+        landing?.go(caught.v);
+      }
     }
   };
   window.addEventListener("pointerup", disarm, { signal: armed.signal });
@@ -144,12 +189,20 @@ function carry(
     return;
   }
   const tabs = tabsOf(track, order);
-  // A slide still playing lands now, so every tab is measured where it
-  // rests (a switch's come-forward moves no box: TabsList).
+  // Where the last drag here, or a slide, has every tab drawn. Then each is
+  // measured where it rests, with nothing moving it (a switch's
+  // come-forward moves no box: TabsList).
+  const drawn = leftsOf(tabs);
+  const last = landings.get(track);
+  landings.delete(track);
+  last?.held.stand(0);
+  last?.setDown();
+  track.removeAttribute("data-reordering");
   for (const el of tabs) {
+    el.style.removeProperty("translate");
     for (const run of el.getAnimations()) {
       if (run.id === "tab-slide") {
-        run.finish();
+        run.cancel();
       }
     }
   }
@@ -166,10 +219,10 @@ function carry(
   const at = (id: string) => rest.get(id) ?? { left: 0, width: 0 };
   const own = at(drag.sessionId);
   const firstLeft = at(ids[0] ?? "").left;
-  const last = at(ids.at(-1) ?? "");
+  const end = at(ids.at(-1) ?? "");
   /** How far the tab may move each way, so it stays within the strip's ends. */
   const least = firstLeft - own.left;
-  const most = last.left + last.width - (own.left + own.width);
+  const most = end.left + end.width - (own.left + own.width);
   const others = ids.filter((id) => id !== drag.sessionId);
   /**
    * Each other tab's middle at rest: the line the dragged tab's middle
@@ -198,7 +251,18 @@ function carry(
     return lefts;
   };
 
-  let offset = 0;
+  /** How far from its rest each tab was drawn as the drag took the strip. */
+  const off = tabs.map(
+    (el, i) => (drawn[i] ?? 0) - (at(idOf(el)).left - scroll0)
+  );
+  /** Where the pointer took the tab: mid-settle, not 0. */
+  const base = off[from] ?? 0;
+  /** The tab's place along the strip, the hand's to set until it lets go. */
+  const held = new Carried(tab, (x) => ({ translate: `${x}px 0` }));
+  /** Where the tab was drawn at each step, for the speed it is let go at. */
+  const hand = new Release();
+
+  let offset = base;
   let index = from;
   let target: Target = { kind: "strip" };
   let px = first.clientX;
@@ -209,6 +273,19 @@ function carry(
   tab.setPointerCapture(pointer);
   tab.toggleAttribute("data-lifted", true);
   tab.toggleAttribute("data-following", true);
+  // A neighbour caught on its way stands there first, and goes on to its
+  // slot from it: the transition comes on once that has been laid out.
+  let moving = false;
+  tabs.forEach((el, i) => {
+    const by = off[i] ?? 0;
+    if (el !== tab && Math.abs(by) >= 0.5) {
+      el.style.translate = `${by}px 0`;
+      moving = true;
+    }
+  });
+  if (moving && motionOk.current) {
+    leftsOf(tabs);
+  }
   track.toggleAttribute("data-reordering", true);
 
   /** The other tabs stand where the dragged one at `to` puts them. */
@@ -262,12 +339,11 @@ function carry(
     return { kind: "none" };
   };
 
-  const place = () => {
-    offset = Math.min(
-      most,
-      Math.max(least, px - x0 + track.scrollLeft - scroll0)
-    );
-    tab.style.translate = `${offset}px 0`;
+  const place = (now: number) => {
+    const scrolled = track.scrollLeft - scroll0;
+    offset = Math.min(most, Math.max(least, base + px - x0 + scrolled));
+    held.stand(offset);
+    hand.push(offset - scrolled, now);
     target = targetAt(px, py);
     const middle = centre + offset;
     const to =
@@ -302,83 +378,116 @@ function carry(
     const was = track.scrollLeft;
     track.scrollLeft = was + (px < t.left + t.width / 2 ? -step : step);
     if (track.scrollLeft !== was) {
-      place();
+      place(performance.now());
     }
   };
 
   const listening = new AbortController();
   const { signal } = listening;
-  const end = () => {
+  const letGo = () => {
     listening.abort(LET_GO);
     cancelAnimationFrame(frame);
     clearHints();
   };
 
-  /** Everything back to rest, every tab with its translate gone. */
-  const rested = () => {
-    track.removeAttribute("data-reordering");
-    for (const el of tabs) {
-      el.style.removeProperty("translate");
-    }
+  const setDown = () => {
     tab.removeAttribute("data-following");
+    tab.removeAttribute("data-lifted");
   };
 
-  /** The lift lets go once the tab's own settle has landed. */
-  const setDown = () => {
-    requestAnimationFrame(() => {
-      const runs = tab.getAnimations().filter((run) => run.id === "tab-slide");
-      Promise.all(runs.map((run) => run.finished.catch(() => undefined))).then(
-        () => tab.removeAttribute("data-lifted")
-      );
-    });
+  /** The other tabs' transitions still running, their ends. */
+  const sliding = () =>
+    Promise.all(
+      tabs
+        .filter((el) => el !== tab)
+        .flatMap((el) => el.getAnimations())
+        .filter(
+          (run) =>
+            run instanceof CSSTransition &&
+            run.transitionProperty === "translate"
+        )
+        .map((run) => run.finished.catch(() => undefined))
+    );
+
+  /**
+   * The tab springs to its slot from `x` px off it, at `speed` px/ms, no
+   * further than the strip's ends: `ends`, from that slot. The strip rests
+   * once it and its neighbours stand, unless another drag has it by then.
+   */
+  const land = (x: number, speed: number, ends: readonly [number, number]) => {
+    const go = async (v: number, start?: number) => {
+      const stands = await held.settle(0, { from: start, v, within: ends });
+      if (stands) {
+        await sliding();
+      }
+      if (!stands || landings.get(track) !== landing || held.moving) {
+        return;
+      }
+      landings.delete(track);
+      track.removeAttribute("data-reordering");
+      for (const el of tabs) {
+        el.style.removeProperty("translate");
+      }
+      setDown();
+    };
+    const landing: Landing = {
+      go: (v) => detach(go(v), "tab settle"),
+      held,
+      setDown,
+      tab,
+    };
+    landings.set(track, landing);
+    detach(go(speed, x), "tab settle");
   };
 
   /** Escape, a lost press, a drop on nothing: every tab goes back. */
-  const goBack = () => {
-    end();
-    // The tab takes the neighbours' transition for its way home.
-    tab.removeAttribute("data-following");
+  const goBack = (now: number) => {
+    letGo();
     for (const el of tabs) {
-      el.style.translate = "";
-    }
-    const runs = motionOk.current
-      ? tabs.flatMap((el) =>
-          el
-            .getAnimations()
-            .filter(
-              (run) =>
-                run instanceof CSSTransition &&
-                run.transitionProperty === "translate"
-            )
-        )
-      : [];
-    Promise.all(runs.map((run) => run.finished.catch(() => undefined))).then(
-      () => {
-        rested();
-        tab.removeAttribute("data-lifted");
+      if (el !== tab) {
+        el.style.translate = "";
       }
-    );
+    }
+    land(offset, hand.velocity(now), [least, most]);
   };
 
-  /** Let go: the order is written once, or the drop goes where it points. */
-  const release = () => {
-    end();
+  /** The other tabs' offsets go: the order they stood for is written. */
+  const leaveOthers = () => {
+    track.removeAttribute("data-reordering");
+    for (const el of tabs) {
+      if (el !== tab) {
+        el.style.removeProperty("translate");
+      }
+    }
+  };
+
+  /**
+   * Let go in another slot of its strip. Written with every tab still drawn
+   * where it stands, so the strip's FLIP reads those places and slides the
+   * others on from there (the one in the hand it leaves to this: PaneTabs
+   * `noteOrder`); the translates go in the same task, before anything paints.
+   */
+  const reorder = (now: number) => {
+    const slot = (layout(index).get(drag.sessionId) ?? 0) - own.left;
+    flushSync(() => dropInStrip(drag.leafId, index, drag.sessionId, tab));
+    leaveOthers();
+    land(offset - slot, hand.velocity(now), [least - slot, most - slot]);
+  };
+
+  /** Let go at `now`: the order is written once, or the drop goes where it points. */
+  const release = (now: number) => {
+    letGo();
     swallowClick(tab);
     if (target.kind === "strip") {
       if (index === from) {
-        goBack();
+        goBack(now);
         return;
       }
-      // Written with every tab still drawn where it stands, so the strip's
-      // FLIP reads those places and slides each one on from there; the
-      // translates go in the same task, before anything paints.
-      flushSync(() => dropInStrip(drag.leafId, index, drag.sessionId, tab));
-      rested();
-      setDown();
+      reorder(now);
       return;
     }
     if (target.kind === "none") {
-      goBack();
+      goBack(now);
       return;
     }
     // Off to another group: the flight starts where the tab is drawn now.
@@ -397,16 +506,11 @@ function carry(
     });
     if (workspace.leaf(drag.leafId)?.tabs.includes(drag.sessionId)) {
       // The group refused it (a split past the layout's limit): it goes back.
-      goBack();
+      goBack(now);
       return;
     }
     // The tab leaves from where it is drawn; the rest close up from theirs.
-    track.removeAttribute("data-reordering");
-    for (const el of tabs) {
-      if (el !== tab) {
-        el.style.removeProperty("translate");
-      }
-    }
+    leaveOthers();
   };
 
   window.addEventListener(
@@ -415,7 +519,7 @@ function carry(
       if (e.pointerId === pointer) {
         px = e.clientX;
         py = e.clientY;
-        place();
+        place(e.timeStamp);
       }
     },
     { signal }
@@ -424,7 +528,7 @@ function carry(
     "pointerup",
     (e) => {
       if (e.pointerId === pointer) {
-        release();
+        release(e.timeStamp);
       }
     },
     { signal }
@@ -433,19 +537,21 @@ function carry(
     "pointercancel",
     (e) => {
       if (e.pointerId === pointer) {
-        goBack();
+        goBack(e.timeStamp);
       }
     },
     { signal }
   );
-  tab.addEventListener("lostpointercapture", goBack, { signal });
+  tab.addEventListener("lostpointercapture", (e) => goBack(e.timeStamp), {
+    signal,
+  });
   window.addEventListener(
     "keydown",
     (e) => {
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
-        goBack();
+        goBack(e.timeStamp);
         // The button still held lands on the tab as a click: it is not one.
         window.addEventListener("pointerup", () => swallowClick(tab), {
           once: true,
@@ -454,7 +560,8 @@ function carry(
     },
     { capture: true, signal }
   );
-  place();
+  arrange(index);
+  place(first.timeStamp);
   frame = requestAnimationFrame(scroll);
 }
 
