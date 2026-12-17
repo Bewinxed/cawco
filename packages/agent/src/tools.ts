@@ -6,7 +6,7 @@
  */
 
 import { existsSync, realpathSync } from "node:fs";
-import { mkdtemp, realpath, rm, stat } from "node:fs/promises";
+import { mkdtemp, realpath, rm, stat, symlink, unlink } from "node:fs/promises";
 import { homedir, platform, tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, sep } from "node:path";
 import type { PolicySettingsOrigin } from "@anthropic-ai/claude-agent-sdk";
@@ -48,6 +48,13 @@ import { lastLines } from "@cawco/core/words/helpers";
 import { toolWords } from "@cawco/core/words/tools";
 import { systemProgram } from "@cawco/core/workspace-needs";
 import { Effect } from "effect";
+import {
+  type BunGlobal,
+  bunCopy,
+  bunLink,
+  listedIn,
+  saysFailed,
+} from "./bun-global";
 import { cawcoCommand } from "./cawco-command";
 import { type SettingsRead, SettingsReadSchema } from "./claude-settings";
 import { codexNative, type NativeBinary, nativeEnv } from "./codex-native";
@@ -66,8 +73,10 @@ const LOCAL_BIN = expandHome("~/.local/bin");
  * too, and a service manager's PATH has never heard of it.
  */
 const bunGlobalBin = (): string =>
-  process.env.BUN_INSTALL_BIN ??
-  join(process.env.BUN_INSTALL ?? expandHome("~/.bun"), "bin");
+  process.env.BUN_INSTALL_BIN ?? join(bunHome(), "bin");
+
+/** Where bun keeps its own, `$BUN_INSTALL`, else `~/.bun`. */
+const bunHome = (): string => process.env.BUN_INSTALL ?? expandHome("~/.bun");
 
 /**
  * The PATH every probe and installer runs with: the daemon's own, then the
@@ -322,16 +331,6 @@ const npmGlobalRoot = async (): Promise<string | undefined> => {
 const isUnder = (path: string, dir: string): boolean =>
   path === dir || path.startsWith(dir.endsWith(sep) ? dir : `${dir}${sep}`);
 
-/**
- * The dir a package manager installed `file`'s package into: what comes
- * before its first `node_modules` (`~/.bun/install/global` on build-box, `~`
- * on a Mac whose bun global dir is its home).
- */
-const installedInto = (file: string): string | undefined => {
-  const at = file.indexOf(`${sep}node_modules${sep}`);
-  return at === -1 ? undefined : file.slice(0, at);
-};
-
 /** A tool binary the PATH (or a well-known path) finds, and the file it resolves to. */
 interface Found {
   file: string;
@@ -349,6 +348,34 @@ const askProgram = async (argv: string[]): Promise<Ran | undefined> => {
   const read = await runLive(argv, { env: toolEnv() }).catch(() => undefined);
   return read?.kind === "answered" ? read.value : undefined;
 };
+
+/**
+ * bun's global dirs, asked of bun rather than guessed: its bunfig can move
+ * either (`install.globalDir`, `install.globalBinDir`). Where bun is not
+ * here or doesn't say, the ones it documents as its defaults.
+ */
+const bunGlobal = async (): Promise<BunGlobal> => {
+  const bun = resolveBin("bun");
+  const [bin, listed] = bun
+    ? await Promise.all([
+        askProgram([bun, "pm", "bin", "-g"]),
+        askProgram([bun, "pm", "ls", "-g"]),
+      ])
+    : [];
+  return {
+    bin: (bin?.code === 0 && bin.stdout.trim()) || bunGlobalBin(),
+    dir:
+      (listed?.code === 0 && listedIn(Bun.stripANSI(listed.stdout))) ||
+      (process.env.BUN_INSTALL_GLOBAL_DIR ??
+        join(bunHome(), "install", "global")),
+  };
+};
+
+/** The package a method installs with `bun install -g`; none for any other method. */
+const bunPackage = (method: ToolInstallMethod): string | undefined =>
+  method.footprint?.kind === "bun-global"
+    ? method.footprint.package
+    : undefined;
 
 /**
  * Whether the package manager a method runs (`needs`) says it holds `file`:
@@ -518,19 +545,19 @@ const bears = async (
     const root = await npmGlobalRoot();
     return root !== undefined && isUnder(file, root);
   }
-  const into = installedInto(file);
-  if (!into) {
+  // Every bun copy's file is in a package; no other is worth asking bun of.
+  if (!file.includes(`${sep}node_modules${sep}`)) {
     return false;
   }
-  if (dirname(path) === bunGlobalBin()) {
-    return true;
+  const global = await bunGlobal();
+  if (realOf(dirname(path)) !== realOf(global.bin)) {
+    return isUnder(file, realOf(global.dir));
   }
-  // A bun global dir holds bun's lockfile beside its node_modules; npm's
-  // global root (`<prefix>/lib`) holds none.
-  const locks = await Promise.all(
-    ["bun.lock", "bun.lockb"].map((name) => Bun.file(join(into, name)).exists())
-  );
-  return locks.some(Boolean);
+  // A link in bun's bin dir to the same package in some other
+  // `node_modules` is bun's to put right ({@link putOn}); anything else
+  // there came some other way.
+  const { kind } = bunLink(path, footprint.package, global);
+  return kind === "bun" || kind === "stray";
 };
 
 /** The bin dirs Homebrew links into, which a service manager's PATH may not hold while the person's shell does. */
@@ -1667,16 +1694,55 @@ export const runnable = (spec: ToolSpec, path: string): NativeBinary =>
     ? LAUNCHERS[spec.launcher](path)
     : { kind: "native", bin: path, env: spec.runEnv ?? {} };
 
+/**
+ * The copy behind `path`, a link in bun's global bin dir to the package in
+ * some other `node_modules`, when bun's own copy would run: the stray
+ * copy's folder, and bun's copy's version and dir.
+ */
+const strayBeside = async (
+  spec: ToolSpec,
+  path: string
+): Promise<{ copy: string; dir: string; version: string } | undefined> => {
+  const pkg = spec.install.map(bunPackage).find(Boolean);
+  if (!pkg) {
+    return undefined;
+  }
+  const global = await bunGlobal();
+  if (realOf(dirname(path)) !== realOf(global.bin)) {
+    return undefined;
+  }
+  const link = bunLink(path, pkg, global);
+  const own = await bunCopy(global, pkg);
+  const bin = own?.bins[spec.bin];
+  return link.kind === "stray" &&
+    own &&
+    bin &&
+    runnable(spec, bin).kind === "native"
+    ? { copy: link.copy, dir: global.dir, version: own.version }
+    : undefined;
+};
+
 /** Why `spec`'s copy at `path` has nothing to run ({@link runnable}), and how it gets one: with `method`, the one it came from, when known. */
-const nothingToRun = (
+const nothingToRun = async (
   spec: ToolSpec,
   path: string,
   run: Exclude<NativeBinary, { kind: "native" }>,
   method: string | undefined
-): string =>
-  run.kind === "missing"
-    ? toolWords.nativeMissing(spec.name, shownPath(path), run.package, method)
-    : toolWords.nativeUnsupported(spec.name, shownPath(path), run.target);
+): Promise<string> => {
+  if (run.kind === "unsupported") {
+    return toolWords.nativeUnsupported(spec.name, shownPath(path), run.target);
+  }
+  const stray = await strayBeside(spec, path);
+  return stray
+    ? toolWords.nativeMissingInStray(
+        spec.name,
+        shownPath(path),
+        shownPath(stray.copy),
+        run.package,
+        { dir: shownPath(stray.dir), version: stray.version }
+      )
+    : toolWords.nativeMissing(spec.name, shownPath(path), run.package, method);
+};
 
 /**
  * Whether a harness CLI the catalog holds may start here: the version gate
@@ -1734,7 +1800,7 @@ export const toolGate = async (spec: ToolSpec): Promise<ToolGate> => {
     return {
       path,
       refused: "version",
-      words: `${nothingToRun(spec, path, run, undefined)}${copyWords(spec, path).others}`,
+      words: `${await nothingToRun(spec, path, run, undefined)}${copyWords(spec, path).others}`,
     };
   }
   const file = await realpath(run.bin).catch(() => run.bin);
@@ -1795,12 +1861,12 @@ const probedCopy = async (
  * hub's update answers with an install by the method it came from; none
  * for a copy that runs.
  */
-const nothingToRunStatus = (
+const nothingToRunStatus = async (
   spec: ToolSpec,
   at: Found,
   copy: ToolCopy,
   want: string | undefined
-): ToolStatus | undefined => {
+): Promise<ToolStatus | undefined> => {
   const run = runnable(spec, at.path);
   if (run.kind === "native") {
     return undefined;
@@ -1808,7 +1874,7 @@ const nothingToRunStatus = (
   return {
     id: spec.id,
     state: "failed",
-    detail: `${nothingToRun(spec, at.path, run, at.method?.label)}${copyWords(spec, at.path).others}`,
+    detail: `${await nothingToRun(spec, at.path, run, at.method?.label)}${copyWords(spec, at.path).others}`,
     ...(at.method ? { method: at.method.label } : {}),
     copy,
     ...(want ? { wants: { version: want, orNewer: false } } : {}),
@@ -1838,7 +1904,7 @@ const probeTool = async (
   // A copy that says no version because it has nothing to run says why.
   const cantRun = version
     ? undefined
-    : nothingToRunStatus(spec, at, copy, want);
+    : await nothingToRunStatus(spec, at, copy, want);
   return cantRun ?? (await copyStatus(spec, at, version, copy, want));
 };
 
@@ -2219,8 +2285,9 @@ const noMethod = (spec: ToolSpec, { unmet, pin }: Unmet): ToolStatus => {
 };
 
 /**
- * Runs a method: whether it exited 0, and the tail of what it said (its
- * errors first when it failed). An updater can exit 0 and change nothing
+ * Runs a method: whether it exited 0 (and, for bun, counted no package that
+ * failed, {@link saysFailed}), and the tail of what it said (its errors
+ * first when it failed). An updater can exit 0 and change nothing
  * (Claude Code's `claude update` on a Homebrew install says "Claude is up to
  * date!"), so its words are kept either way.
  */
@@ -2263,8 +2330,11 @@ const runMethod = async (
   }
   const out = Bun.stripANSI(ran.value.stdout).trim();
   const err = Bun.stripANSI(ran.value.stderr).trim();
-  if (ran.value.code === 0) {
-    return { ok: true, said: tail(out || err) };
+  const ok =
+    ran.value.code === 0 &&
+    !(bunPackage(method) && [out, err].some(saysFailed));
+  if (ok) {
+    return { ok, said: tail(out || err) };
   }
   // A failure keeps what the installer said, its errors first, whole up to
   // a bound: the line that says why is often not among the last.
@@ -2274,6 +2344,97 @@ const runMethod = async (
       failedOutput([err, out].filter(Boolean).join("\n")) ||
       `exited ${ran.value.code}`,
   };
+};
+
+/**
+ * {@link runMethod}, and for bun the links it leaves held to the package it
+ * put on. bun never replaces a link in its global bin dir that points
+ * outside its global dir (bun-global.ts), so the PATH would keep the copy
+ * behind it through every install after. Once the package is in the global
+ * dir at `version`:
+ * - a link to the same package in some other `node_modules` (`stray`) goes,
+ *   and bun runs again and links its own copy: bun's bin dir, a package
+ *   manager's copy of the package this install is of, and what every bun
+ *   before 1.4.4 did. The copy it pointed at stays, and the link is put
+ *   back when bun leaves none;
+ * - anything else at a bin's name is someone's own, left as it is, and the
+ *   install says which path to move.
+ */
+const putOn = async (
+  spec: ToolSpec,
+  method: ToolInstallMethod,
+  version: string | undefined
+): Promise<{ ok: boolean; said: string }> => {
+  const ran = await runMethod(spec, method, version);
+  const pkg = bunPackage(method);
+  if (!pkg) {
+    return ran;
+  }
+  const global = await bunGlobal();
+  const own = await bunCopy(global, pkg);
+  if (!own || own.version !== version) {
+    return ran;
+  }
+  const taken = (path: string, to: string | undefined) => ({
+    ok: false,
+    said: toolWords.bunLinkTaken(
+      spec.name,
+      version,
+      shownPath(path),
+      to && shownPath(to)
+    ),
+  });
+  const strays: { copy: string; path: string; target: string }[] = [];
+  for (const bin of Object.keys(own.bins)) {
+    const path = join(global.bin, bin);
+    const link = bunLink(path, pkg, global);
+    if (link.kind === "foreign") {
+      return taken(path, link.to);
+    }
+    if (link.kind === "stray") {
+      strays.push({ ...link, path });
+    }
+  }
+  if (strays.length === 0) {
+    return ran;
+  }
+  const removed: typeof strays = [];
+  try {
+    for (const stray of strays) {
+      const kept = await unlink(stray.path).then(
+        () => undefined,
+        (error: unknown) =>
+          error instanceof Error ? error.message : String(error)
+      );
+      if (kept !== undefined) {
+        return {
+          ok: false,
+          said: toolWords.bunLinkKept(
+            spec.name,
+            version,
+            shownPath(stray.path),
+            shownPath(stray.copy),
+            kept
+          ),
+        };
+      }
+      removed.push(stray);
+      console.info(
+        `[tools] ${spec.name}: ${shownPath(stray.path)} linked to ${shownPath(stray.copy)}, not to what bun installed, so bun links it again`
+      );
+    }
+    const again = await runMethod(spec, method, version);
+    const unlinked = strays.find(
+      ({ path }) => bunLink(path, pkg, global).kind !== "bun"
+    );
+    return again.ok && unlinked ? taken(unlinked.path, unlinked.copy) : again;
+  } finally {
+    for (const { path, target } of removed) {
+      if (bunLink(path, pkg, global).kind === "none") {
+        await symlink(target, path);
+      }
+    }
+  }
 };
 
 /**
@@ -2432,9 +2593,12 @@ const runInstall = async (
   { newest }: InstallAsk,
   began: number
 ): Promise<ToolStatus> => {
-  const ran = await runMethod(spec, method, version);
+  const ran = await putOn(spec, method, version);
   const probed = await probeTool(spec, version ?? spec.exactVersion);
-  if (probed.state === "installed") {
+  // A copy that runs is no proof bun's install landed: the PATH can find
+  // another one ({@link putOn}).
+  const unlanded = bunPackage(method) !== undefined && !ran.ok;
+  if (probed.state === "installed" && !unlanded) {
     // The copy this install left is CawCo's from now on.
     const landed = {
       ...probed,

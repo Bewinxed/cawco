@@ -82,15 +82,17 @@ export interface ToolInstallMethod {
  * Where an install method leaves a tool, read from the binary the PATH finds
  * and the file it resolves to:
  * - `npm-global`: the file is under `npm root -g`;
- * - `bun-global`: the file is in a package of bun's global dir, and the PATH
- *   finds it through bun's global bin dir or beside the global dir's lockfile;
+ * - `bun-global`: the file is in bun's global dir, or the PATH finds it by a
+ *   link in bun's global bin dir to the npm package `package`, in that
+ *   global dir or a stray copy in another `node_modules`, which an install
+ *   with bun links to its own copy again;
  * - `dir`: the binary or its file is under `path` (`~` expanded);
  * - `brew`: the file is in Homebrew's Cellar under the formula `formula`'s
  *   own dir, or in its Caskroom under the cask of that name.
  */
 export type ToolFootprint =
   | { kind: "brew"; formula: string }
-  | { kind: "bun-global" }
+  | { kind: "bun-global"; package: string }
   | { kind: "dir"; path: string }
   | { kind: "npm-global" };
 
@@ -648,7 +650,7 @@ export const TOOL_CATALOG: ToolSpec[] = [
         label: "bun",
         platforms: ["linux", "darwin"],
         needs: "bun",
-        footprint: { kind: "bun-global" },
+        footprint: { kind: "bun-global", package: "@opencode/cli" },
         command: "bun install -g --trust @opencode/cli@{version}",
         pinnedCommand: "bun install -g --trust @opencode/cli@{version}",
       },
@@ -763,7 +765,7 @@ export const TOOL_CATALOG: ToolSpec[] = [
         label: "bun",
         platforms: ["linux", "darwin"],
         needs: "bun",
-        footprint: { kind: "bun-global" },
+        footprint: { kind: "bun-global", package: "@openai/codex" },
         command:
           "bun install -g --trust @openai/codex@{version} @openai/codex-{platform}@npm:@openai/codex@{version}-{platform}",
         pinnedCommand:
