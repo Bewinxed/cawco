@@ -9,8 +9,13 @@ export const filesWords = {
   noAttachmentsMatch: (query: string) => `No attachments match “${query}”`,
   cantReadArtifacts: "Couldn't read this session's artifacts",
   cantReadAttachments: "Couldn't read this session's attachments",
-  /** The Artifacts head's switch, and its two ways: each its icon, its name the travelling label (motion/Rail). */
-  artifactsView: "Show artifacts as",
+  artifacts: "Artifacts",
+  attachments: "Attachments",
+  /** A list's head's switch, and its two ways: each its icon, its name the travelling label (motion/Rail). */
+  showAs: {
+    artifacts: "Show artifacts as",
+    attachments: "Show attachments as",
+  },
   thumbnails: "Thumbnails",
   list: "List",
 };
