@@ -702,8 +702,10 @@
       </div>
     {/if}
     {#if advice}
+      <!-- In the composer at a desk's width the parked card reads its
+           reason beside the card (transcript/ParkedPrompt, `ask-columns`). -->
       <p
-        class="max-w-measure text-pretty wrap-anywhere text-tx-2 type-body"
+        class="max-w-measure text-pretty wrap-anywhere text-tx-2 type-body group-data-bare/card:@phone/ask:hidden"
         data-slot="why"
       >
         <Words text={advice} />

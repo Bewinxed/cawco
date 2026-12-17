@@ -655,8 +655,15 @@
   let body = $state<HTMLElement | null>(null);
   /** What is read before the answer (a question's context, a permission's command and change, a browser ask's reason): it gives way first, and scrolls by itself. */
   let read = $state<HTMLElement | null>(null);
+  /** The question with its every answer, which stands beside what is read on a desk (theme.css `ask-columns`). */
+  let answerPart = $state<HTMLElement | null>(null);
+  /** The card's foot, under the answer. */
+  let foot = $state<HTMLElement | null>(null);
   const needs = askNeeds(
-    () => (card && body && !seated ? { card, body, read } : null),
+    () =>
+      card && body && !seated
+        ? { card, body, read, answer: answerPart, foot }
+        : null,
     // The question it shows, its own-words field, the line under its buttons, the command opened whole.
     () => [current, otherAt, waiting, commandOpen]
   );
@@ -802,6 +809,7 @@
      (2.01px, 0.39px), then none. -->
 {#snippet title(text: string)}
   <h2
+    data-ask-title
     class={[
       partInset,
       seated ? "mb-items" : "pt-inset",
@@ -867,12 +875,18 @@
      stands in it, its title on top, its foot on the pill's top edge, and a
      long ask scrolls between the two. As tall as the room over the pill
      allows, and at most 40% of the composer's column or what its answer
-     needs, up to 60% (`max-h-ask-room`). -->
+     needs, up to 60% (`max-h-ask-room`). A question with context, on a
+     desk, stands in two columns: its context beside the question and its
+     every answer (`ask-columns`). -->
 <section
   data-prompt-shown={shown || undefined}
+  data-reads={(questions && !!questions[current]?.context?.trim()) || undefined}
   data-slot="hitl"
   aria-label={cardLabel}
-  class={["group/hitl flex flex-col", seated ? "pt-items" : "max-h-ask-room"]}
+  class={[
+    "group/hitl flex flex-col",
+    seated ? "pt-items" : "max-h-ask-room ask-columns",
+  ]}
   style:--ask-answer={needs.answer}
   style:--ask-read={needs.read}
   ontouchcancel={() => {
@@ -994,6 +1008,7 @@
          Answer's never meet (DESIGN.md, The 44 Touch Rule). -->
     <div
       data-slot="body"
+      data-ask-body
       class={[
         partInset,
         bodyScroll,
@@ -1007,17 +1022,16 @@
       <!-- Several questions are answered one at a time, each with its own
            context: a pick brings up the next, Back the one before. -->
       {#key current}
-        {@const qi = current}
-        {@const q = questions[qi]}
-        {@const own = q.options.length}
-        {@const list = listed(q)}
+        {@const q = questions[current]}
         {#if q.context?.trim()}
           <!-- What the person needs to answer, over the question it is for,
                in the transcript's own words (MessageBody). It gives way
                first: long, it scrolls in what the question and its options
-               leave of the card (`readScroll`). -->
+               leave of the card (`readScroll`); on a desk it stands beside
+               them, over the card's whole height (`ask-columns`). -->
           <div
             bind:this={read}
+            data-ask-read
             data-slot="context"
             class={["min-w-0", readScroll]}
             {@attach turned}
@@ -1025,29 +1039,37 @@
             <MessageBody source={q.context} />
           </div>
         {/if}
-        <div
-          class={[
-            "flex min-w-0 items-baseline justify-between gap-items",
-            q.context?.trim() && "mt-items",
-          ]}
-          {@attach turned}
-        >
-          <p
-            data-slot="lede"
-            class="min-w-0 type-body text-tx max-w-measure wrap-anywhere text-pretty"
-            id="{claimId}-q{qi}"
+      {/key}
+      <div
+        bind:this={answerPart}
+        data-ask-answer
+        class={["min-w-0", questions[current]?.context?.trim() && "mt-items"]}
+      >
+        {#key current}
+          {@const qi = current}
+          {@const q = questions[qi]}
+          {@const own = q.options.length}
+          {@const list = listed(q)}
+          <div
+            class="flex min-w-0 items-baseline justify-between gap-items"
+            {@attach turned}
           >
-            {q.question}
-          </p>
-          {#if questions.length > 1}
-            <span
-              class="flex-none type-meta text-tx-2 tabular-nums"
-              data-slot="question-count"
-              >{elementAskWords.count(qi + 1, questions.length)}</span
+            <p
+              data-slot="lede"
+              class="min-w-0 type-body text-tx max-w-measure wrap-anywhere text-pretty"
+              id="{claimId}-q{qi}"
             >
-          {/if}
-        </div>
-        <!-- An option's words and keycap: in a list, the label and the
+              {q.question}
+            </p>
+            {#if questions.length > 1}
+              <span
+                class="flex-none type-meta text-tx-2 tabular-nums"
+                data-slot="question-count"
+                >{elementAskWords.count(qi + 1, questions.length)}</span
+              >
+            {/if}
+          </div>
+          <!-- An option's words and keycap: in a list, the label and the
              description under it on the row's text keyline, and the keycap
              at the row's end on the label's first line (the option row's
              `option-end`); in a chip row the same order, the keycap ending
@@ -1057,59 +1079,60 @@
              option's label shrinks with its chip and wraps inside it. Under
              a finger there is no key to press, so no keycap: the words take
              the row. -->
-        {#snippet face(digit: number, label: string, description?: string)}
-          <!-- An option the agent marks "(Recommended)" (Claude Code's
+          {#snippet face(digit: number, label: string, description?: string)}
+            <!-- An option the agent marks "(Recommended)" (Claude Code's
                convention, in the label it answers with) shows the kit's
                Recommended badge after its name instead; its answer is the
                label as it came. -->
-          {@const recommended = RECOMMENDED_MARK.test(label)}
-          {@const name = optionName(label)}
-          {#if list}
-            <span class="block min-w-0"
-              ><span
-                data-slot="opt-label"
-                class="flex min-w-0 flex-wrap items-baseline gap-x-items wrap-anywhere text-pretty"
-                ><span class="min-w-0">{name}</span>{#if recommended}<Badge
-                    variant="brand"
-                    ><span>{decisionsWords.recommended}</span></Badge
+            {@const recommended = RECOMMENDED_MARK.test(label)}
+            {@const name = optionName(label)}
+            {#if list}
+              <span class="block min-w-0"
+                ><span
+                  data-slot="opt-label"
+                  class="flex min-w-0 flex-wrap items-baseline gap-x-items wrap-anywhere text-pretty"
+                  ><span class="min-w-0">{name}</span>{#if recommended}<Badge
+                      variant="brand"
+                      ><span>{decisionsWords.recommended}</span></Badge
+                    >{/if}</span
+                >{#if description}<span
+                    data-slot="opt-desc"
+                    class="block type-meta text-tx-2 wrap-anywhere text-pretty"
+                    >{description}</span
                   >{/if}</span
-              >{#if description}<span
-                  data-slot="opt-desc"
-                  class="block type-meta text-tx-2 wrap-anywhere text-pretty"
-                  >{description}</span
-                >{/if}</span
-            ><span class="mark-cell coarse:hidden" data-slot="option-end"
-              ><Kbd data-box look="keycap" reach="keyboard">{digit}</Kbd></span
-            >
-          {:else}
-            <span
-              data-slot="opt-label"
-              class="min-w-0 wrap-anywhere text-pretty">{name}</span
-            >{#if recommended}<Badge variant="brand"
-                ><span>{decisionsWords.recommended}</span></Badge
-              >{/if}<span class="mark-icon coarse:hidden" data-box
-              ><Kbd data-box look="keycap">{digit}</Kbd></span
-            >
-          {/if}
-        {/snippet}
-        {#if onScreen}
-          <!-- Answered on the screen it asks about (below). -->
-        {:else if own === 0}
-          <!-- A question with no options: its answer is the reader's own
+              ><span class="mark-cell coarse:hidden" data-slot="option-end"
+                ><Kbd data-box look="keycap" reach="keyboard">{digit}</Kbd
+                ></span
+              >
+            {:else}
+              <span
+                data-slot="opt-label"
+                class="min-w-0 wrap-anywhere text-pretty">{name}</span
+              >{#if recommended}<Badge variant="brand"
+                  ><span>{decisionsWords.recommended}</span></Badge
+                >{/if}<span class="mark-icon coarse:hidden" data-box
+                ><Kbd data-box look="keycap">{digit}</Kbd></span
+              >
+            {/if}
+          {/snippet}
+          {#if onScreen}
+            <!-- Answered on the screen it asks about (below). -->
+          {:else if own === 0}
+            <!-- A question with no options: its answer is the reader's own
                words, so the field "Other" opens stands open in the
                options' place, the question's one tab stop. -->
-          <Input
-            data-open-answer
-            aria-label={askWords.yourAnswerTo(q.question)}
-            class="mt-items"
-            disabled={!answerable}
-            oninput={(event) => writeOther(q, event.currentTarget.value)}
-            onkeydown={ownEnter}
-            placeholder={askWords.yourAnswer}
-            value={others[q.question] ?? ""}
-          />
-        {:else}
-          <!-- The question's one tab stop. The options are the
+            <Input
+              data-open-answer
+              aria-label={askWords.yourAnswerTo(q.question)}
+              class="mt-items"
+              disabled={!answerable}
+              oninput={(event) => writeOther(q, event.currentTarget.value)}
+              onkeydown={ownEnter}
+              placeholder={askWords.yourAnswer}
+              value={others[q.question] ?? ""}
+            />
+          {:else}
+            <!-- The question's one tab stop. The options are the
              kit's option group (ui/option-group: a row of option chips, or
              in the list form one full-width row per option: its mark in the
              lead column, the words in the rest, which may shrink to nothing
@@ -1118,81 +1141,82 @@
              flush in a scroller that clips (the body), so each option's
              ring sits on its own border box (The One Ring Rule), as the
              kit's option draws it. The card only sets where it sits. -->
-          <OptionGroup
-            aria-labelledby="{claimId}-q{qi}"
-            class="mt-items"
-            layout={list ? "list" : "chips"}
-            multiple={q.multiSelect}
-            onenter={goOn}
-            {@attach turned}
-            bind:value={
-              () => pressedOf(q, qi),
-              (labels) =>
-                q.multiSelect
-                  ? setMulti(qi, labels)
-                  : setSingle(qi, labels.find((l) => l !== OTHER) ?? "")
-            }
-          >
-            {#each q.options as opt, i (opt.label)}
-              <OptionGroupItem
-                digit={i < 9 ? i + 1 : undefined}
-                value={opt.label}
-              >
-                {@render face(i + 1, opt.label, opt.description?.trim())}
-              </OptionGroupItem>
-            {/each}
-            <!-- The reader's own answer, written in the field it opens. -->
-            {#if own < 9}
-              <OptionGroupItem
-                digit={own + 1}
-                onclick={(event) => pressOther(event, qi)}
-                value={OTHER}
-              >
-                {@render face(own + 1, "Other")}
-              </OptionGroupItem>
-            {/if}
-          </OptionGroup>
-          {#if otherAt === qi}
-            <!-- The reader's own answer, a field under the choices it stands
+            <OptionGroup
+              aria-labelledby="{claimId}-q{qi}"
+              class="mt-items"
+              layout={list ? "list" : "chips"}
+              multiple={q.multiSelect}
+              onenter={goOn}
+              {@attach turned}
+              bind:value={
+                () => pressedOf(q, qi),
+                (labels) =>
+                  q.multiSelect
+                    ? setMulti(qi, labels)
+                    : setSingle(qi, labels.find((l) => l !== OTHER) ?? "")
+              }
+            >
+              {#each q.options as opt, i (opt.label)}
+                <OptionGroupItem
+                  digit={i < 9 ? i + 1 : undefined}
+                  value={opt.label}
+                >
+                  {@render face(i + 1, opt.label, opt.description?.trim())}
+                </OptionGroupItem>
+              {/each}
+              <!-- The reader's own answer, written in the field it opens. -->
+              {#if own < 9}
+                <OptionGroupItem
+                  digit={own + 1}
+                  onclick={(event) => pressOther(event, qi)}
+                  value={OTHER}
+                >
+                  {@render face(own + 1, "Other")}
+                </OptionGroupItem>
+              {/if}
+            </OptionGroup>
+            {#if otherAt === qi}
+              <!-- The reader's own answer, a field under the choices it stands
                in for, before the card's actions: the kit's field, on the
                step under the choices. -->
-            <Input
-              data-other
-              aria-label={askWords.yourAnswerTo(q.question)}
-              class="mt-items"
-              disabled={!answerable}
-              oninput={(event) => writeOther(q, event.currentTarget.value)}
-              onkeydown={otherKey}
-              placeholder={askWords.yourAnswer}
-              value={others[q.question] ?? ""}
-              bind:ref={otherField}
-            />
+              <Input
+                data-other
+                aria-label={askWords.yourAnswerTo(q.question)}
+                class="mt-items"
+                disabled={!answerable}
+                oninput={(event) => writeOther(q, event.currentTarget.value)}
+                onkeydown={otherKey}
+                placeholder={askWords.yourAnswer}
+                value={others[q.question] ?? ""}
+                bind:ref={otherField}
+              />
+            {/if}
           {/if}
+        {/key}
+        {#if onScreen}
+          <Button
+            class="mt-items self-start"
+            label={elementAskWords.answerOnScreen}
+            onclick={() => openScreen(onScreen.artifact)}
+            pending={opening}
+            size="sm"
+            {primary}
+          />
         {/if}
-      {/key}
-      {#if onScreen}
-        <Button
-          class="mt-items self-start"
-          label={elementAskWords.answerOnScreen}
-          onclick={() => openScreen(onScreen.artifact)}
-          pending={opening}
-          size="sm"
-          {primary}
-        />
-      {/if}
-      <!-- Whether work waits on the answer: what is paused until it, or
+        <!-- Whether work waits on the answer: what is paused until it, or
            what the agent went ahead with meanwhile (core
            permission-presentation.ts `stanceOf`, the words the push
            carries), once for the whole ask, in the permission card's
            detail style. -->
-      {#if presentation.detail}
-        <p
-          data-slot="detail"
-          class="mt-items type-body text-tx-2 whitespace-pre-line wrap-anywhere text-pretty"
-        >
-          {presentation.detail}
-        </p>
-      {/if}
+        {#if presentation.detail}
+          <p
+            data-slot="detail"
+            class="mt-items type-body text-tx-2 whitespace-pre-line wrap-anywhere text-pretty"
+          >
+            {presentation.detail}
+          </p>
+        {/if}
+      </div>
     </div>
     <!-- The answer row, only when it holds something: a card the press
          answers ends on its options, the card's padding under them. Under a
@@ -1202,10 +1226,12 @@
     {#if !pressAnswers || waiting}
       <div
         data-slot="foot"
+        data-ask-foot
         class={[
           footRow,
           "opacity-0 blur-(length:--spacing) transition-fade-blur motion-safe:translate-y-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
         ]}
+        bind:this={foot}
         style:--part-delay={staggered(2)}
       >
         {#if !(pressAnswers || onScreen)}

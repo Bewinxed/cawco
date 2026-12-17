@@ -3,7 +3,9 @@
  * (theme.css `--spacing-ask-room`). The card stands at its share of the
  * composer's column, so the conversation stays in view over it, and what is
  * read scrolls in what its answer leaves; it passes that share only by what
- * is measured here, and never the most a card takes (`--pane-most`).
+ * is measured here, and never the most a card takes (`--pane-most`). In two
+ * columns (theme.css `ask-columns`, `--spacing-ask-room-wide`) what is read
+ * stands beside the answer, and each says its whole height.
  */
 import { frameObserver } from "#lib/platform/frame-observer.js";
 import { track } from "#lib/platform/track.js";
@@ -14,9 +16,13 @@ const LINES = 3;
 const PEEK = 2;
 
 export interface AskParts {
+  /** The question with its every answer: its own column where it stands beside what is read (theme.css `ask-columns`). */
+  answer?: HTMLElement | null;
   /** Between the card's title and its foot, which stand whatever it holds. */
   body: HTMLElement;
   card: HTMLElement;
+  /** The card's foot under the answer, in two columns. */
+  foot?: HTMLElement | null;
   /** What is read before the answer, which gives way first and scrolls by itself. */
   read?: HTMLElement | null;
   /** The last of the body the answer needs in view; what is under it scrolls. All of it when left out. */
@@ -32,15 +38,24 @@ const endOf = (node: HTMLElement, body: HTMLElement): number => {
   );
 };
 
-const needsOf = ({ card, body, read, through }: AskParts) => {
+const needsOf = ({ card, body, read, through, answer, foot }: AskParts) => {
   const around = card.offsetHeight - body.offsetHeight;
+  // Two columns: the answer's column and its foot under the title, and what
+  // is read beside them, each its whole height (the body spans the foot's
+  // row, so `around` is the title's).
+  if (answer && read && getComputedStyle(card).display === "grid") {
+    return {
+      answer: around + answer.scrollHeight + (foot?.offsetHeight ?? 0),
+      read: around + read.scrollHeight,
+    };
+  }
   if (through) {
     const { lineHeight, paddingBottom } = getComputedStyle(body);
     const end = Math.ceil(endOf(through, body));
-    const foot = Number.parseFloat(paddingBottom);
-    const rest = Math.max(0, body.scrollHeight - foot - end);
+    const bodyFoot = Number.parseFloat(paddingBottom);
+    const rest = Math.max(0, body.scrollHeight - bodyFoot - end);
     return {
-      answer: around + end + foot,
+      answer: around + end + bodyFoot,
       read: Math.min(rest, PEEK * Number.parseFloat(lineHeight)),
     };
   }
@@ -77,8 +92,10 @@ export function askNeeds(parts: () => AskParts | null, on: () => unknown) {
     measure();
     const sizes = frameObserver(measure);
     sizes.observe(standing.card);
-    if (standing.through) {
-      sizes.observe(standing.through);
+    for (const part of [standing.through, standing.answer, standing.read]) {
+      if (part) {
+        sizes.observe(part);
+      }
     }
     return () => sizes.disconnect();
   });
