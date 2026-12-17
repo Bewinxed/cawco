@@ -90,6 +90,7 @@
 <div
   class={cn("lift", alertVariants({ variant, surface }), className)}
   data-slot="alert"
+  data-words
   role="alert"
   bind:this={ref}
   {...restProps}

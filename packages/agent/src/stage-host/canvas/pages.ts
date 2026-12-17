@@ -55,12 +55,12 @@ import {
   type StageLaid,
   type StageReach,
   type StageReached,
-  scrollTurns,
   stageLoadOf,
   stageReachOf,
   stageRoomOf,
 } from "@cawco/core/stage-graph";
 import { groundOfPage } from "./ground";
+import { personScroll } from "./person-scroll";
 
 /** The one state each page is, by its export: shown by the page's own name (`display`). */
 const PAGE_STORY = "Page";
@@ -316,8 +316,9 @@ function hearPage(): void {
   if (!page) {
     return;
   }
-  const scrolled = scrollTurns((down) => tell(STAGE_SCROLLED, { down }));
-  page.addEventListener("scroll", () => scrolled(page.scrollY), {
+  const person = personScroll((down) => tell(STAGE_SCROLLED, { down }));
+  person.hear(page.document);
+  page.addEventListener("scroll", () => person.scrolled(page.scrollY), {
     passive: true,
   });
   // A sheet the page adds later is drawn in the picked scheme too.

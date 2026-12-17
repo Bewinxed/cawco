@@ -76,7 +76,7 @@ export class StageLink {
   fault = $state<StageFault | null>(null);
   /** Each page that said it is ready: a new one holds no drawing, so the graph reaches its state again. */
   loads = $state(0);
-  /** The drawing's page last scrolled down (`cawco:stage-scrolled`): the tools over its foot step aside; a scroll up or a press brings them back. */
+  /** The drawing's page last scrolled down by the person's hand (`cawco:stage-scrolled`): the tools over its foot step aside; a scroll up, a tap or a new page brings them back. */
   scrolledDown = $state(false);
   /** Presses the page heard (`cawco:press`): each closes the graph's open layers, a press on the stage being outside them. */
   presses = $state(0);
@@ -364,6 +364,7 @@ export class StageLink {
     this.#drawing = null;
     this.differences = null;
     this.time = null;
+    this.scrolledDown = false;
     this.loads += 1;
   }
 

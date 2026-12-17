@@ -113,7 +113,6 @@ import {
   type StageReached,
   type StageReveal,
   type StateRef,
-  scrollTurns,
   shownName,
   stageCompareOf,
   stageDialsOf,
@@ -196,6 +195,7 @@ import {
   untilSettled,
   type View,
 } from "./page";
+import { personScroll } from "./person-scroll";
 import { type RealUser, realUserEvent } from "./real-input";
 import {
   answerMoves,
@@ -832,12 +832,12 @@ export function bootStage(
   // whose top stands under the head (a whole screen's, which scrolls
   // inside itself beneath it, page-style.ts). The scroll edge effect under
   // the panel's floating head shows once either has left its top, clear at
-  // rest; and which way it scrolled is said once it turns past a dead
-  // zone: the panel's tools over the drawing's foot leave on the way down
-  // and come back on the way up. Heard in the capture phase, where an
+  // rest; and which way the person scrolled it is said once it turns past
+  // a dead zone (person-scroll.ts): the panel's tools over the drawing's
+  // foot leave on the way down and come back on the way up. Heard in the capture phase, where an
   // element's scroll, which never bubbles, passes the document too.
   {
-    const scrolled = scrollTurns((down) => tell(STAGE_SCROLLED, { down }));
+    const person = personScroll((down) => tell(STAGE_SCROLLED, { down }));
     /** The drawing's scrollers under the head that stand scrolled from their top. */
     const awayUnder = new Set<Element>();
     const root = document.documentElement;
@@ -867,19 +867,19 @@ export function bootStage(
         "cawco-stage-scrolled",
         whole.scrollTop > 0 || awayUnder.size > 0
       );
-      scrolled(at.scrollTop);
+      person.scrolled(at.scrollTop);
     };
     // The page's own scroll, and a scroller's of the drawing's in its width's document.
-    document.addEventListener("scroll", heardScroll, {
-      capture: true,
-      passive: true,
-    });
+    const hear = (doc: Document) => {
+      person.hear(doc);
+      doc.addEventListener("scroll", heardScroll, {
+        capture: true,
+        passive: true,
+      });
+    };
+    hear(document);
     page.ready.then(
-      ({ doc }) =>
-        doc.addEventListener("scroll", heardScroll, {
-          capture: true,
-          passive: true,
-        }),
+      ({ doc }) => hear(doc),
       () => undefined
     );
   }

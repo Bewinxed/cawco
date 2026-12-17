@@ -621,6 +621,24 @@
   ) {
     touch-action: manipulation;
   }
+  /* A long press on the app's own frame (its bar and the room under it, its
+     sidebar, its lists of rows, a group's tabs: each marked `data-chrome`;
+     a scrim) is no selection: iOS starts one from the box under the finger,
+     its empty part too, and drew it over every nesting line of the list
+     under an empty bar, the lines being the boxes with nothing else to
+     refuse it. What in it a person copies (a page, a failure, a step to
+     run) is marked `data-words`. The lines refuse it wherever a tree
+     stands. */
+  :where([data-chrome], [data-rail-sheet], [data-kit-scrim], [data-tree-line]) {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  :where([data-words]) {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
+  }
   /* A long press on a control is no selection: iOS selected a button's
      label, or offered its callout, where a native control does neither.
      Controls only; what a page says (a message, a path, an error) stays
@@ -658,6 +676,11 @@
      (`--ease-keyboard`), so the box rides it. */
   [data-safe-bottom] {
     --safe-bottom: env(safe-area-inset-bottom);
+  }
+  /* In a conversation's sheet that stands on its composer (SideSheet), the
+     foot is the composer's top: no home indicator is there. */
+  [data-floor="composer"] [data-safe-bottom] {
+    --safe-bottom: 0px;
   }
   [data-safe-bottom][data-on-keyboard] {
     --safe-bottom: var(--keyboard-overlap);

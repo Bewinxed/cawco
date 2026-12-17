@@ -29,8 +29,9 @@
  * bar floats over a group's tab row or hosts its tabs, and the foot the
  * shell's ground, or the pane's there (a narrow or portrait screen
  * hosting keeps the shell's at both); a scrim lays the page's background
- * over each edge at its share (scrim-mix); a bottom sheet is the foot; a
- * side sheet is both edges (bg), the phone's sidebar both (sidebar).
+ * over each edge at its share (scrim-mix); a bottom sheet is the foot, in
+ * its own ground; a side sheet is both edges (bg), the phone's sidebar both
+ * (sidebar).
  *
  *   bun run screen-edges
  *   bun scripts/screen-edges.ts --check   (part of `bun run check`: writes
@@ -163,6 +164,10 @@ const GROUND = onTheme(groundAt(0));
 const PANE = onTheme(groundAt(1));
 /** The shelf a group's tabs stand on: a step down from the pane's ground. */
 const SHELF = onTheme(`light-dark(${dayCss(1)}, ${nightCss(0)})`);
+/** A kit bottom sheet's: a float over the shell (drawer-content `before:surface`). */
+const SHEET = onTheme(groundAt(2));
+/** A phone's conversation's own sheet: a float in the kit's hosted one (SideSheet `pane-sheet`). */
+const PANE_SHEET = onTheme(groundAt(4));
 /** The phone's sidebar. */
 const SIDEBAR = "var(--color-bg)";
 const BAR_UNDER = ':where([data-bar~="floating"], [data-bar~="hosting"])';
@@ -214,10 +219,9 @@ const rules = [
   // The foot: the shell's ground, or a group's pane where one stands on it.
   rule(["body"], literal(GROUND)),
   ...edge(foot, GROUND, PANE),
-  rule(
-    foot(['[data-kit-sheet~="bottom"]', '[data-kit-sheet~="side"]']),
-    literal(GROUND)
-  ),
+  rule(foot(['[data-kit-sheet~="pane"]']), literal(PANE_SHEET)),
+  rule(foot(['[data-kit-sheet~="bottom"]']), literal(SHEET)),
+  rule(foot(['[data-kit-sheet~="side"]']), literal(GROUND)),
   rule(foot(['[data-kit-sheet~="rail"]']), literal(SIDEBAR)),
 ];
 

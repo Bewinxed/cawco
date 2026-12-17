@@ -60,10 +60,14 @@
    *   - an open scrim (a dialog's, a sheet's, the lightbox's) lays the
    *     page's background over both at the scrim's own share
    *     (effect.scrim-mix): the colour the scrim makes of that edge;
-   *   - a bottom sheet the kit rests on the screen's foot is the bottom
-   *     edge itself, from its first frame (it rises from below the screen,
-   *     so it covers the foot at once) until it is gone: its surface
-   *     (surface-raised);
+   *   - a bottom sheet on the screen's foot (the kit's, or a phone's
+   *     conversation's own, SideSheet) is the bottom edge itself until it
+   *     is gone. Its ground is a step or more up the ladder from where it
+   *     opens, so no one colour is every sheet's: the foot's strip is not
+   *     drawn over it, and the body takes its ground (screen-edges.ts). In
+   *     the page's colour the strip was a dark band under the sheet by
+   *     night (34px, iOS 27.2 Simulator, 2026-12-17), its ground and the
+   *     page's being the one paper by day;
    *   - a side sheet holds part of each edge's width and the scrim the
    *     rest: two colours on one edge, where one strip would paint one of
    *     them over the other. So while one is open the strips are not drawn,

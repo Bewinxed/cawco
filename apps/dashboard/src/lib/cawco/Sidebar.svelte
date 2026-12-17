@@ -897,6 +897,7 @@
      holds it. -->
 <div
   class="steps-in-page isolate flex h-full min-w-0 flex-1 flex-col overflow-hidden text-tx"
+  data-chrome
   bind:this={railEl}
   {@attach highlight({ rows: ROWS })}
 >
