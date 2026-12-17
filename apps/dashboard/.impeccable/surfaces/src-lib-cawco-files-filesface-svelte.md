@@ -17,4 +17,4 @@ The owner's picks for Files (`files/`, its face `FilesFace.svelte`).
 - From the keyboard the list is one Tab stop: Up and Down move through a list, all four arrows through thumbnails, Enter opens.
 - Search is semantic, as the composer's is, over an artifact's title and its words.
 - An artifact opened from Files opens in the session's panel, and Files goes.
-- On a phone Files is the vaul drawer, opened from the sidebar or a swipe from the screen's right edge, with Artifacts and Attachments as tabs.
+- On a phone Files is the session pane's Library tab in its sheet, with Artifacts and Attachments as tabs, one list at a time (owner, 2026-12-17: phone only; a desk keeps both lists in sight).

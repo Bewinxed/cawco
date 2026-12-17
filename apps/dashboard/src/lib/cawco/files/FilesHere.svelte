@@ -33,6 +33,7 @@
     close,
     leave = close,
     picked = close,
+    tabbed = false,
   }: {
     /** The session whose files these are. */
     instanceId: string;
@@ -41,6 +42,8 @@
     picked?: () => void;
     /** Files going as the focus moves into the composer; `close` unless said. */
     leave?: () => void;
+    /** One list at a time, chosen by a switch (FilesList `tabbed`). */
+    tabbed?: boolean;
   } = $props();
 
   const pickKey = $derived(`files-pick:${instanceId}`);
@@ -144,5 +147,6 @@
     onpick={pick}
     onshow={show}
     {pickRefused}
+    {tabbed}
   />
 {/key}

@@ -85,11 +85,13 @@ export const SESSIONS = {
   one: "737fdc24-one-preview",
   mixed: "737fdc24-several",
   carried: "737fdc24-carried",
+  sent: "737fdc24-sent-only",
 } as const;
 const MADE: Record<string, ArtifactSummary[]> = {
   [SESSIONS.one]: ONE,
   [SESSIONS.mixed]: MIXED,
   [SESSIONS.carried]: MIXED,
+  [SESSIONS.sent]: [],
 };
 
 /** The hub's routes Files reads, answered for each session above. */
@@ -101,7 +103,11 @@ export const FILES_HUB: RequestHandler[] = Object.entries(MADE).flatMap(
         HttpResponse.json(made)
       ),
       http.get(`*${hubPath(route.attachments)}`, () =>
-        HttpResponse.json(id === SESSIONS.carried ? CARRIED : NO_ATTACHMENTS)
+        HttpResponse.json(
+          id === SESSIONS.carried || id === SESSIONS.sent
+            ? CARRIED
+            : NO_ATTACHMENTS
+        )
       ),
     ];
   }

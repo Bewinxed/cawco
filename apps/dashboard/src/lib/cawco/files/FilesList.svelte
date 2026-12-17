@@ -13,6 +13,13 @@
    * shows, a sign on its head says how many more, and a press scrolls them
    * into view.
    *
+   * On a phone (`tabbed`) one list stands at a time, the whole of Files'
+   * height, under a switch naming both with their counts (owner, 2026-12-17:
+   * "on mobile in library it should be tabs for artifacts and attachments
+   * not both"). The switch heads the list in its head's place, and
+   * Thumbnails | List stands beside the search. Both lists stay laid out in
+   * one cell, so each keeps its own scroll.
+   *
    * Both lists are the hub's (files.svelte.ts): until one answers it claims
    * nothing (no count, no "nothing" line); past `--duration-loop` its
    * skeleton stands at the real layout's size, and the read arrives over one
@@ -48,6 +55,7 @@
   import fileCardBones from "#lib/components/ui/skeleton/bones/files-artifact-card.bones.json";
   import artifactRowsBones from "#lib/components/ui/skeleton/bones/files-artifact-rows.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
+  import * as Tabs from "#lib/components/ui/tabs/index.js";
   import { IconChevronDown, IconListRows, IconThumbnails } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { failureWords } from "#lib/platform/hub-read.js";
@@ -79,6 +87,7 @@
     type FilesLook,
     type FilesRegion,
     filesLook,
+    filesShown,
     readArtifacts,
     readAttachments,
     searchAttachments,
@@ -93,6 +102,7 @@
     onask,
     onattach,
     pickRefused = null,
+    tabbed = false,
   }: {
     /** The session whose files these are. */
     instanceId: string;
@@ -110,6 +120,8 @@
      * The Work Outlives Its Surface Rule).
      */
     pickRefused?: { reason: string; again: () => unknown } | null;
+    /** One list at a time, chosen by a switch at Files' head: a phone's. */
+    tabbed?: boolean;
   } = $props();
 
   /**
@@ -300,9 +312,13 @@
   const attachmentHits = $derived(
     attachments ? searchAttachments(attachments, words) : []
   );
-  /** A count: the whole, or once a search is answered, how many of the whole match. */
-  const countOf = (shown: number, all: number, searched: boolean) =>
-    searched ? `${shown} of ${all}` : `${all}`;
+  /** A count: the whole, or once a search is answered, how many of the whole match; a tab, half a phone wide, says how many match alone. */
+  const countOf = (shown: number, all: number, searched: boolean) => {
+    if (!searched) {
+      return `${all}`;
+    }
+    return tabbed ? `${shown}` : `${shown} of ${all}`;
+  };
   /** The Earned Count Rule: a head counts only above 0. */
   const artifactsCount = $derived(
     artifacts && artifacts.length > 0
@@ -314,6 +330,14 @@
       ? countOf(attachmentHits.length, attachments.length, !!asked)
       : null
   );
+  /** Each list's count, as its head or its tab says it. */
+  const counts = $derived({
+    artifacts: artifactsCount,
+    attachments: attachmentsCount,
+  });
+  /** The list on show where one stands at a time. */
+  const onShow = $derived(filesShown.of(instanceId));
+  const REGIONS: FilesRegion[] = ["artifacts", "attachments"];
   /** A region's floor: its head and two rows, one, or its own words. */
   const floor = (rows: number) => {
     if (rows >= 2) {
@@ -487,26 +511,67 @@
     </div>
   {:else}
     <div class="flex min-h-0 flex-1 flex-col" out:revealOut>
+      {#if tabbed}
+        <div class="mb-items flex-none px-inset">
+          <Tabs.Root
+            onValueChange={(next) => {
+              const region = REGIONS.find((one) => one === next);
+              if (region) {
+                filesShown.set(instanceId, region);
+              }
+            }}
+            value={onShow}
+          >
+            <Tabs.List aria-label={filesWords.whichList} fill>
+              {#each REGIONS as id (id)}
+                <Tabs.Trigger id="{uid}-{id}" value={id}>
+                  <span>{filesWords[id]}</span>
+                  {#if counts[id]}
+                    <span class="num" data-files-head-count>{counts[id]}</span>
+                  {/if}
+                </Tabs.Trigger>
+              {/each}
+            </Tabs.List>
+          </Tabs.Root>
+        </div>
+      {/if}
       <!-- The finder's own field (FindField), as Jump's. -->
-      <div class="mb-items flex-none px-inset" data-files-search>
-        <FindField
-          aria-label="Search this session's files, by name or by what is in them"
-          autocapitalize="off"
-          autocomplete="off"
-          enterkeyhint="search"
-          onclear={() => {
-            words = "";
-          }}
-          oninput={(event) => {
-            words = event.currentTarget.value;
-          }}
-          placeholder="Search names and contents…"
-          spellcheck="false"
-          type="text"
-          value={words}
-        />
+      <div
+        class="mb-items flex flex-none items-center gap-items px-inset"
+        data-files-search
+      >
+        <div class="min-w-0 flex-auto">
+          <FindField
+            aria-label="Search this session's files, by name or by what is in them"
+            autocapitalize="off"
+            autocomplete="off"
+            enterkeyhint="search"
+            onclear={() => {
+              words = "";
+            }}
+            oninput={(event) => {
+              words = event.currentTarget.value;
+            }}
+            placeholder="Search names and contents…"
+            spellcheck="false"
+            type="text"
+            value={words}
+          />
+        </div>
+        {#if tabbed && counts[onShow]}
+          {@render lookSwitch(onShow)}
+        {/if}
       </div>
-      <!-- The two regions share the panel's height. Each track starts at
+      {#if tabbed}
+        <div
+          class="grid min-h-0 flex-1 grid-cols-1 grid-rows-1"
+          bind:this={regions}
+        >
+          {@render tabPanel("artifacts", artifactsBody)}
+          {@render tabPanel("attachments", attachmentsBody)}
+        </div>
+      {:else}
+        <!-- The two regions share the panel's height. Each track starts at
              its floor (its head and a card, two rows, one, or its own words)
              and grows toward what it holds; the room left is shared out
              evenly between the tracks still growing (grid track sizing), so a
@@ -515,28 +580,45 @@
              phone's, a desk at 200% zoom) the floors are each region's head
              alone, so both heads stay in sight and the rows scroll under
              them. A card's height: a landscape thumbnail and its two lines. -->
-      <div
-        class="grid min-h-0 flex-1 grid-rows-(--region-rows) content-box-start short-window:artifacts-floor-cards:artifacts-min-(--spacing-control-sm) short-window:artifacts-floor-one:artifacts-min-(--spacing-control-sm) short-window:artifacts-floor-two:artifacts-min-(--spacing-control-sm) short-window:attachments-floor-cards:attachments-min-(--seam-head-floor) tall-window:artifacts-floor-cards:artifacts-min-(--cards-floor) tall-window:artifacts-floor-one:artifacts-min-(--row-floor) tall-window:artifacts-floor-two:artifacts-min-(--rows-floor) tall-window:attachments-floor-cards:attachments-min-(--seam-cards-floor) short-window:attachments-floor-one:attachments-min-(--seam-head-floor) short-window:attachments-floor-two:attachments-min-(--seam-head-floor) tall-window:attachments-floor-one:attachments-min-(--seam-row-floor) tall-window:attachments-floor-two:attachments-min-(--seam-rows-floor)"
-        bind:this={regions}
-        {@attach reflow()}
-        data-artifacts-floor={artifactsFloor}
-        data-attachments-floor={attachmentsFloor}
-        style:--region-rows={"minmax(var(--artifacts-min, min-content), auto) minmax(var(--attachments-min, min-content), auto)"}
-        style:--region-seam="var(--spacing-region-seam)"
-        style:--seam-head-floor="var(--spacing-seam-head-floor)"
-        style:--cards-floor={"var(--spacing-files-list-cards-floor)"}
-        style:--rows-floor={"var(--spacing-files-list-rows-floor)"}
-        style:--row-floor={"var(--spacing-files-list-row-floor)"}
-        style:--seam-cards-floor="var(--spacing-seam-cards-floor)"
-        style:--seam-row-floor="var(--spacing-seam-row-floor)"
-        style:--seam-rows-floor="var(--spacing-seam-rows-floor)"
-      >
-        {@render region("artifacts", artifactsCount, artifactsBody)}
-        {@render region("attachments", attachmentsCount, attachmentsBody)}
-      </div>
+        <div
+          class="grid min-h-0 flex-1 grid-rows-(--region-rows) content-box-start short-window:artifacts-floor-cards:artifacts-min-(--spacing-control-sm) short-window:artifacts-floor-one:artifacts-min-(--spacing-control-sm) short-window:artifacts-floor-two:artifacts-min-(--spacing-control-sm) short-window:attachments-floor-cards:attachments-min-(--seam-head-floor) tall-window:artifacts-floor-cards:artifacts-min-(--cards-floor) tall-window:artifacts-floor-one:artifacts-min-(--row-floor) tall-window:artifacts-floor-two:artifacts-min-(--rows-floor) tall-window:attachments-floor-cards:attachments-min-(--seam-cards-floor) short-window:attachments-floor-one:attachments-min-(--seam-head-floor) short-window:attachments-floor-two:attachments-min-(--seam-head-floor) tall-window:attachments-floor-one:attachments-min-(--seam-row-floor) tall-window:attachments-floor-two:attachments-min-(--seam-rows-floor)"
+          bind:this={regions}
+          {@attach reflow()}
+          data-artifacts-floor={artifactsFloor}
+          data-attachments-floor={attachmentsFloor}
+          style:--region-rows={"minmax(var(--artifacts-min, min-content), auto) minmax(var(--attachments-min, min-content), auto)"}
+          style:--region-seam="var(--spacing-region-seam)"
+          style:--seam-head-floor="var(--spacing-seam-head-floor)"
+          style:--cards-floor={"var(--spacing-files-list-cards-floor)"}
+          style:--rows-floor={"var(--spacing-files-list-rows-floor)"}
+          style:--row-floor={"var(--spacing-files-list-row-floor)"}
+          style:--seam-cards-floor="var(--spacing-seam-cards-floor)"
+          style:--seam-row-floor="var(--spacing-seam-row-floor)"
+          style:--seam-rows-floor="var(--spacing-seam-rows-floor)"
+        >
+          {@render region("artifacts", artifactsBody)}
+          {@render region("attachments", attachmentsBody)}
+        </div>
+      {/if}
     </div>
   {/if}
 </div>
+
+<!-- A list on a phone, its tab its name. The one not chosen is unseen and out
+     of reach where it stands, keeping its scroll; the one chosen fades in. -->
+{#snippet tabPanel(id: FilesRegion, body: Snippet)}
+  <div
+    aria-labelledby="{uid}-{id}"
+    class={[
+      "@container col-start-1 row-start-1 flex min-h-0 flex-col ground-here transition-opacity duration-(--duration-fast) ease-out",
+      id !== onShow && "invisible opacity-0",
+    ]}
+    data-files-region={id}
+    role="tabpanel"
+  >
+    {@render body()}
+  </div>
+{/snippet}
 
 <!-- One of the two lists: its head as Caw's panel heads its sections (its
      name in the label role and strong ink, its count in meta after it), what
@@ -544,7 +626,8 @@
      heading, so the heading's name is its own words; then its own scroll.
      The second parts from the first on the house hairline, 1px of the `ui`
      edge, as the resize handles draw it. -->
-{#snippet region(id: FilesRegion, count: string | null, body: Snippet)}
+{#snippet region(id: FilesRegion, body: Snippet)}
+  {@const count = counts[id]}
   <section
     aria-labelledby="{uid}-{id}"
     class="@container flex min-h-0 flex-col ground-here"
@@ -713,7 +796,7 @@
           data-files-wait={artifacts ? undefined : "artifacts"}
           id="{uid}-artifacts-scroll"
           in:reveal
-          {@attach measured("artifacts")}
+          {@attach !tabbed && measured("artifacts")}
         >
           <div class="w-region">
             <SkeletonOf
@@ -777,7 +860,7 @@
           id="{uid}-attachments-scroll"
           in:reveal
           style:--card-min="var(--spacing-artifact-card-min)"
-          {@attach measured("attachments")}
+          {@attach !tabbed && measured("attachments")}
         >
           <!-- It waits as the artifacts do: one file card's bones, a copy a
                column in the cards' own grid, or the rows'. -->

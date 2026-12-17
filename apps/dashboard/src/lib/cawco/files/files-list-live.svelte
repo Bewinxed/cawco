@@ -7,12 +7,19 @@
    */
   import { startPageWorkspace } from "../fixtures/page-workspace";
   import FilesList from "./FilesList.svelte";
-  import { type FilesLook, filesLook } from "./files.svelte";
+  import {
+    type FilesLook,
+    type FilesRegion,
+    filesLook,
+    filesShown,
+  } from "./files.svelte";
 
   let {
     session,
     view = "thumbnails",
     whole = false,
+    tabbed = false,
+    shown = "artifacts",
   }: {
     /** The session whose Files these are (files-fixture `SESSIONS`). */
     session: string;
@@ -20,6 +27,10 @@
     view?: FilesLook;
     /** Files at the height of all it holds, every card in sight, its regions scrolling nowhere. */
     whole?: boolean;
+    /** One list at a time under a switch, as the phone's sheet shows Files. */
+    tabbed?: boolean;
+    /** The list the switch was left on. */
+    shown?: FilesRegion;
   } = $props();
   // The page's workspace started as the app starts it, before FilesList
   // reads a conversation.
@@ -27,6 +38,7 @@
   $effect.pre(() => {
     filesLook.set("artifacts", view);
     filesLook.set("attachments", view);
+    filesShown.set(session, shown);
   });
   const none = () => undefined;
 </script>
@@ -38,5 +50,6 @@
     onattach={none}
     onpick={none}
     onshow={none}
+    {tabbed}
   />
 </div>
