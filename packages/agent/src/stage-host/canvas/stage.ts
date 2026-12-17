@@ -178,7 +178,6 @@ import {
   type Column,
   canvasOf,
   detailsOf,
-  FORCED,
   fixingLine,
   frameTick,
   land,
@@ -194,7 +193,6 @@ import {
   untilSettled,
   type View,
 } from "./page";
-import { allClass } from "./pseudo";
 import { type RealUser, realUserEvent } from "./real-input";
 import {
   answerMoves,
@@ -466,13 +464,14 @@ function markDrawing(
   body: HTMLElement,
   target: Target,
   scheme: Column["scheme"],
-  width: number | null
+  width: number | null,
+  interaction: Interaction = "rest"
 ): void {
   const { section, story } = target;
   body.dataset.cawcoStory = story.name;
   body.dataset.cawcoFile = section.file;
   body.dataset.cawcoSource = `${section.file}:${story.line}:${story.column}`;
-  body.dataset.cawcoInteraction = "rest";
+  body.dataset.cawcoInteraction = interaction;
   body.dataset.cawcoScheme = scheme;
   if (width === null) {
     delete body.dataset.cawcoWidth;
@@ -919,8 +918,10 @@ export function bootStage(
   /** The page's gutter beside a drawing standing `across` px wide: the token's where the window has room for it, else what room it has. */
   const gutterBeside = (across: number): number =>
     Math.max(0, Math.min(tokenPx(GUTTER), (roomNow() - across) / 2));
+  /** The interaction the drawing stands in: the one a picture posed it at, else rest. */
+  const interactionNow = (): Interaction => posed?.interaction ?? "rest";
   const columnOf = (story: Story): Column => ({
-    interaction: "rest",
+    interaction: interactionNow(),
     scheme: scheme(),
     width: slotOf(story),
   });
@@ -959,7 +960,13 @@ export function bootStage(
   /** The drawing's own marks, at the width it is laid out at; none at the page's own window, which its box says as it stands (overlay made-view.ts `frameWidth`). */
   const mark = (target: Target) => {
     const slot = slotOf(target.story);
-    markDrawing(drawing, target, scheme(), slot === "window" ? null : slot);
+    markDrawing(
+      drawing,
+      target,
+      scheme(),
+      slot === "window" ? null : slot,
+      interactionNow()
+    );
   };
 
   /* --- Coming to rest --------------------------------------------------- */
@@ -2714,15 +2721,10 @@ export function bootStage(
       await queue(() => open(target));
       posed = { key, interaction };
     }
-    if (interaction !== "rest") {
-      for (const pseudo of FORCED[interaction]) {
-        drawing.classList.add(allClass(pseudo));
-      }
-      drawing.dataset.cawcoInteraction = interaction;
-    }
-    // Laid out at the window as it stands now: one just grown for the
-    // picture answers its resize a frame later, and a drawing still scaled
-    // to the old window's room was refused as scaled.
+    // Dressed in its interaction (`columnOf`), and laid out at the window as
+    // it stands now: one just grown for the picture answers its resize a
+    // frame later, and a drawing still scaled to the old window's room was
+    // refused as scaled.
     relay();
     stageScroll(() => scrollTo({ top: 0, left: 0, behavior: "instant" }));
     return lacks(key);

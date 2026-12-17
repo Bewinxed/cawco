@@ -629,6 +629,7 @@ export interface FrameRender {
   story: string;
   /** Its first words, at most 80 characters. */
   text: string;
+  /** The width it is laid out at, whatever its `box` shows of it (a crop, the layers its story opened). */
   width: number;
 }
 
