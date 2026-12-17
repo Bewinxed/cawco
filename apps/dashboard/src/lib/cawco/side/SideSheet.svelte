@@ -22,6 +22,7 @@
    */
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
+  import { softKeyboard } from "#lib/platform/keyboard.svelte.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { holdSkipped } from "#lib/platform/motion/rest.js";
   import { land, waiting } from "#lib/platform/motion/share.svelte.js";
@@ -186,10 +187,11 @@
       pillFixed = null;
     }
   });
-  /** The pill's room and the room above it, kept as the sheet first stood on a phone (`pillFixed`), else read now. */
+  /** The pill's room and the room above it, kept as the sheet first stood on a phone (`pillFixed`), else read now, down by what a keyboard has it `lifted`. */
   function placePill(
     composer: HTMLElement | null | undefined,
     composerTop: number,
+    lifted: number,
     floor: number,
     safeTop: number
   ) {
@@ -201,7 +203,9 @@
       ({ abovePill, pillRoom } = pillFixed);
       return;
     }
-    const pillTop = composer ? drawnTop(composer, PILL) : composerTop;
+    const pillTop = composer
+      ? Math.round(drawnTop(composer, PILL) + lifted)
+      : composerTop;
     abovePill = Math.min(pillTop, floor) - safeTop;
     pillRoom = floor - Math.min(pillTop, floor);
     if (open && covers.current && Number.isFinite(pillTop)) {
@@ -329,6 +333,8 @@
   let clipRun: Animation | null = null;
   /** The sheet's last ride on the ask's card as it changed height ({@link placeOnAsk}). */
   let ride: Animation | null = null;
+  /** The run {@link ride} was set to the clock of: the card's outline's, or a keyboard's. */
+  let rideClock: Animation | null = null;
   /**
    * What moves the sheet now: vaul's slide to its snap (a CSS transition on
    * its transform), or its ride on the ask's card. Only one still running:
@@ -508,17 +514,17 @@
    * alone: read off the host's box and the drawer's, it laid the page out
    * in the middle of whatever wrote the style (24ms of a switch to a
    * conversation, at 4x CPU, as a dialog in the sheet closed). A sheet
-   * already set for that place keeps its way there: the transition held off
-   * cut its slide short.
+   * already set for that place keeps its way there, unless `cut`: the
+   * transition held off cuts its slide short.
    */
-  function placeAtSnap(): void {
+  function placeAtSnap(cut = false): void {
     if (!(drawer && hostHeight && snap !== null)) {
       return;
     }
     const visibleHeight =
       typeof snap === "number" ? hostHeight * snap : Number.parseFloat(snap);
     const at = `translate3d(0px, ${hostHeight - visibleHeight}px, 0px)`;
-    if (drawer.style.transform === at) {
+    if (drawer.style.transform === at && !cut) {
       return;
     }
     const held = drawer.style.transition;
@@ -562,8 +568,10 @@
    * Other's field opened, the recap over it put away): its outline eases
    * there on --ease-drawer (grown.ts), and the sheet standing on it goes with
    * it, on the outline's own clock: its length and its start, read from it,
-   * since the sheet hears of it a frame or two in. Any other new
-   * geometry (the window, a keyboard) is taken at once ({@link placeAtSnap}):
+   * since the sheet hears of it a frame or two in. A keyboard the ask's field
+   * is typed in on moves the card the same way, on the keyboard's clock: the
+   * composer's `--safe-bottom` transition (design.css). Any other new
+   * geometry (the window) is taken at once ({@link placeAtSnap}):
    * taken so for the card too, the sheet jumped by all the card gained or
    * gave up, and stood off its top while the outline eased.
    */
@@ -580,25 +588,48 @@
       placeAtSnap();
       return;
     }
-    const card = composerNode
-      ?.querySelector('[data-slot="grown-halo"]')
-      ?.getAnimations({ subtree: true })
-      .find((each) => each.playState === "running");
+    const keys = composerNode
+      ?.getAnimations()
+      .find(
+        (each) =>
+          each instanceof CSSTransition &&
+          each.transitionProperty === "--safe-bottom"
+      );
+    const clock =
+      keys ??
+      composerNode
+        ?.querySelector('[data-slot="grown-halo"]')
+        ?.getAnimations({ subtree: true })
+        .find((each) => each.playState === "running");
     const from = getComputedStyle(sheet).transform;
     ride?.cancel();
-    placeAtSnap();
+    // vaul slides to the new snap on its own half second: left running under
+    // the ride, it was the clip's clock, and what the sheet fell back to as
+    // the ride ended.
+    placeAtSnap(true);
+    const length =
+      clock?.effect?.getComputedTiming().duration ?? dur("--duration-base");
+    // Another height while it rides that clock: it goes on from where it
+    // stands over what is left of it. Set to its start again, it jumped ahead.
+    const again = clock !== undefined && clock === rideClock;
     const run = sheet.animate(
       { transform: [from, sheet.style.transform] },
       {
-        duration: card?.effect?.getTiming().duration ?? dur("--duration-base"),
-        easing: ease("--ease-drawer"),
+        duration: again
+          ? Math.max(0, Number(length) - Number(clock.currentTime))
+          : Number(length),
+        easing: ease(keys ? "--ease-keyboard" : "--ease-drawer"),
       }
     );
     ride = run;
-    // The outline's start is known once it is ready, which may be after this.
-    card?.ready.then(
+    rideClock = clock ?? null;
+    if (again) {
+      return;
+    }
+    // Its start is known once it is ready, which may be after this.
+    clock?.ready.then(
       () => {
-        run.startTime = card.startTime;
+        run.startTime = clock.startTime;
       },
       () => undefined
     );
@@ -714,12 +745,14 @@
   });
   $effect(() => {
     const node = content;
+    // The screen's insets are read off the host: nothing is measured before
+    // it is there.
     const frame = host;
     // A sheet whose tab is off screen (`away`) measures nothing and hears
     // nothing: a split's drag resized every off-screen tab's sheet with the
     // pane, and each measured on every frame. Back on screen, it measures
     // afresh as this runs again.
-    if (!node || away) {
+    if (!(node && frame) || away) {
       return;
     }
     // The lower stop's floor is the top of the composer standing over this
@@ -739,7 +772,7 @@
       const offset = Number.parseFloat(
         getComputedStyle(node).getPropertyValue("--spacing-groups")
       );
-      const composerTop = composer ? drawnTop(composer) : box.bottom - offset;
+      const drawn = composer ? drawnTop(composer) : box.bottom - offset;
       asking = composer?.hasAttribute("data-asking") ?? false;
       // The window is the layout viewport, which a keyboard resizes where
       // the viewport says `interactive-widget=resizes-content` (app.html).
@@ -748,29 +781,40 @@
       // that frame dropped by hundreds of pixels and came back, so it keeps
       // its size until the composer stands in the window again.
       const windowHeight = document.documentElement.clientHeight;
-      if (composerTop <= 0 || composerTop > windowHeight) {
+      if (drawn <= 0 || drawn > windowHeight) {
         return;
       }
       viewportHeight = windowHeight;
-      const safeTop = frame
-        ? Number.parseFloat(getComputedStyle(frame).top)
-        : 0;
-      // The composer stands at the foot of its pane's dock, clear of the
-      // home indicator by `--safe-bottom` (what a keyboard covers while
-      // its field is typed in: design.css, platform/keyboard.svelte.ts).
+      const insets = getComputedStyle(frame);
+      const safeTop = Number.parseFloat(insets.top);
+      const safeFoot = Number.parseFloat(insets.paddingBottom);
+      // The sheet's floor is the screen's foot less the home indicator's
+      // room, and never a keyboard's top. The composer's `--safe-bottom` is
+      // what a keyboard covers while its field is typed in, eased as the
+      // keyboard moves (design.css, platform/keyboard.svelte.ts): read for
+      // the floor, it left the sheet as short as the keyboard made it.
       const foot = composer?.offsetParent?.getBoundingClientRect().bottom;
-      const screenFloor =
-        composer && foot !== undefined
-          ? foot -
-            (Number.parseFloat(
-              getComputedStyle(composer).getPropertyValue("--safe-bottom")
-            ) || 0)
-          : composerTop;
-      const floor = Math.max(screenFloor, composerTop);
+      const stands = composer
+        ? Number.parseFloat(
+            getComputedStyle(composer).getPropertyValue("--safe-bottom")
+          ) || 0
+        : safeFoot;
+      // Where the composer comes to rest, not where its ride has it: what is
+      // left of the ride is the inset it goes to less the one it has.
+      const goes = composer?.hasAttribute("data-on-keyboard")
+        ? softKeyboard.overlapOver(safeFoot)
+        : safeFoot;
+      // To the whole px: the two reads differ by a hair on each frame of it.
+      const composerTop = Math.round(drawn + stands - goes);
+      const floor = Math.max(
+        foot === undefined ? composerTop : foot - safeFoot,
+        composerTop
+      );
       hostHeight = floor - safeTop;
       aboveComposer = composerTop - safeTop;
       composerRoom = floor - composerTop;
-      placePill(composer, composerTop, floor, safeTop);
+      // The pill's place with no keyboard: a phone's sheet stands over it.
+      placePill(composer, composerTop, stands - safeFoot, floor, safeTop);
     };
     // What a measure reads (an ask, the phone's line, the open prop, the
     // kept pill) is read, not watched: this effect stands for the composer
@@ -803,7 +847,7 @@
     const shows = new MutationObserver(remeasure);
     if (composer) {
       shows.observe(composer, {
-        attributeFilter: ["class"],
+        attributeFilter: ["class", "data-on-keyboard"],
         childList: true,
         subtree: true,
       });
@@ -811,13 +855,15 @@
       composer.addEventListener("introend", remeasure, { capture: true });
       composer.addEventListener("outroend", remeasure, { capture: true });
     }
-    // A field taking the focus or letting it go moves the composer's foot
-    // (its home indicator's room, design.css `--safe-bottom`), the focus
-    // going into the frame leaving the window (`blur`); and a keyboard that
-    // resizes the layout, a rotation or a resized window moves the composer
-    // through the window.
-    document.addEventListener("focusin", remeasure);
-    window.addEventListener("blur", remeasure);
+    // A keyboard moves the composer its field is typed in: the composer says
+    // it is on one (`data-on-keyboard`, above), and each change of the
+    // visual viewport is a new place for it to go, known at once, so the
+    // sheet is placed for it as the keyboard sets out and not as the
+    // composer's ride ends. A keyboard that resizes the layout, a rotation
+    // or a resized window moves the composer through the window.
+    const viewport = window.visualViewport;
+    viewport?.addEventListener("resize", remeasure);
+    viewport?.addEventListener("scroll", remeasure);
     window.addEventListener("resize", remeasure);
     return () => {
       observer.disconnect();
@@ -825,8 +871,8 @@
       composer?.removeEventListener("transitionend", remeasure);
       composer?.removeEventListener("introend", remeasure, { capture: true });
       composer?.removeEventListener("outroend", remeasure, { capture: true });
-      document.removeEventListener("focusin", remeasure);
-      window.removeEventListener("blur", remeasure);
+      viewport?.removeEventListener("resize", remeasure);
+      viewport?.removeEventListener("scroll", remeasure);
       window.removeEventListener("resize", remeasure);
     };
   });
@@ -838,6 +884,8 @@
      WebKit walks through stale sizes for frames while a keyboard resizes the
      web view (Brave): a host held that way grew to 1106px and shrank by the
      keyboard twice in one opening, throwing the sheet down and back.
+     Its top and its foot's padding are the screen's insets, which a measure
+     reads off it; the sheet, laid over its whole box, stands on neither.
      What stands below the composer is clipped, and the host is no scroll
      container: with `overflow: hidden` a page in the sheet that scrolled
      something into view (an anchor, a focused field) scrolled the host too,
@@ -847,7 +895,7 @@
 <Portal
   ><div
     data-slot="preview-sheet-host"
-    class="fixed top-host-top inset-x-0 z-(--layer-sheet) overflow-clip pointer-events-none clip-path-(--host-clip)"
+    class="fixed top-host-top pb-host-foot inset-x-0 z-(--layer-sheet) overflow-clip pointer-events-none clip-path-(--host-clip)"
     data-active-snap={stop}
     style:--host-clip={clipped > 0 ? `inset(0 0 ${clipped}px 0)` : "none"}
     style:height="{hostHeight}px"
