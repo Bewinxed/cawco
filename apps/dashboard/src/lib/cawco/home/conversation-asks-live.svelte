@@ -25,13 +25,13 @@
   import Turn from "#lib/cawco/turn/Turn.svelte";
   import Who from "#lib/cawco/turn/Who.svelte";
   import { frameSize } from "#lib/platform/frame-observer.js";
-  import CawCardFrame from "../hang-frames/caw-card-frame.svelte";
   import Composer from "../transcript/Composer.svelte";
   import { ComposerDraft } from "../transcript/composer-draft.svelte";
   import { composerFleet } from "../transcript/composer-fleet";
   import DirectionStandIn from "../transcript/fixtures/DirectionStandIn.svelte";
   import { askIdOf, type ComposerAsk } from "../transcript/grown-ask.svelte";
   import CawPanel from "./CawPanel.svelte";
+  import CawCardFrame from "./caw-card-frame.svelte";
   import type { CawFeed } from "./caw-feed.svelte";
   import type {
     ArtifactItem,

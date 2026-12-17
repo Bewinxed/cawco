@@ -519,7 +519,7 @@ export function growCut(target: () => GrowTarget | null) {
         if (run === mine) {
           release();
           run = null;
-          cut.changed();
+          cut.stop();
         }
       },
       () => undefined

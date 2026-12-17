@@ -797,9 +797,8 @@
                 <AlertAction>
                   <Button
                     label="Check machines"
-                    onclick={() => {
-                      barGlass.open = "machines";
-                    }}
+                    onclick={(event) =>
+                      barGlass.show("machines", event.currentTarget)}
                     size="sm"
                     variant="neutral"
                   />

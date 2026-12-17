@@ -26,7 +26,7 @@
     if (fleet === "none") {
       connect.openNew(anchor, "ssh");
     } else {
-      barGlass.open = "machines";
+      barGlass.show("machines", anchor);
     }
   }}
   onmade={(id) => {

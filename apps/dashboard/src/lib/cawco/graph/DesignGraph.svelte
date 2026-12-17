@@ -36,8 +36,8 @@
    * (`--side-room`), and the graph hands that head what it heads with
    * (`head`, graph-head.ts), so the panel has one bar: the kept state's
    * name as the title over what its agent wrote of it; leading, the room's
-   * switch and Previous and Next; in the glass the stage's view, a card
-   * hung from that glass (BarCard): one settings row each, its name
+   * switch and Previous and Next; in the glass the stage's view, a menu
+   * from its item: one settings row each, its name
    * leading and its control trailing, the widths as device glyphs with
    * their figures, the scheme as sun and moon, Reduce motion and Compare as
    * switches; the components in the title's menu.
@@ -68,10 +68,8 @@
   import { previewWords } from "@cawco/core/words/preview";
   import { onMount, type Snippet, untrack } from "svelte";
   import {
-    BarCard,
     BarGlass,
     BarItem,
-    BarMenu,
     BarSegments,
   } from "#lib/components/ui/bar-glass/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
@@ -808,10 +806,12 @@
   /** The pane is a phone's width: the Map face is a list. */
   const narrow = $derived(surface > 0 && surface < PHONE_LINE);
   /**
-   * The dials on the desk: a card risen out of the view's glass, hung from
-   * the item that opens them (BarCard `rises`), as the view's menus are;
-   * Tune's face and a phone's sheet hold them otherwise.
+   * The dials on the desk: a card over the item that opens them, as the
+   * view's menus are, or over the folded view's button, whose menu opens
+   * them; Tune's face and a phone's sheet hold them otherwise.
    */
+  /** The folded view's button, drawn while the tools stand folded. */
+  let viewItem = $state<HTMLElement | null>(null);
   const dialsHung = $derived(rising === "dials" && !tuneUp && !narrow);
   /** The dials shown or put away: their item's press, or a press outside their card or Escape while it stands. */
   const toggleDials = () => {
@@ -1886,11 +1886,11 @@
         </BarItem>
       {/snippet}
     </DropdownMenu.Trigger>
-    <BarMenu label={words.directions} width="titles">
+    <DropdownMenu.Content aria-label={words.directions} width="titles">
       {@render directionsList()}
       <DropdownMenu.Separator />
       {@render pickEntry()}
-    </BarMenu>
+    </DropdownMenu.Content>
   </DropdownMenu.Root>
 {/snippet}
 
@@ -1989,7 +1989,11 @@
              one state's words never run into the next's (the owner's pin:
              "the nested list is unreadable, no visual hierarchy"). A state
              of another file brings that file in front. -->
-        <BarMenu label={words.statesFace} rises width="titles">
+        <DropdownMenu.Content
+          aria-label={words.statesFace}
+          side="top"
+          width="titles"
+        >
           {#each menuReviews as one, at (one.file)}
             {#if at > 0}
               <DropdownMenu.Separator />
@@ -2029,7 +2033,7 @@
               </DropdownMenu.Group>
             {/each}
           {/each}
-        </BarMenu>
+        </DropdownMenu.Content>
       </DropdownMenu.Root>
       <BarItem
         aria-disabled={at >= path.length - 1 || undefined}
@@ -2113,19 +2117,22 @@
   </Popover.Root>
 {/snippet}
 
-<!-- The dials' card, risen out of the glass it stands in: from the dials'
-     item, or folded, from the view's button whose menu opens them. -->
+<!-- The dials' card, over the dials' item, or folded, over the view's
+     button whose menu opens them. -->
 {#snippet dialsCard()}
-  <!-- The kit popover's panel width and form inset (popover-content's
-       `panel`, `form`), the dials scrolling in it past its height. -->
-  <BarCard bare label={words.dialsFace} rises>
-    <div
-      class="flex max-h-150 w-95 max-w-layer-room min-h-0 flex-col p-space-3"
-      data-slot="dials-card"
-    >
-      {@render agentDials()}
-    </div>
-  </BarCard>
+  <Popover.Content
+    align="end"
+    aria-label={words.dialsFace}
+    customAnchor={viewItem}
+    data-slot="dials-card"
+    height="available"
+    overflow="scroll"
+    pad="form"
+    side="top"
+    width="panel"
+  >
+    {@render agentDials()}
+  </Popover.Content>
 {/snippet}
 
 {#snippet screenViewButton()}
@@ -2133,10 +2140,20 @@
     <DropdownMenu.Root>
       <DropdownMenu.Trigger>
         {#snippet child({ props })}
-          <BarItem icon={IconEye} label={words.stageView} {props} />
+          <BarItem
+            icon={IconEye}
+            label={words.stageView}
+            {props}
+            bind:ref={viewItem}
+          />
         {/snippet}
       </DropdownMenu.Trigger>
-      <BarMenu label={words.stageView} rises width="regular">
+      <DropdownMenu.Content
+        align="end"
+        aria-label={words.stageView}
+        side="top"
+        width="regular"
+      >
         <DropdownMenu.Group>
           <DropdownMenu.GroupHeading>{words.width}</DropdownMenu.GroupHeading>
           <DropdownMenu.RadioGroup onValueChange={pickWidth} value={widthValue}>
@@ -2187,7 +2204,7 @@
             ></DropdownMenu.CheckboxItem
           >
         {/if}
-      </BarMenu>
+      </DropdownMenu.Content>
     </DropdownMenu.Root>
     {#if tunable}
       <Popover.Root bind:open={() => dialsHung, toggleDials}>

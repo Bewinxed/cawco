@@ -7,7 +7,7 @@ related_targets: []
 
 # Session tabs, the session card and the tab's menu
 
-The owner's picks for the session strip (PaneTabs on the desk and the phone), drawn on fluid-tabs' folder variant (the folder-tab shape: `components/ui/fluid-tabs/TabItem.svelte`, `fold-path.ts`) and `HangCard`.
+The owner's picks for the session strip (PaneTabs on the desk and the phone), drawn on fluid-tabs' folder variant (the folder-tab shape: `components/ui/fluid-tabs/TabItem.svelte`), its card the kit's popover and its menu the kit's context menu.
 
 ## Folder tabs
 - The strip is a drawer of real folders: the chosen tab approaches from the horizon while the others recede and fold back, almost 3D (his approved mockup).
@@ -23,9 +23,7 @@ The owner's picks for the session strip (PaneTabs on the desk and the phone), dr
 
 ## The session card and the tab's menu
 - The details card grows out of its tab, never reading as a separate box, and shows the account the session bills with a switcher.
-- Card and menu hang from the tab as one silhouette whose rim runs from the tab into the card with no seam, alias or blur where the foot's curve meets the card's edge.
-- The hang is wider than the tab's foot-to-foot span, so the foot's curve meets its edge on one tangent.
-- Where the hang would cross the sidebar, it stands flush with the tab's flank instead of overlapping it.
+- The session card and the tab's menu are the kit's popover and context menu, a step under the tab's box, joined to it by nothing (the owner's pick, 17 December 2026: "Plain popover everywhere").
 
 ## Tab drag
 - A dragged tab moves itself, as Chrome's strip does: no snapshot or ghost; its neighbours slide into the slot it leaves.

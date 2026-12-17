@@ -893,18 +893,6 @@
   }
 }
 
-/* ---- What hangs from a tab (PaneTabs): HangCard's portalled content, the
-   tab's box (TabItem) and bits-ui's floating wrapper, one silhouette with
-   the tab. The card is no wider than the screen less its margins; a phone's card stands a margin in from each side, under its tab,
-   clear of the screen's foot. The card's width floor, width and stack are
-   classes PaneTabs gives HangCard. A tab's rim ink (--hang-rim) is read off
-   the tab alone: inherited, its value moving with --pick restyled every
-   element under the tab each frame of a choice. */
-@property --hang-rim {
-  syntax: "*";
-  inherits: false;
-}
-
 /* The room floating-ui leaves a glide popover's surface (glide-popover
    `popoverRoom`), read by the surface alone, its height's cap: written a
    frame after the popover opens, inherited it restyled the surface's every
@@ -925,11 +913,6 @@
   initial-value: 0px;
 }
 @layer components {
-  /* A tab's rim's ink at the strength it wears it now, read off the tab
-     alone (--hang-rim does not inherit). */
-  [data-session-tabs] [data-slot="tab"] [data-slot="ff-tab"] {
-    @apply tab-rim-ink;
-  }
   /* A pinned card follows its tab as the strip scrolls, on a layer of its
      own; its glide to another tab is its layer's box moving from where it
      was drawn (`data-anchor-glide`, kit anchored.svelte.ts) and the card's

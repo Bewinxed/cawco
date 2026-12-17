@@ -127,7 +127,6 @@
   } from "#lib/cawco/workspace/composer-dock.svelte.js";
   import PaneTabs from "#lib/cawco/workspace/PaneTabs.svelte";
   import type { LeafNode } from "#lib/cawco/workspace/workspace.svelte.js";
-  import { hangLayer } from "#lib/components/ui/hang-card/hang-layer.js";
   import { LadderRoot } from "#lib/components/ui/ladder-root/index.js";
   import { dur } from "#lib/platform/motion/curves.svelte.js";
 
@@ -140,8 +139,6 @@
 
   setPaneFleet(fleetPane);
   provideMarkdownFleet(() => liveMarkdown);
-  const uid = $props.id();
-  const layer = hangLayer(uid);
 
   const lent = $derived(composerBindings.get(ID));
 
@@ -230,7 +227,6 @@
   <LadderRoot bind:ref={root}>
     <div
       class="relative flex min-h-0 min-w-0 flex-auto flex-col overflow-hidden contain-layout"
-      data-hang-layer={layer.id}
       data-slot="leaf"
     >
       <PaneTabs {leaf} />

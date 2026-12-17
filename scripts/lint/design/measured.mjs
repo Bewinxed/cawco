@@ -39,6 +39,7 @@ export const MEASURED = {
   ],
   "src/lib/cawco/accounts/ProviderMark.svelte": ["--mark-size"],
   "src/lib/cawco/accounts/StrategyFigure.svelte": ["--stage-h"],
+  "src/lib/cawco/accounts/limit-picker-bench.svelte": ["--frame-h"],
   "src/lib/cawco/address/FamilyTray.svelte": ["--caw-room"],
   "src/lib/cawco/address/StationsTray.svelte": ["--caw-room"],
   "src/lib/cawco/address/TrayCaw.svelte": [
@@ -103,11 +104,6 @@ export const MEASURED = {
   "src/lib/cawco/graph/dials-card-frame.svelte": ["--card-max"],
   "src/lib/cawco/graph/dials-frame.svelte": ["--frame-h", "--frame-w"],
   "src/lib/cawco/graph/room-faces-frame.svelte": ["--frame-w"],
-  "src/lib/cawco/hang-frames/hang-card-tab-frame.svelte": [
-    "--frame-h",
-    "--frame-w",
-    "--hang-width",
-  ],
   "src/lib/cawco/home/Caw.svelte": [
     "--artboard",
     "--height",
@@ -198,7 +194,6 @@ export const MEASURED = {
   ],
   "src/lib/components/ui/bar-glass/bar-group-frame.svelte": ["--frame-w"],
   "src/lib/components/ui/bar-glass/bar-menu-frame.svelte": ["--frame-h"],
-  "src/lib/components/ui/bar-glass/bar-menu.svelte": ["--kit-anchor-width"],
   "src/lib/components/ui/context-menu/context-menu-frame.svelte": ["--frame-h"],
   "src/lib/components/ui/dialog/dialog-content.svelte": ["--dialog-room"],
   "src/lib/components/ui/dialog/dialog-frame.svelte": ["--frame-h"],

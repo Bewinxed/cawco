@@ -20,26 +20,14 @@ import BarMenuFrame from "./bar-menu-frame.svelte";
 export default {
   title: "Kit/Bar glass",
   component: BarGlassFrame,
-  args: { width: 1440, joined: false },
+  args: { width: 1440 },
 };
 
 /** The desk's glass at rest: a capsule holding Jump, the machines and the head. */
 export const Desk = { args: {}, parameters: { viewport: 1440 } };
 
-/** The desk's glass with a card hanging from it: its join drawn, the foot flared. */
-export const DeskJoined = {
-  args: { joined: true },
-  parameters: { viewport: 1440 },
-};
-
 /** The phone's glass at rest: the head alone, on his own glass the bar's margin in from the edge. */
 export const Phone = { args: { width: 390 }, parameters: { viewport: 390 } };
-
-/** The phone's glass with a card hanging from it: the join runs down the neck. */
-export const PhoneJoined = {
-  args: { width: 390, joined: true },
-  parameters: { viewport: 390 },
-};
 
 /** A group of three: the leading item round on its leading side, the middle one small-cornered, the trailing one round on its trailing side. */
 export const GroupOfThree = {
@@ -246,8 +234,8 @@ const PAGES = [
   { words: "Empty states: no machines joined yet" },
 ];
 
-/** The drawing's tools floating over its foot, their short menu risen out of the glass's top. */
-export const MenuRisesShort = {
+/** The drawing's tools floating over its foot, their short menu over them. */
+export const MenuOverShort = {
   component: BarMenuFrame,
   args: {
     stands: "foot",
@@ -261,14 +249,14 @@ export const MenuRisesShort = {
   },
 };
 
-/** The drawing's tools at its foot with a long list of pages risen out of them, every row readable. */
-export const MenuRisesLong = {
+/** The drawing's tools at its foot with a long list of pages over them, every row readable. */
+export const MenuOverLong = {
   component: BarMenuFrame,
   args: { stands: "foot", label: "Pages", rows: PAGES, width: "wide" },
 };
 
-/** The same long list hung from tools floating over the drawing's top, for comparison. */
-export const MenuHangs = {
+/** The same long list under tools floating over the drawing's top, for comparison. */
+export const MenuUnder = {
   component: BarMenuFrame,
   args: { stands: "top", label: "Pages", rows: PAGES, width: "wide" },
 };
