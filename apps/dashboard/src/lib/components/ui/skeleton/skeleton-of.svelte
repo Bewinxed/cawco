@@ -71,6 +71,12 @@
    *   the bones in their box and unseen (an image that must be in the page
    *   to load, rows measured before they show), and is handed over with the
    *   bones' fade when `loading` turns false.
+   * - `deferred`: the bones stand outside the first view (a transcript's
+   *   room before its rows, above the screen it opens on): the server draws
+   *   each layer's room and none of its bones, and the bones are drawn once
+   *   the box has fitted its one layer in this browser. Drawn in the HTML,
+   *   the room's three turns at every captured width were 1.9 MB of a
+   *   conversation's 2.6 MB page, none of it seen.
    * - `column`: the skeleton's own box is a flex column that may shrink
    *   (`flex min-h-0 flex-col`), which the content takes part in as if it
    *   stood there itself (the content's own box is `display: contents` once
@@ -126,6 +132,7 @@
     column = false,
     grid,
     mounted = false,
+    deferred = false,
     class: className,
     children,
   }: {
@@ -153,6 +160,8 @@
     grid?: string;
     /** The content stands mounted, unseen, under the bones while it waits. */
     mounted?: boolean;
+    /** The bones stand outside the first view: drawn once the box has fitted its layer, never in the server's HTML. */
+    deferred?: boolean;
     /** The skeleton's own box is a flex column that may shrink, which the content's children stand in. */
     column?: boolean;
     /** Where the skeleton's box stands in its parent: placement only. */
@@ -275,6 +284,8 @@
       }
     }
   );
+  /** The bones are drawn: always, but where `deferred` holds them until one layer fits. */
+  const drawsPieces = $derived(!deferred || fits !== null);
   /** Each copy's steps in the hand-over start after the copy before's. */
   const cellSteps = $derived(
     Math.max(0, ...drawing.layers.flatMap((l) => l.items.map((it) => it.at))) +
@@ -339,13 +350,14 @@
    * where the reader asks for less transparency.
    */
   const LOOK: Record<Item["kind"], string> = {
-    frame: "border border-current opacity-45 reduced-transparency:opacity-70",
-    shape: "border border-current opacity-70 reduced-transparency:opacity-85",
-    outline: "border border-current",
-    rule: "bg-current opacity-45 reduced-transparency:opacity-70",
-    well: "sketch-well loops border border-current opacity-70 reduced-transparency:opacity-85",
-    words: "flex items-center overflow-hidden whitespace-pre font-mono",
-    mark: "",
+    frame: "sketch-bone sketch-frame",
+    shape: "sketch-bone sketch-shape",
+    outline: "sketch-bone sketch-outline",
+    rule: "sketch-bone sketch-rule",
+    well: "sketch-bone sketch-shape sketch-well loops",
+    words:
+      "sketch-bone sketch-words font-mono text-(length:--sketch-glyph) tracking-(--sketch-track)",
+    mark: "sketch-bone",
   };
   /**
    * The bones' own box's look, a grid's and each copy's alike. A size
@@ -370,12 +382,6 @@
   /** Once the content stands, the fading bones hold the width they waited at, over it. */
   const HELD =
     "busy-false:absolute busy-false:top-0 busy-false:left-0 busy-false:w-[var(--sketch-held,100%)]";
-  const looks = (item: Item, fades: boolean): string =>
-    [
-      "absolute top-(--sketch-y) left-(--sketch-x) box-border h-(--sketch-h) w-(--sketch-w) rounded-(--sketch-r) text-(length:--sketch-glyph) tracking-(--sketch-track)",
-      LOOK[item.kind],
-      fades ? "group-busy-false/sk:animate-sketch-out" : "",
-    ].join(" ");
 
   /** A bone's corner: its own radius, or a circle's. */
   const radius = (item: Item): string | undefined => {
@@ -487,10 +493,10 @@
 <!-- A mark is an inline <svg>, never an SVG image (a mask's url): one loaded
      empties WebKit's font cache, and the next listener added restyles the
      whole page (scripts/lint/design/svg-image.mjs). -->
-{#snippet lines(items: Item[], fades: boolean, from: number)}
+{#snippet lines(items: Item[], from: number)}
   {#each items as item, k (k)}
     <span
-      class={looks(item, fades)}
+      class={LOOK[item.kind]}
       style:--sketch-at={item.at + from}
       style:--sketch-glyph={glyph(item)}
       style:--sketch-h={item.h}
@@ -526,10 +532,10 @@
       style:--sketch-layer={layer.height}
     >
       <div
-        class="absolute inset-0 opacity-60 reduced-transparency:opacity-100"
+        class="sketch-fades absolute inset-0 opacity-60 reduced-transparency:opacity-100"
         data-lines
       >
-        {@render lines(layer.items, true, from)}
+        {#if drawsPieces}{@render lines(layer.items, from)}{/if}
       </div>
       <!-- As the content lands, a pane over each part blurs what it
            covers and fades with that part's bone: the content sharpens
@@ -558,11 +564,10 @@
         <div
           class="loops sketch-lit absolute inset-y-0 left-0 text-accent opacity-80 forced-colors:text-[Highlight] motion-safe:group-busy-true/sk:animate-sketch-sweep-back"
         >
-          {@render lines(
-            layer.items.filter((it) => it.kind !== "frame"),
-            false,
-            from
-          )}
+          {#if drawsPieces}{@render lines(
+              layer.items.filter((it) => it.kind !== "frame"),
+              from
+            )}{/if}
         </div>
       </div>
     </div>

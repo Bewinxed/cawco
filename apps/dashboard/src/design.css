@@ -2506,6 +2506,60 @@
 /* The kit's skeleton (SkeletonOf, the owner's decisions of 2026-11-25): its
    drawing's wells, its band of light, and its hand-over. Each
    bone is drawn in markup by its kind; what a class cannot say is here. */
+/* A bone: placed and sized by its own custom properties, which the drawing
+   writes on it (bones/draw.ts: `--sketch-x`, `--sketch-y`, `--sketch-w`,
+   `--sketch-h` and its corner `--sketch-r`). Said once here rather than as a list of utilities on
+   each of the thousands a skeleton draws: in a page's HTML the list was
+   half of every bone's bytes. */
+@utility sketch-bone {
+  position: absolute;
+  top: var(--sketch-y);
+  left: var(--sketch-x);
+  box-sizing: border-box;
+  height: var(--sketch-h);
+  width: var(--sketch-w);
+  border-radius: var(--sketch-r);
+}
+/* Each kind's look: outlines weighted by nesting (the piece's own
+   faintest, the shapes it holds firmer, content outlines full), firmer
+   where the reader asks for less transparency; words as a row of glyphs. */
+@utility sketch-frame {
+  border: 1px solid currentColor;
+  opacity: 0.45;
+  @variant reduced-transparency {
+    opacity: 0.7;
+  }
+}
+@utility sketch-shape {
+  border: 1px solid currentColor;
+  opacity: 0.7;
+  @variant reduced-transparency {
+    opacity: 0.85;
+  }
+}
+@utility sketch-outline {
+  border: 1px solid currentColor;
+}
+@utility sketch-rule {
+  background-color: currentColor;
+  opacity: 0.45;
+  @variant reduced-transparency {
+    opacity: 0.7;
+  }
+}
+@utility sketch-words {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  white-space: pre;
+}
+/* The hand-over's fade on every bone of a layer's drawing (its
+   `[data-lines]`), once its skeleton's wait is over (`data-busy`). */
+@utility sketch-fades {
+  .group\/sk[data-busy="false"] & > * {
+    @apply animate-sketch-out;
+  }
+}
 /* A picture's well: the house's dot-matrix language (the 5x5 glyphs, the
    progress dots), two interleaved lattices of square LEDs at 30% of the
    drawing's strength (the well's own 70% read back out), fading toward the
@@ -4018,9 +4072,16 @@
 @utility session-row-end {
   @apply flex flex-col min-w-0 flex-none items-end -ms-inside group-data-compact/session-row:ms-0 can-hover:group-hover/session-row:group-data-acts/session-row:invisible can-hover:group-focus-within/session-row:group-data-acts/session-row:invisible;
 }
-/* The age, on the title's line; in a tree, one right-aligned column. */
+/* The age, on the title's line; in a tree, one right-aligned column. At
+   the mark's level over the row, as a tree's mark stands (`tree-mark`): the
+   spinner it holds while the row waits is a running loop, a compositor
+   layer that may move anywhere along its strip, and every row drawn after
+   it that its strip could reach had to be a layer too (six of them in a
+   rail of 56 rows, the largest 260x1241). Drawn after them, it lifts
+   nothing. */
 @utility session-row-num {
-  @apply num mark-line flex items-center min-h-4 whitespace-nowrap type-meta text-tx-2 group-data-compact/session-row:justify-end group-data-compact/session-row:w-ch-3;
+  @apply num mark-line relative z-(--mark-z) flex items-center min-h-4 whitespace-nowrap type-meta text-tx-2 group-data-compact/session-row:justify-end group-data-compact/session-row:w-ch-3;
+  --mark-z: var(--mark-level, 2);
 }
 
 /* A tree's mark: its box, its size and its level over the row. */
