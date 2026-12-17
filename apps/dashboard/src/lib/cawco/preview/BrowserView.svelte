@@ -76,9 +76,15 @@
   import { IconKeyboardLinear, IconMinimize, IconRefresh } from "#lib/icons.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { newId } from "#lib/platform/id.js";
+  import { banded, unbanded } from "#lib/platform/motion/carried.js";
   import { appear, dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
-  import { centreOf, scrub } from "#lib/platform/motion/scrub.js";
-  import { integrate, Release, sampleAt } from "#lib/platform/motion/spring.js";
+  import { centreOf, type Point, scrub } from "#lib/platform/motion/scrub.js";
+  import {
+    integrate,
+    Release,
+    type Sample,
+    sampleAt,
+  } from "#lib/platform/motion/spring.js";
   import { store, stored } from "#lib/platform/storage.js";
   import { track } from "#lib/platform/track.js";
   import FaultDetails from "../fault/FaultDetails.svelte";
@@ -204,6 +210,8 @@
   const TWO_SLOP = 12;
   /** How far the picture coasts once let go: its speed held for this long, ms (the recall wheel's). */
   const COAST = 216;
+  /** A pinch's two fingers leave the picture this near each other, ms: what the second does meanwhile is the lift, and throws nothing. */
+  const PAIR_LIFT = 100;
   /** A finger held this long without moving is a long press, as a phone's (Android's 500 ms). */
   const HOLD_MS = 500;
   /** The desktop layout on a phone opens at this share of its size: the takeover pitch's measure, where a form's column fits the sheet and its text reads. */
@@ -411,9 +419,8 @@
   const fit = $derived(screen.w > 0 ? screen.w / page.w : READ_SCALE);
   /** The picture moves and zooms: the desktop layout, held. */
   const picturing = $derived(mine && form === "desk");
-  const zoom = $derived(
-    view.scale > 0 ? Math.max(fit, Math.min(ZOOM_MOST, view.scale)) : fit
-  );
+  /** The zoom it is drawn at: from `fit` to {@link ZOOM_MOST}, and a little past either while the fingers hold it there or it springs back. */
+  const zoom = $derived(view.scale > 0 ? view.scale : fit);
   /** The page's box: the picture's size and where it stands while it moves, else the screen. */
   const pageBox = $derived(
     picturing
@@ -428,21 +435,53 @@
   /** Zoomed past the whole page: the overview stands, and Fit the page is offered. */
   const zoomedIn = $derived(picturing && zoom > fit + 0.001);
 
+  /** A zoom the picture rests at: no smaller than the whole page, no larger than {@link ZOOM_MOST}. */
+  const restZoom = (scale: number) => Math.max(fit, Math.min(ZOOM_MOST, scale));
+
+  /**
+   * Where the picture may stand at zoom `scale`, least and most along each
+   * side: on the page; and while it is pinched smaller than the whole page,
+   * as far in as that leaves room, so it shrinks about the fingers.
+   */
+  function bounds(scale: number) {
+    const side = (long: number, across: number): readonly [number, number] => [
+      -Math.max(0, long * (fit - scale)),
+      Math.max(0, long * scale - across),
+    ];
+    return { x: side(page.w, screen.w), y: side(page.h, screen.h) };
+  }
+
+  const within = (value: number, [least, most]: readonly [number, number]) =>
+    Math.max(least, Math.min(most, value));
+
+  /** The picture drawn at zoom `scale`, standing at `x`, `y`, wherever that is. */
+  function drawView(scale: number, x: number, y: number) {
+    if (scale !== view.scale || x !== view.x || y !== view.y) {
+      view = { scale, x, y };
+    }
+  }
+
   /** The picture at zoom `scale`, standing at `x`, `y`, kept on the page. */
   function setView(scale: number, x: number, y: number) {
-    const s = Math.max(fit, Math.min(ZOOM_MOST, scale));
-    const most = {
-      x: Math.max(0, page.w * s - screen.w),
-      y: Math.max(0, page.h * s - screen.h),
-    };
-    const next = {
-      scale: s,
-      x: Math.max(0, Math.min(most.x, x)),
-      y: Math.max(0, Math.min(most.y, y)),
-    };
-    if (next.scale !== view.scale || next.x !== view.x || next.y !== view.y) {
-      view = next;
-    }
+    const s = restZoom(scale);
+    const most = bounds(s);
+    drawView(s, within(x, most.x), within(y, most.y));
+  }
+
+  /** The picture where the fingers have taken it: with them on the page, and past its bounds by the house band (motion/carried). */
+  function drawHeld(scale: number, hand: Point) {
+    const most = bounds(scale);
+    drawView(
+      scale,
+      banded(hand.x, most.x, screen.w),
+      banded(hand.y, most.y, screen.h)
+    );
+  }
+
+  /** Where the fingers are for the picture as it is drawn: `drawHeld` read backwards, so taking it past its bounds never moves it. */
+  function handAt(): Point {
+    const most = bounds(zoom);
+    return { x: unbanded(view.x, most.x), y: unbanded(view.y, most.y) };
   }
 
   /** The picture's speed under the finger panning it, along each side. */
@@ -464,50 +503,87 @@
     catchPicture();
   });
 
+  /** Where a path from `integrate` to rest at `to` is, by the seconds since it set out. */
+  const sideOf = (to: number, path: Sample[]) => (seconds: number) => ({
+    at: to + sampleAt(path, seconds).x,
+    done: seconds >= (path.at(-1)?.t ?? 0),
+  });
+
   /**
-   * One side of a coast: from `stands`, at `speed` px/ms, to rest as far on as
-   * that speed carries it or at the page's edge, `most`. The spring's
-   * response is the one at which it leaves at the hand's speed and only
-   * slows from there, however near the edge is.
+   * One side of the picture let go, from `stands` at `speed` px/ms. On the
+   * page, it runs as far on as that speed carries it, or to the edge, and
+   * there it stops: the spring's response is the one at which it leaves at
+   * the hand's speed and only slows from there, however near the edge is.
+   * Past an edge, it springs back to it at the speed it has, unless that
+   * speed carries it back onto the page by itself.
    */
-  function coastAlong(stands: number, speed: number, most: number) {
-    const to = Math.max(0, Math.min(most, stands + speed * COAST));
+  function runAlong(
+    stands: number,
+    speed: number,
+    most: readonly [number, number]
+  ) {
+    const reach = stands + speed * COAST;
+    const to = within(reach, most);
+    const past = within(stands, most) !== stands;
+    if (past && to !== reach) {
+      return sideOf(to, integrate(stands - to, speed * 1000));
+    }
     if (Math.abs(to - stands) < 1) {
-      return () => ({ at: stands, done: true });
+      return () => ({ at: to, done: true });
     }
     const response = Math.PI * Math.abs((to - stands) / speed);
-    const path = integrate(
-      stands - to,
-      speed * 1000,
-      Math.max(dur("--duration-fast"), response)
+    const side = sideOf(
+      to,
+      integrate(
+        stands - to,
+        speed * 1000,
+        Math.max(dur("--duration-fast"), response)
+      )
     );
-    const end = path.at(-1)?.t ?? 0;
-    return (seconds: number) => ({
-      at: to + sampleAt(path, seconds).x,
-      done: seconds >= end,
-    });
+    return (seconds: number) => {
+      const { at: place, done } = side(seconds);
+      return { at: past ? place : within(place, most), done };
+    };
   }
 
   /**
-   * The picture let go while panned: it runs on at the hand's speed and
-   * slows to rest, held to the page's edges. Whatever else moves it
-   * meanwhile (Fit the page, the overview, the sheet's size) ends the coast.
+   * The last finger has left the picture: it runs on at `speed` (px/ms along
+   * each side) and slows to rest, held to the page's edges, and what stands
+   * past its bounds springs back to them. A zoom past its own springs back
+   * about `about`, client px, where the finger was. Whatever else moves the
+   * picture meanwhile (Fit the page, the overview, the sheet's size) ends it.
    */
-  function coast(now: number) {
-    if (!motionOk.current) {
+  function letGo(speed: Point, about: Point) {
+    const { x, y } = view;
+    const scale = restZoom(zoom);
+    const most = bounds(scale);
+    const rests =
+      scale === zoom && within(x, most.x) === x && within(y, most.y) === y;
+    if (rests && speed.x === 0 && speed.y === 0) {
       return;
     }
-    const alongX = coastAlong(
-      view.x,
-      handX.velocity(now),
-      Math.max(0, pageBox.w - screen.w)
-    );
-    const alongY = coastAlong(
-      view.y,
-      handY.velocity(now),
-      Math.max(0, pageBox.h - screen.h)
-    );
-    const { scale } = view;
+    if (!motionOk.current) {
+      setView(zoom, x, y);
+      return;
+    }
+    let alongX = runAlong(x, speed.x, most.x);
+    let alongY = runAlong(y, speed.y, most.y);
+    let zoomTo = (_: number) => ({ at: scale, done: true });
+    if (scale !== zoom) {
+      // One spring for all three, so the page's point under the finger keeps its place as the zoom comes back.
+      const box = screenBox?.getBoundingClientRect();
+      const left = about.x - (box?.left ?? 0);
+      const top = about.y - (box?.top ?? 0);
+      const toX = within(((x + left) * scale) / zoom - left, most.x);
+      const toY = within(((y + top) * scale) / zoom - top, most.y);
+      alongX = sideOf(toX, integrate(x - toX, speed.x * 1000));
+      alongY = sideOf(toY, integrate(y - toY, speed.y * 1000));
+      const wide = sideOf(0, integrate(page.w * (zoom - scale), 0));
+      zoomTo = (seconds) => {
+        const { at: off, done } = wide(seconds);
+        return { at: scale + off / page.w, done };
+      };
+    }
     const from = performance.now();
     let drawn = view;
     const step = (frame: number) => {
@@ -516,11 +592,12 @@
         return;
       }
       const seconds = Math.max(0, frame - from) / 1000;
-      const x = alongX(seconds);
-      const y = alongY(seconds);
-      setView(scale, x.at, y.at);
+      const nowX = alongX(seconds);
+      const nowY = alongY(seconds);
+      const nowZoom = zoomTo(seconds);
+      drawView(nowZoom.at, nowX.at, nowY.at);
       drawn = view;
-      if (!(x.done && y.done)) {
+      if (!(nowX.done && nowY.done && nowZoom.done)) {
         coasting = requestAnimationFrame(step);
       }
     };
@@ -535,7 +612,11 @@
     }
     untrack(() => {
       placed = false;
-      view = { scale: handheld ? READ_SCALE : 0, x: 0, y: 0 };
+      if (handheld) {
+        setView(READ_SCALE, 0, 0);
+      } else {
+        view = { scale: 0, x: 0, y: 0 };
+      }
     });
   });
 
@@ -726,21 +807,24 @@
    * finger held still, its word selected and a mouse button down after it;
    * on the desktop layout's picture, one finger not yet moved (a tap or a
    * hold to come, or `caught`: it stopped the picture running on, and is
-   * neither), panning it, two fingers (pinching it or scrolling the
-   * page, once they have moved), or two fingers done and one still down.
+   * neither), panning it (`hand`: where the finger has taken it, before
+   * its bounds hold it back; `since`: when it was left alone on it by a
+   * pinch), two fingers (pinching it or scrolling the page, once they have
+   * moved), or two fingers done scrolling and one still down.
    */
   type Gesture =
     | { kind: "touch" }
     | { kind: "select" }
     | { kind: "wait"; caught: boolean }
-    | { kind: "pan" }
+    | { kind: "pan"; hand: Point; since: number | null }
     | {
         kind: "two";
         mode: "wait" | "pinch" | "scroll";
         dist: number;
-        mid: { x: number; y: number };
-        last: { x: number; y: number };
-        from: { scale: number; x: number; y: number };
+        mid: Point;
+        last: Point;
+        /** As it was taken: the zoom it was drawn at, and the zoom and the place the fingers had it at. */
+        from: { drawn: number; hand: Point; scale: number };
       }
     | { kind: "spent" };
   let gesture: Gesture | null = null;
@@ -749,6 +833,21 @@
   let holdTimer: ReturnType<typeof setTimeout> | undefined;
   /** Where the last finger came down on the screen, px from its top: the field the phone's keyboard is raised for. */
   let tappedAt = $state(0);
+
+  // Control gone or the stream cut off mid-gesture: the lift is never heard, so the fingers are let go of here and the picture stands on its page.
+  $effect(() => {
+    if (driving) {
+      return;
+    }
+    untrack(() => {
+      fingers.clear();
+      gesture = null;
+      clearTimeout(holdTimer);
+      if (view.scale > 0) {
+        setView(view.scale, view.x, view.y);
+      }
+    });
+  });
 
   /** The fingers, in the stream's pixels. */
   function points(): TakeoverTouchPoint[] {
@@ -980,7 +1079,11 @@
       dist,
       mid,
       last: mid,
-      from: { scale: zoom, x: view.x, y: view.y },
+      from: {
+        drawn: zoom,
+        hand: handAt(),
+        scale: unbanded(zoom, [fit, ZOOM_MOST]),
+      },
     };
   }
 
@@ -998,20 +1101,17 @@
         const gone = Math.hypot(dx, dy);
         if (gone > TAP_SLOP) {
           clearTimeout(holdTimer);
-          gesture = { kind: "pan" };
           placed = true;
-          handX.clear();
-          handY.clear();
-          handX.push(view.x, event.timeStamp);
-          handY.push(view.y, event.timeStamp);
+          const taken = panFrom(event.timeStamp, null);
+          gesture = taken;
           // From where the finger crossed the slop, so the picture sets out from rest.
           const past = (gone - TAP_SLOP) / gone;
-          pan(dx * past, dy * past, event.timeStamp);
+          pan(taken, dx * past, dy * past, event.timeStamp);
         }
         return;
       }
       case "pan":
-        pan(client.x - before.x, client.y - before.y, event.timeStamp);
+        pan(gesture, client.x - before.x, client.y - before.y, event.timeStamp);
         return;
       case "select": {
         const point = at(event);
@@ -1034,9 +1134,25 @@
     }
   }
 
+  /** One finger takes the picture where it is drawn; `since` is when a pinch left it there alone, else null. */
+  function panFrom(now: number, since: number | null) {
+    handX.clear();
+    handY.clear();
+    handX.push(view.x, now);
+    handY.push(view.y, now);
+    return { kind: "pan" as const, hand: handAt(), since };
+  }
+
   /** The picture moved under one finger by `dx`, `dy`, client px. */
-  function pan(dx: number, dy: number, now: number) {
-    setView(zoom, view.x - dx, view.y - dy);
+  function pan(
+    { hand }: Extract<Gesture, { kind: "pan" }>,
+    dx: number,
+    dy: number,
+    now: number
+  ) {
+    hand.x -= dx;
+    hand.y -= dy;
+    drawHeld(zoom, hand);
     handX.push(view.x, now);
     handY.push(view.y, now);
   }
@@ -1048,19 +1164,32 @@
   ) {
     fingers.delete(event.pointerId);
     clearTimeout(holdTimer);
+    const now = event.timeStamp;
+    const was = gesture;
+    if (fingers.size > 0) {
+      // The finger a pinch leaves on the picture pans it on from there.
+      gesture =
+        fingers.size === 1 && was?.kind === "two" && was.mode === "pinch"
+          ? panFrom(now, now)
+          : { kind: "spent" };
+      return;
+    }
+    gesture = null;
     const point = at(event);
-    if (phase === "up" && gesture?.kind === "pan") {
-      coast(event.timeStamp);
-    } else if (
-      phase === "up" &&
-      gesture?.kind === "wait" &&
-      !gesture.caught &&
-      point
-    ) {
+    if (phase === "up" && was?.kind === "wait" && !was.caught && point) {
       to.button(point.x, point.y, 0, true);
       to.button(point.x, point.y, 0, false);
     }
-    gesture = fingers.size > 0 ? { kind: "spent" } : null;
+    const thrown =
+      phase === "up" &&
+      was?.kind === "pan" &&
+      (was.since === null || now - was.since > PAIR_LIFT);
+    letGo(
+      thrown
+        ? { x: handX.velocity(now), y: handY.velocity(now) }
+        : { x: 0, y: 0 },
+      { x: event.clientX, y: event.clientY }
+    );
   }
 
   /** Two fingers on the desktop layout's picture: they pinch its zoom about their middle, or scroll the page under it. */
@@ -1109,17 +1238,13 @@
     if (!(box && two.dist > 0)) {
       return;
     }
-    const scale = Math.max(
-      fit,
-      Math.min(ZOOM_MOST, (two.from.scale * dist) / two.dist)
-    );
-    const pageX = (two.from.x + two.mid.x - box.left) / two.from.scale;
-    const pageY = (two.from.y + two.mid.y - box.top) / two.from.scale;
-    setView(
-      scale,
-      pageX * scale - (mid.x - box.left),
-      pageY * scale - (mid.y - box.top)
-    );
+    const hand = (two.from.scale * dist) / two.dist;
+    const scale = banded(hand, [fit, ZOOM_MOST], hand < fit ? fit : ZOOM_MOST);
+    const grown = scale / two.from.drawn;
+    drawHeld(scale, {
+      x: (two.from.hand.x + two.mid.x - box.left) * grown - (mid.x - box.left),
+      y: (two.from.hand.y + two.mid.y - box.top) * grown - (mid.y - box.top),
+    });
   }
 
   function wheel(event: WheelEvent) {
