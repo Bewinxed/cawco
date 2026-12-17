@@ -93,7 +93,12 @@ import {
   settersOf,
 } from "./setter/setters";
 import { isProjectUtility, type UtilitySetter } from "./setter/utility";
-import { componentOf, declarationsFor } from "./shorthand";
+import {
+  componentOf,
+  declarationsFor,
+  fedBy,
+  isCustomProperty,
+} from "./shorthand";
 import {
   attributeName,
   attributesOf,
@@ -152,7 +157,7 @@ import { placedVueCalls } from "./vue-uses";
 export interface TuneHost {
   /** The project's own parsers for its component files. */
   parsers: () => Promise<Parsers>;
-  postcss: () => Promise<CssParse | null>;
+  postcss: () => Promise<CssParse>;
   resolve: (source: string, importer: string) => Promise<string | null>;
   root: string;
 }
@@ -193,7 +198,7 @@ interface Ctx {
   ask: TuneAsk;
   /** The ask as the page sent it: its Vue use sites as the page named them, before any was placed or left out (./vue-uses.ts). */
   asked: TuneAsk;
-  css: CssParse | null;
+  css: CssParse;
   host: TuneHost;
   /** Where This line can add a class to the clicked element (setter/setters.ts `lineFacts`); null where its place isn't confirmed. */
   line: LineFacts | null;
@@ -517,19 +522,6 @@ function searchedRule(
 ): Setter {
   const { link, owner, pin } = at;
   const set = link.set as Extract<TuneLink["set"], { kind: "rule" }>;
-  if (!ctx.css) {
-    throw new Refused(
-      refusalOf(
-        "unreadable",
-        words.unreadable(
-          set.sheet ?? "a sheet",
-          "the project's PostCSS isn't installed"
-        ),
-        ["pin"],
-        pin
-      )
-    );
-  }
   const [found, ...also] = rulesMatching(ctx.css, ctx.host.root, {
     selector: set.selector,
     nested: set.nested,
@@ -659,16 +651,6 @@ function ruleSetter(
     conditions: set.conditions,
     property: set.property,
   };
-  if (!ctx.css) {
-    throw new Refused(
-      refusalOf(
-        "unreadable",
-        words.unreadable(where, "the project's PostCSS isn't installed"),
-        ["pin"],
-        pin
-      )
-    );
-  }
   const block = set.sheet?.match(STYLE_SHEET) ?? null;
   const inBlock = block !== null;
   if (!(inBlock || CSS_FILE.test(file))) {
@@ -737,7 +719,7 @@ function appliedRule(
   asked: Asked
 ): { at: number; file: string; name: string } | null {
   const { css, tw } = ctx;
-  if (!(css && tw)) {
+  if (!tw) {
     return null;
   }
   const places = block
@@ -879,9 +861,61 @@ function fontSizePart(value: string): { at: number; text: string } | null {
 const offeredOf = (winner: TuneWinner): string[] =>
   winner.sides.map((side) => longhandOf(winner.property, side));
 
-/** What a write into declaration `name` is offered for: the part's sides, or, at a variable the sides read (`--card-pad`), the variable itself, whose whole value stands for them. */
-const offeredIn = (name: string, winner: TuneWinner): string[] =>
-  name.startsWith("--") ? [name] : offeredOf(winner);
+/** What a write at declaration `property` is for: a custom property (a variable link, `--card-pad`) itself, whole; else the part's sides' longhands. */
+const writtenFor = (property: string, winner: TuneWinner): string[] =>
+  isCustomProperty(property) ? [property] : offeredOf(winner);
+
+/**
+ * Whether a variable link written whole moves exactly the part's sides:
+ * the longhands the winning declaration takes from the variable (the
+ * first of the chain's variables, each variable between it and `link` a
+ * bare alias of the next, `--a: var(--b)`) are the part's own. `given` is
+ * the variable's value as written.
+ */
+function feedsOnlyThePart(
+  winner: TuneWinner,
+  link: TuneLink,
+  given: string
+): boolean {
+  const at = winner.chain.indexOf(link);
+  const first = winner.chain[0]?.set;
+  const variable = winner.chain[1]?.variable;
+  if (at < 1 || !first || first.kind === "default" || !variable) {
+    return false;
+  }
+  for (let one = 1; one < at; one += 1) {
+    const set = winner.chain[one]?.set;
+    const next = winner.chain[one + 1]?.variable;
+    if (!(set && set.kind !== "default" && next && isAliasOf(set.text, next))) {
+      return false;
+    }
+  }
+  const fed = fedBy(first.property, first.text, variable, given);
+  const offered = offeredOf(winner);
+  return (
+    fed !== null &&
+    fed.length === offered.length &&
+    fed.every((one) => offered.includes(one))
+  );
+}
+
+/** Whether a setter is a variable (`--card-pad: 8px`) that, written whole, would move more than the part's sides, or can't be told not to. */
+function feedsMore(setter: Setter, winner: TuneWinner): boolean {
+  const { set } = setter.link;
+  if (set.kind === "default" || !isCustomProperty(set.property)) {
+    return false;
+  }
+  const given =
+    setter.kind === "rule"
+      ? setter.found.value.text.replace(IMPORTANT_TAIL, "")
+      : set.text;
+  return !feedsOnlyThePart(winner, setter.link, given);
+}
+
+/** Whether a value is a bare `var()` of `variable` (`var(--b)`), no fallback. */
+const isAliasOf = (text: string, variable: string): boolean =>
+  text.replace(SPACES_ALL, "") === `var(${variable})`;
+const SPACES_ALL = /\s+/gu;
 
 /**
  * Where a step goes in declaration `found` for the part's sides: the one
@@ -902,7 +936,7 @@ function valueSpot(
 ): ValueSpot {
   const whole = found.value;
   const value = whole.text.replace(IMPORTANT_TAIL, "");
-  const offered = offeredIn(found.property, winner);
+  const offered = writtenFor(found.property, winner);
   const component = componentOf(found.property, value, offered);
   if (component) {
     return {
@@ -2272,9 +2306,7 @@ async function classPlace(
 
 /** Whether a class is one of the project's own `@utility`s. */
 const ownUtility = (ctx: Ctx, name: string): boolean =>
-  ctx.css !== null &&
-  ctx.tw !== null &&
-  isProjectUtility(ctx.css, ctx.tw.entry, name);
+  ctx.tw !== null && isProjectUtility(ctx.css, ctx.tw.entry, name);
 
 /**
  * The class that applies again once a literal's class is deleted, where a
