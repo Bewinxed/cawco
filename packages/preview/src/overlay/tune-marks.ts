@@ -1643,9 +1643,13 @@ const buildPopStepRow = (
   return row;
 };
 
-const clampPop = (pop: HTMLElement, x: number, y: number) => {
-  const popW = pop.offsetWidth || 216;
-  const popH = pop.offsetHeight || 240;
+/** The popover at its handle's centre (`x`, `y`, in the top viewport), beside it and inside the window, at its size as last rendered. */
+const placePop = (
+  pop: HTMLElement,
+  { h: popH, w: popW }: { h: number; w: number },
+  x: number,
+  y: number
+) => {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   let left = x + 14;
@@ -1773,7 +1777,13 @@ export function tuneMarks(
   let reading: { el: Element; name: string } | null = null;
   let pointed: HandleMeta | null = null;
   let held: HandleMeta | null = null;
-  let openPop: { handle: HandleMeta; x: number; y: number } | null = null;
+  /** The open popover: its handle, and its size as rendered, by which each paint stands it at the handle where the handle is drawn. */
+  let openPop: {
+    handle: HandleMeta;
+    size: { h: number; w: number };
+    x: number;
+    y: number;
+  } | null = null;
   let gapGeo: GapGeometry | null = null;
   let pointer: { x: number; y: number } | null = null;
   /** Whether the person last pressed by touch; before any press, whether a finger is what this screen is pressed with. */
@@ -1904,7 +1914,8 @@ export function tuneMarks(
       }
       pop.append(list);
     }
-    clampPop(pop, x, y);
+    openPop.size = { w: pop.offsetWidth || 216, h: pop.offsetHeight || 240 };
+    placePop(pop, openPop.size, x, y);
   };
 
   /** The gap's lanes washed while its handle is active; padding and margin stand as bands at all times. */
@@ -2072,6 +2083,13 @@ export function tuneMarks(
     lastChosenRect = rect;
     lastChosenSpots = spread;
     lastChosenOne = one;
+    // The open popover stands at its handle as each paint draws it: it follows the element as the marks do.
+    const anchor = openPop ? spots[openPop.handle.id] : null;
+    if (openPop && anchor) {
+      openPop.x = anchor.x;
+      openPop.y = anchor.y;
+      placePop(pop, openPop.size, anchor.x, anchor.y);
+    }
     const activeGrip =
       held?.grip ??
       openPop?.handle.grip ??
@@ -2691,6 +2709,7 @@ export function tuneMarks(
     const box = button.getBoundingClientRect();
     openPop = {
       handle: meta,
+      size: { w: 0, h: 0 },
       x: box.left + box.width / 2,
       y: box.top + box.height / 2,
     };
