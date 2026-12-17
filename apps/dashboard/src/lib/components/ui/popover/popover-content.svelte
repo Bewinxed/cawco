@@ -11,7 +11,7 @@
    * side (`--kit-rise`, by the `data-side` its layer read once it was
    * placed, anchored.svelte.ts) over --duration-slow on the
    * drawer curve, rising 8px and growing from --pop-scale as it fades
-   * in from its @starting-style (which iOS 27.2 Safari applies to a surface
+   * in from --pop-clear (never 0, theme.css) in its @starting-style (which iOS 27.2 Safari applies to a surface
    * just added: probe-kit ios-safari-motion, 2026-10-23), and leaves the
    * same way over --duration-base.
    * Transitions on `data-state`, so a close caught mid-open turns back from
@@ -28,7 +28,7 @@
    * anchor; it leaves by `popOut` with the same side.
    */
   export const popMotion =
-    "transition-opacity duration-(--duration-slow) ease-drawer [--kit-rise:0_calc(-1*var(--spacing-rise))] side-left:[--kit-rise:var(--spacing-rise)_0] side-right:[--kit-rise:calc(-1*var(--spacing-rise))_0] side-top:[--kit-rise:0_var(--spacing-rise)] data-closed:opacity-0 starting:data-open:opacity-0 data-closed:duration-(--duration-base) motion-safe:data-closed:scale-(--pop-scale) motion-safe:starting:data-open:scale-(--pop-scale) motion-safe:[transition-property:opacity,translate,scale] motion-safe:data-closed:[translate:var(--kit-rise)] motion-safe:starting:data-open:[translate:var(--kit-rise)] in-data-placing:opacity-0 motion-safe:in-data-placing:scale-(--pop-scale) motion-safe:in-data-placing:[translate:var(--kit-rise)]";
+    "transition-opacity duration-(--duration-slow) ease-drawer [--kit-rise:0_calc(-1*var(--spacing-rise))] side-left:[--kit-rise:var(--spacing-rise)_0] side-right:[--kit-rise:calc(-1*var(--spacing-rise))_0] side-top:[--kit-rise:0_var(--spacing-rise)] data-closed:opacity-(--pop-clear) starting:data-open:opacity-(--pop-clear) data-closed:duration-(--duration-base) motion-safe:data-closed:scale-(--pop-scale) motion-safe:starting:data-open:scale-(--pop-scale) motion-safe:[transition-property:opacity,translate,scale] motion-safe:data-closed:[translate:var(--kit-rise)] motion-safe:starting:data-open:[translate:var(--kit-rise)] in-data-placing:opacity-(--pop-clear) motion-safe:in-data-placing:scale-(--pop-scale) motion-safe:in-data-placing:[translate:var(--kit-rise)]";
 
   export const floatingSurface = tv({
     base: "rounded-lg p-inset text-tx",
