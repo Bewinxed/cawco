@@ -1,0 +1,208 @@
+/* The relationship scale laid over the product's own components, for the
+   spacing draft alone (SpacingScale.svelte): each part takes the word for how
+   it stands to its neighbours (theme.css `inside`, `items`, `groups`,
+   `sections`) and each surface its step of the inset ladder (`steps-in`),
+   named by the slots the parts already carry. No part is given a length.
+   Nothing in the product loads this sheet: each rule here is what the
+   codemod writes into the component it names. */
+@reference "../../../app.css";
+
+/* In the utilities' own layer, where a slot under the direction outweighs the
+   one class each part is drawn with. */
+@layer utilities {
+  [data-spacing="relationship"] {
+    /* The composer and the ask grown out of it: one surface on the page. Each
+       ask part runs to the card's edge (its body scrolls there) and carries the
+       card's inset itself, once. */
+    & [data-slot="composer"] {
+      @apply steps-in;
+    }
+    & [data-slot="cin"] {
+      @apply gap-items p-inset;
+      &[data-asking] {
+        @apply pt-0;
+      }
+    }
+    & [data-slot="composer-field"] > [data-slot="editor"] {
+      @apply min-h-control-md content-center py-0;
+    }
+    & [data-slot="hitl"] {
+      @apply pt-0;
+      & > h2 {
+        @apply gap-inside px-inset pt-inset;
+        & > span {
+          @apply py-0;
+        }
+        & > span span:has(> [data-slot="title"]) {
+          @apply gap-inside;
+        }
+        & [data-slot="glyph"] {
+          @apply mark-room;
+        }
+      }
+      & > [data-slot="body"] {
+        @apply p-inset py-groups;
+      }
+      & > [data-slot="foot"] {
+        @apply px-inset pb-groups;
+      }
+      & dl {
+        @apply steps-in mt-items p-inset;
+      }
+    }
+    & [data-slot="option-group"] {
+      @apply mt-items gap-items;
+    }
+    & [data-slot="option"] {
+      @apply steps-in gap-inside p-inset coarse:min-h-control-lg;
+      & > [data-slot="option-mark"] {
+        @apply mark-room;
+      }
+    }
+
+    /* The rail: a page of its own, its lists running to its edges, each row a
+       notch in and its words on the rail's inset. The rows touch: the fill a row
+       wears is what parts it from the next. A level of the tree steps in by its
+       row's margin, where its padding was a second inset. */
+    & [data-slot="rail"],
+    & [data-rail-sheet] {
+      @apply steps-in-page;
+    }
+    & [data-slot="sidebar-header"] {
+      @apply px-0 py-items;
+    }
+    & [data-slot="sidebar-brand-row"] {
+      @apply gap-inside pe-items;
+    }
+    & [data-slot="sidebar-content"] {
+      & > div:has(> [data-slot="search"]) {
+        @apply px-inset pt-items pb-groups;
+      }
+      & [data-sidebar="group"] {
+        @apply gap-0 p-0;
+      }
+      & > [data-sidebar="group"]:not(:has(~ * > [data-slot="recent"])),
+      & > [data-sidebar="group"] ~ :has(> [data-slot="recent"]) {
+        @apply mt-sections;
+      }
+    }
+    & [data-slot="search"] {
+      @apply steps-in gap-inside px-inset py-0;
+      & > svg {
+        @apply mark-room;
+      }
+    }
+    & [data-slot="sidebar-head"] {
+      @apply row-inset min-h-control-sm gap-inside;
+      /* A glyph-only control's fill ends where a row's does. */
+      &
+        > div:has(
+          > [data-slot="button"],
+          > [data-slot="dropdown-menu-trigger"]
+        ) {
+        margin-inline-end: calc(var(--spacing) - var(--inset));
+      }
+    }
+    & [data-slot="sidebar-menu"] {
+      @apply gap-0;
+    }
+    & [data-slot="sidebar-menu-badge"] {
+      @apply end-inset;
+    }
+    & a[data-slot="sidebar-menu-button"],
+    & button[data-slot="sidebar-menu-button"],
+    & .session-row-row {
+      @apply row-inset min-h-control-sm gap-inside coarse:min-h-control-lg;
+      & > :is(svg, img, .tree-mark) {
+        @apply mark-room;
+      }
+    }
+    & .kit-tree-rail {
+      --line-gap: 0px;
+      --line-root-gap: 0px;
+      --tree-inset: var(--inset);
+      --tree-air: var(--spacing-items);
+      --tree-y: calc(var(--spacing-control-sm) / 2);
+      @variant coarse {
+        --tree-y: calc(var(--spacing-control-lg) / 2);
+      }
+      & > .kit-tree-row {
+        --tree-step-in: calc(var(--line-depth) * var(--line-step));
+        @apply ps-0;
+        & .session-row-item {
+          --row-end: var(--inset);
+          margin-inline-start: var(--tree-step-in);
+        }
+        &:not([data-line-depth="0"]) .session-row-row {
+          margin-inline-start: calc(2 * var(--spacing));
+          padding-inline-start: calc(var(--inset) - 2 * var(--spacing));
+        }
+      }
+      & > li:has(> * > [data-slot="sidebar-head"]):not(:first-child) {
+        @apply mt-groups;
+      }
+    }
+    & [data-sidebar="group"] [data-slot="row"] {
+      @apply row-inset gap-items;
+      /* Its glyph stands in the column the tiles over it fill. */
+      &:is(button) {
+        @apply py-0;
+        & > [data-box] {
+          margin-inline: calc(
+            (var(--spacing-lead) - var(--spacing-icon-16)) / 2
+          );
+        }
+      }
+    }
+    & [data-slot="strip"] {
+      inline-size: calc(100% - 2 * var(--spacing));
+      margin-inline: var(--spacing);
+      & > button {
+        padding-inline: calc(var(--inset) - var(--spacing));
+        & [data-slot="lines"] {
+          @apply gap-x-items gap-y-inside;
+        }
+      }
+    }
+    & [data-slot="sidebar-foot"] {
+      @apply gap-items px-0 pt-items pb-inside;
+      & > :last-child {
+        @apply px-inside;
+        /* The face stands in the column the rings over it fill. */
+        & > [data-slot="sidebar-menu"] {
+          margin-inline-start: calc(var(--inset) - 2 * var(--spacing));
+        }
+      }
+    }
+
+    /* A dialog: a page of its own, its head, its words and its acts three groups. */
+    & [data-slot="dialog-content"] {
+      @apply steps-in-page;
+      & [data-slot="grid"] {
+        @apply gap-groups;
+        &:has([data-slot="icon-tile"]) {
+          --dialog-text-edge: calc(var(--spacing-lead) + var(--spacing-items));
+        }
+      }
+    }
+    & [data-slot="dialog-header"] {
+      @apply gap-items pb-groups pe-inset;
+      & > [data-slot="dialog-words"] {
+        margin-inline-end: calc(
+          var(--spacing-control-md) + var(--spacing-items)
+        );
+      }
+    }
+
+    /* A popover's list: the list runs to the float's edges, its rows as the rail's. */
+    & [data-slot="popover-content"] {
+      @apply steps-in-float;
+      & [data-slot="command"] {
+        @apply px-0;
+      }
+      & [data-slot="command-item"] {
+        @apply row-inset gap-inside;
+      }
+    }
+  }
+}
