@@ -1517,8 +1517,8 @@ async function tracePart(ctx: Ctx, winner: TuneWinner): Promise<PartTraced> {
     };
     const line = await scoped(() => lineScope(fallbackPart, refused));
     return {
-      named: steps,
-      steps,
+      named: standingSteps(fallbackPart, []),
+      steps: standingSteps(fallbackPart, [line]),
       traced: {
         link: 0,
         set: shown,
@@ -1555,7 +1555,7 @@ async function tracePart(ctx: Ctx, winner: TuneWinner): Promise<PartTraced> {
   const every = await scoped(() => everyScope(part));
   const line = await scoped(() => lineScope(shownPart(part), every));
   return {
-    named: steps,
+    named: standingSteps(part, []),
     steps: standingSteps(part, [line, every]),
     traced: {
       link: placedSetter.link,
@@ -1623,9 +1623,6 @@ const NODE_MODULES = "/node_modules/";
 /** How many of the element's use sites the brief names, innermost first: past them the chain is the app's shell. */
 const USES_SAID = 4;
 
-/** Where a write's proof failing on the page puts the page's own words in the brief. */
-const WHY_ON_PAGE = "{why}";
-
 /** The winning declaration as the agent's brief names it. */
 function declaredOf(part: Part): string {
   const set = part.winner.chain[0]?.set;
@@ -1645,7 +1642,6 @@ const briefOf = (
   part: Part,
   action: "change" | "remove",
   scope: TuneScope,
-  why: string,
   candidates: string[]
 ): string => {
   const { ask } = part.ctx;
@@ -1661,7 +1657,6 @@ const briefOf = (
     scope,
     declared: declaredOf(part),
     candidates,
-    why,
   });
 };
 
@@ -1782,7 +1777,7 @@ function changeOffer(
         kind: "write",
         sources: [one],
         why: "",
-        brief: briefOf(part, "change", scope, WHY_ON_PAGE, candidates),
+        brief: briefOf(part, "change", scope, candidates),
       };
     }
     if (one) {
@@ -1794,7 +1789,7 @@ function changeOffer(
         kind: "places",
         sources: said.sources,
         why,
-        brief: briefOf(part, "change", scope, why, candidates),
+        brief: briefOf(part, "change", scope, candidates),
       };
     }
   }
@@ -1804,7 +1799,7 @@ function changeOffer(
     kind: "agent",
     sources: [drawnSource(part)],
     why,
-    brief: briefOf(part, "change", scope, why, refusal?.candidates ?? []),
+    brief: briefOf(part, "change", scope, refusal?.candidates ?? []),
   };
 }
 
@@ -1823,9 +1818,7 @@ function removeOffer(
       kind: "write",
       sources: [removal],
       why: "",
-      brief: briefOf(part, "remove", scope, WHY_ON_PAGE, [
-        candidateOf(removal),
-      ]),
+      brief: briefOf(part, "remove", scope, [candidateOf(removal)]),
     };
   }
   if (NO_REMOVE.has(said.refusal.code)) {
@@ -1835,13 +1828,7 @@ function removeOffer(
     kind: "agent",
     sources: [drawnRemoval(part)],
     why: said.refusal.words,
-    brief: briefOf(
-      part,
-      "remove",
-      scope,
-      said.refusal.words,
-      said.refusal.candidates ?? []
-    ),
+    brief: briefOf(part, "remove", scope, said.refusal.candidates ?? []),
   };
 }
 
@@ -3618,17 +3605,28 @@ const asScope = (source: TuneSource, scope: TuneScope): TuneSource => {
   return plan ? { ...source, plan: planText({ ...plan, scope }) } : source;
 };
 
+/**
+ * The variable a value written on the element's own line may be given
+ * through: the one the setter is of, where the declaration that reads it
+ * stands on the element itself. A value the element inherits was computed
+ * where that declaration stands, so the variable set on the element
+ * changes nothing of it: the line takes the property itself.
+ */
+const lineVariable = ({ setter, winner }: Part): string | null =>
+  winner.chain[0]?.holder ? null : setter.link.variable;
+
 /** The step's class for "This line": the part's class with the step, else a class of the part's utility. */
 function lineKeys(part: Part, band: Band): Record<string, string> {
   const { ctx, setter, winner, steps } = part;
   const tw = ctx.tw as Tailwind;
   const root = utilityRoot(winner.property, winner.sides);
+  const variable = lineVariable(part);
   const keys = classKeys(steps, (step) => {
-    if (setter.link.variable) {
+    if (variable) {
       // An arbitrary value's spaces are written as Tailwind reads them: underscores.
-      return `[${setter.link.variable}:${stepCss(step).replaceAll(" ", "_")}]`;
+      return `[${variable}:${stepCss(step).replaceAll(" ", "_")}]`;
     }
-    if (setter.kind === "class") {
+    if (setter.kind === "class" && !setter.link.variable) {
       const covered = sidesSet(winner.property, setter.written.property);
       if (covered.length <= winner.sides.length) {
         // In the states the class it takes the place of applies in (`aria-checked:`): a class of no state never beats one of a state while it holds, merged or not; the band gives its widths.
@@ -4099,12 +4097,13 @@ function lineTyped(part: Part): string {
 function lineMade(part: Part): string {
   const { setter } = part;
   const states = setterStates(part.ctx.tw as Tailwind, setter);
-  return setter.link.variable && setter.link.set.kind === "rule"
-    ? `${states}[${setter.link.variable}:{value}]`
+  const variable = lineVariable(part);
+  return variable && setter.link.set.kind === "rule"
+    ? `${states}[${variable}:{value}]`
     : `${states}{class}`;
 }
 
-/** The class standing on the element that one of a line's classes is written before, so it loses to it: the setter's own, or the one whose line style hides a width; null where every one is written after. */
+/** The class standing on the element that one of a line's classes is written before, so it loses to it: the setter's own, where it stands there (one on an ancestor only hands its value down), or the one whose line style hides a width; null where every one is written after. */
 function losesTo(
   tw: Tailwind,
   part: Part,
@@ -4144,11 +4143,13 @@ function styleSource(part: Part, code: Code, element: Node): TuneSource {
   if (winner.widths) {
     throw refused(part, "widths", words.widths, "every");
   }
+      setter.owner.stamp === part.ctx.ask.stamp &&
   if (part.styled) {
     throw refused(part, "no-line-style", words.noLineStyle, null);
   }
-  const properties = part.setter.link.variable
-    ? [part.setter.link.variable]
+  const variable = lineVariable(part);
+  const properties = variable
+    ? [variable]
     : declaredNames(winner.property, winner.sides, ctx.ask.across);
   const keys: Record<string, string> = {};
   for (const step of steps) {
