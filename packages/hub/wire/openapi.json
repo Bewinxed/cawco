@@ -17267,6 +17267,15 @@
                               "minimum": 1,
                               "type": "integer"
                             },
+                            "moved": {
+                              "maxItems": 100,
+                              "type": "array",
+                              "items": {
+                                "minLength": 1,
+                                "maxLength": 80,
+                                "type": "string"
+                              }
+                            },
                             "wrote": {
                               "type": "object",
                               "properties": {

@@ -50,6 +50,7 @@ import {
   type TuneFallback,
   type TuneGripped,
   type TuneGripState,
+  type TuneHeld,
   type TuneKeep,
   type TuneMark,
   type TunePart,
@@ -167,6 +168,28 @@ export interface TuneFieldView {
   /** Said back when its undo glyph puts it back: what it was. */
   was: string;
 }
+
+/** A kept change the page found not holding: what the session is told, and what the person reads (the longhands it moved beside it, else how many elements don't show it). */
+const missedOf = (
+  one: TuneHeld,
+  wrote: TuneWrote
+): { told: TuneTold; words: string } => {
+  const moved = one.moved ?? [];
+  const missed = Math.max(1, one.missed);
+  const what = `${wrote.property} ${wrote.from} → ${wrote.to}`;
+  return {
+    told: {
+      kind: "missed",
+      missed,
+      ...(moved.length > 0 ? { moved } : {}),
+      wrote,
+    },
+    words:
+      moved.length > 0
+        ? tuneFaceWords.movedBeside(what, moved)
+        : tuneFaceWords.missed(what, missed),
+  };
+};
 
 /** A change made for a keep: the element, the field, the change said to the page, and the plan the hub writes. */
 interface Keeping {
@@ -1383,11 +1406,7 @@ export class TuneSession {
   }
 
   /** The page read a keep's written changes: what didn't show is said and told, and the element read again. */
-  #checked(
-    ask: number,
-    unseen: boolean,
-    held: { change: TuneChange; held: boolean; missed: number }[]
-  ) {
+  #checked(ask: number, unseen: boolean, held: TuneHeld[]) {
     const check = this.#checks.get(ask);
     this.#checks.delete(ask);
     if (!check) {
@@ -1411,14 +1430,9 @@ export class TuneSession {
               each.change.sides.join() === one.change.sides.join()
           )?.wrote ?? null;
         if (!one.held && wrote) {
-          told.push({ kind: "missed", missed: Math.max(1, one.missed), wrote });
-          this.status = {
-            kind: "missed",
-            words: tuneFaceWords.missed(
-              `${wrote.property} ${wrote.from} → ${wrote.to}`,
-              Math.max(1, one.missed)
-            ),
-          };
+          const missed = missedOf(one, wrote);
+          told.push(missed.told);
+          this.status = { kind: "missed", words: missed.words };
         }
       }
     }

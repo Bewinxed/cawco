@@ -18,6 +18,7 @@ import {
   isRemoveStep,
   longhandOf,
   manualValueOf,
+  planOf,
   removedSides,
   stampKey,
   TUNE_CHECKED,
@@ -1152,6 +1153,8 @@ interface KeptCheck {
     change: TuneChange;
     /** The widths it reaches: an element drawn at another keeps its own value. */
     covers: TuneCovers;
+    /** For a step written in or beside a declaration, each element of its reach by its line and place there, with what it computed before the keep for every longhand of that declaration the change wasn't offered for: a keep moves none of them. */
+    besides?: { at: number; key: string; values: [string, string][] }[];
     /** For a removal, each element of its reach by its line and place there, with the value it falls back to: elements of one reach fall back each to their own. */
     each?: { at: number; expected: string; key: string }[];
     expected: string;
@@ -1173,6 +1176,43 @@ const reachedAt = (
     (covers.to === null || at < covers.to) &&
     !(beaten && at >= beaten.from && el.classList.contains(beaten.by))
   );
+};
+
+/**
+ * A longhand beside a kept step, as its check reads it on `style`: its
+ * computed value, but a line height beside a type size as its ratio to the
+ * size, which a unitless or `em` line height keeps while its pixels follow
+ * the size.
+ */
+const besideValue = (
+  style: CSSStyleDeclaration,
+  name: string,
+  change: TuneChange
+): string => {
+  const value = style.getPropertyValue(name);
+  if (!(change.property === "font-size" && name === "line-height")) {
+    return value;
+  }
+  const size = Number.parseFloat(style.getPropertyValue("font-size"));
+  const height = Number.parseFloat(value);
+  return Number.isFinite(size) && Number.isFinite(height) && size > 0
+    ? `${(height / size).toFixed(3)}em`
+    : value;
+};
+
+const BORDER_SIDE = /^border-(top|right|bottom|left)-(width|style|color)$/u;
+const PADDING = /^padding-/u;
+
+/** A physical longhand and its logical name on `el` (`padding-left` is `padding-inline-start` across, left to right; `border-top-color` is `border-block-start-color`). */
+const twinsOf = (el: Element, longhand: string): string[] => {
+  const side = BORDER_SIDE.exec(longhand);
+  if (!side) {
+    return namesOf(el, longhand);
+  }
+  const [, logical] = namesOf(el, `padding-${side[1]}`);
+  return logical
+    ? [longhand, `${logical.replace(PADDING, "border-")}-${side[2]}`]
+    : [longhand];
 };
 
 /** A width a saved check names: a number, or null for none. */
@@ -1220,6 +1260,32 @@ const eachOf = (value: unknown): KeptCheck["changes"][number]["each"] => {
   });
 };
 
+/** A saved step check's longhands beside it, read back: each element's line, place and values; undefined for none. */
+const besidesOf = (value: unknown): KeptCheck["changes"][number]["besides"] => {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  return value.flatMap((item: unknown) => {
+    const fields =
+      typeof item === "object" && item !== null
+        ? (item as Record<string, unknown>)
+        : {};
+    const values = Array.isArray(fields.values)
+      ? fields.values.filter(
+          (pair: unknown): pair is [string, string] =>
+            Array.isArray(pair) &&
+            typeof pair[0] === "string" &&
+            typeof pair[1] === "string"
+        )
+      : null;
+    return typeof fields.key === "string" &&
+      typeof fields.at === "number" &&
+      values
+      ? [{ key: fields.key, at: fields.at, values }]
+      : [];
+  });
+};
+
 /** A kept change's check as the page saved it before a reload, read back; null for none or one in no shape it saves. */
 function keptCheckOf(text: string | null): KeptCheck | null {
   let value: unknown;
@@ -1254,6 +1320,7 @@ function keptCheckOf(text: string | null): KeptCheck | null {
       ? entry.stamps.filter((key): key is string => typeof key === "string")
       : [];
     const each = eachOf(entry.each);
+    const besides = besidesOf(entry.besides);
     return change &&
       covers &&
       beaten !== undefined &&
@@ -1264,6 +1331,7 @@ function keptCheckOf(text: string | null): KeptCheck | null {
           change,
           covers,
           ...(each ? { each } : {}),
+          ...(besides ? { besides } : {}),
           expected: entry.expected,
           longhand: entry.longhand,
           stamps,
@@ -2616,7 +2684,16 @@ export function startTune(deps: TuneDeps) {
     const root = [...chosen.values()][0]?.traced.root ?? "";
     const index = indexOf(root);
     return check.changes.map(
-      ({ beaten, change, covers, each, expected, longhand, stamps }) => {
+      ({
+        beaten,
+        besides,
+        change,
+        covers,
+        each,
+        expected,
+        longhand,
+        stamps,
+      }) => {
         if (each) {
           // A removal: each element against what it falls back to.
           const reach = each.flatMap((one) => {
@@ -2637,7 +2714,27 @@ export function startTune(deps: TuneDeps) {
         const missed = reach.filter(
           (el) => styleOf(el).getPropertyValue(longhand) !== expected
         ).length;
-        return { change, held: missed === 0 && reach.length > 0, missed };
+        // Every other longhand of the declaration it wrote computes as it did before the keep.
+        const moved = [
+          ...new Set(
+            (besides ?? []).flatMap((one) => {
+              const el = index.byStamp.get(one.key)?.[one.at];
+              if (!el) {
+                return [];
+              }
+              const now = styleOf(el);
+              return one.values
+                .filter(([name, was]) => besideValue(now, name, change) !== was)
+                .map(([name]) => name);
+            })
+          ),
+        ];
+        return {
+          change,
+          held: missed === 0 && reach.length > 0 && moved.length === 0,
+          missed,
+          ...(moved.length > 0 ? { moved } : {}),
+        };
       }
     );
   };
@@ -2649,6 +2746,52 @@ export function startTune(deps: TuneDeps) {
       id: check.id,
       held: unseen ? [] : checkKept(check),
       unseen,
+    });
+  };
+
+  /**
+   * Each element of a step's reach, read before its keep lands: what it
+   * computes for every longhand of the declaration `declared` the step
+   * writes in or beside, but those the change was offered for and their
+   * logical names. Undefined for a step that writes in no declaration.
+   */
+  const besidesRead = (
+    declared: string | null,
+    change: TuneChange,
+    reach: Element[],
+    index: Index
+  ): KeptCheck["changes"][number]["besides"] => {
+    const [first] = reach;
+    if (!(declared && first)) {
+      return undefined;
+    }
+    // The page's own CSSOM names a declaration's longhands.
+    const scratch = first.ownerDocument.createElement("div").style;
+    scratch.setProperty(declared, "initial");
+    const longhands = Array.from(scratch);
+    return reach.flatMap((el) => {
+      const key = index.keys.get(el)?.own;
+      if (!key) {
+        return [];
+      }
+      const offered = new Set(
+        change.sides.flatMap((side) =>
+          twinsOf(el, longhandOf(change.property, side))
+        )
+      );
+      const now = styleOf(el);
+      return [
+        {
+          key,
+          at: (index.byStamp.get(key) ?? []).indexOf(el),
+          values: longhands
+            .filter((name) => !offered.has(name))
+            .map((name): [string, string] => [
+              name,
+              besideValue(now, name, change),
+            ]),
+        },
+      ];
     });
   };
 
@@ -2678,8 +2821,15 @@ export function startTune(deps: TuneDeps) {
     const reach = reachOf(one, part, source, index).filter((el) =>
       reachedAt(el, covers, beaten)
     );
+    const besides = besidesRead(
+      planOf(source.plan)?.declared?.name ?? null,
+      change,
+      reach,
+      index
+    );
     return {
       beaten,
+      ...(besides ? { besides } : {}),
       change,
       covers,
       expected,
