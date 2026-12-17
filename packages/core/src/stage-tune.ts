@@ -805,8 +805,16 @@ export interface TuneSideFallback extends TuneFallback {
   sides: TuneSide[];
 }
 
+/** Some sides of a part, and the value each of them computes. */
+export interface TuneSideValue {
+  sides: TuneSide[];
+  value: string;
+}
+
 /** One group of a field's sides that one declaration sets, as the panel shows it. */
 export interface TunePart {
+  /** Its sides by the value each computes: one group where they show one value, else each value's sides (`border-radius: 6px 6px 0 0`). */
+  each: TuneSideValue[];
   /** What each of its sides falls back to once removed; none where nothing on the element sets it. */
   fallbacks: TuneSideFallback[];
   /** The field it is of ({@link TUNE_FIELDS}). */
@@ -820,9 +828,9 @@ export interface TunePart {
   /** What sets it, as a person reads it. */
   set: string;
   sides: TuneSide[];
-  /** The step it stands on, by token; null off the steps. */
+  /** The step it stands on, by token; null off the steps, and where its sides show values of their own. */
   step: string | null;
-  /** What the element computes now. */
+  /** What the element computes now: one value where its sides show one, else each side's in order (`6px 6px 0px 0px`). */
   value: string;
 }
 
@@ -1327,6 +1335,9 @@ const REMOVE_READ = nullable(
   })
 );
 const PART = object({
+  each: array(
+    object({ sides: array(picklist(TUNE_SIDE_NAMES)), value: string() })
+  ),
   fallbacks: array(
     object({
       from: nullable(string()),
