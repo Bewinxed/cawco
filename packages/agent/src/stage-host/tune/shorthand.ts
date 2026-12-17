@@ -707,49 +707,49 @@ export function movedBeside(
   );
 }
 
+/** A stretch of CSS parsed in `context`; null where it doesn't parse. */
+const parsedIn = (
+  text: string,
+  context: "declarationList" | "stylesheet"
+): CssNode | null => {
+  try {
+    return parse(text, { context });
+  } catch {
+    return null;
+  }
+};
+
 /**
  * The names of the declarations a stretch of CSS writes (a rule of its
- * own, or declarations after a `;`), in order; null where any of it isn't
- * a declaration. A declaration's own value is never read here (css-tree
- * keeps a custom property's as raw text); an at-rule's block css-tree
- * keeps raw (`@media … { font-size: … }`, nested in a style rule) is read
- * again as declarations.
+ * own, an at-rule nested in a style rule, or declarations after a `;`), in
+ * order; null where any of it doesn't read as declarations. A custom
+ * property's value is raw text by its grammar; and an at-rule's block
+ * nested in a style rule holds declarations, which a stylesheet's grammar
+ * leaves raw, so it is read as a declaration list.
  */
 export function declaredIn(css: string): string[] | null {
-  const text = css.trim();
-  const rule = text.includes("{");
-  return declarationsOf(
-    rule ? text : text.replace(LEADING_SEMI, ""),
-    rule ? "stylesheet" : "declarationList"
-  );
-}
-const LEADING_SEMI = /^;/u;
-
-function declarationsOf(
-  text: string,
-  context: "stylesheet" | "declarationList"
-): string[] | null {
-  let ast: CssNode;
-  try {
-    ast = parse(text, { context });
-  } catch {
+  const text = css.trim().replace(LEADING_SEMI, "").trim();
+  const ast = parsedIn(text, text.includes("{") ? "stylesheet" : "declarationList");
+  if (!ast) {
     return null;
   }
   const names: string[] = [];
   let unread = false;
-  walk(ast, function visit(node) {
+  walk(ast, function (node) {
     if (node.type === "Declaration") {
       names.push(node.property);
       return;
     }
-    if (node.type !== "Raw" || this.declaration || node.value.trim() === "") {
+    if (node.type !== "Raw" || this.declaration || generate(node).trim() === "") {
       return;
     }
-    const inner = this.atrule
-      ? declarationsOf(node.value, "declarationList")
-      : null;
-    if (inner) {
-      names.push(...inner);
+    const nested =
+      this.atrule && !this.rule
+        ? parsedIn(generate(node), "declarationList")
+        : null;
+    const inside = nested ? declaredIn(generate(nested)) : null;
+    if (inside) {
+      names.push(...inside);
     } else {
       unread = true;
     }
