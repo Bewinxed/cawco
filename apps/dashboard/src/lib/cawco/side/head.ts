@@ -17,6 +17,11 @@
  * (the artifact panel's surface brief, The title). Comments is its bubble
  * and count at every width (the surface brief, The head), so it has no
  * words to take back.
+ *
+ * The one prominent action stands before the tab switch does whole: where
+ * the segments would send it to More, the switch folds to one button
+ * ({@link besideSwitch}), and the room it gives back goes by the same
+ * priority.
  */
 import type { Component, Snippet } from "svelte";
 
@@ -76,87 +81,130 @@ export const WORDS_FROM = 640;
 /** How a control stands in the head: whole, or in its narrowest form (the mode's one button, a glyph without its words). */
 export type Standing = "whole" | "compact";
 
-interface Sized {
+/** The head's row: its room inside its padding, its gap, and the widths of what always stands in it (Close, the switch, the name). */
+export interface Row {
+  gap: number;
+  kept: readonly number[];
+  room: number;
+}
+
+/** The head's one glass of symbols: its own inset, both ends together, and the gap between its symbols. */
+export interface Glass {
+  gap: number;
+  inset: number;
+}
+
+/** More, the glass's last: its width with a count on it and with its glyph alone, and whether it stands whatever the room (`always`: it holds what always goes in it). */
+export interface More {
+  always: boolean;
+  counted: number;
+  glyph: number;
+}
+
+export interface Sized {
   compact?: number;
   /** More says its count while this stands in it (Comments' open pins, above 0). */
   counted?: boolean;
+  /** The forms it stands in the glass in: every one, its one button alone (the mode, a group of its own whole), or none (the prominent action, what stands with the name). */
+  glass: "always" | "compact" | "never";
   key: string;
   priority: number;
   width: number;
   words?: boolean;
 }
 
+const total = (widths: readonly number[], gap: number) =>
+  widths.reduce((sum, width) => sum + width + gap, -gap);
+
+const narrowest = (one: Sized) => Math.min(one.width, one.compact ?? one.width);
+
 /**
- * The controls that stand in a head `room` px wide, and how. Each is taken
- * at its narrowest (`compact` where it has one). All of them stand when
- * they fit beside what always stands (`kept`: the switch, the name's width
- * and Close); else, beside More, the priority prefix that fits: walked by
- * priority and stopped at the first that doesn't. More is taken at the
- * width it will be drawn at: `more.counted` while a `counted` control is
- * still to go in it, else `more.glyph`. Each control's place so hangs on
- * the ones before it and on `room` alone, and who stands grows with `room`,
- * so a wider head stands every control a narrower one does. Before the
- * first control past {@link NAME_AFTER}, the name takes what it still wants
- * past what it kept (`nameWants`), as much as the room left beside More
- * holds; then forms widen in priority order, each only where the room left holds the
- * difference: a one-button form its whole form first, then, with `words`
- * (a pane {@link WORDS_FROM}px or wider), a control's words. `gap` is the
- * head's own between what always stands; `itemGap` the glass's between its
- * controls and More (under a finger the glass spaces its symbols wider than
- * the head its groups: taken at the head's, the controls stood 10px each
- * wider than measured and the name lost that room).
+ * The room the head takes with `shown` standing and the rest in More: the
+ * glass one member of the row, there only while a symbol or More stands in
+ * it. Counted from the forms asked about and never from what the head draws
+ * now, so one room has one answer whatever stood before.
+ */
+function takes(
+  shown: ReadonlyMap<string, Standing>,
+  row: Row,
+  glass: Glass,
+  more: More,
+  items: readonly Sized[]
+): number {
+  const members = [...row.kept];
+  const symbols: number[] = [];
+  const away: Sized[] = [];
+  for (const one of items) {
+    const form = shown.get(one.key);
+    if (form === undefined) {
+      away.push(one);
+    } else {
+      const inGlass =
+        one.glass === "always" ||
+        (one.glass === "compact" && form === "compact");
+      (inGlass ? symbols : members).push(
+        form === "compact" ? narrowest(one) : one.width
+      );
+    }
+  }
+  if (more.always || away.length > 0) {
+    symbols.push(away.some((one) => one.counted) ? more.counted : more.glyph);
+  }
+  if (symbols.length > 0) {
+    members.push(glass.inset + total(symbols, glass.gap));
+  }
+  return total(members, row.gap);
+}
+
+/**
+ * The controls that stand in the head, and how. Each is taken at its
+ * narrowest (`compact` where it has one). All of them stand when they fit
+ * beside what always stands (`row.kept`); else, beside More, the priority
+ * prefix that fits: walked by priority and stopped at the first that
+ * doesn't. Before the first control past {@link NAME_AFTER}, the name takes
+ * what it still wants past what it kept (`nameWants`), as much as the room
+ * left beside More holds; then forms widen in priority order, each only
+ * where the room left holds the difference: a one-button form its whole
+ * form first, then, with `words` (a pane {@link WORDS_FROM}px or wider), a
+ * control's words.
  */
 export function standing(
-  room: number,
-  gap: number,
-  kept: number[],
-  more: { counted: number; glyph: number },
-  items: Sized[],
+  row: Row,
+  glass: Glass,
+  more: More,
+  items: readonly Sized[],
   words: boolean,
-  nameWants = 0,
-  itemGap = gap
+  nameWants = 0
 ): Map<string, Standing> {
-  const base = kept.reduce((sum, width) => sum + width + gap, -gap);
-  const narrowest = (one: Sized) =>
-    Math.min(one.width, one.compact ?? one.width);
   const ranked = [...items].sort((a, b) => a.priority - b.priority);
-  const all = ranked.reduce((sum, one) => sum + itemGap + narrowest(one), 0);
-  const whole = base + all <= room;
-  /** More's room beside the controls from `from` on, which go in it. */
-  const moreOf = (from: number) =>
-    whole
-      ? 0
-      : itemGap +
-        (ranked.slice(from).some((one) => one.counted)
-          ? more.counted
-          : more.glyph);
-  let left = room - base;
-  const shown = new Map<string, Standing>();
-  let named = false;
-  /** The name takes the rest of its width, as much as the room left beside More holds (`from` on going in it). */
-  const name = (from: number) => {
-    if (!named) {
-      named = true;
-      left -= Math.max(0, Math.min(nameWants, left - moreOf(from)));
-    }
+  const least = (one: Sized): Standing =>
+    narrowest(one) < one.width ? "compact" : "whole";
+  const left = (next: ReadonlyMap<string, Standing>) =>
+    row.room - takes(next, row, glass, more, items);
+  const every = new Map(ranked.map((one) => [one.key, least(one)]));
+  let shown = new Map<string, Standing>();
+  /** What the name took past what it keeps; null until it has. */
+  let named: number | null = null;
+  const name = () => {
+    named ??= Math.max(0, Math.min(nameWants, left(shown)));
   };
-  for (const [at, one] of ranked.entries()) {
+  const fits = (next: ReadonlyMap<string, Standing>) =>
+    left(next) >= (named ?? 0);
+  for (const one of ranked) {
     if (one.priority > NAME_AFTER) {
-      name(at);
+      name();
     }
-    if (itemGap + narrowest(one) + moreOf(at + 1) > left) {
+    const next = new Map(shown).set(one.key, least(one));
+    if (!(fits(next) || fits(every))) {
       break;
     }
-    left -= itemGap + narrowest(one);
-    shown.set(one.key, narrowest(one) < one.width ? "compact" : "whole");
+    shown = next;
   }
-  name(shown.size);
-  left -= moreOf(shown.size);
+  name();
   const widen = (one: Sized) => {
-    const back = one.width - narrowest(one);
-    if (shown.get(one.key) === "compact" && back <= left) {
-      left -= back;
-      shown.set(one.key, "whole");
+    const next = new Map(shown).set(one.key, "whole");
+    if (shown.get(one.key) === "compact" && fits(next)) {
+      shown = next;
     }
   };
   for (const one of ranked.filter((each) => !each.words)) {
@@ -168,4 +216,26 @@ export function standing(
     }
   }
   return shown;
+}
+
+/**
+ * The tab switch's form, and what stands beside it: its segments, unless
+ * they send one of the head's `prominent` actions to More and its one
+ * button keeps it. `stand` answers what stands beside the switch in a form;
+ * the folded one is asked only where the segments cost an action.
+ */
+export function besideSwitch(
+  stand: (form: Standing) => Map<string, Standing>,
+  prominent: readonly string[]
+): { form: Standing; shown: Map<string, Standing> } {
+  const held = (shown: Map<string, Standing>) =>
+    prominent.filter((key) => shown.has(key)).length;
+  const whole = stand("whole");
+  if (held(whole) < prominent.length) {
+    const folded = stand("compact");
+    if (held(folded) > held(whole)) {
+      return { form: "compact", shown: folded };
+    }
+  }
+  return { form: "whole", shown: whole };
 }

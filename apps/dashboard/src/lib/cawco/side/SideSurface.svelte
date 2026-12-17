@@ -41,7 +41,9 @@
    * well holds. The head keeps its place, so the control just pressed is still
    * under the pointer to press back.
    */
-  import { type Snippet, untrack } from "svelte";
+  import { onMount, type Snippet, untrack } from "svelte";
+  import { on } from "svelte/events";
+  import { MediaQuery } from "svelte/reactivity";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { floatingSurface } from "#lib/components/ui/popover/popover-content.svelte";
@@ -57,9 +59,12 @@
   import { cn } from "#lib/utils.js";
   import { sideExpand } from "./expand";
   import {
+    besideSwitch,
+    type Glass,
     HEAD_PRIORITY,
     type HeadItem,
     NAME_KEEPS,
+    type Sized,
     type Standing,
     standing,
     WORDS_FROM,
@@ -173,6 +178,8 @@
         ]
       : []
   );
+  /** A finger's head: its glass spaces its symbols wider. */
+  const coarse = new MediaQuery("(pointer: coarse)");
   let head = $state<HTMLElement>();
   let identity = $state<HTMLElement>();
   /**
@@ -199,6 +206,12 @@
   const inLead = $derived(all.filter((one) => one.place === "lead"));
   /** The controls standing in the head, and how; null until the head is measured: all of them whole. */
   let shown = $state<Map<string, Standing> | null>(null);
+  /** The switch's form (head.ts `besideSwitch`): folded only for a prominent action. */
+  let switchForm = $state<Standing>("whole");
+  /** The switch's place in the head, no box of its own. */
+  let switchPlace = $state<HTMLElement>();
+  /** The head has a name to draw. With none its box is room alone, the spring that stands the controls trailing: no inset, and nothing of it measured (its description, read out only, is no name). */
+  const hasName = $derived(!!(titleControl || title));
   /** The name's own width, up to {@link NAME_KEEPS}: it gives up no more of it to the controls. */
   let nameKeeps = $state(0);
   /** Each control's width as last drawn in the head, whole (`key`) and in its narrowest form (`key:compact`), and More's, its glyph alone (`more`) and saying a count (`more:counted`): what a control in More would take back. */
@@ -281,51 +294,98 @@
   /** The head's glass group of controls, and the glass Close stands in. */
   let glass = $state<HTMLElement | null>(null);
 
-  /**
-   * What always stands (the switch, Close's glass) as drawn, and the room
-   * the glass's own inset takes (`pads`); each control's width, and More's,
-   * kept while it stands. The controls stand in the head (the mode) or in
-   * its glass (the rest). The inset narrows the room rather than standing
-   * as a member of the row: as a member it took a gap more than it is laid
-   * out with (main's 45ac350ee8, session-sheet leg 18).
-   */
-  function drawnWidths(el: HTMLElement, name: HTMLElement) {
-    const kept: number[] = [];
-    let pads = 0;
-    const parts = [...el.children, ...(glass?.children ?? [])];
-    for (const one of parts) {
-      if (!(one instanceof HTMLElement)) {
-        continue;
-      }
-      if (glass && one.contains(glass)) {
-        pads += insetOf(glass);
-      } else if (one.dataset.slot !== "join") {
-        const width = keepWidth(one);
-        if (width !== null && one !== name) {
-          kept.push(width);
-        }
-      }
+  /** The boxes an element stands in the head's row as: itself, or, with no box of its own (`display: contents`), those its children do; none for what is hidden or floats out of the row (a tooltip). */
+  function rowBoxes(el: Element): Element[] {
+    const { display, position } = getComputedStyle(el);
+    if (display === "none" || position === "absolute" || position === "fixed") {
+      return [];
     }
-    return { kept, pads };
+    return display === "contents" ? [...el.children].flatMap(rowBoxes) : [el];
   }
 
-  /** The glass's own inset, start and end: what it adds round its controls. */
-  function insetOf(at: HTMLElement): number {
-    const style = getComputedStyle(at);
-    return (
-      (Number.parseFloat(style.paddingInlineStart) || 0) +
-      (Number.parseFloat(style.paddingInlineEnd) || 0)
+  /**
+   * The switch's widths in `form`, as it would draw now: the head's mark
+   * set for the one read, then back before anything paints, as
+   * {@link compactWidth} reads a control's.
+   */
+  function switchWidths(el: HTMLElement, form: Standing): number[] {
+    if (!switchPlace) {
+      return [];
+    }
+    const was = el.hasAttribute("data-switch-folded");
+    const asked = form === "compact";
+    if (was !== asked) {
+      el.toggleAttribute("data-switch-folded", asked);
+    }
+    const drawn = rowBoxes(switchPlace).map(laidOut);
+    if (was !== asked) {
+      el.toggleAttribute("data-switch-folded", was);
+    }
+    return drawn;
+  }
+
+  /**
+   * The widths of what always stands but the switch and the name (Close's
+   * glass, a design graph's leading group) as drawn; each control's width,
+   * and More's, kept while it stands, in the head (the mode) or in its glass
+   * (the rest).
+   */
+  function drawnWidths(el: HTMLElement, name: HTMLElement): number[] {
+    for (const one of glass?.children ?? []) {
+      if (one instanceof HTMLElement) {
+        keepWidth(one);
+      }
+    }
+    return [...el.children].flatMap((one) =>
+      !(one instanceof HTMLElement) ||
+      one === name ||
+      one === switchPlace ||
+      (glass && one.contains(glass)) ||
+      keepWidth(one) === null
+        ? []
+        : rowBoxes(one).map(laidOut)
     );
+  }
+
+  /**
+   * The glass of symbols as it stands under this pointer (design.css
+   * `glass-row`), from the tokens: priced the same whether one is drawn now
+   * or not.
+   */
+  function glassOf(el: HTMLElement): Glass {
+    const style = getComputedStyle(el);
+    const px = (token: string) =>
+      Number.parseFloat(style.getPropertyValue(token)) || 0;
+    return {
+      gap: px(coarse.current ? "--spacing-groups" : "--spacing-inside"),
+      inset: 2 * px("--spacing-inside"),
+    };
+  }
+
+  /**
+   * The width of a control that stands in More, as it would draw now: shown
+   * for the one read, then hidden before anything paints. Kept from when it
+   * last stood, its words could be a face's that has since loaded.
+   */
+  function hiddenWidth(one: HTMLElement): number {
+    one.hidden = false;
+    const width = laidOut(one);
+    one.hidden = true;
+    return width;
   }
 
   /** A control's or More's width, kept by its key; else what always stands, its width. */
   function keepWidth(one: HTMLElement): number | null {
-    const width = laidOut(one);
     const item = one.dataset.headItem;
-    if (item) {
-      if (one.hidden) {
-        return null;
+    if (item && one.hidden) {
+      // A symbol in the glass is the one size whatever the face.
+      if (!glass?.contains(one)) {
+        widths.set(item, hiddenWidth(one));
       }
+      return null;
+    }
+    const width = laidOut(one);
+    if (item) {
       if (one.dataset.form === "compact") {
         widths.set(`${item}:compact`, width);
         return null;
@@ -338,9 +398,11 @@
       return null;
     }
     if (one.dataset.slot === "more") {
+      // Alone, More is the glass's whole box, the glass's inset in it.
+      const alone = one.dataset.glassAt === "only";
       widths.set(
         one.hasAttribute("data-counted") ? "more:counted" : "more",
-        width
+        alone && head ? width - glassOf(head).inset : width
       );
       return null;
     }
@@ -426,7 +488,7 @@
       return null;
     }
     zoom = zoomOf(head);
-    const keeps = nameWidth(identity);
+    const keeps = hasName ? nameWidth(identity) : 0;
     const name = () => {
       nameKeeps = keeps;
     };
@@ -434,7 +496,8 @@
       return name;
     }
     const { gap, room } = roomOf(head);
-    const { kept, pads } = drawnWidths(head, identity);
+    const kept = drawnWidths(head, identity);
+    const symbols = glassOf(head);
     // More and a form not drawn yet are a bar item, its symbol alone, until
     // they stand to be read.
     const glyph =
@@ -442,37 +505,54 @@
         getComputedStyle(head).getPropertyValue("--spacing-glass-item")
       ) || 0;
     const moreGlyph = widths.get("more") ?? glyph;
-    // More stands whatever the room while it holds what always goes in it.
-    const moreKept = inMore.length > 0 ? [moreGlyph] : [];
-    const next = standing(
-      room - pads,
-      gap,
-      [...kept, ...moreKept, keeps + nameMargins(identity)],
-      { glyph: moreGlyph, counted: widths.get("more:counted") ?? moreGlyph },
-      all
-        .filter((one) => one.place !== "more")
-        .map((one) => ({
-          key: one.key,
-          priority: one.priority,
-          width: widths.get(one.key) ?? 0,
-          counted: !!one.count && one.count.n > 0,
-          words: one.words,
-          ...(one.compact || one.words
-            ? { compact: widths.get(`${one.key}:compact`) ?? glyph }
-            : {}),
-        })),
-      // The pane's width: the card's, the head's box inside it.
-      head.clientWidth >= WORDS_FROM,
-      nameWants(identity, keeps),
-      glass ? Number.parseFloat(getComputedStyle(glass).columnGap) || gap : gap
+    const el = head;
+    const always = [...kept, keeps + nameMargins(identity)];
+    const inGlassAs = (one: HeadItem): Sized["glass"] => {
+      if (one.place === "centre") {
+        return "compact";
+      }
+      return one.place ? "never" : "always";
+    };
+    const sized = all
+      .filter((one) => one.place !== "more")
+      .map((one) => ({
+        key: one.key,
+        priority: one.priority,
+        width: widths.get(one.key) ?? 0,
+        counted: !!one.count && one.count.n > 0,
+        glass: inGlassAs(one),
+        words: one.words,
+        ...(one.compact || one.words
+          ? { compact: widths.get(`${one.key}:compact`) ?? glyph }
+          : {}),
+      }));
+    const wants = hasName ? nameWants(identity, keeps) : 0;
+    const { form, shown: next } = besideSwitch(
+      (asked) =>
+        standing(
+          { room, gap, kept: [...always, ...switchWidths(el, asked)] },
+          symbols,
+          {
+            // It stands whatever the room while it holds what always goes in it.
+            always: inMore.length > 0,
+            glyph: moreGlyph,
+            counted: widths.get("more:counted") ?? moreGlyph,
+          },
+          sized,
+          // The pane's width: the card's, the head's box inside it.
+          el.clientWidth >= WORDS_FROM,
+          wants
+        ),
+      prominent.map((one) => one.key)
     );
     return () => {
       name();
+      switchForm = form;
       const was = shown;
       if (
         !was ||
         next.size !== was.size ||
-        [...next].some(([key, form]) => was.get(key) !== form)
+        [...next].some(([key, stood]) => was.get(key) !== stood)
       ) {
         shown = next;
       }
@@ -503,6 +583,12 @@
     if (identity) {
       seen.observe(identity);
     }
+    // The switch, whose tabs come and go.
+    if (switchPlace) {
+      for (const box of rowBoxes(switchPlace)) {
+        seen.observe(box);
+      }
+    }
     // Each of the pane's controls by its key, where it stands now, so a pane's
     // items arriving or a control changing places re-observes them.
     for (const one of [...inLead, ...inCentre, ...inGlass, ...prominent]) {
@@ -520,6 +606,9 @@
     }
     return () => seen.disconnect();
   });
+  // Words change width as a face lands, those in More unheard: measured at
+  // each landing, a face asked for only once its words are drawn too.
+  onMount(() => on(document.fonts, "loadingdone", fit));
   // A new name is measured as it comes, once it is drawn.
   $effect(() => {
     if (title !== undefined) {
@@ -570,6 +659,13 @@
     {:else}
       {@render one.bar()}
     {/if}
+  </div>
+{/snippet}
+
+<!-- The switch in its place, however it is passed. -->
+{#snippet switchHere(held: Snippet)}
+  <div class="contents" data-slot="switch" bind:this={switchPlace}>
+    {@render held()}
   </div>
 {/snippet}
 
@@ -652,6 +748,8 @@
     data-slot="side-head"
     data-fitted={all.length > 0 || undefined}
     data-placement={placement}
+    data-switch-folded={(switchForm === "compact" && prominent.length > 0) ||
+      undefined}
     class="absolute inset-x-0 top-0 z-2 flex h-side-room items-center gap-inside px-items data-[placement=sheet]:pt-items opacity-(--head-shown) hit-gap-x-inside coarse:data-fitted:gap-items coarse:data-fitted:hit-gap-x-items"
     bind:this={head}
   >
@@ -659,7 +757,7 @@
       {@render closeGlass()}
     {/if}
     {#if switcher && switcherAt === "start"}
-      {@render switcher()}
+      {@render switchHere(switcher)}
     {/if}
     {@render leading?.()}
     <!-- The name keeps its own width up to NAME_KEEPS (`--name-keeps`, set
@@ -679,7 +777,11 @@
       data-led={inLead.some((one) => stands(one.key)) || undefined}
       data-controlled={titleControl ? "" : undefined}
       data-switched={switcher && switcherAt === "start" ? "" : undefined}
-      class="-m-inside flex min-w-(--name-keeps) flex-1 items-center overflow-hidden p-inside ps-inset [&>*]:max-w-full data-led:me-0 data-led:flex-initial data-switched:ps-items data-controlled:not-data-switched:ps-inside not-data-controlled:first:-ms-items"
+      class={[
+        "flex min-w-(--name-keeps) flex-1 items-center overflow-hidden [&>*]:max-w-full data-led:me-0 data-led:flex-initial",
+        hasName &&
+          "-m-inside p-inside ps-inset data-switched:ps-items data-controlled:not-data-switched:ps-inside not-data-controlled:first:-ms-items",
+      ]}
       style:--name-keeps="{nameKeeps}px"
       bind:this={identity}
     >
@@ -762,7 +864,7 @@
       {@render headItem(one)}
     {/each}
     {#if switcher && switcherAt === "end"}
-      {@render switcher()}
+      {@render switchHere(switcher)}
     {/if}
     {#if placement === "beside" && onclose}
       {@render closeGlass()}
