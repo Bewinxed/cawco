@@ -41,6 +41,7 @@
   import type { Attachment } from "svelte/attachments";
   import { passThrough } from "#lib/components/ui/pass-through.svelte.js";
   import { ownPresses, raise, topLayer } from "#lib/components/ui/top-layer.js";
+  import { inHand, onLetGo } from "#lib/platform/motion/drag.svelte.js";
   import { motionWait } from "#lib/platform/motion/motion-wait.svelte.js";
 
   let {
@@ -97,18 +98,26 @@
 
   /**
    * The end of its own entrance (`sheet-in`, or `fade-in` with less motion),
-   * or of a run cut short while it stays open (a finger taking the sheet
-   * mid-way). Its exit's end, or what its content runs, is not it.
+   * or of a run cut short while it stays open. Its exit's end, or what its
+   * content runs, is not it. One a finger took, mid-way or from the edge
+   * (motion/drag `drawIn`), stands once the hand is done with it.
    */
   const entrance: Attachment<HTMLElement> = (node) => {
-    const ended = (event: AnimationEvent) => {
-      if (event.target === node && open) {
+    const stands = () => {
+      if (open) {
         stood = true;
       }
     };
+    const ended = (event: AnimationEvent) => {
+      if (event.target === node && !inHand(node)) {
+        stands();
+      }
+    };
+    const unheard = onLetGo(node, stands);
     node.addEventListener("animationend", ended);
     node.addEventListener("animationcancel", ended);
     return () => {
+      unheard();
       node.removeEventListener("animationend", ended);
       node.removeEventListener("animationcancel", ended);
     };
