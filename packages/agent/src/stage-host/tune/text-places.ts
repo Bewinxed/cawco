@@ -25,12 +25,9 @@ import { tuneWords as words } from "@cawco/core/words/tune";
 type ChangeOffer = TuneTracedWinner["offers"]["change"]["line"];
 type RemoveOffer = NonNullable<TuneTracedWinner["offers"]["remove"]["line"]>;
 
-/** Where a host's brief takes the page's words on a write it can't prove (trace.ts `WHY_ON_PAGE`). */
-const WHY_ON_PAGE = "{why}";
-
-/** A brief traced at one place, said of every place: why, and where else the class is written alike. */
-const briefFor = (brief: string, why: string, places: string[]): string =>
-  `${brief.replaceAll(WHY_ON_PAGE, why)}\n${words.writtenAlikeAt(places)}`;
+/** A brief traced at one place, said of every place: where else the class is written alike. Its reason is the joined offer's (core stage-tune `OFFER_KIND`), never the one place's. */
+const briefFor = (brief: string, places: string[]): string =>
+  `${brief}\n${words.writtenAlikeAt(places)}`;
 
 /** One scope's change, the agent's, joined across the places' traces of one winner. */
 function changeAcross(
@@ -44,7 +41,7 @@ function changeAcross(
     kind: "agent",
     sources: drawn ? [{ ...drawn, plan: "" }] : [],
     why,
-    brief: briefFor(first.brief, why, places),
+    brief: briefFor(first.brief, places),
   };
 }
 
@@ -63,7 +60,7 @@ function removeAcross(
     kind: "agent",
     sources: drawn ? [{ ...drawn, plan: "" }] : [],
     why,
-    brief: briefFor(first.brief, why, places),
+    brief: briefFor(first.brief, places),
   };
 }
 
