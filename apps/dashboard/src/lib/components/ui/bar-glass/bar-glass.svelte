@@ -23,8 +23,8 @@
     form = "group",
     ...attributes
   }: Omit<HTMLAttributes<HTMLDivElement>, "children" | "class"> & {
-    /** `group`: a capsule of controls. `title`: a bar's title as a control. */
-    form?: "group" | "title";
+    /** `group`: a capsule of separate controls. `segments`: one segmented control, the glass its list (BarSegments). `title`: a bar's title as a control. */
+    form?: "group" | "segments" | "title";
     /** The bar's controls. */
     children?: Snippet;
   } = $props();
@@ -62,7 +62,7 @@
     form === "title" ? "before:hidden min-h-control-md" : "h-control-md",
   ]}
   {@attach (glass) => (form === "title" ? undefined : placeItems(glass))}
-  data-glass={form === "title" ? undefined : ""}
+  data-glass={{ group: "", segments: "segments", title: undefined }[form]}
 >
   {@render children?.()}
 </div>
