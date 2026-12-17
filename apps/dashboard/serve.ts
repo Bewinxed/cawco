@@ -219,15 +219,20 @@ const BROWSER_HEADERS = new Set([
 
 /**
  * A deploy swaps a new `build/` in under this running process, and the old
- * hashed assets go with the old directory. adapter-node's sirv listed its files
- * once at startup, so it still claims them: `send()` writes a 200 head and then
- * pipes `fs.createReadStream(file)` into the response with no `'error'`
- * listener, and the ENOENT from `open()` becomes an unhandled error that exits
- * the process. A hashed asset that is no longer in this build is answered
- * before sirv sees it: from an earlier build's tree (`earlier`) when one
- * holds it, else with a 404; the listener on the piped stream covers the file that
- * disappears between that check and sirv's open, where the 200 head is already
- * committed and the response can only be cut off.
+ * hashed assets go with the old directory. adapter-node's static handler
+ * answers from the asset table its build wrote, so it still claims them and
+ * writes a 200 head before it opens the file. A hashed asset that is no
+ * longer in this build is answered before that handler sees it: from an
+ * earlier build's tree (`earlier`) when one holds it, else with a 404. A
+ * file that disappears between that check and the handler's open is cut
+ * off by the handler itself: it streams each file through
+ * `pipeline(createReadStream(file), res, () => {})` (adapter-node 6
+ * src/static.js), which takes every error of the file's stream, a client
+ * gone mid-file (ERR_STREAM_PREMATURE_CLOSE) as much as a missing file, and
+ * destroys the response. Nothing here listens to that stream: a listener
+ * that threw on any error but ENOENT took the whole dashboard down with
+ * the first page closed while its scripts streamed, and every other
+ * client's stylesheets and scripts in flight with it.
  */
 const CLIENT_DIR = resources
   ? resources.runtimeTree("dashboard/client")
@@ -289,14 +294,14 @@ function earlier(): string[] {
     .map(({ client }) => client);
 }
 
-/** What a hashed asset is answered with, as sirv answers the current ones. */
+/** What a hashed asset is answered with, as adapter-node answers the current ones. */
 const IMMUTABLE = { "Cache-Control": "public,max-age=31536000,immutable" };
 
 /**
- * sirv also cached the SIZE of every non-hashed file (version.json, favicon,
- * manifest…) at startup, so between a deploy's swap and the restart it answers
- * with the old Content-Length over the new bytes. Those files are served here
- * from a stat taken on each request, with the headers sirv gave them; so are
+ * That asset table also holds the SIZE of every non-hashed file (version.json,
+ * favicon, manifest…), so between a deploy's swap and the restart the handler
+ * answers with the old Content-Length over the new bytes. Those files are served here
+ * from a stat taken on each request, with the headers it gives them; so are
  * an earlier build's hashed assets, from its own tree (`earlier`). Returns
  * false when the path is not a file under `root`, leaving it to the caller.
  */
@@ -326,7 +331,7 @@ function serveFile(
   if (!stats.isFile()) {
     return false;
   }
-  // Like sirv: the precompressed sibling wins when the client accepts it.
+  // As adapter-node does: the precompressed sibling wins when the client accepts it.
   const type = TYPES[extname(abs)] ?? "application/octet-stream";
   const accept = req.headers["accept-encoding"] ?? "";
   let file = abs;
@@ -420,15 +425,6 @@ function serveApp(req: IncomingMessage, res: ServerResponse): void {
   if (pathname.endsWith(".riv")) {
     res.setHeader("Content-Type", "application/octet-stream");
   }
-  res.on("pipe", (source) => {
-    source.on("error", (error: NodeJS.ErrnoException & { path?: string }) => {
-      if (error.code !== "ENOENT") {
-        throw error;
-      }
-      console.warn(`[cawco] static file gone mid-request: ${error.path}`);
-      res.destroy();
-    });
-  });
   handler(req, res);
 }
 
