@@ -1094,6 +1094,13 @@
   --side: var(--spacing-icon-24);
 }
 
+/* A conversation a glass floats over at its top (a phone's pane toggle,
+   SideSplit): its transcript clears the glass's row at rest (Transcript
+   `--head-room`), as a scroll view's content inset clears a bar. */
+@utility clears-bar-float {
+  --head-room: var(--spacing-bar-float);
+}
+
 /* A row of items in one capsule of glass (BarGlass's, a player's row of
    controls, MediaPlayer): its items `glass-pad` apart and inset, under a
    finger space-4 apart. Its corners are tailwind-super-corners' (the

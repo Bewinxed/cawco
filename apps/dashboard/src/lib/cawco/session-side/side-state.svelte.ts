@@ -70,6 +70,8 @@ export function keepPane(viewId: string, kept: KeptPane): void {
 export interface SideToggle {
   /** The pane is open. */
   open: boolean;
+  /** The pane is a sheet (a phone's): its toggle floats at the conversation's corner, and the phone's bar holds none. */
+  sheet: boolean;
   /** Opens the pane, or puts it away. */
   toggle: () => void;
 }
@@ -77,8 +79,9 @@ export interface SideToggle {
 /**
  * Each conversation's pane, by its id, while it has anything to show: what
  * the shell's toggle for the conversation in front reads and presses (the
- * desk bar's trailing toggle, the phone glass's item). Its SideSplit writes
- * its own entry and takes it away as it goes.
+ * desk bar's trailing toggle; a phone's sheet has its own, floating over its
+ * conversation). Its SideSplit writes its own entry and takes it away as it
+ * goes.
  */
 export const sideToggles = new SvelteMap<string, SideToggle>();
 

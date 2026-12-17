@@ -79,6 +79,7 @@
     open,
     toggle,
     controls,
+    size,
   }: {
     /** His panel stands. */
     open: boolean;
@@ -86,6 +87,8 @@
     toggle: () => void;
     /** The id of his panel, where it has one. */
     controls?: string;
+    /** His item's size (BarItem `size`): `compact` on the top bar, the least room on a phone. */
+    size?: "regular" | "compact";
   } = $props();
 
   /**
@@ -430,6 +433,7 @@
   expanded={open}
   form="head"
   {label}
+  {size}
   onclick={choose}
   props={{
     onpointerdown: press,

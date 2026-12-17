@@ -3284,9 +3284,17 @@
   /* lib/cawco/spawn/PromptEditor.svelte */
   --spacing-prompt-chip: calc(var(--prompt-lh) - 2 * var(--border-w));
   /* lib/components/ui/fluid-tabs/strips.ts */
+  /* The room a phone's strip leaves the bar's trailing items (Shell): Caw
+     compact (BarItem `size`), the room between the strip and him, and the
+     bar's end inset; `-split`, an iPad's, where the pane is a split and its
+     toggle stands beside him on the bar. */
   --spacing-strip-pe-bar: calc(
-    2 * var(--spacing-glass-item) + 2 * var(--spacing-space-2) +
-      var(--spacing-space-3) + env(safe-area-inset-right, 0px)
+    var(--spacing-control-xs) + var(--spacing-items) +
+      var(--spacing-top-inset-end)
+  );
+  --spacing-strip-pe-bar-split: calc(
+    var(--spacing-strip-pe-bar) + var(--spacing-control-xs) +
+      var(--spacing-inside)
   );
   /* lib/components/ui/fluid-tabs/strips.ts */
   --spacing-strip-ps: var(--strip-ps);

@@ -1135,7 +1135,8 @@
            the one loud colour belongs to a session asking for something. -->
       <!-- Hovering the whole tab (its buttons too) times the details card;
            the keyboard reaches the same card from the tab's link. -->
-      <!-- As wide as its title, its pad and its controls, up to the cap; only
+      <!-- As wide as its title, its pad and its controls, up to the cap (on a
+           phone half the strip, so two tabs stand whole side by side); only
            a title past the cap ends in an ellipsis, and a strip that will
            not fit scrolls (TabsList) rather than squeezing its tabs. A
            finger's sideways drag is the strip's scroll; a downward one is
@@ -1151,7 +1152,7 @@
         data-drop-after={(dropHint.tabIndexIn(leaf.id) === i + 1 &&
           i === tabs.length - 1) ||
           undefined}
-        class="group/tab pane-tab-pads pane-tab-needs relative flex max-w-60 min-w-0 flex-none touch-pan-x data-drop-after:z-5 data-drop-before:z-5 motion-safe:reordering:not-data-following:transition-[translate] motion-safe:reordering:not-data-following:duration-(--duration-slow) motion-safe:reordering:not-data-following:ease-drawer data-drop-before:before:absolute data-drop-before:before:inset-y-space-1 data-drop-before:before:-start-space-1 data-drop-before:before:z-4 data-drop-before:before:w-space-1 data-drop-before:before:rounded-pill data-drop-before:before:bg-tx data-drop-after:after:absolute data-drop-after:after:inset-y-space-1 data-drop-after:after:-end-space-1 data-drop-after:after:z-4 data-drop-after:after:w-space-1 data-drop-after:after:rounded-pill data-drop-after:after:bg-tx"
+        class="group/tab pane-tab-pads pane-tab-needs relative flex max-w-60 max-desk:max-w-1/2 min-w-0 flex-none touch-pan-x data-drop-after:z-5 data-drop-before:z-5 motion-safe:reordering:not-data-following:transition-[translate] motion-safe:reordering:not-data-following:duration-(--duration-slow) motion-safe:reordering:not-data-following:ease-drawer data-drop-before:before:absolute data-drop-before:before:inset-y-space-1 data-drop-before:before:-start-space-1 data-drop-before:before:z-4 data-drop-before:before:w-space-1 data-drop-before:before:rounded-pill data-drop-before:before:bg-tx data-drop-after:after:absolute data-drop-after:after:inset-y-space-1 data-drop-after:after:-end-space-1 data-drop-after:after:z-4 data-drop-after:after:w-space-1 data-drop-after:after:rounded-pill data-drop-after:after:bg-tx"
         data-chosen={chosen ? "" : undefined}
         data-tone={tab.tone}
         onpointerdown={(event) => {
@@ -1431,16 +1432,17 @@
   </TabsList>
   {#if tabs.length > 0}
     {@render divider(
-      "relative h-strip-item flex-none peer-hover/strip:scale-y-100"
+      "relative h-strip-item flex-none peer-hover/strip:scale-y-100 max-desk:hidden"
     )}
   {/if}
   <!-- The New Session form in the front tab's place: after the tabs,
        outside the tablist (`startHere`). -->
   <!-- The "+": a tab's inner pad after the last tab's edge, centred on
-       the tabs' row. -->
+       the tabs' row. A phone's strip has none: its room is the tabs', and a
+       session starts from its sidebar (the owner, 2026-12-17). -->
   <div
     data-slot="strip-new"
-    class="ms-strip-px flex h-strip-item flex-none items-center"
+    class="ms-strip-px flex h-strip-item flex-none items-center max-desk:hidden"
   >
     <BarItem
       aria-haspopup="dialog"

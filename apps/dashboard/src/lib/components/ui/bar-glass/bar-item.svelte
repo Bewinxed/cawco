@@ -71,6 +71,12 @@
         attn: "[&>[data-slot=bar-symbol]]:text-caution",
         fail: "[&>[data-slot=bar-symbol]]:text-danger",
       },
+      /** Its size: the bar's (`regular`), or on a phone's top bar the least the kit allows (`compact`: the extra-small control's box round the symbol's 20px, the bar keeping its touch area, `hitbox`), so the tabs beside it keep their room. */
+      size: {
+        regular: "",
+        compact:
+          "@max-desk/shell:h-control-xs @max-desk/shell:min-w-control-xs",
+      },
       /** Drawn only from the phone breakpoint up (`wide`), or only on the desk's glass, gone from the phone's (`desk`: the shell container's desk line). */
       layout: {
         all: "",
@@ -84,12 +90,19 @@
         tone: "muted",
         class: "data-lit:[&>[data-slot=bar-symbol]]:text-accent",
       },
+      // Caw's head, compact, is the compact box's square.
+      {
+        form: "head",
+        size: "compact",
+        class: "@max-desk/shell:w-control-xs",
+      },
     ],
     defaultVariants: {
       form: "symbol",
       tone: "muted",
       layout: "all",
       lines: "one",
+      size: "regular",
     },
   });
 
@@ -139,6 +152,7 @@
     tone,
     layout,
     lines,
+    size,
     props = {},
     ref = $bindable(null),
     ...rest
@@ -221,7 +235,7 @@
       }).filter(([, value]) => value !== undefined)
     )
   );
-  const look = $derived(barItemVariants({ form, tone, layout, lines }));
+  const look = $derived(barItemVariants({ form, tone, layout, lines, size }));
 </script>
 
 {#snippet body()}
