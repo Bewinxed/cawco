@@ -143,18 +143,9 @@ export const tuneWords = {
   /** Sass, Less or Stylus: not written yet (tsk-618, Out of scope). */
   preprocessor: (file: string) =>
     `${file} is Sass or Less. Can't write it yet.`,
-  /** A file the project generates (Tailwind's CLI output; a head saying "Generated … Do not edit" or `@generated`): its generator, where its head names one, prints it again from its source, so a write there is lost. */
-  built: (by: string | null, file: string, from: string | null) =>
-    `${by ?? "A generator"} builds ${file}${from === null ? "" : ` from ${from}`}, so a write there would be lost.`,
-  /** Tailwind, as the generator of its CLI's output. */
-  tailwind: "Tailwind",
-  /** What Tailwind's CLI builds its stylesheet from. */
-  projectSources: "the project's sources",
-  /** A source a generated file copies its value from: the page shows a write there once the generator prints the file again. */
-  rebuild: (by: string | null, file: string) =>
-    by === null
-      ? `Shows once ${file} is built again.`
-      : `Shows once ${by} builds ${file} again.`,
+  /** A stylesheet Tailwind's CLI builds from the project's sources, which it prints over again. */
+  builtByTailwind: (file: string) =>
+    `Tailwind builds ${file} from the project's sources, so a write there would be lost.`,
   /** A file kind Tune doesn't read. */
   unsupported: (file: string) => `Can't read files like ${file} yet.`,
   /** The rule the page named isn't in the file its sheet names. */
