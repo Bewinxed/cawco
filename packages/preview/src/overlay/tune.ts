@@ -1108,41 +1108,50 @@ const reachedAt = (
   );
 };
 
+/** Whether a longhand beside a step is a line height beside a type size, read as its pixels and its ratio to the size ({@link besideValue}). */
+const heightBesideSize = (name: string, change: TuneChange): boolean =>
+  change.property === "font-size" && name === "line-height";
+
+/** Between a line height's pixels and its ratio, as a check saves them. */
+const PIXELS_AND_RATIO = " / ";
+
 /**
  * A longhand beside a kept step, as its check reads it on `style`: its
- * computed value; a line height beside a type size with its ratio to the
- * size too, as `<px> <ratio>`, since one written in the size's units (`1.4`,
- * `1.2em`) keeps its ratio while its pixels follow the size, and one
- * written in pixels keeps its pixels ({@link movedBeside}).
+ * computed value; a line height beside a type size as its pixels and its
+ * ratio to the size, since a length line height keeps its pixels and a
+ * unitless or `em` one its ratio while the size moves.
  */
 const besideValue = (
   style: CSSStyleDeclaration,
   name: string,
-  change: Pick<TuneChange, "property">
+  change: TuneChange
 ): string => {
   const value = style.getPropertyValue(name);
-  if (!(change.property === "font-size" && name === "line-height")) {
+  if (!heightBesideSize(name, change)) {
     return value;
   }
   const size = Number.parseFloat(style.getPropertyValue("font-size"));
   const height = Number.parseFloat(value);
-  return Number.isFinite(size) && Number.isFinite(height) && size > 0
-    ? `${value} ${(height / size).toFixed(3)}`
-    : value;
+  const ratio =
+    Number.isFinite(size) && Number.isFinite(height) && size > 0
+      ? `${(height / size).toFixed(3)}em`
+      : value;
+  return `${value}${PIXELS_AND_RATIO}${ratio}`;
 };
 
-/** Whether a longhand beside a kept step moved from `was` to `now` ({@link besideValue}): a line height beside a type size only where neither its pixels nor its ratio stayed. */
-const movedBeside = (was: string, now: string): boolean => {
-  if (was === now) {
-    return false;
+/** Whether a longhand beside a kept step moved from `was` to `now` ({@link besideValue}): a line height beside a type size only where both its pixels and its ratio did. */
+const besideMoved = (
+  name: string,
+  was: string,
+  now: string,
+  change: TuneChange
+): boolean => {
+  if (!heightBesideSize(name, change)) {
+    return was !== now;
   }
-  const [wasPx, wasRatio] = was.split(" ");
-  const [nowPx, nowRatio] = now.split(" ");
-  return !(
-    wasRatio !== undefined &&
-    nowRatio !== undefined &&
-    (wasPx === nowPx || wasRatio === nowRatio)
-  );
+  const [wasPixels, wasRatio] = was.split(PIXELS_AND_RATIO);
+  const [nowPixels, nowRatio] = now.split(PIXELS_AND_RATIO);
+  return wasPixels !== nowPixels && wasRatio !== nowRatio;
 };
 
 const bound = (value: unknown): value is number | null =>
@@ -5379,7 +5388,12 @@ export function startTune(deps: TuneDeps) {
                 const style = styleOf(el);
                 return (one.besides ?? [])
                   .filter(([name, was]) =>
-                    movedBeside(was, besideValue(style, name, change))
+                    besideMoved(
+                      name,
+                      was,
+                      besideValue(style, name, change),
+                      change
+                    )
                   )
                   .map(([name]) => name);
               })
