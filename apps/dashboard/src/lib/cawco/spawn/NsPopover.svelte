@@ -300,7 +300,7 @@
           >
             <div
               {...own(props)}
-              class="isolate"
+              class={["isolate", own(props).class]}
               id={`${id}-popover`}
               role="presentation"
               style:pointer-events={pressable(open)}
