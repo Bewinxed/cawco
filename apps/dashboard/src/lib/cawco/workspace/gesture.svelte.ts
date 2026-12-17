@@ -35,15 +35,17 @@
 
 import { flushSync } from "svelte";
 import { frameObserver } from "#lib/platform/frame-observer.js";
-import { spokenFor } from "#lib/platform/motion/side-drag.js";
+import { banded, unbanded } from "#lib/platform/motion/carried.js";
+import { spokenFor, touchOf } from "#lib/platform/motion/side-drag.js";
 import {
+  goesOn,
   integrate,
   spring as play,
   Release,
   type Sample,
 } from "#lib/platform/motion/spring.js";
 import { catchSettle, gatherParked, type Parked, settleAt } from "./parked";
-import { swipingBy } from "./swiping.svelte";
+import { holdingBy, swipingBy } from "./swiping.svelte";
 import { afterPaint } from "./warm.svelte";
 import { workspace } from "./workspace.svelte";
 
@@ -51,13 +53,6 @@ import { workspace } from "./workspace.svelte";
 const SLOP = 10;
 /** Beyond this much vertical travel it is a scroll, whatever the horizontal is. */
 const SLOPE = 0.7;
-/** How far across the pane counts as "meant it", as a fraction of the width. */
-const COMMIT = 0.3;
-/** A flick: short but fast still counts, in px/ms. */
-const FLICK = 0.3;
-/** How much of a drag past the last tab is shown, and the most it can show. The deck's. */
-const RESIST = 0.35;
-const RESIST_MAX = 0.25;
 
 type Phase = "idle" | "tracking" | "decided";
 /** A pane in view: its element and its distance from the active tab. */
@@ -159,11 +154,13 @@ export function createSwipe(
   let offset = 0;
   /** The stack's width, kept by an observer so neither a claim nor a tap lays the page out to learn it. */
   let width = 0;
+  /** The touch being read, by its identifier: a second finger is not it. */
+  let finger = -1;
   let startX = 0;
   let startY = 0;
-  /** Where the active pane was when the finger took hold — mid-settle, not 0. */
+  /** Where the finger had the active pane as it landed: mid-settle, not 0. */
   let base = 0;
-  /** Where the finger was drawn, for the speed it lets go at. */
+  /** Where the pane was drawn under the finger, for the speed it lets go at. */
   const hand = new Release();
   /** The panes in view, gathered at claim and again after a tab flip. */
   let panes: Pane[] = [];
@@ -249,8 +246,15 @@ export function createSwipe(
     }
   };
 
-  const resist = (d: number) =>
-    Math.sign(d) * Math.min(Math.abs(d) * RESIST, width * RESIST_MAX);
+  /** How far the active pane goes each way: a width toward a neighbour, nowhere at the strip's end. */
+  const reach = (): [number, number] => {
+    const { prev, next } = neighbours();
+    return [next ? -width : 0, prev ? width : 0];
+  };
+
+  /** Where the active pane is drawn with the finger `dx` from where it landed: 1:1 between tabs, a band past the last. */
+  const drawnAt = (dx: number) =>
+    Math.max(-width, Math.min(width, banded(base + dx, reach(), width)));
 
   const stopFollow = () => {
     if (followFrame !== null) {
@@ -323,8 +327,11 @@ export function createSwipe(
   /** Where the settle is right now, read off the active pane's clock. */
   const progress = () => settleAt(panes, animations, path);
 
-  /** The settle, played by the compositor: the path as keyframes, one set per pane, offset by its parking place. */
-  function spring(velocity: number) {
+  /**
+   * The settle, played by the compositor: the path as keyframes, one set per
+   * pane, offset by its parking place. `waits`: no finger threw it.
+   */
+  function spring(velocity: number, waits = false) {
     stopSettle();
     path = integrate(offset, velocity);
     animations = play(
@@ -334,7 +341,8 @@ export function createSwipe(
         frame: (x) => ({
           transform: `translate3d(${rest(delta) + x}px, 0, 0)`,
         }),
-      }))
+      })),
+      { waits }
     );
     const active = animations[panes.findIndex((pane) => pane.delta === 0)];
     if (!active) {
@@ -388,11 +396,9 @@ export function createSwipe(
     stop: stopSettle,
   });
 
-  /** Release velocity in px/ms, from the finger's last 80 ms (`Release`). */
-  const releaseVelocity = () => hand.velocity();
-
-  function release(allowed: boolean) {
-    const velocity = releaseVelocity();
+  /** The finger let go at `now`; not `allowed`, the touch was taken away, and the panes go back. */
+  function release(allowed: boolean, now: number) {
+    const velocity = hand.velocity(now);
     const { here, prev, next } = neighbours();
     const left = offset < 0;
     let target: string | null;
@@ -401,13 +407,12 @@ export function createSwipe(
     } else {
       target = left ? next : prev;
     }
-    const far = width > 0 && Math.abs(offset) / width > COMMIT;
-    const flicked = left ? velocity < -FLICK : velocity > FLICK;
 
     phase = "idle";
+    holdingBy(owner, false);
     targetId = null;
     past = false;
-    if (allowed && target && (far || flicked)) {
+    if (allowed && target && goesOn(travelled(), left ? -velocity : velocity)) {
       // Park first, then compensate in the same synchronous step: every
       // pane's parking place is derived from the tab they park around
       // (`parked`), so parking them on the target moves the outgoing pane's
@@ -510,7 +515,7 @@ export function createSwipe(
     fraction = travelled();
     move(true);
     paint(offset);
-    spring(now?.v ?? 0);
+    spring(now?.v ?? 0, true);
     unveil();
   }
 
@@ -520,9 +525,9 @@ export function createSwipe(
    */
   function listen(node: HTMLElement): () => void {
     /** Stand down: whatever was under the finger goes back to its place. */
-    const standDown = () => {
+    const standDown = (event: TouchEvent) => {
       if (phase === "decided") {
-        release(false);
+        release(false, event.timeStamp);
       } else if (phase === "tracking") {
         caught.resume();
       }
@@ -533,14 +538,18 @@ export function createSwipe(
       if (!live) {
         return;
       }
-      // A second finger means the deck's gesture, not this one: stand down
-      // and put the pane back before the pair is claimed.
-      if (event.touches.length > 1) {
-        standDown();
-        return;
+      if (phase !== "idle") {
+        // The panes are the first finger's until it lifts: another landing
+        // beside it (a palm, the other thumb) changes nothing.
+        if (phase === "decided" && touchOf(event.touches, finger)) {
+          return;
+        }
+        // Before that, a second finger makes the pair the deck's. And a
+        // finger no longer down lifted unheard, on an element since gone.
+        standDown(event);
       }
       // One at the screen's edge is the sidebar's pull (edge-pull).
-      if (phase !== "idle" || event.touches.length !== 1 || spokenFor(event)) {
+      if (event.touches.length !== 1 || spokenFor(event)) {
         return;
       }
       // A switch still waiting for its frame is made before the touch
@@ -555,12 +564,14 @@ export function createSwipe(
       }
       scrollers = scrollersUnder(target, node);
       const [touch] = event.touches;
+      finger = touch.identifier;
       startX = touch.clientX;
       startY = touch.clientY;
-      hand.clear();
-      hand.push(touch.clientX, performance.now());
       phase = "tracking";
       caught.hold();
+      base = unbanded(offset, reach());
+      hand.clear();
+      hand.push(offset, event.timeStamp);
     };
 
     // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: the one-finger tab-swipe touchmove handler — one state machine, not split in this pass
@@ -568,15 +579,21 @@ export function createSwipe(
       if (phase !== "tracking" && phase !== "decided") {
         return;
       }
-      if (event.touches.length !== 1) {
-        standDown();
+      if (phase === "tracking" && event.touches.length !== 1) {
+        standDown(event);
         return;
       }
-      const [touch] = event.touches;
+      const touch = touchOf(event.changedTouches, finger);
+      if (!touch) {
+        // Another finger's move: not the panes', nor a scroll or a pinch
+        // while they are held.
+        event.preventDefault();
+        return;
+      }
       const dx = touch.clientX - startX;
       const dy = touch.clientY - startY;
-
-      hand.push(touch.clientX, performance.now());
+      const at = drawnAt(dx);
+      hand.push(at, event.timeStamp);
 
       const { prev, next } = neighbours();
       if (phase === "tracking") {
@@ -594,6 +611,7 @@ export function createSwipe(
           return;
         }
         if (!(prev || next)) {
+          caught.resume();
           phase = "idle";
           return;
         }
@@ -601,30 +619,27 @@ export function createSwipe(
         // stopped it; the settle is dropped, not rewound. A far tap's
         // leaving pane is out of reach of a drag, so it goes now.
         caught.drop();
-        base = offset;
         if (leaving) {
           clear();
           leaving = null;
         }
         panes = gather();
         phase = "decided";
+        holdingBy(owner, true);
         move(true);
       }
 
       // Claimed: the page owns this gesture now, so the browser must not
       // also scroll with it.
       event.preventDefault();
-      const open = base + dx < 0 ? next : prev;
-      offset = open
-        ? Math.max(-width, Math.min(width, base + dx))
-        : base + resist(dx);
+      offset = at;
       paint(offset);
       if (offset < 0) {
         targetId = next;
       } else {
         targetId = offset > 0 ? prev : null;
       }
-      past = width > 0 && Math.abs(offset) / width > COMMIT;
+      past = goesOn(travelled(), 0);
       // With less motion the strip does not scrub under the finger: the
       // choice moves when the swipe lets go.
       toward = reduced() ? null : targetId;
@@ -632,15 +647,25 @@ export function createSwipe(
     };
 
     const onEnd = (event: TouchEvent) => {
+      if (!touchOf(event.changedTouches, finger)) {
+        return;
+      }
       if (phase === "decided") {
         // The page had this touch: the row or link it started on does not
         // also get the click a lifted finger would send it.
         event.preventDefault();
-        release(true);
+        release(true, event.timeStamp);
       } else if (phase === "tracking") {
         caught.resume();
       }
       phase = "idle";
+    };
+
+    /** The browser took the finger's touch: the panes go back. */
+    const onCancel = (event: TouchEvent) => {
+      if (touchOf(event.changedTouches, finger)) {
+        standDown(event);
+      }
     };
 
     // `touchend` is not passive either: cancelling it is what keeps the
@@ -648,13 +673,13 @@ export function createSwipe(
     node.addEventListener("touchstart", onStart, { passive: true });
     node.addEventListener("touchmove", onMove, { passive: false });
     node.addEventListener("touchend", onEnd, { passive: false });
-    node.addEventListener("touchcancel", standDown, { passive: true });
+    node.addEventListener("touchcancel", onCancel, { passive: true });
 
     return () => {
       node.removeEventListener("touchstart", onStart);
       node.removeEventListener("touchmove", onMove);
       node.removeEventListener("touchend", onEnd);
-      node.removeEventListener("touchcancel", standDown);
+      node.removeEventListener("touchcancel", onCancel);
     };
   }
 
@@ -760,6 +785,7 @@ export function createSwipe(
           live = next;
           if (!next && phase !== "idle") {
             phase = "idle";
+            holdingBy(owner, false);
             targetId = null;
             past = false;
             caught.drop();
@@ -770,6 +796,7 @@ export function createSwipe(
           switchNow();
           stopSettle();
           swipingBy(owner, false);
+          holdingBy(owner, false);
           sizes.disconnect();
           node.removeEventListener("scroll", unscroll);
           root = null;

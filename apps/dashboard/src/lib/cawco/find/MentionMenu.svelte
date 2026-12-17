@@ -84,7 +84,7 @@
   {@attach hold}
   {@attach morph({ rows: true })}
   {@attach phone
-    ? dragToDismiss({ edge: "bottom", dismiss: ondismiss })
+    ? dragToDismiss({ closes: "leaving", edge: "bottom", dismiss: ondismiss })
     : undefined}
 >
   <div

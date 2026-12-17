@@ -49,8 +49,11 @@ const spoken = new WeakSet<Event>();
 /** Whether a touch that landed is a screen edge's, so a sideways drag of it is not the page's. */
 export const spokenFor = (landing: TouchEvent): boolean => spoken.has(landing);
 
-const find = (list: TouchList, finger: number | null): Touch | undefined =>
-  [...list].find((touch) => touch.identifier === finger);
+/** The touch `finger` names in `list`, if it is there. */
+export const touchOf = (
+  list: TouchList,
+  finger: number | null
+): Touch | undefined => [...list].find((touch) => touch.identifier === finger);
 
 /**
  * Reads `drag` on `node`; returns what stops it. `first`: heard on the way
@@ -85,7 +88,10 @@ export function sideDrag(
   const start = (event: TouchEvent) => {
     if (finger !== null) {
       // Still down, and another lands beside it.
-      if (find(event.touches, finger) && !find(event.changedTouches, finger)) {
+      if (
+        touchOf(event.touches, finger) &&
+        !touchOf(event.changedTouches, finger)
+      ) {
         if (!taken) {
           drop(false, 0);
         }
@@ -109,7 +115,7 @@ export function sideDrag(
   };
 
   const move = (event: TouchEvent) => {
-    const touch = find(event.changedTouches, finger);
+    const touch = touchOf(event.changedTouches, finger);
     if (!touch) {
       return;
     }
@@ -143,7 +149,7 @@ export function sideDrag(
   };
 
   const end = (event: TouchEvent) => {
-    if (!find(event.changedTouches, finger)) {
+    if (!touchOf(event.changedTouches, finger)) {
       return;
     }
     const lifted = event.type === "touchend";

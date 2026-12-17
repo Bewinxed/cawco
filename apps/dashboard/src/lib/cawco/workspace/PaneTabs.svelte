@@ -79,7 +79,9 @@
     motionOk,
     pinned as pinnedOut,
   } from "#lib/platform/motion/curves.svelte.js";
+  import { dragToDismiss } from "#lib/platform/motion/drag.svelte.js";
   import { land } from "#lib/platform/motion/share.svelte.js";
+  import { Release } from "#lib/platform/motion/spring.js";
   import { plainClick } from "#lib/platform/plain-click.js";
   import { page } from "$app/state";
   import AccountSubmenu from "../accounts/AccountSubmenu.svelte";
@@ -100,7 +102,12 @@
   import SessionStatus from "./SessionStatus.svelte";
   import { rebuildScheduler } from "./scheduler.svelte";
   import { RIM_INK, type StatusTone, sessionStatusOf } from "./session-status";
-  import { noNativeDrag, pressTab, swallowClick } from "./tab-drag.svelte";
+  import {
+    inHand,
+    noNativeDrag,
+    pressTab,
+    swallowClick,
+  } from "./tab-drag.svelte";
   import { projectHref, projectOfTab } from "./tabs";
   import { warm } from "./warm.svelte";
   import { contextOf, type LeafNode, workspace } from "./workspace.svelte";
@@ -464,16 +471,21 @@
     }
     return untrack(() => closeOnOutsideDrag(card));
   });
-  // A finger's swipe up the card's head, beside bits-ui's own handlers in
-  // the content's props.
+  /**
+   * The open card goes back up under a finger that swipes it by its head,
+   * and closes once it is off the screen, so a finger can catch it until
+   * then. Its body keeps its own scroll.
+   */
+  const cardInHand = dragToDismiss({
+    dismiss: closeDetails,
+    edge: "top",
+    handle: '[data-slot="head"]',
+  });
   $effect(() => {
     const card = cardEl;
-    if (!card) {
-      return;
+    if (card) {
+      return untrack(() => cardInHand(card));
     }
-    const shut = (event: PointerEvent) => swipeCardShut(card, event);
-    card.addEventListener("pointerdown", shut);
-    return () => card.removeEventListener("pointerdown", shut);
   });
   // The morph mark changes as the surface retargets. It is set on the
   // element: as a prop of the popover's content the change re-mounts
@@ -754,6 +766,8 @@
     added: boolean;
     frame: number;
     from: Map<string, number>;
+    /** The tab the pointer just put in its place, which springs there itself (tab-drag). */
+    handed: string | null;
     removed: boolean;
   } | null = null;
   let lastTabs = untrack(() => [...leaf.tabs]);
@@ -793,10 +807,14 @@
       return;
     }
     const from = new Map<string, number>();
+    let handed: string | null = null;
     for (const [id, el] of tabEls) {
       from.set(id, el.getBoundingClientRect().left);
+      if (inHand(el)) {
+        handed = id;
+      }
     }
-    flip = { from, added: false, removed: false, frame: 0 };
+    flip = { from, handed, added: false, removed: false, frame: 0 };
   }
 
   // After the strip has its new shape, with any closing tab already out of
@@ -820,6 +838,10 @@
       cancelAnimationFrame(pending.frame);
       pending.frame = requestAnimationFrame(() => {
         flip = null;
+        // The tab a pointer let go of springs to its place on its own.
+        if (pending.handed) {
+          pending.from.delete(pending.handed);
+        }
         slide(pending.from, pending.removed, pending.added);
       });
     });
@@ -977,13 +999,15 @@
      only way to close a tab. A long press opens it (bits-ui's trigger), and
      so does a finger dragged down off the tab: mostly vertical past
      PULL_SLOP takes hold, and the menu opens once the drag passes
-     PULL_OPEN. A sideways drag is the strip's scroll (`touch-action:
+     PULL_OPEN, or as a quick one is let go before it. A sideways drag is the strip's scroll (`touch-action:
      pan-x`). However it is opened (the chevron, a right click, a long
      press, a pull, the keyboard), it stands under the tab's box, never at
      the pointer (`customAnchor`). */
   /** Past a held finger's slop (bits-ui's trigger, 10px), so a pull is never also a hold. */
   const PULL_SLOP = 12;
   const PULL_OPEN = 24;
+  /** A quick pull let go short of it opens the menu too, px/ms: a flick, as the house's drags read one. */
+  const PULL_FLICK = 0.3;
 
   /** Opens tab's menu under its box. */
   function openMenu(tabNode: HTMLElement) {
@@ -1015,8 +1039,11 @@
     const x0 = event.clientX;
     const y0 = event.clientY;
     let pulling = false;
+    const hand = new Release();
+    hand.push(y0, event.timeStamp);
     const move = (e: PointerEvent) => {
       const dy = e.clientY - y0;
+      hand.push(e.clientY, e.timeStamp);
       if (!pulling) {
         const verdict = pullVerdict(e.clientX - x0, dy);
         if (verdict === "wait") {
@@ -1035,61 +1062,20 @@
         openMenu(node);
       }
     };
+    const up = (e: PointerEvent) => {
+      stop();
+      if (pulling && hand.velocity(e.timeStamp) > PULL_FLICK) {
+        openMenu(node);
+      }
+    };
     const stop = () => {
       node.removeEventListener("pointermove", move);
-      node.removeEventListener("pointerup", stop);
+      node.removeEventListener("pointerup", up);
       node.removeEventListener("pointercancel", stop);
     };
     node.addEventListener("pointermove", move);
-    node.addEventListener("pointerup", stop);
+    node.addEventListener("pointerup", up);
     node.addEventListener("pointercancel", stop);
-  }
-
-  /**
-   * A finger swiping up on the open card's head past PULL_OPEN closes it:
-   * the pull of the tab's menu, the other way.
-   */
-  function swipeCardShut(el: HTMLElement, event: PointerEvent) {
-    if (
-      event.pointerType === "mouse" ||
-      !event.isPrimary ||
-      !(
-        event.target instanceof Element &&
-        event.target.closest('[data-slot="head"]')
-      )
-    ) {
-      return;
-    }
-    const x0 = event.clientX;
-    const y0 = event.clientY;
-    let swiping = false;
-    const move = (e: PointerEvent) => {
-      const dy = e.clientY - y0;
-      if (!swiping) {
-        const verdict = pullVerdict(e.clientX - x0, -dy);
-        if (verdict === "wait") {
-          return;
-        }
-        if (verdict === "not") {
-          stop();
-          return;
-        }
-        swiping = true;
-        el.setPointerCapture(e.pointerId);
-      }
-      if (-dy >= PULL_OPEN) {
-        stop();
-        closeDetails();
-      }
-    };
-    const stop = () => {
-      el.removeEventListener("pointermove", move);
-      el.removeEventListener("pointerup", stop);
-      el.removeEventListener("pointercancel", stop);
-    };
-    el.addEventListener("pointermove", move);
-    el.addEventListener("pointerup", stop);
-    el.addEventListener("pointercancel", stop);
   }
 </script>
 

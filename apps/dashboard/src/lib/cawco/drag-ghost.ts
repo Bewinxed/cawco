@@ -54,10 +54,9 @@ export interface Face {
   part?: string;
 }
 
-/** A settle under way: where it goes, and the path there since `start`. */
+/** A settle under way: where it goes, and the path there since it was let go. */
 interface Flight {
   runs: Animation[];
-  start: number;
   to: DragPoint;
   x: Sample[];
   y: Sample[];
@@ -232,14 +231,7 @@ export class Ghost {
           { el: this.#lane, frame: (dy) => ({ transform: place(0, dy) }) },
         ]),
       ];
-      // Both halves start on this frame, at the moment the hand let go: an
-      // animation left pending starts on the frame after, the ghost standing
-      // still for it however fast the hand was going.
-      const start = Number(document.timeline.currentTime);
-      for (const run of runs) {
-        run.startTime = start;
-      }
-      this.#flight = { runs, start, to, x, y };
+      this.#flight = { runs, to, x, y };
     } else {
       this.#flight = null;
       this.#node.style.transform = place(to.x, to.y);
@@ -280,8 +272,10 @@ export class Ghost {
   /** Where it is drawn and how fast it goes, px and px/s, each way, as it is sent somewhere. */
   #leaving(now: number): Record<"x" | "y", Pick<Sample, "v" | "x">> {
     if (this.#flight) {
-      const { start, to, x, y } = this.#flight;
-      const since = (Number(document.timeline.currentTime) - start) / 1000;
+      const { runs, to, x, y } = this.#flight;
+      // Both halves started as one; the longer one's clock is the flight's.
+      const since =
+        Math.max(...runs.map((run) => Number(run.currentTime))) / 1000;
       const across = sampleAt(x, since);
       const down = sampleAt(y, since);
       return {

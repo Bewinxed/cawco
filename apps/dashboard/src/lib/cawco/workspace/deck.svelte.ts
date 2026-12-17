@@ -10,8 +10,8 @@
  * Two fingers, never one. One finger already belongs to the transcript's
  * scroll and to the tab swipe in `gesture.svelte.ts`, and both must go on
  * working exactly as they do. Only a touch count of exactly two is ever
- * looked at here; the one-finger machine keeps its own guard against a
- * second finger landing mid-drag.
+ * looked at here, and not one whose first finger already has hold of the
+ * tab swipe (`swipeHeld`): a second landing beside that one is nobody's.
  *
  * CSS owns rest, this file owns motion. The stylesheet parks every card by
  * its distance from the focus; nothing here is rendered by a template per
@@ -23,14 +23,16 @@
  * the stylesheet's parking places take over again.
  */
 import { flushSync } from "svelte";
+import { banded, unbanded } from "#lib/platform/motion/carried.js";
 import {
+  goesOn,
   integrate,
   spring as play,
   Release,
   type Sample,
 } from "#lib/platform/motion/spring.js";
 import { catchSettle, gatherParked, type Parked } from "./parked";
-import { swipingBy } from "./swiping.svelte";
+import { swipeHeld, swipingBy } from "./swiping.svelte";
 import { type LeafNode, workspace } from "./workspace.svelte";
 
 /** Travel before the pair is taken to mean anything. */
@@ -39,15 +41,10 @@ const SLOP = 8;
 const SLOPE = 0.7;
 /** Breathing room between stacked cards, in px. */
 const GAP = 8;
-/** How far the projected release must reach, as a fraction of the height. */
+/** How far a slow release must have come, as a fraction of the height. */
 const COMMIT = 0.35;
-/** A flick: short but fast still counts, in px/s. Sonner's 0.11 px/ms. */
-const FLICK = 110;
-/** How far ahead a release looks, in seconds of the release velocity. */
-const LOOKAHEAD = 0.1;
-/** How much of a drag past the end is shown, and the most it can show. */
-const RESIST = 0.35;
-const RESIST_MAX = 0.25;
+/** A flick: short but fast still counts, in px/ms. Sonner's. */
+const FLICK = 0.11;
 /**
  * The last stretch of the spring, as a fraction of the height. Inside it and
  * slowing, the card sets down while it is still moving, so the scale-up and
@@ -116,9 +113,9 @@ export function createDeck(
   let phase: Phase = "idle";
   let startX = 0;
   let startY = 0;
-  /** Where the focused card was when the fingers took hold — mid-settle, not 0. */
+  /** Where the fingers had the focused card as they landed: mid-settle, not 0. */
   let base = 0;
-  /** Where the fingers' midpoint was drawn, for the speed they let go at. */
+  /** Where the focused card was drawn under the fingers, for the speed they let go at. */
   const hand = new Release();
   /** The cards in view, gathered at claim and again after a focus flip. */
   let cards: Card[] = [];
@@ -183,11 +180,17 @@ export function createDeck(
     };
   };
 
-  const resist = (d: number) =>
-    Math.sign(d) * Math.min(Math.abs(d) * RESIST, height * RESIST_MAX);
+  /** How far the focused card goes each way: freely toward a group, nowhere past the last one. */
+  const reach = (): [number, number] => {
+    const { above, below } = neighbours();
+    return [
+      below ? Number.NEGATIVE_INFINITY : 0,
+      above ? Number.POSITIVE_INFINITY : 0,
+    ];
+  };
 
-  /** Release velocity in px/s, from the hand's last 80 ms (`Release`). */
-  const releaseVelocity = () => hand.velocity() * 1000;
+  /** Where the focused card is drawn with the fingers `dy` from where they landed: 1:1 between groups, a band past the last. */
+  const drawnAt = (dy: number) => banded(base + dy, reach(), height);
 
   /**
    * The settle, played by the compositor. The path is integrated here and
@@ -255,17 +258,21 @@ export function createDeck(
     stop: stopSettle,
   });
 
-  function release() {
-    const velocity = releaseVelocity();
+  /** The fingers let go at `now`: on to the group they were uncovering, or back. */
+  function release(now: number) {
+    const velocity = hand.velocity(now);
     const { above, below } = neighbours();
-    const projected = offset + velocity * LOOKAHEAD;
-    const far = Math.abs(projected) > height * COMMIT;
-    const up = projected < 0;
+    const up = offset < 0;
     const target = up ? below : above;
-    const flicked = up ? velocity < -FLICK : velocity > FLICK;
 
     dragging = false;
-    if (target && (far || flicked)) {
+    if (
+      target &&
+      goesOn(Math.abs(offset) / height, up ? -velocity : velocity, {
+        commit: COMMIT,
+        flick: FLICK,
+      })
+    ) {
       // Focus first, then compensate in the same synchronous step: every
       // card's parking place is derived from the focused index, so the flip
       // moves the outgoing card's base by a whole card and the correction
@@ -285,7 +292,7 @@ export function createDeck(
       land();
       return;
     }
-    spring(velocity);
+    spring(velocity * 1000);
   }
 
   return {
@@ -309,7 +316,7 @@ export function createDeck(
           // A third finger ends the drag rather than joining it: the pair
           // that was being tracked is gone, and the midpoint would jump.
           if (phase === "claimed") {
-            release();
+            release(event.timeStamp);
           } else if (phase === "armed") {
             caught.resume();
           }
@@ -317,21 +324,27 @@ export function createDeck(
           return;
         }
         event.preventDefault();
-        if (phase === "claimed") {
+        if (phase === "claimed" || swipeHeld()) {
           return;
         }
         const mid = midpoint(event.touches);
         startX = mid.x;
         startY = mid.y;
-        hand.clear();
-        hand.push(mid.y, performance.now());
         phase = "armed";
         caught.hold();
+        base = unbanded(offset, reach());
+        hand.clear();
+        hand.push(offset, event.timeStamp);
       };
 
       // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: the two-finger swipe/settle touchmove handler — one state machine, not split in this pass
       const onMove = (event: TouchEvent) => {
         if (phase === "idle") {
+          if (swipeHeld()) {
+            // The finger beside the one swiping starts no scroll or pinch,
+            // which would take the swipe's touch with it.
+            event.preventDefault();
+          }
           return;
         }
         if (event.touches.length !== 2) {
@@ -345,8 +358,6 @@ export function createDeck(
         const dx = mid.x - startX;
         const dy = mid.y - startY;
 
-        hand.push(mid.y, performance.now());
-
         if (phase === "armed") {
           if (Math.abs(dy) <= SLOP || Math.abs(dy) <= Math.abs(dx) * SLOPE) {
             return;
@@ -354,7 +365,6 @@ export function createDeck(
           // Taking hold mid-settle picks the card up where the pair stopped
           // it; the settle is dropped, not rewound.
           caught.drop();
-          base = offset;
           height = node.clientHeight;
           cards = gather();
           lift(true);
@@ -365,15 +375,14 @@ export function createDeck(
         event.preventDefault();
         event.stopPropagation();
 
-        const { above, below } = neighbours();
-        const open = base + dy < 0 ? below : above;
-        offset = open ? base + dy : base + resist(dy);
+        offset = drawnAt(dy);
         paint(offset);
+        hand.push(offset, event.timeStamp);
       };
 
-      const onEnd = () => {
+      const onEnd = (event: TouchEvent) => {
         if (phase === "claimed") {
-          release();
+          release(event.timeStamp);
         } else if (phase === "armed") {
           caught.resume();
         }
