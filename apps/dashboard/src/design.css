@@ -51,6 +51,31 @@
   initial-value: 0px;
 }
 
+/* The screen's safe-area insets on a kit layer's seat (anchored.svelte.ts
+   `makeSeat`), which keeps its anchor inside them: lengths, so the kit
+   reads them in px off the seat's style (`seatStale`). Not inherited:
+   only the seat declares and reads them. */
+@property --kit-safe-top {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --kit-safe-right {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --kit-safe-bottom {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --kit-safe-left {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 /* How much of the window's foot a software keyboard still covers past the
    room the platform made, written on the boxes that hold the field being
    typed in (platform/keyboard-overlap): not inherited, so a keyboard
@@ -4417,6 +4442,21 @@
        `placed`), as its style, so it is placed for that size. */
     inline-size: var(--kit-held-inline, auto);
     block-size: var(--kit-held-block, auto);
+    /* How far it keeps off its room's edges on each axis: its gutter
+       (`--kit-gutter`, anchored.svelte.ts) and the screen's safe-area
+       inset, so no layer stands under the notch, the Dynamic Island or
+       the home indicator. The larger of the axis's two insets: a fallback
+       that turns it (`flip-block`, `flip-inline`) swaps its margins on that
+       axis, and one side's inset would land on the other. Handed down, so
+       what it holds sizes by the same room (`max-w-layer-room`). */
+    --kit-edge-block: calc(
+      var(--kit-gutter, 0px) +
+        max(env(safe-area-inset-top, 0px), env(safe-area-inset-bottom, 0px))
+    );
+    --kit-edge-inline: calc(
+      var(--kit-gutter, 0px) +
+        max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px))
+    );
 
     & > [data-state] {
       min-block-size: 0;
@@ -4466,27 +4506,27 @@
   }
 }
 
-/* A floating surface's widest: the viewport less its layer's gutter each
-   side (`--kit-gutter`, anchored.svelte.ts). */
+/* A floating surface's widest: the viewport less its layer's distance off
+   each side (`--kit-edge-inline`, its gutter and the safe area). */
 @utility max-w-layer-room {
-  max-inline-size: calc(100vw - 2 * var(--kit-gutter, 0px));
+  max-inline-size: calc(100vw - 2 * var(--kit-edge-inline, 0px));
 }
 
 /* The fallbacks a layer tries where its preferred place does not hold it
    (anchored.svelte.ts `placeStyle`), each read through `--kit-offset` (its
-   distance off the anchor) and `--kit-gutter` (its distance off the
-   viewport's edges): spanning the viewport across or along, centred on the
+   distance off the anchor) and `--kit-edge-block` and `--kit-edge-inline`
+   (its distance off the viewport's edges, the safe area's included): spanning the viewport across or along, centred on the
    anchor and kept inside the viewport, its height capped to the room. */
 @position-try --kit-span-block {
   position-area: bottom span-all;
-  margin: var(--kit-offset) var(--kit-gutter) var(--kit-gutter);
-  max-block-size: calc(100% - var(--kit-offset) - var(--kit-gutter));
+  margin: var(--kit-offset) var(--kit-edge-inline) var(--kit-edge-block);
+  max-block-size: calc(100% - var(--kit-offset) - var(--kit-edge-block));
 }
 @position-try --kit-span-inline {
   position-area: right span-all;
-  margin: var(--kit-gutter) var(--kit-gutter) var(--kit-gutter)
+  margin: var(--kit-edge-block) var(--kit-edge-inline) var(--kit-edge-block)
     var(--kit-offset);
-  max-block-size: calc(100% - 2 * var(--kit-gutter));
+  max-block-size: calc(100% - 2 * var(--kit-edge-block));
 }
 /* Beside what the layer points at (anchored.svelte.ts `beside`): at its end
    side, its top on that element's, spanning down; where the room below
@@ -4495,29 +4535,29 @@
 @position-try --kit-beside-end {
   position-anchor: var(--kit-aim);
   position-area: right span-bottom;
-  margin: 0 var(--kit-gutter) var(--kit-gutter) var(--kit-offset);
+  margin: 0 var(--kit-edge-inline) var(--kit-edge-block) var(--kit-offset);
 }
 @position-try --kit-beside-end-kept {
   position-anchor: var(--kit-aim);
   position-area: right span-all;
-  margin: var(--kit-gutter) var(--kit-gutter) var(--kit-gutter)
+  margin: var(--kit-edge-block) var(--kit-edge-inline) var(--kit-edge-block)
     var(--kit-offset);
 }
 @position-try --kit-beside-start {
   position-anchor: var(--kit-aim);
   position-area: left span-bottom;
-  margin: 0 var(--kit-offset) var(--kit-gutter) var(--kit-gutter);
+  margin: 0 var(--kit-offset) var(--kit-edge-block) var(--kit-edge-inline);
 }
 @position-try --kit-beside-start-kept {
   position-anchor: var(--kit-aim);
   position-area: left span-all;
-  margin: var(--kit-gutter) var(--kit-offset) var(--kit-gutter)
-    var(--kit-gutter);
+  margin: var(--kit-edge-block) var(--kit-offset) var(--kit-edge-block)
+    var(--kit-edge-inline);
 }
 @position-try --kit-below {
   position-area: bottom span-all;
-  margin: var(--kit-offset) var(--kit-gutter) var(--kit-gutter);
-  max-block-size: calc(100% - var(--kit-offset) - var(--kit-gutter));
+  margin: var(--kit-offset) var(--kit-edge-inline) var(--kit-edge-block);
+  max-block-size: calc(100% - var(--kit-offset) - var(--kit-edge-block));
 }
 
 /* Zero-token house utilities for removed single-use theme tokens. */

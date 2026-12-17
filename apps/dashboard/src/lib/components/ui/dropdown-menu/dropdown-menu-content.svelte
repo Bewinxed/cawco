@@ -35,9 +35,7 @@
   import FloatingBody from "#lib/components/ui/floating-body.svelte";
   import { menuSurface } from "#lib/components/ui/menu-surface.svelte.js";
   import { floatingSurface } from "#lib/components/ui/popover/popover-content.svelte";
-  import { numberOf } from "#lib/platform/motion/curves.svelte.js";
   import { cn } from "#lib/utils.js";
-  import { browser } from "$app/env";
 
   let {
     ref = $bindable(null),
@@ -66,12 +64,6 @@
     LayerPlacement &
     DropdownMenuContentLooks = $props();
 
-  // Never flush with the screen's edge, as the popover: it keeps the pages'
-  // gutter from it, pushed back in when its place would run it off a phone.
-  const inset = $derived(
-    collisionPadding ?? (browser ? numberOf("--spacing-groups") : 0)
-  );
-
   /** Its layer's box: on its trigger (anchored.svelte.ts). */
   const surface = menuSurface(
     {
@@ -84,7 +76,7 @@
       align,
       sideOffset,
       alignOffset,
-      collisionPadding: inset,
+      collisionPadding,
       customAnchor,
       fixedSide,
     })

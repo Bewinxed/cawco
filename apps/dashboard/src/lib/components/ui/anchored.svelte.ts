@@ -55,7 +55,12 @@ import type { Attachment } from "svelte/attachments";
 import { createAttachmentKey } from "svelte/attachments";
 import type { HTMLAttributes } from "svelte/elements";
 import { frameObserver } from "#lib/platform/frame-observer.js";
-import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
+import {
+  dur,
+  ease,
+  motionOk,
+  numberOf,
+} from "#lib/platform/motion/curves.svelte.js";
 import { browser } from "$app/env";
 import { held, ownPresses, raise, seatUnder, topLayer } from "./top-layer.js";
 
@@ -382,11 +387,15 @@ function makeSeat(
       // `gutter` inside the room; the bounds moved by `gap` where the engine
       // clamps the anchor where its scrollers stand unscrolled (core
       // `scrollGaps`).
+      // Inside the screen's safe area too, each edge by its own side's
+      // inset (`--kit-safe-*`, design.css), so a layer standing on a
+      // point in the home indicator's room or under the notch stands on
+      // the line clear of it.
       const kept = (edge: LayerSide, by: number, off: number) =>
-        `${edge}:clamp(${gutter + off}px, calc(anchor(${edge}) + ${by}px), calc(100% - ${gutter - off}px))`;
+        `${edge}:clamp(calc(${gutter + off}px + var(--kit-safe-${edge})), calc(anchor(${edge}) + ${by}px), calc(100% - ${gutter - off}px - var(--kit-safe-${OPPOSITE[edge]})))`;
       // A popover to the platform (`seatUnder`), it draws nothing and
       // sizes by its edges alone, whatever stylesheet the page holds.
-      box.style.cssText = `position:fixed;pointer-events:none;margin:0;padding:0;border:0;background:none;overflow:visible;width:auto;height:auto;position-anchor:${of};anchor-name:${name};${kept("top", shift.y, gap.y)};${kept("right", -shift.x, -gap.x)};${kept("bottom", -shift.y, -gap.y)};${kept("left", shift.x, gap.x)}`;
+      box.style.cssText = `position:fixed;pointer-events:none;margin:0;padding:0;border:0;background:none;overflow:visible;width:auto;height:auto;${SAFE_INSETS}position-anchor:${of};anchor-name:${name};${kept("top", shift.y, gap.y)};${kept("right", -shift.x, -gap.x)};${kept("bottom", -shift.y, -gap.y)};${kept("left", shift.x, gap.x)}`;
     },
   };
 }
@@ -413,14 +422,26 @@ function reseat(box: HTMLElement): void {
  * inside the room; only an anchor running past the room's edge has a clamp
  * the shift leaves behind.
  */
-function seatStale(drawn: DOMRect, at: DOMRect, gutter: number): boolean {
+function seatStale(seat: HTMLElement, at: DOMRect, gutter: number): boolean {
+  const drawn = seat.getBoundingClientRect();
   const room = document.documentElement;
-  const keep = (v: number, size: number) =>
-    Math.min(Math.max(v, gutter), size - gutter);
-  const left = keep(at.left, room.clientWidth);
-  const top = keep(at.top, room.clientHeight);
-  const width = Math.max(0, keep(at.right, room.clientWidth) - left);
-  const height = Math.max(0, keep(at.bottom, room.clientHeight) - top);
+  const style = getComputedStyle(seat);
+  const px = (value: string) => Number.parseFloat(value) || 0;
+  const insets: Record<LayerSide, number> = {
+    top: px(style.getPropertyValue("--kit-safe-top")),
+    right: px(style.getPropertyValue("--kit-safe-right")),
+    bottom: px(style.getPropertyValue("--kit-safe-bottom")),
+    left: px(style.getPropertyValue("--kit-safe-left")),
+  };
+  const inset = (side: LayerSide) => insets[side];
+  const keep = (v: number, size: number, start: LayerSide, end: LayerSide) =>
+    Math.min(Math.max(v, gutter + inset(start)), size - gutter - inset(end));
+  const across = (v: number) => keep(v, room.clientWidth, "left", "right");
+  const along = (v: number) => keep(v, room.clientHeight, "top", "bottom");
+  const left = across(at.left);
+  const top = along(at.top);
+  const width = Math.max(0, across(at.right) - left);
+  const height = Math.max(0, along(at.bottom) - top);
   return [
     drawn.left - left,
     drawn.top - top,
@@ -439,25 +460,53 @@ const OPPOSITE: Record<LayerSide, LayerSide> = {
   right: "left",
 };
 
-/** Its margins: `sideOffset` toward the anchor, `collisionPadding` toward the viewport, `alignOffset` along its aligned end. */
-function marginsOf(place: Placement): Record<LayerSide, number> {
+/**
+ * How far a layer keeps clear of its room's edges, its own safe-area inset
+ * aside: what its site says, else the pages' gutter (`--spacing-groups`),
+ * so no layer ever stands flush with the screen's edge.
+ */
+function gutterOf(place: Pick<Placement, "collisionPadding">): number {
+  return place.collisionPadding ?? (browser ? numberOf("--spacing-groups") : 0);
+}
+
+/**
+ * A layer's distance off its room's edge on each axis: its gutter and the
+ * screen's safe-area inset (design.css `--kit-edge-block`,
+ * `--kit-edge-inline`). The larger inset of the axis's two sides, since a
+ * fallback that turns the layer (`flip-block`, `flip-inline`) swaps its two
+ * margins on that axis and would carry one side's inset to the other.
+ */
+const EDGE: Record<LayerSide, string> = {
+  top: "var(--kit-edge-block)",
+  bottom: "var(--kit-edge-block)",
+  left: "var(--kit-edge-inline)",
+  right: "var(--kit-edge-inline)",
+};
+
+/**
+ * The screen's safe-area insets, read on the seat as lengths
+ * (`--kit-safe-*`, registered in design.css so they compute to pixels).
+ */
+const SAFE_INSETS = (["top", "right", "bottom", "left"] as const)
+  .map((side) => `--kit-safe-${side}:env(safe-area-inset-${side},0px);`)
+  .join("");
+
+/** Its margins: `sideOffset` toward the anchor, its gutter and the safe area toward the viewport (`EDGE`), `alignOffset` along its aligned end. */
+function marginsOf(place: Placement): Record<LayerSide, string> {
   const side = place.side ?? "bottom";
   const align = place.align ?? "center";
-  const gutter = place.collisionPadding ?? 0;
-  const shift = place.alignOffset ?? 0;
-  const margin: Record<LayerSide, number> = {
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-  };
-  margin[OPPOSITE[side]] = place.sideOffset ?? 0;
-  margin[side] = gutter;
+  const shift = `${place.alignOffset ?? 0}px`;
+  const margin: Record<LayerSide, string> = { ...EDGE };
+  margin[OPPOSITE[side]] = `${place.sideOffset ?? 0}px`;
   const [crossStart, crossEnd]: LayerSide[] = BLOCK.has(side)
     ? ["left", "right"]
     : ["top", "bottom"];
-  margin[crossStart] = align === "start" ? shift : gutter;
-  margin[crossEnd] = align === "end" ? shift : gutter;
+  if (align === "start") {
+    margin[crossStart] = shift;
+  }
+  if (align === "end") {
+    margin[crossEnd] = shift;
+  }
   return margin;
 }
 
@@ -552,10 +601,10 @@ function placeStyle(given: Placement): Record<string, string> {
       : fallbacks;
   return {
     "position-area": `${side} ${span}`,
-    "margin-top": `${margin.top}px`,
-    "margin-right": `${margin.right}px`,
-    "margin-bottom": `${margin.bottom}px`,
-    "margin-left": `${margin.left}px`,
+    "margin-top": margin.top,
+    "margin-right": margin.right,
+    "margin-bottom": margin.bottom,
+    "margin-left": margin.left,
     // Tried in the order written, its own place first: the platform's own
     // rule (CSS Anchor Positioning, `position-try-order: normal`), as
     // Floating UI's flip and the OS menus do. The owner, 2026-12-01, asked
@@ -565,10 +614,10 @@ function placeStyle(given: Placement): Record<string, string> {
     "position-try-fallbacks": tried.join(", "),
     // Its room's width (its area's, which spans it), less its margins.
     "inline-size": place.spans
-      ? `calc(100% - ${margin.left + margin.right}px)`
+      ? `calc(100% - ${margin.left} - ${margin.right})`
       : "",
     "--kit-offset": `${place.sideOffset ?? 0}px`,
-    "--kit-gutter": `${place.collisionPadding ?? 0}px`,
+    "--kit-gutter": `${gutterOf(place)}px`,
   };
 }
 
@@ -918,7 +967,7 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
     /** A scroll moved its anchor since its last placing (`follower`). */
     let followDue = false;
     /** Its gutter, as the site says it now: how far in from its room's edges its seat is kept. */
-    let gutter = untrack(placement).collisionPadding ?? 0;
+    let gutter = gutterOf(untrack(placement));
     // Its seat, made as it mounts, just before it, so it stands in the top
     // layer under the layer from the layer's first show (top-layer.ts
     // `seatUnder`).
@@ -1055,7 +1104,7 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
      * the frame, not the viewport.
      */
     const seatMoved = (at: DOMRect): boolean =>
-      held(layer) || seatStale(seat.box.getBoundingClientRect(), at, gutter);
+      held(layer) || seatStale(seat.box, at, gutter);
 
     const hold = (next: Element | null, glide = false) => {
       const el = next && anchorable(next) ? next : null;
@@ -1356,7 +1405,7 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
           put(property, value);
         }
       }
-      gutter = place.collisionPadding ?? 0;
+      gutter = gutterOf(place);
       seat.keep(gutter, seatShift, seatGap);
     });
 

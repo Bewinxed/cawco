@@ -19,7 +19,7 @@
     side = "top",
     align = "center",
     alignOffset = 0,
-    collisionPadding = 0,
+    collisionPadding,
     customAnchor,
     interactOutsideBehavior = "defer-otherwise-close",
     escapeKeydownBehavior = "defer-otherwise-close",

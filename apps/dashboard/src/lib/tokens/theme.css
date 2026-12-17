@@ -3017,15 +3017,15 @@
   --spacing-session-archive-end: calc(
     var(--action-end) + var(--action-size) + var(--spacing-inside)
   );
-  /* cawco/decides/KindsOfChoice.svelte: its popover's width, inside the screen less the kit's gutter each side */
+  /* cawco/decides/KindsOfChoice.svelte: its popover's width, inside the screen less the kit's edge each side */
   --spacing-kinds-of-choice-pop-w: min(
     calc(var(--spacing) * 176),
-    calc(100vw - 2 * var(--kit-gutter))
+    calc(100vw - 2 * var(--kit-edge-inline))
   );
-  /* cawco/decides/SetupPopover.svelte: its popover's width, inside the screen less the kit's gutter each side */
+  /* cawco/decides/SetupPopover.svelte: its popover's width, inside the screen less the kit's edge each side */
   --spacing-setup-popover-pop-w: min(
     calc(var(--spacing) * 208),
-    calc(100vw - 2 * var(--kit-gutter))
+    calc(100vw - 2 * var(--kit-edge-inline))
   );
   /* cawco/graph/dials-card-frame.svelte: the dials card, its two columns, their gap and pads, and its edge */
   --spacing-dials-card-w: min(

@@ -12,7 +12,13 @@
    * so 8px of its box stands on screen (Joe Bell's refinement there; the
    * mask below decides what of it paints). The document's own
    * backgrounds are the same two colours (html the top, body the bottom),
-   * and `theme-color` the top.
+   * and `theme-color` the top: one tag per scheme (`media`), each the top
+   * edge's colour in that scheme, so an iPhone's status bar takes the
+   * scheme the OS switches to from WebKit itself, in the frame it switches,
+   * with no script between: with one tag, rewritten by script on the
+   * switch, the Home Screen app's status bar kept the old scheme for
+   * seconds (white over the dark app 8s on; Simulator, iOS 27.2). A scheme
+   * the person picked holds whatever the OS says: both tags carry it.
    *
    * Joe Bell's other half, a 48px fade from the edge colour to transparent
    * over the strip, is left out: each of the dashboard's edges is a solid
@@ -79,8 +85,27 @@
   let typing = $state(false);
 
   let top = $state<HTMLElement | null>(null);
-  /** The top edge's colour as drawn, for `theme-color`; none until read. */
-  let topColour = $state<string | undefined>(undefined);
+  /** The top edge's twin in each scheme, never drawn (`theme-color`). */
+  let topLight = $state<HTMLElement | null>(null);
+  let topDark = $state<HTMLElement | null>(null);
+  /** The top edge's colour in each scheme, for `theme-color`; none until read. */
+  let topColour = $state<{ light: string; dark: string } | undefined>(
+    undefined
+  );
+  /**
+   * What each scheme's `theme-color` says: its own top edge while the page
+   * follows the OS, else the scheme picked, whatever the OS says.
+   */
+  const barColour = $derived.by(() => {
+    if (!topColour) {
+      return { light: undefined, dark: undefined };
+    }
+    if (theme.current === "system") {
+      return topColour;
+    }
+    const picked = topColour[theme.resolved];
+    return { light: picked, dark: picked };
+  });
 
   /** The reading site of the edge drawn now: none until it is. */
   let site: FrameObserver | null = null;
@@ -100,11 +125,12 @@
    */
   $effect(() => {
     // Again whenever the scheme drawn changes: the theme class is set by then.
-    if (!(theme.resolved && top)) {
+    if (!(theme.resolved && top && topLight && topDark)) {
       return;
     }
-    const edge = top;
-    let drawn: string | undefined;
+    const light = topLight;
+    const dark = topDark;
+    let drawn: { light: string; dark: string } | undefined;
     const reading = frameObserver(
       () => {
         if (drawn !== undefined) {
@@ -113,7 +139,12 @@
       },
       {
         read: () => {
-          drawn = getComputedStyle(edge).backgroundColor;
+          // Each twin is never drawn, so it runs no transition: its colour
+          // is where the strip's lands.
+          drawn = {
+            light: getComputedStyle(light).backgroundColor,
+            dark: getComputedStyle(dark).backgroundColor,
+          };
         },
       }
     );
@@ -138,7 +169,16 @@
 />
 
 <svelte:head>
-  <meta content={topColour} name="theme-color" />
+  <meta
+    content={barColour.light}
+    media="(prefers-color-scheme: light)"
+    name="theme-color"
+  />
+  <meta
+    content={barColour.dark}
+    media="(prefers-color-scheme: dark)"
+    name="theme-color"
+  />
 </svelte:head>
 
 <!-- The strips are fixed elements themselves, not a static element's
@@ -164,6 +204,18 @@
   ontransitionend={() => site?.readNext()}
   style:--edge-top-durs="var(--edge-top-fade), var(--edge-show-fade)"
   bind:this={top}
+></div>
+<!-- The top strip's colour in each scheme (`theme-color`): its twins, under
+     the same states (`data-screen-edge`), never drawn, each in one scheme. -->
+<div
+  data-screen-edge
+  class="hidden scheme-light bg-(--edge-top-background)"
+  bind:this={topLight}
+></div>
+<div
+  data-screen-edge
+  class="hidden scheme-dark bg-(--edge-top-background)"
+  bind:this={topDark}
 ></div>
 <div
   data-slot="edge-bottom"
