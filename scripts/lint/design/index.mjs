@@ -55,6 +55,7 @@ import {
 } from "./shadcn.mjs";
 import { shadowsFromLadder, shadowsInScriptCss } from "./shadows.mjs";
 import { skipHidesByClip } from "./skip-hide.mjs";
+import { spreadKeepsClass } from "./spread-keeps-class.mjs";
 import { svgImages } from "./svg-image.mjs";
 import { readsContexts, toolingContexts } from "./tooling-context.mjs";
 import { tooltipProviderAtRoot } from "./tooltip-provider.mjs";
@@ -140,7 +141,6 @@ const INLINE_STYLES = {
   "src/lib/cawco/Shell.svelte": ["height"],
   "src/lib/cawco/UnlockKeychain.svelte": ["min-height"],
   "src/lib/cawco/UsageMeter.svelte": ["flex-basis", "inset-inline-start"],
-  "src/lib/cawco/accounts/OrderList.svelte": ["transform"],
   "src/lib/cawco/accounts/StrategyFigure.svelte": ["height"],
   "src/lib/cawco/blocks/Block.svelte": ["grid-column"],
   "src/lib/cawco/config/ConfigRail.svelte": ["color"],
@@ -169,7 +169,6 @@ const INLINE_STYLES = {
     "left",
     "opacity",
     "pointer-events",
-    "width",
   ],
   "src/lib/cawco/spawn/ChoiceChip.svelte": ["color"],
   "src/lib/cawco/spawn/LocationSection.svelte": [
@@ -421,6 +420,7 @@ const FIND = {
   "house/no-raw-motion": rawMotion,
   "house/tooltip-provider-at-root": tooltipProviderAtRoot,
   "house/highlight-isolates": highlightIsolates,
+  "house/spread-keeps-class": spreadKeepsClass,
   "house/one-primary": onePrimary,
   "house/typed-property-read": typedPropertyReads,
   "house/no-arbitrary-length": arbitraryLengths,
