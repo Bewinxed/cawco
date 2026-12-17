@@ -41,6 +41,11 @@ export const regionFaultWords = {
     composer: { what: "the composer", kept: "Your draft is kept." },
     preview: { what: "the preview", kept: "Its page and comments are safe." },
     task: { what: "this task", kept: "The task is safe." },
+    changes: {
+      what: "the changes",
+      kept: "The files are unchanged on their machine.",
+    },
+    files: { what: "the files" },
     comment: { what: "this comment" },
     decision: { what: "this decision" },
     view: { what: "this view" },

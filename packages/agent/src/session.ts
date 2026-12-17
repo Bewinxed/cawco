@@ -115,6 +115,8 @@ import {
   CONTROL_ABANDON,
   CONTROL_ACKNOWLEDGE_ADDRESS,
   CONTROL_CARRY_SESSIONS,
+  CONTROL_FOLDER_CHANGES,
+  CONTROL_FOLDER_FILE_SIDES,
   CONTROL_GET_SESSION_INFO,
   CONTROL_GET_SESSION_MESSAGES,
   CONTROL_GIT_CHANGES,
@@ -212,6 +214,7 @@ import { every, runPromise, runSync } from "./daemon-runtime";
 import { reportDamaged } from "./damaged-records";
 import { forgetFirstSession } from "./first-session";
 import { FleetConverger } from "./fleet-converger";
+import { folderChanges, folderFileSides } from "./folder-changes";
 import type { FrameSink } from "./frame-sink";
 import { runFs } from "./fs";
 import { hostGit } from "./git/run";
@@ -1249,6 +1252,10 @@ export class SessionSupervisor {
     },
     [CONTROL_GIT_CHANGES]: {
       call: (dir, since) => gitChanges(dir, since),
+    },
+    [CONTROL_FOLDER_CHANGES]: { call: (dir) => folderChanges(dir) },
+    [CONTROL_FOLDER_FILE_SIDES]: {
+      call: (dir, base, path, from) => folderFileSides(dir, base, path, from),
     },
     [LIST_TOOLS]: { call: () => probeTools() },
     // Each ask in a lane of its own, never queued behind another: a second
