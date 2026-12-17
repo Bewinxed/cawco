@@ -44,6 +44,7 @@
   import { MediaQuery } from "svelte/reactivity";
   import type { TransitionConfig } from "svelte/transition";
   import ContextMenuCopyItem from "#lib/cawco/ContextMenuCopyItem.svelte";
+  import { BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as ContextMenu from "#lib/components/ui/context-menu/index.js";
   import {
@@ -57,7 +58,6 @@
     SESSION_STRIP,
   } from "#lib/components/ui/fluid-tabs/strips.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
-  import * as Tooltip from "#lib/components/ui/tooltip/index.js";
   import {
     IconAddLine,
     IconArrowRight,
@@ -1093,6 +1093,24 @@
   }
 </script>
 
+<!-- What parts a tab from the one before it, and the last from the "+":
+     half the strip's height at rest, the whole of it while a pointer is on
+     the tabs (the owner's pins 35 and 41, 2026-12-17: "subtle dividers
+     between each tab, not full height, only animates to full hight
+     seamlessly when the tabs are hovered"). On a transform alone, over the
+     chosen tab's pill and under the drop's rule. `place`: where it stands,
+     and what says the tabs are hovered from there. -->
+{#snippet divider(place: string)}
+  <span
+    aria-hidden="true"
+    class={[
+      "pointer-events-none z-2 w-px scale-y-50 bg-ui-2 mask-top-dissolve-space-2 motion-safe:transition-[scale] motion-safe:duration-(--duration-base) motion-safe:ease-out",
+      place,
+    ]}
+    data-slot="divider"
+  ></span>
+{/snippet}
+
 <!-- `''` when the board is showing: a value no segment carries, so nothing
      is drawn as chosen. -->
 <Tabs
@@ -1177,6 +1195,11 @@
         {@attach attachmentsOf(tab.id).land}
         {@attach noNativeDrag}
       >
+        {#if i > 0}
+          {@render divider(
+            "absolute inset-y-0 start-0 group-hover/strip:scale-y-100"
+          )}
+        {/if}
         <!-- The tab's options: a finger's hanging menu and a mouse's both. -->
         {#snippet options()}
           <!-- A conversation's own; a project's tab moves, splits and
@@ -1406,6 +1429,11 @@
       </div>
     {/each}
   </TabsList>
+  {#if tabs.length > 0}
+    {@render divider(
+      "relative h-strip-item flex-none peer-hover/strip:scale-y-100"
+    )}
+  {/if}
   <!-- The New Session form in the front tab's place: after the tabs,
        outside the tablist (`startHere`). -->
   <!-- The "+": a tab's inner pad after the last tab's edge, centred on
@@ -1414,28 +1442,13 @@
     data-slot="strip-new"
     class="ms-strip-px flex h-strip-item flex-none items-center"
   >
-    <Tooltip.Root>
-      <Tooltip.Trigger>
-        {#snippet child({ props })}
-          <Button
-            {...props}
-            aria-haspopup="dialog"
-            aria-label={spawnWords.startSession}
-            data-tnew
-            onclick={(event) => startHere(event.currentTarget)}
-            size="icon-xs"
-            tone="quiet"
-            variant="ghost"
-          >
-            <IconAddLine />
-          </Button>
-        {/snippet}
-      </Tooltip.Trigger>
-      <!-- 8px clear of the viewport's edges, as every tooltip (Tip). -->
-      <Tooltip.Content collisionPadding={8} side="bottom">
-        {spawnWords.startSession}
-      </Tooltip.Content>
-    </Tooltip.Root>
+    <BarItem
+      aria-haspopup="dialog"
+      data-tnew
+      icon={IconAddLine}
+      label={spawnWords.startSession}
+      onclick={(event) => startHere(event.currentTarget)}
+    />
   </div>
 </Tabs>
 

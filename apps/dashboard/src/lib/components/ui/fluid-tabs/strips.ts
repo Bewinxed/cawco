@@ -16,10 +16,11 @@
  * the muted ink, the chosen one's in the strong ink on the soft grey pill,
  * a resting pointer's tab lit in place, nothing gliding but the chosen
  * pill, and the tabs standing edge to edge (fluid-tabs `flat`).
- * The tabs stand edge to edge as one strip on the bar's floor, square but
- * at the strip's two top ends: the first tab rounds its top start corner,
- * the last its top end corner (owner, on the reference layout), and the
- * pill and the hover on a tab take that tab's corners.
+ * The tabs stand edge to edge as one strip on the bar's floor, square, and
+ * the pill, the hover and the focus ring on a tab are square as it is (the
+ * owner's pin 35, 2026-12-17: "remove all roundness from tabs here,
+ * including highlights"), a short divider between neighbours growing to the
+ * strip's height while a pointer is on it (PaneTabs `divider`).
  *
  * Its steps are the ladder's, in the owner's tab order: the chosen tab at
  * the pane's own ground (the strip stands at the pane's level, ladder-root `PANE_LEVEL`, so `--ground`),
@@ -30,15 +31,9 @@
 import { PANE_LEVEL } from "#lib/components/ui/ladder-root/pane-level.js";
 import type { TabsStrip } from "./context.svelte";
 
-/**
- * Both strips' track: the size ladder, the steps' fills, and the corners.
- * Every layer drawn on a tab's box (the tab and its hover and pressed
- * fills, the chosen pill, the focus ring) takes that tab's corners: square
- * in the middle, the first tab's top start and the last tab's top end
- * rounded, a lone tab both.
- */
+/** Both strips' track: the size ladder, and the steps' fills. */
 const FLAT_LIST =
-  "[--item:var(--strip-item)] [--px:var(--strip-px)] coarse:[--item:var(--strip-item)] gap-0 [&_[data-slot=ff-tab]]:rounded-none [&>[data-slot=segment]]:rounded-none [&>[data-slot=ring]]:rounded-none [&_[data-slot=ff-tab][data-tab-index='0']]:rounded-ss-sm [&_[data-slot=ff-tab][data-tab-last]]:rounded-se-sm [&>[data-slot=segment][data-first]]:rounded-ss-sm [&>[data-slot=segment][data-last]]:rounded-se-sm [&>[data-slot=ring][data-first]]:rounded-ss-sm [&>[data-slot=ring][data-last]]:rounded-se-sm [&>[data-slot=segment]]:ground-here [&_[data-slot=ff-tab]]:ground-below";
+  "group/strip peer/strip [--item:var(--strip-item)] [--px:var(--strip-px)] coarse:[--item:var(--strip-item)] gap-0 [&>[data-slot=segment]]:ground-here [&_[data-slot=ff-tab]]:before:ground-below";
 
 /**
  * A pane's session tabs (PaneTabs) on their own shelf; only its own shelf
@@ -63,8 +58,7 @@ export const SESSION_STRIP: TabsStrip = {
 
 /**
  * The same tabs in a host's row (PaneTabs, hosted): filling the host's
- * row, standing on its floor at the top bar's one item height (TopBarItem
- * stands so too), and drawing no ground of their own (the bar's is
+ * row, standing on its floor at the top bar's one item height, and drawing no ground of their own (the bar's is
  * theirs, Shell `shelf-hairline`).
  */
 export const HOSTED_STRIP: TabsStrip = {

@@ -35,7 +35,8 @@
     /**
      * What it counts, said after its words in the muted ink on their line,
      * only above 0: a segment carries no badge (SwiftUI badge: "Badges appear
-     * in list rows, tab bars, toolbar items, and menus", never segments).
+     * in list rows, tab bars, toolbar items, and menus", never segments),
+     * which its glass would clip.
      */
     count?: number | null;
     /** Its symbol; none, and its words stand in its place (HIG, Segmented controls: text or images, never a mix in one control). */
@@ -58,8 +59,8 @@
   }: {
     /** The segments, in the order they stand. */
     segments: readonly Segment[];
-    /** The chosen segment's value. */
-    value: T;
+    /** The chosen segment's value; null, none chosen (what the switch opens is put away). */
+    value: T | null;
     /** A press chose another segment. */
     onValueChange?: (value: T) => void;
     /** A resting pointer stands on this segment; null: it left. */
@@ -94,7 +95,7 @@
 <!-- The tabs read the choice through `value` alone: a press asks through
      `choose`, so a parent that holds its value where it stands (a design's
      directions while comparing) keeps its segment chosen. -->
-<Tabs.Root bind:value={() => value, choose} class="contents">
+<Tabs.Root bind:value={() => value ?? "", choose} class="contents">
   <Tabs.List aria-label={label}>
     {#snippet child({ props })}
       <BarGlass
