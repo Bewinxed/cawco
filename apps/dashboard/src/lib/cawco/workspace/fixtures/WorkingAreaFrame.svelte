@@ -1,39 +1,12 @@
 <script lang="ts" module>
+  import { relayInFrames } from "./frame-relay";
+
   /** Drawings made on this page: each frame's conversation is its own, so what one keeps (its Comments panel, its mode) is never another's. */
   let drawn = 0;
   const nextId = () => {
     drawn += 1;
     return `0f1e2d3c-0000-4000-8000-${String(drawn).padStart(12, "0")}`;
   };
-
-  /**
-   * What the preview overlay says between a stage page and its panel (the
-   * proxy injects the overlay; a page nested in a states file has none, and
-   * under the panel's own overlay a nested one stands down). Runs in the
-   * frame, so its posts come from the frame's window.
-   */
-  const RELAY = `(() => {
-    const say = (message) => parent.postMessage(message, location.origin);
-    const ready = () => say({ type: "cawco:ready", url: location.href, title: document.title });
-    const sheets = () => {
-      for (const sheet of Object.values(window.__cawcoSheetsOnPage ?? {})) {
-        say({ type: "cawco:sheet", sheet });
-      }
-    };
-    addEventListener("cawco:sheet", (event) => say({ type: "cawco:sheet", sheet: event.detail }));
-    for (const type of ["cawco:stage-reached", "cawco:stage-laid", "cawco:stage-scrolled", "cawco:stage-fault", "cawco:stage-differences", "cawco:stage-time", "cawco:stage-dials-written"]) {
-      addEventListener(type, (event) => say({ type, ...event.detail }));
-    }
-    addEventListener("message", (event) => {
-      if (event.source !== parent || !event.data?.type) return;
-      const { type, ...detail } = event.data;
-      if (type === "cawco:hello") { ready(); sheets(); }
-      else if (type === "cawco:canvas-view") dispatchEvent(new CustomEvent(type, { detail: detail.view }));
-      else if (type.startsWith("cawco:stage-")) dispatchEvent(new CustomEvent(type, { detail }));
-    });
-    ready();
-    sheets();
-  })();`;
 
   /**
    * Shown in CawCo's own panel, the overlay marks the page's root as headed,
@@ -50,22 +23,6 @@
       attributeFilter: ["data-cawco-headed"],
     });
     return () => watch.disconnect();
-  };
-
-  /** Puts the relay in the panel's frame each time it loads (a load doesn't bubble, so this listens in capture). */
-  const relayInFrames = (node: HTMLElement) => {
-    const loaded = (event: Event) => {
-      if (event.target instanceof HTMLIFrameElement) {
-        const inner = event.target.contentDocument;
-        const script = inner?.createElement("script");
-        if (inner && script) {
-          script.textContent = RELAY;
-          inner.head.append(script);
-        }
-      }
-    };
-    node.addEventListener("load", loaded, true);
-    return () => node.removeEventListener("load", loaded, true);
   };
 </script>
 
@@ -91,6 +48,7 @@
     setPaneFleet,
   } from "#lib/cawco/preview/pane-fleet.js";
   import SessionPane from "#lib/cawco/SessionPane.svelte";
+  import { followTabs } from "#lib/cawco/stores/follows.svelte.js";
   import { previewsState } from "#lib/cawco/stores/previews.svelte.js";
   import {
     blankSession,
@@ -100,7 +58,6 @@
   import { workItemsState } from "#lib/cawco/stores/work-items.svelte.js";
   import Composer from "#lib/cawco/transcript/Composer.svelte";
   import { composerFleet } from "#lib/cawco/transcript/composer-fleet.js";
-  import { entered } from "#lib/cawco/transcript/tray.svelte.js";
   import type { Message } from "#lib/cawco/types.js";
   import {
     composerBindings,
@@ -241,7 +198,6 @@
       checkQueue: null,
     } as WorkItemSummary;
     workItemsState.workItems[item.id] = item;
-    entered.set(item.instanceId, "none");
   });
 
   const port = Number(location.port) || 80;
@@ -290,7 +246,6 @@
     delete previewsState.previews[ID];
     WORK.forEach((_, i) => {
       delete workItemsState.workItems[`wi-area-${i}`];
-      entered.delete(`ds-area-${i}`);
     });
   });
 
@@ -304,6 +259,19 @@
     tabs: [ID, ...OTHERS.map(([id]) => id)],
     active: ID,
   });
+
+  // The tabs this drawing holds open, said as the workspace says its own
+  // (workspace.svelte.ts `startWorkspace`), which a states file never
+  // starts: each conversation is this page's, on no machine of the fleet.
+  onDestroy(
+    followTabs({
+      get openIds() {
+        return leaf.tabs;
+      },
+      named: () => true,
+      machineOf: () => undefined,
+    })
+  );
 
   /**
    * The frame is a desk window's shape at whatever width the canvas draws it
@@ -367,7 +335,6 @@
             showing={ID}
             trayRows={[
               {
-                delegatesOf: lent.delegatesOf,
                 id: ID,
                 prompts: lent.prompts,
                 recap: lent.recap,
