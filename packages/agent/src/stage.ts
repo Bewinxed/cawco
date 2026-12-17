@@ -97,9 +97,7 @@ import { shortId } from "@cawco/core/short-id";
 import { type Pid, signalGroup, spawnedPid } from "@cawco/core/signal";
 import {
   AS_PAGE,
-  COMPONENTS_PATH,
   canvasPath,
-  type DesignCard,
   type DesignLook,
   type DesignMap,
   type DesignMoved,
@@ -154,7 +152,6 @@ import {
   tuneWrittenOf,
 } from "@cawco/core/stage-tune";
 import {
-  DesignMapSchema,
   PagesLookedSchema,
   ReportAnswerSchema,
   SheetReadSchema,
@@ -201,6 +198,7 @@ import { ensureBoundary } from "./boundary/ensure";
 import { agentServerStarted } from "./boundary/servers";
 import { excludeFromCheckout } from "./checkout-exclude";
 import { letGo, runFork, runPromise, runSync } from "./daemon-runtime";
+import { readDesignMap } from "./design-map";
 import { type MemoryNow, memoryNow } from "./machine-room";
 import {
   bridgeClosed,
@@ -2750,87 +2748,74 @@ const standingTreeOf = async (
 };
 
 /**
- * The components of the toolchain root `dir` is in (`dir` from the clone's
- * root; omitted, the clone's own root): spec §6's discovery, read by its
- * stage. A dir under no toolchain root is refused with the roots the clone
- * has.
+ * The components of `workspace` (design-map/index.ts), read from source in
+ * the folder the session works in, which is read and never written: a
+ * place's checkout as it stands (no stage clone cut for it), a workspace's
+ * clone, a design's folder. No install runs and no stage starts. `dir`
+ * (from that folder's root; omitted, the root) inside a toolchain root
+ * narrows the map to that root's components under it; one holding toolchain
+ * roots answers every root in it. A dir that is neither is refused with the
+ * roots the folder has.
  */
 export async function stageComponents(
-  ports: StagePorts,
   workspace: WorkspaceRef,
   ask: DesignQuery = {}
 ): Promise<DesignMap> {
+  const top = workspace.path;
   const dir = ask.dir ?? ".";
-  const tree = await treeOf(workspace, ports);
-  const abs = inTree(tree, dir, "name a folder in it.");
-  if (!statSync(abs, { throwIfNoEntry: false })?.isDirectory()) {
+  const scope = resolve(top, dir);
+  const inside = relative(top, scope);
+  if (inside.startsWith("..") || isAbsolute(inside)) {
     throw new StageRefusal(
-      `${dir} is no folder in ${workspace.path}: name one, from your folder's root.`
+      `${dir} is outside ${top}: name a folder in it, from its root.`
     );
   }
-  const root = upFrom(abs, tree.folder).find(toolchainAt);
-  if (!root) {
-    const found = rootsUnder(tree.folder);
+  if (!statSync(scope, { throwIfNoEntry: false })?.isDirectory()) {
+    throw new StageRefusal(
+      `${dir} is no folder in ${top}: name one, from your folder's root.`
+    );
+  }
+  const above = upFrom(scope, top).find(toolchainAt);
+  const roots = above
+    ? [above]
+    : rootsUnder(scope).map((one) => join(scope, one));
+  if (roots.length === 0) {
+    const found = rootsUnder(top);
     throw new StageRefusal(
       found.length > 0
-        ? `${dir} is under no Vite, Astro or Nuxt root; ${workspace.path}'s are ${found.join(", ")}: name one as dir.`
-        : `${workspace.path} has no vite.config, astro.config or nuxt.config, so it has no components a sheet shows. ${AS_PAGE}`
+        ? `${dir} holds no Vite, Astro or Nuxt root and is under none; ${top}'s are ${found.join(", ")}: name one as dir, or leave dir out for all of them.`
+        : `${top} has no vite.config, astro.config or nuxt.config, so it has no components a sheet shows. ${AS_PAGE}`
     );
   }
-  const stage = await rootStage(tree, root, "a components list");
-  // The map's folder from the toolchain root; the clone's root itself is the root's source folder.
-  const inRoot = ask.dir ? relative(root, abs) : "";
-  const query = new URLSearchParams();
-  for (const [key, value] of Object.entries({
-    dir: inRoot,
-    query: ask.query,
-    component: ask.component
-      ? relative(
-          root,
-          inTree(tree, ask.component, "name a component file in it.")
-        )
-      : undefined,
-    cursor: ask.cursor,
-    limit: ask.limit === undefined ? undefined : String(ask.limit),
-    detailed: ask.detailed ? "1" : undefined,
-  })) {
-    if (value) {
-      query.set(key, value);
+  if (ask.component) {
+    const file = resolve(top, ask.component);
+    const from = relative(top, file);
+    if (from.startsWith("..") || !existsSync(file)) {
+      throw new StageRefusal(
+        `${ask.component} is no file in ${top}: name its file from your folder's root, like apps/web/src/lib/Card.svelte, or call without component for the list.`
+      );
     }
   }
-  const map = await answered(
-    stage,
-    `${COMPONENTS_PATH}?${query}`,
-    "map its components",
-    DesignMapSchema
+  const map = await readDesignMap(
+    top,
+    roots.flatMap((abs) => {
+      const toolchain = toolchainAt(abs);
+      return toolchain ? [{ abs, toolchain }] : [];
+    }),
+    scope,
+    ask.component
+      ? { ...ask, component: relative(top, resolve(top, ask.component)) }
+      : ask
   );
-  // Every file from the clone's root, as the session names them.
-  const fromClone = (file: string) => join(stage.dir, file);
-  const links = (value: DesignCard["usedIn"]) =>
-    Array.isArray(value)
-      ? value.map((one) => ({
-          ...one,
-          file: fromClone(one.file),
-          at: one.at && fromClone(one.at),
-        }))
-      : value;
-  return {
-    ...map,
-    root: stage.dir,
-    dir: fromClone(map.dir),
-    components: map.components.map((card) => ({
-      ...card,
-      file: fromClone(card.file),
-      usedIn: links(card.usedIn),
-      madeOf: links(card.madeOf),
-      ...(card.statesFiles
-        ? { statesFiles: card.statesFiles.map(fromClone) }
-        : {}),
-    })),
-  };
+  if (ask.component && map.total === 0) {
+    throw new StageRefusal(
+      `${ask.component} is no component under ${map.dir}: a component is a .svelte, .vue, .tsx or .jsx file in a toolchain root's source folder, routes left out. Call without component for the list.`
+    );
+  }
+  return map;
 }
 
-/** The clone's toolchain roots, from its root, a few folders down: what a refusal names. Ours: a monorepo's apps stand near the top. */
+/** The folder's toolchain roots, from it, a few folders down: what the map reads and a refusal names. Ours: a monorepo's apps stand near the top. */
 function rootsUnder(top: string, depth = 3): string[] {
   const found: string[] = [];
   const walk = (dir: string, left: number) => {

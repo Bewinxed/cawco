@@ -894,24 +894,70 @@ export const artifactAskedWords = (asked: { words: string }): string =>
 export const commentResolvedWords = (resolved: CommentResolved): string =>
   `Resolved ${resolved.link}. The person can reopen it.`;
 
-/** `design_map`: each component of the library, or one's card. */
+/** `design_map`: the library as an index by folder, each component's card when detailed, one component's with its props. */
 export const designMapWords = (map: DesignMap): string => {
-  const linkWords = (links: DesignMap["components"][number]["madeOf"]) =>
+  type Card = DesignMap["components"][number];
+  const linkWords = (links: Card["madeOf"]) =>
     typeof links === "number"
       ? String(links)
       : listed(
-          links.map((link) => `${link.name}${link.at ? ` (${link.at})` : ""}`)
+          links.map(
+            (link) =>
+              `${link.name}${link.at ? ` (${link.at})` : ` (${link.file})`}`
+          )
         ) || "none";
-  return lines(
+  const roots = listed(
+    map.roots
+      .filter((root) => map.total === 0 || root.components > 0)
+      .map(
+        (root) =>
+          `${count(root.components, "component")} in ${root.dir} (${root.toolchain})`
+      )
+  );
+  const head =
     map.total === 0
-      ? `No components under ${map.dir}.`
-      : `${count(map.total, "component")} under ${map.dir} (toolchain root ${map.root}):`,
-    map.components.map(
-      (card) =>
-        `- ${card.name} (${card.file}): ${count(card.states, "state")}, ${card.drawn} frames drawn; made of ${linkWords(card.madeOf)}; used in ${linkWords(card.usedIn)}${card.statesFiles?.length ? `; states files ${listed(card.statesFiles)}` : ""}${card.props?.length ? `; props ${listed(card.props.map((prop) => prop.name))}` : ""}${card.stories?.length ? `; stories ${listed(card.stories.map((story) => `${story.name}${story.drawn ? "" : " (not drawn)"}`))}` : ""}`
-    ),
-    map.has_more &&
-      `${map.steer ?? "More past this page."} Next page: cursor ${map.next_cursor}.`
+      ? `No components under ${map.dir}: ${roots}.`
+      : `${count(map.total, "component")} under ${map.dir}: ${roots}.`;
+  const detailed = map.components.some((card) => Array.isArray(card.madeOf));
+  // Concise: names by folder, each with its uses and states where it has any.
+  const byFolder = new Map<string, string[]>();
+  for (const card of map.components) {
+    const at = card.file.lastIndexOf("/");
+    const folder = at === -1 ? "." : card.file.slice(0, at);
+    const notes = [
+      typeof card.usedIn === "number" && card.usedIn > 0
+        ? count(card.usedIn, "use")
+        : "",
+      card.states > 0 ? count(card.states, "state") : "",
+    ].filter(Boolean);
+    byFolder.set(folder, [
+      ...(byFolder.get(folder) ?? []),
+      `${card.name}${notes.length ? ` (${notes.join(", ")})` : ""}`,
+    ]);
+  }
+  const propWords = (prop: NonNullable<Card["props"]>[number]) =>
+    `  - ${prop.name}${prop.required ? "" : "?"}${prop.type.raw ? `: ${prop.type.raw}` : ""}${prop.options?.length && !prop.type.raw.includes('"') ? ` (${prop.options.map((one) => JSON.stringify(one)).join(" | ")})` : ""}${prop.defaultValue === null ? "" : ` = ${prop.defaultValue}`}${prop.description ? `. ${prop.description}` : ""}`;
+  const cards = map.components.map((card) =>
+    lines(
+      `- ${card.name} (${card.file}): ${count(card.states, "state")}; made of ${linkWords(card.madeOf)}; used in ${linkWords(card.usedIn)}${card.statesFiles?.length ? `; states files ${listed(card.statesFiles)}` : ""}${card.stories?.length ? `; stories ${listed(card.stories.map((story) => story.name))}` : ""}${card.moves?.length ? `; moves ${listed(card.moves.map((move) => `${move.from} to ${move.to}`))}` : ""}`,
+      card.props &&
+        (card.props.length > 0 ? "  Props:" : "  Props: none declared."),
+      ...(card.props ?? []).map(propWords),
+      card.propsNote && `  ${card.propsNote}`
+    )
+  );
+  return lines(
+    head,
+    ...(detailed
+      ? cards
+      : [...byFolder].map(
+          ([folder, names]) => `- ${folder}: ${names.join(", ")}`
+        )),
+    map.has_more
+      ? `${map.steer ?? "More past this page."} Next page: cursor ${map.next_cursor}.`
+      : map.total > 0 &&
+          !detailed &&
+          "Mount these; pass component (its file) for one's props, stories and call sites."
   );
 };
 

@@ -627,14 +627,16 @@ export const artifactDelete = {
 export const designMap = {
   name: "design_map" as const,
   description:
-    "The project's component library: each component's states, frames drawn, what it is made of and used in. " +
-    "Use it before building UI, to mount the components it lists.",
+    "The project's component library, read from source: every component by folder with its uses and states, or one component's props, stories and call sites. " +
+    "Use it before writing any UI markup, to mount what it lists; a part it lacks is asked of the person or added to the kit first.",
   input: {
     dir: z
       .string()
       .min(1)
       .optional()
-      .describe("From `at`'s root; default its source folder."),
+      .describe(
+        "A folder from `at`'s root: its toolchain root's components under it; default every root's."
+      ),
     at: z
       .string()
       .min(1)
@@ -652,14 +654,14 @@ export const designMap = {
       .min(1)
       .optional()
       .describe(
-        "A component's file: answers its card, with props, stories, moves and call sites."
+        "A component's file from `at`'s root: its card, with props, stories, moves and call sites."
       ),
     limit: z
       .number()
       .int()
       .min(1)
       .optional()
-      .describe("Components a page holds."),
+      .describe("Components a page holds; default all."),
     cursor: z.string().optional().describe("A page's next_cursor."),
   },
 };
