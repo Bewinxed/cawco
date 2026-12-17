@@ -203,11 +203,11 @@ const GLIDE_PROPS = [
 ];
 /** The glide's transition: adopted with the probe sheet (tune-cascade.ts), so a drawing adds no sheet. */
 const GLIDE_CSS = `[${GLIDE_ATTR}]{transition:${GLIDE_PROPS.map((prop) => `${prop} var(--duration-slow,320ms) var(--ease-out,cubic-bezier(0.23,1,0.32,1))`).join(",")}!important}@media (prefers-reduced-motion:reduce){[${GLIDE_ATTR}]{transition:none!important}}`;
-/** How long the page waits for a kept change's files to reach it before it answers unseen. Ours: a Vite update lands in well under a second. */
+/** How long the page waits for a kept change to show before it answers that it didn't. Ours: a Vite update lands in about a second, a long stylesheet's on a busy machine in several. */
 const KEPT_WAIT_MS = 8000;
 /** How long the page waits for the agent's edit of a change handed to it before it answers that the element didn't reach the value. Ours: an agent's edit of one class takes a minute or two. */
 const AGENT_WAIT_MS = 10 * 60 * 1000;
-/** How long after the first update a kept change's elements are read again until each carries the step. Ours: a component's hot update lands within a few frames of its stylesheet's. */
+/** How long after the last update a kept change's elements are read again until each carries the step. Ours: a component's hot update lands within a few frames of its stylesheet's. */
 const KEPT_SETTLE_MS = 3000;
 /** How often they are read meanwhile. Ours: a few frames. */
 const KEPT_READ_MS = 100;
@@ -5286,31 +5286,37 @@ export function startTune(deps: TuneDeps) {
       },
       agent ? AGENT_WAIT_MS : KEPT_WAIT_MS
     );
+    const asked = Date.now();
     let reading: ReturnType<typeof setInterval> | undefined;
+    let readFrom = asked;
     function heard() {
+      readFrom = Date.now();
       if (reading !== undefined) {
         return;
       }
       if (!agent) {
         clearTimeout(unseen);
       }
-      const readFrom = Date.now();
       reading = setInterval(() => {
         const now = checkKept(check);
         const carried = now.every((each) => each.held);
-        if (agent && !carried && Date.now() - readFrom > KEPT_SETTLE_MS) {
+        // Every change of the page's sheets is heard, and one may be another part's that mounts while the write is on its way: a write has missed only once its whole wait is over.
+        const over =
+          Date.now() - readFrom > KEPT_SETTLE_MS &&
+          (agent || Date.now() - asked > KEPT_WAIT_MS);
+        if (!(carried || over)) {
+          return;
+        }
+        clearInterval(reading);
+        if (agent && !carried) {
           // An agent's edit lands in several updates: this one didn't carry it yet, so the next is read.
-          clearInterval(reading);
           reading = undefined;
           return;
         }
-        if (carried || Date.now() - readFrom > KEPT_SETTLE_MS) {
-          clearTimeout(unseen);
-          clearInterval(reading);
-          landed.delete(heard);
-          sessionStorage.removeItem(KEPT_KEY);
-          answered(check, now, false);
-        }
+        clearTimeout(unseen);
+        landed.delete(heard);
+        sessionStorage.removeItem(KEPT_KEY);
+        answered(check, now, false);
       }, KEPT_READ_MS);
     }
     landed.add(heard);
