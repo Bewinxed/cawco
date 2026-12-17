@@ -417,7 +417,7 @@
   }
   /**
    * A minimized question's bar comes into the pill once the card's fold
-   * (--duration-slow) has landed, so the two never stand in one place at
+   * (--duration-slow; GrownAsk `foldLeft`) has landed, so the two never stand in one place at
    * once: the fold speeds up as it goes and only reaches the pill in its
    * last frames (measured at 390: 210 of its 220ms). It comes up 8px
    * out of a 4px blur over --duration-fast, as the card's own parts come up
@@ -426,7 +426,7 @@
   function askedIn(_node: Element): TransitionConfig {
     const still = !motionOk.current;
     return {
-      delay: still ? 0 : dur("--duration-slow"),
+      delay: still ? 0 : grown.foldLeft,
       duration: dur("--duration-fast"),
       easing: easeOut,
       css: (t, u) =>
@@ -1381,6 +1381,7 @@
                 onpick={drawn.onpick}
                 place={grown.askPlace}
                 shown={grown.askShown}
+                swipe={grown.swipe}
               />
             {:else}
               <fleet.Prompt
@@ -1394,6 +1395,7 @@
                 place={grown.askPlace}
                 request={drawn.request}
                 shown={grown.askShown}
+                swipe={grown.askParks ? grown.swipe : undefined}
               />
             {/if}
           {/key}

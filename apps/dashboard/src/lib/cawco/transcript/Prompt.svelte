@@ -64,6 +64,7 @@
    * as the shape grows (`shown`), and sink back as it folds.
    */
   import { tick, untrack } from "svelte";
+  import type { Attachment } from "svelte/attachments";
   import { connectionStore } from "#lib/cawco/hub/socket.svelte.js";
   import DiffView from "#lib/components/features/DiffView.svelte";
   import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
@@ -124,6 +125,7 @@
     place = null,
     shown = false,
     onminimize,
+    swipe,
     ontaken,
     seated = null,
   }: {
@@ -142,6 +144,8 @@
      * swipe.
      */
     onminimize?: () => void;
+    /** A finger's pull down on the card, which minimizes it (GrownAsk `swipe`). */
+    swipe?: Attachment<HTMLElement>;
     request: PendingPermission;
     /** Where this ask stands among the ones waiting ("2 of 3"); none when it is alone. */
     place?: { at: number; of: number } | null;
@@ -741,51 +745,6 @@
     handedAt = Date.now();
     commandId = onanswer(questionAnswer(input, answers));
   }
-
-  /**
-   * A swipe down on a question's card minimizes it, as its chevron does. It
-   * is read off the touch's start and end, not tracked: the body scrolls
-   * under the finger, so a touch that starts in the body counts only when
-   * the body is at its top, where a downward pull has nothing to scroll.
-   * The title and the foot always count. Mostly downward, and far enough to
-   * be meant: a tap on a chip, or a scroll, never minimizes.
-   */
-  const SWIPE = 56;
-  const SWIPE_SLOPE = 0.7;
-  let swipe: { x: number; y: number } | null = null;
-
-  function swipeStart(event: TouchEvent): void {
-    swipe = null;
-    if (!onminimize || event.touches.length !== 1) {
-      return;
-    }
-    // A pull inside a scroller not at its top (the body, or what is
-    // read in it) scrolls it.
-    const target = event.target instanceof Element ? event.target : null;
-    const scrolled = [
-      target?.closest('[data-slot="context"], [data-slot="read"]'),
-      target?.closest('[data-slot="body"]'),
-    ].some((scroller) => !!scroller && scroller.scrollTop > 0);
-    if (scrolled) {
-      return;
-    }
-    const [touch] = event.touches;
-    swipe = { x: touch.clientX, y: touch.clientY };
-  }
-
-  function swipeEnd(event: TouchEvent): void {
-    const start = swipe;
-    swipe = null;
-    const [touch] = event.changedTouches;
-    if (!(start && touch && onminimize)) {
-      return;
-    }
-    const down = touch.clientY - start.y;
-    const across = Math.abs(touch.clientX - start.x);
-    if (down >= SWIPE && across <= down * SWIPE_SLOPE) {
-      onminimize();
-    }
-  }
 </script>
 
 <!-- Under the buttons, one line when the hub refused the answer sent and
@@ -898,12 +857,9 @@
   style:--ask-floor={needs.floor > 0 ? `${needs.floor}px` : undefined}
   style:--ask-h={size.height === null ? undefined : `${size.height}px`}
   style:--ask-read-share={size.read ?? undefined}
-  ontouchcancel={() => {
-    swipe = null;
-  }}
-  ontouchend={swipeEnd}
-  ontouchstart={swipeStart}
+  data-state={shown ? "open" : "closed"}
   bind:this={card}
+  {@attach swipe}
 >
   {#if browserAsk}
     {@render title(cardLabel)}
