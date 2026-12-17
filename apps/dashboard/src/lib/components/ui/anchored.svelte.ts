@@ -1336,6 +1336,15 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
     const ask = (entering: boolean, mounting = false) => {
       if (entering) {
         layer.dataset.placing = "";
+        // No fallback to try until its placing has read its anchor where
+        // it stands (`measure` writes them, and their change makes the
+        // browser choose afresh): Chromium keeps the last fallback that
+        // held (its last successful position option) for as long as it
+        // still holds, and one chosen while the seat stood at the
+        // viewport's corner, its anchor not yet named, held on. A top
+        // popover at the screen's foot so opened below its trigger with
+        // the screen's room above it (Chromium 159, 2026-12-17).
+        put("position-try-fallbacks", "none");
         // Named as it opens, so it stands on its anchor from its first
         // frame, never where a fixed box with no anchor falls (under the
         // pointer that opened it, which then pressed outside it).
@@ -1350,12 +1359,17 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
     };
 
     // Its place and its margins, as the site says them now, on the side
-    // with more room as last read.
+    // with more room as last read; its fallbacks, while it is placed, its
+    // placing's own to write (`ask`).
     $effect(() => {
       const place = placement();
       const style = placeStyle({ ...place, above: roomAbove });
       for (const [property, value] of Object.entries(style)) {
-        put(property, value);
+        if (!(
+          property === "position-try-fallbacks" && "placing" in layer.dataset
+        )) {
+          put(property, value);
+        }
       }
       gutter = place.collisionPadding ?? 0;
       seat.keep(gutter, seatShift, seatGap);
