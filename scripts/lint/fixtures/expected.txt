@@ -242,3 +242,7 @@ scripts/lint/fixtures/design/planted-highlight.svelte:16:6 house/highlight-isola
 scripts/lint/fixtures/design/planted-highlight.svelte:29:6 house/highlight-isolates
 scripts/lint/fixtures/design/planted-spread-class.svelte:8:26 house/spread-keeps-class
 scripts/lint/fixtures/design/planted-spread-class.svelte:8:42 house/spread-keeps-class
+scripts/lint/fixtures/import-handled.ts:2:1 house/import-handled
+scripts/lint/fixtures/import-handled.ts:3:14 house/import-handled
+scripts/lint/fixtures/import-handled.ts:4:1 house/import-handled
+scripts/lint/fixtures/import-handled.ts:5:14 house/import-handled

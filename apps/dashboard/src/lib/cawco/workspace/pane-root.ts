@@ -4,7 +4,7 @@
  * whose first render differs from the server's does not hydrate.
  */
 import type { ComponentProps } from "svelte";
-import { reportError } from "../error-report";
+import { reportError } from "#lib/platform/error-report.js";
 import type SessionPane from "../SessionPane.svelte";
 import type { ServerTail } from "../stores/transcript-reads.svelte";
 import type { PaneFront } from "./dock.svelte";

@@ -34,7 +34,7 @@ import {
   watchHistory,
   watchMedia,
 } from "./boot";
-import { watchFaults } from "./faults";
+import { faultThrown, watchFaults } from "./faults";
 import { hold, installHold } from "./hold";
 import { witness } from "./witness";
 
@@ -60,5 +60,5 @@ if (above) {
   witness.begin();
   // Before any script of the page's: what it meets as it draws is heard from its start.
   watchFaults();
-  import("./page");
+  import("./page").catch(faultThrown);
 }

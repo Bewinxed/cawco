@@ -4,7 +4,7 @@ import {
 } from "@cawco/core/page-faults";
 import { Elysia, ElysiaStatus, ParseError, problem, status, t } from "elysia";
 
-/** Where the dashboard sends its errors, on its own origin (dashboard lib/cawco/error-report.ts). */
+/** Where the dashboard sends its errors, on its own origin (dashboard lib/platform/error-report.ts). */
 const DASHBOARD_ERRORS_PATH = "/api/dashboard-errors";
 
 const faultText = t.String();

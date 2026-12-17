@@ -18,7 +18,6 @@
   import SectionFrame from "#lib/cawco/config/SectionFrame.svelte";
   import SwitchField from "#lib/cawco/config/SwitchField.svelte";
   import { sectionOf } from "#lib/cawco/config/sections.js";
-  import { leaveThePage } from "#lib/cawco/leaving.js";
   import { orderMachines } from "#lib/cawco/rail.svelte.js";
   import {
     type JevState,
@@ -46,6 +45,7 @@
     hubRefusal,
     hubSaid,
   } from "#lib/platform/hub-read.js";
+  import { leaveThePage } from "#lib/platform/leaving.js";
   import { crossIn } from "#lib/platform/motion/curves.svelte.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { formatDistanceToNow } from "#lib/utils/time.js";

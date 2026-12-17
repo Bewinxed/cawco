@@ -83,7 +83,7 @@
     ToolNotFoundError,
   } from "@openuidev/lang-core";
   import { untrack } from "svelte";
-  import { reportError } from "../../error-report.js";
+  import { reportError } from "#lib/platform/error-report.js";
   import type { FaultCaw } from "../../fault/caw";
   import FaultBoundary from "../../fault/FaultBoundary.svelte";
 

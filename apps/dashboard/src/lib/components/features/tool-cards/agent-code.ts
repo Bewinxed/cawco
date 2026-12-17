@@ -11,6 +11,7 @@
 
 import { codeTheme } from "@cawco/core/code-theme";
 import type { codeToTokens as CodeToTokens, Lang } from "@pierre/highlights";
+import { loadFailed } from "#lib/platform/error-report.js";
 
 interface AgentCodeToken {
   /** A `var(--code-syntax-*)` reference (core code-theme.ts), resolved by CSS. */
@@ -30,9 +31,15 @@ let loading: Promise<void> | null = null;
 
 /** Highlights arrives with the first block that needs it, never with the page. */
 export function loadHighlights(): Promise<void> {
-  loading ??= import("@pierre/highlights").then((module) => {
-    loaded = module;
-  });
+  // A load that failed is told, and the next block that needs it asks again.
+  loading ??= import("@pierre/highlights")
+    .then((module) => {
+      loaded = module;
+    })
+    .catch((error: unknown) => {
+      loading = null;
+      return loadFailed(error);
+    });
   return loading;
 }
 
