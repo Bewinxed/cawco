@@ -56,7 +56,7 @@
   style:--spacing-rail-pad-x="var(--spacing-{railPadX})"
   style:--spacing-rail-pad-y="var(--spacing-{railPadY})"
 >
-  <div class="absolute inset-0 [&_[data-slot=shell]]:h-full!">
+  <div class="absolute inset-0 [&_[data-slot=app-shell]]:h-full!">
     <Shell>
       {#snippet children()}{/snippet}
     </Shell>
