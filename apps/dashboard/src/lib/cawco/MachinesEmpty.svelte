@@ -51,8 +51,8 @@
   const checkMachines: EmptyAct = {
     haspopup: "dialog",
     label: "Check machines",
-    onclick: () => {
-      barGlass.open = "machines";
+    onclick: (from) => {
+      barGlass.show("machines", from);
     },
   };
 </script>

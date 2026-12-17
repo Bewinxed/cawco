@@ -149,8 +149,7 @@
         </div>
         {#if ondelete && deleteLabel}
           <span class="hidden max-phone:inline-flex">
-            <!-- More in a glass of its own, its menu hung from that glass as
-                 one shape with it (BarMenu), as a head's menus hang. -->
+            <!-- More in a glass of its own. -->
             <BarMore label={configureWords.more}>
               <DropdownMenu.Item
                 disabled={down !== null || deleting || saving}

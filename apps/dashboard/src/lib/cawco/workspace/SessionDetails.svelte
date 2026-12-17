@@ -45,7 +45,6 @@
     dur,
     easeOut,
   } from "#lib/platform/motion/curves.svelte.js";
-  import { grownOf, standsOpen } from "#lib/platform/motion/hang.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import AccountSwitch from "../accounts/AccountSwitch.svelte";
   import { forcePast, pickPastLimit } from "../accounts/limit-checks.svelte";
@@ -303,54 +302,16 @@
    * Once: `live` re-derives on every change to the running list, and each
    * of those is not a reason to ask again.
    */
-  /*
-   * In a card that grows out of its anchor (motion/hang, the hang-card
-   * frames), asked once the card stands open (its `grown`): the reading
-   * re-wraps the stats strip, and its height tween landing while the card
-   * grows resizes the card every frame, which takes the growth's clip off
-   * the compositor. A card already open, or one that does not grow (the
-   * tab's popover), asks at once.
-   */
-  let rootEl = $state<HTMLElement>();
   let asked: string | null = null;
-  let stopWaiting: () => void = () => undefined;
-  /** An ask waiting for the card to stand open: the strip says "Reading…" meanwhile. */
-  let askPending = $state(false);
-  function whenOpen(ask: () => void) {
-    const card = rootEl?.closest<HTMLElement>("[data-session-details-popover]");
-    // As the card's motion said it stands (motion/hang `standsOpen`): its
-    // animations, asked, styled the page in the middle of a tab switch.
-    if (!card || grownOf(card) === undefined || standsOpen(card)) {
-      askPending = false;
-      ask();
-      return () => undefined;
-    }
-    askPending = true;
-    const grown = () => {
-      askPending = false;
-      ask();
-    };
-    card.addEventListener("grown", grown, { once: true });
-    return () => {
-      askPending = false;
-      card.removeEventListener("grown", grown);
-    };
-  }
   $effect(() => {
     const id = sessionId;
     const mid = machineId;
-    if (!(live && mid && asked !== id && rootEl)) {
+    if (!(live && mid && asked !== id)) {
       return;
     }
     asked = id;
-    // `live` re-derives on every change to the running list, so only a
-    // new session (or the card closing) ends the wait, never a re-run.
-    stopWaiting();
-    stopWaiting = untrack(() =>
-      whenOpen(() => detach(refreshContext(id, mid), "refreshContext"))
-    );
+    detach(refreshContext(id, mid), "refreshContext");
   });
-  onDestroy(() => stopWaiting());
   // The card draws this session's reading while it is mounted: its turns'
   // ends read it again only while one does (stores/session-detail.svelte.ts `showContext`).
   $effect(() => showContext(sessionId));
@@ -376,7 +337,7 @@
   // under the control that asked, and nowhere else (stores/commands.svelte.ts).
   $effect(() => holdDetails(sessionId));
   const reading = $derived(
-    (askPending || !!session?.contextPending) && stats.totalTokens === null
+    !!session?.contextPending && stats.totalTokens === null
   );
   /** Why there is no reading, when the session said why. */
   const refusal = $derived.by(() => {
@@ -902,7 +863,6 @@
 <div
   data-slot="session-details"
   class="ns-theme flex max-h-inherit min-h-0 w-full min-w-0 flex-col type-body text-tx"
-  bind:this={rootEl}
   style:--dir={dir}
 >
   <div

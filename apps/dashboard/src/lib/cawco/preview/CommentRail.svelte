@@ -65,7 +65,6 @@
   import {
     BarGlass,
     BarItem,
-    BarMenu,
     BarSegments,
   } from "#lib/components/ui/bar-glass/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
@@ -725,9 +724,7 @@
               value={filter}
             />
             {#if sending}
-              <!-- A leading group: its menu stands out past its trailing side,
-                 into the rail, never over the page. -->
-              <BarGlass flare="end" form="group">
+              <BarGlass form="group">
                 <DropdownMenu.Root>
                   <DropdownMenu.Trigger>
                     {#snippet child({ props })}
@@ -740,7 +737,7 @@
                       />
                     {/snippet}
                   </DropdownMenu.Trigger>
-                  <BarMenu label={said.more}>
+                  <DropdownMenu.Content aria-label={said.more} width="regular">
                     <DropdownMenu.Item onSelect={focusSearch}
                       ><IconSearch /><span>{said.searchComments}</span
                       ><DropdownMenu.Shortcut>/</DropdownMenu.Shortcut
@@ -752,7 +749,7 @@
                     >
                     <DropdownMenu.Separator />
                     {@render orders(true)}
-                  </BarMenu>
+                  </DropdownMenu.Content>
                 </DropdownMenu.Root>
               </BarGlass>
             {/if}
@@ -783,7 +780,7 @@
                   onclick={wholePage}
                   open={besidePage ? pageOpen : undefined}
                 />
-                <!-- The order the rows come in, a menu hung from its symbol
+                <!-- The order the rows come in, a menu from its symbol
                    (HIG, Toolbars: a menu for related choices). -->
                 <DropdownMenu.Root>
                   <DropdownMenu.Trigger>
@@ -796,9 +793,13 @@
                       />
                     {/snippet}
                   </DropdownMenu.Trigger>
-                  <BarMenu label={said.order}>
+                  <DropdownMenu.Content
+                    align="end"
+                    aria-label={said.order}
+                    width="regular"
+                  >
                     {@render orders(false)}
-                  </BarMenu>
+                  </DropdownMenu.Content>
                 </DropdownMenu.Root>
               </BarGlass>
             {/if}

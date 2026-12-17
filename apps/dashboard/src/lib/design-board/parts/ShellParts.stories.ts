@@ -44,12 +44,12 @@ export const SidebarAway = { args: { away: true } };
 /** The bar across the top of the screen, a conversation open under it. */
 export const TopBar = { component: TopBarPart };
 
-/** Caw: on a desk his column beside the pane, as the Shell stands it; on a phone his panel hung from the bar's glass, pressed open from his head. */
+/** Caw: on a desk his column beside the pane, as the Shell stands it; on a phone his panel under the bar's glass, pressed open from his head. */
 export const CawPanel = {
   component: CawPanelPart,
-  // His panel hangs in the glass's one card (bar-glass), which every Shell
-  // on the page reads: held in this story's own runner, it hangs in this
-  // story's frames alone.
+  // Which of the shell's cards stands is the page's one store (bar-glass),
+  // which every Shell on the page reads: held in this story's own runner,
+  // his panel opens in this story's frames alone.
   async beforeEach() {
     await import("#lib/cawco/bar-glass.svelte.js");
   },

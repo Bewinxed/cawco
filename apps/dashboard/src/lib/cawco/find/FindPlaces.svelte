@@ -201,10 +201,11 @@
   /** Every session: the words handed to Jump, and this conversation's find closed, so one find stands at a time. */
   const everywhere: EmptyAct = {
     label: findInWords.everywhere,
-    onclick: () => {
+    onclick: (from) => {
       const words = find.words.trim();
+      const composer = from.closest<HTMLElement>('[data-slot="composer"]');
       find.close();
-      barGlass.jumpWith(words);
+      barGlass.jumpWith(words, composer);
     },
   };
 </script>

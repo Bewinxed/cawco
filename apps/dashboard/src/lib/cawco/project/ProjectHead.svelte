@@ -7,7 +7,7 @@
    *
    * Leading, the name, renamed where it stands, on one line that ends in an
    * ellipsis; then the place, a bare BarItem as the top bar's glass holds
-   * (GlassCard's surface brief, "The top bar's glass, Caw's head and its
+   * (bar-glass's surface brief, "The top bar's glass, Caw's head and its
    * cards"): the primary checkout's machine as its OS mark, or the folder
    * while the project's one place is its folder on the hub, named in its
    * tooltip (DESIGN.md, "A place shown as a place. … a path is never
@@ -56,11 +56,7 @@
   import { cawOffAt, stopWork } from "#lib/cawco/stop-work.svelte.js";
   import type { Machine } from "#lib/cawco/stores/board.svelte.js";
   import { editProject } from "#lib/cawco/stores/projects.svelte.js";
-  import {
-    BarGlass,
-    BarItem,
-    BarMenu,
-  } from "#lib/components/ui/bar-glass/index.js";
+  import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { EditTrigger } from "#lib/components/ui/edit-trigger/index.js";
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
@@ -367,9 +363,9 @@
         <!-- An end asked here keeps the focus its tray took, and the New
              Session form a Spin off opened keeps the focus it took: the menu
              doesn't hand it back to More as it closes. -->
-        <!-- Hung from the head's glass as one shape with it (BarMenu). -->
-        <BarMenu
-          label={commonWords.moreFor(project.name)}
+        <DropdownMenu.Content
+          align="end"
+          aria-label={commonWords.moreFor(project.name)}
           width="regular"
           onCloseAutoFocus={(event) => {
             if (endHost.at === endAt || spawning.open) {
@@ -455,7 +451,7 @@
             <IconDeleteForGood />
             <span>{projectEndWords.deleteProject}</span>
           </DropdownMenu.Item>
-        </BarMenu>
+        </DropdownMenu.Content>
       </DropdownMenu.Root>
     </BarGlass>
   </div>

@@ -1,8 +1,8 @@
 <script lang="ts">
   /**
    * The finder's field: 44px, the search glyph leading, the words in the
-   * body role, Clear trailing while there are any. Finder's (Jump, on the
-   * glass's card and the phone's sheet) and any list searched the same way
+   * body role, Clear trailing while there are any. Finder's (Jump, on its
+   * card and the phone's sheet) and any list searched the same way
    * (the Files panel). On a phone's sheet (`phone`) it stands above the
    * keyboard: 52px, its hairline on top, the words at 16px so iOS does not
    * zoom, Clear a 44px target. Everything else the input takes (its label,

@@ -6,8 +6,8 @@
    * place (Caw's own leave and enter between his files), and a press on him
    * still opens his conversation. The switch is his own (CawLeadSwitch) in
    * a capsule of the bar's glass, its word the state he is in; turning him
-   * off with what he started still running asks in a card that comes down
-   * out of that capsule (`hang`), and the stops once pressed, or a
+   * off with what he started still running asks in a card under the
+   * switch, and the stops once pressed, or a
    * refusal, are said under the seat's row.
    */
   import { cawSettingsWords as words } from "@cawco/core/words/caw-settings";
@@ -45,12 +45,11 @@
   class="grid grid-cols-auto-fluid items-center justify-items-start gap-x-space-2 gap-y-space-3 text-tx type-label [&>*:not([data-slot=caw-seat]):not([data-glass])]:col-span-2"
 >
   <CawSeat {lead} {projectId} {projectName} {size} />
-  <BarGlass flare="end" form="group">
-    <!-- The switch and its word on one line in the capsule, over the
-         glass's join while the confirm hangs. -->
-    <span class="relative flex h-control-sm items-center px-space-2">
+  <BarGlass form="group">
+    <!-- The switch and its word on one line in the capsule. -->
+    <span class="flex h-control-sm items-center px-space-2">
       <CawLeadSwitch
-        hang
+        oneLine
         {label}
         {lead}
         part="switch"

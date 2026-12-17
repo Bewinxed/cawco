@@ -14,9 +14,8 @@ import { tv } from "#lib/utils.js";
  * track says its corner and inset as `rounded-pill p-space-1`, and the lens
  * and the segments take the corner tailwind-super-corners leaves inside it
  * (`sc-concentric`, the owner's "use this for all", 2026-11-24); `--pad` is
- * its inset and `--item` a segment's height, which the parts read, and
- * `--radius` its corner, which a card hung from a tab reads (hang-card
- * `standingOf`, design.css's `@property --radius`). It stands on a surface's ground: in a bar's glass a segmented
+ * its inset, `--item` a segment's height and `--radius` its corner, which the
+ * parts read. It stands on a surface's ground: in a bar's glass a segmented
  * control is BarSegments (ui/bar-glass), the glass its list and each segment
  * a bar item. The single ToggleGroup and the kit's Tabs draw it from the
  * slots below; the fluid Tabs' segmented track (fluid-tabs/TabsList) takes

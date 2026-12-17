@@ -71,7 +71,6 @@ const FIXTURES = "../../scripts/lint/fixtures/design/planted-hand-rolled";
 const MOTION_HELPERS = new Set([
   "src/lib/platform/motion/curves.svelte.ts",
   "src/lib/platform/motion/rows.svelte.ts",
-  "src/lib/platform/motion/hang.ts",
 ]);
 
 /**

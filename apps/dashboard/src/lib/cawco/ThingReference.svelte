@@ -82,7 +82,7 @@
     onclick={() => {
       peek.leave();
       if (thing) {
-        openThing(thing, beside?.());
+        openThing(thing, beside?.(), chip);
       }
     }}
     onpointerenter={peek.rest}

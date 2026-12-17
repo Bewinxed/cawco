@@ -37,7 +37,7 @@
    * buttons, MediaPlayer) takes this recipe on that element.
    */
   export const barItemVariants = tv({
-    base: "group/bar-item relative inline-flex group-data-joined/tools:shows-layer:after:absolute group-data-joined/tools:shows-layer:after:inset-x-0 group-data-joined/tools:shows-layer:after:top-full group-data-joined/tools:shows-layer:after:h-glass-pad group-data-joined/tools:shows-layer:after:bg-inherit group-data-joined/tools:shows-layer:after:pointer-events-none h-glass-item min-w-glass-item flex-none select-none items-center justify-center rounded-sm glass-item:glass-at border-0 bg-transparent text-tx transition-control hitbox pointer-coarse:hitbox:touch-area glass-item:press-tint glass-item:hover:not-data-lit:not-shows-layer:bg-ui glass-item:shows-layer:not-data-lit:unhovered:bg-ui glass-item:shows-layer:not-data-lit:hover:bg-ui-2 glass-item:shows-layer:[--press-fill:var(--color-ui-3)] not-glass-item:hover:not-active:not-shows-layer:lift not-glass-item:active:edge-flat not-glass-item:shows-layer:edge-flat data-lit:bg-ui data-lit:text-accent [--mark-size:var(--spacing-icon-20)] [&>[data-slot=bar-symbol]]:size-icon-20 [&>[data-slot=bar-symbol]]:flex-none",
+    base: "group/bar-item relative inline-flex h-glass-item min-w-glass-item flex-none select-none items-center justify-center rounded-sm glass-item:glass-at border-0 bg-transparent text-tx transition-control hitbox pointer-coarse:hitbox:touch-area glass-item:press-tint glass-item:hover:not-data-lit:not-shows-layer:bg-ui glass-item:shows-layer:not-data-lit:unhovered:bg-ui glass-item:shows-layer:not-data-lit:hover:bg-ui-2 glass-item:shows-layer:[--press-fill:var(--color-ui-3)] not-glass-item:hover:not-active:not-shows-layer:lift not-glass-item:active:edge-flat not-glass-item:shows-layer:edge-flat data-lit:bg-ui data-lit:text-accent [--mark-size:var(--spacing-icon-20)] [&>[data-slot=bar-symbol]]:size-icon-20 [&>[data-slot=bar-symbol]]:flex-none",
     variants: {
       /** What it holds: a symbol, a title's words and chevron (a bar's title as a control), an action's words, or Caw's head. */
       form: {
@@ -156,13 +156,13 @@
     keys?: string;
     /** Its tooltip's words where they say more than its name; `false`: no tooltip (a title, which says itself). */
     tip?: string | false;
-    /** Its tooltip stands down (what it opened hangs under it and says it all). */
+    /** Its tooltip stands down (what it opened stands under it and says it all). */
     tipOff?: boolean;
     /** A toggle: on (`aria-pressed`), drawn in the selected wash. */
     pressed?: boolean;
     /** It holds changed values, or is its switch's chosen segment (BarSegments): the selected wash, without being a toggle. */
     marked?: boolean;
-    /** What it opens stands beside the page, a rail or an inspector it shows and hides: the hover's surface at rest and the pressed one under the pointer, a neutral on that never takes the selected wash (the coral it would add beside the view's one action), the panel it opened being what says so. While what it opened hangs from its glass (the glass `data-joined`), its foot is square and its fill runs on through the glass's pad to the card's top (`::after`), one tab with the card it opened. */
+    /** What it opens stands beside the page, a rail or an inspector it shows and hides: the hover's surface at rest and the pressed one under the pointer, a neutral on that never takes the selected wash (the coral it would add beside the view's one action), the panel it opened being what says so. */
     open?: boolean;
     /** What it opens stands (`aria-expanded`). */
     expanded?: boolean;

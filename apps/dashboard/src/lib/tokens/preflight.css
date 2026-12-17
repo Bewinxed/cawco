@@ -115,19 +115,13 @@
 :where(
   .\[\&\>li\:not\(\:first-child\)\]\:before\:top-0 > li:not(:first-child)
 )::before,
-:where(.\@max-desk\/shell\:before\:clip-join-phone)::before,
 :where(.active\:before\:bg-over-tile-press:active)::before,
-:where(.before\:-bottom-px)::before,
-:where(.before\:-scale-y-100)::before,
-:where(.before\:-top-px)::before,
 :where(.before\:-translate-x-1\/2)::before,
 :where(.before\:-z-1)::before,
 :where(
   .before\:\[background-image\:linear-gradient\(var\(--tray-chip-wash\)\,var\(--tray-chip-wash\)\)\]
 )::before,
-:where(.before\:\[clip-path\:var\(--neck-cut\,none\)\])::before,
 :where(.before\:absolute)::before,
-:where(.before\:bg-\(--hang-neck\))::before,
 :where(.before\:bg-accent)::before,
 :where(.before\:bg-linear-to-b\/srgb)::before,
 :where(.before\:bg-suggest-tint)::before,
@@ -136,7 +130,6 @@
 :where(.before\:bg-ui-2)::before,
 :where(.before\:bottom-0)::before,
 :where(.before\:bottom-full)::before,
-:where(.before\:clip-join)::before,
 :where(.before\:content-data-n)::before,
 :where(.before\:duration-\(--duration-base\))::before,
 :where(.before\:duration-\(--duration-fast\))::before,
@@ -149,8 +142,6 @@
 :where(.before\:from-ground-clear)::before,
 :where(.before\:glass-backdrop)::before,
 :where(.before\:glass-ground)::before,
-:where(.before\:ground-above)::before,
-:where(.before\:h-0\.5)::before,
 :where(.before\:h-10)::before,
 :where(.before\:h-fade-len)::before,
 :where(.before\:h-px)::before,
@@ -161,7 +152,6 @@
 :where(.before\:inset-x-space-4)::before,
 :where(.before\:inset-y-0)::before,
 :where(.before\:left-1\/2)::before,
-:where(.before\:left-neck-from)::before,
 :where(.before\:lift)::before,
 :where(.before\:opacity-0)::before,
 :where(.before\:pointer-events-none)::before,
@@ -177,7 +167,6 @@
 :where(.before\:top-1\/2)::before,
 :where(.before\:transition-\[opacity\])::before,
 :where(.before\:transition-opacity)::before,
-:where(.before\:w-neck-width)::before,
 :where(.before\:w-space-1)::before,
 :where(.before\:will-change-opacity)::before,
 :where(.before\:z-2)::before,
@@ -216,13 +205,6 @@
 )::before,
 :where(
   .data-\[direction\=vertical\]\:before\:w-full[data-direction="vertical"]
-)::before,
-:where(
-  .data-\[flush\=end\]\:before\:w-neck-width-end-flush[data-flush="end"]
-)::before,
-:where(.data-\[flush\=start\]\:before\:left-px[data-flush="start"])::before,
-:where(
-  .data-\[flush\=start\]\:before\:w-neck-width-start-flush[data-flush="start"]
 )::before,
 :where(
   .data-\[vaul-drawer-direction\=bottom\]\:before\:bottom-0[data-vaul-drawer-direction="bottom"]
@@ -355,42 +337,6 @@
     :where(.group\/cover)[data-ready]
       .group-data-ready\/cover\:after\:animation-paused
   )
-)::after,
-:where(
-  :is(
-    :where(.group\/tools)[data-joined]
-      .group-data-joined\/tools\:shows-layer\:after\:absolute
-  ):where([aria-expanded="true"], [data-open]:not([data-open="false"]))
-)::after,
-:where(
-  :is(
-    :where(.group\/tools)[data-joined]
-      .group-data-joined\/tools\:shows-layer\:after\:bg-inherit
-  ):where([aria-expanded="true"], [data-open]:not([data-open="false"]))
-)::after,
-:where(
-  :is(
-    :where(.group\/tools)[data-joined]
-      .group-data-joined\/tools\:shows-layer\:after\:h-glass-pad
-  ):where([aria-expanded="true"], [data-open]:not([data-open="false"]))
-)::after,
-:where(
-  :is(
-    :where(.group\/tools)[data-joined]
-      .group-data-joined\/tools\:shows-layer\:after\:inset-x-0
-  ):where([aria-expanded="true"], [data-open]:not([data-open="false"]))
-)::after,
-:where(
-  :is(
-    :where(.group\/tools)[data-joined]
-      .group-data-joined\/tools\:shows-layer\:after\:pointer-events-none
-  ):where([aria-expanded="true"], [data-open]:not([data-open="false"]))
-)::after,
-:where(
-  :is(
-    :where(.group\/tools)[data-joined]
-      .group-data-joined\/tools\:shows-layer\:after\:top-full
-  ):where([aria-expanded="true"], [data-open]:not([data-open="false"]))
 )::after,
 :where(:is(.canvas-empty-action))::after,
 :where(:is(.ec-disabled))::after,

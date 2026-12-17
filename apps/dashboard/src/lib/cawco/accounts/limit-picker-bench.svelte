@@ -47,12 +47,8 @@
    *   daemon's does inside a turn, so its status and a move's wait for the
    *   turn agree.
    *
-   * The card hangs from its tab (HangCard `tab`, hang-card-tab-frame),
-   * as PaneTabs hangs it, at the bench's width: the desk's 416px card, or
-   * a phone's margin to margin. Its popovers and tooltips portal to the
-   * page's body, as the app's do, on the floating layer: the card's outline
-   * (HangCard's outline layer, hang-outline) stands there too, on its own
-   * layer under them, so a list opened from the card stands over its foot.
+   * The card opens in the kit's popover as its tab opens it (PaneTabs), under
+   * a stand-in for the tab.
    */
   import { type Account, CLAUDE_PROVIDER } from "@cawco/core/accounts";
   import type { AccountHue } from "@cawco/core/accounts/kinds";
@@ -66,12 +62,13 @@
   import type { InstanceRow } from "@cawco/core/protocol";
   import { HOUR_MS, MINUTE_MS } from "@cawco/core/time";
   import type { ClaudeLimits, LimitWindow } from "@cawco/core/usage/types";
+  import { transcriptWords } from "@cawco/core/words/transcript";
   import { delay, HttpResponse, http } from "msw";
   import { onDestroy, untrack } from "svelte";
   import { z } from "zod";
-  import { frameSize } from "#lib/platform/frame-observer.js";
+  import { Button } from "#lib/components/ui/button/index.js";
+  import * as Popover from "#lib/components/ui/popover/index.js";
   import { benchClaudeReport } from "../bench-reports";
-  import HangCardTabFrame from "../hang-frames/hang-card-tab-frame.svelte";
   import { accountsState } from "../stores/accounts.svelte";
   import { adoptRows, holdMachines } from "../stores/board.svelte";
   import { session, takePulseFrame } from "../stores/sessions.svelte";
@@ -440,26 +437,32 @@
   // Start over, a move waiting, the readings' age or the context's: seeded again.
   $effect(() => seedOn(again, pending, reading, context));
 
-  /** The bench's width: the frame's, so the card takes the desk's or the phone's form. */
-  let width = $state(0);
   /** The frame's height: room for the open lists, or the card alone. */
   const FRAME_H = { lists: 860, card: 640 } as const;
 </script>
 
 <div
-  class="w-full"
-  {@attach frameSize(
-    (node) => node.clientWidth,
-    (next) => {
-      width = next;
-    }
-  )}
+  class="relative min-h-(--frame-h) w-full p-space-4 contain-layout"
+  data-layer-frame
+  style:--frame-h={`${FRAME_H[room]}px`}
 >
-  {#if width > 0}
-    <HangCardTabFrame
-      height={FRAME_H[room]}
-      tabs={[TITLE, "Release notes"]}
-      {width}
+  <Popover.Root open>
+    <Popover.Trigger>
+      {#snippet child({ props })}
+        <Button {...props} variant="neutral">{TITLE}</Button>
+      {/snippet}
+    </Popover.Trigger>
+    <Popover.Content
+      align="start"
+      aria-label={transcriptWords.sessionDetails}
+      gap="none"
+      height="room"
+      interactOutsideBehavior="ignore"
+      onOpenAutoFocus={(event) => event.preventDefault()}
+      overflow="clip"
+      pad="none"
+      style="--pop-w: var(--spacing-pane-tabs-pop-w); --pop-max-h: var(--spacing-pane-tabs-pop-max-h)"
+      width="room"
     >
       <SessionDetails
         dir={1}
@@ -468,6 +471,6 @@
         sessionId={ID}
         title={TITLE}
       />
-    </HangCardTabFrame>
-  {/if}
+    </Popover.Content>
+  </Popover.Root>
 </div>

@@ -53,7 +53,7 @@
    *
    * Turning it off (The Stay In Context Rule): nothing the project's
    * conversation started runs, and it just flips. Sessions it started still
-   * run: the confirm grows out of the switch in the house's anchored
+   * run: the confirm opens from the switch in the kit's
    * popover (StopTray, its Caw-off job in stop-work.svelte.ts) listing
    * each one, every row checked; you uncheck what should keep running, and
    * one confirm stops the checked ones and turns him off, the popover
@@ -65,8 +65,6 @@
    * the hub says Caw is, its words under it.
    */
   import StopTray from "#lib/cawco/StopTray.svelte";
-  import NsPopover from "#lib/cawco/spawn/NsPopover.svelte";
-  import { BarCard } from "#lib/components/ui/bar-glass/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import { Switch } from "#lib/components/ui/switch/index.js";
 
@@ -77,7 +75,7 @@
     label = "Events reach a conversation",
     part = "all",
     disabled = false,
-    hang = false,
+    oneLine = false,
     place,
   }: {
     lead: SwitchedLead;
@@ -94,12 +92,8 @@
     part?: "all" | "switch" | "after";
     /** No change can be asked now (the hub is away): the switch is sunk. */
     disabled?: boolean;
-    /**
-     * It stands in a bar's glass (BarGlass): its confirm is a card hung
-     * from that glass as one shape with it (BarCard), coming down out of
-     * the capsule and going back up into it, rather than a popover beside.
-     */
-    hang?: boolean;
+    /** It stands in a bar's glass (BarGlass), where its words never wrap under it. */
+    oneLine?: boolean;
     /**
      * Its place, where its confirm and the stops parked under it stand
      * (stop-work `place`): his settings' (`cawOffAt`) unless named, his
@@ -138,7 +132,7 @@
     data-slot="lead-switch"
     class={[
       "flex items-center gap-space-2",
-      hang ? "whitespace-nowrap" : "flex-wrap",
+      oneLine ? "whitespace-nowrap" : "flex-wrap",
     ]}
     bind:this={anchor}
   >
@@ -152,12 +146,9 @@
     />
     <span>{label}</span>
   </label>
-  {#if offJob && hang}
-    <!-- The confirm comes down out of the glass the switch stands in, one
-         shape with it (BarCard, the house's card from a glass), and goes
-         back up into it: Cancel, Escape or a press outside drops the ask
-         and he stays on; the confirm closes it, the stops going on parked
-         under the switch. -->
+  {#if offJob}
+    <!-- Cancel, Escape or a press outside drops the ask and he stays on;
+         the confirm closes it, the stops going on parked under the switch. -->
     <Popover.Root
       onOpenChange={(next) => {
         if (!next && offJob) {
@@ -166,31 +157,16 @@
       }}
       open={standing}
     >
-      <BarCard frame="settings" label={cawOffWords.ask(projectName)}>
-        <!-- The card's own inset and width: the settings frame draws none
-             and takes what it holds. -->
-        <div class="w-95 p-space-2">
-          <StopTray job={offJob} look="card" />
-        </div>
-      </BarCard>
+      <Popover.Content
+        aria-label={cawOffWords.ask(projectName)}
+        customAnchor={anchor}
+        height="available"
+        overflow="scroll"
+        width="panel"
+      >
+        <StopTray job={offJob} look="card" />
+      </Popover.Content>
     </Popover.Root>
-  {:else if offJob && anchor}
-    <!-- Outside a glass, the confirm grows out of the switch in the house's
-         anchored popover (NsPopover), closing the same ways. -->
-    <NsPopover
-      {anchor}
-      id={`caw-off-${projectId}`}
-      label={cawOffWords.ask(projectName)}
-      onchange={(next) => {
-        if (!next && offJob) {
-          stopWork.dismiss(offJob);
-        }
-      }}
-      open={standing}
-      width={400}
-    >
-      <StopTray job={offJob} look="card" />
-    </NsPopover>
   {/if}
 {/if}
 {#if part !== "switch"}
