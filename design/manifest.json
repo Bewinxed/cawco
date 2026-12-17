@@ -2,12 +2,11 @@
   "tailwind": "apps/dashboard/src/lib/tokens/theme.css",
   "tune": {
     "spacing": [
-      "--spacing-space-1",
-      "--spacing-space-2",
-      "--spacing-space-3",
-      "--spacing-space-4",
-      "--spacing-space-6",
-      "--spacing-space-8"
+      "--spacing-inside",
+      "--spacing-items",
+      "--spacing-groups",
+      "--spacing-sections",
+      "--spacing-inset"
     ],
     "radius": [
       "--radius-xs",
@@ -31,7 +30,7 @@
     ]
   },
   "files": {
-    "DESIGN.md": "sha256:27f15e93239b9a2f52ac6dfb208289023cddfd9a26baca638f63efbdf4054738",
-    "SKILL.md": "sha256:b9e0859d8ab44a1612c3db9e5afd6c718122647a53798a0dc558c0d2fb09586d"
+    "DESIGN.md": "sha256:648aa6e5275ce02bb9d2a7289c208a6a02bc463c930aea30d9c7bc8390f6f8b5",
+    "SKILL.md": "sha256:9e867204788c2801877a6a13c65c0db8a5eee223872af954df72b81588f25619"
   }
 }
