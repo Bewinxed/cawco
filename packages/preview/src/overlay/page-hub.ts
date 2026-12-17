@@ -4,7 +4,7 @@
  */
 
 import type { MarkPictures } from "@cawco/core/comments/model";
-import { refusalWords } from "@cawco/core/hub-refusal";
+import { problemDetail, refusalWords } from "@cawco/core/hub-refusal";
 import {
   TUNE_TRACE_ACTION,
   type TuneAsk,
@@ -89,6 +89,9 @@ export const postMarkPictures = async (body: MarkPictures): Promise<void> => {
   }
 };
 
+/** A trace the stage or the hub refused, its message theirs: a reason that names its own place, never a failure to read. */
+export class TraceRefused extends Error {}
+
 /**
  * Tune's trace of a clicked element (core stage-tune.ts `TuneAsk`), asked
  * of the hub beside the doc's socket, which asks the stage of the
@@ -106,7 +109,11 @@ export const traceTuned = async (ask: TuneAsk): Promise<TuneTraced | null> => {
     body: JSON.stringify(ask),
   });
   if (!response.ok) {
-    throw new Error(refusalWords(await response.text(), response.status));
+    const body = await response.text();
+    const refused = problemDetail(body);
+    throw refused === null
+      ? new Error(refusalWords(body, response.status))
+      : new TraceRefused(refused);
   }
   const traced = tuneTracedOf(await response.json());
   if (!traced) {
