@@ -9,9 +9,9 @@
  *   conversation on or off. Off, what it started still runs or stops as you
  *   choose ({@link turnOff}), and what arrives is held on the project until
  *   it is on again.
- * - **Started by the hub when an event needs one**: on a checkout of the
- *   project on a machine that is online, else its folder on the hub or a
- *   folder of its own ({@link CawDeps.leadHome}). A plain spawn in the
+ * - **Started by the hub when an event needs one**: in the folder the
+ *   project's work runs in now (work-place.ts), else in a folder of its own
+ *   ({@link CawDeps.leadHome}), where it talks and no work starts. A plain spawn in the
  *   project, in the permission mode its trigger's layers name
  *   ({@link modeFor}: the event route's, the routine's, the project's, the
  *   fleet's), else the one you last chose for its harness on that machine.
@@ -141,7 +141,7 @@ import {
 import type { TypeProposals } from "./type-proposals";
 import type { Views } from "./views";
 import { budgetOf } from "./work-limits";
-import type { WorkPlace } from "./work-place";
+import type { WorkPlaces } from "./work-place";
 
 /**
  * Where a view asked for from a page's end stands once drafted: that page,
@@ -492,10 +492,8 @@ export interface CawDeps {
   /** The project's folder changed under its tasks (stages.md, a task file). */
   readonly folderChanged: (projectId: string) => void;
   /**
-   * Where the conversation starts while no checkout of the project is
-   * online: its folder on the hub when the hub's machine runs an agent, else
-   * a folder of its own on another machine that is online; undefined while
-   * no machine is.
+   * Where the conversation starts while no folder of the project is online:
+   * one of its own (lead-home.ts); undefined while no machine is.
    */
   readonly leadHome: ReturnType<typeof createLeadHome>;
   /** The machines online now, and the name CawCo shows a machine by. */
@@ -576,8 +574,8 @@ export interface CawDeps {
    * change (views.ts).
    */
   readonly views: Pick<Views, "draft" | "kept" | "query" | "view">;
-  /** Where the project's work runs now (work-place.ts `workPlace`). */
-  readonly workPlace: (project: ProjectRow) => WorkPlace;
+  /** Where the project's work would run now (work-place.ts). */
+  readonly workPlaces: Pick<WorkPlaces, "now">;
 }
 
 /** The project's switches and mode after a change: each it names, the rest as they stand. */
@@ -620,7 +618,7 @@ export const createCaw = ({
   stops,
   turnEnded,
   views,
-  workPlace,
+  workPlaces,
 }: CawDeps) => {
   /** Conversations being started now, by project: one start per project at a time. */
   const starting = new Map<string, ReturnType<typeof startConversation>>();
@@ -666,33 +664,31 @@ export const createCaw = ({
       : undefined;
   };
 
-  /**
-   * The checkout the project's work runs in (work-place.ts `workPlace`),
-   * when its place is one.
-   */
-  const checkoutFor = (
+  /** The folder the project's work runs in now (work-place.ts), when one can take it. */
+  const folderFor = (
     project: ProjectRow
   ): { cwd: string; machineId: string } | undefined => {
-    const place = workPlace(project);
-    return place.kind === "checkout" ? place : undefined;
+    const place = workPlaces.now(project);
+    return place.kind === "folder" ? place : undefined;
   };
 
   /**
-   * Where the conversation starts: the checkout the project's work runs in;
-   * before the project has one online, its folder on the hub or a folder of
-   * its own ({@link CawDeps.leadHome}). The conversation cuts no workspace,
-   * so a project whose checkouts are all away still has one.
+   * Where the conversation starts: the folder the project's work runs in;
+   * before it has one online, a folder of Caw's own ({@link
+   * CawDeps.leadHome}). Talking cuts no workspace, so a project with no
+   * folder still has its conversation; what it starts there is placed as any
+   * work is, and waits for the person's folder (work-items.ts `placedFor`).
    */
   const placeFor = async (project: ProjectRow) => {
-    const checkout = checkoutFor(project);
-    return checkout
-      ? { machineId: checkout.machineId, cwd: checkout.cwd }
+    const folder = folderFor(project);
+    return folder
+      ? { machineId: folder.machineId, cwd: folder.cwd }
       : await leadHome(project.id);
   };
 
   /** Why the conversation could not start for the project now, on or off, or null. */
   const problemOf = (project: ProjectRow): string | null => {
-    if (standing(project) || checkoutFor(project)) {
+    if (standing(project) || folderFor(project)) {
       return null;
     }
     return online() ? null : CAW_NO_MACHINE;
@@ -1233,11 +1229,12 @@ export const createCaw = ({
       templates: shippedTemplates(),
       stages: stages ?? null,
       tasks,
-      places: project.places.map((place) =>
-        place.kind === "hub"
-          ? "its folder on the hub"
-          : `${machines.name(place.machineId)} — ${place.path}${place.isPrimary ? " (primary)" : ""}`
-      ),
+      places: project.places
+        .filter((place) => place.kind === "checkout")
+        .map(
+          (place) =>
+            `${machines.name(place.machineId)} — ${place.path}${place.isPrimary ? " (primary)" : ""}`
+        ),
       machines: machines.online(),
       account: project.inEffect.account.value
         ? `${accountLine(project.inEffect.account.value, false)} (${areaWords.source(

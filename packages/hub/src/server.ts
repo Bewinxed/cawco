@@ -78,6 +78,7 @@ import type {
 import type { ExternalRef } from "@cawco/core/external-items";
 import type { FleetSyncReport } from "@cawco/core/fleet";
 import { FLEET_DELTA, machinePlatform, mcpRunsOn } from "@cawco/core/fleet";
+import { isFleetProject } from "@cawco/core/fleet-project";
 import { maskMcpServer } from "@cawco/core/fleet-secrets";
 import type {
   ArrivingAsk,
@@ -610,6 +611,8 @@ import {
   type PendingShape,
 } from "./pending";
 import { notPersonsOwn, PERSON_SOCKET_WORDS } from "./person-acts";
+import { removePlaceCardsOnce } from "./place-cards";
+import { createPlaceQuestion } from "./place-question";
 import { createPlaceRepos } from "./place-repo";
 import { createPlaces } from "./places";
 import {
@@ -667,6 +670,7 @@ import {
 import { createProjectJoining } from "./project-joining";
 import { createProjectLocate } from "./project-locate";
 import { type MergeDeps, mergeSameRemote } from "./project-merge";
+import { createProjectNewFolder } from "./project-new-folder";
 import { createProjectOffers, projectOfferRoutes } from "./project-offers";
 import { createProjectOut } from "./project-out";
 import {
@@ -1574,6 +1578,7 @@ export const createServer = (
     projectMoved: () => projectMoved,
     projectOut: () => projectOut,
     projectConnect: () => projectConnect,
+    projectNewFolder: () => projectNewFolder,
     projectLocate: () => projectLocate,
     projectStops: () => projectStops,
     ruleEngine: () => ruleEngine,
@@ -2331,7 +2336,7 @@ export const createServer = (
     machineCustody,
     forget: forgetMachineRuntime,
   } = Context.get(services, MachineRuntime);
-  const { createOrJoinProject, leadHome, newProject, workPlaceOf } =
+  const { createOrJoinProject, leadHome, newProject, workPlaces } =
     createProjectJoining(ctx);
   const { learnCheckout, runOnMachine, stopCommands } =
     createMachineCommands(ctx);
@@ -5673,6 +5678,41 @@ export const createServer = (
     dataMigrated: (name) => db.dataMigrated(name),
     markDataMigrated: (name) => db.markDataMigrated(name),
   });
+  // A setup page's card asking where the project's work runs leaves it once:
+  // the person alone is asked that, off the page (place-cards.ts).
+  detach(
+    removePlaceCardsOnce({
+      dataMigrated: (name) => db.dataMigrated(name),
+      markDataMigrated: (name) => db.markDataMigrated(name),
+      pages: () => db.artifacts.pages(),
+      program: (id) => artifacts.program(id),
+      revise: async (owner, id, statements) => {
+        const asIs = docMeta(artifactDocs.doc(id));
+        const revisedAt = asIs.get("revisedAt");
+        const asked = asIs.get("asked");
+        const revised = await artifacts.revise(owner, id, statements);
+        // A card taken off asks nothing new: a page decided before stays
+        // decided, and a later Send applies none of its draft again
+        // (setup.ts `setupPicksOf`).
+        artifactDocs.transact(id, "hub", (doc) => {
+          const meta = docMeta(doc);
+          if (revisedAt === undefined) {
+            meta.delete("revisedAt");
+          } else {
+            meta.set("revisedAt", revisedAt);
+          }
+          if (asked === undefined) {
+            meta.delete("asked");
+          } else {
+            meta.set("asked", asked);
+          }
+        });
+        return revised;
+      },
+      withdrawn: (id, card, at) => db.decides.markWithdrawn(id, card, at),
+    }),
+    "setup pages' place cards"
+  );
   // Artifacts made before titles take their agent's words once (artifact-titles.ts).
   const titled = titleUntitledOnce({
     dataMigrated: (name) => db.dataMigrated(name),
@@ -6803,6 +6843,21 @@ export const createServer = (
   // Connect existing folder: another folder of a project's, two projects
   // made one only with the person's yes (project-connect.ts).
   const projectConnect = createProjectConnect(ctx);
+  /** A new folder of a project's, made on a machine the person names (project-new-folder.ts). */
+  const projectNewFolder = createProjectNewFolder({
+    askedMachinePath: (...asked) => ctx.askedMachinePath(...asked),
+    db,
+    machineName,
+    moves: {
+      estimate: (...asked) => moves.estimate(...asked),
+      folderAt: (...asked) => moves.folderAt(...asked),
+      savedCopyOf: (project) => moves.savedCopyOf(project),
+      start: (...asked) => moves.start(...asked),
+      startSaved: (...asked) => moves.startSaved(...asked),
+    },
+    online: (machineId) => registry.agent(machineId) !== undefined,
+    runOnMachine,
+  });
   /**
    * The stop sent under `requestId` for `instanceId`, waited on while its
    * machine holds it (agent request-record.ts `holdNamed`, named on every
@@ -7821,6 +7876,7 @@ export const createServer = (
     db,
     lifetime,
     gitRoot: GIT_ROOT,
+    run: (...asked) => runOnMachine(...asked),
     call: (machineId, method, args) => stepCall(machineId, method, args),
     online: (machineId) => registry.agent(machineId) !== undefined,
     machineName,
@@ -8525,10 +8581,27 @@ export const createServer = (
   // checkout named among them, which the machine places there or takes
   // away. A checkout of a project with no rows moves nothing, and nothing
   // is sent.
-  onPlacesChanged((machineId) => {
+  onPlacesChanged((machineId, projectId) => {
     projectsChanged();
     fleetSyncs.changed("a place changed", { machineId });
+    if (projectId) {
+      workPlacesMoved(projectId);
+    }
   });
+
+  /**
+   * A project's folders moved, or what its work asks of them: everything of
+   * it that waits for a folder is looked at again (a task's start, a held
+   * trigger, a routine's run, a queued delegate), and the person's question
+   * says what still waits (place-question.ts).
+   */
+  const workPlacesMoved = (projectId: string): void => {
+    dispatcher.placesMoved(projectId);
+    detach(triggers.rerunHeld(projectId), "triggers held for a folder");
+    routines.placesMoved(projectId);
+    workItems.resumeQueued();
+    offersWaiting.changed();
+  };
 
   /**
    * A project's folder was moved away (its delete, a merge): every machine's
@@ -8976,7 +9049,16 @@ export const createServer = (
       registry.broadcast({ verb: "frames", machineId: "hub", payload: frame }),
     db,
     outsiders: () => outsiders.held(),
+    places: () => placeQuestion.open(),
     sources: (projectId) => designOffers.sources(projectId),
+  });
+  /** Where a project's work runs, asked of the person while some of it waits for a folder (place-question.ts). */
+  const placeQuestion = createPlaceQuestion({
+    db,
+    placesMoved: workPlacesMoved,
+    tasks: { update: (...asked) => tasks.update(...asked) },
+    workItems: () => workItems,
+    workPlaces,
   });
   // A plain folder made a git repository when it is first needed as one.
   const placeRepos = createPlaceRepos({ call: callMachine, lifetime });
@@ -9017,7 +9099,8 @@ export const createServer = (
   /** The waits sessions set on their plans' steps (step-waits.ts): set once plans exist. */
   const stepWaitsPort = portOf<StepWaits | undefined>("stepWaits", undefined);
   const workItems = createWorkItems({
-    workPlace: workPlaceOf,
+    workPlaces,
+    placeHeldMoved: () => offersWaiting.changed(),
     // A hub-started session's conclusion, its transcript's last line.
     concluded: noteConcluded,
     // A delegate whose tools reach the fleet's chrome-devtools is told the
@@ -9885,6 +9968,10 @@ export const createServer = (
     flushOwedStarts(machineId);
     releaseOwed({ machineId });
     workItems.resumeQueued();
+    dispatcher.machineOnline(machineId);
+    detach(triggers.machineOnline(machineId), "triggers held for a pause");
+    routines.machineOnline();
+    offersWaiting.changed();
     workItems.pauseChanged(machineId);
     // A copy due an update was held by the pause alone: it goes now
     // (tool-installs.ts `keepCopiesOn`).
@@ -9903,7 +9990,7 @@ export const createServer = (
         ? onlineMachines().length > 0
         : Boolean(registry.agent(machineId)),
     leadHome,
-    workPlace: workPlaceOf,
+    workPlaces,
     folderChanged: (projectId) => {
       tasks.touched(projectId);
       decisionsChanged(projectId);
@@ -10092,7 +10179,11 @@ export const createServer = (
       return heldNow().has(instanceId) ? "it waits on the person" : undefined;
     },
     overCap: sessionOverCap,
+    folder: (project) => workPlaces.now(project),
+    machineName,
     place: (project) => caw.placeFor(project),
+    placeHeldMoved: () => offersWaiting.changed(),
+    settingUp: (project) => !(isFleetProject(project.id) || isSetUp(project)),
     refusal: (row) =>
       inputRefusal(row.id, { kind: "system", name: PROJECT_ORIGIN })?.reason,
     showing: (artifactId) =>
@@ -10493,7 +10584,9 @@ export const createServer = (
     tasks,
     // A routine's run, under the routine's own parent (routines.ts).
     startForHub: (request, parent) => workItems.startForHub(request, parent),
-    workPlace: workPlaceOf,
+    workPlaces,
+    machineName,
+    placeHeldMoved: () => offersWaiting.changed(),
     pauses: (projectId) => caps.pauses(projectId),
     placement: { acceptanceBy },
     // Whether its starter hears an attempt's report now; one under its
@@ -11247,6 +11340,7 @@ export const createServer = (
     runOnHost: (machineId, cmd, timeoutMs, how) =>
       runOnMachine(machineId, "/", cmd, timeoutMs, undefined, how),
     machines: () => db.machineFacts(),
+    placeHeldMoved: () => offersWaiting.changed(),
     // A routine moved (paused, held, on again): its project's waits are read again.
     waitsMoved: (projectId) => {
       detach(
@@ -12368,7 +12462,7 @@ export const createServer = (
         notStopped(error instanceof Error ? error.message : String(error));
       }
     },
-    projectFromSession: (actor) => projectOffers.accept(actor.id),
+    projectFromSession: (actor) => projectOffers.accept(actor.id, "session"),
     writePlan: (actor, written) => changesOfPlans.written(actor, written),
     artifactNamed: (instanceId, asked) => artifacts.named(instanceId, asked),
     delegationTree: (actor, query) => delegationTree.read(actor, query),
@@ -15161,7 +15255,7 @@ export const createServer = (
         appleDiagnosticsRoutes(),
         projectOfferRoutes(projectOffers),
         designOfferRoutes(designOffers, YOU_ACTOR),
-        offersWaitingRoutes(offersWaiting),
+        offersWaitingRoutes(offersWaiting, placeQuestion),
         outsiderRoutes(outsiders),
         startRoutes,
         planRoutes(plans),

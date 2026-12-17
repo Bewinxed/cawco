@@ -1,13 +1,17 @@
 import { failureOf } from "@cawco/core/detach";
 import { makeJoin } from "@cawco/core/effect/join";
 import { type MachinePath, MachinePathRefused } from "@cawco/core/machine-path";
+import { shellQuote } from "@cawco/core/shell-quote";
 import { projectWords } from "@cawco/core/words/project";
+import { workPlaceWords } from "@cawco/core/words/work-place";
 import { Effect, Fiber } from "effect";
 import { ElysiaStatus, problem } from "elysia";
 import type { PlaceRow, ProjectRow } from "./db/projects";
 import { checkoutOf } from "./db/projects";
 import type { HubContext } from "./hub-context";
-import { createLeadHome } from "./lead-home";
+import { jevAccess } from "./jev";
+import { type JevFailed, jevNeeds, offLine, orOff } from "./jev-placement";
+import { createLeadHome, ownFolderOf } from "./lead-home";
 import { projectName } from "./project-edit";
 import { projectRoot } from "./project-folder";
 import type {
@@ -21,8 +25,7 @@ import type {
 import { scratchPlaceRefusal } from "./project-place-scratch";
 import { placesChanged } from "./project-placements";
 import { NOTHING_READ, readCheckout } from "./projects";
-import type { WorkAsk, WorkPlace } from "./work-place";
-import { workPlace } from "./work-place";
+import { createWorkPlaces, type WorkPlacesDeps } from "./work-place";
 
 export type ProjectJoiningContext = Pick<
   HubContext,
@@ -88,6 +91,7 @@ const projectAsk = (body: NewProjectBody, name: string): ProjectAsk => ({
   ...(body.caw === undefined ? {} : { caw: body.caw }),
   ...(body.template ? { tapped: body.template } : {}),
   ...(body.newOnly ? { newOnly: body.newOnly } : {}),
+  ...(body.bySession ? { bySession: body.bySession } : {}),
   ...(body.prompt?.trim()
     ? {
         setup: {
@@ -102,31 +106,71 @@ export const createProjectJoining = (ctx: ProjectJoiningContext) => {
   /** Where a project's Caw starts before any checkout of it is online (lead-home.ts). */
   const leadHome = createLeadHome(ctx);
 
-  /**
-   * Where a project's work runs now (work-place.ts): one rule for a task's
-   * attempt, a routine's run, a delegate moved to its project's account and
-   * the project's conversation's checkout.
-   */
-  const workPlaceOf = (project: ProjectRow, ask?: WorkAsk): WorkPlace =>
-    workPlace(
-      project,
-      {
-        hubFolder: projectRoot,
-        hubMachine: ctx.ownMachineIdRead,
-        machines: ctx.db.machineFacts(),
-        online: (machineId) => Boolean(ctx.registry.agent(machineId)),
-        signins: ctx.db.accounts.signins(),
+  /** What the work needs, as Jev reads it; null with Jev off or failing, when the rest of the rule picks. */
+  const readNeeds: WorkPlacesDeps["readNeeds"] = async (
+    projectId,
+    work,
+    asked
+  ) => {
+    const unread = (failed?: JevFailed): null => {
+      offLine(
+        "needs",
+        projectId,
+        `“${work.title}” runs by the folders' own order`,
+        failed
+      );
+      return null;
+    };
+    const jev = jevAccess(ctx.db);
+    return jev
+      ? await orOff(() => jevNeeds(jev, projectId, work, asked), unread)
+      : unread();
+  };
+
+  /** Where a project's work runs (work-place.ts): one rule for every start the hub places in a project. */
+  const workPlaces = createWorkPlaces({
+    fleet: {
+      browserOn: (projectId, machineId) =>
+        ctx.db.browsers.get(machineId, `project:${projectId}`) !== undefined,
+      capabilities: (machineId) => ctx.db.machineCapabilities(machineId),
+      hubFolder: projectRoot,
+      hubMachine: () => ctx.ownMachineIdRead,
+      machines: () => ctx.db.machineFacts(),
+      ownFolder: (projectId, machineId) => {
+        const home = ctx.db.machineHome(machineId);
+        return home ? ownFolderOf(home, projectId) : undefined;
       },
-      ask
-    );
+      signins: () => ctx.db.accounts.signins(),
+      usable: (machineId) =>
+        Boolean(ctx.registry.agent(machineId)) &&
+        ctx.machinePause.words(machineId) === undefined,
+    },
+    makeFolder: async (machineId, path) => {
+      const made = await ctx.runOnMachine(
+        machineId,
+        "/",
+        `mkdir -p ${shellQuote(path)}`
+      );
+      if (made.exitCode !== 0) {
+        throw new Error(
+          workPlaceWords.notMade(
+            path,
+            ctx.machineName(machineId),
+            made.stderr.trim() || `exit ${made.exitCode}`
+          )
+        );
+      }
+    },
+    readNeeds,
+  });
 
   /**
    * One repository is one project: a folder whose remote a project already
    * has joins it as a checkout place (`placeAdded`), and the answer is that
    * project, not a second one. Else a new project, its places its folder on
    * the hub and the checkout it was made from, its primary. With no checkout
-   * (New project: its place is picked once it is set up) its one place is
-   * its folder on the hub. Nothing is written into a new project here: the
+   * the person is asked where its work runs (offers-waiting.ts `place`), on
+   * its board as it is set up and in Needs you once work waits on it. Nothing is written into a new project here: the
    * template tapped on New project is kept as `tapped`, and its setup page's
    * Send applies the shape picked (setup.ts `setupPicksOf`). Given `setup`
    * (your prompt), its conversation starts with it and sets it up, on or off
@@ -218,11 +262,27 @@ export const createProjectJoining = (ctx: ProjectJoiningContext) => {
       detail: `${checkout.path} on ${ctx.machineName(checkout.machineId)} belongs to the project “${holder.name}” already${remote ? `, which has its repository ${remote}` : ""}: one folder or repository is one project. Work in that project, or name another folder.`,
     });
 
-  /** A folder of a repository `known` links joins it as a checkout, its root commit kept. */
+  /**
+   * A folder of a repository `known` links joins it as a checkout, its root
+   * commit kept. One a session named (`bySession`) joins as no folder of it:
+   * it is the suggestion the place question opens on while `known` has none.
+   */
   const joinProject = (
     known: ProjectRow,
-    checkout: { machineId: string; path: MachinePath; root: string | null }
+    checkout: { machineId: string; path: MachinePath; root: string | null },
+    bySession: true | undefined
   ): ProjectMade => {
+    if (bySession) {
+      if (!checkoutOf(known)) {
+        ctx.db.suggestPlace(known.id, checkout);
+      }
+      return {
+        project: known,
+        place: madeFrom(known),
+        placeAdded: false,
+        joined: true,
+      };
+    }
     const { place, added } = ctx.db.addPlace({
       projectId: known.id,
       machineId: checkout.machineId,
@@ -277,6 +337,28 @@ export const createProjectJoining = (ctx: ProjectJoiningContext) => {
       : { machineId, path };
   };
 
+  /** The project filed, with the checkout it was made from; one a session named is its suggestion alone ({@link ProjectAsk.bySession}). */
+  const fileProject = (
+    asked: ProjectAsk,
+    checkout:
+      { machineId: string; path: MachinePath; root: string | null } | undefined,
+    remote: string | null
+  ): ProjectRow => {
+    const made = ctx.db.createProject({
+      id: crypto.randomUUID(),
+      name: asked.name,
+      ...(checkout && !asked.bySession ? { checkout } : {}),
+      remote,
+      caw: asked.caw ?? false,
+      tapped: asked.tapped ?? null,
+    });
+    if (!(checkout && asked.bySession)) {
+      return made;
+    }
+    ctx.db.suggestPlace(made.id, checkout);
+    return ctx.db.project(made.id) ?? made;
+  };
+
   const makeOrJoinProject = async (
     asked: ProjectAsk
   ): Promise<ProjectMade | ProjectMakeProblem> => {
@@ -291,27 +373,24 @@ export const createProjectJoining = (ctx: ProjectJoiningContext) => {
     if (known && checkout) {
       return asked.newOnly
         ? folderHeld(known, checkout, remote)
-        : joinProject(known, { ...checkout, root });
+        : joinProject(known, { ...checkout, root }, asked.bySession);
     }
-    const created = ctx.db.createProject({
-      id: crypto.randomUUID(),
-      name: asked.name,
-      ...(checkout ? { checkout: { ...checkout, root } } : {}),
-      remote,
-      caw: asked.caw ?? false,
-      tapped: asked.tapped ?? null,
-    });
+    const created = fileProject(
+      asked,
+      checkout && { ...checkout, root },
+      remote
+    );
     ctx.projectsChanged();
     const conversation = startProject(created, asked);
-    const made: ProjectMade = {
+    lookFor(checkoutOf(created));
+    const answer: ProjectMade = {
       project: created,
       place: madeFrom(created),
       placeAdded: false,
       joined: false,
       ...(conversation === undefined ? {} : { conversation }),
     };
-    lookFor(checkoutOf(created));
-    return made;
+    return answer;
   };
 
   /**
@@ -389,7 +468,7 @@ export const createProjectJoining = (ctx: ProjectJoiningContext) => {
 
   return {
     leadHome,
-    workPlaceOf,
+    workPlaces,
     newProject,
     createOrJoinProject,
   };

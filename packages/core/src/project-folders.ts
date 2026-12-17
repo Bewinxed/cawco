@@ -70,5 +70,12 @@ export interface FindPlan {
   tell: string;
 }
 
+/** What making a new folder of a project on a machine would do (hub project-new-folder.ts). */
+export interface NewFolderPlan {
+  /** What the copy asks a yes for (a plain folder, big files), sent back with the press; null when it asks none. */
+  approved: string | null;
+  forecast: FolderForecast;
+}
+
 /** What a folder is to the project: where agents begin, another of its folders, or the folder the hub keeps. */
 export type FolderRole = "main" | "extra" | "builtin";

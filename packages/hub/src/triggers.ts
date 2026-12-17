@@ -67,6 +67,8 @@ import {
 } from "@cawco/core/triggers";
 import { unhandled } from "@cawco/core/unhandled";
 import { type HeldThing, triggerWords } from "@cawco/core/words/triggers";
+import { workPlaceWords } from "@cawco/core/words/work-place";
+import type { HeldForPlace, PlaceWhy } from "@cawco/core/work-place";
 import { Effect } from "effect";
 import { ElysiaStatus } from "elysia";
 import { isProjectConversation, type PersonsSend } from "./caw";
@@ -89,6 +91,7 @@ import type { TriggerSettingsShape } from "./trigger-settings";
 import type { Parent } from "./work-item-state";
 import { isLive } from "./work-item-state";
 import type { WorkItems } from "./work-items";
+import type { WorkPick } from "./work-place";
 
 /**
  * The holds that keep a message at the hub for a wait the hub ends by
@@ -126,7 +129,8 @@ export type Routed =
   | { to: "held"; why: string }
   /** Nothing started, by rule: an inbound event no session is responsible for, kept on its item. */
   | { to: "kept"; why: string }
-  | { to: "lost"; why: string };
+  /** Nothing started; `held` when it is a routine's run no folder of the project could take, which its routine keeps (routines.ts). */
+  | { held?: HeldForPlace; to: "lost"; why: string };
 
 /** The kind of setting each kind of trigger starts a fresh session on; undefined: the project's Caw settings. */
 const settingKindOf = (event: TriggerEvent): TriggerKind | undefined => {
@@ -183,6 +187,8 @@ export interface TriggersDeps {
     | "triggers"
     | "workItem"
   >;
+  /** The folder the project's work runs in now, or why none can (work-place.ts): where a trigger's session starts, its work being the project's. */
+  readonly folder: (project: ProjectRow) => WorkPick;
   /** Whether the session is in a turn now, and when its last turn ended (ms); null: never. */
   readonly idle: (instanceId: string) => {
     busy: boolean;
@@ -191,14 +197,18 @@ export interface TriggersDeps {
   /** How long a fresh session may sit idle; {@link FRESH_IDLE_MS} unless the scratch fleet names less. */
   readonly idleMs?: number;
   readonly lifetime: Pick<HubLifetimeShape, "every" | "fork">;
+  /** A machine's name as the person reads it. */
+  readonly machineName: (machineId: string) => string;
   /** What of the session waits on the person now (an open ask); undefined when nothing does. */
   readonly openAsk: (instanceId: string) => string | undefined;
   /** Why the session's context is over its token cap, or nothing (server.ts, core `STANDING_CONTEXT_SHARE`). */
   readonly overCap: (row: InstanceRow) => Promise<string | undefined>;
-  /** Where a project's sessions start: its checkout, else its folder (caw.ts `placeFor`); undefined while no machine of its is online. */
+  /** Where Caw talks (caw.ts `placeFor`): a project's folder, else one of his own; undefined while no machine of its is online. */
   readonly place: (
     project: ProjectRow
   ) => Promise<Place | AnyProblem | undefined>;
+  /** A trigger was held for a folder, or what was held went: the person's question moves (offers-waiting.ts). */
+  readonly placeHeldMoved: () => void;
   /** The sessions that own the project's outside item at `url`, a pull request each opened, none archived (db session-pulls.ts). */
   readonly pullOwners: (projectId: string, url: string) => string[];
   /** Why a session takes no input now (server.ts `inputRefusal`), or nothing. */
@@ -211,6 +221,8 @@ export interface TriggersDeps {
   /** The person's words to a session, theirs alone with CawCo's note beside them (server.ts `sendYours`). */
   readonly sendYours: (row: InstanceRow, said: PersonsSend) => void;
   readonly settings: Pick<TriggerSettingsShape, "forEvent">;
+  /** Whether the project is still being set up: its sessions then set it up, which needs no folder of its. */
+  readonly settingUp: (project: ProjectRow) => boolean;
   /** The sessions whose panel shows the artifact `artifactId` to the person now (preview.ts `previewTargets`). */
   readonly showing: (artifactId: string) => string[];
   readonly tasks: Pick<Tasks, "get">;
@@ -520,7 +532,7 @@ export const createTriggers = (deps: TriggersDeps) => {
    */
   const startFresh = async (
     project: ProjectRow,
-    place: Place,
+    place: Place & { why?: PlaceWhy },
     thing: Thing & { name: string },
     kind: TriggerKind | undefined,
     event: Pick<
@@ -553,6 +565,7 @@ export const createTriggers = (deps: TriggersDeps) => {
         host: true,
         cwd: place.cwd,
         machineId: place.machineId,
+        ...(place.why ? { placeWhy: place.why } : {}),
         harness: set.harness,
         ...(set.model ? { model: set.model } : {}),
         ...(set.account ? { account: set.account } : {}),
@@ -653,6 +666,47 @@ export const createTriggers = (deps: TriggersDeps) => {
     }
   };
 
+  /**
+   * `event` with no folder that can take its session: held on the project,
+   * the person asked. A routine's run is its routine's to keep, which goes
+   * once a folder can take it (routines.ts): held here too, it would run
+   * twice.
+   */
+  const noFolderFor = (
+    project: ProjectRow,
+    event: TriggerEvent,
+    held: HeldForPlace
+  ): Routed => {
+    const why = workPlaceWords.held(
+      project.name,
+      held,
+      held.machines.map(deps.machineName)
+    );
+    if (event.kind === "routine-run") {
+      return { to: "lost", why, held };
+    }
+    const routed = hold(project, event, why);
+    deps.placeHeldMoved();
+    return routed;
+  };
+
+  /**
+   * Where a fresh session for `event` starts: a folder of the project's, its
+   * work being the project's. Two need none, and start where Caw talks: one
+   * that sets the project up, and fleet watch's run, which reads a session's
+   * record and decides.
+   */
+  const placeFor = async (
+    project: ProjectRow,
+    event: Pick<TriggerEvent, "kind"> | undefined
+  ) => {
+    if (event?.kind === "fleet-watch" || deps.settingUp(project)) {
+      return await deps.place(project);
+    }
+    const picked = deps.folder(project);
+    return picked.kind === "held" ? { held: picked.held } : picked;
+  };
+
   /** {@link route} once no start for its thing is under way. */
   const routeNow = async (
     project: ProjectRow,
@@ -683,12 +737,15 @@ export const createTriggers = (deps: TriggersDeps) => {
     if (capped !== undefined) {
       return wait(triggerWords.heldCapped(capped));
     }
-    const place = await deps.place(project);
+    const place = await placeFor(project, event);
     if (isProblem(place)) {
       return { to: "lost", why: place.response.detail };
     }
     if (!place) {
       return wait(triggerWords.heldNoMachine);
+    }
+    if ("held" in place) {
+      return noFolderFor(project, event, place.held);
     }
     return await startFresh(
       project,
@@ -826,18 +883,20 @@ export const createTriggers = (deps: TriggersDeps) => {
   /** Where the project's held list starts a session now: its triggers on, under its cap, a machine online; else nothing. */
   const rerunPlace = async (
     project: ProjectRow | undefined
-  ): Promise<{ place: Place; project: ProjectRow } | undefined> => {
+  ): Promise<
+    { place: Place & { why?: PlaceWhy }; project: ProjectRow } | undefined
+  > => {
     if (!project?.eventsOn || deps.caps.quiets(project.id) !== undefined) {
       return;
     }
-    const place = await deps.place(project);
+    const place = await placeFor(project, undefined);
     if (isProblem(place)) {
       console.warn(
         `[triggers] ${project.name}: what it holds stays held: ${place.response.detail}`
       );
       return;
     }
-    return place ? { place, project } : undefined;
+    return place && !("held" in place) ? { place, project } : undefined;
   };
 
   /** The held rows whose thing still stands, an inbound event's aside; each other is closed, its reason logged. */
@@ -888,6 +947,7 @@ export const createTriggers = (deps: TriggersDeps) => {
     }
     const { place, project } = ready;
     const kept = await standing(project, db.triggers.takeHeld(projectId));
+    deps.placeHeldMoved();
     if (kept.length === 0) {
       return;
     }

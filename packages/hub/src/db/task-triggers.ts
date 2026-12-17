@@ -7,17 +7,21 @@
 import type { RoutineRunState } from "@cawco/core/routine-kinds";
 import {
   and,
+  asc,
   desc,
   eq,
   getTableColumns,
+  gt,
   gte,
   inArray,
   isNotNull,
   isNull,
+  notExists,
   notInArray,
   sql,
 } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
+import { alias } from "drizzle-orm/sqlite-core";
 import {
   projectTasks,
   taskRuns,
@@ -134,6 +138,8 @@ export interface TaskTriggersDb {
   readonly liveRuns: () => RoutineRunRow[];
   /** Each of a project's routines' newest run, by trigger id: what a task list carries. */
   readonly newestRuns: (projectId: string) => Map<string, RoutineRunRow>;
+  /** The runs no folder of their project could take (schema `placeHeld`), each its routine's newest, of one project or all; an event's while it is queued. */
+  readonly placeHeldRuns: (projectId?: string) => RoutineRunRow[];
   /** Routines that have runs waiting: what a hub start drains. */
   readonly queuedRoutines: () => string[];
   /**
@@ -440,6 +446,36 @@ export const taskTriggersDb = (db: BunSQLiteDatabase): TaskTriggersDb => {
     },
     liveRuns: () =>
       db.select().from(taskRuns).where(inArray(taskRuns.state, LIVE)).all(),
+    placeHeldRuns: (projectId) => {
+      const later = alias(taskRuns, "later");
+      return db
+        .select(getTableColumns(taskRuns))
+        .from(taskRuns)
+        .innerJoin(taskTriggers, eq(taskTriggers.id, taskRuns.triggerId))
+        .where(
+          and(
+            isNotNull(taskRuns.placeHeld),
+            inArray(taskRuns.state, ["skipped", "queued"]),
+            eq(taskTriggers.enabled, true),
+            projectId === undefined
+              ? undefined
+              : eq(taskTriggers.projectId, projectId),
+            notExists(
+              db
+                .select({ id: later.id })
+                .from(later)
+                .where(
+                  and(
+                    eq(later.triggerId, taskRuns.triggerId),
+                    gt(later.startedAt, taskRuns.startedAt)
+                  )
+                )
+            )
+          )
+        )
+        .orderBy(asc(taskRuns.startedAt))
+        .all();
+    },
     setRun: (id, patch) =>
       db
         .update(taskRuns)

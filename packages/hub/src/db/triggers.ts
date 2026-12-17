@@ -29,6 +29,8 @@ export interface HeldTrigger {
 export interface TriggersDb {
   /** The fleet's own setting for each kind; unset fields null. */
   readonly fleetSettings: () => Record<TriggerKind, TriggerSetting>;
+  /** The triggers held on the project, oldest first, left where they are. */
+  readonly heldOn: (projectId: string) => HeldTriggerRow[];
   /** The projects that hold a trigger now. */
   readonly heldProjects: () => string[];
   /** Holds one trigger on its project: nothing started for it. */
@@ -97,6 +99,13 @@ export const triggersDb = (db: BunSQLiteDatabase): TriggersDb => ({
       .from(heldTriggers)
       .all()
       .map((row) => row.projectId),
+  heldOn: (projectId) =>
+    db
+      .select()
+      .from(heldTriggers)
+      .where(eq(heldTriggers.projectId, projectId))
+      .orderBy(asc(heldTriggers.at))
+      .all(),
   hold: (projectId, held) => {
     db.insert(heldTriggers)
       .values({

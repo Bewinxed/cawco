@@ -6,6 +6,7 @@
 import type { SessionRole } from "@cawco/core/delegate-types";
 import { lookUntil } from "@cawco/core/effect/poll";
 import type { EffortLevel, HarnessKind } from "@cawco/core/harness/kinds";
+import type { HeldForPlace } from "@cawco/core/work-place";
 import { Effect } from "effect";
 import type { WorkItemRow } from "./db/project-work";
 
@@ -59,6 +60,7 @@ export interface RunStart {
   runs?: { effort?: EffortLevel; harness?: HarnessKind; model?: string };
 }
 
-/** What dispatch answers a run's start: its item, or why it was turned down, or a refusal that failed it. */
+/** What dispatch answers a run's start: its item, or why it was turned down (`held`: no folder could take it), or a refusal that failed it. */
 export type RunStarted =
-  { item: WorkItemRow; kind: "started" } | { kind: "skipped"; why: string };
+  | { item: WorkItemRow; kind: "started" }
+  | { held?: HeldForPlace; kind: "skipped"; why: string };

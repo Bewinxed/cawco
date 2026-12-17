@@ -32,8 +32,10 @@ export const projectWords = {
   exitFullSize: "Exit full size",
   /** The head's place, and More's way to the same: the project page's Settings view. */
   details: "Project settings",
-  /** The head's place's tooltip while the project's one place is its folder on the hub. */
+  /** The head's place's tooltip on the Fleet project, whose one place is its folder on the hub. */
   hubFolder: "Its folder on the hub",
+  /** The same on a project whose work has no folder to run in yet. */
+  noFolder: "No folder yet",
   cawSettings: "Caw settings…",
   /** A task card whose attempt the hub couldn't start. */
   cantStart: "Can't start",

@@ -44,6 +44,7 @@ import { outsiderWords } from "@cawco/core/words/outsiders";
 import { presenceWords } from "@cawco/core/words/presence";
 import { STREAM_RELAY_WORDS } from "@cawco/core/words/stream-relay";
 import { tailnetWords } from "@cawco/core/words/tailnet";
+import { workPlaceWords } from "@cawco/core/words/work-place";
 import { untrack } from "svelte";
 import { dueValue } from "#lib/platform/due-text.svelte.js";
 import { hub } from "#lib/platform/hub.js";
@@ -436,7 +437,8 @@ interface WatchItem {
 /**
  * An offer of the hub's waiting on your answer (core `WaitingOffer`): Build
  * or Not now on a project's design system, Dismiss on an LFS server the
- * project never declared. It leaves once answered. It opens where it is
+ * project never declared, a folder for the work of a project that waits for
+ * one. It leaves once answered. It opens where it is
  * about: the task that raised the design offer, or the project's settings.
  */
 interface OfferItem {
@@ -747,6 +749,15 @@ const offerFacts = (
         href: at,
         key: `offer:outsider:${offer.projectId}:${offer.itemId}`,
         title: outsiderWords.title(offer.ref, offer.actor),
+      };
+    case "place":
+      return {
+        href: at,
+        key: `offer:place:${offer.projectId}`,
+        title: workPlaceWords.ask(
+          projectsStore.projects.find((one) => one.id === offer.projectId)
+            ?.name ?? ""
+        ),
       };
   }
 };

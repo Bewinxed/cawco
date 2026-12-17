@@ -40,6 +40,8 @@ export type AccountProbesContext = Pick<
   | "board"
   | "db"
   | "dispatcher"
+  | "offersWaiting"
+  | "routines"
   | "lifetime"
   | "machineCalls"
   | "machineFault"
@@ -400,6 +402,8 @@ export const createAccountProbes = (ctx: AccountProbesContext) => {
               Effect.tryPromise(() => triggers.machineOnline(machineId))
             );
           }
+          ctx.routines.machineOnline();
+          ctx.offersWaiting.changed();
         }
         if (failed && ctx.registry.agent(machineId)) {
           return yield* new ProbesFailed();

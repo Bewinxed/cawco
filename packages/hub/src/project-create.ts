@@ -13,9 +13,10 @@
  *   Each parameter says its own default; the answer says what to do next.
  * - **Input**: `name`, the project's name; `words`, what the person asked
  *   of it, its conversation's first message; `folder`, an absolute folder
- *   to be its checkout, on `machine` (a hostname or id, the caller's own by
- *   default). With no folder its one place is its folder on the hub until
- *   setup picks one, as New project leaves it.
+ *   to suggest for its work, on `machine` (a hostname or id, the caller's
+ *   own by default). Where a project's work runs is the person's to say: the
+ *   suggestion is what the question on its board opens on, and is its folder
+ *   once they add it.
  * - **One path**: the call is `POST /api/projects`'s own ask, made with Caw
  *   (project-joining.ts `newProject`): the same name rule, the same
  *   project row and setup conversation, started with the
@@ -48,7 +49,6 @@ import type { InstanceRow } from "@cawco/core/protocol";
 import { projectLink, sessionLink } from "@cawco/core/references";
 import { ElysiaStatus } from "elysia";
 import { z } from "zod";
-import type { PlaceRow } from "./db/projects";
 import { resolveMachine } from "./delegation-actions";
 import { boardTitle } from "./labels";
 import { defineTool } from "./mcp-tool";
@@ -65,9 +65,9 @@ const WORDS_MAX = promptBudgetChars(CLAUDE_WINDOW_TOKENS);
 export interface ProjectCreated {
   /** The conversation setting it up, by its session; null when it did not start. */
   conversation: { id: string; title: string } | null;
-  /** Where it works now: its checkout, or its folder on the hub. */
-  place: string;
   project: { id: string; name: string };
+  /** The folder suggested for it, in words, which waits for the person's yes; null when none was named. */
+  suggested: string | null;
 }
 
 export interface ProjectCreateDeps {
@@ -80,19 +80,13 @@ export interface ProjectCreateDeps {
   newProject: NewProject;
 }
 
-/** Where a project's place is, in words. */
-const placeWords = (
-  place: PlaceRow,
-  machineName: (machineId: string) => string
-): string =>
-  place.kind === "hub"
-    ? "its folder on the hub"
-    : `${place.path} on ${machineName(place.machineId)}`;
-
 /** What the session reads: the links to give the person, and where setup goes on. */
 const createdWords = (made: ProjectCreated): string =>
   lines(
-    `Made ${projectLink(made.project.id, made.project.name)}, in ${made.place}.`,
+    `Made ${projectLink(made.project.id, made.project.name)}.`,
+    made.suggested
+      ? `The person is asked on its board where its work runs, opened on ${made.suggested}: nothing works there until they add it.`
+      : "The person is asked on its board where its work runs.",
     made.conversation
       ? `Its conversation ${sessionLink(made.conversation.id, made.conversation.title)} sets it up with the person from their words.`
       : "Its conversation did not start; the project's page says why, and the person sets it up from there.",
@@ -119,7 +113,7 @@ export const PROJECT_CREATE_DEFINITION = defineTool(
       .min(1)
       .optional()
       .describe(
-        "An absolute folder to be its checkout. Default: none; setup picks one."
+        "An absolute folder to suggest for its work, when the person named one: they confirm it on its board. Default: none."
       ),
     machine: z
       .string()
@@ -161,6 +155,7 @@ export const createProjectCreate =
       prompt: asked.words,
       caw: true,
       newOnly: true,
+      bySession: true,
       ...(asked.folder === undefined ? {} : { machineId, cwd: asked.folder }),
     });
     if (made instanceof ElysiaStatus) {
@@ -170,7 +165,10 @@ export const createProjectCreate =
     const row = conversationId ? deps.instance(conversationId) : undefined;
     const created: ProjectCreated = {
       project: { id: made.project.id, name: made.project.name },
-      place: placeWords(made.place, deps.machineName),
+      suggested:
+        asked.folder === undefined
+          ? null
+          : `${asked.folder} on ${deps.machineName(machineId)}`,
       conversation: conversationId
         ? {
             id: conversationId,

@@ -1046,7 +1046,7 @@ export type QueuedRequestOutput = z.output<typeof QueuedRequestShape>;
 
 const QueuedStartWhyShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
-    z.enum(["cap", "owns"]),
+    z.enum(["cap", "owns", "place"]),
     "QueuedStartWhy",
     "packages/hub/src/db/stored-types.ts"
   )

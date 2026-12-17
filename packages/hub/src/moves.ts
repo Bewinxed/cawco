@@ -20,6 +20,7 @@
 import { createHash } from "node:crypto";
 import { posix } from "node:path";
 import { ASK_USER_QUESTION } from "@cawco/core/ask-tools";
+import type { CommandResult } from "@cawco/core/commands/controls";
 import type { ControlReply } from "@cawco/core/control-replies";
 import type { ControlArgs, ControlName } from "@cawco/core/control-table";
 import type { HubEnvelope } from "@cawco/core/envelopes";
@@ -46,6 +47,7 @@ import {
   type MoveEstimate,
   type MoveInspection,
   type MoveJob,
+  type MoveLfsResult,
   type MoveProgressFrame,
   type MoveRemoteAuth,
   type MoveRequest,
@@ -60,10 +62,13 @@ import {
 import { isOneOf } from "@cawco/core/one-of";
 import type { SpawnPayload } from "@cawco/core/protocol";
 import { runCaptured } from "@cawco/core/run-captured";
-import { GIT_LOCALE } from "@cawco/core/safe-git";
+import { GIT_LOCALE, SAFE_GIT_SHELL } from "@cawco/core/safe-git";
 import type { PermissionResult } from "@cawco/core/session-messages";
+import { shellQuote } from "@cawco/core/shell-quote";
 import { deriveTitleFromFirstMessage } from "@cawco/core/title";
 import { spawnWords } from "@cawco/core/words/spawn";
+import { workPlaceWords } from "@cawco/core/words/work-place";
+import type { NewFolderFrom } from "@cawco/core/work-place";
 import { Effect, Schema } from "effect";
 import { ElysiaStatus, problem } from "elysia";
 import type { DbShape } from "./db";
@@ -74,7 +79,7 @@ import { bareRepoPath } from "./git-remote";
 import { MachineAway } from "./hub-shapes";
 import type { HubLifetimeShape } from "./lifetime";
 import { scratchPlaceRefusal } from "./project-place-scratch";
-import { hubRemoteIdentity, normaliseRemote } from "./projects";
+import { hubRemoteIdentity, isHubIdentity, normaliseRemote } from "./projects";
 import type { SpawnProblem } from "./spawn-problems";
 
 export interface MovesDeps {
@@ -125,6 +130,13 @@ export interface MovesDeps {
   readonly placesChanged: (machineId: string, projectId: string) => void;
   /** Every dashboard and app: one frame. */
   readonly publish: (frame: MovesFrame) => void;
+  /** Runs a command on a machine (machine-commands.ts `runOnMachine`): the saved copy's remote is asked for its newest commit from the machine that will clone it, whose own git sign-in it is. */
+  readonly run: (
+    machineId: string,
+    cwd: string,
+    cmd: string,
+    timeoutMs?: number
+  ) => Promise<CommandResult>;
   /** Puts the first prompt into the started session (sends.ts `deliverSend`). */
   readonly send: (envelope: HubEnvelope<"send">) => void;
   /** Takes a parked ask off the ledger, answered or withdrawn. */
@@ -143,6 +155,12 @@ export interface MovesDeps {
     payload: SpawnPayload
   ) => Promise<MachinePath | SpawnProblem>;
 }
+
+/** An outside remote is asked for its newest commit over the network. Our own call. */
+const REMOTE_READ_MS = 30_000;
+/** `git ls-remote --symref <url> HEAD`: the commit HEAD names, and its branch. */
+const REMOTE_HEAD = /^([0-9a-f]{40}|[0-9a-f]{64})\tHEAD$/mu;
+const REMOTE_BRANCH = /^ref: refs\/heads\/(\S+)\tHEAD$/mu;
 
 /** How long a started or cancelled job is kept for a screen that was away. */
 const SETTLED_KEPT_MS = 10 * 60 * 1000;
@@ -1139,10 +1157,211 @@ export const createMoves = (deps: MovesDeps) => {
     return jobOf(row);
   };
 
+  // ── A copy of the saved code ────────────────────────────────────────────
+
+  /** An outside remote, as the URL a machine's own git signs in to. */
+  const remoteUrl = (link: string): string => `https://${link}.git`;
+
+  /**
+   * What a new folder of `project` is made from, when no folder of it is on
+   * a machine that is online: its outside remote, the hub's repository, or
+   * nothing for a project with no folder and no code saved anywhere. None
+   * of them: its files are only on the machines named.
+   */
+  const savedCopyOf = async (
+    project: ProjectRow
+  ): Promise<
+    | Exclude<NewFolderFrom, { kind: "machine" }>
+    | { kind: "only-there"; machines: string[] }
+  > => {
+    const outside = project.links.find((link) => !isHubIdentity(link));
+    if (outside) {
+      return { kind: "outside", link: outside };
+    }
+    if (await hubTip({ projectId: project.id })) {
+      return { kind: "hub" };
+    }
+    const checkouts = project.places.filter(
+      (place) => place.kind === "checkout"
+    );
+    return checkouts.length === 0
+      ? { kind: "empty" }
+      : {
+          kind: "only-there",
+          machines: [...new Set(checkouts.map((place) => place.machineId))],
+        };
+  };
+
+  /** The newest commit of the hub's repository `key` and its branch; undefined when it holds none. */
+  const hubTip = async (key: HubRepoKey) => {
+    const repo = bareRepoPath(deps.gitRoot, key);
+    const commit = await runGit([
+      "-C",
+      repo,
+      "rev-parse",
+      "-q",
+      "HEAD^{commit}",
+    ]);
+    return commit
+      ? {
+          commit,
+          branch: await runGit(["-C", repo, "symbolic-ref", "--short", "HEAD"]),
+        }
+      : undefined;
+  };
+
+  /** An outside remote's newest commit and its branch, as `machineId`'s git reads it; its git's words when it can't. */
+  const outsideTip = async (machineId: string, link: string) => {
+    const read = await deps.run(
+      machineId,
+      "/",
+      `${SAFE_GIT_SHELL}git ls-remote --symref ${shellQuote(remoteUrl(link))} HEAD`,
+      REMOTE_READ_MS
+    );
+    const commit = REMOTE_HEAD.exec(read.stdout)?.[1];
+    if (read.exitCode !== 0 || !commit) {
+      const said = read.stderr.trim().split("\n").at(-1);
+      return problem(409, {
+        code: "saved-copy-unreached",
+        detail: workPlaceWords.remoteUnread(
+          deps.machineName(machineId),
+          link,
+          said || `exit ${read.exitCode}`
+        ),
+      });
+    }
+    return {
+      commit,
+      branch: REMOTE_BRANCH.exec(read.stdout)?.[1] ?? null,
+    };
+  };
+
+  /** A folder on a machine a copy may be made at: not there, or empty; the refusal otherwise. */
+  const freeFolder = async (machineId: string, raw: string) => {
+    const path = db.machinePathOn(machineId, raw);
+    if (path instanceof MachinePathRefused) {
+      return problem(400, { code: "target-path", detail: path.message });
+    }
+    const scratch = scratchPlaceRefusal(db.machineHome(machineId), path);
+    if (scratch) {
+      return scratch;
+    }
+    const there = await inspect(machineId, path);
+    return there.exists && !there.empty
+      ? problem(409, {
+          code: "saved-copy-taken",
+          detail: workPlaceWords.somethingThere(
+            shown(there.path, there.home),
+            deps.machineName(machineId)
+          ),
+        })
+      : there;
+  };
+
+  /**
+   * A new folder of the project on `machineId`, cloned from its saved code
+   * (the hub's repository, or its outside remote), no machine that holds a
+   * folder of it needed: a move's job with no snapshot and no session, so
+   * its progress, its retry and its cancel are a move's. What only those
+   * machines hold stays there.
+   */
+  const startSaved = async (
+    project: ProjectRow,
+    from: Extract<NewFolderFrom, { kind: "hub" | "outside" }>,
+    target: { machineId: string; path: string }
+  ) => {
+    const { machineId } = target;
+    const there = await freeFolder(machineId, target.path);
+    if (there instanceof ElysiaStatus) {
+      return there;
+    }
+    const tip =
+      from.kind === "hub"
+        ? await hubTip({ projectId: project.id })
+        : await outsideTip(machineId, from.link);
+    if (tip instanceof ElysiaStatus) {
+      return tip;
+    }
+    if (!tip) {
+      return problem(409, {
+        code: "saved-copy-none",
+        detail: `${project.name} has no code saved to CawCo.`,
+      });
+    }
+    const targetPath = machinePath(
+      there.home,
+      there.path,
+      deps.machineName(machineId)
+    );
+    const remote =
+      from.kind === "hub"
+        ? {
+            from: { kind: "hub" as const },
+            hub: { hub: { projectId: project.id } },
+          }
+        : {
+            from: {
+              kind: "outside" as const,
+              host: from.link.split("/")[0] ?? from.link,
+            },
+            cloneUrl: remoteUrl(from.link),
+          };
+    const source = checkoutOf(project);
+    const row = db.insertMove({
+      id: crypto.randomUUID(),
+      projectId: project.id,
+      stage: "clone",
+      state: {
+        sourceMachineId: source?.machineId ?? machineId,
+        sourcePath: source?.path ?? targetPath,
+        sourceHome: "",
+        targetMachineId: machineId,
+        targetPath,
+        targetHome: there.home,
+        bigFiles: [],
+        snapshotBranch: "",
+        steps: ["clone", "start"],
+        bytes: 0,
+        from: remote.from,
+        ...("cloneUrl" in remote ? { cloneUrl: remote.cloneUrl } : {}),
+        ignoredSecrets: [],
+        ignores: false,
+        snapshot: {
+          base: tip.commit,
+          commit: tip.commit,
+          branch: "",
+          files: 0,
+          sourceBranch: tip.branch,
+          ...("hub" in remote ? remote.hub : {}),
+        },
+        targetInstanceId: crypto.randomUUID(),
+        promptUuid: crypto.randomUUID(),
+      },
+      request: { machineId, path: target.path, spawn: {} },
+    });
+    console.log(
+      `[moves] ${row.id}: a new folder of ${project.name} on ${deps.machineName(machineId)} from ${from.kind === "hub" ? "the hub" : from.link}`
+    );
+    publish();
+    goOn(row.id);
+    return jobOf(row);
+  };
+
   // ── The steps ───────────────────────────────────────────────────────────
 
   const nextStage = (state: MoveState, stage: MoveStep): MoveStage =>
     state.steps[state.steps.indexOf(stage) + 1] ?? "started";
+
+  /** A clone's large files, and their step: a saved copy ({@link startSaved}) learns of them from its clone alone. */
+  const largeFilesOf = (
+    state: MoveState,
+    lfs: MoveLfsResult
+  ): Partial<MoveState> => {
+    if (state.steps.includes("lfs")) {
+      return { lfs };
+    }
+    return lfs.files > 0 ? { lfs, steps: ["clone", "lfs", "start"] } : {};
+  };
 
   /** What a job's current step does, and what it learned. */
   const runStep = async (
@@ -1208,7 +1427,7 @@ export const createMoves = (deps: MovesDeps) => {
         );
         return {
           ...(made ? { made: true as const } : {}),
-          ...(state.steps.includes("lfs") ? { lfs } : {}),
+          ...largeFilesOf(state, lfs),
           progress: undefined,
         };
       }
@@ -1382,7 +1601,7 @@ export const createMoves = (deps: MovesDeps) => {
         // A Cancel landed while the step ran; it stands.
         return;
       }
-      update(id, nextStage(row.state, stage), (state) => ({
+      update(id, nextStage({ ...row.state, ...learned }, stage), (state) => ({
         ...state,
         ...learned,
       }));
@@ -1698,12 +1917,16 @@ export const createMoves = (deps: MovesDeps) => {
     answer,
     cancel,
     estimate,
+    /** A folder on a machine as it stands: there or not, empty or not. */
+    folderAt: inspect,
     holds,
     machineBack,
     progress,
     resume,
     retry,
+    savedCopyOf,
     start,
+    startSaved,
     table,
   };
 };

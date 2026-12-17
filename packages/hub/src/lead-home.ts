@@ -1,5 +1,6 @@
 import { posix } from "node:path";
 import type { CommandResult } from "@cawco/core/commands/controls";
+import { isFleetProject } from "@cawco/core/fleet-project";
 import { ElysiaStatus, problem } from "elysia";
 import type { DbShape } from "./db";
 import { onAccountMachines } from "./placement";
@@ -23,18 +24,21 @@ export interface LeadHomeContext {
   ) => Promise<CommandResult>;
 }
 
-/** Caw's own folder for a project, under a machine's home ({@link createLeadHome}). */
-const cawHome = (projectId: string): string =>
-  posix.join(".cawco", "caw", projectId);
+/** CawCo's own folder for a project on a machine, under its home: where Caw talks, and the Fleet project's work off the hub. */
+export const ownFolderOf = (home: string, projectId: string): string =>
+  posix.join(home, ".cawco", "caw", projectId);
 
 /**
- * Where a project's Caw starts before any checkout of it is online (D2):
- * its folder on the hub, on the hub's machine, when that machine runs an
- * agent; else `~/.cawco/caw/<projectId>`, made on the first machine that is
- * online. Undefined while no machine is. Among the machines where the
+ * Where a project's Caw starts while no folder of the project is online
+ * (D2): `~/.cawco/caw/<projectId>`, a folder of his own, on the hub's
+ * machine when it is online, else the first that is. Talking to him needs
+ * no folder of the project's, and is how it is set up; work never starts
+ * here (work-place.ts). The Fleet project's is its folder on the hub, its
+ * one place (Projects spec §5.1), while the hub's machine runs an agent.
+ * Undefined while no machine is online. Among the machines where the
  * project's account is signed in, when any is (placement.ts
- * `onAccountMachines`). The folder's problem for the hub's folder, and a
- * machine that does not say where its home is.
+ * `onAccountMachines`). The problem of the Fleet's folder, and of a machine
+ * that does not say where its home is.
  */
 export const createLeadHome =
   (ctx: LeadHomeContext) => async (projectId: string) => {
@@ -44,19 +48,18 @@ export const createLeadHome =
       ctx.db.accounts.signins()
     ).map((one) => one.machineId);
     const own = await ctx.ownMachineId;
-    const hubMachine = machines.find((id) => id === own);
-    if (hubMachine) {
+    const machineId = machines.find((id) => id === own) ?? machines[0];
+    if (!machineId) {
+      return;
+    }
+    if (isFleetProject(projectId) && machineId === own) {
       // Made and committed on first use, as every read of it does.
       const made = await listFolder(projectId);
       if (made instanceof ElysiaStatus) {
         return made;
       }
       const cwd = projectRoot(projectId);
-      return cwd instanceof ElysiaStatus ? cwd : { machineId: hubMachine, cwd };
-    }
-    const [machineId] = machines;
-    if (!machineId) {
-      return;
+      return cwd instanceof ElysiaStatus ? cwd : { machineId, cwd };
     }
     // The machine's home, so the session's row names a real path; the spawn
     // makes the folder (the agent's `#workdir`).
@@ -73,5 +76,5 @@ export const createLeadHome =
         detail: `${ctx.machineName(machineId)} did not say where its home folder is, so Caw has no folder there: ${home.stderr.trim() || `exit ${home.exitCode}`}`,
       });
     }
-    return { machineId, cwd: posix.join(path, cawHome(projectId)) };
+    return { machineId, cwd: ownFolderOf(path, projectId) };
   };

@@ -5,6 +5,13 @@ import type { PlaceRow, ProjectRow } from "./db/projects";
 import type { ScratchPlaceProblem } from "./project-place-scratch";
 
 export interface ProjectAsk {
+  /**
+   * A session's tool asked, not the person: its `checkout` is kept as the
+   * folder the place question opens on (offers-waiting.ts), and becomes a
+   * place only when the person adds it. Where a project's work lives is
+   * theirs to say.
+   */
+  bySession?: true;
   /** Made with Caw: a new project's Caw starts on. */
   caw?: boolean;
   checkout?: { machineId: string; cwd: string };
@@ -61,6 +68,8 @@ export type CreateOrJoinProject = (
 
 /** A project as `POST /api/projects` and `project_create` ask for it (project-joining.ts `newProject`). */
 export interface NewProjectBody {
+  /** {@link ProjectAsk.bySession}; never read from a request. */
+  bySession?: true;
   /** Made with Caw: its Caw starts on. A folder that joins a project leaves that project's setting as it is. */
   caw?: boolean;
   cwd?: string;

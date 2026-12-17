@@ -191,6 +191,12 @@ import type {
 import type { WaitKind as WaitKindType } from "@cawco/core/wait-targets";
 import type { WorkItemState as WorkItemStateType } from "@cawco/core/work-items";
 import type {
+  PickedPlace as PickedPlaceType,
+  PlaceReason as PlaceReasonType,
+  PlaceWhy as PlaceWhyType,
+  WorkNeed as WorkNeedType,
+} from "@cawco/core/work-place";
+import type {
   ExternalActor as ExternalActorType,
   ExternalState as ExternalStateType,
   LinkKind as LinkKindType,
@@ -356,8 +362,11 @@ import type {
   PendingFileOutput,
   PendingTextOutput,
   PermissionModeOutput,
+  PickedPlaceOutput,
   PlacementStrategyOutput,
   PlaceProjectOutput,
+  PlaceReasonOutput,
+  PlaceWhyOutput,
   PlanChangeOutput,
   PlanCommentOutput,
   PlanEditKindOutput,
@@ -441,6 +450,7 @@ import type {
   WaitStateOutput,
   WaitWitnessOutput,
   WorkItemStateOutput,
+  WorkNeedOutput,
 } from "./stored-shapes";
 import type { RunningSession as RunningSessionType } from "./stores/projects.svelte";
 import type { ForkSource as ForkSourceType } from "./stores/session-start.svelte";
@@ -632,6 +642,10 @@ prove<
     Same<SubagentFieldsOutput, SubagentFieldsType>,
     Same<CommentAttachmentOutput, CommentAttachmentType>,
     Same<ThreadEntryOutput, ThreadEntryType>,
+    Same<WorkNeedOutput, WorkNeedType>,
+    Same<PlaceReasonOutput, PlaceReasonType>,
+    Same<PlaceWhyOutput, PlaceWhyType>,
+    Same<PickedPlaceOutput, PickedPlaceType>,
     Same<ResultArtifactOutput, ResultArtifactType>,
     Same<AttemptResultOutput, AttemptResultType>,
     Same<WorkItemStateOutput, WorkItemStateType>,

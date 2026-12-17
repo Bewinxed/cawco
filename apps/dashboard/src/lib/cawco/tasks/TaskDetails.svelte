@@ -9,12 +9,14 @@
    */
   import { DECIDED_FIELD } from "@cawco/core/decisions";
   import { commonWords } from "@cawco/core/words/common";
+  import { workPlaceWords } from "@cawco/core/words/work-place";
   import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
   import { Badge, type BadgeVariant } from "#lib/components/ui/badge/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { sectionHeadVariants } from "#lib/components/ui/section-header/index.js";
   import { IconError } from "#lib/icons.js";
   import { formatDistanceToNow } from "#lib/utils/time.js";
+  import { machineName } from "../home/home-state.svelte";
   import { rowHref } from "../links";
   import {
     addComment,
@@ -32,6 +34,7 @@
   import SessionMark from "../SessionMark.svelte";
   import StartedByMark from "../StartedByMark.svelte";
   import { sessionHarness, sessionTitle } from "../session-names.svelte";
+  import { tilde } from "../spawn/machine-rows";
   import type { MarkStatus } from "../TreeMark.svelte";
   import { openBeside } from "./beside.svelte";
   import TaskActivity from "./TaskActivity.svelte";
@@ -40,6 +43,7 @@
   import TaskLabels from "./TaskLabels.svelte";
   import TaskNeeds from "./TaskNeeds.svelte";
   import TaskRelations from "./TaskRelations.svelte";
+  import TaskRunsOn from "./TaskRunsOn.svelte";
   import TextSection from "./TextSection.svelte";
   import TodoList from "./TodoList.svelte";
 
@@ -217,6 +221,14 @@
     <RowFault reason={edgeProblem} />
   </div>
 
+  <TaskRunsOn
+    onpick={async (runsOn) => {
+      onchanged(await updateTask(projectId, task.id, { runsOn }));
+    }}
+    {projectId}
+    runsOn={task.runsOn}
+  />
+
   {#if task.attempts.length > 0 || startProblem}
     <section class="flex flex-col gap-space-2">
       <h3 class={sectionHeadVariants({ inset: "flush" })}>
@@ -279,6 +291,18 @@
                   new Date(attempt.endedAt ?? attempt.startedAt)
                 )}</time
               >
+              {#if attempt.place}
+                <!-- The folder it runs in, and what decided it. -->
+                <span
+                  class="basis-full type-meta text-tx-2 wrap-anywhere"
+                  data-slot="place"
+                  >{workPlaceWords.picked(
+                    tilde(attempt.place.path),
+                    machineName(attempt.place.machineId),
+                    attempt.place
+                  )}</span
+                >
+              {/if}
               {#if attempt.endedHow}
                 <span class="basis-full type-meta text-tx-2 wrap-anywhere"
                   >{attempt.endedHow}</span

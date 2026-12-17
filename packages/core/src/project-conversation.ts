@@ -10,6 +10,7 @@ import type { HarnessKind } from "./harness/kinds";
 import type { OfferedMode, PermissionMode } from "./harness/modes";
 import type { OutsiderRule } from "./outsiders";
 import type { ItemEnd } from "./work-items";
+import type { HeldForPlace, PlaceWaiting } from "./work-place";
 
 /**
  * Why the project's conversation can't start when no machine is online, and
@@ -256,6 +257,9 @@ export interface DesignOfferState {
  *   the person lets it through (it is routed as any event, a session
  *   reading their words as data) or drops it, through
  *   `/api/projects/:id/outsiders/answer` (hub outsiders.ts).
+ * - `place`: work of the project waits for a folder that can take it (hub
+ *   place-question.ts). The person alone answers it, with a folder on a
+ *   machine: `/api/projects/:id/places`, or a new one's `places/new`.
  */
 export type WaitingOffer =
   | {
@@ -300,6 +304,20 @@ export type WaitingOffer =
       /** Why the service does not vouch for them, in its words. */
       unvouched: string;
       url: string | null;
+    }
+  | {
+      /** The machine one of its folders is on, when only a need the model read holds the work: the way past it. */
+      anyway: string | null;
+      /** The machines a new folder could take it on, by id. */
+      fits: string[];
+      /** Why no folder can take it: the hold the person is most needed for. */
+      held: HeldForPlace;
+      kind: "place";
+      /** When the oldest of it began to wait, ms epoch. */
+      offeredAt: number;
+      projectId: string;
+      /** Everything that waits, oldest first. */
+      waiting: PlaceWaiting[];
     };
 
 /** Hub-originated: every offer waiting on the person, whole, on each change. */

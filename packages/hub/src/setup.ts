@@ -13,12 +13,12 @@
  * ({@link setupPicksOf}), with the name, the area and the account. Caw writes the
  * rest (stages.md, delegates/, AGENTS.md) after it.
  *
- * The page has no place card: a program's cards are choices between
- * options, which whoever settles a card can pick, and a machine and a folder
- * on it is none (the decision-page skill: such a pick is an HTML page, and a
- * setup page is a program the board draws). A project with no checkout runs
- * its work in its folder on the hub (work-place.ts); a checkout is added in
- * the project's details (project-connect.ts).
+ * Where the project's work runs is no card: whoever Who decides names for a
+ * card's kind can settle it, and this is the person's alone. The board asks
+ * it beside the draft (dashboard project/PlaceAsk.svelte), answered with a
+ * folder (project-connect.ts, project-new-folder.ts), and Needs you asks it
+ * once work waits for one (place-question.ts). A card filed under its id,
+ * {@link PLACE_CARD}, goes to the person whatever its kind (settling.ts).
  */
 
 import { SETUP_PAGE } from "@cawco/core/artifact-needs";
@@ -36,6 +36,15 @@ import type { createProjectEdits } from "./project-edit";
 import { templateStages } from "./stages";
 import { type Tasks, YOU_ACTOR } from "./tasks";
 import { templateTypes } from "./template-types";
+
+/** The id a card asking where a project's work runs would have: no member of Who decides settles it ({@link isPlaceCard}). */
+export const PLACE_CARD = "place";
+
+/** Whether card `card` of `artifact` asks where the project's work runs. */
+export const isPlaceCard = (
+  artifact: { kind: string; name: string },
+  card: string
+): boolean => isSetupPage(artifact) && card === PLACE_CARD;
 
 /** The `account` card's option for the fleet's routing: no account of the project's own. */
 const ROUTING = "routing";
@@ -123,7 +132,7 @@ export interface SetupFacts {
   name: string;
   /** Whether the name is still the placeholder (`project_name` sets it then). */
   named: boolean;
-  /** Its places: its folder on the hub, its checkouts. */
+  /** The folders the person gave it, where its work runs; none yet: the board asks them. */
   places: readonly string[];
   /** Its stages.md as it stands; null while it has none. */
   stages: string | null;
@@ -179,7 +188,7 @@ export const setupFactsWords = (facts: SetupFacts): string =>
             ([stage, ids]) => `- ${stage}: ${ids.join(", ")}`
           ),
         ].join("\n"),
-    `Places: ${facts.places.join("; ") || "none"}.`,
+    `Folders its work runs in: ${facts.places.join("; ") || "none yet: the board asks the person, who alone answers"}.`,
     `Machines online: ${facts.machines.join(", ") || "none"}.`,
     `Its sessions start on: ${facts.account ?? "the fleet's routing"}.`,
     `Its area: ${facts.area ?? "none"}.`,

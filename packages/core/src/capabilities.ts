@@ -67,11 +67,15 @@ export type MediaPath = "udp+tcp" | "tcp" | "none";
  */
 export interface NamedMachineCapabilities {
   at: number;
+  /** The machine's processor cores; absent from an agent that does not say. */
+  cores?: number;
   items: (Omit<MachineCapability, "id" | "media" | "missing"> & {
     id: string;
     media?: string;
     missing?: (Omit<WorkspaceTool, "need"> & { need: string })[];
   })[];
+  /** The machine's memory in GiB, rounded; absent from an agent that does not say. */
+  memoryGib?: number;
   platform: string;
 }
 
@@ -89,7 +93,11 @@ export type KeptMachineCapabilities = Omit<
 
 export interface MachineCapabilities {
   at: number;
+  /** Its processor cores, which work that wants a powerful machine is placed by. */
+  cores?: number;
   items: MachineCapability[];
+  /** Its memory in GiB, rounded. */
+  memoryGib?: number;
   platform: string;
 }
 

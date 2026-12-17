@@ -32,6 +32,7 @@ import type { createLoginMoves } from "./login-moves";
 import type { createMachineCommands } from "./machine-commands";
 import type { createProjectConnect } from "./project-connect";
 import type { createProjectLocate } from "./project-locate";
+import type { createProjectNewFolder } from "./project-new-folder";
 import type { createRelayControl } from "./relay-control";
 import type { createSends } from "./sends";
 import type { createSessionNotes } from "./session-notes";
@@ -44,6 +45,8 @@ interface ProjectLocateMember {
   /** Connect existing folder: another folder of a project's, named by hand (project-connect.ts). */
   projectConnect: ReturnType<typeof createProjectConnect>;
   projectLocate: ReturnType<typeof createProjectLocate>;
+  /** New folder: one of a project's made on a machine named by hand (project-new-folder.ts). */
+  projectNewFolder: ReturnType<typeof createProjectNewFolder>;
 }
 
 export interface HubContext

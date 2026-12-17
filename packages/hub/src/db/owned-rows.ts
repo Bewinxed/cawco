@@ -231,6 +231,7 @@ export const OWNED_ROWS = [
     rekey: "keyed",
     goesWithMachine: true,
   },
+  { column: projects.suggestedMachineId, rekey: "move" },
   {
     column: accountSignins.machineId,
     rekey: "keyed",

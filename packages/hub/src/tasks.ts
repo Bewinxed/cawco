@@ -390,6 +390,10 @@ export interface TaskStore {
     | "headline"
     | "id"
     | "instanceId"
+    | "placeMachineId"
+    | "placeNeed"
+    | "placePath"
+    | "placeReason"
     | "state"
     | "stoppedBy"
     | "taskId"
@@ -1260,6 +1264,14 @@ const attemptOf = (
   workItemId: item.id,
   state: item.state,
   instanceId: item.instanceId,
+  place: item.placeReason
+    ? {
+        machineId: item.placeMachineId,
+        path: item.placePath,
+        reason: item.placeReason,
+        need: item.placeNeed,
+      }
+    : null,
   result: item.taskResult ?? null,
   startedAt: item.createdAt.getTime(),
   endedAt: item.endedAt?.getTime() ?? null,
@@ -3673,7 +3685,19 @@ export const createTasks = (store: TaskStore) => {
         // An attempt the hub started under its task shares the parent id
         // (dispatch.ts `taskParentOf`): it is among the attempts already.
         .filter((item) => item.projectId === projectId && !item.taskId)
-        .map((item) => attemptOf({ ...item, waitedOn: [] }, "trigger"))
+        .map((item) =>
+          attemptOf(
+            // Its thread says where it works; its place is not read here.
+            {
+              ...item,
+              placeMachineId: "",
+              placePath: "",
+              placeReason: null,
+              waitedOn: [],
+            },
+            "trigger"
+          )
+        )
     );
     return routine
       ? {

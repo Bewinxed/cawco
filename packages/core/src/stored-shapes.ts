@@ -4038,6 +4038,7 @@ const NamedMachineCapabilitiesShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
       at: z.number(),
+      cores: z.number().optional(),
       items: z.array(
         MachineCapabilityShape.unwrap()
           .omit({ id: true, media: true, missing: true })
@@ -4053,6 +4054,7 @@ const NamedMachineCapabilitiesShape = /* @__PURE__ */ builtOnUse(() =>
               .optional(),
           })
       ),
+      memoryGib: z.number().optional(),
       platform: z.string(),
     }),
     "NamedMachineCapabilities",

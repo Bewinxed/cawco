@@ -1,5 +1,5 @@
 import { existsSync, readdirSync } from "node:fs";
-import { homedir, networkInterfaces, platform } from "node:os";
+import { cpus, homedir, networkInterfaces, platform, totalmem } from "node:os";
 import { join } from "node:path";
 import {
   nestedBwrapLabel,
@@ -373,5 +373,12 @@ export async function probeCapabilities(
   await Promise.all(
     items.map((item) => readVersion(item, harnessReads.get(item)))
   );
-  return { at: Date.now(), platform: platform(), items };
+  return {
+    at: Date.now(),
+    // The machine's cores, never the ones this process may run on.
+    cores: cpus().length,
+    memoryGib: Math.round(totalmem() / 1024 ** 3),
+    platform: platform(),
+    items,
+  };
 }

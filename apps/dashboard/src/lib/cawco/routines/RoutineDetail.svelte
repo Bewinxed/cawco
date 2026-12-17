@@ -11,6 +11,7 @@
     checkWords,
   } from "@cawco/core/words/routine-check";
   import { routinesWords as words } from "@cawco/core/words/routines";
+  import { workPlaceWords } from "@cawco/core/words/work-place";
   /**
    * A routine opened in place under its row: only what the row does not say
    * (the owner: "why are you repeating this info that is already up
@@ -48,7 +49,9 @@
   import * as Table from "#lib/components/ui/table/index.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { failureWords } from "#lib/platform/hub-read.js";
+  import { machineName } from "../home/home-state.svelte";
   import RowFault from "../RowFault.svelte";
+  import { tilde } from "../spawn/machine-rows";
   import ActionsTable from "./ActionsTable.svelte";
   import RunStatus, { type Status } from "./RunStatus.svelte";
   import {
@@ -567,6 +570,19 @@
                       data-slot="result"
                       class="block truncate text-tx group-outcome-failed/run:text-danger"
                       title={result || undefined}>{result}</span
+                    >
+                  {/if}
+                  {#if run.place}
+                    {@const ranIn = workPlaceWords.picked(
+                      tilde(run.place.path),
+                      machineName(run.place.machineId),
+                      run.place
+                    )}
+                    <!-- The folder it ran in, and what decided it. -->
+                    <span
+                      data-slot="place"
+                      class="block truncate type-meta text-tx-2"
+                      title={ranIn}>{ranIn}</span
                     >
                   {/if}
                 </Table.Cell>

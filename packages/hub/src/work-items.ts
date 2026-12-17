@@ -105,6 +105,8 @@ import { pauseClock } from "@cawco/core/words/machine-pause";
 import { stepWaitWords } from "@cawco/core/words/step-waits";
 import { plainOf } from "@cawco/core/words/triggers";
 import { workWords } from "@cawco/core/words/work";
+import { workPlaceWords } from "@cawco/core/words/work-place";
+import type { HeldForPlace, PlaceWhy } from "@cawco/core/work-place";
 import type {
   InputNamed,
   InputPiece,
@@ -146,7 +148,6 @@ import {
   type WorkItemRow,
   type WorkspaceRow,
 } from "./db/project-work";
-import type { ProjectRow } from "./db/projects";
 import type { UntoldWrite } from "./db/reach-grants";
 import type {
   DelegateCall,
@@ -205,7 +206,7 @@ import {
   globOf,
   ownsProblem,
 } from "./work-limits";
-import type { WorkPlace } from "./work-place";
+import type { WorkPlaces } from "./work-place";
 import {
   createWorkspaces,
   type HeldWork,
@@ -278,9 +279,24 @@ export type DesignHoldProblem =
 const PAUSED_TAIL =
   ", and nothing starts on it until then. Wait for it, or start this on another machine.";
 
-/** Whether a start's problem is one `delegate` queues the start for: a live item owns files it owns too, or its machine is paused. */
+/** What decided an item's folder, as its row keeps it. */
+const pickedColumns = (why: PlaceWhy | undefined) => ({
+  placeReason: why?.reason ?? null,
+  placeNeed: why?.need ?? null,
+});
+
+/** The problem of a start no folder of its project can take ({@link WorkItems.delegate} queues it), and what held it. */
+const placeHeld = (project: string, held: HeldForPlace, machines: string[]) =>
+  problem(409, {
+    code: "work-item-place-held",
+    detail: workPlaceWords.held(project, held, machines),
+    held,
+  });
+
+/** Whether a start's problem is one `delegate` queues the start for: a live item owns files it owns too, its machine is paused, or no folder can take it. */
 const queuesStart = (stopped: { response: { code: string } }): boolean =>
   stopped.response.code === "work-item-owns-overlap" ||
+  stopped.response.code === "work-item-place-held" ||
   stopped.response.code === "work-item-machine-paused";
 
 const GLOB_WILD = /[*?[{]/u;
@@ -562,6 +578,12 @@ export interface WorkItemRequest extends DelegateCall {
    */
   origin?: Origin;
   /**
+   * What decided the folder it is cut from (work-place.ts), kept on its item
+   * ({@link placing}). Set by the hub as it places the start, never by a
+   * caller.
+   */
+  placeWhy?: PlaceWhy;
+  /**
    * The ids a queued `delegate` stood under in its parent's tray while it
    * waited (the queued row's id, and a session id made then): its item and
    * its session take them when it starts, so its chip carries on. Set by the
@@ -800,6 +822,8 @@ interface WorkItemDeps extends Pick<
     session: Omit<NamedSpawn, "cwd">,
     task: { projectId: string | null; taskId?: string }
   ) => ItemPlacement | PlacementProblem;
+  /** A delegate was held for a folder, or no longer is: the person's question moves (offers-waiting.ts). */
+  readonly placeHeldMoved: () => void;
   /**
    * A project's first work item on `machineId`, which holds no checkout of
    * it: the machine is sent the project's rows from now on (server.ts
@@ -931,8 +955,8 @@ interface WorkItemDeps extends Pick<
    * its report.
    */
   readonly waitsEndWith?: (instanceId: string) => string[];
-  /** Where a project's work runs now (work-place.ts `workPlace`). */
-  readonly workPlace: (project: ProjectRow) => WorkPlace;
+  /** Where a project's work runs (work-place.ts). */
+  readonly workPlaces: Pick<WorkPlaces, "isHome" | "now" | "pick">;
 }
 
 /**
@@ -1487,6 +1511,7 @@ export const createWorkItems = ({
   modelRefusal,
   online,
   personWait,
+  placeHeldMoved,
   stalled,
   stopsLook,
   send,
@@ -1496,7 +1521,7 @@ export const createWorkItems = ({
   todos,
   types,
   untellYou,
-  workPlace,
+  workPlaces,
 }: WorkItemDeps) => {
   /**
    * THE HELD STOP: once a stop of an item's session is asked (its
@@ -1829,6 +1854,9 @@ export const createWorkItems = ({
     const wait = (): WaitWords => {
       if (queued.requestUnread !== null) {
         return delegateWaitWords.unread;
+      }
+      if (placeHolds.has(queued.id)) {
+        return delegateWaitWords.place;
       }
       if (paused && until !== undefined) {
         return delegateWaitWords.paused(pauseClock(until), paused);
@@ -2796,6 +2824,7 @@ export const createWorkItems = ({
    */
   const unqueue = (queued: QueuedWorkItemRow): void => {
     db.dropQueuedWorkItem(queued.id);
+    holdsForPlace(queued.id, undefined);
     if (!db.workItem(queued.id)) {
       publish(queuedSummaryOf(queued, new Date()));
     }
@@ -2855,7 +2884,8 @@ export const createWorkItems = ({
       );
     };
     try {
-      const started = await start(request);
+      const started = await start({ ...request, ...anyways.get(queued.id) });
+      holdsForPlace(queued.id, heldIn(started));
       if (!(started instanceof ElysiaStatus)) {
         db.dropQueuedWorkItem(queued.id);
       } else if (!queuesStart(started)) {
@@ -2865,6 +2895,43 @@ export const createWorkItems = ({
       couldNotStart(error instanceof Error ? error.message : String(error));
     } finally {
       startingQueued.delete(queued.id);
+    }
+  };
+
+  /**
+   * The queued delegates no folder can take now, by their queued id, as each
+   * was last tried: read again at every hub start, which tries every queued
+   * delegate ({@link drainQueued}).
+   */
+  const placeHolds = new Map<string, HeldForPlace>();
+
+  /** What held a start no folder could take ({@link placeHeld}); nothing for any other outcome. */
+  const heldIn = (
+    started: Awaited<ReturnType<typeof start>>
+  ): HeldForPlace | undefined =>
+    started instanceof ElysiaStatus && "held" in started.response
+      ? started.response.held
+      : undefined;
+
+  /** Where a queued delegate runs whatever it needs, by its queued id: the person said so ({@link WorkItems.runAnyway}). */
+  const anyways = new Map<
+    string,
+    Required<Pick<WorkItemRequest, "cwd" | "machineId" | "placeWhy">>
+  >();
+
+  /** A queued delegate's hold moved: `held` now, or none. */
+  const holdsForPlace = (
+    queuedId: string,
+    held: HeldForPlace | undefined
+  ): void => {
+    const had = placeHolds.delete(queuedId);
+    if (held) {
+      placeHolds.set(queuedId, held);
+    } else {
+      anyways.delete(queuedId);
+    }
+    if (had || held) {
+      placeHeldMoved();
     }
   };
 
@@ -2906,38 +2973,88 @@ export const createWorkItems = ({
     );
   };
 
+  /** Whether a session works where Caw talks, or in a workspace cut from there: no folder of its project's, so nothing is cut from it. */
+  const atHome = (parent: Parent, projectId: string): boolean => {
+    const [row] = db.getInstancesByIds([parent.id]);
+    const item = row?.workItemId ? db.workItem(row.workItemId) : undefined;
+    const [workspace] = item ? db.workspacesNamed(item.workspaceId) : [];
+    return workPlaces.isHome(
+      projectId,
+      workspace?.machineId ?? parent.machineId,
+      workspace?.repoRoot ?? parent.cwd
+    );
+  };
+
   /**
-   * A delegate whose brief names neither its machine, nor its folder, nor a
-   * fork, in a project whose account is not signed in on its parent's
-   * machine: cut at the project's place for its work (work-place.ts), when
-   * the account is signed in there. A brief that names any of them keeps
-   * it, and placement refuses the start where the account is not signed
-   * in; so does one whose project's place is not on such a machine.
+   * A delegate whose brief names neither its machine nor its folder, where
+   * its parent's own folder can't take it: its parent works in no folder of
+   * the project's ({@link atHome}), or on a machine where the project's
+   * account is not signed in. It is cut from the folder picked for it
+   * (work-place.ts), or held when none can take it. A brief that names
+   * either keeps it, and one whose parent works in a folder of the
+   * project's, or in one the person started it in, is cut from that. A
+   * member of Who decides settling a card is too, wherever its writer is: it
+   * reads and answers, and a project is set up before it has a folder. A
+   * fork goes on its parent's machine alone, where its conversation is.
    */
-  const onProjectAccount = (
+  const placedFor = async (
     request: WorkItemRequest,
     parent: Parent,
     projectId: string | null
-  ): WorkItemRequest => {
+  ) => {
     const project = projectId ? db.project(projectId) : undefined;
-    const account = project?.inEffect.account.value;
     if (
-      !(account && project) ||
+      !project ||
+      request.settlesCards ||
       request.machineId ||
-      request.cwd?.trim() ||
-      request.fork
+      request.cwd?.trim()
     ) {
       return request;
     }
-    const signins = db.accounts.signins();
-    if (signedInOn(signins, account, parent.machineId)) {
+    const home = atHome(parent, project.id);
+    const account = project.inEffect.account.value;
+    const elsewhere =
+      !!account &&
+      !signedInOn(db.accounts.signins(), account, parent.machineId);
+    if (!(home || (elsewhere && !request.fork))) {
       return request;
     }
-    const place = workPlace(project);
-    return place.kind !== "none" &&
-      signedInOn(signins, account, place.machineId)
-      ? { ...request, machineId: place.machineId, cwd: place.cwd }
-      : request;
+    if (request.fork) {
+      const here = workPlaces.now(project, { runsOn: parent.machineId });
+      return here.kind === "folder"
+        ? { ...request, machineId: here.machineId, cwd: here.cwd }
+        : problem(409, {
+            code: "work-item-fork-no-folder",
+            detail: workPlaceWords.forkElsewhere(
+              project.name,
+              machineName(db, parent.machineId)
+            ),
+          });
+    }
+    const place = await workPlaces.pick(
+      project,
+      {
+        runsOn: project.runsOn,
+        near: { machineId: parent.machineId, cwd: parent.cwd },
+      },
+      { kept: null, title: request.title, text: request.prompt }
+    );
+    if (place.kind === "held") {
+      // Its parent's own folder still can, on an account placement picks.
+      return home
+        ? placeHeld(
+            project.name,
+            place.held,
+            place.held.machines.map((id) => machineName(db, id))
+          )
+        : request;
+    }
+    return {
+      ...request,
+      machineId: place.machineId,
+      cwd: place.cwd,
+      placeWhy: place.why,
+    };
   };
 
   /** A new workspace's machine; a remote one needs its own repository and cannot fork. */
@@ -3879,13 +3996,24 @@ export const createWorkItems = ({
     if (cleared instanceof ElysiaStatus) {
       return cleared;
     }
-    const { request, parent, projectId } = cleared;
+    const { parent, projectId } = cleared;
     // A session a stop walks starts nothing more: its tree is ending.
     if (db.treeStops.get(parent.id)) {
       return problem(409, {
         code: "work-item-tree-stopping",
         detail: workWords.stoppingRefused,
       });
+    }
+    const named =
+      cleared.request.workspace ||
+      cleared.request.from ||
+      cleared.request.host ||
+      cleared.request.reuse;
+    const request = named
+      ? cleared.request
+      : await placedFor(cleared.request, parent, projectId);
+    if (request instanceof ElysiaStatus) {
+      return request;
     }
     const inputs = await readInputs(request.inputs, parent);
     if (inputs instanceof ElysiaStatus) {
@@ -3937,7 +4065,9 @@ export const createWorkItems = ({
         if (settings instanceof ElysiaStatus) {
           return settings;
         }
-        return spawnBriefed(again, settings, parent, request, inputs);
+        // It goes on where its last attempt ran, whatever was picked now.
+        const { placeWhy: _picked, ...kept } = request;
+        return spawnBriefed(again, settings, parent, kept, inputs);
       }
       // Its clone is gone, or on a machine the attempt may not run on: the
       // retry runs in a new workspace, and the old one's sessions are
@@ -4055,7 +4185,14 @@ export const createWorkItems = ({
     if (source instanceof ElysiaStatus) {
       return source;
     }
-    const request = source ? asked : onProjectAccount(asked, parent, projectId);
+    // A retry whose last clone is gone is placed here; any other start was.
+    const request =
+      source || !asked.reuse
+        ? asked
+        : await placedFor(asked, parent, projectId);
+    if (request instanceof ElysiaStatus) {
+      return request;
+    }
     const readied = readiedOn(
       source
         ? { ...request, machineId: source.machineId, cwd: source.repoRoot }
@@ -4338,6 +4475,7 @@ export const createWorkItems = ({
       byPerson: request.byPerson ?? false,
       ...(request.task ? { taskId: request.task.id } : {}),
       ...(projectId ? { projectId } : {}),
+      ...pickedColumns(request.placeWhy),
       // Host scope lands nothing ({@link startHost}).
       lands: request.host ? "none" : (request.lands ?? "main"),
       outputs: request.outputs?.length ? request.outputs : null,
@@ -5390,15 +5528,21 @@ export const createWorkItems = ({
         request,
         title: asked.title.trim(),
       });
+      const held = heldIn(started);
+      holdsForPlace(id, held);
       publish(queuedSummaryOf(queued));
       const { code, detail } = started.response;
-      const until =
-        code === "work-item-machine-paused"
+      const waits = (): string => {
+        if (held) {
+          return `${detail} It waits in your delegate tray and starts once a folder can take it`;
+        }
+        return code === "work-item-machine-paused"
           ? `${detail.slice(0, -PAUSED_TAIL.length)}. It waits in your delegate tray and starts there when the pause ends`
           : `${detail} It waits in your delegate tray and starts when no live item owns its files any more`;
+      };
       return {
         queued: queued.id,
-        text: `Queued “${queued.title}” (${shortId(queued.id)}): ${until}; its report reaches you as any delegate's does.${priced}`,
+        text: `Queued “${queued.title}” (${shortId(queued.id)}): ${waits()}; its report reaches you as any delegate's does.${priced}`,
       };
     },
 
@@ -5418,7 +5562,51 @@ export const createWorkItems = ({
       }
     },
 
-    /** Starts the queued delegates whose files are free: at hub start, and after a machine returns. */
+    /**
+     * The person said to run what waits for a need in `place` anyway: each
+     * delegate of the project a need holds is started in it, whatever it
+     * needs. Kept until it starts; a hub restart before that asks again.
+     */
+    runAnyway(projectId: string, place: { cwd: string; machineId: string }) {
+      for (const queued of db.queuedWorkItems()) {
+        const [parent] = db.getInstancesByIds([queued.parentInstanceId]);
+        if (
+          placeHolds.get(queued.id)?.need &&
+          parent?.projectId === projectId
+        ) {
+          anyways.set(queued.id, {
+            cwd: place.cwd,
+            machineId: place.machineId,
+            placeWhy: { reason: "named", need: null },
+          });
+        }
+      }
+    },
+
+    /** The delegates that wait for a folder, each with its project and what holds it: what the person's place question names (offers-waiting.ts). */
+    heldForPlace(): {
+      at: Date;
+      held: HeldForPlace;
+      projectId: string;
+      title: string;
+    }[] {
+      return db.queuedWorkItems().flatMap((queued) => {
+        const held = placeHolds.get(queued.id);
+        const [parent] = db.getInstancesByIds([queued.parentInstanceId]);
+        return held && parent?.projectId
+          ? [
+              {
+                at: queued.queuedAt,
+                held,
+                projectId: parent.projectId,
+                title: queued.title,
+              },
+            ]
+          : [];
+      });
+    },
+
+    /** Starts the queued delegates whose files are free or whose folder is there: at hub start, after a machine returns, and as a project's folders move. */
     resumeQueued(): void {
       lifetime.fork(
         "queued delegates start",

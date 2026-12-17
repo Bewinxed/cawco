@@ -489,6 +489,11 @@ export interface ProjectsDb {
   readonly setSpendOnCap: (onCap: OnCap) => void;
   /** What reaching a cap does where a project sets nothing; its default before any is set. */
   readonly spendOnCap: () => OnCap;
+  /** Keeps a folder a session named for a project with none (schema `suggestedPath`), for the person to add. */
+  readonly suggestPlace: (
+    projectId: string,
+    place: { machineId: string; path: MachinePath }
+  ) => void;
   /** The task a comment written under the id its device chose went on (`task_comment_ids`). */
   readonly taskCommentSaid: (
     id: string
@@ -1083,6 +1088,13 @@ export const projectsDb = (core: DbCore): ProjectsDb => {
               )
             )
             .get();
+        if (place.kind === "checkout") {
+          // The person gave it a folder: one a session suggested is answered.
+          tx.update(projects)
+            .set({ suggestedMachineId: null, suggestedPath: null })
+            .where(eq(projects.id, place.projectId))
+            .run();
+        }
         return tx
           .insert(projectPlaces)
           .values({ id: crypto.randomUUID(), ...place, isPrimary: primary })
@@ -1110,6 +1122,12 @@ export const projectsDb = (core: DbCore): ProjectsDb => {
         );
       }
       return { place: standing, added: false };
+    },
+    suggestPlace: (projectId, { machineId, path }) => {
+      db.update(projects)
+        .set({ suggestedMachineId: machineId, suggestedPath: path })
+        .where(eq(projects.id, projectId))
+        .run();
     },
     removePlace: (projectId, placeId) => {
       const place = db

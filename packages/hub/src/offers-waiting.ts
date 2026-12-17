@@ -2,8 +2,9 @@
  * The hub's offers waiting on the person's answer, as Needs you lists them
  * (core `WaitingOffer`): the design-system offer (design-offers.ts), an
  * LFS server a checkout named that the project never declared
- * (routes/lfs.ts), and an outsider's words held on an item no task links
- * (outsiders.ts). None is a line in the project's Caw chat (the
+ * (routes/lfs.ts), an outsider's words held on an item no task links
+ * (outsiders.ts), and where a project's work runs, while work of it waits
+ * for a folder (place-question.ts). None is a line in the project's Caw chat (the
  * owner's "Where triggers go", 2026-11-23: what needs the person goes to
  * Needs you).
  *
@@ -18,6 +19,7 @@ import type {
 } from "@cawco/core/project-conversation";
 import { Elysia, problem, t } from "elysia";
 import type { DbShape } from "./db";
+import type { PlaceQuestion } from "./place-question";
 
 export interface OffersWaitingDeps {
   /** Sends a frame to every dashboard. */
@@ -25,6 +27,8 @@ export interface OffersWaitingDeps {
   readonly db: Pick<DbShape, "designOffers" | "lfsRefusals" | "project">;
   /** An outsider's words held on items no task links, folded by item (outsiders.ts `held`). */
   readonly outsiders: () => WaitingOffer[];
+  /** Where each project's work runs, asked while some of it waits for a folder (place-question.ts `open`). */
+  readonly places: () => WaitingOffer[];
   /** What a project's design system would be built from, in words (design-offers.ts `sourcesOf`); none when it cannot be read now. */
   readonly sources: (projectId: string) => string[];
 }
@@ -33,6 +37,7 @@ export const createOffersWaiting = ({
   broadcast,
   db,
   outsiders,
+  places,
   sources,
 }: OffersWaitingDeps) => {
   /** Every offer waiting now, oldest first. */
@@ -52,7 +57,7 @@ export const createOffersWaiting = ({
       projectId: row.projectId,
       root: row.root,
     }));
-    return [...design, ...refused, ...outsiders()]
+    return [...design, ...refused, ...outsiders(), ...places()]
       .filter((offer) => db.project(offer.projectId) !== undefined)
       .sort((a, b) => a.offeredAt - b.offeredAt);
   };
@@ -77,12 +82,21 @@ export const createOffersWaiting = ({
 export type OffersWaiting = ReturnType<typeof createOffersWaiting>;
 
 /**
- * Needs you's read of the offers, and Dismiss on an LFS server's refusal.
- * One plugin, so the hub's route list stays within TypeScript's
+ * Needs you's read of the offers, Dismiss on an LFS server's refusal, and
+ * the person's way past a need that holds a project's work (place-question.ts
+ * `anyway`). One plugin, so the hub's route list stays within TypeScript's
  * instantiation depth (server.ts).
  */
-export const offersWaitingRoutes = (offers: OffersWaiting) =>
+export const offersWaitingRoutes = (
+  offers: OffersWaiting,
+  places: Pick<PlaceQuestion, "anyway">
+) =>
   new Elysia()
+    .post(
+      "/api/projects/:id/place/anyway",
+      { body: t.Object({ machineId: t.String({ minLength: 1 }) }) },
+      ({ params, body }) => places.anyway(params.id, body.machineId)
+    )
     .get("/api/offers/waiting", (): { offers: WaitingOffer[] } => ({
       offers: offers.list(),
     }))

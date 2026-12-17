@@ -694,7 +694,7 @@ export interface DesignProposalFile {
 export type AgentStatus = "online" | "offline";
 
 /** Why a task's attempt waits in `queued_task_starts`: the project's attempt cap, or a live item that owns its paths. */
-export type QueuedStartWhy = "cap" | "owns";
+export type QueuedStartWhy = "cap" | "owns" | "place";
 
 /** How long a session's prompt cache lives, as its last write said (schema `instances.cache_ttl`). */
 export type CacheTtl = "5m" | "1h";

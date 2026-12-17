@@ -18,6 +18,8 @@ export const SETTLED_NAMES = "settled_member_names";
 export const PICKED_TAKEN_BACK = "picked_cards_taken_back";
 /** settling.ts `releaseWithdrawnOnce`. */
 export const WITHDRAWN_RELEASED = "withdrawn_cards_released";
+/** place-cards.ts `removePlaceCardsOnce`. */
+export const PLACE_CARDS_REMOVED = "place_cards_removed";
 /** artifact-titles.ts `titleUntitledOnce`. */
 export const ARTIFACT_TITLES = "artifact_titles";
 /** server.ts, through db `migrateSendsOnce`: artifact-titles.ts `titledStoredNotice`. */

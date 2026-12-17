@@ -646,12 +646,17 @@ import type { TailnetServing } from "./tailnet-https";
  *    transcript line carries the recap whole (`recap`) where it named the
  *    line its button woke the session by (`recapLine`, `recapWoke`). A page
  *    built for 130 draws that button on the line, so it reloads first.
+ * 132: an `offers.waiting` frame may carry an offer of kind `place`, where
+ *    a project's work runs, asked while some of it waits for a folder (hub
+ *    place-question.ts); an attempt and a routine's run carry the folder
+ *    picked for them and why (`place`, core work-place.ts). A page built
+ *    for 131 reads the offers' kinds closed, so it reloads first.
  *
  * Two things hold across every version, because an older page finds its way
  * out through them: the snapshot is `kind: "instances"`, and it carries
  * `protocol`.
  */
-export const WIRE_PROTOCOL = 131;
+export const WIRE_PROTOCOL = 132;
 
 /**
  * The dashboard socket's address parameter a page names the board it holds

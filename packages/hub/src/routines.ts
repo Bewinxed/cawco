@@ -23,7 +23,8 @@
  *   briefs them from the task file with the event and the output contract
  *   after it, and files the work item with the task's id under the
  *   routine's own parent (`routine:<id>`). A start dispatch turns down is
- *   filed as a skipped run with its sentence. Triggered runs are held by no
+ *   filed as a skipped run with its sentence; one no folder of the project
+ *   can take says so to the person, and goes once one can. Triggered runs are held by no
  *   dispatch switch, `max_attempts` or `review_limit`.
  * - **A conversation run** is a trigger on the routine (triggers.ts): the
  *   session already on it, else a fresh one whose first turn is the run;
@@ -105,6 +106,7 @@ import { conditionWords } from "@cawco/core/words/conditions";
 import { checkWords } from "@cawco/core/words/routine-check";
 import { routineToolWords } from "@cawco/core/words/routines";
 import { sessionReviewWords } from "@cawco/core/words/session-review";
+import type { HeldForPlace, PickedPlace } from "@cawco/core/work-place";
 import cronstrue from "cronstrue";
 import { Cron, DateTime, Effect } from "effect";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
@@ -288,9 +290,10 @@ export interface RoutineDeps {
     | "trim"
     | "workItem"
     | "workItemTexts"
+    | "workspacesNamed"
   >;
   /** Starts a run a session does (dispatch.ts `startRun`). */
-  readonly dispatch: Pick<Dispatcher, "startRun">;
+  readonly dispatch: Pick<Dispatcher, "placeNow" | "startRun">;
   /** Whether a project is set up (tasks.ts `isSetUp`): the hub files its own tasks only there. */
   readonly isSetUp: (project: ProjectRow) => boolean;
   readonly lifetime: HubLifetimeShape;
@@ -298,6 +301,8 @@ export interface RoutineDeps {
   readonly machines: () => PlacedMachine[];
   /** Why the project's spend cap holds its work back now, or nothing (project-caps.ts). */
   readonly pauses: (projectId: string) => string | undefined;
+  /** A run was held for a folder, or no longer is: the person's question moves (offers-waiting.ts). */
+  readonly placeHeldMoved: () => void;
   readonly push: Pick<Push, "routine" | "routineMade" | "routineCheckChanged">;
   /** Why the project's spend cap keeps its Caw from waking, or nothing (project-caps.ts). */
   readonly quiets: (projectId: string) => string | undefined;
@@ -414,7 +419,10 @@ const ms = (date: Date | null): number | null => date?.getTime() ?? null;
 const zoneOf = (routine: Pick<RoutineRow, "timeZone">): string =>
   routine.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-const runView = (run: RoutineRunRow): RoutineRunView => ({
+const runViewOf = (
+  run: RoutineRunRow,
+  place: PickedPlace | null
+): RoutineRunView => ({
   id: run.id,
   slot: run.slot,
   attempt: run.attempt,
@@ -428,6 +436,7 @@ const runView = (run: RoutineRunRow): RoutineRunView => ({
   startedAt: run.startedAt.getTime(),
   endedAt: ms(run.endedAt),
   verdict: run.verdict,
+  place,
 });
 
 /** The output contract's first two answers, as every run is told them. */
@@ -550,6 +559,7 @@ export const createRoutines = ({
   lifetime,
   machines,
   pauses,
+  placeHeldMoved,
   push,
   quiets,
   runOnHost,
@@ -560,6 +570,23 @@ export const createRoutines = ({
   workItems,
 }: RoutineDeps) => {
   const store: TaskTriggersDb = db.routines;
+
+  /** A run as its readers see it, with the folder its session ran in and why that one. */
+  const runView = (run: RoutineRunRow): RoutineRunView => {
+    const item = run.workItemId ? db.workItem(run.workItemId) : undefined;
+    const [workspace] = item ? db.workspacesNamed(item.workspaceId) : [];
+    return runViewOf(
+      run,
+      item?.placeReason && workspace
+        ? {
+            machineId: workspace.machineId,
+            path: workspace.repoRoot,
+            reason: item.placeReason,
+            need: item.placeNeed,
+          }
+        : null
+    );
+  };
   /** Sessions whose turn read a conversation run's wake that has no result yet. */
   const armed = new Set<string>();
   /** Delegate sessions doing a run: their words are kept. */
@@ -766,15 +793,38 @@ export const createRoutines = ({
     );
   };
 
-  /** A run skipped before anything started: why, kept on the run; the next waiting event's run goes. */
+  /**
+   * A run skipped before anything started: why, kept on the run; the next
+   * waiting event's run goes. One no folder of the project could take
+   * (`noFolder`) keeps that, and goes once one can ({@link placesMoved}): the
+   * newest slot's, as a missed slot's does, and every event's, which waits
+   * in its routine's queue with the event it is about.
+   */
   const skipRun = (
     routine: RoutineRow,
     run: RoutineRunRow,
-    reason: string
+    reason: string,
+    noFolder?: HeldForPlace
   ): void => {
-    store.setRun(run.id, { state: "skipped", reason, endedAt: new Date() });
-    console.log(`[routines] ${routine.name} (${run.slot}) skipped: ${reason}`);
-    drain(routine.id);
+    const waits = noFolder !== undefined && run.slot.startsWith(EVENT_SLOT);
+    store.setRun(run.id, {
+      state: waits ? "queued" : "skipped",
+      reason,
+      endedAt: waits ? null : new Date(),
+      placeHeld: noFolder?.why ?? null,
+      placeNeed: noFolder?.need ?? null,
+      placeRunsOn: noFolder?.runsOn ?? null,
+    });
+    console.log(
+      `[routines] ${routine.name} (${run.slot}) ${waits ? "waits" : "skipped"}: ${reason}`
+    );
+    if (noFolder) {
+      placeHeldMoved();
+    }
+    // The next one would wait for the same folder.
+    if (!waits) {
+      drain(routine.id);
+    }
   };
 
   /** The brief's first line: the routine, its slot, and its attempt. */
@@ -824,7 +874,7 @@ export const createRoutines = ({
       return started;
     }
     if (started.kind === "skipped") {
-      skipRun(routine, run, started.why);
+      skipRun(routine, run, started.why, started.held);
       return;
     }
     store.setRun(run.id, {
@@ -901,6 +951,10 @@ export const createRoutines = ({
     );
     if (woke.to === "fresh" || woke.to === "owner") {
       runTaken(run, woke);
+      return;
+    }
+    if (woke.to === "lost" && woke.held) {
+      skipRun(routine, run, woke.why, woke.held);
       return;
     }
     const gate = projectGate(routine);
@@ -1270,6 +1324,93 @@ export const createRoutines = ({
         )
       )
     );
+  };
+
+  /**
+   * One run held for a folder, started when one can take it now; else what
+   * holds it now is kept on it, so the person's question says the one that
+   * stands. A conversation's run is talk, which no need of its words holds
+   * (triggers.ts). Read again after its place is, since a machine's return
+   * and a folder's adding may both look at it: it starts once.
+   */
+  const goIfPlaced = async (
+    routine: RoutineRow,
+    run: RoutineRunRow
+  ): Promise<void> => {
+    if (!(routine.taskId && firing(routine))) {
+      return;
+    }
+    const place = await dispatch.placeNow(routine.projectId, routine.taskId);
+    const now = store.run(run.id);
+    if (
+      place instanceof ElysiaStatus ||
+      !now?.placeHeld ||
+      now.state !== run.state
+    ) {
+      return;
+    }
+    if (
+      place.kind === "held" &&
+      !(routine.target === "conversation" && place.held.need)
+    ) {
+      store.setRun(run.id, {
+        placeHeld: place.held.why,
+        placeNeed: place.held.need,
+        placeRunsOn: place.held.runsOn,
+      });
+      return;
+    }
+    if (run.state === "queued") {
+      drain(routine.id);
+      return;
+    }
+    if (projectGate(routine) ?? capGate(routine, Date.now())) {
+      return;
+    }
+    const again = store.setRun(run.id, {
+      state: "starting",
+      reason: null,
+      endedAt: null,
+      startedAt: new Date(),
+      placeHeld: null,
+      placeNeed: null,
+      placeRunsOn: null,
+    });
+    if (again) {
+      fire(routine, again);
+    }
+  };
+
+  /** A project's folders, or the machines they are on, moved: each run held for one is looked at again ({@link goIfPlaced}). */
+  const placesMoved = (projectId: string): void => {
+    for (const run of store.placeHeldRuns(projectId)) {
+      const routine = store.get(run.triggerId);
+      if (routine) {
+        lifetime.fork(
+          "routine run held for a folder",
+          Effect.tryPromise(() =>
+            goIfPlaced(routine, run).then(placeHeldMoved, (error: unknown) =>
+              console.warn(
+                `[routines] ${routine.name} (${run.slot}) still waits for a folder: ${error instanceof Error ? error.message : String(error)}`
+              )
+            )
+          )
+        );
+      }
+    }
+  };
+
+  /** A machine connected, or may run work again: every project with a run held for a folder is looked at. */
+  const machineOnline = (): void => {
+    const waiting = new Set(
+      store.placeHeldRuns().flatMap((run) => {
+        const routine = store.get(run.triggerId);
+        return routine ? [routine.projectId] : [];
+      })
+    );
+    for (const projectId of waiting) {
+      placesMoved(projectId);
+    }
   };
 
   /**
@@ -3716,6 +3857,7 @@ export const createRoutines = ({
     get,
     itemEnded,
     list,
+    machineOnline,
     markMet,
     ofProject,
     ofTask,
@@ -3732,6 +3874,7 @@ export const createRoutines = ({
     setReview,
     start,
     taskMoved,
+    placesMoved,
     tick,
     trimOffered,
     turnEnded,

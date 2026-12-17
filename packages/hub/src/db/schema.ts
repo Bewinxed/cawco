@@ -160,6 +160,7 @@ import type { LimitWindow } from "@cawco/core/usage/types";
 import { USAGE_HARNESSES } from "@cawco/core/usage/types";
 import { STAGES_TEMPLATES } from "@cawco/core/views";
 import { WORK_ITEM_STATES } from "@cawco/core/work-items";
+import { PLACE_HOLDS, PLACE_REASONS, WORK_NEEDS } from "@cawco/core/work-place";
 import type { WorkspaceHolding } from "@cawco/core/workspace/controls";
 import { ITEM_KINDS, PROVIDER_IDS } from "@cawco/providers/provider";
 import { sql } from "drizzle-orm";
@@ -795,6 +796,14 @@ export const projects = sqliteTable("projects", {
   /** The fleet connection whose key signs in to {@link lfsUrl}, by name; set with it. */
   lfsConnection: text("lfs_connection"),
   /**
+   * A folder a session named for the project (`project_create`,
+   * `project_from_session`), which is no place of it until the person adds
+   * it: the place question opens on it (offers-waiting.ts). Null once the
+   * project has a folder, or when none was named.
+   */
+  suggestedMachineId: machineColumn("suggested_machine_id"),
+  suggestedPath: text("suggested_path").$type<PlacePath>(),
+  /**
    * The area it sits in (`areas`), one at most: it takes the area's settings
    * wherever it sets none. Null: none; deleting the area sets it null, and a
    * forget keeps it with the row.
@@ -826,7 +835,9 @@ export const queuedTaskStarts = sqliteTable(
     parentInstanceId: sessionColumn("parent_instance_id"),
     /**
      * Why it waits: `cap`, the project runs `max_attempts` already; `owns`,
-     * a live work item owns files this attempt's task owns too.
+     * a live work item owns files this attempt's task owns too; `place`, no
+     * folder of the project can take it yet (work-place.ts), and the person
+     * is asked for one (offers-waiting.ts).
      */
     why: storedEnum(QueuedStartWhySchema)("why").notNull().default("cap"),
     /**
@@ -855,6 +866,10 @@ export const queuedTaskStarts = sqliteTable(
      * view says why, until a later start or move of its task replaces it.
      */
     askedUnread: text("asked_unread"),
+    /** On `place`: what the work needs that no folder's machine has, as the model read it; null for none. */
+    placeNeed: storedEnum(z.enum(WORK_NEEDS))("place_need"),
+    /** On `place`: the `runs_on` it was held under, its task's or its project's; null for none. */
+    placeRunsOn: text("place_runs_on"),
     queuedAt: stampedNow("queued_at"),
   },
   (table) => [primaryKey({ columns: [table.projectId, table.taskId] })]
@@ -2048,6 +2063,15 @@ export const workItems = sqliteTable(
      * found by the item alone, whatever becomes of its session.
      */
     projectId: projectColumn("project_id"),
+    /**
+     * What decided the folder it runs in, among the project's (work-place.ts
+     * `chosen`): its workspace says which. Null for one no rule placed (a
+     * follow-up in a workspace, a delegate cut from its parent's folder) and
+     * for every item from before the hub kept it.
+     */
+    placeReason: storedEnum(z.enum(PLACE_REASONS))("place_reason"),
+    /** On `need`: the need that decided. */
+    placeNeed: storedEnum(z.enum(WORK_NEEDS))("place_need"),
     /**
      * Whose work it is (Caw on / Caw off): `you` when it began with
      * the person's words, whoever carries it out (a session's ask, an attempt
@@ -6649,6 +6673,16 @@ export const taskRuns = sqliteTable(
      * Null for a run no check woke.
      */
     checkInput: text("check_input"),
+    /**
+     * Skipped because no folder of the project could take it: the person is
+     * asked for one (offers-waiting.ts), and the newest such run goes once
+     * a folder can (routines.ts `placesChanged`). Null for every other run.
+     */
+    placeHeld: storedEnum(z.enum(PLACE_HOLDS))("place_held"),
+    /** With {@link placeHeld}: the need no folder's machine has; null for none. */
+    placeNeed: storedEnum(z.enum(WORK_NEEDS))("place_need"),
+    /** With {@link placeHeld}: the `runs_on` it was held under; null for none. */
+    placeRunsOn: text("place_runs_on"),
   },
   (table) => [
     uniqueIndex("task_runs_slot").on(

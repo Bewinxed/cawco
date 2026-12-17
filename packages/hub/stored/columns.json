@@ -2009,6 +2009,9 @@
       "at": {
         "type": "number"
       },
+      "cores": {
+        "type": "number"
+      },
       "items": {
         "type": "array",
         "items": {
@@ -2089,6 +2092,9 @@
             "id"
           ]
         }
+      },
+      "memoryGib": {
+        "type": "number"
       }
     },
     "required": [
@@ -12761,11 +12767,24 @@
       "event"
     ]
   },
+  "queued_task_starts.place_need": {
+    "type": "string",
+    "enum": [
+      "apple",
+      "linux",
+      "containers",
+      "browser",
+      "office",
+      "signed-in",
+      "power"
+    ]
+  },
   "queued_task_starts.why": {
     "type": "string",
     "enum": [
       "cap",
-      "owns"
+      "owns",
+      "place"
     ]
   },
   "queued_work_items.request": {
@@ -14768,6 +14787,27 @@
       "cancelled"
     ]
   },
+  "task_runs.place_held": {
+    "type": "string",
+    "enum": [
+      "none",
+      "unfit",
+      "away",
+      "gone"
+    ]
+  },
+  "task_runs.place_need": {
+    "type": "string",
+    "enum": [
+      "apple",
+      "linux",
+      "containers",
+      "browser",
+      "office",
+      "signed-in",
+      "power"
+    ]
+  },
   "task_runs.state": {
     "type": "string",
     "enum": [
@@ -15413,6 +15453,30 @@
         "type": "string",
         "const": "kept"
       }
+    ]
+  },
+  "work_items.place_need": {
+    "type": "string",
+    "enum": [
+      "apple",
+      "linux",
+      "containers",
+      "browser",
+      "office",
+      "signed-in",
+      "power"
+    ]
+  },
+  "work_items.place_reason": {
+    "type": "string",
+    "enum": [
+      "named",
+      "need",
+      "only",
+      "account",
+      "near",
+      "main",
+      "first"
     ]
   },
   "work_items.state": {

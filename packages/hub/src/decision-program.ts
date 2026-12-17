@@ -963,6 +963,64 @@ export const refiledStatements = (
     .join("\n");
 };
 
+/**
+ * The statements of `program` that list the Decision of card `cardId`, each
+ * without it, as a revision merges them: the card, and what only it named,
+ * leaves the page. "" when the program asks no such card.
+ */
+export const withoutCardStatements = (
+  program: string,
+  cardId: string
+): string => {
+  const statements = new Map(
+    split(tokenize(program)).map((statement) => [
+      statement.id,
+      parseExpression(statement.tokens),
+    ])
+  );
+  /** `node` through the statements it names. */
+  const resolved = (
+    node: ASTNode | undefined,
+    seen = 0
+  ): ASTNode | undefined =>
+    node?.k === "Ref" && seen < statements.size
+      ? resolved(statements.get(node.n), seen + 1)
+      : node;
+  const isCard = (node: ASTNode): boolean => {
+    const own = resolved(node);
+    const ownId = own?.k === "Comp" ? resolved(own.args[0]) : undefined;
+    return (
+      own?.k === "Comp" &&
+      own.name === "Decision" &&
+      ownId?.k === "Str" &&
+      ownId.v === cardId
+    );
+  };
+  /** `node` with no list in it holding the card; the same node when none does. */
+  const without = (node: ASTNode): ASTNode => {
+    if (node.k === "Arr") {
+      const els = node.els.filter((el) => !isCard(el)).map(without);
+      return els.length < node.els.length ||
+        els.some((el, at) => el !== node.els[at])
+        ? { ...node, els }
+        : node;
+    }
+    if (node.k !== "Comp") {
+      return node;
+    }
+    const args = node.args.map(without);
+    return args.some((arg, at) => arg !== node.args[at])
+      ? { ...node, args }
+      : node;
+  };
+  return [...statements]
+    .flatMap(([id, node]) => {
+      const now = without(node);
+      return now === node ? [] : [`${id} = ${printed(now)}`];
+    })
+    .join("\n");
+};
+
 /** What a revision changed, by statement name: new ones, rewritten ones, and those it dropped (unreachable now). */
 export interface StatementChange {
   added: string[];

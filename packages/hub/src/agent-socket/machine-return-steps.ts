@@ -34,6 +34,8 @@ export type MachineReturnContext = Pick<
   | "decideCustody"
   | "delegateWaits"
   | "dispatcher"
+  | "offersWaiting"
+  | "routines"
   | "endSession"
   | "escalateRoutedAsks"
   | "fleetSyncs"
@@ -157,8 +159,11 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
         Effect.tryPromise(() => triggers.machineOnline(message.machineId))
       );
     }
-    // A delegate that waited for owned files may start on it now.
+    // A delegate that waited for owned files or a folder may start on it
+    // now, as may a routine's run; the person's question says what still waits.
     ctx.workItems.resumeQueued();
+    ctx.routines.machineOnline();
+    ctx.offersWaiting.changed();
   };
 
   const checkoutsLearned = (ret: MachineReturn): void => {
