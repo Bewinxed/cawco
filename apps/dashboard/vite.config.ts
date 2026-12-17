@@ -301,7 +301,7 @@ const runningVersion = (): Plugin => ({
  * - a Svelte component's `<style>`, which the compiler emits unlayered:
  *   svelte-sonner 1.2.3 (Toaster.svelte), vaul-svelte 1.0.0-next.7
  *   (components/drawer/drawer.svelte), bits-ui 2.19.5
- *   (select/components/select-viewport.svelte) and @xyflow/svelte 1.7.0 (its
+ *   (select/components/select-viewport.svelte) and @xyflow/svelte 2.1.0 (its
  *   A11yDescriptions, selection and edge-label components);
  * - a stylesheet a component imports from its script: Event Calendar 5.16.0
  *   (src/Calendar.svelte: `import './styles/index.css'`) and PhotoSwipe 5.4.4

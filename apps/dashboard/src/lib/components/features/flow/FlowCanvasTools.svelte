@@ -13,6 +13,7 @@
     easeInOut,
     motionOk,
   } from "#lib/platform/motion/curves.svelte.js";
+  import { FIT } from "./fit";
 
   let {
     zoom,
@@ -63,7 +64,7 @@
       framer();
       return;
     }
-    fitView({ padding: 0.2, ...glide() });
+    fitView({ padding: FIT.padding, ...glide() });
   };
   const zoomBy = (step: typeof zoomIn) => {
     onzoom();

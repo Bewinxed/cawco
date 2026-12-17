@@ -60,7 +60,6 @@
   import FlowZoomTracker from "#lib/components/features/flow/FlowZoomTracker.svelte";
   import { FIT, fitPadding, MOVES } from "#lib/components/features/flow/fit.js";
   import { numberOf } from "#lib/platform/motion/curves.svelte.js";
-  import { theme } from "#lib/theme.svelte.js";
   import { browser } from "$app/env";
   import { layoutWhole } from "./layout";
   import MachineNode from "./MachineNode.svelte";
@@ -428,7 +427,6 @@
       >
         <SvelteFlow
           aria-label={words.wholeMap(review.name)}
-          colorMode={theme.current}
           deleteKey={null}
           elementsSelectable={false}
           {edgeTypes}

@@ -1,6 +1,12 @@
+/** A fit leaves a twelfth of the canvas clear on each side, so the canvas is this many times the graph. */
+export const FIT_ROOM = 12 / 10;
+
 /** How every fit of a graph canvas frames it: the first, a refit, the tool. */
 // @limit measured: a fit never draws a graph past its natural size, 100%
-export const FIT = { padding: 0.2, maxZoom: 1 } as const;
+export const FIT = {
+  padding: `${100 / 12}%`,
+  maxZoom: 1,
+} as const;
 
 /**
  * How every graph canvas moves (a project's Canvas, the whole set): how far

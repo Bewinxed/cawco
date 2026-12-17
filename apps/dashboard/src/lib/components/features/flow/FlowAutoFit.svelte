@@ -50,9 +50,11 @@
     insets?: { top: number; bottom: number };
   } = $props();
   const { fitView, getZoom, setCenter } = useSvelteFlow();
-  /** A fit held at `minZoom` (the whole too big for it): centred on the focus instead. */
+  /** A fit held at `minZoom` (the whole too big for it): centred on the focus instead. One the person moved out of (`fitted` false) leaves the view where he has it. */
   const onFocus = async (fitted: Promise<boolean>, duration = 0) => {
-    await fitted;
+    if (!(await fitted)) {
+      return;
+    }
     const at = focus?.();
     if (at && minZoom !== undefined && getZoom() <= minZoom + 0.001) {
       await setCenter(at.x, at.y, { zoom: minZoom, duration });

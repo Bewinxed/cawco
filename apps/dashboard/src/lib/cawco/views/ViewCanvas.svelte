@@ -28,11 +28,10 @@
   import FlowCanvasTools from "#lib/components/features/flow/FlowCanvasTools.svelte";
   import FlowPinch from "#lib/components/features/flow/FlowPinch.svelte";
   import FlowZoomTracker from "#lib/components/features/flow/FlowZoomTracker.svelte";
-  import { FIT, MOVES } from "#lib/components/features/flow/fit.js";
+  import { FIT, FIT_ROOM, MOVES } from "#lib/components/features/flow/fit.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { numberOf } from "#lib/platform/motion/curves.svelte.js";
-  import { theme } from "#lib/theme.svelte.js";
   import TaskCanvasFit from "./canvas/TaskCanvasFit.svelte";
   import TaskEdgeLine from "./canvas/TaskEdgeLine.svelte";
   import TaskNode from "./canvas/TaskNode.svelte";
@@ -125,11 +124,10 @@
     if (!(canvasWidth && canvasHeight && extent.width && extent.height)) {
       return 0;
     }
-    const room = 1 + FIT.padding;
     return Math.min(
       FIT.maxZoom,
-      canvasWidth / (extent.width * room),
-      canvasHeight / (extent.height * room)
+      canvasWidth / (extent.width * FIT_ROOM),
+      canvasHeight / (extent.height * FIT_ROOM)
     );
   }
 
@@ -238,7 +236,6 @@
   </svg>
   {#if mounted}
     <SvelteFlow
-      colorMode={theme.current}
       deleteKey={null}
       {edgeTypes}
       elementsSelectable={false}
