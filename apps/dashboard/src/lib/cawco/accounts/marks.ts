@@ -95,8 +95,11 @@ const SOURCES: Record<string, string> = {
 export interface Mark {
   /** The logo as it ships, sized to its box; null when it is drawn in one ink. */
   logo: string | null;
-  /** The silhouette as a CSS mask image. */
-  mask: string;
+  /**
+   * The silhouette in `currentColor`, as inline SVG source whose ids all
+   * start with `id`, one element's own.
+   */
+  silhouette: (id: string) => string;
 }
 
 const PAINT = /(fill|stroke|stop-color)="([^"]+)"/gu;
@@ -104,6 +107,8 @@ const HEX = /^[\da-f]{3}$|^[\da-f]{6}$/iu;
 const HEX6 = /^[\da-f]{6}$/iu;
 const SVG_PARTS = /<svg[^>]*viewBox="([^"]+)"[^>]*>([\s\S]*)<\/svg>/u;
 const BOX_SPLIT = /[\s,]+/u;
+/** An id in a mark's source, where it is given and where it is read. */
+const IDS = /\bid="|url\(#|href="#/gu;
 
 /** A colour's lightness, 0 to 1, for the hex and named inks marks use. */
 function lightness(colour: string): number | null {
@@ -165,12 +170,15 @@ export function markOf(provider: string): Mark | null {
       : `${attr}="${cuts && white(colour) ? "#000" : "#fff"}"`
   );
   const [x, y, w, h] = box.split(BOX_SPLIT).map(Number);
-  const masked = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box}"><defs><mask id="m" maskUnits="userSpaceOnUse" x="${x}" y="${y}" width="${w}" height="${h}"><g fill="#fff">${silhouette}</g></mask></defs><rect x="${x}" y="${y}" width="${w}" height="${h}" mask="url(#m)"/></svg>`;
   const mark: Mark = {
     logo: paints.some(chromatic)
       ? `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box}" width="100%" height="100%">${body}</svg>`
       : null,
-    mask: `url("data:image/svg+xml,${encodeURIComponent(masked)}")`,
+    // Drawn in place, never as an SVG image (a mask's url): one loaded empties
+    // WebKit's font cache, and the next restyle of the root goes over the
+    // whole page (scripts/lint/design/svg-image.mjs).
+    silhouette: (id) =>
+      `<svg viewBox="${box}" width="100%" height="100%"><mask id="${id}" maskUnits="userSpaceOnUse" x="${x}" y="${y}" width="${w}" height="${h}"><g fill="#fff">${silhouette.replace(IDS, (start) => `${start}${id}-`)}</g></mask><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="currentColor" mask="url(#${id})"/></svg>`,
   };
   marks.set(provider, mark);
   return mark;

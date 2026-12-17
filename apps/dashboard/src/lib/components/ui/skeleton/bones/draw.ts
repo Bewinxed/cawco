@@ -155,7 +155,7 @@ export interface Item {
   h: string;
   /** Its height at the layer's first width, px: a glyph row's size. */
   hpx: number;
-  /** A mark: the line icon drawn. */
+  /** A mark: the line icon drawn, its path. */
   icon?: string;
   kind: Kind;
   /** A well: the pattern drawn. */
@@ -196,15 +196,24 @@ export interface Drawing {
   natural: number;
 }
 
+/** A mark's line icons, each its one path in a 24-unit box, drawn as a stroke of the bone's ink (skeleton-of.svelte). */
 const ICONS = [
-  "folder",
-  "document",
-  "chip",
-  "person",
-  "globe",
-  "tesseract",
-  "terminal",
-  "key",
+  // A folder.
+  "M3 7.5a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
+  // A document.
+  "M7 3h7l4 4v14H7zM14 3v4h4M9.5 12h6M9.5 15.5h6",
+  // A chip.
+  "M8 8h8v8H8zM10 4v4M14 4v4M10 16v4M14 16v4M4 10h4M4 14h4M16 10h4M16 14h4",
+  // A person.
+  "M8.2 8.5a3.8 3.8 0 1 0 7.6 0a3.8 3.8 0 1 0-7.6 0zM4.5 20.5a7.5 7.5 0 0 1 15 0",
+  // A globe.
+  "M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0zM3.5 12h17M12 3.5c3 2.6 3 14.4 0 17c-3-2.6-3-14.4 0-17z",
+  // A tesseract.
+  "M5 5h14v14H5zM9 9h6v6H9zM5 5l4 4M19 5l-4 4M5 19l4-4M19 19l-4-4",
+  // A terminal.
+  "M3.5 5h17v14h-17zM7 10l3 2.5L7 15M12.5 15.5h4.5",
+  // A key.
+  "M4 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0zM12 12h9M17 12v3.5M20 12v2.5",
 ] as const;
 
 const PATTERNS = [

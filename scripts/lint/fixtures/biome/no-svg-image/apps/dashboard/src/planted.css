@@ -1,0 +1,18 @@
+/* Planted: an SVG data URL in a mask, in a ground and in a custom property,
+   and an SVG file's address; then what the rule allows. */
+.planted {
+  mask: url("data:image/svg+xml,%3Csvg/%3E") center / contain no-repeat;
+  background-image: url("./planted.svg");
+  list-style-image: url(/icons/planted.svg?v=2);
+}
+
+.planted-art {
+  --planted-art: url("data:image/svg+xml;base64,PHN2Zy8+");
+}
+
+.allowed {
+  mask: url("data:image/png;base64,iVBORw0KGgo=") center / contain no-repeat;
+  mask-image: linear-gradient(to right, transparent, var(--color-tx));
+  background-image: url("./svg-sheet.png");
+  clip-path: url(#planted);
+}

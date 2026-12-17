@@ -52,6 +52,7 @@ import {
   unknownClasses,
 } from "./shadcn.mjs";
 import { shadowsFromLadder, shadowsInScriptCss } from "./shadows.mjs";
+import { svgImages } from "./svg-image.mjs";
 import { readsContexts, toolingContexts } from "./tooling-context.mjs";
 import { tooltipProviderAtRoot } from "./tooltip-provider.mjs";
 import { typedPropertyReads } from "./typed-property-read.mjs";
@@ -351,6 +352,13 @@ function optionsFor(rule, file) {
     case "house/no-recipe-outside-kit":
     case "house/one-chip":
       return { file };
+    case "house/no-svg-image":
+      // The product's own drawings: a fixture's picture stands for one a
+      // person or a site gave.
+      return file.startsWith(LINT_FIXTURES) ||
+        isFeatureCode(`apps/dashboard/${file}`)
+        ? {}
+        : null;
     case "house/one-primary":
       // The product's surfaces, and the planted mistakes; a states file's
       // frames and the board's specimens draw a primary each on purpose.
@@ -406,6 +414,7 @@ const FIND = {
   "house/no-scroll-into-view": scrollIntoViews,
   "house/no-render-dom-read": renderDomReads,
   "house/no-clip-with-move": clipWithMove,
+  "house/no-svg-image": svgImages,
   "house/click-stop-follows-link": clickStops,
   "house/no-raw-class-values": rawClassValues,
   "house/mono-in-code-role": monoInCodeRole,

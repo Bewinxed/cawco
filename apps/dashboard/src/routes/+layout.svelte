@@ -41,6 +41,13 @@
   );
 </script>
 
+<!-- Svelte listens on the document for each kind of event a component
+     hears, from when its module loads, and the first listener there of a
+     pointer, touch or wheel kind restyles the whole page in WebKit, where it
+     hit-tests by region (Document::invalidateEventListenerRegions). The rest
+     are heard from the page's start; `pointerout` came with the composer, as
+     the first session opened, so it is held here from the start too. -->
+<svelte:document onpointerout={() => undefined} />
 <!-- The screen's edges, in the page's own top and bottom colours, before
      anything a route draws: straight in the body, so no transformed box
      ever holds them. -->

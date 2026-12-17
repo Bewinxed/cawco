@@ -224,3 +224,11 @@ scripts/lint/fixtures/design/planted-keyed-position.svelte:3:18 house/keyed-posi
 scripts/lint/fixtures/design/planted-keyed-position.svelte:8:15 house/keyed-position
 scripts/lint/fixtures/design/planted-keyed-position.svelte:8:44 house/keyed-position
 scripts/lint/fixtures/design/planted-keyed-position.svelte:12:18 house/keyed-position
+scripts/lint/fixtures/design/planted-svg-image.svelte:7:3 house/no-svg-image
+scripts/lint/fixtures/design/planted-svg-image.svelte:11:21 house/no-svg-image
+scripts/lint/fixtures/design/planted-svg-image.svelte:12:19 house/no-svg-image
+scripts/lint/fixtures/design/planted-svg-image.svelte:13:24 house/no-svg-image
+scripts/lint/fixtures/design/planted-svg-image.svelte:14:16 house/no-svg-image
+scripts/lint/fixtures/design/planted-svg-image.svelte:19:13 house/no-svg-image
+scripts/lint/fixtures/design/planted-svg-image.svelte:21:11 house/no-svg-image
+scripts/lint/fixtures/design/planted-svg-image.svelte:21:11 design/no-arbitrary-values
