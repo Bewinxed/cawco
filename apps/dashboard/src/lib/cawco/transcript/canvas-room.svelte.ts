@@ -38,7 +38,12 @@ import { unhandled } from "@cawco/core/unhandled";
 import { tick } from "svelte";
 import { failureClause as errorOf } from "#lib/platform/hub-read.js";
 import { CURVE, dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
-import { integrate, type Sample, spring } from "#lib/platform/motion/spring.js";
+import {
+  integrate,
+  Release,
+  type Sample,
+  spring,
+} from "#lib/platform/motion/spring.js";
 import {
   type CanvasExport,
   canvasSent,
@@ -79,13 +84,6 @@ const FLOOR = 0.4;
  * from WWDC 2018 "Designing Fluid Interfaces".
  */
 const PROJECT = 0.998 / (1 - 0.998) / 1000;
-/**
- * How long the pointer may stand still before it lets go and still carry
- * its last speed, ms: past it the release carries nothing and the edge
- * stays where it was let go. Our call: six frames at 60Hz, past any gap
- * between a moving finger's events.
- */
-const STILL_MS = 100;
 /** A keyboard step of the grab, px. */
 const KEY_STEP = 25;
 /** How often a send reads the hub's export again while it waits for the page's count, ms (the app's). */
@@ -203,13 +201,10 @@ export class CanvasRoom {
     /** The pointer at the press. */
     x: number;
     y: number;
-    /** The size at the press. */
+    /** The size the hand held at the press. */
     from: Size;
-    lastX: number;
-    lastY: number;
-    lastAt: number;
-    /** The size's speed, px/s: taller and wider are positive. */
-    v: Size;
+    /** The size's speed under the hand: taller and wider are positive. */
+    hand: Record<keyof Size, Release>;
   } | null = null;
 
   constructor(parts: RoomParts) {
@@ -400,6 +395,7 @@ export class CanvasRoom {
       run.cancel();
     }
     this.#runs = [];
+    this.#drag = null;
     this.#stopSettle(false);
   }
 
@@ -917,7 +913,13 @@ export class CanvasRoom {
   ): void {
     const sizes = this.#sizes;
     const slot = this.#parts.slot();
-    if (!(sizes && slot && this.up) || this.#runs.length > 0) {
+    // One press has the canvas: a second finger, or another button, is no one's.
+    if (
+      !(sizes && slot && this.up) ||
+      this.#runs.length > 0 ||
+      this.#drag ||
+      event.button !== 0
+    ) {
       return;
     }
     event.preventDefault();
@@ -925,20 +927,27 @@ export class CanvasRoom {
     // A settle caught mid-way is taken from where it stands.
     this.#stopSettle(true);
     this.#shape?.unsettle();
-    this.#drag = {
+    const caught = this.#sizes ?? sizes;
+    const size = this.#size(caught);
+    const drag = {
       handle,
       id: event.pointerId,
       x: event.clientX,
       y: event.clientY,
-      from: this.#size(sizes),
-      lastX: event.clientX,
-      lastY: event.clientY,
-      lastAt: event.timeStamp,
-      v: { h: 0, s: 0 },
+      from: {
+        h: this.#handAt("h", size.h, caught),
+        s: this.#handAt("s", size.s, caught),
+      },
+      hand: { h: new Release(), s: new Release() },
     };
+    this.#drag = drag;
+    this.#handDrew(event.timeStamp);
     const target = event.currentTarget;
     const move = (e: PointerEvent) => this.#grabMove(e);
     const up = (e: PointerEvent) => {
+      if (e.pointerId !== drag.id) {
+        return;
+      }
       target.removeEventListener("pointermove", move);
       target.removeEventListener("pointerup", up);
       target.removeEventListener("pointercancel", up);
@@ -986,6 +995,24 @@ export class CanvasRoom {
     return bound + Math.sign(past) * reach;
   }
 
+  /** The size of the hand the canvas is drawn at `value` for: a settle caught past a bound goes on from there. */
+  #handAt(dim: keyof Size, value: number, sizes: Sizes): number {
+    const { min, max } = this.#bounds(dim, sizes);
+    const bound = Math.min(max, Math.max(min, value));
+    return bound + (value - bound) / RUBBER;
+  }
+
+  /** The size the hand has drawn, at `t` ms. */
+  #handDrew(t: number): void {
+    const drag = this.#drag;
+    const sizes = this.#sizes;
+    if (drag && sizes) {
+      const size = this.#size(sizes);
+      drag.hand.h.push(size.h, t);
+      drag.hand.s.push(size.s, t);
+    }
+  }
+
   /**
    * The top grab moves the height by the pointer's travel up; a corner the
    * height so, and the spread by its travel outward, so the width moves by
@@ -998,17 +1025,6 @@ export class CanvasRoom {
       return;
     }
     const out = SPREADS[drag.handle];
-    const dt = event.timeStamp - drag.lastAt;
-    if (dt > 0) {
-      // The size's speed, px/s: up is taller, outward is wider.
-      drag.v = {
-        h: (-(event.clientY - drag.lastY) / dt) * 1000,
-        s: ((out * (event.clientX - drag.lastX)) / dt) * 1000,
-      };
-    }
-    drag.lastX = event.clientX;
-    drag.lastY = event.clientY;
-    drag.lastAt = event.timeStamp;
     this.#write({
       h: this.#follow("h", drag.from.h - (event.clientY - drag.y), sizes),
       s:
@@ -1020,6 +1036,7 @@ export class CanvasRoom {
               sizes
             ),
     });
+    this.#handDrew(event.timeStamp);
   }
 
   /** Writes the canvas at `size` this frame: the slot, the shape, the cut. */
@@ -1044,20 +1061,20 @@ export class CanvasRoom {
   #grabUp(event: PointerEvent): void {
     const drag = this.#drag;
     const sizes = this.#sizes;
-    this.#drag = null;
     if (!(drag && sizes) || event.pointerId !== drag.id) {
       return;
     }
+    this.#drag = null;
     const now = this.#size(sizes);
     const corner = SPREADS[drag.handle] !== 0;
-    // A pointer held still before it lets go carries nothing.
-    const still = event.timeStamp - drag.lastAt > STILL_MS;
-    const v = still
-      ? { h: 0, s: 0 }
-      : { h: drag.v.h, s: corner ? drag.v.s : 0 };
+    // No fling where the reader asked for less motion: it stays where it was
+    // let go, within its bounds.
+    const speed = (dim: keyof Size) =>
+      motionOk.current ? drag.hand[dim].velocity(event.timeStamp) * 1000 : 0;
+    const v = { h: speed("h"), s: speed("s") };
     const land = (dim: keyof Size) => {
       const { min, max } = this.#bounds(dim, sizes);
-      return Math.min(max, Math.max(min, now[dim] + v[dim] * PROJECT * 1000));
+      return Math.min(max, Math.max(min, now[dim] + v[dim] * PROJECT));
     };
     const target = { h: land("h"), s: corner ? land("s") : now.s };
     this.#chosen = target.h;

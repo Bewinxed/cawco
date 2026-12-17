@@ -412,11 +412,15 @@ export class ComposerRecall {
     return fitted;
   };
 
-  /** Back to the draft, the caret where it was, so a key typed lands there. */
+  /**
+   * Back to the draft, the caret where it was, so a key typed lands there. A
+   * held wheel leaves the field alone: a caret set in it focuses it, and the
+   * pill takes no hold while the field is written in.
+   */
   recallBack = (): void => {
     this.deckOut();
     this.wheeling = false;
-    if (this.recall && this.#parts.field()) {
+    if (this.recall?.keys && this.#parts.field()) {
       this.#parts.mentionField()?.select(...this.recall.caret);
     }
   };
