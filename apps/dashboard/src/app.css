@@ -688,6 +688,8 @@
        top-centre), fading and moving over --duration-slow on --ease-out. The
        toast is marked `data-entering` for that length (sonner.svelte).
      - The stack closing up or making room: --duration-base on --ease-in-out.
+     - A toast a finger let go short of leaving (`data-returning`, also
+       sonner.svelte): --duration-base on --ease-out, away at once.
      - Exit: toward the edge it came from (sonner's own direction) over
        --duration-base on --ease-out, inside sonner's 200ms before unmount; a toast
        swiped away leaves the way the finger threw it, on the same timing.
@@ -718,6 +720,13 @@
     transition:
       transform var(--duration-slow) var(--ease-out),
       opacity var(--duration-slow) var(--ease-out),
+      box-shadow var(--duration-fast) var(--ease-out);
+  }
+  [data-sonner-toaster]
+    [data-sonner-toast][data-returning]:not([data-swiping="true"]) {
+    transition:
+      transform var(--duration-base) var(--ease-out),
+      opacity var(--duration-base) var(--ease-out),
       box-shadow var(--duration-fast) var(--ease-out);
   }
   [data-sonner-toaster]
