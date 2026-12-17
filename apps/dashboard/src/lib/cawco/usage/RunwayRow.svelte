@@ -36,7 +36,7 @@
   } = $props();
 </script>
 
-<span class="flex min-h-row-compact w-full min-w-0 items-center gap-space-3">
+<span class="flex min-h-row-compact w-full min-w-0 items-center gap-items">
   {#if lanes.length > 0}
     <span class="min-w-0 flex-1"
       ><DotLanes

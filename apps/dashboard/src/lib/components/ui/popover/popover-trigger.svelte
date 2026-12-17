@@ -18,7 +18,9 @@
    * - `strip-home`: the phone home's usage strip, one control one height
    *   whatever it says, painting its own ground under the pointer or open
    *   (`ring-ground-*`, the dials' reserve notch).
-   * - `runway`: the sidebar's usage row, as tall as its lanes.
+   * - `runway`: the sidebar's usage row, as tall as its lanes with a notch
+   *   over and under them (`--spacing-runway-row`), a row of the rail's that
+   *   runs to its edges on its inset (`row-inset`).
    * - `meter`: the composer's context meter, a glyph and its figure;
    *   `warning-9`, `data-critical` and `data-compacting` take their inks.
    * - `mark`: a status mark or badge that opens what it reports
@@ -44,7 +46,7 @@
         count:
           "pressable type-code num h-icon-16 min-w-icon-16 overflow-visible px-space-1 text-tx leading-none",
         runway:
-          "press-tint flex w-full items-center rounded-sm px-space-2 py-space-1 text-start text-tx transition-[background-color] duration-(--duration-fast) ease-out hover:bg-ui hover:ring-ground-ui aria-expanded:bg-ui aria-expanded:ring-ground-ui",
+          "press-tint row-inset flex min-h-runway-row items-center rounded-sm text-start text-tx transition-[background-color] duration-(--duration-fast) ease-out hover:bg-ui hover:ring-ground-ui aria-expanded:bg-ui aria-expanded:ring-ground-ui",
         "strip-home":
           "press-tint flex h-14 items-center rounded-sm px-space-4 text-start text-tx transition-[background-color] duration-(--duration-fast) ease-out hover:bg-ui hover:ring-ground-ui aria-expanded:bg-ui aria-expanded:ring-ground-ui",
         mark: "pressable inline-flex rounded-xs",

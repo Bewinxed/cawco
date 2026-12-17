@@ -41,16 +41,16 @@
   >
 {/snippet}
 
-<div class="flex flex-col gap-space-4">
+<div class="flex flex-col gap-groups">
   {#if accounts.length > 0}
-    <section class="flex flex-col gap-space-3">
+    <section class="flex flex-col gap-items">
       <h3 class="type-meta text-tx-2">{usageMeterWords.turns}</h3>
       <ul
-        class="rows-grid gap-x-space-4 gap-y-space-4"
+        class="rows-grid gap-x-items gap-y-items"
         style:--row-cols="minmax(0, 1fr) auto"
       >
         {#each accounts as one (one.ring.id)}
-          <li class="row-cells gap-y-space-1" data-account={one.ring.id}>
+          <li class="row-cells gap-y-inside" data-account={one.ring.id}>
             {@render line(one.name, turnFact(one, spans, now))}
             <span class="col-span-2"
               ><DotLanes
@@ -74,7 +74,7 @@
     </section>
   {/if}
   {#if limits.gap}
-    <div class="flex flex-col items-start gap-space-3">
+    <div class="flex flex-col items-start gap-items">
       <p class="type-body">{limits.gap.reason}</p>
       {#if limits.gap.signIn}
         <Button
@@ -89,7 +89,7 @@
   {/if}
   {#if limits.plans.length > 0}
     <ul
-      class="rows-grid gap-x-space-4 gap-y-space-2"
+      class="rows-grid gap-x-items gap-y-items"
       style:--row-cols="minmax(0, 1fr) auto"
     >
       {#each limits.plans as plan (plan.ring.id)}
