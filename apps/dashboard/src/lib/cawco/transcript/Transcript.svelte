@@ -586,7 +586,10 @@
      nothing measures, mounted the screen above the view at `ROW_ESTIMATE`
      a row (35-80 rows a switch, never measured, kept while away); shown
      again, the bones were built and measured afresh. A pane put away runs
-     no loop (`data-offscreen`, design.css). -->
+     no loop (`data-offscreen`, design.css). The room stands above the
+     screen a conversation opens on, so the server draws its room and none
+     of its bones (`deferred`): drawn there at every captured width, they
+     were 1.9 MB of the page's 2.6 MB. -->
 {#snippet olderRoom(held: number)}
   <div
     data-slot="older-room"
@@ -597,6 +600,7 @@
       <div class="sticky bottom-0">
         <SkeletonOf
           bones={transcriptTurnsBones}
+          deferred
           grid="grid grid-cols-1"
           label={waitWords.transcript}
           loading
