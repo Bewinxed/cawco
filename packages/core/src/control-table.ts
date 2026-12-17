@@ -122,6 +122,8 @@ import type {
   CustodyRow,
   FleetMcpChange,
   FleetMcpTakeAnswer,
+  FolderChanges,
+  FolderFileSides,
   GitChanges,
   MessagesAsk,
   PermissionModeSet,
@@ -333,9 +335,14 @@ interface ControlTable {
   fleetMcpHeal: Entry<[names?: string[] | null], FleetMcpTakeAnswer>;
   fleetSettings: Unread<[]>;
   fleetStatus: Unread<[]>;
+  folderChanges: Entry<[dir: string], FolderChanges>;
   folderCommands: Entry<
     [cwd: string, account?: string | null, model?: string | null],
     SupportedCommands
+  >;
+  folderFileSides: Entry<
+    [dir: string, base: string, path: string, from: string | null],
+    FolderFileSides
   >;
   folderLook: Entry<[asked: FolderLookAsk], FolderLook>;
   folderMoveCopy: Entry<[ask: FolderMoveCopyAsk], FolderMoveCopied>;
