@@ -116,33 +116,6 @@ function ghostOf(before: PaneNode, now: PaneNode): Ghost | null {
   return changes.size > 0 ? { tree: before, changes } : null;
 }
 
-/** What was last drawn, to tell what a change took away. */
-let was: PaneNode | null = null;
-let held: Ghost | null = null;
-let released = $state(0);
-let letGo = 0;
-/** The branches whose boxes have run to where they were going. */
-const done = new Set<string>();
-
-const ghost = $derived.by((): Ghost | null => {
-  // The grid draws the tree again once the ghost is let go.
-  if (released !== letGo) {
-    letGo = released;
-    held = null;
-  }
-  if (!browser) {
-    return null;
-  }
-  const now = snapshot(workspace.root);
-  const before = was;
-  was = now;
-  if (before && motionOk.current && signature(before) !== signature(now)) {
-    held = ghostOf(before, now);
-    done.clear();
-  }
-  return held;
-});
-
 /** What the tree is made of, in order: a change of it is a group coming or going. */
 function signature(node: PaneNode): string {
   return node.t === "l"
@@ -160,16 +133,66 @@ function signature(node: PaneNode): string {
  */
 const boxes = new SvelteMap<string, HTMLElement>();
 
-const drawn = $derived<PaneNode>(ghost?.tree ?? workspace.root);
-const tops = $derived(topLeaves(drawn));
+/**
+ * What a tree of groups is drawing (PaneGrid): the tree `read` gives, or the
+ * one that just closed while its leaving group runs to nothing: the
+ * workspace's grid's (`gridView`).
+ */
+export class GridView {
+  /** What was last drawn, to tell what a change took away. */
+  #was: PaneNode | null = null;
+  #held: Ghost | null = null;
+  #released = $state(0);
+  #letGo = 0;
+  /** The branches whose boxes have run to where they were going. */
+  readonly #done = new Set<string>();
+  /** The tree as it closed a group, while that group collapses; null otherwise. */
+  readonly ghost: Ghost | null;
+  /** The tree being drawn: the one read, or the one that just closed. */
+  readonly drawn: PaneNode;
 
+  constructor(read: () => PaneNode) {
+    this.ghost = $derived.by((): Ghost | null => {
+      // The grid draws the tree again once the ghost is let go.
+      if (this.#released !== this.#letGo) {
+        this.#letGo = this.#released;
+        this.#held = null;
+      }
+      if (!browser) {
+        return null;
+      }
+      const now = snapshot(read());
+      const before = this.#was;
+      this.#was = now;
+      if (before && motionOk.current && signature(before) !== signature(now)) {
+        this.#held = ghostOf(before, now);
+        this.#done.clear();
+      }
+      return this.#held;
+    });
+    this.drawn = $derived<PaneNode>(this.ghost?.tree ?? read());
+  }
+
+  /** One branch's boxes have run; once every branch that lost a group has, draw the tree as it is. */
+  finish(branchId: string): void {
+    this.#done.add(branchId);
+    if (this.#held && this.#done.size >= this.#held.changes.size) {
+      this.#released += 1;
+    }
+  }
+}
+
+const workspaceGrid = new GridView(() => workspace.root);
+const tops = $derived(topLeaves(workspaceGrid.drawn));
+
+/** The workspace's grid as it is drawn, and the groups the top bar carries. */
 export const gridView = {
   /** The tree being drawn: the workspace's, or the one that just closed. */
   get drawn(): PaneNode {
-    return drawn;
+    return workspaceGrid.drawn;
   },
   get ghost(): Ghost | null {
-    return ghost;
+    return workspaceGrid.ghost;
   },
   /** The groups the top bar carries the tabs of. */
   get tops() {
@@ -194,11 +217,9 @@ export const gridView = {
   hosts(leafId: string): boolean {
     return tops.some((leaf) => leaf.id === leafId);
   },
-  /** One branch's boxes have run; once every branch that lost a group has, draw the tree as it is. */
   finish(branchId: string): void {
-    done.add(branchId);
-    if (held && done.size >= held.changes.size) {
-      released += 1;
-    }
+    workspaceGrid.finish(branchId);
   },
+  /** The workspace's grid itself, as PaneGrid draws one. */
+  grid: workspaceGrid,
 };

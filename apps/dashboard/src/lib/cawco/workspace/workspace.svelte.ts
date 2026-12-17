@@ -56,18 +56,25 @@ import {
   tabOfPath,
 } from "./tabs";
 import {
-  type BranchNode,
   blankWorkspace,
   fillGroupsIn,
+  forgetIn,
   isTree,
   type LeafNode,
   landIn,
   leavesOf,
+  moveIn,
+  nodeIds,
+  normalized,
   type PaneNode,
   parseWorkspace,
   placeIn,
+  reorderIn,
+  resizeIn,
   type SessionContext,
+  type SplitEdge,
   showIn,
+  splitIn,
   type WorkspaceV1,
 } from "./tree";
 
@@ -93,12 +100,7 @@ export interface AskedContext {
  */
 let fresh: string | null = null;
 
-let seq = 0;
-const nodeId = (): string => {
-  const id = `p${Date.now().toString(36)}${seq.toString(36)}`;
-  seq += 1;
-  return id;
-};
+const nodeId = nodeIds("p");
 
 const emptyLeaf = (): LeafNode => ({
   t: "l",
@@ -337,22 +339,6 @@ function place(leaf: LeafNode, sessionId: string): void {
   placeIn(leaf, sessionId);
 }
 
-/** A tab taken out of its group to stand in another: the group shows its first tab if it was in front. */
-function takeOut(leaf: LeafNode, sessionId: string): void {
-  leaf.tabs.splice(leaf.tabs.indexOf(sessionId), 1);
-  forget(leaf, sessionId);
-  if (leaf.active === sessionId) {
-    showIn(leaf, leaf.tabs[0] ?? null);
-  }
-}
-
-/** A tab that left a group takes the group's opener with it, as the tab opened or the one it came from. */
-function forget(leaf: LeafNode, sessionId: string): void {
-  if (leaf.opened?.id === sessionId || leaf.opened?.from === sessionId) {
-    leaf.opened = null;
-  }
-}
-
 /** The focused leaf, or the first one — `focusedLeaf` can name a closed leaf. */
 function focused(): LeafNode {
   const named = leafById(held.focusedLeaf);
@@ -364,85 +350,8 @@ function focused(): LeafNode {
   return first;
 }
 
-/** The branch holding a node, or `null` for the root. */
-function parentOf(
-  target: PaneNode,
-  node: PaneNode = held.root
-): BranchNode | null {
-  if (node.t === "l") {
-    return null;
-  }
-  if (node.kids.includes(target)) {
-    return node;
-  }
-  for (const kid of node.kids) {
-    const found = parentOf(target, kid);
-    if (found) {
-      return found;
-    }
-  }
-  return null;
-}
-
-/** Put `next` where `old` currently sits. */
-function replace(old: PaneNode, next: PaneNode): void {
-  const parent = parentOf(old);
-  if (!parent) {
-    held.root = next;
-    return;
-  }
-  parent.kids[parent.kids.indexOf(old)] = next;
-}
-
-/** Even shares, so a fresh split lands down the middle. */
-const evenly = (count: number): number[] =>
-  Array.from({ length: count }, () => 100 / count);
-
-/**
- * Put the tree back into a shape the renderer can trust, after any mutation.
- *
- * Three rules, each of which exists because the alternative renders something
- * absurd: a branch with one child is a split with nothing to split against; a
- * leaf holding nothing is a pane with no tab strip and no content; and a size
- * list that has come loose from its children makes paneforge lay out against
- * a length it no longer has.
- *
- * The root is the exception to the empty-leaf rule: a workspace with nothing
- * open is not broken, it is the fleet board.
- */
-function normalize(node: PaneNode = held.root): PaneNode | null {
-  if (node.t === "l") {
-    return node.tabs.length > 0 || node === held.root ? node : null;
-  }
-  const kids = node.kids
-    .map((kid) => normalize(kid))
-    .filter((kid): kid is PaneNode => !!kid);
-  if (kids.length === 0) {
-    return null;
-  }
-  if (kids.length === 1) {
-    return kids[0];
-  }
-  // A child that survived may have been promoted out of a branch of the same
-  // direction; folding it in keeps `h(a, h(b, c))` from rendering as nested
-  // groups when it means the same thing as `h(a, b, c)`.
-  const flat: PaneNode[] = [];
-  for (const kid of kids) {
-    if (kid.t === "b" && kid.dir === node.dir) {
-      flat.push(...kid.kids);
-    } else {
-      flat.push(kid);
-    }
-  }
-  node.kids = flat;
-  if (node.sizes.length !== flat.length) {
-    node.sizes = evenly(flat.length);
-  }
-  return node;
-}
-
 function settle(): void {
-  const root = normalize();
+  const root = normalized(held.root, held.root);
   held.root = root ?? emptyLeaf();
   if (!leafById(held.focusedLeaf)) {
     held.focusedLeaf = leavesOf(held.root)[0].id;
@@ -584,7 +493,7 @@ function remove(sessionId: string, mode: "push" | "replace"): void {
       ? leaf.opened.from
       : null;
   leaf.tabs.splice(at, 1);
-  forget(leaf, sessionId);
+  forgetIn(leaf, sessionId);
   if (isSessionTab(sessionId)) {
     workingSet.forget(sessionId);
   } else {
@@ -965,11 +874,7 @@ export const workspace = {
    * id alone — no pane owns a private copy of a scroll position or a draft,
    * because no conversation is ever in two places to disagree about.
    */
-  split(
-    leafId: string,
-    edge: "left" | "right" | "top" | "bottom",
-    sessionId: string
-  ): void {
+  split(leafId: string, edge: SplitEdge, sessionId: string): void {
     restore();
     const target = leafById(leafId);
     if (!target || leavesOf(held.root).length >= layoutPolicy.maxLeaves) {
@@ -981,19 +886,10 @@ export const workspace = {
       return;
     }
     enter(sessionId);
-    if (from) {
-      takeOut(from, sessionId);
-    }
-    const made: LeafNode = {
-      t: "l",
-      id: nodeId(),
-      tabs: [sessionId],
-      active: sessionId,
-    };
-    const dir = edge === "left" || edge === "right" ? "h" : "v";
-    const before = edge === "left" || edge === "top";
-    const kids = before ? [made, target] : [target, made];
-    replace(target, { t: "b", id: nodeId(), dir, sizes: evenly(2), kids });
+    const made = splitIn(held, target, edge, sessionId, {
+      made: nodeId(),
+      branch: nodeId(),
+    });
     held.focusedLeaf = made.id;
     fresh = made.id;
     settle();
@@ -1010,17 +906,8 @@ export const workspace = {
     if (!target) {
       return;
     }
-    const from = leafHolding(sessionId);
     enter(sessionId);
-    if (from) {
-      takeOut(from, sessionId);
-    }
-    const at =
-      index === undefined
-        ? target.tabs.length
-        : Math.max(0, Math.min(index, target.tabs.length));
-    target.tabs.splice(at, 0, sessionId);
-    showIn(target, sessionId);
+    moveIn(held, sessionId, target, index);
     held.focusedLeaf = target.id;
     settle();
     project(sessionId, "push");
@@ -1030,20 +917,9 @@ export const workspace = {
   reorder(leafId: string, sessionId: string, index: number): void {
     restore();
     const leaf = leafById(leafId);
-    if (!leaf) {
-      return;
+    if (leaf && reorderIn(leaf, sessionId, index)) {
+      save();
     }
-    const at = leaf.tabs.indexOf(sessionId);
-    if (at === -1) {
-      return;
-    }
-    leaf.tabs.splice(at, 1);
-    leaf.tabs.splice(
-      Math.max(0, Math.min(index, leaf.tabs.length)),
-      0,
-      sessionId
-    );
-    save();
   },
 
   /** Whether `leafId` is the group a split just made; true once, to the grid rendering it. */
@@ -1058,27 +934,9 @@ export const workspace = {
   /** Record a resize. Written by paneforge as the divider moves. */
   resize(branchId: string, sizes: number[]): void {
     restore();
-    const walk = (node: PaneNode): BranchNode | null => {
-      if (node.t === "l") {
-        return null;
-      }
-      if (node.id === branchId) {
-        return node;
-      }
-      for (const kid of node.kids) {
-        const found = walk(kid);
-        if (found) {
-          return found;
-        }
-      }
-      return null;
-    };
-    const branch = walk(held.root);
-    if (!branch || branch.sizes.length !== sizes.length) {
-      return;
+    if (resizeIn(held.root, branchId, sizes)) {
+      save();
     }
-    branch.sizes = sizes;
-    save();
   },
 
   /**
