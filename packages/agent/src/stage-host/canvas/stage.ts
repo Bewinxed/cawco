@@ -181,6 +181,7 @@ import {
   differInArgsAlone,
   fixingLine,
   frameTick,
+  heldPaused,
   land,
   type Mounted,
   moduleOf,
@@ -1203,7 +1204,8 @@ export function bootStage(
     let watching = true;
     const scan = () => {
       for (const animation of drawing.getAnimations({ subtree: true })) {
-        if (!seen.has(animation)) {
+        // Landed as it is read, one held paused is read once it runs.
+        if (!(seen.has(animation) || (still && heldPaused(animation)))) {
           const first = clock.now() - t0;
           seen.set(animation, first);
           take(animation, first);

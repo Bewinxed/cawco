@@ -445,6 +445,15 @@ export const statesOwn = (animation: Animation) =>
   animation.timeline?.constructor.name !== "DocumentTimeline" ||
   animation.effect?.getComputedTiming().iterations === Number.POSITIVE_INFINITY;
 
+/**
+ * An animation the page holds paused: an open sheet carries its exit so, at
+ * its start, until it closes (dashboard ui/sheet `data-stood`), and its
+ * entrance until a frame has drawn it. Where it is held is what the page
+ * shows, so nothing lands it: it lands once the page lets it run.
+ */
+export const heldPaused = (animation: Animation): boolean =>
+  animation.playState === "paused";
+
 /** An animation at its end at once; one that can't be (paused at no rate) is left as it stands. */
 export function land(animation: Animation): void {
   try {
@@ -482,8 +491,9 @@ export const settledIn = (root: Element): boolean =>
 
 /**
  * The drawing in `root` come to rest before it is read: each finite
- * animation it starts landed at once (a read says where its motion ends,
- * never a frame on its way), frame after frame, until it is
+ * animation it runs landed at once (a read says where its motion ends,
+ * never a frame on its way; one the page holds paused stands as held,
+ * {@link heldPaused}), frame after frame, until it is
  * {@link settledIn} and nothing in it changed (a node, an attribute below
  * `root`, its text, a new animation) for `quietMs`; with 0, for one frame.
  * At most {@link SETTLE_MOST_MS}, or until `stop` says no one waits on it:
@@ -512,6 +522,7 @@ export async function untilSettled(
     characterData: true,
   });
   const known = new Set<Animation>();
+  const held = new Set<Animation>();
   let still = performance.now();
   try {
     while (performance.now() < end && !stop()) {
@@ -519,7 +530,14 @@ export async function untilSettled(
       // Asked once a turn: the engine's list costs as many animations as the page holds (rig.ts `probe`).
       const all = animationsIn(root);
       for (const animation of all) {
-        if (!(known.has(animation) || statesOwn(animation))) {
+        if (known.has(animation) || statesOwn(animation)) {
+          continue;
+        }
+        if (heldPaused(animation)) {
+          // New to the drawing, so a change; looked at again each turn, for when it runs.
+          changed ||= !held.has(animation);
+          held.add(animation);
+        } else {
           known.add(animation);
           land(animation);
           changed = true;
