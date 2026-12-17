@@ -357,7 +357,7 @@
           }}
           preventCycle
         />
-        <!-- Clipped, never a scroller: what it holds scrolls in its own
+        <!-- Never a scroller, and no clip of its own: what it holds scrolls in its own
              (the rail's rows, a thread's entries), each holding its scroll
              (`overscroll-contain`). A finger's touch-action is read from its
              element up to the nearest scroller (Pointer Events, "Determining
@@ -365,10 +365,12 @@
              makes `overflow-y` auto) this box handed every pan on the
              Comments sheet's bar and lists back to the browser, past vaul's
              `touch-action: none` on the sheet: with nothing of the sheet's
-             to scroll there, the pan went on to the transcript behind. -->
+             to scroll there, the pan went on to the transcript behind. A
+             clip here cut the reply's shadow at the sheet's foot; the host
+             stops paint at the room's edge. -->
         <div
           class={[
-            "flex min-h-0 min-w-0 flex-1 flex-col gap-space-2 overflow-clip pt-space-2 pb-sheet-pb",
+            "flex min-h-0 min-w-0 flex-1 flex-col gap-space-2 pt-space-2 pb-sheet-pb",
             !flush && "px-space-3",
           ]}
           data-slot="thread-sheet-body"
