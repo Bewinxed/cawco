@@ -243,6 +243,8 @@ type Axis = "x" | "y" | "xy";
 
 /** How far past a row's edge, along the list's axis, the pointer still counts as on it. */
 const REACH = 8;
+/** What a pointer presses: one that is no row's answers for itself, however near a row stands. */
+const CONTROL = "a[href], button, input, select, textarea";
 /** How far a row is drawn from where it lands before it counts as on its way. */
 const CARRIED = 0.5;
 /** Frames the rows stand still before a pointer that never moved is aimed again. */
@@ -1256,10 +1258,12 @@ export function highlight(options: HighlightOptions) {
       return seen !== null && rowOf(seen) === row;
     };
     /**
-     * The row an element belongs to: the row it is in, or the one row of
-     * the nearest box around it that holds any. A control that stands beside
-     * its row in the row's own box (a session row's Peek or Archive) is that row's;
-     * the box of a parent and the rows under it is nobody's.
+     * The row an element belongs to: the row it is in, or the one row whose
+     * own box (its parent) it stands in. A control that stands beside its
+     * row there (a session row's Peek or Archive) is that row's; the box of
+     * a parent and the rows under it is nobody's, and so is a wider box that
+     * holds one row and other controls (the rail's foot: the avatar is its
+     * only row, beside the usage meter and the settings).
      */
     const rowOf = (element: Element): HTMLElement | null => {
       const inside = element.closest<HTMLElement>(rows);
@@ -1273,7 +1277,7 @@ export function highlight(options: HighlightOptions) {
       ) {
         const held = onlyRowIn(at);
         if (held !== undefined) {
-          return held;
+          return held?.parentElement === at ? held : null;
         }
       }
       return null;
@@ -1323,9 +1327,9 @@ export function highlight(options: HighlightOptions) {
      * rows land. Between rows, the nearest of those the pointer can reach: a
      * row counts only when its box, grown by its reach along the list's axis
      * (enough to bridge the gaps between rows), holds the point, and it is
-     * drawn there. Over a header, a seam, the list's own chrome or anything
-     * that lies over the list there is none, and the ghost fades rather than
-     * jumping to whatever row is closest.
+     * drawn there. Over a control that is no row's, a header, a seam, the
+     * list's own chrome or anything that lies over the list there is none,
+     * and the ghost fades rather than jumping to whatever row is closest.
      */
     const nearest = (
       clientX: number,
@@ -1344,7 +1348,17 @@ export function highlight(options: HighlightOptions) {
       if (shown && !carried(slideOf(shown, container, shares))) {
         return shown;
       }
+      if (!on && inControl(under)) {
+        return null;
+      }
       return reachedRow(under, clientX, clientY, shares, shown !== null);
+    };
+    /** Whether an element stands in a control of the list's. */
+    const inControl = (element: Element): boolean => {
+      const control = element.closest(CONTROL);
+      return (
+        control !== null && control !== container && container.contains(control)
+      );
     };
     /** Whether a row's slide still carries it off where it lands. */
     const carried = (slid: { x: number; y: number }) =>
