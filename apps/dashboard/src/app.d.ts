@@ -79,6 +79,8 @@ declare global {
         string,
         import("#lib/platform/hub-read.js").HubRead<string>
       >;
+      /** What each conversation's own pane has to show, read on the server, one a pane the session page draws (cawco/session-side/served-pane.ts). */
+      panes?: import("#lib/cawco/session-side/served-pane.js").ServedPane[];
       /** The wide screen's resolved tabs, from the root layout load. */
       resolved?: string[];
       /** A project page's seed (workspace/project-seed.ts). */

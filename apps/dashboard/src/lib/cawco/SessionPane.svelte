@@ -101,7 +101,11 @@
   import { openArtifactIn } from "./reference-open.svelte";
   import { planAsked } from "./reference-things.svelte";
   import type { SendExtras } from "./send-store";
-  import { paneShareAtStart } from "./session-side/side-state.svelte";
+  import { sideData } from "./session-side/side-data.svelte";
+  import {
+    paneShareAtStart,
+    sideTabsOf,
+  } from "./session-side/side-state.svelte";
   import { cawOf } from "./session-status";
   import FailedSurface from "./side/FailedSurface.svelte";
   import SideSplit from "./side/SideSplit.svelte";
@@ -116,7 +120,6 @@
   import { sendFailureNotice } from "./stores/ledger.svelte";
   import { offersStore } from "./stores/offers.svelte";
   import { plansStore } from "./stores/plans.svelte";
-  import { previewsStore } from "./stores/previews.svelte";
   import { recapsStore } from "./stores/recaps.svelte";
   import {
     loadMcpServers,
@@ -395,19 +398,20 @@
    * The side surface's share while the pane is not measured yet (the
    * server's paint, and the client's frames until it is): what the split
    * stands at then (side-state.svelte.ts `paneShareAtStart`), read here
-   * from the same kept state: the pane's tab as it was left open, or a
-   * preview opening it by itself. The split says its share through
+   * from what the split opens on: what its pane holds, as the server read
+   * it, and how the person left it. The split says its share through
    * `previewShare`, which the server's composer, drawn as a root of its own
    * once this pane has lent it its binding, read before the split had
    * rendered: it sat over the whole group beside an open panel and moved
    * to the transcript's share as the page hydrated. Null once the pane is
    * measured, or with nothing beside.
    */
+  const sideHolds = sideData(() => viewId);
   const shareUnmeasured = $derived(
     drawer === null && !docked
       ? paneShareAtStart(
           viewId,
-          previewsStore.previews[viewId]?.state === "open"
+          sideTabsOf(sideHolds, !!beside && !!(besideStages || besideRefused))
         )
       : null
   );

@@ -517,18 +517,6 @@ export class KeptPlace {
    */
   keptPlace: { block: string; into: number } | null = null;
 
-  /** Puts the view at the place the reader last left it (`keptPlace`), from virtua's sizes as they stand; says whether there is one among the rows. */
-  putPlace = (): boolean => {
-    const index = this.keptPlace
-      ? rowHolding(this.#host.rowDraw.renderedRows, this.keptPlace.block)
-      : -1;
-    if (!this.keptPlace || index < 0) {
-      return false;
-    }
-    this.scrollToRow(index, this.keptPlace.into);
-    return true;
-  };
-
   /** The frame the place is put back in, while it is. */
   keepFrame = 0;
 

@@ -22,7 +22,7 @@ import {
 const KEY = "cawco-side-pane";
 
 /** The pane's tabs, in the switch's order. */
-export const SIDE_TABS = ["preview", "changes", "files", "task"] as const;
+const SIDE_TABS = ["preview", "changes", "files", "task"] as const;
 export type SideTab = (typeof SIDE_TABS)[number];
 
 const KeptPaneShape = z.object({
@@ -53,7 +53,7 @@ const keptOf = (raw: string | null): Record<string, KeptPane> =>
 let own = $state<Record<string, KeptPane>>(keptOf(stored("local", KEY)));
 
 /** How the pane of conversation `viewId` was left; null before the person opened or put it away. */
-export function keptPane(viewId: string): KeptPane | null {
+function keptPane(viewId: string): KeptPane | null {
   return drawnFrom(KEY, own, keptOf)[viewId] ?? null;
 }
 
@@ -109,23 +109,94 @@ export const SIDE_WIDTHS: Record<SideTab, number> = {
   task: SPLIT_DEFAULT_WIDTH,
 };
 
+/** The pane's tabs with something in them, in the switch's order: what it holds (side-data.svelte.ts), and whether a task stands beside the conversation. */
+export function sideTabsOf(
+  data: {
+    readonly hasChanges: boolean;
+    readonly hasFiles: boolean;
+    readonly preview: boolean;
+  },
+  task: boolean
+): SideTab[] {
+  return SIDE_TABS.filter((tab) => {
+    switch (tab) {
+      case "preview":
+        return data.preview;
+      case "changes":
+        return data.hasChanges;
+      case "files":
+        return data.hasFiles;
+      case "task":
+        return task;
+      default:
+        return tab satisfies never;
+    }
+  });
+}
+
+/** How a conversation's pane stands, wherever it does. */
+export interface PaneStand {
+  /** How the person left it; null before they opened or put it away. */
+  kept: KeptPane | null;
+  /** It is open: something to show, and not put away. */
+  open: boolean;
+  /**
+   * The tab on show: the one last chosen while it has something in it, else
+   * the first that has. Put away, or with nothing to show, it stays the one
+   * chosen, which the pane draws while it closes: a preview closed with its
+   * pane slides out with its page.
+   */
+  shown: SideTab;
+}
+
+/**
+ * How the pane of conversation `viewId` stands while `tabs` have something
+ * in them: the one decision of whether it is open and on which tab, for the
+ * pane itself (SideSplit), the composer the server draws beside it
+ * (`paneShareAtStart`) and the bar's toggle (Shell).
+ */
+export function paneStandOf(
+  viewId: string,
+  tabs: readonly SideTab[]
+): PaneStand {
+  const kept = keptPane(viewId);
+  return {
+    kept,
+    open: tabs.length > 0 && kept?.away !== true,
+    shown:
+      kept && (tabs.includes(kept.tab) || kept.away)
+        ? kept.tab
+        : (tabs[0] ?? kept?.tab ?? "preview"),
+  };
+}
+
+/**
+ * Keeps the pane of conversation `viewId`, standing as `stand`, put away or
+ * open. On the tab it was left on, whatever stands in for it: pressed before
+ * what that tab holds has been read, the one standing in was kept in its
+ * place.
+ */
+export function keepPaneOpen(
+  viewId: string,
+  { kept, shown }: PaneStand,
+  open: boolean
+): void {
+  const tab = kept?.tab ?? shown;
+  const from = kept?.from;
+  keepPane(viewId, open ? { tab, from } : { tab, from, away: true });
+}
+
 /**
  * The pane's share before the conversation's pane is measured (the
- * server's paint), as the split will stand: its tab's kept width while it
- * was left open, the preview's where it was never touched and a preview is
- * open; null where it stands away or there is nothing it is known to show.
+ * server's paint), as the split will stand: the width of the tab on show
+ * while the pane is open on `tabs`, null where it is not.
  */
 export function paneShareAtStart(
   viewId: string,
-  previewOpen: boolean
+  tabs: readonly SideTab[]
 ): number | null {
-  const kept = keptPane(viewId);
-  if (kept) {
-    return kept.away
-      ? null
-      : shareAtStart(sideKeepOf(viewId, kept.tab), SIDE_WIDTHS[kept.tab]);
-  }
-  return previewOpen
-    ? shareAtStart(sideKeepOf(viewId, "preview"), SIDE_WIDTHS.preview)
+  const { open, shown } = paneStandOf(viewId, tabs);
+  return open
+    ? shareAtStart(sideKeepOf(viewId, shown), SIDE_WIDTHS[shown])
     : null;
 }

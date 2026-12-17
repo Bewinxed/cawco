@@ -27,6 +27,7 @@ import { rowById } from "../stores/board.svelte";
 import { machineControl } from "../stores/machines";
 import { previewsStore } from "../stores/previews.svelte";
 import { TRY_AGAIN } from "../unanswered";
+import { servedPaneOf } from "./served-pane";
 
 /** A session's changes as last read: kept while it is read again. */
 export interface ChangesRead {
@@ -132,8 +133,15 @@ export function fileSides(
   return asked;
 }
 
-/** What session `instanceId`'s pane holds, live: read while the component that made it stands. */
+/**
+ * What session `instanceId`'s pane holds, live: read while the component
+ * that made it stands. Whether Changes and Files have anything is the page's
+ * server read (served-pane.ts) until the pane's own read of each answers, so
+ * the server, the page that hydrates it and the pane afterwards open it on
+ * one answer.
+ */
 export function sideData(instanceId: () => string) {
+  const served = $derived(servedPaneOf(instanceId()));
   /** A page or artifact stands in its preview. */
   const preview = $derived(
     previewsStore.previews[instanceId()]?.state === "open"
@@ -177,11 +185,14 @@ export function sideData(instanceId: () => string) {
     },
     /** Changes has anything to show: files changed, or a request they go to. */
     get hasChanges() {
-      return files.length > 0 || pulls.length > 0;
+      const changed = changes?.read
+        ? files.length > 0
+        : served?.changes === true;
+      return changed || pulls.length > 0;
     },
     /** Files has anything to show: what it made, or what its conversation carried. */
     get hasFiles() {
-      return (made ?? 0) > 0;
+      return made === null ? served?.files === true : made > 0;
     },
   };
 }
