@@ -1,36 +1,20 @@
 <script lang="ts">
   /**
-   * A session's artifacts as a masonry of their thumbnails (owner: "the
-   * artifacts should have a thumbnail and be a masonry or thumbnail view").
-   * Each card is the picture the hub keeps of it (a page's or preview's
-   * capture as the pane took it, in the reader's scheme; a canvas's own
-   * picture), at its own shape, a tall page held to 3:4 from its top; under
-   * it the kind's glyph (ArtifactMenu's), the name giving way first, and a
-   * meta line of its age and its promoted commit. One with no picture yet,
-   * or whose picture didn't load, stands as its kind's glyph in the well at
-   * the pane's 16:10. A search that matched the words on its page shows
-   * them under the name, the hit marked as the finder marks it.
-   *
-   * As many columns as the region holds at `--card-min`, each card going to
-   * the column whose foot stands highest, in order, so newest-first reads
-   * across the top: one grid of 1px rows, each card spanning its own height
-   * and the column gap, packed dense, in list order in the DOM. Every card's shape is
-   * known before its picture loads (the hub keeps each picture's size), so
-   * nothing moves as they arrive.
-   * The one on show wears the list's selection pill (highlight, its grid
-   * axis). One waiting on the person (core artifact-needs.ts, the hub's
-   * `pending`) wears the needs-you status dot on its picture's top-right
-   * corner, the picture cut away round it (DESIGN.md, Status dot), echoing
-   * three loops on the list's beat and then still, and says why first on
-   * its meta line ("1d · 3 of 9").
+   * A session's artifacts as cards (owner: "the artifacts should have a
+   * thumbnail and be a masonry or thumbnail view"): each the kit's file
+   * card (ArtifactFileCard, ui/file-card), the attachments' own
+   * (AttachmentCards), its preview the picture the hub keeps of it, as many
+   * columns as the region holds at `--card-min`, in list order, newest first
+   * across the top. The one on show is the listbox's selected option, its
+   * card tinted. One waiting on the person (core artifact-needs.ts, the
+   * hub's `pending`) wears the needs-you dot on its corner, echoing three
+   * loops on the list's beat and then still; why it waits is its tooltip's
+   * and a reader's.
    *
    * Or, as the person picks in the Artifacts head (files.svelte.ts
-   * `artifactsView`), one row each in the attachments' own shape (FilesList):
-   * the kind's glyph in the lead column, the name over what waits on the
-   * person and its promoted commit, its age at the trailing edge. A row is
-   * the same button its card is, so a switch moves each from its card's place
-   * to its row's (reflow, `data-flip`), and a press opens it as the card's
-   * does.
+   * `filesLook`), one row each. A file is the same element either way
+   * (ui/file-card), so a switch carries each from its card's place to its
+   * row's (motion/turn), and a press opens it as the card's does.
    *
    * From the keyboard the cards are one Tab stop with the arrows inside
    * (owner: "Arrow keys inside, one Tab stop: Tab lands on the list once.
@@ -56,18 +40,12 @@
   import { bringIntoView } from "@cawco/core/bring-into-view";
   import type { ArtifactSummary } from "@cawco/core/protocol";
   import { waitWords } from "@cawco/core/words/waits";
-  import { untrack } from "svelte";
-  import type { Attachment } from "svelte/attachments";
-  import { SvelteMap } from "svelte/reactivity";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
-  import { menuItemVariants } from "#lib/components/ui/menu-item/index.js";
   import cardBones from "#lib/components/ui/skeleton/bones/files-artifact-card.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
-  import { frameObserver } from "#lib/platform/frame-observer.js";
   import { echoBeat } from "#lib/platform/motion/echo.svelte.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
-  import ArtifactCardBody, { CARD_BOX, shape } from "./ArtifactCardBody.svelte";
-  import type { ArtifactCard, ArtifactsView } from "./files.svelte";
+  import ArtifactFileCard from "./ArtifactFileCard.svelte";
+  import type { ArtifactCard, FilesLook } from "./files.svelte";
 
   let {
     cards,
@@ -77,101 +55,16 @@
     onpick,
   }: {
     cards: ArtifactCard[];
-    /** The masonry of thumbnails, or one row each. */
-    view?: ArtifactsView;
+    /** Thumbnails, a card each, or one row each. */
+    view?: FilesLook;
     /** The artifact on show in the session's panel. */
     chosen?: string | null;
-    /** The masonry still read: this many cards wait as their captured skeleton, in the masonry's own lanes (the list's rows wait as theirs, FilesList). */
+    /** The cards still read: this many wait as their captured skeleton, in the cards' own columns (the list's rows wait as theirs, FilesList). */
     ghosts?: number;
     onpick: (artifact: ArtifactSummary) => void;
   } = $props();
 
-  /** A card's least width. */
-  /** The masonry's inset: the rows' edges, less a card's own inset. */
-
   let box = $state<HTMLDivElement>();
-  let width = $state(0);
-  let cardMin = $state(1);
-  let gap = $state(0);
-  $effect(() => {
-    if (!box) {
-      return;
-    }
-    const styles = getComputedStyle(box);
-    // In px: app.css types it as a length (@property), so it computes to
-    // px however it is written.
-    cardMin = Number.parseFloat(styles.getPropertyValue("--card-min")) || 1;
-    gap = Number.parseFloat(styles.columnGap) || 0;
-    // Its width now, so the first frame painted has its columns; a change
-    // after it in the next frame (frameObserver: the cards' spans resize
-    // the scroller and Files' card above it).
-    const region = box;
-    // Its laid-out width, unscaled by Files' entrance and unrounded.
-    const read = () => {
-      width = Number.parseFloat(getComputedStyle(region).inlineSize) || 0;
-    };
-    read();
-    const seen = frameObserver(read);
-    seen.observe(region);
-    return () => seen.disconnect();
-  });
-  /** Columns: as many as hold a card at its least width, at least one. */
-  const count = $derived(
-    width > 0 ? Math.max(1, Math.floor((width + gap) / (cardMin + gap))) : 1
-  );
-  const columnWidth = $derived(
-    width > 0 ? (width - gap * (count - 1)) / count : cardMin
-  );
-  /** Each card's height as drawn, by id; until drawn, its shape's. */
-  const drawn = new SvelteMap<string, number>();
-  /** A card's words under its picture, before it is drawn: one line and its meta, two more with a hit. */
-  const WORDS_PX = 44;
-  const WITHIN_PX = 36;
-  const heightOf = (card: ArtifactCard) =>
-    drawn.get(card.artifact.id) ??
-    columnWidth * shape(card.artifact) +
-      WORDS_PX +
-      (card.within ? WITHIN_PX : 0);
-  /**
-   * Each card in list order, to the column whose foot stands highest, with
-   * the rows it spans: drawn once, in one grid, so Tab and a screen reader
-   * read them newest first across the top, as the eye does.
-   */
-  const placed = $derived.by(() => {
-    const feet = Array.from({ length: count }, () => 0);
-    return cards.map((card) => {
-      const lane = feet.indexOf(Math.min(...feet));
-      // Rows are 1px: a card spans its height and the gap under it, so the
-      // gap between cards is the column gap, every time.
-      const span = Math.ceil(heightOf(card) + gap);
-      feet[lane] += span;
-      return { card, lane, span };
-    });
-  });
-  /**
-   * Keeps each card's drawn height, so its span is its own: read as it is
-   * drawn, and a change after it in the next frame (frameObserver).
-   */
-  const measured: Attachment<HTMLElement> = (node) => {
-    const id = node.dataset.artifact ?? "";
-    // Its laid-out border box (a card is border-box), unscaled by Files'
-    // entrance and unrounded, as its span is counted in.
-    const read = () => {
-      // A row's height is no card's: the masonry keeps what it last drew.
-      // Read untracked: a switch keeps the card's attachment as it is.
-      if (untrack(() => view) === "list") {
-        return;
-      }
-      const height = Number.parseFloat(getComputedStyle(node).blockSize) || 0;
-      if (height > 0 && Math.abs((drawn.get(id) ?? 0) - height) > 0.5) {
-        drawn.set(id, height);
-      }
-    };
-    read();
-    const seen = frameObserver(read);
-    seen.observe(node);
-    return () => seen.disconnect();
-  };
 
   /* ── The keys ───────────────────────────────────────────────────── */
   /** The card the arrows last reached, while it is listed. */
@@ -265,19 +158,14 @@
 </script>
 
 <!-- A card's least width: a thumbnail that still reads, and a name of a
-     dozen characters beside its glyph. The gutter is the rows' edges, so a
-     card's picture lines up with the head's glyph. In the list, one column
-     edge to edge, as the attachments' rows stand, each row's own inset
-     putting its glyph in the head's lead column. -->
+     dozen characters beside its glyph; as many columns as hold one, the
+     attachments' cards in the same ones (AttachmentCards). A card's edge
+     is the head's start line. -->
 {#if ghosts > 0}
   <!-- The Claim Of Nothing Rule: the cards still read wait as one card's
-       captured bones, a copy a lane, in the masonry's own lanes: as many
-       as hold a card at `--card-min` (`count`'s rule, laid out by the grid
-       itself so the server's HTML draws them). -->
-  <div
-    class="px-artifact-cards-gutter pb-space-6"
-    style:--card-min="var(--spacing-artifact-card-min)"
-  >
+       captured bones, a copy a column, in the cards' own columns (laid out
+       by the grid itself, so the server's HTML draws them). -->
+  <div style:--card-min="var(--spacing-artifact-card-min)">
     <SkeletonOf
       label={waitWords.artifacts}
       bones={cardBones}
@@ -291,10 +179,10 @@
   <div
     bind:this={box}
     class={[
-      "relative grid gap-x-space-2 pb-space-6",
+      "relative grid",
       view === "list"
         ? "grid-cols-1"
-        : "auto-rows-line grid-flow-dense grid-cols-(--lane-tracks) items-box-start px-artifact-cards-gutter",
+        : "grid-cols-fill-card-min items-start gap-space-2",
     ]}
     aria-label="Artifacts"
     data-files-cards
@@ -302,51 +190,26 @@
     {onkeydown}
     role="listbox"
     style:--card-min="var(--spacing-artifact-card-min)"
-    style:--lane-tracks="repeat({count}, minmax(0, 1fr))"
-    {@attach highlight({
-      rows: "[data-files-card]",
-      selected: '[data-files-card][aria-selected="true"]',
-      axis: view === "list" ? "y" : "xy",
-    })}
     {@attach echoBeat()}
     {@attach reflow()}
   >
-    {#each placed as { card, lane, span } (card.artifact.id)}
+    {#each cards as card (card.artifact.id)}
       {@const artifact = card.artifact}
-      <!-- mark-line: the picture stands over the words; the caption is the card's mark line.
-         The card: the thumbnail and its words on one surface, a space-1 inset
-         so the hover ghost and the pill frame the picture; its corner the
-         picture's plus that inset (The Concentric Rule). Its one column is
-         `minmax(0, 1fr)`, its slot's width: nothing it holds widens it.
-         The row: the attachments' row (FilesList), its glyph in the row's
-         lead column. One button either way, which a switch slides (data-flip). -->
-      <button
-        aria-selected={artifact.id === chosen}
-        class={view === "list"
-          ? menuItemVariants({
-              class:
-                "relative flex min-h-control-lg w-full min-w-0 items-center gap-space-3 ps-lead-pad pe-space-3 text-start text-tx select-none focus-inset",
-            })
-          : `select-none col-start-(--lane) row-end-(--span) text-start text-tx focus-inset ${CARD_BOX}`}
+      <ArtifactFileCard
+        {card}
         data-artifact={artifact.id}
-        data-bones-row={view === "list" || undefined}
+        data-bones-row
         data-files-card
-        data-flip
         data-needs-you={artifact.pending ? "" : undefined}
-        style:--lane={view === "list" ? undefined : lane + 1}
-        style:--span={view === "list" ? undefined : `span ${span}`}
-        {@attach measured}
-        onclick={() => onpick(artifact)}
         onfocus={() => {
           reached = artifact.id;
         }}
+        onpick={() => onpick(artifact)}
         role="option"
+        selected={artifact.id === chosen}
         tabindex={artifact.id === stop ? 0 : -1}
-        title={artifact.title}
-        type="button"
-      >
-        <ArtifactCardBody {card} {view} />
-      </button>
+        view={view === "list" ? "row" : "card"}
+      />
     {/each}
   </div>
 {/if}

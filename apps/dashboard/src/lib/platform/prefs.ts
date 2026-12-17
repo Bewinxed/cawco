@@ -81,6 +81,8 @@ export const PREFS = [
   "cawco-open-trees-rail-projects",
   "cawco-folded-asks",
   "cawco-split-widths",
+  "cawco-side-pane",
+  "cawco-session-views",
 ] as const;
 export type Pref = (typeof PREFS)[number];
 
@@ -96,9 +98,8 @@ export type Pref = (typeof PREFS)[number];
  * kit skeletons' shapes and fitted layers (skeleton/shape.ts), Configure's
  * card heights (config/SectionFrame), the last narrow-or-wide (the CSS's
  * `narrow:` and `wide:`, screen-line.svelte.ts), the desk rail's foot
- * height (Sidebar `footReserve`), the delegate tray's fit (its row's
- * container queries, DelegateTray `foldRules`) and the folder tabs' shapes
- * (the folder tabs are gone). A request still carrying
+ * height (Sidebar `footReserve`), the delegate tray's fit and the
+ * folder tabs' shapes (the tray and the folder tabs are gone). A request still carrying
  * one has it deleted (hooks.server.ts), and the page forgets its
  * localStorage copy (hooks.client.ts), so no browser carries them again.
  */
@@ -133,6 +134,8 @@ export const KEPT: Readonly<Record<string, Pref>> = {
   "cawco-open-trees:rail-projects": "cawco-open-trees-rail-projects",
   "cawco-folded-asks": "cawco-folded-asks",
   "cawco-split-widths": "cawco-split-widths",
+  "cawco-side-pane": "cawco-side-pane",
+  "cawco-session-views": "cawco-session-views",
 };
 
 /** 400 days, the longest a browser keeps a cookie: these are preferences, kept until changed. */
