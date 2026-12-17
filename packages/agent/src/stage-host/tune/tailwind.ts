@@ -326,6 +326,35 @@ function multipliedToken(system: V4System, value: string): string | null {
   return namespace && times ? stepOfMultiple(system, namespace, times) : null;
 }
 
+/** A value that is one custom property and nothing more (`var(--spacing)`). */
+const ONCE = /^var\((--[\w-]+)\)$/u;
+
+/**
+ * The numbered step 1 of a one-multiplier namespace, for a class that names
+ * it (`py-1`) and is served as the multiplier alone: a minifier (Tailwind's
+ * CLI) prints `calc(var(--spacing) * 1)` as `var(--spacing)`, which is the
+ * class's step, not the multiplier every spacing class reads. Null for any
+ * other class or value.
+ */
+function multipliedOnce(
+  system: V4System,
+  candidate: string,
+  value: string
+): string | null {
+  const [, namespace] = value.trim().match(ONCE) ?? [];
+  if (!namespace) {
+    return null;
+  }
+  const [parsed] = system.parseCandidate(baseOf(candidate).base);
+  const key =
+    parsed?.kind === "functional" &&
+    typeof parsed.value === "object" &&
+    parsed.value?.kind === "named"
+      ? parsed.value.value
+      : null;
+  return key === "1" ? stepOfMultiple(system, namespace, "1") : null;
+}
+
 /** `namespace`'s numbered step `times` where the namespace is one multiplier; null otherwise. */
 function stepOfMultiple(
   system: V4System,
@@ -651,10 +680,11 @@ const fromV4 = (system: V4System): DesignSystem => ({
     const shadow = reaches(written.property, "box-shadow")
       ? themeShadowOf(system, candidate)
       : null;
-    // An `@theme inline` class reads its token by value; a multiplier's (`p-4`'s `calc(var(--spacing) * 4)`) stands on its numbered step: the step it stands on.
+    // An `@theme inline` class reads its token by value; a multiplier's (`p-4`'s `calc(var(--spacing) * 4)`, `py-1`'s minified `var(--spacing)`) stands on its numbered step: the step it stands on.
     const inlined =
       inlinedToken(system, candidate, written.value) ??
-      multipliedToken(system, written.value);
+      multipliedToken(system, written.value) ??
+      multipliedOnce(system, candidate, written.value);
     return {
       whole: inlined ?? tokenOf(written.value),
       within: [
