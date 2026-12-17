@@ -5,7 +5,8 @@
  * draws a page from it). Each is built as the hub builds it, and each builder
  * refuses a `light-dark()` Bun lowered to switch variables nothing sets
  * (core bundle-css-guard.ts): a stylesheet that reached Bun's CSS bundler
- * again stops here instead of drawing transparent on the canvas.
+ * again stops here instead of drawing transparent on the canvas. The preview
+ * overlay is refused a `rem` too, which is the page's.
  *
  *   bun scripts/runtime-bundles-check.ts
  */
@@ -25,11 +26,24 @@ export const checkReads = [
   "packages/core/src/",
 ];
 
+/** A length of the page's root font size, which a page is free to set: the overlay's is `var(--cawco-rem)` (preview overlay/top-layer.ts `OWN_REM`). */
+const PAGE_REM = /(?:\d|\})rem\b/u;
+/** The overlay built, refused where a sheet of it is sized by the page's root. */
+async function overlayOwnRem(): Promise<void> {
+  const text = await loadOverlay();
+  const at = text.search(PAGE_REM);
+  if (at !== -1) {
+    throw new Error(
+      `The preview overlay sizes by the page's root font size: ${text.slice(Math.max(0, at - 60), at + 20)}. Write \`calc(var(--cawco-rem) * n)\`.`
+    );
+  }
+}
+
 const started = performance.now();
 const bundles = {
   "canvas host": buildCanvasHost,
   "file viewer": builtFiles,
-  "preview overlay": loadOverlay,
+  "preview overlay": overlayOwnRem,
   "preview stamp": previewStampFiles,
   "stage host": buildStageHost,
 } as const;
