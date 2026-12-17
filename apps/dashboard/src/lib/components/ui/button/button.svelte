@@ -192,12 +192,13 @@
            holds the focus anywhere in it, not only on the button itself
            (Files' Show in conversation, Files' surface brief, Files: "shown on the
            row's hover and focus and always under a finger"). */
-        /* A session row's end action (Peek, Archive): under a fine
-           pointer it stands over the row's end, out of the flow, shown
-           while the row is under the pointer or holds the focus, its hover
-           the hover fill by day and the plain fill at night. */
+        /* A session row's end action (Peek, Archive), over the row's end,
+           out of the flow: always shown under a finger (the row keeps its
+           room, design.css `session-row-row`), under a fine pointer while
+           the row is under the pointer or holds the focus. Its hover is the
+           hover fill by day and the plain fill at night. */
         "session-row":
-          "me-items can-hover:absolute can-hover:inset-y-0 can-hover:end-session-action-end can-hover:my-auto can-hover:me-0 can-hover:opacity-0 group-hover/session-row:opacity-100 can-hover:group-focus-within/session-row:opacity-100 transition-control light:[--control-hover:var(--color-ui-2)]",
+          "absolute inset-y-0 end-session-action-end my-auto can-hover:opacity-0 group-hover/session-row:opacity-100 can-hover:group-focus-within/session-row:opacity-100 transition-control light:[--control-hover:var(--color-ui-2)]",
         "row-reach":
           "can-hover:opacity-0 can-hover:transition-[opacity] can-hover:duration-(--duration-fast) can-hover:ease-out can-hover:group-focus-within/row:not-disabled:opacity-100 can-hover:group-hover/row:not-disabled:opacity-100",
       },

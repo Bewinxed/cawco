@@ -165,7 +165,6 @@
           line={one.project}
           machineId="build-box"
           mark="idle"
-          peek={false}
           quiet
           title={one.title}
           trail={one.ago}

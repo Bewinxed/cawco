@@ -3160,6 +3160,11 @@
   );
   /* cawco/SessionRow.svelte: where a row's end acts stand (`session-row-ends`) */
   --spacing-session-action-end: var(--action-end);
+  /* cawco/SessionRow.svelte: under a finger, the padding a row's link keeps at its end for Peek, its age an item's room before it: the link ends a notch short of the row (`row-inset`) */
+  --spacing-session-peek-room: calc(
+    var(--action-end) + var(--action-size) + var(--spacing-items) -
+      var(--spacing)
+  );
   /* cawco/SessionRow.svelte: Archive beside Peek, `inside` past it */
   --spacing-session-archive-end: calc(
     var(--action-end) + var(--action-size) + var(--spacing-inside)
@@ -3473,11 +3478,16 @@
 /* cawco/SessionRow.svelte: a session row's end padding, the gap before its trail, and where its end acts stand centred on its glyphs' column; tighter when compact */
 @utility session-row-ends {
   --action-size: var(--spacing-control-xs);
+  /* Peek's glyph, a step up under a finger. */
+  --action-glyph: var(--spacing-icon-16);
+  @variant coarse {
+    --action-glyph: var(--spacing-icon-20);
+  }
   /* The row's words end on its surface's inset (`row-inset`). */
   --row-end: var(--inset);
   --end-gap: var(--spacing-inside);
   --action-end: calc(
-    var(--row-end) - (var(--action-size) - var(--spacing-icon-16)) / 2
+    var(--row-end) - (var(--action-size) - var(--action-glyph)) / 2
   );
   &[data-compact] {
     --end-gap: var(--spacing-items);

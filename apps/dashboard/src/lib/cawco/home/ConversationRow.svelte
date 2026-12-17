@@ -6,13 +6,17 @@
    * when more than one waits, how many. A press opens the conversation with
    * that ask up on its composer, which holds every ask and pick of the
    * conversation and its delegates (home/chat-asks); with no answers
-   * provided (a bench), it opens the conversation.
+   * provided (a bench), it opens the conversation. In the wide layout its
+   * title line ends in Peek: the conversation's tail, read before answering.
    *
    * The project is named only when the lane spans several, the machine
    * only when every ask in it waits on one offline, dimmed as a stale row is.
    */
   import { questionsOf } from "@cawco/core/question";
   import { needsRowWords } from "@cawco/core/words/needs-rows";
+  import { Button } from "#lib/components/ui/button/index.js";
+  import Tip from "#lib/components/ui/tooltip/tip.svelte";
+  import { IconMaximize } from "#lib/icons.js";
   import { dueText } from "#lib/platform/due-text.svelte.js";
   import { rowHref } from "../links";
   import SessionMark from "../SessionMark.svelte";
@@ -22,6 +26,7 @@
   import NeedsMeta from "./NeedsMeta.svelte";
   import NeedsRow from "./NeedsRow.svelte";
   import { answersHere } from "./needs-answer.svelte";
+  import { openPeek, peekable, peekTipOff } from "./peek.svelte";
 
   let {
     item,
@@ -61,14 +66,23 @@
       item.stale ? "machine offline" : null,
     ].filter((fact) => fact !== null)
   );
+
+  const href = $derived(rowHref(item.instanceId));
+
+  /** Peek leaves the panel as choosing the row does: shut where it is a card, standing where it is the column. */
+  function peekHere(): void {
+    onchoose();
+    openPeek({ viewId: item.instanceId, href, title: item.title });
+  }
 </script>
 
 <NeedsRow
   held={stale || item.stale}
-  href={answers ? undefined : rowHref(item.instanceId)}
+  href={answers ? undefined : href}
   kind="conversation"
   {onchoose}
   onpress={answers ? () => answers.press(item) : undefined}
+  peek={peekable()}
   share="pane:{item.instanceId}"
   title={item.title}
   {want}
@@ -76,6 +90,34 @@
 >
   {#snippet lead()}
     <SessionMark {...sessionMarkOf(item.instanceId)} />
+  {/snippet}
+  {#snippet end()}
+    {#if peekable()}
+      <!-- The first line's trailing cell, always shown, as a notice's ✕
+           stands in the same panel (NoticeRow). -->
+      <span data-slot="end" class="absolute end-inside top-items flex">
+        <Tip disabled={peekTipOff()} label="Peek">
+          {#snippet children(tip)}
+            <Button
+              data-needs-peek
+              {...tip}
+              aria-label="Peek {item.title}"
+              layout="desk"
+              onclick={peekHere}
+              ring="inset"
+              size="icon-xs"
+              tone="quiet"
+              variant="ghost"
+            >
+              <IconMaximize
+                aria-hidden="true"
+                class="size-icon-16 coarse:size-icon-20"
+              />
+            </Button>
+          {/snippet}
+        </Tip>
+      </span>
+    {/if}
   {/snippet}
   {#snippet below()}
     {#if meta.length > 0}

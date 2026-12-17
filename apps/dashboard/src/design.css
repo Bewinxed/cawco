@@ -4075,9 +4075,10 @@
 /* The row's link (or its rename form): the hit, the touch floor, a list
    row's inset (`row-inset`: its words on its surface's inset, its fill a
    notch from the surface's edge, rows touching), and its mark as square as
-   its line (`mark-room`). */
+   its line (`mark-room`). Under a finger its Peek always stands over the
+   row's end, in room the row keeps, so the row's fill runs to its own end. */
 @utility session-row-row {
-  @apply session-row-hit row-inset flex flex-auto items-center gap-inside min-w-0 min-h-control-sm coarse:min-h-control-lg py-inside text-inherit no-underline rounded-inherit group-data-compact/session-row:py-0 transition-control;
+  @apply session-row-hit row-inset flex flex-auto items-center gap-inside min-w-0 min-h-control-sm coarse:min-h-control-lg py-inside text-inherit no-underline rounded-inherit group-data-compact/session-row:py-0 transition-control desk:no-hover:group-data-peek/session-row:pe-session-peek-room;
   & > .tree-mark {
     @apply mark-room;
   }
@@ -4130,7 +4131,7 @@
 /* The trailing column, stepping out of sight while the row's acts stand
    in its place. */
 @utility session-row-end {
-  @apply flex flex-col min-w-0 flex-none items-end -ms-inside group-data-compact/session-row:ms-0 can-hover:group-hover/session-row:group-data-acts/session-row:invisible can-hover:group-focus-within/session-row:group-data-acts/session-row:invisible;
+  @apply flex flex-col min-w-0 flex-none items-end -ms-inside group-data-compact/session-row:ms-inside can-hover:group-hover/session-row:group-data-acts/session-row:invisible can-hover:group-focus-within/session-row:group-data-acts/session-row:invisible;
 }
 /* The age, on the title's line; in a tree, one right-aligned column. At
    the mark's level over the row, as a tree's mark stands (`tree-mark`): the
@@ -4140,7 +4141,7 @@
    rail of 56 rows, the largest 260x1241). Drawn after them, it lifts
    nothing. */
 @utility session-row-num {
-  @apply num mark-line relative z-(--mark-z) flex items-center min-h-4 whitespace-nowrap type-meta text-tx-2 group-data-compact/session-row:justify-end group-data-compact/session-row:w-ch-3;
+  @apply num mark-line relative z-(--mark-z) flex items-center min-h-4 whitespace-nowrap type-meta text-tx-2 group-data-compact/session-row:justify-end group-data-compact/session-row:min-w-ch-3;
   --mark-z: var(--mark-level, 2);
 }
 

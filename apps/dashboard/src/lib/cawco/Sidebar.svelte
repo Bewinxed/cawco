@@ -859,7 +859,6 @@
           href={rowHref(row.id)}
           instance={row}
           machineId={row.machineId}
-          peek={false}
           stale={home.stale}
           title={instanceTitle(row)}
           trail={ageOf(row)}
