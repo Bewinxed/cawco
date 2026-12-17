@@ -21,7 +21,7 @@
 <div
   class="relative h-220 w-full p-space-4 contain-layout"
   data-layer-frame
-  data-slot="shell"
+  data-slot="app-shell"
 >
   <div
     aria-hidden="true"

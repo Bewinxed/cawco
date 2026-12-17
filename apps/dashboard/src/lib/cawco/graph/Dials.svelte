@@ -257,10 +257,12 @@
   <!-- Its scroller clips: it stands a step out and pads the step back, so
        a focus ring on its edge is drawn whole (The One Ring Rule); under a
        finger its foot holds the last row's touch areas too (The 44 Touch
-       Rule's `::after` reaches past a switch), so nothing scrolls short.
+       Rule's `::after` reaches past a switch), so nothing scrolls short, and
+       its end the undo glyphs', out to the card's edge, so the rows never
+       pan sideways.
        It takes its rows' height, up to what the face has. -->
   <div
-    class="kit-edge-fade-block -m-space-1 min-h-0 min-w-0 flex-initial overflow-y-auto p-space-1 head-fade-scroller coarse:pb-space-4"
+    class="kit-edge-fade-block -m-space-1 min-h-0 min-w-0 flex-initial overflow-y-auto p-space-1 head-fade-scroller coarse:-me-space-3 coarse:pe-space-3 coarse:pb-space-4"
     data-slot="dials-rows"
   >
     <!-- One grid for every section, so each control starts on one edge
@@ -397,12 +399,15 @@
   </div>
   {#if changed.length > 0 || propsChanged.length > 0 || undoable}
     <!-- Under the rows, on the grid's edges: the way back at the names'
-         start, the state's saves at the controls' end. -->
+         start, the state's saves at the controls' end, together on a line
+         of their own where one line can't hold all three. -->
     <div
       class="grid min-w-0 max-w-124 flex-none grid-cols-(--cols) gap-x-space-3 pt-space-3 @max-sm/dials:grid-cols-(--narrow)"
       data-slot="dials-foot"
     >
-      <div class="col-span-full flex min-w-0 items-center gap-space-1">
+      <div
+        class="col-span-full flex min-w-0 flex-wrap items-center gap-space-1"
+      >
         {#if changed.length > 0 || propsChanged.length > 0}
           <Button
             aria-label={words.dials.resetAllSaid}
@@ -424,27 +429,30 @@
           >
         {/if}
         {#if stateProps && propsChanged.length > 0}
-          <Button
-            class="ms-auto"
-            data-slot="save-new"
-            disabled={!!stateProps.saving}
-            label={words.dials.saveNew}
-            onclick={stateProps.onsavenew}
-            pending={stateProps.saving === "new"}
-            pendingLabel={words.dials.saving}
-            size="sm"
-            variant="ghost"
-          />
-          <Button
-            {primary}
-            data-slot="save"
-            disabled={!!stateProps.saving}
-            label={words.dials.save}
-            onclick={stateProps.onsave}
-            pending={stateProps.saving === "save"}
-            pendingLabel={words.dials.saving}
-            size="sm"
-          />
+          <div
+            class="ms-auto flex flex-wrap items-center justify-end gap-space-1"
+          >
+            <Button
+              data-slot="save-new"
+              disabled={!!stateProps.saving}
+              label={words.dials.saveNew}
+              onclick={stateProps.onsavenew}
+              pending={stateProps.saving === "new"}
+              pendingLabel={words.dials.saving}
+              size="sm"
+              variant="ghost"
+            />
+            <Button
+              {primary}
+              data-slot="save"
+              disabled={!!stateProps.saving}
+              label={words.dials.save}
+              onclick={stateProps.onsave}
+              pending={stateProps.saving === "save"}
+              pendingLabel={words.dials.saving}
+              size="sm"
+            />
+          </div>
         {/if}
       </div>
     </div>

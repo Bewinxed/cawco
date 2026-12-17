@@ -49,7 +49,7 @@
   style:--band={band}
   {@attach opens === undefined ? undefined : pressShown(opens)}
 >
-  <div class="absolute inset-x-0 top-0 h-190 [&_[data-slot=shell]]:h-full!">
+  <div class="absolute inset-x-0 top-0 h-190 [&_[data-slot=app-shell]]:h-full!">
     {#if layer}
       <BitsConfig defaultPortalTo={layer}>
         <Shell {railHidden}>

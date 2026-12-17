@@ -131,11 +131,13 @@
   import { type FlatRow, flatTree, headedTree, lineAttrs } from "./tree-lines";
   import UsageMeter from "./UsageMeter.svelte";
   import { projectTab, tabOfPath } from "./workspace/tabs";
+  import { afterPaint } from "./workspace/warm.svelte";
   import { workspace } from "./workspace/workspace.svelte";
 
   let {
     build,
     held = false,
+    machinesAsked = $bindable(false),
     onsearch,
     narrow,
     sheet = false,
@@ -149,6 +151,8 @@
     build?: IdleBuild;
     /** The phone's sheet is closed: what the rail reads stands as it was (rail-build `railHeld`). */
     held?: boolean;
+    /** The sheet was opened for its machines: they come into view, unfolded, and the ask is spent. */
+    machinesAsked?: boolean;
     /** Opens Jump, from the phone's Search (Shell owns the palette). */
     onsearch?: () => void;
     /** The Shell's live narrow answer: a phone opens Configure on its list. */
@@ -298,6 +302,25 @@
   /** Each section's rows are out (its head's fold). */
   const projectsOpen = $derived(!grouping.folded(sectionPath("projects")));
   const machinesOpen = $derived(!grouping.folded(sectionPath("machines")));
+  let machinesEl = $state<HTMLElement | null>(null);
+  $effect(() => {
+    const part = machinesEl;
+    const box = content;
+    if (!machinesAsked || held || !part || !box) {
+      return;
+    }
+    if (!machinesOpen) {
+      grouping.toggle(sectionPath("machines"));
+      return;
+    }
+    machinesAsked = false;
+    // A kept sheet's content has no layout until its first open frame, and
+    // its box does not scroll as it slides in (ui/sidebar SidebarContent),
+    // so the offset is set on it, not asked of `bringIntoView`.
+    afterPaint(() => {
+      box.scrollTop = part.offsetTop;
+    });
+  });
 
   /** The rail itself: its session rows open the session card (SessionHover). */
   let railEl = $state<HTMLElement>();
@@ -1114,6 +1137,7 @@
            long press), then Add machine; how many are online at the head's
            end. -->
       <SidebarPart
+        bind:ref={machinesEl}
         data-flip
         label="Machines"
         ontoggle={() => grouping.toggle(sectionPath("machines"))}

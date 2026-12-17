@@ -170,6 +170,8 @@
   /** The width the rail is drawn at, as a number. */
   const drawnWidth = () => railWidth ?? tokenWidth();
   let railOpen = $state(false);
+  /** The sheet opens on its machines (Sidebar `machinesAsked`). */
+  let railMachines = $state(false);
   /** The sidebar toggle: what invokes the phone's sheet. */
   let burger = $state<HTMLElement | null>(null);
   /**
@@ -1408,6 +1410,7 @@
     if (railed === false && barGlass.open === "machines") {
       untrack(() => {
         barGlass.shut();
+        railMachines = true;
         railOpen = true;
       });
     }
@@ -1594,7 +1597,7 @@
        on, the page drawing its own answers (what the probe kit's page-ready
        waits for). -->
   <div
-    data-slot="shell"
+    data-slot="app-shell"
     data-first-paint={firstRender.held || undefined}
     data-first-render={!firstRender.held || undefined}
     data-under={(!underSides && under) || undefined}
@@ -2011,6 +2014,7 @@
                 <Sidebar
                   build={railBuild}
                   held={!railOpen}
+                  bind:machinesAsked={railMachines}
                   {narrow}
                   onsearch={() => fromSheet("jump")}
                   sheet
