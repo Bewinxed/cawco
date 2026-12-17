@@ -1496,6 +1496,8 @@ export interface TunePlan {
   anchor: { start: number; end: number; text: string };
   /** It writes a CSS value (a rule's declaration, an inline style), not a class: a typed value goes in as it is. */
   css: boolean;
+  /** A write in, beside or after a rule's or a style's declaration: its name, and its value as the trace read it from `start` in the file, by which a keep is checked to move no longhand it doesn't offer. */
+  declared?: { name: string; start: number; text: string };
   end: number;
   file: string;
   from: string;
