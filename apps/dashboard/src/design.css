@@ -464,8 +464,10 @@
     );
     --tray-row: calc(var(--spacing-row-compact) + var(--spacing-space-2));
     /* The most of the composer's column a card over the conversation takes
-       (theme.css `--spacing-recap-room`, `--spacing-question-room`). */
+       (theme.css `--spacing-recap-room`, `--spacing-ask-room`), and the most
+       a pick's pictures take it to (`--spacing-pick-room`). */
     --pane-share: 0.4;
+    --pane-most: 0.6;
 
     /* Shared CSS/JS geometry for TreeMark's deck and motion/echo (paired with @property above). */
     --deck-step: calc(var(--spacing-space-1) * 0.3125);

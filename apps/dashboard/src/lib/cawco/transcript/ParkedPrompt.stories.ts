@@ -48,6 +48,11 @@ export const Live = {};
 /** Three directions of the grey, the warm one beside the two. */
 export const ThreeDirections = { args: { items: [THREE_DIRECTIONS] } };
 
+/** Directions too large to draw here: each by its name, decided on the graph. */
+export const EnlargedPick = {
+  args: { items: [{ ...THREE_DIRECTIONS, pick: "enlarged" }] },
+};
+
 /** A decision card from the agent's page, its recommended option and why. */
 export const DecisionCard = { args: { items: [DECISION_CARD] } };
 

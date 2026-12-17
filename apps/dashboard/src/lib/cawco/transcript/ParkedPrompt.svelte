@@ -38,6 +38,7 @@
     ParkedPick,
   } from "@cawco/core/parked";
   import { askWords } from "@cawco/core/words/asks";
+  import { commonWords } from "@cawco/core/words/common";
   import { parkedWords as words } from "@cawco/core/words/parked";
   import { type Snippet, setContext, tick, untrack } from "svelte";
   import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
@@ -50,6 +51,7 @@
   } from "#lib/components/ui/option-group/index.js";
   import { IconCheck, IconChevronDown } from "#lib/icons.js";
   import { staggered } from "#lib/platform/motion/curves.svelte.js";
+  import { track } from "#lib/platform/track.js";
   import { cardProps, isOptionNode } from "../decisions/host/card-props";
   import Decision from "../decisions/host/Decision.svelte";
   import Option from "../decisions/host/Option.svelte";
@@ -59,6 +61,7 @@
   } from "../decisions/host/page.svelte";
   import DirectionPick from "../graph/DirectionPick.svelte";
   import { sessionAgentMark } from "../session-status";
+  import { askNeeds } from "./ask-needs.svelte";
 
   const primary = claimPrimary();
 
@@ -283,6 +286,29 @@
     }
   }
 
+  /** Answer stands: his own words written, or a several-pick card's picks made. */
+  const answers = $derived(
+    ownAnswer ||
+      (item.kind === "card" && !!item.card.multiple && chosen.length > 0)
+  );
+  const hasFoot = $derived(
+    item.kind === "directions" || answers || !!elsewhere || refused !== null
+  );
+
+  /** The card's options, with what each shows: what its answer needs in view. */
+  let through = $state<HTMLElement | null>(null);
+  $effect(() => {
+    track(item);
+    through =
+      body?.querySelector<HTMLElement>(
+        '[data-slot="option-card"], [data-slot="option-group"]'
+      ) ?? null;
+  });
+  const needs = askNeeds(
+    () => (card && body && through ? { card, body, through } : null),
+    () => [otherOpen, hasFoot, refused, elsewhere]
+  );
+
   /** The card as the page's program would hand it its Decision. */
   const decisionProps = $derived(
     item.kind === "card" ? cardProps(item.card) : null
@@ -337,16 +363,19 @@
 <!-- The grown shape is the surface (Composer draws it): the card is what
      stands in it, its title on top, its foot on the pill's top edge, and
      what it asks scrolls between the two, as tall as the room over the pill
-     allows (`--ask-max`). The card's inset is on each part rather than on
+     allows, and at most 40% of the composer's column or what its options
+     need, up to 60% (`max-h-pick-room`). The card's inset is on each part rather than on
      the card, and the body pads its own four sides, so the body clips at
      the card's edge and its chips' rings and the directions' cards draw
      whole inside that padding. -->
 <section
   aria-label={title}
-  class="group/hitl @container/parked flex max-h-ask-max flex-col pt-space-3 pb-space-2"
+  class="group/hitl @container/parked flex max-h-pick-room flex-col pt-space-3"
   data-prompt-shown={shown || undefined}
   data-slot="hitl"
   data-parked={item.kind}
+  style:--ask-answer={needs.answer}
+  style:--ask-read={needs.read}
   bind:this={card}
 >
   <h2
@@ -396,7 +425,7 @@
 
   <div
     class={[
-      "kit-edge-fade-block relative min-h-0 min-w-0 flex-auto overflow-y-auto overscroll-contain px-space-3 py-space-2",
+      "kit-edge-fade-block relative min-h-0 min-w-0 flex-auto overflow-y-auto overscroll-contain px-space-3 pt-space-2 pb-space-3",
       PART,
     ]}
     data-slot="body"
@@ -407,6 +436,7 @@
       <!-- The kit's option card: its ask heading it, each direction side by
            side with the graph's own pick (DirectionPick). -->
       <DirectionPick
+        acts={false}
         artifact={item.artifact}
         directions={item.directions}
         enlarged={item.pick === "enlarged"}
@@ -423,74 +453,95 @@
     {:else if decisionProps}
       <Decision props={decisionProps} renderNode={option} />
     {/if}
-    <!-- His own words in place of a pick: the question card's Other, its
-         chip and its line side by side in one row of a fixed height, so
-         nothing under the thumb moves as the line opens (Prompt's browser
-         ask). -->
-    {#if item.kind === "directions"}
-      <div
-        class="mt-space-3 flex h-control-md min-w-0 items-center gap-space-2"
-        data-slot="other"
-      >
-        <OptionGroup
-          aria-label={askWords.yourAnswerTo(asked)}
-          class="flex-none"
-          value={otherOpen ? [OTHER] : []}
+  </div>
+
+  <!-- What answers the pick, in view whatever scrolls over it: Open to
+       decide where its pictures are drawn small or not at all (the option
+       card's own rule, DirectionPick), giving way to Other's line, Other with the line it opens, and
+       Answer. -->
+  {#if hasFoot}
+    <div
+      class={["flex-none px-space-3 pb-space-3", PART]}
+      data-slot="foot"
+      style:--part-delay={staggered(2)}
+    >
+      {#if elsewhere}
+        <p
+          class="mb-space-2 text-tx-2 type-meta"
+          data-slot="elsewhere"
+          role="status"
         >
-          <OptionGroupItem onclick={openOther} value={OTHER}>
-            <span
-              class="min-w-0 text-pretty wrap-anywhere"
-              data-slot="opt-label">{words.other}</span
+          {elsewhere}
+        </p>
+      {:else if refused}
+        <p class="mb-space-2 text-danger type-meta" role="alert">
+          {NOT_KEPT[writing](refused)}
+        </p>
+      {/if}
+      <div class="flex min-w-0 flex-wrap items-center gap-space-2">
+        {#if item.kind === "directions"}
+          {#if !otherOpen}
+            <div
+              class={[
+                "flex-none",
+                item.pick !== "enlarged" &&
+                  "hidden @max-tiles-pair/parked:flex",
+              ]}
+              data-slot="decide"
             >
-          </OptionGroupItem>
-        </OptionGroup>
-        {#if otherOpen}
-          <Input
-            aria-label={askWords.yourAnswerTo(asked)}
-            class="flex-1"
-            data-other
-            oninput={(event) => {
-              own = event.currentTarget.value;
-            }}
-            onkeydown={otherKey}
-            placeholder={askWords.yourAnswer}
-            value={own}
-            bind:ref={otherField}
+              <Button
+                label={commonWords.openToDecide}
+                onclick={() => openOn(null)}
+                size="sm"
+                primary={answers ? undefined : primary}
+              />
+            </div>
+          {/if}
+          <!-- His own words in place of a pick: the question card's Other,
+               its chip and its line in one row. -->
+          <div
+            class="flex min-h-control-md min-w-0 flex-auto items-center gap-space-2"
+            data-slot="other"
+          >
+            <OptionGroup
+              aria-label={askWords.yourAnswerTo(asked)}
+              class="flex-none"
+              value={otherOpen ? [OTHER] : []}
+            >
+              <OptionGroupItem onclick={openOther} value={OTHER}>
+                <span
+                  class="min-w-0 text-pretty wrap-anywhere"
+                  data-slot="opt-label">{words.other}</span
+                >
+              </OptionGroupItem>
+            </OptionGroup>
+            {#if otherOpen}
+              <Input
+                aria-label={askWords.yourAnswerTo(asked)}
+                class="flex-1"
+                data-other
+                oninput={(event) => {
+                  own = event.currentTarget.value;
+                }}
+                onkeydown={otherKey}
+                placeholder={askWords.yourAnswer}
+                value={own}
+                bind:ref={otherField}
+              />
+            {/if}
+          </div>
+        {/if}
+        {#if answers}
+          <Button
+            {primary}
+            fit="prompt"
+            icon={IconCheck}
+            label={words.answer}
+            onclick={answer}
+            size="sm"
           />
         {/if}
       </div>
-    {/if}
-  </div>
-
-  <div
-    class={["flex-none px-space-3", PART]}
-    data-slot="foot"
-    style:--part-delay={staggered(2)}
-  >
-    {#if elsewhere}
-      <p
-        class="mb-space-2 text-tx-2 type-meta"
-        data-slot="elsewhere"
-        role="status"
-      >
-        {elsewhere}
-      </p>
-    {:else if refused}
-      <p class="mb-space-2 text-danger type-meta" role="alert">
-        {NOT_KEPT[writing](refused)}
-      </p>
-    {/if}
-    <div class="flex flex-wrap items-center gap-space-2">
-      {#if ownAnswer || (item.kind === "card" && item.card.multiple && chosen.length > 0)}
-        <Button
-          {primary}
-          fit="prompt"
-          icon={IconCheck}
-          label={words.answer}
-          onclick={answer}
-          size="sm"
-        />
-      {/if}
     </div>
-  </div>
+  {/if}
 </section>

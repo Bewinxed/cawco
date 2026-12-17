@@ -25,6 +25,9 @@
    * card draws none of them: its question, each direction's name over its
    * line, and Open to decide (`ondecide`), which opens the design's graph
    * at full size, where he picks.
+   *
+   * `acts={false}`: its host keeps Open to decide in a foot of its own (the
+   * composer's parked pick, whose answers stay in view as it scrolls).
    */
   import type { ParkedArtifact, ParkedDirection } from "@cawco/core/parked";
   import { commonWords } from "@cawco/core/words/common";
@@ -50,6 +53,7 @@
     onpick,
     onopen,
     enlarged = false,
+    acts = true,
     ondecide,
   }: {
     artifact: ParkedArtifact;
@@ -70,6 +74,8 @@
     onopen?: (direction: ParkedDirection) => void;
     /** Whole screens, named and not drawn: the pick is made on the graph, opened by `ondecide`. */
     enlarged?: boolean;
+    /** Open to decide stands in this card; false where its host draws it. */
+    acts?: boolean;
     /** The pick opened at full size, where it is decided: an enlarged card's one act. */
     ondecide?: () => void;
   } = $props();
@@ -111,7 +117,7 @@
     {compact}
     data-slot="direction-pick"
     {foot}
-    ondecide={onopen && onpick && !still && first
+    ondecide={acts && onopen && onpick && !still && first
       ? () => onopen(first)
       : undefined}
     {question}
@@ -155,7 +161,7 @@
 <!-- An enlarged card's foot: Open to decide, then what its own foot says. -->
 {#snippet decideFoot()}
   <div class="flex min-w-0 flex-col items-start gap-space-2">
-    {#if ondecide && !still}
+    {#if acts && ondecide && !still}
       <Button
         label={commonWords.openToDecide}
         onclick={ondecide}

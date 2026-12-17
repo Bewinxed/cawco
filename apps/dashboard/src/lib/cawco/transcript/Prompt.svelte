@@ -89,7 +89,6 @@
     dur,
     staggered,
   } from "#lib/platform/motion/curves.svelte.js";
-  import { track } from "#lib/platform/track.js";
   import { sessionProjectName } from "../home/home-state.svelte";
   import Markdown from "../Markdown.svelte";
   import MessageBody from "../MessageBody.svelte";
@@ -109,6 +108,7 @@
     sessionsStore,
   } from "../stores/sessions.svelte";
   import AskSubject from "./AskSubject.svelte";
+  import { askNeeds } from "./ask-needs.svelte";
   import { trimLeadingBlank } from "./present";
   import SetChangeTable from "./SetChangeTable.svelte";
 
@@ -299,6 +299,13 @@
     sizes.observe(node);
     return () => sizes.disconnect();
   });
+  /** The ask shows what it runs or changes, not its line alone. */
+  const detailed = $derived(
+    !!command ||
+      presentation.changes.length > 0 ||
+      !!presentation.setTables?.length ||
+      presentation.fields.length > 0
+  );
   const rule = $derived(
     request.suggestions ? suggestedRule(request.suggestions) : null
   );
@@ -646,40 +653,13 @@
 
   let card = $state<HTMLElement | null>(null);
   let body = $state<HTMLElement | null>(null);
-  let context = $state<HTMLElement | null>(null);
-  /**
-   * What the question's card can't do without, in px, for its height
-   * (theme.css `--spacing-question-room`): all of it but its context, and
-   * the three lines of context it never goes under (fewer, when the context
-   * is shorter). Null until it stands, and for an ask that is no question.
-   */
-  let needs = $state<{ answer: number; read: number } | null>(null);
-  $effect(() => {
-    const [node, scroller, read] = [card, body, context];
-    if (!(node && scroller && questions && !seated)) {
-      needs = null;
-      return;
-    }
-    // What changes its height by itself: the question it shows, its own-words field, the line under its buttons.
-    track([current, otherAt, waiting]);
-    const measure = () => {
-      const lines =
-        3 * Number.parseFloat(getComputedStyle(read ?? scroller).lineHeight);
-      needs = {
-        answer:
-          node.offsetHeight -
-          scroller.clientHeight +
-          scroller.scrollHeight -
-          (read?.offsetHeight ?? 0),
-        read: Math.min(read?.scrollHeight ?? 0, lines),
-      };
-    };
-    // Read now, and a change in the next frame (frameObserver): the card's width, and so its lines, with it.
-    measure();
-    const sizes = frameObserver(measure);
-    sizes.observe(node);
-    return () => sizes.disconnect();
-  });
+  /** What is read before the answer (a question's context, a permission's command and change, a browser ask's reason): it gives way first, and scrolls by itself. */
+  let read = $state<HTMLElement | null>(null);
+  const needs = askNeeds(
+    () => (card && body && !seated ? { card, body, read } : null),
+    // The question it shows, its own-words field, the line under its buttons, the command opened whole.
+    () => [current, otherAt, waiting, commandOpen]
+  );
   /**
    * The card's inline inset, on each of its parts (its title, its body and
    * its foot) rather than on the card, so a body that scrolls clips at the
@@ -689,14 +669,26 @@
    */
   const partInset = $derived(seated ? "" : "px-space-3");
   /**
-   * The body scrolls in the grown card alone, where it holds more than the
-   * card's room (a question's context gives way first), its edges fading
+   * The body scrolls in the grown card alone, where its answer needs more
+   * than the card's room (what is read gives way first), its edges fading
    * only where there is more to scroll to (the kit's `kit-edge-fade-block`);
-   * seated in a thread it is as tall as it says, so it clips nothing and its rows draw their whole edge
-   * on the thread's keyline.
+   * seated in a thread it is as tall as it says, so it clips nothing and its
+   * rows draw their whole edge on the thread's keyline.
    */
   const bodyScroll = $derived(
     seated ? "" : "overflow-y-auto overscroll-contain kit-edge-fade-block"
+  );
+  /**
+   * What is read before the answer, over it and whole where the card has
+   * the room, else scrolling in what the answer leaves, never under three
+   * lines. It runs to the card's edges and pads back to the inset, so a
+   * well's edge and a control's touch area in it stand inside its clip;
+   * seated, nothing is capped.
+   */
+  const readScroll = $derived(
+    seated
+      ? ""
+      : "-mx-space-3 px-space-3 flex-initial! min-h-ask-read overflow-y-auto overscroll-contain kit-edge-fade-block"
   );
   /**
    * The foot: one row of the card's answers on the card's inset, its two
@@ -755,11 +747,11 @@
     if (!onminimize || event.touches.length !== 1) {
       return;
     }
-    // A pull inside a scroller not at its top (the body, or a question's
-    // context in it) scrolls it.
+    // A pull inside a scroller not at its top (the body, or what is
+    // read in it) scrolls it.
     const target = event.target instanceof Element ? event.target : null;
     const scrolled = [
-      target?.closest('[data-slot="context"]'),
+      target?.closest('[data-slot="context"], [data-slot="read"]'),
       target?.closest('[data-slot="body"]'),
     ].some((scroller) => !!scroller && scroller.scrollTop > 0);
     if (scrolled) {
@@ -875,19 +867,18 @@
 <!-- The grown shape is the surface (Composer draws it): the card is what
      stands in it, its title on top, its foot on the pill's top edge, and a
      long ask scrolls between the two. As tall as the room over the pill
-     allows (`--ask-max`, the composer's); a question at most 40% of the
-     composer's column, or what its answer needs (`max-h-question-room`). -->
+     allows, and at most 40% of the composer's column or what its answer
+     needs (`max-h-ask-room`). -->
 <section
   data-prompt-shown={shown || undefined}
   data-slot="hitl"
   aria-label={cardLabel}
   class={[
     "group/hitl flex flex-col",
-    seated ? "pt-space-2" : "pt-space-3",
-    !seated && (questions ? "max-h-question-room" : "max-h-ask-max"),
+    seated ? "pt-space-2" : "max-h-ask-room pt-space-3",
   ]}
-  style:--ask-answer={needs ? `${needs.answer}px` : undefined}
-  style:--ask-read={needs ? `${needs.read}px` : undefined}
+  style:--ask-answer={needs.answer}
+  style:--ask-read={needs.read}
   ontouchcancel={() => {
     swipe = null;
   }}
@@ -906,16 +897,19 @@
         partInset,
         bodyScroll,
         bodyFoot,
-        "relative flex-auto min-h-0 min-w-0 opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
+        "relative flex flex-auto flex-col *:flex-none min-h-0 min-w-0 opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
       ]}
+      bind:this={body}
       style:--part-delay={staggered(1)}
     >
-      <p
-        data-slot="lede"
-        class="type-body text-tx max-w-measure wrap-anywhere text-pretty"
-      >
-        {browserAsk.reason}
-      </p>
+      <div bind:this={read} data-slot="read" class={["min-w-0", readScroll]}>
+        <p
+          data-slot="lede"
+          class="type-body text-tx max-w-measure wrap-anywhere text-pretty"
+        >
+          {browserAsk.reason}
+        </p>
+      </div>
       <p
         data-slot="browser-meta"
         class="mt-space-2 min-w-0 type-meta text-tx-2"
@@ -1028,17 +1022,11 @@
           <!-- What the person needs to answer, over the question it is for,
                in the transcript's own words (MessageBody). It gives way
                first: long, it scrolls in what the question and its options
-               leave of the card, never under three lines
-               (`min-h-question-read`); seated in a thread, nothing is
-               capped. -->
+               leave of the card (`readScroll`). -->
           <div
-            bind:this={context}
+            bind:this={read}
             data-slot="context"
-            class={[
-              "min-w-0",
-              !seated &&
-                "flex-initial! min-h-question-read overflow-y-auto overscroll-contain kit-edge-fade-block",
-            ]}
+            class={["min-w-0", readScroll]}
             {@attach turned}
           >
             <MessageBody source={q.context} />
@@ -1269,8 +1257,9 @@
         partInset,
         bodyScroll,
         bodyFoot,
-        "relative flex-auto min-h-0 min-w-0 opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
+        "relative flex flex-auto flex-col *:flex-none min-h-0 min-w-0 opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
       ]}
+      bind:this={body}
       style:--part-delay={staggered(1)}
     >
       <!-- What will happen, in the title's weight: the line the grant is
@@ -1297,119 +1286,127 @@
           {presentation.detail}
         </p>
       {/if}
-      <!-- The command under the reason, in the kit's code well, sunk a step
+      <!-- What it runs or changes, under the line that says so: the line
+           and the answers stay, and this scrolls between them. -->
+      {#if detailed}
+        <div
+          bind:this={read}
+          data-slot="read"
+          class={[
+            "mt-space-2 flex min-w-0 flex-col gap-space-3 *:flex-none",
+            readScroll,
+          ]}
+        >
+          <!-- The command under the reason, in the kit's code well, sunk a step
            into the card as every command and code block is: one line, cut
            with an ellipsis, until its chevron, inside the well, opens it
            whole. -->
-      {#if command}
-        <div
-          class={wellVariants({
-            look: "code",
-            pad: "line",
-            class: "group/cmd mt-space-2 flex items-start gap-space-2",
-          })}
-          data-open={commandOpen || undefined}
-        >
-          <code
-            data-slot="cmd-text"
-            class="flex-auto min-w-0 type-code text-tx-2 overflow-hidden text-ellipsis whitespace-pre group-data-open/cmd:text-tx group-data-open/cmd:whitespace-pre-wrap group-data-open/cmd:wrap-anywhere"
-            bind:this={commandLine}
-            >{commandOpen ? command : command.trim().split("\n")[0]}</code
-          >
-          {#if commandOpen || commandClipped}
-            <Button
-              data-cmd-toggle
-              aria-expanded={commandOpen}
-              aria-label={commandOpen
-                ? askWords.commandOnOneLine
-                : askWords.wholeCommand}
-              class="hitbox pointer-coarse:hitbox:touch-area flex-none -my-space-1"
-              tone="muted"
-              onclick={() => {
-                commandOpen = !commandOpen;
-              }}
-              size="icon-xs"
-              title={commandOpen ? "Show less" : askWords.wholeCommand}
-              variant="ghost"
-            >
-              <IconChevronDown
-                class="motion-safe:transition-[rotate] motion-safe:duration-(--duration-fast) motion-safe:ease-drawer group-data-open/cmd:rotate-180"
-              />
-            </Button>
-          {/if}
-        </div>
-      {/if}
-      <!-- The change itself, open: each diff stands to the token's share of
-           the screen and scrolls inside it, so the answer row stays in
-           reach. -->
-      {#if presentation.changes.length > 0}
-        <div class="mt-space-2 flex flex-col gap-space-2">
-          {#each presentation.changes as change, i (i)}
-            {@const sides = trimLeadingBlank(change.before, change.after)}
-            <DiffView
-              cap="calc(0.4 * 100dvh)"
-              filePath={change.path}
-              named={!oneFile}
-              newContent={sides.after}
-              oldContent={sides.before}
-            />
-          {/each}
-        </div>
-      {/if}
-      <!-- What joins a starting set and what leaves it: the count's rows
-           as tables, the hub's, never an agent's text (SetChangeTable). -->
-      {#if presentation.setTables && presentation.setTables.length > 0}
-        <div class="mt-space-3 flex flex-col gap-space-3">
-          {#each presentation.setTables as table (table.change)}
-            <SetChangeTable
-              alone={presentation.setTables.length === 1}
-              {table}
-            />
-          {/each}
-        </div>
-      {/if}
-      <!-- The rest of the input, shown rather than disclosed: each field's
-           name over its value, values that run long scrolling in place. -->
-      {#if presentation.fields.length > 0}
-        <dl
-          class={wellVariants({
-            class: "mt-space-3 flex flex-col gap-space-2",
-          })}
-        >
-          {#each presentation.fields as field, i (`${i}:${field.key}`)}
-            {@const plan = field.key === PLAN_FIELD}
+          {#if command}
             <div
-              data-slot="prompt-field"
-              class="flex flex-col gap-space-1 min-w-0"
+              class={wellVariants({
+                look: "code",
+                pad: "line",
+                class: "group/cmd flex items-start gap-space-2",
+              })}
+              data-open={commandOpen || undefined}
             >
-              <!-- A plan's key is the lede's "the plan": said to a screen
-                   reader alone. -->
-              <dt class={["type-label text-tx-2", plan && "sr-only"]}>
-                {field.key}
-              </dt>
-              <!-- A sentence reads in the body's face; only code is mono. A
-                   plan is the agent's markdown, drawn as its replies are. -->
-              {#if plan}
-                <dd
-                  class="kit-edge-fade-block max-h-50 overflow-auto text-tx"
-                  data-kind="markdown"
+              <code
+                data-slot="cmd-text"
+                class="flex-auto min-w-0 type-code text-tx-2 overflow-hidden text-ellipsis whitespace-pre group-data-open/cmd:text-tx group-data-open/cmd:whitespace-pre-wrap group-data-open/cmd:wrap-anywhere"
+                bind:this={commandLine}
+                >{commandOpen ? command : command.trim().split("\n")[0]}</code
+              >
+              {#if commandOpen || commandClipped}
+                <Button
+                  data-cmd-toggle
+                  aria-expanded={commandOpen}
+                  aria-label={commandOpen
+                    ? askWords.commandOnOneLine
+                    : askWords.wholeCommand}
+                  class="hitbox pointer-coarse:hitbox:touch-area flex-none -my-space-1"
+                  tone="muted"
+                  onclick={() => {
+                    commandOpen = !commandOpen;
+                  }}
+                  size="icon-xs"
+                  title={commandOpen ? "Show less" : askWords.wholeCommand}
+                  variant="ghost"
                 >
-                  <Markdown source={field.value} />
-                </dd>
-              {:else}
-                <dd
-                  class={[
-                    "kit-edge-fade-block max-h-50 overflow-auto text-tx whitespace-pre-wrap break-words",
-                    field.kind === "words" ? "type-body" : "type-code",
-                  ]}
-                  data-kind={field.kind}
-                >
-                  {field.value}
-                </dd>
+                  <IconChevronDown
+                    class="motion-safe:transition-[rotate] motion-safe:duration-(--duration-fast) motion-safe:ease-drawer group-data-open/cmd:rotate-180"
+                  />
+                </Button>
               {/if}
             </div>
-          {/each}
-        </dl>
+          {/if}
+          <!-- The change itself, open and whole. -->
+          {#if presentation.changes.length > 0}
+            <div class="flex flex-col gap-space-2">
+              {#each presentation.changes as change, i (i)}
+                {@const sides = trimLeadingBlank(change.before, change.after)}
+                <DiffView
+                  cap="none"
+                  filePath={change.path}
+                  named={!oneFile}
+                  newContent={sides.after}
+                  oldContent={sides.before}
+                />
+              {/each}
+            </div>
+          {/if}
+          <!-- What joins a starting set and what leaves it: the count's rows
+           as tables, the hub's, never an agent's text (SetChangeTable). -->
+          {#if presentation.setTables && presentation.setTables.length > 0}
+            <div class="flex flex-col gap-space-3">
+              {#each presentation.setTables as table (table.change)}
+                <SetChangeTable
+                  alone={presentation.setTables.length === 1}
+                  {table}
+                />
+              {/each}
+            </div>
+          {/if}
+          <!-- The rest of the input, shown rather than disclosed: each field's
+           name over its value. -->
+          {#if presentation.fields.length > 0}
+            <dl
+              class={wellVariants({
+                class: "flex flex-col gap-space-2",
+              })}
+            >
+              {#each presentation.fields as field, i (`${i}:${field.key}`)}
+                {@const plan = field.key === PLAN_FIELD}
+                <div
+                  data-slot="prompt-field"
+                  class="flex flex-col gap-space-1 min-w-0"
+                >
+                  <!-- A plan's key is the lede's "the plan": said to a screen
+                   reader alone. -->
+                  <dt class={["type-label text-tx-2", plan && "sr-only"]}>
+                    {field.key}
+                  </dt>
+                  <!-- A sentence reads in the body's face; only code is mono. A
+                   plan is the agent's markdown, drawn as its replies are. -->
+                  {#if plan}
+                    <dd class="text-tx" data-kind="markdown">
+                      <Markdown source={field.value} />
+                    </dd>
+                  {:else}
+                    <dd
+                      class={[
+                        "text-tx whitespace-pre-wrap break-words",
+                        field.kind === "words" ? "type-body" : "type-code",
+                      ]}
+                      data-kind={field.kind}
+                    >
+                      {field.value}
+                    </dd>
+                  {/if}
+                </div>
+              {/each}
+            </dl>
+          {/if}
+        </div>
       {/if}
     </div>
     <div
