@@ -24,7 +24,8 @@ import type { DbShape } from "./db";
 import type { UsagePeriod } from "./db/usage-periods";
 import { LOOK_AHEAD_MS } from "./decide";
 import { floorOf, place } from "./placement";
-import type { WindowPace } from "./window-paces";
+import { planSize } from "./plan-size";
+import type { AccountPaces, WindowPace } from "./window-paces";
 
 /**
  * Where a provider's accounts are heading: each window's pace and when it
@@ -277,6 +278,8 @@ export interface CarryInput {
   forecasts: AccountForecast[];
   kind: "yours" | "delegates";
   now: number;
+  /** What one percent of each account's windows takes ({@link accountPaces}). */
+  paces: AccountPaces;
   readings: AccountReading[];
   routing: ProviderRouting;
   /** Accounts signed in on at least one machine. */
@@ -302,17 +305,111 @@ interface Crossing {
 }
 
 /**
- * The fleet's burn into each window, percent an hour, by window
- * ({@link windowKey}): the summed pace of that window across the accounts
- * with sessions running, so the session pace spends into session windows and
- * each week's pace into weeks. A window no account spends burns nothing.
+ * What one percent of a window takes on each account that has it, by account
+ * id, so that one account's percent can be spent in another's: a percent of
+ * a large plan is more work than a percent of a small one.
  */
-const burnsOf = (forecasts: AccountForecast[]): Map<string, number> => {
-  const burns = new Map<string, number>();
-  for (const forecast of forecasts) {
-    for (const window of forecast.windows) {
-      const key = windowKey(window);
-      burns.set(key, (burns.get(key) ?? 0) + (window.pace ?? 0));
+interface PercentSizes {
+  of: ReadonlyMap<string, number>;
+  /** They are weighted tokens; false: plan sizes alone, which only compare accounts' windows of this one kind. */
+  tokens: boolean;
+}
+
+/**
+ * The window `key`'s {@link PercentSizes}: the weighted tokens a percent took
+ * on each account, as its own turns measured it. On an account with no
+ * measure yet they are estimated by its plan's size (plan-size.ts
+ * `planSize`), at the tokens the measured accounts' percents took for
+ * theirs; with none measured, the plan sizes stand by themselves.
+ */
+const percentSizes = (input: CarryInput, key: string): PercentSizes => {
+  const holders = input.accounts.flatMap((account) => {
+    const window = input.forecasts
+      .find((one) => one.accountId === account.id)
+      ?.windows.find((one) => windowKey(one) === key);
+    return window
+      ? [
+          {
+            id: account.id,
+            plan: planSize(
+              account,
+              input.readings.find((one) => one.accountId === account.id),
+              window.group
+            ),
+            tokens:
+              input.paces.get(account.id)?.find((one) => windowKey(one) === key)
+                ?.tokensPerPct ?? null,
+          },
+        ]
+      : [];
+  });
+  let measured = 0;
+  let plans = 0;
+  for (const { plan, tokens } of holders) {
+    if (tokens !== null) {
+      measured += tokens;
+      plans += plan;
+    }
+  }
+  const tokens = plans > 0;
+  const perPlan = tokens ? measured / plans : 1;
+  return {
+    of: new Map(
+      holders.map((one) => [one.id, one.tokens ?? one.plan * perPlan])
+    ),
+    tokens,
+  };
+};
+
+/** Percent an hour into each window, by window ({@link windowKey}). */
+type Burns = ReadonlyMap<string, number>;
+
+/**
+ * The fleet's whole burn as each account would spend it, percent an hour of
+ * its own windows, by account id. Every account's pace in a window is
+ * turned into what it takes ({@link percentSizes}), summed, and turned back
+ * at the rate of the account it lands on, so a Max account's burn fills a Pro
+ * account five times as fast.
+ *
+ * An account without the window (a verified Ultra one has no 5 hours) burns
+ * what its other windows say it does, where both kinds are in tokens; the
+ * most of them, as a long window's pace averages in its idle hours. In plan
+ * sizes alone two kinds of window don't compare, and it adds nothing.
+ */
+const burnsOf = (input: CarryInput): Map<string, Burns> => {
+  const windows = new Map(
+    input.forecasts.map((one) => [
+      one.accountId,
+      bearing(one.windows, null, input.now, null),
+    ])
+  );
+  const sizes = new Map(
+    [...new Set([...windows.values()].flat().map(windowKey))].map((key) => [
+      key,
+      percentSizes(input, key),
+    ])
+  );
+  const spends = (id: string, window: WindowForecast): number =>
+    (window.pace ?? 0) * (sizes.get(windowKey(window))?.of.get(id) ?? 0);
+  const burns = new Map<string, Map<string, number>>();
+  for (const [key, size] of sizes) {
+    let fleet = 0;
+    for (const [id, own] of windows) {
+      const window = own.find((one) => windowKey(one) === key);
+      if (window) {
+        fleet += spends(id, window);
+      } else if (size.tokens) {
+        fleet += Math.max(
+          0,
+          ...own
+            .filter((one) => sizes.get(windowKey(one))?.tokens)
+            .map((one) => spends(id, one))
+        );
+      }
+    }
+    for (const [id, percent] of size.of) {
+      const into = burns.get(id) ?? new Map<string, number>();
+      burns.set(id, into.set(key, fleet / percent));
     }
   }
   return burns;
@@ -428,11 +525,7 @@ class Walk {
    * `burns`; null when none is heading for one. A window already past it is
    * no moment ahead: placement still puts sessions there (on extra usage).
    */
-  crossing(
-    id: string,
-    burns: ReadonlyMap<string, number>,
-    t: number
-  ): Crossing | null {
+  crossing(id: string, burns: Burns, t: number): Crossing | null {
     let soonest: Crossing | null = null;
     for (const window of this.#windows.get(id) ?? []) {
       const burn = burns.get(window.key) ?? 0;
@@ -450,7 +543,7 @@ class Walk {
   /** Spends `burns` into `id`'s windows from `t` to `until`; the window `crossed` there stands at its limit exactly. */
   spend(
     id: string,
-    burns: ReadonlyMap<string, number>,
+    burns: Burns,
     t: number,
     until: number,
     crossed: WalkWindow | null
@@ -495,16 +588,15 @@ class Walk {
 /**
  * The walk from now to the horizon, a step at a time: who carries over
  * `from`..`to`, placement asked afresh at the top of each step, with the
- * walk as it stood then. The fleet's burn into each window
- * ({@link burnsOf}) moves onto whichever account carries, into its own
- * windows, whichever it has; the others hold where they are, since nothing
- * CawCo sees spends them.
+ * walk as it stood then. The fleet's burn (`fleet`, {@link burnsOf}) moves
+ * onto whichever account carries, into its own windows, whichever it has;
+ * the others hold where they are, since nothing CawCo sees spends them.
  */
 function* steps(
-  input: CarryInput
+  input: CarryInput,
+  fleet: ReadonlyMap<string, Burns>
 ): Generator<{ carrier: string | null; from: number; to: number; walk: Walk }> {
   const horizon = input.now + HORIZON_MS;
-  const burns = burnsOf(input.forecasts);
   const walk = new Walk(input);
 
   let t = input.now;
@@ -513,6 +605,7 @@ function* steps(
   for (let step = 0; step < 64 && t < horizon; step += 1) {
     walk.freshen(t);
     const carrier = walk.carrier(t);
+    const burns: Burns = (carrier && fleet.get(carrier)) || new Map();
     const crossing = carrier ? walk.crossing(carrier, burns, t) : null;
     const until = Math.min(
       horizon,
@@ -543,7 +636,7 @@ function* steps(
  */
 export const carrySequence = (input: CarryInput): CarrySpan[] => {
   const spans: CarrySpan[] = [];
-  for (const { carrier, from, to } of steps(input)) {
+  for (const { carrier, from, to } of steps(input, burnsOf(input))) {
     pushCarry(spans, carrier, from, to);
   }
   return spans;
@@ -555,8 +648,9 @@ export const carrySequence = (input: CarryInput): CarrySpan[] => {
  * strategy's order and wherever it is signed in. One that lasts the horizon
  * has none.
  */
-export const carryStops = (input: CarryInput): CarryStop[] =>
-  input.accounts.flatMap((account) => {
+export const carryStops = (input: CarryInput): CarryStop[] => {
+  const fleet = burnsOf(input);
+  return input.accounts.flatMap((account) => {
     const alone: CarryInput = {
       ...input,
       accounts: [account],
@@ -564,7 +658,7 @@ export const carryStops = (input: CarryInput): CarryStop[] =>
       routing: { ...input.routing, [input.kind]: { strategy: "fill-first" } },
       signedIn: new Set([account.id]),
     };
-    for (const { carrier, from, walk } of steps(alone)) {
+    for (const { carrier, from, walk } of steps(alone, fleet)) {
       if (!carrier) {
         return [
           {
@@ -577,3 +671,4 @@ export const carryStops = (input: CarryInput): CarryStop[] =>
     }
     return [];
   });
+};
