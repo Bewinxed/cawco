@@ -59,10 +59,7 @@ async function readForecast(): Promise<void> {
     if (!answer.ok) {
       return;
     }
-    state.forecast = answer.value;
-    state.read = true;
-    state.cause = "data";
-    state.now = Date.now();
+    holdForecast(answer.value, Date.now());
   } catch {
     // A failed read keeps what was there; the next signal reads again.
   }
@@ -78,6 +75,14 @@ const forecastNow = (): ProviderForecast | null =>
  */
 const nowRead = (): number =>
   typeof window === "undefined" ? Date.now() : state.now;
+
+/** Keeps a forecast as the hub's read brings it, read at `now`. */
+export function holdForecast(forecast: ProviderForecast, now: number): void {
+  state.forecast = forecast;
+  state.read = true;
+  state.cause = "data";
+  state.now = now;
+}
 
 let started = false;
 

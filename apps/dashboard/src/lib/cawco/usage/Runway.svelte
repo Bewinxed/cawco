@@ -1,0 +1,174 @@
+<script lang="ts">
+  /**
+   * The sidebar's usage meter: how long new sessions can start, and on which
+   * account, in one row (RunwayRow) that opens each account (RunwayList): a
+   * popover over it with a fine pointer, the house bottom sheet under a
+   * finger, with the way to the Usage page at its foot. Everything it says
+   * of the next five hours is the hub's forecast (runway.ts). While the
+   * limits are on their way the row stands at its height with the live mark
+   * and nothing to press.
+   */
+  import { usageMeterWords } from "@cawco/core/words/usage-meter";
+  import { MediaQuery } from "svelte/reactivity";
+  import { Button } from "#lib/components/ui/button/index.js";
+  import * as Drawer from "#lib/components/ui/drawer/index.js";
+  import { LiveDot } from "#lib/components/ui/live-dot/index.js";
+  import * as Popover from "#lib/components/ui/popover/index.js";
+  import { morph } from "#lib/platform/motion/morph.svelte.js";
+  import { accountsStore } from "../stores/accounts.svelte";
+  import { startForecast, usage } from "./forecast.svelte";
+  import { limits } from "./limits.svelte";
+  import RunwayList from "./RunwayList.svelte";
+  import RunwayRow from "./RunwayRow.svelte";
+  import { HORIZON_MS, stopFigure } from "./rings";
+  import { laneOf, plansLeft, type RunwayAccount, turnFact } from "./runway";
+
+  $effect(() => {
+    startForecast();
+  });
+
+  const now = $derived(usage.now);
+  const { claude, spans } = $derived(usage);
+  /** Claude's accounts in the order new sessions take them. */
+  const accounts = $derived.by((): RunwayAccount[] => {
+    const signins = accountsStore.accounts?.signins ?? [];
+    return (claude?.accounts ?? []).map((ring) => ({
+      ring,
+      name: limits.nameOf(ring),
+      signedIn: signins.some(
+        (one) => one.accountId === ring.id && one.state === "signed-in"
+      ),
+    }));
+  });
+
+  let open = $state(false);
+
+  const lanes = $derived(
+    accounts.map((one) => ({
+      id: one.ring.id,
+      color: one.ring.color,
+      stretches: laneOf(one, spans, now),
+      tip: { title: one.name, label: turnFact(one, spans, now, true).text },
+    }))
+  );
+  const stop = $derived(claude ? stopFigure(claude, now) : null);
+  const phrase = $derived.by(() => {
+    if (stop) {
+      return stop.back
+        ? usageMeterWords.back(stop.figure)
+        : usageMeterWords.left(stop.figure);
+    }
+    const [only] = limits.plans;
+    return only
+      ? usageMeterWords.leftOn(
+          `${plansLeft(limits.plans.map((plan) => plan.ring))}%`,
+          limits.plans.length,
+          only.name
+        )
+      : limits.empty;
+  });
+  const lastsMs = $derived(
+    claude?.stopAt && claude.stopAt - now < HORIZON_MS
+      ? claude.stopAt - now
+      : null
+  );
+
+  const touch = new MediaQuery(
+    "(hover: none), (pointer: coarse), (max-width: 640px)"
+  );
+  /** A pointer's open leaves focus on the row; a key's moves it in. */
+  let byPointer = false;
+  const keepFocus = (event: Event) => {
+    if (byPointer) {
+      event.preventDefault();
+    }
+  };
+  const trigger = $derived({
+    "aria-label": `${phrase}. ${usageMeterWords.show}`,
+    "data-meter": "",
+    look: "runway" as const,
+    onkeydown: () => {
+      byPointer = false;
+    },
+    onpointerdown: () => {
+      byPointer = true;
+    },
+  });
+</script>
+
+{#snippet row()}
+  <RunwayRow
+    {lanes}
+    {lastsMs}
+    out={stop?.back ?? false}
+    {phrase}
+    quiet={open}
+  />
+{/snippet}
+
+{#snippet list(sheet: boolean)}
+  <!-- Its height follows what it lists: an account or a provider arriving. -->
+  <div
+    class={[
+      "flex min-h-0 flex-col",
+      sheet ? "px-space-4 pt-sheet-room pb-space-4" : "p-space-4",
+    ]}
+    data-meter-accounts
+    {@attach morph()}
+  >
+    <div class="dm-columns flex min-h-0 flex-col">
+      <!-- The room over the foot is the list's own: its last line's glyphs
+           reach a pixel past their line, and with no room under them a list
+           that fits stood a pixel over its box and drew a scrollbar. -->
+      <div
+        class="kit-edge-fade-block min-h-0 overflow-y-auto overscroll-contain pb-space-4"
+      >
+        <RunwayList {accounts} {now} {spans} />
+      </div>
+      <Button
+        class={sheet ? "w-full" : "self-start"}
+        href="/usage"
+        label={usageMeterWords.open}
+        size={sheet ? "lg" : "sm"}
+        variant="neutral"
+      />
+    </div>
+  </div>
+{/snippet}
+
+{#if !(limits.shown || limits.gap || limits.read)}
+  <p
+    class="mark-line flex h-runway-row items-center gap-space-2 px-space-2 type-meta text-tx-2"
+    role="status"
+  >
+    <LiveDot status="loading" tone="muted" /><span>{limits.empty}</span>
+  </p>
+{:else if touch.current}
+  <Drawer.Root bind:open>
+    <Drawer.Trigger
+      {...trigger}
+      class="hitbox pointer-coarse:hitbox:touch-area"
+    >
+      {@render row()}
+    </Drawer.Trigger>
+    <Drawer.Content onOpenAutoFocus={keepFocus} title={usageMeterWords.title}>
+      {@render list(true)}
+    </Drawer.Content>
+  </Drawer.Root>
+{:else}
+  <Popover.Root bind:open>
+    <Popover.Trigger {...trigger}>{@render row()}</Popover.Trigger>
+    <Popover.Content
+      align="start"
+      collisionPadding={8}
+      gap="none"
+      onOpenAutoFocus={keepFocus}
+      pad="none"
+      side="top"
+      sideOffset={6}
+      width="wide"
+    >
+      {@render list(false)}
+    </Popover.Content>
+  </Popover.Root>
+{/if}
