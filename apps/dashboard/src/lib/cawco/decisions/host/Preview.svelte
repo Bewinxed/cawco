@@ -937,7 +937,7 @@
             "w-full rounded-xs",
             heldHeight === null
               ? "aspect-16/10 max-h-vb-80"
-              : "h-(--held-h) overflow-y-auto",
+              : "h-(--held-h) overflow-y-auto fold-room-0",
           ].join(" ")}
           down={fault.down}
           onretry={() => {
@@ -950,7 +950,7 @@
         <!-- In the picture's own place and shape (`heldHeight`, else the kit picture's 16:10), never a box that says nothing: what happened in one line, then Try again. Its height is the picture's, never its words': a picture shorter than them scrolls them, and nothing on the page moves when it fails. -->
         <div
           class={[
-            "flex w-full flex-col items-center justify-center-safe gap-items p-inset text-center",
+            "flex w-full flex-col items-center justify-center-safe gap-items px-inset pt-inset fold-room-inset text-center",
             heldHeight === null
               ? "aspect-16/10 max-h-vb-80"
               : "h-(--held-h) overflow-y-auto",

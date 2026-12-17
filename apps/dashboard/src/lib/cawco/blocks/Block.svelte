@@ -222,9 +222,9 @@
           flush: true,
           look: "panel",
           class:
-            "flex min-w-0 flex-col group-data-dragging/block:invisible group-body-capped/block:phone:max-h-120 group-body-capped/block:phone:overflow-y-auto group-body-capped/block:phone:overscroll-contain group-body-fill/block:h-(--fill-h-fine) group-body-fill/block:coarse:h-(--fill-h-coarse) data-card:overflow-x-hidden not-group-body-capped/block:data-card:overflow-y-hidden max-phone:data-card:overflow-y-hidden",
+            "flex min-w-0 flex-col group-data-dragging/block:invisible group-body-capped/block:phone:max-h-120 group-body-capped/block:phone:overflow-y-auto group-body-capped/block:phone:fold-room-0 group-body-capped/block:phone:overscroll-contain group-body-fill/block:h-(--fill-h-fine) group-body-fill/block:coarse:h-(--fill-h-coarse) data-card:overflow-x-hidden not-group-body-capped/block:data-card:overflow-y-hidden max-phone:data-card:overflow-y-hidden",
         })
-      : "flex min-w-0 flex-col group-data-dragging/block:invisible group-body-capped/block:phone:max-h-120 group-body-capped/block:phone:overflow-y-auto group-body-capped/block:phone:overscroll-contain group-body-fill/block:h-(--fill-h-fine) group-body-fill/block:coarse:h-(--fill-h-coarse) data-card:overflow-x-hidden not-group-body-capped/block:data-card:overflow-y-hidden max-phone:data-card:overflow-y-hidden"}
+      : "flex min-w-0 flex-col group-data-dragging/block:invisible group-body-capped/block:phone:max-h-120 group-body-capped/block:phone:overflow-y-auto group-body-capped/block:phone:fold-room-0 group-body-capped/block:phone:overscroll-contain group-body-fill/block:h-(--fill-h-fine) group-body-fill/block:coarse:h-(--fill-h-coarse) data-card:overflow-x-hidden not-group-body-capped/block:data-card:overflow-y-hidden max-phone:data-card:overflow-y-hidden"}
     data-card={card || undefined}
     data-slot="block-body"
   >

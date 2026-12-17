@@ -14,7 +14,9 @@
 </script>
 
 <!-- The pages' one gutter (as Usage stands on it). -->
-<div class="min-w-0 flex-auto overflow-y-auto p-inset">
+<div
+  class="min-w-0 flex-auto overflow-y-auto px-inset pt-inset fold-room-inset"
+>
   <div class="flex max-w-245 flex-col gap-groups">
     <h1 class="m-0 type-title text-balance text-tx">
       {projectEndWords.forgottenTitle}

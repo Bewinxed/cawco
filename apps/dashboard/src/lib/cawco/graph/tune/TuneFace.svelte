@@ -104,7 +104,7 @@
         </header>
 
         <div
-          class="-mx-items min-h-0 flex-1 overflow-x-clip overflow-y-auto border-t border-ui px-items pt-items"
+          class="-mx-items min-h-0 flex-1 overflow-x-clip overflow-y-auto fold-room-0 border-t border-ui px-items pt-items"
         >
           <TuneInspector {session} />
         </div>

@@ -177,7 +177,7 @@
   <div
     data-slot="body"
     bind:this={body}
-    class="kit-edge-fade-block flex-auto min-h-0 overflow-y-auto overscroll-contain touch-pan-y head-fade-scroller pbs-body-top scroll-foot-inset px-inset flex flex-col gap-items"
+    class="kit-edge-fade-block flex-auto min-h-0 overflow-y-auto overscroll-contain touch-pan-y head-fade-scroller pbs-body-top fold-room-inset px-inset flex flex-col gap-items"
     style:--more-px="0"
   >
     {#if todosOnly && plan?.taskId}

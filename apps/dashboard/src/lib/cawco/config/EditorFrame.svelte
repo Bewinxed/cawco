@@ -111,7 +111,7 @@
        height on a list and in its editor. The commit row is the card's own
        foot, held at the page's foot while the fields run on under it. -->
   <div
-    class="flex flex-auto flex-col min-h-0 overflow-y-auto px-inset py-items has-data-sticky-foot:scroll-pb-sticky-foot-room"
+    class="flex flex-auto flex-col min-h-0 overflow-y-auto px-inset pt-items fold-room-items has-data-sticky-foot:scroll-pb-sticky-foot-room"
   >
     <div
       data-slot="body"

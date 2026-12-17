@@ -96,7 +96,7 @@
       class={elevatedVariants({
         look: "inset",
         flush: true,
-        class: "relative grid max-h-40 overflow-y-auto type-body",
+        class: "relative grid max-h-40 overflow-y-auto fold-room-0 type-body",
       })}
       data-slot="grid"
     >

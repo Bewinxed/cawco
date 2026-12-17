@@ -299,7 +299,9 @@
     class="absolute inset-x-0 top-top-bar bottom-0 isolate flex flex-col overflow-clip ground-here text-tx"
     data-slot="chat"
   >
-    <div class="min-h-0 flex-auto overflow-y-auto px-inset pt-inset">
+    <div
+      class="min-h-0 flex-auto overflow-y-auto fold-room-0 px-inset pt-inset"
+    >
       <div class="tx-columns mx-auto max-w-measure">
         <Turn you>
           <Who name="You" shown you />

@@ -1212,7 +1212,7 @@
            the step back, so a focus ring on its edge (Play's, the first
            row's) is drawn whole (The One Ring Rule). -->
       <div
-        class="-m-inside min-h-0 min-w-0 overflow-y-auto p-inside coarse:pe-inset"
+        class="-m-inside min-h-0 min-w-0 overflow-y-auto px-inside pt-inside fold-room-inside coarse:pe-inset"
       >
         <div
           data-slot="timeline"

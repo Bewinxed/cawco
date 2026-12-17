@@ -1068,7 +1068,7 @@
            list's own box and the line's, by the field on a phone too. -->
       <div
         data-slot="list"
-        class="isolate flex min-h-0 flex-auto flex-col overflow-y-auto overscroll-contain my-inside no-scrollbar group-data-phone/finder:justify-end"
+        class="isolate flex min-h-0 flex-auto flex-col overflow-y-auto fold-room-0 overscroll-contain my-inside no-scrollbar group-data-phone/finder:justify-end"
       >
         <div
           data-slot="nothing"

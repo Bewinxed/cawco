@@ -1866,7 +1866,7 @@
          under it, Show details last. It runs to the card's top under the
          head and takes its room on its own scroller. -->
     <div
-      class="absolute inset-0 z-1 grid place-items-center overflow-y-auto overscroll-contain px-inset pt-side-room pb-inset ground-here"
+      class="absolute inset-0 z-1 grid place-items-center overflow-y-auto overscroll-contain px-inset pt-side-room fold-room-inset ground-here"
       data-slot="browser-down"
       role="alert"
       transition:appear

@@ -381,7 +381,7 @@
 {#snippet frame()}
   <div
     class={[
-      "h-full min-h-0 overflow-auto ground-here p-inset",
+      "h-full min-h-0 overflow-auto ground-here px-inset pt-inset fold-room-inset",
       dark === true && "scheme-dark",
       dark === false && "scheme-light",
     ]}

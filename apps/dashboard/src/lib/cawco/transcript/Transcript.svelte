@@ -761,7 +761,7 @@
   aria-label={transcriptWords.transcript}
   style:--foot-room={FOOT_ROOM}
   style:--foot-cover="calc(var(--foot-room) + {dockRoom + pin.roomHeight}px)"
-  class="flex-auto overflow-y-auto anchor-none head-fade-scroller scroll-foot-cover py-0 px-inset min-h-0 relative tx-columns"
+  class="flex-auto overflow-y-auto anchor-none head-fade-scroller scroll-foot-cover pt-0 fold-room-0 px-inset min-h-0 relative tx-columns"
   role="log"
   bind:this={pin.scroller}
   {@attach pin.measureView}
@@ -1135,7 +1135,7 @@
     {@attach served.read}
     {@attach firstScroll.read}
     data-slot="first-screen"
-    class="absolute inset-0 isolate flex flex-col-reverse overflow-y-auto anchor-none px-inset reading-visual tx-columns"
+    class="absolute inset-0 isolate flex flex-col-reverse overflow-y-auto fold-room-0 anchor-none px-inset reading-visual tx-columns"
   >
     <!-- The foot's auto margin takes the room a short conversation leaves
          under it, so its rows stand at the top, where the list draws them;
@@ -1188,7 +1188,7 @@
     {@attach served.read}
     {@attach firstScroll.read}
     data-slot="first-screen"
-    class="absolute inset-0 isolate overflow-y-auto anchor-none px-inset tx-columns"
+    class="absolute inset-0 isolate overflow-y-auto fold-room-0 anchor-none px-inset tx-columns"
   >
     <div
       class="isolate -mt-(--place-into)"

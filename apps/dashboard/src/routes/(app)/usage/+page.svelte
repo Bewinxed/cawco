@@ -175,7 +175,9 @@
 
 <!-- The pages' one gutter: the ledger's asymmetric pair (DESIGN.md), as
      the project page stands on it, the column from that edge. -->
-<div class="min-w-0 flex-auto overflow-y-auto p-inset">
+<div
+  class="min-w-0 flex-auto overflow-y-auto px-inset pt-inset fold-room-inset"
+>
   <!-- The page's width, to its gutter: as the project page stands, no cap
        of its own leaving a wider margin on the right than any other page. -->
   <div data-slot="col" class="m-0 flex flex-col gap-groups">

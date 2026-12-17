@@ -327,7 +327,7 @@
        hidden beside it, as the page draws it, read for what differs. -->
   <div
     class={[
-      "relative h-full min-h-0 overflow-auto ground-here p-inset",
+      "relative h-full min-h-0 overflow-auto ground-here px-inset pt-inset fold-room-inset",
       dark ? "scheme-dark dark" : "scheme-light",
     ]}
     {@attach frameSize(

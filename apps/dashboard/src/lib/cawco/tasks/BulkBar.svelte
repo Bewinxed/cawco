@@ -210,7 +210,7 @@
         {#if labels.length > 0}
           <ul
             data-slot="known"
-            class="-mx-inset mt-inside mb-0 flex max-h-56 list-none flex-col overflow-y-auto p-0"
+            class="-mx-inset mt-inside mb-0 flex max-h-56 list-none flex-col overflow-y-auto px-0 pt-0 fold-room-0"
             aria-label="The project's labels"
           >
             {#each labels as each (each)}

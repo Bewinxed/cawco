@@ -202,7 +202,7 @@
         <span class="truncate type-code text-tx-2" title={path}>{path}</span>
       </div>
 
-      <div class="max-h-56 overflow-y-auto overflow-x-hidden">
+      <div class="max-h-56 overflow-y-auto fold-room-0 overflow-x-hidden">
         {#key path}
           <div in:drill={direction}>
             {#if errorMessage && !loading}

@@ -67,9 +67,9 @@
     ? elevatedVariants({
         look: "panel",
         class:
-          "grid w-full min-w-0 place-items-center not-data-[room=card]:h-full not-data-[room=card]:min-h-0 not-data-[room=card]:flex-1 not-data-[room=card]:overflow-y-auto not-data-[room=card]:overscroll-contain not-data-[room=card]:p-inset",
+          "grid w-full min-w-0 place-items-center not-data-[room=card]:h-full not-data-[room=card]:min-h-0 not-data-[room=card]:flex-1 not-data-[room=card]:overflow-y-auto not-data-[room=card]:overscroll-contain not-data-[room=card]:px-inset not-data-[room=card]:pt-inset not-data-[room=card]:fold-room-inset",
       })
-    : "grid w-full min-w-0 place-items-center not-data-[room=card]:h-full not-data-[room=card]:min-h-0 not-data-[room=card]:flex-1 not-data-[room=card]:overflow-y-auto not-data-[room=card]:overscroll-contain not-data-[room=card]:p-inset"}
+    : "grid w-full min-w-0 place-items-center not-data-[room=card]:h-full not-data-[room=card]:min-h-0 not-data-[room=card]:flex-1 not-data-[room=card]:overflow-y-auto not-data-[room=card]:overscroll-contain not-data-[room=card]:px-inset not-data-[room=card]:pt-inset not-data-[room=card]:fold-room-inset"}
   data-slot="region-fault"
   data-room={room}
   role="alert"

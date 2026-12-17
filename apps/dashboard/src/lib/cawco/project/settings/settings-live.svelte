@@ -239,7 +239,7 @@
     <div class="relative flex h-full min-h-0 min-w-0 flex-1 flex-col">
       <!-- The page, as ProjectPage draws it: on a phone the one scroller, its foot clear of the views bar (--bar-reach). -->
       <div
-        class="max-phone:@container-size flex h-full min-h-0 flex-1 flex-col overflow-hidden max-phone:overflow-x-hidden max-phone:overflow-y-auto max-phone:overscroll-y-contain max-phone:pb-bar-reach"
+        class="max-phone:@container-size flex h-full min-h-0 flex-1 flex-col overflow-hidden max-phone:overflow-x-hidden max-phone:overflow-y-auto max-phone:overscroll-y-contain max-phone:fold-room-bar-reach"
         data-project-page
         data-safe-bottom
         data-slot="project-page"
@@ -270,7 +270,7 @@
         <!-- The pane (ProjectPage `viewPane`): the view in the page's inset, scrolling on its own from 640px. -->
         <div
           class={[
-            "flex min-h-0 max-w-full flex-auto flex-col overflow-y-auto max-phone:shrink-0 max-phone:overflow-visible",
+            "flex min-h-0 max-w-full flex-auto flex-col overflow-y-auto fold-room-0 max-phone:shrink-0 max-phone:overflow-visible",
             PANE_INSET,
           ]}
           data-slot="pane"

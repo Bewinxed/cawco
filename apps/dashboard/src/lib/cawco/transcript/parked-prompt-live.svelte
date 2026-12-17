@@ -289,7 +289,7 @@
   data-slot="parked-fixture"
   style:--fixture-h="{height}px"
 >
-  <div class="min-h-0 flex-auto overflow-y-auto px-inset pt-inset">
+  <div class="min-h-0 flex-auto overflow-y-auto fold-room-0 px-inset pt-inset">
     <div class="mx-auto max-w-measure tx-columns">
       <Turn>
         <Who name={AGENT} />

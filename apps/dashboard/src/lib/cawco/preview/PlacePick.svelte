@@ -89,7 +89,7 @@
 <form
   data-slot="place-pick"
   aria-label={words.title}
-  class="absolute inset-0 z-1 flex flex-col gap-groups overflow-y-auto p-inset ground-here"
+  class="absolute inset-0 z-1 flex flex-col gap-groups overflow-y-auto px-inset pt-inset fold-room-inset ground-here"
   onsubmit={use}
   transition:appear
 >

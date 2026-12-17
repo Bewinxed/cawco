@@ -262,7 +262,7 @@
        pan sideways.
        It takes its rows' height, up to what the face has. -->
   <div
-    class="kit-edge-fade-block -m-inside min-h-0 min-w-0 flex-initial overflow-y-auto px-inside pt-inside scroll-foot-inside head-fade-scroller coarse:-me-inset coarse:pe-inset coarse:scroll-foot-inset"
+    class="kit-edge-fade-block -m-inside min-h-0 min-w-0 flex-initial overflow-y-auto px-inside pt-inside fold-room-inside head-fade-scroller coarse:-me-inset coarse:pe-inset coarse:fold-room-inset"
     data-slot="dials-rows"
   >
     <!-- One grid for every section, so each control starts on one edge

@@ -404,8 +404,8 @@
       // control's shadow falls inside its clip.
       "-mx-inset px-inset no-scrollbar kit-edge-fade-block group min-h-0 flex-initial overflow-auto",
       sheet
-        ? "touch-pan-y overscroll-contain rounded-none bg-transparent scroll-foot-groups"
-        : "rounded-lg pt-groups scroll-foot-groups",
+        ? "touch-pan-y overscroll-contain rounded-none bg-transparent fold-room-groups"
+        : "rounded-lg pt-groups fold-room-groups",
       sheet && !move.step
         ? "pt-ns-body-top scroll-pt-ns-body-top head-fade-scroller"
         : sheet && "pt-items",

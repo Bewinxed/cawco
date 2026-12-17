@@ -234,7 +234,7 @@
         </header>
         <div
           data-slot="doc-body"
-          class="min-h-0 overflow-auto overscroll-contain"
+          class="min-h-0 overflow-auto fold-room-0 overscroll-contain"
         >
           {#if extension === "md" || extension === "markdown"}
             <!-- The markdown loads when a document needs it: an artifact's own

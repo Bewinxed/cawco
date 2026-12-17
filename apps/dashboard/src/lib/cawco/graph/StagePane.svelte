@@ -268,7 +268,7 @@
   <div
     class={[
       floatingSurface({ motion: "pop" }),
-      "max-h-80 max-w-measure min-w-0 overflow-y-auto overscroll-contain ps-inset",
+      "max-h-80 max-w-measure min-w-0 overflow-y-auto fold-room-0 overscroll-contain ps-inset",
     ]}
     data-slot="differences-card"
   >
