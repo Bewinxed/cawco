@@ -72,7 +72,6 @@
     glassElement,
     glassPlacement,
   } from "./bar-glass.svelte";
-  import FilesFace from "./files/FilesFace.svelte";
   import FinderCard from "./find/FinderCard.svelte";
   import CawPanel from "./home/CawPanel.svelte";
   import { liveFeed } from "./home/caw-feed.svelte";
@@ -84,13 +83,10 @@
   /** Under the drawer's line; the wide side's while the server's paint stands, when no card is open (screen-line.svelte.ts). */
   const phone = $derived(screenLine.drawer ?? false);
   /**
-   * The card asked for. A phone keeps the machines in its sidebar and Files
-   * in its drawer (Shell).
+   * The card asked for. A phone keeps the machines in its sidebar.
    */
   const asked = $derived(
-    (barGlass.open === "machines" || barGlass.open === "files") && phone
-      ? null
-      : barGlass.open
+    barGlass.open === "machines" && phone ? null : barGlass.open
   );
 
   let glass = $state<HTMLElement | null>(null);
@@ -125,20 +121,17 @@
     caw: "caw-pop",
     machines: "machines-pop",
     jump: "jump-pop",
-    files: "files-pop",
   } as const satisfies Record<Card, string>;
   const LABEL = {
     caw: "Needs you",
     machines: "Machines",
     jump: "Jump to",
-    files: "Files",
   } as const satisfies Record<Card, string>;
   /** Where each one puts the focus as it comes in. */
   const FOCUS = {
     caw: 'a[data-slot="cover"], button, [data-slot="caw-panel-empty"]',
     machines: ".row",
     jump: "input",
-    files: "input",
   } as const satisfies Record<Card, string>;
 
   /** Each face's element, and the fade running on it. */
@@ -516,7 +509,7 @@
   }
 >
   <HangCard
-    align={opener?.closest("[data-sidebar]") ? "start" : "end"}
+    align="end"
     anchor={hangsFrom}
     aria-label={LABEL[shown]}
     data-glass-card-frame={FRAME[shown]}
@@ -622,8 +615,6 @@
           >
             <MachinesList />
           </div>
-        {:else if one.card === "files"}
-          <FilesFace onclose={close} />
         {:else}
           <FinderCard onclose={close} {phone} />
         {/if}
