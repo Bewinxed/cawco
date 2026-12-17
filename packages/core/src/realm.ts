@@ -129,3 +129,107 @@ export class SizeWatch {
     this.#by.delete(el);
   }
 }
+
+/** Whether two boxes stand at the same place at the same size. */
+export const sameBox = (a: DOMRectReadOnly, b: DOMRectReadOnly): boolean =>
+  a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+
+/** How long an element wholly out of view waits before it is watched for coming back (floating-ui's `observeMove`). */
+const OUT_OF_VIEW_MS = 1000;
+/** A threshold any part of an element in view crosses (floating-ui's). */
+const ANY_OF_IT = 1e-7;
+
+/**
+ * Hears one element move in its own window's viewport, whether or not its
+ * size changes: a sibling above it grows, its list reorders, its root
+ * zooms. An IntersectionObserver of its window, the viewport cut down by
+ * a negative `rootMargin` to the element's own box, so any move changes how
+ * much of it stands inside, and the frame it moves in says so with the box
+ * it laid out; armed again at each notice (floating-ui's `autoUpdate`
+ * hears a layout shift so). It reads no layout of its own: the first box
+ * is its first notice's.
+ */
+export class MoveWatch {
+  readonly #moved: (box: DOMRectReadOnly) => void;
+  #el: Element | null = null;
+  #io: IntersectionObserver | null = null;
+  #timer = 0;
+
+  constructor(moved: (box: DOMRectReadOnly) => void) {
+    this.#moved = moved;
+  }
+
+  /** Watches `el` alone from now; none for null. */
+  watch(el: Element | null): void {
+    if (el === this.#el) {
+      return;
+    }
+    this.#stop();
+    this.#el = el;
+    if (el) {
+      this.#arm(el, null, 1);
+    }
+  }
+
+  disconnect(): void {
+    this.watch(null);
+  }
+
+  #stop(): void {
+    viewOf(this.#el).clearTimeout(this.#timer);
+    this.#io?.disconnect();
+    this.#io = null;
+  }
+
+  /** Watches `el` at `box` (none yet: its first notice gives it), noticed as the part of it in view leaves `threshold`. */
+  #arm(el: Element, box: DOMRectReadOnly | null, threshold: number): void {
+    this.#stop();
+    const view = viewOf(el);
+    const root = el.ownerDocument.documentElement;
+    const options: IntersectionObserverInit = { root: el.ownerDocument };
+    if (box) {
+      if (!(box.width && box.height)) {
+        return;
+      }
+      const inset = [
+        box.top,
+        root.clientWidth - box.right,
+        root.clientHeight - box.bottom,
+        box.left,
+      ].map((side) => `${-Math.floor(side)}px`);
+      options.rootMargin = inset.join(" ");
+      options.threshold = Math.max(0, Math.min(1, threshold)) || 1;
+    }
+    let first = true;
+    const io = new view.IntersectionObserver(([entry]) => {
+      if (!entry || this.#io !== io || this.#el !== el) {
+        return;
+      }
+      const now = entry.boundingClientRect;
+      const ratio = entry.intersectionRatio;
+      const was = first;
+      first = false;
+      if (!box) {
+        this.#arm(el, now, 1);
+        return;
+      }
+      const moved = !sameBox(box, now);
+      if (moved || (!was && ratio !== threshold)) {
+        this.#moved(now);
+        this.#arm(el, now, 1);
+      } else if (ratio !== threshold) {
+        // Not all of it in view: watched at the part that is, or, wholly out of view, for any of it coming back.
+        if (ratio > 0) {
+          this.#arm(el, now, ratio);
+        } else {
+          this.#timer = view.setTimeout(
+            () => this.#arm(el, now, ANY_OF_IT),
+            OUT_OF_VIEW_MS
+          );
+        }
+      }
+    }, options);
+    this.#io = io;
+    io.observe(el);
+  }
+}
