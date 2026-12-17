@@ -666,9 +666,12 @@ export type TuneRemoval = InferOutput<typeof REMOVAL>;
  *
  * `brief` is the agent's whole brief for the change (the element's place
  * and use sites, the property and sides, the value now, the scope, the
- * winning declaration, each candidate with its file and line, what is
- * wrong), `{to}` standing for the step he chose or the removal; every offer
- * carries it, for when a write's proof fails on the page.
+ * winning declaration, each candidate with its file and line), `{to}`
+ * standing for the step he chose or the removal and `{why}` for what is
+ * wrong, which is the offer's own `why`, the line he reads before Keep: the
+ * panel puts it in as it hands the brief over, so the two are never two
+ * reasons. Every offer carries a brief, for when a write's proof fails on
+ * the page.
  */
 const OFFER_KIND = picklist(["write", "places", "agent"]);
 const CHANGE_OFFER = object({
@@ -748,6 +751,8 @@ export interface TuneReached {
   covers: TuneCovers;
   /** Every file that uses it, on this page or not, from the toolchain root. */
   files: string[];
+  /** Of `steps`, what each gives this side once written here where that isn't the step's own value, as the element computes it: at the class's alpha (`bg-red-50/50`), less the text's room (a functional `@utility`), a side's share (`space-y-4`). */
+  gives: Record<string, string>;
   /** The condition it applies under; null for none. */
   note: string | null;
   /** The host's plan of the write: what a keep sends back with the step, untouched; empty for an `agent` offer's. */
@@ -783,8 +788,8 @@ export interface TuneOffers {
 }
 
 /**
- * What the element computes for a part once the declaration that gives it
- * now is gone (its first side's): the next rule that sets it (`kind`
+ * What the element computes for a side once the declaration that gives it
+ * now is gone: the next rule that sets it (`kind`
  * `rule`, `from` its class or selector), the value its parent hands down
  * (`inherited`, `from` the parent's name), or the browser's own
  * (`default`, `from` null).
@@ -795,10 +800,15 @@ export interface TuneFallback {
   value: string;
 }
 
+/** What some of a part's sides fall back to: sides one declaration sets may fall to different rules (`m-0` over `mb-4`). */
+export interface TuneSideFallback extends TuneFallback {
+  sides: TuneSide[];
+}
+
 /** One group of a field's sides that one declaration sets, as the panel shows it. */
 export interface TunePart {
-  /** What it falls back to once removed; null where nothing on the element sets it. */
-  fallback: TuneFallback | null;
+  /** What each of its sides falls back to once removed; none where nothing on the element sets it. */
+  fallbacks: TuneSideFallback[];
   /** The field it is of ({@link TUNE_FIELDS}). */
   field: string;
   /** Where it inherits from, when it does: the element's name. */
@@ -1057,7 +1067,7 @@ export interface TunePreviewed {
    * an element it may move can't be read.
    */
   moves: number | null;
-  /** Each value typed by hand, by its place in the ask, that the element would show as it does now: no change of it, so nothing is written or asked for it. */
+  /** Each change, by its place in the ask, that the element would show as it does now (a value typed by hand equal to its own, in any unit): no change of it, so nothing is written or asked for it. */
   still: number[];
 }
 export interface TuneClear {
@@ -1288,6 +1298,7 @@ const REACHED = object({
   set: string(),
   steps: array(string()),
   still: array(string()),
+  gives: record(string(), string()),
 });
 const REMOVE_REACHED = object({
   step: optional(nullable(string())),
@@ -1316,10 +1327,11 @@ const REMOVE_READ = nullable(
   })
 );
 const PART = object({
-  fallback: nullable(
+  fallbacks: array(
     object({
       from: nullable(string()),
       kind: picklist(["rule", "inherited", "default"]),
+      sides: array(picklist(TUNE_SIDE_NAMES)),
       value: string(),
     })
   ),
