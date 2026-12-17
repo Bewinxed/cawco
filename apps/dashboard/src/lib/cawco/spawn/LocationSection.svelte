@@ -577,7 +577,7 @@
                   {#if crumbs.length > 1}
                     <div
                       data-slot="above"
-                      class="fai-scroll min-w-0 overflow-x-auto overscroll-x-contain dir-rtl"
+                      class="min-w-0 overflow-x-auto overscroll-x-contain dir-rtl"
                     >
                       <div
                         class="inline-flex items-center gap-space-1 align-middle"
@@ -619,7 +619,7 @@
                    phone's short surface, a finger on them moving only them,
                    so the rows under the foot could not be reached. -->
               <div
-                class="grid fai-scroll max-h-49 content-box-start gap-space-1 overflow-auto overscroll-contain p-space-2 in-data-ns-dialog:max-h-none in-data-ns-dialog:overflow-visible"
+                class="grid max-h-49 content-box-start gap-space-1 overflow-auto overscroll-contain p-space-2 in-data-ns-dialog:max-h-none in-data-ns-dialog:overflow-visible"
               >
                 {#if canGoUp}
                   <Button

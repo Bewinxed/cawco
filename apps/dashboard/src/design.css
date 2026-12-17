@@ -414,10 +414,6 @@
       color-scheme: dark;
     }
 
-    /* Inherited, so it is set once here rather than worked out on every
-       element. */
-    scrollbar-color: var(--color-line) transparent;
-
     /* One device pixel as a CSS length, from the screen's resolution: a
        hairline drawn outside a box (a session mark's rim) is sized in whole
        device pixels with it (`round(1.5px, var(--dpx))`). */
@@ -492,7 +488,49 @@
      it under (universal-key-check.ts). */
   * {
     border-color: var(--color-ui-2);
-    scrollbar-width: thin;
+  }
+
+  /* Every scrollbar, said once (the owner's pin 42, 2026-12-17: "style the
+     scrollbars so that they don't have arrows and are more subtle"): a quiet
+     pill on no track, in the ladder's fill. Chromium draws its arrow buttons
+     on any bar styled by the standard properties, thin ones too, and takes
+     `::-webkit-scrollbar` only where neither property is set (CSS Scrollbars
+     Styling, "::-webkit-scrollbar"), so it is styled by that alone and no
+     scroller sets `scrollbar-width` or `scrollbar-color` of its own. A Mac's
+     overlay bars have no arrows and take no room, which the pseudo-element
+     would end: there (app.html `data-overlay-bars`) the platform's own stand.
+     In Firefox and Safari the standard properties style it. */
+  @supports not (
+    selector(::-webkit-scrollbar-button) and (not (font: -apple-system-body))
+  ) {
+    :root {
+      scrollbar-color: var(--color-ui-2) transparent;
+    }
+    * {
+      scrollbar-width: thin;
+    }
+  }
+  @supports selector(::-webkit-scrollbar-button) and
+    (not (font: -apple-system-body)) {
+    :root:not([data-overlay-bars]) ::-webkit-scrollbar {
+      inline-size: var(--spacing-space-2);
+      block-size: var(--spacing-space-2);
+      background: transparent;
+    }
+    ::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      min-inline-size: var(--spacing-control-md);
+      min-block-size: var(--spacing-control-md);
+      border: calc(var(--spacing-space-1) / 2) solid transparent;
+      border-radius: var(--radius-pill);
+      background: var(--color-ui-2) content-box;
+    }
+    ::-webkit-scrollbar-thumb:hover,
+    ::-webkit-scrollbar-thumb:active {
+      background-color: var(--color-ui-3);
+    }
   }
 
   /* The ring's colour at rest, so focus only switches the outline on: a
@@ -1091,17 +1129,11 @@
   }
 }
 
-/* Caw's head's side in the bar (NeedsCaw): the icon a wide bar's group
-   pairs with its labels, and on the phone's glass his own glass less its
-   margin, as the glass's form follows the shell container (BarGlass
-   `@max-desk/shell`). Set by the stylesheet, so his box and its offsets
-   stand at their size from the first paint, before the script has read it. */
+/* Caw's head's side in the bar (NeedsCaw). Set by the stylesheet, so his
+   box and its offsets stand at their size from the first paint, before the
+   script has read it. */
 @utility caw-head-side {
-  --side: var(--spacing-icon-16);
-  /* `@max-desk/shell`: the shell container under the desk width. */
-  @container shell (width < --theme(--container-desk)) {
-    --side: var(--spacing-space-6);
-  }
+  --side: var(--spacing-icon-24);
 }
 
 /* A row of items in one capsule of glass (BarGlass's, a player's row of
@@ -1502,15 +1534,6 @@
 @utility dash-unit {
   stroke-dasharray: 1;
 }
-/* Caw's attention rim: round-capped arcs of the ring's width, each a dash of
-   its own path (pathLength="1"). */
-@utility rim-arc {
-  stroke-width: 2px;
-  stroke-linecap: round;
-  stroke-dasharray: 1;
-  stroke-dashoffset: 0;
-}
-
 /* A drag handle's dots: a tile of one soft dot. */
 @utility drag-dots {
   background-image: radial-gradient(
@@ -2319,6 +2342,18 @@
   /* Its stops (tokens.css `--head-tint-mask`): a mask reads alpha alone. */
   mask-image: var(--head-tint-mask);
 }
+/* A fill that comes up out of its top edge over a run: the head tint's own
+   curve taken out of the whole, so the app keeps one progressive fade
+   (`mask-top-dissolve-space-2`). */
+@utility mask-top-dissolve-* {
+  mask-image:
+    var(--head-tint-mask), linear-gradient(var(--color-tx), var(--color-tx));
+  mask-size:
+    100% --value(--spacing-*),
+    100% 100%;
+  mask-repeat: no-repeat;
+  mask-composite: exclude;
+}
 /* A drawn shape lifted a step (an svg pill's), its shadow cast from its
    shape: the ladder's lift as a filter (tokens.css `--lift-drop`). */
 @utility drop-lift {
@@ -2897,6 +2932,47 @@
 }
 
 /* The flip itself starts no element transitions: `overrides`, above. */
+
+/* ---- A list turned to its other view (motion/turn.ts): a view transition
+   of the items' named parts alone, each in the class `turn`. The page itself
+   is not taken, so it stays live and takes its presses. Every part travels,
+   place and size together, on the rows' own travel clock, its two pictures
+   crossing. A surface is stretched box to box; a mark grows or shrinks with
+   its box, a card's picture out of its row's glyph, a glyph never past its
+   own size; words keep their own size, on the corner they are read from, and
+   a box beside the list is carried as it stands. */
+@layer base {
+  :root::view-transition {
+    pointer-events: none;
+  }
+  :root::view-transition-group(*.turn),
+  :root::view-transition-old(*.turn),
+  :root::view-transition-new(*.turn) {
+    animation-duration: var(--duration-slow);
+    animation-timing-function: var(--ease-in-out);
+  }
+  :root::view-transition-old(*.turn),
+  :root::view-transition-new(*.turn) {
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: fill;
+  }
+  :root::view-transition-old(*.turn-mark),
+  :root::view-transition-new(*.turn-mark) {
+    object-fit: scale-down;
+  }
+  :root::view-transition-old(*.turn-words),
+  :root::view-transition-new(*.turn-words) {
+    object-fit: none;
+    object-position: left bottom;
+    overflow: clip;
+  }
+  :root::view-transition-old(*.turn-box),
+  :root::view-transition-new(*.turn-box) {
+    object-fit: none;
+    object-position: left top;
+  }
+}
 
 /* ---- Containing blocks the motion helpers draw in ----------------------
    A list the kit highlight draws its layers under (`highlight`,
@@ -4608,6 +4684,17 @@
     opacity: 0;
     transform: translateY(var(--spacing-space-2));
   }
+}
+
+/* An unread diff's room in the pane's Changes (ChangedFile): its rows at
+   the diff's 20px line (`--held-rows`, its added and removed lines and the
+   context round them), up to the diff box's cap (DiffView, 400px), so the
+   review's scroll stands still as the diffs above arrive. */
+@utility diff-held {
+  block-size: min(
+    calc(var(--spacing) * 5 * var(--held-rows, 1)),
+    calc(var(--spacing) * 100)
+  );
 }
 
 /* As many columns as the region holds at its least card width (`--card-min`, set

@@ -85,10 +85,12 @@ const DATA_STATIC: { attr: string; value: string }[] = [
   // read as `group-kind-watch/row:`).
   { attr: "kind", value: "watch" },
   // Files' list of artifacts, its floor one row or two (FilesList
-  // `data-artifacts-floor`, read as `artifacts-floor-one:`), as the
-  // attachments' floors are.
+  // `data-artifacts-floor`, read as `artifacts-floor-one:`), and its
+  // attachments'.
   { attr: "artifacts-floor", value: "one" },
   { attr: "artifacts-floor", value: "two" },
+  { attr: "attachments-floor", value: "one" },
+  { attr: "attachments-floor", value: "two" },
   // A skeleton's wait (SkeletonOf `data-busy`, read as `group-busy-true/sk:`
   // and `group-busy-false/sk:`): its spoken name is a status inside it,
   // which an `aria-busy` region would hold back.

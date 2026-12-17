@@ -4,7 +4,7 @@
  * reads answered by files-fixture on the hub the page stands on.
  */
 import { standHub } from "#lib/cawco/hub/hub-fixture.js";
-import { FILES_HUB, SESSIONS } from "./files-fixture";
+import { FILES_HUB, NOTES, SESSIONS } from "./files-fixture";
 import FilesListLive from "./files-list-live.svelte";
 
 export default {
@@ -14,7 +14,7 @@ export default {
   parameters: { viewport: 400 },
   // The hub reached (hub/hub-fixture.ts), its routes Files reads answered.
   async beforeEach() {
-    await standHub({ http: FILES_HUB });
+    await standHub({ http: [...FILES_HUB, NOTES.handler] });
   },
 };
 
@@ -34,8 +34,17 @@ export const SeveralList = {
   args: { session: SESSIONS.mixed, view: "list" },
 };
 
-/** On my phone, the drawer's one list at a time. */
-export const OnPhone = {
-  args: { session: SESSIONS.mixed, segmented: true },
-  parameters: { viewport: "phone" },
+/** What the conversation carried, every card in sight: a picture, a pasted text, a notes file's first lines, and a long-named audit with nothing to preview. */
+export const Carried = {
+  args: { session: SESSIONS.carried, whole: true },
+};
+
+/** The same, in Files' usual height: the attachments scroll, the sign under them saying how many more. */
+export const CarriedScrolling = {
+  args: { session: SESSIONS.carried },
+};
+
+/** The same, as a list. */
+export const CarriedList = {
+  args: { session: SESSIONS.carried, view: "list", whole: true },
 };
