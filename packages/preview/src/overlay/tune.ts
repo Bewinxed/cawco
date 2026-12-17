@@ -5378,9 +5378,8 @@ export function startTune(deps: TuneDeps) {
               reach.flatMap(({ el, one }) => {
                 const style = styleOf(el);
                 return (one.besides ?? [])
-                  .filter(
-                    ([name, was]) =>
-                      movedBeside(was, besideValue(style, name, change))
+                  .filter(([name, was]) =>
+                    movedBeside(was, besideValue(style, name, change))
                   )
                   .map(([name]) => name);
               })
@@ -5488,52 +5487,68 @@ export function startTune(deps: TuneDeps) {
 
   /**
    * For a step written in or beside a declaration (its plan's `declared`),
-   * what each of `els` computes before the keep, Tune's drawing off, for
-   * every longhand of that declaration but those the change was offered for
-   * (and their logical names): a keep moves none of them. Null for a step
-   * written in no declaration, and for a removal.
+   * what each of `els` computes at rest (Tune's drawing off) for every
+   * longhand of that declaration and of the one the page found winning
+   * (`padding` for a write at `--card-pad`), but those the change was
+   * offered for, their logical names, and the variable a write at one is
+   * for: a keep moves none of them. Null for a step written in no
+   * declaration, and for a removal.
    */
   const besidesRead = (
     one: Chosen,
     change: TuneChange,
-    els: Element[]
-  ): [string, string][][] | null => {
+    els: readonly Element[]
+  ): Map<Element, [string, string][]> | null => {
     const p = partAtOf(one, change);
     const written = isRemoveStep(change.step)
       ? null
       : writtenOf(one, p, change);
     const declared = written ? planOf(written.source.plan)?.declared : null;
-    // A variable the sides read is what the write is for, whole.
-    if (!declared || declared.name.startsWith("--")) {
+    if (!declared) {
       return null;
     }
+    const set = one.parts[p]?.winner?.chain[0]?.set;
     const flow = one.read.flows.get(one.el) ?? "lt";
-    const offered = new Set(
-      change.sides.flatMap((side) => {
+    const offered = new Set([
+      ...change.sides.flatMap((side) => {
         const longhand = longhandOf(change.property, side);
         return [longhand, ...logicalNamesOf(longhand, flow)];
-      })
-    );
+      }),
+      ...(declared.name.startsWith("--") ? [declared.name] : []),
+    ]);
     // The page's own CSSOM names a declaration's longhands.
     const { style: scratch } = document.createElement("div");
-    scratch.setProperty(declared.name, "initial");
+    for (const name of [
+      declared.name,
+      ...(set && set.kind !== "default" ? [set.property] : []),
+    ]) {
+      scratch.setProperty(name, "initial");
+    }
     const longhands = [...scratch].filter((name) => !offered.has(name));
-    return asPage(els, () =>
-      els.map((el) => {
-        const style = styleOf(el);
-        return longhands.map((name): [string, string] => [
-          name,
-          besideValue(style, name, change),
-        ]);
-      })
+    return asPage(
+      els,
+      () =>
+        new Map(
+          els.map((el) => {
+            const style = styleOf(el);
+            return [
+              el,
+              longhands.map((name): [string, string] => [
+                name,
+                besideValue(style, name, change),
+              ]),
+            ];
+          })
+        )
     );
   };
 
-  /** A keep's check: each change with the elements it moves, and what each computes with every change of the keep on it as it will be written. */
+  /** A keep's check: each change with the elements it moves, and what each computes with every change of the keep on it as it will be written; the longhands beside each step as `rest` read them before its file could land, else read now. */
   const checkOf = (
     one: Chosen,
     changes: TuneChange[],
-    ask: number
+    ask: number,
+    rest: readonly (Map<Element, [string, string][]> | null)[]
   ): KeptCheck => {
     const moved = changes.map((change) => ({
       change,
@@ -5555,9 +5570,16 @@ export function startTune(deps: TuneDeps) {
         })
       )
     );
-    const besides = moved.map(({ change, els }) =>
-      besidesRead(one, change, els)
-    );
+    const besides = moved.map(({ change, els }, at) => {
+      const atRest = rest[at];
+      const late = els.filter((el) => !atRest?.has(el));
+      return atRest && late.length === 0
+        ? atRest
+        : new Map([
+            ...(atRest ?? []),
+            ...(besidesRead(one, change, late) ?? []),
+          ]);
+    });
     return {
       at: Date.now(),
       ask,
@@ -5587,7 +5609,9 @@ export function startTune(deps: TuneDeps) {
                 tag,
                 at: stamped(key, one.root, CSS.escape(tag)).indexOf(el),
                 values: values[at]?.[index] ?? [],
-                ...(besides[at] ? { besides: besides[at][index] ?? [] } : {}),
+                ...(besides[at]?.has(el)
+                  ? { besides: besides[at]?.get(el) ?? [] }
+                  : {}),
               };
             }),
             ...(write ? { write } : {}),
@@ -5619,11 +5643,15 @@ export function startTune(deps: TuneDeps) {
       deps.post(TUNE_CHECKED, { ask, id, held: [], unseen: true });
       return;
     }
+    // The longhands beside each step, at rest before a file the keep writes can land: on the elements its drawing found.
+    const rest = changes.map((change) =>
+      besidesRead(one, change, keptOn(one, change))
+    );
     // Who each change moves, where its drawing hasn't found it yet (kept before it was drawn).
     for (const change of changes) {
       await gateOf(one, change);
     }
-    const check = checkOf(one, changes, ask);
+    const check = checkOf(one, changes, ask, rest);
     undraw(id);
     const agent = by === "agent";
     if (!agent) {
