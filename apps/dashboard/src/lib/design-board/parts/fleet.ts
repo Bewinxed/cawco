@@ -56,7 +56,6 @@ import {
 } from "#lib/cawco/stores/sessions.svelte.js";
 import { takeWorkItem } from "#lib/cawco/stores/work-items.svelte.js";
 import { disclosure } from "#lib/cawco/transcript/disclosure.svelte.js";
-import { admit, left } from "#lib/cawco/transcript/tray.svelte.js";
 import type { Message } from "#lib/cawco/types.js";
 import { hub } from "#lib/platform/hub.js";
 /** `bun run check` as it printed after the row grid change, a recording kept as it is. */
@@ -613,7 +612,7 @@ const WORK: WorkItemSummary[] = [
  * acceptance criteria (hub acceptance-check.ts): one being checked, one
  * fixing what its check found, one still at work.
  */
-export const CHECKED = {
+const CHECKED = {
   /** The session that started them: "Move colour tokens to two layers". */
   asker: idOf(36),
   checking: idOf(33),
@@ -1177,25 +1176,6 @@ export const partsHub: StoryHub = {
   ],
 };
 
-/**
- * The delegate that reported, reporting again now: a finished chip holds
- * for its six seen seconds and goes (DelegateTray `HOLD`), so the tray part
- * calls this as it mounts, and the done chip
- * stands again for its hold.
- */
-export function reportAgain(): void {
-  const done = WORK.find((one) => one.state === "done");
-  if (!done) {
-    return;
-  }
-  left.delete(done.id);
-  takeWorkItem({
-    kind: "work_item",
-    instanceId: SESSIONS.asking,
-    item: { ...done, endedAt: Date.now() },
-  });
-}
-
 let seeded = false;
 
 /** Writes the parts' fleet into the stores, once a page. */
@@ -1299,8 +1279,6 @@ export function seedParts(): void {
       instanceId: one.parentInstanceId,
       item: one,
     });
-    // They were at work before the page loaded: their chips are simply there.
-    admit(one.instanceId, "none");
   }
   // Its delegates' own sessions, so their cards and chips read a machine.
   for (const id of Object.values(DELEGATES)) {
