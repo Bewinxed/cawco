@@ -22,6 +22,7 @@
  * it while the toast stands, and asks on each snapshot until the dashboard
  * serves the new build (hub/socket.svelte.ts `olderThanHub`).
  */
+import { QUIET_MS, readWithin } from "@cawco/core/bounded";
 import { z } from "zod";
 import { version } from "$app/env";
 
@@ -30,15 +31,23 @@ let newer = $state<string | null>(null);
 /** The build the dashboard serves, when it is not this tab's; otherwise null. */
 export const newerBuild = (): string | null => newer;
 
-/** The build a reload loads now, or null when the server can't be reached. */
+/**
+ * The build a reload loads now, or null when the server can't be reached or
+ * said nothing for {@link QUIET_MS}: one ask stands at a time, so one left
+ * waiting for good would be the page's last, and it would never learn of a
+ * newer build again.
+ */
 async function runningBuild(): Promise<string | null> {
-  const response = await fetch("/_app/running-version.json", {
-    cache: "no-store",
+  const asked = await readWithin(QUIET_MS, async (signal) => {
+    const response = await fetch("/_app/running-version.json", {
+      cache: "no-store",
+      signal,
+    });
+    return response.ok
+      ? z.object({ version: z.string() }).parse(await response.json()).version
+      : null;
   }).catch(() => null);
-  if (!response?.ok) {
-    return null;
-  }
-  return z.object({ version: z.string() }).parse(await response.json()).version;
+  return asked?.kind === "answered" ? asked.value : null;
 }
 
 /** The ask on its way: a page on an older wire asks on every snapshot, and one ask at a time is enough. */

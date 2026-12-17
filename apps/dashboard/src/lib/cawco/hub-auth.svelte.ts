@@ -12,6 +12,7 @@
  * browser's cookie (HttpOnly, so no script here ever holds the token), and
  * the app opens.
  */
+import { QUIET_MS, readWithin } from "@cawco/core/bounded";
 import type {
   CallerKind,
   HubAuthFrame,
@@ -72,15 +73,18 @@ export const hubAuth = $state<{
 });
 
 /**
- * This browser must pair before the app opens: neither the person's paired
- * device nor a project's browser an agent drives, which its machine's
- * dashboard door signs in (core `BROWSER_PASS_SCHEME`).
+ * Whether a browser the hub reads so must pair before the app opens: neither
+ * the person's paired device nor a project's browser an agent drives, which
+ * its machine's dashboard door signs in (core `BROWSER_PASS_SCHEME`).
  */
-export const mustPair = (): boolean =>
-  hubAuth.known &&
-  hubAuth.mode === "pairing" &&
-  hubAuth.caller !== "owner" &&
-  hubAuth.caller !== "browser";
+export const pairsFirst = ({
+  mode,
+  caller,
+}: Pick<HubAuthState, "caller" | "mode">): boolean =>
+  mode === "pairing" && caller !== "owner" && caller !== "browser";
+
+/** This browser must pair before the app opens, by the hub's word to this page. */
+export const mustPair = (): boolean => hubAuth.known && pairsFirst(hubAuth);
 
 /**
  * What the hub said this request is, read when `mark` was heard: the mode
@@ -118,14 +122,20 @@ export const waitingMachines = (): WaitingMachine[] =>
 
 let reading: Promise<void> | null = null;
 
-/** Reads `/api/auth` again; one read at a time. */
+/**
+ * Reads `/api/auth` again; one read at a time, let go after
+ * {@link QUIET_MS} with no answer (its connection died with the page
+ * asleep), so the next one is asked rather than joined to it.
+ */
 export function readAuth(): Promise<void> {
   reading ??= (async () => {
     try {
       const mark = readLeaves();
-      const answer = await hubAsk(hub.api.auth.get());
-      if (answer.ok) {
-        takeAuth(answer.value, mark);
+      const read = await readWithin(QUIET_MS, (signal) =>
+        hubAsk(hub.api.auth.get({ fetch: { signal } }))
+      );
+      if (read.kind === "answered" && read.value.ok) {
+        takeAuth(read.value.value, mark);
       }
     } catch {
       // The hub out of reach: the connection band says so, and the next close reads again.

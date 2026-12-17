@@ -5,13 +5,19 @@
    * upkeep, and the toasts. Every route but the bare ones (an artifact's own
    * tab, a custom view) is in this group, so a bare route opens none of it.
    */
+  import { detach } from "@cawco/core/detach";
   import { onDestroy, onMount, type Snippet } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import CanvasStages from "#lib/cawco/canvas/CanvasStages.svelte";
   import { ensureConnected } from "#lib/cawco/client.svelte.js";
   import { GROUPS } from "#lib/cawco/config/sections.js";
   import { PREFETCHES as CAW_PREFETCHES } from "#lib/cawco/home/Caw.svelte";
-  import { hubAuth, mustPair, readAuth } from "#lib/cawco/hub-auth.svelte.js";
+  import {
+    hubAuth,
+    mustPair,
+    pairsFirst,
+    readAuth,
+  } from "#lib/cawco/hub-auth.svelte.js";
   import { provideMarkdownFleet } from "#lib/cawco/markdown-fleet.js";
   import { liveMarkdown } from "#lib/cawco/markdown-live.js";
   import PairingScreen from "#lib/cawco/PairingScreen.svelte";
@@ -80,20 +86,28 @@
   // client's alone: a server render never writes it, so one request never
   // reads another's.
   const pairing = $derived(
-    hubAuth.known
-      ? mustPair()
-      : data.auth?.mode === "pairing" && data.auth.caller !== "owner"
+    hubAuth.known ? mustPair() : data.auth !== null && pairsFirst(data.auth)
   );
   // One socket for the whole app; routes only read the state it fills in.
-  // A browser that must pair opens none until it is paired.
+  // A browser that must pair opens none until it is paired: the server's
+  // read for this request says so, and the socket opens on it, never behind
+  // the page's own read, which one lost connection could leave waiting for
+  // good with no socket asked for. Where the two differ the page's read has
+  // the last word: it opens the socket the server's held, and a socket the
+  // hub refuses stops trying on it (hub/socket.svelte.ts `socketClosed`).
   onMount(() => {
-    readAuth().then(() => {
-      if (!mustPair()) {
-        ensureConnected();
-        // This tab's presence beats from now on, whatever is in front.
-        startPresence();
+    let connected = false;
+    const connect = () => {
+      if (connected || pairing) {
+        return;
       }
-    });
+      connected = true;
+      ensureConnected();
+      // This tab's presence beats from now on, whatever is in front.
+      startPresence();
+    };
+    connect();
+    detach(readAuth().then(connect), "readAuth");
   });
   // The update notice's upkeep: an old tab's update toast and its idle
   // reload, "running on N machines" leaving by itself. The notice itself is
