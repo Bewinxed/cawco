@@ -27,16 +27,20 @@
  * server paint and no Shell, so held, every store that draws through
  * kept.svelte.ts `drawnFrom` (the sidebar's grouping and folds, pins,
  * unfolded trees) drew the server's copy, which a story has none of, and
- * took no write: Recent's day headers never folded.
+ * took no write: Recent's day headers never folded. What a story keeps
+ * stays in its own page for the same reason: no server draws it next
+ * (`noServerRender`).
  */
 import { TooltipProvider } from "#lib/components/ui/tooltip/index.js";
 import { firstRender } from "#lib/platform/first-render.svelte.js";
 import { linkFaceSheet } from "#lib/platform/font-set.svelte.js";
 import { watchEdgeFades } from "#lib/platform/motion/fade-runs.svelte.js";
+import { noServerRender } from "#lib/platform/prefs.js";
 
 watchEdgeFades();
 linkFaceSheet();
 firstRender.release();
+noServerRender();
 
 export default {
   decorators: [() => ({ Component: TooltipProvider, props: {} })],
