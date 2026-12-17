@@ -75,7 +75,7 @@ import {
   unreportedHarnessRefusal,
 } from "./placement";
 import { projectOfHubFolder, projectRoot } from "./project-folder";
-import { readProvider } from "./rebalance";
+import { type ProviderRead, readProvider } from "./rebalance";
 import type { createSends } from "./sends";
 import { UNREAD } from "./sends";
 import type { SpawnProblem } from "./spawn-problems";
@@ -678,18 +678,25 @@ export const createSpawns = (ctx: SpawnsContext) => {
   };
 
   /**
+   * `provider`'s accounts as a start at `now` is placed by them: the figures
+   * every decision reads (rebalance.ts `readProvider`), so a start never
+   * lands where a forecast moves off, and the forecast's walk
+   * (forecast.ts `carrySequence`) asks placement what a start would.
+   */
+  const startsRead = (provider: AccountProvider, now: number): ProviderRead =>
+    readProvider(ctx.db, provider, now, owedTargets());
+
+  /**
    * What placement's run-out test reads (placement `paces`, `burn` and
    * `arrivals`), for every strategy: each of `provider`'s accounts' paces,
    * the burn a new session of `kind` brings, and the sessions already
-   * arriving on each account. The figures every decision reads
-   * (rebalance.ts `readProvider`), so a start never lands where a forecast
-   * moves off.
+   * arriving on each account.
    */
   const carryTestFor = (
     provider: AccountProvider,
     kind: "yours" | "delegates"
   ): Pick<PlacementInput, "arrivals" | "burn" | "paces"> => {
-    const read = readProvider(ctx.db, provider, Date.now(), owedTargets());
+    const read = startsRead(provider, Date.now());
     return {
       paces: read.paces,
       burn: read.kinds[kind],
@@ -2245,7 +2252,7 @@ export const createSpawns = (ctx: SpawnsContext) => {
     delegateSpawned,
     taskAccounts,
     placementInput,
-    carryTestFor,
+    startsRead,
     owedTargets,
     openedAccount,
     placeSpawn,

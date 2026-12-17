@@ -47,9 +47,20 @@ interface Fleet {
 const at = (hours: number, minutes = 0) =>
   hours * HOUR_MS + minutes * MINUTE_MS;
 
+/** Two accounts trading turns from now until `until`, each a percent of use long. */
+const traded = (
+  names: [string, string],
+  until: number,
+  each: number
+): Fleet["spans"] =>
+  Array.from({ length: Math.floor(until / each) }, (_, i) => [
+    names[i % 2 === 0 ? 0 : 1],
+    (i + 1) * each,
+  ]);
+
 /** Which fleet a story stands on. */
 export type FleetKind =
-  "busy" | "low" | "none" | "one" | "plans" | "signed-out" | "spent";
+  "busy" | "level" | "low" | "none" | "one" | "plans" | "signed-out" | "spent";
 
 const FLEETS: Record<FleetKind, Fleet> = {
   busy: {
@@ -81,10 +92,17 @@ const FLEETS: Record<FleetKind, Fleet> = {
     ],
     go: [36, at(1, 25)],
     spans: [
-      ["Personal", at(0, 46)],
-      ["Research", at(1, 16)],
+      ["Research", at(0, 2)],
+      ["Personal", at(0, 8)],
+      ["Work", at(0, 9)],
+      ["Personal", at(0, 49)],
+      ["Research", at(1, 4)],
+      ["Work", at(2, 39)],
+      ["Research", at(2, 51)],
       ["Work", at(2, 52)],
       [null, at(4, 40)],
+      ["Personal", at(4, 50)],
+      ["Research", at(4, 51)],
       ["Personal", at(5)],
     ],
     stops: [
@@ -92,6 +110,33 @@ const FLEETS: Record<FleetKind, Fleet> = {
       ["Work", 0, "session"],
       ["Research", at(0, 30), "session"],
       ["Studio", 0, "weekly_all"],
+    ],
+  },
+  // Placed by Spread: each new percent of use hands new sessions to the other.
+  level: {
+    claude: [
+      {
+        name: "Personal",
+        hue: "orange",
+        five: [34, at(3, 30), 14],
+        week: [30, 3 * DAY_MS, 2],
+      },
+      {
+        name: "Work",
+        hue: "blue",
+        five: [33, at(4, 12), 12],
+        week: [28, 4 * DAY_MS, 2],
+      },
+    ],
+    spans: [
+      ...traded(["Work", "Personal"], at(3, 35), at(0, 2.3)),
+      ["Personal", at(4, 12)],
+      ["Work", at(4, 42)],
+      ["Personal", at(5)],
+    ],
+    stops: [
+      ["Personal", at(1, 46), "session"],
+      ["Work", at(1, 48), "session"],
     ],
   },
   low: {
@@ -123,10 +168,15 @@ const FLEETS: Record<FleetKind, Fleet> = {
     ],
     go: [80, at(1, 25)],
     spans: [
-      ["Personal", at(0, 26)],
+      ["Research", at(0, 2)],
+      ["Personal", at(0, 29)],
       ["Research", at(0, 53)],
       [null, at(1, 50)],
-      ["Personal", at(3, 26)],
+      ["Personal", at(2, 30)],
+      ["Work", at(2, 31)],
+      ["Personal", at(3, 27)],
+      ["Work", at(4, 20)],
+      ["Research", at(4, 28)],
       ["Work", at(5)],
     ],
     stops: [

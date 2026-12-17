@@ -427,10 +427,6 @@ export interface ClosureContext {
     carry: OwedCarry,
     quiet?: boolean
   ) => void;
-  carryTestFor: (
-    provider: AccountProvider,
-    kind: "yours" | "delegates"
-  ) => Pick<PlacementInput, "arrivals" | "burn" | "paces">;
   carryTo: (
     row: PublicInstanceRow,
     accountId: string,

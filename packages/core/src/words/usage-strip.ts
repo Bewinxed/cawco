@@ -1,3 +1,7 @@
+/** Names in a sentence: "Work and Personal". */
+const listed = (names: readonly string[]): string =>
+  new Intl.ListFormat("en", { type: "conjunction" }).format(names);
+
 /**
  * What the usage strip and its rings say of Claude's accounts (dashboard
  * usage/rings.ts): the figure past the five-hour window, and the next
@@ -15,6 +19,11 @@ export const usageStripWords = {
   untilStopped: (limit: string) =>
     `until its ${limit} limit stops new sessions`,
   stopped: (limit: string) => `its ${limit} limit stops new sessions`,
+  /** Accounts that stand about level and trade new sessions every few minutes. */
+  takeTurns: (names: readonly string[], from: string, to: string) =>
+    `${listed(names)} take turns from ${from} to ${to}`,
+  byTurns: (names: readonly string[], time: string) =>
+    `${listed(names)} by turns for ${time}`,
   /** After either, of an account nothing runs on. */
   ifNow: " if it takes over now",
 };

@@ -25,6 +25,13 @@ export interface LaneStretch {
   to: number;
 }
 
+/**
+ * Turns shorter than this, traded between accounts that stand about level,
+ * are drawn as one stretch: two columns of the sidebar's dots, the least
+ * the eye tells apart there. The figures keep the exact turns.
+ */
+export const TRADED_MS = 10 * MINUTE_MS;
+
 /** Days with no hours over: "2d 0h" is "2d". */
 const WHOLE_DAYS = / 0h$/u;
 /** A moment as the time until it: "3h 20m". */
@@ -56,7 +63,8 @@ function readyAt(
  * An account's lane. In use: the forecast's own spans. Waiting: from when
  * it can take a session ({@link readyAt}) until its first turn, or to the
  * end where it has none; the forecast's walk spends only the account in
- * use, so one that waits keeps what it has. After a turn the forecast doesn't say whether
+ * use, so one that waits keeps what it has. Turns it trades with another
+ * ({@link TRADED_MS}) are one stretch, so both are lit while they trade. After a turn the forecast doesn't say whether
  * anything was left, so the lane is dark until its next.
  */
 export function laneOf(
@@ -81,8 +89,19 @@ export function laneOf(
   if (signedIn) {
     add(readyAt(ring, spans, now) ?? end, turns[0]?.from ?? end, false);
   }
+  let open: CarrySpan | undefined;
   for (const turn of turns) {
-    add(turn.from, turn.to, true);
+    if (open && turn.from - open.to < TRADED_MS) {
+      open = { ...open, to: turn.to };
+    } else {
+      if (open) {
+        add(open.from, open.to, true);
+      }
+      open = turn;
+    }
+  }
+  if (open) {
+    add(open.from, open.to, true);
   }
   return stretches;
 }

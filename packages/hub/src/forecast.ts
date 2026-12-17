@@ -7,10 +7,11 @@ import {
   type CarryStop,
   type ProviderRouting,
   pushCarry,
+  scopeBears,
   type WindowForecast,
   type WindowRef,
 } from "@cawco/core/accounts";
-import { DAY_MS, HOUR_MS } from "@cawco/core/time";
+import { DAY_MS, HOUR_MS, MINUTE_MS } from "@cawco/core/time";
 import type { LimitWindow } from "@cawco/core/usage/types";
 import {
   bearing,
@@ -23,7 +24,7 @@ import {
 import type { DbShape } from "./db";
 import type { UsagePeriod } from "./db/usage-periods";
 import { LOOK_AHEAD_MS } from "./decide";
-import { floorOf, place } from "./placement";
+import { type Arrival, floorOf, place } from "./placement";
 import { planSize } from "./plan-size";
 import type { AccountPaces, WindowPace } from "./window-paces";
 
@@ -47,15 +48,14 @@ const LOOKBACK_MS = 8 * DAY_MS;
 
 /**
  * The periods of `accountIds` a forecast reads at `now`, as the readings of
- * the last `lookBackMs` draw them (db usage-periods.ts `periods`): those
- * read since, each from its first reading since.
+ * the last {@link LOOKBACK_MS} draw them (db usage-periods.ts `periods`):
+ * those read since, each from its first reading since.
  */
 export const readPeriods = (
   db: Pick<DbShape, "usagePeriods">,
   accountIds: readonly string[],
-  now: number,
-  lookBackMs = LOOKBACK_MS
-): UsagePeriod[] => db.usagePeriods.periods(accountIds, now - lookBackMs);
+  now: number
+): UsagePeriod[] => db.usagePeriods.periods(accountIds, now - LOOKBACK_MS);
 
 const resetMs = (window: Pick<LimitWindow, "resetsAt">): number | null =>
   window.resetsAt ? Date.parse(window.resetsAt) : null;
@@ -272,16 +272,23 @@ export const accountForecasts = (
     };
   });
 
+/** What the walk reads: the figures a start at `now` is placed by (spawns.ts `startsRead`), and the accounts' forecasts and readings. */
 export interface CarryInput {
   accounts: Account[];
+  arrivals: readonly Arrival[];
   bench: AccountBench[];
+  /** What a new session of `kind` is expected to burn, weighted tokens an hour; null when unmeasured. */
+  burn: number | null;
   forecasts: AccountForecast[];
   kind: "yours" | "delegates";
   now: number;
-  /** What one percent of each account's windows takes ({@link accountPaces}). */
+  /** Each window's pace and what one percent of it takes ({@link accountPaces}), as {@link periods} give them. */
   paces: AccountPaces;
+  periods: readonly UsagePeriod[];
   readings: AccountReading[];
   routing: ProviderRouting;
+  /** The accounts with a session running. */
+  running: ReadonlySet<string>;
   /** Accounts signed in on at least one machine. */
   signedIn: ReadonlySet<string>;
 }
@@ -290,19 +297,33 @@ export interface CarryInput {
 interface WalkWindow {
   group: string;
   key: string;
+  /** Its reset has passed and nothing has run there since: its next turn opens it ({@link Walk.open}). */
+  lapsed: boolean;
   /** Percent used at which placement puts no new session on it: 100 less the floor its account keeps (placement.ts `floorOf`). */
   limit: number;
+  /** Its open period's row, as the walk's readings move it on; none until one does. */
+  period: UsagePeriod | undefined;
+  /** Percent used, as its account last reported it: what placement reads. */
+  read: number;
   ref: WindowRef;
   /** Null: none ahead is known. */
   reset: number | null;
   use: number;
 }
 
-/** A moment an account's window reaches its {@link WalkWindow.limit}. */
-interface Crossing {
+/** When a window's use next comes to `percent`, carrying. */
+interface Move {
   at: number;
+  percent: number;
   window: WalkWindow;
 }
+
+/**
+ * The longest the walk goes without asking placement again: between two
+ * readings its answer moves with the clock alone (a run-out against a
+ * reset, a week's pace line), and the screens tell the spans by the minute.
+ */
+export const ASK_EVERY_MS = MINUTE_MS;
 
 /**
  * What one percent of a window takes on each account that has it, by account
@@ -361,8 +382,38 @@ const percentSizes = (input: CarryInput, key: string): PercentSizes => {
   };
 };
 
+/** An epoch moment as a reading writes a reset. */
+const isoOf = (at: number | null): string | null =>
+  at === null ? null : new Date(at).toISOString();
+
+/** When a lapsed window that a turn opens at `t` next resets ({@link Walk.open}). */
+const nextReset = (
+  { group, reset }: Pick<WalkWindow, "group" | "reset">,
+  t: number
+): number | null => {
+  let next = reset;
+  while (next !== null && next <= t) {
+    const span = windowSpan({ group, resetsAt: isoOf(next) });
+    if (span === null) {
+      return null;
+    }
+    next = (group === "session" ? t : next) + span;
+  }
+  return next;
+};
+
 /** Percent an hour into each window, by window ({@link windowKey}). */
 type Burns = ReadonlyMap<string, number>;
+
+/** What the fleet burns, as the walk spends it. */
+interface Fleet {
+  /** By account id: the whole burn, spent on that account. */
+  burns: ReadonlyMap<string, Burns>;
+  /** By window: what a percent takes on each account. */
+  sizes: ReadonlyMap<string, PercentSizes>;
+  /** The whole burn, weighted tokens an hour, as the measured windows tell it (the most of them); null with none measured. */
+  tokens: number | null;
+}
 
 /**
  * The fleet's whole burn as each account would spend it, percent an hour of
@@ -376,7 +427,7 @@ type Burns = ReadonlyMap<string, number>;
  * most of them, as a long window's pace averages in its idle hours. In plan
  * sizes alone two kinds of window don't compare, and it adds nothing.
  */
-const burnsOf = (input: CarryInput): Map<string, Burns> => {
+const fleetOf = (input: CarryInput): Fleet => {
   const windows = new Map(
     input.forecasts.map((one) => [
       one.accountId,
@@ -392,6 +443,7 @@ const burnsOf = (input: CarryInput): Map<string, Burns> => {
   const spends = (id: string, window: WindowForecast): number =>
     (window.pace ?? 0) * (sizes.get(windowKey(window))?.of.get(id) ?? 0);
   const burns = new Map<string, Map<string, number>>();
+  let tokens: number | null = null;
   for (const [key, size] of sizes) {
     let fleet = 0;
     for (const [id, own] of windows) {
@@ -407,21 +459,36 @@ const burnsOf = (input: CarryInput): Map<string, Burns> => {
         );
       }
     }
+    if (size.tokens) {
+      tokens = Math.max(tokens ?? 0, fleet);
+    }
     for (const [id, percent] of size.of) {
       const into = burns.get(id) ?? new Map<string, number>();
       burns.set(id, into.set(key, fleet / percent));
     }
   }
-  return burns;
+  return { burns, sizes, tokens };
 };
 
 /**
- * The walk's state: each account's windows' use and reset as time moves.
- * Who can take a session is placement's to say ({@link Walk.carrier}): the
- * walk holds no rule of its own for an account that is out.
+ * The walk's state: each account's windows as time moves, and what its
+ * readings would say of them. Who can take a session is placement's to say
+ * ({@link Walk.carrier}): the walk holds no rule of its own for an account
+ * that is out, or for which goes first.
  */
 class Walk {
   readonly #input: CarryInput;
+  readonly #fleet: Fleet;
+  /** The accounts with sessions running: those at the start, and each that has carried since. */
+  readonly #running: Set<string>;
+  /** The accounts' paces by the walk's readings, each read again once it has moved ({@link Walk.carrier}). */
+  readonly #paces: Map<string, WindowPace[]>;
+  /** The accounts whose paces the walk has moved since placement last asked. */
+  readonly #moved = new Set<string>();
+  /** The readings as the walk has moved them, for placement to read. */
+  readonly #readings: Map<string, AccountReading>;
+  /** The input's periods, by account id. */
+  readonly #periods = new Map<string, UsagePeriod[]>();
   /**
    * Each account's windows that bear on a session of no model, by account
    * id: those placement reads for the session the walk places (core
@@ -429,80 +496,186 @@ class Walk {
    */
   readonly #windows = new Map<string, WalkWindow[]>();
 
-  constructor(input: CarryInput) {
+  constructor(input: CarryInput, fleet: Fleet) {
     this.#input = input;
+    this.#fleet = fleet;
+    this.#running = new Set(input.running);
+    this.#paces = new Map(input.paces);
+    this.#readings = new Map(input.readings.map((one) => [one.accountId, one]));
+    for (const period of input.periods) {
+      const own = this.#periods.get(period.accountId) ?? [];
+      own.push(period);
+      this.#periods.set(period.accountId, own);
+    }
     for (const account of input.accounts) {
-      const forecast = input.forecasts.find(
+      const reading = input.readings.find(
         (one) => one.accountId === account.id
       );
+      const kinds = reading?.windowKinds ?? null;
       this.#windows.set(
         account.id,
-        bearing(forecast?.windows ?? [], null, input.now, null).map(
-          (window) => ({
-            key: windowKey(window),
-            group: window.group,
-            limit: 100 - floorOf(account, window.group),
-            ref: { kind: window.kind, scopeLabel: window.scopeLabel },
-            use: window.utilization,
-            reset: windowResetAt(window),
-          })
-        )
+        (reading?.windows ?? []).flatMap((window): WalkWindow[] => {
+          const key = windowKey(window);
+          const reset = windowResetAt(window);
+          const lapsed = reset !== null && reset <= input.now;
+          // Another model's, or one the account no longer has.
+          if (
+            !scopeBears(window.scopeLabel, null) ||
+            (lapsed && kinds !== null && !kinds.includes(key))
+          ) {
+            return [];
+          }
+          const minute = resetMinute(window);
+          return [
+            {
+              key,
+              group: window.group,
+              lapsed,
+              limit: 100 - floorOf(account, window.group),
+              period: lapsed
+                ? undefined
+                : input.periods.find(
+                    (one) =>
+                      ofWindow(one, account.id, window) &&
+                      one.resetMinute === minute
+                  ),
+              read: window.percent,
+              ref: { kind: window.kind, scopeLabel: window.scopeLabel },
+              reset,
+              use: lapsed ? 0 : window.percent,
+            },
+          ];
+        })
       );
     }
   }
 
-  /** Windows that reset by `t` start fresh, each to reset again a span of its own later (none ahead for one of no known length). */
-  freshen(t: number): void {
-    for (const windows of this.#windows.values()) {
+  /** Windows whose reset has come by `t` are over: nothing used, until a turn opens the next. */
+  lapse(t: number): void {
+    for (const [id, windows] of this.#windows) {
       for (const window of windows) {
-        if (window.reset !== null && window.reset <= t) {
-          const span = windowSpan({
-            group: window.group,
-            resetsAt: new Date(window.reset).toISOString(),
-          });
+        if (!window.lapsed && window.reset !== null && window.reset <= t) {
+          window.lapsed = true;
+          window.period = undefined;
           window.use = 0;
-          window.reset = span === null ? null : window.reset + span;
+          this.#moved.add(id);
         }
       }
     }
   }
 
-  /** The readings as the walk has moved them, for placement to read. */
-  #readings(): AccountReading[] {
-    return this.#input.readings.map((reading) => {
-      const walked = new Map(
-        (this.#windows.get(reading.accountId) ?? []).map((one) => [
-          one.key,
-          one,
-        ])
-      );
-      return {
-        ...reading,
-        windows: reading.windows.map((window) => {
-          const at = walked.get(windowKey(window));
-          return at
-            ? {
-                ...window,
-                percent: at.use,
-                resetsAt:
-                  at.reset === null ? null : new Date(at.reset).toISOString(),
-              }
-            : window;
-        }),
-      };
-    });
+  /**
+   * `id` takes sessions from `t`: its lapsed windows open, a 5-hour one for
+   * five hours from this turn, any longer one to its next reset on the
+   * schedule it keeps (none known for one of no known length).
+   */
+  open(id: string, t: number): void {
+    if (!this.#running.has(id)) {
+      this.#running.add(id);
+      this.#moved.add(id);
+    }
+    for (const window of this.#windows.get(id) ?? []) {
+      if (window.lapsed) {
+        window.lapsed = false;
+        window.read = 0;
+        window.reset = nextReset(window, t);
+        this.#report(id, window, t, 0);
+      }
+    }
   }
 
-  /** Who placement puts a new session on at `t`; null when it puts it on none. */
+  /**
+   * The weighted tokens the walk spends for a percent of `id`'s `window`: its
+   * size, or, where nothing has measured that window yet, what the fleet's
+   * burn takes to move it one. Null when nothing measures the burn.
+   */
+  #tokensPerPct(id: string, window: WalkWindow): number | null {
+    const size = this.#fleet.sizes.get(window.key);
+    if (size?.tokens) {
+      return size.of.get(id) ?? null;
+    }
+    const burn = this.#fleet.burns.get(id)?.get(window.key) ?? 0;
+    return this.#fleet.tokens === null || burn <= 0
+      ? null
+      : this.#fleet.tokens / burn;
+  }
+
+  /** `id`'s account reports `window` at `t`, `percent` used: its reading and its period move, as a report moves the hub's (db usage-periods.ts `notePeriods`). */
+  #report(id: string, window: WalkWindow, t: number, percent: number): void {
+    const was = window.period;
+    const perPct = this.#tokensPerPct(id, window);
+    const moved = percent - (was?.lastPercent ?? percent);
+    window.period = {
+      accountId: id,
+      kind: window.ref.kind,
+      scopeLabel: window.ref.scopeLabel,
+      resetMinute: resetMinute({ resetsAt: isoOf(window.reset) }),
+      firstAt: was?.firstAt ?? t,
+      firstPercent: was?.firstPercent ?? percent,
+      lastAt: t,
+      lastPercent: percent,
+      // Moved by a burn nothing measures, it measures nothing.
+      tokens: perPct === null ? 0 : (was?.tokens ?? 0) + moved * perPct,
+      usd: was?.usd ?? 0,
+    };
+    window.read = percent;
+    const resetsAt = isoOf(window.reset);
+    const reading = this.#readings.get(id);
+    if (reading) {
+      this.#readings.set(id, {
+        ...reading,
+        windows: reading.windows.map((one) =>
+          windowKey(one) === window.key ? { ...one, percent, resetsAt } : one
+        ),
+      });
+    }
+    this.#moved.add(id);
+  }
+
+  /** `id`'s paces at `t`, read from the walk's readings as the hub reads them from its own ({@link accountPaces}). */
+  #pacesOf(id: string, t: number): WindowPace[] {
+    const open = (this.#windows.get(id) ?? []).flatMap((window) =>
+      window.period ? [window.period] : []
+    );
+    const closed = (this.#periods.get(id) ?? []).filter(
+      (one) =>
+        !open.some(
+          (each) =>
+            ofWindow(one, id, each) && one.resetMinute === each.resetMinute
+        )
+    );
+    return (
+      accountPaces(
+        this.#input.accounts.filter((one) => one.id === id),
+        [...this.#readings.values()].filter((one) => one.accountId === id),
+        [...closed, ...open],
+        this.#running,
+        t
+      ).get(id) ?? []
+    );
+  }
+
+  /**
+   * Who placement puts a new session on at `t`; null when it puts it on
+   * none. Asked as a start asks it (spawns.ts `placementInput`): the paces
+   * its readings give, the burn the session brings, the sessions arriving.
+   */
   carrier(t: number): string | null {
     const input = this.#input;
+    for (const id of this.#moved) {
+      this.#paces.set(id, this.#pacesOf(id, t));
+    }
+    this.#moved.clear();
     const placed = place({
       accounts: input.accounts,
+      arrivals: input.arrivals,
       bench: input.bench,
+      burn: input.burn,
       kind: input.kind,
       machineId: "fleet",
       now: t,
-      readings: this.#readings(),
+      paces: this.#paces,
+      readings: [...this.#readings.values()],
       routing: input.routing,
       signins: input.accounts
         .filter((account) => input.signedIn.has(account.id))
@@ -520,39 +693,47 @@ class Walk {
     return placed.ok ? placed.accountId : null;
   }
 
+  /** The burn `id` takes carrying, percent an hour into `window`; none into one already spent (on extra usage). */
+  #burn(id: string, window: WalkWindow): number {
+    return window.use >= 100
+      ? 0
+      : (this.#fleet.burns.get(id)?.get(window.key) ?? 0);
+  }
+
   /**
-   * The next window of `id` to reach its limit, carrying from `t` at
-   * `burns`; null when none is heading for one. A window already past it is
-   * no moment ahead: placement still puts sessions there (on extra usage).
+   * The next move of a window of `id` that placement answers to, carrying
+   * from `t`; null when none is heading for one. Between accounts it is the
+   * next whole percent, when Claude Code reports (core usage/observed.ts);
+   * with the account alone (`alone`), only the limit.
    */
-  crossing(id: string, burns: Burns, t: number): Crossing | null {
-    let soonest: Crossing | null = null;
+  next(id: string, t: number, alone: boolean): Move | null {
+    let soonest: Move | null = null;
     for (const window of this.#windows.get(id) ?? []) {
-      const burn = burns.get(window.key) ?? 0;
-      if (burn <= 0 || window.use >= window.limit) {
-        continue;
-      }
-      const at = t + ((window.limit - window.use) / burn) * HOUR_MS;
-      if (!soonest || at < soonest.at) {
-        soonest = { at, window };
+      const burn = this.#burn(id, window);
+      const percent =
+        alone && window.use < window.limit
+          ? window.limit
+          : Math.floor(window.read) + 1;
+      if (burn > 0) {
+        // Use may have come to it by a rounding already: then it is now.
+        const at = t + Math.max(0, (percent - window.use) / burn) * HOUR_MS;
+        if (!soonest || at < soonest.at) {
+          soonest = { at, percent, window };
+        }
       }
     }
     return soonest;
   }
 
-  /** Spends `burns` into `id`'s windows from `t` to `until`; the window `crossed` there stands at its limit exactly. */
-  spend(
-    id: string,
-    burns: Burns,
-    t: number,
-    until: number,
-    crossed: WalkWindow | null
-  ): void {
+  /** Spends the fleet's burn into `id`'s windows from `t` to `until`; the window `moved` then is reported. */
+  spend(id: string, t: number, until: number, moved: Move | null): void {
     for (const window of this.#windows.get(id) ?? []) {
-      window.use =
-        window === crossed
-          ? window.limit
-          : window.use + ((burns.get(window.key) ?? 0) * (until - t)) / HOUR_MS;
+      if (window === moved?.window) {
+        window.use = moved.percent;
+        this.#report(id, window, until, moved.percent);
+      } else {
+        window.use += (this.#burn(id, window) * (until - t)) / HOUR_MS;
+      }
     }
   }
 
@@ -585,42 +766,48 @@ class Walk {
   }
 }
 
+/** A step of the walk: who carries over `from`..`to`. */
+interface Step {
+  carrier: string | null;
+  from: number;
+  to: number;
+  walk: Walk;
+}
+
 /**
- * The walk from now to the horizon, a step at a time: who carries over
- * `from`..`to`, placement asked afresh at the top of each step, with the
- * walk as it stood then. The fleet's burn (`fleet`, {@link burnsOf}) moves
- * onto whichever account carries, into its own windows, whichever it has;
- * the others hold where they are, since nothing CawCo sees spends them.
+ * The walk from now to the horizon, a step at a time, placement asked
+ * afresh at the top of each, with the walk as it stood then. It is asked
+ * again whenever what it reads moves: a window reported at its next
+ * percent, a reset, a bench's end, and otherwise every
+ * {@link ASK_EVERY_MS}. With one account there is nothing to rank, and with
+ * none able to carry nothing spends, so those answers hold until a limit, a
+ * reset or a bench's end. The fleet's burn ({@link fleetOf}) moves onto
+ * whichever account carries, into its own windows, whichever it has; the
+ * others hold where they are, since nothing CawCo sees spends them. Every
+ * step ends later than it began or on a whole percent, so the walk ends.
  */
-function* steps(
-  input: CarryInput,
-  fleet: ReadonlyMap<string, Burns>
-): Generator<{ carrier: string | null; from: number; to: number; walk: Walk }> {
+function* steps(input: CarryInput, fleet: Fleet): Generator<Step> {
   const horizon = input.now + HORIZON_MS;
-  const walk = new Walk(input);
+  const alone = input.accounts.length === 1;
+  const walk = new Walk(input, fleet);
 
   let t = input.now;
-  // A bound on steps: each one ends where a window reaches its limit or
-  // resets, of which a handful of accounts have few within the horizon.
-  for (let step = 0; step < 64 && t < horizon; step += 1) {
-    walk.freshen(t);
+  while (t < horizon) {
+    walk.lapse(t);
     const carrier = walk.carrier(t);
-    const burns: Burns = (carrier && fleet.get(carrier)) || new Map();
-    const crossing = carrier ? walk.crossing(carrier, burns, t) : null;
+    if (carrier) {
+      walk.open(carrier, t);
+    }
+    const move = carrier ? walk.next(carrier, t, alone) : null;
     const until = Math.min(
       horizon,
-      crossing?.at ?? Number.POSITIVE_INFINITY,
-      walk.nextBack(t)
+      move?.at ?? Number.POSITIVE_INFINITY,
+      walk.nextBack(t),
+      carrier && !alone ? t + ASK_EVERY_MS : Number.POSITIVE_INFINITY
     );
     yield { carrier, from: t, to: until, walk };
     if (carrier) {
-      walk.spend(
-        carrier,
-        burns,
-        t,
-        until,
-        crossing?.at === until ? crossing.window : null
-      );
+      walk.spend(carrier, t, until, move?.at === until ? move : null);
     }
     t = until;
   }
@@ -636,7 +823,7 @@ function* steps(
  */
 export const carrySequence = (input: CarryInput): CarrySpan[] => {
   const spans: CarrySpan[] = [];
-  for (const { carrier, from, to } of steps(input, burnsOf(input))) {
+  for (const { carrier, from, to } of steps(input, fleetOf(input))) {
     pushCarry(spans, carrier, from, to);
   }
   return spans;
@@ -649,7 +836,7 @@ export const carrySequence = (input: CarryInput): CarrySpan[] => {
  * has none.
  */
 export const carryStops = (input: CarryInput): CarryStop[] => {
-  const fleet = burnsOf(input);
+  const fleet = fleetOf(input);
   return input.accounts.flatMap((account) => {
     const alone: CarryInput = {
       ...input,
