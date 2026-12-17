@@ -5,17 +5,12 @@
  */
 
 import SidePaneLive from "./side-pane-live.svelte";
-import type { SideScene } from "./side-scenario.svelte";
+import { inScene } from "./side-scene";
 
 export default {
   title: "Session pane switches",
   component: SidePaneLive,
   parameters: { viewport: 1440 },
-};
-
-const on = (scene: SideScene) => async () => {
-  const { sideScenario } = await import("./side-scenario.svelte");
-  sideScenario.scene = scene;
 };
 
 interface Play {
@@ -44,45 +39,45 @@ const press = (tab: "preview" | "changes" | "files") => async (play: Play) => {
 };
 
 /** The pane on Library. */
-export const OnFiles = { beforeEach: on("open") };
+export const OnFiles = { beforeEach: inScene("open") };
 /** The pane on Preview. */
-export const OnPreviewTab = { beforeEach: on("preview") };
+export const OnPreviewTab = { beforeEach: inScene("preview") };
 /** The pane on Changes. */
-export const OnChangesTab = { beforeEach: on("diff") };
+export const OnChangesTab = { beforeEach: inScene("diff") };
 
 /** From Library to Preview. */
 export const FilesToPreview = {
-  beforeEach: on("open"),
+  beforeEach: inScene("open"),
   from: "OnFiles",
   play: press("preview"),
 };
 /** From Library to Changes. */
 export const FilesToChanges = {
-  beforeEach: on("open"),
+  beforeEach: inScene("open"),
   from: "OnFiles",
   play: press("changes"),
 };
 /** From Preview to Library. */
 export const PreviewToFiles = {
-  beforeEach: on("preview"),
+  beforeEach: inScene("preview"),
   from: "OnPreviewTab",
   play: press("files"),
 };
 /** From Preview to Changes. */
 export const PreviewToChanges = {
-  beforeEach: on("preview"),
+  beforeEach: inScene("preview"),
   from: "OnPreviewTab",
   play: press("changes"),
 };
 /** From Changes to Library. */
 export const ChangesToFiles = {
-  beforeEach: on("diff"),
+  beforeEach: inScene("diff"),
   from: "OnChangesTab",
   play: press("files"),
 };
 /** From Changes to Preview. */
 export const ChangesToPreview = {
-  beforeEach: on("diff"),
+  beforeEach: inScene("diff"),
   from: "OnChangesTab",
   play: press("preview"),
 };

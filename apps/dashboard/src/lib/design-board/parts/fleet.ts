@@ -1193,6 +1193,11 @@ export const partsHub: StoryHub = {
   ],
 };
 
+// A copy's reads go with it: the stage ends a story's modules as the story unmounts.
+import.meta.hot?.dispose(() => {
+  heldReads().delete(heldPage);
+});
+
 let seeded = false;
 
 /** Writes the parts' fleet into the stores, once a page. */

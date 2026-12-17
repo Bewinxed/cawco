@@ -24,6 +24,7 @@
  * screen.
  */
 import { paneSaidWords } from "@cawco/core/words/pane-said";
+import { createSubscriber } from "svelte/reactivity";
 import type { GlyphStatus } from "#lib/components/ui/live-dot/glyph.js";
 import { dur } from "#lib/platform/motion/curves.svelte.js";
 import { connectionStore } from "./hub/socket.svelte";
@@ -86,14 +87,14 @@ function hubSaid(): PaneSaid | null {
   return null;
 }
 
-/** Keeps `back` as the hub comes and goes; once a page. */
-let watching = false;
-function watchHub(): void {
-  if (watching || typeof window === "undefined") {
-    return;
-  }
-  watching = true;
-  $effect.root(() => {
+/**
+ * Keeps `back` as the hub comes and goes, while a conversation reads what is
+ * said ({@link paneSaid}): the last one gone, the watch ends with what it
+ * noted. Kept for the page's life instead, it held the first conversation
+ * it was made under, and its whole screen, after it had gone.
+ */
+const watchHub = createSubscriber(() => {
+  const stop = $effect.root(() => {
     $effect(() => {
       const connected = connectionStore.status === "connected";
       const { restart } = connectionStore;
@@ -113,7 +114,13 @@ function watchHub(): void {
       }
     });
   });
-}
+  return () => {
+    stop();
+    clearTimeout(backTimer);
+    wasDown = null;
+    backShown = false;
+  };
+});
 
 /**
  * What the conversation says of its connection now: the hub first (no turn

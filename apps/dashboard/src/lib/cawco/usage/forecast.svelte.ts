@@ -84,22 +84,30 @@ export function holdForecast(forecast: ProviderForecast, now: number): void {
   state.now = now;
 }
 
-let started = false;
+/** The surfaces drawing the forecast now, and the minute clock they share. */
+let drawing = 0;
+let clock: ReturnType<typeof setInterval> | undefined;
 
-/** Starts the reader and its minute clock; every Rings surface calls it as it mounts. */
-export function startForecast(): void {
-  if (started) {
-    return;
-  }
-  started = true;
-  followAccounts(() => {
+/** Starts the reader and its minute clock for the first Rings surface to mount; every one calls it as it mounts, and the stop it returns, the last one's, ends both. */
+export function startForecast(): () => void {
+  drawing += 1;
+  if (drawing === 1) {
+    followAccounts(() => {
+      readForecast();
+    });
     readForecast();
-  });
-  readForecast();
-  setInterval(() => {
-    state.cause = "clock";
-    state.now = Date.now();
-  }, 60_000);
+    clock = setInterval(() => {
+      state.cause = "clock";
+      state.now = Date.now();
+    }, 60_000);
+  }
+  return () => {
+    drawing -= 1;
+    if (drawing === 0) {
+      clearInterval(clock);
+      followAccounts(null);
+    }
+  };
 }
 
 const claude = $derived.by((): ClaudeRings | null => {

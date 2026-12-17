@@ -147,14 +147,19 @@ function tellFrames(node: Element, away: boolean): void {
  * go as the list scrolls.
  */
 let seen: IntersectionObserver | undefined;
-
-/** An attachment: marks its element while none of it is in view. */
-export function restOffscreen(node: Element): () => void {
+/** Made here and not in an element's attachment: made there, its callback closed over that element, and held the first one marked, with its whole page, for the page's life. */
+const seenBy = (): IntersectionObserver => {
   seen ??= new IntersectionObserver((entries) => {
     for (const entry of entries) {
       entry.target.toggleAttribute("data-offscreen", !entry.isIntersecting);
     }
   });
-  seen.observe(node);
-  return () => seen?.unobserve(node);
+  return seen;
+};
+
+/** An attachment: marks its element while none of it is in view. */
+export function restOffscreen(node: Element): () => void {
+  const observer = seenBy();
+  observer.observe(node);
+  return () => observer.unobserve(node);
 }

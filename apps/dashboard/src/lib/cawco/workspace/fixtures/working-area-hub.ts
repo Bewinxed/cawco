@@ -13,9 +13,9 @@ import {
   PREVIEW_PING_PATH,
 } from "@cawco/core/preview/routes";
 import { hubPath } from "@cawco/hub/client";
-import { HttpResponse, http, ws } from "msw";
+import { HttpResponse, http, type WebSocketHandler, ws } from "msw";
 import { Doc, encodeStateAsUpdate } from "yjs";
-import type { StoryHub } from "#lib/cawco/hub/hub-fixture.js";
+import { letGoOnClose, type StoryHub } from "#lib/cawco/hub/hub-fixture.js";
 import { hub } from "#lib/platform/hub.js";
 
 const ago = (minutes: number) =>
@@ -148,16 +148,22 @@ const bytesOf = (data: unknown): Uint8Array | null => {
 /** An artifact's comments socket, as the pane dials it. */
 const COMMENTS_SOCKET = /\/ws\/artifact\//u;
 
-/** The pane's comments socket: each sync step 1 answered with the comments' sync step 2. */
-const commentsSocket = () =>
-  ws.link(COMMENTS_SOCKET).addEventListener("connection", ({ client }) => {
-    client.addEventListener("message", (event) => {
-      const said = bytesOf(event.data);
-      if (said?.[0] === 0 && said[1] === 0) {
-        client.send(SEEDED_SYNC.slice());
-      }
+/** The pane's comments socket, made once: a link keeps its listeners on the page for good. Each sync step 1 is answered with the comments' sync step 2. */
+let comments: WebSocketHandler | undefined;
+const commentsSocket = (): WebSocketHandler => {
+  comments ??= ws
+    .link(COMMENTS_SOCKET)
+    .addEventListener("connection", ({ client }) => {
+      letGoOnClose(client);
+      client.addEventListener("message", (event) => {
+        const said = bytesOf(event.data);
+        if (said?.[0] === 0 && said[1] === 0) {
+          client.send(SEEDED_SYNC.slice());
+        }
+      });
     });
-  });
+  return comments;
+};
 
 /** The working area's hub: the frame's reach and pass, the comments, every other read in flight. */
 export const workingAreaHub = (): StoryHub => ({

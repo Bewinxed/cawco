@@ -60,12 +60,7 @@ import {
   toUint8Array,
   writeVarUint,
 } from "lib0/encoding";
-import {
-  type RequestHandler,
-  type WebSocketHandler,
-  type WebSocketLink,
-  ws,
-} from "msw";
+import { type RequestHandler, type WebSocketHandler, ws } from "msw";
 import { defineNetwork, InterceptorSource } from "msw/experimental";
 import { readSyncMessage, writeSyncStep1 } from "y-protocols/sync";
 import { Doc } from "yjs";
@@ -255,10 +250,38 @@ const wiring = {
   reread: () => Promise.resolve(true),
 };
 
-/** The page's socket to the hub, answered as the hub answers it: the link, and its handler. */
-function hubSocket(): { link: WebSocketLink; socket: WebSocketHandler } {
+/** A page's end of a socket, as an MSW link hands it to its handler. */
+type SocketClient = Parameters<
+  Parameters<ReturnType<typeof ws.link>["addEventListener"]>[1]
+>[0]["client"];
+
+/**
+ * `client`'s socket let go of once it closes, after the page has heard the
+ * close. MSW keeps every client a link ever had (its
+ * `WebSocketClientManager.runtimeClients`, in 3.0.11 too), a closed one
+ * with the socket and its listeners: each story's drawing stayed whole on
+ * the sockets it had opened.
+ */
+export function letGoOnClose(client: SocketClient): void {
+  client.addEventListener("close", () => {
+    setTimeout(() => {
+      for (const held of Reflect.ownKeys(client)) {
+        if (held !== "id" && held !== "url") {
+          Reflect.set(client, held, null);
+        }
+      }
+    });
+  });
+}
+
+/** The page's socket to the hub, answered as the hub answers it: its clients that stand open, and its handler. */
+function hubSocket(): { open: Set<SocketClient>; socket: WebSocketHandler } {
+  const open = new Set<SocketClient>();
   const link = ws.link(HUB_SOCKET);
   const socket = link.addEventListener("connection", ({ client }) => {
+    open.add(client);
+    client.addEventListener("close", () => open.delete(client));
+    letGoOnClose(client);
     const reach = standOf().hub.reach ?? "reached";
     if (reach === "closed") {
       client.close();
@@ -277,7 +300,7 @@ function hubSocket(): { link: WebSocketLink; socket: WebSocketHandler } {
       setTimeout(() => reply(board()));
     }
   });
-  return { link, socket };
+  return { open, socket };
 }
 
 /** An artifact's doc socket, as `joinArtifact` opens it. */
@@ -307,6 +330,7 @@ const syncMessage = (
 /** An artifact's doc socket, synced as the hub syncs it. */
 const docSocket = (): WebSocketHandler =>
   ws.link(DOC_SOCKET).addEventListener("connection", ({ client }) => {
+    letGoOnClose(client);
     const artifact = DOC_SOCKET.exec(client.url.pathname)?.groups?.artifact;
     if (!artifact) {
       return;
@@ -385,7 +409,7 @@ function answerPictures(): void {
 
 /** Takes the page's network: its socket and its requests, through the interceptors. */
 async function takeNetwork() {
-  const { link, socket } = hubSocket();
+  const { open, socket } = hubSocket();
   const doc = docSocket();
   const network = defineNetwork({
     sources: [
@@ -399,7 +423,7 @@ async function takeNetwork() {
   });
   await network.enable();
   answerPictures();
-  return { doc, link, network, socket };
+  return { doc, network, open, socket };
 }
 
 /** How long the page has to come to where a stand leaves it, ms. */
@@ -458,7 +482,7 @@ export async function standHub(story: StoryHub): Promise<void> {
   const before = stand.hub.reach ?? "reached";
   stand.hub = story;
   stand.taken ??= takeNetwork();
-  const { doc, link, network, socket } = await stand.taken;
+  const { doc, network, open, socket } = await stand.taken;
   network.resetHandlers(
     socket,
     doc,
@@ -467,7 +491,7 @@ export async function standHub(story: StoryHub): Promise<void> {
   );
   wireHub(wiring);
   if (reach !== before) {
-    for (const client of link.clients) {
+    for (const client of open) {
       client.close();
     }
   }

@@ -55,7 +55,7 @@ interface Drawn {
   update: (next: Record<string, unknown>) => void;
 }
 
-/** A mounted story: `unmount` takes it down and runs what its `beforeEach` gave to clean up, unless `cleanup` has. */
+/** A mounted story: `unmount` takes it down, runs what its `beforeEach` gave to clean up, unless `cleanup` has, and lets go of the modules it held of its own. */
 export interface Mounted extends Drawn {
   /** What its `beforeEach` gave to clean up, run once: before the next story in its place is made ready, as Storybook does. */
   cleanup: () => Promise<void>;
@@ -71,8 +71,8 @@ export interface Ready {
   /** What its loaders brought. */
   loaded: Record<string, unknown>;
   name: string;
-  /** Closes the runner of its last mount's modules, once that mount is down. */
-  retire: () => Promise<void>;
+  /** Lets go of the modules it holds of its own, once it is down. */
+  release: () => Promise<void>;
   section: Section;
   spec: MountSpec;
 }
@@ -166,7 +166,7 @@ export interface SectionModule {
   SHEET: SectionSheet;
 }
 
-/** The states file story `name` of `section` mounts from: its runner's where it holds modules of its own (own.ts), else the page's. */
+/** The states file story `name` of `section` mounts from: its runner's while it stands on modules of its own (own.ts), else the page's. */
 export const moduleOf = (
   section: Section,
   name: string

@@ -7,6 +7,7 @@
  * the bottom sheet from the conversation's bar.
  */
 import SidePaneLive from "./side-pane-live.svelte";
+import { inScene } from "./side-scene";
 
 export default {
   title: "Session pane",
@@ -15,36 +16,16 @@ export default {
 };
 
 /** Everything the session has besides its conversation, the pane open beside it. */
-export const Open = {
-  async beforeEach() {
-    const { sideScenario } = await import("./side-scenario.svelte");
-    sideScenario.scene = "open";
-  },
-};
+export const Open = { beforeEach: inScene("open") };
 
 /** The preview open in the pane, the page live beside the conversation. */
-export const OnPreview = {
-  async beforeEach() {
-    const { sideScenario } = await import("./side-scenario.svelte");
-    sideScenario.scene = "preview";
-  },
-};
+export const OnPreview = { beforeEach: inScene("preview") };
 
 /** What the session changed, every file's diff in one scroll under its pull request. */
-export const OnChanges = {
-  async beforeEach() {
-    const { sideScenario } = await import("./side-scenario.svelte");
-    sideScenario.scene = "diff";
-  },
-};
+export const OnChanges = { beforeEach: inScene("diff") };
 
 /** A change of forty-odd files across the app, one of them rewritten long. */
-export const ManyChanges = {
-  async beforeEach() {
-    const { sideScenario } = await import("./side-scenario.svelte");
-    sideScenario.scene = "many";
-  },
-};
+export const ManyChanges = { beforeEach: inScene("many") };
 
 /** The agent added 53 skills, and I open Changes to see what they are. */
 export const NewSkills = {
@@ -103,33 +84,13 @@ export const TooLarge = {
 };
 
 /** Its pull request open, and no file differs from the base any more. */
-export const NoFilesChanged = {
-  async beforeEach() {
-    const { sideScenario } = await import("./side-scenario.svelte");
-    sideScenario.scene = "clean";
-  },
-};
+export const NoFilesChanged = { beforeEach: inScene("clean") };
 
 /** A quiet session: one file changed and a plan, nothing else yet. */
-export const Quiet = {
-  async beforeEach() {
-    const { sideScenario } = await import("./side-scenario.svelte");
-    sideScenario.scene = "quiet";
-  },
-};
+export const Quiet = { beforeEach: inScene("quiet") };
 
 /** The pane put away, its switch over the conversation's corner. */
-export const PutAway = {
-  async beforeEach() {
-    const { sideScenario } = await import("./side-scenario.svelte");
-    sideScenario.scene = "collapsed";
-  },
-};
+export const PutAway = { beforeEach: inScene("collapsed") };
 
 /** Caw's panel floating over the screen, the pane beside the conversation. */
-export const CawOver = {
-  async beforeEach() {
-    const { sideScenario } = await import("./side-scenario.svelte");
-    sideScenario.scene = "caw";
-  },
-};
+export const CawOver = { beforeEach: inScene("caw") };

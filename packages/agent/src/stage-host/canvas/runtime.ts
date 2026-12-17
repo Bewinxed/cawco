@@ -1141,14 +1141,14 @@ function framePage(
     thrown.delete(`${section.file}|${name}`);
     const given: (() => unknown)[] = [];
     const cleanup = cleanupOf(given);
-    let retire = () => Promise.resolve();
+    let release = () => Promise.resolve();
     const loaded: Record<string, unknown> = {};
     const readied = (error?: PageError): Ready => ({
       cleanup,
       error,
       loaded,
       name,
-      retire,
+      release,
       section,
       spec: specFor(section, name, args()),
     });
@@ -1163,7 +1163,7 @@ function framePage(
       });
     }
     try {
-      retire = (await section.own?.fresh(name)) ?? retire;
+      release = (await section.own?.fresh(name)) ?? release;
       const made = readied();
       const { context } = made.spec;
       const mod = moduleOf(section, name);
@@ -1197,11 +1197,14 @@ function framePage(
     made: Ready,
     into: { error?: PageError }
   ): Mounted | undefined {
-    const { cleanup, loaded, name, section } = made;
-    // Whatever stood on its last modules is down.
-    quietly(made.retire());
+    const { loaded, name, section } = made;
+    const down = async () => {
+      await made.cleanup();
+      await made.release();
+    };
     into.error = made.error;
     if (into.error) {
+      quietly(down());
       return;
     }
     if (!frame) {
@@ -1211,7 +1214,7 @@ function framePage(
         line: null,
         column: null,
       };
-      quietly(cleanup());
+      quietly(down());
       return;
     }
     // A throw its framework catches after the mount (an edit applied in place, an effect) is said in the story's place by the mode; one during the mount, by whoever mounted it.
@@ -1233,17 +1236,17 @@ function framePage(
       );
       returned = true;
       return {
-        cleanup,
+        cleanup: made.cleanup,
         loaded,
         unmount: () => {
           mounted.unmount();
-          quietly(cleanup());
+          quietly(down());
         },
         update: mounted.update,
       };
     } catch (error) {
       threw(error);
-      quietly(cleanup());
+      quietly(down());
       console.error(`[cawco] story ${name} did not mount:`, error);
     }
   }
