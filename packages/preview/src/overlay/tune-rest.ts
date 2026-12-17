@@ -34,8 +34,7 @@ import {
   readMany,
   rootOf,
 } from "./tune-cascade-read";
-import { MEASURE_STYLE } from "./tune-given";
-import { boxLike } from "./tune-outside";
+import { boxLike, measureNodeIn } from "./tune-outside";
 
 const CURRENT_COLOR = /\bcurrentcolor\b/iu;
 /** A length of the element's font. */
@@ -110,15 +109,13 @@ export function measuredAt(
   );
   const line = styleOf(holder);
   const nodes = asks.map(({ declared, longhand, text }) => {
-    const node = holder.ownerDocument.createElement("cawco-tune-measure");
-    node.style.cssText = MEASURE_STYLE;
+    const node = measureNodeIn(box);
     node.style.setProperty(declared, text);
     const [, edge] = longhand.match(LINE_WIDTH) ?? [];
     if (edge) {
       const style = `${edge}-style`;
       node.style.setProperty(style, line.getPropertyValue(style));
     }
-    box.append(node);
     return node;
   });
   try {
