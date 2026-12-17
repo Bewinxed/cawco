@@ -74,6 +74,8 @@ import {
   HEALTH_PATH,
   MODULES_PATH,
   OWN_PATH,
+  PACK_PLAN_ID,
+  PACKS_PATH,
   PAGE_FILE,
   PAGES_PATH,
   type PageError,
@@ -134,7 +136,7 @@ import { stageRenderWords } from "@cawco/core/words/stage-render";
 import { transformCode } from "@code-inspector/core";
 import { originalPositionFor, TraceMap } from "@jridgewell/trace-mapping";
 import { Cache, Duration, Effect, Exit, Semaphore } from "effect";
-import { parse as lex, init as lexerReady } from "es-module-lexer";
+import { init as lexerReady } from "es-module-lexer";
 import type {
   Connect,
   ErrorPayload,
@@ -144,7 +146,10 @@ import type {
 } from "vite";
 import { runPromise, runSync } from "../daemon-runtime";
 import { fromPromise, type Rejected } from "../rejected";
-import { holdCheckers, propsOf } from "./docgen";
+import { compiledOnce, type ResolvedConfig } from "./compiled-once";
+import { answerDocgen, DOCGEN_CHILD, holdCheckers, propsOf } from "./docgen";
+import { type ImportLiteral, importLiterals } from "./import-literals";
+import { packed, packPlanOf, packServed } from "./packs";
 import {
   codeWordOf,
   readStoryFile,
@@ -225,8 +230,6 @@ interface DevServer {
         getModulesByFile: (file: string) => Set<ModuleNode> | undefined;
         idToModuleMap: Map<string, ModuleNode>;
         invalidateModule: (mod: ModuleNode, ...rest: unknown[]) => void;
-        /** Every module's served code let go of (each through `invalidateModule`), as a dependency rebuild lets go of it; the graph's nodes stay. */
-        invalidateAll: () => void;
         /** What Vite does with a file its watcher saw change: each of its modules, and their importers, let go of. */
         onFileChange: (file: string) => void;
       };
@@ -340,10 +343,13 @@ declare const __CANVAS_READER__: string;
 declare const __CANVAS_TOKENS__: string;
 declare const __CANVAS_FACES__: string;
 declare const __CANVAS_FACE_FILES__: Record<string, string>;
+/** Bundled in by build.ts: what loads a width's document's modules from their packs (canvas/packs.ts). */
+declare const __CANVAS_PACKS__: string;
 /** Bundled in by build.ts: a design folder's canvas (canvas/pages.ts). */
 declare const __PAGES_STAGE__: string;
 const CANVAS_RUNTIME = __CANVAS_RUNTIME__;
 const CANVAS_READER = __CANVAS_READER__;
+const CANVAS_PACKS = __CANVAS_PACKS__;
 const PAGES_STAGE = __PAGES_STAGE__;
 const CANVAS_TOKENS = __CANVAS_TOKENS__;
 const CANVAS_FACES = __CANVAS_FACES__;
@@ -903,25 +909,21 @@ const pageSections = new Map<object, Set<string>>();
  */
 const heldSections = new Map<string, number>();
 
-/** The open pages' hold on the docgen's checkers (docgen.ts `holdCheckers`), from the first section held to the last let go ({@link noPageHolds}): a save's props read again while a graph is open reuses them. */
-let checkersHeld: (() => void) | undefined;
-
 /**
- * The last open page closed: what the stage kept to serve pages is let go,
- * so its memory follows what it serves now. The docgen's checkers (a
- * dashboard component's Svelte program held 0.9 GB), and the code of every
- * module Vite served (its graph's `invalidateAll`, as a dependency rebuild
- * lets go of it), which rekeys the stage and with it lets go of the keyed
- * copies ({@link keyedServed}): 0.2 GB and 0.1 GB of heap after the
- * dashboard's InlineBlock, AskParts and ShellParts graphs. The graph's
- * nodes stay, as Vite keeps them; the next page's modules are transformed
- * again, as a cold stage's are.
+ * The open pages' hold on the docgen's checkers (docgen.ts `holdCheckers`),
+ * from the first section held to the last let go: a save's props read again
+ * while a graph is open reuses them, and their process ends with the last
+ * page, its memory with it.
+ *
+ * The code Vite served stays, for as long as the stage runs: a graph is
+ * closed and opened again all the time (a tab of the panel, a reload, the
+ * stage's own render before the person's open), and letting go of it as the
+ * last page closed had each such open transform its whole graph again, 5 s
+ * of the dashboard's SessionPane's 8 (a reload met its own page's close, so
+ * it did too). A stage nobody looks at gives all of it back as it sleeps
+ * (agent stage.ts `STAGE_IDLE_MS`).
  */
-function noPageHolds(): void {
-  checkersHeld?.();
-  checkersHeld = undefined;
-  server?.environments.client.moduleGraph.invalidateAll();
-}
+let checkersHeld: (() => void) | undefined;
 
 /** Page `page` loaded the section of `file`. */
 function holdSection(page: object, file: string): void {
@@ -979,7 +981,8 @@ function releasePage(page: object): void {
   }
   pageSections.delete(page);
   if (heldSections.size === 0) {
-    noPageHolds();
+    checkersHeld?.();
+    checkersHeld = undefined;
   }
 }
 
@@ -1420,7 +1423,7 @@ function previewFile(): string | null {
 function entryModule(runtime: "runtime.js" | "reader.js"): string {
   return `const BASE = new URL(import.meta.url).pathname.replace(/\\/@id\\/.*$/, "");
 if (new URLSearchParams(location.search).has(${JSON.stringify(WIDTH_DOCUMENT_PARAM)})) {
-  window.__cawcoFrame = import("${VIRTUAL_STAGE}adapter.js").then(({ mountStory }) => ({
+  window.__cawcoEntered(import("${VIRTUAL_STAGE}adapter.js").then(({ mountStory }) => ({
     adapter: { mountStory },
     shared: ${sharedLoad()},
     load: (file, fresh) => {
@@ -1428,7 +1431,7 @@ if (new URLSearchParams(location.search).has(${JSON.stringify(WIDTH_DOCUMENT_PAR
       return import(/* @vite-ignore */ BASE + "/@id/__x00__${VIRTUAL}" + encodeURIComponent(file) + ".js" + (fresh ? "?t=" + Date.now() : ""));
     },
     moduleRunner: () => import(/* @vite-ignore */ BASE + "/@id/__x00__${VIRTUAL_STAGE}module-runner.js"),
-  }));
+  })));
   if (import.meta.hot) {
     import.meta.hot.on("vite:beforeUpdate", (payload) => dispatchEvent(new CustomEvent("cawco:updates", { detail: payload.updates.map((one) => one.path) })));
     import.meta.hot.on("vite:afterUpdate", () => dispatchEvent(new CustomEvent("cawco:after-update")));
@@ -1531,9 +1534,14 @@ function canvasPage(entry: string): string {
   const viewport = VIEWPORT_META.test(html)
     ? ""
     : '<meta name="viewport" content="width=device-width, initial-scale=1" />';
-  html = html.replace(PLACEHOLDER, "").replace(INLINE_SCRIPT, "");
+  html = html
+    .replace(PLACEHOLDER, "")
+    .replace(NO_HREF, "")
+    .replace(INLINE_SCRIPT, "");
+  // A page in a tab of its own with no icon named asks for /favicon.ico, which a project with none renders its whole app's server to say it has not.
+  const icon = ICON_LINK.test(html) ? "" : '<link rel="icon" href="data:,">';
   return intoBody(
-    intoHead(html, `${viewport}${COLLECTOR}`),
+    intoHead(html, `${viewport}${icon}${COLLECTOR}`),
     `<script type="module" src="${entry}"></script>`
   );
 }
@@ -1899,6 +1907,10 @@ const CANVAS_ASSETS: Record<string, { body: string | Buffer; type: string }> = {
 };
 
 const BODY = /(<body\b[^>]*>)[\s\S]*(<\/body>)/iu;
+/** A link whose address was a placeholder the project's server fills: it names nothing. */
+const NO_HREF = /<link\b(?=[^>]*\bhref=(?:""|''))[^>]*>/giu;
+/** The page's own icon's link: `icon` a word of its `rel` (`shortcut icon`), never an `apple-touch-icon`. */
+const ICON_LINK = /<link\b[^>]*\brel=["'](?:[^"']*\s)?icon["'\s]/iu;
 const VIEWPORT_META = /<meta\b[^>]*\bname=["']viewport["']/iu;
 /** `%sveltekit.head%`, `%sveltekit.assets%` … and a project's own (`%cawco.tab-icon%`). */
 const PLACEHOLDER = /%[\w.-]+%/gu;
@@ -1914,31 +1926,101 @@ const json = (res: ServerResponse, status: number, body: unknown) => {
 };
 
 /**
- * The canvas page's preloads of its whole graph: the browser fetches every
- * module of it at once, ahead of the entry's import of each in turn. The
- * page's key is put on each as on its scripts ({@link keyedPage}).
+ * The canvas page's preloads of its own graph, the stage's few modules: the
+ * browser fetches each at once, ahead of the entry's import of it. The
+ * page's key is put on each as on its scripts ({@link keyedPage}). Its
+ * width's documents, which hold the stories' graph, load theirs in packs
+ * ({@link packedPage}).
  */
 const graphPreloads = (urls: string[]): string =>
   urls
     .map((url) => `<link rel="modulepreload" href="${escapeAttr(url)}">`)
     .join("");
 
+/** A module script's tag, up to its type. */
+const MODULE_SCRIPT = /(<script\b[^>]*\btype=")module"/gu;
+
 /**
- * The graph a canvas page's width's documents preload (canvas frame-doc.ts:
+ * A width's document, its graph `urls` in packs (packs.ts): the plan, and
+ * the script that loads it (canvas packs.ts) at the head's start. The
+ * page's own module scripts are held back until that script lets them go:
+ * the import map it makes has to stand before the page's first module
+ * loads. What those scripts name (Vite's client, the entry) is asked for at
+ * its own address, as a script's tag asks: no import map is read for it.
+ */
+async function packedPage(
+  dev: DevServer,
+  html: string,
+  graph: { entry: string; key: string; loaded: string[]; urls: string[] }
+): Promise<string> {
+  const { entry, key, loaded, urls } = graph;
+  const at = `${MODULES_PATH}${key}`;
+  const tagged = new Set(
+    [...html.matchAll(MODULE_TAG)].map(([, , url = ""]) => url.slice(at.length))
+  );
+  const modules = await Promise.all(
+    urls.map(async (address) => {
+      const result = tagged.has(address)
+        ? null
+        : (
+            await dev.environments.client.moduleGraph
+              .getModuleByUrl(graphAddress(address, dev.config.base))
+              .catch(() => undefined)
+          )?.transformResult;
+      return {
+        address,
+        piece: result ? packed(address, result) : null,
+        prebundled: PREBUNDLED.test(address),
+      };
+    })
+  );
+  const plan = JSON.stringify(
+    packPlanOf(widthGraphName(entry, loaded), at, loaded, modules)
+  ).replaceAll("<", "\\u003c");
+  return intoHead(
+    html.replace(MODULE_SCRIPT, '$1cawco-module"'),
+    `<script id="${PACK_PLAN_ID}" type="application/json">${plan}</script><script>${CANVAS_PACKS.replaceAll("</script", "<\\/script")}</script>`
+  );
+}
+
+/**
+ * The graph a canvas page's width's documents load (canvas frame-doc.ts:
  * the stories' sections and the adapter), listed as the page itself is
  * served, by the page's key and then by its entry and its sections: kept
  * for the last key a page was served at, which its width's documents ask
- * at ({@link GENERATION_PARAM}). A page loaded again is served before the
- * page it replaces closes; its width's documents are asked for after, once
- * the stage has let go of every module's code ({@link noPageHolds}), and
- * listing their graph then transformed all of it again (1.3 s of a warm
- * MemberSetup page's 1.7 s) only to name modules the browser already kept.
+ * at ({@link GENERATION_PARAM}), so each names the modules of the page's
+ * own generation, an edit between the two or none.
  */
 let widthGraphs: { key: string; graphs: Map<string, string[]> } | null = null;
 
-/** The graph a width's document preloads, by its entry and its sections. */
+/** The graph a width's document loads, by its entry and its sections. */
 const widthGraphName = (entry: string, loaded: string[]): string =>
   [entry, ...loaded].join("\n");
+
+/**
+ * A width's document's whole graph: its sections', and everything its entry
+ * brings in with an `import()` as the page asks for it, at once and always
+ * (the adapter, the app's global styles, the preview file;
+ * {@link entryModule}), all but the canvas page's own runtime.
+ */
+async function widthClosure(
+  dev: DevServer,
+  entry: string,
+  loaded: string[]
+): Promise<string[]> {
+  const env = dev.environments.client;
+  const own = graphAddress(entry, dev.config.base);
+  await env.warmupRequest(own);
+  const code = (await env.moduleGraph.getModuleByUrl(own))?.transformResult
+    ?.code;
+  const brought = importLiterals(code ?? "")
+    .filter(({ dynamic }) => dynamic)
+    .map(({ value }) => `/${value.slice(dev.config.base.length)}`)
+    .filter(
+      (one) => one !== CANVAS_RUNTIME_MODULE && one !== CANVAS_READER_RUNTIME
+    );
+  return settledClosureOf(dev, loaded, [entry, ...brought]);
+}
 
 /** A canvas page's graph, its runtime's, and its width's documents' ({@link widthGraphs}), at the key the page is served at. */
 async function canvasPageGraph(
@@ -1949,7 +2031,7 @@ async function canvasPageGraph(
 ): Promise<{ key: string; urls: string[] }> {
   const runtime =
     by === "stage" ? CANVAS_READER_RUNTIME : CANVAS_RUNTIME_MODULE;
-  const frames = await settledClosureOf(dev, loaded, [entry, CANVAS_ADAPTER]);
+  const frames = await widthClosure(dev, entry, loaded);
   const urls = await settledClosureOf(dev, [], [entry, runtime]);
   // One key for the page's tags and its graph's list, read once its graph has settled.
   const key = generationOf(dev);
@@ -1974,7 +2056,7 @@ async function widthDocumentGraph(
   if (pageKey && listed) {
     return { key: pageKey, urls: listed };
   }
-  const urls = await settledClosureOf(dev, loaded, [entry, CANVAS_ADAPTER]);
+  const urls = await widthClosure(dev, entry, loaded);
   return { key: pageKey || generationOf(dev), urls };
 }
 
@@ -2000,7 +2082,8 @@ async function serveCanvas(
     freshen(dev);
     // The stage's own page reads the report: its entry is the reader's; every other page's draws alone.
     const entry = by === "stage" ? CANVAS_READER_ENTRY : CANVAS_ENTRY;
-    const { key, urls } = asked.has(WIDTH_DOCUMENT_PARAM)
+    const width = asked.has(WIDTH_DOCUMENT_PARAM);
+    const { key, urls } = width
       ? await widthDocumentGraph(
           dev,
           asked.get(GENERATION_PARAM),
@@ -2008,20 +2091,24 @@ async function serveCanvas(
           loaded
         )
       : await canvasPageGraph(dev, by, entry, loaded);
-    const preloads = asked.has(WIDTH_DOCUMENT_PARAM)
-      ? graphPreloads(urls)
-      : `${graphPreloads(urls)}<meta name="${GENERATION_PARAM}" content="${escapeAttr(key)}">`;
-    const html = keyedPage(
+    const page = keyedPage(
       await dev.transformIndexHtml(
         req.url ?? CANVAS_PATH,
         intoHead(
           canvasPage(entry),
-          `<script id="${CANVAS_PLAN_ID}" type="application/json">${plan}</script>${preloads}`
+          `<script id="${CANVAS_PLAN_ID}" type="application/json">${plan}</script>${
+            width
+              ? ""
+              : `${graphPreloads(urls)}<meta name="${GENERATION_PARAM}" content="${escapeAttr(key)}">`
+          }`
         ),
         req.originalUrl
       ),
       key
     );
+    const html = width
+      ? await packedPage(dev, page, { entry, key, loaded, urls })
+      : page;
     res.setHeader("content-type", "text/html");
     res.setHeader("cache-control", "no-store");
     res.end(html);
@@ -2446,7 +2533,12 @@ async function buildCanvas(ask: CanvasBuildAsk): Promise<CanvasBuildOutput> {
     clearScreen: false,
     logLevel: "warn",
     publicDir: false,
-    plugins: [...own, cawcoStandIns(), builtPlugin(ask, "canvas.html", read)],
+    plugins: [
+      ...own,
+      ...(framework === "svelte" ? [svelteKept()] : []),
+      cawcoStandIns(),
+      builtPlugin(ask, "canvas.html", read),
+    ],
     build: {
       ...userBuild,
       outDir,
@@ -2777,64 +2869,29 @@ const STAGE_IMPORT = /(?:\bfrom|\bimport)\s*\(?\s*["']\/(?!\/)/u;
 /** The page's module scripts and preloads (Vite's client among them) at `key`. */
 const MODULE_TAG =
   /(<script\b[^>]*\btype="module"[^>]*\bsrc="|<link\b[^>]*\brel="modulepreload"[^>]*\bhref=")([^"]+)"/gu;
+/** A module script written in the page: its tag, and its code. */
+const INLINE_MODULE =
+  /(<script\b(?![^>]*\bsrc=)[^>]*\btype="module"[^>]*>)([\s\S]*?)(?=<\/script>)/gu;
+/**
+ * The page with its modules at `key`: each its tags name, and each an inline
+ * one imports. A framework's preamble (React's, which installs its refresh
+ * hook off `/@react-refresh`) is the page's one copy of what it imports, as
+ * every module's is: at its bare address it was another, and no save of a
+ * React component was swapped in place.
+ */
 const keyedPage = (html: string, key: string): string =>
-  html.replace(
-    MODULE_TAG,
-    (_whole, head: string, url: string) => `${head}${keyedUrl(url, key)}"`
-  );
+  html
+    .replace(
+      MODULE_TAG,
+      (_whole, head: string, url: string) => `${head}${keyedUrl(url, key)}"`
+    )
+    .replace(
+      INLINE_MODULE,
+      (_whole, tag: string, code: string) => `${tag}${keyedImports(code, key)}`
+    );
 
 /** Vite's client declares the base its HMR imports a changed module under. */
 const CLIENT_BASE = (base: string) => `const base = ${JSON.stringify(base)} ||`;
-
-/** The quote a string literal opens with: an `import("…")` of one names a module; of a template or an expression, none the stage reads. */
-const STRING_QUOTE = /^["']$/u;
-
-/** A string literal a module imports from: its span in the code, quotes and all, its value, and whether it is an `import("…")`. */
-interface ImportLiteral {
-  dynamic: boolean;
-  end: number;
-  start: number;
-  value: string;
-}
-
-/**
- * The string literals `code` imports from (static, re-exported, and
- * `import("…")` of a literal), as their spans in it: read by
- * es-module-lexer, the lexer Vite's own import analysis reads each module
- * with, where a parse of the whole module (Babel's, before) cost a cold
- * canvas of NeedsCard 1.1 s of the stage's one thread for its 698 modules,
- * read twice (its graph walked, then each module keyed as it was served).
- * Throws where `code` doesn't lex.
- */
-function importLiterals(code: string): ImportLiteral[] {
-  const [imports] = lex(code);
-  const spans: ImportLiteral[] = [];
-  for (const one of imports) {
-    if (one.type === "static" || one.type === "reexport-star") {
-      // A static import's span is its specifier, inside its quotes.
-      spans.push({
-        start: one.start - 1,
-        end: one.end + 1,
-        value: one.specifier,
-        dynamic: false,
-      });
-    } else if (
-      one.type === "dynamic" &&
-      one.specifier !== undefined &&
-      !one.glob &&
-      STRING_QUOTE.test(code[one.start] ?? "")
-    ) {
-      // A dynamic import's span is its argument, quotes and all.
-      spans.push({
-        start: one.start,
-        end: one.end,
-        value: one.specifier,
-        dynamic: true,
-      });
-    }
-  }
-  return spans;
-}
 
 /** `code` with every stage address it imports from at `key`; as it is where it doesn't lex: the browser says what is wrong with it. */
 function keyedImports(code: string, key: string): string {
@@ -2862,10 +2919,10 @@ function keyedImports(code: string, key: string): string {
   return parts.join("");
 }
 
-/** A keyed module as served: its body, its type, and the source map Vite wrote into it, kept apart. */
+/** A keyed module as served: its body, its type, and its source map apart, as Vite holds it (written out only when asked for); null for none. */
 interface Keyed {
   body: Uint8Array | string;
-  map: string | null;
+  map: object | null;
   type: string;
 }
 
@@ -2876,38 +2933,25 @@ const keyedServed = new Map<string, Keyed>();
 const MAP_AT = "/@cawco-map";
 
 /**
- * The source map Vite's dev server writes at the end of each module it
- * serves, the map's JSON base64 in a data URL ("inline source maps", its
- * `getCodeWithSourcemap`): as large as the code again or more (bits-ui's
- * prebundle, 1.5 MB of code, is served as 4.4 MB with it).
- */
-const INLINE_MAP =
-  /\n\/\/# sourceMappingURL=data:application\/json;(?:charset=utf-8;)?base64,([A-Za-z0-9+/=]+)\s*$/u;
-
-/**
- * `code` with its inline source map taken out and named by its address
- * beside the module instead (`/@cawco/m/<key>/@cawco-map/<address>`), the
- * map's JSON returned apart: a frame decodes and keeps every byte of each
- * script's text, and only DevTools, once open, asks for a map. The map is
+ * Where module `address`'s source map is asked for, as its code names it:
+ * beside the module (`/@cawco/m/<key>/@cawco-map/<address>`), never inline.
+ * Vite's dev server writes each module's map into it, base64 in a data URL,
+ * as large as the code again or more (bits-ui's prebundle, 1.5 MB of code,
+ * is served as 4.4 MB with it); a frame decodes and keeps every byte of
+ * each script's text, and only DevTools, once open, asks for a map. The map is
  * no part of what a frame draws or reports: an element's place in the
  * source is its framework's own (Svelte's `__svelte_meta`, the stage's
  * `data-insp-path` stamp, canvas measure.ts), and an error's place is
  * mapped on the stage from Vite's own map ({@link sourced}).
  */
-function mapApart(
-  code: string,
-  key: string,
-  address: string
-): { code: string; map: string | null } {
-  const found = code.match(INLINE_MAP);
-  if (!found) {
-    return { code, map: null };
-  }
-  return {
-    code: `${code.slice(0, found.index)}\n//# sourceMappingURL=${MODULES_PATH}${key}${MAP_AT}${address}`,
-    map: Buffer.from(found[1] ?? "", "base64").toString("utf8"),
-  };
-}
+const mapComment = (key: string, address: string): string =>
+  `\n//# sourceMappingURL=${MODULES_PATH}${key}${MAP_AT}${address}`;
+
+/** A module's source map, where it maps anything (`{ mappings: "" }` is Vite's for none). */
+const mapOf = ({ map }: { map?: unknown }): object | null =>
+  typeof map === "object" && map !== null && fieldOf(map, "mappings")
+    ? map
+    : null;
 
 /** A keyed module's answer, and whether it is its address's for good: read at the key the stage serves now. */
 interface KeyedAnswer {
@@ -2915,17 +2959,47 @@ interface KeyedAnswer {
   lasting: boolean;
 }
 
+/** Module code as a page at `key` is served it: what it imports at that key, Vite's client's HMR base the page's key, its source map named beside it. */
+function keyedScript(
+  dev: DevServer,
+  key: string,
+  address: string,
+  { code, map }: { code: string; map: object | null }
+): Keyed {
+  const { base } = dev.config;
+  let body = keyedImports(code, key);
+  if (address.split("?")[0] === `${base}@vite/client`) {
+    body = body.replace(
+      CLIENT_BASE(base),
+      CLIENT_BASE(`${MODULES_PATH}${key}${base}`)
+    );
+  }
+  return {
+    body: map ? `${body}${mapComment(key, address)}` : body,
+    map,
+    type: "text/javascript",
+  };
+}
+
 /**
- * The stage's own answer at `address`, asked of itself, keyed at `key`:
- * what it imports keyed alike, Vite's client's HMR base the page's key, its
- * source map apart ({@link mapApart}). An address holds one module's code
- * for good only at the generation that wrote it: an answer is kept, and
- * `lasting`, only when `key` is the stage's generation once it is read. At
- * a generation gone (a page loaded before an edit asks for a module it had
- * not loaded yet, or Vite let go of a module while this one was read) Vite
- * holds that generation's code no more: the answer is its code now, kept
- * nowhere, so no cache holds two codes under one address. An error (a
- * module that doesn't compile) is never kept, and is the answer as it came.
+ * The stage's own answer at `address`, keyed at `key`.
+ *
+ * A module a page's script imports is read off Vite's graph, which holds it
+ * as its page's graph was walked ({@link closureOf}): Vite's middleware
+ * would answer the same code, its map written into it in base64, which the
+ * stage then took out again, over a request to itself for each of a
+ * graph's 1,600. Anything else (a stylesheet's link, a picture, a module
+ * not transformed yet, one that doesn't compile) is asked of the stage
+ * itself, so Vite answers it in its own way.
+ *
+ * An address holds one module's code for good only at the generation that
+ * wrote it: an answer is kept, and `lasting`, only when `key` is the
+ * stage's generation once it is read. At a generation gone (a page loaded
+ * before an edit asks for a module it had not loaded yet, or Vite let go of
+ * a module while this one was read) Vite holds that generation's code no
+ * more: the answer is its code now, kept nowhere, so no cache holds two
+ * codes under one address. An error (a module that doesn't compile) is
+ * never kept, and is the answer as it came.
  */
 async function keyedModule(
   dev: DevServer,
@@ -2938,6 +3012,38 @@ async function keyedModule(
   if (known) {
     return { answer: known, lasting: true };
   }
+  const held =
+    req.headers["sec-fetch-dest"] === "script"
+      ? (
+          await dev.environments.client.moduleGraph
+            .getModuleByUrl(graphAddress(address, dev.config.base))
+            .catch(() => undefined)
+        )?.transformResult
+      : null;
+  const answer = held
+    ? keyedScript(dev, key, address, { code: held.code, map: mapOf(held) })
+    : await askedOfItself(dev, req, key, address);
+  if (answer instanceof Response) {
+    return { failed: answer };
+  }
+  const lasting = key === generationOf(dev);
+  if (lasting) {
+    keyedServed.set(at, answer);
+  }
+  return { answer, lasting };
+}
+
+/** Vite's inline source map at a module's end: its JSON base64 in a data URL (its `getCodeWithSourcemap`). */
+const INLINE_MAP =
+  /\n\/\/# sourceMappingURL=data:application\/json;(?:charset=utf-8;)?base64,([A-Za-z0-9+/=]+)\s*$/u;
+
+/** The stage's answer at `address` over a request to itself, keyed at `key`; the answer as it came when it is an error. */
+async function askedOfItself(
+  dev: DevServer,
+  req: IncomingMessage,
+  key: string,
+  address: string
+): Promise<Keyed | Response> {
   const listening = dev.httpServer?.address();
   const stagePort =
     typeof listening === "object" && listening ? listening.port : 0;
@@ -2952,33 +3058,24 @@ async function keyedModule(
     headers,
   });
   if (answer.status !== 200) {
-    return { failed: answer };
+    return answer;
   }
   const type = answer.headers.get("content-type") ?? "application/octet-stream";
-  let kept: Keyed;
-  if (type.includes("javascript")) {
-    const prefix = `${MODULES_PATH}${key}`;
-    const apart = mapApart(await answer.text(), key, address);
-    let body = keyedImports(apart.code, key);
-    if (address.split("?")[0] === `${dev.config.base}@vite/client`) {
-      body = body.replace(
-        CLIENT_BASE(dev.config.base),
-        CLIENT_BASE(`${prefix}${dev.config.base}`)
-      );
-    }
-    kept = { body, type, map: apart.map };
-  } else {
-    kept = {
+  if (!type.includes("javascript")) {
+    return {
       body: new Uint8Array(await answer.arrayBuffer()),
       type,
       map: null,
     };
   }
-  const lasting = key === generationOf(dev);
-  if (lasting) {
-    keyedServed.set(at, kept);
-  }
-  return { answer: kept, lasting };
+  const text = await answer.text();
+  const inline = text.match(INLINE_MAP);
+  return keyedScript(dev, key, address, {
+    code: inline ? text.slice(0, inline.index) : text,
+    map: inline
+      ? JSON.parse(Buffer.from(inline[1] ?? "", "base64").toString("utf8"))
+      : null,
+  });
 }
 
 /**
@@ -3019,7 +3116,7 @@ async function serveKeyed(
   res.statusCode = 200;
   res.setHeader("content-type", forMap ? "application/json" : answer.type);
   res.setHeader("cache-control", lasting ? KEPT : "no-store");
-  res.end(forMap ? answer.map : answer.body);
+  res.end(forMap ? JSON.stringify(answer.map) : answer.body);
 }
 
 /** An attribute's value, its quotes and ampersands written as entities. */
@@ -3094,13 +3191,13 @@ async function staticImportsOf(dev: DevServer, url: string): Promise<string[]> {
  * address the page asks for it: Vite's client, the stage's entry, each
  * section's module, and what each imports statically, all the way down
  * ({@link staticImportsOf}), each transformed here first when no page has
- * asked for it yet. The canvas page preloads them (`modulepreload`), so
- * the browser asks for its whole graph at once, where each level of
- * imports was a round trip of its own: cold, NeedsCard's 665 modules came
- * 21 levels deep, drawn 4.1 s in on the stage's own host and 11.4 s in at
- * 350 ms a request (the hub's preview proxy, as the comment card's trace
- * read it). Nothing a page's code imports only when it runs is preloaded:
- * a frame parses only the modules its stories reach. `files` are the
+ * asked for it yet. The canvas page preloads its own (`modulepreload`),
+ * and a width's document takes its graph in packs ({@link packedPage}), so
+ * no level of imports is a round trip of its own: cold, NeedsCard's 665
+ * modules came 21 levels deep, drawn 11.4 s in at 350 ms a request (the
+ * hub's preview proxy, as the comment card's trace read it). Nothing a
+ * page's code imports only when it runs is here: a frame parses only the
+ * modules its stories reach. `files` are the
  * sections the page loads at once ({@link serveCanvas}): each one's
  * dependencies built before the page runs, so none a section finds while
  * the page draws builds them again and reloads it mid-sweep.
@@ -3181,10 +3278,9 @@ const withQuery = (url: string, query: string): string => {
 /** The canvas page's entry (the stage's own page's, the reader's), and Vite's client, by the addresses the page asks for them. */
 const CANVAS_ENTRY = `/@id/__x00__${VIRTUAL_STAGE}entry.js`;
 const CANVAS_READER_ENTRY = `/@id/__x00__${VIRTUAL_STAGE}reader-entry.js`;
-/** What the canvas's entry imports as it runs: the canvas page's runtime (the stage's own page's, with its reader), and a width's document's adapter. */
+/** What the canvas's entry imports in the canvas page alone: its runtime (the stage's own page's, with its reader). */
 const CANVAS_RUNTIME_MODULE = `/@id/__x00__${VIRTUAL_STAGE}runtime.js`;
 const CANVAS_READER_RUNTIME = `/@id/__x00__${VIRTUAL_STAGE}reader.js`;
-const CANVAS_ADAPTER = `/@id/__x00__${VIRTUAL_STAGE}adapter.js`;
 const VITE_CLIENT = "/@vite/client";
 
 /**
@@ -3967,6 +4063,14 @@ async function serveStage(
   const url = new URL(req.url ?? "/", "http://stage");
   if (url.pathname.startsWith(MODULES_PATH) && req.method === "GET") {
     await serveKeyed(dev, req, res, url);
+    return;
+  }
+  if (url.pathname.startsWith(PACKS_PATH)) {
+    const pack = packServed(url.pathname);
+    res.statusCode = pack ? 200 : 404;
+    res.setHeader("content-type", "text/javascript");
+    res.setHeader("cache-control", pack ? KEPT : "no-store");
+    res.end(pack);
     return;
   }
   const base = dev.config.base.replace(TRAILING_SLASH, "");
@@ -5313,6 +5417,24 @@ function cawcoStandIns() {
   };
 }
 
+/** The Svelte compiles of a stage, and of its builds, kept on disk between them (compiled-once.ts); none where the project resolves no vite-plugin-svelte of its own, whose version a kept compile turns on. */
+function svelteKept() {
+  return {
+    name: "cawco:stage-svelte-kept",
+    configResolved(config: ResolvedConfig) {
+      let tools: string;
+      try {
+        tools = ["svelte", "@sveltejs/vite-plugin-svelte", "vite"]
+          .map((name) => `${name}@${projectPackage(name).version}`)
+          .join(" ");
+      } catch {
+        return;
+      }
+      compiledOnce(config, root, tools);
+    },
+  };
+}
+
 const CONFIGS = ["ts", "mts", "js", "mjs", "cts", "cjs"].map(
   (ext) => `vite.config.${ext}`
 );
@@ -5323,7 +5445,7 @@ const plugins = () => [
   cawcoStage(),
   stageHot(),
   linkedRebundle(),
-  ...(framework === "svelte" ? [] : [stamp()]),
+  ...(framework === "svelte" ? [svelteKept()] : [stamp()]),
   cawcoStandIns(),
 ];
 
@@ -5551,6 +5673,8 @@ const STARTS: Record<StageToolchain, () => Promise<Started>> = {
 
 if (process.env[BUILD_CHILD] === "1") {
   answerBuild();
+} else if (process.env[DOCGEN_CHILD] === "1") {
+  answerDocgen();
 } else {
   try {
     await lexerReady();

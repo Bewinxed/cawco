@@ -18,7 +18,12 @@
  * and says so, and Svelte's and Vue's not at all, saying why.
  *
  * Each file's props are kept by its content's hash: a read of a file that
- * has not changed costs a hash; an HMR update of it reads it again.
+ * has not changed costs a hash; an HMR update of it reads it again. The
+ * reads themselves run in a process of their own ({@link readApart}): a
+ * checker's program of some 3,600 files takes its thread seconds (5.5 s for
+ * the dashboard's SessionPane), and on the stage's own, which a page's read
+ * of its sheet starts as its first frame draws, that frame's fonts and
+ * pictures and every next story waited for it.
  *
  * A prop typed with a token type is offered the design system's names
  * (core `TOKEN_TYPES`): a DTCG system's generated `tokens.ts` declares each
@@ -29,10 +34,12 @@
  * names, with Tailwind's own loader (design-tokens tailwind-theme.ts).
  */
 // biome-ignore-all lint/suspicious/noBitwiseOperators: TypeScript's checker says what a type and a symbol are in bit flags (`ts.TypeFlags`, `ts.SymbolFlags`), read with `&`.
+import { type ChildProcess, fork } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   type ComponentDoc,
   type PropKind,
@@ -46,7 +53,7 @@ import {
   type TailwindTheme,
   TOKEN_NAMESPACES,
 } from "@cawco/design-tokens/tailwind-theme";
-import { Cache, Duration, Equal, Hash } from "effect";
+import { Cache, Duration, Equal, Exit, Hash } from "effect";
 import type TS from "typescript";
 import { runPromise, runSync } from "../daemon-runtime";
 import { fromPromise } from "../rejected";
@@ -233,14 +240,13 @@ const SLOT_TYPE = /^(?:Snippet|ReactNode|ReactElement|JSX\.Element|VNode)\b/u;
 /* --- Svelte: svelte2tsx and TypeScript's checker --------------------- */
 
 /**
- * The Svelte checker's state between reads, while it is held
- * ({@link holdCheckers}): the program last built, which the next one is
+ * The Svelte checker's state between reads, for as long as their process
+ * stands ({@link holdCheckers}): the program last built, which the next one is
  * built from (`oldProgram`), and the sources it was built of, by name. A
  * source is reused only as the same object, so TypeScript reuses the
  * structure around it. Only the last program's sources are kept: one read
  * of a dashboard component's props builds a program of some 3,600 files,
- * and a cache of every source any read ever parsed held 0.9 GB of a
- * stage's heap long after the graph that asked had closed.
+ * and a cache of every source any read ever parsed held 0.9 GB.
  */
 interface SvelteCache {
   files: Map<string, { at: number; source: TS.SourceFile }>;
@@ -536,7 +542,7 @@ async function svelteDoc(
 /* --- Vue: vue-component-meta --------------------------------------- */
 
 type Checker = ReturnType<typeof import("vue-component-meta").createChecker>;
-/** Each tsconfig's vue-component-meta checker (a TypeScript language service of its own), while the checkers are held ({@link holdCheckers}). */
+/** Each tsconfig's vue-component-meta checker (a TypeScript language service of its own). */
 const vueCheckers = new Map<string, Checker>();
 
 /** An enum schema's literal members (vue-component-meta's `PropertyMetaSchema`), `undefined` left out; null when it is no enum of literals. */
@@ -1091,15 +1097,17 @@ class PropsAsk implements Equal.Equal {
  * Each component's props by its content's hash, kept from the moment they
  * are asked for: the reads that arrive while its checker runs (a page's
  * sheet, the daemon's stories, an agent's) share that one run. Kept only
- * once read, four reads after an edit built four programs and checkers. A
- * read never fails (its failure is its `note`); one key's read of an older
- * content is let go once another is asked for ({@link keptHash}).
+ * once read, four reads after an edit built four programs and checkers. One
+ * key's read of an older content is let go once another is asked for
+ * ({@link keptHash}), and one whose process ended under it as it fails, so
+ * the next ask reads it again.
  */
 const kept = runSync(
-  Cache.makeWith(
-    (ask: PropsAsk) => fromPromise(() => docOf(ask.file, ask.name, ask.text)),
-    { capacity: Number.POSITIVE_INFINITY, timeToLive: () => Duration.infinity }
-  )
+  Cache.makeWith((ask: PropsAsk) => fromPromise(() => readApart(ask)), {
+    capacity: Number.POSITIVE_INFINITY,
+    timeToLive: (exit) =>
+      Exit.isSuccess(exit) ? Duration.infinity : Duration.zero,
+  })
 );
 
 /** The content hash each component's kept props were read from, by its key. */
@@ -1146,20 +1154,136 @@ export function propsOf(
   // The promise edge of the kept read.
   return runPromise(
     Cache.get(kept, new PropsAsk(key, hash, { file, name, text }))
-  ).then(withTokenNames);
+  )
+    .catch((error: unknown) => unread(file, name, error))
+    .then(withTokenNames);
 }
 
-/** How many hold the checkers ({@link holdCheckers}). */
+/** Component `file`'s props where their read failed: none, and why in `note`. */
+const unread = (file: string, name: string, error: unknown): ComponentDoc => ({
+  file: relative(root, file),
+  name,
+  props: [],
+  types: "unknown",
+  note: `Its props could not be read: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`,
+});
+
+/* --- The readers' process ------------------------------------------- */
+
+/** The environment variable that says this run of the host is the readers' process ({@link answerDocgen}). */
+export const DOCGEN_CHILD = "CAWCO_STAGE_DOCGEN";
+
+/** One read asked of the readers' process. */
+interface ReadAsk {
+  file: string;
+  id: number;
+  name: string;
+  text: string;
+}
+/** Its answer. */
+interface ReadAnswer {
+  doc: ComponentDoc;
+  id: number;
+}
+
+/** The readers' process while it stands, and each read asked of it and not answered yet. */
+interface Readers {
+  readonly child: ChildProcess;
+  readonly waiting: Map<
+    number,
+    { done: (doc: ComponentDoc) => void; failed: (error: Error) => void }
+  >;
+}
+let readers: Readers | undefined;
+let asks = 0;
+
+/**
+ * The readers' process, started by the first read asked of it: the host's
+ * own file and runtime with {@link DOCGEN_CHILD} set, as a build's is
+ * (host.ts `buildInChild`). Ended, each read it still owed fails.
+ */
+function readersUp(): Readers {
+  if (readers) {
+    return readers;
+  }
+  const child = fork(fileURLToPath(import.meta.url), [], {
+    cwd: root,
+    execPath: process.execPath,
+    env: { ...process.env, [DOCGEN_CHILD]: "1" },
+    stdio: ["ignore", 2, 2, "ipc"],
+  });
+  const up: Readers = { child, waiting: new Map() };
+  child.on("message", (said) => {
+    const { id, doc } = said as ReadAnswer;
+    up.waiting.get(id)?.done(doc);
+    up.waiting.delete(id);
+  });
+  const ended = (why: string) => {
+    if (readers === up) {
+      readers = undefined;
+    }
+    for (const { failed } of up.waiting.values()) {
+      failed(new Error(why));
+    }
+    up.waiting.clear();
+  };
+  child.once("error", (error) => ended(error.message));
+  child.once("exit", (code, signal) =>
+    ended(`the process reading them ended (${signal ?? `exit code ${code}`})`)
+  );
+  readers = up;
+  return up;
+}
+
+/** `ask` read in the readers' process, which stands at least until it answers. */
+async function readApart({
+  file,
+  name,
+  text,
+}: PropsAsk): Promise<ComponentDoc> {
+  const release = holdCheckers();
+  try {
+    const { child, waiting } = readersUp();
+    asks += 1;
+    const id = asks;
+    return await new Promise((done, failed) => {
+      waiting.set(id, { done, failed });
+      child.send({ id, file, name, text } satisfies ReadAsk, (error) => {
+        if (error) {
+          waiting.delete(id);
+          failed(error);
+        }
+      });
+    });
+  } finally {
+    release();
+  }
+}
+
+/**
+ * The readers' process: each read the stage asks, answered over IPC as it is
+ * read. The stage gone (its IPC channel closed), it ends too.
+ */
+export function answerDocgen(): void {
+  process.once("disconnect", () => process.exit(0));
+  process.on("message", (said) => {
+    const { id, file, name, text } = said as ReadAsk;
+    docOf(file, name, text)
+      .catch((error: unknown) => unread(file, name, error))
+      .then((doc) => process.send?.({ id, doc } satisfies ReadAnswer));
+  });
+}
+
+/** How many hold the readers' process ({@link holdCheckers}). */
 let checkerHolds = 0;
 
 /**
  * A hold on the checkers the docgen builds (Svelte's program, Vue's
- * language services), answered with its release: they stand while anyone
- * holds them and are let go as the last hold is released, so the next read
- * builds them again. A read holds them while it runs; the stage holds them
- * while a page holds a section (host.ts `holdSection`), so a save's read
- * again reuses them. Kept between reads with nothing open, one Svelte
- * program held 0.9 GB of a stage's heap for as long as it ran.
+ * language services), answered with its release: their process stands while
+ * anyone holds them and ends as the last hold is released, giving back the
+ * 0.9 GB one Svelte program holds; the next read starts it again. A read
+ * holds them while it runs; the stage holds them while a page holds a
+ * section (host.ts `holdSection`), so a save's read again reuses them.
  */
 export function holdCheckers(): () => void {
   checkerHolds += 1;
@@ -1171,38 +1295,25 @@ export function holdCheckers(): () => void {
     held = false;
     checkerHolds -= 1;
     if (checkerHolds === 0) {
-      svelteCache.files.clear();
-      svelteCache.program = undefined;
-      svelteCache.options = undefined;
-      vueCheckers.clear();
+      readers?.child.kill();
+      readers = undefined;
     }
   };
 }
 
-/** Component `file`'s props read by its framework's docgen; a read that fails says why in `note`. */
+/** Component `file`'s props read by its framework's docgen. */
 async function docOf(
   file: string,
   name: string,
   text: string
 ): Promise<ComponentDoc> {
   let read: Omit<ComponentDoc, "file" | "name">;
-  const release = holdCheckers();
-  try {
-    if (SVELTE.test(file)) {
-      read = await svelteDoc(file);
-    } else if (VUE.test(file)) {
-      read = await vueDoc(file, text);
-    } else {
-      read = await reactDoc(file, text, name);
-    }
-  } catch (error) {
-    read = {
-      props: [],
-      types: "unknown",
-      note: `Its props could not be read: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`,
-    };
-  } finally {
-    release();
+  if (SVELTE.test(file)) {
+    read = await svelteDoc(file);
+  } else if (VUE.test(file)) {
+    read = await vueDoc(file, text);
+  } else {
+    read = await reactDoc(file, text, name);
   }
   return { file: relative(root, file), name, ...read };
 }

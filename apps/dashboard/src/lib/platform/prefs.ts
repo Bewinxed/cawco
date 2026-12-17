@@ -187,8 +187,24 @@ export const prefCookie = (
 export const secureScheme = (url: { hostname: string; protocol: string }) =>
   url.protocol === "https:" || url.hostname === "localhost";
 
+/** Whether a server renders this page next time: a design graph's page has none ({@link noServerRender}). */
+let rendered = true;
+
+/**
+ * This page is never drawn by the server, so no copy is sent it: a story on
+ * a design graph's stage (.storybook/preview.ts). The first one a story sent
+ * as it mounted had the stage compile and start the whole app's server to
+ * answer it, 6 s in which it served no font, no picture and no other story.
+ */
+export const noServerRender = (): void => {
+  rendered = false;
+};
+
 /** Values to keep for the next server render (`null` keeps none), at once, past the page's own end (`keepalive`). */
 export function keepPrefs(values: Partial<Record<Pref, string | null>>): void {
+  if (!rendered) {
+    return;
+  }
   fetch("/prefs", {
     method: "POST",
     headers: { "content-type": "application/json" },

@@ -48,14 +48,16 @@
  *   sets ({@link facePreloads}), named in `house-faces.json` too.
  */
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import {
   type FontSet,
   HOUSE_SET,
   KEYS_FAMILY,
   SET_FAMILY,
 } from "@cawco/core/font-sets";
+import { madeOnce } from "@cawco/core/made-once";
 import type { Font, FontCollection } from "fontkit";
 import { z } from "zod";
 import coverage from "./house-faces.json" with { type: "json" };
@@ -421,9 +423,7 @@ export interface FacePiece extends HouseFace {
 export async function cutHouseFaces(
   options: { glyphNames?: boolean } = {}
 ): Promise<FacePiece[]> {
-  const [{ create }, { default: subsetFont }, { compress }] = await Promise.all(
-    [import("fontkit"), import("subset-font"), import("woff2-encoder")]
-  );
+  const { create } = await import("fontkit");
   const pieces: FacePiece[] = [];
   for (const face of readHouseFaces()) {
     const file = Buffer.from(face.bytes);
@@ -448,41 +448,72 @@ export async function cutHouseFaces(
         ...marks.filter((point) => allMarks || holds(range, point)),
       ];
       pieces.push(
-        await cutPiece(face, cut, points, lines, {
-          subsetFont,
-          compress,
-          options: subsetOptions(face, keep, options.glyphNames ?? false),
-        })
+        await cutPiece(
+          face,
+          cut,
+          points,
+          lines,
+          subsetOptions(face, keep, options.glyphNames ?? false)
+        )
       );
     }
   }
   return pieces;
 }
 
-/** `face` cut to `points` as one woff2 piece named for its content. */
+/** Package `name` as `from` resolves it, at its version: read from its manifest above its entry, which its exports may not name (harfbuzzjs's don't). */
+const versionAt = (from: NodeJS.Require, name: string): string => {
+  for (let dir = dirname(from.resolve(name)); ; dir = dirname(dir)) {
+    const manifest = join(dir, "package.json");
+    if (existsSync(manifest)) {
+      const read = JSON.parse(readFileSync(manifest, "utf8"));
+      if (read.name === name) {
+        return `${name}@${read.version}`;
+      }
+    }
+    if (dirname(dir) === dir) {
+      return `${name}@unknown`;
+    }
+  }
+};
+
+/** Each tool a piece is cut with, at its version: what decides its bytes beside the face and its points. */
+const cutters = (): string => {
+  const here = createRequire(import.meta.url);
+  return [
+    versionAt(here, "subset-font"),
+    versionAt(createRequire(here.resolve("subset-font")), "harfbuzzjs"),
+    versionAt(here, "woff2-encoder"),
+  ].join(" ");
+};
+
+/**
+ * `face` cut to `points` as one woff2 piece named for its content, kept by
+ * what it is cut from ({@link madeOnce}): compressing the faces took 5.7 s
+ * of every start of the dashboard's dev server, a design graph's stage
+ * among them, for the same bytes each time.
+ */
 async function cutPiece(
   face: FaceFile,
   cut: string,
   points: number[],
   lines: FacePiece["lines"],
-  tools: {
-    compress: (sfnt: Uint8Array) => Promise<Uint8Array>;
-    options: { targetFormat: "sfnt" };
-    subsetFont: (
-      font: Buffer,
-      text: string,
-      options: { targetFormat: "sfnt" }
-    ) => Promise<Buffer>;
-  }
+  options: { targetFormat: "sfnt" }
 ): Promise<FacePiece> {
-  const sfnt = await tools.subsetFont(
-    Buffer.from(face.bytes),
-    String.fromCodePoint(...points),
-    tools.options
+  const text = String.fromCodePoint(...points);
+  const bytes = await madeOnce(
+    "house-faces",
+    [cutters(), face.bytes, text, JSON.stringify(options)],
+    async () => {
+      const [{ default: subsetFont }, { compress }] = await Promise.all([
+        import("subset-font"),
+        import("woff2-encoder"),
+      ]);
+      // One at a time: woff2-encoder 2.0.0 can corrupt an output when two
+      // compressions run at once (fixed in its 3.0 beta's notes).
+      return compress(await subsetFont(Buffer.from(face.bytes), text, options));
+    }
   );
-  // One at a time: woff2-encoder 2.0.0 can corrupt an output when two
-  // compressions run at once (fixed in its 3.0 beta's notes).
-  const bytes = new Uint8Array(await tools.compress(sfnt));
   const hash = createHash("sha256").update(bytes).digest("hex");
   return {
     ...face,
@@ -512,9 +543,7 @@ export type FirstPaintText = Record<ProductRole, string>;
 export async function firstPaintPieces(
   text: FirstPaintText
 ): Promise<FacePiece[]> {
-  const [{ create }, { default: subsetFont }, { compress }] = await Promise.all(
-    [import("fontkit"), import("subset-font"), import("woff2-encoder")]
-  );
+  const { create } = await import("fontkit");
   const faces = readHouseFaces();
   const pieces: FacePiece[] = [];
   for (const piece of await houseFacePieces()) {
@@ -539,20 +568,16 @@ export async function firstPaintPieces(
       continue;
     }
     const font = create(Buffer.from(face.bytes));
-    const tools = {
-      subsetFont,
-      compress,
-      options: subsetOptions(
-        face,
-        featuresOf(font).filter((tag) => !face.leaves.includes(tag)),
-        false
-      ),
-    };
-    pieces.push(
-      await cutPiece(face, "first", [...first, ...marks], piece.lines, tools)
+    const options = subsetOptions(
+      face,
+      featuresOf(font).filter((tag) => !face.leaves.includes(tag)),
+      false
     );
     pieces.push(
-      await cutPiece(face, "latin", [...rest, ...marks], piece.lines, tools)
+      await cutPiece(face, "first", [...first, ...marks], piece.lines, options)
+    );
+    pieces.push(
+      await cutPiece(face, "latin", [...rest, ...marks], piece.lines, options)
     );
   }
   return pieces;
@@ -692,9 +717,7 @@ export const keysPiece = (): Promise<FacePiece> => {
 };
 
 async function cutKeys(): Promise<FacePiece> {
-  const [{ create }, { default: subsetFont }, { compress }] = await Promise.all(
-    [import("fontkit"), import("subset-font"), import("woff2-encoder")]
-  );
+  const { create } = await import("fontkit");
   const face = readHouseFaces().find(
     (one) => one.set === HOUSE_SET && one.role === "sans"
   );
@@ -704,11 +727,13 @@ async function cutKeys(): Promise<FacePiece> {
   const font = faceOf(create(Buffer.from(face.bytes)), face.file);
   const points = heldBy(font).filter((point) => holds(KEY_SYMBOLS, point));
   const keep = featuresOf(font).filter((tag) => !face.leaves.includes(tag));
-  return cutPiece(face, "first", points, centredLines(font), {
-    subsetFont,
-    compress,
-    options: subsetOptions(face, keep, false),
-  });
+  return cutPiece(
+    face,
+    "first",
+    points,
+    centredLines(font),
+    subsetOptions(face, keep, false)
+  );
 }
 
 /** A share of the em as a descriptor's percentage, to a hundredth of a unit of 1000. */

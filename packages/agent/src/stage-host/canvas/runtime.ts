@@ -693,8 +693,7 @@ function framePage(
    * it: a document loads its whole graph as it opens, so the stage's own
    * page opens its drawing's only once a picture asks for it, after the
    * rig's has read its states files, and a column's runs open one after
-   * another; opened together, their thousand modules' preloads ran the
-   * browser out of requests (`ERR_INSUFFICIENT_RESOURCES`).
+   * another: each evaluates a graph of its own.
    */
   const frameOpened = Promise.withResolvers<WidthFrame>();
   const ready = frameOpened.promise;
@@ -934,18 +933,6 @@ function framePage(
     });
 
     let rewriting = false;
-    /** A change that only adds a module preload on its turn (host.ts `graphPreloads`): it brings no sheet, so nothing is rewritten. */
-    const preloadsOnly = (changes: MutationRecord[]) =>
-      changes.every(
-        (change) =>
-          change.type === "childList" &&
-          change.removedNodes.length === 0 &&
-          [...change.addedNodes].every(
-            (node) =>
-              node.nodeName === "LINK" &&
-              (node as HTMLLinkElement).rel === "modulepreload"
-          )
-      );
     // Rewritten in the next task, never in the microtask behind the
     // change: a sheet a component adds as it mounts (morph-text's) can come
     // in the flush behind a ResizeObserver delivery of the width's
@@ -954,8 +941,8 @@ function framePage(
     // their depth was delivered: "ResizeObserver loop completed with
     // undelivered notifications" on the page at LimitPickerChecks'
     // ModelsOpen. A task runs once the frame's rendering is done.
-    new win.MutationObserver((changes) => {
-      if (rewriting || preloadsOnly(changes)) {
+    new win.MutationObserver(() => {
+      if (rewriting) {
         return;
       }
       rewriting = true;
@@ -970,9 +957,7 @@ function framePage(
       subtree: true,
       characterData: true,
     });
-    // A stylesheet's link loaded: its rules are rewritten. A module's
-    // preload (host.ts `graphPreloads`) loads no sheet, and each of a
-    // 665-module graph's would walk every rule of every sheet again.
+    // A stylesheet's link loaded: its rules are rewritten.
     doc.addEventListener(
       "load",
       (event) => {

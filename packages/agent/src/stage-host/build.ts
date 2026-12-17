@@ -121,6 +121,9 @@ const svelteShims = async (): Promise<string> =>
 const CANVAS = new URL("./canvas/runtime.ts", import.meta.url).pathname;
 const READER = new URL("./canvas/reader.ts", import.meta.url).pathname;
 const PAGES = new URL("./canvas/pages.ts", import.meta.url).pathname;
+const PACKS = new URL("./canvas/packs.ts", import.meta.url).pathname;
+const PACKS_WORKER = new URL("./canvas/packs-worker.ts", import.meta.url)
+  .pathname;
 
 /**
  * The house faces the canvas page's own style is set in (DESIGN.md's type), as every
@@ -174,24 +177,34 @@ async function canvasRuntime(entry: string, what: string): Promise<string> {
   return await outputText(what, result.outputs);
 }
 
-/** A design folder's canvas (canvas/pages.ts), bundled: a browser IIFE its document carries inline (host.ts `servePages`). */
-async function pagesStage(): Promise<string> {
-  const result = await bundled("A design's canvas", {
-    entrypoints: [PAGES],
+/** A script a document the stage serves carries inline, bundled: a browser IIFE. A design folder's canvas (canvas/pages.ts, host.ts `servePages`), and what loads a width's document's modules (canvas/packs.ts, host.ts `packedPage`). */
+async function inlineScript(
+  entry: string,
+  what: string,
+  define?: Record<string, string>
+): Promise<string> {
+  const result = await bundled(what, {
+    entrypoints: [entry],
     target: "browser",
     format: "iife",
     minify: true,
+    ...(define ? { define } : {}),
   });
-  await refuseSchemeLowering("A design's canvas", result.outputs);
-  return await outputText("A design's canvas", result.outputs);
+  await refuseSchemeLowering(what, result.outputs);
+  return await outputText(what, result.outputs);
 }
 
 /** The host, bundled: its text. */
 export async function buildStageHost(): Promise<string> {
-  const [runtime, reader, pages, tokens, faces] = await Promise.all([
+  const [runtime, reader, packs, pages, tokens, faces] = await Promise.all([
     canvasRuntime(CANVAS, "The canvas runtime"),
     canvasRuntime(READER, "The stage's reading runtime"),
-    pagesStage(),
+    inlineScript(PACKS_WORKER, "The packs' worker").then((worker) =>
+      inlineScript(PACKS, "The packs' loader", {
+        __PACKS_WORKER__: JSON.stringify(worker),
+      })
+    ),
+    inlineScript(PAGES, "A design's canvas"),
     themeVariablesCss(),
     canvasFaces(),
   ]);
@@ -207,6 +220,7 @@ export async function buildStageHost(): Promise<string> {
       __SVELTE_SHIMS__: JSON.stringify(await svelteShims()),
       __CANVAS_RUNTIME__: JSON.stringify(runtime),
       __CANVAS_READER__: JSON.stringify(reader),
+      __CANVAS_PACKS__: JSON.stringify(packs),
       __PAGES_STAGE__: JSON.stringify(pages),
       __CANVAS_TOKENS__: JSON.stringify(tokens),
       __CANVAS_FACES__: JSON.stringify(faces.css),

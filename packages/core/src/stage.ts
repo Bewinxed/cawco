@@ -373,12 +373,43 @@ export const MEASURE_PARAM = "measure";
 /** The canvas page's query that serves it as a width's document (agent canvas frame-doc.ts): the stories' document, not the canvas's own page. */
 export const WIDTH_DOCUMENT_PARAM = "frame";
 
+/** Where a stage serves a pack ({@link PackPlan}), by its content's hash: kept by a browser for good. */
+export const PACKS_PATH = "/@cawco/pack/";
+
+/** The element of a width's document that carries its {@link PackPlan}, as JSON. */
+export const PACK_PLAN_ID = "cawco-packs";
+
+/**
+ * A width's document's module graph as it loads (agent stage-host packs.ts
+ * makes it, canvas packs.ts loads it): each module's code in one of a few
+ * packs, its text one after another, in place of a request a module. A
+ * module keeps its own address on the page: an import map sends that
+ * address, and the name its importers in a pack say it by
+ * ({@link PACKED_NAME}), to its code.
+ */
+export interface PackPlan {
+  /** The page's module key as a prefix (`/@cawco/m/<key>`), before each address. */
+  at: string;
+  /** The addresses asked for one by one: none of their code is in a pack (Vite's client, which holds the page's key; a module that doesn't compile; what a module imports only as its code runs). */
+  outside: string[];
+  packs: {
+    /** Its address ({@link PACKS_PATH}). */
+    at: string;
+    /** Its modules in order: each one's address, its bytes, and whether its code reads `import.meta.url`. */
+    modules: [address: string, bytes: number, readsUrl: 0 | 1][];
+  }[];
+  /** The states files whose sections the packs hold. */
+  sections: string[];
+}
+
+/** How a packed module's code names an address it imports (`cawco:/src/x.ts`): the same text whatever key or origin its page stands at, so a pack moves only with its modules' own code. */
+export const PACKED_NAME = "cawco:";
+
 /**
  * A width's document's query naming its canvas page's module key (the
  * stage's generation the page was served at), and the page's meta that
  * carries it: the page and its width's documents run one generation's code,
- * so a page loaded again reads all of it from the browser's cache, though
- * the stage let go of the last page's generation as that page closed.
+ * whatever is edited between the two.
  */
 export const GENERATION_PARAM = "generation";
 
