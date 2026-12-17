@@ -208,6 +208,26 @@
       })();
     </script>
     <!--
+      The page's word that it is going, heard before the app is there to
+      hear it. A page left within its first second hears `beforeunload`
+      before the client's init hook has run, and WebKit then fails the
+      imports SvelteKit's start makes after it; lib/cawco/leaving.ts reads
+      this as it starts, so the gate is closed from the first.
+    -->
+    <script>
+      "use strict";
+      for (const going of ["beforeunload", "pagehide"]) {
+        addEventListener(going, () => {
+          window.goingBeforeStart = true;
+        });
+      }
+      addEventListener("pageshow", (event) => {
+        if (event.persisted) {
+          window.goingBeforeStart = false;
+        }
+      });
+    </script>
+    <!--
       Taps before hydration. The shell is server-rendered, so its buttons (the
       phone's burger first of all) are on screen before their handlers are,
       and a tap in that gap used to fall through with nothing to catch it. A
