@@ -24,8 +24,11 @@
  *   ASCII and a truncation's `…`. A rarer character in it comes from the
  *   latin piece by URL;
  * - the wordmark face: the text of each element the dashboard sets in it
- *   (`font-wordmark`), and a space, which `document.fonts.load` asks for
- *   (app.html);
+ *   (the `wordmark` utility), and a space, which `document.fonts.load` asks
+ *   for (app.html). None found fails the build: with the class renamed, the
+ *   piece held a space alone, and the first sidebar a phone opened fetched
+ *   the rest of the face and restyled the page as it came;
+ * - the keys' face: its symbols, every one (core `keysPiece`);
  * - the candidate face: nothing. No first paint sets it.
  *
  * Vite writes them as it starts (vite.config.ts `houseFaces`). Whatever
@@ -49,6 +52,7 @@ import {
   type FirstPaintText,
   firstPaintPieces,
   houseFaceSheet,
+  keysPiece,
 } from "@cawco/core/house-faces";
 
 export const FACES_DIR = join(import.meta.dirname, "../src/house-faces");
@@ -60,8 +64,8 @@ const TEXT_FILE = /\.(?:svelte|ts|html)$/u;
 const ASCII = String.fromCharCode(
   ...Array.from({ length: 0x7f - 0x20 }, (_, at) => 0x20 + at)
 );
-/** An element set in the wordmark face, and the text it holds. */
-const WORDMARK = /class="[^"]*\bfont-wordmark\b[^"]*"[^>]*>([^<]*)</gu;
+/** An element set in the wordmark face (design.css `wordmark`), and the text it holds. */
+const WORDMARK = /class="(?:[^"]*\s)?wordmark(?:\s[^"]*)?"[^>]*>([^<]*)</gu;
 const ENTITIES: Record<string, string> = {
   "&amp;": "&",
   "&lt;": "<",
@@ -92,6 +96,11 @@ const firstPaintText = (): FirstPaintText => {
       inner.replace(ENTITY, (entity) => ENTITIES[entity] ?? entity)
     )
   );
+  if (wordmark.join("").trim() === "") {
+    throw new Error(
+      "house faces: no element in apps/dashboard/src is set in the wordmark face (design.css `wordmark`), so its first-paint piece would hold no letter"
+    );
+  }
   return {
     sans: every,
     mono: `${ASCII}…`,
@@ -124,7 +133,7 @@ export async function writeHouseFaces(): Promise<FacePiece[]> {
       writeFileSync(path, bytes);
     }
   }
-  return pieces;
+  return [...pieces, await keysPiece()];
 }
 
 if (import.meta.main) {

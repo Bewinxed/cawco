@@ -5,7 +5,7 @@ import { gateWords } from "@cawco/core/words/gate";
 import type { Handle } from "@sveltejs/kit/hooks";
 import { ownOrigin } from "#lib/cawco/own-origin.js";
 import { RESTING_TAB_ICON } from "#lib/cawco/tab-icon/tab-icon.svelte.js";
-import { FACE_FAMILIES, FACE_SHEETS } from "#lib/platform/face-sheets.js";
+import { FACE_SHEETS, FIRST_FACES } from "#lib/platform/face-sheets.js";
 import {
   FONT_SET_PREF,
   prefCookie,
@@ -115,7 +115,7 @@ export const handle: Handle = async ({ event, resolve }) => {
     }
   }
   // The font set the person picked, drawn from the first paint: its sheet
-  // linked and its name on <html>; and every set's sheet with the families
+  // linked and its name on <html>; and every set's sheet with the faces
   // the first layout waits for, for app.html to turn to the page's own copy
   // of the pick where it differs (font-set.svelte.ts).
   const picked = event.cookies.get(prefCookie(FONT_SET_PREF, event.url));
@@ -124,7 +124,7 @@ export const handle: Handle = async ({ event, resolve }) => {
   // written as the attribute's entities.
   const faces = JSON.stringify({
     sheets: FACE_SHEETS,
-    families: FACE_FAMILIES,
+    first: FIRST_FACES,
   })
     .replaceAll("&", "&amp;")
     .replaceAll('"', "&quot;")

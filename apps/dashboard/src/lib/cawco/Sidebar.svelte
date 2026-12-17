@@ -119,6 +119,7 @@
     screenRows,
     setKeptRail,
     setScreenRows,
+    sheetRows,
   } from "./rail-build.svelte";
   import SessionHover from "./SessionHover.svelte";
   import SessionRow, { ROW_PILL } from "./SessionRow.svelte";
@@ -231,9 +232,12 @@
    * 7,485 elements), and WebKit styles a kept sheet's whole content anew
    * each time it opens and comes to rest (`content-visibility`, as any way
    * of keeping it out of reach would): 494-551ms an open and 334-673ms a
-   * close in Linux WebKit 27.2, 154-192ms and 128-132ms at a screen.
+   * close in Linux WebKit 27.2, 154-192ms and 128-132ms at a desk's screen
+   * of rows; the sheet's is the window's own (`sheetRows`).
    */
-  setScreenRows(new ScreenRows('[data-sidebar="content"]'));
+  setScreenRows(
+    new ScreenRows('[data-sidebar="content"]', build ? sheetRows() : undefined)
+  );
   const projectScreen = screenRows(
     RAIL_STAGE.projects,
     () => projectRows.length
