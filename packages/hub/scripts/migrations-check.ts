@@ -1495,6 +1495,12 @@ const DELETES: readonly Deletion[] = [
     rows: `subject IS NULL OR "commit" GLOB '*[^0-9a-f]*'`,
     why: "a session's commits are read from git now; a row kept before named a quiet commit by the shell call that made it and had no subject, so it said nothing true",
   },
+  {
+    migration: "0531_draws_read_again",
+    table: "artifact_draws",
+    rows: "1=1",
+    why: "a graph's kept draw was whichever read drew last, at any width or scheme it named; none can be told apart from a true one, and each graph's reader draws it again on its next read from the same files",
+  },
 ];
 
 /** How many rows each deletion that runs on the database at `path` takes, by table. */
