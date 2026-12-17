@@ -60,8 +60,8 @@
 
 <!-- On the section's own surface: the editor's card holds no well of its
      own (DESIGN.md, The Frame Recesses Rule). -->
-<div class="flex flex-col gap-space-3">
-  <div class="flex flex-wrap items-center gap-space-2">
+<div class="flex flex-col gap-items">
+  <div class="flex flex-wrap items-center gap-items">
     <Badge class="shrink-0" tone={KIND_TONE[kind]} variant="outline"
       ><span>{KIND_LABEL[kind]}</span></Badge
     >
@@ -69,7 +69,7 @@
   </div>
 
   {#if info?.suggests && info.suggests.length > 0}
-    <div class="flex flex-col gap-space-2" in:unfold out:unfold>
+    <div class="flex flex-col gap-items" in:unfold out:unfold>
       <span class="type-label text-tx-2">Real values</span>
       <div class={chipsVariants()}>
         {#each info.suggests as suggestion (suggestion)}
@@ -87,7 +87,7 @@
     </div>
   {/if}
 
-  <label class="flex flex-col gap-space-2 type-label text-tx-2">
+  <label class="flex flex-col gap-items type-label text-tx-2">
     Try it on {info?.filters ?? "the value this event carries"}
     <Input
       autocomplete="off"

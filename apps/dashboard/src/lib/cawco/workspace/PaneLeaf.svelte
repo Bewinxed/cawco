@@ -509,7 +509,7 @@
     data-pane-leaf-shown={railShown || undefined}
     data-slot="rail"
     aria-hidden="true"
-    class="pointer-events-none absolute inset-y-0 start-0 z-2 w-space-1 bg-tx-2 opacity-0 data-pane-leaf-shown:opacity-50 motion-safe:transition-[opacity] motion-safe:duration-(--duration-fast) motion-safe:ease-out"
+    class="pointer-events-none absolute inset-y-0 start-0 z-2 w-1 bg-tx-2 opacity-0 data-pane-leaf-shown:opacity-50 motion-safe:transition-[opacity] motion-safe:duration-(--duration-fast) motion-safe:ease-out"
   ></span>
 
   <!-- Full size puts the strip away with the rail (full-size.svelte.ts). -->

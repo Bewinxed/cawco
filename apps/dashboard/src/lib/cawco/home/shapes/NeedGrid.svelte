@@ -86,7 +86,7 @@
 
 <div
   class={[
-    "grid min-w-0 items-start gap-space-3",
+    "grid min-w-0 items-start gap-items",
     aside ? "grid-cols-fluid-card" : "grid-cols-1",
   ]}
 >
@@ -102,7 +102,7 @@
            step over the board (the owner, 2026-12-07). -->
       <section
         aria-labelledby="needs-{group.project.id}"
-        class="flex min-w-0 flex-col gap-space-3"
+        class="flex min-w-0 flex-col gap-items"
         data-slot="project-needs"
         data-wide={group.wide || undefined}
       >

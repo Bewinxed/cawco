@@ -140,7 +140,7 @@
 
 {#if going}
   <div
-    class="flex flex-wrap items-center gap-x-space-4 gap-y-space-2"
+    class="flex flex-wrap items-center gap-x-groups gap-y-items"
     in:unfold|global
     out:unfold
   >
@@ -160,12 +160,12 @@
   </div>
 {/if}
 <div
-  class="data-pair:grid data-pair:grid-cols-2 data-pair:gap-space-4 max-phone:data-pair:grid-cols-1"
+  class="data-pair:grid data-pair:grid-cols-2 data-pair:gap-groups max-phone:data-pair:grid-cols-1"
   data-pair={pair || undefined}
 >
   {#if going && pair}
     <div
-      class="grid gap-space-2 motion-safe:animate-ns-sec"
+      class="grid gap-items motion-safe:animate-ns-sec"
       style:--delay={staggered(1)}
     >
       <ModelSection

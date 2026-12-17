@@ -49,12 +49,12 @@
      was. -->
 <div class="relative flex flex-1 flex-col">
   {#key outcome.kind}
-    <div class="flex flex-1 flex-col gap-space-4" in:crossIn out:crossOut>
+    <div class="flex flex-1 flex-col gap-groups" in:crossIn out:crossOut>
       {#if outcome.kind === "working"}
         <!-- mark-line: a column; the mark stands above the title -->
         <div
           aria-live="polite"
-          class="flex flex-col gap-space-2 outline-none"
+          class="flex flex-col gap-items outline-none"
           tabindex="-1"
           {@attach (node) => node.focus()}
         >
@@ -83,7 +83,7 @@
         </div>
       {:else if answer}
         <!-- mark-line: a column; the mark stands above the title -->
-        <div class="flex flex-col gap-space-2" role="status">
+        <div class="flex flex-col gap-items" role="status">
           <span
             data-slot="mark"
             data-enter

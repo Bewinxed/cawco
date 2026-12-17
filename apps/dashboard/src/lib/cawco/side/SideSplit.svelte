@@ -385,7 +385,7 @@
       <!-- Put away, the switch floats at the conversation's top trailing
          corner: a press opens the pane on that tab. -->
       <div
-        class="pointer-events-none absolute end-bar-inset top-bar-inset z-3 [&>*]:pointer-events-auto"
+        class="pointer-events-none absolute end-items top-items z-3 [&>*]:pointer-events-auto"
       >
         {@render slot("corner")}
       </div>
@@ -396,7 +396,7 @@
            (`--head-room`). A sheet in a desk's narrow pane keeps the bar's
            toggle (Shell), so it stands only under the shell's desk line. -->
       <div
-        class="pointer-events-none absolute end-bar-inset top-bar-inset z-3 @desk/shell:hidden [&>*]:pointer-events-auto"
+        class="pointer-events-none absolute end-items top-items z-3 @desk/shell:hidden [&>*]:pointer-events-auto"
         data-slot="side-toggle"
       >
         <BarGlass>

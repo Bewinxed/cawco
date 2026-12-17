@@ -389,7 +389,7 @@
    * pane naming one, the fixed reserve.
    */
   const FOOT_ROOM =
-    "var(--composer-clearance, calc(var(--spacing-space-8) * 3))";
+    "var(--composer-clearance, calc(var(--spacing-sections) * 3))";
   /**
    * THE ROOM BEFORE THE ROWS, while a page before them is unread: the
    * transcript's own skeleton (`OLDER_TURNS` turns of it), in the column,
@@ -480,7 +480,7 @@
   const pillStands = $derived(finder.showLatest || finder.showBack);
   const dockOver = $derived(
     pillStands
-      ? `calc(${dockRoom}px + var(--spacing-control-sm) + var(--spacing-space-2))`
+      ? `calc(${dockRoom}px + var(--spacing-control-sm) + var(--spacing-items))`
       : `${dockRoom}px`
   );
   $effect(() => {
@@ -721,7 +721,7 @@
 </p>
 
 <!-- Asymmetric content padding is the DESIGN.md ledger signature: inline
-     start --spacing-space-6 (25), inline end --spacing-space-6 (21). The foot's height
+     start --spacing-groups (25), inline end --spacing-groups (21). The foot's height
      (`.foot`), which what floats over it stands on, is --foot-room. What
      scrolls here is its own stacking context, so nothing in it (a row's
      raised mark, a card's z-index) rises over the pane's fades (FootFade,
@@ -741,7 +741,7 @@
   aria-label={transcriptWords.transcript}
   style:--foot-room={FOOT_ROOM}
   style:--foot-cover="calc(var(--foot-room) + {dockRoom + pin.roomHeight}px)"
-  class="flex-auto overflow-y-auto anchor-none head-fade-scroller scroll-foot-cover py-0 ps-space-6 pe-space-6 max-desk:ps-space-4 max-desk:pe-space-4 min-h-0 relative tx-columns"
+  class="flex-auto overflow-y-auto anchor-none head-fade-scroller scroll-foot-cover py-0 px-inset min-h-0 relative tx-columns"
   role="log"
   bind:this={pin.scroller}
   {@attach pin.measureView}
@@ -753,9 +753,9 @@
   {#if (session.loading || session.cursor !== null) && rowDraw.renderedRows.length === 0}
     <p
       data-slot="transcript-empty"
-      class="mark-line isolate flex items-center gap-space-2 type-meta text-tx-2 py-space-4"
+      class="mark-line isolate flex items-center mark-inside type-meta text-tx-2 py-groups"
       style:padding-top={headRoom
-        ? `calc(var(--spacing-space-4) + ${headRoom})`
+        ? `calc(var(--spacing-groups) + ${headRoom})`
         : undefined}
     >
       <LiveDot /><span>Loading transcript…</span>
@@ -804,13 +804,13 @@
        row the reader already had. -->
   <div
     data-shown={shown || undefined}
-    class="isolate not-data-shown:invisible pt-(--head-room,0px) has-data-retry:pb-space-4"
+    class="isolate not-data-shown:invisible pt-(--head-room,0px) has-data-retry:pb-groups"
     style:--head-room={headRoom}
     bind:this={pin.headStrip}
     {@attach older.keepPlace}
   >
     {#if older.strip === "fault" && session.olderFault}
-      <p data-slot="transcript-empty" class="type-meta text-tx-2 py-space-4">
+      <p data-slot="transcript-empty" class="type-meta text-tx-2 py-groups">
         {#if session.olderFault.reason !== "offline"}
           The turns before these couldn't be read:
         {:else if reconnectingNow(session.olderFault)}
@@ -954,7 +954,7 @@
     <!-- The stop is an error: what happened and the way out, at every
          width, as an account line's stop says it (AccountMoveDivider). -->
     <div
-      class="isolate flex flex-col gap-space-2 mt-space-3 mb-space-1"
+      class="isolate flex flex-col gap-items mt-items mb-inside"
       data-slot="loose-stop"
     >
       <p class="text-center type-meta text-danger wrap-anywhere" role="alert">
@@ -1012,7 +1012,7 @@
        until it has appended, and — scrolled away from the tail — the way back.
        Where it rests, up from the scroller's foot, is the pane's to say
        (`--latest-inset`): a docked conversation's just over its composer's
-       own place; elsewhere it stands a step (`space-2`) over the top of the
+       own place; elsewhere it stands a step (`items`) over the top of the
        composer's clearance (the foot room less the composer's own dock gap,
        where the last row ends at the tail), so it never sits flush on the
        composer, and over what rises past it (`--parked-room`):
@@ -1040,7 +1040,7 @@
          (apps/dashboard/scripts/has-subject-check.ts). -->
     <div
       data-slot="dock-lines"
-      class="self-stretch flex flex-col items-center gap-space-2"
+      class="self-stretch flex flex-col items-center gap-items"
       {@attach measureDockRoom}
     >
       <!-- The line over the pills, as on iOS: a phone gives it the whole width.
@@ -1072,7 +1072,7 @@
       {/if}
     </div>
     {#if rowBuild.catching || finder.showLatest || finder.showBack}
-      <div class="flex justify-center items-box-end gap-space-2 mt-pills-step">
+      <div class="flex justify-center items-box-end gap-items mt-items">
         {#if rowBuild.catching}
           <CatchUp />
         {/if}
@@ -1113,7 +1113,7 @@
   <div
     {@attach served.read}
     data-slot="first-screen"
-    class="absolute inset-0 isolate flex flex-col-reverse overflow-y-auto anchor-none ps-space-6 pe-space-6 reading-visual max-desk:ps-space-4 max-desk:pe-space-4 tx-columns"
+    class="absolute inset-0 isolate flex flex-col-reverse overflow-y-auto anchor-none px-inset reading-visual tx-columns"
   >
     <!-- The foot's auto margin takes the room a short conversation leaves
          under it, so its rows stand at the top, where the list draws them;
@@ -1158,7 +1158,7 @@
   <div
     {@attach served.read}
     data-slot="first-screen"
-    class="absolute inset-0 isolate overflow-hidden ps-space-6 pe-space-6 max-desk:ps-space-4 max-desk:pe-space-4 tx-columns"
+    class="absolute inset-0 isolate overflow-hidden px-inset tx-columns"
   >
     <div
       class="isolate -translate-y-(--place-into)"

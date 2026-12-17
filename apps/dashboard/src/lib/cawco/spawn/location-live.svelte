@@ -170,7 +170,7 @@
 
 <div
   bind:this={root}
-  class="relative flex min-h-(--frame-h) items-start gap-space-2 p-space-4"
+  class="relative flex min-h-(--frame-h) items-start gap-items"
   style:--frame-h={`${height}px`}
 >
   {#if bare}

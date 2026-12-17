@@ -69,14 +69,14 @@
     class={elevatedVariants({
       look: "panel",
       class:
-        "flex flex-wrap items-center justify-between gap-y-space-2 gap-x-space-3 motion-safe:animate-rise-in",
+        "flex flex-wrap items-center justify-between gap-y-items gap-x-items motion-safe:animate-rise-in",
     })}
     aria-label={offerWords.joinedLabel}
     data-offer={instanceId}
     role="status"
   >
     <p
-      class="mark-line flex items-center gap-space-2 min-w-0 grow shrink basis-ch-24 type-body text-tx"
+      class="mark-line flex items-center mark-inside min-w-0 grow shrink basis-ch-24 type-body text-tx"
     >
       <IconFolder
         data-project-offer-glyph
@@ -85,7 +85,7 @@
       />
       <span>{joinedLine}</span>
     </p>
-    <div data-slot="actions" class="flex gap-space-2 ms-auto">
+    <div data-slot="actions" class="flex gap-items ms-auto">
       <Button
         fit="prompt"
         href="/project/{encodeURIComponent(joined.project.id)}"
@@ -106,13 +106,13 @@
     class={elevatedVariants({
       look: "panel",
       class:
-        "flex flex-wrap items-center justify-between gap-y-space-2 gap-x-space-3 motion-safe:animate-rise-in",
+        "flex flex-wrap items-center justify-between gap-y-items gap-x-items motion-safe:animate-rise-in",
     })}
     aria-label={offerWords.offerLabel}
     data-offer={instanceId}
   >
     <p
-      class="mark-line flex items-center gap-space-2 min-w-0 grow shrink basis-ch-24 type-body text-tx"
+      class="mark-line flex items-center mark-inside min-w-0 grow shrink basis-ch-24 type-body text-tx"
     >
       <IconFolder
         data-project-offer-glyph
@@ -121,7 +121,7 @@
       />
       <span>{offer.line}</span>
     </p>
-    <div data-slot="actions" class="flex gap-space-2 ms-auto">
+    <div data-slot="actions" class="flex gap-items ms-auto">
       <Button
         fit="prompt"
         disabled={pending !== null}

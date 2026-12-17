@@ -332,7 +332,7 @@
         class={elevatedVariants({
           look: "panel",
           class:
-            "rail-hang mt-space-1 mb-space-2 flex flex-col gap-space-2 min-w-0 scroll-my-space-4",
+            "rail-hang mt-inside mb-items flex flex-col gap-items min-w-0 scroll-my-inset",
         })}
         id="connect-{card.requestId}"
         aria-label={connect.again
@@ -342,7 +342,7 @@
         <!-- Who connects to what: Caw&Co, the arrow between, the service. -->
         <div
           data-slot="marks"
-          class="flex items-center gap-space-2"
+          class="flex items-center gap-items"
           aria-hidden="true"
         >
           <CawFace size={20} status="idle" />
@@ -367,7 +367,7 @@
           <div
             data-slot="connect-fault"
             data-connect-fault={signIn.fault?.kind}
-            class="flex flex-col items-center gap-space-1 py-space-2 text-center"
+            class="flex flex-col items-center gap-inside py-items text-center"
             role="alert"
           >
             <p
@@ -459,7 +459,7 @@
              stays live while that page is open. -->
         <div
           data-slot="choice"
-          class="flex flex-wrap justify-between gap-x-space-8 gap-y-space-2 mt-space-1"
+          class="flex flex-wrap justify-between gap-x-groups gap-y-items mt-inside"
         >
           <Button
             class="flex-none"

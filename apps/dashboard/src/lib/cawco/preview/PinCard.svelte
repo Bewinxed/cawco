@@ -467,7 +467,7 @@
 {#snippet gallery(attachments: CommentAttachment[] | undefined)}
   {#if attachments?.length}
     <div
-      class="mt-space-2 flex flex-wrap items-center gap-space-2"
+      class="mt-items flex flex-wrap items-center gap-items"
       data-gallery
       data-slot="chips"
     >
@@ -495,7 +495,7 @@
      words stand on the card's text column, its hover reaching out into the
      card's inset. -->
 {#snippet title(flush: boolean)}
-  <div class={["flex min-w-0 flex-1", flush && "-ms-space-3"]} data-slot="head">
+  <div class={["flex min-w-0 flex-1", flush && "-ms-inset"]} data-slot="head">
     <BarGlass form="title">
       <BarItem
         data-slot="name"
@@ -559,10 +559,10 @@
      pressed, then the thread, the one part that scrolls. -->
 <div
   bind:this={head}
-  class="flex shrink-0 flex-col gap-space-2 px-space-3"
+  class="flex shrink-0 flex-col gap-items px-inset"
   data-slot="pin-top"
 >
-  <div class="flex min-h-control-lg items-center gap-space-2" data-slot="bar">
+  <div class="flex min-h-control-lg items-center gap-items" data-slot="bar">
     {#if sheet}
       <BarGlass form="group">
         <BarItem
@@ -600,7 +600,7 @@
     {:else}
       <span class="flex-1"></span>
     {/if}
-    <div class="flex flex-none items-center gap-space-2">
+    <div class="flex flex-none items-center gap-items">
       <BarGlass form="group">
         {#if pin.resolvedAt}
           <BarItem
@@ -707,7 +707,7 @@
      clip; it keeps a scrollbar's gutter, so an age at a line's end is never
      cut by its edge. -->
 <div
-  class="kit-edge-fade-block relative flex min-h-0 min-w-0 flex-auto scrollbar-gutter-stable flex-col gap-space-2 overflow-x-hidden overflow-y-auto overscroll-contain px-space-3 py-space-1 data-whole:shrink-0"
+  class="kit-edge-fade-block relative flex min-h-0 min-w-0 flex-auto scrollbar-gutter-stable flex-col gap-items overflow-x-hidden overflow-y-auto overscroll-contain px-inset py-inside data-whole:shrink-0"
   data-whole={squeezed || undefined}
   data-pin-room
   onscroll={readAt}
@@ -717,7 +717,7 @@
     <!-- Its element is gone: said once, and pinned anew with the next tap on the page. Its action a small outline button, never the link's coral beside Reply's (one coral per view). -->
     <div
       data-slot="gone"
-      class="flex shrink-0 flex-wrap items-baseline gap-x-space-2 gap-y-space-1 type-meta"
+      class="flex shrink-0 flex-wrap items-baseline gap-x-items gap-y-inside type-meta"
     >
       {#if placing || goneLine}
         <p class="m-0 min-w-0 text-tx" role="status">
@@ -754,7 +754,7 @@
     <div
       data-slot="not-sent"
       data-not-sent=""
-      class="flex shrink-0 flex-wrap items-baseline gap-x-space-2 gap-y-space-1 type-meta"
+      class="flex shrink-0 flex-wrap items-baseline gap-x-items gap-y-inside type-meta"
     >
       <p
         class="m-0 min-w-0 text-pretty wrap-anywhere text-danger"
@@ -806,7 +806,7 @@
             {#if entry.ask && questions?.questions[entry.ask]}
               {@const ask = entry.ask}
               {@const { Card, onanswer } = questions}
-              <div data-slot="entry-question" class="mt-space-1 min-w-0">
+              <div data-slot="entry-question" class="mt-inside min-w-0">
                 <Card
                   asker={agentName.lead}
                   onanswer={(result) => onanswer(ask, result)}
@@ -817,12 +817,12 @@
               </div>
             {/if}
             {#if entry.files?.length}
-              <p class="mx-0 mt-space-1 mb-0 flex flex-wrap gap-space-1">
+              <p class="mx-0 mt-inside mb-0 flex flex-wrap gap-inside">
                 {#each entry.files as file (file)}
                   <code
                     class={wellVariants({
                       look: "code",
-                      class: "rounded-xs px-space-1 py-0 wrap-anywhere",
+                      class: "rounded-xs px-inside py-0 wrap-anywhere",
                     })}>{file}</code
                   >
                 {/each}
@@ -840,7 +840,7 @@
 <div
   bind:this={foot}
   data-slot="foot"
-  class="flex shrink-0 flex-col gap-space-2 px-space-3"
+  class="flex shrink-0 flex-col gap-items px-inset"
 >
   {#if sent && session}
     <!-- Who has the comment, as its status, never as a reply: "Sent to" the
@@ -848,7 +848,7 @@
          with the live dot (core `words/comments.ts`). -->
     <p
       data-slot="sent-to"
-      class="m-0 flex min-w-0 flex-wrap items-center gap-x-space-1 gap-y-0 text-tx-2 type-meta"
+      class="m-0 flex min-w-0 flex-wrap items-center gap-x-inside gap-y-0 text-tx-2 type-meta"
     >
       <span>{said.sentTo}</span>
       {#if sentTo?.draw === "element"}
@@ -862,7 +862,7 @@
       {/if}
       {#if live}
         <span
-          class="ms-space-2 inline-flex items-center gap-space-1 mark-line"
+          class="ms-items inline-flex items-center gap-inside mark-line"
           data-slot="working"
           ><span class="grid place-items-center" data-box><LiveDot /></span
           ><span>{said.workingOnIt}</span></span
@@ -876,8 +876,8 @@
     again={copyLink}
     data-copy-refused
     details={link}
-    end="var(--spacing-space-3)"
-    indent="var(--spacing-space-3)"
+    end="var(--inset)"
+    indent="var(--inset)"
     reason={linkRefused ? copyRefused("Link") : null}
   />
   <!-- The reply takes the keyboard only when he reaches for it (a tap or a

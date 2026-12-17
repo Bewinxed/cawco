@@ -89,12 +89,12 @@
 <form
   data-slot="place-pick"
   aria-label={words.title}
-  class="absolute inset-0 z-1 flex flex-col gap-space-3 overflow-y-auto p-space-4 ground-here"
+  class="absolute inset-0 z-1 flex flex-col gap-groups overflow-y-auto p-inset ground-here"
   onsubmit={use}
   transition:appear
 >
   <h2 class="type-title text-tx">{words.title}</h2>
-  <div class="flex flex-col gap-space-1">
+  <div class="flex flex-col gap-inside">
     <span class="type-label text-tx-2" id="place-machine-label"
       >{words.machine}</span
     >
@@ -128,14 +128,14 @@
             {words.machineOption(machineLabel(row.hostname), row.os)}
           </Select.Item>
         {:else}
-          <span data-slot="block" class="block px-space-2 py-space-1 type-label"
+          <span data-slot="block" class="block px-items py-inside type-label"
             >{words.noMachines}</span
           >
         {/each}
       </Select.Content>
     </Select.Root>
   </div>
-  <div class="flex flex-col gap-space-1">
+  <div class="flex flex-col gap-inside">
     <label class="type-label text-tx-2" for="place-folder">{words.folder}</label
     >
     <Input
@@ -161,7 +161,7 @@
       value={path}
     />
   {/if}
-  <div class="flex flex-wrap items-center gap-space-3 pt-space-1">
+  <div class="flex flex-wrap items-center gap-items pt-inside">
     <Button
       {primary}
       failed={problem !== null}

@@ -113,7 +113,7 @@
   const fadeCheck = (node: Element) =>
     motionOk.current ? crossIn(node) : { duration: 0 };
   const OPTION =
-    "group row-cells row-start-1 rounded-sm border-none bg-transparent px-0 py-space-2 text-start text-tx select-none press-tint transition-control aria-disabled:cursor-not-allowed";
+    "group row-cells row-start-1 rounded-sm border-none bg-transparent px-0 py-items text-start text-tx select-none press-tint transition-control aria-disabled:cursor-not-allowed";
 </script>
 
 {#snippet inside()}
@@ -123,10 +123,7 @@
     class="col-start-2 grid size-icon-16 place-items-center group-aria-disabled:opacity-50"
     >{@render lead()}</span
   >
-  <span
-    data-slot="text"
-    class="col-start-4 grid min-w-0 grid-cols-1 pe-space-2"
-  >
+  <span data-slot="text" class="col-start-4 grid min-w-0 grid-cols-1 pe-items">
     <span
       data-slot="name"
       class="min-w-0 truncate text-tx type-label group-aria-disabled:opacity-50 group-data-limited:text-tx-2"
@@ -223,7 +220,7 @@
       {#snippet child({ props })}
         <Button
           {...props}
-          class="relative col-start-5 row-start-1 me-space-2"
+          class="relative col-start-5 row-start-1 me-items"
           size="xs"
           variant="grant">{force.action}</Button
         >
@@ -231,7 +228,7 @@
     </ContextMenu.Item>
   {:else if force}
     <Button
-      class="relative col-start-5 row-start-1 me-space-2"
+      class="relative col-start-5 row-start-1 me-items"
       onclick={force.onforce}
       size="xs"
       variant="grant">{force.action}</Button

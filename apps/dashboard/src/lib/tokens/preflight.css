@@ -174,11 +174,9 @@
   .data-\[band-at\=first\]\:before\:rounded-t-sm[data-band-at="first"]
 )::before,
 :where(
-  .data-\[band-at\=inside\]\:before\:-top-space-1[data-band-at="inside"]
+  .data-\[band-at\=inside\]\:before\:-top-1[data-band-at="inside"]
 )::before,
-:where(
-  .data-\[band-at\=last\]\:before\:-top-space-1[data-band-at="last"]
-)::before,
+:where(.data-\[band-at\=last\]\:before\:-top-1[data-band-at="last"])::before,
 :where(
   .data-\[band-at\=last\]\:before\:rounded-b-sm[data-band-at="last"]
 )::before,
@@ -232,8 +230,8 @@
 :where(.data-lifted\:before\:ease-out[data-lifted])::before,
 :where(.data-lifted\:before\:opacity-0[data-lifted])::before,
 :where(.data-lifted\:before\:opacity-100[data-lifted])::before,
-:where(.data-marked\:before\:-inset-space-2[data-marked])::before,
-:where(.data-marked\:before\:-inset-x-space-2[data-marked])::before,
+:where(.data-marked\:before\:-inset-2[data-marked])::before,
+:where(.data-marked\:before\:-inset-x-2[data-marked])::before,
 :where(.data-marked\:before\:absolute[data-marked])::before,
 :where(.data-marked\:before\:bg-highlight[data-marked])::before,
 :where(.data-marked\:before\:inset-y-0[data-marked])::before,
@@ -435,13 +433,13 @@
 :where(.ProseMirror .selectedCell)::after,
 :where(.ProseMirror-gapcursor)::after,
 :where(.side-above\:after\:absolute[data-side="above"])::after,
-:where(.side-above\:after\:h-space-1[data-side="above"])::after,
+:where(.side-above\:after\:h-1[data-side="above"])::after,
 :where(.side-above\:after\:inset-x-0[data-side="above"])::after,
 :where(.side-above\:after\:top-full[data-side="above"])::after,
 :where(.side-right\:after\:absolute[data-side="right"])::after,
 :where(.side-right\:after\:end-full[data-side="right"])::after,
 :where(.side-right\:after\:inset-y-0[data-side="right"])::after,
-:where(.side-right\:after\:w-space-1[data-side="right"])::after,
+:where(.side-right\:after\:w-1[data-side="right"])::after,
 :where(.underline-draw [data-slot="label-text"])::after,
 :where([data-guides] .lead-mark)::after,
 :where([data-guides] [data-slot="dialog-words"])::after,

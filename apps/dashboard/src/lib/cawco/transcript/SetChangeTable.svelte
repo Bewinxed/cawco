@@ -44,7 +44,7 @@
   data-change={table.change}
   data-slot="set-change"
   aria-labelledby={captionId}
-  class="flex min-w-0 flex-col gap-space-2"
+  class="flex min-w-0 flex-col gap-items"
 >
   <p class={["m-0 type-meta text-tx-2", alone && "sr-only"]} id={captionId}>
     {table.change === "joins"
@@ -71,7 +71,7 @@
               <!-- The name wraps whole where the column runs short, its kind
                    after its last line, or on a line of its own where that
                    has no room. -->
-              <code class="me-space-2 type-code text-tx">{row.name}</code><wbr
+              <code class="me-items type-code text-tx">{row.name}</code><wbr
               /><span class="text-tx-2"
                 >{row.kind === "skill"
                   ? words.kindSkill

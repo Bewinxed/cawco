@@ -379,7 +379,7 @@
 
   /**
    * The composer arriving where a read-only note stood (and back): the two
-   * cross-fade over --duration-fast and the composer rises --spacing-space-2 into place.
+   * cross-fade over --duration-fast and the composer rises 8px into place.
    * Reduced motion keeps the fade. The group's composer (workspace/PaneLeaf)
    * is mounted once hydration has lent it the conversation, in place of the
    * one the server drew (SessionPane `ownComposer`), which hydration has just
@@ -398,7 +398,7 @@
       css: (t, u) =>
         still
           ? `opacity: ${t}`
-          : `opacity: ${t}; translate: 0 calc(var(--spacing-space-2) * ${u})`,
+          : `opacity: ${t}; translate: 0 calc(var(--spacing-rise) * ${u})`,
     };
   }
   /** The send/stop button's glyph: the wait, Stop, or Send. */
@@ -419,8 +419,8 @@
    * A minimized question's bar comes into the pill once the card's fold
    * (--duration-slow) has landed, so the two never stand in one place at
    * once: the fold speeds up as it goes and only reaches the pill in its
-   * last frames (measured at 390: 210 of its 220ms). It comes up --spacing-space-2
-   * out of a --spacing-space-1 blur over --duration-fast, as the card's own parts come up
+   * last frames (measured at 390: 210 of its 220ms). It comes up 8px
+   * out of a 4px blur over --duration-fast, as the card's own parts come up
    * (Prompt `.part`). Reduced motion keeps the fade, with no wait.
    */
   function askedIn(_node: Element): TransitionConfig {
@@ -432,7 +432,7 @@
       css: (t, u) =>
         still
           ? `opacity: ${t}`
-          : `opacity: ${t}; translate: 0 calc(var(--spacing-space-2) * ${u}); filter: blur(calc(var(--spacing-space-1) * ${u}))`,
+          : `opacity: ${t}; translate: 0 calc(var(--spacing-rise) * ${u}); filter: blur(calc(var(--spacing) * ${u}))`,
     };
   }
   /** The bar gives way to the card growing over it: a fade over --duration-base. */
@@ -875,7 +875,7 @@
   /**
    * The ground under an open layer (the dock's `layer-ground`): the
    * ground the transcript stands on (`--ground`, the pane's), solid up to the layer's foot, then dissolving over
-   * the rest of its height (`space-8`) under the layer.
+   * the rest of its height (`sections`) under the layer.
    */
   const LAYER_GROUND =
     "linear-gradient(to top, var(--ground) calc(var(--dock-foot, 0px) + var(--layer-foot)), var(--ground-clear))";
@@ -940,7 +940,7 @@
         data-composer-away={row.id !== showing || undefined}
         data-offscreen={row.id !== showing || undefined}
         class={[
-          "pointer-events-auto absolute inset-x-0 bottom-0 has-[>*]:pb-space-3 data-composer-away:invisible",
+          "pointer-events-auto absolute inset-x-0 bottom-0 has-[>*]:pb-items data-composer-away:invisible",
           riseOf &&
             "-translate-y-(--recap-rise) motion-safe:transition-[translate] motion-safe:duration-(--duration-slow) motion-safe:ease-drawer",
         ]}
@@ -1018,16 +1018,16 @@
   style:--dock-foot={flush ? undefined : "var(--float-foot)"}
   style:--composer-w={flush ? "100%" : undefined}
   style:--layer-foot="calc({dockFoot.panel}px + var(--tray-row) +
-  var(--spacing-space-2))"
+  var(--spacing-items))"
 >
   <!-- The ground under an open layer (the plan, the tray's shelf, the list
        of what waits on the person). Each
-       floats a `space-2` step over the tray row, and the row has no surface
+       floats a `items` step over the tray row, and the row has no surface
        of its own, so the transcript scrolling behind showed between the two
        as a sliver of a line, cut by the layer's foot mid-glyph. While one is
        open, the transcript's foot stands solid up to that foot across the
        pane's width, the transcript's own recess as its foot fade (FootFade)
-       draws it, then dissolves over `space-8` under the layer: rows pass
+       draws it, then dissolves over `sections` under the layer: rows pass
        behind the layer and the tray row as they pass behind the pill, whole
        or not at all. It fades with the layer and moves nothing. Under
        everything else in the dock. Whether a layer is open the dock says
@@ -1053,7 +1053,7 @@
          the desktop's step off the panel. -->
     <div
       data-slot="prompts"
-      class="col-start-1 row-start-1 not-group-data-flush/dock:desk:ms-space-1 not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-space-3 not-group-data-flush/dock:max-desk:w-auto pointer-events-none flex min-h-0 w-composer-w shrink grow basis-0 flex-col justify-end transition-fade-show group-data-asking/dock:invisible group-data-asking/dock:opacity-0 group-data-asking/dock:transition-fade-hide group-data-drawing/dock:invisible group-data-drawing/dock:opacity-0 group-data-drawing/dock:transition-fade-hide max-desk:mb-space-2"
+      class="col-start-1 row-start-1 not-group-data-flush/dock:desk:ms-inside not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-items not-group-data-flush/dock:max-desk:w-auto pointer-events-none flex min-h-0 w-composer-w shrink grow basis-0 flex-col justify-end transition-fade-show group-data-asking/dock:invisible group-data-asking/dock:opacity-0 group-data-asking/dock:transition-fade-hide group-data-drawing/dock:invisible group-data-drawing/dock:opacity-0 group-data-drawing/dock:transition-fade-hide max-desk:mb-items"
       inert={grown.askRaised}
       bind:this={offerStack.offers}
       {@attach reflow({ on: ["data-open", "data-railed"] })}
@@ -1075,7 +1075,7 @@
          carries each card with its own pane (`recapSwipe`). -->
     <div
       data-slot="recaps"
-      class="col-start-1 row-start-1 not-group-data-flush/dock:desk:ms-space-1 not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-space-3 not-group-data-flush/dock:max-desk:w-auto pointer-events-none @container-size flex min-h-0 w-composer-w shrink grow basis-0 flex-col justify-end transition-fade-show group-data-drawing/dock:invisible group-data-drawing/dock:opacity-0 group-data-drawing/dock:transition-fade-hide"
+      class="col-start-1 row-start-1 not-group-data-flush/dock:desk:ms-inside not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-items not-group-data-flush/dock:max-desk:w-auto pointer-events-none @container-size flex min-h-0 w-composer-w shrink grow basis-0 flex-col justify-end transition-fade-show group-data-drawing/dock:invisible group-data-drawing/dock:opacity-0 group-data-drawing/dock:transition-fade-hide"
       {@attach recapSwipe}
     >
       {@render cards(recapStack, recapRise)}
@@ -1091,7 +1091,7 @@
   <div
     data-slot="lift"
     class={[
-      "row-start-2 not-group-data-flush/dock:desk:ms-space-1 not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-space-3 not-group-data-flush/dock:max-desk:w-auto pointer-events-none relative w-composer-w flex-none transition-fade-show group-data-asking/dock:invisible group-data-asking/dock:opacity-0 group-data-asking/dock:transition-fade-hide group-data-drawing/dock:invisible group-data-drawing/dock:opacity-0 group-data-drawing/dock:transition-fade-hide",
+      "row-start-2 not-group-data-flush/dock:desk:ms-inside not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-items not-group-data-flush/dock:max-desk:w-auto pointer-events-none relative w-composer-w flex-none transition-fade-show group-data-asking/dock:invisible group-data-asking/dock:opacity-0 group-data-asking/dock:transition-fade-hide group-data-drawing/dock:invisible group-data-drawing/dock:opacity-0 group-data-drawing/dock:transition-fade-hide",
       trayRows.length > 0 && "min-h-tray-row",
     ]}
     inert={grown.askRaised}
@@ -1120,9 +1120,9 @@
            container its chips fold their words by. -->
       <div
         data-slot="progress-slot"
-        class="@container/tray pointer-events-none absolute inset-x-0 bottom-0 z-1 flex h-tray-row items-end justify-end pb-space-2"
+        class="@container/tray pointer-events-none absolute inset-x-0 bottom-0 z-1 flex h-tray-row items-end justify-end pb-items"
       >
-        <div class="pointer-events-auto flex items-end gap-space-2">
+        <div class="pointer-events-auto flex items-end gap-items">
           {@render planRing()}
         </div>
       </div>
@@ -1133,7 +1133,7 @@
   <div
     data-slot="composer"
     data-composer-holding={press.holding || undefined}
-    class="row-start-3 self-end not-group-data-flush/dock:desk:ms-space-1 not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-space-3 not-group-data-flush/dock:max-desk:w-auto pointer-events-none relative flex w-composer-w flex-none flex-col gap-space-3"
+    class="row-start-3 self-end not-group-data-flush/dock:desk:ms-inside not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-items not-group-data-flush/dock:max-desk:w-auto pointer-events-none steps-in relative flex w-composer-w flex-none flex-col gap-items"
     bind:this={canvas.column}
     {@attach dockFoot.measurePanel}
     {@attach measureRoom("composer", () => showing)}
@@ -1170,7 +1170,7 @@
     {#if fleet && start.harnessStart && recallOf}
       <div
         data-slot="start-block"
-        class="pointer-events-auto px-space-3 group-data-drawing/dock:relative group-data-drawing/dock:z-2"
+        class="pointer-events-auto px-inset group-data-drawing/dock:relative group-data-drawing/dock:z-2"
         transition:unfold
       >
         <fleet.HarnessBlock
@@ -1185,7 +1185,7 @@
            machine's words, and the way on. -->
       <div
         data-slot="relaunch-error"
-        class="pointer-events-auto flex flex-wrap items-center gap-x-space-2 px-space-3 type-meta wrap-anywhere text-danger group-data-drawing/dock:relative group-data-drawing/dock:z-2"
+        class="pointer-events-auto flex flex-wrap items-center gap-x-items px-inset type-meta wrap-anywhere text-danger group-data-drawing/dock:relative group-data-drawing/dock:z-2"
         role="alert"
         transition:unfold
       >
@@ -1202,7 +1202,7 @@
     {:else if sender.sendNotice}
       <div
         data-slot="send-error"
-        class="pointer-events-auto flex flex-wrap items-center gap-x-space-2 px-space-3 type-meta text-danger group-data-drawing/dock:relative group-data-drawing/dock:z-2"
+        class="pointer-events-auto flex flex-wrap items-center gap-x-items px-inset type-meta text-danger group-data-drawing/dock:relative group-data-drawing/dock:z-2"
         role="alert"
         transition:unfold
       >
@@ -1227,7 +1227,7 @@
       </div>
     {:else if sender.signInNote}
       <p
-        class="pointer-events-auto px-space-3 type-meta text-tx-2"
+        class="pointer-events-auto px-inset type-meta text-tx-2"
         role="status"
         transition:unfold
       >
@@ -1239,7 +1239,7 @@
            sign-in's note takes. -->
       <p
         data-slot="composer-note"
-        class="pointer-events-auto px-space-3 type-meta text-tx-2"
+        class="pointer-events-auto px-inset type-meta text-tx-2"
         transition:unfold
       >
         {note}
@@ -1296,7 +1296,7 @@
            composer grows while a queued message is edited, inset past the
            shoulders' curve, and clear of the fade at the grown top. The
            label and the hints come up with the shape one after the other,
-           out of a `--spacing-space-1` blur as they fade and rise, and sink back
+           out of a 4px blur as they fade and rise, and sink back
            as it folds; they start on the shape's own clock of drawn frames
            (`growRow`), so frames iOS Safari holds while its keyboard rises
            take none of it. The hints and Keep it come up a stagger after
@@ -1306,7 +1306,7 @@
         <div
           data-composer-shown={queued.edit.shown || undefined}
           data-slot="edit-row"
-          class="group/edit data-composer-shown:[&_[data-keep]]:filter-none pointer-events-none absolute inset-x-(--edit-inset) z-3 flex items-center gap-space-2 pt-space-1 type-meta font-medium text-tx-2 [&_[data-keep]]:pointer-events-auto [&_[data-keep]]:hidden [&_[data-keep]]:opacity-0 [&_[data-keep]]:blur-(length:--spacing-space-1) [&_[data-keep]]:transition-fade-blur data-composer-shown:[&_[data-keep]]:translate-none data-composer-shown:[&_[data-keep]]:opacity-100 data-composer-shown:[&_[data-keep]]:delay-(--duration-fast) motion-safe:[&_[data-keep]]:translate-y-space-2 motion-safe:[&_[data-keep]]:transition-fade-slide-blur coarse:[&_[data-keep]]:inline-flex"
+          class="group/edit data-composer-shown:[&_[data-keep]]:filter-none pointer-events-none absolute inset-x-(--edit-inset) z-3 flex items-center gap-items pt-inside type-meta font-medium text-tx-2 [&_[data-keep]]:pointer-events-auto [&_[data-keep]]:hidden [&_[data-keep]]:opacity-0 [&_[data-keep]]:blur-(length:--spacing) [&_[data-keep]]:transition-fade-blur data-composer-shown:[&_[data-keep]]:translate-none data-composer-shown:[&_[data-keep]]:opacity-100 data-composer-shown:[&_[data-keep]]:delay-(--duration-fast) motion-safe:[&_[data-keep]]:translate-y-2 motion-safe:[&_[data-keep]]:transition-fade-slide-blur coarse:[&_[data-keep]]:inline-flex"
           bind:this={queued.editRow}
           style:--edit-inset="{queued.edit.inset}px"
           style:bottom="{queued.edit.base}px"
@@ -1314,14 +1314,14 @@
         >
           <span
             data-slot="what"
-            class="group-data-composer-shown/edit:filter-none me-auto inline-flex items-center gap-space-2 text-tx opacity-0 blur-(length:--spacing-space-1) transition-fade-blur group-data-composer-shown/edit:translate-none group-data-composer-shown/edit:opacity-100 before:size-1.5 before:rounded-pill before:bg-accent motion-safe:translate-y-space-2 motion-safe:transition-fade-slide-blur"
+            class="group-data-composer-shown/edit:filter-none me-auto inline-flex items-center gap-items text-tx opacity-0 blur-(length:--spacing) transition-fade-blur group-data-composer-shown/edit:translate-none group-data-composer-shown/edit:opacity-100 before:size-1.5 before:rounded-pill before:bg-accent motion-safe:translate-y-2 motion-safe:transition-fade-slide-blur"
             >Editing your queued message</span
           >
           <!-- A touch screen has no Esc: a button keeps the message as it
              was, and the keys are not shown. -->
           <span
             data-slot="hint"
-            class="group-data-composer-shown/edit:filter-none inline-flex items-center gap-space-1 whitespace-nowrap opacity-0 blur-(length:--spacing-space-1) transition-fade-blur group-data-composer-shown/edit:translate-none group-data-composer-shown/edit:opacity-100 group-data-composer-shown/edit:delay-(--duration-fast) motion-safe:translate-y-space-2 motion-safe:transition-fade-slide-blur max-phone:hidden coarse:hidden"
+            class="group-data-composer-shown/edit:filter-none inline-flex items-center gap-inside whitespace-nowrap opacity-0 blur-(length:--spacing) transition-fade-blur group-data-composer-shown/edit:translate-none group-data-composer-shown/edit:opacity-100 group-data-composer-shown/edit:delay-(--duration-fast) motion-safe:translate-y-2 motion-safe:transition-fade-slide-blur max-phone:hidden coarse:hidden"
           >
             <Kbd>Enter</Kbd>
             replaces it, <Kbd>Esc</Kbd> keeps it
@@ -1396,7 +1396,7 @@
       <!-- With the keyboard down a touch screen's pill is a control to hold
          (the wheel comes up under it); the field being typed in keeps its
          touches. -->
-      <!-- One shape, always. --radius-lg outside, --spacing-space-2 of inset, and the
+      <!-- One shape, always. --radius-lg outside, 8px of inset, and the
            controls inside carry (panel − inset − edge) so the curves are concentric
            rather than two unrelated roundings stacked. The pill is the
            whole surface of its text field: its caret is its focus, and
@@ -1440,7 +1440,7 @@
         aria-label={fieldHint.label}
         class={dockShellVariants({
           class:
-            "group/cin relative z-2 data-places:rounded-t-none p-space-2 pl-space-3 flex items-end gap-space-2 data-lead:flex-wrap data-recalling:bg-transparent data-recalling:border-transparent data-recalling:shadow-none data-recalling:backdrop-filter-none data-grown:bg-transparent data-grown:border-transparent data-grown:shadow-none data-grown:backdrop-filter-none not-focus-within:touch-none not-focus-within:touch-callout-none",
+            "group/cin relative z-2 data-places:rounded-t-none p-inset data-asking:pt-0 flex items-end gap-items data-lead:flex-wrap data-recalling:bg-transparent data-recalling:border-transparent data-recalling:shadow-none data-recalling:backdrop-filter-none data-grown:bg-transparent data-grown:border-transparent data-grown:shadow-none data-grown:backdrop-filter-none not-focus-within:touch-none not-focus-within:touch-callout-none",
         })}
         onclickcapture={press.onholdclick}
         oncontextmenu={press.onholdnative}
@@ -1448,8 +1448,6 @@
         onsubmit={(e) => e.preventDefault()}
         ontouchend={press.onholdnative}
         bind:this={pill}
-        style:--cin-pad="var(--spacing-space-2)"
-        style:--cin-ctl="var(--spacing-control-md)"
       >
         {#if menu.open}
           <!-- Above the input, not over it: the sentence being written stays legible
@@ -1472,7 +1470,7 @@
           <div
             data-slot="menu"
             class={[
-              "absolute inset-x-0 bottom-full z-3 max-h-80 overflow-hidden p-0 [&_[data-slot=command]]:bg-transparent [&_[data-slot=command-list]]:max-h-80 [&_[data-slot=command-list]]:overflow-y-auto [&_[data-slot=command-list]]:overscroll-contain [&_[data-slot=command-list]]:p-space-1 [&_[data-slot=command-group]]:py-space-1 [&_[data-slot=command-group]]:px-0 [&_[data-slot=command-group]+[data-slot=command-group]]:border-t [&_[data-slot=command-group]+[data-slot=command-group]]:border-t-ui [&_[data-slot=command-item]]:flex [&_[data-slot=command-item]]:items-baseline [&_[data-slot=command-item]]:gap-space-2 [&_[data-slot=command-item]]:min-h-control-sm [&_[data-slot=command-item]]:py-space-1 [&_[data-slot=command-item]]:px-space-2 [&_[data-slot=command-item]]:rounded-sm [&_[data-slot=command-item]]:text-tx coarse:[&_[data-slot=command-item]]:min-h-control-lg",
+              "absolute inset-x-0 bottom-full z-3 max-h-80 overflow-hidden p-0 [&_[data-slot=command]]:bg-transparent [&_[data-slot=command-list]]:max-h-80 [&_[data-slot=command-list]]:overflow-y-auto [&_[data-slot=command-list]]:overscroll-contain [&_[data-slot=command-list]]:py-0 [&_[data-slot=command-group]]:py-inside [&_[data-slot=command-group]+[data-slot=command-group]]:border-t [&_[data-slot=command-group]+[data-slot=command-group]]:border-t-ui [&_[data-slot=command-item]]:flex [&_[data-slot=command-item]]:items-baseline [&_[data-slot=command-item]]:gap-items [&_[data-slot=command-item]]:min-h-control-sm [&_[data-slot=command-item]]:py-inside [&_[data-slot=command-item]]:rounded-sm [&_[data-slot=command-item]]:text-tx coarse:[&_[data-slot=command-item]]:min-h-control-lg",
             ]}
             data-side="top"
             data-state="open"
@@ -1548,7 +1546,7 @@
             transition:unfold
           >
             <p
-              class="m-0 flex min-h-row-compact w-full min-w-0 items-center gap-space-2 type-label text-tx-2"
+              class="m-0 flex min-h-row-compact w-full min-w-0 items-center mark-inside type-label text-tx-2"
               role="status"
             >
               <LiveDot size="md" status={saidHeld.status} />
@@ -1589,7 +1587,7 @@
               aria-label={ask.kind === "parked"
                 ? parkedWords.minimizedLabel(ask.asker, summary)
                 : `Show the question from ${ask.asker}: ${summary}`}
-              class="press-tint hitbox pointer-coarse:hitbox:touch-area focus-inset flex min-h-row-compact w-full min-w-0 items-center gap-space-2 rounded-xs border-none bg-transparent p-0 type-label text-needs"
+              class="press-tint hitbox pointer-coarse:hitbox:touch-area focus-inset flex min-h-row-compact w-full min-w-0 items-center gap-items rounded-xs border-none bg-transparent p-0 type-label text-needs"
               onclick={() => grown.restoreAsk()}
               type="button"
               bind:this={grown.askedChip}
@@ -1670,7 +1668,7 @@
           style:--cue-top-fade={"linear-gradient(to bottom, transparent, var(--color-tx) var(--cue-run))"}
           style:--cue-bottom-fade={"linear-gradient(to top, transparent, var(--color-tx) var(--cue-run))"}
           style:--cue-both-fade={"linear-gradient(to bottom, transparent, var(--color-tx) var(--cue-run), var(--color-tx) calc(100% - var(--cue-run)), transparent)"}
-          style:--fold-fade={"linear-gradient(to right, var(--color-tx) calc(100% - calc(var(--spacing) * 18) - var(--spacing-space-8)), transparent calc(100% - calc(var(--spacing) * 18)))"}
+          style:--fold-fade={"linear-gradient(to right, var(--color-tx) calc(100% - var(--spacing) * 18 - var(--spacing) * 8), transparent calc(100% - var(--spacing) * 18))"}
           style:--field-pad="var(--spacing-composer-field-pad)"
           style:--cue-run="1lh"
           onclick={(event) => {
@@ -1775,7 +1773,7 @@
               data-slot="flight"
               aria-hidden="true"
               class="pointer-events-none absolute inset-0 z-2 grid grid-cols-1 content-unsafe-end items-unsafe-end px-0 py-field-pad type-body text-input-floor wrap-break-word whitespace-pre-wrap text-tx clip-path-(--flight-clip) group-data-folded/field:mask-(--fold-fade)"
-              style:--flight-clip={"inset(0 calc(-1 * var(--spacing-space-2)) 0 calc(-1 * var(--spacing-space-3)))"}
+              style:--flight-clip={"inset(0 calc(-1 * var(--spacing) * 2) 0 calc(-1 * var(--spacing) * 3))"}
             >
               <span
                 data-slot="flight-text"
@@ -1824,7 +1822,7 @@
              a press outside put the wheel away. -->
         <!-- Attach + send, together and bottom-aligned, so they hold their
              box as the text above them runs on. On a coarse pointer the gap
-             opens to a step more (space-3), so each 34px control's touch area
+             opens to a step more (`items`), so each 34px control's touch area
              reaches 44px before meeting its neighbour's: the touch areas' gap
              (`--hit-gap-x`, which the hitbox area reads) switches with it. -->
         <!-- svelte-ignore a11y_no_static_element_interactions: a press on the controls only keeps the field's focus; the controls are buttons -->
@@ -1833,7 +1831,7 @@
         <div
           data-slot="ctrls"
           class={[
-            "group/ctrls flex flex-none items-center gap-space-2 hit-gap-x-space-2 coarse:gap-space-3 coarse:hit-gap-x-space-3",
+            "group/ctrls flex flex-none items-center gap-items hit-gap-x-items",
             also && "ms-auto",
           ]}
           inert={!!recalling.recall}

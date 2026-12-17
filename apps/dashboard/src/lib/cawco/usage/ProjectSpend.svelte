@@ -219,7 +219,7 @@
     </Popover.Trigger>
     <Popover.Content align="start" class="max-w-cap-max-w" width="wide">
       <form
-        class="flex flex-col gap-space-3"
+        class="flex flex-col gap-groups"
         onsubmit={(event) => {
           event.preventDefault();
           saveCap();
@@ -231,7 +231,7 @@
         </p>
         <label
           data-slot="project-spend-field"
-          class="type-meta flex flex-col gap-space-1 text-tx-2"
+          class="type-meta flex flex-col gap-inside text-tx-2"
           >Dollars
           <Input
             inputmode="decimal"
@@ -241,7 +241,7 @@
         >
         <div
           data-slot="project-spend-field"
-          class="type-meta flex flex-col gap-space-1 text-tx-2"
+          class="type-meta flex flex-col gap-inside text-tx-2"
         >
           <span>Each</span>
           <Tabs
@@ -260,7 +260,7 @@
         </div>
         <label
           data-slot="project-spend-field"
-          class="type-meta flex flex-col gap-space-1 text-tx-2"
+          class="type-meta flex flex-col gap-inside text-tx-2"
           for="cap-on"
           >When it is reached
           <NativeSelect class="w-full" id="cap-on" bind:value={capOnCap}>
@@ -288,7 +288,7 @@
             {capRefused}
           </p>
         {/if}
-        <div class="flex justify-end gap-space-2">
+        <div class="flex justify-end gap-items">
           {#if cap}
             <Button
               label="Remove"
@@ -328,7 +328,7 @@
     </Popover.Trigger>
     <Popover.Content align="start">
       <form
-        class="flex flex-col gap-space-3"
+        class="flex flex-col gap-groups"
         onsubmit={(event) => {
           event.preventDefault();
           saveBudget();
@@ -340,7 +340,7 @@
         </p>
         <label
           data-slot="project-spend-field"
-          class="type-meta flex flex-col gap-space-1 text-tx-2"
+          class="type-meta flex flex-col gap-inside text-tx-2"
           >Dollars
           <Input
             inputmode="decimal"
@@ -350,7 +350,7 @@
         >
         <label
           data-slot="project-spend-field"
-          class="type-meta flex flex-col gap-space-1 text-tx-2"
+          class="type-meta flex flex-col gap-inside text-tx-2"
           >Turns
           <Input
             inputmode="numeric"
@@ -360,7 +360,7 @@
         >
         <label
           data-slot="project-spend-field"
-          class="type-meta flex flex-col gap-space-1 text-tx-2"
+          class="type-meta flex flex-col gap-inside text-tx-2"
           >Minutes
           <Input
             inputmode="numeric"
@@ -392,7 +392,7 @@
   </Popover.Root>
 {/snippet}
 
-<section aria-label="{projectName}'s spend" class="flex flex-col gap-space-4">
+<section aria-label="{projectName}'s spend" class="flex flex-col gap-groups">
   {#if refused && !spend}
     <p data-slot="note" class="type-meta text-tx-2" role="alert">
       The spend for {projectName} could not be read: {refused}

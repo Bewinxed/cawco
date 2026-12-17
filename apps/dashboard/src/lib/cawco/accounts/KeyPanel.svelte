@@ -146,13 +146,13 @@
   {#if result?.ok}
     <span
       data-slot="ok"
-      class="mark-line type-meta inline-flex items-center gap-space-1 text-tx"
+      class="mark-line type-meta inline-flex items-center mark-inside text-tx"
       ><LiveDot size="md" status="done" /><span>{sendWords.done}</span></span
     >
   {:else if result}
     <span
       data-slot="bad"
-      class="mark-line type-meta inline-flex items-center gap-space-1 text-danger"
+      class="mark-line type-meta inline-flex items-center mark-inside text-danger"
       ><IconWarningTriangle
         aria-hidden="true"
         class="size-icon-16 flex-none"
@@ -163,7 +163,7 @@
 
 <form
   data-slot="keys"
-  class="flex min-w-0 flex-col gap-space-3"
+  class="flex min-w-0 flex-col gap-groups"
   onsubmit={(event) => {
     event.preventDefault();
     send();
@@ -208,12 +208,12 @@
       {#each machines as machine (machine.machineId)}
         {@const online = machineOnline(machine)}
         <li
-          class="flex min-h-control-md flex-wrap items-center justify-between gap-x-space-3 gap-y-space-1 not-first:border-t not-first:border-t-ui"
+          class="flex min-h-control-md flex-wrap items-center justify-between gap-x-items gap-y-inside not-first:border-t not-first:border-t-ui"
         >
           <span
             data-slot="pick"
             data-off={!online || undefined}
-            class="group flex min-w-0 items-center gap-space-3"
+            class="group flex min-w-0 items-center gap-items"
           >
             <Checkbox
               disabled={!online}
@@ -236,11 +236,11 @@
           </span>
           <span
             data-slot="result"
-            class="type-meta inline-flex items-center gap-space-1 text-tx-2"
+            class="type-meta inline-flex items-center gap-inside text-tx-2"
           >
             {#if !online}
               <span
-                class="type-meta inline-flex items-center gap-space-1 text-tx-2"
+                class="type-meta inline-flex items-center gap-inside text-tx-2"
                 >{words.offline}</span
               >
             {:else}
@@ -252,7 +252,7 @@
     </ul>
   {/if}
 
-  <div data-slot="send" class="flex flex-wrap items-center gap-space-3">
+  <div data-slot="send" class="flex flex-wrap items-center gap-items">
     <Button
       disabled={!sendable}
       label={sendWords.label}
@@ -265,7 +265,7 @@
     {#if one && machines[0]}
       <span
         data-slot="result"
-        class="type-meta inline-flex items-center gap-space-1 text-tx-2"
+        class="type-meta inline-flex items-center gap-inside text-tx-2"
         >{@render outcome(machines[0].machineId)}</span
       >
     {/if}
@@ -273,7 +273,7 @@
   {#if problem}
     <p
       data-slot="bad"
-      class="type-meta inline-flex items-center gap-space-1 text-danger"
+      class="type-meta inline-flex items-center gap-inside text-danger"
       role="alert"
     >
       {problem}

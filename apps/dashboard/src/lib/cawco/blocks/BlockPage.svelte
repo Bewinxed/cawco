@@ -3,7 +3,7 @@
   import type { BlockBody } from "./Block.svelte";
 
   /**
-   * Each block kind's minimum readable measure, in 4px `--spacing-space-1`
+   * Each block kind's minimum readable measure, in 4px `4px`
    * steps (ledger 300px, routines 544px, view 248px).
    */
   type BlockMeasure = "ledger" | "routines" | "view";
@@ -12,7 +12,7 @@
     routines: 136,
     view: 62,
   };
-  /** Grid column breakpoints in 4px `--spacing-space-1` steps (960px, 736px). */
+  /** Grid column breakpoints in 4px `4px` steps (960px, 736px). */
   const GRID_4_UNITS = 240;
   const GRID_2_UNITS = 184;
 
@@ -121,7 +121,7 @@
   } | null>(null);
 
   /**
-   * A length token's value in px: design.css types `--spacing-space-1` as a
+   * A length token's value in px: design.css types `4px` as a
    * length, so it computes to px however it is written.
    */
   function lengthOf(styles: CSSStyleDeclaration, token: string): number {
@@ -137,7 +137,7 @@
     }
     untrack(() => {
       const styles = getComputedStyle(node);
-      const unit = lengthOf(styles, "--spacing-space-1") || 4;
+      const unit = lengthOf(styles, "--spacing") || 4;
       px = {
         four: GRID_4_UNITS * unit,
         two: GRID_2_UNITS * unit,
@@ -294,7 +294,7 @@
 {:else}
   <div
     data-slot="block-page"
-    class="flex min-w-0 flex-col gap-space-4"
+    class="flex min-w-0 flex-col gap-groups"
     data-columns={columns}
     data-page={page}
   >
@@ -302,7 +302,7 @@
       data-slot="blocks"
       bind:this={grid}
       {@attach measureGrid}
-      class="grid grid-flow-row grid-cols-(--block-cols) items-box-start gap-space-4 min-w-0"
+      class="grid grid-flow-row grid-cols-(--block-cols) items-box-start gap-groups min-w-0"
       style:--block-fill={fill === null ? undefined : `${fill}px`}
       style:--columns={columns}
       style:--block-cols="repeat(var(--columns), minmax(0, 1fr))"
@@ -336,7 +336,7 @@
     </div>
     {#if hidden.length > 0 || refused}
       <div
-        class="flex flex-wrap items-center justify-end gap-x-space-3 gap-y-space-2"
+        class="flex flex-wrap items-center justify-end gap-x-items gap-y-items"
       >
         {#if refused}
           <p
@@ -379,5 +379,5 @@
 {/if}
 
 {#snippet newer()}
-  <p class="m-0 p-space-3 type-meta text-tx-2">{words.newer}</p>
+  <p class="m-0 p-inset type-meta text-tx-2">{words.newer}</p>
 {/snippet}

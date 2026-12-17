@@ -429,14 +429,14 @@
     easing: CURVE.inOut,
     fade: true,
     get gap() {
-      return numberOf("--spacing-space-4");
+      return numberOf("--spacing-groups");
     },
   };
   /** The mark cell every field and row of the popover leads with: one column, so marks and words start on shared edges. */
   const LEAD = "grid w-row-compact flex-none place-items-center self-stretch";
 </script>
 
-<section class="grid min-w-0 gap-space-4 p-space-1">
+<section class="grid min-w-0 gap-groups px-inset py-items">
   <Tabs
     class="justify-self-start"
     onValueChange={(next: string) => {
@@ -473,7 +473,7 @@
     />
   </div>
 
-  <div data-slot="path" class="grid min-w-0 gap-space-2">
+  <div data-slot="path" class="grid min-w-0 gap-items">
     <span class="text-tx-2 type-label" id={`${uid}-path`}
       ><MorphText text={pathLabel} /></span
     >
@@ -497,7 +497,7 @@
       >
         <div
           data-slot="row"
-          class="flex h-control-lg items-center gap-space-3 pe-space-2"
+          class="flex h-control-lg items-center gap-items pe-items"
         >
           <span class={LEAD}
             ><FolderOpen
@@ -567,12 +567,12 @@
                    end, the one above yours: a right-to-left scroller starts at
                    its right, round a left-to-right run of crumbs. -->
               <div
-                class="flex items-center gap-space-2 border-b border-b-ui p-space-2 ps-space-3"
+                class="flex items-center gap-items border-b border-b-ui p-items ps-inset"
               >
                 <Badge data-slot="machine" size="cell">{machineName}</Badge>
                 <div
                   data-slot="crumbs"
-                  class="flex min-w-0 flex-1 items-center gap-space-1 type-code whitespace-nowrap text-tx-2"
+                  class="flex min-w-0 flex-1 items-center gap-inside type-code whitespace-nowrap text-tx-2"
                 >
                   {#if crumbs.length > 1}
                     <div
@@ -580,7 +580,7 @@
                       class="min-w-0 overflow-x-auto overscroll-x-contain dir-rtl"
                     >
                       <div
-                        class="inline-flex items-center gap-space-1 align-middle"
+                        class="inline-flex items-center gap-inside align-middle"
                         dir="ltr"
                       >
                         {#each crumbs.slice(0, -1) as crumb (crumb.to)}
@@ -619,7 +619,7 @@
                    phone's short surface, a finger on them moving only them,
                    so the rows under the foot could not be reached. -->
               <div
-                class="grid max-h-49 content-box-start gap-space-1 overflow-auto overscroll-contain p-space-2 in-data-ns-dialog:max-h-none in-data-ns-dialog:overflow-visible"
+                class="grid max-h-49 content-box-start gap-0 overflow-auto overscroll-contain p-rows in-data-ns-dialog:max-h-none in-data-ns-dialog:overflow-visible"
               >
                 {#if canGoUp}
                   <Button
@@ -636,7 +636,7 @@
                 {#if listingFolders}
                   <div
                     data-slot="location-section-empty"
-                    class="px-space-2 py-space-6 text-center wrap-anywhere text-tx-2 type-meta"
+                    class="px-inset py-items text-center wrap-anywhere text-tx-2 type-meta"
                     role="status"
                   >
                     {spawnWords.location.loadingFolders}
@@ -644,7 +644,7 @@
                 {:else if listError}
                   <div
                     data-slot="location-section-empty"
-                    class="px-space-2 py-space-6 text-center wrap-anywhere text-danger type-meta"
+                    class="px-inset py-items text-center wrap-anywhere text-danger type-meta"
                     role="alert"
                   >
                     {listError}
@@ -679,7 +679,7 @@
                   {#if !folders.length}
                     <div
                       data-slot="location-section-empty"
-                      class="px-space-2 py-space-6 text-center wrap-anywhere text-tx-2 type-meta"
+                      class="px-inset py-items text-center wrap-anywhere text-tx-2 type-meta"
                       role="status"
                     >
                       {spawnWords.location.noSubfolders}
@@ -693,7 +693,7 @@
                    scroller round it (the field clips, it does not scroll). -->
               <div
                 data-slot="browse-foot"
-                class="sticky bottom-0 flex items-center justify-between gap-space-2 border-t border-t-ui ground-here p-space-2 max-phone:flex-wrap"
+                class="sticky bottom-0 flex items-center justify-between gap-items border-t border-t-ui ground-here p-items max-phone:flex-wrap"
               >
                 <span
                   data-slot="path"

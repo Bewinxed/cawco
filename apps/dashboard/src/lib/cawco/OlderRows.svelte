@@ -101,7 +101,7 @@
   /** One row's height, for the row and the box that shows six of them. */
   const height = $derived(
     tall
-      ? "calc(2 * var(--spacing-space-4) + 2 * var(--spacing-space-1))"
+      ? "calc(2 * var(--spacing-groups) + 2 * var(--spacing-inside))"
       : "var(--spacing-row-compact)"
   );
 
@@ -259,9 +259,9 @@
          SidebarContent). -->
   <ul
     data-slot="older-rows-box"
-    class="kit-tree kit-tree-rail flex flex-col max-h-(--older-max) mt-space-1 overflow-x-hidden overflow-y-auto overscroll-contain not-data-more-below:data-more-above:mask-(--fade-above) not-data-more-above:data-more-below:mask-(--fade-below) data-more-above:data-more-below:mask-(--fade-both)"
+    class="kit-tree kit-tree-rail flex flex-col max-h-(--older-max) mt-inside overflow-x-hidden overflow-y-auto overscroll-contain not-data-more-below:data-more-above:mask-(--fade-above) not-data-more-above:data-more-below:mask-(--fade-below) data-more-above:data-more-below:mask-(--fade-both)"
     data-flip-anchor
-    style:--fade="var(--spacing-space-4)"
+    style:--fade="var(--spacing-icon-16)"
     style:--fade-above={"linear-gradient(transparent, var(--color-tx) var(--fade))"}
     style:--fade-below={"linear-gradient(var(--color-tx) calc(100% - var(--fade)), transparent)"}
     style:--fade-both={"linear-gradient(transparent, var(--color-tx) var(--fade), var(--color-tx) calc(100% - var(--fade)), transparent)"}

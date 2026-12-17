@@ -90,12 +90,12 @@
          pace). A thread pads its own sides (PinCard). -->
     {#if thread}
       <div
-        class="flex min-h-0 min-w-0 flex-col overflow-x-hidden overflow-y-auto overscroll-contain py-space-3"
+        class="flex min-h-0 min-w-0 flex-col overflow-x-hidden overflow-y-auto overscroll-contain py-items"
         data-slot="thread-card"
         out:appear
       >
         {#key threadKey}
-          <div class="flex min-w-0 flex-col gap-space-2">
+          <div class="flex min-w-0 flex-col gap-items">
             {@render thread()}
           </div>
         {/key}

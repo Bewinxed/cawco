@@ -68,7 +68,7 @@
 
 {#if as === "menu"}
   <DropdownMenu.Label data-slot="browser-address">
-    <span class="mark-line flex items-center gap-space-2" title={control}>
+    <span class="mark-line flex items-center gap-items" title={control}>
       {@render glyph()}
       <span class="min-w-0 wrap-anywhere" data-slot="browser-origin"
         >{#if place}{place.scheme}{place.lead}{place.domain}{:else}{none}{/if}</span
@@ -80,7 +80,7 @@
   <BarGlass form="group">
     <div
       aria-label={name}
-      class="mark-line flex h-row-compact min-w-0 max-w-80 items-center gap-space-1 ps-space-2 pe-space-3 type-meta text-tx"
+      class="mark-line flex h-row-compact min-w-0 max-w-80 items-center gap-inside ps-items pe-inset type-meta text-tx"
       data-mine={mine || undefined}
       data-slot="browser-address"
       role="status"

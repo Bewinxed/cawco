@@ -121,7 +121,7 @@
             <span class="relative grid flex-none place-items-center" data-box>
               <img
                 alt=""
-                class="size-space-4 rounded-pill outline outline-image-edge -outline-offset-1"
+                class="size-4 rounded-pill outline outline-image-edge -outline-offset-1"
                 height="18"
                 src={cawcoIcon}
                 width="18"

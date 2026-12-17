@@ -163,24 +163,24 @@
 <div
   data-open={open || undefined}
   data-stopped={stop ? true : undefined}
-  class="group/move @container mt-space-3 mb-space-1"
+  class="group/move @container mt-items mb-inside"
 >
   <!-- A button, so a keyboard and a finger can bring in the second line, as
        a pointer does by hovering. -->
   <button
     aria-expanded={open}
     data-account-run={moves.length > 1 ? moves.length : undefined}
-    class="select-none peer/line flex items-center gap-space-3 w-full min-h-control-sm p-0 rounded-xs type-meta text-tx-2 group-data-stopped/move:text-danger focus-inset hitbox pointer-coarse:hitbox:touch-area"
+    class="select-none peer/line flex items-center gap-items w-full min-h-control-sm p-0 rounded-xs type-meta text-tx-2 group-data-stopped/move:text-danger focus-inset hitbox pointer-coarse:hitbox:touch-area"
     onclick={() => disclosed.set(!open)}
     type="button"
     style:--account={hue ? markColour(accountMark(hue)) : "var(--color-tx-2)"}
   >
     <span class="h-px flex-1 min-w-0 bg-ui-2"></span>
     <span
-      class="inline-flex items-center gap-space-2 min-w-0 whitespace-nowrap mark-line"
+      class="inline-flex items-center gap-items min-w-0 whitespace-nowrap mark-line"
       ><span
         data-slot="mark"
-        class="inline-flex items-center gap-space-2"
+        class="inline-flex items-center mark-inside"
         data-box
         ><IconTransfer
           data-account-move-divider-glyph
@@ -190,7 +190,7 @@
         <span
           data-slot="dot"
           aria-hidden="true"
-          class="flex-none size-space-2 rounded-pill bg-(--account)"
+          class="flex-none size-2 rounded-pill bg-(--account)"
         ></span></span
       >
       <span data-slot="words" class="min-w-0 overflow-clip text-ellipsis num"
@@ -224,7 +224,7 @@
       {stop}
     </p>
     {#if offer}
-      <div class="pt-space-2">
+      <div class="pt-items">
         <ChatgptOffer
           align="center"
           instance={offer.instance}
@@ -236,7 +236,7 @@
   {#if open && row.brief !== null}
     <div
       data-slot="transcript-brief"
-      class="ms-x-text pt-space-1"
+      class="ms-x-text pt-inside"
       data-state="open"
       onintrostart={opening}
       transition:unfold
@@ -249,12 +249,12 @@
          second line under it. -->
     <div
       data-slot="transcript-brief"
-      class="ms-x-text pt-space-1"
+      class="ms-x-text pt-inside"
       data-state="open"
       onintrostart={opening}
       transition:unfold
     >
-      <ol data-slot="account-run" class="grid gap-space-2">
+      <ol data-slot="account-run" class="grid gap-items">
         {#each moves as one, at (row.messages[at]?.id ?? at)}
           {@const said = accountMoveWords(one, now)}
           {@const tint = hueOf(one)}
@@ -270,7 +270,7 @@
               class="block text-tx-2 wrap-anywhere text-pretty num"
               ><span
                 aria-hidden="true"
-                class="inline-block size-space-2 me-space-2 align-middle rounded-pill bg-(--account)"
+                class="inline-block size-2 me-items align-middle rounded-pill bg-(--account)"
               ></span>{said.line}</span
             >
             <span

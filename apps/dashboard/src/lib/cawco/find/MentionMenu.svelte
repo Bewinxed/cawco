@@ -5,7 +5,7 @@
    * the composer grown out of the pill to hold it (`grow`, its GrownMenu,
    * as a parked ask grows it), one shape with the pill, standing on its top
    * edge and matched to its width, cut to the shape as it comes up and as
-   * it folds back into the pill; its rows inset as a menu's (`p-space-1`).
+   * it folds back into the pill; its rows inset as a menu's (`p-rows`).
    * Flat rows in one group. Its rows are the finder's rows, whole: a long
    * title clips on the desk only past the menu's width, and wraps on a phone.
    * It is placed by its host: the composer's own box, `position: relative`.
@@ -89,7 +89,7 @@
 >
   <div
     {id}
-    class="isolate flex flex-col p-space-1"
+    class="isolate flex flex-col p-rows"
     aria-label="Name a session or machine"
     role="listbox"
     {@attach reflow()}
@@ -97,7 +97,7 @@
   >
     {#if mention.answer.state === "unreached"}
       <p
-        class="m-0 px-space-3 py-space-2 type-label font-normal text-tx-2"
+        class="m-0 px-inset py-items type-label font-normal text-tx-2"
         data-flip
       >
         Can't reach the hub. Nothing can be named until it's back.
@@ -111,7 +111,7 @@
       </p>
     {:else if mention.answer.state === "refused"}
       <p
-        class="m-0 px-space-3 py-space-2 type-label font-normal text-tx-2"
+        class="m-0 px-inset py-items type-label font-normal text-tx-2"
         data-flip
       >
         {mention.answer.detail}
@@ -142,7 +142,7 @@
       </FindRowsBones>
     {:else if mention.current && mention.answer.state === "ok"}
       <p
-        class="m-0 px-space-3 py-space-2 type-label font-normal text-tx-2"
+        class="m-0 px-inset py-items type-label font-normal text-tx-2"
         data-flip
       >
         No sessions for “{mention.words}”

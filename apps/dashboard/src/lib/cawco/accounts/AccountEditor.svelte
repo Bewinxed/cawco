@@ -216,11 +216,11 @@
         label={words.editor.neverBackup}
         bind:checked={fields.neverBackup}
       />
-      <div class="flex flex-wrap items-center gap-space-3 pt-space-2 text-tx">
+      <div class="flex flex-wrap items-center gap-items pt-items text-tx">
         <label for="reserve">{words.editor.reserve}</label>
         <!-- The figure and its unit hold together on one line. -->
         <span
-          class="inline-flex flex-none items-center gap-space-3 whitespace-nowrap"
+          class="inline-flex flex-none items-center gap-items whitespace-nowrap"
         >
           <Input
             data-field
@@ -238,7 +238,7 @@
         </span>
         <label for="session-reserve">{words.editor.sessionReserve}</label>
         <span
-          class="inline-flex flex-none items-center gap-space-3 whitespace-nowrap"
+          class="inline-flex flex-none items-center gap-items whitespace-nowrap"
         >
           <Input
             data-field

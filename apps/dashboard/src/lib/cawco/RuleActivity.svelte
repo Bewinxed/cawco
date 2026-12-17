@@ -58,11 +58,11 @@
 <!-- Rows that arrive, leave or move (a catch coming in, Show all) go
      through reflow: uncovered and faded in, closed and faded out, what
      follows sliding (motion/rows.svelte.ts). -->
-<div data-slot="activity" class="flex flex-col gap-space-2" {@attach reflow()}>
+<div data-slot="activity" class="flex flex-col gap-items" {@attach reflow()}>
   {#if loading}
     <p
       data-slot="note"
-      class="mark-line flex max-w-measure items-center gap-space-2 type-meta text-tx-2"
+      class="mark-line flex max-w-measure items-center mark-inside type-meta text-tx-2"
       role="status"
     >
       <LiveDot /><span>Loading…</span>
@@ -85,16 +85,16 @@
       {#each visible as row (row.instanceId)}
         <li
           data-slot="entry"
-          class="flex flex-col gap-space-1 py-space-2 not-first:border-t not-first:border-t-ui"
+          class="flex flex-col gap-inside py-items not-first:border-t not-first:border-t-ui"
           data-flip
         >
           <div
             data-slot="top"
-            class="flex flex-wrap items-baseline justify-between gap-space-2"
+            class="flex flex-wrap items-baseline justify-between gap-items"
           >
             <span
               data-slot="where"
-              class="flex min-w-0 items-baseline gap-space-2"
+              class="flex min-w-0 items-baseline gap-items"
             >
               <span data-slot="path" class="type-code wrap-anywhere text-tx"
                 >{row.where}</span

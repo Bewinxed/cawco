@@ -109,21 +109,21 @@
 </script>
 
 <div class="@container flex flex-col">
-  <h3 data-slot="head" class="type-label mb-space-3 text-balance text-tx">
+  <h3 data-slot="head" class="type-label mb-items text-balance text-tx">
     {words.head}
   </h3>
   {#if unread !== undefined}
-    <Alert class="mb-space-3" role="status" variant="warning">
+    <Alert class="mb-items" role="status" variant="warning">
       <AlertDescription>{words.unread(unread)}</AlertDescription>
     </Alert>
   {/if}
   {#if onePlan}
-    <p data-slot="one-plan" class="pt-space-2 pb-space-3 text-pretty text-tx">
+    <p data-slot="one-plan" class="pt-items pb-items text-pretty text-tx">
       {words.onePlan}
     </p>
   {:else}
     <div
-      class="flex items-center justify-between gap-space-4 pt-space-2 pb-space-3 text-tx"
+      class="flex items-center justify-between gap-groups pt-items pb-items text-tx"
     >
       <label for="{id}-move">{words.move}</label>
       <Switch id="{id}-move" bind:checked={atLimit.move} />
@@ -132,7 +132,7 @@
   {#if atLimit.move && !onePlan}
     <div class="flex flex-col" in:unfold out:unfold>
       <p
-        class="flex flex-wrap items-center gap-space-3 py-space-2 text-pretty text-tx"
+        class="flex flex-wrap items-center gap-items py-items text-pretty text-tx"
       >
         <label for="{id}-wait">{words.wait}</label>
         <Input
@@ -152,7 +152,7 @@
         <span>{words.minutes}</span>
       </p>
       <p
-        class="flex flex-wrap items-center gap-space-3 py-space-2 text-pretty text-tx"
+        class="flex flex-wrap items-center gap-items py-items text-pretty text-tx"
       >
         <label for="{id}-over">{words.over}</label>
         <Input
@@ -172,7 +172,7 @@
         <span>{words.kTokens}</span>
       </p>
       <div
-        class="flex flex-wrap items-center justify-between gap-space-3 py-space-2 text-pretty text-tx"
+        class="flex flex-wrap items-center justify-between gap-items py-items text-pretty text-tx"
       >
         <span id="{id}-at-limit">{words.atLimit}</span>
         <Tabs
@@ -192,7 +192,7 @@
         </Tabs>
       </div>
       <div
-        class="flex flex-wrap items-center justify-between gap-space-3 py-space-2 text-pretty text-tx"
+        class="flex flex-wrap items-center justify-between gap-items py-items text-pretty text-tx"
       >
         <span id="{id}-cold-move">{words.coldMove}</span>
         <Tabs
@@ -212,7 +212,7 @@
         </Tabs>
       </div>
       {#if summarises}
-        <div class="flex flex-col gap-space-3 py-space-2" in:unfold out:unfold>
+        <div class="flex flex-col gap-items py-items" in:unfold out:unfold>
           <p class="type-meta m-0 text-pretty text-tx-2">
             {words.summaryHint}
           </p>
@@ -233,12 +233,12 @@
           />
         </div>
       {/if}
-      <div class="my-space-3">
+      <div class="my-items">
         <StrategyFigure board="limit" {lanes} playing {policy} />
       </div>
       {#if terms}
         <a
-          class="mark-line inline-flex items-center gap-space-1 self-start rounded-xs type-label text-pretty text-accent no-underline hover:text-accent"
+          class="mark-line inline-flex items-center gap-inside self-start rounded-xs type-label text-pretty text-accent no-underline hover:text-accent"
           href={TERMS_URL}
           rel="noopener noreferrer"
           target="_blank"
@@ -249,9 +249,7 @@
       {/if}
     </div>
   {/if}
-  <p
-    class="flex flex-wrap items-center gap-space-3 py-space-2 text-pretty text-tx"
-  >
+  <p class="flex flex-wrap items-center gap-items py-items text-pretty text-tx">
     <label for="{id}-file-room">{words.fileRoom}</label>
     <Input
       data-num
@@ -270,9 +268,7 @@
     <span>{words.fileRoomUnit}</span>
     <span class="type-meta text-tx-2">{words.fileRoomOff}</span>
   </p>
-  <p
-    class="flex flex-wrap items-center gap-space-3 py-space-2 text-pretty text-tx"
-  >
+  <p class="flex flex-wrap items-center gap-items py-items text-pretty text-tx">
     <label for="{id}-stale">{words.stale}</label>
     <Input
       data-num

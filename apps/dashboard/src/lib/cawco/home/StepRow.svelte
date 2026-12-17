@@ -37,7 +37,7 @@
 
 <li
   data-slot="step"
-  class="group/step mark-line grid grid-cols-(--step-cols) items-box-start gap-x-space-2 gap-y-space-1 type-label"
+  class="group/step mark-line grid grid-cols-(--step-cols) items-box-start gap-x-items gap-y-inside type-label"
   data-done={done || undefined}
   data-step={step}
   style:--step-cols="var(--spacing-icon-16) minmax(0, 1fr)"

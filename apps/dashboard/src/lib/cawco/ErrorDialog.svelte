@@ -49,7 +49,7 @@
 
 <Dialog.Root bind:open={dialogOpen}>
   <Dialog.Content width="report">
-    <div class="flex flex-col gap-space-6">
+    <div class="flex flex-col gap-groups">
       <Dialog.Header foot="report" tone="danger">
         <Dialog.Title>{title}</Dialog.Title>
       </Dialog.Header>

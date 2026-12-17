@@ -499,7 +499,7 @@
 {#snippet projectMark(project: ProjectMarking)}
   <span
     data-slot="project"
-    class="mark-line inline-flex min-w-0 flex-none items-center gap-space-1"
+    class="mark-line inline-flex min-w-0 flex-none items-center mark-inside"
     data-box
   >
     <IconFolder
@@ -524,7 +524,7 @@
        panel's one leading column. -->
   <div
     data-slot="row"
-    class="row-inset rounded-sm py-space-2 data-stale:opacity-55"
+    class="row-inset rounded-sm py-items data-stale:opacity-55"
     data-kind="relay"
     data-share="pane:{item.key}"
     data-stale={stale || undefined}
@@ -624,7 +624,7 @@
            order it is made: when, as whom, what, with what. -->
         <dl
           data-slot="call"
-          class="pointer-events-none relative col-start-2 col-end-4 row-3 mx-0 mt-space-2 mb-0 grid grid-cols-(--call-cols) gap-x-space-3 type-meta"
+          class="pointer-events-none relative col-start-2 col-end-4 row-3 mx-0 mt-items mb-0 grid grid-cols-(--call-cols) gap-x-items type-meta"
           style:--call-cols="auto minmax(0, 1fr)"
         >
           <dt class="text-tx-2">Runs</dt>
@@ -644,13 +644,13 @@
           class={wellVariants({
             look: "code",
             class:
-              "focus-inset relative col-start-2 col-end-4 row-4 my-space-2 max-h-48 overflow-auto overscroll-contain whitespace-pre",
+              "focus-inset relative col-start-2 col-end-4 row-4 my-items max-h-48 overflow-auto overscroll-contain whitespace-pre",
           })}
           data-slot="args">{call.args}</pre>
         <span
           data-where
           data-slot="meta"
-          class="mark-line pointer-events-none relative col-start-2 col-end-4 row-5 flex min-w-0 items-center gap-space-3 overflow-hidden type-meta text-ellipsis whitespace-nowrap text-tx-2"
+          class="mark-line pointer-events-none relative col-start-2 col-end-4 row-5 flex min-w-0 items-center gap-items overflow-hidden type-meta text-ellipsis whitespace-nowrap text-tx-2"
         >
           {#if item.project}
             {@render projectMark(item.project)}
@@ -671,7 +671,7 @@
           <!-- biome-ignore-start lint/a11y/noRedundantRoles : WebKit drops a list's semantics once its markers are styled away (VoiceOver reads no list); these steps are still a numbered list. -->
           <ol
             data-slot="steps"
-            class="relative col-start-2 col-end-4 row-4 mx-0 my-space-3 grid list-none gap-space-3 p-0"
+            class="relative col-start-2 col-end-4 row-4 mx-0 my-items grid list-none gap-items p-0"
             role="list"
           >
             <!-- biome-ignore-end lint/a11y/noRedundantRoles: the list above -->
@@ -692,7 +692,7 @@
                   {#if one.command}
                     <div
                       data-slot="step-command"
-                      class="col-start-2 mt-space-1 flex min-w-0 [&>*]:min-w-0 [&>*]:flex-auto"
+                      class="col-start-2 mt-inside flex min-w-0 [&>*]:min-w-0 [&>*]:flex-auto"
                       data-box
                     >
                       <CopyBox
@@ -704,7 +704,7 @@
                   {:else if one.href}
                     <div
                       data-slot="step-link"
-                      class="col-start-2 mt-space-1 flex min-w-0 [&>*]:min-w-0 [&>*]:flex-initial"
+                      class="col-start-2 mt-inside flex min-w-0 [&>*]:min-w-0 [&>*]:flex-initial"
                       data-box
                     >
                       <Button
@@ -733,7 +733,7 @@
            peers, naming each blocked setting and where to turn it on. -->
         <div
           data-slot="peers"
-          class="relative col-start-2 col-end-4 row-3 flex flex-wrap items-center justify-end gap-x-space-2 gap-y-space-2 coarse:gap-x-space-4"
+          class="relative col-start-2 col-end-4 row-3 flex flex-wrap items-center justify-end gap-x-items gap-y-items coarse:gap-x-groups"
         >
           <Facts
             class="me-auto min-w-0 flex-none"
@@ -754,7 +754,7 @@
           {/if}
           <!-- Neutral both: the setup is onboarding, never the act a list of
                what needs him is for (DESIGN.md, coral is the act). -->
-          <span class="flex flex-none gap-space-2 coarse:gap-space-4">
+          <span class="flex flex-none gap-items coarse:gap-groups">
             <Button
               data-skip
               disabled={person.pending === "allow"}
@@ -785,7 +785,7 @@
         <!-- Ticked: the https dashboard to open. -->
         <div
           data-slot="peers"
-          class="relative col-start-2 col-end-4 row-5 mt-space-2 flex justify-end gap-space-2 coarse:gap-space-4"
+          class="relative col-start-2 col-end-4 row-5 mt-items flex justify-end gap-items coarse:gap-groups"
         >
           <Button
             href={item.tailnet.dashboard}
@@ -804,7 +804,7 @@
             : item.title}
         <div
           data-slot="peers"
-          class="relative col-start-2 col-end-4 row-4 mt-space-2 flex justify-end gap-space-2 coarse:gap-space-4"
+          class="relative col-start-2 col-end-4 row-4 mt-items flex justify-end gap-items coarse:gap-groups"
         >
           {#if refusal}
             <ErrorText message={refusal} title="The hub refused that answer" />
@@ -841,7 +841,7 @@
       {:else if item.kind === "action"}
         <div
           data-slot="peers"
-          class="relative col-start-2 col-end-4 row-6 mt-space-2 flex justify-end gap-space-2 coarse:gap-space-4"
+          class="relative col-start-2 col-end-4 row-6 mt-items flex justify-end gap-items coarse:gap-groups"
         >
           {#if refusal}
             <ErrorText
@@ -899,7 +899,7 @@
         {@const offer = item.offer}
         <div
           data-slot="peers"
-          class="relative col-start-2 col-end-4 row-4 mt-space-2 flex justify-end gap-space-2 coarse:gap-space-4"
+          class="relative col-start-2 col-end-4 row-4 mt-items flex justify-end gap-items coarse:gap-groups"
         >
           {#if refusal}
             <ErrorText message={refusal} title="The hub refused that answer" />
@@ -958,7 +958,7 @@
         <!-- Why the sign-in ended, the provider's own words under Show
            details, over the row's cover: its press still opens Configure. -->
         <RowFault
-          class="relative col-start-2 col-end-4 row-4 mt-space-1"
+          class="relative col-start-2 col-end-4 row-4 mt-inside"
           data-needs-card-mcp-why
           details={item.why}
           reason={mcpWords.signInEndedWhy}

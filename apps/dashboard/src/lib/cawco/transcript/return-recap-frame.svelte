@@ -48,9 +48,7 @@
 </script>
 
 <ConversationFrame {turns} />
-<div
-  class="tx-columns ps-space-6 pe-space-6 pb-space-6 max-desk:ps-space-4 max-desk:pe-space-4"
->
+<div class="tx-columns px-inset pb-inset">
   <SystemLine
     disclosed={{ get: () => false, set: () => undefined }}
     {message}

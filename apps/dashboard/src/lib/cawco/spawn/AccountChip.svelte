@@ -124,7 +124,7 @@
     {#if shown}
       <span
         data-slot="dot"
-        class="size-space-2 flex-none rounded-pill bg-(--c)"
+        class="size-2 flex-none rounded-pill bg-(--c)"
         style:--c={shown.color}
       ></span>
     {/if}
@@ -139,7 +139,7 @@
   <div
     data-slot="list"
     aria-label={spawnWords.account.name}
-    class="flex flex-col p-space-2"
+    class="flex flex-col"
     role="listbox"
     style:--ring-ground="var(--ground)"
   >
@@ -148,7 +148,7 @@
       aria-selected={tool.value === null}
       class={menuItemVariants({
         class:
-          "group grid min-h-control-lg w-full grid-cols-(--cols) items-center gap-space-3 press-tint px-space-3 py-space-2 text-start text-tx select-none",
+          "group grid min-h-control-lg grid-cols-(--cols) items-center gap-items press-tint py-items text-start text-tx select-none",
       })}
       data-account-option="auto"
       data-menu-item
@@ -158,7 +158,7 @@
       type="button"
     >
       <span aria-hidden="true"></span>
-      <span data-slot="words" class="flex min-w-0 flex-col gap-space-1">
+      <span data-slot="words" class="flex min-w-0 flex-col gap-inside">
         <span class="type-label">{autoName}</span>
         {#if tool.auto.why}
           <span class="text-pretty text-tx-2 type-meta">{tool.auto.why}</span>
@@ -174,7 +174,7 @@
         aria-selected={tool.value === option.id}
         class={menuItemVariants({
           class:
-            "group grid min-h-control-lg w-full grid-cols-(--cols) items-center gap-space-3 press-tint px-space-3 py-space-2 text-start text-tx select-none",
+            "group grid min-h-control-lg grid-cols-(--cols) items-center gap-items press-tint py-items text-start text-tx select-none",
         })}
         data-account-option={option.id}
         data-menu-item
@@ -194,12 +194,12 @@
             <span
               data-account-chip-lead
               data-slot="dot"
-              class="size-space-2 flex-none rounded-pill bg-(--c)"
+              class="size-2 flex-none rounded-pill bg-(--c)"
               style:--c={option.color}
             ></span>
           {/if}
         </span>
-        <span data-slot="words" class="flex min-w-0 flex-col gap-space-1">
+        <span data-slot="words" class="flex min-w-0 flex-col gap-inside">
           <span class="min-w-0 group-disabled:opacity-50"
             ><AccountName account={nameFields(option)} row wrap /></span
           >

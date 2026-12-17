@@ -37,13 +37,13 @@
   {#key cell.row}
     <div
       data-slot="swap"
-      class="flex flex-wrap items-center gap-space-2 type-label motion-safe:animate-cell-swap motion-reduce:animate-fade-in motion-reduce:anim-dur-fast"
+      class="flex flex-wrap items-center gap-items type-label motion-safe:animate-cell-swap motion-reduce:animate-fade-in motion-reduce:anim-dur-fast"
     >
       {#if cell.plain}
         <span class="type-meta text-tx-2">{cell.text}</span>
       {:else if cell.text}
         {#if cell.icon === "spinner"}
-          <span class="mark-line inline-flex items-center gap-space-2">
+          <span class="mark-line inline-flex items-center mark-inside">
             <Spinner class="shrink-0" tone="muted" />
             <span data-slot="words">{cell.text}</span>
           </span>
@@ -110,7 +110,7 @@
       class={wellVariants({
         look: "code",
         class:
-          "mt-space-2 max-h-40 overflow-auto wrap-anywhere whitespace-pre-wrap",
+          "mt-items max-h-40 overflow-auto wrap-anywhere whitespace-pre-wrap",
       })}
       transition:unfold>{machine.binaryUpdate?.error ??
         "The machine did not say why."}</pre>

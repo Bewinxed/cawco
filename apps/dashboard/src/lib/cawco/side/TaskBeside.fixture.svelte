@@ -295,7 +295,7 @@
     />
   {:else if drawn}
     <FailedSurface onclose={() => putAway(VIEW)} {switcher} what="task">
-      <div class="p-space-3">
+      <div class="p-inset">
         <Alert variant="destructive">
           <AlertDescription>
             The project's folder is not on this machine.
@@ -317,7 +317,7 @@
     viewId={VIEW}
     visible
   >
-    <div class="h-full overflow-y-auto p-space-4" data-slot="transcript">
+    <div class="h-full overflow-y-auto p-inset" data-slot="transcript">
       <MessageBody at="task-beside" source={REPLY} />
     </div>
   </SideSplit>

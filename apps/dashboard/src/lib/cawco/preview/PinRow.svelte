@@ -95,7 +95,7 @@
     aria-current={chosen || undefined}
     data-focused={focused || undefined}
     data-moved={gone || undefined}
-    class="press-tint flex min-h-control-lg w-full items-start gap-space-2 rounded-sm border-none bg-transparent px-space-2 py-space-2 text-start focus-fill aria-current:not-focus-visible:outline-1 aria-current:not-focus-visible:-outline-offset-1 aria-current:not-focus-visible:outline-ui-2 aria-current:not-focus-visible:outline-solid"
+    class="press-tint flex min-h-control-lg w-full items-start gap-items rounded-sm border-none bg-transparent py-items text-start focus-fill aria-current:not-focus-visible:outline-1 aria-current:not-focus-visible:-outline-offset-1 aria-current:not-focus-visible:outline-ui-2 aria-current:not-focus-visible:outline-solid"
     data-pin-row={pin.number}
     onblur={() => onhover(null)}
     onclick={(event) => onopen(pin.id, event.detail === 0 ? "key" : "pointer")}
@@ -119,7 +119,7 @@
       {#if need === "live"}<span class="sr-only">{said.working}</span>{/if}
     </span>
     <span class="flex min-w-0 flex-1 flex-col">
-      <span class="flex min-w-0 items-baseline gap-space-2" data-line="place">
+      <span class="flex min-w-0 items-baseline gap-items" data-line="place">
         <span
           data-slot="title"
           class={[
@@ -142,7 +142,7 @@
         <span
           data-line="words"
           class={[
-            "mt-space-1 line-clamp-2 text-pretty wrap-anywhere type-body",
+            "mt-inside line-clamp-2 text-pretty wrap-anywhere type-body",
             "text-tx",
           ]}
           >{#each segments(wordsOf(pin, firstWords, marked), marked) as part, at (at)}{#if part.hit}<mark
@@ -152,10 +152,7 @@
       {/if}
       {#if attached.length > 0}
         <!-- mark-line: a strip of thumbs and one count, no words beside a mark -->
-        <span
-          class="mt-space-1 flex items-center gap-space-1"
-          data-attach-strip
-        >
+        <span class="mt-inside flex items-center gap-inside" data-attach-strip>
           {#each attached.slice(0, STRIP) as one (one.ref)}
             {#if one.kind === "image"}
               <img
@@ -192,7 +189,7 @@
       {#if back?.kind === "notSent"}
         <span
           class={[
-            "mt-space-1 line-clamp-2 text-pretty wrap-anywhere type-meta",
+            "mt-inside line-clamp-2 text-pretty wrap-anywhere type-meta",
             "text-danger",
           ]}
           data-line="back"
@@ -200,7 +197,7 @@
         >
       {:else if back?.kind === "held"}
         <span
-          class={["mt-space-1 type-meta", "text-tx-2"]}
+          class={["mt-inside type-meta", "text-tx-2"]}
           data-line="back"
           data-held="">{said.unsent}</span
         >
@@ -208,7 +205,7 @@
         {@const Speaker = back.by === "agent" ? IconAgent : IconUser}
         <span
           class={[
-            "mt-space-1 flex min-w-0 items-center gap-space-1 mark-line type-meta",
+            "mt-inside flex min-w-0 items-center gap-inside mark-line type-meta",
             back.unread ? "text-tx" : "text-tx-2",
           ]}
           data-line="back"
@@ -225,7 +222,7 @@
             data-speaker={back.by}><Speaker class="size-icon-16" /></span
           ><span class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
             >{#if back.unread}<span
-                class="me-space-3 font-medium text-needs"
+                class="me-items font-medium text-needs"
                 data-slot="new-answer">{said.newAnswer}</span
               >{/if}{#each segments(marked.length > 0 ? aroundHit(back.text, marked) : back.text, marked) as part, at (at)}{#if part.hit}<mark
                   class="rounded-xs bg-highlight text-inherit">{part.text}</mark
@@ -237,7 +234,7 @@
   </button>
   {#if back?.kind === "notSent"}
     <!-- Try again, one press, on a desk and under a finger alike. -->
-    <div class="flex justify-end px-space-2 pb-space-1">
+    <div class="flex justify-end px-inset pb-inside">
       <Button
         aria-label={said.retryComment(pin.number)}
         data-slot="pin-retry"
@@ -253,7 +250,7 @@
   {/if}
   {#if !coarse.current}
     <span
-      class="absolute end-space-1 top-space-1 opacity-0 transition-opacity duration-(--duration-fast) ease-out group-focus-within/row:opacity-100 group-hover/row:opacity-100"
+      class="absolute end-inside top-inside opacity-0 transition-opacity duration-(--duration-fast) ease-out group-focus-within/row:opacity-100 group-hover/row:opacity-100"
     >
       <Button
         aria-label={pin.resolvedAt ? said.reopen : said.resolve}

@@ -274,7 +274,7 @@
       node,
       () => ({
         position: "absolute",
-        inset: "var(--spacing-space-3) var(--spacing-space-3) auto",
+        inset: "var(--spacing-groups) var(--spacing-groups) auto",
       }),
       {
         duration: dur("--duration-fast"),
@@ -300,7 +300,7 @@
     <!-- Over a row of chips (`above`, the base): at its chip, pulled back inside
          the row's end, and raised by --rise over whatever stands on the row
          between them. Beside a list (`right`): level with its row, pulled back
-         inside the viewport by its own height (the 100%), --spacing-space-2
+         inside the viewport by its own height (the 100%), 8px
          clear of either edge; it grows from its row's centre, which is --origin
          under the row's top (--y) wherever the panel's own top (--top) ends up;
          standing over its trigger (`edge` bottom), from its own bottom edge.
@@ -311,15 +311,15 @@
         look: "float",
         flush: true,
         class:
-          "pointer-events-auto absolute start-0 bottom-(--panel-bottom) z-2 w-max origin-(--panel-origin-above) translate-x-(--panel-x) side-right:fixed side-right:start-(--x) side-right:top-0 side-right:bottom-auto side-right:z-(--layer-float) side-right:origin-(--panel-origin-right) side-right:translate-x-0 side-right:translate-y-(--top) motion-safe:data-gliding:transition-[translate] motion-safe:data-gliding:duration-(--duration-base) motion-safe:data-gliding:ease-drawer side-above:after:absolute side-above:after:inset-x-0 side-above:after:top-full side-above:after:h-space-1 side-right:after:absolute side-right:after:inset-y-0 side-right:after:end-full side-right:after:w-space-1",
+          "pointer-events-auto absolute start-0 bottom-(--panel-bottom) z-2 w-max origin-(--panel-origin-above) translate-x-(--panel-x) side-right:fixed side-right:start-(--x) side-right:top-0 side-right:bottom-auto side-right:z-(--layer-float) side-right:origin-(--panel-origin-right) side-right:translate-x-0 side-right:translate-y-(--top) motion-safe:data-gliding:transition-[translate] motion-safe:data-gliding:duration-(--duration-base) motion-safe:data-gliding:ease-drawer side-above:after:absolute side-above:after:inset-x-0 side-above:after:top-full side-above:after:h-1 side-right:after:absolute side-right:after:inset-y-0 side-right:after:end-full side-right:after:w-1",
       })}
       data-gliding={gliding || undefined}
       data-side={side}
-      style:--panel-bottom={"calc(100% + var(--spacing-space-1) + var(--rise, 0px))"}
+      style:--panel-bottom={"calc(100% + var(--spacing) + var(--rise, 0px))"}
       style:--panel-origin-above="var(--origin) 100%"
       style:--panel-origin-right="0 calc(var(--y) + {growsFrom} - var(--top))"
       style:--panel-x="max(0px, min(var(--x), calc(var(--span) - 100%)))"
-      style:--top={"clamp(var(--spacing-space-2), var(--y), calc(100dvh - 100% - var(--spacing-space-2)))"}
+      style:--top={"clamp(var(--spacing-items), var(--y), calc(100dvh - 100% - var(--spacing-items)))"}
       onintroend={() => {
         entered = true;
       }}
@@ -337,11 +337,11 @@
            watches this box) does not resize what it is watching. -->
       <div
         class={[
-          "relative grid w-max max-w-(--cell-max) max-h-hover-room py-space-3",
+          "relative grid w-max max-w-(--cell-max) max-h-hover-room py-items",
           fit
             ? "grid-rows-1 overflow-clip"
             : "overflow-y-auto overscroll-contain",
-          !flush && "px-space-3",
+          !flush && "px-inset",
         ]}
         style:--cell-max={"calc(min(calc(var(--spacing) * 110), var(--span, calc(var(--spacing) * 110))) - 2 * var(--border-w))"}
       >

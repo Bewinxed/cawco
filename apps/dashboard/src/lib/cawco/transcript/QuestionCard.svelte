@@ -266,7 +266,7 @@
 <section
   class={elevatedVariants({
     look: "panel",
-    class: "mt-space-4 ms-x-rail py-space-3 pe-space-3 ps-hitl-start",
+    class: "mt-groups ms-x-rail py-items pe-inset ps-hitl-start",
   })}
   data-slot="hitl"
   aria-label="Question from {asker}"
@@ -277,7 +277,7 @@
        cell, the title at the text column, the state's word said to a screen
        reader. The glyph cell is one grid cell, so the outgoing glyph and the
        incoming one cross-fade in place. -->
-  <h2 class="rail-line type-label text-tx mb-space-2">
+  <h2 class="rail-line type-label text-tx mb-items">
     <span data-slot="rail-cell" class="rail-cell inline-grid">
       {#key stateKey}
         <span
@@ -305,7 +305,7 @@
   {#each questions as q, index (index)}
     <p
       data-slot="lede"
-      class="rail-hang type-body text-tx mb-space-2 max-w-measure"
+      class="rail-hang type-body text-tx mb-items max-w-measure"
     >
       {q.question}
     </p>
@@ -317,7 +317,7 @@
     <div
       data-slot="qopts"
       class={chipsVariants({
-        class: "rail-hang relative mt-space-1 mb-space-2",
+        class: "rail-hang relative mt-inside mb-items",
       })}
     >
       {#each settled ? [] : q.options as opt, i (i)}
@@ -344,7 +344,7 @@
     </div>
     {#if otherText(q)}
       <p
-        class="rail-hang type-body text-tx max-w-measure flex gap-space-2 items-baseline"
+        class="rail-hang type-body text-tx max-w-measure flex gap-items items-baseline"
         in:crossIn
       >
         <span class="type-label uppercase tracking-caps text-tx-2 flex-none"
@@ -356,7 +356,7 @@
 
   {#if freeform}
     <p
-      class="rail-hang type-body text-tx max-w-measure flex gap-space-2 items-baseline"
+      class="rail-hang type-body text-tx max-w-measure flex gap-items items-baseline"
       in:crossIn
     >
       <span class="type-label uppercase tracking-caps text-tx-2 flex-none"

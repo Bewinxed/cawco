@@ -2,8 +2,8 @@
   /**
    * One turn of a conversation, as the transcript draws it (MessageRow) and
    * a pin's thread does (PinCard): its place in the rhythm, a turn
-   * --spacing-space-4 under the one before, a later turn of the same speaker
-   * --spacing-space-2 under it, and the reader's later messages abutting their well
+   * 16px under the one before, a later turn of the same speaker
+   * 8px under it, and the reader's later messages abutting their well
    * (Well). What it holds is the caller's: the speaker line (Who), the
    * words, and for the reader the well around them. It imports nothing of
    * the transcript or the fleet, so an artifact's own tab can draw it.
@@ -37,9 +37,9 @@
   data-grouped={grouped || undefined}
   class={cn(
     "group/turn",
-    grouped ? "flow-root" : "mt-space-4",
-    grouped && (you ? "mt-0" : "mt-space-2"),
-    you && "relative turn-pad",
+    grouped ? "flow-root" : "mt-groups",
+    grouped && (you ? "mt-0" : "mt-items"),
+    you && "relative",
     extra
   )}
   {...rest}

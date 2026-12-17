@@ -7,7 +7,7 @@
    * (`ComposerDraft.add`). A session's composer and New session's first
    * prompt both carry it. Its box is the composer's control size,
    * `--spacing-control-md`, concentric with a shell inset by
-   * `--spacing-space-2` inside its 1px edge.
+   * `8px` inside its 1px edge.
    *
    * Where a session can draw (`ondraw`), Attach is a menu: Files and photos,
    * and Draw, which opens the composer's canvas (The pen's swipe: Draw is

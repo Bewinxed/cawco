@@ -148,7 +148,7 @@
        touch area. -->
   <div
     data-atts
-    class="flex flex-wrap gap-space-2 py-space-2 pointer-events-auto transition-fade-show group-data-drawing/dock:relative group-data-drawing/dock:z-2 group-data-asking/dock:opacity-0 group-data-asking/dock:invisible group-data-asking/dock:transition-fade-hide"
+    class="flex flex-wrap gap-items pointer-events-auto transition-fade-show group-data-drawing/dock:relative group-data-drawing/dock:z-2 group-data-asking/dock:opacity-0 group-data-asking/dock:invisible group-data-asking/dock:transition-fade-hide"
     transition:unfold
     {@attach reflow()}
   >

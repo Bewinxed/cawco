@@ -10,7 +10,7 @@
    * Start makes it (`start`).
    *
    * The well arrives as a transcript row does: its place opens, then its
-   * content fades up --spacing-space-2 into it.
+   * content fades up 8px into it.
    */
   import { accountsWords } from "@cawco/core/words/accounts";
   import type { TransitionConfig } from "svelte/transition";
@@ -66,7 +66,7 @@
   );
   const shown = $derived(phase === "waiting" || phase === "expired");
 
-  /** Its place opens (--duration-base), then what it holds fades up --spacing-space-2 (--duration-fast). */
+  /** Its place opens (--duration-base), then what it holds fades up 8px (--duration-fast). */
   function openPlace(node: HTMLElement): TransitionConfig {
     if (!motionOk.current) {
       return {
@@ -88,16 +88,16 @@
           return `height: ${p * height}px; overflow: hidden; opacity: 0`;
         }
         const p = easeOut((t - split) / (1 - split));
-        return `opacity: ${p}; transform: translateY(calc(var(--spacing-space-2) * ${1 - p}))`;
+        return `opacity: ${p}; transform: translateY(calc(var(--spacing-rise) * ${1 - p}))`;
       },
     };
   }
 </script>
 
-<div class="flex min-w-0 flex-col gap-space-2">
+<div class="flex min-w-0 flex-col gap-items">
   {#if flow?.phase === "signed-in"}
     <p
-      class="mark-line type-meta flex items-center gap-space-2 text-tx"
+      class="mark-line type-meta flex items-center mark-inside text-tx"
       role="status"
     >
       <LiveDot size="md" status="done" />
@@ -115,7 +115,7 @@
         data-dim={phase === "expired" || undefined}
         class={wellVariants({
           class:
-            "flex items-center px-space-4 transition-[opacity] duration-(--duration-base) ease-out data-dim:opacity-50",
+            "flex items-center px-inset transition-[opacity] duration-(--duration-base) ease-out data-dim:opacity-50",
         })}
         in:openPlace
       >
@@ -123,7 +123,7 @@
         <span
           data-slot="code"
           aria-hidden="true"
-          class="type-code liga-none flex select-all gap-space-3 tracking-caps text-tx"
+          class="type-code liga-none flex select-all gap-items tracking-caps text-tx"
         >
           {#each groups as group, at (at)}
             <span>{group}</span>
@@ -131,7 +131,7 @@
         </span>
       </div>
     {/if}
-    <div data-slot="row" class="flex flex-wrap items-center gap-space-2">
+    <div data-slot="row" class="flex flex-wrap items-center gap-items">
       {#if flow?.phase === "waiting"}
         <CopyButton size="sm" text={flow.code ?? ""} variant="neutral"
           >{words.copy}</CopyButton
@@ -167,7 +167,7 @@
       <p class="type-meta text-tx-2">{words.expired}</p>
     {:else if flow?.phase === "mismatch"}
       <p
-        class="mark-line type-meta flex items-start gap-space-1 text-caution"
+        class="mark-line type-meta flex items-start gap-inside text-caution"
         role="alert"
       >
         <span class="mark-cell"

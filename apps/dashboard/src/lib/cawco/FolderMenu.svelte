@@ -106,7 +106,7 @@
         <span>Customize</span>
       </ContextMenu.SubTrigger>
       <ContextMenu.SubContent pad="card" width="wide">
-        <div class="flex items-center justify-between pb-space-2 ps-space-1">
+        <div class="flex items-center justify-between pb-items ps-inside">
           <span class="type-label text-tx-2">Colour</span>
           {#if pickedHue !== undefined}
             <Button
@@ -120,14 +120,14 @@
         </div>
         <div
           data-slot="grid"
-          class="grid grid-cols-6 gap-space-2"
+          class="grid grid-cols-6 gap-items"
           {@attach highlight({ rows: "button", axis: "xy" })}
         >
           {#each HUES as hue (hue)}
             {@const on = folderPrefs.hue(cwd) === hue}
             <button
               aria-pressed={on}
-              class="select-none focus-halo flex size-space-8 items-center justify-center rounded-pill transition-colors
+              class="select-none focus-halo flex size-8 items-center justify-center rounded-pill transition-colors
                      duration-(--duration-fast)
                      aria-pressed:outline-solid aria-pressed:outline-2
                      aria-pressed:-outline-offset-2 aria-pressed:outline-tx"

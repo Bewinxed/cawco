@@ -358,7 +358,7 @@
     }
   }
   const head = sheetHeadVariants().head({
-    class: "gap-space-3 px-space-1 pt-space-1 pb-space-2",
+    class: "gap-items pb-items",
   });
   const readingMorph = morph({ on: ["data-why", "data-two"] });
   const pair = $derived(draft.continuation?.carry === "summary");
@@ -369,7 +369,7 @@
     {#if move.step}
       <div
         data-slot="back"
-        class="flex flex-none pt-sheet-room pb-space-2"
+        class="flex flex-none pt-sheet-room pb-items"
         inert={busy}
       >
         <Button data-vaul-no-drag onclick={back} size="sm" variant="ghost">
@@ -382,7 +382,7 @@
     <!-- A dialog keeps its one Close last on the head's line (DESIGN.md,
          the kit's LayerClose); in step 2 Back leads it. -->
     <div data-slot="head" class={head} inert={busy}>
-      <div class="flex min-w-0 items-center gap-space-3">
+      <div class="flex min-w-0 items-center gap-items">
         {#if move.step}
           {@render glass(I.IconChevronLeft, spawnWords.form.back, back, "Esc")}
         {/if}
@@ -400,13 +400,15 @@
   <div
     data-slot="body"
     class={[
-      "no-scrollbar kit-edge-fade-block group min-h-0 flex-initial overflow-auto",
+      // It runs to its surface's edges and pads back to the inset, so a lifted
+      // control's shadow falls inside its clip.
+      "-mx-inset px-inset no-scrollbar kit-edge-fade-block group min-h-0 flex-initial overflow-auto",
       sheet
-        ? "-mx-space-1 touch-pan-y overscroll-contain rounded-none bg-transparent px-space-1 pb-space-4"
-        : "rounded-lg px-space-1 pt-space-4 pb-space-6",
+        ? "touch-pan-y overscroll-contain rounded-none bg-transparent pb-groups"
+        : "rounded-lg py-groups",
       sheet && !move.step
         ? "pt-ns-body-top scroll-pt-ns-body-top head-fade-scroller"
-        : sheet && "pt-space-3",
+        : sheet && "pt-items",
     ]}
     data-stepped={move.step || undefined}
     data-vaul-no-drag
@@ -418,7 +420,7 @@
     <NsPopoverGroup {open}>
       <section
         data-slot="prompt-sec"
-        class="relative z-1 grid grid-cols-1 gap-space-2 motion-safe:animate-ns-sec"
+        class="relative z-1 grid grid-cols-1 gap-items motion-safe:animate-ns-sec"
       >
         <div class="group-data-stepped:hidden">
           <SectionHeader
@@ -447,7 +449,7 @@
             </div>
             <div
               data-slot="chips"
-              class="flex flex-wrap items-center gap-space-2 px-space-3 pt-space-2 pb-space-3 hit-gap-x-space-2 hit-gap-y-space-2 coarse:gap-y-space-4 coarse:hit-gap-y-space-4"
+              class="flex flex-wrap items-center gap-items px-inset pt-items pb-items hit-gap-x-items hit-gap-y-items coarse:gap-y-groups coarse:hit-gap-y-groups"
               inert={move.step}
             >
               {#if draft.fork}
@@ -462,7 +464,7 @@
                      restyled the whole list. -->
                 <div
                   data-slot="where"
-                  class="flex min-w-0 basis-full items-center gap-space-2 *:shrink-0 *:data-gives-way:min-w-0 *:data-gives-way:shrink max-phone:flex-wrap"
+                  class="flex min-w-0 basis-full items-center gap-items *:shrink-0 *:data-gives-way:min-w-0 *:data-gives-way:shrink max-phone:flex-wrap"
                 >
                   {@render fixed(
                     I.IconServerSquare,
@@ -490,7 +492,7 @@
                      restyled the whole list. -->
                 <div
                   data-slot="where"
-                  class="flex min-w-0 basis-full items-center gap-space-2 *:shrink-0 *:data-gives-way:min-w-0 *:data-gives-way:shrink max-phone:flex-wrap"
+                  class="flex min-w-0 basis-full items-center gap-items *:shrink-0 *:data-gives-way:min-w-0 *:data-gives-way:shrink max-phone:flex-wrap"
                 >
                   <MachinesChip
                     {...pop("machines")}
@@ -584,7 +586,7 @@
           {@attach readingMorph}
         >
           {#if reading === spawnWords.form.reading}
-            <span class="mark-line inline-flex items-center gap-space-2"
+            <span class="mark-line inline-flex items-center mark-inside"
               ><LiveDot /><span>{reading}</span></span
             >
           {:else}
@@ -594,11 +596,11 @@
         <MoveStep {move} />
       </section>
       <hr
-        class="mt-space-4 mb-0 mx-0 h-px border-0 bg-ui group-data-stepped:hidden"
+        class="mt-groups mb-0 mx-0 h-px border-0 bg-ui group-data-stepped:hidden"
       />
       <div
         data-slot="stack"
-        class="mt-space-4 grid gap-space-4 group-data-stepped:hidden"
+        class="mt-groups grid gap-groups group-data-stepped:hidden"
       >
         {#if move.choice.length > 0 && move.from}
           <div in:unfold|global out:unfold>
@@ -624,7 +626,7 @@
           runsOn={draft.runsOn}
         >
           <div
-            class="grid gap-space-2 motion-safe:animate-ns-sec"
+            class="grid gap-items motion-safe:animate-ns-sec"
             style:--delay={staggered(pair ? 2 : 1)}
           >
             <ModelSection
@@ -678,7 +680,7 @@
   </div>
   {#each notices as notice (notice.title)}
     <div
-      class="flex-none pt-space-2"
+      class="flex-none pt-items"
       data-slot="start-notice"
       data-vaul-no-drag
       in:unfold|global

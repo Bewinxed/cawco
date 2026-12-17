@@ -86,9 +86,8 @@
   <!-- No indent: each entry is a row of the panel, its tile in the one lead
        column, its words in the one text column, its ✕ at the one trailing
        edge. The heading and its explainer stand apart from the entries by
-       space as well as type: the head's own foot (`space-3`) and the first
-       entry's (`space-1`), 15px, against the 8px between two entries. -->
-  <div data-slot="entries" class="flex flex-col pb-space-2">
+       space as well as type. -->
+  <div data-slot="entries" class="flex flex-col pb-items">
     {#if todo.length > 0}
       <ul data-slot="list" class="m-0 flex list-none flex-col p-0">
         {#each todo as one (one.id)}
@@ -97,15 +96,12 @@
       </ul>
     {/if}
     {#if done.length > 0}
-      <!-- The toggle in the text column, its chevron's ink on the trailing
-           edge: it hangs past the edge by the kit's 1px transparent border,
-           its inline-end padding (the xs size's 1.5 spacing steps beside an
-           icon) and the chevron's side bearing (its stroke ends at 19.75 of
-           24 of the icon's box), so its box keeps its size and its ring
-           stands inside it (`ring="inset"`), clear of the list's clip. -->
+      <!-- The toggle in the text column, its chevron on the trailing edge and
+           its fill an item's room past it, its ring inside it
+           (`ring="inset"`), clear of the list's clip. -->
       <div
         data-slot="more"
-        class="flex justify-end ps-card-text pe-space-3 coarse:pb-space-1"
+        class="flex justify-end ps-card-text pe-inset coarse:pb-inside"
         data-flip
       >
         <!-- Open, it says so in its words and its flipped chevron, not in the
@@ -116,7 +112,7 @@
           data-toggle
           aria-controls="moved-done"
           aria-expanded={open}
-          class="-me-moved-logins-hang"
+          class="-me-items"
           ring="inset"
           expanded="unfilled"
           onclick={() => {

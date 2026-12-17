@@ -138,7 +138,7 @@
 >
   <LadderRoot data-slot="leaf">
     <PaneTabs {leaf} />
-    <div class="flex flex-col gap-space-2 px-space-6 pt-space-4">
+    <div class="flex flex-col gap-items px-inset pt-inset">
       <p class="m-0 type-body text-tx">
         The deploy to build-box finished, and all 14 checks passed.
       </p>

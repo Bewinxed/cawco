@@ -442,7 +442,7 @@
 </script>
 
 <div
-  class="relative min-h-(--frame-h) w-full p-space-4 contain-layout"
+  class="relative min-h-(--frame-h) w-full p-inset contain-layout"
   data-layer-frame
   style:--frame-h={`${FRAME_H[room]}px`}
 >

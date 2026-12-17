@@ -73,7 +73,7 @@
       value=""
     >
       {#snippet lead()}
-        <span aria-hidden="true" class="size-space-2" data-box></span>
+        <span aria-hidden="true" class="size-2" data-box></span>
       {/snippet}
     </PickRow>
   {/if}
@@ -117,7 +117,7 @@
       {#snippet lead()}
         <span
           aria-hidden="true"
-          class="size-space-2 rounded-pill bg-(--c)"
+          class="size-2 rounded-pill bg-(--c)"
           data-box
           style:--c={markColour(accountMark(account.hue))}
         ></span>

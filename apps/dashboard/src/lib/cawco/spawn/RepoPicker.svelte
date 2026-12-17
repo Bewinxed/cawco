@@ -976,7 +976,7 @@
   const PICKERS_REPO_ROWS_SLOT = "pickers:repo-rows";
 </script>
 
-<div data-slot="repo-picker" class="grid min-w-0 gap-space-2">
+<div data-slot="repo-picker" class="grid min-w-0 gap-items">
   <InputGroup.Root data-slot="location-section-field" height="lg">
     <InputGroup.Addon><Search /></InputGroup.Addon>
     <InputGroup.Input
@@ -1025,7 +1025,7 @@
           type="single"
         >
           <div
-            class="flex h-repo-picker-item min-w-0 flex-1 flex-wrap gap-x-space-1 overflow-clip"
+            class="flex h-repo-picker-item min-w-0 flex-1 flex-wrap gap-x-inside overflow-clip"
             {@attach frameSize(lineOf, (read) => {
               line = read;
             })}
@@ -1155,7 +1155,7 @@
     data-slot="repo-list"
     aria-busy={reading || undefined}
     aria-label={spawnWords.location.repositories}
-    class="@container/repos relative grid max-h-72 scrollbar-gutter-stable auto-rows-max grid-cols-(--repo-cols) content-start overflow-y-auto overscroll-contain motion-safe:transition-[grid-template-columns] motion-safe:duration-(--duration-slow) motion-safe:ease-in-out"
+    class="@container/repos relative -mx-items grid max-h-72 scrollbar-gutter-stable auto-rows-max grid-cols-(--repo-cols) content-start overflow-y-auto overscroll-contain motion-safe:transition-[grid-template-columns] motion-safe:duration-(--duration-slow) motion-safe:ease-in-out"
     id={`${uid}-list`}
     role="listbox"
     style:--repo-cols={REPO_COLS}
@@ -1238,7 +1238,7 @@
          rows are drawn. -->
     <span
       aria-hidden="true"
-      class="invisible col-start-4 row-start-1 grid h-0 overflow-hidden ps-space-3 pe-repo-end whitespace-nowrap type-meta num"
+      class="invisible col-start-4 row-start-1 grid h-0 overflow-hidden ps-items pe-repo-end whitespace-nowrap type-meta num"
       >{#each AGE_WIDEST as words (words)}<span class="col-start-1 row-start-1"
           >{words}</span
         >{/each}</span
@@ -1246,7 +1246,7 @@
     {#if !(rows.length || reading)}
       <p
         data-slot="repo-list-empty"
-        class="col-span-full m-0 py-space-4 text-pretty text-tx-2 type-meta"
+        class="col-span-full m-0 px-items py-groups text-pretty text-tx-2 type-meta"
         role="status"
       >
         {#if why}
@@ -1334,7 +1334,7 @@
   {/if}
   <span
     data-slot="updated"
-    class="col-start-4 ps-space-3 text-end whitespace-nowrap text-tx-2 type-meta num @max-sm/repos:row-start-2"
+    class="col-start-4 ps-items text-end whitespace-nowrap text-tx-2 type-meta num @max-sm/repos:row-start-2"
     ><MorphText
       text={look.repo ? formatAgeShort(Date.parse(look.repo.updatedAt)) : ""}
     /></span

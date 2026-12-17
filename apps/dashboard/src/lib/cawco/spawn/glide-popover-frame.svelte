@@ -81,10 +81,7 @@
   const still = () => undefined;
 </script>
 
-<div
-  class="relative min-h-(--frame-h) p-space-4"
-  style:--frame-h={`${height}px`}
->
+<div class="relative min-h-(--frame-h) p-inset" style:--frame-h={`${height}px`}>
   {#if which === "lifetime"}
     <LifetimeChip ephemeral={false} onchange={still} onlifetime={still} open />
   {:else if which === "project"}

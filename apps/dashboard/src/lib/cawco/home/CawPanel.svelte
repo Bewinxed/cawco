@@ -382,7 +382,7 @@
     <!-- mark-line: Caw stands above the words, not beside them -->
     <div
       data-slot="caw-panel-empty"
-      class="grid justify-items-center gap-items px-inset pt-space-6 pb-inset type-label text-tx-2 outline-off"
+      class="grid justify-items-center gap-items p-inset type-label text-tx-2 outline-off"
       data-flip
       role="status"
       tabindex="-1"

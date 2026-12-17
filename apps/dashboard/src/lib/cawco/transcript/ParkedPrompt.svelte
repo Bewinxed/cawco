@@ -346,7 +346,7 @@
   );
   /** The part classes every part of the card comes up with (Prompt's). */
   const PART =
-    "opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)";
+    "opacity-0 blur-(length:--spacing) transition-fade-blur motion-safe:translate-y-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)";
 </script>
 
 <!-- What the card hands its options to draw: each Option node, as the page's renderer draws it. -->
@@ -370,7 +370,7 @@
      whole inside that padding. -->
 <section
   aria-label={title}
-  class="group/hitl @container/parked flex max-h-pick-room flex-col pt-space-3"
+  class="group/hitl @container/parked flex max-h-pick-room flex-col"
   data-prompt-shown={shown || undefined}
   data-slot="hitl"
   data-parked={item.kind}
@@ -380,7 +380,7 @@
 >
   <h2
     class={[
-      "flex items-center gap-space-2 px-space-3 mark-line type-label text-tx",
+      "flex items-center gap-inside px-inset pt-inset mark-line type-label text-tx [&>[data-slot=glyph]]:mark-room",
       PART,
     ]}
     style:--part-delay={staggered(0)}
@@ -407,7 +407,7 @@
       <Button
         aria-label="Minimize"
         class={[
-          "hitbox pointer-coarse:hitbox:touch-area -my-space-1 flex-none",
+          "hitbox pointer-coarse:hitbox:touch-area -my-inside flex-none",
           !(place && place.of > 1) && "ms-auto",
         ]}
         data-box
@@ -425,7 +425,7 @@
 
   <div
     class={[
-      "kit-edge-fade-block relative min-h-0 min-w-0 flex-auto overflow-y-auto overscroll-contain px-space-3 pt-space-2 pb-space-3",
+      "kit-edge-fade-block relative min-h-0 min-w-0 flex-auto overflow-y-auto overscroll-contain px-inset py-groups",
       PART,
     ]}
     data-slot="body"
@@ -461,24 +461,24 @@
        Answer. -->
   {#if hasFoot}
     <div
-      class={["flex-none px-space-3 pb-space-3", PART]}
+      class={["flex-none px-inset pb-groups", PART]}
       data-slot="foot"
       style:--part-delay={staggered(2)}
     >
       {#if elsewhere}
         <p
-          class="mb-space-2 text-tx-2 type-meta"
+          class="mb-items text-tx-2 type-meta"
           data-slot="elsewhere"
           role="status"
         >
           {elsewhere}
         </p>
       {:else if refused}
-        <p class="mb-space-2 text-danger type-meta" role="alert">
+        <p class="mb-items text-danger type-meta" role="alert">
           {NOT_KEPT[writing](refused)}
         </p>
       {/if}
-      <div class="flex min-w-0 flex-wrap items-center gap-space-2">
+      <div class="flex min-w-0 flex-wrap items-center gap-items">
         {#if item.kind === "directions"}
           {#if !otherOpen}
             <div
@@ -500,7 +500,7 @@
           <!-- His own words in place of a pick: the question card's Other,
                its chip and its line in one row. -->
           <div
-            class="flex min-h-control-md min-w-0 flex-auto items-center gap-space-2"
+            class="flex min-h-control-md min-w-0 flex-auto items-center gap-items"
             data-slot="other"
           >
             <OptionGroup

@@ -366,7 +366,7 @@
          lead column. No action: nothing here starts the work that fills it
          (a forget does, from a project's menu). -->
         <div
-          class="mark-line grid grid-cols-(--narrow-cols) items-center gap-x-space-3 gap-y-space-1 py-space-3"
+          class="mark-line grid grid-cols-(--narrow-cols) items-center gap-x-items gap-y-inside py-items"
           data-forgotten-none
           style:--narrow-cols={COLUMNS_NARROW}
         >
@@ -382,7 +382,7 @@
         </div>
       {:else}
         <ul
-          class="m-0 grid list-none grid-cols-(--wide-cols) gap-x-space-3 p-0 @max-desk/forgotten:grid-cols-(--narrow-cols)"
+          class="m-0 grid list-none grid-cols-(--wide-cols) gap-x-items p-0 @max-desk/forgotten:grid-cols-(--narrow-cols)"
           style:--wide-cols={COLUMNS}
           style:--narrow-cols={COLUMNS_NARROW}
           {@attach reflow()}
@@ -392,7 +392,7 @@
            reader hears each cell's own words instead. -->
           <li
             aria-hidden="true"
-            class="col-span-full grid grid-cols-subgrid border-b border-ui py-space-2 type-label tracking-caps text-tx-2 uppercase @max-desk/forgotten:hidden"
+            class="col-span-full grid grid-cols-subgrid border-b border-ui py-items type-label tracking-caps text-tx-2 uppercase @max-desk/forgotten:hidden"
             data-forgotten-heads
           >
             <span class="col-start-2">{projectEndWords.headProject}</span>
@@ -415,11 +415,11 @@
               >
                 <div
                   data-slot="row"
-                  class="mark-line col-span-full grid min-h-control-lg grid-cols-subgrid items-center gap-y-space-1 py-space-1 @max-desk/forgotten:py-space-2"
+                  class="mark-line col-span-full grid min-h-control-lg grid-cols-subgrid items-center gap-y-inside py-inside @max-desk/forgotten:py-items"
                 >
                   <span
                     data-slot="mark"
-                    class="grid place-items-center self-center text-caution @max-desk/forgotten:row-span-3 @max-desk/forgotten:self-start @max-desk/forgotten:pt-space-2"
+                    class="grid place-items-center self-center text-caution @max-desk/forgotten:row-span-3 @max-desk/forgotten:self-start @max-desk/forgotten:pt-items"
                     data-box
                   >
                     <IconWarningTriangle
@@ -443,7 +443,7 @@
                         title={one.name}>{one.name}</span
                       >
                       <span
-                        class="mt-space-1 block type-meta text-pretty text-tx-2"
+                        class="mt-inside block type-meta text-pretty text-tx-2"
                         data-slot="detail"
                         >{projectTrashWords.heldProjectGone(one.name)}</span
                       >
@@ -463,7 +463,7 @@
                   <div
                     data-box
                     data-slot="actions"
-                    class="flex items-center justify-end gap-space-2 @max-desk/forgotten:col-start-2 @max-desk/forgotten:justify-start"
+                    class="flex items-center justify-end gap-items @max-desk/forgotten:col-start-2 @max-desk/forgotten:justify-start"
                   >
                     <Button
                       aria-label={projectTrashWords.heldRetryOne(one.name)}
@@ -500,7 +500,7 @@
                  scrolls in its own place. -->
                 <ul
                   aria-label={projectTrashWords.heldListLabel(one.name)}
-                  class="col-start-2 -col-end-1 m-0 grid max-h-48 list-none gap-space-1 overflow-y-auto p-0 pb-space-2 type-meta break-words text-tx-2"
+                  class="col-start-2 -col-end-1 m-0 grid max-h-48 list-none gap-inside overflow-y-auto p-0 pb-items type-meta break-words text-tx-2"
                   data-slot="held"
                 >
                   {#each one.rows as row, at (at)}
@@ -510,7 +510,7 @@
                 <AskHere
                   {asker}
                   at={item.key}
-                  class="col-span-full pb-space-2"
+                  class="col-span-full pb-items"
                   indent="var(--spacing-row-text)"
                 />
               </li>
@@ -531,11 +531,11 @@
               >
                 <div
                   data-slot="row"
-                  class="mark-line col-span-full grid min-h-control-lg grid-cols-subgrid items-center gap-y-space-1 py-space-1 @max-desk/forgotten:py-space-2"
+                  class="mark-line col-span-full grid min-h-control-lg grid-cols-subgrid items-center gap-y-inside py-inside @max-desk/forgotten:py-items"
                 >
                   <span
                     data-slot="mark"
-                    class="grid place-items-center self-center text-tx-2 @max-desk/forgotten:row-span-3 @max-desk/forgotten:self-start @max-desk/forgotten:pt-space-2"
+                    class="grid place-items-center self-center text-tx-2 @max-desk/forgotten:row-span-3 @max-desk/forgotten:self-start @max-desk/forgotten:pt-items"
                     data-box
                   >
                     <IconFolder aria-hidden="true" class="size-icon-16" />
@@ -584,14 +584,14 @@
                       <!-- It wraps rather than cut: its end ("files changed …")
                      is often all that tells two stubs apart. -->
                       <span
-                        class="mt-space-1 block type-meta text-pretty text-tx-2"
+                        class="mt-inside block type-meta text-pretty text-tx-2"
                         data-slot="detail"
                         title={detailOf(one)}>{detailOf(one)}</span
                       >
                     {/if}
                     {#if one.brings.tasksIn}
                       <span
-                        class="mt-space-1 block overflow-clip type-meta text-ellipsis whitespace-nowrap text-tx-2"
+                        class="mt-inside block overflow-clip type-meta text-ellipsis whitespace-nowrap text-tx-2"
                         >{projectEndWords.tasksIn(
                           one.brings.tasksIn.name,
                           one.brings.tasksIn.tasks
@@ -615,7 +615,7 @@
                   <div
                     data-box
                     data-slot="actions"
-                    class="flex items-center justify-end gap-space-2 @max-desk/forgotten:col-start-2 @max-desk/forgotten:justify-start"
+                    class="flex items-center justify-end gap-items @max-desk/forgotten:col-start-2 @max-desk/forgotten:justify-start"
                   >
                     <Button
                       aria-label={projectEndWords.bringBackOne(rowName(one))}
@@ -660,7 +660,7 @@
                 <AskHere
                   {asker}
                   at={keyOf(one)}
-                  class="col-span-full pb-space-2"
+                  class="col-span-full pb-items"
                   indent="var(--spacing-row-text)"
                 >
                   <!-- The same choice as a live project's delete, said the same:

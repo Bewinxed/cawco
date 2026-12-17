@@ -1,6 +1,7 @@
 <script lang="ts" module>
   /**
-   * Shared column tracks for every PickRow: leading inset, lead icon,
+   * Shared column tracks for every PickRow, whose fill stands a notch from
+   * its surface's edge: leading inset, lead icon,
    * gutter, body, optional force action, trailing check/dot, trailing inset.
    * Owned by the list once (`rows-grid`) and inherited via `row-cells`; in
    * a list that lays its rows out itself (ModelSection), each PickRow holds
@@ -8,10 +9,10 @@
    * whatever grid stands around it and lays out in one column with none.
    */
   export const PICK_ROW_COLS =
-    "var(--spacing-space-3) var(--spacing-icon-16) var(--spacing-space-3) minmax(0, 1fr) auto var(--spacing-icon-16) var(--spacing-space-3)";
+    "calc(var(--inset) - var(--spacing)) var(--spacing-icon-16) var(--spacing-items) minmax(0, 1fr) auto var(--spacing-icon-16) calc(var(--inset) - var(--spacing))";
   /** The same tracks with the lead's mark and its gap closed to nothing: a list whose marks would all be one. */
   export const PICK_ROW_COLS_UNLED =
-    "var(--spacing-space-3) 0px 0px minmax(0, 1fr) auto var(--spacing-icon-16) var(--spacing-space-3)";
+    "calc(var(--inset) - var(--spacing)) 0px 0px minmax(0, 1fr) auto var(--spacing-icon-16) calc(var(--inset) - var(--spacing))";
 </script>
 
 <script lang="ts">
@@ -56,7 +57,7 @@
   <ContextMenu.RadioGroup aria-label={label} value={menu.value}>
     <div
       data-slot="list"
-      class="rows-grid gap-x-0 gap-y-space-1"
+      class="mx-inside rows-grid gap-x-0 gap-y-0"
       style:--row-cols={PICK_ROW_COLS}
     >
       {@render children()}
@@ -66,7 +67,7 @@
   <div
     data-slot="list"
     aria-label={label}
-    class="rows-grid gap-x-0 gap-y-space-1"
+    class="mx-inside rows-grid gap-x-0 gap-y-0"
     role="listbox"
     style:--row-cols={PICK_ROW_COLS}
   >

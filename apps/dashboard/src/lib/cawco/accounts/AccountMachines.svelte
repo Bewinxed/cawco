@@ -349,7 +349,7 @@
           : words.machines.openSignIn}
       {@const landedHere = claude ? landedOn(machine, "claude") : undefined}
       <li
-        class="col-span-full grid min-h-control-lg grid-cols-subgrid items-center gap-x-space-4 px-space-2 py-space-1 not-first:not-data-again:border-t not-first:not-data-again:border-t-ui"
+        class="col-span-full grid min-h-control-lg grid-cols-subgrid items-center gap-x-groups px-items py-inside not-first:not-data-again:border-t not-first:not-data-again:border-t-ui"
         data-again={again || undefined}
         data-flip
       >
@@ -366,12 +366,12 @@
         <!-- On a narrow screen a long word lets its button wrap under it,
              so the machine's name keeps its room. -->
         <span
-          class="flex min-w-0 flex-wrap items-center justify-end gap-x-space-3 gap-y-space-1"
+          class="flex min-w-0 flex-wrap items-center justify-end gap-x-items gap-y-inside"
         >
           {#if word !== "signed-in"}
             <span
               data-slot="machine-state"
-              class="mark-line inline-flex items-center gap-space-1 type-meta whitespace-nowrap text-tx-2 transition-[color] duration-(--duration-slow) ease-out state-mismatch:text-caution"
+              class="mark-line inline-flex items-center mark-inside type-meta whitespace-nowrap text-tx-2 transition-[color] duration-(--duration-slow) ease-out state-mismatch:text-caution"
               data-parked={parked ? "" : undefined}
               data-state={word}
             >
@@ -419,10 +419,10 @@
                 {#snippet trigger()}
                   {parked ? resume : verb}
                 {/snippet}
-                <div class="flex flex-col gap-space-3 p-space-2">
+                <div class="flex flex-col gap-items px-inset py-items">
                   <p
                     data-slot="title"
-                    class="flex items-baseline justify-between gap-space-3 type-label text-tx"
+                    class="flex items-baseline justify-between gap-items type-label text-tx"
                   >
                     <span class="truncate">{name}</span>
                     {#if place.codex}
@@ -457,7 +457,7 @@
                     {#if landedHere && flow.phase === "idle"}
                       <p
                         data-slot="landed"
-                        class="mark-line type-meta flex items-start gap-space-2 text-tx-2"
+                        class="mark-line type-meta flex items-start mark-inside text-tx-2"
                         role="status"
                       >
                         <LiveDot size="md" status="done" />
@@ -505,7 +505,7 @@
                put away, until it is opened and tried again. -->
           <p
             data-slot="refused"
-            class="col-span-full pb-space-2 type-meta text-danger"
+            class="col-span-full pb-items type-meta text-danger"
             data-flip
             role="alert"
           >
@@ -515,7 +515,7 @@
         {#if refusals.get(place.key)}
           <p
             data-slot="refused"
-            class="col-span-full pb-space-2 type-meta text-danger"
+            class="col-span-full pb-items type-meta text-danger"
             data-flip
             role="alert"
           >
@@ -524,7 +524,7 @@
         {/if}
       </li>
     {:else}
-      <li class="col-span-full px-space-4 py-space-3 type-meta text-tx-2">
+      <li class="col-span-full px-inset py-items type-meta text-tx-2">
         {words.machines.none}
       </li>
     {/each}

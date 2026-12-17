@@ -25,10 +25,10 @@
 <div
   data-slot="sidebar-end"
   class="contents"
-  style:--ask-indent="var(--spacing-space-1)"
-  style:--ask-end="var(--spacing-space-1)"
-  style:--fault-indent="var(--spacing-space-2)"
-  style:--fault-end="var(--spacing-space-2)"
+  style:--ask-indent="var(--spacing-inside)"
+  style:--ask-end="var(--spacing-inside)"
+  style:--fault-indent="var(--spacing-items)"
+  style:--fault-end="var(--spacing-items)"
 >
   <ProjectEndTray {at} {opener} {parks} {projectId} />
 </div>

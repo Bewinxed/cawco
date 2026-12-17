@@ -99,7 +99,7 @@
           <span data-slot="name" class="text-tx type-label">{card.name}</span>
           <span class="grid type-meta">
             <span class="text-tx-2">{card.description}</span>
-            <span class="mt-space-2 text-tx">
+            <span class="mt-items text-tx">
               {#if channels === null}
                 Not known
               {:else if found}
@@ -112,7 +112,7 @@
             </span>
             {#if card.channel === current}
               <span
-                class="mt-space-2 flex items-center gap-space-2 mark-line text-tx"
+                class="mt-items flex items-center mark-inside mark-line text-tx"
                 in:blur={{
                   duration: dur("--duration-slow"),
                   easing: easeOut,

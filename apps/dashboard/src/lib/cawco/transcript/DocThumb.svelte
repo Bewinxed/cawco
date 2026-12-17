@@ -51,7 +51,7 @@
   const BOX = wellVariants({
     flush: true,
     class:
-      "inline-flex items-center gap-space-2 h-12 w-full max-w-64 ps-space-2 pe-space-3 text-tx text-start motion-safe:transition-[background-color,transform] motion-safe:duration-(--duration-fast) motion-safe:ease-out",
+      "inline-flex items-center gap-items h-12 w-full max-w-64 ps-items pe-inset text-tx text-start motion-safe:transition-[background-color,transform] motion-safe:duration-(--duration-fast) motion-safe:ease-out",
   });
 </script>
 
@@ -63,11 +63,11 @@
   >
     {#if uploading}
       <UploadRing
-        class="size-icon-16 m-space-1"
+        class="size-icon-16 m-inside"
         progress={file?.progress ?? 0}
       />
     {:else}
-      <Glyph class="size-icon-16 m-space-1" />
+      <Glyph class="size-icon-16 m-inside" />
     {/if}
   </span>
   <span data-slot="text" class="flex flex-col min-w-0">

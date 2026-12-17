@@ -222,7 +222,7 @@
   )}
 >
   {#if nothing}
-    <div class="px-space-4 py-space-6 group-data-compact/places:py-space-4">
+    <div class="px-inset">
       {#if fault?.retries}
         <EmptyState
           icon={IconSearch}
@@ -256,7 +256,7 @@
     <!-- A press on a filter or a place leaves the caret in the find field,
          so Enter steps on from where the press landed. -->
     <div
-      class="flex flex-none flex-wrap items-center gap-space-1 px-space-3 pt-space-2 pb-space-2"
+      class="flex flex-none flex-wrap items-center gap-inside px-inset pt-items pb-items"
       role="toolbar"
       aria-label={findInWords.whose}
     >
@@ -264,7 +264,7 @@
         {@const count = find.counts[one.value]}
         <button
           class={chipVariants({
-            class: "group/chip select-none gap-space-2",
+            class: "group/chip select-none gap-items",
           })}
           aria-pressed={find.whose === one.value}
           disabled={count === 0 && one.value !== "all"}
@@ -280,7 +280,7 @@
     </div>
     {#if fault}
       <p
-        class="m-0 flex flex-none flex-wrap items-baseline gap-x-space-2 px-space-4 pb-space-2 type-meta text-tx-2"
+        class="m-0 flex flex-none flex-wrap items-baseline gap-x-items px-inset pb-items type-meta text-tx-2"
         role="status"
       >
         <span>{fault.words}</span>
@@ -296,7 +296,7 @@
       </p>
     {/if}
     {#if waiting}
-      <div class="p-space-1 pt-0" aria-busy="true">
+      <div class="p-rows pt-0" aria-busy="true">
         <FindRowsBones
           typical={3}
           phone={compact}
@@ -310,7 +310,7 @@
            scrolls, as the find field names it. The listbox is as tall as
            its rows, up to the layer's cap (sizesToContent). -->
       <div
-        class="isolate flex min-h-0 flex-auto flex-col overflow-y-auto overscroll-contain p-space-1 pt-0"
+        class="isolate flex min-h-0 flex-auto flex-col overflow-y-auto overscroll-contain p-rows pt-0"
         aria-label={findInWords.places}
         id={placesId(find.viewId)}
         onmousedown={keepField}

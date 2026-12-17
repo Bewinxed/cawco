@@ -120,12 +120,12 @@
     <div
       class={elevatedVariants({
         look: "panel",
-        class: "flex w-full max-w-95 flex-col items-center gap-space-4",
+        class: "flex w-full max-w-95 flex-col items-center gap-groups",
       })}
       data-slot="passkey-qr-card"
     >
       <!-- Title with key icon. -->
-      <div class="mark-line flex items-center gap-space-2">
+      <div class="mark-line flex items-center gap-items">
         <span class="mark-cell">
           <IconKey class="size-icon-16 text-accent" />
         </span>

@@ -124,11 +124,11 @@
   }
 </script>
 
-<div data-slot="picker" class="@container flex flex-col gap-space-3">
+<div data-slot="picker" class="@container flex flex-col gap-items">
   <div
     data-slot="cards"
     aria-label={label}
-    class="grid grid-cols-2 gap-space-3 @max-phone:grid-cols-1"
+    class="grid grid-cols-2 gap-items @max-phone:grid-cols-1"
     role="radiogroup"
     bind:this={grid}
   >
@@ -140,7 +140,7 @@
           look: "inset",
           press: true,
           class:
-            "group flex min-w-0 flex-col gap-space-3 text-start aria-checked:edge-ink-accent aria-checked:bg-ui",
+            "group flex min-w-0 flex-col gap-items text-start aria-checked:edge-ink-accent aria-checked:bg-ui",
         })}
         data-slot="strategy-picker-card"
         aria-checked={checked}
@@ -165,19 +165,19 @@
       >
         <div
           data-slot="top"
-          class="flex min-h-control-md flex-wrap items-center gap-x-space-3 gap-y-space-2 px-space-1"
+          class="flex min-h-control-md flex-wrap items-center gap-x-items gap-y-items px-inside"
         >
           <span
             aria-hidden="true"
             class="grid size-icon-16 flex-none place-items-center rounded-pill border-2 border-tx-2 transition-[border-color] duration-(--duration-base) ease-out group-aria-checked:border-accent"
           >
             <span
-              class="size-space-2 scale-50 rounded-pill bg-accent opacity-0 transition-[scale,opacity] duration-(--duration-base) ease-out group-aria-checked:scale-100 group-aria-checked:opacity-100"
+              class="size-2 scale-50 rounded-pill bg-accent opacity-0 transition-[scale,opacity] duration-(--duration-base) ease-out group-aria-checked:scale-100 group-aria-checked:opacity-100"
             ></span>
           </span>
           <span
             data-slot="words"
-            class="type-label flex min-w-0 flex-auto flex-col gap-space-1 text-tx"
+            class="type-label flex min-w-0 flex-auto flex-col gap-inside text-tx"
           >
             {strategy.label}
             <small class="type-meta text-tx-2">{strategy.line}</small>
@@ -234,7 +234,7 @@
       {words.figureCut(shown.length, accounts.length)}
     </p>
   {/if}
-  <p class="mark-line type-meta flex items-center gap-space-2 text-tx-2">
+  <p class="mark-line type-meta flex items-center mark-inside text-tx-2">
     <IconSubagent class="size-icon-16" />
     <span>{words.forks}</span>
   </p>

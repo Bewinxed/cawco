@@ -47,7 +47,7 @@ export function recapIn(node: HTMLElement): TransitionConfig {
     easing: easeOut,
     css: (t) =>
       travel
-        ? `opacity: ${t}; transform: translateY(calc(var(--spacing-space-2) * ${1 - t}))`
+        ? `opacity: ${t}; transform: translateY(calc(var(--spacing-rise) * ${1 - t}))`
         : `opacity: ${t}`,
   };
 }

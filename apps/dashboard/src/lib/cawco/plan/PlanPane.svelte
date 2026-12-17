@@ -147,7 +147,7 @@
   aria-labelledby={titleId}
   class={floatingSurface({
     class:
-      "absolute start-0 end-0 bottom-plan-pane-plan-foot z-1 flex flex-col max-h-plan-room p-0 overflow-clip origin-bottom-right rtl:origin-bottom-left pointer-events-auto head-fade-scope",
+      "absolute start-0 end-0 bottom-full mb-items z-1 flex flex-col max-h-plan-room p-0 overflow-clip origin-bottom-right rtl:origin-bottom-left pointer-events-auto head-fade-scope",
   })}
   data-side="top"
   data-state="open"
@@ -164,7 +164,7 @@
   <HeadFade band="var(--spacing-control-lg)" tint="ground-here" />
   <header
     data-slot="plan-head"
-    class="absolute inset-x-0 top-0 z-2 flex h-control-lg items-center gap-space-2 pe-space-2 ps-space-4"
+    class="absolute inset-x-0 top-0 z-2 flex h-control-lg items-center gap-items pe-items ps-inset"
   >
     <h2 class="flex-auto min-w-0 m-0 truncate type-label text-tx" id={titleId}>
       {cardTitle}
@@ -177,7 +177,7 @@
   <div
     data-slot="body"
     bind:this={body}
-    class="kit-edge-fade-block flex-auto min-h-0 overflow-y-auto overscroll-contain touch-pan-y head-fade-scroller pbs-body-top pbe-space-4 px-space-4 flex flex-col gap-space-2"
+    class="kit-edge-fade-block flex-auto min-h-0 overflow-y-auto overscroll-contain touch-pan-y head-fade-scroller pbs-body-top pbe-inset px-inset flex flex-col gap-items"
     style:--more-px="0"
   >
     {#if todosOnly && plan?.taskId}
@@ -188,7 +188,7 @@
     {#if steps.length > 0}
       {#if stepsHeaded}
         <h3
-          class="m-0 type-body font-medium text-tx not-first:mbs-space-3 not-first:pbs-space-4 not-first:border-bs not-first:border-bs-ui"
+          class="m-0 type-body font-medium text-tx not-first:mbs-items not-first:pbs-groups not-first:border-bs not-first:border-bs-ui"
         >
           {planWords.steps}
         </h3>
@@ -199,7 +199,7 @@
     {#if showsTodos && plan?.taskId}
       {#if !todosOnly}
         <h3
-          class="m-0 type-body font-medium text-tx not-first:mbs-space-3 not-first:pbs-space-4 not-first:border-bs not-first:border-bs-ui"
+          class="m-0 type-body font-medium text-tx not-first:mbs-items not-first:pbs-groups not-first:border-bs not-first:border-bs-ui"
         >
           {planWords.todos}
           <span class="type-code text-tx-2">{plan.taskId}</span>

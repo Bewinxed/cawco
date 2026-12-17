@@ -193,7 +193,7 @@
       data-slot="dot"
       aria-hidden="true"
       class={[
-        "size-space-2 flex-none rounded-pill bg-(--c)",
+        "size-2 flex-none rounded-pill bg-(--c)",
         // An inherited account's dot drops its colour with its muted name.
         tone === "muted" && "opacity-70 grayscale",
       ]}

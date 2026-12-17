@@ -24,12 +24,12 @@
   const id = $props.id();
 </script>
 
-<div data-slot="gcp-place" class="@container/place mb-space-4 min-w-0">
+<div data-slot="gcp-place" class="@container/place mb-groups min-w-0">
   <div
-    class="grid min-w-0 grid-cols-(--place-cols) gap-space-3 @max-[28rem]/place:grid-cols-1"
+    class="grid min-w-0 grid-cols-(--place-cols) gap-items @max-[28rem]/place:grid-cols-1"
     style:--place-cols="minmax(0, 3fr) minmax(0, 2fr)"
   >
-    <div class="flex min-w-0 flex-col gap-space-2">
+    <div class="flex min-w-0 flex-col gap-inside">
       <label
         data-slot="place-label"
         class="type-label text-tx"
@@ -44,7 +44,7 @@
         bind:value={project}
       />
     </div>
-    <div class="flex min-w-0 flex-col gap-space-2">
+    <div class="flex min-w-0 flex-col gap-inside">
       <label
         data-slot="place-label"
         class="type-label text-tx"

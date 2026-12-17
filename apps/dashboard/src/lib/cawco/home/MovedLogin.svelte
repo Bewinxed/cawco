@@ -46,18 +46,15 @@
        to-do wraps under it when both don't fit. -->
   <span
     data-slot="sub"
-    class="flex min-w-0 flex-wrap items-baseline justify-between gap-x-space-2"
+    class="flex min-w-0 flex-wrap items-baseline justify-between gap-x-items"
   >
     <span data-slot="from" class="type-meta text-tx-2 wrap-anywhere"
       >{one.from}</span
     >
     {#if one.missing > 0}
-      <!-- Its chevron's ink ends on the panel's trailing edge: the link hangs
-           past it by the 12px chevron's side bearing (its stroke ends at 15.75
-           of 24). -->
       <a
         data-slot="todo"
-        class="mark-line me-moved-login-hang ms-auto inline-flex items-center gap-space-1 rounded-xs type-meta text-accent no-underline whitespace-nowrap transition-[opacity] duration-(--duration-fast) ease-out hover:text-accent active:opacity-72"
+        class="mark-line ms-auto inline-flex items-center gap-inside rounded-xs type-meta text-accent no-underline whitespace-nowrap transition-[opacity] duration-(--duration-fast) ease-out hover:text-accent active:opacity-72"
         href="/config/accounts/{one.account.id}"
         onclick={onchoose}
         ><span>Sign in on {plural(one.missing, "machine")}</span>
@@ -66,7 +63,7 @@
     {:else}
       <span
         data-slot="done"
-        class="mark-line ms-auto inline-flex items-center gap-space-1 type-meta text-tx-2 whitespace-nowrap"
+        class="mark-line ms-auto inline-flex items-center mark-inside type-meta text-tx-2 whitespace-nowrap"
         ><IconSuccess aria-hidden="true" class="size-icon-16" /><span
           >Signed in everywhere</span
         ></span

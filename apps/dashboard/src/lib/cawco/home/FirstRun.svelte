@@ -236,7 +236,7 @@
 {/snippet}
 
 {#snippet feedbackPick()}
-  <div class="flex min-w-0 flex-col gap-space-2">
+  <div class="flex min-w-0 flex-col gap-items">
     <p class="m-0 text-pretty text-tx type-body">
       {usabilityFeedbackWords.question}
     </p>
@@ -260,9 +260,9 @@
 
 <section
   aria-label={firstRunWords.title}
-  class="mx-auto flex w-full max-w-104 flex-col items-stretch gap-space-4"
+  class="mx-auto flex w-full max-w-104 flex-col items-stretch gap-groups"
 >
-  <figure class="m-0 flex flex-col items-center gap-space-2">
+  <figure class="m-0 flex flex-col items-center gap-items">
     <Caw
       next={["ready", "sleeping"]}
       present
@@ -280,7 +280,7 @@
   <div
     class={elevatedVariants({
       look: "panel",
-      class: "grid grid-cols-(--row-cols) gap-x-space-3",
+      class: "grid grid-cols-(--row-cols) gap-x-items",
     })}
     data-slot="first-run"
     style="--row-cols: var(--spacing-row-compact) minmax(0, 1fr)"
@@ -295,7 +295,7 @@
     <!-- biome-ignore-start lint/a11y/noRedundantRoles : WebKit drops a list's semantics once its markers are styled away (VoiceOver reads no list); these steps are still a numbered list. -->
     <ol
       data-slot="steps"
-      class="col-start-2 mx-0 mt-space-3 mb-0 grid list-none gap-space-3 p-0"
+      class="col-start-2 mx-0 mt-items mb-0 grid list-none gap-items p-0"
       role="list"
     >
       <!-- biome-ignore-end lint/a11y/noRedundantRoles: the list above -->
@@ -324,7 +324,7 @@
             >
           {/if}
           {#if one.body}
-            <div class="col-start-2 mt-space-1 min-w-0">
+            <div class="col-start-2 mt-inside min-w-0">
               {@render one.body()}
             </div>
           {/if}
@@ -332,7 +332,7 @@
             {@const act = one.act}
             <div
               data-slot="step-act"
-              class="col-start-2 mt-space-1 flex min-w-0 flex-wrap gap-space-2"
+              class="col-start-2 mt-inside flex min-w-0 flex-wrap gap-items"
               data-box
             >
               <Button

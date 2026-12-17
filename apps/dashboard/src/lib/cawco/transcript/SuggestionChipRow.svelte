@@ -52,7 +52,7 @@
       easing: easeOut,
       css: (t: number, u: number) =>
         motionOk.current
-          ? `opacity: ${t}; transform: translateY(calc(var(--spacing-space-2) * ${u})) scale(${0.96 + 0.04 * t})`
+          ? `opacity: ${t}; transform: translateY(calc(var(--spacing-rise) * ${u})) scale(${0.96 + 0.04 * t})`
           : `opacity: ${t}`,
     };
   }
@@ -73,7 +73,7 @@
   }
 </script>
 
-<div class="relative flex flex-nowrap items-center gap-space-2">
+<div class="relative flex flex-nowrap items-center gap-items">
   {#each chips as { candidate, noul }, i (candidate.id)}
     <!-- Tinted by confidence: `--conf` runs 0 → 1 across the shown range
          (noul 0.6 → 1), and the accent's share of the fill runs 8% → 32%
@@ -85,7 +85,7 @@
       class={chipVariants({
         variant: "tray",
         class:
-          "h-control-sm gap-space-2 max-w-full ps-space-2 pe-space-3 text-tx type-label whitespace-nowrap flex-none motion-safe:transition-suggest-chip before:bg-suggest-tint mark-line hit-edge-hair",
+          "h-control-sm gap-items max-w-full ps-items pe-inset text-tx type-label whitespace-nowrap flex-none motion-safe:transition-suggest-chip before:bg-suggest-tint mark-line hit-edge-hair",
       })}
       onclick={() => onchoose(candidate)}
       title={`Likely needed, ${Math.round(noul * 100)}%${candidate.description ? `\n${candidate.description}` : ""}`}
@@ -135,7 +135,7 @@
   {#if chips.length > 1}
     <span
       aria-hidden="true"
-      class="inline-flex items-center gap-space-1 text-tx-2 type-meta whitespace-nowrap flex-none pointer-events-auto coarse:hidden"
+      class="inline-flex items-center gap-inside text-tx-2 type-meta whitespace-nowrap flex-none pointer-events-auto coarse:hidden"
       ><KbdGroup keys="⇧ Tab" /> all</span
     >
   {/if}

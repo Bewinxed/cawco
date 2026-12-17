@@ -14,7 +14,7 @@
      (DESIGN.md, The 44 Touch Rule: `--hit-gap-x`, `--hit-gap-y`). -->
 <div
   aria-label={label}
-  class="flex flex-wrap gap-space-3 hit-gap-x-space-3 hit-gap-y-space-3"
+  class="flex flex-wrap gap-items hit-gap-x-items hit-gap-y-items"
   role="radiogroup"
 >
   {#each accountsWords.swatches as swatch (swatch.hue)}
@@ -22,14 +22,14 @@
     <button
       aria-checked={value === swatch.hue}
       aria-label={swatch.name}
-      class="hitbox pointer-coarse:hitbox:touch-area select-none size-space-6 rounded-sm bg-(--c) transition-[box-shadow,scale] duration-(--duration-fast) ease-out focus-halo aria-checked:shadow-(--swatch-on) pressable"
+      class="hitbox pointer-coarse:hitbox:touch-area select-none size-6 rounded-sm bg-(--c) transition-[box-shadow,scale] duration-(--duration-fast) ease-out focus-halo aria-checked:shadow-(--swatch-on) pressable"
       onclick={() => {
         value = swatch.hue;
       }}
       role="radio"
       type="button"
       style:--c={markColour(accountMark(swatch.hue))}
-      style:--swatch-on={"0 0 0 2px var(--ground), 0 0 0 var(--spacing-space-1) var(--c)"}
+      style:--swatch-on={"0 0 0 2px var(--ground), 0 0 0 var(--spacing) var(--c)"}
     ></button>
   {/each}
 </div>

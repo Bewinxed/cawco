@@ -604,7 +604,7 @@
      sheet by night). It fills the sheet from its top,
      clipped to the sheet's top corners, so what it holds meets the sheet's
      arc and draws no square edge under it; its head's room takes the
-     grabber's strip (space-3) above the bar band. Its corner is a pane's
+     grabber's strip (`items`) above the bar band. Its corner is a pane's
      (theme.css `--radius-pane`), beside the page and on the sheet's top
      alike, concentric with its head's glass. -->
 <section
@@ -639,7 +639,7 @@
        it stands on, from the first scroll; clear at rest and over a page
        in a frame, which names no timeline here. A soft edge (Apple's scroll
        edge effect, "soft" over a hard one's opaque band): the transcript's
-       own depth under its tabs (`--spacing-space-6`), its glass capsules
+       own depth under its tabs (24px), its glass capsules
        reading over what passes under them on their own material, and the
        page under the head's height still in view, never a head's height of
        it hidden (the owner, 2026-12-12: "there's too much fade at the top
@@ -652,7 +652,7 @@
     data-slot="side-head"
     data-fitted={all.length > 0 || undefined}
     data-placement={placement}
-    class="absolute inset-x-0 top-0 z-2 flex h-side-room items-center gap-inside px-bar-inset data-[placement=sheet]:pt-space-3 opacity-(--head-shown) hit-gap-x-inside coarse:data-fitted:gap-items coarse:data-fitted:hit-gap-x-items"
+    class="absolute inset-x-0 top-0 z-2 flex h-side-room items-center gap-inside px-items data-[placement=sheet]:pt-items opacity-(--head-shown) hit-gap-x-inside coarse:data-fitted:gap-items coarse:data-fitted:hit-gap-x-items"
     bind:this={head}
   >
     {#if placement === "sheet" && onclose}
@@ -676,7 +676,7 @@
       data-led={inLead.some((one) => stands(one.key)) || undefined}
       data-controlled={titleControl ? "" : undefined}
       data-switched={switcher && switcherAt === "start" ? "" : undefined}
-      class="-m-inside flex min-w-(--name-keeps) flex-1 items-center overflow-hidden p-inside ps-space-3 [&>*]:max-w-full data-led:me-0 data-led:flex-initial data-switched:ps-space-2 data-controlled:not-data-switched:ps-space-1"
+      class="-m-inside flex min-w-(--name-keeps) flex-1 items-center overflow-hidden p-inside ps-inset [&>*]:max-w-full data-led:me-0 data-led:flex-initial data-switched:ps-items data-controlled:not-data-switched:ps-inside"
       style:--name-keeps="{nameKeeps}px"
       bind:this={identity}
     >

@@ -1338,7 +1338,7 @@
        clips what it holds). -->
   <div
     bind:this={well}
-    class="relative grid flex-1 min-h-0 place-items-center overflow-hidden data-framed:content-start data-framed:justify-items-start data-framed:gap-space-3 data-framed:p-space-3 not-data-framed:not-data-fill:data-[form=phone]:p-space-4"
+    class="relative grid flex-1 min-h-0 place-items-center overflow-hidden data-framed:content-start data-framed:justify-items-start data-framed:gap-items data-framed:p-inset not-data-framed:not-data-fill:data-[form=phone]:p-inset"
     data-form={mine ? form : undefined}
     data-fill={handheld || undefined}
     data-framed={addressAtFoot || undefined}
@@ -1471,7 +1471,7 @@
               place="files:browser-wait"
             />
           </div>
-          <div class="relative px-space-6">
+          <div class="relative px-inset">
             <CoverState waiting={{ line: shown.line }} />
           </div>
         </div>
@@ -1485,7 +1485,7 @@
           class={elevatedVariants({
             look: "panel",
             class:
-              "absolute end-space-3 top-space-3 z-1 aspect-(--page-ratio) w-22 touch-none overflow-hidden rounded-xs edge-ink-tx-2 p-0",
+              "absolute end-inset top-inset z-1 aspect-(--page-ratio) w-22 touch-none overflow-hidden rounded-xs edge-ink-tx-2 p-0",
           })}
           data-slot="browser-overview"
           onkeydown={overviewKey}
@@ -1514,7 +1514,7 @@
       {#if driving && coarse.current && !addressAtFoot}
         <!-- On a desk's screen under a finger, Show keyboard floats at the
              screen's trailing foot. -->
-        <div class="absolute end-space-3 bottom-space-3 z-1 flex">
+        <div class="absolute end-inset bottom-inset z-1 flex">
           <BarGlass form="group">
             {@render keyboardKey()}
           </BarGlass>
@@ -1526,7 +1526,7 @@
            while the person drives its controls: Fit the page on the
            desktop layout, Reload page, and Show keyboard. -->
       <div
-        class="flex w-(--screen-w) min-w-0 items-center gap-space-2"
+        class="flex w-(--screen-w) min-w-0 items-center gap-items"
         data-slot="browser-foot"
         style:--screen-w="{screen.w}px"
         {@attach frameSize(
@@ -1599,7 +1599,7 @@
     {/if}
     {#if refusal}
       <div
-        class="absolute inset-x-0 bottom-0 p-space-3"
+        class="absolute inset-x-0 bottom-0 p-inset"
         data-slot="browser-refusal"
       >
         <Alert variant="destructive">
@@ -1627,24 +1627,24 @@
          under it, Show details last. It runs to the card's top under the
          head and takes its room on its own scroller. -->
     <div
-      class="absolute inset-0 z-1 grid place-items-center overflow-y-auto overscroll-contain px-space-4 pt-side-room pb-space-4 ground-here max-phone:px-space-3"
+      class="absolute inset-0 z-1 grid place-items-center overflow-y-auto overscroll-contain px-inset pt-side-room pb-inset ground-here"
       data-slot="browser-down"
       role="alert"
       transition:appear
     >
       <div class="flex w-full max-w-95 min-w-0 flex-col items-center">
-        <div class="mb-space-4 flex-none" data-slot="browser-down-caw">
+        <div class="mb-groups flex-none" data-slot="browser-down-caw">
           {@render animatedCaw({ again: false, head: false, size: CAW_SIZE })}
         </div>
         <h2 class="m-0 text-center text-balance text-tx type-title">
           {failed.title}
         </h2>
         <p
-          class="m-0 mt-space-1 text-center text-pretty text-tx-2 type-body wrap-anywhere"
+          class="m-0 mt-inside text-center text-pretty text-tx-2 type-body wrap-anywhere"
         >
           {failed.line}
         </p>
-        <div class="mt-space-4 flex flex-col items-center gap-space-2">
+        <div class="mt-groups flex flex-col items-center gap-items">
           {#if failed.again}
             <Button
               {primary}
@@ -1670,7 +1670,7 @@
           {/if}
         </div>
         {#if failed.details && details}
-          <div class="mt-space-3 w-full min-w-0">
+          <div class="mt-items w-full min-w-0">
             <FaultDetails details={failed.details} id={detailsId} />
           </div>
         {/if}
@@ -1681,7 +1681,7 @@
     <!-- Content under the stream, never a band over it: why this machine
          shows one page at a time. -->
     <p
-      class="m-0 flex-none px-space-3 py-space-2 text-tx-2 type-meta text-pretty"
+      class="m-0 flex-none px-inset py-items text-tx-2 type-meta text-pretty"
       data-slot="browser-local"
     >
       {browserWords.localLine}

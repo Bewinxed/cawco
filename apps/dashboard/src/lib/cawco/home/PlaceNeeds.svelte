@@ -56,7 +56,7 @@
 </script>
 
 <div
-  class="relative col-start-2 col-end-4 row-4 mt-space-1 flex min-w-0 flex-col gap-space-2"
+  class="relative col-start-2 col-end-4 row-4 mt-inside flex min-w-0 flex-col gap-items"
   data-slot="place-needs"
 >
   <p class="m-0 min-w-0 type-meta wrap-anywhere text-tx-2">
@@ -69,7 +69,7 @@
   {/if}
   <RowFault reason={refused} />
   {#if !open}
-    <div class="flex flex-wrap justify-end gap-space-2 coarse:gap-space-4">
+    <div class="flex flex-wrap justify-end gap-items coarse:gap-groups">
       {#if offer.anyway}
         {@const machineId = offer.anyway}
         <Button

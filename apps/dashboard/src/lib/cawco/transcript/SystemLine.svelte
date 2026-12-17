@@ -208,7 +208,7 @@
     <time
       data-slot="num"
       data-eat
-      class="flex-none ms-space-2 font-normal text-tx-2 num"
+      class="flex-none ms-items font-normal text-tx-2 num"
       datetime={eventAt.toISOString()}>{eventClock}</time
     >
   {/if}
@@ -242,7 +242,7 @@
         <Collapsible.Content>
           <!-- The report hangs at the text column under the line that opens
                it, and keeps MessageBody's own 74ch measure. -->
-          <div class="mt-space-3 rail-hang">
+          <div class="mt-items rail-hang">
             <MessageBody source={harness.body} />
           </div>
         </Collapsible.Content>
@@ -294,8 +294,7 @@
     <pre
       class={wellVariants({
         look: "code",
-        class:
-          "mt-space-2 ms-system-line-well-x overflow-x-auto whitespace-pre-wrap",
+        class: "mt-items ms-well-hang overflow-x-auto whitespace-pre-wrap",
       })}
       data-slot="well">{message?.content}</pre>
   </div>
@@ -317,7 +316,7 @@
     <span class="inline-flex max-w-full rail-line">
       {@render noteHead(returnRecapWords.noteKind)}
     </span>
-    <div class="mt-space-1 rail-hang">
+    <div class="mt-inside rail-hang">
       <RecapRecords instanceId={message?.instanceId ?? ""} {recap} />
     </div>
   </div>
@@ -334,7 +333,7 @@
     data-waiting={message?.state === "pending" || undefined}
   >
     <span
-      class="inline-flex max-w-full type-label text-tx-2 gap-space-2 items-baseline rail-line"
+      class="inline-flex max-w-full type-label text-tx-2 gap-items items-baseline rail-line"
     >
       <span data-slot="rail-cell" class="rail-cell"
         ><ResponseGlyph class="size-icon-16" /></span
@@ -364,14 +363,14 @@
     {#if message?.state === "failed" && message.metadata?.sendFailed}
       <p
         data-slot="reason"
-        class="mt-space-1 mb-0 type-meta text-danger rail-hang"
+        class="mt-inside mb-0 type-meta text-danger rail-hang"
       >
         {message.metadata.sendFailed}
       </p>
     {:else if openFailed}
       <p
         data-slot="reason"
-        class="mt-space-1 mb-0 type-meta text-danger rail-hang"
+        class="mt-inside mb-0 type-meta text-danger rail-hang"
       >
         {openFailed}
       </p>
@@ -397,7 +396,7 @@
       >
     </span>
     {#if message?.content}
-      <p class="mt-space-1 mb-0 type-meta text-tx-2 rail-hang">
+      <p class="mt-inside mb-0 type-meta text-tx-2 rail-hang">
         {message.content}
       </p>
     {/if}
@@ -415,7 +414,7 @@
         >{failTitle}</span
       >
     </span>
-    <p class="mt-space-1 mb-0 type-body whitespace-pre-wrap rail-hang">
+    <p class="mt-inside mb-0 type-body whitespace-pre-wrap rail-hang">
       {message?.content}
     </p>
   </div>
@@ -432,11 +431,11 @@
             class={wellVariants({
               look: "code",
               class:
-                "mt-space-2 ms-system-line-well-x overflow-x-auto whitespace-pre-wrap",
+                "mt-items ms-well-hang overflow-x-auto whitespace-pre-wrap",
             })}
             data-slot="well">{foldCommand}</pre>
         {:else if foldBody}
-          <div class="mt-space-3 rail-hang">
+          <div class="mt-items rail-hang">
             <MessageBody source={foldBody} />
           </div>
         {/if}

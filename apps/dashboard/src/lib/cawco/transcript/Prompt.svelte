@@ -667,7 +667,7 @@
    * inset. Seated in a thread, the thread's own pad is the inset (and the
    * body does not scroll, `bodyScroll`).
    */
-  const partInset = $derived(seated ? "" : "px-space-3");
+  const partInset = $derived(seated ? "" : "px-inset");
   /**
    * The body scrolls in the grown card alone, where its answer needs more
    * than the card's room (what is read gives way first), its edges fading
@@ -688,7 +688,7 @@
   const readScroll = $derived(
     seated
       ? ""
-      : "-mx-space-3 px-space-3 flex-initial! min-h-ask-read overflow-y-auto overscroll-contain kit-edge-fade-block"
+      : "-mx-inset px-inset flex-initial! min-h-ask-read overflow-y-auto overscroll-contain kit-edge-fade-block"
   );
   /**
    * The foot: one row of the card's answers on the card's inset, its two
@@ -699,18 +699,17 @@
    */
   const footRow = $derived([
     partInset,
-    "flex flex-none flex-wrap items-center justify-between gap-x-space-8 gap-y-space-2",
-    seated ? "pt-space-2" : "pb-space-3",
+    "flex flex-none flex-wrap items-center justify-between gap-x-groups gap-y-items",
+    seated ? "pt-items" : "pb-groups",
   ]);
   /**
    * The body's room above and below what it holds, inside its scroller, so
    * the first and last rows' rings and lifts draw whole in its clip: over
-   * it, the step under the title (`space-2`); under it, the card's one step
-   * (`space-3`), the room the foot stands off it by, or the card's padding
-   * under it when the card ends on its body. Seated in a thread, nothing
+   * it, a group's room under the title; under it the same, the room the foot
+   * stands off it by, or the card's padding when it ends on its body. Seated in a thread, nothing
    * clips and the title's own margin stands it off.
    */
-  const bodyFoot = $derived(seated ? "" : "pt-space-2 pb-space-3");
+  const bodyFoot = $derived(seated ? "" : "py-groups");
 
   /** A question the card turned to fades up where the last one stood; the card's first comes up with the card. */
   let turns = 0;
@@ -794,7 +793,7 @@
 <!-- The title: what asks, and who, with where it stands among the asks
      waiting when there are several ("2 of 3"): they come one at a time.
      The title, the body and the foot come up with the shape one after the
-     other, out of a `--spacing-space-1` blur as they fade and rise, and sink back
+     other, out of a 4px blur as they fade and rise, and sink back
      together as it folds, each a stagger after the one before (`--part`);
      the delay outranks the shorthand, which resets it. Tested in iOS 27.2
      Safari on 2026-10-23 with a ~1,000-character Bash command's card
@@ -805,8 +804,8 @@
   <h2
     class={[
       partInset,
-      seated && "mb-space-2",
-      "mark-line flex items-center gap-space-2 type-label text-tx opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
+      seated ? "mb-items" : "pt-inset",
+      "mark-line flex items-center gap-inside type-label text-tx opacity-0 blur-(length:--spacing) transition-fade-blur motion-safe:translate-y-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
     ]}
     style:--part-delay={staggered(0)}
   >
@@ -828,9 +827,9 @@
     {/snippet}
     <!-- What the conversation says of its connection stands in the ask's
          title, where the reader acts (pane-said.svelte.ts). -->
-    <span class="min-w-0 shrink-100">
+    <span class="min-w-0 shrink-100" data-box>
       <PaneSaidOver said={paneSaid(sessionsStore.session(pane) ?? undefined)}>
-        <span class="flex min-w-0 items-center gap-space-2">
+        <span class="flex min-w-0 items-center mark-inside">
           {@render head()}
         </span>
       </PaneSaidOver>
@@ -850,7 +849,7 @@
       <Button
         data-box
         aria-label="Minimize question"
-        class="hitbox pointer-coarse:hitbox:touch-area flex-none -my-space-1 ms-auto"
+        class="hitbox pointer-coarse:hitbox:touch-area flex-none -my-inside ms-auto"
         margin="beside-num"
         tone="muted"
         onclick={onminimize}
@@ -873,10 +872,7 @@
   data-prompt-shown={shown || undefined}
   data-slot="hitl"
   aria-label={cardLabel}
-  class={[
-    "group/hitl flex flex-col",
-    seated ? "pt-space-2" : "max-h-ask-room pt-space-3",
-  ]}
+  class={["group/hitl flex flex-col", seated ? "pt-items" : "max-h-ask-room"]}
   style:--ask-answer={needs.answer}
   style:--ask-read={needs.read}
   ontouchcancel={() => {
@@ -897,7 +893,7 @@
         partInset,
         bodyScroll,
         bodyFoot,
-        "relative flex flex-auto flex-col *:flex-none min-h-0 min-w-0 opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
+        "relative flex flex-auto flex-col *:flex-none min-h-0 min-w-0 opacity-0 blur-(length:--spacing) transition-fade-blur motion-safe:translate-y-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
       ]}
       bind:this={body}
       style:--part-delay={staggered(1)}
@@ -910,10 +906,7 @@
           {browserAsk.reason}
         </p>
       </div>
-      <p
-        data-slot="browser-meta"
-        class="mt-space-2 min-w-0 type-meta text-tx-2"
-      >
+      <p data-slot="browser-meta" class="mt-items min-w-0 type-meta text-tx-2">
         <!-- Broken only after its dots, never inside a label. -->
         <code
           data-slot="browser-origin"
@@ -926,7 +919,7 @@
       <Input
         data-other
         aria-label={askWords.yourAnswerTo(browserAsk.reason)}
-        class="mt-space-2"
+        class="mt-items"
         disabled={!answerable}
         oninput={(event) => writeOther(asked?.[0], event.currentTarget.value)}
         onkeydown={ownEnter}
@@ -935,7 +928,7 @@
       />
       <!-- What the answer reaches, before the person commits to it: the
            permission card's own line for that. -->
-      <p data-slot="detail" class="mt-space-2 type-body text-tx-2">
+      <p data-slot="detail" class="mt-items type-body text-tx-2">
         {askWords.browserHeld}
       </p>
     </div>
@@ -943,7 +936,7 @@
       data-slot="foot"
       class={[
         footRow,
-        "opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
+        "opacity-0 blur-(length:--spacing) transition-fade-blur motion-safe:translate-y-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
       ]}
       style:--part-delay={staggered(2)}
     >
@@ -1005,8 +998,8 @@
         partInset,
         bodyScroll,
         bodyFoot,
-        seated ? "coarse:pb-hit-reach" : "coarse:pb-space-4",
-        "relative flex flex-auto flex-col *:flex-none min-h-0 min-w-0 opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
+        seated && "coarse:pb-hit-reach",
+        "relative flex flex-auto flex-col *:flex-none min-h-0 min-w-0 opacity-0 blur-(length:--spacing) transition-fade-blur motion-safe:translate-y-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
       ]}
       bind:this={body}
       style:--part-delay={staggered(1)}
@@ -1034,8 +1027,8 @@
         {/if}
         <div
           class={[
-            "flex min-w-0 items-baseline justify-between gap-space-3",
-            q.context?.trim() && "mt-space-3",
+            "flex min-w-0 items-baseline justify-between gap-items",
+            q.context?.trim() && "mt-items",
           ]}
           {@attach turned}
         >
@@ -1075,7 +1068,7 @@
             <span class="block min-w-0"
               ><span
                 data-slot="opt-label"
-                class="flex min-w-0 flex-wrap items-baseline gap-x-space-2 wrap-anywhere text-pretty"
+                class="flex min-w-0 flex-wrap items-baseline gap-x-items wrap-anywhere text-pretty"
                 ><span class="min-w-0">{name}</span>{#if recommended}<Badge
                     variant="brand"
                     ><span>{decisionsWords.recommended}</span></Badge
@@ -1108,7 +1101,7 @@
           <Input
             data-open-answer
             aria-label={askWords.yourAnswerTo(q.question)}
-            class="mt-space-2"
+            class="mt-items"
             disabled={!answerable}
             oninput={(event) => writeOther(q, event.currentTarget.value)}
             onkeydown={ownEnter}
@@ -1127,7 +1120,7 @@
              kit's option draws it. The card only sets where it sits. -->
           <OptionGroup
             aria-labelledby="{claimId}-q{qi}"
-            class="mt-space-2"
+            class="mt-items"
             layout={list ? "list" : "chips"}
             multiple={q.multiSelect}
             onenter={goOn}
@@ -1166,7 +1159,7 @@
             <Input
               data-other
               aria-label={askWords.yourAnswerTo(q.question)}
-              class="mt-space-2"
+              class="mt-items"
               disabled={!answerable}
               oninput={(event) => writeOther(q, event.currentTarget.value)}
               onkeydown={otherKey}
@@ -1179,7 +1172,7 @@
       {/key}
       {#if onScreen}
         <Button
-          class="mt-space-2 self-start"
+          class="mt-items self-start"
           label={elementAskWords.answerOnScreen}
           onclick={() => openScreen(onScreen.artifact)}
           pending={opening}
@@ -1195,7 +1188,7 @@
       {#if presentation.detail}
         <p
           data-slot="detail"
-          class="mt-space-2 type-body text-tx-2 whitespace-pre-line wrap-anywhere text-pretty"
+          class="mt-items type-body text-tx-2 whitespace-pre-line wrap-anywhere text-pretty"
         >
           {presentation.detail}
         </p>
@@ -1211,7 +1204,7 @@
         data-slot="foot"
         class={[
           footRow,
-          "opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
+          "opacity-0 blur-(length:--spacing) transition-fade-blur motion-safe:translate-y-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
         ]}
         style:--part-delay={staggered(2)}
       >
@@ -1257,7 +1250,7 @@
         partInset,
         bodyScroll,
         bodyFoot,
-        "relative flex flex-auto flex-col *:flex-none min-h-0 min-w-0 opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
+        "relative flex flex-auto flex-col *:flex-none min-h-0 min-w-0 opacity-0 blur-(length:--spacing) transition-fade-blur motion-safe:translate-y-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
       ]}
       bind:this={body}
       style:--part-delay={staggered(1)}
@@ -1281,7 +1274,7 @@
       {#if presentation.detail}
         <p
           data-slot="detail"
-          class="mt-space-1 type-body text-tx-2 whitespace-pre-line"
+          class="mt-inside type-body text-tx-2 whitespace-pre-line"
         >
           {presentation.detail}
         </p>
@@ -1293,7 +1286,7 @@
           bind:this={read}
           data-slot="read"
           class={[
-            "mt-space-2 flex min-w-0 flex-col gap-space-3 *:flex-none",
+            "mt-items flex min-w-0 flex-col gap-items *:flex-none",
             readScroll,
           ]}
         >
@@ -1306,7 +1299,7 @@
               class={wellVariants({
                 look: "code",
                 pad: "line",
-                class: "group/cmd flex items-start gap-space-2",
+                class: "group/cmd flex items-start gap-items",
               })}
               data-open={commandOpen || undefined}
             >
@@ -1323,7 +1316,7 @@
                   aria-label={commandOpen
                     ? askWords.commandOnOneLine
                     : askWords.wholeCommand}
-                  class="hitbox pointer-coarse:hitbox:touch-area flex-none -my-space-1"
+                  class="hitbox pointer-coarse:hitbox:touch-area flex-none -my-inside"
                   tone="muted"
                   onclick={() => {
                     commandOpen = !commandOpen;
@@ -1341,7 +1334,7 @@
           {/if}
           <!-- The change itself, open and whole. -->
           {#if presentation.changes.length > 0}
-            <div class="flex flex-col gap-space-2">
+            <div class="flex flex-col gap-items">
               {#each presentation.changes as change, i (i)}
                 {@const sides = trimLeadingBlank(change.before, change.after)}
                 <DiffView
@@ -1357,7 +1350,7 @@
           <!-- What joins a starting set and what leaves it: the count's rows
            as tables, the hub's, never an agent's text (SetChangeTable). -->
           {#if presentation.setTables && presentation.setTables.length > 0}
-            <div class="flex flex-col gap-space-3">
+            <div class="flex flex-col gap-items">
               {#each presentation.setTables as table (table.change)}
                 <SetChangeTable
                   alone={presentation.setTables.length === 1}
@@ -1371,14 +1364,14 @@
           {#if presentation.fields.length > 0}
             <dl
               class={wellVariants({
-                class: "flex flex-col gap-space-2",
+                class: "flex flex-col gap-items",
               })}
             >
               {#each presentation.fields as field, i (`${i}:${field.key}`)}
                 {@const plan = field.key === PLAN_FIELD}
                 <div
                   data-slot="prompt-field"
-                  class="flex flex-col gap-space-1 min-w-0"
+                  class="flex flex-col gap-inside min-w-0"
                 >
                   <!-- A plan's key is the lede's "the plan": said to a screen
                    reader alone. -->
@@ -1413,15 +1406,15 @@
       data-slot="foot"
       class={[
         footRow,
-        "opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
+        "opacity-0 blur-(length:--spacing) transition-fade-blur motion-safe:translate-y-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
       ]}
       style:--part-delay={staggered(2)}
     >
       <!-- JOURNEY §Triage: the full row width sits between grant and
-           refusal. At --spacing-space-2 the two sat 7px apart, close enough that a
+           refusal. At 8px the two sat 7px apart, close enough that a
            hand aiming at Approve lands on Deny. The gap is unfillable on
            purpose — no third control belongs between a grant and a refusal
-           — and --spacing-space-8 is the floor it never falls below when the row is
+           — and 32px is the floor it never falls below when the row is
            narrow. -->
       <!-- The gate's two answers in the kit's button roles (DESIGN.md:
              one primary per surface, on the act the surface is for, every
@@ -1466,8 +1459,8 @@
         <!-- A clear break from the gate above: the scale's widest step
              (the row's gap and this), with no rule. The grant itself is
              code, in the code role. -->
-        <div class="basis-full mt-space-6">
-          <p class="type-body text-tx-2 mb-space-2 max-w-measure">
+        <div class="basis-full mt-groups">
+          <p class="type-body text-tx-2 mb-items max-w-measure">
             This would allow <code class="type-code">{rule.full}</code>
             for
             {rule.scope}, a wider grant than the request above.

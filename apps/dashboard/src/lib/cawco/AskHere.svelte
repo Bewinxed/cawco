@@ -126,7 +126,7 @@
   <section
     {...rest}
     aria-labelledby="{id}-title"
-    class={cn("min-w-0 py-space-1 ps-ask-indent-in pe-ask-end-in", className)}
+    class={cn("min-w-0 py-inside ps-ask-indent-in pe-ask-end-in", className)}
     data-ask={at}
     style:--ask-end-in={end}
     style:--ask-indent-in={indent}
@@ -136,7 +136,7 @@
     <div
       class={elevatedVariants({
         look: "inset",
-        class: "grid grid-cols-1 gap-space-2",
+        class: "grid grid-cols-1 gap-items",
       })}
       data-slot="tile"
     >
@@ -160,7 +160,7 @@
       {/if}
       {@render children?.()}
       <RowFault reason={failure} />
-      <div data-slot="actions" class="flex flex-wrap justify-end gap-space-2">
+      <div data-slot="actions" class="flex flex-wrap justify-end gap-items">
         <Button
           data-ask-cancel
           disabled={running}

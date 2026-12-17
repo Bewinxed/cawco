@@ -41,7 +41,7 @@
 
 {#if away}
   <ShellScreen
-    band="calc(var(--spacing-top-bar) + var(--spacing-space-8))"
+    band="calc(var(--spacing-top-bar) + var(--spacing) * 8)"
     railHidden
   />
 {:else}

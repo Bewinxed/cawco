@@ -115,7 +115,7 @@
       />
     </div>
     {#if project}
-      <div class="flex-none p-space-3" data-slot="caw-ask">
+      <div class="flex-none p-inset" data-slot="caw-ask">
         <Composer
           agentName="Caw"
           attach={false}

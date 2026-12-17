@@ -43,7 +43,7 @@
 
 <main
   data-slot="pairing"
-  class="flex min-h-dvh flex-col items-center justify-center gap-space-4 ground-here px-space-4 py-space-8"
+  class="flex min-h-dvh flex-col items-center justify-center gap-groups ground-here p-inset"
 >
   <div data-slot="caw-80" class="grid min-h-20 place-items-center">
     <Caw next={["ready", "idle"]} size={CAW_SIZE} status="idle" />
@@ -52,7 +52,7 @@
     {#key stage.kind}
       <div
         data-slot="words"
-        class="flex flex-col items-center gap-space-4"
+        class="flex flex-col items-center gap-groups"
         in:crossIn
         out:crossOut
       >
@@ -80,7 +80,7 @@
           <p
             data-num
             data-slot="meta"
-            class="num mark-line m-0 flex items-start justify-center gap-space-2 type-meta text-center text-pretty text-tx-2"
+            class="num mark-line m-0 flex items-start justify-center gap-items type-meta text-center text-pretty text-tx-2"
           >
             <span class="mark-cell"><LiveDot /></span><span
               >Waiting for approval… The code expires {left < 60_000
@@ -132,7 +132,7 @@
           </h1>
           <p
             aria-live="polite"
-            class="mark-line m-0 flex max-w-104 items-start justify-center gap-space-2 type-body text-center text-pretty text-tx-2"
+            class="mark-line m-0 flex max-w-104 items-start justify-center gap-items type-body text-center text-pretty text-tx-2"
           >
             <span class="mark-cell"><LiveDot /></span><span
               >Asking the hub for a code…</span

@@ -2080,7 +2080,7 @@
    * element of the pane inherits as it was.
    *
    * The composer stands on the screen's bottom inset (Composer `--dock-foot`:
-   * `space-4` and `--safe-bottom`), so the room under it counts the same
+   * `groups` and `--safe-bottom`), so the room under it counts the same
    * inset (`--composer-clearance`, `reserved`), read on the box that
    * carries both (`body`, data-safe-bottom): without it, on a phone with a home
    * indicator the composer and its tray row stood 34px higher than the
@@ -2100,7 +2100,7 @@
    */
   const reserved = $derived(
     docked && writable
-      ? `calc(var(--float-foot) + ${composerRoom} + var(--spacing-space-2))`
+      ? `calc(var(--float-foot) + ${composerRoom} + var(--spacing-items))`
       : null
   );
 
@@ -2383,12 +2383,12 @@
   {:else if besideDrawn && besideRefused}
     {@const projectId = besideDrawn.projectId}
     <FailedSurface onclose={() => putAway(viewId)} {switcher} what="task">
-      <div class="p-space-3">
+      <div class="p-inset">
         <Alert variant="destructive">
           <AlertDescription>
             {besideRefused}
             <Button
-              class="mt-space-2"
+              class="mt-items"
               onclick={() =>
                 detach(readBeside(projectId), "read the task beside")}
               size="sm"
@@ -2461,8 +2461,8 @@
     class="relative flex min-h-0 min-w-0 flex-auto flex-col pb-(--reserved)"
     data-safe-bottom
     style:--composer-clearance={reserved
-      ? "var(--spacing-space-4)"
-      : `calc(var(--float-foot) + ${composerRoom} + var(--spacing-space-4))`}
+      ? "var(--spacing-groups)"
+      : `calc(var(--float-foot) + ${composerRoom} + var(--spacing-groups))`}
     style:--composer-room={composerRows > 0
       ? `${composerRows}px`
       : "var(--composer-panel)"}
@@ -2521,7 +2521,7 @@
                   {firstScreen}
                   {focused}
                   headRoom={docked?.headRoom}
-                  latestInset={reserved ? "var(--spacing-space-2)" : undefined}
+                  latestInset={reserved ? "var(--spacing-items)" : undefined}
                   onuncovered={() => {
                     uncovered = recapWas;
                   }}
@@ -2557,7 +2557,7 @@
     {#if continuedTo}
       <p
         data-slot="continued"
-        class="mx-auto mt-0 mb-space-4 flex max-w-full justify-center gap-space-1 px-space-3 py-space-2 text-center type-meta text-tx-2"
+        class="mx-auto mt-0 mb-groups flex max-w-full justify-center gap-inside px-inset py-items text-center type-meta text-tx-2"
         in:crossIn
         out:crossOut
       >
@@ -2570,7 +2570,7 @@
       </p>
     {:else if !fault && (unaddressable || readOnly)}
       <p
-        class="mx-auto mt-0 mb-space-4 px-space-3 py-space-2 text-center type-meta text-tx-2"
+        class="mx-auto mt-0 mb-groups px-inset py-items text-center type-meta text-tx-2"
         in:crossIn
         out:crossOut
       >

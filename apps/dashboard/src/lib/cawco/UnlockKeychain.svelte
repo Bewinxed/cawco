@@ -174,7 +174,7 @@
   <section
     data-slot="unlock"
     aria-labelledby="{id}-title"
-    class="min-w-0 px-space-2 py-space-1"
+    class="min-w-0 px-items py-inside"
     transition:unfold
     {@attach arrive}
   >
@@ -184,7 +184,7 @@
     >
       {#key view}
         <div
-          class="flex flex-col gap-space-3"
+          class="flex flex-col gap-items"
           style:min-height={phase.kind === "working" ? `${held}px` : undefined}
           in:crossIn
           out:crossOut
@@ -201,10 +201,10 @@
               }}
             />
           {:else}
-            <div class="flex flex-col gap-space-1">
+            <div class="flex flex-col gap-inside">
               <p
                 data-slot="title"
-                class="mark-line m-0 flex items-center gap-space-2 type-label text-tx"
+                class="mark-line m-0 flex items-center mark-inside type-label text-tx"
                 id="{id}-title"
               >
                 <IconKey class="size-icon-16 text-needs" />
@@ -217,7 +217,7 @@
               </p>
             </div>
 
-            <form class="flex flex-col gap-space-2" onsubmit={unlock}>
+            <form class="flex flex-col gap-groups" onsubmit={unlock}>
               <Input
                 aria-describedby={phase.kind === "error"
                   ? `${id}-error`
@@ -252,7 +252,7 @@
                 </p>
               {/if}
 
-              <div class="flex justify-end gap-space-2">
+              <div class="flex justify-end gap-items">
                 <Button onclick={close} size="sm" type="button" variant="ghost">
                   Cancel
                 </Button>

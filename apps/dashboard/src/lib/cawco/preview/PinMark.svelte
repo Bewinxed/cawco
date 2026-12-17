@@ -18,7 +18,7 @@
   /**
    * A comment's pill as the pane draws it (a rail's row, a thread's head, a
    * peek), the same as the page's (overlay pins.ts): `--spacing-row-compact` tall and at
-   * least as wide, a square at one figure, its figures with `--spacing-space-2`
+   * least as wide, a square at one figure, its figures with `8px`
    * each side once they need more (a pill at 128), on one line whatever the
    * count; its figure in the label role (a badge) in tabular figures; a 2px raised
    * ring, then the xs shadow. Its face by state: provisional hollow and
@@ -59,7 +59,7 @@
   aria-hidden="true"
   class={edgeVariants({
     class:
-      "relative inline-flex flex-none items-center justify-center h-row-compact min-w-row-compact data-inline:h-icon-16 data-inline:min-w-icon-16 rounded-pill px-space-2 whitespace-nowrap type-label num data-tail:rounded-es-xs data-[state=provisional]:edge-ink-accent data-[state=provisional]:ground-here data-[state=unsent]:edge-ink-accent data-[state=unsent]:ground-here data-[state=unsent]:text-accent data-[state=sent]:bg-accent data-[state=sent]:text-on-accent data-[state=resolved]:bg-ui-2 data-[state=resolved]:text-tx data-focused:outline-2 data-focused:outline-offset-2 data-focused:outline-solid data-focused:outline-accent not-data-focused:data-gone:outline-dashed not-data-focused:data-gone:outline-offset-2 not-data-focused:data-gone:outline-1 not-data-focused:data-gone:outline-ui-2",
+      "relative inline-flex flex-none items-center justify-center h-row-compact min-w-row-compact data-inline:h-icon-16 data-inline:min-w-icon-16 rounded-pill px-items whitespace-nowrap type-label num data-tail:rounded-es-xs data-[state=provisional]:edge-ink-accent data-[state=provisional]:ground-here data-[state=unsent]:edge-ink-accent data-[state=unsent]:ground-here data-[state=unsent]:text-accent data-[state=sent]:bg-accent data-[state=sent]:text-on-accent data-[state=resolved]:bg-ui-2 data-[state=resolved]:text-tx data-focused:outline-2 data-focused:outline-offset-2 data-focused:outline-solid data-focused:outline-accent not-data-focused:data-gone:outline-dashed not-data-focused:data-gone:outline-offset-2 not-data-focused:data-gone:outline-1 not-data-focused:data-gone:outline-ui-2",
   })}
   data-focused={focused || undefined}
   data-gone={gone || undefined}

@@ -92,7 +92,7 @@
           data-regroup-parent
           href={projectHref(project.id)}
           onclick={(event) => openProjectPress(event, project.id, inSheet())}
-          style:--mark-hit-gap="var(--spacing-space-2)"
+          style:--mark-hit-gap="var(--spacing-items)"
           {@attach landRegroup(() => regroupKey)}
         >
           <ProjectMark

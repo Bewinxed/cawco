@@ -27,7 +27,7 @@
    *   context is a round dot rather than a hairline;
    * - the track runs from the text column's start edge (the title's) to
    *   the words, which end on the column's end edge (the harness mark's),
-   *   the meta line's own gap (`space-2`) between them.
+   *   the meta line's own gap (`items`) between them.
    * The fill takes the share's state colour on a track that is no state's,
    * and the words carry the figure, so the fill never says it alone.
    */
@@ -52,7 +52,7 @@
         <button
           {...tip}
           aria-label={`${said}. ${reading.detail}`}
-          class="mark-line flex w-full cursor-default items-center gap-x-space-2 rounded-xs p-0 text-start text-inherit text-tx-2 outline-offset-2"
+          class="mark-line flex w-full cursor-default items-center gap-x-items rounded-xs p-0 text-start text-inherit text-tx-2 outline-offset-2"
           data-slot="context-meter"
           type="button"
         >
@@ -75,7 +75,7 @@
     </Tip>
   {:else if reading.kind === "reading"}
     <p
-      class="mark-line m-0 flex items-center gap-space-2 text-tx-2"
+      class="mark-line m-0 flex items-center gap-items text-tx-2"
       data-slot="context-reading"
     >
       <span class="mark-cell"><LiveDot /></span><span

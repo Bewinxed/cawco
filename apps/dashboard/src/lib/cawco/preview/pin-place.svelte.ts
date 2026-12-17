@@ -234,11 +234,11 @@ export class FloatPlace {
   height = $state(0);
   /** Its height with nothing capping it ({@link FloatSize}). */
   natural = $state(0);
-  /** Its distance from the well's edges: `--spacing-space-2`. */
-  readonly gap = $derived((browser ? numberOf("--spacing-space-2") : 0) || 7);
+  /** Its distance from the well's edges: `8px`. */
+  readonly gap = $derived((browser ? numberOf("--spacing-items") : 0) || 7);
   readonly #over: () => Over;
   /**
-   * Its distance from the pill's box: `--spacing-space-2` from the pill as drawn,
+   * Its distance from the pill's box: `8px` from the pill as drawn,
    * past its focus ring (PinMark `data-focused`: a 2px outline 2px out), so
    * nothing of the pill ever stands on it.
    */

@@ -103,12 +103,12 @@
 <li
   class="@container/arow flex min-h-control-lg min-w-0 flex-col border-t border-t-ui"
   data-flip
-  style:--link-cols={"var(--spacing-space-3) minmax(0, 1fr) var(--spacing-icon-16)"}
+  style:--link-cols={"calc(var(--spacing) * 3) minmax(0, 1fr) var(--spacing-icon-16)"}
 >
   <a
     data-setup={account.setupStep}
     data-slot="account-list-row-link"
-    class="press-tint grid min-w-0 flex-auto grid-areas-(--link-areas) grid-cols-(--link-cols) items-center gap-x-space-4 gap-y-space-1 px-space-2 py-space-3 text-inherit no-underline transition-control focus-fill data-two:grid-areas-(--link-areas-two)"
+    class="press-tint grid min-w-0 flex-auto grid-areas-(--link-areas) grid-cols-(--link-cols) items-center gap-x-groups gap-y-inside px-items py-items text-inherit no-underline transition-control focus-fill data-two:grid-areas-(--link-areas-two)"
     data-two={Boolean(problem) || undefined}
     {href}
     style:--link-areas={'"dot name chev"'}
@@ -117,7 +117,7 @@
     <i
       data-slot="dot"
       aria-hidden="true"
-      class="col-(--area) row-(--area) size-space-3 rounded-pill bg-(--c) transition-[background-color] duration-(--duration-base) ease-out"
+      class="col-(--area) row-(--area) size-3 rounded-pill bg-(--c) transition-[background-color] duration-(--duration-base) ease-out"
       style:--area="dot"
       style:--c={markColour(accountMark(account.hue))}
     ></i>
@@ -131,7 +131,7 @@
     >
     {#if problem}
       <span
-        class="mark-line col-(--area) row-(--area) flex min-w-0 items-start gap-space-1 type-meta text-caution transition-[color] duration-(--duration-slow) ease-out"
+        class="mark-line col-(--area) row-(--area) flex min-w-0 items-start gap-inside type-meta text-caution transition-[color] duration-(--duration-slow) ease-out"
         data-flip
         style:--area="problem"
       >
@@ -154,10 +154,10 @@
   {#if checkable}
     <div
       data-slot="refusal-check"
-      class="grid min-w-0 grid-cols-(--link-cols) items-center gap-x-space-4 gap-y-space-1 px-space-2 pb-space-3"
+      class="grid min-w-0 grid-cols-(--link-cols) items-center gap-x-groups gap-y-inside px-items pb-items"
     >
       <span
-        class="col-start-2 flex min-w-0 flex-wrap items-center gap-x-space-3 gap-y-space-1"
+        class="col-start-2 flex min-w-0 flex-wrap items-center gap-x-items gap-y-inside"
       >
         <Button
           failed={said !== null}

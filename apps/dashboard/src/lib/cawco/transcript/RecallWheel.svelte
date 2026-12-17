@@ -587,8 +587,7 @@
       // over it, so what they share reads as one and only the rest (a
       // longer pick's further lines, flattened onto the row) dissolves.
       if (line && motionOk.current) {
-        const blur =
-          getComputedStyle(shell).getPropertyValue("--spacing-space-1");
+        const blur = getComputedStyle(shell).getPropertyValue("--spacing");
         line.animate(
           [
             { opacity: 1, filter: "blur(0)" },
@@ -827,7 +826,7 @@
       taperRows: depthRows,
     });
     haze = Number.parseFloat(
-      getComputedStyle(shell).getPropertyValue("--spacing-space-1")
+      getComputedStyle(shell).getPropertyValue("--spacing")
     );
     const first = ghosts?.firstElementChild;
     if (first) {
@@ -928,7 +927,7 @@
     <div
       data-slot="ghost"
       aria-selected={k === pick}
-      class="group/ghost absolute bottom-0 h-control-md py-ghost-pad grid grid-cols-(--ghost-cols) gap-x-space-3 items-baseline type-body text-(length:--ghost-size) text-tx origin-bottom invisible will-change-(--ghost-moves) transition-[color] duration-(--duration-fast) ease-out data-own:text-transparent aria-selected:not-data-draft:not-data-none:text-accent"
+      class="group/ghost absolute bottom-0 h-control-md py-ghost-pad grid grid-cols-(--ghost-cols) gap-x-items items-baseline type-body text-(length:--ghost-size) text-tx origin-bottom invisible will-change-(--ghost-moves) transition-[color] duration-(--duration-fast) ease-out data-own:text-transparent aria-selected:not-data-draft:not-data-none:text-accent"
       data-k={k}
       id="{id}-{k}"
       onclick={() => pickRow(k)}
@@ -987,7 +986,7 @@
       class={wellVariants({
         flush: true,
         class:
-          "mark-line inline-flex items-center gap-space-1 max-w-9/20 py-space-1 px-space-2 rounded-pill type-meta font-medium text-tx whitespace-nowrap",
+          "mark-line inline-flex items-center gap-inside max-w-9/20 py-inside px-items rounded-pill type-meta font-medium text-tx whitespace-nowrap",
       })}
       {@attach measureChip}
     >

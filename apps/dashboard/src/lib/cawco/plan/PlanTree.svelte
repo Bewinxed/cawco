@@ -112,13 +112,13 @@
 <ul
   data-slot="rows"
   class="kit-tree kit-tree-plan flex flex-col"
-  style:--line-gap="var(--spacing-space-1)"
+  style:--line-gap="var(--spacing-inside)"
   {@attach reflow()}
   {@attach linkedBand}
 >
   {#each rows as { key, line, node } (key)}
     <li
-      class="kit-tree-row before:pointer-events-none before:absolute before:inset-y-0 before:start-plan-tree-band-start before:end-0 before:bg-ui before:opacity-0 before:transition-opacity before:duration-(--duration-base) before:ease-out data-band:before:opacity-100 data-[band-at=inside]:before:-top-space-1 data-[band-at=last]:before:-top-space-1 data-[band-at=first]:before:rounded-t-sm data-[band-at=last]:before:rounded-b-sm data-[band-at=one]:before:rounded-sm"
+      class="kit-tree-row before:pointer-events-none before:absolute before:inset-y-0 before:start-plan-tree-band-start before:end-0 before:bg-ui before:opacity-0 before:transition-opacity before:duration-(--duration-base) before:ease-out data-band:before:opacity-100 data-[band-at=inside]:before:-top-1 data-[band-at=last]:before:-top-1 data-[band-at=first]:before:rounded-t-sm data-[band-at=last]:before:rounded-b-sm data-[band-at=one]:before:rounded-sm"
       {...lineAttrs(line)}
       data-flip
       data-plan-row={node.id}
@@ -129,7 +129,7 @@
       <TreeLine {line} />
       <span
         data-slot="row"
-        class="relative flex items-start gap-space-2 min-w-0 type-label text-tx"
+        class="relative flex items-start gap-items min-w-0 type-label text-tx"
       >
         {@render mark(node.status)}
         <span

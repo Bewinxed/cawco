@@ -116,14 +116,14 @@
   <section
     class={elevatedVariants({
       look: "panel",
-      class: "ms-x-rail mt-space-4 py-space-3 ps-hitl-start pe-space-3",
+      class: "ms-x-rail mt-groups py-items ps-hitl-start pe-inset",
     })}
     aria-label={title}
     data-frame
     data-slot="hitl"
     data-parked-record={item.kind}
   >
-    <h2 class="mb-space-2 rail-line type-label text-tx">
+    <h2 class="mb-items rail-line type-label text-tx">
       <!-- Its state's live glyph in the glyph cell (a pick set aside, the
            failed cross in the muted ink), its word said to a screen reader. -->
       <span class="rail-cell inline-grid" data-slot="rail-cell">
@@ -141,7 +141,7 @@
       <span class="sr-only">{stateWord(item)}</span>
     </h2>
     <p
-      class="rail-hang mb-space-2 max-w-measure text-tx type-body"
+      class="rail-hang mb-items max-w-measure text-tx type-body"
       data-slot="lede"
     >
       {item.kind === "directions" ? item.ask : item.card.question}
@@ -149,7 +149,7 @@
     {#if picked.length > 0}
       <div
         class={chipsVariants({
-          class: "rail-hang relative mt-space-1 mb-space-2",
+          class: "rail-hang relative mt-inside mb-items",
         })}
         data-slot="qopts"
       >
@@ -162,7 +162,7 @@
     {/if}
     {#if note}
       <p
-        class="rail-hang flex max-w-measure items-baseline gap-space-2 text-tx type-body"
+        class="rail-hang flex max-w-measure items-baseline gap-items text-tx type-body"
         in:crossIn
       >
         <span class="flex-none type-label tracking-caps text-tx-2 uppercase"

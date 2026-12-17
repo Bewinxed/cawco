@@ -754,7 +754,7 @@
     data-message-actions
     data-slot="strip"
     data-pending={forkPending || copying || undefined}
-    class="coarse:hidden flex items-center gap-space-1 -my-space-1 opacity-0 pointer-events-none motion-safe:transition-[opacity] motion-safe:duration-(--duration-fast) motion-safe:ease-out group-hover/turn:opacity-100 group-hover/turn:pointer-events-auto can-hover:group-focus-within/turn:opacity-100 can-hover:group-focus-within/turn:pointer-events-auto has-focus-visible:opacity-100 has-focus-visible:pointer-events-auto data-pending:opacity-100 data-pending:pointer-events-auto"
+    class="coarse:hidden flex items-center gap-inside -my-inside opacity-0 pointer-events-none motion-safe:transition-[opacity] motion-safe:duration-(--duration-fast) motion-safe:ease-out group-hover/turn:opacity-100 group-hover/turn:pointer-events-auto can-hover:group-focus-within/turn:opacity-100 can-hover:group-focus-within/turn:pointer-events-auto has-focus-visible:opacity-100 has-focus-visible:pointer-events-auto data-pending:opacity-100 data-pending:pointer-events-auto"
     onfocusin={stripFocus}
     onfocusout={stripBlur}
   >
@@ -950,7 +950,7 @@
           <!-- A later part's own line, on the hairline from the part above:
                its strip and its clock, so a run carries every message's
                time and each part its own actions. -->
-          <div data-slot="part-line" class="flex justify-end mb-space-2">
+          <div data-slot="part-line" class="flex justify-end mb-items">
             <Who
               actions={strip ? actions : undefined}
               end={strip ? handle : undefined}
@@ -997,14 +997,14 @@
               <p
                 id={`${message.id}-edit-cost`}
                 data-slot="edit-cost"
-                class="mt-space-2 type-meta text-tx-2 text-pretty"
+                class="mt-items type-meta text-tx-2 text-pretty"
               >
                 Sending goes back to this message and replaces everything after
                 it in the conversation.
               </p>
               <div
                 data-slot="actions"
-                class="flex flex-wrap gap-space-2 mt-space-2"
+                class="flex flex-wrap gap-items mt-items"
               >
                 <Button
                   data-slot="action"
@@ -1036,7 +1036,7 @@
             {#if editError}
               <p
                 data-slot="reason"
-                class="mt-space-2 type-meta text-danger text-pretty"
+                class="mt-items type-meta text-danger text-pretty"
                 role="alert"
               >
                 {editError}
@@ -1047,7 +1047,7 @@
         {#if message.metadata?.attachments?.length || message.metadata?.images?.length}
           <div
             data-slot="chips"
-            class="flex flex-wrap items-center gap-space-2 mt-space-2"
+            class="flex flex-wrap items-center gap-items mt-items"
             data-gallery
           >
             {#each message.metadata.attachments ?? [] as att, i (`${att.name}-${i}`)}
@@ -1080,7 +1080,7 @@
                Remove from queue takes it back before the session reads it. -->
           <div
             data-slot="recovery"
-            class="flex flex-wrap gap-space-1 mt-space-2 min-w-0"
+            class="flex flex-wrap gap-items mt-items min-w-0"
           >
             {#if queued}
               <Button
@@ -1135,7 +1135,7 @@
           inert={!open}
           data-open={open || undefined}
           style:--fail-delay={staggered(1)}
-          class="grid grid-rows-shut opacity-0 data-open:grid-rows-open data-open:opacity-100 data-open:mt-space-2 motion-safe:transition-[grid-template-rows,opacity,margin-block-start] motion-safe:duration-(--duration-slow) motion-safe:ease-out motion-safe:delay-(--fail-delay)"
+          class="grid grid-rows-shut opacity-0 data-open:grid-rows-open data-open:opacity-100 data-open:mt-items motion-safe:transition-[grid-template-rows,opacity,margin-block-start] motion-safe:duration-(--duration-slow) motion-safe:ease-out motion-safe:delay-(--fail-delay)"
         >
           <div class="fold-item">
             {#if failed || retried}
@@ -1144,7 +1144,7 @@
               <p
                 data-slot="reason"
                 data-going={line === SENDING_AGAIN || undefined}
-                class="mark-line flex items-start gap-space-2 type-meta text-danger data-going:text-tx-2"
+                class="mark-line flex items-start gap-items type-meta text-danger data-going:text-tx-2"
               >
                 {#if line === SENDING_AGAIN}
                   <span class="mark-cell"><LiveDot /></span>
@@ -1158,7 +1158,7 @@
                    rather than run past the well. -->
               <div
                 data-slot="actions"
-                class="flex flex-wrap gap-space-1 mt-space-2 min-w-0"
+                class="flex flex-wrap gap-inside mt-items min-w-0"
               >
                 {#if shownRecovery?.holds}
                   {#each shownRecovery.actions as action, i (i)}
@@ -1191,7 +1191,7 @@
                         <i
                           data-slot="dot"
                           aria-hidden="true"
-                          class="flex-none size-space-2 rounded-pill bg-(--c)"
+                          class="flex-none size-2 rounded-pill bg-(--c)"
                           data-box
                           style:--c={markColour(
                             accountMark(action.account.hue)

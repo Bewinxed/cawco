@@ -66,7 +66,7 @@
     bones={transcriptTurnsBones}
     column
     fill
-    inset="0 0 var(--composer-clearance, calc(var(--spacing-space-8) * 3))"
+    inset="0 0 var(--composer-clearance, calc(var(--spacing-sections) * 3))"
     loading={long.current}
     mounted
     place="transcript:turns"

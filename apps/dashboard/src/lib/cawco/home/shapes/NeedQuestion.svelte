@@ -76,7 +76,7 @@
 
 {#each need.asks as ask, qi (ask.question)}
   {@const labelledby = qi > 0 ? `${uid}-q${qi}` : headline}
-  <div class="flex min-w-0 flex-col gap-space-3">
+  <div class="flex min-w-0 flex-col gap-items">
     {#if qi > 0}
       <p class="m-0 type-label text-tx text-pretty" id="{uid}-q{qi}">
         {ask.question}
@@ -227,7 +227,7 @@
       }
     >
       <Dialog.Content width="document">
-        <div class="flex min-w-0 flex-col gap-space-4">
+        <div class="flex min-w-0 flex-col gap-groups">
           <Dialog.Header icon={IconEye}>
             <Dialog.Title>{ask.question}</Dialog.Title>
           </Dialog.Header>

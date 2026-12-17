@@ -114,7 +114,7 @@
   data-slot="harness-block"
   data-harness={block.harness}
   data-phase={block.fix.phase}
-  class="flex min-w-0 flex-col gap-space-2"
+  class="flex min-w-0 flex-col gap-items"
 >
   {#if waits}
     <!-- Nothing waits on the person: one line, who is putting it on with its
@@ -123,7 +123,7 @@
          said again. -->
     <p
       data-slot="progress"
-      class="mark-line flex min-w-0 items-center gap-space-2 type-meta text-tx"
+      class="mark-line flex min-w-0 items-center gap-items type-meta text-tx"
       role="status"
     >
       <span class="mark-cell grid w-icon-16 place-items-center"
@@ -147,7 +147,7 @@
   {:else}
     <p
       data-slot="why"
-      class="mark-line type-meta flex items-start gap-space-2 text-tx wrap-anywhere"
+      class="mark-line type-meta flex items-start gap-items text-tx wrap-anywhere"
     >
       <span class="mark-cell"
         ><IconWarningTriangle
@@ -159,10 +159,7 @@
     </p>
   {/if}
   {#if !waits && offersPress(block)}
-    <div
-      data-slot="row"
-      class="flex min-w-0 flex-wrap items-center gap-space-2"
-    >
+    <div data-slot="row" class="flex min-w-0 flex-wrap items-center gap-items">
       <Button
         disabled={!online}
         failed={block.fix.phase === "failed" || refused !== null}

@@ -122,7 +122,7 @@
     width="widest"
   >
     <header
-      class="flex flex-none items-baseline gap-space-1 border-b border-ui px-space-3 py-space-2"
+      class="flex flex-none items-baseline gap-inside border-b border-ui px-inset py-items"
     >
       <span class="type-label text-tx">{head}</span>
       {#if method}
@@ -130,11 +130,11 @@
       {/if}
     </header>
     <div
-      class="flex min-h-0 flex-auto flex-col gap-space-2 overflow-y-auto overscroll-contain px-space-3 py-space-2"
+      class="flex min-h-0 flex-auto flex-col gap-items overflow-y-auto overscroll-contain px-inset py-items"
     >
       {@render body()}
     </div>
-    <footer class="flex-none border-t border-ui px-space-3 py-space-2">
+    <footer class="flex-none border-t border-ui px-inset py-items">
       {@render act(label, pendingLabel)}
     </footer>
   </Popover.Content>
@@ -148,11 +148,11 @@
 {/snippet}
 
 <span
-  class="flex w-full min-w-0 items-center justify-between gap-space-3"
+  class="flex w-full min-w-0 items-center justify-between gap-items"
   data-update={update.kind}
 >
   <span
-    class="mark-line inline-flex min-w-0 items-center gap-space-2 type-meta text-tx-2"
+    class="mark-line inline-flex min-w-0 items-center gap-items type-meta text-tx-2"
   >
     <span class="mark-cell grid w-icon-16 flex-none place-items-center">
       {#if update.kind === "runs"}
@@ -272,7 +272,7 @@
       <span>{words.dueNow}</span>
     {/if}
     {#if paused && presses}
-      <span class="ms-space-1" data-slot="paused">{words.machinePaused}</span>
+      <span class="ms-inside" data-slot="paused">{words.machinePaused}</span>
     {/if}
   </span>
   {#if update.kind === "failed"}

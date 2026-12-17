@@ -73,13 +73,13 @@
      the steps and Close at its end. -->
 <div
   data-slot="find-line"
-  class="@container min-w-0 pb-cin-pad mb-cin-pad border-b border-b-ui"
+  class="@container min-w-0 pb-inset mb-items border-b border-b-ui"
 >
-  <div class="flex flex-wrap items-center gap-x-space-1 gap-y-cin-pad">
+  <div class="flex flex-wrap items-center gap-x-inside gap-y-items">
     <!-- mark-line: the glyph leads a field, not words; the field sets its own line. -->
     <div class="flex flex-auto basis-full min-w-0 items-center @sm:basis-0">
       <IconSearch
-        class="flex-none size-icon-16 me-space-2 text-tx-2"
+        class="flex-none size-icon-16 me-items text-tx-2"
         aria-hidden="true"
       />
       <input
@@ -102,7 +102,7 @@
       />
     </div>
     <div
-      class="flex flex-auto basis-full items-center gap-space-1 @sm:flex-none @sm:basis-auto"
+      class="flex flex-auto basis-full items-center gap-items @sm:flex-none @sm:basis-auto"
     >
       <!-- The place, and the control that opens and folds the places
            rising out of the composer: the list's glyph says it opens

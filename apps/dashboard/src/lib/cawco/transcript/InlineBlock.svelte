@@ -14,7 +14,7 @@
    * Its act, Keep as artifact, is a bare symbol in one capsule of glass
    * standing beside the block, level with its top, in the room the block
    * keeps at its trailing side (theme.css `block-acts`: the capsule's
-   * width, its one item's `control-md`, and `space-2` from the block), at
+   * width, its one item's `control-md`, and `items` from the block), at
    * every width, a phone's too (the owner's pick on the parts page's
    * calls, 2026-12-04: "Beside the block"), never over its content and
    * never taking a line of the reply's height: the reply has room beside a block, not above it (the
@@ -235,7 +235,7 @@
   style:--mark-in={marked
     ? "fade-in var(--duration-slow) var(--ease-out)"
     : undefined}
-  class="group/block relative my-space-4 data-acts:block-acts-room w-fit max-w-full min-w-0 has-data-[slot=ledger]:w-auto data-marked:before:pointer-events-none data-marked:before:absolute data-marked:before:-inset-space-2 data-marked:before:rounded-sm data-marked:before:bg-highlight motion-safe:data-marked:before:animate-(--mark-in) marked-off:before:opacity-0 motion-safe:data-marked:before:transition-opacity motion-safe:data-marked:before:duration-(--duration-slow) motion-safe:data-marked:before:ease-out"
+  class="group/block relative my-groups data-acts:block-acts-room w-fit max-w-full min-w-0 has-data-[slot=ledger]:w-auto data-marked:before:pointer-events-none data-marked:before:absolute data-marked:before:-inset-2 data-marked:before:rounded-sm data-marked:before:bg-highlight motion-safe:data-marked:before:animate-(--mark-in) marked-off:before:opacity-0 motion-safe:data-marked:before:transition-opacity motion-safe:data-marked:before:duration-(--duration-slow) motion-safe:data-marked:before:ease-out"
 >
   {#if still}
     <!-- Replaced: one frame on the page's ground (`edge-flat`) holding its
@@ -247,7 +247,7 @@
          where it went. -->
     <Elevated class="min-w-0" data-slot="block-body" look="panel">
       <div
-        class="kit-edge-fade-block max-h-40 min-w-0 overflow-hidden"
+        class="kit-edge-fade-block -m-inside max-h-40 min-w-0 overflow-hidden p-inside"
         data-slot="fossil-fold"
       >
         {#if frozen}
@@ -270,10 +270,7 @@
           </div>
         {/if}
       </div>
-      <div
-        class="absolute start-space-3 bottom-space-3"
-        data-slot="fossil-jump"
-      >
+      <div class="absolute start-inset bottom-inset" data-slot="fossil-jump">
         <BarGlass form="group">
           <BarItem
             form="words"
@@ -312,7 +309,7 @@
          under a hover or focus on a desk, always under a finger. -->
     {#if actShown}
       <div
-        class="absolute end-0 top-0 flex flex-col gap-space-2 opacity-0 transition-opacity duration-(--duration-base) group-hover/block:opacity-100 focus-within:opacity-100 coarse:opacity-100"
+        class="absolute end-0 top-0 flex flex-col gap-items opacity-0 transition-opacity duration-(--duration-base) group-hover/block:opacity-100 focus-within:opacity-100 coarse:opacity-100"
       >
         {#if mode === "promoted"}
           <BarGlass form="group">
@@ -345,14 +342,14 @@
   {/if}
   {#if !streaming && dropped.length > 0}
     <figcaption
-      class="mt-space-2 type-meta text-tx-2 wrap-anywhere"
+      class="mt-items type-meta text-tx-2 wrap-anywhere"
       data-block-dropped={dropped.join(", ")}
     >
       {transcriptWords.blockDropped(dropped)}
     </figcaption>
   {/if}
   {#if said}
-    <p class="mt-space-2 type-meta text-danger wrap-anywhere" role="status">
+    <p class="mt-items type-meta text-danger wrap-anywhere" role="status">
       {said}
     </p>
   {/if}

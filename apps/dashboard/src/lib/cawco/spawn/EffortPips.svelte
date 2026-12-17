@@ -250,13 +250,13 @@
       >
         <div
           data-slot="fill"
-          class="pointer-events-none absolute top-0 bottom-0 left-0 flex items-center justify-end rounded-sm ground-below p-space-1 motion-safe:transition-[width] motion-safe:duration-(--ns-fill-ms) motion-safe:ease-in-out group-not-data-ready:transition-none"
+          class="pointer-events-none absolute top-0 bottom-0 left-0 flex items-center justify-end rounded-sm ground-below p-inside motion-safe:transition-[width] motion-safe:duration-(--ns-fill-ms) motion-safe:ease-in-out group-not-data-ready:transition-none"
           style:width={`calc(var(--kw) + ${p} * (100% - var(--kw)))`}
         >
           <div
             data-slot="knob"
             class={[
-              "grid h-full shrink-0 place-items-center rounded-sm ground-above px-space-2 type-label leading-none text-tx-2 capitalize num transition-[color,opacity] pointer-events-none duration-(--duration-fast) ease-out whitespace-nowrap group-not-data-ready:transition-none data-active:text-tx",
+              "grid h-full shrink-0 place-items-center rounded-sm ground-above px-items type-label leading-none text-tx-2 capitalize num transition-[color,opacity] pointer-events-none duration-(--duration-fast) ease-out whitespace-nowrap group-not-data-ready:transition-none data-active:text-tx",
               edgeVariants({ rise: "flow" }),
             ]}
             data-active={active || undefined}
@@ -271,7 +271,7 @@
               data-slot="ghost"
               aria-hidden="true"
               class="invisible col-start-1 row-start-1 grid justify-items-start ps-(--ps)"
-              style:--ps={"calc(var(--bars) * var(--spacing-space-1) - var(--spacing-space-1) + var(--spacing-space-1))"}
+              style:--ps={"calc(var(--bars) * var(--spacing) - var(--spacing) + var(--spacing))"}
             >
               {#each efforts as level (level)}
                 <span class="col-start-1 row-start-1">{level}</span>
@@ -281,7 +281,7 @@
               >
             </span>
             <span
-              class="mark-line col-start-1 row-start-1 flex items-center gap-space-1"
+              class="mark-line col-start-1 row-start-1 flex items-center gap-inside"
             >
               {#if n}
                 <!-- One bar per level, all the same size on whole pixels; the lit
@@ -329,7 +329,7 @@
         {#each pips as pip, i (i)}
           <span
             data-slot="pip"
-            class="pointer-events-none absolute top-1/2 size-space-1 -translate-x-1/2 -translate-y-1/2 rounded-pill bg-tx transition-[opacity] duration-(--duration-fast) ease-out group-not-data-ready:transition-none motion-safe:transition-[left,opacity] motion-safe:duration-(--pip-durs) motion-safe:ease-(--pip-eases)"
+            class="pointer-events-none absolute top-1/2 size-1 -translate-x-1/2 -translate-y-1/2 rounded-pill bg-tx transition-[opacity] duration-(--duration-fast) ease-out group-not-data-ready:transition-none motion-safe:transition-[left,opacity] motion-safe:duration-(--pip-durs) motion-safe:ease-(--pip-eases)"
             style:--pip-durs="var(--duration-base), var(--duration-fast)"
             style:--pip-eases="var(--ease-in-out), var(--ease-out)"
             style:left={`calc(var(--kw) / 2 + ${pip.frac} * (100% - var(--kw)))`}
@@ -364,7 +364,7 @@
     {#if n > 1}
       <div
         aria-hidden="true"
-        class="relative mt-space-1 h-lh type-meta whitespace-nowrap"
+        class="relative mt-inside h-lh type-meta whitespace-nowrap"
         data-slot="step-labels"
         style:--kw={`${kw}px`}
       >

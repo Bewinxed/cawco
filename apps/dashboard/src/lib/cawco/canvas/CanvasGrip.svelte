@@ -52,7 +52,7 @@
   class={[
     "group/grab absolute flex touch-none select-none outline-off",
     handle === "top" &&
-      "start-1/2 top-0 h-control-lg w-40 -translate-x-1/2 cursor-ns-resize justify-center pt-space-1",
+      "start-1/2 top-0 h-control-lg w-40 -translate-x-1/2 cursor-ns-resize justify-center pt-inside",
     handle === "top-left" &&
       "top-0 size-control-lg start-(--corner-in) cursor-nwse-resize transition-[opacity] duration-(--duration-slow) ease-out starting:opacity-0",
     handle === "top-right" &&
@@ -77,7 +77,7 @@
     class={[
       "group-focus-visible/grab:outline-2 group-focus-visible/grab:outline-offset-2 group-focus-visible/grab:outline-accent group-focus-visible/grab:outline-solid",
       handle === "top" && "h-1.5 w-25 rounded-pill bg-ui-2",
-      handle !== "top" && "relative m-space-2 size-3 overflow-clip",
+      handle !== "top" && "relative m-items size-3 overflow-clip",
       handle === "top-left" && "rounded-ss-(--grip-r)",
       handle === "top-right" && "rounded-se-(--grip-r)",
     ]}

@@ -171,7 +171,7 @@
 </script>
 
 {#if ask}
-  <div data-slot="tray" class="pt-space-2" in:unfold out:unfold>
+  <div data-slot="tray" class="pt-items" in:unfold out:unfold>
     <MoveAskBody {ask} />
   </div>
 {/if}

@@ -7,24 +7,17 @@
 
 import { getContext, type Snippet, setContext, untrack } from "svelte";
 import type { Attachment } from "svelte/attachments";
-import { MediaQuery } from "svelte/reactivity";
 import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
 import { markMenuEnds } from "#lib/components/ui/menu-item/index.js";
-import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
 import { numberOf } from "#lib/platform/motion/curves.svelte.js";
 import { browser } from "$app/env";
 
-const phone = new MediaQuery(PHONE_QUERY);
-
 /**
  * A popover's inset from the screen's edge, the kit popover's rule: the
- * screen's margin on a phone, the pages' gutter past it. Read in the
- * browser, where it opens.
+ * pages' gutter. Read in the browser, where it opens.
  */
 export const screenInset = (): number =>
-  browser
-    ? numberOf(phone.current ? "--spacing-space-3" : "--spacing-space-4")
-    : 0;
+  browser ? numberOf("--spacing-groups") : 0;
 
 export interface PopoverMember {
   readonly align: "start" | "end" | "center";

@@ -46,11 +46,7 @@
 </script>
 
 {#if drawn.pictures.length > 0}
-  <div
-    data-slot="shots"
-    class="flex flex-wrap gap-space-2 mt-space-3"
-    data-gallery
-  >
+  <div data-slot="shots" class="flex flex-wrap gap-items mt-items" data-gallery>
     {#each drawn.pictures as path (path)}
       <Shot
         alt={path.split("/").at(-1) ?? path}
@@ -62,7 +58,7 @@
   </div>
 {/if}
 {#each drawn.played as path (path)}
-  <div class="mt-space-3">
+  <div class="mt-items">
     <TaskOutput {path} {projectId} source={folderRawFile(projectId, path)} />
   </div>
 {/each}

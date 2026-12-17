@@ -19,7 +19,7 @@
 
 <div
   data-slot="failed"
-  class="flex flex-wrap items-center gap-space-3"
+  class="flex flex-wrap items-center gap-items"
   role="alert"
 >
   <p data-slot="note" class="type-meta text-tx-2">{said}</p>

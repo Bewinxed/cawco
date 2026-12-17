@@ -160,7 +160,7 @@
   data-slot="edge-top"
   data-screen-edge
   aria-hidden="true"
-  class="fixed inset-x-0 -top-space-2 z-(--layer-edge-fade) h-edge-top pointer-events-none edge-mask-top opacity-(--edge-shown) bg-(--edge-top-background) transition-[background-color,opacity] duration-(--edge-top-durs) ease-out"
+  class="fixed inset-x-0 -top-2 z-(--layer-edge-fade) h-edge-top pointer-events-none edge-mask-top opacity-(--edge-shown) bg-(--edge-top-background) transition-[background-color,opacity] duration-(--edge-top-durs) ease-out"
   ontransitionend={() => site?.readNext()}
   style:--edge-top-durs="var(--edge-top-fade), var(--edge-show-fade)"
   bind:this={top}
@@ -170,6 +170,6 @@
   data-screen-edge
   data-keyboard={typing || undefined}
   aria-hidden="true"
-  class="fixed inset-x-0 -bottom-space-2 z-(--layer-edge-fade) h-edge-bottom pointer-events-none edge-mask-bottom opacity-(--edge-shown) coarse:data-keyboard:opacity-0 bg-(--edge-bottom-background) transition-[background-color,opacity] duration-(--edge-bottom-durs) ease-out"
+  class="fixed inset-x-0 -bottom-2 z-(--layer-edge-fade) h-edge-bottom pointer-events-none edge-mask-bottom opacity-(--edge-shown) coarse:data-keyboard:opacity-0 bg-(--edge-bottom-background) transition-[background-color,opacity] duration-(--edge-bottom-durs) ease-out"
   style:--edge-bottom-durs="var(--edge-bottom-fade), var(--edge-show-fade)"
 ></div>

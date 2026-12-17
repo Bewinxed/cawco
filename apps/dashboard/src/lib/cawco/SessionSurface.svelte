@@ -805,7 +805,7 @@
       >
         {#if firstRunning && !machinesThere && !cawThere}
           <div
-            class="max-h-full w-full self-start overflow-y-auto px-space-6 pt-page-top pb-space-8"
+            class="max-h-full w-full self-start overflow-y-auto px-inset pt-sections pb-inset"
             in:crossIn
           >
             <FirstRunHere />
@@ -813,7 +813,7 @@
         {/if}
         {#if machinesThere}
           <div
-            class="max-h-full w-full self-start overflow-y-auto px-space-6 pt-page-top pb-space-8"
+            class="max-h-full w-full self-start overflow-y-auto px-inset pt-sections pb-inset"
           >
             <MachinesEmpty
               fleet={machinesThere}
@@ -826,7 +826,7 @@
         {/if}
         {#if cawThere}
           <div
-            class="flex flex-col items-center gap-space-3"
+            class="flex flex-col items-center gap-items"
             {@attach holdWhileEntering}
           >
             <Caw

@@ -1379,7 +1379,7 @@ export function measureShape(
       w,
       base: pill.offsetHeight,
       r: Number.parseFloat(getComputedStyle(pill).borderTopLeftRadius) || 0,
-      headroom: Number.parseFloat(style.getPropertyValue("--spacing-space-2")),
+      headroom: Number.parseFloat(style.getPropertyValue("--spacing-items")),
       row: Number.parseFloat(style.getPropertyValue("--spacing-control-md")),
     },
     line: {

@@ -114,7 +114,7 @@ export class PageCover {
         this.#deps.previewFrame.post({ type: "cawco:foot-room", px: 0 });
         return;
       }
-      const gap = numberOf("--spacing-space-2");
+      const gap = numberOf("--spacing-items");
       // Said only when the room differs from the last said to this frame: a
       // split's drag resizes the frame across, which leaves the room as it was.
       let told = -1;

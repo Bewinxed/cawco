@@ -281,7 +281,7 @@
               {@render effortChip()}
               {#if !marks}<Down data-slot="chevron" />{/if}
             {/snippet}
-            <div class="p-space-2">
+            <div class="px-inset py-items">
               <EffortPips
                 efforts={tools.efforts}
                 embedded

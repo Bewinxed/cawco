@@ -765,7 +765,7 @@
           aria-current={here ? "page" : undefined}
           onclick={(event) => openProjectPress(event, project.id, sheet)}
           class="{props.class} mark-line"
-          style:--mark-hit-gap="var(--spacing-space-2)"
+          style:--mark-hit-gap="var(--spacing-items)"
           data-regroup="regroup:project:{project.id}"
           {@attach landRegroup(() => `regroup:project:${project.id}`)}
         >
@@ -926,7 +926,7 @@
                      keeps its shape on the rail in either theme. -->
                   <img
                     alt=""
-                    class="flex-none size-space-4 rounded-xs outline outline-image-edge -outline-offset-1"
+                    class="flex-none size-4 rounded-xs outline outline-image-edge -outline-offset-1"
                     height="18"
                     src={cawcoIcon}
                     width="18"

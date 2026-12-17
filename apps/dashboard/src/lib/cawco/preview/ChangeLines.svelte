@@ -115,7 +115,7 @@
     <span class="flex-none text-tx-2 num" data-slot="change-revision"
       >{commentWords.revision(
         line.revision
-      )}{#if line.times && line.times > 1}<span class="ms-space-3"
+      )}{#if line.times && line.times > 1}<span class="ms-items"
           >{commentWords.times(line.times)}</span
         >{/if}</span
     >
@@ -124,7 +124,7 @@
 
 <!-- Under a rail row its lines stand on the row's words column: past the pill's cell and its gap. -->
 <div
-  class="flex min-w-0 gap-space-3 data-[inset=rail]:px-space-2 data-[inset=rail]:pb-space-2"
+  class="flex min-w-0 gap-items data-[inset=rail]:px-items data-[inset=rail]:pb-items"
   data-inset={inset}
   data-slot="change-lines"
 >
@@ -132,7 +132,7 @@
     <span aria-hidden="true" class="w-row-compact flex-none"></span>
   {/if}
   <div
-    class="flex min-w-0 flex-1 flex-col gap-space-1"
+    class="flex min-w-0 flex-1 flex-col gap-inside"
     {@attach highlight({ rows: "li > button" })}
   >
     {#if unanswered}
@@ -145,13 +145,13 @@
         {commentWords.earlierLines(lines[0].earlier)}
       </p>
     {/if}
-    <ul class="m-0 flex list-none flex-col gap-space-1 p-0">
+    <ul class="m-0 flex list-none flex-col gap-inside p-0">
       {#each lines as line, at (`${line.element}-${line.revision}-${at}`)}
         <li class="min-w-0" data-slot="change-line">
           {#if step && line.anchor}
             {@const anchor = line.anchor}
             <button
-              class="press-tint flex w-full min-w-0 items-start gap-space-1 rounded-xs border-none bg-transparent p-0 text-start type-meta mark-line"
+              class="press-tint flex w-full min-w-0 items-start gap-inside rounded-xs border-none bg-transparent p-0 text-start type-meta mark-line"
               onclick={() => step(anchor)}
               type="button"
             >
@@ -162,7 +162,7 @@
             </button>
           {:else}
             <span
-              class="flex min-w-0 items-start gap-space-1 type-meta mark-line"
+              class="flex min-w-0 items-start gap-inside type-meta mark-line"
             >
               <span aria-hidden="true" class="mark-cell text-success"
                 ><IconRefresh class="size-icon-16" /></span

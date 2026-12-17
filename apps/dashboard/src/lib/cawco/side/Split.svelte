@@ -534,7 +534,7 @@
   });
 
   /**
-   * The surface mounting already open slides --spacing-space-2 in from the edge it opens
+   * The surface mounting already open slides 8px in from the edge it opens
    * against and fades up (--duration-slow, --ease-out), the same move its class
    * transition makes when it opens later. Reduced motion keeps the fade.
    */
@@ -549,7 +549,7 @@
       css: (t, u) =>
         still
           ? `opacity: ${t}`
-          : `opacity: ${t}; transform: translateX(calc(var(--spacing-space-2) * ${u}));`,
+          : `opacity: ${t}; transform: translateX(calc(var(--spacing-rise) * ${u}));`,
     };
   }
 </script>
@@ -684,7 +684,7 @@
         <!-- Expanded, the card meets the split's edges (SideSurface), so the
              page is drawn at the full width; its inset goes on the slide's
              clock. An inset on every side as deep as the card's drop (edge-float,
-             space-4), so the pane, which paneforge clips to its box, never
+             `groups`), so the pane, which paneforge clips to its box, never
              cuts the shadow: the card reads as floating. The handle's drag
              is moved by that inset onto the card's leading edge (the owner,
              2026-11-12: "the resize bar should be on the edge of the
@@ -693,8 +693,8 @@
           data-split-shown={open || undefined}
           hidden={squeezed}
           data-split-flush={flush || undefined}
-          class="w-full min-w-xs p-space-4 data-split-flush:p-0 opacity-0 transform-(--surface-off) transition-[opacity] duration-(--duration-slow) ease-out group-data-split-expanded/split:p-0 motion-safe:transition-[opacity,transform] motion-safe:duration-(--duration-slow) data-split-shown:opacity-100 data-split-shown:transform-(--surface-on) data-split-shown:ease-out motion-safe:in-data-split-sliding:data-split-shown:transition-split-surface"
-          style:--surface-off="translateX(var(--spacing-space-6))"
+          class="w-full min-w-xs p-inset data-split-flush:p-0 opacity-0 transform-(--surface-off) transition-[opacity] duration-(--duration-slow) ease-out group-data-split-expanded/split:p-0 motion-safe:transition-[opacity,transform] motion-safe:duration-(--duration-slow) data-split-shown:opacity-100 data-split-shown:transform-(--surface-on) data-split-shown:ease-out motion-safe:in-data-split-sliding:data-split-shown:transition-split-surface"
+          style:--surface-off="translateX(calc(var(--spacing) * 6))"
           style:--surface-on="translateX(0)"
           in:surfaceIn
           {@attach landKey

@@ -14,7 +14,7 @@
  *   from where it stands. A top corner's handle drags its size: the height
  *   as the top grab does, and the width by twice the pointer's sideways
  *   travel, both sides moving so the canvas stays centred on the pill, from
- *   the pill's width to the column's less `--spacing-space-3` each side; both
+ *   the pill's width to the column's less `12px` each side; both
  *   settle on one spring. The grown shape's shoulders step out from the
  *   pill's edges to it (grown.ts `wide`, the same each side). The height
  *   and the width chosen are kept across Done and reopen.
@@ -138,7 +138,7 @@ interface Sizes {
   lift: number;
   max: number;
   min: number;
-  /** How far each side may reach past the pill, centred on it: to the column's nearer edge less `--spacing-space-3`. */
+  /** How far each side may reach past the pill, centred on it: to the column's nearer edge less `12px`. */
   reach: number;
   /** The pill's shell the sizes were measured on, which the shape stands in. */
   shell: HTMLElement;
@@ -280,7 +280,7 @@ export class CanvasRoom {
       const columnTop = column.getBoundingClientRect().top;
       const room = dock.getBoundingClientRect();
       const gap = Number.parseFloat(
-        getComputedStyle(shell).getPropertyValue("--spacing-space-3")
+        getComputedStyle(shell).getPropertyValue("--spacing-items")
       );
       const lift = at.top - columnTop;
       const max = Math.max(0, columnTop - room.top - gap);

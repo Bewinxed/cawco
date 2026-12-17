@@ -452,7 +452,7 @@
 
 <div
   data-slot="wait"
-  class="group/wait flex flex-col items-center justify-center gap-space-4 flex-auto min-h-0 overflow-y-auto py-space-8 px-space-6 data-phone:justify-start data-phone:pbs-space-6 data-phone:px-space-4 data-phone:pbe-wait-pad-end"
+  class="group/wait flex flex-col items-center justify-center gap-groups flex-auto min-h-0 overflow-y-auto py-inset px-inset data-phone:justify-start data-phone:pbs-inset data-phone:pbe-safe-foot"
   data-move={job.id}
   data-phone={phone || undefined}
 >
@@ -480,11 +480,7 @@
   </div>
 
   {#if columnShown}
-    <div
-      data-slot="column"
-      class="grid gap-space-3 w-full max-w-140"
-      in:crossIn
-    >
+    <div data-slot="column" class="grid gap-items w-full max-w-140" in:crossIn>
       <ThinkingSteps>
         {#each rows as row, index (row.step)}
           <div
@@ -507,7 +503,7 @@
               {/if}
               {#if (row.step === "clone" || row.step === "lfs") && row.phase === "active" && job.progress}
                 {@const progress = job.progress}
-                <div class="grid gap-space-1 pbs-space-1" in:unfold out:unfold>
+                <div class="grid gap-inside pbs-inside" in:unfold out:unfold>
                   <Progress
                     aria-label={row.label}
                     value={share(progress.bytes, progress.total)}
@@ -529,7 +525,7 @@
               {#if row.step === "lfs" && row.phase === "active" && job.lfsFile && (job.lfs?.files ?? 0) > 1}
                 {@const file = job.lfsFile}
                 <div
-                  class="grid grid-cols-(--file-cols) items-center gap-space-2"
+                  class="grid grid-cols-(--file-cols) items-center gap-items"
                   style:--file-cols={"minmax(0, 1fr) calc(var(--spacing) * 24) auto"}
                   in:unfold
                   out:unfold
@@ -555,23 +551,21 @@
                 </div>
               {/if}
               {#if row.phase === "asking" && job.ask}
-                <!-- Under a finger its rows open to --spacing-space-4, so the Details
+                <!-- Under a finger its rows open to 16px, so the Details
                      fold's 44px area and the answers' under it both stand
                      whole (DESIGN.md, The 44 Touch Rule: "clusters open their
                      gap on touch"). -->
-                <div class="mbs-space-1" in:unfold out:unfold>
+                <div class="mbs-inside" in:unfold out:unfold>
                   <div
                     class={elevatedVariants({
                       look: "panel",
-                      class: "grid gap-space-3 coarse:gap-space-4",
+                      class: "grid gap-items coarse:gap-groups",
                     })}
                     data-slot="move-wait-card"
                   >
                     <p class="m-0 type-label text-tx">{job.ask.title}</p>
                     <MoveAskBody ask={job.ask} />
-                    <div
-                      class="flex justify-between gap-space-8 group-data-phone/wait:gap-space-4"
-                    >
+                    <div class="flex justify-between gap-groups">
                       <Button
                         disabled={answered}
                         failed={answerRefused !== null && pressed === DONT_MOVE}
@@ -608,7 +602,7 @@
               {#if row.phase === "failed" && job.error}
                 <div
                   data-slot="failure"
-                  class="mbs-space-1"
+                  class="mbs-inside"
                   in:unfold
                   out:unfold
                 >
@@ -630,7 +624,7 @@
                       {/if}
                       <span
                         data-slot="alert-actions"
-                        class="flex flex-wrap justify-end gap-space-2 mbs-space-2"
+                        class="flex flex-wrap justify-end gap-items mbs-items"
                       >
                         <Button
                           disabled={retrying}
@@ -674,7 +668,7 @@
          the glyph column, the foot's whole width on a phone (design 2g). -->
     <div
       data-slot="foot"
-      class="flex flex-col items-start gap-space-1 w-full max-w-140 group-data-phone/wait:mbs-auto"
+      class="flex flex-col items-start gap-inside w-full max-w-140 group-data-phone/wait:mbs-auto"
     >
       {#if cancellable}
         <Button

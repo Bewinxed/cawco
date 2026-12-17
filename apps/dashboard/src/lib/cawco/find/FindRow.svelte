@@ -94,7 +94,7 @@
   <button
     data-slot="row"
     {id}
-    class="group/row relative box-border grid min-h-13 row-inset cursor-default grid-cols-(--row-cols) grid-rows-(--row-rows) items-center gap-x-items rounded-sm mark-line py-space-2 text-start outline-off select-none press-tint data-peekable:pe-control-lg data-phone:min-h-14 data-phone:py-space-3"
+    class="group/row relative box-border grid min-h-13 row-inset cursor-default grid-cols-(--row-cols) grid-rows-(--row-rows) items-center gap-x-items rounded-sm mark-line py-items text-start outline-off select-none press-tint data-peekable:pe-control-lg data-phone:min-h-14"
     aria-describedby={peeked ? `${id}-peek` : undefined}
     aria-label={row.spoken}
     aria-posinset={posinset}
@@ -185,13 +185,13 @@
            column. -->
       <span
         data-slot="reason"
-        class="col-start-2 col-end-4 row-start-3 min-w-0 overflow-clip leading-space-4 text-ellipsis whitespace-nowrap text-tx-2 type-meta group-data-phone/row:line-clamp-2 group-data-phone/row:overflow-clip group-data-phone/row:leading-icon-16 group-data-phone/row:font-normal group-data-phone/row:whitespace-normal group-data-phone/row:type-label group-data-phone/row:line-clamp-std-2"
+        class="col-start-2 col-end-4 row-start-3 min-w-0 overflow-clip leading-icon-16 text-ellipsis whitespace-nowrap text-tx-2 type-meta group-data-phone/row:line-clamp-2 group-data-phone/row:overflow-clip group-data-phone/row:leading-icon-16 group-data-phone/row:font-normal group-data-phone/row:whitespace-normal group-data-phone/row:type-label group-data-phone/row:line-clamp-std-2"
         aria-hidden="true"
         data-box
         {@attach said(row.reason.parts, shown, {
           before: ` ${row.reason.source} “`,
           after: "”",
-        })}><span class="pe-inside">↳</span></span
+        })}><span class="me-inside">↳</span></span
       >
     {/if}
   </button>

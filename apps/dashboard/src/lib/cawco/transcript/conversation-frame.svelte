@@ -38,7 +38,7 @@
 <LadderRoot>
   <div
     data-slot="transcript"
-    class="tx-columns min-h-0 ps-space-6 pe-space-6 pt-space-2 pb-space-6 max-desk:ps-space-4 max-desk:pe-space-4"
+    class="tx-columns min-h-0 px-inset pt-items pb-inset"
   >
     {#each shown as turn (turn.id)}
       {#if turn.you}
@@ -53,7 +53,7 @@
           >
             <div data-slot="words" class="flow-root">
               {#if turn.grouped}
-                <div data-slot="part-line" class="mb-space-2 flex justify-end">
+                <div data-slot="part-line" class="mb-items flex justify-end">
                   <Who grouped name="You" timestamp={turn.timestamp} you />
                 </div>
               {/if}

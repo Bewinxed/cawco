@@ -122,7 +122,7 @@
 <section
   class={elevatedVariants({
     look: "panel",
-    class: "flex flex-col gap-space-4",
+    class: "flex flex-col gap-groups",
   })}
   data-slot="limits-block-card"
   aria-labelledby="limits-title"

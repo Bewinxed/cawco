@@ -53,7 +53,7 @@
 {/if}
 <span
   data-slot="updated"
-  class="col-start-4 ps-space-3 text-end whitespace-nowrap text-tx-2 type-meta num @max-sm/repos:row-start-2"
+  class="col-start-4 ps-items text-end whitespace-nowrap text-tx-2 type-meta num @max-sm/repos:row-start-2"
   >{formatAgeShort(Date.parse(repo.updatedAt))}</span
 >
 {#if repo.description || worn}
@@ -61,7 +61,7 @@
     data-slot="description"
     data-box
     class="col-start-2 row-start-2 min-w-0 overflow-clip text-ellipsis whitespace-nowrap text-tx-2 type-meta"
-    >{#if worn}<span data-slot="mark" class="me-space-3 font-medium text-tx"
+    >{#if worn}<span data-slot="mark" class="me-items font-medium text-tx"
         >{worn}</span
       >{/if}{#if repo.description}<Marked
         {query}

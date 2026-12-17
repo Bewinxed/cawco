@@ -66,12 +66,12 @@
   <div
     data-slot="chatgpt-offer"
     data-align={align}
-    class="group/offer flex flex-wrap items-start gap-space-2 data-[align=center]:justify-center"
+    class="group/offer flex flex-wrap items-start gap-items data-[align=center]:justify-center"
   >
     {#if offer.key}
       {@const key = offer.key}
       <span
-        class="flex flex-col items-start gap-space-1 group-data-[align=center]/offer:items-center"
+        class="flex flex-col items-start gap-inside group-data-[align=center]/offer:items-center"
       >
         <Button onclick={() => onKey(key)} size="sm" variant="neutral"
           >{words.key}</Button

@@ -15,7 +15,7 @@
   let open = $state(false);
 </script>
 
-<div class="grid gap-space-2 min-w-0">
+<div class="grid gap-items min-w-0">
   {#each ask.lines as line, i (i)}
     <p
       class="m-0 type-body text-tx text-pretty data-follows:text-tx-2"
@@ -46,7 +46,7 @@
       <pre
         class={wellVariants({
           look: "code",
-          class: "mb-0 mt-space-1 whitespace-pre-wrap wrap-anywhere",
+          class: "mb-0 mt-inside whitespace-pre-wrap wrap-anywhere",
         })}>{ask.details.join("\n")}</pre>
     </Collapsible.Content>
   </Collapsible.Root>

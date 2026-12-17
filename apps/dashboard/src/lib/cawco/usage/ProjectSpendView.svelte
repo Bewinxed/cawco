@@ -85,8 +85,8 @@
   </Table.Row>
 {/snippet}
 
-<div class="flex flex-col gap-space-4">
-  <div class="grid grid-cols-stat-tiles gap-space-3">
+<div class="flex flex-col gap-groups">
+  <div class="grid grid-cols-stat-tiles gap-items">
     <StatTile label="Today" value={usd(spend.todayUsd)} />
     <StatTile label="This month" value={usd(spend.monthUsd)} />
     <StatTile
@@ -138,7 +138,7 @@
                     )}?task={attempt.taskId}"
                     >{attempt.title}<span
                       data-slot="id"
-                      class="type-code liga-none ms-space-2 text-tx-2"
+                      class="type-code liga-none ms-items text-tx-2"
                       >{attempt.taskId}</span
                     ></a
                   >

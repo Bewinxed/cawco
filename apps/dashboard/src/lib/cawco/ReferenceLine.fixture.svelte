@@ -13,6 +13,6 @@
   standInReferences();
 </script>
 
-<div class="ps-space-4 pe-space-4 pt-space-4 pb-space-4" data-slot="transcript">
+<div class="p-inset" data-slot="transcript">
   <MessageBody at="reference-line" {source} />
 </div>

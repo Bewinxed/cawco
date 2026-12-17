@@ -71,7 +71,7 @@
         data-slot="pane"
         class="@container relative flex min-h-0 min-w-0 flex-auto flex-col pb-reserved"
         data-safe-bottom
-        style:--composer-clearance="var(--spacing-space-4)"
+        style:--composer-clearance="var(--spacing-groups)"
       >
         <ConversationHero
           off={false}
@@ -99,7 +99,7 @@
   </Elevated>
 {:else if place === "machines"}
   <div
-    class="flex min-h-dvh items-start justify-center px-space-6 pt-pad-top pb-space-8"
+    class="flex min-h-dvh items-start justify-center px-inset pt-pad-top pb-inset"
   >
     <MachinesEmpty fleet="none" />
   </div>

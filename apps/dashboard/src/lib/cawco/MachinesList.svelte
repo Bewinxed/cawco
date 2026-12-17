@@ -229,7 +229,7 @@
         <li
           data-slot="row"
           class={[
-            "press-tint flex min-h-control-sm items-center rounded-sm py-space-1 text-tx transition-control coarse:min-h-control-lg",
+            "press-tint flex min-h-control-sm items-center rounded-sm py-inside text-tx transition-control coarse:min-h-control-lg",
             rowPad,
           ]}
           data-waiting={machine.machineId}
@@ -304,7 +304,7 @@
             data-slot="row"
             aria-haspopup="dialog"
             class={[
-              "select-none flex min-h-control-sm items-center rounded-sm py-space-1 text-start text-tx transition-control coarse:min-h-control-lg press-tint focus-inset",
+              "select-none flex min-h-control-sm items-center rounded-sm py-inside text-start text-tx transition-control coarse:min-h-control-lg press-tint focus-inset",
               rowPad,
             ]}
             onclick={(event) => connect.openNew(event.currentTarget, way.route)}
@@ -356,7 +356,7 @@
               <div
                 data-slot="row"
                 class={[
-                  "flex min-h-control-sm items-center rounded-sm py-space-1 text-tx transition-control coarse:min-h-control-lg press-tint focus-inset",
+                  "flex min-h-control-sm items-center rounded-sm py-inside text-tx transition-control coarse:min-h-control-lg press-tint focus-inset",
                   rowPad,
                 ]}
                 tabindex="-1"
@@ -409,7 +409,7 @@
       data-slot="row"
       data-add
       class={[
-        "select-none mark-line press-tint focus-inset flex min-h-control-sm items-center rounded-sm py-space-1 text-start type-label text-tx-2 transition-control coarse:min-h-control-lg",
+        "select-none mark-line press-tint focus-inset flex min-h-control-sm items-center rounded-sm py-inside text-start type-label text-tx-2 transition-control coarse:min-h-control-lg",
         rowPad,
       ]}
       onclick={(event) => connect.openNew(event.currentTarget)}

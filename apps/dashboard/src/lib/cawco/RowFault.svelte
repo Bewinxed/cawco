@@ -143,7 +143,7 @@
       {@render children()}
     {:else}
       <div
-        class="flex min-w-0 flex-wrap items-baseline gap-x-space-2 gap-y-space-1 ps-fault-indent pe-fault-end py-space-1"
+        class="flex min-w-0 flex-wrap items-baseline gap-x-items gap-y-inside ps-fault-indent pe-fault-end py-inside"
       >
         <p
           data-slot="reason"
@@ -155,7 +155,7 @@
         </p>
         {#if details || again || goTo}
           <!-- One cluster at the trailing edge, beside the reason or on the line under it, so Show details and Retry never part and every row's stand in the same place. -->
-          <span data-slot="actions" class="ms-auto flex flex-none gap-space-1">
+          <span data-slot="actions" class="ms-auto flex flex-none gap-items">
             {#if details}
               <Button
                 data-details
@@ -199,12 +199,12 @@
           class={wellVariants({
             pad: "line",
             class:
-              "ms-fault-indent me-fault-end mb-space-1 flex min-w-0 items-start gap-space-2",
+              "ms-fault-indent me-fault-end mb-inside flex min-w-0 items-start gap-items",
           })}
           data-slot="command"
         >
           <code
-            class="min-w-0 flex-1 py-space-1 type-code text-tx whitespace-pre-wrap wrap-anywhere"
+            class="min-w-0 flex-1 py-inside type-code text-tx whitespace-pre-wrap wrap-anywhere"
             >{command}</code
           >
           <CopyButton
@@ -220,7 +220,7 @@
         <p
           id={detailsId}
           data-slot="details"
-          class="m-0 ps-fault-indent pe-fault-end pb-space-1 type-code whitespace-pre-wrap wrap-anywhere text-tx-2"
+          class="m-0 ps-fault-indent pe-fault-end pb-inside type-code whitespace-pre-wrap wrap-anywhere text-tx-2"
           transition:unfold
         >
           {details}

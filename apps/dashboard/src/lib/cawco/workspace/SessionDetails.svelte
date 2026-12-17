@@ -136,7 +136,7 @@
       duration: reduceMotion.current ? 0 : dur("--duration-base"),
       easing: easeOut,
       css: (t) =>
-        `transform: translateX(calc(var(--spacing-space-2) * ${1 - t} * var(--dir))); opacity: ${t}`,
+        `transform: translateX(calc(var(--spacing-rise) * ${1 - t} * var(--dir))); opacity: ${t}`,
     };
   }
   const uid = $props.id();
@@ -476,7 +476,7 @@
         el?.animate(
           [
             {
-              transform: `translateX(calc(var(--spacing-space-2) * ${dir}))`,
+              transform: `translateX(calc(var(--spacing-rise) * ${dir}))`,
               opacity: 0.6,
             },
             { transform: "none", opacity: 1 },
@@ -809,7 +809,7 @@
          again beside it where a try can go. -->
     <div
       data-slot="failure"
-      class="mt-space-2 flex flex-wrap items-baseline gap-x-space-2 gap-y-space-1"
+      class="mt-items flex flex-wrap items-baseline gap-x-items gap-y-inside"
       role="alert"
       in:crossIn
       out:crossOut
@@ -832,7 +832,7 @@
   {:else if pending(slot) && !(slot === "model" && ridesMove)}
     <p
       data-slot="feedback"
-      class="mark-line mt-space-2 flex items-start gap-space-2 type-body wrap-anywhere text-tx-2"
+      class="mark-line mt-items flex items-start gap-items type-body wrap-anywhere text-tx-2"
       role="status"
       in:crossIn
       out:crossOut
@@ -846,7 +846,7 @@
     <p
       data-feedback
       data-slot="done"
-      class="mark-line mt-space-2 flex items-center gap-space-1 type-body wrap-anywhere text-tx-2"
+      class="mark-line mt-items flex items-center mark-inside type-body wrap-anywhere text-tx-2"
       role="status"
       in:crossIn
       out:crossOut
@@ -874,12 +874,10 @@
          closes it, PaneTabs `swipeCardShut`), never the body's scroll,
          which would take the touch away from it. -->
     <div data-slot="head" class="touch-pan-x">
-      <div
-        class="flex items-start gap-space-3 px-space-4 pt-space-4 pb-space-1"
-      >
+      <div class="flex items-start gap-items px-inset pt-inset pb-inside">
         <div
           data-slot="title"
-          class="flex min-w-0 flex-1 items-start gap-space-1"
+          class="flex min-w-0 flex-1 items-start gap-inside"
         >
           <!-- Wraps; only a title past three lines is cut. -->
           <h2
@@ -921,8 +919,8 @@
       <p
         data-slot="meta"
         class={[
-          "m-0 flex flex-wrap items-center gap-x-space-3 gap-y-space-2 px-space-4 pt-0 type-meta text-tx-2",
-          contextRead ? "pb-0" : "pb-space-3",
+          "m-0 flex flex-wrap items-center gap-x-items gap-y-items px-inset pt-0 type-meta text-tx-2",
+          contextRead ? "pb-0" : "pb-items",
         ]}
         bind:this={metaEl}
       >
@@ -951,21 +949,21 @@
         {/if}
       </p>
       <!-- The conversation's context, under what the conversation is, on
-           the head's text column: the head's in-group step (space-1, as
-           title to meta) above it, the head's foot (space-3) under it. -->
+           the head's text column: the head's in-group step (`inside`, as
+           title to meta) above it, the head's foot (`items`) under it. -->
       {#if contextRead}
-        <div class="px-space-4 pt-space-1 pb-space-3" bind:this={contextEl}>
+        <div class="px-inset pt-inside pb-items" bind:this={contextEl}>
           <ContextMeter reading={contextRead} />
         </div>
       {/if}
       <!-- A copy pressed in the head that the browser refused, under it. -->
       <RowFault
         again={() => (copyFault ? copy(copyFault.what, copyFault.text) : null)}
-        class="pb-space-2"
+        class="pb-items"
         data-copy-refused
         details={copyFault?.text}
-        end="var(--spacing-space-4)"
-        indent="var(--spacing-space-4)"
+        end="var(--inset)"
+        indent="var(--inset)"
         reason={copyFault ? copyRefused(copyFault.what) : null}
       />
     </div>
@@ -983,7 +981,7 @@
            follows the meters by space alone. The head's edge is the hairline
            at the top of the controls. No pad at the foot: the held feedback
            line is the space under the group. -->
-      <div class="relative border-t border-t-ui px-space-4 pt-space-4 pb-0">
+      <div class="relative border-t border-t-ui px-inset pt-inset pb-0">
         <!-- The four settings (model, effort, permission, account) as one
              group: the same chip height and the same gap across and down,
              wrapping as a unit when the card runs out of row. The model chip
@@ -1002,7 +1000,7 @@
              only hint that it opens anything. -->
         <div
           data-slot="settings"
-          class="session-details-chips flex min-w-0 flex-wrap items-center gap-space-1 hit-gap-x-space-1 hit-gap-y-space-1 coarse:gap-y-space-4 coarse:hit-gap-y-space-4"
+          class="session-details-chips flex min-w-0 flex-wrap items-center gap-inside hit-gap-x-inside hit-gap-y-inside coarse:gap-y-groups coarse:hit-gap-y-groups"
         >
           {#if settable || kept}
             <NsPopover
@@ -1032,7 +1030,10 @@
                    four 2px gaps. The search is as wide as what is typed in it
                    (motion/autosize.svelte.ts autowidth), and tweens there a
                    character at a time. -->
-              <div data-slot="model-pop" class="session-details-model-pop">
+              <div
+                data-slot="model-pop"
+                class="session-details-model-pop px-inset py-items"
+              >
                 <ModelSection
                   harness={shownHarness}
                   installed={kept ? keptHarnesses : [harness]}
@@ -1157,7 +1158,7 @@
             <p
               data-slot="feedback"
               data-resumes
-              class="mt-space-2 type-body wrap-anywhere text-tx-2"
+              class="mt-items type-body wrap-anywhere text-tx-2"
               in:crossIn
               out:crossOut
             >
@@ -1176,7 +1177,7 @@
   {#if session?.mcp}
     <div
       data-slot="stats"
-      class="flex flex-none items-center border-t border-t-ui px-space-4 pt-space-3 pb-0 type-meta num text-tx"
+      class="flex flex-none items-center border-t border-t-ui px-inset pt-items pb-0 type-meta num text-tx"
       bind:this={statsEl}
       {@attach morph()}
     >
@@ -1191,7 +1192,7 @@
        body's surface under the meters, parted from them by space alone. -->
   <div
     data-slot="footer"
-    class="flex flex-none items-center justify-end gap-space-2 px-space-4 py-space-4"
+    class="flex flex-none items-center justify-end gap-items p-inset"
   >
     <Button
       {primary}

@@ -408,7 +408,7 @@
   }
 </script>
 
-<section data-slot="model" class="grid gap-space-2">
+<section data-slot="model" class="grid gap-items">
   {#if !runtime}
     <SectionHeader hue="var(--color-label-cyan)" {label}>
       {#snippet right()}
@@ -495,7 +495,7 @@
         >
           <label
             data-slot="search"
-            class="flex h-control-lg items-center gap-space-2 border-b border-b-ui px-space-3"
+            class="flex h-control-lg items-center gap-items border-b border-b-ui px-inset"
           >
             <Search
               data-model-section-lead
@@ -548,7 +548,7 @@
           <div
             data-slot="list"
             aria-label={spawnWords.model.list(harnessName(listHarness))}
-            class="kit-edge-fade-block relative grid h-75 content-box-start gap-space-1 overflow-x-hidden overflow-y-auto overscroll-y-auto p-space-1"
+            class="kit-edge-fade-block relative grid h-75 content-box-start gap-0 overflow-x-hidden overflow-y-auto overscroll-y-auto p-inside"
             id={`${uid}-models`}
             role="listbox"
             style:--row-cols={oneMaker ? PICK_ROW_COLS_UNLED : PICK_ROW_COLS}
@@ -562,7 +562,7 @@
             {#if swap.leaving.length}
               <div
                 aria-hidden="true"
-                class="pointer-events-none absolute top-space-1 right-space-1 left-space-1 grid content-box-start gap-space-1"
+                class="pointer-events-none absolute top-inside right-inside left-inside grid content-box-start gap-inside"
                 data-leaving
                 inert
                 style:--row-cols={leavingUnled
@@ -601,7 +601,7 @@
                    being (a search that matches nothing) it fades in. -->
               <div
                 data-slot="none"
-                class="type-meta grid place-items-center gap-space-2 px-space-3 py-space-6 text-center text-pretty text-tx-2"
+                class="type-meta grid place-items-center gap-items px-items py-groups text-center text-pretty text-tx-2"
                 in:noneIn
                 out:crossOut
                 style:animation={swap.rowAnim(0)}
@@ -645,13 +645,13 @@
                    rows after it glide; the chips glide between rows in it. -->
                   <div
                     data-slot="tools"
-                    class="flex h-control-lg flex-none items-center justify-end ps-space-1 pe-space-3"
+                    class="flex h-control-lg flex-none items-center justify-end ps-inside pe-inset"
                     in:line
                     out:line
                   >
                     <div
                       data-slot="chips"
-                      class="flex items-center gap-space-1"
+                      class="flex items-center gap-inside"
                       in:toolsIn
                       out:toolsOut
                     >
@@ -669,7 +669,7 @@
              which the frame closes for. -->
           <div
             data-slot="off"
-            class="absolute inset-0 overflow-y-auto px-space-3"
+            class="absolute inset-0 overflow-y-auto px-inset"
             in:noneIn
             out:crossOut
             style:animation={swap.rowAnim(0)}
@@ -677,7 +677,7 @@
             {#if fix.block && refusal}
               <!-- Its press in the neutral role: Start is the form's one
                  primary. -->
-              <div class="py-space-4">
+              <div class="py-groups">
                 <HarnessBlock
                   block={fix.block}
                   machineId={refusal.machineId}

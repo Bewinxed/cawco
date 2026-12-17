@@ -103,7 +103,7 @@
 </script>
 
 <div
-  class="flex flex-col gap-space-2 border-t border-t-ui pt-space-4"
+  class="flex flex-col gap-items border-t border-t-ui pt-groups"
   {@attach highlight({ rows: "li > button" })}
 >
   <SectionHeader
@@ -121,16 +121,16 @@
   {#if machines.length === 0}
     <NoMachines line="Each one reports what it has once it registers." />
   {:else}
-    <ul data-slot="machines" class="-mx-space-2 flex flex-col gap-space-1">
+    <ul data-slot="machines" class="-mx-items flex flex-col gap-0">
       {#each machines as machine (machine.machineId)}
         {@const inspection = found[machine.machineId]}
         {@const rows =
           kind === "mcp" ? (inspection?.mcp ?? []) : (inspection?.skills ?? [])}
-        <li data-slot="machine" class="flex flex-col gap-space-2">
+        <li data-slot="machine" class="flex flex-col gap-items">
           <button
             data-slot="head"
             aria-expanded={open[machine.machineId] === true}
-            class="select-none mark-line focus-inset press-tint flex min-h-control-lg items-center gap-space-2 rounded-sm px-space-2 py-space-2 text-start transition-control"
+            class="select-none mark-line focus-inset press-tint flex min-h-control-lg items-center gap-items rounded-sm px-items py-items text-start transition-control"
             disabled={machine.status !== "online" && !open[machine.machineId]}
             onclick={() => expand(machine)}
             type="button"
@@ -160,7 +160,7 @@
             {:else if reading[machine.machineId]}
               <p
                 data-slot="note"
-                class="mark-line flex max-w-measure items-center gap-space-2 type-meta text-tx-2"
+                class="mark-line flex max-w-measure items-center mark-inside type-meta text-tx-2"
                 role="status"
               >
                 <Spinner class="shrink-0" /><span>{words.asking}</span>
@@ -174,18 +174,18 @@
                 {kind === "mcp" ? words.noMcpAtAll : words.noSkillsAtAll}
               </p>
             {:else}
-              <ul class="mx-space-2 mb-space-2 flex flex-col">
+              <ul class="mx-items mb-items flex flex-col">
                 {#each rows as row ("path" in row ? row.path : `${row.scope}:${row.name}`)}
                   {@const key = keyOf(machine.machineId, row.scope, row.name)}
                   <li
                     data-slot="entry"
-                    class="flex flex-wrap items-center gap-space-2 py-space-2 not-first:border-t not-first:border-t-ui"
+                    class="flex flex-wrap items-center gap-items py-items not-first:border-t not-first:border-t-ui"
                   >
                     <span
                       data-slot="text"
-                      class="flex min-w-0 grow basis-60 flex-col gap-space-1"
+                      class="flex min-w-0 grow basis-60 flex-col gap-inside"
                     >
-                      <span class="flex flex-wrap items-center gap-space-2">
+                      <span class="flex flex-wrap items-center gap-items">
                         <span data-slot="name" class="type-code text-tx"
                           >{row.name}</span
                         >

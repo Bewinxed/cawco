@@ -371,7 +371,7 @@
   };
   /**
    * What the preview's tool pill stands over of the frame's foot, while it
-   * stands there (PreviewTools: `bottom-space-3`, lifted by `lift`, its own
+   * stands there (PreviewTools: `bottom-inset`, lifted by `lift`, its own
    * height): a question's float keeps out of it. The pill stands only once
    * the page has said its own foot bar (`pageFoot`).
    */
@@ -381,7 +381,7 @@
       paneSheet.inGraph ||
       changeTour.pageFoot === null
       ? "0px"
-      : `calc(var(--spacing-space-3) + ${changeTour.pageFoot + changeTour.toolsHeight}px)`
+      : `calc(var(--spacing-items) + ${changeTour.pageFoot + changeTour.toolsHeight}px)`
   );
   /** The questions agents ask on the page's elements (tsk-699), drawn over its frame. */
   const paneQuestions = new PaneQuestions({
@@ -699,7 +699,7 @@
     <p
       id={stageCover.stageDetailsId}
       data-slot="details"
-      class="mt-space-2 text-tx-2 type-code liga-none whitespace-pre-wrap wrap-anywhere"
+      class="mt-items text-tx-2 type-code liga-none whitespace-pre-wrap wrap-anywhere"
     >
       {said}
     </p>
@@ -1403,10 +1403,10 @@
         <div
           class={[
             floatingSurface({ motion: "pop" }),
-            "absolute z-2 flex min-h-0 flex-col overflow-hidden p-space-3",
+            "absolute z-2 flex min-h-0 flex-col overflow-hidden p-inset",
             paneLayout.railSheet
-              ? "inset-x-space-3 bottom-space-3 max-h-1/2"
-              : "end-space-3 top-face-top bottom-space-3 w-72 preview-face-top",
+              ? "inset-x-inset bottom-inset max-h-1/2"
+              : "end-inset top-face-top bottom-inset w-72 preview-face-top",
           ]}
           data-slot="tune-over"
         >
@@ -1451,7 +1451,7 @@
       {#if waiting}
         <!-- Its line on the pane's inset, as the pane's empties stand
              (EmptyState pad "pane"). -->
-        <div class="relative p-space-6">
+        <div class="relative p-inset">
           <CoverState {waiting} />
         </div>
       {/if}
@@ -1826,7 +1826,7 @@
     <div
       data-slot="failure"
       data-pane-failure
-      class="absolute inset-x-0 bottom-0 p-space-3"
+      class="absolute inset-x-0 bottom-0 p-inset"
       transition:appear
     >
       <Alert variant="destructive">

@@ -74,7 +74,7 @@
 {#snippet handleButton(props: Record<string, unknown>)}
   <Button
     {...props}
-    class="-my-space-1"
+    class="-my-inside"
     aria-label={transcriptWords.messageActions}
     data-slot="handle"
     size="icon-sm"

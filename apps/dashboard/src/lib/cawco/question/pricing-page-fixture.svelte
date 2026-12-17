@@ -87,9 +87,9 @@
   const askedAs = (key: string) => ({ "data-ask-key": key });
 </script>
 
-<div class="flex min-w-0 flex-col gap-space-8 px-space-6 py-space-8">
+<div class="flex min-w-0 flex-col gap-sections p-inset">
   <header
-    class="flex flex-col items-center gap-space-3 text-center"
+    class="flex flex-col items-center gap-items text-center"
     data-ask-place="top"
   >
     <span class="type-label text-accent">Tallyhouse</span>
@@ -107,9 +107,9 @@
     </p>
   </header>
 
-  <section class="flex flex-col items-center gap-space-4">
+  <section class="flex flex-col items-center gap-groups">
     <div
-      class="flex w-full max-w-desk flex-wrap items-baseline justify-between gap-space-4 px-space-4"
+      class="flex w-full max-w-desk flex-wrap items-baseline justify-between gap-groups px-inset"
     >
       <h2 class="m-0 type-title" data-ask-place="plans">Plans</h2>
       {#if billingSwitch}
@@ -124,16 +124,16 @@
       {/if}
     </div>
     <div
-      class="grid w-full max-w-desk grid-cols-1 gap-space-4 phone:grid-cols-3"
+      class="grid w-full max-w-desk grid-cols-1 gap-groups phone:grid-cols-3"
     >
       {#each PLANS as plan (plan.name)}
         <article
           class={elevatedVariants({
             look: "panel",
-            class: "flex min-w-0 flex-col gap-space-3",
+            class: "flex min-w-0 flex-col gap-items",
           })}
         >
-          <div class="flex min-w-0 items-baseline justify-between gap-space-2">
+          <div class="flex min-w-0 items-baseline justify-between gap-items">
             <h3 class="m-0 type-title">{plan.name}</h3>
             {#if plan.key}
               <!-- The badge's words and its colour are each asked about:
@@ -156,7 +156,7 @@
             <span class="type-kpi text-tx">{plan.price}</span> a month
           </p>
           <p class="m-0 type-body text-pretty text-tx-2">{plan.line}</p>
-          <ul class="m-0 flex list-none flex-col gap-space-1 p-0 type-body">
+          <ul class="m-0 flex list-none flex-col gap-inside p-0 type-body">
             {#each plan.features as feature (feature)}
               <li>{feature}</li>
             {/each}
@@ -179,7 +179,7 @@
   <section
     class={elevatedVariants({
       look: "panel",
-      class: "mx-auto flex w-full max-w-desk flex-col gap-space-3",
+      class: "mx-auto flex w-full max-w-desk flex-col gap-items",
     })}
     data-ask-place="billing"
   >
@@ -187,7 +187,7 @@
     <p class="m-0 type-body text-tx-2">
       Studio, $29 a month. Renews on 14 January 2027.
     </p>
-    <div class="flex flex-wrap gap-space-2">
+    <div class="flex flex-wrap gap-items">
       <Button
         {...askedAs("change-plan")}
         label="Change plan"

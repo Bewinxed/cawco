@@ -1009,7 +1009,7 @@
   bind:this={editor}
   data-phone={phone || undefined}
   class={cn(
-    "type-body coarse:text-input-floor wrap-anywhere no-scrollbar relative max-h-50 min-h-control-md overflow-x-hidden overflow-y-auto whitespace-pre-wrap py-space-2 text-tx caret-accent data-mention-field-empty:before:pointer-events-none data-mention-field-empty:before:absolute data-mention-field-empty:before:text-tx-2 data-mention-field-empty:before:content-placeholder",
+    "type-body coarse:text-input-floor wrap-anywhere no-scrollbar relative max-h-50 min-h-control-md overflow-x-hidden overflow-y-auto whitespace-pre-wrap py-items text-tx caret-accent data-mention-field-empty:before:pointer-events-none data-mention-field-empty:before:absolute data-mention-field-empty:before:text-tx-2 data-mention-field-empty:before:content-placeholder",
     className
   )}
   aria-activedescendant={mention.open && mention.active
@@ -1054,12 +1054,11 @@
     data-slot="tip"
     class={tipBubbleVariants({
       class:
-        "fixed z-(--layer-float) grid gap-space-1 max-w-80 py-space-2 px-space-3 -translate-x-1/2 translate-y-(--tip-shift-y) pointer-events-none animate-fade-in anim-dur-fast motion-safe:animate-mention-tip-in",
+        "fixed z-(--layer-float) grid gap-inside max-w-80 py-items px-inset -translate-x-1/2 -translate-y-full -mt-items pointer-events-none animate-fade-in anim-dur-fast motion-safe:animate-mention-tip-in",
     })}
     role="tooltip"
     style:left={`${tip.x}px`}
     style:top={`${tip.y}px`}
-    style:--tip-shift-y="var(--spacing-mention-field-tip-shift-y)"
   >
     <span>{tip.text}</span>
     <span class="type-code opacity-80">{tip.handle}</span>

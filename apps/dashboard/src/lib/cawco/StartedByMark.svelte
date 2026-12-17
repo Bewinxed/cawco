@@ -21,7 +21,7 @@
 </script>
 
 <span
-  class="mark-line inline-flex flex-none items-center self-start min-h-space-4 text-tx-2 group-data-current/session-row:text-accent group-data-compact/session-row:self-center"
+  class="mark-line inline-flex flex-none items-center self-start min-h-4 text-tx-2 group-data-current/session-row:text-accent group-data-compact/session-row:self-center"
   data-slot="started-by"
 >
   <span aria-hidden="true" class="contents">

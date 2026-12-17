@@ -429,7 +429,7 @@
            its own beyond the input recipe's hairline, so the row keeps its
            height. -->
       <RenameField
-        class="-mx-space-1 w-title-w"
+        class="-mx-inside w-title-w"
         data-box
         data-slot="title"
         label="Session title"
@@ -470,7 +470,7 @@
                the word. -->
           <span
             data-slot="doing"
-            class="mark-line inline-flex items-center gap-space-1"
+            class="mark-line inline-flex items-center mark-inside"
             ><Spinner aria-hidden="true" box="small" />
             <span>{renaming === null ? pending : "Renaming…"}</span></span
           >
@@ -507,7 +507,7 @@
       {/if}
     </span>
     {#if !compact}
-      <span class="flex items-center min-h-space-4"></span>
+      <span class="flex items-center min-h-4"></span>
     {/if}
   </span>
 {/snippet}
@@ -573,7 +573,7 @@
         class={wellVariants({
           flush: true,
           class:
-            "mark-line absolute inset-y-0 end-0 hidden group-data-swiping/session-row:flex items-center justify-center gap-space-1 w-(--reveal-w) overflow-hidden rounded-none rounded-se-sm rounded-ee-sm text-accent type-meta whitespace-nowrap pointer-events-none",
+            "mark-line absolute inset-y-0 end-0 hidden group-data-swiping/session-row:flex items-center justify-center mark-inside w-(--reveal-w) overflow-hidden rounded-none rounded-se-sm rounded-ee-sm text-accent type-meta whitespace-nowrap pointer-events-none",
         })}
         style:--reveal-w="var(--swipe, 0px)"
         ><IconArchive class="flex-none size-icon-16" /><span>Archive</span
@@ -736,7 +736,7 @@
        row's own padding, its mark and the gap after it. -->
     <p
       data-slot="session-row-note"
-      class="m-0 py-space-1 ps-fault-indent pe-fault-end type-meta text-tx-2"
+      class="m-0 py-inside ps-fault-indent pe-fault-end type-meta text-tx-2"
       data-compact={compact || undefined}
       transition:unfold
     >
@@ -753,7 +753,7 @@
   {#if act?.pending && act.stop}
     <p
       data-slot="session-row-note"
-      class="m-0 py-space-1 ps-fault-indent pe-fault-end type-meta text-tx-2"
+      class="m-0 py-inside ps-fault-indent pe-fault-end type-meta text-tx-2"
       data-compact={compact || undefined}
       transition:unfold
     >

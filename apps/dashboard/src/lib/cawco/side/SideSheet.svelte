@@ -731,7 +731,7 @@
     const measure = () => {
       const box = node.getBoundingClientRect();
       const offset = Number.parseFloat(
-        getComputedStyle(node).getPropertyValue("--spacing-space-4")
+        getComputedStyle(node).getPropertyValue("--spacing-groups")
       );
       const composerTop = composer ? drawnTop(composer) : box.bottom - offset;
       asking = composer?.hasAttribute("data-asking") ?? false;

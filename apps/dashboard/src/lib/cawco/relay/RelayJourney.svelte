@@ -369,10 +369,10 @@
   const FAIL = "min-w-0 type-meta text-danger text-pretty wrap-anywhere";
   /** Needs you's meta line (NeedsCard's `.meta`): meta, muted, one line, at every width. */
   const META = "min-w-0 max-w-full truncate type-meta text-tx-2";
-  /** A step's controls: side by side, each the column's width in a narrow card (one grid column), `space-2` apart. */
+  /** A step's controls: side by side, each the column's width in a narrow card (one grid column), `items` apart. */
   const CONTROLS =
-    "flex min-w-0 flex-wrap items-center gap-space-2 @max-sm:grid @max-sm:grid-cols-1";
-  /** The words under the title: on the title's edge (the lead column and `space-3`), on the card's own edge in a narrow card. */
+    "flex min-w-0 flex-wrap items-center gap-items @max-sm:grid @max-sm:grid-cols-1";
+  /** The words under the title: on the title's edge (the lead column and `items`), on the card's own edge in a narrow card. */
   const UNDER_TITLE = "flex min-w-0 flex-col ps-row-text @max-sm:ps-0";
 </script>
 
@@ -417,7 +417,7 @@
   <div class="min-w-0 @max-sm:hidden" data-box>
     <CopyBox {label} {text} wrap />
   </div>
-  <div class="hidden min-w-0 flex-col gap-space-2 @max-sm:flex" data-box>
+  <div class="hidden min-w-0 flex-col gap-items @max-sm:flex" data-box>
     <!-- The box keeps its edge and padding; the clamp is on the words
          inside it, so a third line is cut at the words' edge, never shown
          in the box's padding. -->
@@ -453,9 +453,7 @@
      the mark stands in the steps' mark column and the title on their
      labels' edge. -->
 {#snippet head(done: boolean)}
-  <div
-    class="mark-line flex min-w-0 items-center gap-space-3 @max-sm:gap-space-2"
-  >
+  <div class="mark-line flex min-w-0 items-center gap-items">
     <span
       class="grid w-row-compact flex-none place-items-center text-tx-2 @max-sm:w-icon-16"
       data-box
@@ -491,10 +489,10 @@
 
 {#snippet choiceRow(choice: RelayChoice)}
   <li
-    class="grid min-w-0 grid-cols-fluid-auto items-center gap-x-space-3 gap-y-space-1 py-space-2 not-first:border-t not-first:border-ui @max-sm:grid-cols-1"
+    class="grid min-w-0 grid-cols-fluid-auto items-center gap-x-items gap-y-inside py-items not-first:border-t not-first:border-ui @max-sm:grid-cols-1"
     data-relay-choice={choice.machineId}
   >
-    <div class="flex min-w-0 flex-col gap-space-1">
+    <div class="flex min-w-0 flex-col gap-inside">
       <span class="min-w-0 type-label text-tx wrap-anywhere">{choice.name}</span
       >
       <p class="min-w-0 type-meta text-tx-2 wrap-anywhere">
@@ -594,7 +592,7 @@
       {@render skipName()}
     </div>
     {#if step.state !== "checking" && zone && tokenOpen}
-      <div class="flex min-w-0 flex-col gap-space-2" in:unfold out:unfold>
+      <div class="flex min-w-0 flex-col gap-items" in:unfold out:unfold>
         {@render tokenField(zone, step.tokenWhy)}
         <div class={CONTROLS}>
           <Button
@@ -730,7 +728,7 @@
         <!-- A ghost's ink starts inside its box: it hangs back by its edge
              and padding so its first letter stands on the note's edge. -->
         <Button
-          class="-ms-space-3"
+          class="-ms-inset"
           disabled={pending !== null}
           label={words.doneForNow}
           onclick={() => act("done-for-now")}
@@ -784,11 +782,11 @@
 {#snippet journey()}
   <section
     aria-label={words.title}
-    class="@container flex min-w-0 max-w-measure flex-col gap-space-2 type-body"
+    class="@container flex min-w-0 max-w-measure flex-col gap-items type-body"
     data-relay-journey
   >
     {@render head(false)}
-    <div class="{UNDER_TITLE} gap-space-3">
+    <div class="{UNDER_TITLE} gap-items">
       {#if lead}
         <p class="type-body text-tx text-pretty @max-sm:hidden">
           {domain ? words.leadDomain(domain) : words.leadPlain}
@@ -799,7 +797,7 @@
       {/if}
       <!-- biome-ignore-start lint/a11y/noRedundantRoles: WebKit drops a list's semantics once its markers are styled away (VoiceOver reads no list); these steps are still a numbered list. -->
       <ol
-        class="m-0 rows-grid list-none gap-x-space-2 gap-y-space-3 p-0"
+        class="m-0 rows-grid list-none gap-x-items gap-y-items p-0"
         role="list"
         style:--row-cols="var(--spacing-icon-16) minmax(0, 1fr)"
       >
@@ -812,7 +810,7 @@
               ? "waiting"
               : markOf(step)}
           <li
-            class="mark-line row-cells items-start gap-y-space-1 type-label"
+            class="mark-line row-cells items-start gap-y-inside type-label"
             data-open={index === open || undefined}
             data-state={step.state}
             data-step={step.step}
@@ -829,7 +827,7 @@
             >
             {#if index === open && hasBody(step)}
               <div
-                class="col-start-2 flex min-w-0 flex-col gap-space-2 @max-sm:col-span-2 @max-sm:col-start-1"
+                class="col-start-2 flex min-w-0 flex-col gap-items @max-sm:col-span-2 @max-sm:col-start-1"
                 data-box
                 data-slot="step-body"
               >
@@ -854,7 +852,7 @@
                inside its box (`ring="inset"`), clear of what clips the card
                (DESIGN.md, The One Ring Rule). -->
           <Button
-            class="-me-space-3"
+            class="-me-inset"
             ring="inset"
             disabled={pending !== null}
             label={words.later}
@@ -874,7 +872,7 @@
        running underneath. -->
   <section
     aria-label={words.title}
-    class="@container flex min-w-0 max-w-ch-60 flex-col items-start gap-space-3"
+    class="@container flex min-w-0 max-w-ch-60 flex-col items-start gap-items"
     data-relay-entry
   >
     <p class="type-body text-tx text-pretty wrap-anywhere @max-sm:hidden">
@@ -899,11 +897,11 @@
   <!-- Settings › Browsers before anyone set it up: why, and Set up. -->
   <section
     aria-label={words.title}
-    class="@container flex min-w-0 max-w-measure flex-col gap-space-2"
+    class="@container flex min-w-0 max-w-measure flex-col gap-items"
     data-relay-start
   >
     {@render head(false)}
-    <div class="{UNDER_TITLE} items-start gap-space-3">
+    <div class="{UNDER_TITLE} items-start gap-items">
       <p class="type-body text-tx text-pretty wrap-anywhere">
         {domain ? words.leadDomain(domain) : words.leadPlain}
       </p>
@@ -923,11 +921,11 @@
        it is seen from now on. -->
   <section
     aria-label={words.title}
-    class="@container flex min-w-0 max-w-measure flex-col gap-space-2"
+    class="@container flex min-w-0 max-w-measure flex-col gap-items"
     data-relay-done
   >
     {@render head(true)}
-    <div class="{UNDER_TITLE} items-start gap-space-2">
+    <div class="{UNDER_TITLE} items-start gap-items">
       <p class="type-body text-tx text-pretty wrap-anywhere">
         {words.doneRow(summary.name ?? summary.machine.address)}
       </p>
@@ -958,10 +956,10 @@
     data-relay-summary
   >
     <div
-      class="grid min-w-0 grid-cols-fluid-auto items-center gap-x-space-3 gap-y-space-2 @max-sm:grid-cols-1"
+      class="grid min-w-0 grid-cols-fluid-auto items-center gap-x-items gap-y-items @max-sm:grid-cols-1"
     >
-      <div class="flex min-w-0 flex-col gap-space-1">
-        <div class="flex min-w-0 flex-wrap items-center gap-space-2">
+      <div class="flex min-w-0 flex-col gap-inside">
+        <div class="flex min-w-0 flex-wrap items-center gap-items">
           <span
             class="min-w-0 type-label text-tx wrap-anywhere"
             data-relay-machine>{summary.machine.name}</span
@@ -972,13 +970,13 @@
         </div>
         <p class="min-w-0 type-meta text-tx-2 wrap-anywhere" data-relay-line>
           <code class="type-code text-tx">{summary.machine.address}</code
-          >{#if summary.name}<code class="ms-space-3 type-code text-tx"
+          >{#if summary.name}<code class="ms-items type-code text-tx"
               >{summary.name}</code
             >{/if}
         </p>
       </div>
       <div
-        class="flex flex-wrap items-center gap-space-4 @max-sm:order-last @max-sm:justify-self-start"
+        class="flex flex-wrap items-center gap-groups @max-sm:order-last @max-sm:justify-self-start"
       >
         {#if summary.state === "stopped" || summary.state === "failed"}
           <Button
@@ -996,7 +994,7 @@
           <Button
             aria-describedby={busy ? "relay-stop-wait" : undefined}
             aria-expanded={asking("relay-stop")}
-            class="@max-sm:-ms-space-3"
+            class="@max-sm:-ms-inset"
             data-relay-stop
             disabled={asking("relay-stop") || busy}
             label={words.stop}
@@ -1027,7 +1025,7 @@
       {#if summary.ports.length > 0}
         <ul
           aria-label={words.portsLabel}
-          class="col-span-full m-0 flex min-w-0 list-none flex-wrap gap-space-2 p-0"
+          class="col-span-full m-0 flex min-w-0 list-none flex-wrap gap-items p-0"
           data-relay-ports
         >
           {#each summary.ports as port (port.name)}
@@ -1064,7 +1062,7 @@
         </p>
       {/if}
       <div
-        class="col-span-full grid min-w-0 grid-cols-fluid-auto items-center gap-x-space-3 gap-y-space-2 @max-sm:grid-cols-1 @max-sm:justify-items-start"
+        class="col-span-full grid min-w-0 grid-cols-fluid-auto items-center gap-x-items gap-y-items @max-sm:grid-cols-1 @max-sm:justify-items-start"
       >
         <p
           class="min-w-0 type-meta text-tx-2 text-pretty wrap-anywhere"

@@ -504,7 +504,7 @@
 
 {#snippet sectionHead(mark: Mark, name: string)}
   <h3
-    class="m-0 flex items-center gap-space-2 type-label text-tx"
+    class="m-0 flex items-center gap-items type-label text-tx"
     data-recap-head
   >
     <span aria-hidden="true" class="flex flex-none items-center">
@@ -541,7 +541,7 @@
   {:else}
     <span class={chipVariants({ variant: "inline", class: "w-full" })}>
       <span
-        class="grid w-full grid-cols-(--move-chip-cols) items-center gap-x-space-1"
+        class="grid w-full grid-cols-(--move-chip-cols) items-center gap-x-inside"
         style:--move-chip-cols={MOVE_CHIP_COLS}
       >
         <span aria-hidden="true" class="justify-self-start">{part.from}</span>
@@ -564,7 +564,7 @@
   {@const chip = one.chip}
   <span
     class={cn(
-      "flex min-w-0 flex-auto gap-x-space-2 gap-y-space-1",
+      "flex min-w-0 flex-auto gap-x-items gap-y-inside",
       chip
         ? "flex-col @tiles-pair:flex-row @tiles-pair:items-start @tiles-pair:justify-between"
         : "items-start"
@@ -628,7 +628,7 @@
     {#if one.href}
       <a
         {...tip}
-        class="focus-inset press-tint col-span-full grid grid-cols-subgrid items-start gap-y-space-1 rounded-sm px-space-2 py-space-1 text-start text-inherit no-underline coarse:min-h-control-lg coarse:py-space-2"
+        class="focus-inset press-tint col-span-full grid grid-cols-subgrid items-start gap-y-inside rounded-sm px-items py-inside text-start text-inherit no-underline coarse:min-h-control-lg coarse:py-items"
         data-recap-open
         href={one.href}
         rel="noopener noreferrer"
@@ -639,7 +639,7 @@
     {:else if one.open}
       <button
         {...tip}
-        class="focus-inset press-tint col-span-full grid grid-cols-subgrid items-start gap-y-space-1 rounded-sm border-none bg-transparent px-space-2 py-space-1 text-start text-inherit coarse:min-h-control-lg coarse:py-space-2"
+        class="focus-inset press-tint col-span-full grid grid-cols-subgrid items-start gap-y-inside rounded-sm border-none bg-transparent px-items py-inside text-start text-inherit coarse:min-h-control-lg coarse:py-items"
         data-recap-open
         onclick={one.open}
         type="button"
@@ -649,7 +649,7 @@
     {:else}
       <div
         {...tip}
-        class="col-span-full grid grid-cols-subgrid items-start gap-y-space-1 px-space-2 py-space-1 text-inherit"
+        class="col-span-full grid grid-cols-subgrid items-start gap-y-inside px-items py-inside text-inherit"
       >
         {@render alignedMoveFace(one)}
       </div>
@@ -657,7 +657,7 @@
   {:else if one.href}
     <a
       {...tip}
-      class="focus-inset press-tint -mx-space-2 flex items-start rounded-sm px-space-2 py-space-1 text-start text-inherit no-underline coarse:min-h-control-lg coarse:items-center coarse:py-space-2"
+      class="focus-inset press-tint -mx-items flex items-start rounded-sm px-items py-inside text-start text-inherit no-underline coarse:min-h-control-lg coarse:items-center coarse:py-items"
       data-recap-open
       href={one.href}
       rel="noopener noreferrer"
@@ -668,7 +668,7 @@
   {:else if one.open}
     <button
       {...tip}
-      class="focus-inset press-tint -mx-space-2 flex items-start rounded-sm border-none bg-transparent px-space-2 py-space-1 text-start text-inherit coarse:min-h-control-lg coarse:items-center coarse:py-space-2"
+      class="focus-inset press-tint -mx-items flex items-start rounded-sm border-none bg-transparent px-items py-inside text-start text-inherit coarse:min-h-control-lg coarse:items-center coarse:py-items"
       data-recap-open
       onclick={one.open}
       type="button"
@@ -676,21 +676,21 @@
       {@render face(one)}
     </button>
   {:else}
-    <div {...tip} class="flex items-start py-space-1 text-inherit">
+    <div {...tip} class="flex items-start py-inside text-inherit">
       {@render face(one)}
     </div>
   {/if}
 {/snippet}
 
 {#snippet sectionBlock(group: Section)}
-  <section class="flex min-w-0 flex-col gap-space-1">
+  <section class="flex min-w-0 flex-col gap-inside">
     {@render sectionHead(group.mark, group.name)}
     <ol
       aria-label={group.name}
       class={cn(
-        "m-0 list-none p-0 type-body text-tx-2 @max-tiles-pair:gap-y-space-1",
+        "m-0 list-none p-0 type-body text-tx-2 @max-tiles-pair:gap-y-inside",
         group.alignedMoves
-          ? "-mx-space-2 grid grid-cols-(--move-cols-phone) gap-x-space-2 @tiles-pair:grid-cols-(--move-cols-desk)"
+          ? "-mx-items grid grid-cols-(--move-cols-phone) gap-x-items @tiles-pair:grid-cols-(--move-cols-desk)"
           : "flex flex-col"
       )}
       style:--move-cols-desk={group.alignedMoves
@@ -721,9 +721,7 @@
           {/if}
           {#if one.fault}
             <div
-              class={group.alignedMoves
-                ? "col-span-full px-space-2"
-                : undefined}
+              class={group.alignedMoves ? "col-span-full px-items" : undefined}
             >
               <RowFault again={() => one.open?.()} reason={one.fault} />
             </div>
@@ -736,13 +734,13 @@
 
 {#if said || hasSections}
   <div
-    class={cn("@container relative flex flex-col gap-space-3", className)}
+    class={cn("@container relative flex flex-col gap-items", className)}
     data-recap-records
     {@attach highlight({ rows: "[data-recap-open]" })}
   >
     {#if said}
       <button
-        class="focus-inset press-tint -mx-space-2 flex items-start rounded-sm border-none bg-transparent px-space-2 py-space-1 text-start text-tx-2 coarse:min-h-control-lg coarse:items-center coarse:py-space-2"
+        class="focus-inset press-tint -mx-items flex items-start rounded-sm border-none bg-transparent px-items py-inside text-start text-tx-2 coarse:min-h-control-lg coarse:items-center coarse:py-items"
         data-recap-open
         data-recap-row
         onclick={said.open}
@@ -762,17 +760,17 @@
 
     {#if hasSections}
       <div
-        class="grid grid-cols-1 gap-x-space-4 gap-y-space-3 @tiles-pair:grid-cols-(--recap-cols)"
+        class="grid grid-cols-1 gap-x-groups gap-y-items @tiles-pair:grid-cols-(--recap-cols)"
         style:--recap-cols={columns.tracks}
       >
-        <div class="flex min-w-0 flex-col gap-space-3">
+        <div class="flex min-w-0 flex-col gap-items">
           {#each columns.lead as group (group.name)}
             {@render sectionBlock(group)}
           {/each}
         </div>
         {#if columns.trail.length > 0}
           <div
-            class="flex min-w-0 flex-col gap-space-3 border-t border-ui pt-space-3 @tiles-pair:border-t-0 @tiles-pair:border-s @tiles-pair:ps-space-4 @tiles-pair:pt-0"
+            class="flex min-w-0 flex-col gap-items border-t border-ui pt-items @tiles-pair:border-t-0 @tiles-pair:border-s @tiles-pair:ps-inset @tiles-pair:pt-0"
           >
             {#each columns.trail as group (group.name)}
               {@render sectionBlock(group)}

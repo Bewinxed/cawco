@@ -118,7 +118,7 @@
 <div class="flex flex-col">
   <p
     data-slot="order-list-label"
-    class="type-meta px-space-1 pt-0 pb-space-2 text-tx-2"
+    class="type-meta pt-0 pb-items text-tx-2"
     id="order-label"
   >
     {words.order}
@@ -126,7 +126,7 @@
   <ol
     data-slot="list"
     aria-labelledby="order-label"
-    class="flex flex-col gap-space-1"
+    class="flex flex-col gap-items"
     bind:this={list}
     {@attach reflow()}
   >
@@ -149,13 +149,13 @@
           )}
           aria-roledescription={words.draggable}
           class={[
-            "type-label relative flex min-h-space-8 w-full cursor-grab touch-none items-center gap-space-3 rounded-sm px-space-3 text-start text-tx select-none group-data-held:cursor-grabbing focus-halo coarse:min-h-control-lg",
+            "type-label relative flex min-h-8 w-full cursor-grab touch-none items-center gap-items rounded-sm px-inset text-start text-tx select-none group-data-held:cursor-grabbing focus-halo coarse:min-h-control-lg",
             // Held, it floats: the float rung's ground, edge and shadow, at
             // the row's own corner and room.
             held === account.id
               ? elevatedVariants({
                   look: "float",
-                  class: "rounded-sm p-0 px-space-3",
+                  class: "rounded-sm p-0 px-inset",
                 })
               : "bg-ui",
           ]}
@@ -165,12 +165,11 @@
           type="button"
           style:--c={markColour(accountMark(account.hue))}
         >
-          <span aria-hidden="true" class="h-space-4 w-2.5 flex-none drag-dots"
-          ></span>
+          <span aria-hidden="true" class="h-4 w-2.5 flex-none drag-dots"></span>
           <span
             data-slot="dot"
             aria-hidden="true"
-            class="size-space-2 flex-none rounded-pill bg-(--c)"
+            class="size-2 flex-none rounded-pill bg-(--c)"
           ></span>
           <AccountName {account} row />
         </button>

@@ -79,22 +79,22 @@
 </script>
 
 {#snippet running(ring: RingAccount)}
-  <div class="flex flex-col gap-space-1">
+  <div class="flex flex-col gap-inside">
     {#if ring.sessions.length > 0}
       <span class="type-meta font-medium text-tx-2"
         >Running
         <span
           data-slot="count"
-          class="type-code num leading-none font-medium ms-space-1"
+          class="type-code num leading-none font-medium ms-inside"
           >{ring.sessions.length}</span
         ></span
       >
-      <div data-slot="sessions" class="flex flex-col gap-space-1">
+      <div data-slot="sessions" class="flex flex-col gap-inside">
         {#each ring.sessions as row (row.id)}
           {@const project = projectOf(row)}
           <div
             data-slot="session"
-            class="type-meta flex justify-between gap-space-4 py-space-1 text-tx"
+            class="type-meta flex justify-between gap-groups py-inside text-tx"
           >
             <span data-slot="what" class="min-w-0 truncate"
               >{#if project}
@@ -109,8 +109,7 @@
         {/each}
       </div>
     {:else}
-      <span class="type-meta px-0 py-space-1 text-tx-2"
-        >No sessions running</span
+      <span class="type-meta px-0 py-inside text-tx-2">No sessions running</span
       >
     {/if}
   </div>
@@ -128,22 +127,22 @@
   <div
     data-bones-row
     data-slot="tile"
-    class="flex min-w-0 flex-col gap-space-3 border-t border-t-ui pt-space-4"
+    class="flex min-w-0 flex-col gap-items border-t border-t-ui pt-groups"
     data-account={ring.id}
     data-limit={ring.state === "limit" || undefined}
     data-tile
   >
-    <div data-slot="head" class="flex min-w-0 items-center gap-space-2">
+    <div data-slot="head" class="flex min-w-0 items-center gap-items">
       <span
         data-slot="dot"
-        class="size-space-2 flex-none rounded-pill bg-(color:--c)"
+        class="size-2 flex-none rounded-pill bg-(color:--c)"
         style:--c={ring.color}
       ></span>
       <AccountName account={nameFields(ring)} wrap />
     </div>
-    <div data-slot="mark" class="flex items-center gap-space-4">
+    <div data-slot="mark" class="flex items-center gap-groups">
       <Rings {index} reveal {ring} size={56} />
-      <span class="flex min-w-0 flex-col gap-space-1">
+      <span class="flex min-w-0 flex-col gap-inside">
         <span
           data-slot="value"
           class="type-title num text-tx data-muted:text-tx-2"
@@ -154,7 +153,7 @@
             <!-- mark-line: a mark set in running text, beside the figure's digits -->
             <span
               aria-hidden="true"
-              class="me-space-1 inline-grid size-icon-16 align-middle text-tx-2"
+              class="me-inside inline-grid size-icon-16 align-middle text-tx-2"
               data-box><IconRefresh class="size-full" /></span
             >
           {/if}
@@ -171,10 +170,10 @@
   </div>
 {/snippet}
 
-<div class="flex flex-col gap-space-4">
+<div class="flex flex-col gap-groups">
   {#if lead}
-    <div data-slot="lead" class="flex flex-col gap-space-2">
-      <p class="flex flex-wrap items-baseline gap-space-3">
+    <div data-slot="lead" class="flex flex-col gap-items">
+      <p class="flex flex-wrap items-baseline gap-items">
         <span
           data-slot="num"
           class="type-kpi num tracking-tight text-tx data-muted:text-tx-2"
@@ -184,7 +183,7 @@
             <!-- mark-line: a mark set in running text, beside the figure's digits -->
             <span
               aria-hidden="true"
-              class="me-space-1 inline-grid size-icon-20 align-middle text-tx-2"
+              class="me-inside inline-grid size-icon-20 align-middle text-tx-2"
               data-box><IconRefresh class="size-full" /></span
             >
           {/if}
@@ -198,7 +197,7 @@
     </div>
   {/if}
 
-  <div class="mark-line type-label flex items-center gap-space-2 text-tx">
+  <div class="mark-line type-label flex items-center gap-items text-tx">
     <span
       data-slot="glyph"
       aria-hidden="true"
@@ -229,21 +228,21 @@
   {#if claudeTiles}
     <div
       data-slot="grid"
-      class="grid grid-cols-usage-tiles gap-x-space-6 gap-y-space-4"
+      class="grid grid-cols-usage-tiles gap-x-groups gap-y-groups"
     >
       {#each claudeTiles as one, i (one.ring.id)}
         {@render tile(one.ring, i, one.figure, one.say)}
       {/each}
     </div>
     {#if extraText}
-      <p class="type-body flex gap-space-3 text-tx">
+      <p class="type-body flex gap-items text-tx">
         <span data-slot="limits-block-label" class="type-label text-tx"
           >Extra usage</span
         >{extraText}
       </p>
     {/if}
   {:else if claudeUnknown}
-    <div class="type-body flex flex-wrap items-center gap-space-3 text-tx-2">
+    <div class="type-body flex flex-wrap items-center gap-items text-tx-2">
       <p>{claudeUnknown.reason}</p>
       {#if claudeUnknown.signIn}
         <Button
@@ -258,7 +257,7 @@
   {/if}
 
   {#if openCode || (spend && spend.all > 0)}
-    <div class="mark-line type-label flex items-center gap-space-2 text-tx">
+    <div class="mark-line type-label flex items-center gap-items text-tx">
       <span
         data-slot="glyph"
         aria-hidden="true"
@@ -270,13 +269,13 @@
     {#if openCode}
       <div
         data-slot="grid"
-        class="grid grid-cols-usage-tiles gap-x-space-6 gap-y-space-4"
+        class="grid grid-cols-usage-tiles gap-x-groups gap-y-groups"
       >
         {@render tile(openCode.ring, 0, openCode.figure, openCode.say)}
       </div>
     {/if}
     {#if spend && spend.all > 0}
-      <p class="type-body flex gap-space-3 text-tx">
+      <p class="type-body flex gap-items text-tx">
         <span data-slot="limits-block-label" class="type-label text-tx"
           >Spend</span
         ><span
@@ -291,7 +290,7 @@
   {/if}
 
   {#if antigravity.length > 0}
-    <div class="mark-line type-label flex items-center gap-space-2 text-tx">
+    <div class="mark-line type-label flex items-center gap-items text-tx">
       <span
         data-slot="glyph"
         aria-hidden="true"
@@ -302,7 +301,7 @@
     </div>
     <div
       data-slot="grid"
-      class="grid grid-cols-usage-tiles gap-x-space-6 gap-y-space-4"
+      class="grid grid-cols-usage-tiles gap-x-groups gap-y-groups"
     >
       {#each antigravity as one, i (one.ring.id)}
         {@render tile(one.ring, i, one.figure, one.say)}
