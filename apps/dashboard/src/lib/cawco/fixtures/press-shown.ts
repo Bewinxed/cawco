@@ -8,16 +8,29 @@ import type { Attachment } from "svelte/attachments";
  * frame shows the part as the app draws it at that width: opened where the
  * phone opens it, as it stands on a desk. One already open
  * (`aria-expanded`), as a store the story's frames share leaves it, is
- * left as it stands: pressed again, a toggle would shut it.
+ * left as it stands: pressed again, a toggle would shut it. `pointer`:
+ * the press begins as a mouse's does, so the part it opens takes no
+ * keyboard focus.
  */
-export function pressShown(selector: string): Attachment<HTMLElement> {
+export function pressShown(
+  selector: string,
+  { pointer = false } = {}
+): Attachment<HTMLElement> {
   return (frame) => {
     const press = () => {
       const shown = [...frame.querySelectorAll<HTMLElement>(selector)].find(
         (one) => one.checkVisibility()
       );
       if (shown && shown.getAttribute("aria-expanded") !== "true") {
+        if (pointer) {
+          shown.dispatchEvent(
+            new PointerEvent("pointerdown", { bubbles: true })
+          );
+        }
         shown.click();
+        if (pointer) {
+          shown.blur();
+        }
       }
       return shown !== undefined;
     };

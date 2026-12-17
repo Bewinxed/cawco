@@ -1,0 +1,136 @@
+/**
+ * The next five hours of new Claude sessions, a lane per account (Runway):
+ * what the hub's forecast says of each and nothing past it. Pure: a
+ * function of the accounts as the rings have them (rings.ts), the
+ * forecast's spans (hub forecast.ts `carrySequence`) and the clock.
+ */
+import type { CarrySpan } from "@cawco/core/accounts";
+import { MINUTE_MS } from "@cawco/core/time";
+import { usageMeterWords } from "@cawco/core/words/usage-meter";
+import { usageStripWords } from "@cawco/core/words/usage-strip";
+import { fmt, HORIZON_MS, type RingAccount } from "./rings";
+
+/** An account on the runway. */
+export interface RunwayAccount {
+  name: string;
+  ring: RingAccount;
+  /** It is signed in on a machine: on none, nothing can start on it. */
+  signedIn: boolean;
+}
+
+/** A lit run of an account's lane, as shares of the five hours; `inUse`, new sessions start on it then. */
+export interface LaneStretch {
+  from: number;
+  inUse: boolean;
+  to: number;
+}
+
+/** Days with no hours over: "2d 0h" is "2d". */
+const WHOLE_DAYS = / 0h$/u;
+/** A moment as the time until it: "3h 20m". */
+const timeTo = (at: number, now: number): string =>
+  fmt(Math.max(0, at - now)).replace(WHOLE_DAYS, "");
+
+/**
+ * An account's lane. In use: the forecast's own spans. Waiting: from now, or
+ * from when it is back, until its first turn, or to the end where it has
+ * none; the forecast's walk spends only the account in use, so one that
+ * waits keeps what it has. After a turn the forecast doesn't say whether
+ * anything was left, so the lane is dark until its next.
+ */
+export function laneOf(
+  { ring, signedIn }: RunwayAccount,
+  spans: CarrySpan[],
+  now: number
+): LaneStretch[] {
+  const end = now + HORIZON_MS;
+  const stretches: LaneStretch[] = [];
+  const add = (from: number, to: number, inUse: boolean) => {
+    const start = Math.max(from, now);
+    const stop = Math.min(to, end);
+    if (stop > start) {
+      stretches.push({
+        from: (start - now) / HORIZON_MS,
+        inUse,
+        to: (stop - now) / HORIZON_MS,
+      });
+    }
+  };
+  const turns = spans.filter((span) => span.accountId === ring.id);
+  if (signedIn) {
+    const ready = ring.state === "limit" ? (ring.backAt ?? end) : now;
+    add(ready, turns[0]?.from ?? end, false);
+  }
+  for (const turn of turns) {
+    add(turn.from, turn.to, true);
+  }
+  return stretches;
+}
+
+/** What an account says at its line's end, and whether it is out. */
+export interface AccountFact {
+  out: boolean;
+  text: string;
+}
+
+/** What is left on the window that binds an account, or when it is back at its limit. */
+export function leftFact(ring: RingAccount, now: number): AccountFact {
+  if (ring.state === "limit") {
+    return {
+      out: true,
+      text: usageMeterWords.back(
+        ring.backAt === null ? null : timeTo(ring.backAt, now)
+      ),
+    };
+  }
+  const left = `${ring.stale ? "~" : ""}${Math.round(ring.binds?.left ?? 100)}%`;
+  return { out: false, text: usageMeterWords.left(left) };
+}
+
+/**
+ * An account's turn: how long new sessions start on it, or when they will;
+ * with none in the five hours, what it has left or why it can take none.
+ * `alone` says it whole, for a tooltip with no heading over it.
+ */
+export function turnFact(
+  { ring, signedIn }: RunwayAccount,
+  spans: CarrySpan[],
+  now: number,
+  alone = false
+): AccountFact {
+  if (!signedIn) {
+    return { out: true, text: usageMeterWords.signedOut };
+  }
+  const turn = spans.find((span) => span.accountId === ring.id);
+  if (ring.state === "limit" || !turn) {
+    return leftFact(ring, now);
+  }
+  if (turn.from > now) {
+    const time = timeTo(turn.from, now);
+    return {
+      out: false,
+      text: alone
+        ? usageMeterWords.takesIn(time)
+        : usageMeterWords.starts(time),
+    };
+  }
+  const time =
+    turn.to - now >= HORIZON_MS - MINUTE_MS
+      ? usageStripWords.beyondWindow
+      : timeTo(turn.to, now);
+  return {
+    out: false,
+    text: alone ? usageMeterWords.takesFor(time) : usageMeterWords.lasts(time),
+  };
+}
+
+/** What is left across the plans, where they are all there is: each counts the same. */
+export function plansLeft(plans: RingAccount[]): number {
+  const sum = plans.reduce(
+    (total, ring) =>
+      total + (ring.state === "limit" ? 0 : (ring.binds?.left ?? 100)),
+    0
+  );
+  // Anything left is never said as nothing left.
+  return sum > 0 ? Math.max(1, Math.round(sum / plans.length)) : 0;
+}

@@ -2991,6 +2991,12 @@
   --spacing-tune-screen-top: calc(
     var(--spacing-space-2) + var(--stage-room, 0px)
   );
+  /* cawco/usage/Runway.svelte: the sidebar's usage row whole, as its trigger
+     stands (popover-trigger `runway`); components/ui/dot-chart's lanes
+     answer a pointer over all of it. */
+  --spacing-runway-row: calc(
+    var(--spacing-row-compact) + 2 * var(--spacing-space-1)
+  );
   /* cawco/UsageMeter.svelte */
   --spacing-usage-pop-w: min(
     calc(var(--spacing) * 95),

@@ -129,7 +129,7 @@
   import { projectsStore } from "./stores/projects.svelte";
   import TreeLine from "./TreeLine.svelte";
   import { type FlatRow, flatTree, headedTree, lineAttrs } from "./tree-lines";
-  import UsageMeter from "./UsageMeter.svelte";
+  import Runway from "./usage/Runway.svelte";
   import { projectTab, tabOfPath } from "./workspace/tabs";
   import { afterPaint } from "./workspace/warm.svelte";
   import { workspace } from "./workspace/workspace.svelte";
@@ -1167,7 +1167,7 @@
       <!-- Limits are read on machines: with none online the strip would only
          repeat the empty fleet (home `limitsShown`). -->
       {#if home.limitsShown}
-        <UsageMeter variant="lines" />
+        <Runway />
       {/if}
       <!-- One row at every rail width: the product holds no name for the
          reader (a single operator, called "you"), so the user chip is its

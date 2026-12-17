@@ -1983,4 +1983,44 @@
       transform: translateY(0px);
     }
   }
+  .dm-bar > .dm-bar-stretch {
+    left: round(down, calc((100% + 1px) * var(--dm-from, 0) + 0.5px), 4px);
+    inline-size: calc(
+      round(down, calc((100% + 1px) * var(--dm-to, 0) + 0.5px), 4px) -
+        round(down, calc((100% + 1px) * var(--dm-from, 0) + 0.5px), 4px)
+    );
+  }
+  /* A box as wide as the whole columns its room holds, so what stands in it
+   with a lane ends where the lane's last square does. */
+  .dm-columns {
+    inline-size: calc(round(down, 100% + 1px, 4px) - 1px);
+  }
+  .dm-lanes {
+    display: block;
+    block-size: calc(var(--dm-lanes) * var(--dm-rows) * 4px);
+  }
+  .dm-lanes > .dm-bar {
+    position: relative;
+    display: block;
+    block-size: calc(var(--dm-rows) * 4px);
+  }
+  /* Where a lane answers the pointer: its own squares and the gap under
+   them, the first and the last out to the edges of the row the chart is
+   centred in (theme.css `--spacing-runway-row`). */
+  .dm-lane-hit {
+    position: absolute;
+    inset-inline: 0;
+    top: calc(var(--dm-at) * var(--dm-rows) * 4px);
+    bottom: calc(100% - (var(--dm-at) + 1) * var(--dm-rows) * 4px);
+  }
+  .dm-lane-hit[data-first] {
+    top: min(0px, calc(50% - var(--spacing-runway-row) / 2));
+  }
+  .dm-lane-hit[data-last] {
+    bottom: min(0px, calc(50% - var(--spacing-runway-row) / 2));
+  }
+  /* Lit, but not the one in use: the language's dim level. */
+  .dm-bar-dim {
+    opacity: 0.45;
+  }
 }

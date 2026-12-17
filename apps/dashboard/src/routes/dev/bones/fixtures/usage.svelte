@@ -136,12 +136,10 @@
 
 <script lang="ts">
   import HistoryPlot from "#lib/cawco/usage/HistoryPlot.svelte";
-  import LimitLines from "#lib/cawco/usage/LimitLines.svelte";
   import LimitsView from "#lib/cawco/usage/LimitsView.svelte";
   import ProjectSpendView from "#lib/cawco/usage/ProjectSpendView.svelte";
   import WhereItGoesRow from "#lib/cawco/usage/WhereItGoesRow.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
-  import * as Popover from "#lib/components/ui/popover/index.js";
   import Piece from "../Piece.svelte";
 
   const points = Array.from({ length: 14 }, (_, k) => ({
@@ -180,18 +178,6 @@
     spend={{ all: 412.6, today: 6.3, week: 58.1 }}
     stale={false}
   /></Piece
->
-<!-- The lines as the rail's strip draws them: inside its trigger, whose
-     padding the skeleton stands in too (UsageMeter `strip`). -->
-<Piece name="usage-lines" narrowest={200}
-  ><Popover.Root
-    ><Popover.Trigger class="w-full" look="strip-lines"
-      ><LimitLines
-        lines={TILES.map((tile) => ({ name: tile.ring.name, ring: tile.ring }))}
-        now={NOW}
-      /></Popover.Trigger
-    ></Popover.Root
-  ></Piece
 >
 <Piece name="usage-project-spend"
   ><ProjectSpendView
