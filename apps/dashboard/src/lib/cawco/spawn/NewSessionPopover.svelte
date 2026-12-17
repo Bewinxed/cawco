@@ -75,7 +75,7 @@
     if (start && start.getClientRects().length > 0) {
       return start;
     }
-    return document.querySelector<HTMLElement>('header[data-slot="top"]');
+    return document.querySelector<HTMLElement>('header[data-slot="top-bar"]');
   };
   const hangsFrom = $derived(open ? (anchor ?? standIn()) : null);
   /** What held the focus as it opened, which it goes back to as it closes. */

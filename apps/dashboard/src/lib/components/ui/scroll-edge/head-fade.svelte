@@ -52,7 +52,10 @@
     band,
     tint = "ground-here",
     solid,
+    atRest = false,
   }: {
+    /** Drawn at rest too: over a page in a frame, which scrolls in no scroller the head can follow, so its title and glass always read over it. */
+    atRest?: boolean;
     /** The band's height, a CSS length: `--spacing-space-6` under a tab strip, a bar's height under a floating bar. */
     band?: string;
     /** The ground the rows dissolve into: the ladder's where it stands by default. */
@@ -88,7 +91,10 @@
     <!-- The layer's blur and its slice (progressive-blur.ts). -->
     <div
       data-slot="layer"
-      class="invisible absolute inset-x-0 top-solid bottom-0 opacity-0"
+      class={[
+        "invisible absolute inset-x-0 top-solid bottom-0 opacity-0",
+        atRest && "visible opacity-100",
+      ]}
       style="-webkit-backdrop-filter: {layerBlur(
         layer
       )}; backdrop-filter: {layerBlur(layer)}; mask-image: {layerMask(layer)}"
@@ -99,6 +105,7 @@
     data-slot="layer"
     class={[
       "invisible absolute inset-x-0 top-solid bottom-0 opacity-0 mask-head-tint",
+      atRest && "visible opacity-100",
       tint,
     ]}
   ></div>

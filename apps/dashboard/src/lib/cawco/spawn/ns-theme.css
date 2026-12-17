@@ -26,28 +26,6 @@
   }
 }
 
-/* The dialog's thin scrollbars, the standard properties and WebKit's
-   pseudo-elements together. */
-@utility fai-scroll {
-  :where(.ns-theme &) {
-    scrollbar-width: thin;
-    scrollbar-color: var(--color-ui-2) transparent;
-  }
-  :where(.ns-theme &)::-webkit-scrollbar {
-    width: var(--spacing-space-2);
-    height: var(--spacing-space-2);
-  }
-  :where(.ns-theme &)::-webkit-scrollbar-thumb {
-    background: var(--color-ui-2);
-    border-radius: var(--radius-pill);
-    border: 2px solid transparent;
-    background-clip: content-box;
-  }
-  :where(.ns-theme &)::-webkit-scrollbar-track {
-    background: transparent;
-  }
-}
-
 /* The form's one-shot entrances (the new-session form; "Sections
    fade up 8px in a stagger"; a chip's panel rises with `ns-panel`): the
    theme's `animate-ns-*` (lib/tokens/theme.css), read inline because each
@@ -61,7 +39,6 @@
    harness tab not installed) at full opacity. */
 @utility ns-in {
   @variant motion-safe {
-    /* biome-ignore lint/suspicious/noDuplicateSelectors: `&` here is this @utility's own class; the rule reads every utility's `&` as one selector. */
     :where(.ns-theme &) {
       animation: ns-in var(--duration-base) var(--ease-out) backwards;
       animation-delay: var(--delay, 0ms);

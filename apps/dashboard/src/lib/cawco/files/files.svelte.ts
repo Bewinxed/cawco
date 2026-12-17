@@ -13,12 +13,10 @@
  * on (its panel frame names other artifacts, or its newest message
  * changes). Until a read answers there is no count and no "nothing" line.
  *
- * Where it stands: on a desk, a face of the bar glass's one card (bar-glass
- * `files`, GlassCard). On a phone, the house bottom drawer (`sheet`,
- * FilesSheet), opened from the sidebar's Files row or a finger from the
- * screen's right edge. Either way, an artifact chosen there opens in the
- * session's own panel, and Files goes (owner: "if i open an artifact from
- * the folder tab, it doesn't dismiss the panel").
+ * Where it stands: the session pane's Files tab, its one way in on every
+ * width (owner, 2026-12-08: Files belongs with the session, not the bar's
+ * global items). An artifact chosen there opens in the session's own
+ * panel.
  */
 
 import { field, KIND_WORDS, matchOf, parse } from "@cawco/core/find-match";
@@ -170,6 +168,17 @@ type AttachmentOpen =
   | { kind: "text"; content: string }
   | { kind: "file"; href: string | null };
 
+/**
+ * What an attachment's card shows of it: its picture, the first lines of a
+ * text it carried, a text file's first lines as the hub serves its bytes
+ * (attachment-head.ts), or nothing, where the card stands as its glyph.
+ */
+type AttachmentPreview =
+  | { kind: "picture"; src: string }
+  | { kind: "lines"; text: string }
+  | { kind: "served"; href: string }
+  | null;
+
 export interface AttachmentRow {
   /** When its message was, epoch ms; null when the harness gave no time. */
   at: number | null;
@@ -181,8 +190,8 @@ export interface AttachmentRow {
   messageId: string;
   name: string;
   open: AttachmentOpen;
-  /** The picture itself, for an image. */
-  picture: string | null;
+  /** What its card shows of it. */
+  preview: AttachmentPreview;
   /** Who sent it: "You", or the agent by its harness's name. */
   who: string;
 }
@@ -209,8 +218,49 @@ const kindOf = (name: string, mediaType: string): string => {
     return KIND_OF_EXTENSION[extension] ?? extension.toUpperCase();
   }
   const sub = mediaType.split("/")[1]?.split("+")[0];
+  if (sub === "plain") {
+    return "Text";
+  }
   return sub ? sub.toUpperCase() : "File";
 };
+
+/** The extensions of a file read as text: words, data and code. */
+const TEXT_EXTENSIONS = new Set([
+  "md",
+  "markdown",
+  "txt",
+  "json",
+  "jsonl",
+  "csv",
+  "tsv",
+  "log",
+  "yaml",
+  "yml",
+  "toml",
+  "xml",
+  "html",
+  "css",
+  "ts",
+  "tsx",
+  "js",
+  "jsx",
+  "mjs",
+  "py",
+  "rs",
+  "go",
+  "swift",
+  "svelte",
+  "sh",
+  "sql",
+]);
+/** The application media types whose bytes are text: data and code. */
+const TEXT_APPLICATION =
+  /^application\/(json|xml|javascript|typescript|x-yaml|yaml|toml|x-sh|sql)\b/u;
+/** A file whose bytes read as text, by its media type or its extension. */
+const readsAsText = (name: string, mediaType: string): boolean =>
+  mediaType.startsWith("text/") ||
+  TEXT_APPLICATION.test(mediaType) ||
+  TEXT_EXTENSIONS.has(extensionOf(name));
 
 /** A file's hub address (`/api/files/<sha256>`), when its line named the whole hash. */
 const fileHref = (ref: string | undefined): string | null =>
@@ -228,6 +278,14 @@ const rowOf = (attachment: SessionAttachment, agent: string): AttachmentRow => {
   } else if (attachment.kind === "text") {
     open = { kind: "text", content: attachment.content ?? "" };
   }
+  let preview: AttachmentPreview = null;
+  if (open.kind === "image") {
+    preview = { kind: "picture", src: open.src };
+  } else if (open.kind === "text") {
+    preview = open.content ? { kind: "lines", text: open.content } : null;
+  } else if (open.href && readsAsText(attachment.name, attachment.mediaType)) {
+    preview = { kind: "served", href: open.href };
+  }
   return {
     id: attachment.id,
     messageId: attachment.messageId,
@@ -238,7 +296,7 @@ const rowOf = (attachment: SessionAttachment, agent: string): AttachmentRow => {
         : kindOf(attachment.name, attachment.mediaType),
     who: attachment.who === "person" ? "You" : agent,
     at: Number.isFinite(at) ? at : null,
-    picture: attachment.kind === "image" ? (attachment.src ?? null) : null,
+    preview,
     open,
   };
 };
@@ -292,15 +350,6 @@ export function searchAttachments(
     .filter((hit) => hit.score > 0)
     .sort((a, b) => b.score - a.score || a.order - b.order)
     .map(({ row }) => row);
-}
-
-/** What Files holds for the session, once both its lists are read: the bar's and the sidebar's count. */
-export function filesCount(instanceId: string): number | null {
-  const artifacts = artifactReads.of(instanceId)?.list;
-  const attachments = attachmentReads.of(instanceId)?.list;
-  return artifacts && attachments
-    ? artifacts.length + attachments.length
-    : null;
 }
 
 /** Where each session stood when each of its lists was last read. */
@@ -413,52 +462,41 @@ export function attachToSession(instanceId: string): boolean {
   return true;
 }
 
-/* ── How the artifacts are shown ──────────────────────────────────── */
+/* ── How a list is shown ──────────────────────────────────────────── */
 
-/** The artifacts as their thumbnails' masonry, or one row each as the attachments are. */
-export type ArtifactsView = "thumbnails" | "list";
+/** A list as its files' thumbnails, or one row each. */
+export type FilesLook = "thumbnails" | "list";
+/** Files' two lists. */
+export type FilesRegion = "artifacts" | "attachments";
 
-const VIEW_KEY = "cawco-files-view";
-const view = $state<{ shown: ArtifactsView }>({
-  shown:
-    readJson(VIEW_KEY, z.unknown(), "thumbnails") === "list"
-      ? "list"
-      : "thumbnails",
+const LOOK_KEY: Record<FilesRegion, string> = {
+  artifacts: "cawco-files-view",
+  attachments: "cawco-files-view-attachments",
+};
+const keptLook = (region: FilesRegion): FilesLook =>
+  readJson(LOOK_KEY[region], z.unknown(), "thumbnails") === "list"
+    ? "list"
+    : "thumbnails";
+const looks = $state<Record<FilesRegion, FilesLook>>({
+  artifacts: keptLook("artifacts"),
+  attachments: keptLook("attachments"),
 });
 
 /**
- * Thumbnails or list, the person's pick, kept in this browser as the
- * sidebar's groupings are (home/grouping): the bar's card, the
- * phone's drawer and every session's Files read the one answer, and a
- * reload keeps it. Thumbnails until the person picks.
+ * Thumbnails or list, the person's pick for each list, kept in this browser
+ * as the sidebar's groupings are (home/grouping): every session's Files
+ * reads the one answer, and a reload keeps it. Thumbnails until the person
+ * picks.
  */
-export const artifactsView = {
-  get shown(): ArtifactsView {
-    return view.shown;
-  },
-  set(shown: ArtifactsView): void {
-    view.shown = shown;
-    writeJson(VIEW_KEY, shown);
+export const filesLook = {
+  of: (region: FilesRegion): FilesLook => looks[region],
+  set(region: FilesRegion, look: FilesLook): void {
+    looks[region] = look;
+    writeJson(LOOK_KEY[region], look);
   },
 };
 
 /* ── Where it stands ──────────────────────────────────────────────── */
-
-class FilesPlace {
-  /** The conversation on screen whose files Files holds; null off a conversation. */
-  session = $state<string | null>(null);
-  /** The phone's drawer is open. */
-  sheet = $state(false);
-  /**
-   * What the drawer gives the focus back to when it closes, handed over by
-   * what opened it when the opener itself goes away: the sidebar's Files
-   * row goes with the sidebar, so it hands over the burger (as bar-glass
-   * `invoker` does for Jump).
-   */
-  returnTo: HTMLElement | null = null;
-}
-
-export const files = new FilesPlace();
 
 /**
  * An artifact chosen in Files from the keyboard: the focus goes to the name

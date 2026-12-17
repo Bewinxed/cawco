@@ -82,11 +82,11 @@
          * count clears a thin glyph's top stroke and its neighbour's. Its box
          * is the nearest positioned one round it. Dressed by
          * what it counts (`data-look`): `attn`, what waits on the person, in
-         * the needs-you pair; `held`, what the person holds to send, hollow,
+         * the needs-you fill, solid, so it reads as a badge on any ground; `held`, what the person holds to send, hollow,
          * as a held row's pill is.
          */
         corner:
-          "pointer-events-none absolute top-badge-corner-top start-badge-corner-start h-icon-16 min-w-icon-16 rounded-pill bg-tx px-space-1 type-label text-ground-here tabular-nums data-[look=attn]:ground-below data-[look=attn]:text-caution data-[look=held]:edge-flat data-[look=held]:edge-ink-tx-2 data-[look=held]:ground-here data-[look=held]:text-tx",
+          "pointer-events-none absolute top-badge-corner-top start-badge-corner-start h-icon-16 min-w-icon-16 rounded-pill bg-tx px-space-1 type-label text-ground-here tabular-nums data-[look=attn]:bg-needs-fill data-[look=attn]:text-on-fill data-[look=held]:edge-flat data-[look=held]:edge-ink-tx-2 data-[look=held]:ground-here data-[look=held]:text-tx",
       },
       /** Its figures in tabular widths (DESIGN.md, The Tabular Figure Rule). */
       figures: { tabular: "tabular-nums" },
