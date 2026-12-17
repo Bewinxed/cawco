@@ -54,6 +54,7 @@ import {
   varOf,
 } from "./tune-cascade-names";
 import { safeMatch, selectorHasClass } from "./tune-cascade-selectors";
+import { atTheirEnd, transitionsOf } from "./tune-settled";
 
 const BORDER_WIDTH = /^border-(top|right|bottom|left)-width$/u;
 /** A scope's root named in a selector: `&` at its top, or `:scope`. */
@@ -74,6 +75,8 @@ export type Setter = { declaration: Declaration; kind: "rule" } | InlineSetter;
 
 /** One link of a value's chain: the name, the element that holds it, and what sets it there (null: nothing does). */
 export interface Link {
+  /** The declaration on the element the walk began at that hands the value to its parent (`inherit`), where one does: without it, nothing there sets the value, and the browser's own sheet may. */
+  handed?: Setter;
   holder: Element | null;
   name: string;
   setter: Setter | null;
@@ -363,8 +366,9 @@ class Reader {
     bare: Element | null = null
   ): { link: Link; path: Element[]; unseen: string | null } {
     const path: Element[] = [];
+    let handed: { handed?: Setter } = {};
     const none = (unseen: string | null = null) => ({
-      link: { name, holder: null, setter: null },
+      link: { name, holder: null, setter: null, ...handed },
       path,
       unseen,
     });
@@ -373,13 +377,16 @@ class Reader {
       const step = this.stepAt(name, at, bare);
       if (step.kind === "held") {
         return {
-          link: { name, holder: at, setter: step.setter },
+          link: { name, holder: at, setter: step.setter, ...handed },
           path,
           unseen: null,
         };
       }
       if (step.kind !== "up") {
         return none(step.kind === "unseen" ? step.reason : null);
+      }
+      if (at === from && step.by) {
+        handed = { handed: step.by };
       }
       at = flatParent(at);
     }
@@ -393,7 +400,7 @@ class Reader {
     bare: Element | null
   ):
     | { kind: "held"; setter: Setter }
-    | { kind: "up" }
+    | { kind: "up"; by?: Setter }
     | { kind: "none" }
     | { kind: "unseen"; reason: string } {
     if (!this.installed(at)) {
@@ -422,7 +429,7 @@ class Reader {
       if (!(value === "inherit" || (value === "unset" && inherits))) {
         return { kind: "held", setter };
       }
-      return { kind: "up" };
+      return { kind: "up", by: setter };
     }
     return inherits ? { kind: "up" } : { kind: "none" };
   }
@@ -692,11 +699,11 @@ function mark(
  */
 export function read(env: ReadEnv, el: Element): Read {
   const answers = new Map<string, Answer>();
-  // 1. Clean reads: the element's values (each chain element's flow is read as it is marked).
+  // 1. Clean reads: the element's values as it settles at them (each chain element's flow is read as it is marked): a transition of one on it, or of an inherited one up its chain, at its end.
   const clean = getComputedStyle(el);
-  const before = new Map(
-    LONGHANDS.map((one) => [one, clean.getPropertyValue(one)])
-  );
+  const before = atTheirEnd(easingIn(el), () => {
+    return new Map(LONGHANDS.map((one) => [one, clean.getPropertyValue(one)]));
+  });
   // 2. Mark.
   const { flows, unmark } = mark(env, [el]);
   const reader = new Reader(env, flows);
@@ -718,6 +725,20 @@ export function read(env: ReadEnv, el: Element): Read {
     values: before,
     wanted: reader.wanted,
   };
+}
+
+const READ_LONGHANDS = new Set<string>(LONGHANDS);
+const INHERITED_LONGHANDS = new Set<string>(
+  LONGHANDS.filter((one) => inheritsLonghand(one))
+);
+
+/** The running transitions an element's read values follow: of any of them on it, and of an inherited one on an element up its chain. */
+function easingIn(el: Element): Animation[] {
+  const out = transitionsOf(el, READ_LONGHANDS);
+  for (let at = flatParent(el); at; at = flatParent(at)) {
+    out.push(...transitionsOf(at, INHERITED_LONGHANDS));
+  }
+  return out;
 }
 
 /** What sets each longhand on each element of `el`'s chain itself, a task of its own after the read; into `said`. */
