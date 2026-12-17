@@ -143,7 +143,7 @@ export const tuneWords = {
   /** Sass, Less or Stylus: not written yet (tsk-618, Out of scope). */
   preprocessor: (file: string) =>
     `${file} is Sass or Less. Can't write it yet.`,
-  /** A stylesheet Tailwind's CLI builds from the project's sources, which it prints over again. */
+  /** A stylesheet Tailwind builds from the project's sources (its CLI's output): rebuilt on every change, so a write there is lost. */
   builtByTailwind: (file: string) =>
     `Tailwind builds ${file} from the project's sources, so a write there would be lost.`,
   /** A file kind Tune doesn't read. */
