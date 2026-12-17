@@ -27,7 +27,7 @@ const parsersOf = (parts: HostParts): Promise<Parsers> => {
   parsersKept ??= parsersFrom(parts);
   return parsersKept;
 };
-let postcssKept: Promise<CssParse | null> | undefined;
+let postcssKept: Promise<CssParse> | undefined;
 const warmedCss = new Set<string>();
 
 /** The project's own PostCSS `parse`, else CawCo's. */
