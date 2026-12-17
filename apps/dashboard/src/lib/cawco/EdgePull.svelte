@@ -13,7 +13,7 @@
    * the trailing 4px of the plan's chip and the composer's edge. Its foot
    * is the composer's at rest, the safe area's inset over the screen's foot,
    * or the keyboard's overlap where the keyboard covers more
-   * (`data-keyboard-clear`, platform/keyboard-overlap).
+   * (`data-keyboard-clear`, platform/keyboard.svelte.ts).
    */
   let {
     side,

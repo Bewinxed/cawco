@@ -750,8 +750,8 @@
         ? Number.parseFloat(getComputedStyle(frame).top)
         : 0;
       // The composer stands at the foot of its pane's dock, clear of the
-      // home indicator by `--safe-bottom` (0 while its field has the focus
-      // under a finger, a keyboard standing there: design.css).
+      // home indicator by `--safe-bottom` (what a keyboard covers while
+      // its field is typed in: design.css, platform/keyboard.svelte.ts).
       const foot = composer?.offsetParent?.getBoundingClientRect().bottom;
       const screenFloor =
         composer && foot !== undefined

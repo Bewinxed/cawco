@@ -1,9 +1,9 @@
 /**
  * What a card grown out of the composer can't do without, for its height
- * (theme.css `--spacing-ask-room`, `--spacing-pick-room`). The card stands
- * at most at its share of the composer's column, so the conversation stays
- * in view over it, and what is read scrolls in what its answer leaves; it
- * passes that share only by what is measured here.
+ * (theme.css `--spacing-ask-room`). The card stands at its share of the
+ * composer's column, so the conversation stays in view over it, and what is
+ * read scrolls in what its answer leaves; it passes that share only by what
+ * is measured here, and never the most a card takes (`--pane-most`).
  */
 import { frameObserver } from "#lib/platform/frame-observer.js";
 import { track } from "#lib/platform/track.js";

@@ -51,6 +51,7 @@
     IconTuneLinear,
     IconUndock,
   } from "#lib/icons.js";
+  import { softKeyboard } from "#lib/platform/keyboard.svelte.js";
   import { appear, revealOn } from "#lib/platform/motion/curves.svelte.js";
   import { theme } from "#lib/theme.svelte.js";
   import AskHere from "../AskHere.svelte";
@@ -382,6 +383,16 @@
       changeTour.pageFoot === null
       ? "0px"
       : `calc(var(--spacing-items) + ${changeTour.pageFoot + changeTour.toolsHeight}px)`
+  );
+  /**
+   * A field in the page has the keys, a keyboard standing (the page's frame
+   * has the focus): the tools step aside below the foot, as they float over
+   * the page's foot, where the platform reveals the field typed in.
+   */
+  const typingInPage = $derived(
+    softKeyboard.up &&
+      !!previewFrame.iframe &&
+      softKeyboard.focused === previewFrame.iframe
   );
   /** The questions agents ask on the page's elements (tsk-699), drawn over its frame. */
   const paneQuestions = new PaneQuestions({
@@ -1869,6 +1880,7 @@
        tools do: they step aside until it is answered. -->
   {#if !(paneSubject.isCanvas || paneSubject.isBrowser || paneSheet.inGraph || (paneQuestions.walk.docked && paneQuestions.walk.open)) && changeTour.pageFoot !== null}
     <PreviewTools
+      away={typingInPage}
       lift={changeTour.pageFoot}
       bind:height={changeTour.toolsHeight}
     >

@@ -364,13 +364,13 @@
      stands in it, its title on top, its foot on the pill's top edge, and
      what it asks scrolls between the two, as tall as the room over the pill
      allows, and at most 40% of the composer's column or what its options
-     need, up to 60% (`max-h-pick-room`). The card's inset is on each part rather than on
+     need, up to 60% (`max-h-ask-room`). The card's inset is on each part rather than on
      the card, and the body pads its own four sides, so the body clips at
      the card's edge and its chips' rings and the directions' cards draw
      whole inside that padding. -->
 <section
   aria-label={title}
-  class="group/hitl @container/parked flex max-h-pick-room flex-col"
+  class="group/hitl @container/parked flex max-h-ask-room flex-col"
   data-prompt-shown={shown || undefined}
   data-slot="hitl"
   data-parked={item.kind}

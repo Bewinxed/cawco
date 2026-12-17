@@ -36,8 +36,10 @@ import { questionsOf } from "@cawco/core/question";
 import type { PermissionResult } from "@cawco/core/session-messages";
 import { flushSync, type Snippet, tick, untrack } from "svelte";
 import { frameObserver } from "#lib/platform/frame-observer.js";
+import { softKeyboard } from "#lib/platform/keyboard.svelte.js";
 import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
 import type { GrowChange } from "#lib/platform/motion/grow-cut.js";
+import { track } from "#lib/platform/track.js";
 import { minimizedAsks } from "../minimized-asks.svelte";
 import type { PendingPermission } from "../stores/sessions.svelte";
 import type { ComposerDraft } from "./composer-draft.svelte";
@@ -136,6 +138,34 @@ export interface GrownAskParts {
   /** What else grows out of the pill puts itself away: the ask has it. */
   putAway: () => void;
   shell: () => HTMLElement | undefined;
+}
+
+/**
+ * How far the dock's foot is still to rise (less: to fall), px, as its inset
+ * eases to a keyboard's or back (design.css `[data-safe-bottom]`, on the
+ * keyboard's curve): the end of its running transition less where it
+ * stands. The ask's room is taken where the pill comes to rest, so the card
+ * that fits it then fits it all the way.
+ */
+function footStill(dock: HTMLElement): number {
+  const easing = dock
+    .getAnimations()
+    .find(
+      (one): one is CSSTransition =>
+        one instanceof CSSTransition &&
+        one.transitionProperty === "--safe-bottom"
+    );
+  const effect = easing?.effect;
+  const end =
+    effect instanceof KeyframeEffect
+      ? effect.getKeyframes().at(-1)?.["--safe-bottom"]
+      : undefined;
+  if (end === undefined) {
+    return 0;
+  }
+  const now = getComputedStyle(dock).getPropertyValue("--safe-bottom");
+  const still = Number.parseFloat(String(end)) - Number.parseFloat(now);
+  return Number.isFinite(still) ? still : 0;
 }
 
 export class GrownAsk {
@@ -273,10 +303,12 @@ export class GrownAsk {
       };
     });
 
-    // What stands over the ask comes, goes or changes height: the ask's room
-    // is what it leaves.
+    // What stands over the ask comes, goes or changes height, or a keyboard
+    // comes, goes or is typed in by another field (the pill rides it,
+    // platform/keyboard.svelte.ts): the ask's room is what they leave.
     $effect(() => {
       parts.over();
+      track(softKeyboard.overlap, softKeyboard.focused);
       untrack(() => this.#takeRoom());
     });
 
@@ -381,9 +413,11 @@ export class GrownAsk {
       getComputedStyle(shell).getPropertyValue("--spacing-sections")
     );
     const { top } = dockEl.getBoundingClientRect();
-    // In the layout's px: the panel may still be rising out of its scale.
+    // In the layout's px: the panel may still be rising out of its scale;
+    // where the pill comes to rest, which a keyboard is still moving.
     const foot =
-      (shell.getBoundingClientRect().bottom - top) / layoutScale(shell);
+      (shell.getBoundingClientRect().bottom - top) / layoutScale(shell) -
+      footStill(dockEl);
     const column = Math.max(0, foot - base);
     const room = Math.max(0, column - gap);
     return { column, max: room - Math.min(this.#parts.over(), room / 2) };

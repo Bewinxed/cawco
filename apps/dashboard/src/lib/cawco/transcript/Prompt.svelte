@@ -867,7 +867,7 @@
      stands in it, its title on top, its foot on the pill's top edge, and a
      long ask scrolls between the two. As tall as the room over the pill
      allows, and at most 40% of the composer's column or what its answer
-     needs (`max-h-ask-room`). -->
+     needs, up to 60% (`max-h-ask-room`). -->
 <section
   data-prompt-shown={shown || undefined}
   data-slot="hitl"
