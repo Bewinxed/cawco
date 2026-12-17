@@ -983,9 +983,15 @@
 }
 /* What stands at a `row-inset` row's end with a fill of its own (a
    glyph-only control): its fill ends where a row's does, a notch from the
-   surface's edge. */
+   surface's edge. Its tap areas keep to that notch (`--hit-room-end`,
+   design.css `touch-area`): reaching their full size past it, the last
+   one's stood past the edge of the list that scrolls the row, which cut it
+   off there and gave the list room to pan sideways. Said on the box, so
+   every control in it hears it: those before the last stop at their gap's
+   middle first, as a cluster's areas do (`hit-gap-x-*`). */
 @utility row-inset-end {
   margin-inline-end: calc(var(--spacing) - var(--inset));
+  --hit-room-end: var(--spacing);
 }
 
 /* The edge rule: every edge, ring and shadow in the kit, keyed by where a

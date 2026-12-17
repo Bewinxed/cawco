@@ -2945,7 +2945,11 @@
    area stops at the midpoint, so neighbours never overlap. The area's
    containing block is the host's padding box, so the 50% term already
    measures from inside the border; a bordered host sets --hit-edge to its
-   border width so the gap stop does too. --hit-scale is the zoom of a
+   border width so the gap stop does too. A control standing just inside
+   the end of what clips it (a row's end control, `row-inset-end`) sets
+   --hit-room-end to the room it has there: its area reaches that far past
+   its end and no further, and the rest of its size on its start side, so
+   no part of it is cut off where nothing can press it. --hit-scale is the zoom of a
    scaled canvas (a graph), so the area keeps its size on screen there.
    The area stands half a pixel down and to the right of its layout box:
    Blink hit-tests a press half a pixel up and to the left of where the
@@ -2972,8 +2976,25 @@
   @supports (-moz-orient: inline) {
     translate: none;
   }
-  inset-inline: max(
+  /* Past its end it reaches no further than --hit-room-end, and takes what
+     that leaves out on its start side instead, so it keeps its whole size;
+     the gap stop still bounds both sides. */
+  inset-inline-end: max(
     min(0px, calc(50% - var(--hit-size) / 2 / var(--hit-scale, 1))),
+    calc(
+      var(--hit-gap-x, var(--hit-size) / var(--hit-scale, 1)) / -2 -
+        var(--hit-edge, 0px)
+    ),
+    calc(var(--hit-room-end, 100vw) * -1)
+  );
+  inset-inline-start: max(
+    calc(
+      min(0px, calc(100% - var(--hit-size) / var(--hit-scale, 1))) -
+        max(
+          min(0px, calc(50% - var(--hit-size) / 2 / var(--hit-scale, 1))),
+          calc(var(--hit-room-end, 100vw) * -1)
+        )
+    ),
     calc(
       var(--hit-gap-x, var(--hit-size) / var(--hit-scale, 1)) / -2 -
         var(--hit-edge, 0px)
