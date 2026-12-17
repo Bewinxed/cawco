@@ -1646,16 +1646,9 @@ export class TuneSession {
   /**
    * Changes handed to the agent working in the workspace, one whole brief
    * per field, and the page told to read the edit when it lands: each
-   * field in progress until then. `press` is the keep's; `wrote` whether
-   * it wrote files too, which its foot says already ("Kept in …. Agent
-   * notified.").
+   * field in progress until then. `press` is the keep's.
    */
-  async #handOff(
-    handed: Keeping[],
-    why: Map<Keeping, string>,
-    press: number,
-    wrote: boolean
-  ) {
+  async #handOff(handed: Keeping[], why: Map<Keeping, string>, press: number) {
     if (handed.length === 0) {
       return;
     }
@@ -1703,7 +1696,8 @@ export class TuneSession {
       });
     }
     this.held = held;
-    if (!wrote) {
+    // A keep that wrote files keeps its own status, which says the agent was told: the hand-off adds to it.
+    if (!(this.status && KEPT_STATUS.has(this.status.kind))) {
       this.status = { kind: "asked", words: tuneFaceWords.asked };
     }
   }
@@ -1757,7 +1751,7 @@ export class TuneSession {
       // The files hold the writes now: a page no server updates for them loads again (core TUNE_WRITTEN).
       this.#post(TUNE_WRITTEN, {});
     }
-    await this.#handOff(handed, why, press, written.tuned.length > 0);
+    await this.#handOff(handed, why, press);
     this.keeping = false;
     // What wasn't written still waits, drawn again on the element.
     for (const at of Object.keys(this.held)) {
