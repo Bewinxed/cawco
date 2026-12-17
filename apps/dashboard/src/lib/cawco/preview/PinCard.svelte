@@ -702,11 +702,12 @@
 <!-- What the comment holds, the one part that scrolls, between the title
      and the reply; the house edge fade says there is more past either edge.
      The card's inline inset is each part's own (its host pads none), the
-     thread's inside its scroll, so what is raised in it draws inside its
+     thread's inside its scroll, its block inset too (a turn's raised mark
+     reaches a pixel past its box), so what is raised in it draws inside its
      clip; it keeps a scrollbar's gutter, so an age at a line's end is never
      cut by its edge. -->
 <div
-  class="kit-edge-fade-block relative flex min-h-0 min-w-0 flex-auto scrollbar-gutter-stable flex-col gap-space-2 overflow-x-hidden overflow-y-auto overscroll-contain px-space-3 data-whole:shrink-0"
+  class="kit-edge-fade-block relative flex min-h-0 min-w-0 flex-auto scrollbar-gutter-stable flex-col gap-space-2 overflow-x-hidden overflow-y-auto overscroll-contain px-space-3 py-space-1 data-whole:shrink-0"
   data-whole={squeezed || undefined}
   data-pin-room
   onscroll={readAt}
