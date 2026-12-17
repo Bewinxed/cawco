@@ -755,12 +755,23 @@
     1
   );
   /* =========================================================================
-     Shared Mechanics — 5 constants
+     Shared Mechanics — 6 constants
      ========================================================================= */
 
   --blur-glass: 20px;
   --press-scale: 0.97;
   --pop-scale: 0.92;
+  /* A float's clear end, where its pop starts and ends (popover-content
+     `popMotion`, the dialog's tray): faint enough to read as nothing, never
+     0. WebKit gives a layer at opacity 0 no backing store
+     (RenderLayerCompositor.cpp: "we try to skip backing store allocation
+     for opacity:0") and reconfigures it on the way out of 0 only when the
+     layer was composited as its opacity changed, so a surface that entered
+     from 0 could keep a layer with nothing drawn in it once its entrance
+     ended: its ground gone, its own layered parts (a scroller, a glass
+     group) still drawn over what it stands on (the Plan card on iOS
+     27.2, 2026-12-18). */
+  --pop-clear: 0.01;
   --breath-floor: 0.77;
   /* An unlit dot of the dot-matrix language (tokens/dot-matrix.css): its
      ink's share, lit and unlit dots the same square told apart by ink
