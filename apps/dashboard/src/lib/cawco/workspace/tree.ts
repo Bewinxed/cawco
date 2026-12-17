@@ -223,3 +223,212 @@ export function landIn(tree: WorkspaceV1, tab: string): void {
   showIn(leaf, tab);
   tree.focusedLeaf = leaf.id;
 }
+
+/* ── The tree's algebra ───────────────────────────────────────────────
+   Every arrangement of groups is one of these few changes to a tree, held
+   in a `{ root }` the caller owns: the workspace's conversations
+   (workspace.svelte.ts). The caller keeps its own rules
+   beside them (what may be split, what is asked of the hub as it enters,
+   where its URL goes); the shape of a split, a move and a close is one. */
+
+/** What holds a tree: its root, which a change may replace. */
+export interface TreeHolder {
+  root: PaneNode;
+}
+
+/** An edge of a group a drop splits it against. */
+export type SplitEdge = "left" | "right" | "top" | "bottom";
+
+/** Ids for a tree's new nodes, `prefix` first, unique in this page. */
+export function nodeIds(prefix: string): () => string {
+  let seq = 0;
+  return () => {
+    const id = `${prefix}${Date.now().toString(36)}${seq.toString(36)}`;
+    seq += 1;
+    return id;
+  };
+}
+
+/** The branch holding a node, or `null` for the root. */
+function parentIn(node: PaneNode, target: PaneNode): BranchNode | null {
+  if (node.t === "l") {
+    return null;
+  }
+  if (node.kids.includes(target)) {
+    return node;
+  }
+  for (const kid of node.kids) {
+    const found = parentIn(kid, target);
+    if (found) {
+      return found;
+    }
+  }
+  return null;
+}
+
+/** Puts `next` where `old` sits in the tree `holder` holds. */
+function replaceIn(holder: TreeHolder, old: PaneNode, next: PaneNode): void {
+  const parent = parentIn(holder.root, old);
+  if (!parent) {
+    holder.root = next;
+    return;
+  }
+  parent.kids[parent.kids.indexOf(old)] = next;
+}
+
+/** Even shares, so a fresh split lands down the middle. */
+const evenly = (count: number): number[] =>
+  Array.from({ length: count }, () => 100 / count);
+
+/** A tab that left a group takes the group's opener with it, as the tab opened or the one it came from. */
+export function forgetIn(leaf: LeafNode, tab: string): void {
+  if (leaf.opened?.id === tab || leaf.opened?.from === tab) {
+    leaf.opened = null;
+  }
+}
+
+/** A tab taken out of its group to stand in another: the group shows its first tab if it was in front. */
+function takeOutOf(leaf: LeafNode, tab: string): void {
+  leaf.tabs.splice(leaf.tabs.indexOf(tab), 1);
+  forgetIn(leaf, tab);
+  if (leaf.active === tab) {
+    showIn(leaf, leaf.tabs[0] ?? null);
+  }
+}
+
+/**
+ * Puts a tree back into a shape the renderer can trust, after any change.
+ *
+ * Three rules, each of which exists because the alternative renders something
+ * absurd: a branch with one child is a split with nothing to split against; a
+ * group holding nothing is a pane with no tab strip and no content; and a size
+ * list that has come loose from its children makes paneforge lay out against
+ * a length it no longer has.
+ *
+ * `root`, the tree's own root, is the exception to the empty-group rule
+ * where the caller keeps it (the workspace: a workspace with nothing open is
+ * not broken, it is the fleet board). Null: nothing is left.
+ */
+export function normalized(
+  node: PaneNode,
+  root: PaneNode | null
+): PaneNode | null {
+  if (node.t === "l") {
+    return node.tabs.length > 0 || node === root ? node : null;
+  }
+  const kids = node.kids
+    .map((kid) => normalized(kid, root))
+    .filter((kid): kid is PaneNode => !!kid);
+  if (kids.length === 0) {
+    return null;
+  }
+  if (kids.length === 1) {
+    return kids[0];
+  }
+  // A child that survived may have been promoted out of a branch of the same
+  // direction; folding it in keeps `h(a, h(b, c))` from rendering as nested
+  // groups when it means the same thing as `h(a, b, c)`.
+  const flat: PaneNode[] = [];
+  for (const kid of kids) {
+    if (kid.t === "b" && kid.dir === node.dir) {
+      flat.push(...kid.kids);
+    } else {
+      flat.push(kid);
+    }
+  }
+  node.kids = flat;
+  if (node.sizes.length !== flat.length) {
+    node.sizes = evenly(flat.length);
+  }
+  return node;
+}
+
+/**
+ * Splits group `target` at `edge` with a new group `made` holding `tab`,
+ * which leaves the group it stood in first (a tab stands in one group).
+ */
+export function splitIn(
+  holder: TreeHolder,
+  target: LeafNode,
+  edge: SplitEdge,
+  tab: string,
+  ids: { made: string; branch: string }
+): LeafNode {
+  const from = leavesOf(holder.root).find((leaf) => leaf.tabs.includes(tab));
+  if (from) {
+    takeOutOf(from, tab);
+  }
+  const made: LeafNode = { t: "l", id: ids.made, tabs: [tab], active: tab };
+  const dir = edge === "left" || edge === "right" ? "h" : "v";
+  const kids =
+    edge === "left" || edge === "top" ? [made, target] : [target, made];
+  replaceIn(holder, target, {
+    t: "b",
+    id: ids.branch,
+    dir,
+    sizes: evenly(2),
+    kids,
+  });
+  return made;
+}
+
+/** Moves `tab` into group `target`, at `index` in its strip (its end where none), in front. */
+export function moveIn(
+  holder: TreeHolder,
+  tab: string,
+  target: LeafNode,
+  index?: number
+): void {
+  const from = leavesOf(holder.root).find((leaf) => leaf.tabs.includes(tab));
+  if (from) {
+    takeOutOf(from, tab);
+  }
+  const at =
+    index === undefined
+      ? target.tabs.length
+      : Math.max(0, Math.min(index, target.tabs.length));
+  target.tabs.splice(at, 0, tab);
+  showIn(target, tab);
+}
+
+/** Moves `tab` to `index` within its own group's strip; false where the group holds no such tab. */
+export function reorderIn(leaf: LeafNode, tab: string, index: number): boolean {
+  const at = leaf.tabs.indexOf(tab);
+  if (at === -1) {
+    return false;
+  }
+  leaf.tabs.splice(at, 1);
+  leaf.tabs.splice(Math.max(0, Math.min(index, leaf.tabs.length)), 0, tab);
+  return true;
+}
+
+/** The branch `branchId` of a tree, or null. */
+function branchIn(node: PaneNode, branchId: string): BranchNode | null {
+  if (node.t === "l") {
+    return null;
+  }
+  if (node.id === branchId) {
+    return node;
+  }
+  for (const kid of node.kids) {
+    const found = branchIn(kid, branchId);
+    if (found) {
+      return found;
+    }
+  }
+  return null;
+}
+
+/** Records the shares paneforge laid branch `branchId` out at; false where the branch is gone or has another count of children. */
+export function resizeIn(
+  node: PaneNode,
+  branchId: string,
+  sizes: number[]
+): boolean {
+  const branch = branchIn(node, branchId);
+  if (!branch || branch.sizes.length !== sizes.length) {
+    return false;
+  }
+  branch.sizes = sizes;
+  return true;
+}
