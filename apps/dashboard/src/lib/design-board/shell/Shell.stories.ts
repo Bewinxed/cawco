@@ -13,8 +13,6 @@ import ShellLive from "./shell-live.svelte";
 export default {
   title: "App/Screen",
   component: ShellLive,
-  // Every dial's value is the screen's prop default (shell-live.svelte):
-  // the tokens' own sidebar room and the product's faces.
   // The body-size dial (type-dial.ts): the desk's body, 16 as the
   // product sets it, every role and row following its turn.
   args: { bodySize: 16 },

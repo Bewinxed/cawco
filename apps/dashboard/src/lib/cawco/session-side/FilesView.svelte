@@ -41,7 +41,7 @@
   title={words.library}
 >
   <div
-    class="flex min-h-0 flex-auto flex-col pt-side-room pb-space-3"
+    class="flex min-h-0 flex-auto flex-col pt-side-room"
     data-slot="files-view"
   >
     <FilesHere close={() => undefined} {instanceId} picked={onpicked} />

@@ -10,7 +10,8 @@
    * pointer, for keyboard focus and always under a finger (the owner,
    * 2026-12-07: "plain chevron but only on hover"). Its controls (`actions`) stand at its
    * end, each the xs control (Button `icon-xs`, 24px), so they stand inside
-   * its 28px row as a session row's own controls do.
+   * its 32px row as a session row's own controls do, their fill ending
+   * where a row's does (`row-inset-end`).
    */
   import type { Snippet } from "svelte";
   import { IconChevronRight } from "#lib/icons.js";
@@ -32,13 +33,13 @@
 </script>
 
 <div
-  class="flex h-row-compact min-w-0 items-center gap-space-1 ps-space-2"
+  class="row-inset flex min-h-control-sm min-w-0 items-center gap-inside"
   data-slot="sidebar-head"
 >
   {#if ontoggle}
     <button
       aria-expanded={open}
-      class="group/fold flex min-w-0 flex-auto items-center gap-space-1 rounded-xs border-none bg-transparent p-0 type-meta text-tx-2 focus-inset hover:text-tx"
+      class="group/fold flex min-w-0 flex-auto items-center gap-inside rounded-xs border-none bg-transparent p-0 type-meta text-tx-2 focus-inset hover:text-tx"
       onclick={ontoggle}
       type="button"
     >
@@ -60,7 +61,7 @@
     >
   {/if}
   {#if actions}
-    <div class="flex flex-none items-center gap-space-1">
+    <div class="row-inset-end flex flex-none items-center gap-inside">
       {@render actions()}
     </div>
   {/if}

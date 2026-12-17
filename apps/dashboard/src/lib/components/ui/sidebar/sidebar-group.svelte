@@ -1,43 +1,23 @@
-<script lang="ts" module>
-  import type { VariantProps } from "tailwind-variants/lite";
-  import { tv } from "#lib/utils.js";
-
-  /** Its callers' looks: the rail's sections, whose own label separates
-      them, pad a step on each side and a hairline above and below. */
-  const sidebarGroupVariants = tv({
-    variants: {
-      pad: {
-        rail: "px-space-2 py-space-1",
-        /* A sidebar part's (SidebarPart): the rail's room, its tokens, once
-           between the rail's edge and its rows and once between one part
-           and the next (above each part, and under the last). */
-        part: "gap-space-1 px-rail-pad-x pt-rail-pad-y pb-0 last:pb-rail-pad-y",
-      },
-    },
-  });
-
-  type SidebarGroupLooks = VariantProps<typeof sidebarGroupVariants>;
-</script>
-
 <script lang="ts">
+  /**
+   * One part of the rail (its places, Recent, Projects, Machines). It draws
+   * nothing, so it pads nothing: its rows carry the rail's inset
+   * (`row-inset`), and the rail's content parts one section from the next
+   * (`gap-sections`, SidebarContent).
+   */
   import type { HTMLAttributes } from "svelte/elements";
   import { cn, type WithElementRef } from "#lib/utils.js";
 
   let {
     ref = $bindable(null),
     class: className,
-    pad,
     children,
     ...restProps
-  }: WithElementRef<HTMLAttributes<HTMLElement>> & SidebarGroupLooks = $props();
+  }: WithElementRef<HTMLAttributes<HTMLElement>> = $props();
 </script>
 
 <div
-  class={cn(
-    "relative flex w-full min-w-0 flex-col p-space-2",
-    sidebarGroupVariants({ pad }),
-    className
-  )}
+  class={cn("relative flex w-full min-w-0 flex-col", className)}
   data-sidebar="group"
   data-slot="sidebar-group"
   bind:this={ref}

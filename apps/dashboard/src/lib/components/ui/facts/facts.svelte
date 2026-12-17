@@ -9,9 +9,15 @@
    * is three word spaces of the meta role and more, so two facts never read
    * as one phrase. A fact is a flex item, so a run of text between two
    * elements is a fact of its own too.
+   *
+   * Its layout is a flex run, which a mark line's trim never reaches (CSS
+   * Inline 3; design.css, The mark line): it trims its own facts, each a
+   * block once it is a flex item (`mark-line` on itself), and its root says
+   * `data-box`, so set as a mark line's child it is centred as a box and
+   * never takes the line's padding over its whole line.
    */
   export const factsVariants = tv({
-    base: "inline-flex min-w-0 items-baseline gap-x-space-3",
+    base: "mark-line inline-flex min-w-0 items-baseline gap-x-space-3",
     variants: {
       /**
        * `quiet`: the meta role in the quieter ink, for what is said about
@@ -30,7 +36,7 @@
        */
       line: {
         wrap: "flex-wrap *:min-w-0 *:wrap-break-word",
-        one: "flex-nowrap overflow-clip *:min-w-0 *:truncate",
+        one: "flex-nowrap overflow-clip *:min-w-0 *:overflow-clip *:text-ellipsis *:whitespace-nowrap",
       },
       /** Its figures in tabular widths (DESIGN.md, The Tabular Figure Rule). */
       figures: { tabular: "num" },
@@ -78,6 +84,7 @@
 <svelte:element
   this={as}
   data-slot="facts"
+  data-box
   class={cn(factsVariants({ tone, line, figures }), className)}
   {...rest}
 >

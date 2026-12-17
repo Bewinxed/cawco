@@ -189,7 +189,7 @@
       "flex flex-col gap-space-2 data-bare:p-0",
       variant === "page" && "px-space-4 pt-space-4 pb-space-3",
       wide && "w-full max-w-measure",
-      variant === "rail" && "px-rail-pad-x py-rail-pad-y",
+      variant === "rail" && "px-inset pb-groups",
     ]}
     data-bare={bare || machinesThere !== null || undefined}
   >
@@ -213,7 +213,7 @@
       "flex flex-col",
       variant === "page" && "gap-space-4 px-space-4 pt-space-2 pb-space-6",
       wide && "w-full max-w-measure",
-      variant === "rail" && "gap-space-3",
+      variant === "rail" && "gap-groups",
     ]}
   >
     {#if wide && !noFleet && !machineless}
@@ -283,7 +283,7 @@
 
   {#if !(wide || noFleet)}
     <!-- The one Recent list: the rail's section, or the phone's page of it. -->
-    <div class={[variant === "page" && "px-space-3 pb-space-6"]}>
+    <div class={[variant === "page" && "mb-sections"]}>
       <RecentList active={current} {variant} />
     </div>
   {/if}

@@ -469,7 +469,7 @@
 
 <!-- Files' column: the search, then the regions or the segmented list,
      filling what its pane gives it. Every head, card and line starts on the
-     pane's one inset (`space-4`), each scroller's inside its own box, and no
+     pane's one inset (`inset`, a page's), each scroller's inside its own box, and no
      layer pads twice (the owner's pins, 2026-12-13: "can't tell header
      from content", "terrible use of nested paddings"). -->
 <div class="relative flex min-h-0 flex-1 flex-col">
@@ -488,7 +488,7 @@
   {:else}
     <div class="flex min-h-0 flex-1 flex-col" out:revealOut>
       <!-- The finder's own field (FindField), as Jump's. -->
-      <div class="mb-space-1 flex-none px-space-4" data-files-search>
+      <div class="mb-items flex-none px-inset" data-files-search>
         <FindField
           aria-label="Search this session's files, by name or by what is in them"
           autocapitalize="off"
@@ -554,18 +554,18 @@
   >
     {#if id === "attachments"}
       <div
-        class="mx-space-4 mt-space-2 mb-space-3 flex-none border-t border-ui"
+        class="mx-inset my-items flex-none border-t border-ui"
         data-files-rule
         data-turn-box
       ></div>
     {/if}
     <div
-      class="flex min-h-control-sm flex-none items-center gap-space-3 px-space-4 pb-space-1"
+      class="flex min-h-control-sm flex-none items-center gap-items px-inset"
       data-files-head
       data-turn-box
     >
       <h3
-        class="type-label flex min-w-0 flex-auto items-baseline gap-space-2 text-tx"
+        class="type-label flex min-w-0 flex-auto items-baseline gap-inside text-tx"
         id="{uid}-{id}"
       >
         <span class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
@@ -634,14 +634,14 @@
 
 {#snippet artifactsBody()}
   <RowFault
-    class="mx-space-4"
+    class="mx-inset"
     again={pickRefused?.again}
     data-files-pick-refused
     reason={pickRefused?.reason}
   />
   {#if artifactsFailed}
     <RowFault
-      class="mx-space-4"
+      class="mx-inset"
       again={() => readArtifacts(instanceId)}
       data-files-failed
       details={artifactsFailed}
@@ -649,7 +649,7 @@
     />
   {:else if asked && searchFault}
     <RowFault
-      class="mx-space-4"
+      class="mx-inset"
       again={searchAgain}
       data-files-search-failed
       details={searchFault}
@@ -666,7 +666,7 @@
         <!-- A region with nothing made offers to ask for it, on the same
              line, wrapping under the words when the line is short. -->
         <div
-          class="type-meta mx-space-4 flex min-h-control-sm flex-wrap items-center justify-between gap-x-space-2 gap-y-space-1 wrap-anywhere text-tx-2"
+          class="type-meta mx-inset flex min-h-control-sm flex-wrap items-center justify-between gap-x-items gap-y-inside wrap-anywhere text-tx-2"
           in:reveal
         >
           <span>Nothing made yet</span>
@@ -680,7 +680,7 @@
         </div>
       {:else if artifacts && shownHits && cards.length === 0}
         <p
-          class="type-meta mx-space-4 flex min-h-control-sm items-center wrap-anywhere text-tx-2"
+          class="type-meta mx-inset flex min-h-control-sm items-center wrap-anywhere text-tx-2"
           data-files-none
           in:crossIn
         >
@@ -690,7 +690,7 @@
         <div
           aria-busy="true"
           aria-label="Reading artifacts"
-          class="min-h-0 flex-auto overflow-hidden px-space-4"
+          class="min-h-0 flex-auto overflow-hidden px-inset pt-items"
           data-files-wait="artifacts"
           role="status"
           out:revealOut
@@ -708,7 +708,7 @@
              skeleton past the wait's grace (SkeletonOf hands over in place). -->
         <div
           aria-busy={searching || undefined}
-          class="kit-edge-fade-block fade-len-row min-h-0 flex-auto overflow-x-hidden overflow-y-auto overscroll-contain ps-space-4 pt-space-1 pb-space-4"
+          class="kit-edge-fade-block fade-len-row min-h-0 flex-auto overflow-x-hidden overflow-y-auto overscroll-contain ps-inset pt-items pb-inset"
           data-files-scroll
           data-files-wait={artifacts ? undefined : "artifacts"}
           id="{uid}-artifacts-scroll"
@@ -735,7 +735,7 @@
 {#snippet attachmentsBody()}
   {#if attachmentsFailed}
     <RowFault
-      class="mx-space-4"
+      class="mx-inset"
       again={() => readAttachments(instanceId)}
       data-files-failed
       details={attachmentsFailed}
@@ -747,7 +747,7 @@
         <!-- The Empty Starts Work Rule's by-hand way: a person sends
              attachments, so the composer's own Attach is offered. -->
         <div
-          class="type-meta mx-space-4 flex min-h-control-sm flex-wrap items-center justify-between gap-x-space-2 gap-y-space-1 wrap-anywhere text-tx-2"
+          class="type-meta mx-inset flex min-h-control-sm flex-wrap items-center justify-between gap-x-items gap-y-inside wrap-anywhere text-tx-2"
           in:reveal
         >
           <span>Nothing attached yet</span>
@@ -761,7 +761,7 @@
         </div>
       {:else if attachments && attachmentHits.length === 0}
         <p
-          class="type-meta mx-space-4 flex min-h-control-sm items-center wrap-anywhere text-tx-2"
+          class="type-meta mx-inset flex min-h-control-sm items-center wrap-anywhere text-tx-2"
           data-files-none
           in:crossIn
         >
@@ -771,7 +771,7 @@
         <!-- The cards' own scroll: their skeleton past the wait's grace, the
              cards as they land (SkeletonOf hands over in place). -->
         <div
-          class="kit-edge-fade-block fade-len-row min-h-0 flex-auto overflow-x-hidden overflow-y-auto overscroll-contain ps-space-4 pt-space-1 pb-space-4"
+          class="kit-edge-fade-block fade-len-row min-h-0 flex-auto overflow-x-hidden overflow-y-auto overscroll-contain ps-inset pt-items pb-inset"
           data-files-scroll
           data-files-wait={attachments ? undefined : "attachments"}
           id="{uid}-attachments-scroll"
@@ -789,7 +789,7 @@
                 : fileCardBones}
               grid={look.attachments === "list"
                 ? undefined
-                : "grid grid-cols-fill-card-min items-start gap-space-2"}
+                : "grid grid-cols-fill-card-min items-start gap-items"}
               loading={attachments === null}
               place="files:attachments-{look.attachments}"
               typical={{ count: 2 }}

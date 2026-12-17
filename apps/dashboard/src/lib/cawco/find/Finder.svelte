@@ -752,7 +752,7 @@
     <!-- biome-ignore lint/a11y/useSemanticElements: an option group inside a listbox (WAI-ARIA listbox); a fieldset groups form controls, not options -->
     <div
       data-slot="acts"
-      class="flex flex-none flex-col ms-icon-row-text ps-space-3 border-s border-s-ui-2 mb-space-2"
+      class="flex flex-none flex-col ms-icon-row-text ps-space-3 border-s border-s-ui-2 mb-items"
       aria-label={`${item.result.title}, what to do`}
       data-flip
       role="group"
@@ -787,7 +787,7 @@
     <button
       data-slot="fold-row"
       id={idOf(item.key)}
-      class="mark-line select-none flex items-center gap-space-2 flex-none w-full h-10 px-space-3 rounded-sm text-start type-label text-tx cursor-default press-tint group-data-phone/finder:h-13"
+      class="mark-line select-none row-inset flex items-center gap-items flex-none h-10 rounded-sm text-start type-label text-tx cursor-default press-tint group-data-phone/finder:h-13"
       aria-label={`${count} ${kindNoun(first, count)} match “${finder.asked}”, ${open ? "shown" : "folded"}`}
       aria-selected={activeKey === item.key}
       data-active={activeKey === item.key ? "" : undefined}
@@ -816,7 +816,7 @@
   {:else if item.t === "waiting"}
     <button
       id={idOf("waiting")}
-      class="mark-line select-none flex items-center gap-space-2 flex-none w-full h-10 px-space-3 rounded-sm text-start type-label text-tx cursor-default press-tint group-data-phone/finder:h-13"
+      class="mark-line select-none row-inset flex items-center gap-items flex-none h-10 rounded-sm text-start type-label text-tx cursor-default press-tint group-data-phone/finder:h-13"
       aria-selected={activeKey === "waiting"}
       data-active={activeKey === "waiting" ? "" : undefined}
       data-find-row
@@ -833,7 +833,7 @@
         data-box
       />
       <span class="flex-1 min-w-0 overflow-clip whitespace-nowrap text-ellipsis"
-        >Waiting for you<span data-slot="num" class="ms-space-3 num text-tx-2"
+        >Waiting for you<span data-slot="num" class="ms-items num text-tx-2"
           >{waitingCount}</span
         ></span
       >
@@ -846,7 +846,7 @@
   {:else if item.t === "head"}
     <div
       data-slot="head"
-      class="flex flex-none h-7 items-center px-space-3 type-meta font-medium tracking-caps uppercase text-tx-2"
+      class="flex flex-none h-7 items-center px-inset type-meta font-medium tracking-caps uppercase text-tx-2"
       data-flip
       role="presentation"
     >
@@ -857,7 +857,7 @@
   {:else if item.t === "coverage"}
     <div
       data-slot="coverage"
-      class="flex items-center gap-space-3 flex-none h-7 px-space-3 type-meta text-tx-2"
+      class="flex items-center gap-items flex-none h-7 px-inset type-meta text-tx-2"
       data-flip
     >
       {#if finder.missing.length > 0}
@@ -896,17 +896,13 @@
       <RowFault
         again={() => finder.relist(item.machineId)}
         data-catalog-left-out={item.machineId}
-        end="var(--spacing-space-3)"
-        indent="var(--spacing-space-3)"
+        end="var(--inset)"
+        indent="var(--inset)"
         reason={item.words}
       />
     </div>
   {:else if item.t === "rule"}
-    <hr
-      data-slot="rule"
-      class="flex-none my-space-1 -mx-space-1 border-ui"
-      data-flip
-    />
+    <hr data-slot="rule" class="flex-none my-inside border-ui" data-flip />
   {:else if item.t === "rows"}
     <FindRowsBones
       class="flex-none"
@@ -924,7 +920,7 @@
     {@const page = finder.morePage[item.source]}
     <button
       data-slot="more-row"
-      class="mark-line select-none flex items-center flex-none w-full h-10 px-space-3 rounded-sm text-start type-label text-accent press-tint disabled:text-tx-2 group-data-phone/finder:h-13"
+      class="mark-line select-none row-inset flex items-center flex-none h-10 rounded-sm text-start type-label text-accent press-tint disabled:text-tx-2 group-data-phone/finder:h-13"
       data-flip
       disabled={page === "asking"}
       onclick={() => finder.loadMore(item.source)}
@@ -933,7 +929,7 @@
   {:else if item.t === "nothing"}
     <div
       data-slot="nothing"
-      class="flex flex-none flex-col items-start gap-space-1 pt-space-3 px-space-3 pb-space-4 type-body"
+      class="flex flex-none flex-col items-start gap-inside pt-items px-inset pb-inset type-body"
       data-flip
     >
       <p data-slot="nothing-line" class="m-0 text-tx">
@@ -951,7 +947,7 @@
     data-slot="list"
     bind:this={list}
     id={listId}
-    class="kit-edge-fade-block isolate flex flex-col flex-auto min-h-0 overflow-y-auto overscroll-contain p-space-1 no-scrollbar group-data-phone/finder:justify-end"
+    class="kit-edge-fade-block isolate flex flex-col flex-auto min-h-0 overflow-y-auto overscroll-contain my-inside no-scrollbar group-data-phone/finder:justify-end"
     aria-label="Results"
     role="listbox"
     {@attach reflow()}
@@ -965,7 +961,7 @@
 
 {#snippet waitingList()}
   <div
-    class="flex items-center gap-space-2 flex-none h-control-lg ps-space-1 pe-space-2 border-b border-b-ui"
+    class="flex items-center gap-items flex-none h-control-lg ps-inside pe-items border-b border-b-ui"
   >
     <Button
       aria-label="Back to find"
@@ -980,7 +976,7 @@
     <span class="mark-text flex-1 type-label text-tx"
       >Waiting for you{#if waitingCount > 0}<span
           data-slot="num"
-          class="ms-space-3 num text-tx-2">{waitingCount}</span
+          class="ms-items num text-tx-2">{waitingCount}</span
         >{/if}</span
     >
     <Choice
@@ -1000,7 +996,7 @@
   {#if finder.waiting.state === "ok"}
     <p
       data-slot="waiting-window"
-      class="m-0 flex-none px-space-3 py-space-2 type-meta text-tx-2"
+      class="m-0 flex-none px-inset py-items type-meta text-tx-2"
     >
       {findInWords.waitingWindow(finder.waiting.value.days)}
     </p>
@@ -1009,7 +1005,7 @@
     data-slot="list"
     bind:this={list}
     id={listId}
-    class="kit-edge-fade-block isolate flex flex-col flex-auto min-h-0 overflow-y-auto overscroll-contain p-space-1 no-scrollbar group-data-phone/finder:justify-end"
+    class="kit-edge-fade-block isolate flex flex-col flex-auto min-h-0 overflow-y-auto overscroll-contain my-inside no-scrollbar group-data-phone/finder:justify-end"
     aria-label="Waiting for you"
     role="listbox"
     {@attach reflow()}
@@ -1018,7 +1014,7 @@
     {#if finder.waiting.state === "ok" && waitingCount === 0}
       <div
         data-slot="nothing"
-        class="flex flex-none flex-col items-start gap-space-1 pt-space-3 px-space-3 pb-space-4 type-body"
+        class="flex flex-none flex-col items-start gap-inside pt-items px-inset pb-inset type-body"
         data-flip
       >
         <p data-slot="nothing-line" class="m-0 text-tx">
@@ -1072,11 +1068,11 @@
            list's own box and the line's, by the field on a phone too. -->
       <div
         data-slot="list"
-        class="isolate flex min-h-0 flex-auto flex-col overflow-y-auto overscroll-contain p-space-1 no-scrollbar group-data-phone/finder:justify-end"
+        class="isolate flex min-h-0 flex-auto flex-col overflow-y-auto overscroll-contain my-inside no-scrollbar group-data-phone/finder:justify-end"
       >
         <div
           data-slot="nothing"
-          class="flex flex-none flex-col items-start gap-space-1 pt-space-3 px-space-3 pb-space-4 type-body"
+          class="flex flex-none flex-col items-start gap-inside pt-items px-inset pb-inset type-body"
           role="alert"
         >
           <p data-slot="find-fault" class="m-0 text-tx">
@@ -1112,7 +1108,7 @@
   {:else}
     <div
       data-slot="hints"
-      class="flex items-center gap-space-4 flex-none h-control-lg px-space-3 border-t border-t-ui type-meta text-tx-2"
+      class="flex items-center gap-groups flex-none h-control-lg px-inset border-t border-t-ui type-meta text-tx-2"
       aria-hidden="true"
     >
       {#if finder.view === "waiting"}

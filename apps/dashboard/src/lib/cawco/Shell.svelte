@@ -1697,7 +1697,7 @@
              icon is misaligned with the rest of the tab bar"). The phone's
              sheet carries its own (Sidebar). -->
         <div
-          class="flex flex-none items-center justify-between gap-space-1 self-stretch pt-top-bar-drop max-desk:hidden data-railed:absolute data-railed:inset-y-0 data-railed:start-10 data-railed:z-1 data-railed:w-brand-w data-railed:pe-rail-pad-x"
+          class="flex flex-none items-center justify-between gap-space-1 self-stretch pt-top-bar-drop max-desk:hidden data-railed:absolute data-railed:inset-y-0 data-railed:start-10 data-railed:z-1 data-railed:w-brand-w data-railed:pe-inside"
           data-railed={!railHidden || undefined}
           data-slot="brand"
           style:--brand-start={"var(--spacing-shell-brand-start)"}

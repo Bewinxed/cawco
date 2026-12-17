@@ -51,26 +51,21 @@
   import { updates } from "./updates/updates.svelte";
 
   let {
-    rail = false,
+    edges = false,
   }: {
     /**
-     * Standing in the phone's sidebar sheet: its rows take the sheet's own
-     * columns, a glyph's box `c-row-inset` in and the words that same gap
-     * after it (Files and Fleet's nav rows), a machine's tile centred on that
-     * glyph's box with its words on the same start.
+     * Its rows run to its surface's edges (the sidebar, the machines card),
+     * their words on its inset (`row-inset`), a bare glyph centred in the
+     * column a machine's tile fills, so every row's words start on one edge.
      */
-    rail?: boolean;
+    edges?: boolean;
   } = $props();
-  /** A row with a bare glyph: the card's 7px pads, or the sheet's nav row's. */
-  const bareRow = $derived(
-    rail ? "gap-space-3 ps-space-3 pe-space-2" : "gap-space-2 px-space-2"
+  /** A row's own room: a list row running to its surface's edges, or a row with its own pads. */
+  const rowPad = $derived(
+    edges ? "row-inset gap-items" : "w-full gap-items px-items"
   );
-  /** A row led by a machine's tile: in the sheet, the tile on the glyph's box's centre. */
-  const tileRow = $derived(
-    rail ? "gap-lead-pad ps-lead-pad pe-space-2" : "gap-space-2 px-space-2"
-  );
-  /** The glyph's box: the sheet's nav row's (space-5), or the glyph's own. */
-  const glyphBox = "w-icon-16";
+  /** The glyph's box: at the edges the column a machine's tile fills, else the glyph's own. */
+  const glyphBox = $derived(edges ? "w-lead" : "w-icon-16");
 
   /** Each machine the fleet lists that an install is bringing back: its row is that install's. */
   const returning = $derived(
@@ -227,15 +222,15 @@
   <div {@attach highlight({ rows: '[data-slot="row"]' })}>
     <ul
       data-slot="list"
-      class="mx-0 mt-0 mb-space-2 flex list-none flex-col gap-space-1 p-0"
+      class="mx-0 mt-0 mb-groups flex list-none flex-col gap-0 p-0"
     >
       {#each waitingMachines() as machine (machine.machineId)}
         {@const name = machineLabel(machine.hostname ?? machine.machineId)}
         <li
           data-slot="row"
           class={[
-            "press-tint flex w-full min-h-space-8 items-center rounded-sm py-space-1 text-tx transition-control coarse:min-h-control-lg",
-            tileRow,
+            "press-tint flex min-h-control-sm items-center rounded-sm py-space-1 text-tx transition-control coarse:min-h-control-lg",
+            rowPad,
           ]}
           data-waiting={machine.machineId}
         >
@@ -246,7 +241,7 @@
             {name}
             presence="away"
           />
-          <span class="ms-auto flex flex-none gap-space-1">
+          <span class="ms-auto flex flex-none gap-inside">
             <Button
               aria-label="Deny {name}"
               disabled={answering !== null}
@@ -279,7 +274,7 @@
     <ul
       data-slot="list"
       data-installs
-      class="mx-0 mt-0 mb-space-1 flex list-none flex-col gap-space-1 px-0 pt-0 pb-space-1"
+      class="mx-0 mt-0 mb-items flex list-none flex-col gap-0 p-0"
       {@attach reflow()}
     >
       {#each newcomers as install, index (install.id)}
@@ -294,14 +289,14 @@
   <!-- No machine yet: the empty fleet's two ways in, as rows. -->
   <p
     class={[
-      "m-0 pt-space-1 pb-space-2 type-meta text-tx-2",
-      rail ? "ps-space-3 pe-space-2" : "px-space-2",
+      "m-0 pb-items type-meta text-tx-2",
+      edges ? "px-inset" : "px-items",
     ]}
   >
     Connect a machine to run sessions
   </p>
   <div {@attach highlight({ rows: '[data-slot="row"]' })}>
-    <ul data-slot="list" class="m-0 flex list-none flex-col gap-space-1 p-0">
+    <ul data-slot="list" class="m-0 flex list-none flex-col gap-0 p-0">
       {#each CONNECT_WAYS as way (way.route)}
         {@const Icon = way.icon}
         <li>
@@ -309,8 +304,8 @@
             data-slot="row"
             aria-haspopup="dialog"
             class={[
-              "select-none flex w-full min-h-space-8 items-center rounded-sm py-space-1 text-start text-tx transition-control coarse:min-h-control-lg press-tint focus-inset",
-              bareRow,
+              "select-none flex min-h-control-sm items-center rounded-sm py-space-1 text-start text-tx transition-control coarse:min-h-control-lg press-tint focus-inset",
+              rowPad,
             ]}
             onclick={(event) => connect.openNew(event.currentTarget, way.route)}
             type="button"
@@ -338,7 +333,7 @@
   <div {@attach highlight({ rows: '[data-slot="row"]' })}>
     <ul
       data-slot="list"
-      class="m-0 flex list-none flex-col gap-space-1 p-0"
+      class="m-0 flex list-none flex-col gap-0 p-0"
       {@attach reflow()}
     >
       {#each boardStore.machines as machine, index (machine.machineId)}
@@ -351,7 +346,7 @@
         {@const back = returning.get(machine.machineId)}
         <li
           data-machine={machine.machineId}
-          style:--fault-end="var(--spacing-space-2)"
+          style:--fault-end={edges ? "var(--inset)" : "var(--spacing-items)"}
         >
           {#if back}
             <!-- A machine coming back: its own row grows into its install's, its name kept. -->
@@ -361,8 +356,8 @@
               <div
                 data-slot="row"
                 class={[
-                  "flex w-full min-h-space-8 items-center rounded-sm py-space-1 text-tx transition-control coarse:min-h-control-lg press-tint focus-inset",
-                  tileRow,
+                  "flex min-h-control-sm items-center rounded-sm py-space-1 text-tx transition-control coarse:min-h-control-lg press-tint focus-inset",
+                  rowPad,
                 ]}
                 tabindex="-1"
               >
@@ -414,8 +409,8 @@
       data-slot="row"
       data-add
       class={[
-        "select-none mark-line press-tint focus-inset mt-space-1 flex w-full min-h-space-8 items-center rounded-sm py-space-1 text-start type-label text-tx-2 transition-control coarse:min-h-control-lg",
-        bareRow,
+        "select-none mark-line press-tint focus-inset flex min-h-control-sm items-center rounded-sm py-space-1 text-start type-label text-tx-2 transition-control coarse:min-h-control-lg",
+        rowPad,
       ]}
       onclick={(event) => connect.openNew(event.currentTarget)}
       type="button"

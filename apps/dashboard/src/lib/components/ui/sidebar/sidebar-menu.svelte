@@ -1,35 +1,24 @@
-<script lang="ts" module>
-  import type { VariantProps } from "tailwind-variants/lite";
-  import { tv } from "#lib/utils.js";
-
-  /** Its callers' looks: the rail's lists, its rows two pixels apart. */
-  const sidebarMenuVariants = tv({
-    variants: { gap: { tight: "gap-space-1" } },
-  });
-
-  type SidebarMenuLooks = VariantProps<typeof sidebarMenuVariants>;
-</script>
-
 <script lang="ts">
+  /**
+   * A list of the rail's rows. Rows with no edge of their own touch: each
+   * row's height parts it from the next (theme.css, Space by relationship).
+   */
   import type { HTMLAttributes } from "svelte/elements";
   import { cn, type WithElementRef } from "#lib/utils.js";
 
   let {
     ref = $bindable(null),
     class: className,
-    gap,
     children,
     ...restProps
-  }: WithElementRef<HTMLAttributes<HTMLUListElement>, HTMLUListElement> &
-    SidebarMenuLooks = $props();
+  }: WithElementRef<
+    HTMLAttributes<HTMLUListElement>,
+    HTMLUListElement
+  > = $props();
 </script>
 
 <ul
-  class={cn(
-    "flex w-full min-w-0 flex-col gap-space-1",
-    sidebarMenuVariants({ gap }),
-    className
-  )}
+  class={cn("flex w-full min-w-0 flex-col gap-0", className)}
   data-sidebar="menu"
   data-slot="sidebar-menu"
   bind:this={ref}

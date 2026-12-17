@@ -232,6 +232,24 @@
   --spacing-space-6: calc(var(--spacing) * 6);
   --spacing-space-8: calc(var(--spacing) * 8);
 
+  /* Space by relationship: how far two things stand apart says how related
+     they are (the gestalt law of proximity), each step twice the one before,
+     so a step is never mistaken for its neighbour:
+     - `inside`: the parts of one element (a mark and its words, a field's
+       name and its value).
+     - `items`: the siblings of one group (a list's options, a footer's
+       buttons, a tile and the words beside it), and a group's heading and
+       the group. Rows with no edge of their own touch: their height parts
+       them.
+     - `groups`: one group and the next on a surface.
+     - `sections`: one section of a page and the next.
+     A surface's padding is `inset`, read from where it stands (`steps-in`,
+     below). */
+  --spacing-inside: calc(var(--spacing) * 1);
+  --spacing-items: calc(var(--spacing) * 2);
+  --spacing-groups: calc(var(--spacing) * 4);
+  --spacing-sections: calc(var(--spacing) * 8);
+
   /* The icon scale: every icon draws at one of its three steps, and the
      build refuses any other size (scripts/lint/design/icon-size.mjs). The
      step an icon takes is its text's (Apple's HIG, SF Symbols: a symbol is
@@ -393,10 +411,6 @@
      drawer's line. */
   --spacing-rail: calc(var(--spacing) * 65);
   --spacing-rail-sheet: calc(var(--spacing) * 71);
-  /* The room round each part of the sidebar (SidebarPart): beside its
-     rows and between one part and the next. */
-  --spacing-rail-pad-x: var(--spacing-space-2);
-  --spacing-rail-pad-y: var(--spacing-space-1);
   /* The label column of a task's fields and its relations, one width so
      their values start on one edge. */
   --spacing-task-label: calc(var(--spacing) * 24);
@@ -902,6 +916,78 @@
    without rising (a dialog's body, a fade over its head) takes its ground
    from --surface-ground, the ground its recipe stands it on. */
 
+/* The inset ladder: a surface's padding, CSS alone, as the surface ladder is.
+   A surface names the step it takes by its recipe, the step finds the rung
+   its parent stands on by a style query, and what stands in it inherits its
+   inset (`--inset`, `p-inset`): 16 on a page, 12 for a surface on it, then 8,
+   then 4, one notch smaller for each surface inside another.
+   - `steps-in`: a surface standing in another (a card, a well, an option).
+   - `steps-in-page`: a surface that holds a page's worth of its own (a
+     pane, a dialog, a sheet, the rail), wherever it opens.
+   - `steps-in-float`: a float (a popover, a menu), which stands over what it
+     opens from and not in it, so it takes a surface's first inset anywhere.
+   - `row-inset`: a row with no edge of its own at rest, in a list that runs
+     to its surface's edges. Its words stand on the surface's inset, and the
+     fill it wears under the pointer stands a notch from the surface's edge,
+     so the row and its surface make one padding between them. In a tree it
+     steps in by its margin (`--row-step`), and a row a level in starts its
+     fill a notch further (`--row-notch`, design.css `kit-tree-rail`).
+   Only a surface has an inset: a box that draws nothing is spaced by its
+   parent's gap.
+   A mark beside words (`mark-room`) is as square as their line, 16 of it
+   drawn on a 24 line: it stands flush on the edge its words would, and keeps
+   the line's room after it, so `inside` from its square reads even with the
+   room over it, and closes up as the type does. */
+@layer theme {
+  :root,
+  :host {
+    --inset-rung: page;
+    --inset: calc(var(--spacing) * 4);
+  }
+}
+@utility steps-in-page {
+  --inset-rung: page;
+  --inset: calc(var(--spacing) * 4);
+}
+@utility steps-in-float {
+  --inset-rung: first;
+  --inset: calc(var(--spacing) * 3);
+}
+@utility steps-in {
+  @container style(--inset-rung: page) {
+    --inset-rung: first;
+    --inset: calc(var(--spacing) * 3);
+  }
+  @container style(--inset-rung: first) {
+    --inset-rung: second;
+    --inset: calc(var(--spacing) * 2);
+  }
+  @container style(--inset-rung: second) {
+    --inset-rung: last;
+    --inset: calc(var(--spacing) * 1);
+  }
+}
+@utility mark-room {
+  margin-inline: 0
+    max(0px, calc((1lh - var(--mark-size, var(--spacing-icon-16))) / 2));
+}
+@utility row-inset {
+  inline-size: calc(
+    100% - var(--row-step, 0px) - var(--row-notch, var(--spacing)) -
+      var(--spacing)
+  );
+  margin-inline: calc(var(--row-step, 0px) + var(--row-notch, var(--spacing)))
+    var(--spacing);
+  padding-inline: calc(var(--inset) - var(--row-notch, var(--spacing)))
+    calc(var(--inset) - var(--spacing));
+}
+/* What stands at a `row-inset` row's end with a fill of its own (a
+   glyph-only control): its fill ends where a row's does, a notch from the
+   surface's edge. */
+@utility row-inset-end {
+  margin-inline-end: calc(var(--spacing) - var(--inset));
+}
+
 /* The edge rule: every edge, ring and shadow in the kit, keyed by where a
    piece stands (its level, and whether it sits in the page's flow or floats
    over it). Its base is ac52ddb91a's, the owner's: a translucent 1px ring
@@ -1045,6 +1131,7 @@
   background-color: var(--surface-ground);
   @apply edge-float;
   @apply steps-float;
+  @apply steps-in-float;
 }
 
 /* A surface a step above where it stands with a float's edge, and what
@@ -1067,6 +1154,7 @@
   background-color: var(--surface-ground);
   @apply edge-float-arrowed;
   @apply steps-float;
+  @apply steps-in-float;
   --arrow-clear: calc(var(--radius-lg) + var(--spacing-space-3));
 }
 
@@ -1078,6 +1166,7 @@
   background-color: var(--surface-ground);
   @apply edge-flow;
   @apply steps-up;
+  @apply steps-in;
 }
 
 /* A piece that steps takes its rung itself, a step up, a step down or two
@@ -1247,6 +1336,7 @@
   box-shadow: var(--edge), var(--sunk);
   --ring: var(--lift-ring, var(--edge-ink));
   @apply steps-down;
+  @apply steps-in;
 }
 
 /* An on/off pick (a checkbox, an option's mark, a radio's ring) is a key
@@ -2520,6 +2610,12 @@
 
 /* Component lengths (scripts/codemods/lengths-to-tokens.ts): each a length a component reads that varies where it stands (a share of its box or the screen, a font's unit, a token declared again under a query, a safe area) or a slot a part sets for what stands in it, named once so a utility reads it. Inline, so each resolves where it is read, as the variable did. */
 @theme inline {
+  /* A surface's padding, from the rung it stands on (`steps-in`). */
+  --spacing-inset: var(--inset);
+  /* cawco/home/CawPanel.svelte: the rows' text column, past the panel's lead column and an item's room, from its inset */
+  --spacing-caw-text: calc(
+    var(--inset) + var(--spacing-row-compact) + var(--spacing-items)
+  );
   /* cawco/tasks/TaskFields.svelte */
   --spacing-add-edge: calc((var(--spacing) * 2 + var(--hit-edge)) * -1);
   /* cawco/AskHere.svelte */
@@ -3413,14 +3509,14 @@
 /* cawco/SessionRow.svelte: a session row's end padding, the gap before its trail, and where its end acts stand centred on its glyphs' column; tighter when compact */
 @utility session-row-ends {
   --action-size: var(--spacing-control-xs);
-  --row-end: var(--spacing-space-3);
-  --end-gap: var(--spacing-space-1);
+  /* The row's words end on its surface's inset (`row-inset`). */
+  --row-end: var(--inset);
+  --end-gap: var(--spacing-inside);
   --action-end: calc(
     var(--row-end) - (var(--action-size) - var(--spacing-icon-16)) / 2
   );
   &[data-compact] {
-    --row-end: var(--spacing-space-2);
-    --end-gap: var(--spacing-space-2);
+    --end-gap: var(--spacing-items);
   }
 }
 /* cawco/SessionRow.svelte: how far under its mark a row's mark switch reaches (TreeMark), the room the row leaves under it */
@@ -3430,27 +3526,22 @@
       var(--spacing-space-1)
   );
   --mark-hit-gap: var(--spacing-space-2);
+  /* Rows touch: a compact row's switch reaches its own row's edge. */
   :where([data-compact]) & {
     --mark-hit-max: calc(
-      (var(--spacing-row-compact) - var(--mark-size, var(--spacing-icon-16))) /
-        2 + var(--spacing-space-1)
+      (var(--spacing-control-sm) - var(--mark-size, var(--spacing-icon-16))) / 2
     );
   }
 }
-/* cawco/SessionRow.svelte: where what stands under a row (its fault, note and question) starts and ends, where its title does */
+/* cawco/SessionRow.svelte: where what stands under a row (its fault, note and question) starts and ends, where its title does: past its mark's square (`mark-room`) and the gap after it, from its surface's inset */
 @utility session-row-under {
   --fault-indent: calc(
-    var(--spacing-space-3) + var(--spacing-space-4) + var(--spacing-space-2)
+    var(--inset) + var(--mark-size, var(--spacing-icon-16)) +
+      var(--spacing-items)
   );
-  --fault-end: var(--spacing-space-3);
+  --fault-end: var(--inset);
   --ask-indent: var(--fault-indent);
   --ask-end: var(--fault-end);
-  &[data-compact] {
-    --fault-indent: calc(
-      var(--spacing-space-2) * 2 + var(--mark-size, var(--spacing-icon-16))
-    );
-    --fault-end: var(--spacing-space-2);
-  }
 }
 /* cawco/side/SideSurface.svelte: a sheet's head room, the bar band and a space-3 over it */
 @utility side-room-sheet {

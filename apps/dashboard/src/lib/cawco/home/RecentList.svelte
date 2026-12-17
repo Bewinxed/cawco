@@ -293,7 +293,7 @@
   {#if item.head && node.kind === "group"}
     <!-- A first-level group: the list's heading, no row of the tree. -->
     <li
-      class="not-first:mt-space-3"
+      class="not-first:mt-groups"
       data-flip="box"
       data-recent-group={node.group.path}
     >
@@ -431,7 +431,7 @@
     typical={{ count: 3 }}
   >
     {#if entries.length === 0}
-      <p class="m-0 px-space-3 py-space-2 type-meta text-tx-2" data-flip>
+      <p class="m-0 px-inset py-items type-meta text-tx-2" data-flip>
         {sidebarWords.recentNone}
       </p>
     {:else}

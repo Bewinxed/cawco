@@ -143,9 +143,9 @@
   ><ForgottenProjects {...forgotten} list={[]} /></Piece
 >
 
-<!-- The rail's lists stand in its group's padding (px-2): at the rail's
-     narrowest (RAIL_MIN, 216px) they are 200px wide. -->
-<Piece name="pickers-recent-list" narrowest={200}>
+<!-- The rail's lists run to its edges, each row on the rail's inset: at
+     the rail's narrowest (RAIL_MIN, 216px) they are 216px wide. -->
+<Piece name="pickers-recent-list" narrowest={216}>
   <ul class="kit-tree kit-tree-rail flex flex-col">
     {#each SESSIONS as one (one.id)}
       <li
@@ -175,13 +175,13 @@
     {/each}
   </ul>
 </Piece>
-<Piece name="pickers-recent-list.empty" narrowest={200}>
-  <p class="m-0 px-space-3 py-space-2 type-meta text-tx-2">
+<Piece name="pickers-recent-list.empty" narrowest={216}>
+  <p class="m-0 px-inset py-items type-meta text-tx-2">
     {sidebarWords.recentNone}
   </p>
 </Piece>
 
-<Piece name="pickers-sidebar-projects" narrowest={200}>
+<Piece name="pickers-sidebar-projects" narrowest={216}>
   <ul
     class="kit-tree kit-tree-rail flex w-full flex-col"
     data-sidebar="menu"
@@ -214,8 +214,8 @@
     {/each}
   </ul>
 </Piece>
-<Piece name="pickers-sidebar-projects.empty" narrowest={200}>
-  <p class="px-space-3 type-meta text-tx-2">{sidebarWords.noProjects}</p>
+<Piece name="pickers-sidebar-projects.empty" narrowest={216}>
+  <p class="px-inset type-meta text-tx-2">{sidebarWords.noProjects}</p>
 </Piece>
 
 <Piece name="pickers-directory-rows"

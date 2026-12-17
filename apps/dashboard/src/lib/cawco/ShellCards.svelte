@@ -33,23 +33,31 @@
 
 <OpenedCard
   card="caw"
+  dialog={{ bodyPad: "flush" }}
   label={commonWords.needsYou}
-  popover={{ height: "available", width: "panel" }}
+  popover={{ height: "available", pad: "none", width: "panel" }}
 >
-  <CawPanel
-    answers={liveAnswers}
-    feed={liveFeed}
-    onchoose={shut}
-    quiet={cawQuiet()}
-  />
+  <!-- Its rows run to the card's edges, each on the card's inset
+       (`row-inset`), a notch clear of its top and foot. -->
+  <div class="my-inside">
+    <CawPanel
+      answers={liveAnswers}
+      feed={liveFeed}
+      onchoose={shut}
+      quiet={cawQuiet()}
+    />
+  </div>
 </OpenedCard>
 
 <OpenedCard
   card="machines"
+  dialog={{ bodyPad: "flush" }}
   label="Machines"
-  popover={{ height: "available", width: "wide" }}
+  popover={{ height: "available", pad: "none", width: "wide" }}
 >
-  <MachinesList />
+  <div class="my-inside">
+    <MachinesList edges />
+  </div>
 </OpenedCard>
 
 <!-- One height wherever it opens, so the field holds still while what it

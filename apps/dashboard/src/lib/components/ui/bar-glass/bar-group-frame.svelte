@@ -75,13 +75,13 @@
   style:--frame-w={`${width}px`}
 >
   <header
-    class="flex h-control-lg items-center justify-end gap-space-1 ground-here pe-space-3 ps-space-3"
+    class="flex h-control-lg items-center justify-end gap-inside ground-here pe-space-3 ps-space-3"
   >
     <span class="me-auto truncate type-label text-tx">index.html</span>
     {#if holds === "mode"}
       {@render modes()}
     {:else if holds === "toolbar"}
-      <div class="flex items-center gap-space-2">
+      <div class="flex items-center gap-items">
         <BarGlass form="group">
           <BarItem icon={IconSearch} label="Search" tip={false} />
           <BarItem count={3} icon={IconFolder} label="Files, 3" tip={false} />

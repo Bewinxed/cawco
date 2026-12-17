@@ -5,13 +5,13 @@
   /** Its callers' looks, each as they drew it. */
   const sidebarMenuSubButtonVariants = tv({
     variants: {
-      /** A row under a project that stands on a compact session row's axes
-          and height (`--row-compact-*`); tall (`data-tall`), among the
-          home's two-line rows, at their height and on the space ladder. */
+      /** A row of the rail's trees on a compact session row's axes and
+          height (SessionRow, `session-row-row`): its words on the rail's
+          inset (`row-inset`), its mark as square as its line; tall
+          (`data-tall`), among the home's two-line rows, at their height. */
       row: {
-        compact: "h-row-compact gap-space-2 pr-space-2 pl-space-2",
         "compact-tall":
-          "h-row-compact gap-space-2 pr-space-2 pl-space-2 data-tall:h-12 data-tall:gap-space-2 data-tall:pr-space-3 data-tall:pl-space-3",
+          "row-inset h-control-sm gap-inside data-tall:h-12 [&>.tree-mark]:mark-room",
       },
       tone: { muted: "text-tx-2" },
     },
@@ -46,7 +46,7 @@
 
   const mergedProps = $derived({
     class: cn(
-      "mark-line focus-fill flex h-7 min-w-0 items-center gap-space-2 overflow-hidden rounded-sm px-space-2 text-tx hover:text-tx active:text-tx disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[size=md]:type-label data-[size=sm]:type-meta data-active:text-accent [&>span:last-child]:min-w-0 [&>span:last-child]:overflow-clip [&>span:last-child]:text-ellipsis [&>span:last-child]:whitespace-nowrap [&>svg]:size-icon-16 [&>svg]:shrink-0 [&>svg]:text-tx",
+      "mark-line focus-fill flex min-w-0 items-center overflow-hidden rounded-sm text-tx hover:text-tx active:text-tx disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[size=md]:type-label data-[size=sm]:type-meta data-active:text-accent [&>span:last-child]:min-w-0 [&>span:last-child]:overflow-clip [&>span:last-child]:text-ellipsis [&>span:last-child]:whitespace-nowrap [&>svg]:size-icon-16 [&>svg]:shrink-0 [&>svg]:text-tx",
       sidebarMenuSubButtonVariants({ row, tone }),
       className
     ),

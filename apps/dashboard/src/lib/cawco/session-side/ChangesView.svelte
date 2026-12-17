@@ -99,7 +99,7 @@
   {#if added === null || removed === null}
     <span class="type-meta text-tx-2">{words.binary}</span>
   {:else}
-    <span class="flex flex-none gap-space-1 whitespace-nowrap num type-meta">
+    <span class="flex flex-none gap-inside whitespace-nowrap num type-meta">
       {#if added > 0}<span class="text-success">+{added}</span>{/if}
       {#if removed > 0}<span class="text-danger">−{removed}</span>{/if}
     </span>
@@ -111,7 +111,7 @@
 {#snippet index()}
   <ul
     aria-label={words.index}
-    class="kit-tree kit-tree-rail m-0 -mx-space-2 flex list-none flex-col p-0"
+    class="kit-tree kit-tree-files m-0 -mx-items flex list-none flex-col p-0"
     data-roots="touch"
   >
     {#each rows as { key, line, node } (key)}
@@ -130,7 +130,7 @@
 {#snippet indexRow(node: ChangedNode)}
   {#if node.kind === "folder"}
     <span
-      class="flex min-h-row-compact min-w-0 items-center gap-space-2 px-space-2"
+      class="flex min-h-row-compact min-w-0 items-center gap-items px-items"
     >
       <IconFolder class="size-icon-16 flex-none text-tx-2" />
       <span class="flex min-w-0 type-label text-tx-2"
@@ -182,16 +182,16 @@
 >
   <!-- Wide, the tree stands in a column of its own beside the review, each
        scrolling on its own; narrow, it stands open over the diffs. Head,
-       rows and diffs start on the head's title's line (`px-space-4`, the
-       head's inset), and a row's pill reaches its own inset past it. -->
+       rows and diffs start on the pane's inset (`px-inset`), and a row's
+       pill reaches an item's room past it (`-mx-items`). -->
   <div class="@container/changes flex min-h-0 flex-auto" data-slot="changes">
     {#if data.files.length > 0}
       <nav
         aria-label={words.index}
-        class="hidden min-h-0 w-64 flex-none flex-col gap-space-2 overflow-y-auto overscroll-contain border-e border-ui ps-space-4 pe-space-3 pt-side-room pb-space-4 head-fade-scroller @phone/changes:flex"
+        class="hidden min-h-0 w-64 flex-none flex-col gap-items overflow-y-auto overscroll-contain border-e border-ui px-inset pt-side-room pb-inset head-fade-scroller @phone/changes:flex"
       >
         <p
-          class="m-0 flex min-w-0 flex-wrap items-baseline gap-x-space-2 type-meta text-tx-2"
+          class="m-0 flex min-w-0 flex-wrap items-baseline gap-x-items type-meta text-tx-2"
         >
           {@render summary()}
         </p>
@@ -200,14 +200,14 @@
     {/if}
     <div
       bind:this={review}
-      class="flex min-h-0 min-w-0 flex-auto flex-col gap-space-4 overflow-y-auto overscroll-contain px-space-4 pt-side-room pb-space-4 head-fade-scroller"
+      class="flex min-h-0 min-w-0 flex-auto flex-col gap-groups overflow-y-auto overscroll-contain px-inset pt-side-room pb-inset head-fade-scroller"
       data-slot="review"
     >
       {#if data.pulls.length > 0}
         <!-- Where the changes go: each request, where it stands its mark and its word (core `pullStanding`). -->
         <ul
           aria-label={words.pulls}
-          class="m-0 -mx-space-2 flex list-none flex-col gap-space-1 p-0"
+          class="m-0 -mx-items flex list-none flex-col gap-0 p-0"
         >
           {#each data.pulls as pull (pull.url)}
             {@const face = pullFace(pull)}
@@ -260,10 +260,10 @@
              scrolling to figure out what changed"). -->
         <nav
           aria-label={words.index}
-          class="flex flex-col gap-space-1 @phone/changes:hidden"
+          class="flex flex-col gap-items @phone/changes:hidden"
         >
           <p
-            class="m-0 flex min-w-0 flex-wrap items-baseline gap-x-space-2 type-meta text-tx-2"
+            class="m-0 flex min-w-0 flex-wrap items-baseline gap-x-items type-meta text-tx-2"
           >
             {@render summary()}
           </p>

@@ -524,7 +524,7 @@
        panel's one leading column. -->
   <div
     data-slot="row"
-    class="rounded-sm px-space-3 py-space-2 data-stale:opacity-55"
+    class="row-inset rounded-sm py-space-2 data-stale:opacity-55"
     data-kind="relay"
     data-share="pane:{item.key}"
     data-stale={stale || undefined}
