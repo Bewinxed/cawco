@@ -26,7 +26,7 @@
    * (usage/forecast.svelte.ts), and the words move on once a minute.
    */
   import { LogoClaude as ClaudeIcon } from "@cawco/icons/marks";
-  import { untrack } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import type { AnchorPair } from "#lib/components/ui/anchored.svelte.js";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -64,9 +64,7 @@
   import WeekMark from "./usage/WeekMark.svelte";
   import Words from "./usage/Words.svelte";
 
-  $effect(() => {
-    startForecast();
-  });
+  onMount(startForecast);
 
   /** The popover or the sheet stands open. */
   let open = $state(false);

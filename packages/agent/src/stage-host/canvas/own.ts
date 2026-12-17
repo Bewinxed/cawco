@@ -52,14 +52,16 @@ export interface OwnModules {
   /** Every runner of the section closed: its cache and hot listeners let go. */
   close: () => Promise<void>;
   /**
-   * Story `story`'s modules as no mount has touched them, in `modules`: the
-   * ones evaluated as its section loaded for its first mount, and a runner
-   * made anew for each after it, since a press may have written any of them
-   * and its `beforeEach` writes only some. Answers the close of the runner
-   * they replace, for once its mount is down.
+   * Story `story`'s modules evaluated for a mount of it, in `modules` until
+   * the release this answers, called once that mount is down: each module's
+   * `import.meta.hot.dispose` is run, as Vite runs it for a module it
+   * replaces, so what a module started (the hub's socket, its timers) ends
+   * with the story, and the runner is closed. Evaluated for each mount
+   * alone: a press may have written any of them, and a `beforeEach` writes
+   * only some.
    */
   fresh: (story: string) => Promise<() => Promise<void>>;
-  /** Each own story's states file, as its runner evaluated it, by the story's export name. */
+  /** The states file of each own story that is mounted, as its runner evaluated it, by the story's export name. */
   modules: Map<string, Record<string, unknown>>;
   /** Each story a built page draws beside another that seeds the page's modules (runtime.ts `sharedSeeds`), with why it is not drawn. */
   refused?: Map<string, string>;
@@ -287,13 +289,18 @@ interface Compiled {
 }
 /** Each module's code compiled once, by its address, for each document's copy of Vite's runner. */
 const compiledBy = new WeakMap<RunnerModule, Map<string, Compiled>>();
+/** Each page module a runner took, by its address, for each document's copy of Vite's runner: the page's one instance of it. */
+const pageModulesBy = new WeakMap<
+  RunnerModule,
+  Map<string, Promise<unknown>>
+>();
 
 /**
  * Vite's `ESModulesEvaluator`, its code compiled once a document in place
  * of once a runner: a story is evaluated anew before every mount, and a
- * component's leftovers (a derived value a page's signal still lists) hold
- * its modules past its unmount, each with a copy of its source and its
- * compiled code (about 11 MB a mount of ShellParts, 5 compiled once). The
+ * component's leftovers held its modules past its unmount, each with a
+ * copy of its source and its compiled code (about 11 MB a mount of
+ * ShellParts, 5 compiled once). The
  * code's names are the context's own keys, whatever this Vite passes. It is
  * compiled by the evaluator's own realm, the width's document's, so its
  * globals are that window's.
@@ -305,9 +312,21 @@ function evaluatorOf(vite: RunnerModule): ModuleEvaluator {
   ) => Compiled["run"];
   const compiled = compiledBy.get(vite) ?? new Map<string, Compiled>();
   compiledBy.set(vite, compiled);
+  const pageModules =
+    pageModulesBy.get(vite) ?? new Map<string, Promise<unknown>>();
+  pageModulesBy.set(vite, pageModules);
   return {
     startOffset: stock.startOffset,
-    runExternalModule: (file) => stock.runExternalModule(file),
+    // Each the page's one instance, at its address: taken again from here, never through another `import()`, which waits a task of its own, and Shell's private modules ask for hundreds one by one (a second story of SessionPane drawn beside the first took 25 s).
+    runExternalModule: (file) => {
+      let held = pageModules.get(file);
+      if (!held) {
+        held = stock.runExternalModule(file);
+        pageModules.set(file, held);
+        held.catch(() => pageModules.delete(file));
+      }
+      return held;
+    },
     async runInlinedModule(context, code, module) {
       const names = Object.keys(context).sort();
       let kept = compiled.get(module.id);
@@ -348,7 +367,7 @@ function runnerOf(
 
 /**
  * Stories `stories` of states file `file`, each evaluated in a runner of
- * its own; null when their setup brings in no module for them. `runnerModule` loads Vite's
+ * its own as it mounts; null when their setup brings in no module for them. `runnerModule` loads Vite's
  * runner the first time a section needs one.
  */
 export async function ownModulesOf(
@@ -374,38 +393,39 @@ export async function ownModulesOf(
       return [[url, "error" in code ? code : sharedOf(url, code)] as const];
     })
   );
-  /** Each story's runner, the one its `modules` came from. */
-  const runners = new Map<string, ModuleRunner>();
-  const close = async () => {
-    await Promise.all([...runners.values()].map((one) => one.close()));
-  };
+  /** Every runner that stands, each a mount's. */
+  const runners = new Set<ModuleRunner>();
   const modules = new Map<string, Record<string, unknown>>();
-  /** The stories whose modules a mount has had. */
-  const taken = new Set<string>();
-  const evaluated = async (story: string) => {
+  const end = async (runner: ModuleRunner) => {
+    if (!runners.delete(runner)) {
+      return;
+    }
+    const { hmrClient } = runner;
+    for (const [path, dispose] of hmrClient?.disposeMap ?? []) {
+      await dispose(hmrClient?.dataMap.get(path) ?? {});
+    }
+    await runner.close();
+  };
+  const close = async () => {
+    await Promise.all([...runners].map(end));
+  };
+  const fresh = async (story: string) => {
     const runner = runnerOf(vite, codes, prefix);
+    runners.add(runner);
     try {
-      modules.set(story, await runner.import(entry));
-      runners.set(story, runner);
+      const module = await runner.import(entry);
+      modules.set(story, module);
+      return async () => {
+        // A mount of it since has its own.
+        if (modules.get(story) === module) {
+          modules.delete(story);
+        }
+        await end(runner);
+      };
     } catch (error) {
-      await runner.close();
+      await end(runner);
       throw error;
     }
   };
-  const fresh = async (story: string) => {
-    const was = runners.get(story);
-    if (was && taken.has(story)) {
-      await evaluated(story);
-      return () => was.close();
-    }
-    taken.add(story);
-    return () => Promise.resolve();
-  };
-  try {
-    await Promise.all(stories.map(evaluated));
-  } catch (error) {
-    await close();
-    throw error;
-  }
   return { close, fresh, modules };
 }

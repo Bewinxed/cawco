@@ -230,8 +230,45 @@ interface Hold {
   heard: string | null;
 }
 
-/** Every target observed, and each site's hold on it. */
-const holds = new Map<Element, Map<Site, Hold>>();
+/**
+ * Every target observed, and each site's hold on it, held as the browser's
+ * own observer holds its targets: by the target's own life. A strong map
+ * kept each box a library's observer was dropped with, never disconnected,
+ * and through it its whole page, for as long as the app ran.
+ */
+const holds = new WeakMap<Element, Map<Site, Hold>>();
+/** The targets held, to go through them ({@link skipObserved}): weakly, each let go of with its target. */
+const heldTargets = new Set<WeakRef<Element>>();
+const refOf = new WeakMap<Element, WeakRef<Element>>();
+const targetGone = new FinalizationRegistry<WeakRef<Element>>((ref) =>
+  heldTargets.delete(ref)
+);
+/** `target` is held by a site, its first. */
+const heldFirst = (target: Element): Map<Site, Hold> => {
+  const held = new Map<Site, Hold>();
+  holds.set(target, held);
+  const ref = refOf.get(target) ?? new WeakRef(target);
+  if (!refOf.has(target)) {
+    refOf.set(target, ref);
+    targetGone.register(target, ref);
+  }
+  heldTargets.add(ref);
+  return held;
+};
+/** `target`'s last hold is let go of. */
+const heldLast = (target: Element): void => {
+  holds.delete(target);
+  const ref = refOf.get(target);
+  if (ref) {
+    heldTargets.delete(ref);
+  }
+};
+/** The targets held inside `root`. */
+const heldIn = (root: Element): Element[] =>
+  [...heldTargets].flatMap((ref) => {
+    const target = ref.deref();
+    return target && root.contains(target) ? [target] : [];
+  });
 
 /** The size of `box` an entry reports, as one string. */
 const sizeOf = (entry: ResizeObserverEntry, box: ResizeObserverBoxOptions) => {
@@ -486,17 +523,13 @@ const observeFor = (target: Element) => {
  */
 export function skipObserved(root: Element): () => void {
   skipped.add(root);
-  for (const target of holds.keys()) {
-    if (root.contains(target)) {
-      shared?.unobserve(target);
-    }
+  for (const target of heldIn(root)) {
+    shared?.unobserve(target);
   }
   return () => {
     skipped.delete(root);
-    for (const target of holds.keys()) {
-      if (root.contains(target)) {
-        observeFor(target);
-      }
+    for (const target of heldIn(root)) {
+      observeFor(target);
     }
   };
 }
@@ -508,7 +541,7 @@ const holdsOf = (site: Site) => {
     const held = holds.get(target);
     held?.delete(site);
     if (held?.size === 0) {
-      holds.delete(target);
+      heldLast(target);
       shared?.unobserve(target);
     }
     mine.delete(target);
@@ -516,11 +549,7 @@ const holdsOf = (site: Site) => {
   return {
     has: (target: Element) => mine.has(target),
     observe: (target: Element, how?: ResizeObserverOptions) => {
-      let held = holds.get(target);
-      if (!held) {
-        held = new Map();
-        holds.set(target, held);
-      }
+      const held = holds.get(target) ?? heldFirst(target);
       held.set(site, { box: how?.box ?? "content-box", heard: null });
       mine.add(target);
       observeFor(target);

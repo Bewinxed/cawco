@@ -1,5 +1,6 @@
 <script lang="ts">
   import { waitWords } from "@cawco/core/words/waits";
+  import { onMount } from "svelte";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import usageLimitsBones from "#lib/components/ui/skeleton/bones/usage-limits.bones.json";
   /**
@@ -31,9 +32,7 @@
     tileSentence,
   } from "./rings";
 
-  $effect(() => {
-    startForecast();
-  });
+  onMount(startForecast);
 
   const claude = $derived(usage.claude);
   const openCode = $derived(usage.openCode);

@@ -97,7 +97,7 @@ let accountsFollower: (() => void) | null = null;
  * sign-in, a catalog), and on connect: the usage forecast's reader
  * (usage/forecast.svelte.ts) reads again then. One follower.
  */
-export function followAccounts(follower: () => void): void {
+export function followAccounts(follower: (() => void) | null): void {
   accountsFollower = follower;
 }
 

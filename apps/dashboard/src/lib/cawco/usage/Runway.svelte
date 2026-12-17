@@ -9,6 +9,7 @@
    * and nothing to press.
    */
   import { usageMeterWords } from "@cawco/core/words/usage-meter";
+  import { onMount } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Drawer from "#lib/components/ui/drawer/index.js";
@@ -23,9 +24,7 @@
   import { HORIZON_MS, stopFigure } from "./rings";
   import { laneOf, plansLeft, type RunwayAccount, turnFact } from "./runway";
 
-  $effect(() => {
-    startForecast();
-  });
+  onMount(startForecast);
 
   const now = $derived(usage.now);
   const { claude, spans } = $derived(usage);

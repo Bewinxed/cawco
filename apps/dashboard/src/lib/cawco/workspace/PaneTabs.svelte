@@ -1,4 +1,6 @@
 <script lang="ts" module>
+  import { on } from "svelte/events";
+
   /**
    * Where the pointer last moved to, for every strip on the page. A tab that
    * the layout slides under a pointer at rest (a split, a tab closing, the
@@ -9,13 +11,16 @@
    */
   let movedTo: { x: number; y: number } | null = null;
   if (typeof window !== "undefined") {
-    window.addEventListener(
+    const moved = on(
+      window,
       "pointermove",
       (event) => {
         movedTo = { x: event.clientX, y: event.clientY };
       },
       { capture: true, passive: true }
     );
+    // Heard for as long as this copy of the module lives: a reload's next one hears its own, and a story's ends with the story.
+    import.meta.hot?.dispose(moved);
   }
 </script>
 

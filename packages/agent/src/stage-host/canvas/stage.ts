@@ -3457,7 +3457,7 @@ export function bootColumn(
     const made = await readyTarget(run.page, asked, one.live);
     if (!stands()) {
       await made.ready.cleanup();
-      await made.ready.retire();
+      await made.ready.release();
       return;
     }
     // A target set since has a draw of its own waiting.
