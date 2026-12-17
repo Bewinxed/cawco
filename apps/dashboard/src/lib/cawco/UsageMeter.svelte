@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
-   * The usage strip, in the rail's footer and, always, under the phone
-   * home's status line, drawn as Rings (the owner's double dial): a cell for
+   * The phone home's usage strip, under its status line (the sidebar's is
+   * usage/Runway), drawn as Rings (the owner's double dial): a cell for
    * Claude, then one for opencode, then one per Antigravity model group.
    * Claude's cell is its mark, one ring per account in carrying order (who
    * carries you now first), the time until
@@ -19,22 +19,14 @@
    * accounts still have room in the next five hours and this week. Then
    * the way to the Usage page: a popover by the strip
    * with a fine pointer, the house bottom sheet on touch. The
-   * strip is 44px in the rail (56px on the phone home) in every state, so
-   * nothing around it moves when a reading lands or changes.
-   *
-   * `lines`: the same control drawn as one line per account (LimitLines).
-   * While the limits are on their way it is their own skeleton, never a
-   * sentence.
+   * strip is 56px in every state, so nothing around it moves when a reading
+   * lands or changes.
    *
    * Live: the forecast is read whenever the hub says an account moved
    * (usage/forecast.svelte.ts), and the words move on once a minute.
    */
-  import { waitWords } from "@cawco/core/words/waits";
-  import {
-    LogoClaude as ClaudeIcon,
-    LogoAntigravity,
-  } from "@cawco/icons/marks";
-  import { type Component, untrack } from "svelte";
+  import { LogoClaude as ClaudeIcon } from "@cawco/icons/marks";
+  import { untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import type { AnchorPair } from "#lib/components/ui/anchored.svelte.js";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -42,8 +34,6 @@
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
-  import linesBones from "#lib/components/ui/skeleton/bones/usage-lines.bones.json";
-  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { IconKey, IconRefresh, IconSubagents } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
@@ -51,12 +41,9 @@
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
 
-  import OpenCodeLogo from "./OpenCodeLogo.svelte";
-  import { usageStore } from "./stores/usage.svelte";
-  import { claudeGap } from "./usage";
   import Figure from "./usage/Figure.svelte";
   import { startForecast, usage } from "./usage/forecast.svelte";
-  import LimitLines from "./usage/LimitLines.svelte";
+  import { limits } from "./usage/limits.svelte";
   import Relay from "./usage/Relay.svelte";
   import Rings from "./usage/Rings.svelte";
   import {
@@ -69,7 +56,6 @@
     orgGroups,
     plain,
     type RingAccount,
-    shownNames,
     stopFigure,
     stopOf,
     weekLeft,
@@ -77,16 +63,6 @@
   import SessionsCount from "./usage/SessionsCount.svelte";
   import WeekMark from "./usage/WeekMark.svelte";
   import Words from "./usage/Words.svelte";
-
-  let {
-    variant = "lines",
-  }: {
-    /**
-     * `lines`, the sidebar's: a line per account on the rows' grid; `home`,
-     * the phone home's strip on its own raised card, a size up.
-     */
-    variant?: "home" | "lines";
-  } = $props();
 
   $effect(() => {
     startForecast();
@@ -117,67 +93,18 @@
   };
 
   const claude = $derived(usage.claude);
-  const openCode = $derived(usage.openCode);
-  const antigravity = $derived(usage.antigravity);
   const now = $derived(usage.now);
 
-  /**
-   * The plans beside Claude's accounts, by provider, each a cell of the Go
-   * plan's recipe led by its provider's mark: opencode Go's plan, then each
-   * Antigravity model group, named by its scope. `said`: its name read out.
-   */
-  interface PlanCell {
-    mark: Component<{ class?: string }>;
-    name: string;
-    ring: RingAccount;
-    said: string;
-  }
-  const planGroups = $derived<{ id: string; plans: PlanCell[] }[]>([
-    ...(openCode
-      ? [
-          {
-            id: "opencode",
-            plans: [
-              {
-                ring: openCode,
-                name: "opencode Go",
-                said: "opencode Go",
-                mark: OpenCodeLogo,
-              },
-            ],
-          },
-        ]
-      : []),
-    ...(antigravity.length > 0
-      ? [
-          {
-            id: "antigravity",
-            plans: antigravity.map((ring) => ({
-              ring,
-              name: ring.name,
-              said: `${ring.name} on Antigravity`,
-              mark: LogoAntigravity,
-            })),
-          },
-        ]
-      : []),
-  ]);
-  const plans = $derived(planGroups.flatMap((group) => group.plans));
+  const { nameOf } = limits;
+  const planGroups = $derived(limits.planGroups);
+  const plans = $derived(limits.plans);
+  const names = $derived(limits.names);
+  const gap = $derived(limits.gap);
+  const notes = $derived(limits.notes);
+  const limitsRead = $derived(limits.read);
   /** A plan's cell by its ring's id; none for a Claude account. */
   const planOf = (id: string) => plans.find((plan) => plan.ring.id === id);
-  const shown = $derived(Boolean(claude || plans.length > 0));
-
-  /** The lines' rows (`lines`): Claude's accounts in carrying order, then each plan. */
-  const lineRings = $derived([
-    ...(claude?.accounts ?? []).map((ring) => ({ ring, name: nameOf(ring) })),
-    ...plans.map((plan) => ({ ring: plan.ring, name: plan.name })),
-  ]);
-  /** The strip trigger's look in each variant. */
-  const LOOKS = {
-    rail: "strip",
-    home: "strip-home",
-    lines: "strip-lines",
-  } as const;
+  const shown = $derived(limits.shown);
 
   /** Touch, or a phone's width: the limits open in the house bottom sheet. */
   const touch = new MediaQuery(
@@ -286,12 +213,6 @@
     };
   };
 
-  /** Every account by the one name the strip and the popover show it by. */
-  const names = $derived(shownNames(claude?.accounts ?? [], openCode));
-  const nameOf = (ring: RingAccount): string => {
-    const name = names.get(ring.id);
-    return name ? `${name.local}${name.domain}` : ring.name;
-  };
   /**
    * A cell read out whole, with the words its figures and marks stand for:
    * "design · 5h+ left · week 62% left · 2 sessions · new sessions start
@@ -431,88 +352,6 @@
     return () => sizes.disconnect();
   };
 
-  /** Why there is nothing to draw: a normal state, never a fake 0%. */
-  const limitsRead = $derived(usageStore.usageLimitsRead && usage.read);
-  const empty = $derived(
-    limitsRead ? "Sign in to see limits" : "Reading limits…"
-  );
-
-  /**
-   * No limit can be shown once everything is read: the strip says so in one
-   * line (`short`), and its popover says why and the one action that fixes
-   * it, in the Usage page's words (usage.ts `claudeGap`).
-   */
-  const gap = $derived(
-    !shown && usageStore.usageLimitsRead && usage.read
-      ? claudeGap(usageStore.claudeLimits)
-      : null
-  );
-
-  /** The hub's word for a key or login the provider turned away. */
-  const KEY_REFUSED = /^HTTP 40[13]\b/u;
-
-  /**
-   * What the list says of a provider with nothing to draw: no machine is
-   * signed in to it, or every read failed before any succeeded. Nothing
-   * before the first read (an absence not known yet is not claimed).
-   */
-  function noteOf(
-    name: string,
-    has: boolean,
-    readings: { error?: string | null }[]
-  ): string | null {
-    if (!usageStore.usageLimitsRead || has) {
-      return null;
-    }
-    const error =
-      readings.length === 0
-        ? "not signed in"
-        : readings.find((reading) => reading.error)?.error;
-    if (!error) {
-      return null;
-    }
-    if (error === "not signed in") {
-      return `Sign in to ${name} on a machine to see its limits.`;
-    }
-    if (error === "no reading yet") {
-      return `${name}'s limits appear once a session runs.`;
-    }
-    return KEY_REFUSED.test(error)
-      ? `${name} turned the key away. Sign in again on a machine.`
-      : `${name}'s limits could not be read: ${error}`;
-  }
-  const notes = $derived(
-    [
-      {
-        id: "Claude",
-        mark: ClaudeIcon,
-        text: noteOf(
-          "Claude",
-          Boolean(claude),
-          Object.values(usageStore.claudeLimits)
-        ),
-      },
-      {
-        id: "opencode",
-        mark: OpenCodeLogo,
-        text: noteOf(
-          "opencode Go",
-          Boolean(openCode),
-          Object.values(usageStore.openCodeGoLimits)
-        ),
-      },
-      {
-        id: "antigravity",
-        mark: LogoAntigravity,
-        text: noteOf(
-          "Antigravity",
-          antigravity.length > 0,
-          Object.values(usageStore.agyLimits)
-        ),
-      },
-    ].filter((note) => note.text !== null && !(gap && note.id === "Claude"))
-  );
-
   /** A plan's time in the strip, as its popover cell says it. */
   const planTime = (ring: RingAccount): CellTime => {
     const time = cellTime(ring, null, now);
@@ -526,7 +365,7 @@
   /** The strip read out: what its one control is called. */
   const triggerLabel = $derived.by(() => {
     if (!shown) {
-      return `${gap?.short ?? empty}. Show every limit.`;
+      return `${limits.empty}. Show every limit.`;
     }
     const said: string[] = [];
     if (claude && stop) {
@@ -558,14 +397,6 @@
   }
 </script>
 
-{#snippet lines()}
-  {#if !shown}
-    <span class="truncate type-meta text-tx-2">{gap?.short ?? empty}</span>
-  {:else}
-    <LimitLines lines={lineRings} {now} />
-  {/if}
-{/snippet}
-
 {#snippet face()}
   {#if !(shown || gap || limitsRead)}
     <!-- The limits are on their way: the live dot beside the words. -->
@@ -573,11 +404,11 @@
       class="mark-line flex min-w-0 items-center gap-space-2 type-meta text-tx-2"
       ><LiveDot /><span
         class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
-        >{empty}</span
+        >{limits.empty}</span
       ></span
     >
   {:else if !shown}
-    <span class="truncate type-meta text-tx-2">{gap?.short ?? empty}</span>
+    <span class="truncate type-meta text-tx-2">{limits.empty}</span>
   {:else}
     <!-- Claude's cell asks for its whole first line and caption, and never
          takes less than its marks and digits; opencode's is as wide as it
@@ -942,7 +773,7 @@
   </div>
 {/snippet}
 
-{#snippet limits(sheet: boolean)}
+{#snippet opened(sheet: boolean)}
   <!-- Its size follows what it lists (a provider arriving, a note going).
        In the popover and in the sheet alike the head and the foot stand
        still and the accounts between them scroll. -->
@@ -967,7 +798,7 @@
           !limitsRead && "mark-line flex items-center gap-space-2",
         ]}
       >
-        {#if !limitsRead}<LiveDot />{/if}<span>{empty}</span>
+        {#if !limitsRead}<LiveDot />{/if}<span>{limits.empty}</span>
       </p>
     {/if}
     {#if claude}
@@ -1197,77 +1028,59 @@
   </div>
 {/snippet}
 
-<!-- Its ground is the surface it stands on: the rail's by default, the phone
-     home's raised card; the sidebar's lines stand on the sidebar's own ground
-     as its rows do, no card under them. A reserve notch is cut in the same paint. One
-     control, one height whatever it says (`data-strip-hit`, which the
-     usage-relay bench finds it by); under the pointer or open it paints its
-     own ground, and the dials' reserve notch takes it (`ring-ground-*`). -->
-{#snippet strip()}
-  <div
-    data-slot="strip"
-    class="group/strip relative w-full min-w-0 rounded-sm ground-here variant-home:rounded-sm"
-    data-variant={variant}
-    style:--ring-ground="var(--ground)"
-  >
-    {#if touch.current}
-      <!-- On touch every account rises in the house sheet, as a tab's details
+<!-- Its ground is the phone home's raised card it stands on. A reserve
+     notch is cut in the same paint. One control, one height whatever it says
+     (`data-strip-hit`, which the usage-relay bench finds it by); under the
+     pointer or open it paints its own ground, and the dials' reserve notch
+     takes it (`ring-ground-*`). -->
+<div
+  data-slot="strip"
+  class="group/strip relative w-full min-w-0 rounded-sm ground-here variant-home:rounded-sm"
+  data-variant="home"
+  style:--ring-ground="var(--ground)"
+>
+  {#if touch.current}
+    <!-- On touch every account rises in the house sheet, as a tab's details
          and a peek do; with a fine pointer it is a popover by the strip. -->
-      <Drawer.Root bind:open>
-        <Drawer.Trigger
-          aria-label={triggerLabel}
-          class="hitbox pointer-coarse:hitbox:touch-area w-full"
-          data-strip-hit
-          look={LOOKS[variant]}
-          onkeydown={keyed}
-          onpointerdown={pressed}
-        >
-          {@render (variant === "lines" ? lines : face)()}
-        </Drawer.Trigger>
-        <Drawer.Content onOpenAutoFocus={keepFocus} title="Usage limits">
-          {@render limits(true)}
-        </Drawer.Content>
-      </Drawer.Root>
-    {:else}
-      <Popover.Root bind:open>
-        <Popover.Trigger
-          aria-label={triggerLabel}
-          class="w-full"
-          data-strip-hit
-          look={LOOKS[variant]}
-          onkeydown={keyed}
-          onpointerdown={pressed}
-        >
-          {@render (variant === "lines" ? lines : face)()}
-        </Popover.Trigger>
-        <Popover.Content
-          align="start"
-          class="w-usage-pop-w"
-          collisionPadding={8}
-          gap="none"
-          onOpenAutoFocus={keepFocus}
-          pad="none"
-          side="top"
-          sideOffset={6}
-        >
-          {@render limits(false)}
-        </Popover.Content>
-      </Popover.Root>
-    {/if}
-  </div>
-{/snippet}
-
-{#if variant === "lines"}
-  <!-- Its rows' skeleton while the limits are on their way. -->
-  <SkeletonOf
-    bones={linesBones}
-    label={waitWords.limits}
-    loading={!(shown || gap || limitsRead)}
-    place="usage:lines"
-    typical={{ count: 2 }}
-  >
-    {@render strip()}
-  </SkeletonOf>
-{:else}
-  {@render strip()}
-{/if}
+    <Drawer.Root bind:open>
+      <Drawer.Trigger
+        aria-label={triggerLabel}
+        class="hitbox pointer-coarse:hitbox:touch-area w-full"
+        data-strip-hit
+        look="strip-home"
+        onkeydown={keyed}
+        onpointerdown={pressed}
+      >
+        {@render face()}
+      </Drawer.Trigger>
+      <Drawer.Content onOpenAutoFocus={keepFocus} title="Usage limits">
+        {@render opened(true)}
+      </Drawer.Content>
+    </Drawer.Root>
+  {:else}
+    <Popover.Root bind:open>
+      <Popover.Trigger
+        aria-label={triggerLabel}
+        class="w-full"
+        data-strip-hit
+        look="strip-home"
+        onkeydown={keyed}
+        onpointerdown={pressed}
+      >
+        {@render face()}
+      </Popover.Trigger>
+      <Popover.Content
+        align="start"
+        class="w-usage-pop-w"
+        collisionPadding={8}
+        gap="none"
+        onOpenAutoFocus={keepFocus}
+        pad="none"
+        side="top"
+        sideOffset={6}
+      >
+        {@render opened(false)}
+      </Popover.Content>
+    </Popover.Root>
+  {/if}
+</div>

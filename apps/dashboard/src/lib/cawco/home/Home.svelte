@@ -203,7 +203,7 @@
            hub and the machines are what it is for. -->
       <!-- The strip's card lines up with the status line's text. -->
       <div class="-mx-space-2">
-        <UsageMeter variant="home" />
+        <UsageMeter />
       </div>
     {/if}
   </div>
