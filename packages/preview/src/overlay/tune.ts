@@ -87,8 +87,7 @@ import {
 } from "@cawco/core/words/tune";
 import { deepElementAt, frameWindows } from "./frames";
 import { traceTuned } from "./page-hub";
-import { hitsAt } from "./trees";
-import { reactClasses, reactDrew } from "./react-place";
+import { reactClasses, reactDrew, reactStale } from "./react-place";
 import {
   type Built,
   Cascade,
@@ -171,6 +170,7 @@ import {
 } from "./tune-rest";
 import { finished, nextTask, type Steps, sliced } from "./tune-slices";
 import { type Bodies, type Body, bodiesOf } from "./tune-taken";
+import { hitsAt } from "./trees";
 
 /** What the tuner reaches of the overlay: its word to the panel, whether a node is the overlay's own, and the shadow root its marks are drawn in. */
 export interface TuneDeps {
@@ -341,6 +341,25 @@ function bearerOf(link: Link): Element | null {
   }
   return null;
 }
+
+/**
+ * Why the element whose class sets a part ({@link bearerOf}) can't be
+ * named: no place names it (React's fiber of it kept from code hot-updated
+ * since). Asked without it, the host would read the class at the element's
+ * own line, where it isn't. Null where no ancestor's class sets it, or a
+ * place names the one that does.
+ */
+const unplacedBearer = (part: ChosenPart): string | null => {
+  for (const link of part.answer.links) {
+    const bearer = bearerOf(link);
+    if (bearer && !stampOf(bearer)) {
+      return reactStale(bearer)
+        ? words.bearerOld(bearer.localName)
+        : words.bearerUnplaced(bearer.localName);
+    }
+  }
+  return null;
+};
 
 /** A link as the host reads a declaration (core stage-tune `TuneDeclared`). */
 function declaredOf(link: Link): TuneDeclared {
@@ -1559,6 +1578,15 @@ function changeOfferOf(
     return null;
   }
   const host = part.traced?.offers.change[scope] ?? null;
+  const unplaced = unplacedBearer(part);
+  if (unplaced) {
+    return {
+      kind: "agent",
+      sources: [pageSource(one, part)],
+      why: unplaced,
+      brief: pageBrief(one, part, scope, "change"),
+    };
+  }
   const failed = failedKey(one, {
     property: part.property,
     sides: part.sides,
@@ -1631,6 +1659,26 @@ function removeOfferOf(
   }
   const host = part.traced ? part.traced.offers.remove[scope] : undefined;
   const [first] = part.answer.links;
+  const own: TuneRemoval = {
+    at: "",
+    set: shownSetter(first?.setter ?? null),
+    note: null,
+    alone: part.sides,
+    covers: { from: null, to: null },
+    reach: [{ kind: "rule" }],
+    files: [],
+    plan: "",
+  };
+  // Without the class's own declarations the read can't tell what taking it away leaves: what a Remove falls back to, and whether it moves anything.
+  const unplaced = unplacedBearer(part);
+  if (unplaced) {
+    return {
+      kind: "agent",
+      sources: [own],
+      why: unplaced,
+      brief: pageBrief(one, part, scope, "remove"),
+    };
+  }
   if (host === null || !removable(one, p, host)) {
     return null;
   }
@@ -1652,16 +1700,6 @@ function removeOfferOf(
   if (host && (host.kind !== "write" || why === null)) {
     return host;
   }
-  const own: TuneRemoval = {
-    at: "",
-    set: shownSetter(first?.setter ?? null),
-    note: null,
-    alone: part.sides,
-    covers: { from: null, to: null },
-    reach: [{ kind: "rule" }],
-    files: [],
-    plan: "",
-  };
   return {
     kind: "agent",
     sources: host?.sources ?? [own],
@@ -3569,7 +3607,12 @@ export function startTune(deps: TuneDeps) {
   const selectionSteps = function* (one: Chosen): Steps<TuneSelection> {
     const parts = new Map<TuneProperty, TunePart[]>();
     for (const [p, part] of one.parts.entries()) {
-      const said = yield* partSteps(one, part, p, one.fallbacks.get(p) ?? []);
+      const said = yield* partSteps(
+        one,
+        part,
+        p,
+        unplacedBearer(part) ? [] : (one.fallbacks.get(p) ?? [])
+      );
       parts.set(part.property, [...(parts.get(part.property) ?? []), said]);
       yield;
     }
