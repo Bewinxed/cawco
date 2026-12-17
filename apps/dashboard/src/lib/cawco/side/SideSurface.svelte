@@ -670,13 +670,16 @@
          500, the house's ceiling). What describes it stands as its
          description, never a line under it. Led by an item after it (a
          browser's address), its end keeps its ring's room, so the words
-         stand a step clear of the item rather than at the head's gap. -->
+         stand a step clear of the item rather than at the head's gap. Leading
+         the head, its words stand on the pane's inset, the line the pane's
+         content starts on: its start margin takes back the head's items room
+         (in place of the ring's), leaving the inset as its start padding. -->
     <div
       data-slot="identity"
       data-led={inLead.some((one) => stands(one.key)) || undefined}
       data-controlled={titleControl ? "" : undefined}
       data-switched={switcher && switcherAt === "start" ? "" : undefined}
-      class="-m-inside flex min-w-(--name-keeps) flex-1 items-center overflow-hidden p-inside ps-inset [&>*]:max-w-full data-led:me-0 data-led:flex-initial data-switched:ps-items data-controlled:not-data-switched:ps-inside"
+      class="-m-inside flex min-w-(--name-keeps) flex-1 items-center overflow-hidden p-inside ps-inset [&>*]:max-w-full data-led:me-0 data-led:flex-initial data-switched:ps-items data-controlled:not-data-switched:ps-inside not-data-controlled:first:-ms-items"
       style:--name-keeps="{nameKeeps}px"
       bind:this={identity}
     >
