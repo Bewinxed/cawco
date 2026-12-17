@@ -110,7 +110,7 @@ function sameColor(a: PlainColorObject, b: PlainColorObject): boolean {
 }
 
 /** `text` split at `by` (a space or a comma) where no parenthesis is open: `rgb(0 0 0 / 0.25) 0px 1px` is three. */
-function topLevel(text: string, by: " " | ","): string[] {
+export function topLevel(text: string, by: " " | ","): string[] {
   const out: string[] = [];
   let depth = 0;
   let from = 0;
