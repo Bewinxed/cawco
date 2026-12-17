@@ -293,7 +293,24 @@ export const failedForGood = (
   state.failedVersion === version &&
   (state.hubSilentTrials ?? HUB_SILENT_TRIALS) >= HUB_SILENT_TRIALS;
 
-/** What a request refused by a raised fence answers: it was not started. */
+/**
+ * How long a session's tool call is held through this machine's agent
+ * restarting (agent mcp-resume.ts): behind the restart's fence, across the
+ * process's end, until the next agent carries it on. The brief's bound
+ * (2026-12-17: "Only a restart that outlasts a bounded wait fails the call").
+ * Ours: the drain ({@link UPDATE_DRAIN_MS}) and an agent's start several
+ * times over. It must stay under the hub's keep of a call's key (hub
+ * tool-call-keys.ts, twice this), so a call the next agent sends again under
+ * its key is answered from its first run, never run twice.
+ */
+export const RESTART_HOLD_MS = 5 * 60_000;
+
+/**
+ * What an agent of a build before the restart hold (agent restart.ts
+ * `throughFence`) answered a request behind a raised fence: it was not
+ * started. An agent of this build holds such work instead; the hub still
+ * reads these words from a machine not yet updated.
+ */
 export const AGENT_RESTARTING =
   "The agent is restarting. This request was not started; retry it in a minute.";
 /**

@@ -260,7 +260,7 @@ orchestrate() {
   # cca90e213: "Cannot find module '../../packages/core/src/bounded' from '/shared/e2e-during-install.ts'").
   machine_helpers() {
     local dir=$1 helper
-    for helper in start-session stop-session during-install db-rows; do
+    for helper in start-session stop-session during-install call-during-install db-rows; do
       bun build "$here/e2e-$helper.ts" --target=bun --outfile "$dir/e2e-$helper.ts" || return 1
     done
   }
@@ -1012,6 +1012,12 @@ hub_self_update() {
   # A watcher, started before the update is asked for, asks the hub to start sessions on its own machine the moment
   # that machine says installing.
   watch_install "$hubc" http://127.0.0.1:3456 "$hid" hubstart "$rigdir/watch-hub.txt"
+  # A running session makes CawCo tool calls over its MCP connection to the gateway from before the install
+  # until after it (e2e-call-during-install.ts), each answer awaited before the next.
+  start_session "$hid" toolcaller > /dev/null
+  wait_until 60 'session_running toolcaller'
+  run_script "$hubc" /shared/e2e-call-during-install.ts http://127.0.0.1:3456 "$hid" http://127.0.0.1:14060 \
+    "$(child_pids "$hubc" toolcaller)" > "$rigdir/calls.txt" 2>&1 &
   use_feed next
   learn
   install_now_request "$hid"
@@ -1025,6 +1031,18 @@ hub_starts_held() {
   need_hub
   on_exit 'end_children "$hubc" hubstart-'
   accepted_ran_once "$hid" "$hubc" hubstart "$rigdir/accepted-hub.txt"
+}
+# Every CawCo tool call the session made while its machine's agent restarted for the install came back with its
+# normal result: held through the restart's fence and carried to the next agent (agent mcp-resume.ts), the port
+# held across the restart (agent gateway-socket.ts). None reads "The agent is restarting", none is cut.
+calls_through_install() {
+  need_hub
+  on_exit 'end_children "$hubc" toolcaller'
+  wait_until 900 'grep -q "^done " "$rigdir/calls.txt"'
+  echo "== the session's tool calls through the install"
+  cat "$rigdir/calls.txt"
+  grep -Eq '^done calls=[0-9]+ failed=0 duringInstall=[1-9]' "$rigdir/calls.txt" \
+    || { echo "ASSERTION FAILED: a tool call made while the machine installed failed, or none was made during it"; return 1; }
 }
 held_survives() {
   need_hub
@@ -1082,12 +1100,13 @@ units_carried() {
     || { echo "ASSERTION FAILED: the update's record has $NEXT recording no dashboard at http://localhost:3455: $(apply_record "$hubc" 'd => JSON.stringify(d.filter(e => e.kind === "units"))')"; return 1; }
   echo "the update's record of $NEXT's units: $(apply_record "$hubc" "d => JSON.stringify(d.filter(e => e.kind === 'units' && e.version === '$NEXT'))")"
 }
-export -f units_before_3455 hub_self_update hub_starts_held held_survives units_carried
+export -f units_before_3455 hub_self_update hub_starts_held calls_through_install held_survives units_carried
 rig_hubself() {
   fleet base "$BASE" hub hub
   setup "the hub's own machine updates, with a child held and sessions asked for while it installs" hub_self_update
   setup_done
   check "a session start requested while the hub's own machine installs runs once afterwards, one child, none lost" hub_starts_held 900
+  check "every CawCo tool call a running session makes over MCP while its machine's agent restarts for an install returns its normal result" calls_through_install 900
   check "a child held by the session keeper survives the update on that keeper, untouched, while the new build's keeper becomes the machine's" held_survives
   check "the update copied the hub's database before it swapped" 'copy_made "$BASE"'
   check "the update moves the hub's machine from 3000 to 3455 from the build it installs, no service install run: the dashboard's socket on 0.0.0.0:3455, its loopback socket on [::1]:3455 alone (none without ::1), 3455 the dashboard and nothing on 3000, the hub's unit loses its 3000 alone, the agent's unit untouched, the install's record names localhost:3455" units_carried

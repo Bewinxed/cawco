@@ -24,7 +24,6 @@ import {
   UNLOCK_KEYCHAIN,
 } from "@cawco/core/accounts/controls";
 import { ARTIFACT_PICTURE } from "@cawco/core/artifact-picture";
-import { AGENT_RESTARTING } from "@cawco/core/binary-updates";
 import { type Bounded, QUIET_MS, readWithin } from "@cawco/core/bounded";
 import {
   BROWSER_HANDBACK,
@@ -411,7 +410,6 @@ import { fromPromise, Rejected } from "./rejected";
 import { removalRefusal, removeFolder } from "./remove-folder";
 import { repoRoot } from "./repo-top";
 import { runningIds } from "./request-record";
-import { fenced } from "./restart";
 import {
   moveOpencodeAccountHomes,
   moveRedactionStores,
@@ -3523,12 +3521,10 @@ const startDaemon = (rediscover = false) =>
       )
     );
     // A command runs as this process's child, so a restart kills it: none starts behind a raised fence.
-    supervisor.declareControl(
+    supervisor.declareFencedControl(
       CONTROL_RUN_COMMAND,
       (cwd, cmd, timeoutMs, workspace, run) =>
-        fenced()
-          ? Promise.reject(new Error(AGENT_RESTARTING))
-          : runFollowedCommand(cwd, cmd, timeoutMs, workspace, run, ports),
+        runFollowedCommand(cwd, cmd, timeoutMs, workspace, run, ports),
       commandLane
     );
     // A cancel ends a command already running, so it is taken behind a raised fence too.
@@ -3536,32 +3532,28 @@ const startDaemon = (rediscover = false) =>
       cancelCommand(runId)
     );
     // A workspace is cut in this process, so a restart would cut it too: none starts behind a raised fence.
-    supervisor.declareControl(
+    supervisor.declareFencedControl(
       CONTROL_WORKSPACE_CREATE,
       (cwd, id, projectId, account, at, first) =>
-        fenced()
-          ? Promise.reject(new Error(AGENT_RESTARTING))
-          : createWorkspace(
-              (path, project) => supervisor.fleet.placeClone(path, project),
-              cwd,
-              id,
-              projectId,
-              account,
-              at,
-              first
-            ),
+        createWorkspace(
+          (path, project) => supervisor.fleet.placeClone(path, project),
+          cwd,
+          id,
+          projectId,
+          account,
+          at,
+          first
+        ),
       workspaceCreateLane
     );
     // A place's first commit writes its folder: none starts behind a raised fence.
-    supervisor.declareControl(CONTROL_PLACE_REPO, (path) =>
-      fenced() ? Promise.reject(new Error(AGENT_RESTARTING)) : placeRepo(path)
+    supervisor.declareFencedControl(CONTROL_PLACE_REPO, (path) =>
+      placeRepo(path)
     );
     // A folder of a project deleted for good, held to this machine's floor
     // (remove-folder.ts) after the hub held it to the project's places.
-    supervisor.declareControl(CONTROL_REMOVE_FOLDER, (asked) =>
-      fenced()
-        ? Promise.reject(new Error(AGENT_RESTARTING))
-        : removeFolder(asked)
+    supervisor.declareFencedControl(CONTROL_REMOVE_FOLDER, (asked) =>
+      removeFolder(asked)
     );
     // The same rule asked before a delete's first removal runs: read only.
     supervisor.declareControl(
@@ -3597,10 +3589,9 @@ const startDaemon = (rediscover = false) =>
       async (path) => (await cloneHolding(path)) ?? null
     );
     // A place published to GitHub goes through the hub's remote first.
-    supervisor.declareControl(CONTROL_PLACE_PUSH, (path, projectId, dryRun) =>
-      fenced()
-        ? Promise.reject(new Error(AGENT_RESTARTING))
-        : placePush(path, projectId, dryRun)
+    supervisor.declareFencedControl(
+      CONTROL_PLACE_PUSH,
+      (path, projectId, dryRun) => placePush(path, projectId, dryRun)
     );
     supervisor.declareControl(CONTROL_WORKSPACE_BOUNDARY, workspaceBoundary);
     // An archive ends the workspace's stage first: nothing of it is left to
@@ -3661,10 +3652,8 @@ const startDaemon = (rediscover = false) =>
     supervisor.declareControl(CONTROL_GIT_POST, gitPost);
     // A project's browser (browser/browsers.ts): started or woken on its
     // machine's host, stopped, removed; the whole list told on each change.
-    supervisor.declareControl(BROWSER_START, (args) =>
-      fenced()
-        ? Promise.reject(new Error(AGENT_RESTARTING))
-        : startBrowser(ports, args)
+    supervisor.declareFencedControl(BROWSER_START, (args) =>
+      startBrowser(ports, args)
     );
     supervisor.declareControl(BROWSER_STOP, async ({ key }) =>
       stopBrowser(ports, key)
@@ -3675,10 +3664,8 @@ const startDaemon = (rediscover = false) =>
     // The person takes a browser over privately and hands it back
     // (browser/shield.ts); a take-over with no view for two minutes is
     // handed back here, and the hub told.
-    supervisor.declareControl(BROWSER_SHIELD, (args) =>
-      fenced()
-        ? Promise.reject(new Error(AGENT_RESTARTING))
-        : shieldBrowser(ports, args)
+    supervisor.declareFencedControl(BROWSER_SHIELD, (args) =>
+      shieldBrowser(ports, args)
     );
     supervisor.declareControl(BROWSER_HANDBACK, async ({ key }) =>
       handBackBrowser(ports, key)
@@ -3751,10 +3738,8 @@ const startDaemon = (rediscover = false) =>
     });
     // The fleet's stream relay, when this machine runs it (browser/relay.ts):
     // started, stopped, its certificate renewed; read back from its container.
-    supervisor.declareControl(RELAY_START, async (args) =>
-      fenced()
-        ? Promise.reject(new Error(AGENT_RESTARTING))
-        : startRelay(ports, args)
+    supervisor.declareFencedControl(RELAY_START, async (args) =>
+      startRelay(ports, args)
     );
     supervisor.declareControl(RELAY_STOP, () => stopRelay(ports));
     supervisor.declareControl(RELAY_REMOVE, () => removeRelay(ports));
@@ -3776,17 +3761,12 @@ const startDaemon = (rediscover = false) =>
     // one in a boundary that is handed over starts again in the new one (stage.ts `moveStages`).
     moveServersWith(moveStages);
     // A design folder's stage, started or woken, its pages compiled (stage.ts `ensureDesign`).
-    supervisor.declareControl(STAGE_DESIGN, (ref, look) =>
-      fenced()
-        ? Promise.reject(new Error(AGENT_RESTARTING))
-        : ensureDesign(ports, ref, look)
+    supervisor.declareFencedControl(STAGE_DESIGN, (ref, look) =>
+      ensureDesign(ports, ref, look)
     );
     // A canvas's first states file, and (`{ file, files }`) every states file whose report it reads; `opening` as the canvas is made.
-    supervisor.declareControl(STAGE_ENSURE, (ref, named) => {
-      if (fenced()) {
-        return Promise.reject(new Error(AGENT_RESTARTING));
-      }
-      return typeof named === "string"
+    supervisor.declareFencedControl(STAGE_ENSURE, (ref, named) =>
+      typeof named === "string"
         ? ensureStage(ports, ref, named)
         : ensureStage(
             ports,
@@ -3794,89 +3774,64 @@ const startDaemon = (rediscover = false) =>
             String(named.file),
             named.files,
             named.opening === true
-          );
-    });
-    // A design graph built for the views that only show it, or its build said to stand (stage.ts `buildStage`); and files of that build the hub doesn't hold yet.
-    supervisor.declareControl(STAGE_BUILD, (ref, ask) =>
-      fenced()
-        ? Promise.reject(new Error(AGENT_RESTARTING))
-        : buildStage(ports, ref, ask)
+          )
     );
-    supervisor.declareControl(STAGE_BUILD_FILES, (ref, ask) =>
-      fenced()
-        ? Promise.reject(new Error(AGENT_RESTARTING))
-        : stageBuildFiles(ports, ref, ask)
+    // A design graph built for the views that only show it, or its build said to stand (stage.ts `buildStage`); and files of that build the hub doesn't hold yet.
+    supervisor.declareFencedControl(STAGE_BUILD, (ref, ask) =>
+      buildStage(ports, ref, ask)
+    );
+    supervisor.declareFencedControl(STAGE_BUILD_FILES, (ref, ask) =>
+      stageBuildFiles(ports, ref, ask)
     );
     // A deleted design graph's build removed from this machine, never waking a stage (stage.ts `dropStageBuild`).
-    supervisor.declareControl(STAGE_BUILD_DROP, (ref, ask) =>
-      fenced()
-        ? Promise.reject(new Error(AGENT_RESTARTING))
-        : dropStageBuild(ports, ref, ask)
+    supervisor.declareFencedControl(STAGE_BUILD_DROP, (ref, ask) =>
+      dropStageBuild(ports, ref, ask)
     );
     // A stage warmed for a decision page as it goes out: answered at once, the warm-up run after and never failing (stage.ts `warmStage`).
-    supervisor.declareControl(STAGE_WARM, (ref, warm) => {
-      if (fenced()) {
-        return Promise.reject(new Error(AGENT_RESTARTING));
-      }
+    supervisor.declareFencedControl(STAGE_WARM, (ref, warm) => {
       warmStage(ports, ref, warm);
       return Promise.resolve();
     });
     // A sheet's story file written by its stage: a story's args, a story added, duplicated, removed or moved, the person's and the agent's alike.
-    supervisor.declareControl(STAGE_WRITE, (ref, write) =>
-      fenced()
-        ? Promise.reject(new Error(AGENT_RESTARTING))
-        : writeSheet(ports, ref, write)
+    supervisor.declareFencedControl(STAGE_WRITE, (ref, write) =>
+      writeSheet(ports, ref, write)
     );
     // A clicked element traced by its workspace's stage for Tune: where each value is set, its steps, and what each scope writes.
-    supervisor.declareControl(STAGE_TUNE, (ref, dir, ask) =>
-      fenced()
-        ? Promise.reject(new Error(AGENT_RESTARTING))
-        : traceTune(ports, ref, dir, ask)
+    supervisor.declareFencedControl(STAGE_TUNE, (ref, dir, ask) =>
+      traceTune(ports, ref, dir, ask)
     );
     // The pins whose files the hub has yet to move in, as this machine registers and on each sweep: every other one let go.
     supervisor.declareControl(STAGE_PINS, keepPins);
     // A served preview's page as its author has it, drawn on its workspace's
     // own server; let go where it runs once the hub lets it go.
-    supervisor.declareRead(STAGE_PICTURE, (signal, ref, ask) =>
-      fenced()
-        ? Promise.reject(new Error(AGENT_RESTARTING))
-        : drawServed(ports, ref, ask, signal)
+    supervisor.declareFencedRead(STAGE_PICTURE, (signal, ref, ask) =>
+      drawServed(ports, ref, ask, signal)
     );
     // A preview or a page drawn as the panel draws it, for artifact_read's
     // png (artifact-picture.ts); let go where it runs once the hub lets it go.
-    supervisor.declareRead(ARTIFACT_PICTURE, (signal, options) =>
-      fenced()
-        ? Promise.reject(new Error(AGENT_RESTARTING))
-        : drawArtifact(options, signal)
+    supervisor.declareFencedRead(ARTIFACT_PICTURE, (signal, options) =>
+      drawArtifact(options, signal)
     );
     // The elements an agent asks about, looked for on the page as the panel
     // draws it (artifact-picture.ts); let go once the hub lets it go.
-    supervisor.declareRead(ARTIFACT_FIND, (signal, ask) =>
-      fenced()
-        ? Promise.reject(new Error(AGENT_RESTARTING))
-        : findInArtifact(ask, signal)
+    supervisor.declareFencedRead(ARTIFACT_FIND, (signal, ask) =>
+      findInArtifact(ask, signal)
     );
     // A design folder's tree whose artifact is gone, let go.
     supervisor.declareControl(STAGE_UNPIN, unpin);
     // A canvas drawn by the daemon's own Chromium when no panel has drawn it
     // (stage-render.ts); let go where it runs once the hub lets it go, which
     // answers what it drew by then.
-    supervisor.declareRead(STAGE_RENDER, (signal, ref, ask) =>
-      fenced()
-        ? Promise.reject(new Error(AGENT_RESTARTING))
-        : renderStage(ports, ref, ask, signal)
+    supervisor.declareFencedRead(STAGE_RENDER, (signal, ref, ask) =>
+      renderStage(ports, ref, ask, signal)
     );
     // A workspace's components, read from its source (design-map), no stage started.
-    supervisor.declareControl(STAGE_COMPONENTS, (ref, query) =>
-      fenced()
-        ? Promise.reject(new Error(AGENT_RESTARTING))
-        : stageComponents(ref, query ?? {})
+    supervisor.declareFencedControl(STAGE_COMPONENTS, (ref, query) =>
+      stageComponents(ref, query ?? {})
     );
     // A preview's server, started or woken and kept up in its workspace or place (stage.ts): the one the person is served.
-    supervisor.declareControl(STAGE_SERVE, (ref, serve) =>
-      fenced()
-        ? Promise.reject(new Error(AGENT_RESTARTING))
-        : ensureServed(ports, ref, serve)
+    supervisor.declareFencedControl(STAGE_SERVE, (ref, serve) =>
+      ensureServed(ports, ref, serve)
     );
     // A preview's server no artifact is served from any more, stopped.
     supervisor.declareControl(STAGE_SERVE_STOP, (workspace, port) =>
@@ -3890,22 +3845,15 @@ const startDaemon = (rediscover = false) =>
     );
     // A folder workspace's landing: its change set read, then put into its
     // folder by this agent, outside every wall.
-    supervisor.declareControl(CONTROL_WORKSPACE_CHANGES, (ref) =>
-      fenced()
-        ? Promise.reject(new Error(AGENT_RESTARTING))
-        : workspaceChanges(ref)
+    supervisor.declareFencedControl(CONTROL_WORKSPACE_CHANGES, (ref) =>
+      workspaceChanges(ref)
     );
-    supervisor.declareControl(CONTROL_WORKSPACE_APPLY, (ref) =>
-      fenced()
-        ? Promise.reject(new Error(AGENT_RESTARTING))
-        : workspaceApply(ref)
+    supervisor.declareFencedControl(CONTROL_WORKSPACE_APPLY, (ref) =>
+      workspaceApply(ref)
     );
-    supervisor.declareControl(
+    supervisor.declareFencedControl(
       CONTROL_WORKSPACE_AT,
-      (ref, base, at, from) =>
-        fenced()
-          ? Promise.reject(new Error(AGENT_RESTARTING))
-          : workspaceAt(ref, base, at, from),
+      (ref, base, at, from) => workspaceAt(ref, base, at, from),
       workspaceLane
     );
     // Host checks are gone (2026-10-16): the checkouts a crashed run of one
@@ -3930,34 +3878,30 @@ const startDaemon = (rediscover = false) =>
     // A picture artifact_read drew, kept in a workspace here by the same writer.
     supervisor.declareControl(CONTROL_WORKSPACE_SAVE, savePicture);
     // A project move's steps (move.ts). Each runs as this process's child, so
-    // none starts behind a raised fence; the hub runs it again after a restart.
-    const unfenced =
-      <A extends unknown[], R>(step: (...args: A) => Promise<R>) =>
-      (...args: A): Promise<R> =>
-        fenced() ? Promise.reject(new Error(AGENT_RESTARTING)) : step(...args);
+    // none starts behind a raised fence: held until it falls (`declareFencedControl`).
     supervisor.declareControl(CONTROL_MOVE_INSPECT, moveInspect);
     supervisor.declareControl(
       CONTROL_MOVE_REMOTE_CREDENTIAL,
       moveRemoteCredential
     );
-    supervisor.declareControl(
+    supervisor.declareFencedControl(
       CONTROL_MOVE_PREPARE,
-      unfenced(movePrepare),
+      movePrepare,
       moveLane
     );
-    supervisor.declareControl(
+    supervisor.declareFencedControl(
       CONTROL_MOVE_SNAPSHOT,
-      unfenced(moveSnapshot),
+      moveSnapshot,
       moveLane
     );
-    supervisor.declareControl(
+    supervisor.declareFencedControl(
       CONTROL_MOVE_CLONE,
-      unfenced((request) => moveClone(request, ports)),
+      (request) => moveClone(request, ports),
       moveLane
     );
-    supervisor.declareControl(
+    supervisor.declareFencedControl(
       CONTROL_MOVE_LFS,
-      unfenced((request) => moveLfs(request, ports)),
+      (request) => moveLfs(request, ports),
       moveLane
     );
     supervisor.declareControl(CONTROL_MOVE_CANCEL, moveCancel);
@@ -3967,24 +3911,24 @@ const startDaemon = (rediscover = false) =>
       folderMoveRead,
       folderMoveReadLane
     );
-    supervisor.declareControl(
+    supervisor.declareFencedControl(
       CONTROL_FOLDER_MOVE_RENAME,
-      unfenced(folderMoveRename),
+      folderMoveRename,
       folderMoveLane
     );
-    supervisor.declareControl(
+    supervisor.declareFencedControl(
       CONTROL_FOLDER_MOVE_COPY,
-      unfenced((ask) => folderMoveCopy(ask, ports.folderMoveProgress)),
+      (ask) => folderMoveCopy(ask, ports.folderMoveProgress),
       folderMoveLane
     );
-    supervisor.declareControl(
+    supervisor.declareFencedControl(
       CONTROL_FOLDER_MOVE_PLACE,
-      unfenced(folderMovePlace),
+      folderMovePlace,
       folderMoveLane
     );
-    supervisor.declareControl(
+    supervisor.declareFencedControl(
       CONTROL_FOLDER_MOVE_REMOVE,
-      unfenced((ask) => folderMoveRemove(ask, ports.folderMoveProgress)),
+      (ask) => folderMoveRemove(ask, ports.folderMoveProgress),
       folderMoveLane
     );
     supervisor.declareControl(
@@ -3992,9 +3936,9 @@ const startDaemon = (rediscover = false) =>
       folderMoveDrop,
       folderMoveDropLane
     );
-    supervisor.declareControl(
+    supervisor.declareFencedControl(
       CONTROL_FOLDER_SESSIONS_CARRY,
-      unfenced(carryConversations),
+      carryConversations,
       folderMoveLane
     );
     // Stopped where they run once the hub lets them go (CONTROL_ABANDON).

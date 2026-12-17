@@ -1305,9 +1305,19 @@ const MOVES_ASIDE: ReadonlySet<string> = new Set([
   ...CLAUDE.tools.search,
 ]);
 
-/** Whether a running call of `tool` moves aside for a send-now: {@link MOVES_ASIDE}, or any MCP tool's. */
-const movesAside = (tool: string): boolean =>
-  MOVES_ASIDE.has(tool) || tool.startsWith("mcp__");
+/**
+ * Whether a running call of `tool` moves aside for a send-now: {@link MOVES_ASIDE}
+ * alone. An MCP call does not, whatever the SDK's docs say of it: Claude Code
+ * 2.1.345 aborts it ("AbortError: interrupt"), posts `notifications/cancelled`
+ * for it, and answers it "The tool call was interrupted before a result was
+ * received", and a call queued behind it in the same batch "The user doesn't
+ * want to take this action right now" (measured against a mock API and an HTTP
+ * MCP server holding its answer 6 s, 2026-12-17; seen live that evening on
+ * three `admin_skills_write` calls and a `delegate`, whose started session the
+ * hub's cut rule then stopped, hub call-cuts.ts). A send into such a turn waits
+ * for the call's own end.
+ */
+const movesAside = (tool: string): boolean => MOVES_ASIDE.has(tool);
 
 /** The CLI's shell tools: a command one runs is cut with its process. */
 const SHELL_TOOLS: ReadonlySet<string> = new Set([

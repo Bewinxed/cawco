@@ -13,11 +13,6 @@
     "emitDeclarationOnly": true,
     "outDir": "../../.tsbuild/apps/dashboard/server"
   },
-  "files": [
-    "serve.ts",
-    "public-origin.ts",
-    "inherited-relay.ts",
-    "socket-activation.ts"
-  ],
+  "files": ["serve.ts", "public-origin.ts", "inherited-relay.ts"],
   "references": [{ "path": "../../packages/core" }]
 }

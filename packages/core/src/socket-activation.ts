@@ -6,24 +6,33 @@ const SD_LISTEN_FDS_START = 3;
 const UNNAMED = "unknown";
 /** launch_activate_socket(3): "[ENOENT] The socket name specified does not exist in the caller's launchd.plist(5)." */
 const ENOENT = 2;
+/** launch_activate_socket(3): "[ESRCH] The calling process is not managed by launchd(8)." */
+const ESRCH = 3;
 
-/** No socket under a name: `ENOENT`, which serve.ts `collectWanted` reads as a wanted socket's absence. */
+/** No socket under a name: `ENOENT`, which a caller reads as the socket's absence (dashboard serve.ts `collectWanted`, agent gateway-socket.ts). */
 const noSocket = (message: string): Error =>
   Object.assign(new Error(message), { code: "ENOENT" });
 
+/** Whether `error` is {@link handedSockets} finding no socket under the name. */
+export const noSocketHanded = (error: unknown): boolean =>
+  error instanceof Error && (error as NodeJS.ErrnoException).code === "ENOENT";
+
 /**
  * Every listening socket the service manager passed under `name`, in the
- * order its unit names them: one per address the dashboard's socket listens
- * on (cli service.ts `dashboardListens`). systemd passes `LISTEN_FDS`
- * descriptors from 3, each named in `LISTEN_FDNAMES` (sd_listen_fds(3));
- * launchd returns a socket entry's descriptors from launch_activate_socket(3).
+ * order its unit names them: one per address the socket listens on (the
+ * dashboard's, cli service.ts `dashboardSockets`; the agent's gateway, agent
+ * gateway-socket.ts). systemd passes `LISTEN_FDS` descriptors from 3, each
+ * named in `LISTEN_FDNAMES` (sd_listen_fds(3)); launchd returns a socket
+ * entry's descriptors from launch_activate_socket(3). A process the manager
+ * handed nothing (started by hand, or its unit names no socket) throws
+ * {@link noSocket}.
  */
-function collect(name: string): number[] {
+export function handedSockets(name: string): number[] {
   if (process.platform === "linux") {
     const count = Number(process.env.LISTEN_FDS);
     if (Number(process.env.LISTEN_PID) !== process.pid || !(count > 0)) {
-      throw new Error(
-        "Dashboard requires the sockets its service manager passes it, and was passed none"
+      throw noSocket(
+        `No socket named ${name} was handed to this process: its service manager passed none (LISTEN_FDS)`
       );
     }
     // A descriptor with no name in LISTEN_FDNAMES is named "unknown"
@@ -36,7 +45,7 @@ function collect(name: string): number[] {
     ).filter((_, index) => (names[index] ?? UNNAMED) === name);
     if (fds.length === 0) {
       throw noSocket(
-        `Dashboard was passed no socket named ${name} (LISTEN_FDNAMES=${process.env.LISTEN_FDNAMES})`
+        `No socket named ${name} was handed to this process (LISTEN_FDNAMES=${process.env.LISTEN_FDNAMES})`
       );
     }
     return fds;
@@ -58,8 +67,12 @@ function collect(name: string): number[] {
     ptr(descriptors),
     ptr(count)
   );
-  if (error === ENOENT) {
-    throw noSocket(`launchd holds no socket named ${name} for this job`);
+  if (error === ENOENT || error === ESRCH) {
+    throw noSocket(
+      error === ENOENT
+        ? `launchd holds no socket named ${name} for this job`
+        : `No socket named ${name} was handed to this process: launchd did not start it`
+    );
   }
   if (error !== 0) {
     throw new Error(`launch_activate_socket(${name}) failed: errno ${error}`);
@@ -78,4 +91,3 @@ function collect(name: string): number[] {
     library.close();
   }
 }
-export default { collect };

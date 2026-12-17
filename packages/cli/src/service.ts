@@ -58,6 +58,8 @@ import { unknownMigrations } from "@cawco/core/migration-state";
 import { hubDbPath, previewServerSocket } from "@cawco/core/paths/hub";
 import {
   CAWCO_HUB_PORT,
+  CAWCO_MCP_DEFAULT_PORT,
+  GATEWAY_SOCKET,
   localDashboardPort,
   mcpGatewayPort,
 } from "@cawco/core/ports";
@@ -1014,13 +1016,30 @@ const servicesFor = (layout: Layout): Record<ServiceId, ServiceSpec> => {
         ...(readEnv(CAWCO_ENV.hubUrl)
           ? { [CAWCO_ENV.hubUrl]: readEnv(CAWCO_ENV.hubUrl) as string }
           : {}),
+        // The port its gateway socket listens on, so the agent serves the
+        // port its socket holds, and every refresh writes the socket on the
+        // port the unit recorded.
+        [CAWCO_ENV.mcpPort]: gatewayPortSetting(),
       },
+      // The gateway's port, held by the service manager across the agent's
+      // restarts (agent gateway-socket.ts): a session's tool call or its
+      // resumption made while no agent runs waits in its backlog for the next
+      // one (agent mcp-resume.ts).
+      sockets: [
+        {
+          unit: "agent",
+          name: GATEWAY_SOCKET,
+          listens: [{ host: "127.0.0.1", port: gatewayPortSetting() }],
+          required: true,
+        },
+      ],
       workingDirectory: homedir(),
       // The hub is soft: the daemon reconnects with backoff and works through an
       // outage. The session keeper is not, and requires this unit from its own
       // side (`RequiredBy=`, above), whichever keeper is the machine's now.
-      after: [unitName("hub")],
+      after: [unitName("hub"), socketName("agent")],
       wants: [unitName("hub")],
+      requires: [socketName("agent")],
       restartOnSuccess: false,
       restartSec: 5,
       cpuWeight: OWN_CPU_WEIGHT,
@@ -1033,6 +1052,15 @@ const servicesFor = (layout: Layout): Record<ServiceId, ServiceSpec> => {
     },
   };
 };
+
+/**
+ * The gateway's port as the installing shell (or the unit an update
+ * refreshes, `asInstalled`) names it: read from the environment each time,
+ * never core's `mcpGatewayPort`, which keeps its first read for the life of
+ * the process.
+ */
+const gatewayPortSetting = (): string =>
+  readEnv(CAWCO_ENV.mcpPort) ?? String(CAWCO_MCP_DEFAULT_PORT);
 
 const SERVICES = servicesFor(HERE);
 
@@ -1780,7 +1808,8 @@ export const installedHubDbPath = async (): Promise<string | undefined> => {
 const dashboardUrlOf = (
   specs: readonly ServiceSpec[]
 ): { dashboardUrl?: string } => {
-  const network = specs.find((spec) => spec.sockets)?.sockets?.[0]?.listens[0];
+  const network = specs.find((spec) => spec.id === "dashboard")?.sockets?.[0]
+    ?.listens[0];
   return network ? { dashboardUrl: browserUrl(network) } : {};
 };
 
@@ -1848,16 +1877,18 @@ const installPreviewBeside = async (
 };
 
 /**
- * A service's sockets, where its own socket is installed (systemd): one an
- * earlier build did not write (the loopback's) is written now, and one it no
+ * A service's sockets (systemd), unless the unit installed is a dev
+ * flavour's, which binds its own port: one an earlier build did not write
+ * (the loopback's, the agent's gateway's) is written now, and one it no
  * longer names is removed. The socket units it touched, and those that have
  * to be (re)bound (`writeSocketUnits`).
  */
 const refreshSockets = async (
   spec: ServiceSpec,
+  installed: string,
   note: (line: string) => void
 ): Promise<{ moving: SocketSpec[]; units: string[] }> => {
-  if (!(spec.sockets && existsSync(socketPath(spec.id)))) {
+  if (!spec.sockets || installed.includes(MODE_ENV)) {
     return { moving: [], units: [] };
   }
   const moving = await writeSocketUnits(spec, note);
@@ -1898,7 +1929,7 @@ export const refreshServices = async (
   // Every unit systemd may hold as it read it before this refresh, for the
   // one reload ({@link reloadHeldAsBefore}).
   const units: string[] = [];
-  let rebind: { moving: SocketSpec[]; spec: ServiceSpec } | undefined;
+  const rebind: { moving: SocketSpec[]; spec: ServiceSpec }[] = [];
   for (const [id, before] of installed) {
     const { spec, text } = renderInstalled(id, before, {
       mac,
@@ -1918,10 +1949,10 @@ export const refreshServices = async (
     if (mac) {
       continue;
     }
-    const sockets = await refreshSockets(spec, note);
+    const sockets = await refreshSockets(spec, before, note);
     units.push(unitName(spec.name), ...sockets.units);
     if (sockets.moving.length > 0) {
-      rebind = { spec, moving: sockets.moving };
+      rebind.push({ spec, moving: sockets.moving });
     }
   }
   // After the writes above: the preview unit's install reloads systemd once,
@@ -1936,8 +1967,8 @@ export const refreshServices = async (
   if (!mac) {
     await reloadHeldAsBefore(units, note);
   }
-  if (rebind) {
-    await bindSockets(rebind.spec, rebind.moving, note);
+  for (const { spec, moving } of rebind) {
+    await bindSockets(spec, moving, note);
   }
   return { ...dashboardUrlOf(rendered), rewrote };
 };
