@@ -104,7 +104,7 @@ const insidePath = (path: string): string | undefined => {
  * `refs/remotes/origin/$b`, `$f` 1 when the fetch went and 0 when not. Exit
  * 3 with git's words when there is no branch to read.
  */
-const BRANCH = [
+export const LANDED_BRANCH = [
   "r=$(git symbolic-ref --quiet refs/remotes/origin/HEAD) || r=",
   // biome-ignore lint/suspicious/noTemplateCurlyInString: shell parameter expansion, for sh to expand, not this string.
   "b=${r#refs/remotes/origin/}",
@@ -117,7 +117,7 @@ const BRANCH = [
 const historyCommand = (path: string, count: number): string =>
   [
     `${SAFE_GIT_SHELL}set -u`,
-    BRANCH,
+    LANDED_BRANCH,
     `git rev-parse --verify --quiet "refs/remotes/origin/$b" >/dev/null || { echo "refs/remotes/origin/$b is not there: $e" >&2; exit 3; }`,
     `printf '%s\\n%s\\n%s\\n' "$b" "$f" "$(git config user.email)"`,
     `git log --follow --max-count=${count} ${shellQuote(`--format=%H%x1f%aI%x1f%an%x1f%ae%x1f%(trailers:key=${LOGS_TRAILER},valueonly,separator=%x1d)%x1f%s%x1e`)} "refs/remotes/origin/$b" -- ${shellQuote(path)}`,
@@ -133,7 +133,7 @@ const historyCommand = (path: string, count: number): string =>
 const restoreCommand = (path: string, sha: string, subject: string): string =>
   [
     `${SAFE_GIT_SHELL}set -u`,
-    BRANCH,
+    LANDED_BRANCH,
     `[ "$f" = 1 ] || { echo "$e" >&2; exit 4; }`,
     `p=${shellQuote(path)}`,
     `tip=$(git rev-parse --verify "refs/remotes/origin/$b^{commit}") || exit 3`,

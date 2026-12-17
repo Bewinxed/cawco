@@ -3,10 +3,13 @@
  * needed"): the `design/` folder a builder session makes from the project's
  * own material, and the one way it is written, the `design_write` tool.
  *
- * Where it lives (owner, 2026-10-16, Q1): at the root of the repository the
- * session works in, so every place and workspace has it; in the project's
- * folder on the hub when that folder is where the session works, committed
- * there as any folder write is.
+ * Where it lives (owner, 2026-10-16, Q1): at the root of the project's
+ * repository, so every place and workspace has it; in the project's folder
+ * on the hub when that folder is where the session works, committed there
+ * as any folder write is. A session in its live workspace's clone writes
+ * design/ there, and it lands with its work item; a session anywhere else
+ * writes the project's landed branch on origin, never the checkout it
+ * stands in ({@link landedStore}).
  *
  * The folder contract, for a system whose tokens are DTCG files:
  *   DESIGN.md              the prose guide: the visual-foundations answers, rules, recipes
@@ -47,21 +50,19 @@
  * judgment.
  *
  * Changes arrive as proposals the person approves, as delegate type proposals do
- * (spec §5.7). Which system is the project's is read from git, never a
- * clock: in a workspace, one on its base branch on origin; in any other
- * checkout, one at HEAD; in the project's folder, one first committed by
- * anyone but the writing session (each folder write carries its session's
- * trailer). An agent's `design_write` to the project's system writes
+ * (spec §5.7). Only in a session's own live workspace clone is a system
+ * written at once, while it is that session's build: none on the clone's
+ * base branch on origin, or one its own open task landed
+ * ({@link ownLandings}); the person judges it in the task's review. Every
+ * other `design_write` (to the project's system in a clone, to the
+ * project's folder, to the landed branch from any other checkout) writes
  * nothing, and becomes the person's ask in
  * Needs you with its diff (core permission-presentation.ts, the memory
  * proposal's card), kept in `design_proposals` and parked again when the hub
  * starts. Approve writes it through `design_write` where it was proposed and
  * commits it as the person; Deny leaves design/ as it was. The proposing
- * session is told either way. A system the session is building itself, or
- * that its own open task landed ({@link ownLandings}), is written at once,
- * and the person judges it in the task's review. The
- * person's own edits are theirs, never proposals; Caw's folder_write refuses
- * design/ (memory.ts `personsTier`).
+ * session is told either way. The person's own edits are theirs, never
+ * proposals; Caw's folder_write refuses design/ (memory.ts `personsTier`).
  */
 
 import { createHash } from "node:crypto";
@@ -89,9 +90,13 @@ import { readTailwindTheme } from "@cawco/design-tokens/tailwind-theme";
 import { namedAndMore } from "@cawco/providers/names";
 import { Effect, Predicate } from "effect";
 import { ElysiaStatus, problem } from "elysia";
+import { parsers } from "prettier/plugins/babel";
+import { printers } from "prettier/plugins/estree";
+import { format } from "prettier/standalone";
 import type { DbShape } from "./db";
 import type { DesignProposalRow } from "./db/design-checks";
 import type { WorkItemRow } from "./db/project-work";
+import { LANDED_BRANCH } from "./file-history";
 import { boardTitle } from "./labels";
 import type { HubLifetimeShape } from "./lifetime";
 import { awayProblem } from "./machine-answers";
@@ -226,6 +231,26 @@ const designPath = (raw: string): { path: string } | { problem: string } => {
 
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
+
+/**
+ * A JSON file's bytes as Prettier prints JSON at its defaults (80 columns,
+ * two spaces), the shape `bun fmt`, Prettier and Biome leave it in: an
+ * object stays open as given, an array that fits goes on one line. So a
+ * project's format check passes what CawCo writes; `JSON.stringify` alone
+ * opens every array, and failed this repository's `bun fmt --check` on the
+ * next push. Bytes that are no JSON come back as they are.
+ */
+const jsonShaped = async (bytes: Uint8Array): Promise<Uint8Array> => {
+  const text = decoder.decode(bytes);
+  try {
+    JSON.parse(text);
+  } catch {
+    return bytes;
+  }
+  return encoder.encode(
+    await format(text, { parser: "json", plugins: [{ parsers }, { printers }] })
+  );
+};
 
 /** The manifest's JSON read: the builder's `sources` and Tune's scales (`tune`) checked, the rest dropped. */
 const manifestOf = (
@@ -392,19 +417,7 @@ export interface DesignStore {
         >
       >
   >;
-  /**
-   * Whether a system here is the project's, not one the writing session is
-   * building: its manifest on the repository's base commit, or first
-   * committed to the folder by anyone but that session. A change to it is a
-   * proposal.
-   */
-  theirs: () => Promise<
-    | boolean
-    | ReturnType<
-        typeof problem<502, { code: "design-history-unread"; detail: string }>
-      >
-  >;
-  /** Said to the session: the repository root, or the project's folder. */
+  /** Said to the session and the person: where design/ is written. */
   where: string;
   /** Writes every file, or none. */
   write: (
@@ -776,12 +789,22 @@ const settle = (
   }
 };
 
-/** The files a write puts down: each of `writes`, then the hub's ledger (manifest.json), the fingerprint of every file CawCo wrote as of this write, under the token source `manifest` names (a theme's path, or DTCG files' `sources`). */
-const withLedger = (
-  writes: Map<string, Uint8Array>,
+/**
+ * The files a write puts down: each of `writes`, then the hub's ledger
+ * (manifest.json), the fingerprint of every file CawCo wrote as of this
+ * write, under the token source `manifest` names (a theme's path, or DTCG
+ * files' `sources`). Every JSON file is shaped first ({@link jsonShaped}),
+ * so each fingerprint is of the bytes written.
+ */
+const withLedger = async (
+  given: Map<string, Uint8Array>,
   recorded: DesignManifest,
   manifest: DesignManifest
 ) => {
+  const writes = new Map<string, Uint8Array>();
+  for (const [path, bytes] of given) {
+    writes.set(path, path.endsWith(".json") ? await jsonShaped(bytes) : bytes);
+  }
   const fingerprints = { ...recorded.files };
   for (const [path, bytes] of writes) {
     fingerprints[path] = fingerprint(bytes);
@@ -797,7 +820,9 @@ const withLedger = (
     ...[...writes].map(([path, bytes]) => ({ path, bytes })),
     {
       path: MANIFEST,
-      bytes: encoder.encode(`${JSON.stringify(ledger, null, 2)}\n`),
+      bytes: await jsonShaped(
+        encoder.encode(`${JSON.stringify(ledger, null, 2)}\n`)
+      ),
     },
   ];
 };
@@ -915,7 +940,7 @@ const planDesign = async (
   }
   settle(built, { kept, writes, now, theirs });
   const left = manifest ?? recorded;
-  const out = withLedger(writes, recorded, left);
+  const out = await withLedger(writes, recorded, left);
   return {
     out,
     kept,
@@ -1139,21 +1164,21 @@ const CHUNK = 64 * 1024;
 const failedWords = (what: string, result: CommandResult): string =>
   `${what}: ${lastLines((result.stderr.trim() || result.stdout.trim() || `exit ${result.exitCode}`).split("\n"), 4, " ")}`;
 
-/** One file's bytes at `<target>.cawco-<index>`, in base64 chunks one shell command each. */
+/** `bytes` at the path `temporary`, in base64 chunks one shell command each; a problem naming `target` when one fails. */
 const writeTemporary = async (
   sh: ReturnType<typeof runIn>,
-  file: { path: string; bytes: Uint8Array },
-  index: number
+  bytes: Uint8Array,
+  temporary: string,
+  target: string
 ) => {
-  const target = `${DESIGN_DIR}/${file.path}`;
-  const text = Buffer.from(file.bytes).toString("base64");
+  const text = Buffer.from(bytes).toString("base64");
   const count = Math.max(1, Math.ceil(text.length / CHUNK));
   for (let part = 0; part < count; part += 1) {
     const chunk = text.slice(part * CHUNK, (part + 1) * CHUNK);
     const head =
-      part === 0 ? `mkdir -p ${shellQuote(posix.dirname(target))} && ` : "";
+      part === 0 ? `mkdir -p ${shellQuote(posix.dirname(temporary))} && ` : "";
     const result = await sh(
-      `${head}printf %s '${chunk}' | base64 -d ${part === 0 ? ">" : ">>"} ${shellQuote(`${target}.cawco-${index}`)}`
+      `${head}printf %s '${chunk}' | base64 -d ${part === 0 ? ">" : ">>"} ${shellQuote(temporary)}`
     );
     if (result.exitCode !== 0) {
       return problem(502, {
@@ -1217,34 +1242,42 @@ const ownTest = (own: OwnLanding[]): string =>
         .join(" || ");
 
 /**
- * A system at a repository's root on a machine, read and written with its
- * shell, inside its workspace's boundary when it is one, git run the safe
- * way (core `SAFE_GIT_SHELL`). `base` is the commit a system must be on to
- * be the project's: a workspace's base branch on origin, else the
- * checkout's HEAD. One that `own` landed is not ({@link ownLandings}).
+ * Whether the clone at `at` holds the project's system: its manifest on
+ * `base` (the workspace's base branch on origin), not one `own` landed
+ * ({@link ownLandings}). A change to the project's system is a proposal;
+ * one the session's own work made is its build.
  */
-const repositoryStore = (
+const projectHolds = async (
   run: Run,
   at: RepositoryAt,
-  base = "HEAD",
-  own: OwnLanding[] = []
-): DesignStore => {
+  base: string,
+  own: OwnLanding[]
+) => {
+  const manifest = `${DESIGN_DIR}/${MANIFEST}`;
+  const result = await runIn(
+    run,
+    at
+  )(
+    `${SAFE_GIT_SHELL}git rev-parse --verify -q ${shellQuote(`${base}^{commit}`)} >/dev/null || { echo "${base} is not a commit here" >&2; exit 2; }; if git cat-file -e ${shellQuote(`${base}:${manifest}`)} 2>/dev/null; then add=$(git log -1 --diff-filter=A --format=%H ${shellQuote(base)} -- ${shellQuote(manifest)}); if [ -n "$add" ] && { ${ownTest(own)}; }; then echo own; else echo yes; fi; else echo no; fi`
+  );
+  if (result.exitCode !== 0) {
+    return problem(502, {
+      code: "design-history-unread",
+      detail: failedWords("design/'s history could not be read", result),
+    });
+  }
+  return result.stdout.trim() === "yes";
+};
+
+/**
+ * A system in a live workspace's clone, read and written in its working
+ * tree with its shell, inside its boundary, git run the safe way (core
+ * `SAFE_GIT_SHELL`). What it writes lands with the work item.
+ */
+const repositoryStore = (run: Run, at: RepositoryAt): DesignStore => {
   const sh = runIn(run, at);
   return {
     where: `${at.root}/${DESIGN_DIR}`,
-    theirs: async () => {
-      const manifest = `${DESIGN_DIR}/${MANIFEST}`;
-      const result = await sh(
-        `${SAFE_GIT_SHELL}git rev-parse --verify -q ${shellQuote(`${base}^{commit}`)} >/dev/null || { echo "${base} is not a commit here" >&2; exit 2; }; if git cat-file -e ${shellQuote(`${base}:${manifest}`)} 2>/dev/null; then add=$(git log -1 --diff-filter=A --format=%H ${shellQuote(base)} -- ${shellQuote(manifest)}); if [ -n "$add" ] && { ${ownTest(own)}; }; then echo own; else echo yes; fi; else echo no; fi`
-      );
-      if (result.exitCode !== 0) {
-        return problem(502, {
-          code: "design-history-unread",
-          detail: failedWords("design/'s history could not be read", result),
-        });
-      }
-      return result.stdout.trim() === "yes";
-    },
     commit: async (message) => {
       const result = await sh(
         `${SAFE_GIT_SHELL}git add -A -- ${DESIGN_DIR} && { git diff --cached --quiet -- ${DESIGN_DIR} || git commit -q -m ${shellQuote(message)} -- ${DESIGN_DIR}; } && git rev-parse HEAD`
@@ -1309,7 +1342,13 @@ const repositoryStore = (
     write: async (files) => {
       // Each file to a temporary name first, then all moved into place.
       for (const [index, file] of files.entries()) {
-        const temporary = await writeTemporary(sh, file, index);
+        const target = `${DESIGN_DIR}/${file.path}`;
+        const temporary = await writeTemporary(
+          sh,
+          file.bytes,
+          `${target}.cawco-${index}`,
+          target
+        );
         if (temporary) {
           return temporary;
         }
@@ -1332,14 +1371,216 @@ const repositoryStore = (
   };
 };
 
-/** The trailer naming the session whose write a folder commit of design/ is. */
+/** How many times a landed write builds on a branch that moved under its push before it says so. */
+const PUSH_TRIES = 3;
+/** The exit a landed write answers when design/ moved on the branch since it was read. */
+const MOVED_EXIT = 6;
+
+/**
+ * The project's system on its landed branch, written from a checkout that is
+ * no live workspace of the writing session: the person's own checkout, or
+ * any other a session stands in. design/ is read from the branch origin
+ * names as HEAD, fetched fresh (file-history.ts `LANDED_BRANCH`), never from
+ * the checkout's HEAD or working tree, which stay the person's: on 17 Dec a
+ * write from the shared root checkout, on an old commit where design/ was
+ * not tracked, read no system there and wrote into the person's dirty tree.
+ * A `from` and a Tailwind theme are read from that tip too. A write is built off the working tree as a file's restore is
+ * (file-history.ts): the tip's tree read into an index of its own, each
+ * file's blob put at its path, committed on the tip with the checkout's own
+ * identity and `message`, and pushed. A branch that moved meanwhile without
+ * touching design/ is built on again; one whose design/ moved refuses.
+ */
+const landedStore = (
+  run: Run,
+  at: RepositoryAt,
+  message = "design: write the design system"
+): DesignStore => {
+  const sh = runIn(run, at);
+  interface Tip {
+    branch: string;
+    sha: string;
+  }
+  const unread = (result: CommandResult) =>
+    problem(502, {
+      code: "design-not-read",
+      detail: failedWords(
+        `design/ could not be read on the default branch of ${at.root}'s origin`,
+        result
+      ),
+    });
+  let tip: Promise<Tip | ReturnType<typeof unread>> | undefined;
+  /** The branch and its tip, fetched once for the store's reads and its write's base. */
+  const fetchTip = async () => {
+    const result = await sh(
+      [
+        `${SAFE_GIT_SHELL}set -u`,
+        LANDED_BRANCH,
+        `[ "$f" = 1 ] || { echo "origin could not be fetched: $e" >&2; exit 4; }`,
+        `printf '%s\\n' "$b"`,
+        `git rev-parse --verify "refs/remotes/origin/$b^{commit}"`,
+      ].join("\n")
+    );
+    const [branch, sha] = result.stdout.trim().split("\n");
+    return result.exitCode === 0 && branch && sha
+      ? { branch, sha }
+      : unread(result);
+  };
+  const tipOf = () => {
+    tip ??= fetchTip();
+    return tip;
+  };
+  let pushed: string | undefined;
+  return {
+    where: `${DESIGN_DIR}/ on the default branch of ${at.root}'s origin`,
+    commit: async () => {
+      if (pushed) {
+        return pushed;
+      }
+      const read = await tipOf();
+      return read instanceof ElysiaStatus
+        ? problem(502, {
+            code: "design-not-committed",
+            detail: read.response.detail,
+          })
+        : read.sha;
+    },
+    read: async (paths) => {
+      const read = await tipOf();
+      if (read instanceof ElysiaStatus) {
+        return read;
+      }
+      // A command a file, as a clone's read ({@link repositoryStore}).
+      const found = new Map<string, Uint8Array | null>();
+      for (const path of paths) {
+        const result = await sh(
+          `${SAFE_GIT_SHELL}o=${shellQuote(`${read.sha}:${DESIGN_DIR}/${path}`)}; if [ "$(git cat-file -t "$o" 2>/dev/null)" = blob ]; then echo F; git cat-file blob "$o" | base64 | tr -d '\\n'; fi`
+        );
+        if (result.exitCode !== 0) {
+          return unread(result);
+        }
+        const [mark, body] = result.stdout.split("\n");
+        found.set(
+          path,
+          mark === "F"
+            ? new Uint8Array(Buffer.from(body ?? "", "base64"))
+            : null
+        );
+      }
+      return found;
+    },
+    source: async (raw) => {
+      const path = insideRoot(at.root, raw);
+      if (!path) {
+        return problem(400, {
+          code: "design-source-outside",
+          detail: `from ${raw} is not inside ${at.root}: name a file in the project's repository, by its path from the root.`,
+        });
+      }
+      const read = await tipOf();
+      if (read instanceof ElysiaStatus) {
+        return problem(400, {
+          code: "design-source-unread",
+          detail: read.response.detail,
+        });
+      }
+      const result = await sh(
+        `${SAFE_GIT_SHELL}o=${shellQuote(`${read.sha}:${path}`)}; [ "$(git cat-file -t "$o" 2>/dev/null)" = blob ] || { echo ${shellQuote(`from ${path}: there is no such file on ${read.branch}`)} >&2; exit ${MISSING_EXIT}; }; n=$(git cat-file -s "$o"); [ "$n" -le ${FOLDER_FILE_LIMIT} ] || { echo "from ${path}: it is $n bytes, past the ${FOLDER_FILE_LIMIT} one design file may weigh" >&2; exit 2; }; git cat-file blob "$o" | base64 | tr -d '\\n'`
+      );
+      if (result.exitCode === MISSING_EXIT) {
+        return problem(404, {
+          code: "design-source-missing",
+          detail: result.stderr.trim(),
+        });
+      }
+      if (result.exitCode !== 0) {
+        return problem(400, {
+          code: "design-source-unread",
+          detail: failedWords("it could not be read", result),
+        });
+      }
+      return new Uint8Array(Buffer.from(result.stdout.trim(), "base64"));
+    },
+    write: async (files) => {
+      const base = await tipOf();
+      if (base instanceof ElysiaStatus) {
+        return problem(502, {
+          code: "design-not-written",
+          detail: base.response.detail,
+        });
+      }
+      const gitDir = await sh(
+        `${SAFE_GIT_SHELL}git rev-parse --absolute-git-dir`
+      );
+      if (gitDir.exitCode !== 0) {
+        return problem(502, {
+          code: "design-not-written",
+          detail: failedWords("design/ could not be written", gitDir),
+        });
+      }
+      // Staged inside .git, where no working tree's status sees it.
+      const stage = `${gitDir.stdout.trim()}/cawco-design-${crypto.randomUUID()}`;
+      for (const [index, file] of files.entries()) {
+        const temporary = await writeTemporary(
+          sh,
+          file.bytes,
+          `${stage}/${index}`,
+          `${DESIGN_DIR}/${file.path}`
+        );
+        if (temporary) {
+          await sh(`rm -rf ${shellQuote(stage)}`);
+          return temporary;
+        }
+      }
+      const put = files
+        .map(
+          (file, index) =>
+            `h=$(git hash-object -w "$d/${index}") && GIT_INDEX_FILE="$d/index" git update-index --add --cacheinfo "100644,$h,"${shellQuote(`${DESIGN_DIR}/${file.path}`)} || exit 1`
+        )
+        .join("\n");
+      const result = await sh(
+        [
+          `${SAFE_GIT_SHELL}set -u`,
+          `d=${shellQuote(stage)}`,
+          `trap 'rm -rf "$d"' EXIT`,
+          "n=0",
+          "while :; do",
+          LANDED_BRANCH,
+          `[ "$f" = 1 ] || { echo "origin could not be fetched: $e" >&2; exit 4; }`,
+          `[ "$b" = ${shellQuote(base.branch)} ] || { echo "origin's default branch is $b now, not ${base.branch}" >&2; exit ${MOVED_EXIT}; }`,
+          `tip=$(git rev-parse --verify "refs/remotes/origin/$b^{commit}") || exit 3`,
+          `git diff --quiet ${shellQuote(base.sha)} "$tip" -- ${DESIGN_DIR} || { echo "${DESIGN_DIR}/ changed on $b since it was read" >&2; exit ${MOVED_EXIT}; }`,
+          `rm -f "$d/index"`,
+          `GIT_INDEX_FILE="$d/index" git read-tree "$tip" || exit 1`,
+          put,
+          `tree=$(GIT_INDEX_FILE="$d/index" git write-tree) || exit 1`,
+          `c=$(git commit-tree "$tree" -p "$tip" -m ${shellQuote(message)}) || exit 1`,
+          `if out=$(git push --quiet origin "$c:refs/heads/$b" 2>&1); then printf '%s\\n' "$c"; exit 0; fi`,
+          `n=$((n + 1)); [ "$n" -lt ${PUSH_TRIES} ] || { echo "$out" >&2; exit 7; }`,
+          "sleep 1",
+          "done",
+        ].join("\n"),
+        COMMAND_MS * 2
+      );
+      if (result.exitCode !== 0) {
+        return problem(502, {
+          code: "design-not-written",
+          detail: failedWords(
+            `design/ could not be committed to ${base.branch} on origin`,
+            result
+          ),
+        });
+      }
+      pushed = result.stdout.trim().split("\n").at(-1);
+    },
+  };
+};
+
+/** The trailer naming the session whose proposal a folder commit of design/ is. */
 const SESSION_TRAILER = "Session";
 
 /**
  * A system in a project's folder on the hub, each write its own commit by
- * `author` carrying the writing session's trailer: the session that first
- * committed design/manifest.json there is the system's builder, and to any
- * other session the system is the project's.
+ * `author` carrying the proposing session's trailer.
  */
 const folderStore = (
   projectId: string,
@@ -1357,31 +1598,6 @@ const folderStore = (
   }
   return {
     where: `${root}/${DESIGN_DIR}`,
-    theirs: () => {
-      const read = Bun.spawnSync(
-        [
-          "git",
-          "log",
-          "--diff-filter=A",
-          "--reverse",
-          `--format=%(trailers:key=${SESSION_TRAILER},valueonly)%x00`,
-          "--",
-          `${DESIGN_DIR}/${MANIFEST}`,
-        ],
-        { cwd: root, env: { ...process.env, ...GIT_LOCALE } }
-      );
-      if (read.exitCode !== 0) {
-        // A folder git has no history for yet holds no system.
-        return Promise.resolve(false);
-      }
-      // A record a commit (`%x00` ends each), the oldest first; none: no system.
-      const out = read.stdout.toString();
-      if (!out.includes("\0")) {
-        return Promise.resolve(false);
-      }
-      // Committed by another session, by the person, or before trailers: the project's.
-      return Promise.resolve(out.split("\0")[0]?.trim() !== session);
-    },
     // Every folder write is its own commit already.
     commit: () =>
       Promise.resolve(
@@ -1518,7 +1734,7 @@ export const designOnBase = (
   workspace: { base: string; id: string; machineId: string; path: string },
   own: OwnLanding[]
 ) =>
-  repositoryStore(
+  projectHolds(
     run,
     {
       machineId: workspace.machineId,
@@ -1527,7 +1743,7 @@ export const designOnBase = (
     },
     baseRef(workspace.base),
     own
-  ).theirs();
+  );
 
 /** A design system's usage guide: an attempt is told of the system only when its clone holds one. */
 const GUIDES = ["SKILL.md", "DESIGN.md"] as const;
@@ -1630,9 +1846,11 @@ export const designSection = async (
 };
 
 /**
- * Where a session's design/ is: a repository ({@link RepositoryAt}), with the
- * commit a system must be on to be the project's (`base`), or the project's
- * folder (`repo` null). A proposal goes back here on Approve.
+ * Where a session's design/ is: its live workspace's clone (`repo` with its
+ * `workspace`), with the commit a system must be on to be the project's
+ * (`base`); any other checkout (`repo` alone), whose design/ is the
+ * project's landed branch ({@link landedStore}); or the project's folder
+ * (`repo` null). A proposal goes back here on Approve.
  */
 interface ProposalPlace {
   base?: string;
@@ -1752,7 +1970,12 @@ export const createDesignSystem = (deps: {
     return uncommittedLine("the builder's workspace", read.stdout);
   };
 
-  /** Where a session's design/ is: its project's folder, or the root of the repository it works in. */
+  /**
+   * Where a session's design/ is ({@link ProposalPlace}): its project's
+   * folder when it works there; its live workspace's clone when it works in
+   * that; anywhere else, the project's repository's landed branch, never the
+   * directory the session stands in.
+   */
   const placeOf = async (actor: InstanceRow, projectId: string) => {
     const folder = projectRoot(projectId);
     if (folder instanceof ElysiaStatus) {
@@ -1765,52 +1988,104 @@ export const createDesignSystem = (deps: {
       actor.machineId === (await deps.ownMachineId) &&
       (actor.cwd === folder || actor.cwd.startsWith(`${folder}/`))
     ) {
-      return { repo: null } satisfies ProposalPlace;
+      const place: ProposalPlace = { repo: null };
+      return place;
     }
-    return await repositoryOf(actor, projectId);
+    return (
+      (await cloneOf(actor, projectId)) ?? (await landedOf(actor, projectId))
+    );
   };
 
-  /** The repository a session works in, with the commit its system must be on to be the project's when it is its workspace's clone. */
-  const repositoryOf = async (actor: InstanceRow, projectId: string) => {
-    // A work item's session works in its workspace's clone, read inside its
-    // boundary; the project's system there is what its base branch holds on
-    // origin, never its own commits.
-    // A host-scope item's folder is the machine's own, no clone: its
-    // repository is read and written on the host, as anyone's checkout is.
+  /**
+   * The session's live workspace's clone when it works in it, with the
+   * commit its system must be on to be the project's: what the clone's base
+   * branch holds on origin, never its own commits. None for a session that
+   * works anywhere else: a host-scope item's folder is the machine's own, no
+   * clone.
+   */
+  const cloneOf = async (actor: InstanceRow, projectId: string) => {
     const mine = workspaceOfSession(actor.id);
-    const workspace =
-      mine && !mine.ended && !isHostFolder(mine.workspace)
-        ? mine.workspace
-        : undefined;
+    if (!mine || mine.ended || isHostFolder(mine.workspace)) {
+      return;
+    }
+    const { workspace } = mine;
     const top = await deps.run(
       actor.machineId,
       actor.cwd,
       `${SAFE_GIT_SHELL}git rev-parse --show-toplevel`,
       COMMAND_MS,
-      workspace && deps.boundary(workspace.id)
+      deps.boundary(workspace.id)
+    );
+    if (top.exitCode !== 0 || top.stdout.trim() !== workspace.path) {
+      return;
+    }
+    const own = await ownOf(projectId, mine.item);
+    if (!Array.isArray(own)) {
+      return own;
+    }
+    const place: ProposalPlace = {
+      repo: {
+        machineId: actor.machineId,
+        root: workspace.path,
+        workspace: { id: workspace.id, path: workspace.path },
+      },
+      base: baseRef(workspace.base),
+      own,
+    };
+    return place;
+  };
+
+  /**
+   * The project's repository as its landed branch ({@link landedStore}): the
+   * project's checkout the session stands in, else its primary checkout
+   * online, else any online. Which checkout only picks the repository and
+   * its origin; its working tree is the person's and is never written.
+   */
+  const landedOf = async (actor: InstanceRow, projectId: string) => {
+    const checkouts = (deps.db.project(projectId)?.places ?? []).filter(
+      (row) => row.kind === "checkout"
+    );
+    const standing = checkouts.find(
+      (row) =>
+        row.machineId === actor.machineId &&
+        (actor.cwd === row.path || actor.cwd.startsWith(`${row.path}/`))
+    );
+    const [checkout] = standing
+      ? [standing]
+      : checkouts
+          .filter((row) => deps.online(row.machineId))
+          .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary));
+    if (!checkout) {
+      return problem(409, {
+        code: "design-no-checkout",
+        detail: checkouts.length
+          ? "Nothing was written: every checkout of this project is on a machine that is offline, and design/ is written on the project's repository. Try again once one is back."
+          : "Nothing was written: this project has no repository checked out, so design/ has nowhere to go. Work from the project's folder.",
+      });
+    }
+    if (!deps.online(checkout.machineId)) {
+      return awayProblem(
+        checkout.machineId,
+        `The project's checkout is on ${machineName(deps.db, checkout.machineId)}, which is offline. Try again once it is back.`
+      );
+    }
+    const top = await deps.run(
+      checkout.machineId,
+      checkout.path,
+      `${SAFE_GIT_SHELL}git rev-parse --show-toplevel`,
+      COMMAND_MS
     );
     const root = top.stdout.trim();
     if (top.exitCode !== 0 || !root) {
       return problem(409, {
         code: "design-no-repository",
-        detail: `${actor.cwd} is not inside a repository, so design/ has no root to go at. Work from the project's repository or its folder.`,
+        detail: `The project's checkout ${checkout.path} is not a repository, so design/ has no root to go at. Work from the project's folder.`,
       });
     }
-    const inClone = workspace?.path === root ? workspace : undefined;
-    const own = inClone && mine ? await ownOf(projectId, mine.item) : undefined;
-    if (own && !Array.isArray(own)) {
-      return own;
-    }
-    return {
-      repo: {
-        machineId: actor.machineId,
-        root,
-        ...(inClone
-          ? { workspace: { id: inClone.id, path: inClone.path } }
-          : {}),
-      },
-      ...(inClone && own ? { base: baseRef(inClone.base), own } : {}),
-    } satisfies ProposalPlace;
+    const place: ProposalPlace = {
+      repo: { machineId: checkout.machineId, root },
+    };
+    return place;
   };
 
   /** What `item`'s own task landed while it is open ({@link ownLandings}). */
@@ -1842,10 +2117,16 @@ export const createDesignSystem = (deps: {
       : undefined;
   };
 
+  /** A repository's store: its live workspace's clone, else its landed branch ({@link ProposalPlace}). */
+  const storeIn = (repo: RepositoryAt, message?: string) =>
+    repo.workspace
+      ? repositoryStore(deps.run, repo)
+      : landedStore(deps.run, repo, message);
+
   /**
-   * The store at a place, written for `session`: the folder's writes
-   * committed by `author` with `message`; the problem of a project folder
-   * that has no place.
+   * The store at a place, written for `session`: the folder's and the
+   * landed branch's writes committed with `message`, the folder's by
+   * `author`; the problem of a project folder that has no place.
    */
   const storeAt = (
     projectId: string,
@@ -1855,7 +2136,7 @@ export const createDesignSystem = (deps: {
     message?: string
   ) =>
     place.repo
-      ? repositoryStore(deps.run, place.repo, place.base, place.own)
+      ? storeIn(place.repo, message)
       : folderStore(projectId, author, deps.folderChanged, session, message);
 
   /** The proposal as the person's ask: drawn as its diff, answered by Approve or Deny, where it was made too. */
@@ -1901,6 +2182,7 @@ export const createDesignSystem = (deps: {
     actor: InstanceRow,
     projectId: string,
     place: ProposalPlace,
+    store: DesignStore,
     files: DesignFile[],
     rawWhy: string | undefined,
     toolUseId: string | undefined
@@ -1912,10 +2194,6 @@ export const createDesignSystem = (deps: {
         detail:
           "Nothing was written. This changes the project's design system, which goes to the person as a proposal: say why, in one line (why).",
       });
-    }
-    const store = storeAt(projectId, place, actor.id, boardTitle(actor));
-    if (store instanceof ElysiaStatus) {
-      return store;
     }
     const preview = await previewDesign(store, files);
     if (preview instanceof ElysiaStatus) {
@@ -1951,8 +2229,7 @@ export const createDesignSystem = (deps: {
     return {
       proposal: row.id,
       files: preview.map((file) => file.path),
-      waiting:
-        "design/ is unchanged: the person sees this in Needs you with its diff, and you're told their answer. Approved, it is written and committed here.",
+      waiting: `design/ is unchanged: the person sees this in Needs you with its diff, and you're told their answer. Approved, it is written and committed: ${store.where}.`,
     };
   };
 
@@ -2114,7 +2391,7 @@ export const createDesignSystem = (deps: {
       : Promise.resolve();
   };
 
-  /** Approve: `files` written through design_write where it was proposed, and committed. Answers the commit. */
+  /** Approve: `files` written through design_write where it was proposed, and committed. Answers the commit and where it is. */
   const apply = async (
     row: DesignProposalRow,
     place: ProposalPlace,
@@ -2135,7 +2412,8 @@ export const createDesignSystem = (deps: {
     if (written instanceof ElysiaStatus) {
       return written;
     }
-    return await store.commit(message);
+    const sha = await store.commit(message);
+    return sha instanceof ElysiaStatus ? sha : { sha, where: store.where };
   };
 
   /** A proposal an Approve found no longer applying, closed ({@link closeStale}): `closed`, and that its proposer was told when they were. */
@@ -2195,34 +2473,37 @@ export const createDesignSystem = (deps: {
         ),
       });
     }
-    const sha = await apply(row, place, applies.files);
-    if (sha instanceof ElysiaStatus) {
-      return sha;
+    const committed = await apply(row, place, applies.files);
+    if (committed instanceof ElysiaStatus) {
+      return committed;
     }
     await recheckAt(place);
-    return sha;
+    return committed;
   };
 
-  /** Its session told how the person answered `row`: approved and committed as `sha`, or denied. */
+  /** Its session told how the person answered `row`: denied, or approved and committed as `sha` at `where`. */
   const answered = (
     row: DesignProposalRow,
-    denied: Extract<PermissionResult, { behavior: "deny" }> | null,
-    sha: string
+    answer:
+      | { denied: Extract<PermissionResult, { behavior: "deny" }> }
+      | { sha: string; where: string }
   ): void => {
     const files = row.preview.map((file) => file.path).join(", ");
-    if (denied) {
+    if ("denied" in answer) {
+      const { denied } = answer;
       const reason = denied.message.trim();
       deps.tell(
         row.instanceId,
         `The person declined your design proposal ${row.id} (${files})${reason ? `: “${reason}”` : ""}. design/ is as it was; nothing was written.`
       );
     } else {
+      const { sha, where } = answer;
       console.log(
         `[design] ${row.projectId}: ${row.id} approved, committed as ${shortSha(sha)}`
       );
       deps.tell(
         row.instanceId,
-        `The person approved your design proposal ${row.id} (${files}): it is written and committed as ${shortSha(sha)} in ${row.root ?? "the project's folder"}.`
+        `The person approved your design proposal ${row.id} (${files}): it is written and committed as ${shortSha(sha)}: ${where}.`
       );
     }
     deps.db.designChecks.dropProposal(row.id);
@@ -2232,9 +2513,8 @@ export const createDesignSystem = (deps: {
     approvalHold,
 
     /**
-     * `design_write`: a system the session is building itself is written at
-     * once; a change to the project's ({@link DesignStore.theirs}) is a
-     * proposal the person approves.
+     * `design_write`: a system the session is building in its own clone is
+     * written at once; any other write is a proposal the person approves.
      */
     write: async (
       actor: InstanceRow,
@@ -2263,12 +2543,24 @@ export const createDesignSystem = (deps: {
       if (files instanceof ElysiaStatus) {
         return files;
       }
-      const theirs = await store.theirs();
-      if (theirs instanceof ElysiaStatus) {
-        return theirs;
+      // Written at once only in the session's own clone, while the system
+      // there is its build and not the project's: it lands with its work
+      // item, judged in its task's review. Anywhere else, design/ is the
+      // project's own place, and the person approves each change.
+      const holds =
+        place.repo?.workspace && place.base !== undefined
+          ? await projectHolds(
+              deps.run,
+              place.repo,
+              place.base,
+              place.own ?? []
+            )
+          : true;
+      if (holds instanceof ElysiaStatus) {
+        return holds;
       }
-      if (theirs) {
-        return propose(actor, projectId, place, files, why, toolUseId);
+      if (holds) {
+        return propose(actor, projectId, place, store, files, why, toolUseId);
       }
       const written = await writeDesign(store, files);
       if (written instanceof ElysiaStatus) {
@@ -2338,16 +2630,16 @@ export const createDesignSystem = (deps: {
           if (result.behavior === "allow") {
             // A write that fails leaves the ask parked; its reason is said
             // here and to the person's answer.
-            const sha = await approve(row);
-            if (sha instanceof ElysiaStatus) {
+            const committed = await approve(row);
+            if (committed instanceof ElysiaStatus) {
               console.warn(
-                `[design] ${row.projectId}: ${row.id} was approved and not written: ${sha.response.detail}`
+                `[design] ${row.projectId}: ${row.id} was approved and not written: ${committed.response.detail}`
               );
-              return sha;
+              return committed;
             }
-            answered(row, null, sha);
+            answered(row, committed);
           } else {
-            answered(row, result, "");
+            answered(row, { denied: result });
           }
         } finally {
           answering.delete(row.id);
