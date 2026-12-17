@@ -44,18 +44,46 @@
     import: "default",
     eager: true,
   });
+  /** A face's served pictures for a scheme, at 1x, 2x and 3x; none where none was pictured. */
+  const servedPictures = (
+    file: string,
+    px: number,
+    scheme: "light" | "dark"
+  ): [string, string, string] | undefined => {
+    const at = (ratio: number) =>
+      SERVED[`../../assets/caw-faces/${file}-${px}-${scheme}@${ratio}x.png`];
+    const [one, two, three] = [at(1), at(2), at(3)];
+    return one && two && three ? [one, two, three] : undefined;
+  };
+
   /** A face's served picture for a scheme, as a CSS image; none where none was pictured. */
   const servedFace = (
     file: string,
     px: number,
     scheme: "light" | "dark"
   ): string | undefined => {
-    const at = (ratio: number) =>
-      SERVED[`../../assets/caw-faces/${file}-${px}-${scheme}@${ratio}x.png`];
-    const [one, two, three] = [at(1), at(2), at(3)];
-    return one && two && three
-      ? `image-set(url("${one}") 1x, url("${two}") 2x, url("${three}") 3x)`
+    const pictures = servedPictures(file, px, scheme);
+    return pictures
+      ? `image-set(${pictures.map((url, i) => `url("${url}") ${i + 1}x`).join(", ")})`
       : undefined;
+  };
+
+  /**
+   * A face's served picture for each scheme, as a preload's `imagesrcset`
+   * (the display's ratio is the one fetched): for a face the first paint
+   * draws, whose picture is otherwise asked for only once the page is first
+   * styled, the frame before it paints.
+   */
+  export const servedFaceSets = (
+    file: string,
+    px: number
+  ): { light: string; dark: string } | undefined => {
+    const set = (scheme: "light" | "dark") =>
+      servedPictures(file, px, scheme)
+        ?.map((url, i) => `${url} ${i + 1}x`)
+        .join(", ");
+    const [light, dark] = [set("light"), set("dark")];
+    return light && dark ? { light, dark } : undefined;
   };
 </script>
 

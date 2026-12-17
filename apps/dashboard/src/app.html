@@ -152,6 +152,18 @@
     -->
     <link href="%cawco.face-sheet%" id="cawco-face-sheet" rel="stylesheet" />
     <meta content="%cawco.faces%" name="cawco-faces" />
+    <!--
+      The first frame is the page whole. WebKit paints a document it is
+      still parsing once enough of it shows ("visually non-empty"), and the
+      server's page is long: on a phone with a long Recent, a launch painted
+      the rows with the Start session bar under them still unparsed, and the
+      bar came a frame or more later (Simulator, iOS 27.2, 1 launch in 5;
+      Linux WebKit painted 25, then 57 rows with no bar, its HTML arriving
+      in pieces). Rendering waits until the end of what the server draws
+      (the root layout's `page-drawn`) is parsed, or the whole document is
+      where a route draws nothing on the server (HTML, "link type expect").
+    -->
+    <link blocking="render" href="#page-drawn" rel="expect" />
     %sveltekit.head%
     <!--
       The faces the first paint sets its text in, decoded before it. The build

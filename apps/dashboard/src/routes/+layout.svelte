@@ -57,3 +57,6 @@
 <TooltipProvider>
   {@render children()}
 </TooltipProvider>
+<!-- The end of what the server draws, ahead of the page's data: the first
+     frame waits for it (app.html, `rel="expect"`). -->
+<span hidden id="page-drawn"></span>

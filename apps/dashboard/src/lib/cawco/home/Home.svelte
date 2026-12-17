@@ -286,10 +286,11 @@
 
   {#if variant === "page" && !wide && !noFleet && !machineless}
     <!-- The phone's thumb reaches the bottom; Start session lives there,
-         while a machine is online to start one on. -->
+         while a machine is online to start one on, over the rows that
+         scroll under it as every sticky foot stands (`z-1`). -->
     <div
       data-slot="dock"
-      class="sticky bottom-0 mt-auto bg-(image:--dock-fade) px-inset pt-items pb-safe-inset"
+      class="sticky bottom-0 z-1 mt-auto bg-(image:--dock-fade) px-inset pt-items pb-safe-inset"
       data-safe-bottom
       style:--dock-fade={"linear-gradient(var(--ground-clear), var(--ground) calc(var(--spacing) * 4))"}
     >

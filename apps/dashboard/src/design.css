@@ -4142,6 +4142,15 @@
     }
   }
 }
+/* The room a rail's list holds under its drawn rows for those still to be
+   drawn (rail-build `ScreenRows`, `--rows-left` of them): a row each, the
+   rail row's height, so the scroller stands as tall as the whole list. */
+@utility rows-left {
+  height: calc(var(--rows-left) * var(--spacing-control-sm));
+  @variant coarse {
+    height: calc(var(--rows-left) * var(--spacing-control-lg));
+  }
+}
 /* A file tree (a change's index, ChangesView): its rows the compact row,
    the touch floor tall under a finger, its glyph a 16px icon, each level
    stepped in by its item's inset. */

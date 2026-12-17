@@ -893,8 +893,11 @@
   {/if}
 {/snippet}
 
+<!-- Isolated in its markup (and each list highlight holds in it), so the
+     server's paint stacks what is inside as the page does once highlight
+     holds it. -->
 <div
-  class="steps-in-page flex h-full min-w-0 flex-1 flex-col overflow-hidden text-tx"
+  class="steps-in-page isolate flex h-full min-w-0 flex-1 flex-col overflow-hidden text-tx"
   bind:this={railEl}
   {@attach highlight({ rows: ROWS })}
 >
@@ -1115,7 +1118,7 @@
                 : sidebarWords.noProjects}
             </p>
           {:else}
-            <div {@attach highlight(PILL)}>
+            <div class="isolate" {@attach highlight(PILL)}>
               <!-- One flat tree, every row keyed: a heading keeps a
                  section's room above it, the rows a list's gap apart. -->
               <ul
@@ -1128,7 +1131,13 @@
                 {/each}
               </ul>
               {#if projectScreen?.cut(projectRows)}
-                <div aria-hidden="true" {@attach projectScreen.more}></div>
+                <!-- The room of the rows still to be drawn (rail-build `left`). -->
+                <div
+                  aria-hidden="true"
+                  class="rows-left"
+                  style:--rows-left={projectScreen.left(projectRows)}
+                  {@attach projectScreen.more}
+                ></div>
               {/if}
             </div>
           {/if}
