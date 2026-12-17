@@ -8,6 +8,8 @@
    * it folds back into the pill; its rows inset as a menu's (`p-rows`).
    * Flat rows in one group. Its rows are the finder's rows, whole: a long
    * title clips on the desk only past the menu's width, and wraps on a phone.
+   * On a phone a finger swipes it down into the pill (`swipe`), the words
+   * typed after the "@" staying as they are.
    * It is placed by its host: the composer's own box, `position: relative`.
    *
    * States: candidates; a skeleton row once a wait outlasts the grace; "No
@@ -16,7 +18,6 @@
    */
   import { Button } from "#lib/components/ui/button/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
-  import { dragToDismiss } from "#lib/platform/motion/drag.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
   import type { GrownMenu } from "../transcript/grown-menu.svelte";
@@ -61,8 +62,8 @@
     return () => clearTimeout(t);
   });
 
-  /** Its composer's grow and fold, its own for the menu's whole life. */
-  const { hold, fold } = grow;
+  /** Its composer's grow, fold and swipe, its own for the menu's whole life. */
+  const { hold, fold, swipe } = grow;
 </script>
 
 <!-- It folds back into the pill on a global outro: MentionField's `{#if}`
@@ -83,15 +84,13 @@
   out:fold|global
   {@attach hold}
   {@attach morph({ rows: true })}
-  {@attach phone
-    ? dragToDismiss({ closes: "leaving", edge: "bottom", dismiss: ondismiss })
-    : undefined}
 >
   <div
     {id}
     class="isolate flex flex-col p-rows"
     aria-label="Name a session or machine"
     role="listbox"
+    {@attach phone ? swipe(ondismiss) : undefined}
     {@attach reflow()}
     {@attach highlight({ rows: "[data-find-row]", hovered: "[data-active]" })}
   >
