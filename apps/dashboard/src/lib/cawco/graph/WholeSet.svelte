@@ -56,8 +56,9 @@
   import { on } from "svelte/events";
   import FlowAutoFit from "#lib/components/features/flow/FlowAutoFit.svelte";
   import FlowCanvasTools from "#lib/components/features/flow/FlowCanvasTools.svelte";
+  import FlowPinch from "#lib/components/features/flow/FlowPinch.svelte";
   import FlowZoomTracker from "#lib/components/features/flow/FlowZoomTracker.svelte";
-  import { FIT, fitPadding, ZOOM } from "#lib/components/features/flow/fit.js";
+  import { FIT, fitPadding, MOVES } from "#lib/components/features/flow/fit.js";
   import { numberOf } from "#lib/platform/motion/curves.svelte.js";
   import { theme } from "#lib/theme.svelte.js";
   import { browser } from "$app/env";
@@ -437,7 +438,7 @@
             padding: fitPadding(insets),
             minZoom: READABLE,
           }}
-          {...ZOOM}
+          {...MOVES}
           nodesConnectable={false}
           nodesDraggable={false}
           nodesFocusable={false}
@@ -459,6 +460,11 @@
           <FlowZoomTracker
             onZoomChange={(value) => {
               zoom = value;
+            }}
+          />
+          <FlowPinch
+            onpinch={() => {
+              held = true;
             }}
           />
           <FlowAutoFit

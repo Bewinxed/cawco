@@ -26,8 +26,9 @@
   import { onMount, untrack } from "svelte";
   import type { TaskSummary } from "#lib/cawco/project-tasks.js";
   import FlowCanvasTools from "#lib/components/features/flow/FlowCanvasTools.svelte";
+  import FlowPinch from "#lib/components/features/flow/FlowPinch.svelte";
   import FlowZoomTracker from "#lib/components/features/flow/FlowZoomTracker.svelte";
-  import { FIT, ZOOM } from "#lib/components/features/flow/fit.js";
+  import { FIT, MOVES } from "#lib/components/features/flow/fit.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { numberOf } from "#lib/platform/motion/curves.svelte.js";
@@ -241,7 +242,7 @@
       deleteKey={null}
       {edgeTypes}
       elementsSelectable={false}
-      {...ZOOM}
+      {...MOVES}
       nodesConnectable={false}
       nodesDraggable={false}
       {nodeTypes}
@@ -267,6 +268,11 @@
       <FlowZoomTracker
         onZoomChange={(value) => {
           zoom = value;
+        }}
+      />
+      <FlowPinch
+        onpinch={() => {
+          held = true;
         }}
       />
       <Panel position="bottom-center"
