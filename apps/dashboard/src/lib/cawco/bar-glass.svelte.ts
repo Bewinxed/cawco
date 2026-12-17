@@ -2,7 +2,8 @@
  * The cards the shell's controls open over the page: Caw's panel on a phone,
  * the machines and Jump, one at a time (ShellCards). Each opens from the
  * control it was asked for from, in the kit's popover, and with no control
- * to stand on, as a dialog in the screen's middle (OpenedCard).
+ * to stand on, as a dialog in the screen's middle; a phone's Jump is always
+ * that dialog's sheet (OpenedCard).
  */
 
 export type ShellCard = "caw" | "machines" | "jump";

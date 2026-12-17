@@ -98,7 +98,6 @@
   import { filterShows, sessionFilter } from "./home/session-filter.svelte";
   import type { BoardRow } from "./links";
   import { rowHref } from "./links";
-  import { machinesOnline } from "./MachinesButton.svelte";
   import MachinesList from "./MachinesList.svelte";
   import OlderRows, { olderOut } from "./OlderRows.svelte";
   import { failedIn, listedOf, type Reading, runningIds } from "./older";
@@ -245,6 +244,11 @@
   let freshAt = 0;
   /** The refresh asked for and not yet run: how to call it off. */
   let refreshing: (() => void) | null = null;
+  /** How many machines are online: a phone's machines, in the sidebar, count them in their head. */
+  const machinesOnline = $derived(
+    boardStore.machines.filter((machine) => machine.status === "online").length
+  );
+
   /** The least time between two refreshes of the closed rail, ms. */
   const REFRESH_MS = 1000;
 
@@ -1116,7 +1120,7 @@
         open={machinesOpen}
       >
         {#snippet actions()}
-          <span class="num type-meta text-tx-2">{machinesOnline()} online</span>
+          <span class="num type-meta text-tx-2">{machinesOnline} online</span>
         {/snippet}
         <MachinesList rail />
       </SidebarPart>
