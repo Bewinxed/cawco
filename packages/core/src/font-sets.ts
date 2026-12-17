@@ -25,3 +25,10 @@ export const SET_FAMILY = {
   sans: "CawCo Sans",
   mono: "CawCo Mono",
 } as const satisfies Record<"sans" | "mono", string>;
+
+/**
+ * The family a key's symbols are served under (house-faces.ts `keysPiece`):
+ * the house sans's, whatever set the person picked, since IBM Plex Sans and
+ * Atkinson Hyperlegible Next draw none of them.
+ */
+export const KEYS_FAMILY = "CawCo Keys";

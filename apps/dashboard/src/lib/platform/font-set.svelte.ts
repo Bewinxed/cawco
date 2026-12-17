@@ -11,7 +11,7 @@
  */
 import { type FontSet, HOUSE_SET, isFontSet } from "@cawco/core/font-sets";
 import { browser } from "$app/env";
-import { FACE_FAMILIES, FACE_SHEETS } from "./face-sheets";
+import { FACE_SHEETS, FIRST_FACES } from "./face-sheets";
 import { FONT_SET_PREF, keepPrefs } from "./prefs";
 import { store, stored } from "./storage";
 
@@ -69,8 +69,8 @@ class FontSetState {
     (old ?? document.head.lastChild)?.after(sheet);
     await linked;
     await Promise.all(
-      FACE_FAMILIES.map((family) =>
-        document.fonts.load(`1em "${family}"`).catch(() => [])
+      FIRST_FACES.map(([font, text]) =>
+        document.fonts.load(font, text).catch(() => [])
       )
     );
     // A later pick took over while this one loaded: it applies its own.

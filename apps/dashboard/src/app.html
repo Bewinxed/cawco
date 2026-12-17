@@ -127,9 +127,10 @@
     <!--
       The faces the first paint sets its text in, decoded before it. The build
       inlines each set's sans's and mono's first-paint pieces into that set's
-      sheet, and Nunito's into the stylesheet above (vite.config.ts); each
-      `load` asks for a space, which each first piece holds, so it fetches
-      none of the latin pieces by URL. A browser decodes a face only once
+      sheet, and Nunito's and the keys' into the stylesheet above
+      (vite.config.ts); each `load` asks for a character the first piece
+      holds (lib/platform/face-sheets.ts), so it fetches none of the latin
+      pieces by URL. A browser decodes a face only once
       text asks for it, and off to one side: the first frame could still be
       laid out in the fallback and re-set a moment later. This script runs
       once the stylesheets are in and before the body is parsed, so the faces
@@ -156,8 +157,8 @@
         } catch {
           /* No storage: the server's set stands. */
         }
-        for (const family of faces.families) {
-          document.fonts.load(`1em "${family}"`);
+        for (const [font, text] of faces.first) {
+          document.fonts.load(font, text);
         }
       })();
     </script>

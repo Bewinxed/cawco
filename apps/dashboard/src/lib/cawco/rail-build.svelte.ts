@@ -48,6 +48,24 @@ const MORE_ROWS = 48;
  */
 const AHEAD_PX = 480;
 
+/** The least a rail's row stands, px: 44 under a finger (DESIGN.md, The 44 Touch Rule), a compact row's 28 under a mouse. */
+const TOUCH_ROW_PX = 44;
+const COMPACT_ROW_PX = 28;
+
+/**
+ * The first screen of the phone's sheet: the rows that reach past where the
+ * list would ask for more, in the window as it stands. The sheet is only
+ * ever built in the browser, so it reads the window where a first paint
+ * can't, and WebKit styles all it holds anew at each open and close: at
+ * `FIRST_SCREEN_ROWS`, a desk's tall window's, a phone's sheet held 1,453
+ * elements to show 345.
+ */
+export const sheetRows = (): number =>
+  Math.ceil(
+    (innerHeight + AHEAD_PX) /
+      (matchMedia("(pointer: coarse)").matches ? TOUCH_ROW_PX : COMPACT_ROW_PX)
+  );
+
 /**
  * The rows of the lists in one scroller (the wide rail, the phone's home
  * page), one budget for all of them (`RAIL_STAGE` order): its first screen of
@@ -59,14 +77,16 @@ const AHEAD_PX = 480;
  * that anyone sees.
  */
 export class ScreenRows {
-  shown: number = $state(FIRST_SCREEN_ROWS);
+  shown: number = $state(0);
   /** Each list's whole length, by its place in the scroller. */
   readonly #lengths: Record<number, () => number> = $state({});
   /** The scroller the lists stand in, as a list's mark finds it (`closest`). */
   readonly #scroller: string;
 
-  constructor(scroller: string) {
+  /** `first`: the rows of its first screen. */
+  constructor(scroller: string, first = FIRST_SCREEN_ROWS) {
     this.#scroller = scroller;
+    this.shown = first;
   }
 
   /** A list of the scroller, at its place, with its whole length: the rows it draws. */

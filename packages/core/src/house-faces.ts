@@ -50,7 +50,12 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { type FontSet, HOUSE_SET, SET_FAMILY } from "@cawco/core/font-sets";
+import {
+  type FontSet,
+  HOUSE_SET,
+  KEYS_FAMILY,
+  SET_FAMILY,
+} from "@cawco/core/font-sets";
 import type { Font, FontCollection } from "fontkit";
 import { z } from "zod";
 import coverage from "./house-faces.json" with { type: "json" };
@@ -655,15 +660,9 @@ const faceRule = (
 }`;
 
 /**
- * The family a key's symbol is set in (ui/kbd keys.ts): the house sans's
- * own glyphs for ⌘ ⇧ ⌥ ⌃ ⌫ ⌦ and the four arrows, whatever set the person
- * picked, since IBM Plex Sans and Atkinson Hyperlegible Next draw none of
- * them. Its rules are the house sans's pieces again, each held to the key
- * symbols it holds by its `unicode-range`, so a page fetches a piece only
- * for a key it draws, and every other character falls through to the set's
- * own sans (theme.css `--font-keys`).
+ * The symbols a key is drawn with (ui/kbd keys.ts), in {@link KEYS_FAMILY}:
+ * ⌘ ⇧ ⌥ ⌃ ⌫ ⌦ and the four arrows, the house sans's own glyphs.
  */
-const KEYS_FAMILY = "CawCo Keys";
 const KEY_SYMBOLS: Ranges = [
   [0x21_90, 0x21_93],
   [0x21_e7, 0x21_e7],
@@ -673,25 +672,44 @@ const KEY_SYMBOLS: Ranges = [
   [0x23_2b, 0x23_2b],
 ];
 
-/** What two sets of inclusive code point pairs share, in order. */
-const sharedRanges = (a: Ranges, b: Ranges): [number, number][] =>
-  a.flatMap(([from, to]) =>
-    b.flatMap(([since, until]): [number, number][] => {
-      const low = Math.max(from, since);
-      const high = Math.min(to, until);
-      return low <= high ? [[low, high]] : [];
-    })
-  );
+let keysCut: Promise<FacePiece> | undefined;
 
-/** The house sans's pieces that hold a key symbol, each cut down to those symbols' range. */
-const keyPieces = (pieces: readonly FacePiece[]): FacePiece[] =>
-  pieces
-    .filter((piece) => piece.set === HOUSE_SET && piece.role === "sans")
-    .map((piece) => ({
-      ...piece,
-      range: sharedRanges(piece.range, KEY_SYMBOLS),
-    }))
-    .filter((piece) => piece.range.length > 0);
+/**
+ * The keys' face: one piece of the house sans holding the key symbols
+ * alone, cut once per process as {@link houseFacePieces} are. Every other
+ * character falls through to the set's own sans (theme.css `--font-keys`).
+ * A first paint's (`first`), small enough to stand in the sheet: read from
+ * the house sans's own pieces, the first key a page drew fetched all the
+ * face holds beyond latin for eight glyphs, and WebKit restyles the whole
+ * document as a face arrives (`Document::fontsNeedUpdate`).
+ */
+export const keysPiece = (): Promise<FacePiece> => {
+  keysCut ??= cutKeys().catch((error: unknown) => {
+    keysCut = undefined;
+    throw error;
+  });
+  return keysCut;
+};
+
+async function cutKeys(): Promise<FacePiece> {
+  const [{ create }, { default: subsetFont }, { compress }] = await Promise.all(
+    [import("fontkit"), import("subset-font"), import("woff2-encoder")]
+  );
+  const face = readHouseFaces().find(
+    (one) => one.set === HOUSE_SET && one.role === "sans"
+  );
+  if (!face) {
+    throw new Error("house faces: the house set has no sans face");
+  }
+  const font = faceOf(create(Buffer.from(face.bytes)), face.file);
+  const points = heldBy(font).filter((point) => holds(KEY_SYMBOLS, point));
+  const keep = featuresOf(font).filter((tag) => !face.leaves.includes(tag));
+  return cutPiece(face, "first", points, centredLines(font), {
+    subsetFont,
+    compress,
+    options: subsetOptions(face, keep, false),
+  });
+}
 
 /** A share of the em as a descriptor's percentage, to a hundredth of a unit of 1000. */
 function percent(share: number): string {
@@ -726,7 +744,7 @@ export async function houseFaceSheet(
   const pieces = options.pieces ?? (await houseFacePieces());
   const sheet = pieces.filter((piece) => sets.includes(piece.set));
   // The key symbols' face, which every set shares, stands with the wordmark's.
-  const keys = sets.includes(null) ? keyPieces(pieces) : [];
+  const keys = sets.includes(null) ? [await keysPiece()] : [];
   // Each face's fallback once, named after the family its face is served as.
   const fallbackAs = new Map(
     sheet.map((piece) => [
@@ -745,12 +763,7 @@ export async function houseFaceSheet(
         return family ? [fallbackRule(fallback, family)] : [];
       }),
     ].join("\n")}\n`,
-    // A piece the sheet serves and the keys' face reads again is one file.
-    files: [
-      ...new Map(
-        [...sheet, ...keys].map((piece) => [piece.name, piece.bytes] as const)
-      ),
-    ],
+    files: [...sheet, ...keys].map((piece) => [piece.name, piece.bytes]),
   };
 }
 
