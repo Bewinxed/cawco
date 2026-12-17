@@ -315,44 +315,48 @@ const MULTIPLE = /^calc\(var\((--[\w-]+)\)\s*\*\s*(\d+(?:\.\d+)?)\)$/u;
 /** A multiple anywhere in a value (`space-y-4` reads `calc(calc(var(--spacing) * 4) * …)`). */
 const MULTIPLES = /calc\(var\((--[\w-]+)\)\s*\*\s*(\d+(?:\.\d+)?)\)/gu;
 
-/**
- * The numbered step a value stands on where its namespace is one multiplier
- * and nothing more (Tailwind v4's default `--spacing`): four times
- * `--spacing` is `--spacing-4` (scale.ts names the namespace's steps so).
- * Null for any other value, or a namespace with named tokens of its own.
- */
-function multipliedToken(system: V4System, value: string): string | null {
-  const [, namespace, times] = value.trim().match(MULTIPLE) ?? [];
-  return namespace && times ? stepOfMultiple(system, namespace, times) : null;
-}
-
-/** A value that is one custom property and nothing more (`var(--spacing)`). */
-const ONCE = /^var\((--[\w-]+)\)$/u;
+/** A class that names step 1 of its namespace (`py-1`, `md:gap-x-1`). */
+const STEP_ONE = /-1!?$/u;
 
 /**
- * The numbered step 1 of a one-multiplier namespace, for a class that names
- * it (`py-1`) and is served as the multiplier alone: a minifier (Tailwind's
- * CLI) prints `calc(var(--spacing) * 1)` as `var(--spacing)`, which is the
- * class's step, not the multiplier every spacing class reads. Null for any
- * other class or value.
+ * The numbered step class `candidate`'s value stands on where its namespace
+ * is one multiplier and nothing more (Tailwind v4's default `--spacing`;
+ * scale.ts names the namespace's steps so): `p-4`'s
+ * `calc(var(--spacing) * 4)` is `--spacing-4`, and `py-1`'s `var(--spacing)`,
+ * Tailwind's print of `calc(var(--spacing) * 1)`, is `--spacing-1` where the
+ * class's step 2 prints `calc(var(--spacing) * 2)`: the multiplier alone is
+ * no step, and stands in the theme Tailwind built. Null for any other value,
+ * or a namespace with named tokens of its own.
  */
-function multipliedOnce(
+function multipliedToken(
   system: V4System,
   candidate: string,
   value: string
 ): string | null {
-  const [, namespace] = value.trim().match(ONCE) ?? [];
-  if (!namespace) {
-    return null;
+  const [, namespace, times] = value.trim().match(MULTIPLE) ?? [];
+  if (namespace && times) {
+    return stepOfMultiple(system, namespace, times);
   }
-  const [parsed] = system.parseCandidate(baseOf(candidate).base);
-  const key =
-    parsed?.kind === "functional" &&
-    typeof parsed.value === "object" &&
-    parsed.value?.kind === "named"
-      ? parsed.value.value
-      : null;
-  return key === "1" ? stepOfMultiple(system, namespace, "1") : null;
+  const alone = tokenOf(value);
+  return alone !== null && multipliesAtOne(system, candidate, alone)
+    ? stepOfMultiple(system, alone, "1")
+    : null;
+}
+
+/** Whether `candidate` names step 1 of the namespace `token` multiplies: the class's step 2 prints `calc(var(token) * 2)` (a theme that names `--spacing-1` itself prints `py-1` as that token, which is no multiplier). */
+function multipliesAtOne(
+  system: V4System,
+  candidate: string,
+  token: string
+): boolean {
+  if (!STEP_ONE.test(baseOf(candidate).base)) {
+    return false;
+  }
+  const two = candidate.replace(STEP_ONE, (one) => one.replace("1", "2"));
+  const [css] = system.candidatesToCss([two]);
+  return (css ?? "")
+    .replace(SPACE_RUNS, "")
+    .includes(`calc(var(${token})*2)`);
 }
 
 /** `namespace`'s numbered step `times` where the namespace is one multiplier; null otherwise. */
@@ -683,8 +687,7 @@ const fromV4 = (system: V4System): DesignSystem => ({
     // An `@theme inline` class reads its token by value; a multiplier's (`p-4`'s `calc(var(--spacing) * 4)`, `py-1`'s minified `var(--spacing)`) stands on its numbered step: the step it stands on.
     const inlined =
       inlinedToken(system, candidate, written.value) ??
-      multipliedToken(system, written.value) ??
-      multipliedOnce(system, candidate, written.value);
+      multipliedToken(system, candidate, written.value);
     return {
       whole: inlined ?? tokenOf(written.value),
       within: [
