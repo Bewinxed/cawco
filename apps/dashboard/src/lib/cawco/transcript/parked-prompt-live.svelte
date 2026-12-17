@@ -35,6 +35,7 @@
   import Who from "#lib/cawco/turn/Who.svelte";
   import { track } from "#lib/platform/track.js";
   import type { DirectionDrawing } from "../graph/DirectionWell.svelte";
+  import type { PendingPermission } from "../stores/sessions.svelte";
   import Composer from "./Composer.svelte";
   import { ComposerDraft } from "./composer-draft.svelte";
   import { composerFleet } from "./composer-fleet";
@@ -47,6 +48,7 @@
     items,
     settled = [],
     questions = [],
+    gate = null,
     drawing = "drawn",
     picked = null,
     minimized = false,
@@ -59,6 +61,8 @@
     settled?: ParkedItem[];
     /** What the agent asks, one ask of one or more questions: it holds its turn, so it comes up ahead of the picks. */
     questions?: UserQuestion[];
+    /** A permission the agent waits on in place of a question: it holds its turn as one does. */
+    gate?: PendingPermission | null;
     /** How the graph's stage draws each direction. */
     drawing?: "drawn" | "loading" | "failed";
     /** A direction picked on the graph while the pick stands here, by its name. */
@@ -89,6 +93,7 @@
   $effect.pre(() => {
     track(again);
     track(items);
+    track(gate);
     answered = [];
     choices = {};
     asked.clear();
@@ -180,7 +185,9 @@
   }
 
   /** The agent's question still waits: it comes up first. */
-  const questionWaits = $derived(questions.length > 0 && !asked.has("q"));
+  const questionWaits = $derived(
+    (questions.length > 0 || gate !== null) && !asked.has("q")
+  );
 
   const ask = $derived.by((): ComposerAsk | null => {
     const [first] = waiting;
@@ -234,7 +241,7 @@
         asked.add("q");
         return null;
       },
-      request: {
+      request: gate ?? {
         heard: 0,
         instanceId: SESSION,
         requestId: "r-question",

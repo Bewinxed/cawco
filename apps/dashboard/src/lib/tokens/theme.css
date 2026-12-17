@@ -2519,18 +2519,27 @@
   --spacing-ask-end-in: var(--ask-end-in);
   /* cawco/AskHere.svelte */
   --spacing-ask-indent-in: var(--ask-indent-in);
-  /* cawco/transcript/ParkedPrompt.svelte, cawco/transcript/Prompt.svelte */
-  --spacing-ask-max: var(--ask-max);
-  /* cawco/transcript/Prompt.svelte: a question stands at most at the recap card's share of the composer's column (`--ask-column` less the tray row, Composer), so the conversation stays in view and a long context scrolls; past it only by what its answer needs (`--ask-answer`) and three lines of its context (`--ask-read`), and never past the room over the pill */
-  --spacing-question-room: min(
+  /* cawco/transcript/Prompt.svelte: an ask over the composer stands at most at the recap card's share of the composer's column (`--ask-column` less the tray row, Composer), so the conversation stays in view and what is read before the answer scrolls; past it only by what the answer needs (`--ask-answer`) and three lines of what is read (`--ask-read`, ask-needs.svelte.ts), and never past the room over the pill (`--ask-max`) */
+  --spacing-ask-room: min(
     var(--ask-max),
     max(
       calc(var(--pane-share) * (var(--ask-column) - var(--tray-row))),
       calc(var(--ask-answer, 0px) + var(--ask-read, 0px))
     )
   );
-  /* cawco/transcript/Prompt.svelte: the least of a question's context that shows */
-  --spacing-question-read: var(--ask-read, 0px);
+  /* cawco/transcript/ParkedPrompt.svelte: the same for a pick, whose answer is its options with what each shows: past the share by what they need, up to `--pane-most`, where taller pictures scroll */
+  --spacing-pick-room: min(
+    var(--ask-max),
+    max(
+      calc(var(--pane-share) * (var(--ask-column) - var(--tray-row))),
+      min(
+        calc(var(--pane-most) * (var(--ask-column) - var(--tray-row))),
+        calc(var(--ask-answer, 0px) + var(--ask-read, 0px))
+      )
+    )
+  );
+  /* cawco/transcript/Prompt.svelte: the least of what is read that shows */
+  --spacing-ask-read: var(--ask-read, 0px);
   /* cawco/project/ProjectPage.svelte */
   --spacing-ask-w: min(
     calc(var(--spacing) * 95),

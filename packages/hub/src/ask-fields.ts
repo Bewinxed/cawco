@@ -17,8 +17,7 @@ const TASK_HANDLE = /^tsk-\d+$/u;
 
 /**
  * One question as a tool takes it: the house shape, its `context` described
- * for the agent, since the card is all the person reads when answering
- * (it covers the transcript).
+ * for the agent, since the person answers from the card alone.
  */
 const QUESTION = UserQuestionShape.extend({
   context: z
@@ -27,7 +26,7 @@ const QUESTION = UserQuestionShape.extend({
     .min(1)
     .optional()
     .describe(
-      "Markdown drawn in the question's card above it: everything the person needs to answer it, such as what you found, the figures, links, and what each option means in practice."
+      "Markdown drawn in the question's card above it: everything the person needs to answer it, such as what you found, the figures, links, and what each option means in practice. A long one scrolls over the options, so what decides the answer comes first."
     ),
 });
 
@@ -43,7 +42,7 @@ const FIELDS = {
 /** The fields of a question to the person as `ask` takes them, each described. */
 export const QUESTION_FIELDS = {
   questions: FIELDS.questions.describe(
-    "Related questions asked as one, answered one at a time in a row: each a question, its context, a short header, and its options (label, description); multiSelect when several may be picked. The card covers the transcript while the person answers, so it holds all they need: the background in `context`, what each choice does in its option's description."
+    "Related questions asked as one, answered one at a time in a row: each a question, its context, a short header, and its options (label, description); multiSelect when several may be picked. The card shows one question at a time with its own context, and holds all the person needs to answer it: the background in `context`, what each choice does in its option's description."
   ),
   blocks: FIELDS.blocks.describe(
     "true when going the wrong way would waste work, so it waits on the answer; false when you go ahead meanwhile, saying with what in `meanwhile`."

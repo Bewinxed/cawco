@@ -1,0 +1,95 @@
+/**
+ * What a card grown out of the composer can't do without, for its height
+ * (theme.css `--spacing-ask-room`, `--spacing-pick-room`). The card stands
+ * at most at its share of the composer's column, so the conversation stays
+ * in view over it, and what is read scrolls in what its answer leaves; it
+ * passes that share only by what is measured here.
+ */
+import { frameObserver } from "#lib/platform/frame-observer.js";
+import { track } from "#lib/platform/track.js";
+
+/** The lines of what is read that always show. */
+const LINES = 3;
+/** The lines of what stands under the answer that show, its gap with them, so it reads as more to scroll to. */
+const PEEK = 2;
+
+export interface AskParts {
+  /** Between the card's title and its foot, which stand whatever it holds. */
+  body: HTMLElement;
+  card: HTMLElement;
+  /** What is read before the answer, which gives way first and scrolls by itself. */
+  read?: HTMLElement | null;
+  /** The last of the body the answer needs in view; what is under it scrolls. All of it when left out. */
+  through?: HTMLElement | null;
+}
+
+/** How far down `body`'s content `node` ends, in the layout's px (the card may be drawn under a transform). */
+const endOf = (node: HTMLElement, body: HTMLElement): number => {
+  const frame = body.getBoundingClientRect();
+  const scale = frame.height / body.offsetHeight || 1;
+  return (
+    (node.getBoundingClientRect().bottom - frame.top) / scale + body.scrollTop
+  );
+};
+
+const needsOf = ({ card, body, read, through }: AskParts) => {
+  const around = card.offsetHeight - body.offsetHeight;
+  if (through) {
+    const { lineHeight, paddingBottom } = getComputedStyle(body);
+    const end = Math.ceil(endOf(through, body));
+    const foot = Number.parseFloat(paddingBottom);
+    const rest = Math.max(0, body.scrollHeight - foot - end);
+    return {
+      answer: around + end + foot,
+      read: Math.min(rest, PEEK * Number.parseFloat(lineHeight)),
+    };
+  }
+  return {
+    answer: around + body.scrollHeight - (read?.offsetHeight ?? 0),
+    read: read
+      ? Math.min(
+          read.scrollHeight,
+          LINES * Number.parseFloat(getComputedStyle(read).lineHeight)
+        )
+      : 0,
+  };
+};
+
+/**
+ * The needs of the card `parts` names, kept while it stands, as the lengths
+ * its height is worked out from; none for a card with no height of its own
+ * to keep (`parts` null). `on` reads what changes its height by itself, so
+ * the card is measured in the frame that draws the change.
+ */
+export function askNeeds(parts: () => AskParts | null, on: () => unknown) {
+  let needs = $state<ReturnType<typeof needsOf> | null>(null);
+  $effect(() => {
+    const standing = parts();
+    if (!standing) {
+      needs = null;
+      return;
+    }
+    track(on());
+    const measure = () => {
+      needs = needsOf(standing);
+    };
+    // Read now, and a change in the next frame (frameObserver): its width, and so its lines, a drawing that lands in it.
+    measure();
+    const sizes = frameObserver(measure);
+    sizes.observe(standing.card);
+    if (standing.through) {
+      sizes.observe(standing.through);
+    }
+    return () => sizes.disconnect();
+  });
+  return {
+    /** What its answer needs, as `--ask-answer`. */
+    get answer(): string | undefined {
+      return needs ? `${needs.answer}px` : undefined;
+    },
+    /** What always shows of what scrolls, as `--ask-read`. */
+    get read(): string | undefined {
+      return needs ? `${needs.read}px` : undefined;
+    },
+  };
+}
