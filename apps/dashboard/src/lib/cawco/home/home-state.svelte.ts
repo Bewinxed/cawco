@@ -264,14 +264,15 @@ function sendUnsent(): void {
  * `home.archivable` allows is ever offered; the hub holds the same rule
  * (core `archiveRefusal`). Each is asked on its own: its row says
  * "Archiving…" and leaves Recent on the hub's answer, and one the hub
- * refuses stays, its reason under it, while the others go.
+ * refuses stays, its reason under it, while the others go. Settles once
+ * every one is answered, either way.
  */
-export function archive(ids: string[]): void {
-  for (const id of ids) {
-    const row = boardStore.instanceIndex.byId.get(id);
-    const through = (row && endedAt(row)) ?? 0;
-    detach(
-      onRow(
+export async function archive(ids: string[]): Promise<void> {
+  await Promise.all(
+    ids.map((id) => {
+      const row = boardStore.instanceIndex.byId.get(id);
+      const through = (row && endedAt(row)) ?? 0;
+      return onRow(
         id,
         "Archiving…",
         async () => {
@@ -287,10 +288,9 @@ export function archive(ids: string[]): void {
           await storedStore.olderMoved(id);
         },
         () => archive([id])
-      ),
-      "onRow"
-    );
-  }
+      );
+    })
+  );
 }
 
 /**

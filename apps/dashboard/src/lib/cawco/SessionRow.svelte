@@ -231,7 +231,7 @@
       ontoggle: () => void;
     } | null;
     /** Takes it off the list without opening it (a finished row; Recent's Done). */
-    onarchive?: () => void;
+    onarchive?: () => Promise<unknown>;
     /** What its mark draws, where the list says it (Recent: a failed delegate's dot, a session waiting on its own work). */
     mark?: MarkStatus;
     /** Its status word, where the list says it ("Your turn"). */
@@ -322,6 +322,16 @@
    */
   /** A finger is drawing the row away (home/swipe-archive). */
   let swiping = $state(false);
+  /** Stands for the row's life while it can be archived: a new `onarchive` never ends a swipe under way. */
+  const archivable = $derived(onarchive !== undefined);
+  const swipe = swipeToArchive(
+    async () => {
+      await onarchive?.();
+    },
+    (now) => {
+      swiping = now;
+    }
+  );
   /**
    * Its Archive button is drawn once the page is first idle after the row
    * is, or sooner as a pointer reaches the row or the focus any row. It
@@ -525,11 +535,11 @@
        end (--action-end: the row's end padding, --row-end, less the
        button's own room round its glyph), Archive a step before it; the
        words yield only what the controls take past the trailing column's
-       room. A finger drawing the
-       row left (`data-swiping`, --swipe): the row and its Peek follow it, and
-       "Archive" is uncovered behind them, as wide as the drag; up and down
-       stays the list's. Moved only while a finger is on it: a `translate` at
-       rest, even of nothing, made the row a stacking context, and its mark's
+       room. A finger drawing the row left (home/swipe-archive): the row and
+       its Peek follow it, and "Archive" is uncovered behind them, as wide as
+       the drag; up and down stays the list's. Moved only while it is drawn
+       out: a transform at rest, even of nothing, made the row a stacking
+       context, and its mark's
        level over the rows folding under it (app.css, motion/branch) counted
        for nothing outside the row. The row is compact at a desk; a finger
        keeps its 44px. How far under its mark the mark's switch may reach
@@ -556,34 +566,41 @@
     data-regroup={regroup}
     onfocusin={onarchive && !armed ? reachAll : undefined}
     onpointerenter={onarchive && !armed ? reach : undefined}
-    {@attach onarchive
-      ? swipeToArchive(onarchive, (now) => {
-          swiping = now;
-        })
-      : undefined}
+    {@attach archivable ? swipe : undefined}
     {@attach regroup ? landRegroup(() => regroup ?? "") : undefined}
   >
-    {#if onarchive && swiping}
+    {#if swiping}
       <!-- What a finger uncovers as it draws the row away: a step under
-           the row on the ladder (`recess`), cut into the list. Drawn only
-           while the row is drawn away (`data-swiping`): at rest its edge
-           stood as a sliver at the row's end, and its words past it. -->
+           the row on the ladder (`recess`), cut into the list. As wide as
+           the row, it stands past the row's end and follows it in, cut at
+           the row's box and its own 1px ring, its words in the middle of what shows. Drawn only
+           while the row is drawn away: at rest its edge stood as a sliver
+           at the row's end. -->
       <span
         aria-hidden="true"
-        class={wellVariants({
-          flush: true,
-          class:
-            "mark-line absolute inset-y-0 end-0 hidden group-data-swiping/session-row:flex items-center justify-center mark-inside w-(--reveal-w) overflow-hidden rounded-none rounded-se-sm rounded-ee-sm text-accent type-meta whitespace-nowrap pointer-events-none",
-        })}
-        style:--reveal-w="var(--swipe, 0px)"
-        ><IconArchive class="flex-none size-icon-16" /><span>Archive</span
-        ></span
+        class="pointer-events-none absolute inset-x-0 -inset-y-px overflow-clip rounded-se-sm rounded-ee-sm"
       >
+        <span
+          data-swipe="well"
+          class={wellVariants({
+            flush: true,
+            class:
+              "absolute inset-x-0 inset-y-px rounded-none text-accent type-meta",
+          })}
+          ><span
+            data-swipe="words"
+            class="mark-line absolute inset-y-0 left-0 flex items-center mark-inside whitespace-nowrap"
+            ><IconArchive class="flex-none size-icon-16" /><span>Archive</span
+            ></span
+          ></span
+        >
+      </span>
     {/if}
     {#if draft !== null}
       <!-- Being renamed: the row is the field's form, not a link, until the
            name settles or Escape puts it back. -->
       <form
+        data-swipe="row"
         data-slot="row"
         class="session-row-row"
         data-rail-row
@@ -597,6 +614,7 @@
     {:else}
       <a
         data-session-row-row
+        data-swipe="row"
         title={stopped}
         {...trigger}
         aria-busy={pending ? true : undefined}
@@ -632,8 +650,7 @@
            of it. A finger swipes the row away instead: no button for it.
            Their hover is the hover fill by day and the plain fill at night
            (as light-dark() picks it, by the root's scheme), not on the row in
-           front, whose buttons keep the selection's fill; the row and its
-           buttons slide back at the exit's pace once the finger lets go.
+           front, whose buttons keep the selection's fill.
            Drawn once the page is idle (`armed`), shown by its style alone
            under the pointer or the focus (`reveal`), its tooltip built as
            the pointer enters the button itself (`lazy`). It stands out of
@@ -677,6 +694,7 @@
                query holds before the page is live. -->
           <Button
             data-session-row-peek
+            data-swipe="row"
             {...tip}
             aria-label="Peek {title}"
             layout="desk"

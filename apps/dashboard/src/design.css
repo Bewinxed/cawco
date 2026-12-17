@@ -584,10 +584,13 @@
      label, or offered its callout, where a native control does neither.
      Controls only; what a page says (a message, a path, an error) stays
      selectable, and a control's own selectable part says so with
-     `select-text`. */
+     `select-text`. A link that is a control says so by its press (a row's
+     tint, a button's scale) or its touch area (`hitbox`); one in running
+     words keeps its callout. */
   :where(
     button,
     summary,
+    a:is(.press-tint, .pressable, .hitbox, [data-slot="button"]),
     [role="button"],
     [role="tab"],
     [role="option"],
@@ -618,8 +621,8 @@
   [data-safe-bottom][data-on-keyboard] {
     --safe-bottom: var(--keyboard-overlap);
   }
-  /* A box that ends over what stands on the foot, beside the field (an edge
-     pull over the composer): the composer stands on the keyboard's overlap
+  /* A box that ends over what stands on the foot, beside the field (a
+     transcript over the composer): the composer stands on the keyboard's overlap
      while typed in, which can be more than the inset. */
   [data-safe-bottom][data-keyboard-clear] {
     --safe-bottom: max(env(safe-area-inset-bottom), var(--keyboard-overlap));
@@ -2333,13 +2336,6 @@
     --tw-gradient-to var(--duration-fast) var(--ease-out),
     transform var(--duration-fast) var(--ease-out);
 }
-@utility transition-control-slide {
-  transition:
-    background-color var(--duration-fast) var(--ease-out),
-    border-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out),
-    translate var(--duration-base) var(--ease-out);
-}
 @utility transition-control-ring {
   transition:
     background-color var(--duration-fast) var(--ease-out),
@@ -3952,20 +3948,31 @@
    differs from row to row (a mark's fill and count, a row's depth) stays
    on the element. */
 
-/* The row's box: its ends' room (theme.css `session-row-ends`), and the
-   offset a finger drawing it away moves its link by. */
+/* The row's box: its ends' room (theme.css `session-row-ends`). */
 @utility session-row-item {
   @apply session-row-ends relative flex items-center rounded-sm text-tx transition-control data-stale:opacity-55 data-archivable:touch-pan-y;
-  --swipe-x: calc(var(--swipe, 0px) * -1);
 }
 /* The row's link (or its rename form): the hit, the touch floor, a list
    row's inset (`row-inset`: its words on its surface's inset, its fill a
-   notch from the surface's edge, rows touching), its mark as square as its
-   line (`mark-room`), and its slide while drawn away. */
+   notch from the surface's edge, rows touching), and its mark as square as
+   its line (`mark-room`). */
 @utility session-row-row {
-  @apply session-row-hit row-inset flex flex-auto items-center gap-inside min-w-0 min-h-control-sm coarse:min-h-control-lg py-inside text-inherit no-underline rounded-inherit group-data-compact/session-row:py-0 group-data-swiping/session-row:translate-x-(--swipe-x) group-not-data-swiping/session-row:transition-control-slide;
+  @apply session-row-hit row-inset flex flex-auto items-center gap-inside min-w-0 min-h-control-sm coarse:min-h-control-lg py-inside text-inherit no-underline rounded-inherit group-data-compact/session-row:py-0 transition-control;
   & > .tree-mark {
     @apply mark-room;
+  }
+  /* Under a finger the hit is the row's whole width, the room its level
+     steps in by too, where only its line is drawn. */
+  @variant coarse {
+    &::before {
+      content: "";
+      position: absolute;
+      inset-block: 0;
+      inset-inline-start: 0;
+      inline-size: calc(
+        var(--row-step, 0px) + var(--row-notch, var(--spacing))
+      );
+    }
   }
 }
 /* The words: at a desk they yield the room the row's end acts take while

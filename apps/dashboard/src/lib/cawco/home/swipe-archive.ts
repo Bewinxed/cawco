@@ -1,142 +1,227 @@
 /**
  * A finger drawing a row to the left takes it off the list: the row follows
- * the finger, uncovering "Archive" behind it (`--swipe`, the distance), and a
- * release past a third of the row commits; short of it, the row slides back.
- * Only a finger: a pointer has the Archive button and the menu.
+ * the finger, uncovering "Archive" behind it. Let go past a third of its
+ * width, or thrown left faster than 0.3 px/ms, it leaves over the left edge
+ * at the speed the hand gave it, and is archived as it is gone; drawn back
+ * to the right as it is let go, or let go short, it springs home. A touch
+ * catches it on either way, from where it is drawn. Once the archive is
+ * answered, a row still in the list (the hub refused it) springs home from
+ * off the edge. Only a finger: a pointer has the Archive button and the menu.
  *
- * The finger's first few pixels decide whose drag it is, once. Mostly up or
- * down, it is the list's scroll, and the row lets it go. Mostly sideways, it
- * is the row's for the rest of the touch: each move's default is prevented,
- * so the list under it cannot start scrolling on the drag's vertical drift
- * and cancel the swipe halfway (WebKit on iOS scrolls a `pan-y` box by any
- * vertical travel, and cancels the touch's pointer as it does). That is why
- * it reads touch events, not pointer events: only a `touchmove` that is not
- * passive can keep the scroll from starting, and WebKit honours it only
- * where a listener stood before the finger landed, so it is added with the
- * row and never at the touch's start. The host keeps `touch-action: pan-y`,
- * so a sideways drag is never the browser's own pan, and the long-press that
- * opens the menu is left alone.
+ * Whose the touch is, the row's or the list's scroll, is motion/side-drag's
+ * to say. The host keeps `touch-action: pan-y`, so a sideways drag is never
+ * the browser's own pan.
+ *
+ * What moves says so (`data-swipe`): the row itself, the well that follows
+ * it in from the right edge, and the well's words, held in the middle of
+ * what is uncovered. Each is written its own transform, so a move restyles
+ * the three and lays nothing out. `onswiping` hears the swipe start and end,
+ * so the host draws the well only while there is a swipe to uncover it.
  *
  * A sheet that leaves under a sideways drag leaves a touch on the row alone:
  * the row says so as vaul's drawers read it (`data-vaul-no-drag`, honoured by
  * motion/drag.svelte.ts too), so the two never take one drag between them.
- * `onswiping` hears the swipe start and end, so the host draws what the
- * finger uncovers only while there is a swipe to uncover it.
  */
+import { detach } from "@cawco/core/detach";
+import { flushSync } from "svelte";
 import type { Attachment } from "svelte/attachments";
+import { motionOk } from "#lib/platform/motion/curves.svelte.js";
+import { sideDrag } from "#lib/platform/motion/side-drag.js";
+import {
+  integrate,
+  spring as play,
+  type Sample,
+} from "#lib/platform/motion/spring.js";
+import { catchSettle } from "../workspace/parked";
 
-/** How far a finger moves before its drag is read as a swipe or a scroll. */
-const SLOP = 6;
+/** How much of its width drawn out counts as "meant it". */
+const COMMIT = 1 / 3;
+/** A flick: short but fast still counts, in px/ms. */
+const FLICK = 0.3;
+/**
+ * How far off a thrown row is aimed, in its own widths: past the edge, so it
+ * is still moving as it crosses it, and never slows to a stop on the screen.
+ */
+const AIM = 1.25;
+
+/** Each part's transform while the row is drawn `x` px from rest, 0 or less. */
+const PARTS: Record<string, (x: number) => string> = {
+  row: (x) => `translate3d(${x}px, 0, 0)`,
+  well: (x) => `translate3d(calc(100% + ${x}px), 0, 0)`,
+  words: (x) => `translate3d(calc(${-x / 2}px - 50%), 0, 0)`,
+};
 
 export function swipeToArchive(
-  onarchive: () => void,
+  /** Asks for the archive; settles once it is answered, either way. */
+  onarchive: () => Promise<unknown>,
   onswiping: (swiping: boolean) => void
 ): Attachment<HTMLElement> {
   return (node) => {
-    /** The touch being read, by its identifier; null while none is. */
-    let finger: number | null = null;
-    let x0 = 0;
-    let y0 = 0;
-    /** Its axis, once decided: the row's swipe, or the list's scroll. */
-    let owner: "row" | "list" | null = null;
-    let dx = 0;
+    /** What moves, the row first; none at rest. */
+    let parts: { el: HTMLElement; at: (x: number) => string }[] = [];
+    /** Where the row is drawn, px from rest: 0 or left of it. */
+    let x = 0;
+    /** Where it was drawn as the finger took it. */
+    let base = 0;
+    let width = 0;
+    /** It was let go to leave: until it is home, or gone and asked for. */
+    let leaving = false;
+    /** The archive is asked for and not yet answered: no touch moves the row. */
+    let asked = false;
+    let path: Sample[] = [];
+    let animations: Animation[] = [];
 
-    const tracked = (list: TouchList) => {
-      for (const touch of list) {
-        if (touch.identifier === finger) {
-          return touch;
-        }
+    const paint = (at: number) => {
+      x = Math.max(-width, Math.min(0, at));
+      for (const part of parts) {
+        part.el.style.transform = part.at(x);
       }
-      return null;
+    };
+    const stop = () => {
+      for (const animation of animations) {
+        animation.cancel();
+      }
+      animations = [];
+    };
+    /** Home: the stylesheet has the row back, and the well goes. */
+    const land = () => {
+      stop();
+      for (const { el } of parts) {
+        el.style.transform = "";
+      }
+      parts = [];
+      x = 0;
+      onswiping(false);
     };
 
-    const reset = () => {
-      if (owner === "row") {
-        onswiping(false);
-      }
-      finger = null;
-      owner = null;
-      dx = 0;
-      node.removeAttribute("data-swiping");
-      node.style.removeProperty("--swipe");
-    };
-    /** A committed swipe's tap must not open the row it just archived. */
-    const swallowClick = () =>
-      node.addEventListener(
-        "click",
-        (event) => {
-          event.preventDefault();
-          event.stopPropagation();
-        },
-        { capture: true, once: true }
+    /** The row is off the edge: the archive is asked for, and a row still here once it is answered comes home. */
+    const ask = () => {
+      leaving = false;
+      asked = true;
+      detach(
+        onarchive().finally(() => {
+          asked = false;
+          if (node.isConnected) {
+            spring(0);
+          }
+        }),
+        "swipe to archive"
       );
+    };
+    const arrive = () => {
+      if (leaving) {
+        paint(-width);
+        stop();
+        ask();
+      } else {
+        land();
+      }
+    };
 
-    const start = (event: TouchEvent) => {
-      if (finger !== null) {
-        return;
-      }
-      const [touch] = event.changedTouches;
-      finger = touch.identifier;
-      x0 = touch.clientX;
-      y0 = touch.clientY;
+    /** The way out: the spring toward the aim, cut where the row has crossed the edge. */
+    const out = (velocity: number): Sample[] => {
+      const aim = -width * AIM;
+      const whole = integrate(x - aim, Math.min(0, velocity)).map((sample) => ({
+        ...sample,
+        x: sample.x + aim,
+      }));
+      const gone = whole.findIndex((at) => at.x <= -width);
+      return whole.slice(0, Math.max(gone, 1) + 1);
     };
-    const move = (event: TouchEvent) => {
-      const touch = tracked(event.changedTouches);
-      if (!touch || owner === "list") {
-        return;
-      }
-      const x = touch.clientX - x0;
-      const y = touch.clientY - y0;
-      if (owner === null) {
-        if (Math.abs(x) < SLOP && Math.abs(y) < SLOP) {
-          return;
+
+    /** Where it was let go to, from where it is drawn, at `velocity` px/s. */
+    function spring(velocity: number) {
+      stop();
+      if (!motionOk.current) {
+        // Nothing is thrown: it leaves from where the finger left it.
+        if (leaving) {
+          ask();
+        } else {
+          land();
         }
-        // Mostly sideways and toward the archive: the row's. Anything else
-        // is the list's, for the rest of this touch.
-        if (Math.abs(x) <= Math.abs(y) || x > 0) {
-          owner = "list";
-          return;
+        return;
+      }
+      path = leaving ? out(velocity) : integrate(x, velocity);
+      animations = play(
+        path,
+        parts.map(({ el, at }) => ({
+          el,
+          // A return the hand sped up is never carried past rest: there is
+          // nothing on the row's other side.
+          frame: (to) => ({
+            transform: at(Math.max(-width, Math.min(0, to))),
+          }),
+        }))
+      );
+      const mine = animations;
+      mine[0].finished.then(
+        () => {
+          if (animations === mine) {
+            arrive();
+          }
+        },
+        () => {
+          /* a finger caught it mid-settle; it has it now */
         }
-        owner = "row";
-        onswiping(true);
-        node.setAttribute("data-swiping", "");
-      }
-      if (event.cancelable) {
-        event.preventDefault();
-      }
-      dx = Math.min(0, x);
-      node.style.setProperty("--swipe", `${-dx}px`);
-    };
-    const end = (event: TouchEvent) => {
-      if (!tracked(event.changedTouches)) {
-        return;
-      }
-      const swiped = owner === "row" && event.type === "touchend";
-      if (swiped) {
-        swallowClick();
-      }
-      if (swiped && -dx > node.offsetWidth / 3) {
-        // It leaves from where the finger left it: the list's reflow takes
-        // its copy from here, so it is not drawn back first.
-        finger = null;
-        owner = null;
-        onarchive();
-        return;
-      }
-      reset();
-    };
+      );
+    }
+
+    const caught = catchSettle({
+      animations: () => animations,
+      items: () => [{ el: node, delta: 0 }],
+      land: arrive,
+      path: () => path,
+      spring,
+      stand: paint,
+      stop,
+    });
 
     node.setAttribute("data-vaul-no-drag", "");
-    node.addEventListener("touchstart", start, { passive: true });
-    node.addEventListener("touchmove", move, { passive: false });
-    node.addEventListener("touchend", end);
-    node.addEventListener("touchcancel", end);
+    const unread = sideDrag(node, {
+      land() {
+        if (asked) {
+          return false;
+        }
+        caught.hold();
+        return !asked;
+      },
+      leave: caught.resume,
+      // Toward the archive; either way once it is drawn out and caught.
+      takes: (travel) => travel < 0 || x < 0,
+      take() {
+        caught.drop();
+        leaving = false;
+        base = x;
+        if (parts.length > 0) {
+          return;
+        }
+        width = node.offsetWidth;
+        // The well is in the page before the first move is drawn.
+        onswiping(true);
+        flushSync();
+        parts = Object.entries(PARTS).flatMap(([name, at]) =>
+          [...node.querySelectorAll<HTMLElement>(`[data-swipe="${name}"]`)].map(
+            (el) => ({ el, at })
+          )
+        );
+      },
+      move: (travel) => paint(base + travel),
+      release(lifted, velocity) {
+        const far = -x > width * COMMIT && velocity < FLICK;
+        leaving = lifted && x < 0 && (far || velocity < -FLICK);
+        spring(velocity * 1000);
+      },
+    });
     return () => {
       node.removeAttribute("data-vaul-no-drag");
-      node.removeEventListener("touchstart", start);
-      node.removeEventListener("touchmove", move);
-      node.removeEventListener("touchend", end);
-      node.removeEventListener("touchcancel", end);
+      unread();
+      // Let go to leave, and taken away before it was gone: still archived.
+      if (leaving) {
+        stop();
+        ask();
+      } else if (!asked && parts.length > 0) {
+        land();
+      }
     };
   };
 }

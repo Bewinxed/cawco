@@ -1,7 +1,7 @@
 /**
  * The software keyboard, read once for everything that stands over the
  * conversation and rides it: the composer and the card grown out of it, a
- * preview's comment sheet, its tool pill, the edge pulls beside them.
+ * preview's comment sheet, its tool pill, the transcript over them.
  *
  * What it covers. How much of the window's foot the keyboard covers (its
  * form accessory bar, the glass row with ↑ ↓ ✓, included) past the room the
@@ -16,7 +16,7 @@
  *
  * Where it goes. On the boxes on the screen's foot that hold the field being
  * typed in, and on the boxes beside them that stand clear of what stands on
- * that foot (`data-keyboard-clear`: the edge pulls), as `--keyboard-overlap`,
+ * that foot (`data-keyboard-clear`: the transcript), as `--keyboard-overlap`,
  * with `data-on-keyboard` on the boxes that hold the field: design.css pads
  * such a box by that figure (its `--safe-bottom`), eased on the keyboard's
  * own curve (`--ease-keyboard`) from the keyboard's first frame, so it rides
