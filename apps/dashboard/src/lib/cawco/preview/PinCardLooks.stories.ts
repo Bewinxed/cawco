@@ -12,7 +12,7 @@ import PinCardLooksLive from "./pin-card-looks-live.svelte";
 export default {
   title: "Comments/A pin's card",
   component: PinCardLooksLive,
-  args: { look: "poured", play: "open", reply: "", again: 0 },
+  args: { look: "poured", play: "open", reply: "", slowed: false, again: 0 },
   parameters: { viewport: "desk" },
   // The hub reached (hub/hub-fixture.ts): the thread's session is read off it.
   async beforeEach() {
@@ -32,6 +32,9 @@ export const Replying = {
 
 /** The pin pressed: its card opens. */
 export const Opening = { args: { play: "opens" } };
+
+/** Its card coming out of the pin, held early in the move so the shape it makes can be seen. */
+export const ComingOut = { args: { play: "opens", slowed: true } };
 
 /** Close pressed: its card goes. */
 export const Closing = { args: { play: "closes" } };
