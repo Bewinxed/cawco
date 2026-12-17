@@ -10,7 +10,7 @@
  * overlay's (a change's ring, overlay/changes.ts; the One Target, page.ts;
  * a row of pins' pills, pins.ts, in the page's document or a same-origin
  * frame's) and the dashboard kit's floating layers (a popover, a menu, a
- * select, a tooltip, a hanging card: components/ui/anchored.svelte.ts).
+ * select, a tooltip: components/ui/anchored.svelte.ts).
  *
  * A name is given inline, after the element's own names, and every box's
  * name on one element is held here, so two boxes on it never write over

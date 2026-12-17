@@ -17,13 +17,8 @@
    */
   import PaneTabs from "#lib/cawco/workspace/PaneTabs.svelte";
   import type { LeafNode } from "#lib/cawco/workspace/workspace.svelte.js";
-  import { hangLayer } from "#lib/components/ui/hang-card/hang-layer.js";
   import { SESSIONS } from "./fleet";
   import PartFrame from "./PartFrame.svelte";
-
-  // The layer a tab's session card hangs in, as the shell provides it.
-  const uid = $props.id();
-  const layer = hangLayer(uid);
 
   const leaf: LeafNode = {
     id: "parts-tabs",
@@ -60,7 +55,6 @@
 <PartFrame>
   <div
     class="@container/leaf level-pane relative flex min-w-0 flex-col ground-here"
-    data-hang-layer={layer.id}
     data-slot="leaf"
     {@attach restOnSecond}
   >

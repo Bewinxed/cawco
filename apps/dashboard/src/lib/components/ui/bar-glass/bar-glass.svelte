@@ -1,25 +1,6 @@
-<script lang="ts" module>
-  import { createContext } from "svelte";
-
-  /**
-   * The glass a menu or popover opened from one of its items hangs from
-   * (BarMenu): the group's element, the side its foot flares to, and the
-   * card's word that it stands drawn out of the glass or has gone back, and
-   * whether it hangs from the glass's foot or rises out of its top
-   * (`rises`, a glass standing at the foot of its surface).
-   */
-  export interface GlassHold {
-    readonly flare: "start" | "end";
-    hung: (shown: boolean, rises: boolean) => void;
-    readonly node: HTMLElement | null;
-  }
-
-  export const [glassHold, setGlassHold] = createContext<GlassHold>();
-</script>
-
 <script lang="ts">
   /**
-   * The top bar's glass (GlassCard's surface brief, "The top bar's glass,
+   * The top bar's glass (bar-glass's surface brief, "The top bar's glass,
    * Caw's head and its cards"; its phone form, that brief's "The phone's
    * glass", the owner's pick in decisions/caw-phone-shape): one group on
    * the bar's control height, a capsule of the panel's glass holding the
@@ -29,15 +10,13 @@
    * screen's trailing edge, as the sidebar toggle's glyph stands from the
    * leading one: square on its trailing side and round on its leading one,
    * edged all round, its centre on the tabs' centre line as the toggle's
-   * glyph's is (on a page with no tabs, the line the two share), standing a
-   * neck (`--caw-neck`) clear of the row's floor.
+   * glyph's is (on a page with no tabs, the line the two share).
    *
    * Its form follows the shell, not the window: the phone form answers to
    * the `shell` container (`@max-desk/shell`, the shell's root, as wide as
    * the window), so a frame of any width draws the form its own width
    * would. It knows nothing of the stores: what it holds arrives as
-   * `children` (the bar's controls) and `head` (Caw's head), its states as
-   * props (`joined`, bar-glass). A host's own attributes land on the
+   * `children` (the bar's controls) and `head` (Caw's head). A host's own attributes land on the
    * glass's element: a primitive's list props (a tablist's role, its id and
    * ref, so the glass is the list and each segment one of its items), a
    * label, `data-` marks.
@@ -45,21 +24,12 @@
    * `form="group"` is the same capsule as a head's trailing group (The
    * Title Bars Follow Liquid Glass Rule: "Each group is one capsule of the
    * panel's glass … the top bar's trailing group its recipe"): the capsule
-   * and its items at every width, with no Caw tab; a card it hangs joins it
-   * as the bar's do, in the desk's form.
+   * and its items at every width, with no Caw tab.
    *
-   * While a card hangs from it (Caw's panel, the machines, Jump, Files:
-   * HangCard `glass`) the glass is one shape with the card (Caw's panel's surface brief, Caw's
-   * panel): its join takes the card's ground, solid at the glass's own
-   * step (`--ground-up` of the surface it stands on, the step every card
-   * hung from a glass stands at, theme.css `surface-step`), and its edge over its top, down its flanks and up a
-   * `radius-lg` flare at its leading foot, with no edge across the foot,
-   * fading in over `--duration-slow`
-   * and out over `--duration-base`; a card a key opened or shut changes it at
-   * once (motion/keyed lands it). On the phone the join runs on down through the neck, square
-   * on its trailing side, which goes straight on down into the card's.
+   * What opens from its items (a menu, a card) is the kit's own float on the
+   * item that opened it, and changes nothing here.
    */
-  import { type Snippet, untrack } from "svelte";
+  import type { Snippet } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
   import { provideGlide } from "#lib/components/ui/tooltip/glide.js";
   import GlideTip from "#lib/components/ui/tooltip/glide-tip.svelte";
@@ -69,8 +39,6 @@
     head,
     children,
     form = "bar",
-    flare = "start",
-    joined = false,
     ...attributes
   }: Omit<HTMLAttributes<HTMLDivElement>, "children" | "class"> & {
     /** Caw's head, last in the group, at the edge (the top bar's; a group has none). */
@@ -78,54 +46,18 @@
     /**
      * `bar`: the top bar's trailing group, Caw's tab under the shell's desk
      * line. `group`: the same capsule at every width, a head's floating
-     * group of bare symbols (a project's head), with no join and no tab.
+     * group of bare symbols (a project's head), with no tab.
      */
     form?: "bar" | "group" | "title";
-    /**
-     * The foot's side that flares into the card it hangs: `start` for a
-     * card that stands out past the glass's leading side (the bar's, a
-     * trailing group's), `end` for one past its trailing side (a leading
-     * title's).
-     */
-    flare?: "start" | "end";
     /** The bar's controls ahead of the head (Files, Jump, the machines). */
     children?: Snippet;
-    /** A card stands drawn out of the glass: the glass draws its join. */
-    joined?: boolean;
   } = $props();
 
   /*
    * `title`: a bar's title as a control (the artifact panel's): the HIG's
-   * title is plain text in the bar, so it draws no glass at rest; its card
-   * (BarMenu) hangs from it as from a group's glass, and while it stands
-   * drawn out the join is the title's whole ground, one shape with the card.
+   * title is plain text in the bar, so it draws no glass.
    */
 
-  let node = $state<HTMLElement | null>(null);
-  /** How many of its menus stand drawn out of it (BarMenu): one at a time, counted so a swap never drops the join between them. */
-  let hanging = $state(0);
-  /** The last card drawn out of it rises out of its top: its join is drawn upside down. Kept as it goes back, so the join fades out the way it stood. */
-  let risen = $state(false);
-  setGlassHold({
-    get node() {
-      return node;
-    },
-    get flare() {
-      return flare;
-    },
-    hung(shown, rises) {
-      // Told from a card's own effect: counted without that effect reading the count back.
-      untrack(() => {
-        hanging = Math.max(0, hanging + (shown ? 1 : -1));
-        if (shown) {
-          risen = rises;
-        }
-      });
-    },
-  });
-  const drawnOut = $derived(joined || hanging > 0);
-  /** The join stands on its head: a card from one of its menus rises out of its top (the `joined` card, Caw's, hangs). */
-  const joinRises = $derived(!joined && risen);
   /** Its items' one tooltip, gliding between them (glide.ts). */
   const glide = provideGlide();
 </script>
@@ -143,8 +75,7 @@
      Caw's fixed drawer is laid out in. The layer stands under every item
      (`before:-z-1` in the group's own stacking context, `isolate`): a kit
      button on a fine pointer is not positioned, and an absolute layer drawn
-     before it painted over it, leaving its glyph at a tenth of its ink. `--flare` is how far its leading
-     foot flares into the card (HangCard reads it). Caw, the phone group's
+     before it painted over it, leaving its glyph at a tenth of its ink. Caw, the phone group's
      one item, is the glass's whole box there. -->
 <div
   {...attributes}
@@ -158,49 +89,14 @@
     // (`--bar-room`: centred in the bar on a desk, `--tools-top` down on a
     // phone), where a counted item's badge stops its lift (BarItem).
     form === "bar" &&
-      "[--bar-room:var(--spacing-top-bar-glass)] @max-desk/shell:[--bar-room:var(--tools-top)] @max-desk/shell:self-start @max-desk/shell:h-control-sm @max-desk/shell:mt-tools-top @max-desk/shell:p-0 @max-desk/shell:rounded-tools-round @max-desk/shell:rounded-e-none @max-desk/shell:caw-neck-(--tools-neck) @max-desk/shell:[&_[data-bar-item]]:rounded-e-none @max-desk/shell:[&_[data-bar-item]]:w-control-sm @max-desk/shell:[&_[data-bar-item]]:min-w-control-sm @max-desk/shell:[&_[data-bar-item]]:h-control-sm",
+      "[--bar-room:var(--spacing-top-bar-glass)] @max-desk/shell:[--bar-room:var(--tools-top)] @max-desk/shell:self-start @max-desk/shell:h-control-sm @max-desk/shell:mt-tools-top @max-desk/shell:p-0 @max-desk/shell:rounded-tools-round @max-desk/shell:rounded-e-none @max-desk/shell:[&_[data-bar-item]]:rounded-e-none @max-desk/shell:[&_[data-bar-item]]:w-control-sm @max-desk/shell:[&_[data-bar-item]]:min-w-control-sm @max-desk/shell:[&_[data-bar-item]]:h-control-sm",
   ]}
-  bind:this={node}
   {@attach (glass) => (form === "title" ? undefined : placeItems(glass))}
   data-bar-group={form === "bar" ? "" : undefined}
   data-glass={form === "title" ? undefined : ""}
-  data-flare={flare}
-  data-joined={drawnOut ? "" : undefined}
-  style:--flare="var(--radius-lg)"
   style:--tools-top={"var(--spacing-bar-glass-tools-top)"}
   style:--tools-round="var(--spacing-bar-glass-tools-round)"
-  style:--tools-neck={"var(--spacing-bar-glass-tools-neck)"}
 >
-  <!-- The join: a layer one flare wider than the glass on its leading side
-       and 1px under its foot, into the card's top edge. The layer is the
-       edge's ink in the outline (`--join-edge`), its `::before` the surface
-       1px inside it (`clip-join`), so the edge runs up the flare, both
-       flanks and over the top. Its top corners are the pill's end (`--r`).
-       A head's group draws it too, for the card it hangs (a design graph's
-       view); only the bar's takes the phone's tab form. Under a card that
-       rises out of the glass's top the same layer is turned upside down,
-       1px over its top instead: over its foot, up its flanks and down a
-       flare at its top into the card's foot. Its surface is the glass's own
-       step drawn solid, one above the surface the glass stands on (its
-       `glass-ground` is that step see-through), the step every card hung
-       from it stands at (theme.css `surface-step`). -->
-  <span
-    data-slot="join"
-    aria-hidden="true"
-    class={[
-      "absolute pointer-events-none opacity-0 bg-ui-2 clip-path-(--join-edge) transition-[opacity] duration-(--duration-base) ease-out [--r:var(--glass-round)] group-data-joined/tools:opacity-100 group-data-joined/tools:duration-(--duration-slow) before:absolute before:inset-0 before:ground-above before:clip-join",
-      flare === "start" ? "-start-3 end-0" : "start-0 -end-3 -scale-x-100",
-      joinRises
-        ? "-inset-bs-px inset-be-0 -scale-y-100"
-        : "inset-bs-0 -inset-be-px",
-      form === "bar" &&
-        "@max-desk/shell:-inset-be-caw-neck @max-desk/shell:[--r:var(--tools-round)] @max-desk/shell:clip-path-(--join-edge-phone) @max-desk/shell:before:clip-join-phone",
-    ]}
-    style:--f="var(--flare)"
-    style:--h="var(--spacing-join-h)"
-    style:--join-edge={"shape(from 0 var(--h), arc to var(--f) calc(var(--h) - var(--f)) of var(--f) ccw, line to var(--f) var(--r), arc to calc(var(--f) + var(--r)) 0 of var(--r) cw, line to calc(100% - var(--r)) 0, arc to 100% var(--r) of var(--r) cw, line to 100% 100%, line to 0 100%, close)"}
-    style:--join-edge-phone={"shape(from 0 var(--h), arc to var(--f) calc(var(--h) - var(--f)) of var(--f) ccw, line to var(--f) var(--r), arc to calc(var(--f) + var(--r)) 0 of var(--r) cw, line to 100% 0, line to 100% 100%, line to 0 100%, close)"}
-  ></span>
   {@render children?.()}
   {@render head?.()}
 </div>

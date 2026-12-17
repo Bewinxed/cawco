@@ -1,9 +1,7 @@
 /**
  * The Comments card (Component Story Format 3, live components): the real
- * CommentsCard hung open from a side card's head glass (comments-card-frame),
- * down to the side card's foot, with stand-in comments and no store read.
- * The card stands at the glass's level and draws its fill, and the glass
- * draws its join solid at that level while the card hangs.
+ * CommentsCard open from a side card's head glass (comments-card-frame), with
+ * stand-in comments and no store read.
  */
 import CommentsCardFrame from "./comments-card-frame.svelte";
 
@@ -29,5 +27,11 @@ export default {
   },
 };
 
-/** Open on a desk: the card hung from the head's Comments item. */
+/** Open on a desk, under the head's Comments item. */
 export const Open = { parameters: { viewport: 1440 } };
+
+/** A comment's thread open beside the list. */
+export const ThreadOpen = {
+  args: { threaded: true },
+  parameters: { viewport: 1440 },
+};

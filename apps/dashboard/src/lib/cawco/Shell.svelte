@@ -25,7 +25,6 @@
   import { BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { buttonVariants } from "#lib/components/ui/button/index.js";
   import { stepVariants } from "#lib/components/ui/elevated/index.js";
-  import { hangLayer } from "#lib/components/ui/hang-card/hang-layer.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
@@ -61,7 +60,6 @@
   } from "#lib/platform/prefs.js";
   import OwnRoot from "#lib/platform/served-root/OwnRoot.svelte";
   import { claimServed } from "#lib/platform/served-root/served-root.js";
-  import { theme } from "#lib/theme.svelte.js";
   import { fieldKeeps } from "#lib/utils/typing.js";
   import { browser } from "$app/env";
   import { goto, onNavigate } from "$app/navigation";
@@ -69,13 +67,12 @@
   import type { RouteId } from "$app/types";
   import { firstRender } from "../platform/first-render.svelte";
   import { keyboardOverlap } from "../platform/keyboard-overlap";
-  import { hangShadow } from "../platform/motion/hung-shadow";
   import { landKey } from "../platform/motion/keyed.svelte";
   import { hold } from "../platform/page-marks";
   import { raisesKeyboard } from "../platform/raises-keyboard";
   import { screenLine } from "../platform/screen-line.svelte";
   import { store, stored } from "../platform/storage";
-  import { barGlass, type GlassCard as GlassFace } from "./bar-glass.svelte";
+  import { barGlass, focusedOpener, type ShellCard } from "./bar-glass.svelte";
   import CawColumn from "./CawColumn.svelte";
   import { cawPanel } from "./caw-panel.svelte";
   import { SECTIONS } from "./config/sections";
@@ -85,9 +82,7 @@
   import DeskRail from "./DeskRail.svelte";
   import EdgePull from "./EdgePull.svelte";
   import { findIn } from "./find/conversation-find.svelte";
-  import GlassCard from "./GlassCard.svelte";
   import HubBand from "./HubBand.svelte";
-  import { deviceRatio } from "./home/device-ratio.svelte";
   import { peekBeside } from "./home/peek.svelte";
   import { guardDrops } from "./internal-drag";
   import NeedsCaw from "./NeedsCaw.svelte";
@@ -96,6 +91,7 @@
   import RegionBoundary from "./RegionBoundary.svelte";
   import { RAIL_STAGES } from "./rail-build.svelte";
   import SessionSurface from "./SessionSurface.svelte";
+  import ShellCards from "./ShellCards.svelte";
   import Sidebar from "./Sidebar.svelte";
   import { sessionLabel } from "./session-name";
   import { sideToggles } from "./session-side/side-state.svelte";
@@ -121,13 +117,6 @@
           ? S
           : ""
       : never;
-
-  /**
-   * The layer the hanging cards stand in: the glass's card and the session
-   * card (hang-layer). One Shell to a page, so its name is its own, and the
-   * ids the page's components take ($props.id) stay as they were.
-   */
-  const hangLayerOf = hangLayer("shell");
 
   /**
    * The default width is the `--spacing-rail` token, 65 steps (the reader's
@@ -184,15 +173,15 @@
   /** The sidebar toggle: what invokes the phone's sheet. */
   let burger = $state<HTMLElement | null>(null);
   /**
-   * A glass card opened from inside the phone's sheet: the sheet closes as
+   * A card opened from inside the phone's sheet: the sheet closes as
    * the card opens, taking the field that invoked it, so the card is handed
    * what invoked the sheet, the burger, to give the focus back to (bar-glass
    * `invoker`, WAI-ARIA APG's dialog pattern).
    */
-  function fromSheet(card: GlassFace) {
+  function fromSheet(card: ShellCard) {
     barGlass.invoker = burger;
     railOpen = false;
-    barGlass.open = card;
+    barGlass.show(card, null);
   }
 
   /**
@@ -610,9 +599,10 @@
       case "new-session":
         newSession();
         return true;
-      // ⌘K opens and closes Jump (GlassCard's surface brief, on the glass's cards).
+      // ⌘K opens and closes Jump, from the composer or the search control he
+      // is on, else in the screen's middle.
       case "jump":
-        barGlass.toggle("jump");
+        barGlass.toggle("jump", focusedOpener());
         return true;
       // Split the focused group, putting the conversation in front into the
       // new half. `mod+\` is the binding VS Code uses for exactly this, and
@@ -1078,39 +1068,6 @@
   });
 
   /**
-   * The shadow of every card hanging from the glass (HangCard `glass`),
-   * drawn ahead of any press (motion/hung-shadow): a picture of
-   * the ladder's float shadow where the page stands (tokens.css
-   * `--float-shadow`, a level-2 float's) round its
-   * corners, the glass's trailing flank
-   * square (HangCard's `glass` recipe), drawn again for a new scheme or
-   * device ratio. Drawn in the first frame after the page hydrated, among
-   * the frame's own style: run as the page hydrated, its style reads laid
-   * the whole page out in the middle of it (32ms at 1x); left for the page
-   * to go idle, a card opened before then hung with no shadow.
-   */
-  $effect(() => {
-    // biome-ignore lint/complexity/noVoid: read-only dependencies
-    void [theme.resolved, deviceRatio.current];
-    const frame = requestAnimationFrame(() => {
-      const corner = Number.parseFloat(
-        getComputedStyle(document.documentElement).getPropertyValue(
-          "--radius-lg"
-        )
-      );
-      hangShadow("[data-glass-card]", "--float-shadow", [
-        corner,
-        0,
-        corner,
-        corner,
-      ]).catch((error: unknown) => {
-        console.error("The glass's card shadow did not draw", error);
-      });
-    });
-    return () => cancelAnimationFrame(frame);
-  });
-
-  /**
    * The sheet's own open state, published for the clocks under it: an elapsed
    * label nobody can see does not tick or morph (motion/clock). It is the state
    * the `Sheet.Root` below already binds, read by the clocks rather than kept
@@ -1450,7 +1407,7 @@
   $effect(() => {
     if (railed === false && barGlass.open === "machines") {
       untrack(() => {
-        barGlass.open = null;
+        barGlass.shut();
         railOpen = true;
       });
     }
@@ -1645,7 +1602,7 @@
     data-under-drawer={underSides?.drawer || undefined}
     data-under-upright={underSides?.upright || undefined}
     {@attach keyboardOverlap}
-    class="@container/shell hang-layer-screen fixed inset-x-0 top-0 flex flex-col h-dvh ground-here overflow-hidden under:head-fade-scope"
+    class="@container/shell fixed inset-x-0 top-0 flex flex-col h-dvh ground-here overflow-hidden under:head-fade-scope"
   >
     <!-- The bar: the comp's height (`--spacing-top-bar`, so what floats under
          it lands under it); hosted tabs stand on its floor. The
@@ -2022,8 +1979,8 @@
             }
           }
         >
-          <!-- Closed by its search field, the focus stays in the Jump palette
-             it opened, which hangs from the bar's glass; closed by New
+          <!-- Closed by its search field, the focus stays in the Jump it
+             opened, in the screen's middle; closed by New
              Session rising from it, the focus is the form's, which puts it in
              the prompt in the same press. Given back to the burger first, a
              field's keyboard was put away and raised again under the sheet
@@ -2222,25 +2179,9 @@
     {/if}
   </div>
 
-  <!-- The hanging cards' layer (hang-layer): the glass's one card (Caw's
-       panel, the machines or Jump; bar-glass), drawn in it; the
-       session card stands where its tab opens it (PaneTabs), in this
-       shell's container (`hang-layer-screen` says its height there). They
-       take their form from a `shell` container as the glass does (HangCard
-       `@max-desk/shell`, `@max-phone/shell`, `100cqi`): this layer, as wide
-       as the shell above, its height the window's (`--shell-h`). Not inside
-       the shell itself: a container is a stacking context, so a held toast
-       or a sheet on the page's own layers would stand over a card there;
-       here they stand on the hang layer, over those and under every
-       floating surface, so a list opened from a card stands over it and over
-       the session card's outline (hang-outline), at the window's origin, so
-       their place is the window's. -->
-  <div
-    class="@container/shell hang-layer-screen fixed inset-x-0 top-0 z-(--layer-hang)"
-    data-hang-layer={hangLayerOf.id}
-  >
-    <GlassCard />
-  </div>
+  <!-- Caw's panel on a phone, the machines and Jump (bar-glass), each a
+       float from the control that opened it. -->
+  <ShellCards />
   <!-- One Add machine window for every entry that adds one, and every
        install's row that opens it again (connect/installs.svelte.ts). -->
   <ConnectWindow />
