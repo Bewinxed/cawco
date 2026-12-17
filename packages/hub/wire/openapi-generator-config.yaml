@@ -110,6 +110,7 @@ typeOverrides:
     HarnessKind: OpenEnums.HarnessKind
     HarnessNoteKind: OpenEnums.HarnessNoteKind
     HarnessReportRefused: OpenEnums.HarnessReportRefused
+    HeldForPlaceNeed: OpenEnums.HeldForPlaceNeed
     HeldReasonBy: OpenEnums.HeldReasonBy
     HomeCredentialKind: OpenEnums.HomeCredentialKind
     HomeCredentialStore: OpenEnums.HomeCredentialStore
@@ -173,7 +174,9 @@ typeOverrides:
     PhoneDoneAction: OpenEnums.PhoneDoneAction
     PhoneDoneDecidedBy: OpenEnums.PhoneDoneDecidedBy
     PinResolvedBy: OpenEnums.PinResolvedBy
+    PlaceHold: OpenEnums.PlaceHold
     PlaceKind: OpenEnums.PlaceKind
+    PlaceReason: OpenEnums.PlaceReason
     PlacementStrategy: OpenEnums.PlacementStrategy
     PlacesHeard: OpenEnums.PlacesHeard
     PlanEditKind: OpenEnums.PlanEditKind

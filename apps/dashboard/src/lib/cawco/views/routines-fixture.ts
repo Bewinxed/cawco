@@ -49,6 +49,7 @@ const run = (
     instanceId: null,
     outcome,
     output,
+    place: null,
     reason: null,
     slot: String(startedAt),
     startedAt,

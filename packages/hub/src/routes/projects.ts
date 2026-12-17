@@ -47,6 +47,7 @@ export const projectRoutes = ({
   projectEdits,
   projectConnect,
   projectLocate,
+  projectNewFolder,
   projectMoved,
   projectOut,
   projectStops,
@@ -65,6 +66,7 @@ export const projectRoutes = ({
   | "projectEdits"
   | "projectConnect"
   | "projectLocate"
+  | "projectNewFolder"
   | "projectMoved"
   | "projectOut"
   | "projectStops"
@@ -79,8 +81,8 @@ export const projectRoutes = ({
     // One repository is one project: a folder whose remote a project
     // already has joins it as a checkout place (`placeAdded`), and the
     // answer is that project, not a second one. `place` is the folder asked
-    // about. With no folder (New project: its checkout is picked once it is
-    // set up) its one place is its folder on the hub. `template` is the one
+    // about. With no folder (New project) the person is asked for one on
+    // its board and as work waits for one (place-question.ts). `template` is the one
     // tapped, kept as tapped and written by nothing until the setup page is
     // sent; made with Caw, its conversation starts with `prompt`, the
     // person's words alone, and carries on starting after the answer. A
@@ -420,6 +422,32 @@ export const projectRoutes = ({
         projectMoved(params.id, [], false);
         return discarded;
       }
+    )
+    // New folder (project-new-folder.ts): what making one of the project's
+    // on a machine would copy there, before anything runs, and the making.
+    // `approved` is the yes its preview asked for.
+    .post(
+      "/api/projects/:id/places/new/preview",
+      { body: t.Object({ machineId: t.String(), path: t.String() }) },
+      ({ params, body }) =>
+        projectNewFolder.preview(params.id, body.machineId, body.path)
+    )
+    .post(
+      "/api/projects/:id/places/new",
+      {
+        body: t.Object({
+          machineId: t.String(),
+          path: t.String(),
+          approved: t.Optional(t.String()),
+        }),
+      },
+      ({ params, body }) =>
+        projectNewFolder.make(
+          params.id,
+          body.machineId,
+          body.path,
+          body.approved
+        )
     )
     // Connect existing folder (project-connect.ts): what connecting a folder
     // would do, read from its machine, before anything runs.

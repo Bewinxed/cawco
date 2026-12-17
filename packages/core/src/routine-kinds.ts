@@ -1,3 +1,5 @@
+import type { PickedPlace } from "./work-place";
+
 /** Every {@link RoutineTarget}. */
 export const ROUTINE_TARGETS = [
   "delegate",
@@ -185,6 +187,8 @@ export interface RoutineRunView {
   instanceId: string | null;
   outcome: RoutineOutcome | null;
   output: string | null;
+  /** The folder its session runs in, and why that one; null for a run whose folder no rule picked. */
+  place: PickedPlace | null;
   reason: string | null;
   slot: string;
   startedAt: number;

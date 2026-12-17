@@ -6,10 +6,10 @@
  * is a Mac (Xcode, iOS builds, simulators), `linux` a Linux machine.
  *
  * The task's own `runs_on:` wins, else its project's (dispatch settings),
- * else neither is set and an attempt starts where it always did. One that
+ * else neither is set and the folder is picked by what the work needs. One that
  * is set starts only on a machine it names that is online and has a
- * checkout of the project; with none, the start is refused with a sentence
- * saying what it needs, and nothing is placed elsewhere.
+ * folder of the project; with none, it waits, the person is asked for one
+ * (work-place.ts), and nothing is placed elsewhere.
  */
 
 import { keysOf } from "@cawco/core/keys-of";
@@ -24,12 +24,6 @@ const CAPABILITY_OS: Record<RunsOnCapability, string> = {
   linux: "linux",
 };
 const RUNS_ON_CAPABILITIES = keysOf(CAPABILITY_OS);
-
-/** What a capability needs, in a sentence's words. */
-const CAPABILITY_WORDS: Record<RunsOnCapability, string> = {
-  apple: "a Mac",
-  linux: "a Linux machine",
-};
 
 /** What placement reads of a machine: the agents table's row. */
 export interface PlacedMachine {
@@ -72,12 +66,6 @@ export const machineNamed = <M extends PlacedMachine>(
   isCapability(name.trim())
     ? undefined
     : machines.find((machine) => fits(name.trim(), machine));
-
-/** What `runsOn` needs, in a sentence's words: `a Mac (apple)`, `the machine build-box`. */
-export const runsOnWords = (runsOn: string): string =>
-  isCapability(runsOn)
-    ? `${CAPABILITY_WORDS[runsOn]} (${runsOn})`
-    : `the machine ${runsOn}`;
 
 /**
  * A `runs_on` value as written: trimmed, and checked against the fleet.

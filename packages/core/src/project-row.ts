@@ -78,6 +78,10 @@ export interface ProjectRow {
   /** What an issue or comment from an outsider does (hub outsiders.ts): held in Needs you, or a session started. */
   outsiders: OutsiderRule;
   places: ProjectPlace[];
-  /** Its primary checkout's id; null while it has none (a New project before its place is picked). */
+  /** Its primary checkout's id; null while it has none: the person is asked where its work runs (hub place-question.ts). */
   primaryPlaceId: string | null;
+  /** The machine of {@link suggestedPath}. */
+  suggestedMachineId?: string | null;
+  /** A folder a session suggested for a project that has none, which the person adds or not; null when none was. */
+  suggestedPath?: string | null;
 }

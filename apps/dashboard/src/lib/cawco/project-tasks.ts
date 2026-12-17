@@ -177,6 +177,8 @@ export interface TaskView extends TaskFlags, TaskTimes, TaskReviewRead {
   rank: string | null;
   /** What its newest finished attempt handed back; null until one has. */
   result: TaskResult | null;
+  /** The machine its sessions run on, or a kind of one (`apple`, `linux`), as the file says; null: any that fits. */
+  runsOn: string | null;
   /** The body's other `## ` sections, as written. */
   sections: { heading: string; text: string }[];
   stage: string;
@@ -202,6 +204,8 @@ export interface TaskPatch {
   /** Fields a task file does not know, each set, or taken out with "". */
   fields?: Record<string, string | string[]>;
   labels?: string[];
+  /** The machine its sessions run on; null: any that fits. */
+  runsOn?: string | null;
   title?: string;
 }
 

@@ -15,6 +15,7 @@ import {
   asc,
   desc,
   eq,
+  getTableColumns,
   gte,
   inArray,
   isNotNull,
@@ -270,7 +271,12 @@ export type WorkItemChange = Partial<
  * the cards and pins it was dispatched on ({@link workItemWaits}), in the
  * order kept; what of them did not read is its `waitsUnread`.
  */
-export type WorkItemAttempt = WorkItemRow & { waitedOn: WaitWitness[] };
+export type WorkItemAttempt = WorkItemRow & {
+  /** The folder its workspace was cut from, and its machine. */
+  placeMachineId: string;
+  placePath: string;
+  waitedOn: WaitWitness[];
+};
 
 /** A landing's columns on its work item, the record it replaces cleared. */
 const landedColumns = (landed: WorkLanding) => ({
@@ -431,9 +437,19 @@ export interface WorkRowsDb {
   readonly queueTaskStart: (
     row: Omit<
       QueuedTaskStartRow,
-      "asked" | "askedUnread" | "queuedAt" | "retry" | "why"
+      | "asked"
+      | "askedUnread"
+      | "placeNeed"
+      | "placeRunsOn"
+      | "queuedAt"
+      | "retry"
+      | "why"
     > & {
       asked?: QueuedTaskStartRow["asked"];
+      placeNeed?: QueuedTaskStartRow["placeNeed"];
+      placeRunsOn?: QueuedTaskStartRow["placeRunsOn"];
+      /** When it was first queued, for one queued again as it was; now otherwise. */
+      queuedAt?: Date;
       retry?: boolean;
       why?: QueuedTaskStartRow["why"];
     }
@@ -551,8 +567,13 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
       // verifier (core triggers.ts `verifierParentId`) is no attempt: it
       // never blocks the real attempt's end from moving its task.
       const items = db
-        .select()
+        .select({
+          ...getTableColumns(workItems),
+          placeMachineId: workspaces.machineId,
+          placePath: workspaces.repoRoot,
+        })
         .from(workItems)
+        .innerJoin(workspaces, eq(workspaces.id, workItems.workspaceId))
         .where(
           and(
             eq(workItems.projectId, projectId),
@@ -618,7 +639,9 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
             origin: row.origin,
             asked: row.asked ?? null,
             askedUnread: null,
-            queuedAt: new Date(),
+            placeNeed: row.placeNeed ?? null,
+            placeRunsOn: row.placeRunsOn ?? null,
+            queuedAt: row.queuedAt ?? new Date(),
           },
         })
         .returning()

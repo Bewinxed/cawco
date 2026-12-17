@@ -29,6 +29,7 @@ import type {
 import type { WaitKind } from "./wait-targets";
 import type { taskLinkWords } from "./words/task-links";
 import type { WorkItemState } from "./work-items";
+import type { PickedPlace } from "./work-place";
 
 /** One card or pin an attempt was dispatched on, and the value it settled with (`workItems.waitedOn`). */
 export interface WaitWitness {
@@ -138,6 +139,8 @@ export interface TaskAttempt {
   headline: string | null;
   /** The session running it. */
   instanceId: string;
+  /** The folder it runs in, and why that one; null for one whose folder no rule picked. */
+  place: PickedPlace | null;
   /** What its session handed in (`task_result`); null while it has not. */
   result: AttemptResult | null;
   /** When it was filed, ms epoch. */

@@ -1242,7 +1242,9 @@ const checkOut = async (
       );
     }
   }
-  if (request.lfs) {
+  // A copy of the saved code (hub moves.ts `startSaved`) has no source to
+  // say it holds large files: the clone itself does.
+  if (request.lfs || (await lfsOf(clone, snapshot.commit)).files > 0) {
     await must(
       run,
       clone,

@@ -315,9 +315,11 @@ export const createProjectOffers = (deps: ProjectOffersDeps) => {
     /**
      * "Create project": the project from the session's machine and folder (or
      * the one that already has its repository), and the session and its
-     * delegates in it.
+     * delegates in it. Asked by the session itself (`project_from_session`,
+     * `bySession`), its folder is only suggested for the project's work: the
+     * person adds it (project-joining.ts).
      */
-    async accept(instanceId: string) {
+    async accept(instanceId: string, by: "person" | "session") {
       const row = answerable(instanceId);
       if (row instanceof ElysiaStatus) {
         return row;
@@ -330,6 +332,7 @@ export const createProjectOffers = (deps: ProjectOffersDeps) => {
         name: leafOf(row.cwd),
         checkout: { machineId: row.machineId, cwd: row.cwd },
         caw: true,
+        ...(by === "session" ? { bySession: true } : {}),
       });
       if ("response" in made) {
         return problem(made.status, {
@@ -380,7 +383,7 @@ export const projectOfferRoutes = (offers: ProjectOffers) =>
       ({ params }) => offers.dismiss(params.instanceId) ?? { ok: true }
     )
     .post("/api/project-offers/:instanceId/accept", ({ params }) =>
-      offers.accept(params.instanceId)
+      offers.accept(params.instanceId, "person")
     );
 
 /** The MCP tool's name: Caw proposes it in conversation, and you say yes. */
@@ -396,7 +399,7 @@ export const projectFromSessionTool = (
 ) =>
   tool(
     PROJECT_FROM_SESSION,
-    "Makes this session a project: its machine and folder become the project's place, or it joins the project that already has this repository, and this session and its delegates move into it. " +
+    "Makes this session a project, its folder suggested to the person for the project's work, or it joins the project that already has this repository, and this session and its delegates move into it. " +
       "Use it once the operator says yes to your offer, made in conversation when the work has outgrown one session (it runs for days, starts delegates, leaves follow-ups).",
     {
       confirm: z

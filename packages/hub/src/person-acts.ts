@@ -17,6 +17,8 @@
  * - pairing and the person's devices;
  * - sign-ins: accounts, connections, MCP servers, tools, OpenRouter,
  *   GitHub's CLI, and the keys they keep;
+ * - where a project's work lives: a folder connected, made, copied or
+ *   pointed at for it, and a project made with one;
  * - passkeys, and a browser's take-over, hand-back and forgotten sign-ins;
  * - install codes, and the person's preview pass (an agent's is its own,
  *   from `artifact_browse`).
@@ -53,7 +55,21 @@ const INSTALL = "An install and its one-time code are the person's alone.";
 const PREVIEW_PASS =
   "The person's preview pass is theirs alone: an agent opens a preview at the address artifact_browse answers.";
 
+const PLACE =
+  "Where a project's work lives is the person's alone to say: an agent suggests a folder with project_create, and the person adds it.";
+
 const PERSON_ACTS: readonly PersonAct[] = [
+  { method: "POST", path: /^\/api\/projects$/u, words: PLACE },
+  {
+    method: "POST",
+    path: /^\/api\/projects\/[^/]+\/(?:places|moves|place)(?:\/.*)?$/u,
+    words: PLACE,
+  },
+  {
+    method: "POST",
+    path: /^\/api\/project-offers\/[^/]+\/accept$/u,
+    words: PLACE,
+  },
   {
     method: "*",
     path: /^\/api\/actions\/[^/]+\/(?:approve|deny)$/u,

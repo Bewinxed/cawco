@@ -4413,6 +4413,59 @@ public enum OpenEnums {
         }
     }
 
+    /// `#/components/schemas/HeldForPlaceNeed`.
+    public enum HeldForPlaceNeed: OpenEnum {
+        case apple
+        case browser
+        case containers
+        case linux
+        case office
+        case power
+        case signedIn
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "apple": self = .apple
+            case "browser": self = .browser
+            case "containers": self = .containers
+            case "linux": self = .linux
+            case "office": self = .office
+            case "power": self = .power
+            case "signed-in": self = .signedIn
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .apple: "apple"
+            case .browser: "browser"
+            case .containers: "containers"
+            case .linux: "linux"
+            case .office: "office"
+            case .power: "power"
+            case .signedIn: "signed-in"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.apple, .browser, .containers, .linux, .office, .power, .signedIn]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
     /// `#/components/schemas/HeldReasonBy`.
     public enum HeldReasonBy: OpenEnum {
         case project
@@ -7197,6 +7250,50 @@ public enum OpenEnums {
         }
     }
 
+    /// `#/components/schemas/PlaceHold`.
+    public enum PlaceHold: OpenEnum {
+        case away
+        case gone
+        case none
+        case unfit
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "away": self = .away
+            case "gone": self = .gone
+            case "none": self = .none
+            case "unfit": self = .unfit
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .away: "away"
+            case .gone: "gone"
+            case .none: "none"
+            case .unfit: "unfit"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.away, .gone, .none, .unfit]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
     /// `#/components/schemas/PlaceKind`.
     public enum PlaceKind: OpenEnum {
         case checkout
@@ -7225,6 +7322,59 @@ public enum OpenEnums {
         }
 
         public static let allCases: [Self] = [.checkout, .hub]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
+    /// `#/components/schemas/PlaceReason`.
+    public enum PlaceReason: OpenEnum {
+        case account
+        case first
+        case main
+        case named
+        case near
+        case need
+        case only
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "account": self = .account
+            case "first": self = .first
+            case "main": self = .main
+            case "named": self = .named
+            case "near": self = .near
+            case "need": self = .need
+            case "only": self = .only
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .account: "account"
+            case .first: "first"
+            case .main: "main"
+            case .named: "named"
+            case .near: "near"
+            case .need: "need"
+            case .only: "only"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.account, .first, .main, .named, .near, .need, .only]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)

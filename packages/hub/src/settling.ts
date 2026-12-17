@@ -66,6 +66,7 @@ import type {
   Settler,
   Signing,
 } from "./settling-answers";
+import { isPlaceCard } from "./setup";
 import type { TriggerEvent } from "./trigger-event";
 import type { Routed as TriggerRouted } from "./triggers";
 
@@ -301,7 +302,11 @@ export const createSettling = (deps: SettlingDeps) => {
     if (table instanceof ElysiaStatus) {
       return table;
     }
-    const id = card.kind ? table.routes[card.kind] : undefined;
+    // Where a project's work runs is the person's, whatever kind it is filed under.
+    const id =
+      card.kind && !isPlaceCard(row, card.id)
+        ? table.routes[card.kind]
+        : undefined;
     const routed: Routed & { problems: string[] } = {
       member: (id && memberOf(fleet, id)) || BUILT_IN.you,
       where: row.projectId ? "project" : "fleet",

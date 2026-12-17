@@ -42,6 +42,11 @@ export const delegateWaitWords = {
     short: `paused until ${clock}`,
     words: paused,
   }),
+  /** Queued: no folder of its project can take it, and the person is asked for one. */
+  place: {
+    short: "needs a folder",
+    words: "waiting for a folder to work in",
+  } satisfies WaitWords,
   /** Queued, and its kept request does not read: it never starts. */
   unread: {
     short: "can't start",

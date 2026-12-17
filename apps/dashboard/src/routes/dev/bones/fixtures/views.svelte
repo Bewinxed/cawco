@@ -23,6 +23,7 @@
     instanceId: null,
     outcome: "delivered",
     output: "Proposed folding two lines of decisions.md.",
+    place: null,
     reason: null,
     slot: String(NOW - ago),
     startedAt: NOW - ago,

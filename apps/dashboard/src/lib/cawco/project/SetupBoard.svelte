@@ -15,7 +15,7 @@
    */
   import type { PermissionResult } from "@cawco/core/session-messages";
   import { setupWords } from "@cawco/core/words/onboarding";
-  import { tick } from "svelte";
+  import { type Snippet, tick } from "svelte";
   import type { SetupDelegate, Stage } from "#lib/cawco/project/setup-stage.js";
   import { QUESTION_KEYS } from "#lib/cawco/question.js";
   import RowFault from "#lib/cawco/RowFault.svelte";
@@ -37,6 +37,7 @@
     asks,
     cards = [],
     pageHref = null,
+    place,
     onBoard,
     sending,
     problem,
@@ -59,6 +60,8 @@
     cards?: string[];
     /** The setup page in the project's Decisions at the first of those cards, where they are answered (a link naming no card lands on this board). */
     pageHref?: string | null;
+    /** Where the project's work runs, asked of the person (PlaceQuestion); none once it has a folder. */
+    place?: Snippet;
     /** The board draws his questions (a desk); else his composer does. */
     onBoard: boolean;
     sending: boolean;
@@ -145,7 +148,9 @@
     onanswer={answerCaw}
     {onsetup}
     {onstages}
-    questions={(onBoard && asks.length > 0) || (also.length > 0 && pageHref)
+    questions={place ||
+    (onBoard && asks.length > 0) ||
+    (also.length > 0 && pageHref)
       ? overDraft
       : undefined}
     {sending}
@@ -165,7 +170,8 @@
 </div>
 
 <!-- Over the draft's stages: what else his page asks, with the way to it,
-     then on a desk his questions. -->
+     then on a desk his questions, then where the work runs, at every width:
+     it is the project's to ask, not his, and his composer never holds it. -->
 {#snippet overDraft()}
   {#if also.length > 0 && pageHref}
     <p
@@ -181,6 +187,7 @@
   {#if onBoard && asks.length > 0}
     {@render boardAsks()}
   {/if}
+  {@render place?.()}
 {/snippet}
 
 <!-- His questions on the board, above the draft's stages, each answered

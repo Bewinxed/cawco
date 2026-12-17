@@ -32,6 +32,7 @@ import { HARNESS_BLOCK_TYPES } from "@cawco/core/session-messages";
 import { STAGE_TOOLCHAINS } from "@cawco/core/stage";
 import { STAGE_KINDS, TASK_MOVERS } from "@cawco/core/views";
 import { WORK_ITEM_STATES } from "@cawco/core/work-items";
+import { PLACE_REASONS, WORK_NEEDS } from "@cawco/core/work-place";
 import { LINK_KINDS, PROVIDER_IDS } from "@cawco/providers/provider";
 import { z } from "zod";
 
@@ -1687,6 +1688,27 @@ const ThreadEntryShape = /* @__PURE__ */ builtOnUse(() =>
 export const ThreadEntrySchema = ThreadEntryShape;
 export type ThreadEntryOutput = z.output<typeof ThreadEntryShape>;
 
+const WorkNeedShape = /* @__PURE__ */ builtOnUse(() => z.enum(WORK_NEEDS));
+export type WorkNeedOutput = z.output<typeof WorkNeedShape>;
+
+const PlaceReasonShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(PLACE_REASONS)
+);
+export type PlaceReasonOutput = z.output<typeof PlaceReasonShape>;
+
+const PlaceWhyShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    need: WorkNeedShape.unwrap().nullable(),
+    reason: PlaceReasonShape.unwrap(),
+  })
+);
+export type PlaceWhyOutput = z.output<typeof PlaceWhyShape>;
+
+const PickedPlaceShape = /* @__PURE__ */ builtOnUse(() =>
+  PlaceWhyShape.unwrap().extend({ machineId: z.string(), path: z.string() })
+);
+export type PickedPlaceOutput = z.output<typeof PickedPlaceShape>;
+
 const ArtifactBaseShape = /* @__PURE__ */ builtOnUse(() =>
   z.object({ name: z.string().optional(), primary: z.boolean().optional() })
 );
@@ -1736,6 +1758,7 @@ const TaskAttemptShape = /* @__PURE__ */ builtOnUse(() =>
     endedHow: z.string().nullable(),
     headline: z.string().nullable(),
     instanceId: z.string(),
+    place: PickedPlaceShape.unwrap().nullable(),
     result: AttemptResultShape.unwrap().nullable(),
     startedAt: z.number(),
     state: WorkItemStateShape.unwrap(),
@@ -1807,6 +1830,7 @@ const RoutineRunViewShape = /* @__PURE__ */ builtOnUse(() =>
     instanceId: z.string().nullable(),
     outcome: RoutineOutcomeShape.unwrap().nullable(),
     output: z.string().nullable(),
+    place: PickedPlaceShape.unwrap().nullable(),
     reason: z.string().nullable(),
     slot: z.string(),
     startedAt: z.number(),

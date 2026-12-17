@@ -16,10 +16,13 @@
  * other project has it (machine-commands.ts `learnCheckout`).
  */
 
+import { isFleetProject } from "@cawco/core/fleet-project";
 import type { MachinePath } from "@cawco/core/machine-path";
 import type { FindPlan } from "@cawco/core/project-folders";
+import { shellQuote } from "@cawco/core/shell-quote";
 import { stepWords } from "@cawco/core/words/project-details";
 import { foldWords } from "@cawco/core/words/project-locate";
+import { workPlaceWords } from "@cawco/core/words/work-place";
 import { ElysiaStatus, problem } from "elysia";
 import type { ClosureContext } from "./closure-context";
 import type { ProjectRow } from "./db/projects";
@@ -68,6 +71,12 @@ export const createProjectConnect = (ctx: ProjectConnectContext) => {
         detail: "No machine with that id on this hub.",
       });
     }
+    if (isFleetProject(projectId)) {
+      return problem(409, {
+        code: "place-fleet-kept",
+        detail: workPlaceWords.fleet,
+      });
+    }
     const path = ctx.askedMachinePath(machineId, raw);
     if (path instanceof ElysiaStatus) {
       return path;
@@ -87,6 +96,17 @@ export const createProjectConnect = (ctx: ProjectConnectContext) => {
     if (!ctx.online(machineId)) {
       const unread: Plan = { joins: null, lines, path, project, remote: null };
       return unread;
+    }
+    const there = await ctx.runOnMachine(
+      machineId,
+      "/",
+      `test -d ${shellQuote(path)}`
+    );
+    if (there.exitCode !== 0) {
+      return problem(409, {
+        code: "place-nothing-there",
+        detail: workPlaceWords.nothingThere(path, ctx.machineName(machineId)),
+      });
     }
     const { remote } = await readCheckout(ctx.runOnMachine, machineId, path);
     const owner = remote ? ctx.db.projectByRemote(remote) : undefined;

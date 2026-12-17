@@ -54,6 +54,7 @@
   import { pairingWords } from "@cawco/core/words/pairing";
   import { presenceWords } from "@cawco/core/words/presence";
   import { tailnetWords } from "@cawco/core/words/tailnet";
+  import { workPlaceWords } from "@cawco/core/words/work-place";
   import RelayJourney from "#lib/cawco/relay/RelayJourney.svelte";
   import {
     actOnRelayCard,
@@ -99,10 +100,15 @@
   } from "../stores/offers.svelte";
   import { relayStore } from "../stores/relay.svelte";
   import { capLine } from "../usage";
-  import type { NeedsItem, ProjectMarking } from "./home-state.svelte";
+  import {
+    machineName,
+    type NeedsItem,
+    type ProjectMarking,
+  } from "./home-state.svelte";
   import NeedsMeta from "./NeedsMeta.svelte";
   import NeedsRow from "./NeedsRow.svelte";
   import { answersHere } from "./needs-answer.svelte";
+  import PlaceNeeds from "./PlaceNeeds.svelte";
   import StepRow from "./StepRow.svelte";
   import ToolNeedsRow from "./ToolNeedsRow.svelte";
 
@@ -133,7 +139,8 @@
     item.kind === "tailnet" ||
       item.kind === "desk" ||
       item.kind === "relay" ||
-      item.kind === "machine"
+      item.kind === "machine" ||
+      (item.kind === "offer" && item.offer.kind === "place")
       ? undefined
       : item.href
   );
@@ -225,6 +232,11 @@
         return lfsWords.refusedLine(offer.endpoint);
       case "outsider":
         return outsiderWords.line(offer.firstLine, offer.count);
+      case "place":
+        return workPlaceWords.line(
+          offer.held,
+          offer.held.machines.map(machineName)
+        );
     }
   }
 
@@ -246,7 +258,7 @@
           offer.itemId,
           yes ? "accept" : "decline"
         );
-      } else {
+      } else if (offer.kind === "lfs-refused") {
         await dismissLfsRefusal(offer.projectId, offer.endpoint);
       }
     } catch (error) {
@@ -538,6 +550,7 @@
     {onkeydown}
     share="pane:{item.key}"
     title={item.title}
+    titleWraps={item.kind === "offer" && item.offer.kind === "place"}
     want={leanWant}
     wait={item.raisedAt === undefined ? null : dueText(item.raisedAt, waitSpan)}
   >
@@ -764,7 +777,8 @@
             {/if}
           </span>
         </div>
-      {:else}
+      {:else if !(item.kind === "offer" && item.offer.kind === "place")}
+        <!-- A place question's title names its project already. -->
         <NeedsMeta facts={meta} />
       {/if}
       {#if item.kind === "tailnet" && item.done}
@@ -879,6 +893,8 @@
             </Button>
           {/if}
         </div>
+      {:else if item.kind === "offer" && item.offer.kind === "place"}
+        <PlaceNeeds {held} offer={item.offer} />
       {:else if item.kind === "offer"}
         {@const offer = item.offer}
         <div

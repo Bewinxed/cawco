@@ -17,6 +17,7 @@ import type { ProjectStopFrame } from "@cawco/core/frames";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import type { OfferedMode } from "@cawco/core/harness/modes";
 import type { LandsMode } from "@cawco/core/injected";
+import type { MoveJob } from "@cawco/core/move";
 import type { OutsiderRule } from "@cawco/core/outsiders";
 import {
   type CawInitiated,
@@ -24,7 +25,7 @@ import {
   type ProjectConversationView,
   type ProjectSpend,
 } from "@cawco/core/project-conversation";
-import type { FindPlan } from "@cawco/core/project-folders";
+import type { FindPlan, NewFolderPlan } from "@cawco/core/project-folders";
 import type { TriggerKind, TriggerSetting } from "@cawco/core/triggers";
 import type { StagesTemplate } from "@cawco/core/views";
 import { projectWords } from "@cawco/core/words/project";
@@ -45,6 +46,7 @@ import { presenceClientId } from "../presence";
 import type { ProjectRow } from "../projects";
 import { servedBoard } from "./board.svelte";
 import { minute } from "./clock.svelte";
+import { heardMove } from "./moves.svelte";
 import { reconcileRows } from "./same";
 
 export const projectsState = $state<{
@@ -125,6 +127,48 @@ export function previewProjectPlace(
   );
 }
 
+/** What making a new folder of the project on a machine would copy there, read before anything runs. */
+export const previewNewFolder = (
+  projectId: string,
+  machineId: string,
+  path: string
+): Promise<NewFolderPlan> =>
+  hubData(
+    hub.api
+      .projects({ id: projectId })
+      .places.new.preview.post({ machineId, path })
+  );
+
+/**
+ * A new folder of the project, made on a machine the person names: the copy
+ * the hub carries, or null for an empty one, made at once. `approved` is the
+ * yes its preview asked for.
+ */
+export async function makeNewFolder(
+  projectId: string,
+  machineId: string,
+  path: string,
+  approved: string | null
+): Promise<MoveJob | null> {
+  const { move } = await hubData(
+    hub.api
+      .projects({ id: projectId })
+      .places.new.post({ machineId, path, ...(approved ? { approved } : {}) }),
+    (refused) => hubRefusal(refused, projectWords.placeNotAddedThen)
+  );
+  if (move) {
+    heardMove(move);
+  }
+  return move;
+}
+
+/** Run on `machineId` anyway: what a need holds goes to the project's folder there (hub place-question.ts). */
+export const runAnyway = (
+  projectId: string,
+  machineId: string
+): Promise<unknown> =>
+  hubData(hub.api.projects({ id: projectId }).place.anyway.post({ machineId }));
+
 /**
  * Another folder of the project's, named by hand: a machine and an absolute
  * folder on it (`POST /api/projects/:id/places`). `joins` is the project
@@ -166,8 +210,8 @@ export async function removeProjectPlace(
 }
 
 /**
- * New project (`POST /api/projects`), made with Caw: its one place is its
- * folder on the hub until setup picks its checkout. `template` is the card
+ * New project (`POST /api/projects`), made with Caw: its board asks where
+ * its work runs (project/PlaceQuestion.svelte). `template` is the card
  * tapped, kept as tapped and written by nothing until the setup page is
  * sent; it carries no name (it holds the placeholder until Caw names it).
  * `prompt` starts its conversation, its first message (as the send

@@ -26,6 +26,7 @@ import {
   promptBudgetChars,
 } from "@cawco/core/prompt-budget";
 import { unhandled } from "@cawco/core/unhandled";
+import type { WorkNeed } from "@cawco/core/work-place";
 import type {
   Experimental_DecisionQuestion,
   Experimental_DecisionState,
@@ -33,11 +34,13 @@ import type {
 import { Schema } from "effect";
 import { askJev, type JevAccess, jevCost, jevUnanswered } from "./jev";
 import type { JevResult } from "./jev-types";
+import { MEANING_THRESHOLD } from "./meaning";
 
 /** The table's rows, by the words a log line uses. */
 const ROWS = {
   triage: "Triage",
   phone: "Phone requests",
+  needs: "What work needs",
 } as const;
 export type PlacementRow = keyof typeof ROWS;
 
@@ -292,4 +295,59 @@ export async function jevPhone(
       : {}),
     ...(answers.task?.type === "choice" ? { task: answers.task.choice } : {}),
   };
+}
+
+// --- What work needs of its machine (yes/no ×N) ------------------------------------
+
+/** Each need as Jev is asked it, about `work`: what only a machine that has it can do. */
+const NEEDS: Record<WorkNeed, string> = {
+  apple:
+    "Can `work` be done only on a Mac: building, running or testing an iOS or macOS app, Xcode, a Simulator, or Safari itself? A mention of Apple or of a phone is not enough.",
+  linux:
+    "Can `work` be done only on Linux: systemd, a Linux package, a Linux-only tool? A mention of a server is not enough.",
+  containers:
+    "Does doing `work` mean running containers (Docker, Podman, Compose)?",
+  browser:
+    "Does doing `work` mean driving a web browser: opening pages, filling forms, checking a site as it draws?",
+  office:
+    "Does doing `work` mean making or changing an Office document (Word, Excel, PowerPoint)?",
+  "signed-in":
+    "Does doing `work` mean using a website as the person, signed in to their account there?",
+  power:
+    "Is `work` heavy on the machine: long builds, video or 3D rendering, training or running a model locally, large data?",
+};
+
+/**
+ * Which of `asked` the work needs: one yes or no each, in one call, yes at
+ * {@link MEANING_THRESHOLD}. Jev is never asked which folder or machine: the
+ * hub holds each need against what the machines report (work-place.ts).
+ */
+export async function jevNeeds(
+  access: JevAccess,
+  projectId: string,
+  work: { text: string; title: string },
+  asked: readonly WorkNeed[]
+): Promise<WorkNeed[]> {
+  const questions: Record<string, { type: "boolean"; instructions: string }> =
+    Object.fromEntries(
+      asked.map((need) => [
+        need,
+        { type: "boolean" as const, instructions: NEEDS[need] },
+      ])
+    );
+  const result = await askRow(
+    "needs",
+    projectId,
+    access,
+    {
+      work: {
+        title: head(work.title, 200),
+        text: head(work.text, JEV_BUDGET_CHARS),
+      },
+    },
+    questions
+  );
+  return asked.filter(
+    (need) => result.answers[need].probability >= MEANING_THRESHOLD
+  );
 }

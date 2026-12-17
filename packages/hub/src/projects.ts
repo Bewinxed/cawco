@@ -17,6 +17,10 @@ import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
 export const hubRemoteIdentity = ({ projectId, root }: HubRepoKey): string =>
   `cawco/${projectId.toLowerCase()}${root ? `/${root}` : ""}`;
 
+/** Whether a project's link is the hub's own repository ({@link hubRemoteIdentity}), no outside host's. */
+export const isHubIdentity = (link: string): boolean =>
+  link.startsWith("cawco/");
+
 /** A scheme URL: `https://`, `ssh://`, `git://`, `file://`. */
 const SCHEME = /^[a-z][a-z0-9+.-]*:\/\//iu;
 /** git's scp-like form, `[user@]host:path`. */

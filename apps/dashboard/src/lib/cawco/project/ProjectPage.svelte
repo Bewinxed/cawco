@@ -72,6 +72,7 @@
   import { CawLead } from "#lib/cawco/project/caw-lead.svelte.js";
   import FolderFile from "#lib/cawco/project/FolderFile.svelte";
   import NeedsYouFilter from "#lib/cawco/project/NeedsYouFilter.svelte";
+  import PlaceQuestion from "#lib/cawco/project/PlaceQuestion.svelte";
   import ProjectDock from "#lib/cawco/project/ProjectDock.svelte";
   import ProjectHead from "#lib/cawco/project/ProjectHead.svelte";
   import {
@@ -1712,6 +1713,13 @@
   {/if}
 {/snippet}
 
+<!-- Where its work runs, asked on its board until it has a folder. -->
+{#snippet placeAsked()}
+  {#if project}
+    <PlaceQuestion card {project} />
+  {/if}
+{/snippet}
+
 <!-- The task views, each its page's own block (blocks/BlockPage). -->
 {#snippet boardBody(_block: string)}
   <TaskBoard
@@ -1973,6 +1981,7 @@
         pageHref={draft.cards[0]
           ? setupPageAt(projectId, draft.cards[0])
           : null}
+        place={project && !checkoutOf(project) ? placeAsked : undefined}
         onsetup={() => detach(setUp(), "set the project up")}
         onstages={(next) => draft.keep("stages", next)}
         onaskagain={canTalk

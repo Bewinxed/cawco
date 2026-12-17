@@ -111,6 +111,7 @@
     kind: "active",
     labels: ["checkout", "mobile"],
     lands: null,
+    runsOn: null,
     links: [],
     needsYou: false,
     number: 41,

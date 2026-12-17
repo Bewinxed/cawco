@@ -58,6 +58,7 @@ import type { HubLineMessage } from "./compaction";
 import type { DbShape } from "./db";
 import type { AwayStretch } from "./db/presence";
 import type { RecapLine } from "./db/session-lines";
+import { isHubIdentity } from "./projects";
 import { recordsProjectOf } from "./records-project";
 import { talksWithPerson } from "./roles";
 
@@ -277,7 +278,7 @@ export const createReturnRecap = (deps: ReturnRecapDeps) => {
     const [row] = db.getInstancesByIds([instanceId]);
     const links = row
       ? (db.project(recordsProjectOf(db, row))?.links ?? []).filter(
-          (link) => link.includes("/") && !link.startsWith("cawco/")
+          (link) => link.includes("/") && !isHubIdentity(link)
         )
       : [];
     const [remote] = links;

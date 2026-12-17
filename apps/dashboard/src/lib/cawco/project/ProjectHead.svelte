@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isFleetProject } from "@cawco/core/fleet-project";
   import { machineLabel } from "@cawco/core/machine-names";
   /**
    * The project's head: one row at every width, nothing wraps (DESIGN.md,
@@ -137,12 +138,14 @@
   /** The place an end asked from this head's More stands (project-end.svelte.ts). */
   const endAt = $derived(`head:${project.id}`);
 
-  /** Its primary checkout; none while its one place is its folder on the hub. */
+  /** Its primary checkout; none while the person has given it no folder, and on the Fleet project. */
   const primary = $derived(checkoutOf(project));
-  /** The place's tooltip: its machine's name, or the hub's folder. */
+  /** The place's tooltip: its machine's name, the hub's folder for Fleet, or that it has none. */
   const placeTip = $derived.by(() => {
     if (!primary) {
-      return projectWords.hubFolder;
+      return isFleetProject(project.id)
+        ? projectWords.hubFolder
+        : projectWords.noFolder;
     }
     return machine ? machineLabel(machine.hostname) : projectWords.details;
   });

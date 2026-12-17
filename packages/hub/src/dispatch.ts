@@ -3,9 +3,8 @@
  * tasks into running work.
  *
  * - **An attempt** at a task is a work item (work-items.ts): a delegate
- *   session in a new workspace cut at the project's place for its work
- *   (work-place.ts: a checkout on a machine that is online, else, for a
- *   project with no checkout, its folder on the hub), briefed from the task file (title, description,
+ *   session in a new workspace cut from the folder of the project's picked
+ *   for it (work-place.ts), briefed from the task file (title, description,
  *   acceptance criteria, open to-dos, checks, and where it sits among its
  *   edges), with `work_items.task_id` naming the task. It runs the task's
  *   own `type:`, else the type the stage it enters `runs:`, else
@@ -65,14 +64,13 @@
  *   capped; and one whose start cannot go goes on to its todo stage as the
  *   hub. The tracker's moves are a person's work elsewhere, held by none of
  *   this.
- * - **Where it runs** (runs-on.ts, work-place.ts). An attempt is cut only on
- *   a machine its task's `runs_on:` names, else its project's: a machine, or
- *   a capability such as `apple`, read from the OS each agent reports. With
- *   none online holding the project's place (a checkout, or for a project
- *   with no checkout its folder on the hub), the start is refused, saying
- *   what it needs, and is never placed elsewhere; a retry's old workspace on
- *   another machine is passed over. Neither set, it starts at the project's
- *   place wherever that is online.
+ * - **Where it runs** (runs-on.ts, work-place.ts). An attempt is cut from
+ *   one of the folders the person gave the project: on a machine its task's
+ *   `runs_on:` names, else its project's, else the one that has what its
+ *   work needs, and its work item keeps why. With none that can take it, it
+ *   is queued (`queued_task_starts`, why `place`), the person is asked for a
+ *   folder (offers-waiting.ts), and it starts once one can; a retry's old
+ *   workspace on another machine than `runs_on:` names is passed over.
  * - **Landing.** An attempt lands as its task says (`lands:`), else as its
  *   delegate type says, else as the project does: `main`, `branch`, `pr` or
  *   `none` (work-items.ts). Its task's `outputs` are collected into the
@@ -145,6 +143,8 @@ import type { StageKind, TaskMover } from "@cawco/core/views";
 import { withoutUndefined } from "@cawco/core/without-undefined";
 import { judgedWords } from "@cawco/core/words/judged";
 import { workWords } from "@cawco/core/words/work";
+import { workPlaceWords } from "@cawco/core/words/work-place";
+import type { HeldForPlace } from "@cawco/core/work-place";
 import { Effect } from "effect";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import type { AcceptanceCheck } from "./acceptance-check";
@@ -192,7 +192,7 @@ import {
   budgetOf,
   budgetProblem,
 } from "./work-limits";
-import { capitalized, type WorkAsk, type WorkPlace } from "./work-place";
+import type { WorkPick, WorkPlaces, WorkRead } from "./work-place";
 
 /** What the dispatcher needs of the hub. */
 export interface DispatchDeps {
@@ -229,6 +229,7 @@ export interface DispatchDeps {
     | "setProjectDispatch"
     | "workItemByPrUrl"
     | "workItemTexts"
+    | "workspacesNamed"
   >;
   /**
    * The brief's `## Design system` section, read from the attempt's clone
@@ -242,12 +243,16 @@ export interface DispatchDeps {
   ) => Promise<string | ProblemsOf<ReturnType<typeof designSectionOf>>>;
   /** Runs the safety net until the hub closes. */
   readonly lifetime: HubLifetimeShape;
+  /** A machine's name as the person reads it. */
+  readonly machineName: (machineId: string) => string;
   /**
    * Why the project's attempts are held back by its spend cap now, or
    * nothing (project-caps.ts `pauses`): the dispatcher then starts none, as
    * for a paused project.
    */
   readonly pauses: (projectId: string) => string | undefined;
+  /** Work was held for a folder, or no longer is: the person's question moves (offers-waiting.ts). */
+  readonly placeHeldMoved: () => void;
   /** What an attempt's acceptance needs of the hub ({@link acceptanceOf}). */
   readonly placement: {
     /** The member the project's Who decides names for `done` (core decides.ts); the person when its table does not read. */
@@ -274,8 +279,8 @@ export interface DispatchDeps {
     projectId: string,
     type: string
   ) => LandsMode | undefined;
-  /** Where the project's work runs now (work-place.ts `workPlace`). */
-  readonly workPlace: (project: ProjectRow, ask?: WorkAsk) => WorkPlace;
+  /** Where the project's work runs (work-place.ts). */
+  readonly workPlaces: Pick<WorkPlaces, "isHome" | "now" | "pick">;
 }
 
 /** How an attempt starts ({@link Dispatcher.startAttempt}); each left out, as a plain task_start. */
@@ -786,7 +791,9 @@ export const createDispatcher = ({
   db,
   designSection,
   lifetime,
+  machineName,
   pauses,
+  placeHeldMoved,
   placement,
   reportHeard,
   start,
@@ -794,7 +801,7 @@ export const createDispatcher = ({
   tasks,
   tell,
   typeLands,
-  workPlace,
+  workPlaces,
 }: DispatchDeps) => {
   /** Attempts being started now, by `project\0task`: their work item is not filed yet. */
   const starting = new Set<string>();
@@ -844,12 +851,12 @@ export const createDispatcher = ({
     if (by !== "you" && !project.eventsOn) {
       return;
     }
-    const place = workPlace(project);
+    const place = workPlaces.now(project);
     return {
       id: thingParentId({ kind: "task", id: taskId }),
       projectId: project.id,
-      machineId: place.kind === "none" ? "" : place.machineId,
-      cwd: place.kind === "none" ? "" : place.cwd,
+      machineId: place.kind === "held" ? "" : place.machineId,
+      cwd: place.kind === "held" ? "" : place.cwd,
       title: taskId,
       launchDir: "unknown",
       harness: null,
@@ -864,46 +871,81 @@ export const createDispatcher = ({
   const machinesFor = (runsOn: string): PlacedMachine[] =>
     db.machineFacts().filter((machine) => fits(runsOn, machine));
 
+  /** A task as the model reads what it needs of its machine. */
+  const readOf = (task: TaskView): WorkRead => ({
+    kept: { id: task.id, hash: task.hash },
+    title: task.title,
+    text: [task.description, task.acceptance, ...task.checks]
+      .filter(Boolean)
+      .join("\n\n"),
+  });
+
+  /** Why work is held for a folder, in a sentence. */
+  const heldWords = (project: ProjectRow, held: HeldForPlace): string =>
+    workPlaceWords.held(project.name, held, held.machines.map(machineName));
+
+  /** Where a task's work runs: on a machine its `runs_on` names, else its project's, else the folder that has what it needs. */
+  const placeOf = (
+    project: ProjectRow,
+    task: TaskView,
+    near?: Parent
+  ): Promise<WorkPick> =>
+    workPlaces.pick(
+      project,
+      {
+        runsOn: task.runsOn ?? project.runsOn,
+        ...(near ? { near: { machineId: near.machineId, cwd: near.cwd } } : {}),
+      },
+      readOf(task)
+    );
+
+  /** The workspace a retry goes on in: its last attempt's, unless that was cut from no folder of the project's. */
+  const reusedBy = (project: ProjectRow, previous: WorkItemRow) => {
+    const [workspace] = db.workspacesNamed(previous.workspaceId);
+    return workspace &&
+      !workPlaces.isHome(project.id, workspace.machineId, workspace.repoRoot)
+      ? workspace
+      : undefined;
+  };
+
   /**
-   * Where an attempt's work item is cut, as its request says it: the
-   * project's place for its work (work-place.ts), on a machine its task's
-   * runs_on names (else its project's), the starting session's own checkout
-   * first; and for a retry the last workspace, kept only on a machine
-   * runs_on names. Refused, and the reason remembered on the task, when
-   * there is nowhere to cut it.
+   * Where an attempt's work item is cut, as its request says it: the folder
+   * picked for it ({@link placeOf}), the starting session's own told to the
+   * pick when a session started it; and for a retry the last workspace,
+   * kept only on a machine runs_on names. Held when no folder can take it
+   * and there is no workspace to go on in: the person is asked.
    */
-  const placementOf = (
+  const placementOf = async (
     project: ProjectRow,
     task: TaskView,
     parent: Parent,
     previous: WorkItemRow | undefined
   ) => {
     const runsOn = task.runsOn ?? project.runsOn;
-    const place = workPlace(project, {
-      runsOn,
-      near: { machineId: parent.machineId, cwd: parent.cwd },
-    });
-    // A retry goes on in its last workspace, where runs_on allows it.
-    if (place.kind === "none" && (runsOn || !previous)) {
-      const message = `${capitalized(place.why)}, so this task's attempt starts nowhere: ${place.fix}.`;
-      note(project.id, task, message);
-      return problem(409, { code: "dispatch-nowhere", detail: message });
+    const place = await placeOf(
+      project,
+      task,
+      isHubParent(parent.id) ? undefined : parent
+    );
+    const reused = previous && reusedBy(project, previous);
+    if (place.kind === "held" && (runsOn || !reused)) {
+      return place;
     }
     const placed: Pick<
       WorkItemRequest,
-      "cwd" | "machineId" | "reuse" | "reuseOn"
+      "cwd" | "machineId" | "placeWhy" | "reuse" | "reuseOn"
     > = {
-      ...(place.kind === "none"
+      ...(place.kind === "held"
         ? {}
-        : { cwd: place.cwd, machineId: place.machineId }),
-      ...(previous ? { reuse: previous.workspaceId } : {}),
-      ...(previous && runsOn
+        : { cwd: place.cwd, machineId: place.machineId, placeWhy: place.why }),
+      ...(reused ? { reuse: reused.id } : {}),
+      ...(reused && runsOn
         ? {
             reuseOn: machinesFor(runsOn).map((machine) => machine.machineId),
           }
         : {}),
     };
-    return placed;
+    return { kind: "placed" as const, placed };
   };
 
   /** Remembers why a start failed, against the task file as it was read. */
@@ -1146,10 +1188,11 @@ export const createDispatcher = ({
       previous,
     }: { asked?: AttemptAsk; origin?: Origin; previous?: WorkItemRow }
   ) => {
-    const placed = placementOf(project, task, parent, previous);
-    if (placed instanceof ElysiaStatus) {
-      return placed;
+    const place = await placementOf(project, task, parent, previous);
+    if (place.kind === "held") {
+      return place;
     }
+    const { placed } = place;
     // Nobody named a type: it runs as work-items' default, "medium".
     const type = asked?.type ?? typeOf(task, active);
     const lands = asked?.lands ?? landsOf(project, task, type);
@@ -1199,7 +1242,10 @@ export const createDispatcher = ({
       asked: AttemptAsk | undefined;
       lands: LandsMode;
       origin: Origin | undefined;
-      placed: Exclude<ReturnType<typeof placementOf>, { "~status": true }>;
+      placed: Extract<
+        Awaited<ReturnType<typeof placementOf>>,
+        { kind: "placed" }
+      >["placed"];
       previous: WorkItemRow | undefined;
       type: string | undefined;
     }
@@ -1254,30 +1300,19 @@ export const createDispatcher = ({
 
   /**
    * Where a routine's run is cut (§5.5, Dispatch starts every run): the
-   * project's place for its work on a machine its task's `runs_on` names,
-   * else its project's, waited for as {@link placeWithin} waits, since a hub
-   * that just started fires its catch-up before its machines are back. A
-   * sentence when there is still nowhere.
+   * folder picked for its task ({@link placeOf}), a machine that is away
+   * waited for as {@link placeWithin} waits, since a hub that just started
+   * fires its catch-up before its machines are back.
    */
-  const placeRun = async (projectId: string, taskId: string) => {
-    const project = projectOf(projectId);
-    if (project instanceof ElysiaStatus) {
-      return project;
-    }
-    const task = await tasks.get(projectId, taskId);
-    if (task instanceof ElysiaStatus) {
-      return task;
-    }
+  const placeRun = async (project: ProjectRow, task: TaskView) => {
     const runsOn = task.runsOn ?? project.runsOn;
-    const place = await lifetime.run(
+    await lifetime.run(
       placeWithin(
-        () => workPlace(db.project(projectId) ?? project, { runsOn }),
-        (looked) => looked.kind !== "none"
+        () => workPlaces.now(db.project(project.id) ?? project, { runsOn }),
+        (looked) => looked.kind === "folder" || looked.held.why !== "away"
       )
     );
-    return place.kind === "none"
-      ? `${capitalized(place.why)}: ${place.fix}`
-      : { cwd: place.cwd, machineId: place.machineId };
+    return await placeOf(db.project(project.id) ?? project, task);
   };
 
   /**
@@ -1304,12 +1339,13 @@ export const createDispatcher = ({
       const skipped: RunStarted = { kind: "skipped", why: unread };
       return skipped;
     }
-    const place = await placeRun(projectId, taskId);
-    if (place instanceof ElysiaStatus) {
-      return place;
-    }
-    if (typeof place === "string") {
-      const skipped: RunStarted = { kind: "skipped", why: place };
+    const place = await placeRun(project, task);
+    if (place.kind === "held") {
+      const skipped: RunStarted = {
+        kind: "skipped",
+        why: heldWords(project, place.held),
+        held: place.held,
+      };
       return skipped;
     }
     const type = task.type ?? undefined;
@@ -1326,6 +1362,7 @@ export const createDispatcher = ({
         prompt: runBrief(project, task, run, known),
         cwd: place.cwd,
         machineId: place.machineId,
+        placeWhy: place.why,
       },
       routineParent({
         id: run.parent.id,
@@ -1498,7 +1535,7 @@ export const createDispatcher = ({
     return attempt;
   };
 
-  /** {@link launch}, or, while a live item owns files the attempt would own too, the attempt queued for them. */
+  /** {@link launch}, or the attempt queued: for a folder that can take it, or while a live item owns files it would own too. */
   const launchOrQueue = async (
     project: ProjectRow,
     task: TaskView,
@@ -1523,30 +1560,45 @@ export const createDispatcher = ({
       origin,
       previous,
     });
-    return launched instanceof ElysiaStatus &&
-      launched.response.code === "work-item-owns-overlap"
-      ? queuedForOwns(project, task, parent, stage, launched.response.detail, {
-          asked,
-          retry,
-          origin,
-        })
-      : launched;
+    const waiting = { asked, retry, origin };
+    if (launched instanceof ElysiaStatus) {
+      return launched.response.code === "work-item-owns-overlap"
+        ? queuedFor(project, task, parent, stage, waiting, {
+            why: "owns",
+            because: launched.response.detail,
+            starts:
+              "The hub starts it, reporting to you, when the files are free.",
+          })
+        : launched;
+    }
+    if (!("held" in launched)) {
+      return launched;
+    }
+    const { held } = launched;
+    const queued = queuedFor(project, task, parent, stage, waiting, {
+      why: "place",
+      because: heldWords(project, held),
+      starts: workPlaceWords.heldStarts,
+      held,
+    });
+    placeHeldMoved();
+    return queued;
   };
 
   /**
-   * An attempt that waits for files a live item owns: queued, why `owns`,
-   * under the stage the task is in (a hook's own), to start as items end
-   * ({@link drainQueued}) while it is still there; the task stays put. A
-   * retry stays a retry: it starts as one, in the last attempt's workspace;
-   * a start keeps whose it is (`origin`), so yours that waited is yours; and
-   * a `delegate`'s keeps what it asked.
+   * An attempt that waits for files a live item owns (`owns`), or for a
+   * folder that can take it (`place`): queued, under the stage the task is
+   * in (a hook's own), to start once it can ({@link drainQueued}) while it
+   * is still there; the task stays put. A retry stays a retry: it starts as
+   * one, in the last attempt's workspace; a start keeps whose it is
+   * (`origin`), so yours that waited is yours; and a `delegate`'s keeps
+   * what it asked.
    */
-  const queuedForOwns = (
+  const queuedFor = (
     project: ProjectRow,
     task: TaskView,
     parent: Parent,
     active: Stage | undefined,
-    because: string,
     {
       asked,
       retry,
@@ -1555,6 +1607,12 @@ export const createDispatcher = ({
       asked: AttemptAsk | undefined;
       origin: Origin | undefined;
       retry: boolean;
+    },
+    wait: {
+      because: string;
+      held?: HeldForPlace;
+      starts: string;
+      why: "owns" | "place";
     }
   ): AttemptStart => {
     db.queueTaskStart({
@@ -1562,13 +1620,15 @@ export const createDispatcher = ({
       taskId: task.id,
       stage: task.stage,
       parentInstanceId: parent.id,
-      why: "owns",
+      why: wait.why,
       retry,
       origin: origin ?? null,
       asked: asked ?? null,
+      placeNeed: wait.held?.need ?? null,
+      placeRunsOn: wait.held?.runsOn ?? null,
     });
     console.log(
-      `[dispatch] ${project.name}: ${task.id}${retry ? "'s retry" : ""} waits for owned files: ${because}`
+      `[dispatch] ${project.name}: ${task.id}${retry ? "'s retry" : ""} waits for ${wait.why === "owns" ? "owned files" : "a folder"}: ${wait.because}`
     );
     return {
       task: task.id,
@@ -1579,7 +1639,7 @@ export const createDispatcher = ({
       workItemId: null,
       workspaceId: null,
       instanceId: null,
-      text: `Queued ${retry ? "a retry of" : "an attempt at"} ${taskLink(project.id, task.id, task.title)}: ${because} The hub starts it, reporting to you, when the files are free.`,
+      text: `Queued ${retry ? "a retry of" : "an attempt at"} ${taskLink(project.id, task.id, task.title)}: ${wait.because} ${wait.starts}`,
     };
   };
 
@@ -1624,8 +1684,14 @@ export const createDispatcher = ({
     }
     const live = liveAttempts(project.id).length + startingIn(project.id);
     const review = list.tasks.filter((task) => task.kind === "you").length;
-    const frontier = list.tasks.filter(onFrontier).map((task) => task.id);
     const queued = db.queuedTaskStarts(project.id);
+    // One already waiting for a folder starts from the queue, once.
+    const placeless = new Set(
+      queued.flatMap((each) => (each.why === "place" ? [each.taskId] : []))
+    );
+    const frontier = list.tasks
+      .filter((task) => onFrontier(task) && !placeless.has(task.id))
+      .map((task) => task.id);
     const held = [
       ...list.tasks.flatMap((task) =>
         task.ready && task.startProblem !== null
@@ -1725,7 +1791,7 @@ export const createDispatcher = ({
         if (started instanceof ElysiaStatus) {
           unstarted(started.response.detail);
         } else if (!started.queued) {
-          // One queued for owned files took no slot.
+          // One queued for owned files or a folder took no slot.
           left -= 1;
         }
       } catch (error) {
@@ -1743,19 +1809,21 @@ export const createDispatcher = ({
    * when it can take reports, else its task ({@link taskParentOf}). With
    * neither (the project's triggers off), the reason is remembered on the
    * task, so its card says why it did not start; `how` opens that sentence
-   * ("tsk-3 entered extract, which runs brand").
+   * ("tsk-3 entered extract, which runs brand"). `by` is whose a start that
+   * waited was: yours goes on with the triggers off, as it would have at once.
    */
   const hookParent = (
     project: ProjectRow,
     task: TaskView,
     moverId: string | null | undefined,
-    how: string
+    how: string,
+    by?: Origin
   ): Parent | undefined => {
     const mover = moverId ? instance(moverId) : undefined;
     if (mover && !parentProblem(mover, project.id)) {
       return mover;
     }
-    const own = taskParentOf(project, task.id);
+    const own = taskParentOf(project, task.id, by);
     if (!own) {
       note(
         project.id,
@@ -1767,9 +1835,11 @@ export const createDispatcher = ({
   };
 
   /**
-   * The hook starts that waited for a slot, oldest first, while the project
-   * has slots: each one whose task is still in the stage that asked, with no
-   * live attempt, and someone to report to. Each leaves the queue as it is
+   * The starts that waited, oldest first: a hook's for a slot, while the
+   * project has slots; one for owned files; one for a folder, which stays
+   * queued until a folder can take it ({@link stillPlaceless}). Each runs
+   * when its task is still in the stage that asked, with no live attempt,
+   * and someone to report to. Each leaves the queue as it is
    * tried; a start that fails is remembered on the task, as any start is. A
    * held one, whose ask as kept did not read (`askedUnread`), stays and is
    * not tried: none of its ask is read as what it asked, so it never starts
@@ -1786,13 +1856,13 @@ export const createDispatcher = ({
       .queuedTaskStarts(projectId)
       .filter((queued) => queued.askedUnread === null);
     for (const queued of unheld) {
-      const owns = queued.why === "owns";
-      // A start that waited for owned files was asked for, so the cap does
-      // not hold it back; a hook's does.
-      if (!owns && liveIn(projectId) >= project.maxAttempts) {
-        return;
+      if (await stillQueued(project, queued)) {
+        continue;
       }
       db.dropQueuedTaskStart(projectId, queued.taskId);
+      if (queued.why === "place") {
+        placeHeldMoved();
+      }
       const unrun = (why: string) =>
         console.warn(
           `[dispatch] ${project.name}: ${queued.taskId}'s queued start did not run: ${why}`
@@ -1809,24 +1879,72 @@ export const createDispatcher = ({
   };
 
   /**
+   * Whether a queued start goes on waiting: for a slot, or for a folder. One
+   * that waited for owned files or a folder was asked for, so the cap does
+   * not hold it back; a hook's and the dispatcher's own it does.
+   */
+  const stillQueued = async (
+    project: ProjectRow,
+    queued: ReturnType<DispatchDeps["db"]["queuedTaskStarts"]>[number]
+  ): Promise<boolean> => {
+    const capped =
+      queued.why === "cap" ||
+      (queued.why === "place" && queued.origin === "event");
+    if (capped && liveIn(project.id) >= project.maxAttempts) {
+      return true;
+    }
+    return queued.why === "place" && (await stillPlaceless(project, queued));
+  };
+
+  /**
+   * Whether a start that waits for a folder still has none, its task read
+   * and placed again as it stands: the need or `runs_on` that holds it now
+   * is kept on it, so the person's question says the one that stands.
+   */
+  const stillPlaceless = async (
+    project: ProjectRow,
+    queued: ReturnType<DispatchDeps["db"]["queuedTaskStarts"]>[number]
+  ): Promise<boolean> => {
+    const task = await tasks.get(project.id, queued.taskId);
+    if (
+      task instanceof ElysiaStatus ||
+      task.stage !== queued.stage ||
+      task.liveAttempt
+    ) {
+      // Nothing to wait for: the start is tried, and drops.
+      return false;
+    }
+    const place = await placeOf(project, task);
+    if (place.kind === "folder") {
+      return false;
+    }
+    const { need, runsOn } = place.held;
+    if (queued.placeNeed !== need || queued.placeRunsOn !== runsOn) {
+      db.queueTaskStart({ ...queued, placeNeed: need, placeRunsOn: runsOn });
+      placeHeldMoved();
+    }
+    return true;
+  };
+
+  /**
    * One queued start, taken off the queue: run when its task is still in the
    * stage it waited in, with no live attempt, and someone to report to — a
-   * hook's from its `runs:` stage, one that waited for owned files from
-   * wherever it was asked, a retry as a retry, and each as whose it was
+   * hook's from its `runs:` stage, one that waited for owned files or a
+   * folder from wherever it was asked, a retry as a retry, and each as whose it was
    * (`origin`). Still overlapping, it queues again.
    */
   const runQueued = async (
     project: ProjectRow,
     queued: ReturnType<DispatchDeps["db"]["queuedTaskStarts"]>[number]
   ) => {
-    const owns = queued.why === "owns";
+    const asked = queued.why !== "cap";
     const now = await queuedNow(project, queued);
     if (now instanceof ElysiaStatus) {
       return now;
     }
     const { stage, task } = now;
     const hook = stage?.kind === "active" && !!stage.hooks.runs;
-    if (!(hook || owns) || task.stage !== queued.stage || task.liveAttempt) {
+    if (!(hook || asked) || task.stage !== queued.stage || task.liveAttempt) {
       console.log(
         `[dispatch] ${project.name}: ${task.id}'s queued start is dropped: it is in ${task.stage}${task.liveAttempt ? " with a live attempt" : ""}, not waiting in ${queued.stage}.`
       );
@@ -1836,7 +1954,8 @@ export const createDispatcher = ({
       project,
       task,
       queued.parentInstanceId,
-      `It waited in ${queued.stage} for ${owns ? "owned files" : "a slot"}`
+      `It waited in ${queued.stage} for ${{ cap: "a slot", owns: "owned files", place: "a folder" }[queued.why]}`,
+      queued.origin ?? undefined
     );
     if (!parent) {
       return;
@@ -1901,6 +2020,16 @@ export const createDispatcher = ({
         })
       )
     );
+  };
+
+  /** A project's folders, or the machines they are on, moved: another look, its old start failures forgotten. */
+  const placesMoved = (projectId: string): void => {
+    for (const key of problems.keys()) {
+      if (key.startsWith(`${projectId}\0`)) {
+        problems.delete(key);
+      }
+    }
+    evaluate(projectId);
   };
 
   /**
@@ -2771,27 +2900,33 @@ export const createDispatcher = ({
 
     /**
      * A machine connected, or its sign-ins changed: every project with a
-     * checkout there, or whose work now runs there (its folder on the hub,
-     * the hub's machine back), gets another look, its old start failures
-     * forgotten.
+     * checkout there, or whose work now runs there (the Fleet project's),
+     * gets another look, its old start failures forgotten.
      */
     machineOnline(machineId: string): void {
       for (const project of db.listProjects()) {
-        const place = workPlace(project);
+        const place = workPlaces.now(project);
         if (
           project.places.some(
             (each) => each.kind === "checkout" && each.machineId === machineId
           ) ||
-          (place.kind !== "none" && place.machineId === machineId)
+          (place.kind === "folder" && place.machineId === machineId)
         ) {
-          for (const key of problems.keys()) {
-            if (key.startsWith(`${project.id}\0`)) {
-              problems.delete(key);
-            }
-          }
-          evaluate(project.id);
+          placesMoved(project.id);
         }
       }
+    },
+
+    placesMoved,
+
+    /** Where a routine's task would run now, or why nowhere (routines.ts: a run held for a folder goes once one can take it). */
+    async placeNow(projectId: string, taskId: string) {
+      const project = projectOf(projectId);
+      if (project instanceof ElysiaStatus) {
+        return project;
+      }
+      const task = await tasks.get(projectId, taskId);
+      return task instanceof ElysiaStatus ? task : await placeOf(project, task);
     },
 
     /** The project's dispatch settings and what the dispatcher would do now. */
