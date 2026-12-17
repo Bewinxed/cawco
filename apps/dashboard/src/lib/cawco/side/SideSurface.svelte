@@ -42,11 +42,7 @@
    * under the pointer to press back.
    */
   import { type Snippet, untrack } from "svelte";
-  import {
-    BarGlass,
-    BarItem,
-    BarMenu,
-  } from "#lib/components/ui/bar-glass/index.js";
+  import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { floatingSurface } from "#lib/components/ui/popover/popover-content.svelte";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
@@ -739,14 +735,18 @@
                   />
                 {/snippet}
               </DropdownMenu.Trigger>
-              <BarMenu label="More" width="regular">
+              <DropdownMenu.Content
+                align="end"
+                aria-label="More"
+                width="regular"
+              >
                 {#each more as one, at (one.key)}
                   {#if at > 0 && (one.group || more[at - 1]?.group)}
                     <DropdownMenu.Separator />
                   {/if}
                   {@render one.menu()}
                 {/each}
-              </BarMenu>
+              </DropdownMenu.Content>
             </DropdownMenu.Root>
           {/if}
           {#if !items && expand?.available}

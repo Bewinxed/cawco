@@ -7,11 +7,7 @@
    */
   import { previewWords } from "@cawco/core/words/preview";
   import type { Component, Snippet } from "svelte";
-  import {
-    BarGlass,
-    BarItem,
-    BarMenu,
-  } from "#lib/components/ui/bar-glass/index.js";
+  import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
 
   let {
@@ -43,8 +39,12 @@
         />
       {/snippet}
     </DropdownMenu.Trigger>
-    <BarMenu label={previewWords.mode} rises width="compact">
+    <DropdownMenu.Content
+      aria-label={previewWords.mode}
+      side="top"
+      width="compact"
+    >
       {@render menu()}
-    </BarMenu>
+    </DropdownMenu.Content>
   </DropdownMenu.Root>
 </BarGlass>

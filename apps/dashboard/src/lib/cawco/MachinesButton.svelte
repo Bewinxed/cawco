@@ -13,9 +13,8 @@
    * status hue, fail when any is down and attention otherwise; which ones
    * and what is wrong are words in the tooltip, the label and the card
    * (DESIGN.md, The Glyph, Word, Hue Rule). A press shows the machines'
-   * list (MachinesList) in the glass's one card (GlassCard): it comes down
-   * out of the glass, or the card hanging there changes to it in place. The
-   * home's Check machines opens it too (bar-glass `open`). A phone has no
+   * list (MachinesList) in a card under it (ShellCards). The
+   * home's Check machines opens it too (bar-glass `show`). A phone has no
    * room for it in the bar: the machines are in its sidebar. A machine being
    * added counts as soon as its install runs, and an install that failed
    * turns the glyph to attention until the person acts on it (connect/).
@@ -91,7 +90,7 @@
   });
 </script>
 
-<!-- Its tip stands down while the machines card hangs under it: the card says
+<!-- Its tip stands down while the machines card stands under it: the card says
      it all, and a tip left over the card's first rows covered them. Gone
      from the phone's glass, which holds Caw alone. -->
 <BarItem

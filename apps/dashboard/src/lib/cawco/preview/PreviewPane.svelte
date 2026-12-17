@@ -1043,7 +1043,7 @@
     />
   {/if}
 {/snippet}
-<!-- The open thread, joined to the comments card's leading edge (CommentsCard `thread`, `hungPin`). -->
+<!-- The open thread, beside the comments card (CommentsCard `thread`, `hungPin`). -->
 {#snippet hungThread()}
   {#if pinThread.hungPin && commentKit.drafts}
     {@render thread(
@@ -1053,10 +1053,8 @@
   {/if}
 {/snippet}
 <!-- Comments: on a phone the toggle of the well's foot sheet; elsewhere
-     the card hangs from the head's glass, one shape with it as Caw's card
-     is with his (the owner's pin on the Working area: "connected to the
-     comments icon just like the top-right caw bar"), down to the card's
-     foot. It stays while he works on the page: only Comments shuts it. -->
+     its card, which stays while he works on the page: only Comments shuts
+     it. -->
 {#snippet commentsBar()}
   {#if paneLayout.railSheet || paneSubject.isCanvas}
     <CommentsButton
@@ -1074,7 +1072,6 @@
       label={commentWords.comments}
       onOpenChange={(open) => paneMode.showList(open)}
       open={paneMode.listOpen && paneLayout.listShown}
-      panel={paneLayout.section}
       thread={pinThread.hungPin && commentKit.kit && commentKit.drafts
         ? hungThread
         : null}

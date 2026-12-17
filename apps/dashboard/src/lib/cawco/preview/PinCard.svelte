@@ -51,11 +51,7 @@
   import { commonWords } from "@cawco/core/words/common";
   import { previewWords } from "@cawco/core/words/preview";
   import { type Snippet, tick, untrack } from "svelte";
-  import {
-    BarGlass,
-    BarItem,
-    BarMenu,
-  } from "#lib/components/ui/bar-glass/index.js";
+  import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
@@ -650,14 +646,17 @@
                   />
                 {/snippet}
               </DropdownMenu.Trigger>
-              <!-- Hung from the group's glass as one shape with it (BarMenu). -->
-              <BarMenu label={commonWords.moreFor(`comment ${pin.number}`)}>
+              <DropdownMenu.Content
+                align="end"
+                aria-label={commonWords.moreFor(`comment ${pin.number}`)}
+                width="regular"
+              >
                 {#each moreActions as action (action.label)}
                   <DropdownMenu.Item onSelect={action.onselect}>
                     <action.icon /><span>{action.label}</span>
                   </DropdownMenu.Item>
                 {/each}
-              </BarMenu>
+              </DropdownMenu.Content>
             </DropdownMenu.Root>
           {/if}
         {/if}

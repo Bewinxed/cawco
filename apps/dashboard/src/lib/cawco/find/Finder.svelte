@@ -3,8 +3,8 @@
   /**
    * Find (docs/tom/find-and-mention-chosen.md, Option 1 with its must-fixes):
    * one field and one list whose unit is a session, the reason
-   * it matched under it. Its contents only; the host hangs it (the glass's
-   * card on the desk, a sheet from the glass on a phone).
+   * it matched under it. Its contents only; the host opens it (ShellCards: a
+   * card on the desk, a sheet on a phone).
    *
    * Desk, top to bottom: the field; a Go-to row when a kind word or a strong
    * name match asks for one; sessions that match by what they are (the hub,
@@ -103,7 +103,7 @@
    * its ask goes out (owner: "there should be a placeholder while it's
    * loading and smoothly expand to what it should be"), so the card opens
    * at about the size of its answer and the answer lands in place; the
-   * card's box follows any difference (HangCard's morph). A section that
+   * card's box follows any difference. A section that
    * has rows keeps them drawn while the next answer is asked.
    */
   const namesWaiting = $derived(
@@ -125,7 +125,7 @@
     event: KeyboardEvent & { currentTarget: HTMLInputElement }
   ) {
     // The field's Escape is the finder's alone: the layer it hangs in (the
-    // glass's card, which closes on an Escape from anywhere else in it)
+    // card, which closes on an Escape from anywhere else in it)
     // never hears it, nor one an input method takes.
     if (event.key === "Escape") {
       event.stopPropagation();
@@ -1112,7 +1112,7 @@
   {:else}
     <div
       data-slot="hints"
-      class="flex items-center gap-space-4 flex-none h-space-8 px-space-3 border-t border-t-ui type-meta text-tx-2"
+      class="flex items-center gap-space-4 flex-none h-control-lg px-space-3 border-t border-t-ui type-meta text-tx-2"
       aria-hidden="true"
     >
       {#if finder.view === "waiting"}

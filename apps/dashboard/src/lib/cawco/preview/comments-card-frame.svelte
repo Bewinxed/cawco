@@ -4,11 +4,8 @@
    * (CommentsCard.stories.ts): a side card as SideSurface stands it (a
    * panel one step above the page with a float's edge (`stands: "step"`),
    * its head's glass a
-   * `form="group"` BarGlass in its `side-head`), the card hung open from
-   * the glass's Comments item down to the side card's foot, as a
-   * preview's head hangs it. Stand-in comments, no store read; the card
-   * renders where it opens as every BarCard does, standing on the glass by
-   * CSS anchor positioning.
+   * `form="group"` BarGlass in its `side-head`), the card open from
+   * the glass's Comments item. Stand-in comments, no store read.
    */
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { floatingSurface } from "#lib/components/ui/popover/popover-content.svelte";
@@ -18,24 +15,32 @@
 
   let {
     comments,
+    threaded = false,
   }: {
     /** The comments the card lists: who wrote each, and its words. */
     comments: readonly { who: string; words: string }[];
+    /** The first comment's thread stands open beside the list. */
+    threaded?: boolean;
   } = $props();
 
-  let panel = $state<HTMLElement | undefined>(undefined);
   let open = $state(true);
 </script>
 
+{#snippet thread()}
+  {#each comments as comment, index (index)}
+    <span class="px-space-3 type-label text-tx">{comment.who}</span>
+    <p class="m-0 px-space-3 type-body text-tx-2">{comment.words}</p>
+  {/each}
+{/snippet}
+
 <div class="@container/shell w-full p-space-4 contain-layout">
   <section
-    bind:this={panel}
     style:--side-room="var(--spacing-bar-band)"
     aria-label="Preview"
     class={floatingSurface({
       stands: "step",
       class:
-        "relative ms-auto flex h-190 max-h-dvh w-full max-w-measure flex-col overflow-hidden rounded-pane p-0",
+        "relative ms-auto flex h-190 max-h-dvh w-full max-w-measure flex-col rounded-pane p-0",
     })}
   >
     <div
@@ -50,7 +55,9 @@
             open = next;
           }}
           {open}
-          {panel}
+          thread={threaded ? thread : null}
+          threadKey="first"
+          threadLabel="Comment 1"
         >
           {#snippet trigger(props)}
             <BarItem icon={IconChat} label="Comments" {props} tip={false} />
@@ -66,6 +73,11 @@
         </CommentsCard>
       </BarGlass>
     </div>
-    <div class={wellVariants({ flush: true, class: "min-h-0 flex-1" })}></div>
+    <div
+      class={wellVariants({
+        flush: true,
+        class: "min-h-0 flex-1 rounded-b-pane",
+      })}
+    ></div>
   </section>
 </div>

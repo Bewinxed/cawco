@@ -1,17 +1,14 @@
 <script lang="ts">
   /**
-   * BarMenu in a frame of its own (bar-glass.stories.ts): a drawing's
+   * A menu from a glass in a frame of its own (bar-glass.stories.ts): a drawing's
    * surface as wide as the canvas draws it, its tools in one glass
    * (BarGlass `form="group"`) floating over its foot (`foot`, the artifact
    * panel's) or over its top (`top`, a head's group), and the menu of one
-   * of its items open: risen out of the glass's top from the foot, hung
-   * from its foot from the top. Stand-in rows, no store read; the menu is
-   * drawn where it opens as every BarMenu is, standing on the glass by CSS anchor
-   * positioning (anchored.svelte.ts).
+   * of its items open, over it or under it. Stand-in rows, no store read.
    */
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { IconFolder, IconMore, IconRefresh } from "#lib/icons.js";
-  import { BarGlass, BarItem, BarMenu } from "./index.js";
+  import { BarGlass, BarItem } from "./index.js";
 
   let {
     stands,
@@ -20,7 +17,7 @@
     width = "regular",
     height = 560,
   }: {
-    /** Where the glass floats on the drawing: over its foot, so its menu rises, or over its top, so it hangs. */
+    /** Where the glass floats on the drawing: over its foot, so its menu opens over it, or over its top, so it opens under it. */
     stands: "foot" | "top";
     /** The open menu's name, and its item's. */
     label: string;
@@ -32,7 +29,7 @@
     height?: number;
   } = $props();
 
-  const rises = $derived(stands === "foot");
+  const atFoot = $derived(stands === "foot");
 </script>
 
 {#snippet tools()}
@@ -43,10 +40,10 @@
           <BarItem icon={IconFolder} {label} {props} tip={false} />
         {/snippet}
       </DropdownMenu.Trigger>
-      <BarMenu
-        {label}
+      <DropdownMenu.Content
+        aria-label={label}
         onOpenAutoFocus={(event) => event.preventDefault()}
-        {rises}
+        side={atFoot ? "top" : "bottom"}
         trapFocus={false}
         {width}
       >
@@ -58,7 +55,7 @@
             {/if}
           </DropdownMenu.Item>
         {/each}
-      </BarMenu>
+      </DropdownMenu.Content>
     </DropdownMenu.Root>
     <BarItem icon={IconRefresh} label="Reload" tip={false} />
     <BarItem icon={IconMore} label="More" tip={false} />
@@ -76,7 +73,7 @@
   <div
     class={[
       "absolute inset-x-0 flex justify-center",
-      rises ? "bottom-space-4" : "top-space-4",
+      atFoot ? "bottom-space-4" : "top-space-4",
     ]}
   >
     {@render tools()}

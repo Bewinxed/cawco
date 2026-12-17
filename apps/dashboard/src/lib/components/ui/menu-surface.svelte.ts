@@ -7,7 +7,7 @@
  * the pages' gutter from the screen's edge, as the popover does. Each
  * stands in its layer's box on its anchor (anchored.svelte.ts), where it
  * opens, in the top layer, two steps above the surface it opens in
- * (theme.css `surface`), or drawn by the HangCard it hangs as. Each is set
+ * (theme.css `surface`). Each is set
  * up with its content.
  */
 

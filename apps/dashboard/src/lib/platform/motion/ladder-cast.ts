@@ -1,14 +1,14 @@
 /**
  * The surface ladder's shadow (tokens.css `--lift-shadow`, `--float-shadow`:
- * Fluid Functionalism's drops, one more a level) for what casts it outside
- * a box-shadow: a picture drawn on a canvas (motion/hung-shadow), or an SVG
- * filter on a drawn outline (the grown composer, a tab's hung card). The
+ * Fluid Functionalism's drops, one more a level) as an SVG
+ * filter on a drawn outline (the grown composer), where no box-shadow can
+ * cast it. The
  * drops are read where the piece stands, as CSS works them out there, so a
  * level is CSS alone and no script names one.
  */
 
 /** One shadow of a box-shadow list, as computed: px. */
-export interface Cast {
+interface Cast {
   blur: number;
   color: string;
   spread: number;
@@ -17,7 +17,7 @@ export interface Cast {
 }
 
 /** The ladder's two shadows: a piece lifted a step where it stands, and a float opened there. */
-export type LadderShadow = "--lift-shadow" | "--float-shadow";
+type LadderShadow = "--lift-shadow" | "--float-shadow";
 
 /** The commas between a list's items, not those inside a color's parentheses. */
 const ITEMS = /,(?![^(]*\))/u;
@@ -48,7 +48,7 @@ function casts(computed: string): Cast[] {
  * `token`'s shadows as they stand inside `at`, in the scheme they resolve in
  * now: read off an element placed there that is never drawn.
  */
-export function castsAt(at: Element, token: LadderShadow): Cast[] {
+function castsAt(at: Element, token: LadderShadow): Cast[] {
   const probe = document.createElement("i");
   probe.hidden = true;
   probe.style.boxShadow = `var(${token})`;

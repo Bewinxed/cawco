@@ -141,7 +141,7 @@
           const id = install.machineId;
           connect.close();
           if (id) {
-            barGlass.showMachine(id);
+            barGlass.showMachine(id, null);
           }
         }}
         {primary}>Open {name}</Button

@@ -1,6 +1,6 @@
 /**
  * Where a kit floating layer stands (a popover, a dropdown or context menu
- * and their submenus, a select's list, a tooltip, a hanging card): on the
+ * and their submenus, a select's list, a tooltip): on the
  * element it opens from, by CSS anchor positioning (core anchor-names.ts).
  * No script places it, so a scroll, a resize or a font arriving moves it
  * with its anchor and runs nothing here. bits-ui draws each layer through
@@ -55,7 +55,6 @@ import type { Attachment } from "svelte/attachments";
 import { createAttachmentKey } from "svelte/attachments";
 import type { HTMLAttributes } from "svelte/elements";
 import { frameObserver } from "#lib/platform/frame-observer.js";
-import { PLACED, type Placed } from "#lib/platform/layer-placed.js";
 import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
 import { browser } from "$app/env";
 import { held, ownPresses, raise, seatUnder, topLayer } from "./top-layer.js";
@@ -112,7 +111,7 @@ export interface Placement {
    * (`x` its left and width, `y` its top and height: a usage cell's row).
    */
   customAnchor?: Element | string | AnchorPair | AnchorSpot | null;
-  /** It never turns to its anchor's other side (a card that hangs from its anchor), only along it, capped where it runs past the screen. */
+  /** It never turns to its anchor's other side (a card that stays under its tab), only along it, capped where it runs past the screen. */
   fixedSide?: boolean;
   /**
    * With an arrow: what the arrow points at, when not its anchor's centre:
@@ -820,15 +819,10 @@ function landedBox(layer: HTMLElement): DOMRect {
  * Layers placed at their open, waiting for their closed look to take the
  * side they opened on before they let go of it: their style is taken once,
  * for all of them, after the writes of every layer placed in the same
- * delivery, then each lets go of its closed look (`data-placing`) and says
- * where it stands. Each read on its own restyled the page under the writes
+ * delivery, then each lets go of its closed look (`data-placing`). Each read on its own restyled the page under the writes
  * of the layers before it (the design board's mount: 17 restyles, 85ms).
  */
-const opening: {
-  detail: Placed;
-  layer: HTMLElement;
-  surface: HTMLElement;
-}[] = [];
+const opening: { layer: HTMLElement; surface: HTMLElement }[] = [];
 
 /** Lets go of every layer waiting in `opening`, after one style pass. */
 function letGoOpening(): void {
@@ -840,19 +834,14 @@ function letGoOpening(): void {
   // Its closed look takes the side before it opens from it: one read styles
   // the whole page, every waiting surface with it.
   getComputedStyle(first.surface).getPropertyValue("translate");
-  for (const { layer, detail } of now) {
+  for (const { layer } of now) {
     delete layer.dataset.placing;
-    layer.dispatchEvent(new CustomEvent<Placed>(PLACED, { detail }));
   }
 }
 
 /** `layer` lets go of its closed look once the delivery's layers are all written. */
-function letGoOnceStyled(
-  layer: HTMLElement,
-  surface: HTMLElement,
-  detail: Placed
-): void {
-  opening.push({ layer, surface, detail });
+function letGoOnceStyled(layer: HTMLElement, surface: HTMLElement): void {
+  opening.push({ layer, surface });
   if (opening.length === 1) {
     queueMicrotask(letGoOpening);
   }
@@ -1316,11 +1305,7 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
         meetAt(surface, meet);
         focusInSight(layer);
         if (job.entering) {
-          letGoOnceStyled(layer, surface, { box, side });
-        } else {
-          layer.dispatchEvent(
-            new CustomEvent<Placed>(PLACED, { detail: { box, side } })
-          );
+          letGoOnceStyled(layer, surface);
         }
       };
     };

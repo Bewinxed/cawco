@@ -12,8 +12,8 @@
    * which opens in front as a tab. With no project in view (the board) the
    * composer stands down: Caw is a project's.
    *
-   * A phone keeps his head on the bar's glass and his panel hanging from it
-   * (NeedsCaw, GlassCard); this column is the desk's alone.
+   * A phone keeps his head on the bar's glass and his panel opens from it
+   * (NeedsCaw, ShellCards); this column is the desk's alone.
    */
   import { detach } from "@cawco/core/detach";
   import { chipVariants } from "#lib/components/ui/chip/index.js";

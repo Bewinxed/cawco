@@ -138,17 +138,19 @@ export async function openArtifactIn(
  * Page Rule). Elsewhere it opens its page: a task or a to-do its project's
  * page at it (`?task=`, `&todo=`), which opens its own side card. A plan or
  * a step opens over its session's composer, at the step; a machine opens
- * the machines onto its row, where the dashboard keeps them (the bar's
- * card, a phone's sidebar); an artifact (a design folder's workspace) opens
+ * the machines onto its row, where the dashboard keeps them (a card
+ * from its chip, a phone's sidebar); an artifact (a design folder's workspace) opens
  * where a chip of it opens.
  */
 export async function openThing(
   thing: Thing,
-  beside?: string | null
+  beside?: string | null,
+  /** The chip pressed, which the machines open from. */
+  from: HTMLElement | null = null
 ): Promise<void> {
   const { place } = thing;
   if ("machines" in place) {
-    barGlass.showMachine(place.machines);
+    barGlass.showMachine(place.machines, from);
     return;
   }
   if ("artifact" in place) {

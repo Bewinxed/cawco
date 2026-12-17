@@ -1,5 +1,5 @@
 /**
- * A kit floating surface (dropdown, context menu, popover, select, HangCard)
+ * A kit floating surface (dropdown, context menu, popover, select)
  * gives the page back its pointer the moment it is dismissed, not when its
  * close has finished playing.
  *

@@ -1,40 +1,52 @@
 /**
- * The cards that hang from the top bar's glass (Shell `[data-bar-group]`):
- * Caw's panel, the machines and the Jump palette, shown one at a time in the
- * glass's one card (GlassCard). Opening one while another hangs swaps what
- * the card shows in place: the card stays hung, its contents cross-fade and
- * its box tweens to the new size (motion/morph). While the card stands drawn
- * out of the glass, the glass draws its join into it (Shell `.join`) and
- * Caw's lower arcs give way to the seam (NeedsCaw). A card a key opens,
- * shuts or changes lands at once, its join and Caw's arcs with it
- * (motion/keyed; DESIGN.md, The Frequency Rule).
+ * The cards the shell's controls open over the page: Caw's panel on a phone,
+ * the machines and Jump, one at a time (ShellCards). Each opens from the
+ * control it was asked for from, in the kit's popover, and with no control
+ * to stand on, as a dialog in the screen's middle (OpenedCard).
  */
 
-export type GlassCard = "caw" | "machines" | "jump";
+export type ShellCard = "caw" | "machines" | "jump";
+
+/** The control drawn now that opens `card` (`data-glass-opens`): the top bar's search, Caw's head. Null where none is drawn. */
+const controlOf = (card: ShellCard): HTMLElement | null =>
+  [
+    ...document.querySelectorAll<HTMLElement>(`[data-glass-opens="${card}"]`),
+  ].find((one) => one.checkVisibility()) ?? null;
+
+/**
+ * What Jump opens from when a key asks for it: the composer he is typing in,
+ * or the search control the focus is on; null with neither, and it opens in
+ * the screen's middle.
+ */
+export const focusedOpener = (): HTMLElement | null =>
+  document.activeElement?.closest<HTMLElement>(
+    '[data-slot="composer"], [data-glass-opens="jump"]'
+  ) ?? null;
 
 class BarGlass {
-  /** The card asked for: what the glass's card shows, or null for shut. */
-  open = $state<GlassCard | null>(null);
-  /** The glass's card stands drawn out of the glass: the glass draws its join. */
-  joined = $state(false);
+  #open = $state<ShellCard | null>(null);
+  /** What each card was last opened from, kept while it closes; null for the screen's middle. */
+  #openers = $state.raw<Record<ShellCard, HTMLElement | null>>({
+    caw: null,
+    jump: null,
+    machines: null,
+  });
   /**
-   * What the card gives the focus back to when it closes, handed over by
-   * what opened it when the opener itself goes away: the phone's sheet,
-   * whose Search opens Jump as the sheet closes, hands over what
-   * invoked the sheet, the burger. "When a dialog closes, focus returns to
-   * the element that invoked the dialog unless … The invoking element no
-   * longer exists. Then, focus is set on another element that provides
-   * logical work flow" (WAI-ARIA APG, Dialog (Modal) Pattern,
-   * w3.org/WAI/ARIA/apg/patterns/dialog-modal/). Taken, and cleared, as the
-   * card opens; without it, what had the focus then.
+   * What a card gives the focus back to when it closes, handed over by what
+   * opened it when the opener itself goes away: the phone's sheet, whose
+   * search field opens Jump as the sheet closes, hands over what invoked the
+   * sheet, the burger. "When a dialog closes, focus returns to the element
+   * that invoked the dialog unless … The invoking element no longer exists.
+   * Then, focus is set on another element that provides logical work flow"
+   * (WAI-ARIA APG, Dialog (Modal) Pattern,
+   * w3.org/WAI/ARIA/apg/patterns/dialog-modal/). Cleared as the card closes.
    */
   invoker: HTMLElement | null = null;
   /**
-   * The last thing that could open a card was a pointer press, not a key
-   * (GlassCard reads it for the focus: a press leaves no ring on the card's
-   * first row, a key's opening shows it; the motion is motion/keyed's). Set from the
-   * dashboard's own window, and by a shell shortcut forwarded from an
-   * artifact's page, whose keys never reach that window.
+   * The last thing that could open something was a pointer press, not a key
+   * (FilesHere). Set from the dashboard's own window (ShellCards), and by a
+   * shell shortcut forwarded from an artifact's page, whose keys never reach
+   * that window.
    */
   byPointer = false;
   /**
@@ -49,67 +61,44 @@ class BarGlass {
    * stands, and clears them (FinderCard).
    */
   jumpWords = $state<string | null>(null);
-  /** Opens Jump on `words`, found in every session. */
-  jumpWith(words: string): void {
-    this.jumpWords = words;
-    this.open = "jump";
+  /** The card standing open, or null. */
+  get open(): ShellCard | null {
+    return this.#open;
+  }
+  /** What `card` stands on, or last stood on; null for the screen's middle. */
+  openerOf(card: ShellCard): HTMLElement | null {
+    return this.#openers[card];
+  }
+  /** Opens `card` from `opener`, or in the screen's middle where that is none or is not drawn. */
+  show(card: ShellCard, opener: HTMLElement | null = controlOf(card)): void {
+    this.#openers = {
+      ...this.#openers,
+      [card]: opener?.checkVisibility() ? opener : null,
+    };
+    this.#open = card;
+  }
+  /** Shuts whichever card stands. */
+  shut(): void {
+    this.#open = null;
   }
   /** Opens `card`, or shuts it when it is the one standing. */
-  toggle(card: GlassCard): void {
-    this.open = this.open === card ? null : card;
+  toggle(card: ShellCard, opener?: HTMLElement | null): void {
+    if (this.#open === card) {
+      this.shut();
+    } else {
+      this.show(card, opener);
+    }
+  }
+  /** Opens Jump on `words`, found in every session. */
+  jumpWith(words: string, opener: HTMLElement | null): void {
+    this.jumpWords = words;
+    this.show("jump", opener);
   }
   /** Opens the machines onto one machine, where the dashboard keeps them. */
-  showMachine(machineId: string): void {
+  showMachine(machineId: string, opener: HTMLElement | null): void {
     this.machine = machineId;
-    this.open = "machines";
+    this.show("machines", opener);
   }
 }
 
 export const barGlass = new BarGlass();
-
-/** The bar's glass, once the bar has drawn it. */
-export const glassElement = (): HTMLElement | null =>
-  document.querySelector<HTMLElement>("[data-bar-group]");
-
-/**
- * On a desk the bar's glass stands hidden (the reference layout: Search
- * stands in the bar beside Caw), so a card hangs from the control
- * that opens it there (`data-glass-opens`), the one of them drawn. Null
- * where none is drawn: the card hangs from the glass.
- */
-export const deskOpener = (card: string): HTMLElement | null =>
-  [
-    ...document.querySelectorAll<HTMLElement>(`[data-glass-opens="${card}"]`),
-  ].find((one) => !one.closest("[data-bar-group]") && one.checkVisibility()) ??
-  null;
-
-/**
- * Where a card on the glass stands. On a phone the glass is Caw's own,
- * standing the phone's 12px margin in from the screen's trailing edge, and
- * the card hangs from the tab row's floor through his neck (Shell
- * `--caw-neck`), its top edge on the floor's own line (the bar's seam, the
- * strip's shelf) so the two are one line, its trailing side straight on
- * down from the glass's and its leading side the same 12px margin; on the
- * wide bar it hangs from the glass's foot, 8px clear of the screen.
- */
-/** The floor's line, px: the bar's bottom row. */
-const FLOOR_LINE = 1;
-
-export function glassPlacement(
-  glass: HTMLElement | null,
-  phone: boolean
-): {
-  collisionPadding: number;
-  sideOffset: number;
-} {
-  if (!(phone && glass)) {
-    return { collisionPadding: 8, sideOffset: 0 };
-  }
-  return {
-    collisionPadding: 12,
-    sideOffset:
-      (Number.parseFloat(
-        getComputedStyle(glass).getPropertyValue("--caw-neck")
-      ) || 0) - FLOOR_LINE,
-  };
-}
