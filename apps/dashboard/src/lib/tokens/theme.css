@@ -216,7 +216,7 @@
   --layer-hang: calc(var(--layer-float) - 6);
   --layer-hang-outline: calc(var(--layer-float) - 3);
   /* A copy in flight between two places, over every float (lift,
-     DelegateTray, pane-close, ConnectWindow). */
+     pane-close, ConnectWindow). */
   --layer-flight: calc(var(--layer-float) + 10);
   /* The skip link under the top layer, and the screen's edge fades over it
      (Shell, ScreenEdges). */
@@ -296,20 +296,28 @@
     var(--spacing-control-md) + 2 * var(--spacing-bar-inset)
   );
   /* The window's top bar (Shell): its height, which what floats under it
-     clears; and the room over its glass, centred in it on a desk (its
-     phone tabs' centre line, off the grid, is `--top-bar-tabs` below). */
+     clears, its items' own on a desk (below, at the desk's width); and the
+     room over its glass on a phone (its tabs' centre line, off the grid, is
+     `--top-bar-tabs` below). */
   --spacing-top-bar: var(--spacing-control-lg);
   /* Every item the desk's top bar holds outside a glass, the session tabs
-     and its word actions (TopBarItem), one height, centred on the bar. */
+     (its bar items stand centred in it), one height, centred on the bar. */
   --spacing-top-bar-item: var(--spacing-control-sm);
-  /* The desk bar's room over its items: the tabs stand on its floor, and
-     everything else on the bar (the sidebar toggle, the brand, Start
-     session) centres on the tabs' line, this far down. */
+  /* The bar's room over its items: none on a desk, where the bar is its
+     items' height; everything on the bar (the sidebar toggle, the brand,
+     Start session) centres on the tabs' line, this far down. */
   --spacing-top-bar-drop: calc(
     var(--spacing-top-bar) - var(--spacing-top-bar-item)
   );
   --spacing-top-bar-glass: calc(
     (var(--spacing-top-bar) - var(--spacing-control-md)) / 2
+  );
+  /* The same room over a bar item standing bare on a desk's bar, in no glass
+     (`--bar-room`, which counts a glass's pad besides: bar-item
+     `bar-count-foot`), so its count stops at the window's top. */
+  --spacing-bare-bar-room: calc(
+    (var(--spacing-top-bar-item) - var(--spacing-glass-item)) / 2 -
+      var(--spacing-glass-pad)
   );
 
   /* The room an inline block keeps at its trailing side for its acts'
@@ -514,8 +522,7 @@
     color-mix(in oklab, var(--base-950) 8%, var(--ground))
   );
   /* The page's own layers: a veil of the ground laid over what stands
-     behind a sheet, a dialog or a glass bar; a line (a rail, a scrollbar's
-     thumb); a nest line (a tree's, a task edge's); a 10% edge round an
+     behind a sheet, a dialog or a glass bar; a line (a rail); a nest line (a tree's, a task edge's); a 10% edge round an
      image, pure black or white so no tint fringes it; and the one ink each
      layer of a shadow lays (the edge rule, below). */
   --color-veil: light-dark(
@@ -549,6 +556,18 @@
   --color-shadow-drop: light-dark(
     oklch(from var(--neutral-0) l c h / 0.06),
     oklch(from var(--neutral-0) l c h / 0.18)
+  );
+  /* Ink laid over a piece that fills itself with what it shows (a file
+     card's preview), under the pointer and under the press: the ui fill
+     would hide the picture, so the piece darkens by day and lightens by
+     night at a share, over whatever it shows. */
+  --color-over-tile: light-dark(
+    oklch(from var(--neutral-0) l c h / 0.06),
+    oklch(from var(--neutral-100) l c h / 0.06)
+  );
+  --color-over-tile-press: light-dark(
+    oklch(from var(--neutral-0) l c h / 0.12),
+    oklch(from var(--neutral-100) l c h / 0.12)
   );
   /* Caw coral (2): where you act and what you chose, and what stands on it. */
   --color-accent: light-dark(var(--coral-51), var(--coral-70));
@@ -2403,6 +2422,17 @@
       var(--spacing-top-bar) - var(--spacing-control-md) / 2
     );
   }
+  /* A desk's top bar is as tall as its row: its items (the session tabs,
+     the sidebar's toggle and the brand, Files, Ask Caw) fill it, centred,
+     with no room over them (the owner, 2026-12-13: "plenty of space in the
+     top bar above it for absolutely no reason"). A phone's keeps its
+     glass's room. */
+  @media (width >= 900px) {
+    :root,
+    [data-tokens] {
+      --spacing-top-bar: var(--spacing-top-bar-item);
+    }
+  }
   /* The body size the type scale is worked from (`--text-base`, @theme
      above), and where its steps are worked again:
      - `body-size`: the body on a desk, the browser's own size (16 by
@@ -2511,10 +2541,6 @@
   --radius-tools-round: calc(var(--spacing-control-sm) / 2);
   /* cawco/tasks/TaskFields.svelte */
   --spacing-add-edge: calc((var(--spacing) * 2 + var(--hit-edge)) * -1);
-  /* cawco/files/ArtifactCards.svelte */
-  --spacing-artifact-cards-gutter: calc(
-    var(--lead-glyph-pad) - var(--spacing-space-1)
-  );
   /* cawco/AskHere.svelte */
   --spacing-ask-end-in: var(--ask-end-in);
   /* cawco/AskHere.svelte */
@@ -2704,7 +2730,7 @@
   --spacing-host-top: env(safe-area-inset-top, 0px);
   /* components/ui/thinking-indicator/thinking-indicator.svelte */
   --spacing-indicator-gap: var(--indicator-gap);
-  /* cawco/files/FilesList.svelte */
+  /* cawco/files/FilesList.svelte; components/ui/file-card: a card's room, its glyph in the rows' lead column */
   --spacing-lead-pad: var(--lead-glyph-pad);
   /* cawco/AskItems.svelte */
   --spacing-lead-size: var(--mark-size, var(--spacing-space-4));
@@ -2813,7 +2839,7 @@
   --spacing-sheet-pb: calc(
     var(--spacing-space-3) + env(safe-area-inset-bottom, 0px)
   );
-  /* cawco/UsageMeter.svelte, cawco/address/TrayBody.svelte, cawco/files/FilesSheet.svelte, cawco/spawn/NewSessionForm.svelte */
+  /* cawco/UsageMeter.svelte, cawco/address/TrayBody.svelte, cawco/spawn/NewSessionForm.svelte */
   --spacing-sheet-room: var(--sheet-room);
   /* cawco/Shell.svelte */
   --spacing-shelf-end: calc(var(--radius-sm) + env(safe-area-inset-right, 0px));
@@ -2898,8 +2924,6 @@
   --spacing-x-room: var(--x-room);
   /* cawco/transcript/AccountMoveDivider.svelte, cawco/transcript/CompactionDivider.svelte, cawco/transcript/NoticeRun.svelte */
   --spacing-x-text: var(--x-text);
-  /* cawco/files/ArtifactCardBody.svelte */
-  --spacing-dot-at: var(--dot-at);
   /* cawco/HoverPanel.svelte: the room its host gives (SessionChipPanel, SkillChip), the narrow container's by default */
   --spacing-hover-room: var(--room, var(--container-xs));
   /* cawco/ProjectEndTray.svelte, cawco/StopTrayView.svelte: the indent a host sets for its asks (AskHere's `--ask-indent`), none by default */
@@ -3077,8 +3101,6 @@
   --spacing-update-settings-hang: calc(
     var(--border-w) + var(--spacing-space-3)
   );
-  /* cawco/preview/PreviewPane.svelte: the page in a frame, as tall as the well less the head's room */
-  --spacing-page-under-head: calc(100% - var(--side-room, 0px));
   /* cawco/project/ProjectPage.svelte: a phone pane's floor, half its column */
   --spacing-project-pane-min: 50cqb;
   /* cawco/project/ProjectPage.svelte: the same, with a sheet docked under it */
@@ -3109,8 +3131,6 @@
   --spacing-dock-ground-h: calc(
     var(--dock-foot, 0px) + var(--layer-foot) + var(--spacing-space-8)
   );
-  /* cawco/transcript/DelegateTray.svelte: the room the plan's chip takes at the tray row's end (Composer `--ring-room`), none without one */
-  --spacing-ring-room: var(--ring-room, 0px);
   /* cawco/transcript/QuestionCard.svelte, ParkedRecord.svelte: the card's content on the glyph column, inside its edge */
   --spacing-hitl-start: calc(var(--x-glyph) - var(--x-rail) - var(--border-w));
   /* cawco/transcript/Transcript.svelte: the room iOS WebKit keeps above the transcript for older turns, twenty of the largest viewport */
@@ -3199,8 +3219,8 @@
   --spacing-prompt-chip: calc(var(--prompt-lh) - 2 * var(--border-w));
   /* lib/components/ui/fluid-tabs/strips.ts */
   --spacing-strip-pe-bar: calc(
-    var(--spacing) * 2 + var(--spacing-control-sm) + var(--spacing-space-3) +
-      env(safe-area-inset-right, 0px)
+    2 * var(--spacing-glass-item) + 2 * var(--spacing-space-2) +
+      var(--spacing-space-3) + env(safe-area-inset-right, 0px)
   );
   /* lib/components/ui/fluid-tabs/strips.ts */
   --spacing-strip-ps: var(--strip-ps);
@@ -3245,8 +3265,6 @@
   --spacing-composer-field-pad: calc((var(--spacing-control-md) - 1lh) / 2);
   /* cawco/transcript/DelegateTail.svelte */
   --spacing-delegate-tail-row: calc(var(--spacing) * 6);
-  /* cawco/transcript/DelegateTray.svelte */
-  --spacing-delegate-tray-shelf-foot: calc(100% + var(--spacing-space-2));
   /* cawco/fault/FaultBoundary.svelte */
   --spacing-fault-boundary-bar-room: calc(
     var(--spacing-top-bar) + var(--spacing-space-3)
@@ -3348,25 +3366,34 @@
   );
   /* components/ui/bar-glass/bar-glass.svelte: where the glass's join edge meets its foot, its ring's width up */
   --spacing-join-h: calc(100% - var(--ring-w));
-  /* cawco/TreeMark.svelte, cawco/files/ArtifactCardBody.svelte: the hole a status dot cuts at a mark's corner, the dot's radius and its ring */
+  /* cawco/TreeMark.svelte: the hole a status dot cuts at a mark's corner, the dot's radius and its ring */
   --spacing-dot-hole: calc(var(--spacing) * 1.5 / 2 + var(--spacing) * 0.375);
-  /* cawco/files/ArtifactCards.svelte: the narrowest an artifact card stands, as many columns as hold it */
-  --spacing-artifact-card-min: calc(var(--spacing) * 37);
+  /* cawco/files/ArtifactCards.svelte, cawco/files/AttachmentCards.svelte: the narrowest a file card stands, as many columns as hold it; small, so a column more comes in soon as the pane widens and no card swells far past it (two columns from a phone's pane up, its tile never past twice this) */
+  --spacing-artifact-card-min: calc(var(--spacing) * 35);
+  /* components/ui/file-card: the frame a card shows its file in, the first screen the hub draws a page's picture at (core artifact-picture.ts `PICTURE_VIEW`, 640 by 800) */
+  --aspect-page: 640 / 800;
+  /* components/ui/file-card: the end a row keeps for its own action, its inset, the action's square and a step before it */
+  --spacing-row-corner: calc(
+    var(--spacing-space-2) * 2 + var(--spacing-control-xs)
+  );
+  /* cawco/files/FilesList.svelte: a list in its region's scroll, as wide as the region (its nearest size container) less the pane's inset each side, so its edges are its head's whatever the scrollbar takes */
+  --spacing-region: calc(100cqi - 2 * var(--spacing-space-4));
   /* cawco/files/FilesList.svelte: the seam between its regions, a rule and a space-2 each side */
   --spacing-region-seam: calc(var(--border-w) + 2 * var(--spacing-space-2));
   /* cawco/files/FilesList.svelte: a region's floor, its head over the seam */
   --spacing-seam-head-floor: calc(
     var(--spacing-control-sm) + var(--spacing-region-seam)
   );
-  /* cawco/files/FilesList.svelte: a region's floor, its head and a row over the seam */
-  --spacing-seam-one-floor: calc(
-    var(--spacing-control-sm) + var(--spacing-control-lg) +
-      var(--spacing-region-seam)
+  /* cawco/files/FilesList.svelte: a region's floor, its head and a card over the seam (the artifacts' cards floor, `--spacing-files-list-cards-floor`, and the seam) */
+  --spacing-seam-cards-floor: calc(
+    var(--spacing-files-list-cards-floor) + var(--spacing-region-seam)
   );
-  /* cawco/files/FilesList.svelte: a region's floor, its head and two rows over the seam */
-  --spacing-seam-two-floor: calc(
-    var(--spacing-control-sm) + 2 * var(--spacing-control-lg) +
-      var(--spacing-region-seam)
+  /* cawco/files/FilesList.svelte: the same for its rows: one, or two */
+  --spacing-seam-row-floor: calc(
+    var(--spacing-files-list-row-floor) + var(--spacing-region-seam)
+  );
+  --spacing-seam-rows-floor: calc(
+    var(--spacing-files-list-rows-floor) + var(--spacing-region-seam)
   );
   /* cawco/home/UpdateCard.svelte: Show changes' end pad, hung by space-3 past its edge and the chevron's side bearing */
   --spacing-update-toggle-end: calc(
