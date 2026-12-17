@@ -254,10 +254,12 @@
   <!-- reflow never copies or uncovers what is inside (`data-flip-anchor`).
          Six rows at most, scrolling in place. The edges fade only while
          there is more past them: a mask on each edge (scrollEdges sets the
-         attributes). -->
+         attributes). Up and down only, as the rail it stands in: its
+         inline axis is hidden and never overscrolls (ui/sidebar
+         SidebarContent). -->
   <ul
     data-slot="older-rows-box"
-    class="kit-tree kit-tree-rail flex flex-col max-h-(--older-max) mt-space-1 overflow-y-auto overscroll-contain not-data-more-below:data-more-above:mask-(--fade-above) not-data-more-above:data-more-below:mask-(--fade-below) data-more-above:data-more-below:mask-(--fade-both)"
+    class="kit-tree kit-tree-rail flex flex-col max-h-(--older-max) mt-space-1 overflow-x-hidden overflow-y-auto overscroll-contain not-data-more-below:data-more-above:mask-(--fade-above) not-data-more-above:data-more-below:mask-(--fade-below) data-more-above:data-more-below:mask-(--fade-both)"
     data-flip-anchor
     style:--fade="var(--spacing-space-4)"
     style:--fade-above={"linear-gradient(transparent, var(--color-tx) var(--fade))"}

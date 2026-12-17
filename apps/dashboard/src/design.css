@@ -1304,6 +1304,17 @@
 @utility overflow-y-scroll {
   overscroll-behavior-y: contain;
 }
+/* Words for a screen reader alone stand in their containing block's start
+   corner, added to Tailwind's own `sr-only`. With no inset an absolute box
+   stands where it would have flowed: after a long name that its line
+   clips, past the end of the list that scrolls it, so the list took that
+   much room to scroll sideways (a project row's ", 1 running" stood 60px
+   past the phone's sidebar, 2026-12-17). `not-sr-only` sets it static, where
+   insets do nothing. */
+@utility sr-only {
+  inset-block-start: 0;
+  inset-inline-start: 0;
+}
 /* What a press shows by itself on a phone: no tap flash, no callout. */
 @utility tap-highlight-none {
   -webkit-tap-highlight-color: transparent;

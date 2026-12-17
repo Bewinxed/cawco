@@ -6,8 +6,10 @@
  *   {@attach dragToDismiss({ edge: "left", dismiss: () => (open = false), fade: () => scrim })}
  *
  * The surface tracks the finger 1:1 along its axis. Dragged the other way,
- * past where it rests, it gives a little and no more (the deck's rubber
- * band). Let go past 30% of its size, or flicked toward its edge faster than
+ * past where it rests, a sheet from the top or bottom gives a little and no
+ * more (the deck's rubber band); a side sheet holds still, since it stands
+ * against the screen's side and a give opened a gap between them that the
+ * page showed through. Let go past 30% of its size, or flicked toward its edge faster than
  * 0.3 px/ms, it leaves: the spring every hand-driven surface settles on
  * (motion/spring.ts) carries it the rest of the way at the speed
  * the finger left it, and `dismiss` is called at once, so the surface closes
@@ -23,7 +25,11 @@
  * the browser reads it only from the finger's element up to the nearest
  * scroller, and a scroller inside with `auto` takes the drag for itself
  * (ui/sheet/sheet-content.svelte does this). A mouse is left alone: it has
- * the close button and Escape, and dragging a link is the browser's.
+ * the close button and Escape, and dragging a link is the browser's. A touch
+ * that lands on something with a drag of its own along the same axis (a row
+ * a finger swipes away, home/swipe-archive) is that thing's: it says so as
+ * vaul's drawers read it, `data-vaul-no-drag`, and the surface never takes
+ * the touch, so the two never both move under one finger.
  *
  * CSS owns rest, this owns motion: while the finger holds the surface the
  * handler writes a translate straight onto it, and the settle is handed to
@@ -59,6 +65,8 @@ const FLICK = 0.3;
 /** Past rest, a third of the finger's travel shows, and never more than a quarter of the surface. */
 const RESIST = 0.35;
 const RESIST_MAX = 0.25;
+/** What holds its own drag, so a surface leaves a touch on it alone (vaul's mark). */
+const OWN_DRAG = "[data-vaul-no-drag]";
 
 type Phase = "idle" | "armed" | "dragging" | "gone";
 
@@ -66,6 +74,8 @@ export function dragToDismiss({ edge, dismiss, fade }: DragToDismiss) {
   const horizontal = edge === "left" || edge === "right";
   /** Screen direction of "toward the edge". */
   const sign = edge === "left" || edge === "top" ? -1 : 1;
+  /** How far past rest it gives, as a share of its size: none for a side sheet. */
+  const give = horizontal ? 0 : RESIST_MAX;
 
   return (node: HTMLElement) => {
     node.style.touchAction = horizontal ? "pan-y" : "pan-x";
@@ -91,9 +101,9 @@ export function dragToDismiss({ edge, dismiss, fade }: DragToDismiss) {
       horizontal ? event.clientX : event.clientY;
     const across = (event: PointerEvent) =>
       horizontal ? event.clientY : event.clientX;
-    /** Drawn distance: past rest, the rubber band. */
+    /** Drawn distance: past rest, the rubber band, if it gives. */
     const drawn = (at: number) =>
-      at < 0 ? -Math.min(-at * RESIST, size * RESIST_MAX) : at;
+      at < 0 ? -Math.min(-at * RESIST, size * give) : at;
     const place = (at: number) =>
       horizontal
         ? `translate3d(${sign * at}px, 0, 0)`
@@ -141,7 +151,14 @@ export function dragToDismiss({ edge, dismiss, fade }: DragToDismiss) {
     function settle(target: number, v: number) {
       const path = integrate(drawn(offset) - target, v * 1000);
       const targets: Array<{ el: Element; frame: (x: number) => Keyframe }> = [
-        { el: node, frame: (x) => ({ transform: place(x + target) }) },
+        // A side sheet the finger let go of at speed is never carried past
+        // its rest either, as it is never drawn there.
+        {
+          el: node,
+          frame: (x) => ({
+            transform: place(give > 0 ? x + target : Math.max(0, x + target)),
+          }),
+        },
       ];
       if (scrim) {
         targets.push({
@@ -195,7 +212,9 @@ export function dragToDismiss({ edge, dismiss, fade }: DragToDismiss) {
       if (
         phase !== "idle" ||
         event.pointerType === "mouse" ||
-        !event.isPrimary
+        !event.isPrimary ||
+        (event.target instanceof Element &&
+          node.contains(event.target.closest(OWN_DRAG)))
       ) {
         return;
       }
