@@ -367,8 +367,11 @@ export function readerOf(page: Page): Reader {
       return { mounted: undefined, move };
     }
     const into: { error?: PageError } = {};
-    const args = page.argsOf(section, from);
-    const mounted = page.mountInto(body, section, from, args, into);
+    const ready = await page.readyStory(section, from, () =>
+      page.argsOf(section, from)
+    );
+    const { args } = ready.spec;
+    const mounted = page.mountInto(body, ready, into);
     await frameTick();
     const seen = new Set<Animation>();
     const reads: AnimationRead[] = [];
@@ -397,6 +400,7 @@ export function readerOf(page: Page): Reader {
           args: current,
           canvasElement: body,
           canvas: queriesIn(body, rigLayers),
+          loaded: mounted?.loaded ?? {},
           userEvent: userEventIn(body),
           step: async (_name: string, run: () => Promise<void>) => await run(),
           update: async (next: Record<string, unknown>) => {
@@ -496,7 +500,7 @@ export function readerOf(page: Page): Reader {
   });
 
   /** A story mounted in the rig, in a body of its own dressed as the drawing would be: in a direction, with its args over the story's. */
-  function mountInRig(
+  async function mountInRig(
     section: Section,
     story: Story,
     direction: Record<string, unknown> | undefined
@@ -511,13 +515,11 @@ export function readerOf(page: Page): Reader {
     );
     stand(body, rigColumn(story).width);
     const into: { error?: PageError } = {};
-    const mounted = page.mountInto(
-      body,
-      section,
-      story.name,
-      { ...page.argsOf(section, story.name), ...direction },
-      into
-    );
+    const ready = await page.readyStory(section, story.name, () => ({
+      ...page.argsOf(section, story.name),
+      ...direction,
+    }));
+    const mounted = page.mountInto(body, ready, into);
     return { body, mounted, into };
   }
 
@@ -590,7 +592,7 @@ export function readerOf(page: Page): Reader {
     sweepOn(section, "draw");
     // As it mounts and comes to rest, the component's own scrolls of the page are stopped (held-scroll.ts).
     const one = await stillPage(async () => {
-      const mounted = mountInRig(section, story, way.args);
+      const mounted = await mountInRig(section, story, way.args);
       await frameTick();
       // Read once it has settled (page.ts `untilSettled`), as the stage's drawing is: a story that grows or animates in after it mounts is read where its motion ends, never half drawn. Its forced states are read off this one mount, after it.
       await untilSettled(mounted.body, 0);

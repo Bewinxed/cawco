@@ -28,7 +28,7 @@ async beforeEach() {
 }
 ```
 
-That story runs in a module runner of its own: its runner evaluates the states file, the store, and every module between them, and takes every other module from the page, so each story of one file holds its own value on one page and the store's derived views read what was written. The component stays as it is, and a renamed writer fails the type check. The stage runs each `beforeEach` (the meta's, then the story's) once as the section loads, before any frame mounts, and again with a fresh runner after every edit to a file the section draws from.
+That story runs in a module runner of its own: its runner evaluates the states file, the store, and every module between them, and takes every other module from the page, so each story of one file holds its own value on one page and the store's derived views read what was written. The component stays as it is, and a renamed writer fails the type check. Before every mount of a story the stage makes it ready as Storybook does: a fresh runner, then its `loaders` (their results in the context's `loaded`), then its `beforeEach`, the meta's first. So a state reads as seeded on every visit, whatever a press wrote on the last one. A function `beforeEach` returns runs as the story unmounts: return one that undoes what it set on the page itself (a global, a listener).
 
 - The seed must reach the component: import the store the component reads, never a helper that imports it, or the frame is refused and says so.
 - A static import of a store in a states file is the one store every frame shares, and the lint refuses it; `import type` is free.

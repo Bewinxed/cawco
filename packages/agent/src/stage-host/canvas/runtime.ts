@@ -103,6 +103,7 @@ import {
   type Page,
   paneAway,
   type Reader,
+  type Ready,
   readCsf,
   type Section,
   type SectionFailure,
@@ -1094,24 +1095,121 @@ function framePage(
    */
   const thrown = new Map<string, StoryThrew>();
 
-  /** Mounts one story into `body`, a body of the width's document, its failure kept on `into`. */
-  function mountInto(
-    body: HTMLElement,
+  /** Every clean-up asked for so far, done: one at a time, and before any story is made ready. */
+  let tidying: Promise<void> = Promise.resolve();
+  /** What a story's `beforeEach` gave to clean up (`given`), run once, the last first; one that throws is a page error, and the rest still run. */
+  const cleanupOf = (given: (() => unknown)[]): (() => Promise<void>) => {
+    let done: Promise<void> | undefined;
+    return () => {
+      if (done) {
+        return done;
+      }
+      done = tidying.then(async () => {
+        for (const one of given.toReversed()) {
+          try {
+            await one();
+          } catch (error) {
+            heard(error);
+          }
+        }
+      });
+      tidying = done;
+      return done;
+    };
+  };
+
+  /** Why story `name` of `section` is never drawn: its seed can't reach its component, or a built page can't keep it apart; null where it is. */
+  const barred = (section: Section, name: string): string | null => {
+    const unreached = section.own?.unreached.get(name);
+    return (
+      section.own?.refused?.get(name) ??
+      (unreached ? stageRenderWords.seedUnreached(unreached) : null)
+    );
+  };
+
+  /** A story's failure as its frame and the report say it. */
+  const threwIn = (section: Section, name: string, error: unknown) => {
+    const failure = pageError(error, root, base);
+    thrown.set(`${section.file}|${name}`, {
+      file: section.file,
+      story: name,
+      error: failure,
+    });
+    return failure;
+  };
+
+  /** Story `name` of `section` made ready to mount (page.ts `Page.readyStory`). */
+  async function readyStory(
     section: Section,
     name: string,
-    args: Record<string, unknown>,
-    into: { error?: PageError }
-  ): Mounted | undefined {
-    into.error = undefined;
-    const unreached = section.own?.unreached.get(name);
-    const refused = section.own?.refused?.get(name);
-    if (unreached || refused) {
-      into.error = {
-        message: refused ?? stageRenderWords.seedUnreached(unreached ?? ""),
+    args: () => Record<string, unknown>,
+    was?: Mounted
+  ): Promise<Ready> {
+    await was?.cleanup();
+    await tidying;
+    thrown.delete(`${section.file}|${name}`);
+    const given: (() => unknown)[] = [];
+    const cleanup = cleanupOf(given);
+    let retire = () => Promise.resolve();
+    const loaded: Record<string, unknown> = {};
+    const readied = (error?: PageError): Ready => ({
+      cleanup,
+      error,
+      loaded,
+      name,
+      retire,
+      section,
+      spec: specFor(section, name, args()),
+    });
+    const why = barred(section, name);
+    if (why !== null) {
+      return readied({
+        message: why,
         file: section.file,
         line: null,
         column: null,
-      };
+      });
+    }
+    try {
+      retire = (await section.own?.fresh(name)) ?? retire;
+      const made = readied();
+      const { context } = made.spec;
+      const mod = moduleOf(section, name);
+      const told = [readCsf(mod.default), csfOf(mod, name)];
+      for (const csf of told) {
+        Object.assign(
+          loaded,
+          ...(await Promise.all(
+            (csf?.loaders ?? []).map((load) => load(context))
+          ))
+        );
+      }
+      context.loaded = loaded;
+      for (const hook of told.flatMap((csf) => csf?.beforeEach ?? [])) {
+        const after = await hook(context);
+        if (typeof after === "function") {
+          given.push(() => Reflect.apply(after, undefined, []));
+        }
+      }
+      return made;
+    } catch (error) {
+      console.error(`[cawco] story ${name} was not made ready:`, error);
+      await cleanup();
+      return readied(threwIn(section, name, error));
+    }
+  }
+
+  /** Mounts a story made ready into `body`, a body of the width's document, its failure kept on `into`. */
+  function mountInto(
+    body: HTMLElement,
+    made: Ready,
+    into: { error?: PageError }
+  ): Mounted | undefined {
+    const { cleanup, loaded, name, section } = made;
+    // Whatever stood on its last modules is down.
+    quietly(made.retire());
+    into.error = made.error;
+    if (into.error) {
       return;
     }
     if (!frame) {
@@ -1121,20 +1219,18 @@ function framePage(
         line: null,
         column: null,
       };
+      quietly(cleanup());
       return;
     }
     // A throw its framework catches after the mount (an edit applied in place, an effect) is said in the story's place by the mode; one during the mount, by whoever mounted it.
     let returned = false;
-    const key = `${section.file}|${name}`;
     const threw = (error: unknown) => {
-      into.error = pageError(error, root, base);
-      thrown.set(key, { file: section.file, story: name, error: into.error });
+      into.error = threwIn(section, name, error);
     };
-    thrown.delete(key);
     try {
       const mounted = frame.entry.adapter.mountStory(
         body,
-        specFor(section, name, args),
+        made.spec,
         (error) => {
           threw(error);
           later();
@@ -1144,9 +1240,18 @@ function framePage(
         }
       );
       returned = true;
-      return mounted;
+      return {
+        cleanup,
+        loaded,
+        unmount: () => {
+          mounted.unmount();
+          quietly(cleanup());
+        },
+        update: mounted.update,
+      };
     } catch (error) {
       threw(error);
+      quietly(cleanup());
       console.error(`[cawco] story ${name} did not mount:`, error);
     }
   }
@@ -1307,7 +1412,7 @@ function framePage(
             await entry.load(section.file, !!section.failure)
           );
           section.mod = mod;
-          await seeded(section);
+          await ownMade(section);
           return mod;
         });
       } catch (error) {
@@ -1327,19 +1432,18 @@ function framePage(
   const seeds = (section: Section): boolean => {
     const mod = section.mod?.module ?? {};
     return (
-      !!readCsf(mod.default)?.beforeEach ||
+      !!readCsf(mod.default)?.beforeEach?.length ||
       (section.mod?.SHEET.stories ?? []).some(
-        (story) => !!csfOf(mod, story.name)?.beforeEach
+        (story) => !!csfOf(mod, story.name)?.beforeEach?.length
       )
     );
   };
   /**
    * A built page's own stories (core stage-build.ts): it has no module
    * runner, so a story that seeds its own module state seeds the page's
-   * modules. Only the stories the page draws are seeded (a Preview's
-   * `story`s, else every one), and one of them at most: a second, drawn
-   * beside it, would read the first's seed, so it is refused in its frame.
-   * Null where no story the page draws seeds anything of its own.
+   * modules. Of the stories the page draws (a Preview's `story`s, else
+   * every one) one may: a second, drawn beside it, would share one state
+   * with it, so it is refused in its frame. None where no two do.
    */
   function sharedSeeds(section: Section): OwnModules | undefined {
     const stories = section.mod?.SHEET.stories ?? [];
@@ -1353,13 +1457,14 @@ function framePage(
     );
     const mod = section.mod?.module ?? {};
     const seeding = stories.filter(
-      (one) => drawn.has(one.name) && !!csfOf(mod, one.name)?.beforeEach
+      (one) => drawn.has(one.name) && !!csfOf(mod, one.name)?.beforeEach?.length
     );
-    if (seeding.length === 0 && drawn.size === stories.length) {
+    if (seeding.length < 2) {
       return;
     }
     return {
       close: () => Promise.resolve(),
+      fresh: () => Promise.resolve(() => Promise.resolve()),
       modules: new Map(),
       unreached: new Map(),
       refused: new Map(
@@ -1367,23 +1472,17 @@ function framePage(
           .slice(1)
           .map((one) => [one.name, stageRenderWords.seedShared] as const)
       ),
-      skipped: new Set(
-        stories.filter((one) => !drawn.has(one.name)).map((one) => one.name)
-      ),
     };
   }
 
   /**
-   * Each story's `beforeEach` run, the meta's first, as Storybook runs them
-   * before a story renders: once as its section loads, before any of its
-   * frames mount, with the story's context. A story that imports a module
-   * in it is evaluated in a runner of its own first (own.ts), made anew
-   * each time its section loads, the last ones closed; what its
-   * `beforeEach` writes is its runner's, which every frame of that story
-   * reads. A story whose seed can't reach its component runs none: its
-   * frames are refused ({@link mountInto}).
+   * The modules a section's stories hold of their own, made as it loads: a
+   * story that imports a module in its `beforeEach` (or its meta's) is
+   * evaluated in a runner of its own (own.ts), and the last load's are
+   * closed. What it writes there is its own, run before each of its mounts
+   * ({@link readyStory}).
    */
-  async function seeded(section: Section): Promise<void> {
+  async function ownMade(section: Section): Promise<void> {
     const was = section.own;
     const runner = frame?.entry.moduleRunner;
     if (runner) {
@@ -1394,27 +1493,6 @@ function framePage(
       section.own = sharedSeeds(section);
     }
     await was?.close();
-    for (const story of section.mod?.SHEET.stories ?? []) {
-      if (
-        section.own?.unreached.has(story.name) ||
-        section.own?.refused?.has(story.name) ||
-        section.own?.skipped?.has(story.name)
-      ) {
-        continue;
-      }
-      const mod = moduleOf(section, story.name);
-      const { context } = specFor(
-        section,
-        story.name,
-        argsOf(section, story.name)
-      );
-      for (const hook of [
-        readCsf(mod.default)?.beforeEach,
-        csfOf(mod, story.name)?.beforeEach,
-      ]) {
-        await hook?.(context);
-      }
-    }
   }
 
   /** A section's module, loaded: what every mode reads of it, then the mode's drawing. */
@@ -1537,7 +1615,7 @@ function framePage(
       section.probes.clear();
       const since = performance.now();
       quietly(
-        fromStage(() => seeded(section)).then(
+        fromStage(() => ownMade(section)).then(
           () => {
             // A save that broke it was said after this update began: it stays said until the next.
             if (
@@ -1685,6 +1763,7 @@ function framePage(
     loadSection,
     measuring: by === "stage" && shared.params.get(MEASURE_PARAM) === "1",
     mountInto,
+    readyStory,
     ownArgsOf,
     quietly,
     get reader() {
