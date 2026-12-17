@@ -14,7 +14,6 @@
 
 import {
   type CssNode,
-  generate,
   lexer,
   parse,
   type SyntaxMatchNode,
@@ -70,8 +69,15 @@ const LOGICAL_CORNER: Record<string, string> = {
   "border-end-start-radius": "border-bottom-left-radius",
 };
 
+/** Whether a declaration's name is a custom property (`--card-pad`): its own one value, which a write at it replaces whole. */
+export const isCustomProperty = (name: string): boolean =>
+  name.startsWith("--");
+
 /** A longhand's physical name: `padding-inline-start` is `padding-left`, `inset-block-start` is `top`. */
 const physical = (name: string): string => {
+  if (isCustomProperty(name)) {
+    return name;
+  }
   const corner = LOGICAL_CORNER[name];
   if (corner) {
     return corner;
@@ -271,7 +277,7 @@ const LONGHANDS = new Set([
 
 /** Whether a declaration of `name` sets longhands this reader can't tell apart: a name that is neither a shorthand here nor a longhand it knows (`flex`, `transition`, `grid-area`). */
 const unreadShorthand = (name: string): boolean =>
-  !(GRAMMARS[name] || LONGHANDS.has(physical(name)));
+  !(GRAMMARS[name] || isCustomProperty(name) || LONGHANDS.has(physical(name)));
 
 /** A node of the lexer's match: a term of the grammar with its own terms, or a token of the value. */
 type MatchNode = SyntaxMatchNode & { token?: string };
@@ -602,6 +608,77 @@ export function componentOf(
 }
 
 /**
+ * The longhands a declaration named `name` whose value is `value` takes
+ * from variable `variable` (`padding: var(--card-pad) 4px` takes top and
+ * bottom from `--card-pad: 8px`): the variable's value `given` put in place
+ * of each `var()` of it, and the components that come from it read by the
+ * declaration's grammar. Every longhand where the `var()` is the whole
+ * value; null where it can't be told (another substitution left in it).
+ */
+export function fedBy(
+  name: string,
+  value: string,
+  variable: string,
+  given: string
+): string[] | null {
+  let ast: CssNode;
+  try {
+    ast = parse(value, { context: "value", positions: true });
+  } catch {
+    return null;
+  }
+  const spans: { end: number; start: number }[] = [];
+  walk(ast, (node) => {
+    const [first] = node.type === "Function" ? node.children.toArray() : [];
+    const { loc } = node;
+    if (
+      node.type === "Function" &&
+      node.name === "var" &&
+      first?.type === "Identifier" &&
+      first.name === variable &&
+      loc
+    ) {
+      spans.push({ start: loc.start.offset, end: loc.end.offset });
+    }
+  });
+  if (spans.length === 0) {
+    return null;
+  }
+  const [only] = spans;
+  if (
+    spans.length === 1 &&
+    only &&
+    value.slice(only.start, only.end) === value.trim()
+  ) {
+    return [...longhandsOf(name)];
+  }
+  // The variable's value in each place, its spans in the value it makes.
+  let made = "";
+  let from = 0;
+  const placed: { end: number; start: number }[] = [];
+  for (const span of [...spans].sort((a, b) => a.start - b.start)) {
+    made += value.slice(from, span.start);
+    placed.push({ start: made.length, end: made.length + given.length });
+    made += given;
+    from = span.end;
+  }
+  made += value.slice(from);
+  const read = readValue(name, made);
+  if (!read) {
+    return null;
+  }
+  return [
+    ...new Set(
+      read.components
+        .filter((one) =>
+          placed.some((span) => one.start < span.end && span.start < one.end)
+        )
+        .flatMap((one) => one.longhands)
+    ),
+  ];
+}
+
+/**
  * The longhands outside `offered` whose value a declaration named `name`
  * changes from `before` to `after`; null where either value can't be read
  * by its grammar, so what changes can't be told.
@@ -630,27 +707,52 @@ export function movedBeside(
   );
 }
 
-/** The names of the declarations a stretch of CSS writes (a rule of its own, or declarations after a `;`), in order; null where it doesn't parse. */
+/**
+ * The names of the declarations a stretch of CSS writes (a rule of its
+ * own, or declarations after a `;`), in order; null where any of it isn't
+ * a declaration. A declaration's own value is never read here (css-tree
+ * keeps a custom property's as raw text); an at-rule's block css-tree
+ * keeps raw (`@media … { font-size: … }`, nested in a style rule) is read
+ * again as declarations.
+ */
 export function declaredIn(css: string): string[] | null {
   const text = css.trim();
   const rule = text.includes("{");
+  return declarationsOf(
+    rule ? text : text.replace(LEADING_SEMI, ""),
+    rule ? "stylesheet" : "declarationList"
+  );
+}
+const LEADING_SEMI = /^;/u;
+
+function declarationsOf(
+  text: string,
+  context: "stylesheet" | "declarationList"
+): string[] | null {
   let ast: CssNode;
   try {
-    ast = parse(rule ? text : text.replace(LEADING_SEMI, ""), {
-      context: rule ? "stylesheet" : "declarationList",
-    });
+    ast = parse(text, { context });
   } catch {
     return null;
   }
   const names: string[] = [];
-  let raw = false;
-  walk(ast, (node) => {
+  let unread = false;
+  walk(ast, function visit(node) {
     if (node.type === "Declaration") {
       names.push(node.property);
-    } else if (node.type === "Raw" && generate(node).trim() !== "") {
-      raw = true;
+      return;
+    }
+    if (node.type !== "Raw" || this.declaration || node.value.trim() === "") {
+      return;
+    }
+    const inner = this.atrule
+      ? declarationsOf(node.value, "declarationList")
+      : null;
+    if (inner) {
+      names.push(...inner);
+    } else {
+      unread = true;
     }
   });
-  return raw ? null : names;
+  return unread ? null : names;
 }
-const LEADING_SEMI = /^;/u;
