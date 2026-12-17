@@ -17,7 +17,7 @@
       var(--font-sans);
     color: var(--color-tx);
   }
-  /* E1: the drawer card (vaul's on a phone) keeps the body role and ink
+  /* E1: the drawer card (the kit's bottom sheet on a phone) keeps the body role and ink
      over the kit's own `text-tx type-label`. */
   &[data-slot="drawer-content"] {
     font: var(--font-weight-normal) var(--text-base) / var(--leading-base)

@@ -19,8 +19,7 @@
  * so the host draws the well only while there is a swipe to uncover it.
  *
  * A sheet that leaves under a sideways drag leaves a touch on the row alone:
- * the row says so as vaul's drawers read it (`data-vaul-no-drag`, honoured by
- * motion/drag.svelte.ts too), so the two never take one drag between them.
+ * the row says so (`data-own-drag`, motion/drag.svelte.ts), so the two never take one drag between them.
  */
 import { detach } from "@cawco/core/detach";
 import { flushSync } from "svelte";
@@ -176,7 +175,7 @@ export function swipeToArchive(
       stop,
     });
 
-    node.setAttribute("data-vaul-no-drag", "");
+    node.setAttribute("data-own-drag", "");
     const unread = sideDrag(node, {
       land() {
         if (asked) {
@@ -213,7 +212,7 @@ export function swipeToArchive(
       },
     });
     return () => {
-      node.removeAttribute("data-vaul-no-drag");
+      node.removeAttribute("data-own-drag");
       unread();
       // Let go to leave, and taken away before it was gone: still archived.
       if (leaving) {

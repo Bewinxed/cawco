@@ -13,7 +13,7 @@
  * thread is doing. The path is kept, so whoever stops it part-way can read
  * where it had got to off the animation's clock (`sampleAt`).
  */
-import { dur } from "./curves.svelte";
+import { dur, easeDrawer } from "./curves.svelte";
 
 const BOUNCE = 0;
 
@@ -64,6 +64,21 @@ export function integrate(
       return out;
     }
   }
+}
+
+/**
+ * The way from `x0` px away from rest, standing still, to rest over `ms` on
+ * the drawer's curve: what a press moves, as `integrate` is what a hand does.
+ */
+export function eased(x0: number, ms: number): Sample[] {
+  const steps = Math.max(1, Math.ceil(ms / 1000 / STEP));
+  const at = (i: number) => x0 * (1 - easeDrawer(i / steps));
+  const t = (i: number) => (i / steps) * (ms / 1000);
+  return Array.from({ length: steps + 1 }, (_, i) => ({
+    t: t(i),
+    x: i === steps ? 0 : at(i),
+    v: i === steps ? 0 : (at(i + 1) - at(i)) / (t(i + 1) - t(i)),
+  }));
 }
 
 /**

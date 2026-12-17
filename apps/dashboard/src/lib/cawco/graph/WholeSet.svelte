@@ -393,10 +393,10 @@
   <!-- Enter and Space on a focused arrow (Svelte Flow's edge, role
        button) open its move: the key is the arrow's, heard where it
        bubbles. In the drawer a drag on the map pans it, never the drawer
-       (vaul's `data-vaul-no-drag`): the drawer moves by its grabber. -->
+       (`data-own-drag`): the drawer moves by its grabber. -->
   <div
     data-slot="whole-set"
-    data-vaul-no-drag
+    data-own-drag
     bind:this={pane}
     {@attach (node: HTMLElement) =>
       on(node, "keydown", (event) => {

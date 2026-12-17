@@ -46,15 +46,10 @@
 </script>
 
 {#if phone.current}
-  <Drawer.Root
-    container={frame ?? undefined}
-    dismissible={!framed}
-    modal={!framed}
-    bind:open
-    shouldScaleBackground={!framed}
-  >
+  <Drawer.Root dismissible={!framed} bind:open>
     <Drawer.Content
       contained={framed}
+      container={frame ?? undefined}
       modal={!framed}
       onOpenAutoFocus={keepFocus}
       title={words.panel(projectName)}

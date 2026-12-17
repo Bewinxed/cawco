@@ -18,9 +18,9 @@
    * full-bleed, flush on the screen's foot, 12px top corners, the hairline
    * on its top edge, the grabber, the content 16px in from the sides and
    * 16px plus the safe area above the foot, up to 85dvh; it slides its whole
-   * height in over --duration-slow on the drawer curve and out over --duration-base,
-   * fading over --duration-fast with reduced motion, and a finger drags it
-   * down to put it away. At every width what it holds stands clear of the
+   * height in and out as the kit's sheets do (motion/drag `slides`), fading
+   * over --duration-fast with reduced motion, and a finger drags it down to
+   * put it away, by its header, or by its body scrolled to its top. At every width what it holds stands clear of the
    * screen's side insets (design.css `safe-sides`): the sheet pads by them,
    * and past the phone line the dialog is never wider than the room between
    * them, so its body has none left to clear. Every kit
@@ -28,10 +28,10 @@
    */
   export const dialogTrayVariants = tv({
     slots: {
-      tray: "safe-sides surface fixed phone:top-1/2 phone:left-1/2 z-(--layer-float) flex phone:max-h-dvh-85 w-full phone:max-w-safe-112 phone:-translate-x-1/2 phone:-translate-y-1/2 flex-col phone:rounded-xl outline-none phone:transition-opacity phone:duration-(--duration-slow) phone:ease-out phone:data-closed:opacity-(--pop-clear) phone:starting:data-open:opacity-(--pop-clear) phone:data-closed:duration-(--duration-base) phone:motion-safe:[transition-property:opacity,transform] phone:motion-safe:data-closed:[transform:translateY(var(--spacing-rise))] phone:motion-safe:starting:data-open:[transform:translateY(var(--spacing-rise))] max-phone:inset-x-0 max-phone:bottom-0 max-phone:max-h-dvh-85 max-phone:w-full max-phone:rounded-t-lg max-phone:motion-reduce:data-closed:animate-fade-out max-phone:motion-reduce:data-closed:anim-dur-fast max-phone:motion-reduce:data-open:animate-fade-in max-phone:motion-reduce:data-open:anim-dur-fast max-phone:motion-safe:data-closed:animate-sheet-out max-phone:motion-safe:data-open:animate-sheet-in max-phone:data-motion-waits:[animation-play-state:paused]!",
+      tray: "safe-sides surface fixed phone:top-1/2 phone:left-1/2 z-(--layer-float) flex phone:max-h-dvh-85 w-full phone:max-w-safe-112 phone:-translate-x-1/2 phone:-translate-y-1/2 flex-col phone:rounded-xl outline-none phone:transition-opacity phone:duration-(--duration-slow) phone:ease-out phone:data-closed:opacity-(--pop-clear) phone:starting:data-open:opacity-(--pop-clear) phone:data-closed:duration-(--duration-base) phone:motion-safe:[transition-property:opacity,transform] phone:motion-safe:data-closed:[transform:translateY(var(--spacing-rise))] phone:motion-safe:starting:data-open:[transform:translateY(var(--spacing-rise))] max-phone:inset-x-0 max-phone:bottom-0 max-phone:max-h-dvh-85 max-phone:w-full max-phone:rounded-t-lg max-phone:motion-reduce:data-closed:animate-fade-out max-phone:motion-reduce:data-closed:anim-dur-fast max-phone:motion-reduce:data-open:animate-fade-in max-phone:motion-reduce:data-open:anim-dur-fast max-phone:will-change-transform",
       body: "phone:p-inset max-phone:px-safe-inset max-phone:pb-safe-inset",
       /** The sheet's grabber, the drawer's own (ui/drawer), under the phone line only. */
-      grabber: "phone:hidden",
+      grabber: "max-phone:touch-pan-x phone:hidden",
       /** Close (ui/layer-close): the kit's one layer Close, ending the
           title's first line, centred on its capitals (the title is trimmed
           to them); on the sheet, under the grabber. Its box is set in the
@@ -187,20 +187,21 @@
     }
   });
 
-  /* The sheet under the phone line goes back down under the finger, its
-     scrim fading with it (motion/drag.svelte.ts), through its own Close, so
-     the site hears it close as it would from Close itself. A dialog with no
-     Close is not put away by hand. */
+  /* The sheet under the phone line slides, and goes back down under the
+     finger, its scrim with it (motion/drag.svelte.ts), through its own
+     Close, so the site hears it close as it would from Close itself. A
+     dialog with no Close is not put away by hand. */
   const sheet = new MediaQuery(PHONE_QUERY);
   let scrim = $state<HTMLElement | null>(null);
   let close = $state<HTMLElement | null>(null);
   $effect(() => {
-    const closer = close;
-    if (ref && closer && sheet.current) {
+    if (ref && sheet.current) {
       return dragToDismiss({
         edge: "bottom",
-        dismiss: () => closer.click(),
+        dismiss: showCloseButton ? () => close?.click() : undefined,
         fade: () => scrim,
+        scrolls: true,
+        slides: {},
       })(ref);
     }
   });
@@ -211,7 +212,7 @@
      `surface`). -->
 <DialogPresence>
   {#if modal}
-    <DialogOverlay bind:ref={scrim} />
+    <DialogOverlay sheet bind:ref={scrim} />
   {/if}
   <!-- Drawn through `child`: bits-ui then holds the body's lock only while it
        is open, and clears it at once (floating-presence). -->
@@ -229,7 +230,7 @@
     {...restProps}
   >
     {#snippet child({ props, open })}
-      <DialogBox {modal} {open} {props} {role} {scrim}>
+      <DialogBox {modal} {open} {props} {role}>
         <div
           data-headed={headed || undefined}
           data-slot="body"
@@ -243,6 +244,7 @@
               tray.grabber(),
               headed && "absolute inset-x-0 top-0 z-3"
             )}
+            data-sheet-grip
             data-slot="dialog-grabber"
           ></div>
           {#if headed}

@@ -1,10 +1,8 @@
 <script lang="ts">
   import { sideWords } from "@cawco/core/words/side";
   import { Portal } from "bits-ui";
-  import { type Snippet, tick, untrack } from "svelte";
+  import { type Snippet, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
-  import { Drawer as Vaul } from "vaul-svelte";
-  import { holdStyle } from "#lib/components/ui/drawer/hold-style.js";
   import * as Drawer from "#lib/components/ui/drawer/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   /**
@@ -24,6 +22,7 @@
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { softKeyboard } from "#lib/platform/keyboard.svelte.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import { restand, type Stops } from "#lib/platform/motion/drag.svelte.js";
   import { holdSkipped } from "#lib/platform/motion/rest.js";
   import { land, waiting } from "#lib/platform/motion/share.svelte.js";
   import { hold } from "#lib/platform/page-marks.js";
@@ -72,10 +71,10 @@
    * it, the lower one). Opened by its card's
    * Preview button in the transcript, it comes out of the card
    * (motion/share.svelte.ts, clipped open from the card's box over
-   * --duration-slow on --ease-drawer) standing still at that snap: vaul's own
-   * rise is skipped for that one open, so the two never move the sheet at
-   * once. Opened any other way (an agent showing a preview, or an address
-   * followed to one), it rises from the bottom edge on vaul's own curve.
+   * --duration-slow on --ease-drawer) standing still at that stop: its own
+   * rise is skipped for that one open (`stands`), so the two never move the
+   * sheet at once. Opened any other way (an agent showing a preview, or an
+   * address followed to one), it rises from the bottom edge.
    */
   /**
    * The composer's top as drawn: the highest of what it shows. The pill,
@@ -98,14 +97,14 @@
   ].join(", ");
   /**
    * The sheet folded to its tab: as tall as its grabber's touch area
-   * (`[data-vaul-handle-hitarea]`, below), the one part of it a finger
+   * (Drawer.Grab, below), the one part of it a finger
    * needs. An ask raised on the composer (a question, a permission) is the
    * reader's to answer, and the sheet standing over it hid it: while it is
    * up the sheet folds to its tab on the ask card's top, and
    * opens again to the height it had once the ask is gone. Opened from the
    * tab meanwhile, it stands above the card.
    */
-  const TAB = "44px";
+  const TAB = 44;
   const DRAWN = { opacityProperty: true, visibilityProperty: true };
   function drawnTop(composer: HTMLElement, parts = COMPOSER_PARTS): number {
     let top = Number.POSITIVE_INFINITY;
@@ -118,9 +117,9 @@
     return top;
   }
   const share = untrack(() => `preview:${instanceId}`);
-  const fromButton = untrack(() => waiting(share));
+  let fromButton = untrack(() => waiting(share));
   /**
-   * The sheet's stops, vaul's snap points, lowest first. The host reaches
+   * The sheet's stops, lowest first. The host reaches
    * the screen's foot, and each stop is a height shown over that foot: the
    * sheet's ground runs under the home indicator, and what it holds keeps
    * clear of it (`--safe-bottom`).
@@ -155,7 +154,8 @@
    * `lower`.
    */
   const covers = new MediaQuery(PHONE_QUERY);
-  let snap = $state<number | string | null>(null);
+  /** The stop asked for, by the sheet's holder or a hand. */
+  let asked = $state<Stop>("open");
   let viewportHeight = $state(0);
   /** The host's height: from the safe area's top to the screen's foot. */
   let hostHeight = $state(0);
@@ -216,19 +216,16 @@
       pillFixed = { abovePill, pillRoom, viewportHeight, width: innerWidth };
     }
   }
-  /** vaul reads a px snap point with parseInt: every one is whole. */
-  const px = (height: number) => `${Math.round(height)}px`;
-  /** Each stop's snap point, as vaul takes it. */
-  const values = $derived.by((): Record<Stop, number | string> => {
+  /** How much of the sheet shows at each stop, px over its host's foot. */
+  const shown = $derived.by((): Record<Stop, number> => {
     const middle = Math.min(viewportHeight * 0.6, aboveComposer);
-    const onIt = composerRoom + middle;
     const over =
       footRoom + 2 * pillRoom + Math.min(viewportHeight * 0.6, abovePill);
     return {
-      tab: px(composerRoom + Number.parseFloat(TAB)),
-      lower: px(onIt),
-      open: Math.round(over) < Math.round(hostHeight) ? px(over) : 1,
-      full: 1,
+      tab: Math.round(composerRoom + TAB),
+      lower: Math.min(Math.round(composerRoom + middle), hostHeight),
+      open: Math.min(Math.round(over), hostHeight),
+      full: hostHeight,
     };
   });
   let host = $state<HTMLDivElement>();
@@ -256,39 +253,43 @@
       window.removeEventListener("blur", focused);
     };
   });
-  let handleStartY = 0;
-  let handleDragged = false;
-  async function cycleSnap() {
-    if (handleDragged) {
-      return;
-    }
-    // Vaul finishes its pointer-release transaction before accepting a new snap.
-    await tick();
-    const rest = restStop();
-    snap = stop === rest ? values.full : values[rest];
-  }
   /** The stop the sheet rests at: over the composer on a phone, else on it. */
   const restStop = (): Stop => (covers.current && !asking ? "open" : "lower");
-  let snapPoints = $state<(number | string)[]>([0.6, 1]);
-  /** The stop each of `snapPoints` is, in order. */
-  let snapStops = $state<Stop[]>([]);
-  /** The stop the sheet stands at, as vaul last settled it. */
-  const stop = $derived<Stop | null>(
-    snap === null ? null : (snapStops[snapPoints.indexOf(snap)] ?? null)
-  );
   /** An ask stands on the composer (its `.dock.asking`): the sheet is folded to its tab. */
   let asking = $state(false);
-  /**
-   * The sheet stands on the ask's card: `asking`, once the sheet itself
-   * answers it ({@link movedForAsk}), in the update that moves it. The ask is
-   * heard a few frames before the sheet sets out, its snaps worked out again
-   * in between, and gone the same way: clipped by `asking`, the sheet lost
-   * its lower half while it stood still.
-   */
-  let onAsk = $state(false);
-  /** Folded to its tab, or leaving it with its next snap not set yet (`stop` is none while the snaps are worked out again). */
-  const atTab = $derived(stop === "tab" || (onAsk && stop === null));
-  /** The slide down to the tab is over ({@link foldLands}). */
+  /** The stops the sheet has now, lowest first. `open` is the whole host where the room allows no more. */
+  const names = $derived.by((): Stop[] => {
+    let all: Stop[] = ["lower", "full"];
+    if (asking) {
+      all = ["tab", "lower", "full"];
+    } else if (covers.current) {
+      all = ["open", "full"];
+    }
+    return all.filter(
+      (name, at) => at === 0 || shown[name] !== shown[all[at - 1]]
+    );
+  });
+  /** The stop the sheet stands at: the one asked for, or what it became under the geometry as it is (`open` gone, the composer's; two as tall, the first). */
+  const stop = $derived.by((): Stop => {
+    if (names.includes(asked)) {
+      return asked;
+    }
+    if (asked === "open") {
+      return "lower";
+    }
+    return names.find((name) => shown[name] === shown[asked]) ?? restStop();
+  });
+  const stops: Stops = {
+    at: () => names.indexOf(stop),
+    choose: (next) => {
+      asked = names[next];
+    },
+    heights: () => names.map((name) => shown[name]),
+    room: () => hostHeight,
+  };
+  /** Folded to its tab. */
+  const atTab = $derived(stop === "tab");
+  /** The slide down to the tab is over. */
   let folded = $state(false);
   /**
    * What the sheet holds is drawn nowhere: folded to its tab, which is its
@@ -302,18 +303,9 @@
    */
   const resting = $derived(away || settled || (atTab && folded));
   /** The floor stands on the composer: the composer's room is clipped off the host. */
-  const onComposer = $derived(
-    onAsk || !covers.current || stop === "lower" || stop === "tab"
-  );
-  /**
-   * The composer's room the floor stands over: taken with the sheet's place
-   * on it ({@link stand}), never as it is
-   * measured. The sheet takes it some frames later, and clipped ahead of it
-   * the sheet stood cut at one floor and placed over another.
-   */
-  let floorRoom = $state(0);
+  const onComposer = $derived(asking || !covers.current || stop === "lower");
   /** How much the floor clips off the host's foot. */
-  const clipped = $derived(onComposer ? floorRoom : 0);
+  const clipped = $derived(onComposer ? composerRoom : 0);
   /**
    * How much of the sheet stands below its floor at its snap, clipped by the
    * host: the card is that much shorter (`--sheet-hidden`), so its foot and
@@ -324,12 +316,10 @@
    */
   let hiddenWas = 0;
   const hidden = $derived.by(() => {
-    if (snap === null || atTab) {
+    if (atTab) {
       return hiddenWas;
     }
-    const visible =
-      typeof snap === "number" ? hostHeight * snap : Number.parseFloat(snap);
-    hiddenWas = Math.max(0, hostHeight - visible) + clipped;
+    hiddenWas = hostHeight - shown[stop] + clipped;
     return hiddenWas;
   });
   /**
@@ -346,240 +336,78 @@
   });
   /** The host's clip at `room`: the composer's room off its foot, or none. */
   const insetOf = (room: number) => `inset(0px 0px ${room}px 0px)`;
-  /** The clip's own run, while the sheet moves between a floor and the other. */
-  let clipRun: Animation | null = null;
   /** The sheet's last ride on the ask's card as it changed height ({@link placeOnAsk}). */
   let ride: Animation | null = null;
   /** The run {@link ride} was set to the clock of: the card's outline's, or a keyboard's. */
   let rideClock: Animation | null = null;
-  /**
-   * What moves the sheet now: vaul's slide to its snap (a CSS transition on
-   * its transform), or its ride on the ask's card. Only one still running:
-   * an ended one's `finished` is settled already, and waited on again
-   * ({@link foldLands}) it would answer at once, for ever.
-   */
-  const sheetMove = (): Animation | undefined =>
-    drawer
-      ?.getAnimations()
-      .find(
-        (each) =>
-          each.playState === "running" &&
-          (each === ride ||
-            (each instanceof CSSTransition &&
-              each.transitionProperty === "transform"))
-      );
-  /** The sheet reached its tab: its move there ran to its end, or none runs. One cut short by another waits for that one. */
-  function foldLands(): void {
-    if (stop !== "tab") {
-      return;
-    }
-    const move = sheetMove();
-    if (move) {
-      move.finished.then(foldLands, foldLands);
-    } else {
-      folded = true;
-    }
-  }
-  $effect(() => {
-    if (stop === "tab") {
-      tick().then(foldLands);
-    } else if (!atTab) {
-      folded = false;
-    }
-  });
-  /** `clipped`, the last time it was drawn. */
-  let clippedWas: number | null = null;
+  /** The clip's ride beside it. */
+  let clipRide: Animation | null = null;
+  /** How far below its top the sheet is drawn, px. */
+  let drawnAt = 0;
+  /** `clipped`, as last drawn. */
+  let clippedAt = 0;
+  /** The floor's way from one clip to another, over the sheet's way from one place to another. */
+  let floorMove: { clip: [number, number]; sheet: [number, number] } | null =
+    null;
+  const clipTo = (room: number) => {
+    clippedAt = room;
+    host?.style.setProperty("clip-path", room > 0 ? insetOf(room) : "none");
+  };
   /**
    * The floor moves with the sheet: stepping down onto the composer, the
-   * clip rises from the screen's foot to the composer's top as vaul slides
-   * the sheet; climbing back, it falls again. vaul moves the sheet by a CSS
-   * transition on its transform, and the ask's card moves it by a ride
-   * ({@link placeOnAsk}), so the clip is run on that move's own clock: its
-   * duration, its easing and its start, read from it. A sheet that does not
-   * move (a re-place under a new geometry) changes its clip at once, and one
-   * whose move is cut short (the keyboard's re-place) takes its clip's end.
+   * clip rises from the screen's foot to the composer's top as the sheet
+   * slides; climbing back, it falls again, by the share of its way the sheet
+   * has gone in each frame it is drawn in.
    */
+  function followFloor(at: number): void {
+    drawnAt = at;
+    if (!floorMove) {
+      return;
+    }
+    const {
+      clip: [from, to],
+      sheet: [start, end],
+    } = floorMove;
+    const gone =
+      start === end
+        ? 1
+        : Math.min(1, Math.max(0, (at - start) / (end - start)));
+    clipTo(from + (to - from) * gone);
+  }
+  /** It rests at its stop. */
+  function stood(): void {
+    fromButton = false;
+    if (floorMove) {
+      clipTo(floorMove.clip[1]);
+      floorMove = null;
+    }
+    folded = atTab;
+  }
   $effect(() => {
-    const now = clipped;
-    const node = host;
-    if (!node) {
-      return;
-    }
-    const before = clippedWas;
-    clippedWas = now;
-    if (before === null || before === now) {
-      return;
-    }
-    // A clip caught mid-run turns back from where it stands.
-    const from = clipRun ? getComputedStyle(node).clipPath : insetOf(before);
-    clipRun?.cancel();
-    clipRun = null;
-    /** Runs the clip with what moves the sheet; whether anything does yet. */
-    const runClip = (): boolean => {
-      const moving = sheetMove();
-      if (!(moving && node.isConnected && clippedWas === now)) {
-        return false;
-      }
-      const timing = moving.effect?.getTiming();
-      const [first] =
-        moving.effect instanceof KeyframeEffect
-          ? moving.effect.getKeyframes()
-          : [];
-      const run = node.animate(
-        [
-          { clipPath: from, easing: first?.easing ?? "linear" },
-          { clipPath: insetOf(now) },
-        ],
-        {
-          duration: timing?.duration,
-          delay: timing?.delay,
-          easing: timing?.easing,
-        }
-      );
-      // One clock: the clip starts when the sheet's move does, once that
-      // start is known (a transition still pending has none yet).
-      if (moving.startTime === null) {
-        // A move cut short before it starts rejects `ready` (its cancel
-        // finishes the clip below).
-        moving.ready.then(
-          () => {
-            run.startTime = moving.startTime;
-          },
-          () => undefined
-        );
-      } else {
-        run.startTime = moving.startTime;
-      }
-      moving.addEventListener("cancel", () => run.finish(), { once: true });
-      run.addEventListener("finish", () => {
-        if (clipRun === run) {
-          clipRun = null;
-        }
-      });
-      clipRun = run;
-      return true;
-    };
-    // vaul sets its slide in this same update, as a rule: waited for, the
-    // frame between drew the clip at its end over a sheet still at its start.
-    if (!runClip()) {
-      tick().then(runClip);
+    if (!atTab) {
+      folded = false;
     }
   });
   /** Where the sheet stood as the ask came up. */
   let beforeAsk: Stop | null = null;
-  /** A stop the ask's coming or going moves the sheet to, once the snaps hold it. */
-  let moveTo: Stop | null = null;
-  $effect(() => {
+  // By its stop, not its pixels: the ask's card has already moved the
+  // heights by the time this runs. Before the sheet is placed, so it sets
+  // out from where it stands.
+  $effect.pre(() => {
     const up = asking;
     untrack(() => {
       if (!placed) {
-        onAsk = up;
         return;
       }
       if (up) {
-        // By its stop, not its pixels: the stops are heights in pixels,
-        // and the ask's card has already moved them by the time this runs.
-        beforeAsk = stop ?? "open";
-        moveTo = "tab";
+        beforeAsk = asked;
+        asked = "tab";
       } else if (beforeAsk !== null) {
-        moveTo = beforeAsk;
+        asked = beforeAsk;
         beforeAsk = null;
       }
     });
   });
-  /**
-   * The ask came or went: vaul moves the sheet there on its own curve, from
-   * the snaps as they now stand (it moves only to a snap it holds), and its
-   * floor with it. Says whether it did.
-   */
-  function movedForAsk(): boolean {
-    onAsk = asking;
-    if (moveTo === null) {
-      return false;
-    }
-    const to = moveTo;
-    moveTo = null;
-    const at = snapStops.indexOf(to);
-    if (at === -1) {
-      return false;
-    }
-    snap = snapPoints[at] ?? null;
-    return true;
-  }
-  /**
-   * The stops are heights in pixels: the one the sheet stands at keeps its
-   * place under the new geometry (`open` gone, the one it became: the whole
-   * host, or the composer off a phone, `onlyLower`).
-   */
-  function keep(
-    standing: Stop | null,
-    onlyLower: boolean,
-    next: Record<Stop, number | string>
-  ) {
-    if (!standing) {
-      return;
-    }
-    const kept = standing === "open" && onlyLower ? next.lower : next[standing];
-    if (snapPoints.includes(kept)) {
-      snap = kept;
-    }
-  }
-  /**
-   * The sheet stands at its snap at once, its transition held off for the
-   * step: as vaul would place it there. The host's height is the one last
-   * measured, and the held-off transition is committed by a read of style
-   * alone: read off the host's box and the drawer's, it laid the page out
-   * in the middle of whatever wrote the style (24ms of a switch to a
-   * conversation, at 4x CPU, as a dialog in the sheet closed). A sheet
-   * already set for that place keeps its way there, unless `cut`: the
-   * transition held off cuts its slide short.
-   */
-  function placeAtSnap(cut = false): void {
-    if (!(drawer && hostHeight && snap !== null)) {
-      return;
-    }
-    const visibleHeight =
-      typeof snap === "number" ? hostHeight * snap : Number.parseFloat(snap);
-    const at = `translate3d(0px, ${hostHeight - visibleHeight}px, 0px)`;
-    if (drawer.style.transform === at && !cut) {
-      return;
-    }
-    const held = drawer.style.transition;
-    drawer.style.transition = "none";
-    drawer.style.transform = at;
-    getComputedStyle(drawer).getPropertyValue("transition-property");
-    drawer.style.transition = held;
-  }
-  /**
-   * vaul holds the sheet at its snap by a transform written on its node,
-   * and bits-ui writes the node's `style` attribute whole whenever a dialog
-   * opens or closes inside the sheet (its `--bits-dialog-nested-count`):
-   * the design graph's in-place drawer closing as the inspector opened
-   * dropped the transform, and the sheet fell to vaul's first stop while
-   * its snap still said full, its card as tall as the full stop, so the
-   * inspector's Save stood under the screen's foot. A transform lost that
-   * way is put back at the snap the sheet stands at.
-   */
-  $effect(() => {
-    const node = drawer;
-    if (!(node && open)) {
-      return;
-    }
-    const held = new MutationObserver(() => {
-      if (!node.style.transform) {
-        placeAtSnap();
-      }
-    });
-    held.observe(node, { attributeFilter: ["style"] });
-    return () => held.disconnect();
-  });
-  /** The host's height and the composer's room the sheet was last placed under. */
-  let stood: { host: number; room: number } | null = null;
-  /** The sheet takes its place under the geometry as it now stands, its floor with it. */
-  function stand(): void {
-    stood = { host: hostHeight, room: composerRoom };
-    floorRoom = composerRoom;
-  }
   /**
    * The ask's card took another height under the sheet (the next question,
    * Other's field opened, the recap over it put away): its outline eases
@@ -588,23 +416,14 @@
    * since the sheet hears of it a frame or two in. A keyboard the ask's field
    * is typed in on moves the card the same way, on the keyboard's clock: the
    * composer's `--safe-bottom` transition (design.css). Any other new
-   * geometry (the window) is taken at once ({@link placeAtSnap}):
+   * geometry (the window) is taken at once:
    * taken so for the card too, the sheet jumped by all the card gained or
-   * gave up, and stood off its top while the outline eased.
+   * gave up, and stood off its top while the outline eased. The sheet stands
+   * at its new stop from the start, and the ride is drawn over that.
    */
-  function placeOnAsk(): void {
-    const before = stood;
-    stand();
-    const sheet = drawer;
-    const rides =
-      before?.host === hostHeight &&
-      before.room !== composerRoom &&
-      onAsk &&
-      motionOk.current;
-    if (!(rides && sheet)) {
-      placeAtSnap();
-      return;
-    }
+  function placeOnAsk(sheet: HTMLElement): void {
+    const from = getComputedStyle(sheet).transform;
+    const clipFrom = host ? getComputedStyle(host).clipPath : "none";
     const keys = composerNode
       ?.getAnimations()
       .find(
@@ -618,27 +437,30 @@
         ?.querySelector('[data-slot="grown-halo"]')
         ?.getAnimations({ subtree: true })
         .find((each) => each.playState === "running");
-    const from = getComputedStyle(sheet).transform;
-    ride?.cancel();
-    // vaul slides to the new snap on its own half second: left running under
-    // the ride, it was the clip's clock, and what the sheet fell back to as
-    // the ride ended.
-    placeAtSnap(true);
+    endRide();
+    restand(sheet, { cut: true });
+    clipTo(clipped);
     const length =
       clock?.effect?.getComputedTiming().duration ?? dur("--duration-base");
     // Another height while it rides that clock: it goes on from where it
     // stands over what is left of it. Set to its start again, it jumped ahead.
     const again = clock !== undefined && clock === rideClock;
+    const timing = {
+      duration: again
+        ? Math.max(0, Number(length) - Number(clock.currentTime))
+        : Number(length),
+      easing: ease(keys ? "--ease-keyboard" : "--ease-drawer"),
+    };
     const run = sheet.animate(
       { transform: [from, sheet.style.transform] },
-      {
-        duration: again
-          ? Math.max(0, Number(length) - Number(clock.currentTime))
-          : Number(length),
-        easing: ease(keys ? "--ease-keyboard" : "--ease-drawer"),
-      }
+      timing
+    );
+    const floor = host?.animate(
+      { clipPath: [clipFrom, insetOf(clipped)] },
+      timing
     );
     ride = run;
+    clipRide = floor ?? null;
     rideClock = clock ?? null;
     if (again) {
       return;
@@ -647,53 +469,59 @@
     clock?.ready.then(
       () => {
         run.startTime = clock.startTime;
+        if (floor) {
+          floor.startTime = clock.startTime;
+        }
       },
       () => undefined
     );
   }
-  /** The stops the sheet has now, lowest first, each with its snap point. */
-  function stopsNow(
-    tabbed: boolean,
-    phone: boolean,
-    next: Record<Stop, number | string>
-  ) {
-    let names: Stop[] = ["lower", "full"];
-    if (tabbed) {
-      names = ["tab", "lower", "full"];
-    } else if (phone) {
-      names = ["open", "full"];
-    }
-    // `open` is the whole host where the room allows no more.
-    return names.filter((name, at) => {
-      const before = names[at - 1];
-      return before === undefined || next[name] !== next[before];
-    });
+  function endRide(): void {
+    ride?.cancel();
+    clipRide?.cancel();
+    ride = null;
+    clipRide = null;
   }
+  /** What the sheet was last placed under. */
+  let stoodAt: { stop: Stop; host: number; room: number } | null = null;
+  /**
+   * The sheet goes to its stop: sliding where the stop is another (a tap on
+   * the grabber, an ask come or gone, a preview shown again), at once where
+   * the stop stayed and the geometry moved under it, however far a keyboard
+   * or a window has taken it, and with the ask's card where that moved it.
+   */
   $effect(() => {
-    const dimensions = viewportHeight + hostHeight + composerRoom + pillRoom;
-    const next = values;
-    const tabbed = asking;
-    const phone = covers.current;
-    if (dimensions) {
-      tick().then(async () => {
-        const standing = stop;
-        const names = stopsNow(tabbed, phone, next);
-        snapPoints = names.map((name) => next[name]);
-        snapStops = names;
-        keep(standing, !(phone || tabbed), next);
-        await tick();
-        if (movedForAsk()) {
-          stand();
-          return;
-        }
-        // Vaul snapshots its initial pixel offsets; geometry changes refresh
-        // the current position without changing the user's chosen snap.
-        // The sheet steps with the composer it stands on: vaul's half-second
-        // ease, run through the stall WebKit's keyboard puts on the page,
-        // painted its first frame 40 to 80px along.
-        placeOnAsk();
-      });
+    const now = { stop, host: hostHeight, room: composerRoom };
+    const height = shown[stop];
+    const sheet = drawer;
+    const floor = clipped;
+    if (!(sheet && now.host)) {
+      return;
     }
+    untrack(() => {
+      const was = stoodAt;
+      stoodAt = now;
+      if (was && open && was.stop !== now.stop) {
+        endRide();
+        floorMove = {
+          clip: [clippedAt, floor],
+          sheet: [drawnAt, now.host - height],
+        };
+        restand(sheet);
+        return;
+      }
+      if (
+        was?.host === now.host &&
+        was.room !== now.room &&
+        asking &&
+        motionOk.current
+      ) {
+        placeOnAsk(sheet);
+        return;
+      }
+      restand(sheet, { cut: true });
+      clipTo(floor);
+    });
   });
   /** The composer standing over this conversation, once found. */
   let composerNode = $state<HTMLElement>();
@@ -719,44 +547,20 @@
   // the screen's foot have been measured: over the composer on a phone, on
   // it in a desk's narrow pane.
   let placed = false;
-  /** The stop the sheet mounted at. */
-  let firstStop: Stop = "open";
   $effect.pre(() => {
     if (!placed && hostHeight) {
       placed = true;
-      floorRoom = untrack(() => composerRoom);
-      firstStop = untrack(restStop);
-      snap = untrack(() => values[firstStop]);
+      asked = untrack(restStop);
     }
-  });
-  /** Where vaul starts the sheet: at its snap when it comes out of the button. */
-  const initial = $derived.by(() => {
-    if (!fromButton) {
-      return;
-    }
-    const at = values[firstStop];
-    const shown =
-      typeof at === "number" ? hostHeight * at : Number.parseFloat(at);
-    return `${hostHeight - shown}px`;
-  });
-  // Written on the sheet's node, never into its `style`: the host's height
-  // moves it, and a rewritten style attribute dropped the transform vaul
-  // writes while a finger drags the sheet (ui/drawer hold-style).
-  $effect(() => {
-    const node = drawer;
-    if (!node) {
-      return;
-    }
-    return holdStyle(node, { "--initial-transform": initial ?? null });
   });
   // A preview shown again, or a task stood beside, brings a folded or
   // pulled-down sheet back to where it rests.
   $effect(() => {
     const request = previewsStore.previewRequests[instanceId];
-    const asked = besideAsked(instanceId);
-    if ((request !== undefined || asked > 0) && placed) {
+    const beside = besideAsked(instanceId);
+    if ((request !== undefined || beside > 0) && placed) {
       untrack(() => {
-        snap = values[restStop()];
+        asked = restStop();
       });
     }
   });
@@ -909,32 +713,27 @@
      What stands below the composer is clipped, and the host is no scroll
      container: with `overflow: hidden` a page in the sheet that scrolled
      something into view (an anchor, a focused field) scrolled the host too,
-     236px on a phone, throwing the sheet over the whole screen while vaul
-     still held it at the middle snap, so its grabber and its taps no longer
+     236px on a phone, throwing the sheet over the whole screen while it was
+     still held at the middle stop, so its grabber and its taps no longer
      matched what was drawn. -->
 <Portal
   ><div
     data-slot="preview-sheet-host"
-    class="fixed top-host-top pb-host-foot inset-x-0 z-(--layer-sheet) overflow-clip pointer-events-none clip-path-(--host-clip)"
-    data-active-snap={stop}
-    style:--host-clip={clipped > 0 ? `inset(0 0 ${clipped}px 0)` : "none"}
+    class="fixed top-host-top pb-host-foot inset-x-0 z-(--layer-sheet) overflow-clip pointer-events-none"
+    data-stop={stop}
     style:height="{hostHeight}px"
     bind:this={host}
   ></div></Portal
 >
 {#if host && hostHeight}
-  <!-- The kit's drawer (vaul): its content follows the finger 1:1 from the
-       handle and settles on the nearest stop on vaul's own curve. The
+  <!-- The kit's bottom sheet: it follows the finger 1:1 from the grabber and
+       settles on the stop the finger was taking it to. The
        lowest is the one on the composer, so the page always stands at a
-       usable height; the header's Close is how the preview is put away, and
-       nothing behind it scales. It fills its host (inset 0), so it is
-       `hosted`: the kit does not place it on the visible area. -->
+       usable height; the header's Close is how the preview is put away. It
+       fills its host (inset 0), so it is `hosted`: the kit does not place it
+       on the visible area. -->
   <Drawer.Root
-    container={host}
     dismissible={false}
-    handleOnly
-    modal={false}
-    noBodyStyles
     onOpenChangeComplete={(next) => {
       if (!next) {
         settled = true;
@@ -942,9 +741,6 @@
       }
     }}
     {open}
-    shouldScaleBackground={false}
-    {snapPoints}
-    bind:activeSnapPoint={snap}
   >
     <!-- Kept mounted while closed (bits-ui's `forceMount`), so the page in
          it stays loaded while its conversation's tab is off screen. Closed,
@@ -953,8 +749,10 @@
          slide down is over when it was put away in front (`settled`). -->
     <Drawer.Content
       closed={away || settled ? "unseen" : undefined}
+      container={host}
       data-preview-sheet
       forceMount
+      handle="[data-sheet-grab]"
       hosted
       modal={false}
       onCloseAutoFocus={(event) => event.preventDefault()}
@@ -966,7 +764,10 @@
         }
         event.preventDefault();
       }}
-      onOpenAutoFocus={(event) => event.preventDefault()}
+      ondrawn={followFloor}
+      onstood={stood}
+      stands={() => fromButton}
+      {stops}
       title={sideWords.label}
       trapFocus={false}
       bind:ref={drawer}
@@ -991,21 +792,13 @@
           ? footRoom
           : 0}px"
       >
-        <Vaul.Handle
-          data-preview-grab
-          onclick={cycleSnap}
-          onpointerdown={(event) => {
-            // The finger has the sheet from here.
-            ride?.finish();
-            handleStartY = event.clientY;
-            handleDragged = false;
+        <Drawer.Grab
+          more={stop !== "full"}
+          onpointerdown={endRide}
+          onpress={() => {
+            const rest = restStop();
+            asked = stop === rest ? "full" : rest;
           }}
-          onpointermove={(event) => {
-            if (Math.abs(event.clientY - handleStartY) > 8) {
-              handleDragged = true;
-            }
-          }}
-          preventCycle
         />
         <div
           class="relative flex min-h-0 flex-1 flex-col data-rest:content-visibility-hidden"

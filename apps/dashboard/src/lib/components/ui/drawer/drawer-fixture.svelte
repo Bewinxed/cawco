@@ -31,15 +31,10 @@
   bind:this={layer}
 >
   {#if layer}
-    <Drawer.Root
-      container={layer}
-      dismissible={false}
-      modal={false}
-      open
-      shouldScaleBackground={false}
-    >
+    <Drawer.Root dismissible={false} open>
       <Drawer.Content
         contained
+        container={layer}
         modal={false}
         onOpenAutoFocus={(event: Event) => event.preventDefault()}
         {title}

@@ -5,7 +5,7 @@
   /** The room under it before the content: the grid's gap, or a report's
       wider one (ErrorDialog, its text set apart from its title). */
   const dialogHeaderVariants = tv({
-    base: "absolute inset-x-0 top-0 z-2 flex lead-axis lead-hang gap-items pb-groups px-safe-inset phone:pt-inset max-phone:pt-dialog-head-top-phone",
+    base: "max-phone:touch-pan-x absolute inset-x-0 top-0 z-2 flex lead-axis lead-hang gap-items pb-groups px-safe-inset phone:pt-inset max-phone:pt-dialog-head-top-phone",
     variants: {
       foot: { report: "pb-groups" },
       /** Its line ended by the dialog's Close (ui/layer-close): its words
@@ -46,7 +46,9 @@
    * axis (design.css `lead-grid`), its top on the title's cap top however
    * many lines the title runs to (`lead-hang`), its baseline
    * set in the title's face (`type-title`), the words after it on the text
-   * keyline, trimmed to their ink (`lead-words`).
+   * keyline, trimmed to their ink (`lead-words`). On the phone's sheet a
+   * finger drags the sheet by it, whatever the body under it has scrolled to
+   * (`data-sheet-grip`, motion/drag).
    */
   import type { Component } from "svelte";
   import type { Attachment } from "svelte/attachments";
@@ -94,6 +96,7 @@
 
 <div
   class={cn(dialogHeaderVariants({ foot, closed: room.closed }), className)}
+  data-sheet-grip
   data-slot="dialog-header"
   bind:this={ref}
   {@attach sized}

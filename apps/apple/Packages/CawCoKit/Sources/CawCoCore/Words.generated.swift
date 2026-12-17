@@ -2521,6 +2521,11 @@ public enum Words {
 
         public static let preview = "Preview"
 
+        /// A sheet's grabber, pressed: what it does, for a screen reader.
+        public static func step(more: Bool) -> String {
+            (more ? "Show more" : "Show less")
+        }
+
         public static let task = "Task"
     }
 

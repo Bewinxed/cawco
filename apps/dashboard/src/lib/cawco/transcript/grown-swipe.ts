@@ -55,8 +55,6 @@ export const swipeAway =
               shape.sink(at);
             }
           },
-          play: (path, target) =>
-            stands() ? shape.sinkAlong(path, target) : [],
           rest: () => {
             if (!(stands() && shape.sunk)) {
               return;

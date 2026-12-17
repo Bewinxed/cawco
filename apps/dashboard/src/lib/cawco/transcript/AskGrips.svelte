@@ -64,7 +64,7 @@
   placed
   class="absolute inset-x-0 top-0 z-1"
   data-ask-grip
-  data-vaul-no-drag
+  data-own-drag
   grows="back"
   label={askWords.resizeCard}
   look="edge"
@@ -78,7 +78,7 @@
   axis="x"
   placed
   data-ask-divider
-  data-vaul-no-drag
+  data-own-drag
   label={askWords.resizeColumns}
   max={Math.max(readMin, across - answerMin)}
   min={readMin}

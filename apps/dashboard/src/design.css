@@ -1519,16 +1519,6 @@
 /* ---- What a converted component said that Tailwind has no utility for,
    named for what it does (tailwindcss.com/docs/adding-custom-styles). */
 
-/* A kit sheet under reduced motion: it fades in and out over the control's
-   beat instead of sliding (DESIGN.md Sheet: "with reduced motion it fades
-   over 120ms"), the sheet's own fade animations. */
-@utility sheet-fade {
-  animation: fade-in var(--duration-fast) var(--ease-out) backwards;
-  &[data-state="closed"] {
-    animation: fade-out var(--duration-fast) var(--ease-out) both;
-  }
-}
-
 /* A run of words that fades out at its end under a control standing over
    it (a tab's close, TabItem `over`): whole up to a step before the
    control, gone where it stands. */
@@ -2574,12 +2564,6 @@
 @utility animate-mark-in {
   animation: mark-in var(--duration-slow) var(--ease-out) both;
 }
-@utility animate-sheet-in {
-  animation: sheet-in var(--duration-slow) var(--ease-drawer);
-}
-@utility animate-sheet-out {
-  animation: sheet-out var(--duration-base) var(--ease-drawer) forwards;
-}
 @utility animate-ns-sec {
   animation: ns-in var(--duration-slow) var(--ease-out) var(--delay, 0s)
     backwards;
@@ -2862,16 +2846,6 @@
 @keyframes mark-in {
   from {
     opacity: 0;
-  }
-}
-@keyframes sheet-in {
-  from {
-    transform: var(--sheet-away);
-  }
-}
-@keyframes sheet-out {
-  to {
-    transform: var(--sheet-away);
   }
 }
 @keyframes ns-in {
@@ -4680,15 +4654,15 @@
     pointer-events: none !important;
   }
 
-  /* While the person drags the sheet it opened in (vaul's `vaul-dragging`
-     on the sheet), a layer stands unseen and out of reach: Safari stands it
-     where its anchor is laid out, not where the sheet's transform draws it,
-     so it hung still while the sheet moved under the finger. Released, it
-     is back on its anchor, or gone with the sheet. */
-  .vaul-dragging [data-kit-layer] {
+  /* While a hand has the sheet it opened in (motion/drag `data-in-hand`), a
+     layer stands unseen and out of reach: Safari stands it where its anchor
+     is laid out, not where the sheet's transform draws it, so it hung still
+     while the sheet moved under the finger. Let go, it is back on its anchor
+     once the sheet rests, or gone with the sheet. */
+  [data-in-hand] [data-kit-layer] {
     opacity: 0;
   }
-  .vaul-dragging [data-kit-layer] * {
+  [data-in-hand] [data-kit-layer] * {
     pointer-events: none !important;
   }
 }

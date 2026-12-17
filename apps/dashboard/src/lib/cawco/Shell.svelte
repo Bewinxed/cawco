@@ -49,7 +49,7 @@
     easeOut,
     motionOk,
   } from "#lib/platform/motion/curves.svelte.js";
-  import { inHand, onLetGo } from "#lib/platform/motion/drag.svelte.js";
+  import { inHand } from "#lib/platform/motion/drag.svelte.js";
   import { pageIn, pageOut, route } from "#lib/platform/motion/route.svelte.js";
   import { reflow, reflowOn } from "#lib/platform/motion/rows.svelte.js";
   import { sideDrag } from "#lib/platform/motion/side-drag.js";
@@ -1122,8 +1122,8 @@
    * sheet open with the keyboard up at its first frame). A keyboard at a
    * desk still lands on the first control, whatever it is.
    *
-   * A sheet a finger is drawing out takes it once it rests open: let go
-   * shut, it never had the focus, nor put away a keyboard under it.
+   * A sheet a finger is drawing out takes it once it stands (`onstood`):
+   * let go shut, it never had the focus, nor put away a keyboard under it.
    */
   const coarseQuery = new MediaQuery("(pointer: coarse)");
   function focusRailFirst(): void {
@@ -1133,12 +1133,6 @@
         return;
       }
       if (inHand(sheet)) {
-        const heard = onLetGo(sheet, () => {
-          heard();
-          if (phoneRail.open) {
-            focusRailFirst();
-          }
-        });
         return;
       }
       for (const control of sheet.querySelectorAll<HTMLElement>(
@@ -1158,16 +1152,21 @@
     });
   }
   /** A finger from the screen's left edge draws the sheet out. */
+  /** A finger on the screen's edge may be about to draw the sheet out. */
+  let railWarm = $state(false);
   const railPull = edgePull({
     open: () => {
       phoneRail.open = true;
     },
     sheet: () => railSheet,
+    warm: (on) => {
+      railWarm = on;
+    },
   });
   $effect(() => {
     if (railed !== false) {
       railBuild.reset();
-    } else if (phoneRail.open) {
+    } else if (phoneRail.open || railWarm) {
       railBuild.finish();
     } else {
       railBuild.start();
@@ -2121,11 +2120,13 @@
             class="w-rail-sheet"
             keep
             narrow
+            warm={railWarm}
             bind:ref={railSheet}
             onOpenAutoFocus={(event) => {
               event.preventDefault();
               focusRailFirst();
             }}
+            onstood={focusRailFirst}
             onCloseAutoFocus={(event) => {
               if (
                 barGlass.open === "jump" ||
@@ -2143,7 +2144,7 @@
               <RegionBoundary face="line" part="sidebar">
                 <Sidebar
                   build={railBuild}
-                  held={!phoneRail.open}
+                  held={!(phoneRail.open || railWarm)}
                   bind:machinesAsked={railMachines}
                   {narrow}
                   onsearch={() => fromSheet("jump")}

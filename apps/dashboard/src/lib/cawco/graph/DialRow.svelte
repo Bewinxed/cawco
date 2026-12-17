@@ -254,7 +254,7 @@
        face, and is brought into view once it stands. -->
   <div
     class="col-span-full min-w-0 scroll-mb-inset"
-    data-vaul-no-drag
+    data-own-drag
     onintroend={(event) => bringIntoView(event.currentTarget)}
     transition:unfold
   >

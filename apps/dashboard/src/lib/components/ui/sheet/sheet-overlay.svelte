@@ -11,10 +11,16 @@
   }: WithoutChildrenOrChild<SheetPrimitive.OverlayProps> = $props();
 </script>
 
-<!-- A scrim fading out lets presses through to the page (floating-presence);
-     open or closing, it is said on the root for the screen's edges (page-marks). -->
+<!-- A sheet's scrim, side or bottom: as clear as its sheet is off the screen,
+     in every frame (motion/drag `fade`). A scrim going out lets presses
+     through to the page (floating-presence); open or closing, it is said on
+     the root for the screen's edges (page-marks). -->
 <SheetPrimitive.Overlay
-  class={cn(scrimVariants(), "fixed inset-0 z-(--layer-float)", className)}
+  class={cn(
+    scrimVariants({ goes: "with-sheet" }),
+    "fixed inset-0 z-(--layer-float)",
+    className
+  )}
   data-slot="sheet-overlay"
   bind:ref
   {...restProps}

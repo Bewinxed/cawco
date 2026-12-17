@@ -131,7 +131,7 @@
 </script>
 
 {#if phone.current}
-  <Drawer.Root modal={false} onOpenChange={setOpen} {open}>
+  <Drawer.Root onOpenChange={setOpen} {open}>
     <!-- The kit's bottom sheet as its recipe draws it (ui/drawer): full-bleed
          and flush on the screen's foot, its top corners rounded, its hairline
          along the top edge. The panel runs edge to edge inside it, from under

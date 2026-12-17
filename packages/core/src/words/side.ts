@@ -12,5 +12,7 @@ export const sideWords = {
   label: "Beside the conversation",
   plan: "Plan",
   preview: "Preview",
+  /** A sheet's grabber, pressed: what it does, for a screen reader. */
+  step: (more: boolean) => (more ? "Show more" : "Show less"),
   task: "Task",
 };

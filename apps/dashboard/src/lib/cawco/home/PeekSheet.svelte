@@ -29,10 +29,8 @@
   });
 
   // The sheet is made the first time a peek opens, and kept from then on so
-  // it closes on its own curve. vaul's Root reads the window's scroll as it
-  // mounts (usePositionFixed), which laid the whole page out in the middle
-  // of a session page's hydration (35ms at 1x); the kit's Root opens a sheet
-  // made already open as a click would (root-open).
+  // it slides out as it closes; the kit's Root opens a sheet made already
+  // open as a click would (root-open).
   let opened = $state(false);
   $effect(() => {
     if (peek.open) {
@@ -43,13 +41,10 @@
 
 <!-- With a fine pointer the peek stands beside the home and holds nothing
      (DESIGN.md, The Open Page Rule): no scrim, no focus trap, and a press on
-     the page lands there while the peek waits (vaul lets a press outside a
-     sheet that is not modal through); Close, Esc or leaving the place put it
+     the page lands there while the peek waits (`modal`); Close, Esc or leaving the place put it
      away. An iPad's touch screen keeps the drawer's recipe. -->
 {#if peek.open || opened}
   <Drawer.Root
-    direction={peekRises() ? "bottom" : "right"}
-    modal={peekRises()}
     onOpenChange={(open) => {
       peek.open = open;
     }}
@@ -65,6 +60,7 @@
       height="cap"
       modal={peekRises()}
       pad="sheet-safe-bottom"
+      side={peekRises() ? "bottom" : "right"}
       style="--drawer-max-height: 80dvh"
       ownHead
       title="Peek"

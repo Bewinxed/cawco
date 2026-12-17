@@ -417,13 +417,9 @@
        scrolls the lit element into the clear room over it, its ring alone
        marking it, as phone sheets do. Only Pick answers the question, so
        the sheet stays until then. Its own bar is the question's head. -->
-  <Drawer.Root
-    dismissible={false}
-    modal={false}
-    open
-    shouldScaleBackground={false}
-  >
+  <Drawer.Root dismissible={false} open>
     <Drawer.Content
+      fixed
       modal={false}
       onOpenAutoFocus={(event: Event) => event.preventDefault()}
       ownHead

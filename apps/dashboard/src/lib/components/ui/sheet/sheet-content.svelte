@@ -13,13 +13,6 @@
 
   type SheetContentLooks = VariantProps<typeof sheetContentVariants>;
   type Side = "top" | "right" | "bottom" | "left";
-  /** Where a sheet stands while it is away: out past the edge it comes in from. */
-  const AWAY: Record<Side, string> = {
-    left: "translate3d(-100%, 0, 0)",
-    right: "translate3d(100%, 0, 0)",
-    top: "translate3d(0, -100%, 0)",
-    bottom: "translate3d(0, 100%, 0)",
-  };
 </script>
 
 <script lang="ts">
@@ -30,11 +23,9 @@
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
   import { frameSize } from "#lib/platform/frame-observer.js";
-  import { dragToDismiss } from "#lib/platform/motion/drag.svelte.js";
   import { mirror } from "#lib/platform/page-marks.js";
   import { cn, type WithoutChildrenOrChild } from "#lib/utils.js";
   import { presence } from "../root-presence.svelte.js";
-  import { closer } from "./sheet.svelte";
   import SheetFrame from "./sheet-frame.svelte";
   import SheetOverlay from "./sheet-overlay.svelte";
 
@@ -58,7 +49,9 @@
        tabs in WebKit, began to move about 200ms sooner. */
     preventScroll = false,
     keep = false,
+    warm = false,
     narrow,
+    onstood,
     title,
     titleHidden = false,
     children,
@@ -93,6 +86,17 @@
        * rises (Shell).
        */
       keep?: boolean;
+      /**
+       * A kept sheet a finger may be about to draw out (the phone's sidebar
+       * under a finger on the screen's edge, Shell): what it holds is styled
+       * and laid out off the screen while the finger says whose it is, so
+       * the pull draws it under the finger from its first frame. Styled in
+       * the frame the pull took it, the sheet stood behind the finger by 36
+       * to 70px for that frame (75-86ms long in Chromium, at 390).
+       */
+      warm?: boolean;
+      /** It stands open: slid in, or let go there by a hand. */
+      onstood?: () => void;
       children: Snippet;
     } = $props();
 
@@ -108,18 +112,7 @@
    */
   let room = $state(0);
 
-  /* A sheet goes back out the edge it came in from under the finger, its
-     scrim fading with it (motion/drag.svelte.ts). Kept, one drag's hold
-     per open, so what a drag left on the sheet is gone as it rests. */
-  const close = closer();
   let scrim = $state<HTMLElement | null>(null);
-  $effect(() => {
-    if (ref && (!keep || root.present)) {
-      return dragToDismiss({ edge: side, dismiss: close, fade: () => scrim })(
-        ref
-      );
-    }
-  });
   /* A side sheet holds part of each screen edge, the phone's sidebar
      its own ground: said on the root for the edges (ScreenEdges, page-marks)
      until it has gone, its exit played. Said only while it was open, the
@@ -167,24 +160,10 @@
   <SheetPrimitive.Content
     class={cn(
       "fixed safe-sides side-left:[--safe-right:0px] side-right:[--safe-left:0px] box-content px-safe side-bottom:pb-safe-bottom side-left:pb-safe-bottom side-right:pb-safe-bottom side-bottom:inset-x-0 side-top:inset-x-0 side-left:inset-y-0 side-right:inset-y-0 side-top:top-0 side-right:right-0 side-bottom:bottom-0 side-left:left-0 z-(--layer-float) flex side-bottom:h-auto side-left:h-auto side-right:h-auto side-top:h-auto side-left:w-3/4 side-right:w-3/4 side-left:phone:max-w-96 side-right:phone:max-w-96 flex-col surface steps-in-page bg-clip-padding text-tx type-label head-fade-scope",
-      /* It travels its whole size from the edge it belongs to (`--sheet-away`),
-         over --duration-slow on the drawer curve, and leaves the same way over
-         --duration-base; the entrance holds no end (no fill), since a drag writes
-         the sheet's transform inline once it has landed. Asked for less
-         motion, it fades in place.
-         Once it stands it carries its exit, paused at its start (`data-stood`,
-         SheetFrame): closing keeps the same animation by name and lets it
-         run. WebKit paints all a sheet holds in the frame its transform
-         first animates: started by the close, that frame took 140 to 510ms
-         against 17ms carried (the phone's sidebar, Linux WebKit at 390,
-         2026-12-17), and the sheet stood still and was gone. A finger's drag
-         has the sheet's motion whole (`data-in-hand`, motion/drag). */
-      "motion-safe:state-closed:not-data-rest:not-data-in-hand:animate-sheet-out motion-safe:state-open:not-data-stood:not-data-in-hand:animate-sheet-in motion-safe:state-open:data-stood:not-data-in-hand:animate-sheet-out motion-reduce:state-closed:not-data-rest:animate-fade-out motion-reduce:state-closed:not-data-rest:anim-dur-fast motion-reduce:state-open:not-data-stood:not-data-in-hand:animate-fade-in motion-reduce:state-open:not-data-stood:not-data-in-hand:anim-dur-fast",
-      /* Its entrance or exit waits until a frame has drawn its start
-         (SheetFrame `data-motion-waits`). `!`: the motion's own `animation`
-         shorthand, later in the sheet at the same weight, sets the play
-         state back to running. */
-      "data-motion-waits:[animation-play-state:paused]! motion-safe:data-stood:[animation-play-state:paused]!",
+      /* It slides from the edge it belongs to and back (SheetFrame), on a
+         layer of its own from the first frame. Asked for less motion, it
+         fades in place. */
+      "not-data-rest:will-change-transform motion-reduce:state-closed:not-data-rest:animate-fade-out motion-reduce:state-closed:not-data-rest:anim-dur-fast motion-reduce:state-open:not-data-stood:not-data-in-hand:animate-fade-in motion-reduce:state-open:not-data-stood:not-data-in-hand:anim-dur-fast",
       /* Kept and at rest it stands away and unseen, its leave not run again,
          so it is never seen leaving at the page's first paint (SheetFrame
          `rest`): its own box clear and what it holds skipped, both said on
@@ -197,7 +176,6 @@
       className
     )}
     data-safe-bottom
-    data-side={side}
     data-slot="sheet-content"
     {preventOverflowTextSelection}
     {preventScroll}
@@ -207,11 +185,12 @@
   >
     {#snippet child({ props, open })}
       <SheetFrame
-        away={AWAY[side]}
+        {onstood}
         {open}
         {props}
-        rest={keep && !root.present}
+        rest={keep && !(root.present || warm)}
         {scrim}
+        {side}
         room={titleHidden ? undefined : room}
       >
         {#if titleHidden}

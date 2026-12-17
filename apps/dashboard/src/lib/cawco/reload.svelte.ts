@@ -154,8 +154,8 @@ export function startReload(): () => void {
 
 /**
  * A surface that stands until it is closed, whose fields nothing keeps: a
- * dialog or sheet, a popover (bits-ui's content has no role of its own), a
- * drawer. A menu or a list to pick from holds no words, and the reload only
+ * dialog or a sheet, a popover (bits-ui's content has no role of its own).
+ * A menu or a list to pick from holds no words, and the reload only
  * closes it.
  */
 const STANDING = [
@@ -163,7 +163,6 @@ const STANDING = [
   '[role="dialog"]',
   '[role="alertdialog"]',
   '[data-popover-content][data-state="open"]',
-  "[data-vaul-drawer]",
 ].join(", ");
 
 /**

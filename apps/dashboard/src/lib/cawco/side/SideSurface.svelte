@@ -750,7 +750,7 @@
     data-placement={placement}
     data-switch-folded={(switchForm === "compact" && prominent.length > 0) ||
       undefined}
-    class="absolute inset-x-0 top-0 z-2 flex h-side-room items-center gap-inside px-items data-[placement=sheet]:pt-items opacity-(--head-shown) hit-gap-x-inside coarse:data-fitted:gap-items coarse:data-fitted:hit-gap-x-items"
+    class="absolute inset-x-0 top-0 z-2 flex h-side-room items-center gap-inside px-items data-[placement=sheet]:pt-items hit-gap-x-inside coarse:data-fitted:gap-items coarse:data-fitted:hit-gap-x-items"
     bind:this={head}
   >
     {#if placement === "sheet" && onclose}
