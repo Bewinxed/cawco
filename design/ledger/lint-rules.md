@@ -224,6 +224,10 @@ When the count is zero, the helpers go from design.css. The 15 radii worked out 
 - The set `focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2` (and its `after:` form) becomes `focus-halo`. This is about 20 sites, AccountListRow:111 and FolderMenu:134 among them.
 - `focus:border-accent` (6) is a field, which goes to the kit's Input. That is a person read, listed by the dry run.
 
+## house/bar-item-from-kit
+
+**Matches:** in feature code, a `Button` or a `<button>` inside a bar's box, by its `data-slot` (`top-bar`, `rail-toggle`, `strip-new`, `sidebar-brand-row`, `side-head`), or inside a snippet of the same file rendered there. Every control on a bar is the kit's BarItem (the owner's pin 44 on the session pane, 2026-12-17). A new bar's `data-slot` joins `BARS` in `scripts/lint/design/house-elements.mjs`.
+
 ## house/no-native-pick (K1: 1)
 
 **Matches:** `<input type="checkbox">` and `<input type="radio">` in feature code. Every on/off pick is the kit's key (`pick-key`, the owner's pick ask_e614e7f6, 2026-12-10).

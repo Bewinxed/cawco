@@ -3,7 +3,7 @@
    * The desk's one sidebar toggle (`rail-toggle`): one bar item that never
    * moves, in the shell's top leading corner over the rail and the page,
    * which both clip what they hold and slide out from under it. It is the
-   * bar's xs control, as Start session and the new tab's + are, its centre
+   * kit's bar item, as every control on the bar is, its centre
    * on the tabs' line (`top-bar-drop`), so its hover stands inside the bar
    * (owner: "stop putting buttons that when hovered overflow the container
    * they're in"); the bar keeps its room while the sidebar is away (Shell
@@ -13,7 +13,7 @@
    * glyph mirrors right to left, as the sidebar's side does.
    */
   import { sidebarWords } from "@cawco/core/words/sidebar";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { IconSidebarToggle } from "#lib/icons.js";
 
   let {
@@ -37,13 +37,10 @@
   style:--turn-dur="var(--duration-slow)"
   bind:this={ref}
 >
-  <Button
-    aria-label={away ? sidebarWords.showSidebar : sidebarWords.hideSidebar}
+  <BarItem
+    label={away ? sidebarWords.showSidebar : sidebarWords.hideSidebar}
     {onclick}
-    size="icon-xs"
-    tone="quiet"
-    variant="ghost"
   >
-    <IconSidebarToggle {away} class="rtl:-scale-x-100" />
-  </Button>
+    <IconSidebarToggle {away} class="rtl:-scale-x-100" data-slot="bar-symbol" />
+  </BarItem>
 </div>

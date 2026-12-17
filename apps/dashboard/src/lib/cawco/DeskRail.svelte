@@ -6,11 +6,10 @@
    * `live`). A phone's page never hydrates it: under the drawer's line it
    * stands as the server drew it, hidden, until the Shell takes it away.
    * The rail stands on the page's ground, no card of its own, under the top
-   * bar's corner glass: the pane beside it is the surface one step up. Jump
-   * and Files open from its tools, as cards hanging from the bar's glass.
+   * bar's corner glass: the pane beside it is the surface one step up. Search and
+   * Start session stand in the bar over it (Shell `brand`).
    */
   import type { Attachment } from "svelte/attachments";
-  import { barGlass } from "./bar-glass.svelte";
   import RegionBoundary from "./RegionBoundary.svelte";
   import Sidebar from "./Sidebar.svelte";
 
@@ -26,5 +25,5 @@
 </script>
 
 <RegionBoundary face="line" part="sidebar">
-  <Sidebar {narrow} onsearch={() => barGlass.toggle("jump")} {scroller} />
+  <Sidebar {narrow} {scroller} />
 </RegionBoundary>

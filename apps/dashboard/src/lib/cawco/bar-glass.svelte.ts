@@ -1,6 +1,6 @@
 /**
  * The cards that hang from the top bar's glass (Shell `[data-bar-group]`):
- * Caw's panel, the machines, the Jump palette and Files, shown one at a time in the
+ * Caw's panel, the machines and the Jump palette, shown one at a time in the
  * glass's one card (GlassCard). Opening one while another hangs swaps what
  * the card shows in place: the card stays hung, its contents cross-fade and
  * its box tweens to the new size (motion/morph). While the card stands drawn
@@ -10,7 +10,7 @@
  * (motion/keyed; DESIGN.md, The Frequency Rule).
  */
 
-export type GlassCard = "caw" | "machines" | "jump" | "files";
+export type GlassCard = "caw" | "machines" | "jump";
 
 class BarGlass {
   /** The card asked for: what the glass's card shows, or null for shut. */
@@ -20,7 +20,7 @@ class BarGlass {
   /**
    * What the card gives the focus back to when it closes, handed over by
    * what opened it when the opener itself goes away: the phone's sheet,
-   * whose search field opens Jump as the sheet closes, hands over what
+   * whose Search opens Jump as the sheet closes, hands over what
    * invoked the sheet, the burger. "When a dialog closes, focus returns to
    * the element that invoked the dialog unless … The invoking element no
    * longer exists. Then, focus is set on another element that provides
@@ -72,8 +72,8 @@ export const glassElement = (): HTMLElement | null =>
   document.querySelector<HTMLElement>("[data-bar-group]");
 
 /**
- * On a desk the bar's glass stands hidden (the reference layout: the top
- * bar's Files word, the rail's search), so a card hangs from the control
+ * On a desk the bar's glass stands hidden (the reference layout: Search
+ * stands in the bar beside Caw), so a card hangs from the control
  * that opens it there (`data-glass-opens`), the one of them drawn. Null
  * where none is drawn: the card hangs from the glass.
  */
