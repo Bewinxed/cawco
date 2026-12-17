@@ -102,7 +102,11 @@ export interface Mark {
   silhouette: (id: string) => string;
 }
 
-const PAINT = /(fill|stroke|stop-color)="([^"]+)"/gu;
+/**
+ * A paint in a mark's source, or a mask of its own, whole: what is white in
+ * one is what it shows, so it is kept as written and none of it is a paint.
+ */
+const PAINT = /<mask\b[\s\S]*?<\/mask>|(fill|stroke|stop-color)="([^"]+)"/gu;
 const HEX = /^[\da-f]{3}$|^[\da-f]{6}$/iu;
 const HEX6 = /^[\da-f]{6}$/iu;
 const SVG_PARTS = /<svg[^>]*viewBox="([^"]+)"[^>]*>([\s\S]*)<\/svg>/u;
@@ -160,14 +164,16 @@ export function markOf(provider: string): Mark | null {
   const [, box, body] = parts;
   const paints = [...body.matchAll(PAINT)]
     .map(([, , colour]) => colour)
-    .filter((colour) => colour !== "none");
+    .filter((colour) => colour !== undefined && colour !== "none");
   const white = (colour: string) => (lightness(colour) ?? 0) > 0.92;
   /** White over something coloured is a cut-out; white alone is the ink. */
   const cuts = paints.some((colour) => !white(colour));
-  const silhouette = body.replace(PAINT, (all, attr: string, colour: string) =>
-    colour === "none" || attr === "stop-color"
-      ? all
-      : `${attr}="${cuts && white(colour) ? "#000" : "#fff"}"`
+  const silhouette = body.replace(
+    PAINT,
+    (all, attr: string | undefined, colour: string) =>
+      attr === undefined || attr === "stop-color" || colour === "none"
+        ? all
+        : `${attr}="${cuts && white(colour) ? "#000" : "#fff"}"`
   );
   const [x, y, w, h] = box.split(BOX_SPLIT).map(Number);
   const mark: Mark = {
