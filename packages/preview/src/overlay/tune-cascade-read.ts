@@ -701,9 +701,10 @@ export function read(env: ReadEnv, el: Element): Read {
   const answers = new Map<string, Answer>();
   // 1. Clean reads: the element's values as it settles at them (each chain element's flow is read as it is marked): a transition of one on it, or of an inherited one up its chain, at its end.
   const clean = getComputedStyle(el);
-  const before = atTheirEnd(easingIn(el), () => {
-    return new Map(LONGHANDS.map((one) => [one, clean.getPropertyValue(one)]));
-  });
+  const before = atTheirEnd(
+    easingIn(el),
+    () => new Map(LONGHANDS.map((one) => [one, clean.getPropertyValue(one)]))
+  );
   // 2. Mark.
   const { flows, unmark } = mark(env, [el]);
   const reader = new Reader(env, flows);
