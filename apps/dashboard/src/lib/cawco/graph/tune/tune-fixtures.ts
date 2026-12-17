@@ -220,6 +220,7 @@ const part = (
 ): TunePart => ({
   field,
   sides,
+  each: [{ sides, value }],
   set,
   value,
   step,

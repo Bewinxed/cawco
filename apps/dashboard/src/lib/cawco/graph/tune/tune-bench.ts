@@ -675,20 +675,29 @@ export class TuneBench {
           ...read,
           steps,
           parts: read.parts.map((part): TunePart => {
-            const rawValue =
-              style.getPropertyValue(
-                LONGHAND[read.property](part.sides[0] ?? "top")
-              ) || part.value;
+            const sideValue = (side: TuneSide) => {
+              const raw =
+                style.getPropertyValue(LONGHAND[read.property](side)) ||
+                part.value;
+              return read.property === "gap" && raw === "normal" ? "0px" : raw;
+            };
+            const groups = new Map<string, TuneSide[]>();
+            for (const side of part.sides) {
+              const at = sideValue(side);
+              groups.set(at, [...(groups.get(at) ?? []), side]);
+            }
+            const each = [...groups].map(([at, sides]) => ({ sides, value: at }));
             const value =
-              read.property === "gap" && rawValue === "normal"
-                ? "0px"
-                : rawValue;
+              each.length > 1
+                ? part.sides.map(sideValue).join(" ")
+                : (each[0]?.value ?? part.value);
             const matched =
-              one.kind === "any" && part.step === null
+              one.kind === "any" && part.step === null && each.length === 1
                 ? this.#matchStep(read.property, part.field, value, steps)
                 : null;
             return {
               ...part,
+              each,
               value,
               ...(matched ?? {}),
             };

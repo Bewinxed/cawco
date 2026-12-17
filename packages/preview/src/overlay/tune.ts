@@ -70,6 +70,7 @@ import {
   type TuneSelection,
   type TuneSide,
   type TuneSideFallback,
+  type TuneSideValue,
   type TuneSource,
   type TuneStamp,
   type TuneStep,
@@ -85,7 +86,7 @@ import {
   tuneFaceWords,
   tuneWords as words,
 } from "@cawco/core/words/tune";
-import { artifact } from "./artifact";
+import { artifact, TraceRefused } from "./artifact";
 import { deepElementAt, frameWindows } from "./frames";
 import { reactClasses, reactDrew, reactStale } from "./react-place";
 import {
@@ -134,7 +135,7 @@ import {
   runtimePlaces,
   stampOf,
 } from "./tune-choose";
-import { sameOn } from "./tune-color";
+import { sameOn, topLevel } from "./tune-color";
 import { Drawings } from "./tune-draw";
 import { PageFrames } from "./tune-frames";
 import {
@@ -142,14 +143,19 @@ import {
   Given,
   type GivenJob,
   jobMeasures,
-  MEASURE_STYLE,
   type Measure,
   stepDeclarations,
   throughOf,
 } from "./tune-given";
 import { computedWith, roundsOf, type Tried, withInline } from "./tune-inline";
 import { tuneMarks } from "./tune-marks";
-import { boxLike, computedApart } from "./tune-outside";
+import { atTheirEnd, transitionsOf } from "./tune-settled";
+import {
+  boxLike,
+  computedApart,
+  MEASURE_STYLE,
+  sheetSets,
+} from "./tune-outside";
 import {
   appliesOn,
   appliesPlain,
@@ -457,45 +463,16 @@ const heldBy = (animated: ReadonlySet<string>, longhand: string): boolean =>
       one.replace(KEBAB, (_, c: string) => c.toUpperCase()) === longhand
   );
 
-/** The running transitions of `longhand` on `el`. */
-const transitionsOf = (el: Element, longhand: string): Animation[] =>
-  el
-    .getAnimations()
-    .filter(
-      (one) =>
-        isA(one, "CSSTransition") &&
-        one.transitionProperty === longhand &&
-        one.playState === "running"
-    );
-
-/**
- * What each `[el, longhand]` settles at, as the element computes it: where
- * a running transition of it ends (the glide eases a drawing in, so the
- * computed value starts at the old one), else what it computes now. Each
- * such transition is sought to its end, where it no longer applies (it
- * fills backwards only), every value read, and each put back where it stood
- * in the same task, so nothing of it shows or fires. A keyframe's own value
- * can't stand for the end: a transition to `currentcolor` keeps a colour of
- * no element's (Chromium gives black).
- */
-function settledMany(asks: readonly (readonly [Element, string])[]): string[] {
-  const sought = asks.flatMap(([el, longhand]) => transitionsOf(el, longhand));
-  const was = sought.map((one) => one.currentTime);
-  try {
-    for (const one of sought) {
-      one.currentTime = Number(one.effect?.getComputedTiming().endTime ?? 0);
-    }
-    return asks.map(([el, longhand]) => styleOf(el).getPropertyValue(longhand));
-  } finally {
-    for (const [at, one] of sought.entries()) {
-      one.currentTime = was[at] ?? null;
-    }
-  }
-}
+/** What each `[el, longhand]` settles at, as the element computes it (tune-settled.ts): where a running transition of it ends (the glide eases a drawing in, so the computed value starts at the old one), else what it computes now. */
+const settledMany = (asks: readonly (readonly [Element, string])[]): string[] =>
+  atTheirEnd(
+    asks.flatMap(([el, longhand]) => transitionsOf(el, new Set([longhand]))),
+    () => asks.map(([el, longhand]) => styleOf(el).getPropertyValue(longhand))
+  );
 
 /** Where a running transition of `longhand` on `el` ends, as the element computes it ({@link settledMany}); null where none runs. */
 const transitionEnd = (el: Element, longhand: string): string | null =>
-  transitionsOf(el, longhand).length > 0
+  transitionsOf(el, new Set([longhand])).length > 0
     ? (settledMany([[el, longhand]])[0] ?? null)
     : null;
 
@@ -921,6 +898,8 @@ interface ChosenPart {
   answer: Answer;
   /** Why the page can't see through it (an unseen value, an animation's): its writes are the agent's; null where it can. */
   blind: string | null;
+  /** Its sides grouped by the value each computes: one declaration may give them several (`border-radius: 6px 6px 0 0`). */
+  each: TuneSideValue[];
   field: string;
   /** The first side's longhand. */
   longhand: string;
@@ -948,7 +927,7 @@ interface Mounts {
 interface Gate {
   /** What each element of the frame whose own value follows another's computes for the part's longhands with nothing drawn, so a change moves it though no change is drawn on it: one the browser resolves from the layout (an `auto` margin, a percentage), which a moved box moves; one that takes its parent's (`table { border-color: inherit }`). */
   around: Map<Element, Map<string, string>>;
-  /** For a change: the declarations of its step not drawn on an element, by name, which set longhands past the change's own sides there that the written change doesn't win (a parent's `space-y` sets a child's top margin that its own `mt-3` keeps). */
+  /** For a change: the longhands its step isn't drawn on, on an element, which the written change doesn't win there: a side of the part another rule sets (a cell's `pr-0`), one past its sides (a parent's `space-y` sets a child's top margin that its own `mt-3` keeps). */
   beside: Map<Element, Set<string>>;
   drawn: Element[];
   /** For a deletion: each drawn element's declarations, its own fallback for each side it takes. */
@@ -1006,8 +985,6 @@ interface Chosen {
   /** The parts a Remove leaves showing as they do now, every side of them: nothing to take away. */
   stays: Set<number>;
   steps: Map<TuneProperty, TuneStep[]>;
-  /** The tag each line it knows draws: a stamp's elements are found by their tag. */
-  tags: Map<string, string>;
   traced: TuneTraced | null;
   /** Why the host gave no offers (unreachable, refused); null where it answered. */
   unanswered: TuneRefusal | null;
@@ -1270,6 +1247,31 @@ function sidesBySetter(
   return [...groups.values()];
 }
 
+/** A part's sides grouped by the value each computes, in their order. */
+function sideValuesOf(
+  said: Read,
+  property: TuneProperty,
+  sides: readonly TuneSide[]
+): TuneSideValue[] {
+  const groups = new Map<string, TuneSide[]>();
+  for (const side of sides) {
+    const value = said.values.get(longhandOf(property, side)) ?? "";
+    groups.set(value, [...(groups.get(value) ?? []), side]);
+  }
+  return [...groups].map(([value, grouped]) => ({ sides: grouped, value }));
+}
+
+/** What a part's sides compute, as one value: theirs where they have the same, else each side's in order, as CSS says a box's (`6px 6px 0px 0px`). */
+const partValueOf = (part: ChosenPart): string =>
+  part.each.length > 1
+    ? part.sides
+        .map(
+          (side) =>
+            part.each.find((one) => one.sides.includes(side))?.value ?? ""
+        )
+        .join(" ")
+    : part.value;
+
 /** Why the page can't see through a part: a running animation's value, or a value the read can't name the setter of; null for neither. */
 function blindOf(
   animated: ReadonlySet<string>,
@@ -1370,6 +1372,7 @@ function partsOf(el: Element, said: Read): ChosenPart[] {
           return {
             answer,
             blind,
+            each: sideValuesOf(said, property, partSides),
             field,
             longhand,
             property,
@@ -2052,9 +2055,9 @@ function addedWins(
   plan: GatePlan,
   el: Element,
   as: Element,
-  reading: Reached
+  reading: Reached,
+  longhand: string
 ): boolean | null {
-  const { longhand } = plan.part;
   const own = reading.owns.get(longhand) ?? null;
   if (plan.won?.kind !== "rule") {
     return null;
@@ -2143,53 +2146,149 @@ function winsBeside(
   return null;
 }
 
-/** The names of a change's step declarations not to draw on the element `reading` read ({@link Gate.beside}): each whose every longhand lies past the change's sides, where the written change doesn't win it. */
-function besideSkipped(
+/**
+ * The longhands a change's step declarations are not drawn on, on the
+ * element `reading` read ({@link Gate.beside}), as the write leaves them
+ * there: each of the part's sides another rule wins over the written change
+ * (a table cell's `pr-0`, a button's `rounded-r-none`), and each longhand
+ * past the change's sides (`space-y`'s top margin beside the bottom) the
+ * written change doesn't win; `unsure` where a side can't be told.
+ */
+function sidesLeft(
   plan: GatePlan,
+  el: Element,
+  as: Element,
   reading: Reached,
   flow: Flow
-): Set<string> {
-  const skipped = new Set<string>();
+): { left: Set<string>; unsure: boolean } {
+  const left = new Set<string>();
+  let unsure = false;
   const { part, source } = plan;
   if (!source) {
-    return skipped;
+    return { left, unsure };
   }
   const own = new Set(
     part.sides.map((side) => longhandOf(part.property, side))
   );
-  const declared = [
-    ...(Object.values(source.preview.steps)[0] ?? []),
-    ...source.preview.typed,
-  ];
-  for (const [name, value] of declared) {
-    const longhands = longhandsOfName(
-      name,
-      value.replaceAll("{value}", "0px"),
-      flow
-    );
-    if (
-      longhands.length > 0 &&
-      longhands.every(
-        (longhand) =>
-          !own.has(longhand) &&
-          winsBeside(plan, reading, longhand, flow) === false
-      )
-    ) {
-      skipped.add(name);
+  if (el !== as) {
+    for (const longhand of own) {
+      const wins = stepWinsOn(plan, el, as, reading, longhand);
+      unsure ||= wins === null;
+      if (wins === false) {
+        left.add(longhand);
+      }
     }
   }
-  return skipped;
+  for (const [name, value] of stepDeclared(source)) {
+    for (const longhand of longhandsOfName(name, value, flow)) {
+      if (
+        !own.has(longhand) &&
+        winsBeside(plan, reading, longhand, flow) === false
+      ) {
+        left.add(longhand);
+      }
+    }
+  }
+  return { left, unsure };
 }
 
-/** Whether the written change wins on a reach element too (3.5a.1), as it does on the chosen one (`as`): its rule in the winner's place, the slot, or its style; null where that can't be told. */
+/** What a source's step declares, its typed value's `{value}` as a length: the names and longhands it sets. */
+const stepDeclared = (source: TuneSource): [string, string][] =>
+  [
+    ...(Object.values(source.preview.steps)[0] ?? []),
+    ...source.preview.typed,
+  ].map(([name, value]) => [name, value.replaceAll("{value}", "0px")]);
+
+/** The shorthands whose longhands each take a value of one kind, by place (`padding: 1px 2px` is top and bottom 1px): one with a `var()` the browser leaves unsplit is split by those places. */
+const BOX_SHORTHANDS = new Set([
+  "border-color",
+  "border-radius",
+  "border-style",
+  "border-width",
+  "gap",
+  "inset",
+  "margin",
+  "margin-block",
+  "margin-inline",
+  "padding",
+  "padding-block",
+  "padding-inline",
+  "border-block-color",
+  "border-block-width",
+  "border-inline-color",
+  "border-inline-width",
+]);
+
+/**
+ * A declaration as the physical longhands it sets in `flow`, each with its
+ * value; null where they can't be said apart (a shorthand's `var()` that
+ * isn't a box's, a radius's `/`). A box's values go to its longhands by
+ * place, as CSS gives them: the second to the right side, else the first's.
+ */
+function longhandValues(
+  name: string,
+  value: string,
+  flow: Flow
+): [string, string][] | null {
+  const { style } = document.createElement("div");
+  style.setProperty(name, value);
+  const items = [...style];
+  const said = items.map((item) => style.getPropertyValue(item));
+  if (items.length === 0) {
+    return null;
+  }
+  if (said.every(Boolean)) {
+    return items.flatMap((item, at): [string, string][] => {
+      const longhand = physicalOf(item, flow) ?? item;
+      return isLonghand(longhand) ? [[longhand, said[at] ?? ""]] : [];
+    });
+  }
+  const parts = topLevel(value, " ");
+  if (!BOX_SHORTHANDS.has(name) || parts.includes("/") || parts.length > 4) {
+    return null;
+  }
+  const [first = "", second = first, third = first, fourth = second] = parts;
+  const placed =
+    items.length === 4 ? [first, second, third, fourth] : [first, second];
+  return items.map((item, at) => [
+    physicalOf(item, flow) ?? item,
+    placed[at] ?? first,
+  ]);
+}
+
+/** A step's declarations as they are drawn where the write leaves `left` as it stands: one that sets none of them whole, one that sets only those gone, one that sets some of them split into the rest; null where one can't be split. */
+function declarationsLeaving(
+  declarations: readonly [string, string][],
+  left: ReadonlySet<string>,
+  flow: Flow
+): [string, string][] | null {
+  const out: [string, string][] = [];
+  for (const [name, value] of declarations) {
+    const longhands = longhandsOfName(name, value, flow);
+    const kept = longhands.filter((longhand) => !left.has(longhand));
+    if (kept.length === longhands.length) {
+      out.push([name, value]);
+    } else if (kept.length > 0) {
+      const split = longhandValues(name, value, flow);
+      if (!split) {
+        return null;
+      }
+      out.push(...split.filter(([longhand]) => !left.has(longhand)));
+    }
+  }
+  return out;
+}
+
+/** Whether the written change wins side `longhand` on a reach element too (3.5a.1), as it does on the chosen one (`as`): its rule in the winner's place, the slot, or its style; null where that can't be told. An element may override one side of a part (a table cell's `pr-0`): each is judged on its own. */
 function stepWinsOn(
   plan: GatePlan,
   el: Element,
   as: Element,
-  reading: Reached
+  reading: Reached,
+  longhand: string
 ): boolean | null {
-  const { bodies, part, source } = plan;
-  const own = reading.owns.get(part.longhand);
+  const { bodies, source } = plan;
+  const own = reading.owns.get(longhand);
   if (!source) {
     return false;
   }
@@ -2205,12 +2304,15 @@ function stepWinsOn(
     case "in-place":
       return plan.names.every((name) => ownIs(plan, el, reading, name));
     case "utilities":
-      return alike || utilityWinsOn(plan, el, as, reading);
+      return alike || utilityWinsOn(plan, el, as, reading, longhand);
     case "inline":
       return !(own?.kind === "rule" && own.declaration.important);
     case "after":
       // In the winner's place: drawn where the winner's rule wins too, and a class of its own where a merge kept it past the winner's.
-      return alike || (addsClass(source) && addedWins(plan, el, as, reading));
+      return (
+        alike ||
+        (addsClass(source) && addedWins(plan, el, as, reading, longhand))
+      );
   }
 }
 
@@ -2219,21 +2321,22 @@ function utilityWinsOn(
   plan: GatePlan,
   el: Element,
   as: Element,
-  reading: Reached
+  reading: Reached,
+  longhand: string
 ): boolean | null {
-  const { bodies, part, source } = plan;
+  const { bodies, source } = plan;
   const css = Object.values(source?.preview.css ?? {})[0] ?? "";
   if (plan.plain) {
     const trials = IMPORTANT.test(css)
       ? reading.trials?.important
       : reading.trials?.normal;
-    return trials?.get(part.longhand) === "slot";
+    return trials?.get(longhand) === "slot";
   }
   const applies = appliesOn(css, el);
   if (applies === false) {
     return false;
   }
-  const own = reading.owns.get(part.longhand) ?? null;
+  const own = reading.owns.get(longhand) ?? null;
   if (applies && (own === null || utilityOf(own) === "plain")) {
     return true;
   }
@@ -2453,13 +2556,16 @@ export function startTune(deps: TuneDeps) {
         )
       );
     } catch (error) {
-      return refusalOf(
-        "unreadable",
-        words.unreadable(
-          at,
-          error instanceof Error ? error.message : String(error)
-        )
-      );
+      // The stage's own reason names its place already; only an answer that never came is a file not read.
+      return error instanceof TraceRefused
+        ? refusalOf("refused", error.message)
+        : refusalOf(
+            "unreadable",
+            words.unreadable(
+              at,
+              error instanceof Error ? error.message : String(error)
+            )
+          );
     }
   };
 
@@ -2899,13 +3005,6 @@ export function startTune(deps: TuneDeps) {
       part.traced = answered?.winners[at] ?? null;
     }
     const root = answered?.root ?? "";
-    const tags = new Map<string, string>();
-    for (const each of [el, ...made.ladder, ...chainOf(el)]) {
-      const stamp = stampOf(each);
-      if (stamp) {
-        tags.set(keyOf(stamp, root), each.localName);
-      }
-    }
     return {
       demoted: new Map(),
       reachedAt: mounts.count,
@@ -2929,7 +3028,6 @@ export function startTune(deps: TuneDeps) {
       scales: made.scales,
       shown: new Set(),
       steps: new Map(),
-      tags,
       traced: answered,
       unanswered: "code" in traced ? traced : null,
     };
@@ -3010,7 +3108,7 @@ export function startTune(deps: TuneDeps) {
     return kept.bodies;
   };
 
-  /** A native selector every element a reach rule may move matches: a line's tag and classes, a class, a rule's selector; every element where a write adds a class of its own, which those without the old one take too. Null where no rule of the page is the reach's. */
+  /** A native selector every element a reach rule may move matches: a line's classes, whatever tag it draws, a class, a rule's selector; every element where a write adds a class of its own, which those without the old one take too. Null where no rule of the page is the reach's. */
   const candidatesOf = (
     one: Chosen,
     part: ChosenPart,
@@ -3018,17 +3116,11 @@ export function startTune(deps: TuneDeps) {
     link: number
   ): string | null => {
     switch (reach.kind) {
-      case "stamp": {
-        const tag = one.tags.get(keyOf(reach.stamp, one.root));
-        const classes = reach.added ? [] : reach.signature;
-        return `${tag ? CSS.escape(tag) : "*"}${classes.map((name) => `.${CSS.escape(name)}`).join("")}`;
-      }
+      case "stamp":
       case "call": {
-        // The one it names is the chosen element, or one that hands it the value.
-        const named = [one.el, ...handersOf(one.el, one.read)].find((each) =>
-          drawnFrom(each, one.root, reach)
-        );
-        return CSS.escape((named ?? one.el).localName);
+        // Any tag: one line may draw several (`<svelte:element>`, a JSX `<Tag>`, Vue's `<component :is>`), and its stamp marks each.
+        const classes = reach.added ? [] : reach.signature;
+        return `*${classes.map((name) => `.${CSS.escape(name)}`).join("")}`;
       }
       case "stamps":
         return reach.added ? "*" : `.${CSS.escape(reach.token)}`;
@@ -3719,13 +3811,16 @@ export function startTune(deps: TuneDeps) {
       ])
     );
     return steps.filter((token) => {
-      if (token === part.traced?.step) {
+      if (token === part.traced?.step && part.each.length === 1) {
         return true;
       }
       const value = one.given.step(source, token) ?? resolved.get(token);
+      // Still only where every side shows it already: one rule may give them several values.
       return (
         Boolean(value) &&
-        showsAlike(one.el, part, half, value ?? "", part.value)
+        part.each.every((side) =>
+          showsAlike(one.el, part, half, value ?? "", side.value)
+        )
       );
     });
   };
@@ -3810,8 +3905,10 @@ export function startTune(deps: TuneDeps) {
     return {
       field: part.field,
       sides: part.sides,
-      value: part.value,
-      step: traced?.step ?? null,
+      each: part.each,
+      value: partValueOf(part),
+      // A step stands for every side only where they show one value.
+      step: part.each.length > 1 ? null : (traced?.step ?? null),
       off: traced?.off ?? null,
       set: traced?.set ?? shownSetter(part.answer.links[0]?.setter ?? null),
       inherited:
@@ -3958,9 +4055,17 @@ export function startTune(deps: TuneDeps) {
       return null;
     }
     const said: { ask: FallbackAsk; back: TuneFallback }[] = [];
+    // Nothing on it sets the value: where the browser's own sheet sets it, that is what it falls to, computed on it.
+    const sheet = asPage([el], () =>
+      inherited.filter(
+        (ask) =>
+          ask.fallback.declaration[1] === "revert" &&
+          sheetSets(el, outside, ask.longhand)
+      )
+    );
     asPage([el], () => {
       const parent = flatParent(el);
-      for (const ask of inherited) {
+      for (const ask of inherited.filter((each) => !sheet.includes(each))) {
         const back: TuneFallback = {
           kind: "inherited",
           from: parent ? nameOf(parent) : null,
@@ -4004,6 +4109,33 @@ export function startTune(deps: TuneDeps) {
       );
       for (const [at, { ask }] of round.entries()) {
         said.push({ ask, back: fallbackRead(ask, values[at] ?? "") });
+      }
+    }
+    if (sheet.length > 0) {
+      if (!(await between(live, frames.settled))) {
+        return null;
+      }
+      // An inheriting value computes from its parent: on the element itself, which no box like it stands in.
+      const asks = sheet.map(({ fallback, longhand }) => ({
+        longhand,
+        text: fallback.declaration[1],
+      }));
+      const handed = [...handedOn(one, asks)];
+      const values = asPage([el], () =>
+        computedWith(
+          sheet.map((ask) => ({
+            beside: handed,
+            declaration: ask.fallback.declaration,
+            el,
+            longhand: ask.longhand,
+          }))
+        )
+      );
+      for (const [at, ask] of sheet.entries()) {
+        said.push({
+          ask,
+          back: { kind: "default", from: null, value: values[at] ?? "" },
+        });
       }
     }
     one.stays = staysOf(one, said);
@@ -4445,7 +4577,19 @@ export function startTune(deps: TuneDeps) {
   ): void => {
     const flow = one.read.flows.get(one.el) ?? "lt";
     for (const [el, reading] of readings) {
-      const wins = el === one.el || stepWinsOn(plan, el, one.el, reading);
+      // Drawn where the written change wins any of the part's sides: those it doesn't are left as they stand ({@link sidesLeft}).
+      const sides = plan.part.sides.map((side) =>
+        el === one.el
+          ? true
+          : stepWinsOn(
+              plan,
+              el,
+              one.el,
+              reading,
+              longhandOf(plan.part.property, side)
+            )
+      );
+      const wins = sides.some(Boolean) || (sides.includes(null) ? null : false);
       if (plan.may.els.includes(el)) {
         // A merge drops a literal's class only for another that sets the same: with none on the element, the literal isn't on it.
         gate.unsure ||=
@@ -4455,9 +4599,14 @@ export function startTune(deps: TuneDeps) {
       }
       if (wins) {
         gate.drawn.push(el);
-        const skipped = besideSkipped(plan, reading, flow);
-        if (skipped.size > 0) {
-          gate.beside.set(el, skipped);
+        const { left, unsure } = sidesLeft(plan, el, one.el, reading, flow);
+        gate.unsure ||= unsure;
+        if (left.size > 0) {
+          gate.beside.set(el, left);
+          // A declaration the browser can't split leaves no side alone: drawn whole, it moves one the write doesn't.
+          gate.unsure ||=
+            plan.source !== null &&
+            declarationsLeaving(stepDeclared(plan.source), left, flow) === null;
         }
       }
       gate.unsure ||= wins === null || (!wins && untold(reading));
@@ -4569,7 +4718,7 @@ export function startTune(deps: TuneDeps) {
       return false;
     }
     for (const el of gate.drawn) {
-      const own = besideOf(gate, el, declarations);
+      const own = besideOf(one, gate, el, declarations);
       addDrawn(
         drawing,
         drawnOn(one, el, own),
@@ -4579,15 +4728,20 @@ export function startTune(deps: TuneDeps) {
     return true;
   };
 
-  /** A step's declarations as they are drawn on `el`: those setting longhands past the change's sides that the written change doesn't win there left out ({@link Gate.beside}). */
+  /** A step's declarations as they are drawn on `el`, and written: those of longhands the written change doesn't win there left out ({@link Gate.beside}), a shorthand split to leave them; whole where it can't be, which its gate says. */
   const besideOf = (
+    one: Chosen,
     gate: Gate,
     el: Element,
     declarations: [string, string][]
   ): [string, string][] => {
-    const skipped = gate.beside.get(el);
-    return skipped
-      ? declarations.filter(([name]) => !skipped.has(name))
+    const left = gate.beside.get(el);
+    return left
+      ? (declarationsLeaving(
+          declarations,
+          left,
+          one.read.flows.get(one.el) ?? "lt"
+        ) ?? declarations)
       : declarations;
   };
 
@@ -5238,7 +5392,7 @@ export function startTune(deps: TuneDeps) {
         : null;
       for (const el of gate?.drawn ?? []) {
         const own =
-          declarations && gate ? besideOf(gate, el, declarations) : null;
+          declarations && gate ? besideOf(one, gate, el, declarations) : null;
         add(
           own ? drawnOn(one, el, own) : el,
           own ?? takenOf(change, gate?.fallbacks.get(el) ?? [])
