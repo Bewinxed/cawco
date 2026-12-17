@@ -452,7 +452,7 @@
 
 <div
   data-slot="wait"
-  class="group/wait flex flex-col items-center justify-center gap-groups flex-auto min-h-0 overflow-y-auto py-inset px-inset data-phone:justify-start data-phone:pbs-inset data-phone:pbe-safe-foot"
+  class="group/wait flex flex-col items-center justify-center gap-groups flex-auto min-h-0 overflow-y-auto pt-inset fold-room-inset px-inset data-phone:justify-start data-phone:pbs-inset data-phone:fold-room-safe-foot"
   data-move={job.id}
   data-phone={phone || undefined}
 >

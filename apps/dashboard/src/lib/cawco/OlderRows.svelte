@@ -259,7 +259,7 @@
          SidebarContent). -->
   <ul
     data-slot="older-rows-box"
-    class="kit-tree kit-tree-rail flex flex-col max-h-(--older-max) mt-inside overflow-x-hidden overflow-y-auto overscroll-contain not-data-more-below:data-more-above:mask-(--fade-above) not-data-more-above:data-more-below:mask-(--fade-below) data-more-above:data-more-below:mask-(--fade-both)"
+    class="kit-tree kit-tree-rail flex flex-col max-h-(--older-max) mt-inside overflow-x-hidden overflow-y-auto fold-room-0 overscroll-contain not-data-more-below:data-more-above:mask-(--fade-above) not-data-more-above:data-more-below:mask-(--fade-below) data-more-above:data-more-below:mask-(--fade-both)"
     data-flip-anchor
     style:--fade="var(--spacing-icon-16)"
     style:--fade-above={"linear-gradient(transparent, var(--color-tx) var(--fade))"}

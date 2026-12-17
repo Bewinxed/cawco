@@ -253,7 +253,7 @@
             bind:value={query}
           />
           <ul
-            class="-mx-inset my-0 flex max-h-56 list-none flex-col overflow-y-auto p-0"
+            class="-mx-inset my-0 flex max-h-56 list-none flex-col overflow-y-auto px-0 pt-0 fold-room-0"
           >
             {#if pasted}
               <li>

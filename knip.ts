@@ -158,6 +158,7 @@ export default {
         "scripts/codemods/one-chip.ts",
         "scripts/codemods/one-primary.ts",
         "scripts/codemods/primary-without-seat.ts",
+        "scripts/codemods/fold-room.ts",
         // scripts/check.ts
         "scripts/shell-bodies-check.ts",
         // scripts/check.ts
@@ -253,10 +254,12 @@ export default {
       // sibling index.mjs. Knip resolves that import to the .mjs itself
       // (node_modules/knip/dist/util/resolve.js:8 tries .mjs first), so it
       // never sees the declaration read; no entry or plugin names it. The
-      // same for measured.mjs's, which the codemods import.
+      // same for measured.mjs's and house-classes.mjs's, which the codemods
+      // import.
       ignoreFiles: [
         "scripts/lint/design/index.d.mts",
         "scripts/lint/design/measured.d.mts",
+        "scripts/lint/design/house-classes.d.mts",
       ],
       // Declared at the root only so the type declarations of installed
       // packages that import them undeclared resolve to the checkout's copy,

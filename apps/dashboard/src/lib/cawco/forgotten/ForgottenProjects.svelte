@@ -500,7 +500,7 @@
                  scrolls in its own place. -->
                 <ul
                   aria-label={projectTrashWords.heldListLabel(one.name)}
-                  class="col-start-2 -col-end-1 m-0 grid max-h-48 list-none gap-inside overflow-y-auto p-0 pb-items type-meta break-words text-tx-2"
+                  class="col-start-2 -col-end-1 m-0 grid max-h-48 list-none gap-inside overflow-y-auto px-0 pt-0 fold-room-items type-meta break-words text-tx-2"
                   data-slot="held"
                 >
                   {#each one.rows as row, at (at)}

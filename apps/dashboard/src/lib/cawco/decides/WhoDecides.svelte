@@ -153,7 +153,7 @@
   <!-- Configure's section, its cards straight on the recessed ground: the
        section template's raised body would hold them card in card. -->
   <div
-    class="flex min-h-0 min-w-0 flex-auto flex-col overflow-y-auto px-inset py-items"
+    class="flex min-h-0 min-w-0 flex-auto flex-col overflow-y-auto px-inset pt-items fold-room-items"
   >
     <!-- The roster's columns, which its skeleton's grid reads too. -->
     <div
@@ -175,7 +175,9 @@
     </div>
   </div>
 {:else}
-  <div class="min-w-0 flex-auto overflow-y-auto p-inset">
+  <div
+    class="min-w-0 flex-auto overflow-y-auto px-inset pt-inset fold-room-inset"
+  >
     <div class="flex flex-col gap-groups" style:--roster-cols={ROSTER_COLS}>
       <SkeletonOf
         label={waitWords.project}

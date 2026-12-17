@@ -49,7 +49,7 @@
 </script>
 
 {#snippet conversation()}
-  <div class="h-full min-h-0 w-full overflow-y-auto ground-here">
+  <div class="h-full min-h-0 w-full overflow-y-auto fold-room-0 ground-here">
     <div class="mx-auto flex max-w-composer-w flex-col gap-groups p-inset">
       {#each PARAGRAPHS as words, at (at)}
         <p class="text-tx type-body">{words}</p>

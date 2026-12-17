@@ -85,7 +85,7 @@
     "isolate group/rail flex flex-col",
     variant === "rail" &&
       cn(elevatedVariants({ look: "panel" }), "w-58 flex-none overflow-y-auto"),
-    "px-items pt-0 pb-groups variant-list:pb-items"
+    "px-items pt-0 fold-room-groups variant-list:fold-room-items"
   )}
   data-variant={variant}
   {@attach highlight({

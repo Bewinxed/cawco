@@ -61,7 +61,7 @@
         class={[
           "flex flex-col gap-items",
           !docked &&
-            "pointer-events-auto max-h-full w-100 max-w-full min-h-0 overflow-y-auto",
+            "pointer-events-auto max-h-full w-100 max-w-full min-h-0 overflow-y-auto fold-room-0",
         ]}
         data-slot="dials-column"
       >

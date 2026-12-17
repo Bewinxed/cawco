@@ -548,7 +548,7 @@
           <div
             data-slot="list"
             aria-label={spawnWords.model.list(harnessName(listHarness))}
-            class="isolate kit-edge-fade-block relative grid h-75 content-box-start gap-0 overflow-x-hidden overflow-y-auto overscroll-y-auto px-inside pt-inside scroll-foot-inside"
+            class="isolate kit-edge-fade-block relative grid h-75 content-box-start gap-0 overflow-x-hidden overflow-y-auto overscroll-y-auto px-inside pt-inside fold-room-inside"
             id={`${uid}-models`}
             role="listbox"
             style:--row-cols={oneMaker ? PICK_ROW_COLS_UNLED : PICK_ROW_COLS}
@@ -669,7 +669,7 @@
              which the frame closes for. -->
           <div
             data-slot="off"
-            class="absolute inset-0 overflow-y-auto px-inset"
+            class="absolute inset-0 overflow-y-auto fold-room-0 px-inset"
             in:noneIn
             out:crossOut
             style:animation={swap.rowAnim(0)}

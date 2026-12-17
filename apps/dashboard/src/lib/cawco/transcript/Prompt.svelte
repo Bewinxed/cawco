@@ -726,7 +726,7 @@
    * stands off it by, or the card's padding when it ends on its body. Seated in a thread, nothing
    * clips and the title's own margin stands it off.
    */
-  const bodyFoot = $derived(seated ? "" : "pt-groups scroll-foot-groups");
+  const bodyFoot = $derived(seated ? "" : "pt-groups fold-room-groups");
 
   /** A question the card turned to fades up where the last one stood; the card's first comes up with the card. */
   let turns = 0;
@@ -978,7 +978,7 @@
         partInset,
         bodyScroll,
         bodyFoot,
-        seated && "coarse:scroll-foot-hit-reach",
+        seated && "coarse:fold-room-hit-reach",
         "relative flex flex-auto flex-col *:flex-none min-h-0 min-w-0 opacity-0 blur-(length:--spacing) transition-fade-blur motion-safe:translate-y-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
       ]}
       bind:this={body}

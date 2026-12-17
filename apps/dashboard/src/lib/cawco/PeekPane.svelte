@@ -584,7 +584,7 @@
       </p>
       <div
         data-slot="peek-plan"
-        class="max-h-48 overflow-y-auto overscroll-contain px-inset"
+        class="max-h-48 overflow-y-auto fold-room-0 overscroll-contain px-inset"
       >
         <PlanTree nodes={planRows} />
       </div>
@@ -599,7 +599,7 @@
        and drawing the next row over them. -->
   {#key target.viewId}
     <div
-      class="flex min-h-0 flex-1 flex-col gap-items overflow-y-auto border-t border-line px-inset py-items [&>*]:shrink-0"
+      class="flex min-h-0 flex-1 flex-col gap-items overflow-y-auto border-t border-line px-inset pt-items fold-room-items [&>*]:shrink-0"
       {@attach followTail()}
     >
       {#if session?.loading && tail.length === 0}

@@ -115,7 +115,7 @@
 {/snippet}
 
 <div
-  class="flex min-h-0 min-w-0 flex-auto flex-col overflow-y-auto px-inset py-items has-data-sticky-foot:scroll-pb-sticky-foot-room"
+  class="flex min-h-0 min-w-0 flex-auto flex-col overflow-y-auto px-inset pt-items fold-room-items has-data-sticky-foot:scroll-pb-sticky-foot-room"
 >
   <div
     data-slot="body"

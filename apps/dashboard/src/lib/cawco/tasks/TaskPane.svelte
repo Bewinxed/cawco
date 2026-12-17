@@ -418,7 +418,7 @@
      whole, its stage band scrolling on its own, its decision at the foot. -->
 {#snippet content()}
   <div
-    class="@container/task-frame flex flex-auto flex-col min-h-0 overflow-y-auto overscroll-contain pt-side-room head-fade-scroller"
+    class="@container/task-frame flex flex-auto flex-col min-h-0 overflow-y-auto fold-room-0 overscroll-contain pt-side-room head-fade-scroller"
     data-task-pane={taskId}
     style:--pane-inline={page
       ? "var(--spacing-groups)"

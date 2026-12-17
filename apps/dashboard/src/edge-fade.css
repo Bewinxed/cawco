@@ -80,7 +80,7 @@
      room under what it holds is at least the reach of the lift of what
      stands in it (tokens.css `--lift-reach`, the ladder's deepest drop
      where it stands): a lifted piece at its foot keeps its whole shadow at
-     the fold. A host that wants more room says it with `scroll-foot-*`
+     the fold. A host that wants more room says it with `fold-room-*`
      (design.css), which keeps the same floor. Its foot is the only side a
      lift reaches past by more than it is drawn in, so the sides stay the
      host's. */

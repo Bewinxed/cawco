@@ -172,7 +172,7 @@
   aria-label="Home"
   class={[
     "flex min-h-0 min-w-0 flex-col",
-    variant === "page" && "flex-auto overflow-y-auto",
+    variant === "page" && "flex-auto overflow-y-auto fold-room-0",
     variant === "rail" && "flex-none",
   ]}
   data-chrome

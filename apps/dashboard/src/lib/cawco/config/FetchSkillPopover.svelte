@@ -283,7 +283,7 @@
       {#if choices.length > 0}
         <div
           data-slot="choices"
-          class="-mx-inset flex flex-col max-h-52 overflow-y-auto"
+          class="-mx-inset flex flex-col max-h-52 overflow-y-auto fold-room-0"
           transition:unfold
         >
           <span data-slot="note" class="px-inset type-meta text-tx-2"

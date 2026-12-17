@@ -247,7 +247,7 @@
          where it went. -->
     <Elevated class="min-w-0" data-slot="block-body" look="panel">
       <div
-        class="kit-edge-fade-block -m-inside max-h-40 min-w-0 overflow-hidden px-inside pt-inside scroll-foot-inside"
+        class="kit-edge-fade-block -m-inside max-h-40 min-w-0 overflow-hidden px-inside pt-inside fold-room-inside"
         data-slot="fossil-fold"
       >
         {#if frozen}

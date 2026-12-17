@@ -317,7 +317,10 @@
     viewId={VIEW}
     visible
   >
-    <div class="h-full overflow-y-auto p-inset" data-slot="transcript">
+    <div
+      class="h-full overflow-y-auto px-inset pt-inset fold-room-inset"
+      data-slot="transcript"
+    >
       <MessageBody at="task-beside" source={REPLY} />
     </div>
   </SideSplit>

@@ -807,7 +807,7 @@
       >
         {#if firstRunning && !machinesThere && !cawThere}
           <div
-            class="max-h-full w-full self-start overflow-y-auto px-inset pt-sections pb-inset"
+            class="max-h-full w-full self-start overflow-y-auto px-inset pt-sections fold-room-inset"
             in:crossIn
           >
             <FirstRunHere />
@@ -815,7 +815,7 @@
         {/if}
         {#if machinesThere}
           <div
-            class="max-h-full w-full self-start overflow-y-auto px-inset pt-sections pb-inset"
+            class="max-h-full w-full self-start overflow-y-auto px-inset pt-sections fold-room-inset"
           >
             <MachinesEmpty
               fleet={machinesThere}

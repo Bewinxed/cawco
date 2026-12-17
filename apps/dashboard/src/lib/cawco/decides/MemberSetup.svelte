@@ -373,7 +373,9 @@
       <p class="m-0 type-meta text-tx-2" id="{uid}-model">
         {decidesWords.modelLabel}
       </p>
-      <div class="max-h-64 min-w-0 overflow-y-auto overscroll-contain">
+      <div
+        class="max-h-64 min-w-0 overflow-y-auto fold-room-0 overscroll-contain"
+      >
         <OptionGroup
           aria-labelledby="{uid}-model"
           layout="list"
@@ -453,7 +455,7 @@
         <p class="m-0 type-meta text-tx-2">{decidesWords.noSkills}</p>
       {:else}
         <ul
-          class="m-0 flex max-h-64 list-none flex-col overflow-y-auto overscroll-contain p-0"
+          class="m-0 flex max-h-64 list-none flex-col overflow-y-auto overscroll-contain px-0 pt-0 fold-room-0"
         >
           {#each who.skills as skill (skill.id)}
             <li>
@@ -656,7 +658,7 @@
 
   <div
     bind:this={body}
-    class="min-h-0 flex-auto overflow-y-auto overscroll-contain px-inset"
+    class="min-h-0 flex-auto overflow-y-auto fold-room-0 overscroll-contain px-inset"
   >
     {#if setup.picking}
       <div class="pb-items" transition:unfold>

@@ -49,7 +49,7 @@
 
 <svelte:head><title>Finishing sign-in</title></svelte:head>
 
-<div class="min-w-0 flex-auto overflow-y-auto px-inset">
+<div class="min-w-0 flex-auto overflow-y-auto fold-room-0 px-inset">
   {#if failure}
     <!-- A failure said as one: its figure, the sign-in card with its warning
          lit, the title's words, and the way back. -->

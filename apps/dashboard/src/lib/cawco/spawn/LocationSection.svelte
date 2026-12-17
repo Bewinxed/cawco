@@ -619,7 +619,7 @@
                    phone's short surface, a finger on them moving only them,
                    so the rows under the foot could not be reached. -->
               <div
-                class="grid max-h-49 content-box-start gap-0 overflow-auto overscroll-contain p-rows in-data-ns-dialog:max-h-none in-data-ns-dialog:overflow-visible"
+                class="grid max-h-49 content-box-start gap-0 overflow-auto overscroll-contain px-0 pt-rows fold-room-inside in-data-ns-dialog:max-h-none in-data-ns-dialog:overflow-visible"
               >
                 {#if canGoUp}
                   <Button

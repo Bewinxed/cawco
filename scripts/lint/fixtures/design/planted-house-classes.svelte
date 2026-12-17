@@ -50,5 +50,8 @@
 <div style:--fade={"linear-gradient(var(--ground), var(--ground-clear))"}></div>
 <div class="kit-edge-fade-block overflow-y-auto px-inset pb-groups"></div>
 <div
-  class="kit-edge-fade-block overflow-y-auto px-inset scroll-foot-groups"
+  class="kit-edge-fade-block overflow-y-auto px-inset fold-room-groups"
 ></div>
+<div class="max-h-40 overflow-y-auto"></div>
+<div class="max-h-40 overflow-y-auto fold-room-0"></div>
+<pre class="max-h-40 overflow-auto">x</pre>

@@ -126,7 +126,7 @@
            a list that fits stood a pixel over its box and drew a
            scrollbar. -->
       <div
-        class="kit-edge-fade-block -mx-inset min-h-0 overflow-y-auto overscroll-contain px-inset scroll-foot-groups"
+        class="kit-edge-fade-block -mx-inset min-h-0 overflow-y-auto overscroll-contain px-inset fold-room-groups"
       >
         <RunwayList {accounts} {now} {spans} />
       </div>

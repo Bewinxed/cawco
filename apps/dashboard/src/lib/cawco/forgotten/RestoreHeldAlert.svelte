@@ -37,7 +37,9 @@
         href="/project/forgotten">{projectTrashWords.heldWhere.place}</a
       >{projectTrashWords.heldWhere.after}
     </p>
-    <ul class="max-h-48 list-disc overflow-y-auto ps-groups break-words">
+    <ul
+      class="max-h-48 list-disc overflow-y-auto fold-room-0 ps-groups break-words"
+    >
       {#each rows as row, at (at)}
         <li>{projectTrashWords.heldRow(row)}</li>
       {/each}

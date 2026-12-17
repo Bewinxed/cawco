@@ -71,7 +71,7 @@ words = Option("words", "Yes, 'Keeps running' replaces its status", "The row say
   style:--frame-h="{height}px"
   style:--frame-w="{width}px"
 >
-  <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+  <div class="min-h-0 flex-1 overflow-y-auto fold-room-0 overscroll-contain">
     <OpenUiRenderer
       cardOf={decisionCardOf}
       caw={stillCaw}

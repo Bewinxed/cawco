@@ -60,9 +60,12 @@
 >
   {#if drawing.state !== "failed"}
     <!-- The drawing stands from the start, unseen until it is drawn, so its
-         page loads while the cover says so. -->
+         page loads while the cover says so. The well clips it at its
+         corners, so the drawing keeps the room its lifted pieces' shadow
+         needs under it (`fold-room-0`, tokens.css `--lift-reach`): a field
+         at its foot kept its whole shadow. -->
     <div
-      class="zoom-to-picture col-start-1 row-start-1 min-w-0 opacity-0 transition-fade-show data-drawn:opacity-100"
+      class="zoom-to-picture col-start-1 row-start-1 min-w-0 fold-room-0 opacity-0 transition-fade-show data-drawn:opacity-100"
       data-drawn={drawing.state === "drawn" || undefined}
     >
       {@render children?.()}

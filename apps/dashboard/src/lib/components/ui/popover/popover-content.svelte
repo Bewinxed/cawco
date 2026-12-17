@@ -91,10 +91,10 @@
          corner curves in. */
       pad: {
         none: "overflow-clip p-0",
-        rows: "overflow-y-auto overflow-x-hidden p-rows",
+        rows: "overflow-y-auto overflow-x-hidden px-0 pt-rows fold-room-inside",
       },
       overflow: {
-        scroll: "overflow-y-auto overscroll-contain",
+        scroll: "overflow-y-auto fold-room-0 overscroll-contain",
         clip: "overflow-hidden",
       },
       gap: {

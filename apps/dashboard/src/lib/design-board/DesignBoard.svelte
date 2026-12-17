@@ -244,19 +244,21 @@
 >
   <nav
     aria-label="Sections"
-    class="h-dvh w-56 flex-none overflow-y-auto overscroll-contain border-e border-ui px-inset pb-inset pt-(--stage-room,0px) max-desk:hidden"
+    class="h-dvh w-56 flex-none overflow-y-auto overscroll-contain border-e border-ui px-inset fold-room-inset pt-(--stage-room,0px) max-desk:hidden"
   >
     <div class="pt-groups">{@render index()}</div>
   </nav>
   <div
-    class="h-dvh min-w-0 flex-1 overflow-y-auto overscroll-contain pt-(--stage-room,0px)"
+    class="h-dvh min-w-0 flex-1 overflow-y-auto fold-room-0 overscroll-contain pt-(--stage-room,0px)"
   >
     <div class="flex flex-col gap-sections p-inset">
       <details
         class="sticky top-(--stage-room,0px) z-1 -mx-inset -mt-groups border-b border-ui ground-here px-inset py-items desk:hidden max-phone:-mt-items"
       >
         <summary class="type-label">Sections</summary>
-        <div class="max-h-96 overflow-y-auto overscroll-contain pt-items">
+        <div
+          class="max-h-96 overflow-y-auto fold-room-0 overscroll-contain pt-items"
+        >
           {@render index()}
         </div>
       </details>

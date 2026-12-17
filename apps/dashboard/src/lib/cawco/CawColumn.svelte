@@ -105,7 +105,7 @@
     data-slot="caw-column"
   >
     <!-- What needs you and the notices: the column's list, scrolling in it. -->
-    <div class="mt-inside min-h-0 flex-1 overflow-y-auto">
+    <div class="mt-inside min-h-0 flex-1 overflow-y-auto fold-room-0">
       <CawPanel
         answers={liveAnswers}
         feed={liveFeed}

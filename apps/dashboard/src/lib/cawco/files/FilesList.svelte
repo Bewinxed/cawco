@@ -794,7 +794,7 @@
           class={[
             "kit-edge-fade-block fade-len-row min-h-0 flex-auto overflow-x-hidden overflow-y-auto overscroll-contain ps-inset pt-items",
             // Alone, it runs to the screen's foot.
-            tabbed ? "scroll-foot-safe-foot" : "scroll-foot-inset",
+            tabbed ? "fold-room-safe-foot" : "fold-room-inset",
           ]}
           data-files-scroll
           data-files-wait={artifacts ? undefined : "artifacts"}
@@ -861,7 +861,7 @@
           class={[
             "kit-edge-fade-block fade-len-row min-h-0 flex-auto overflow-x-hidden overflow-y-auto overscroll-contain ps-inset pt-items",
             // Alone, it runs to the screen's foot.
-            tabbed ? "scroll-foot-safe-foot" : "scroll-foot-inset",
+            tabbed ? "fold-room-safe-foot" : "fold-room-inset",
           ]}
           data-files-scroll
           data-files-wait={attachments ? undefined : "attachments"}

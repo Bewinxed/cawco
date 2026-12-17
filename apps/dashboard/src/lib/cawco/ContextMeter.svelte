@@ -179,7 +179,7 @@
       </div>
 
       <ul
-        class="max-h-56 overflow-y-auto border-t border-ui-2 px-inset py-items"
+        class="max-h-56 overflow-y-auto border-t border-ui-2 px-inset pt-items fold-room-items"
       >
         {#each usage.categories as category, index (category.name)}
           <li class="flex items-center gap-items py-inside type-label">

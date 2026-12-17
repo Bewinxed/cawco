@@ -16,7 +16,7 @@
   </title></svelte:head
 >
 
-<div class="min-w-0 flex-auto overflow-y-auto px-inset">
+<div class="min-w-0 flex-auto overflow-y-auto fold-room-0 px-inset">
   <EmptyState
     kind="failed"
     scene={missing ? "page-missing" : "page-failed"}

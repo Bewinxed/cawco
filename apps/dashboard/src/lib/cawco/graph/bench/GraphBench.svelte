@@ -573,7 +573,7 @@
        pads its own by the room the graph tells it. -->
   <div
     class={[
-      "h-full min-h-0 overflow-auto ground-here p-inset head-fade-scroller",
+      "h-full min-h-0 overflow-auto ground-here px-inset pt-inset fold-room-inset head-fade-scroller",
       dark ? "scheme-dark" : "scheme-light",
     ]}
     {@attach frameSize(

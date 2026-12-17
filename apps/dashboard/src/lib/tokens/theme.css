@@ -997,6 +997,12 @@
   padding: var(--spacing-inside) 0;
   --sc-gap: var(--spacing-inside);
 }
+/* `p-rows`' head alone, for a scroller whose foot keeps its lift's room
+   (`px-0 pt-rows fold-room-inside`, design.css `fold-room-*`). */
+@utility pt-rows {
+  padding-block-start: var(--spacing-inside);
+  --sc-gap: var(--spacing-inside);
+}
 @utility row-inset {
   inline-size: calc(
     100% - var(--row-step, 0px) - var(--row-notch, var(--spacing)) -

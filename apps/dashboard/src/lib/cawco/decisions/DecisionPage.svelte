@@ -256,7 +256,7 @@
        live page scrolls itself and pads for the dock (its inset): it runs
        under the dock to the pane's foot. -->
   <div
-    class="flex min-h-0 flex-auto isolate flex-col gap-items overflow-y-auto pb-(--scroll-pad) data-live:overflow-hidden data-live:pb-0"
+    class="flex min-h-0 flex-auto isolate flex-col gap-items overflow-y-auto fold-room-(--scroll-pad) data-live:overflow-hidden data-live:fold-room-0"
     data-live={!decided || undefined}
     data-slot="page-scroll"
     style:--dock-room="{dockRoom}px"

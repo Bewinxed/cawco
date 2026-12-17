@@ -89,14 +89,14 @@
 //   and the controls' recipes named by hand (`lift`, `recess`, `surface*`,
 //   `edge-*`, `steps-*`, `control*`, …) are refused: it mounts the kit part
 //   that draws them.
-// - house/scroll-foot: a block scroller's room under what it holds is at
-//   least the reach of the lift of what stands in it (edge-fade.css
-//   `kit-edge-fade-block`, tokens.css `--lift-reach`), or a lifted piece at
-//   its foot has its shadow cut at the fold. On a class site that names the
-//   house's block scroller, a padding that sets its foot (`pb-*`, `pbe-*`,
-//   `py-*`, `p-*`) would stand over that floor, so it is refused: the foot
-//   is `scroll-foot-<step>` (design.css), which keeps the floor, and the
-//   other sides are said on their own.
+// - house/fold-room: every block scroller's room under what it holds is
+//   at least the reach of the lift of what stands in it (tokens.css
+//   `--lift-reach`), or a lifted piece at its foot has its shadow cut at
+//   the fold. Its foot is `kit-edge-fade-block`'s or `fold-room-<step>`
+//   (design.css), which keep that floor; a padding that sets the foot
+//   (`pb-*`, `pbe-*`, `py-*`, `p-*`) and a scroller with no foot said are
+//   refused, but for one that can never hold a lifted piece
+//   (FOLD_ROOM_ALLOWED, with why).
 import fs from "node:fs";
 import path from "node:path";
 import { sitesOf } from "./classes.mjs";
@@ -121,24 +121,136 @@ const classesWhere = (refuse) => (model) => {
 
 /** A padding that sets a box's block end, whatever else it sets. */
 const FOOT_PADDING = /^(?:p|py|pb|pbe)-/u;
+/** An overflow that scrolls down the page, so its foot is a fold. */
+export const BLOCK_SCROLL = /^overflow(?:-y)?-(?:auto|scroll)$/u;
+/** What keeps a scroller's foot clear of its lift: the house's block scroller, or its foot said as `fold-room-*`. */
+const KEEPS_FOOT = /^(?:kit-edge-fade-block|fold-room-.+)$/u;
+/** Elements that hold text alone, never a lifted piece. */
+const TEXT_ONLY = new Set(["pre", "code", "textarea"]);
+/**
+ * The scrollers that can never hold a lifted piece, by file, or by file and
+ * the overflow class that makes the scroller where the file has others.
+ */
+const FOLD_ROOM_ALLOWED = new Map([
+  [
+    "src/lib/components/ui/dropdown-menu/dropdown-menu-content.svelte",
+    "a menu's rows are flat: nothing in a menu is lifted",
+  ],
+  [
+    "src/lib/components/ui/dropdown-menu/dropdown-menu-sub-content.svelte",
+    "a menu's rows are flat: nothing in a menu is lifted",
+  ],
+  [
+    "src/lib/components/ui/context-menu/context-menu-content.svelte",
+    "a menu's rows are flat: nothing in a menu is lifted",
+  ],
+  [
+    "src/lib/components/ui/context-menu/context-menu-sub-content.svelte",
+    "a menu's rows are flat: nothing in a menu is lifted",
+  ],
+  [
+    "src/lib/components/ui/select/select-content.svelte",
+    "a list box's options are flat rows",
+  ],
+  [
+    "src/lib/components/ui/command/command-list.svelte",
+    "a command list's items are flat rows",
+  ],
+  [
+    "src/lib/cawco/transcript/Composer.svelte [&_[data-slot=command-list]]:overflow-y-auto",
+    "the composer's command list: its items are flat rows",
+  ],
+  [
+    "src/lib/cawco/transcript/Composer.svelte overflow-y-auto",
+    "the composer's field: the words being written, at the field's own height",
+  ],
+  [
+    "src/lib/cawco/find/MentionField.svelte",
+    "a mention field: the words being written, at the field's own height",
+  ],
+  [
+    "src/lib/components/ui/drawer/drawer-rows.svelte",
+    "a sheet's rows are flat rows",
+  ],
+  [
+    "src/lib/components/features/DiffModal.svelte",
+    "a diff's lines in a code well: text alone",
+  ],
+  [
+    "src/lib/components/features/tool-cards/MemoryWell.svelte",
+    "a memory file's prose in a well: text alone",
+  ],
+]);
 
-/** house/scroll-foot: a padding on the house's block scroller's foot, over the floor its lift keeps. */
-export function scrollFeet(model) {
+/**
+ * The classes that style one element: a tag's whole class list, or one
+ * string of a recipe or helper (a recipe's strings may style different
+ * elements, its slots and its variants).
+ */
+export function elementGroups(model) {
+  return sitesOf(model, { follow: false }).flatMap((site) =>
+    site.tag
+      ? [{ entries: site.entries, tag: site.tag.name ?? null }]
+      : stringsOf(model, site).map((entries) => ({ entries, tag: null }))
+  );
+}
+
+/** Why a scroller of `file` may keep no lift room, or null where it must. */
+export const foldRoomAllowed = (file, group, scrolls) => {
+  if (group.tag && TEXT_ONLY.has(group.tag)) {
+    return `a <${group.tag}> holds text alone`;
+  }
+  return (
+    FOLD_ROOM_ALLOWED.get(file) ??
+    scrolls
+      .map((entry) => FOLD_ROOM_ALLOWED.get(`${file} ${entry.name}`))
+      .find(Boolean) ??
+    null
+  );
+};
+
+/**
+ * house/fold-room: a block scroller keeps room under what it holds for
+ * the lift of what stands in it (tokens.css `--lift-reach`), so a lifted
+ * piece at its foot keeps its shadow at the fold. Its foot is the house's
+ * block scroller's (`kit-edge-fade-block`) or `fold-room-<step>`, which
+ * keep that floor; a padding that sets the foot (`pb-*`, `pbe-*`, `py-*`,
+ * `p-*`) stands over it and is refused, as is a scroller that says no foot
+ * at all. A scroller that can never hold a lifted piece (text alone, a
+ * menu's flat rows) is named in FOLD_ROOM_ALLOWED with why.
+ */
+export function foldRooms(model, { file = "" } = {}) {
   const findings = [];
-  for (const site of sitesOf(model, { follow: false })) {
-    const scrolls = site.entries.some(
-      (entry) => splitVariants(entry.name).base === "kit-edge-fade-block"
-    );
-    if (!scrolls) {
+  for (const group of elementGroups(model)) {
+    const bases = group.entries.map((entry) => ({
+      entry,
+      base: splitVariants(entry.name).base,
+    }));
+    const scrolls = bases
+      .filter(({ base }) => BLOCK_SCROLL.test(base))
+      .map(({ entry }) => entry);
+    const kit = bases.some(({ base }) => base === "kit-edge-fade-block");
+    if (!(scrolls.length > 0 || kit)) {
       continue;
     }
-    for (const entry of site.entries) {
-      const { base } = splitVariants(entry.name);
+    if (foldRoomAllowed(file, group, scrolls)) {
+      continue;
+    }
+    for (const { entry, base } of bases) {
       if (FOOT_PADDING.test(base)) {
         findings.push({
           start: entry.start,
           end: entry.end,
-          message: `"${entry.name}" pads a block scroller's foot over the room the lift of what stands in it needs (edge-fade.css \`kit-edge-fade-block\`), so a lifted piece at its foot has its shadow cut at the fold. Say the foot as \`scroll-foot-<step>\`, which keeps that room, and the other sides on their own (\`px-*\`, \`pt-*\`).`,
+          message: `"${entry.name}" pads a block scroller's foot over the room the lift of what stands in it needs (tokens.css \`--lift-reach\`), so a lifted piece at its foot has its shadow cut at the fold. Say the foot as \`fold-room-<step>\`, which keeps that room (\`fold-room-0\` for none past it), and the other sides on their own (\`px-*\`, \`pt-*\`).`,
+        });
+      }
+    }
+    if (!bases.some(({ base }) => KEEPS_FOOT.test(base))) {
+      for (const entry of scrolls) {
+        findings.push({
+          start: entry.start,
+          end: entry.end,
+          message: `"${entry.name}" scrolls with no room at its foot for the lift of what stands in it (tokens.css \`--lift-reach\`), so a lifted piece at its foot has its shadow cut at the fold. Say its foot as \`fold-room-<step>\` (\`fold-room-0\` for the lift's room alone); a scroller that can never hold a lifted piece is named in FOLD_ROOM_ALLOWED (house-classes.mjs) with why.`,
         });
       }
     }

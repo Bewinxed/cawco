@@ -16,12 +16,12 @@ import {
   controlLayers,
   cornersOffSystem,
   focusByHand,
+  foldRooms,
   handGrounds,
   hitAreas,
   iconScales,
   recipesOutsideKit,
   rhythmOffSteps,
-  scrollFeet,
   statusHues,
   typeOffRole,
   zByHand,
@@ -352,6 +352,7 @@ function optionsFor(rule, file) {
     case "house/no-hand-control-layer":
     case "house/no-recipe-outside-kit":
     case "house/one-chip":
+    case "house/fold-room":
       return { file };
     case "house/no-svg-image":
       // The product's own drawings: a fixture's picture stands for one a
@@ -443,7 +444,7 @@ const FIND = {
   "house/status-role": statusHues,
   "house/z-layer": zByHand,
   "house/no-border-over-lift": bordersOverLift,
-  "house/scroll-foot": scrollFeet,
+  "house/fold-room": foldRooms,
   "house/no-hand-ground": handGrounds,
   "house/no-hand-control-layer": controlLayers,
   "house/no-recipe-outside-kit": recipesOutsideKit,
