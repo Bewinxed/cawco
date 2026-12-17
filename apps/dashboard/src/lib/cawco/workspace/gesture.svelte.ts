@@ -36,6 +36,7 @@
 import { flushSync } from "svelte";
 import { frameObserver } from "#lib/platform/frame-observer.js";
 import { banded, unbanded } from "#lib/platform/motion/carried.js";
+import { roomToward, scrollersUnder } from "#lib/platform/motion/scrollers.js";
 import { spokenFor, touchOf } from "#lib/platform/motion/side-drag.js";
 import {
   goesOn,
@@ -61,34 +62,6 @@ type Pane = Parked;
 /** What keeps a touch whichever way it goes: fields and sliders. */
 const KEEPS =
   'input, textarea, select, [contenteditable="true"], [role="slider"]';
-
-/**
- * What between the finger and the pane scrolls sideways, asked when the
- * finger lands. `scrollWidth > clientWidth` is true of anything merely
- * clipping its overflow — including the transcript column — so the computed
- * style is what separates "this scrolls" from "this is cut off".
- */
-function scrollersUnder(target: Element, fence: HTMLElement): HTMLElement[] {
-  const found: HTMLElement[] = [];
-  let node = target instanceof HTMLElement ? target : target.parentElement;
-  while (node && node !== fence) {
-    const { overflowX } = getComputedStyle(node);
-    if (
-      (overflowX === "auto" || overflowX === "scroll") &&
-      node.scrollWidth - node.clientWidth > 4
-    ) {
-      found.push(node);
-    }
-    node = node.parentElement;
-  }
-  return found;
-}
-
-/** Whether a sideways scroller has room left the way the finger is going. */
-const roomToward = (el: HTMLElement, dx: number) =>
-  dx > 0
-    ? el.scrollLeft > 0.5
-    : el.scrollLeft < el.scrollWidth - el.clientWidth - 0.5;
 
 /**
  * `leafOf` is a getter rather than a value: a group's identity is a prop,
@@ -562,7 +535,7 @@ export function createSwipe(
       ) {
         return;
       }
-      scrollers = scrollersUnder(target, node);
+      scrollers = scrollersUnder(target, node, "x");
       const [touch] = event.touches;
       finger = touch.identifier;
       startX = touch.clientX;
@@ -604,7 +577,7 @@ export function createSwipe(
         // the rest of this touch.
         if (
           Math.abs(dy) > Math.abs(dx) * SLOPE ||
-          scrollers.some((el) => roomToward(el, dx))
+          scrollers.some((el) => roomToward(el, "x", dx))
         ) {
           caught.resume();
           phase = "idle";

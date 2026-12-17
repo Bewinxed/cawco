@@ -6,7 +6,8 @@
    * pill (`--ask-most`); one between its columns, the width what is read
    * takes, each column keeping its least (`--ask-read-min`,
    * `--ask-answer-min`). A double click puts the default back. What they
-   * set is kept on this device for every card (ask-size.svelte.ts).
+   * set is kept on this device for every card (ask-size.svelte.ts). A
+   * finger on a grip moves the grip, never the card (motion/drag).
    */
   import { askWords } from "@cawco/core/words/asks";
   import { Grip } from "#lib/components/ui/resizable/index.js";
@@ -63,6 +64,7 @@
   placed
   class="absolute inset-x-0 top-0 z-1"
   data-ask-grip
+  data-vaul-no-drag
   grows="back"
   label={askWords.resizeCard}
   look="edge"
@@ -76,6 +78,7 @@
   axis="x"
   placed
   data-ask-divider
+  data-vaul-no-drag
   label={askWords.resizeColumns}
   max={Math.max(readMin, across - answerMin)}
   min={readMin}

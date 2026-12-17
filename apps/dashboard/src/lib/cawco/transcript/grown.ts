@@ -48,6 +48,12 @@
  * top is solid to the edge (`fade: false`), since its first line is the
  * ask's title, not an oldest row going out of sight.
  *
+ * A hand may draw that card's shape part-folded (`sink`): its top as far
+ * below where it stands as the hand has pulled the card, its foot on the
+ * pill, cut by transform and clip as a glide is ({@link GrownShape.glideBase}),
+ * so a move lays nothing out. Whatever takes the shape next (a fold, a new
+ * height) starts from where the hand left it.
+ *
  * The composer's canvas may stand wider than the pill (`wide`): its top
  * reaches past the pill's edges by `wide.left` and `wide.right`: each side
  * steps out from the pill's edge over the pill's upper side, so the canvas
@@ -64,6 +70,7 @@ import {
 import { FRAME } from "#lib/platform/motion/edge-cut.js";
 import type { GrowChange } from "#lib/platform/motion/grow-cut.js";
 import { castFilter } from "#lib/platform/motion/ladder-cast.js";
+import { type Sample, sampleAt, spring } from "#lib/platform/motion/spring.js";
 
 /** How far the shoulders curve in for each row of height, as a share of the width. */
 const TAPER = 0.022;
@@ -97,6 +104,8 @@ type Map2 = (x: number, y: number) => string;
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 /** How far a glide's cuts leave the outline open on their other sides: past its stroke and its wide top. */
 const OPEN = "-4096px";
+/** What stands in a shape whose top moves by transform is cut where the pill begins, and nowhere else. */
+const PILL_CUT = `inset(${OPEN} ${OPEN} 0px ${OPEN})`;
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
 /** Half the edge's width: the band an SVG stroke of 1px draws either side of the outline. */
 const HALF_EDGE = 0.5;
@@ -140,6 +149,17 @@ interface Morph {
   runs: Animation[];
   /** Where it lands. */
   to: Pose;
+}
+
+/**
+ * A shape a hand holds lowered: how far below where it stands its top is
+ * drawn (above, less than 0), how much taller than it stands it is laid out
+ * (the room a pull up draws it in), and the spring that moves it, let go.
+ */
+interface Sunk {
+  at: number;
+  run: { path: Sample[]; runs: Animation[]; target: number } | null;
+  slack: number;
 }
 
 /** One picture of a copy of the outline: each layer's cut and ground, and the box's height. */
@@ -258,6 +278,13 @@ export class GrownShape {
   #pose: Pose;
   /** The outline, drawn where the shape stands. */
   readonly #halo: Outline;
+  /**
+   * The box the outline moves in, on the shell's foot: while the outline
+   * goes up or down under its drawn foot ({@link #standFoot}), this cuts it
+   * at the foot's round corners. The cut stands still, so what moves is a
+   * transform alone and the two are never a frame apart.
+   */
+  readonly #sill: HTMLDivElement;
   /** Its drop, a copy of the outline under it, drawn once it stands. */
   readonly #drop: HTMLDivElement;
   readonly #dropSvg: SVGSVGElement;
@@ -297,6 +324,8 @@ export class GrownShape {
   readonly #foot: Outline;
   /** A glide in flight: its animations. */
   #glide: { runs: Animation[] } | null = null;
+  /** Held lowered by a hand, or springing from where one let it go. */
+  #sunk: Sunk | null = null;
   /** The shell's laid-out width, followed: the shape is always as wide as it. */
   // biome-ignore lint/style/noRestrictedGlobals: the observer exempted where it is made (the constructor), which answers in its delivery
   readonly #follow: ResizeObserver;
@@ -366,7 +395,11 @@ export class GrownShape {
       "grown-halo",
       "in-data-rolling:pointer-events-auto in-data-rolling:touch-none"
     );
-    host.append(this.#halo.box);
+    this.#sill = document.createElement("div");
+    this.#sill.className =
+      "absolute z-1 inset-x-0 bottom-0 pointer-events-none";
+    this.#sill.append(this.#halo.box);
+    host.append(this.#sill);
     this.#foot = new Outline(
       "absolute z-1 inset-x-0 bottom-0 pointer-events-none",
       "grown-foot"
@@ -418,7 +451,7 @@ export class GrownShape {
 
   /** How far above the pill it reaches, grown. */
   get ext(): number {
-    return this.#now().ext;
+    return this.#now().ext - this.#sunkAt();
   }
 
   set ext(ext: number) {
@@ -446,6 +479,7 @@ export class GrownShape {
 
   /** A morph let go where it stands: drawn still there, its cue called off. */
   #halt(): void {
+    this.#unsink();
     const morph = this.#morph;
     if (!morph) {
       return;
@@ -480,6 +514,11 @@ export class GrownShape {
       this.#retarget(change.to);
       return Promise.resolve(false);
     }
+    if (this.#sunk) {
+      beforeLand?.();
+      this.base = change.to;
+      return Promise.resolve(false);
+    }
     const rows = [...this.#clips.keys()].filter(
       (row) => !this.#carried.has(row)
     );
@@ -505,7 +544,7 @@ export class GrownShape {
     }
     this.#glideTop("ext", change, [words]);
     // The words' foot starts past the row's, over the pill: cut there.
-    const cut = { clipPath: `inset(${OPEN} ${OPEN} 0px ${OPEN})` };
+    const cut = { clipPath: PILL_CUT };
     this.#glide?.runs.push(row.animate([cut, cut], change.ms));
   }
 
@@ -535,10 +574,7 @@ export class GrownShape {
     const moverLaid = part === "base" ? laid : to;
     this.#pose = { ...this.#pose, [part]: laid };
     const height = this.paint();
-    const { r } = this.#size;
-    this.#foot.draw(this.#drawn(this.#pose));
-    this.#foot.box.style.clipPath = `inset(calc(100% - ${r + 1}px) ${OPEN} ${OPEN} ${OPEN})`;
-    this.#foot.box.hidden = false;
+    this.#standFoot(this.#drawn(this.#pose));
     const curve = easingOf(easing);
     /** How far below where it is laid out the shape is drawn, `t` ms in. */
     const shiftAt = (t: number, stands = laid) =>
@@ -560,21 +596,12 @@ export class GrownShape {
       }
       return run;
     };
-    // The outline's move and its cut at the foot, each an effect of its own
-    // on the same timing (house/no-clip-with-move).
     const runs = [
       play(
         this.#halo.box,
         times.map((t) => ({
           offset: t / ms,
           transform: `translateY(${shiftAt(t).toFixed(2)}px)`,
-        }))
-      ),
-      play(
-        this.#halo.box,
-        times.map((t) => ({
-          offset: t / ms,
-          clipPath: `inset(${OPEN} ${OPEN} ${(shiftAt(t) + r).toFixed(2)}px ${OPEN})`,
         }))
       ),
       ...movers.map((mover) =>
@@ -628,8 +655,157 @@ export class GrownShape {
     for (const run of glide.runs) {
       run.cancel();
     }
+    this.#liftFoot();
+  }
+
+  /** How far below where it stands its top is drawn now, its spring read off its clock. */
+  #sunkAt(): number {
+    const sunk = this.#sunk;
+    if (!sunk?.run) {
+      return sunk?.at ?? 0;
+    }
+    const { path, runs, target } = sunk.run;
+    const played = runs[0]?.currentTime;
+    // One already put down by whoever played it has no clock: it had landed.
+    return typeof played === "number"
+      ? target + sampleAt(path, played / 1000).x
+      : target;
+  }
+
+  /** A hand holds it: its top drawn `at` px below where it stands, from wherever it was growing or gliding. For a shape with straight sides. */
+  sink(at: number): void {
+    if (!this.#sunk) {
+      this.#halt();
+      this.#endGlide();
+      // Part-grown, it is held at the height it had reached.
+      const ext = this.#outline(this.#pose).up;
+      this.#pose = { ...this.#pose, open: 1, ext };
+      this.#sunk = { at, run: null, slack: ext };
+      this.paint();
+      return;
+    }
+    this.#stopSink(at);
+    this.#drawSunk();
+  }
+
+  /** The hand let go: its top goes along `path`, the spring to `target` below where it stands. Its animations. */
+  sinkAlong(path: Sample[], target: number): Animation[] {
+    const sunk = this.#sunk;
+    if (!sunk) {
+      return [];
+    }
+    const moves = this.#sunkMoves(sunk);
+    const runs = spring(
+      path,
+      moves.map(({ el, frame }) => ({ el, frame: (x) => frame(x + target) }))
+    );
+    sunk.run = { path, runs, target };
+    return runs;
+  }
+
+  /** The hand is done with it: it stands, still, where the hand left its top. */
+  unsink(): void {
+    this.#unsink();
+    this.#freeDrop();
+  }
+
+  get sunk(): boolean {
+    return this.#sunk !== null;
+  }
+
+  /** Its spring put down, its top `at` px below where it stands. */
+  #stopSink(at: number): void {
+    const sunk = this.#sunk;
+    if (sunk) {
+      for (const run of sunk.run?.runs ?? []) {
+        run.cancel();
+      }
+      sunk.run = null;
+      sunk.at = at;
+    }
+  }
+
+  /**
+   * What draws it lowered, by how far: the outline, laid out `slack`
+   * taller, moved down behind its sill; and its drop, stretched to its
+   * height and gone as it reaches the pill.
+   */
+  #sunkMoves({ slack }: Sunk): {
+    el: HTMLElement;
+    frame: (at: number) => Record<string, string>;
+  }[] {
+    const { base, ext } = this.#pose;
+    const tall = base + ext;
+    const moves = [
+      {
+        el: this.#halo.box,
+        frame: (at: number): Record<string, string> => ({
+          transform: `translateY(${(at + slack).toFixed(2)}px)`,
+        }),
+      },
+    ];
+    if (this.#drop.hasAttribute("data-settled")) {
+      moves.push({
+        el: this.#drop,
+        frame: (at) => ({
+          transform: `scaleY(${((tall - at) / tall).toFixed(4)})`,
+          opacity: clamp01(1 - at / ext).toFixed(3),
+        }),
+      });
+    }
+    return moves;
+  }
+
+  /** Draws it where the hand holds it. Writes only. */
+  #drawSunk(): void {
+    const sunk = this.#sunk;
+    if (!sunk) {
+      return;
+    }
+    // Its fade-in would ease each write after the hand.
+    this.#drop.style.transition = "none";
+    for (const { el, frame } of this.#sunkMoves(sunk)) {
+      Object.assign(el.style, frame(sunk.at));
+    }
+  }
+
+  /** Stood where it was drawn lowered, as its own reach; its drop keeps its look for what moves it next. */
+  #unsink(): void {
+    if (!this.#sunk) {
+      return;
+    }
+    const at = this.#sunkAt();
+    this.#stopSink(at);
+    this.#drawSunk();
+    this.#sunk = null;
+    this.#halo.box.style.transform = "";
+    this.#liftFoot();
+    this.#pose = { ...this.#pose, ext: this.#pose.ext - at };
+    this.paint();
+  }
+
+  /** The drop is its stylesheet's again, after a hand. */
+  #freeDrop(): void {
+    Object.assign(this.#drop.style, {
+      opacity: "",
+      transform: "",
+      transition: "",
+    });
+  }
+
+  /** The outline's foot drawn still, cut from the outline `drawn`, and the sill that cuts what moves over it at the same line. */
+  #standFoot(drawn: Drawn): void {
+    this.#sill.style.clipPath = `inset(${OPEN} ${OPEN} ${this.#size.r}px ${OPEN})`;
+    this.#foot.draw(drawn);
+    this.#foot.box.style.clipPath = `inset(calc(100% - ${this.#size.r + 1}px) ${OPEN} ${OPEN} ${OPEN})`;
+    this.#foot.box.hidden = false;
+  }
+
+  /** The outline is one piece again: its foot and its sill put away. */
+  #liftFoot(): void {
     this.#foot.box.hidden = true;
     this.#foot.box.style.clipPath = "";
+    this.#sill.style.clipPath = "";
   }
 
   /** How far the shoulders curve in, grown. */
@@ -903,14 +1079,21 @@ export class GrownShape {
 
   /** Writes the shape where it stands now, still. Writes only. */
   paint(): number {
-    const pose = this.#now();
+    const sunk = this.#sunk;
+    const now = this.#now();
+    const pose = sunk ? { ...now, ext: now.ext + sunk.slack } : now;
     this.#place();
     const drawn = this.#drawn(pose);
     this.#halo.draw(drawn);
+    if (sunk) {
+      this.#standFoot(drawn);
+      this.#drawSunk();
+    }
     for (const [el, box] of this.#clips) {
       this.#clipRuns.get(el)?.cancel();
       this.#clipRuns.delete(el);
-      el.style.clipPath = this.#cut(pose, box());
+      // Lowered, what stands in it goes with its top, cut at the pill's.
+      el.style.clipPath = sunk ? PILL_CUT : this.#cut(pose, box());
     }
     return drawn.height;
   }
@@ -923,6 +1106,9 @@ export class GrownShape {
     }
     this.#dropFold?.cancel();
     this.#dropFold = null;
+    if (!this.#sunk) {
+      this.#freeDrop();
+    }
     const { d, height, up } = this.#outline(pose);
     this.#drawDrop(d, height);
     if (this.#fade && height > 0) {
@@ -1114,6 +1300,7 @@ export class GrownShape {
       // Growing (or turned back mid-fold): the drop comes in once it lands.
       this.#dropFold?.cancel();
       this.#dropFold = null;
+      this.#freeDrop();
       this.#drop.removeAttribute("data-settled");
     }
     return new Promise((done) => {
@@ -1257,7 +1444,7 @@ export class GrownShape {
     this.#halt();
     this.#endGlide();
     this.#done?.();
-    this.#halo.box.remove();
+    this.#sill.remove();
     this.#foot.box.remove();
     this.#drop.remove();
     for (const [el] of this.#clips) {

@@ -41,6 +41,7 @@
   import { commonWords } from "@cawco/core/words/common";
   import { parkedWords as words } from "@cawco/core/words/parked";
   import { type Snippet, setContext, tick, untrack } from "svelte";
+  import type { Attachment } from "svelte/attachments";
   import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
@@ -81,6 +82,7 @@
     onanswered,
     onopen,
     onminimize,
+    swipe,
   }: {
     /** The item, as the hub listed it. */
     item: ParkedItem;
@@ -110,6 +112,8 @@
     onopen: (key: string | null) => Promise<string | null>;
     /** Folds it down to its bar over the composer, answering nothing. */
     onminimize?: () => void;
+    /** A finger's pull down on the card, which minimizes it (GrownAsk `swipe`). */
+    swipe?: Attachment<HTMLElement>;
   } = $props();
 
   let card = $state<HTMLElement>();
@@ -390,12 +394,14 @@
   data-reads={(item.kind === "card" && !!item.card.why) || undefined}
   data-slot="hitl"
   data-parked={item.kind}
+  data-state={shown ? "open" : "closed"}
   style:--ask-answer={needs.answer}
   style:--ask-read={needs.read}
   style:--ask-floor={needs.floor > 0 ? `${needs.floor}px` : undefined}
   style:--ask-h={size.height === null ? undefined : `${size.height}px`}
   style:--ask-read-share={size.read ?? undefined}
   bind:this={card}
+  {@attach swipe}
 >
   <h2
     data-ask-title
