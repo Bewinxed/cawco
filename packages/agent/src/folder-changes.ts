@@ -1,25 +1,25 @@
 /**
  * What a session's working folder holds that its base does not, for the
- * session's own pane (its Changes): `folderChanges` names the files and
- * their lines added and removed, `folderFileSides` one file's text on
- * either side (core session/controls.ts `CONTROL_FOLDER_CHANGES`,
- * `CONTROL_FOLDER_FILE_SIDES`). Read-only git in the folder, as
- * `gitChanges` runs it (session.ts): in a workspace's clone inside its
- * boundary, whose config and hooks are the workspace's to write; in a
- * person's own folder on the host. The working tree's own text is read off
- * the disk.
+ * session's own pane (its Changes): `folderPatch` reads the whole change,
+ * each file with its own patch, `folderFileSides` one file's whole text on
+ * either side, for the lines the patch leaves out, and `folderChanged` only
+ * whether there is any (core session/controls.ts `CONTROL_FOLDER_PATCH`,
+ * `CONTROL_FOLDER_FILE_SIDES`, `CONTROL_FOLDER_CHANGED`). Git in the folder,
+ * which writes nothing there, as `gitChanges` runs it (session.ts): in a
+ * workspace's clone inside its boundary, whose config and hooks are the
+ * workspace's to write; in a person's own folder on the host.
  */
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { errnoCode } from "@cawco/core/absent";
-import { SAFE_GIT, SAFE_GIT_SHELL } from "@cawco/core/safe-git";
+import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
 import type {
   FolderChangedFile,
-  FolderChanges,
   FolderFileSides,
+  FolderPatch,
 } from "@cawco/core/session/controls";
 import { shellQuote } from "@cawco/core/shell-quote";
-import { runHubCommand } from "./hub-command";
+import { OutputOverflow, runHubCommand } from "./hub-command";
 import { cloneHolding } from "./workspace-records";
 
 /** git's own exit code for "not a git repository". */
@@ -34,17 +34,30 @@ const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
  */
 // @limit external: git reads a file as binary by a NUL in its first 8000 bytes (git xdiff-interface.c, FIRST_FEW_BYTES)
 const BINARY_PROBE = 8000;
+/** The largest patch a page takes whole. */
+// @limit measured: @pierre/diffs 1.7.3 parses a 64 MB patch in 0.43 s and keeps 244 MB of it (bun on build-box, 2026-12-18); a phone is some four times slower, and its tab ends near 1 GB
+const PATCH_LIMIT = 64 * 1024 * 1024;
 
-/** A git command run in `dir`, as `gitChanges` runs one. */
-async function gitIn(dir: string) {
+/** A git command line run in `dir`, as `gitChanges` runs one; every `git` in it is the safe one. */
+async function shellIn(dir: string) {
   const workspace = await cloneHolding(dir);
-  return (args: string) =>
-    workspace
-      ? runHubCommand(dir, `${SAFE_GIT_SHELL}git ${args}`, undefined, workspace)
-      : runHubCommand(dir, `${SAFE_GIT} ${args}`, undefined);
+  return (line: string, outputLimit?: number) =>
+    runHubCommand(
+      dir,
+      `${SAFE_GIT_SHELL}${line}`,
+      undefined,
+      workspace,
+      outputLimit === undefined ? undefined : { outputLimit }
+    );
 }
 
-const unread = (exitCode: number): FolderChanges => ({
+/** One git command run in `dir`. */
+async function gitIn(dir: string) {
+  const shell = await shellIn(dir);
+  return (args: string) => shell(`git ${args}`);
+}
+
+const unread = (exitCode: number): FolderPatch => ({
   repo: "unread",
   exitCode,
   ...(exitCode === COMMAND_TIMED_OUT ? { quiet: true as const } : {}),
@@ -71,23 +84,7 @@ async function bytesAt(path: string): Promise<Buffer | null> {
   }
 }
 
-/** The lines a text has, as git counts them: a last line with no newline counts too. */
-const linesOf = (text: string): number =>
-  text.length === 0
-    ? 0
-    : text.split("\n").length - (text.endsWith("\n") ? 1 : 0);
-
 type Git = Awaited<ReturnType<typeof gitIn>>;
-interface Status {
-  from?: string;
-  status: FolderChangedFile["status"];
-}
-
-/** One status letter of `--name-status` as the pane names it. */
-const STATUS: Record<string, FolderChangedFile["status"]> = {
-  A: "added",
-  D: "deleted",
-};
 
 /**
  * Where the folder's branch will land, and where it left that: the merge
@@ -119,106 +116,233 @@ async function baseOf(
   return { base: head.stdout.trim(), against: null };
 }
 
-/** Each path's status and its path at the base, from `diff --name-status -z -M`. */
-function statusesOf(out: string): Map<string, Status> {
-  const status = new Map<string, Status>();
-  const named = fields(out);
-  let at = 0;
-  while (at < named.length) {
-    const code = named[at] ?? "";
-    if (code.startsWith("R") || code.startsWith("C")) {
-      const to = named[at + 2] ?? "";
-      status.set(
-        to,
-        code.startsWith("R")
-          ? { status: "renamed", from: named[at + 1] ?? "" }
-          : { status: "added" }
-      );
-      at += 3;
-    } else {
-      status.set(named[at + 1] ?? "", { status: STATUS[code] ?? "modified" });
-      at += 2;
-    }
-  }
-  return status;
-}
-
-const countOf = (field: string): number | null =>
-  field === "-" ? null : Number(field);
-
-/** The tracked files `diff --numstat -z -M` counts, each with its status. */
-function trackedOf(
-  out: string,
-  status: Map<string, Status>
-): FolderChangedFile[] {
-  const files: FolderChangedFile[] = [];
-  const counted = fields(out);
-  let at = 0;
-  while (at < counted.length) {
-    const [added = "-", removed = "-", inline = ""] = (counted[at] ?? "").split(
-      "\t"
-    );
-    // A rename's two paths follow its counts, each NUL-ended.
-    const path = inline === "" ? (counted[at + 2] ?? "") : inline;
-    at += inline === "" ? 3 : 1;
-    const known = status.get(path) ?? { status: "modified" as const };
-    files.push({
-      path,
-      status: known.status,
-      ...(known.from ? { from: known.from } : {}),
-      added: countOf(added),
-      removed: countOf(removed),
-    });
-  }
-  return files;
-}
-
-/** The untracked files, each added whole: its lines counted off the disk. */
-async function untrackedOf(
-  root: string,
-  out: string
-): Promise<FolderChangedFile[]> {
-  const files: FolderChangedFile[] = [];
-  for (const path of fields(out)) {
-    const bytes = await bytesAt(join(root, path));
-    const text = bytes && !isBinary(bytes) ? bytes.toString("utf8") : null;
-    files.push({
-      path,
-      status: "added",
-      added: text === null ? null : linesOf(text),
-      removed: text === null ? null : 0,
-    });
-  }
-  return files;
-}
-
-/** `CONTROL_FOLDER_CHANGES`: the files folder `dir` changed against its base. */
-export async function folderChanges(dir: string): Promise<FolderChanges> {
-  const git = await gitIn(dir);
+/** Where a folder's change is read from and to: its repository's root, and the base of its branch; or why there is none. */
+async function rangeOf(
+  git: Git
+): Promise<
+  | { ok: true; root: string; base: string; against: string | null }
+  | { ok: false; exitCode: number }
+> {
   const top = await git("rev-parse --show-toplevel");
-  if (top.exitCode === GIT_NOT_A_REPO) {
-    return { repo: false };
-  }
   if (top.exitCode !== 0) {
-    return unread(top.exitCode);
+    return { ok: false, exitCode: top.exitCode };
   }
   const named = await git("symbolic-ref --quiet --short HEAD");
   const branch = named.exitCode === 0 ? named.stdout.trim() || null : null;
-  const { base, against } = await baseOf(git, branch);
-  const numstat = await git(`diff --numstat -z -M ${shellQuote(base)} --`);
-  const names = await git(`diff --name-status -z -M ${shellQuote(base)} --`);
-  const untracked = await git(
-    "ls-files --others --exclude-standard -z --full-name"
+  return {
+    ok: true,
+    root: top.stdout.trim(),
+    ...(await baseOf(git, branch)),
+  };
+}
+
+/**
+ * The repositories standing inside the folder that its own does not track:
+ * git lists each as its folder alone, its name ending in a slash, and what
+ * one holds is that repository's change, never this one's.
+ */
+async function innerRepos(git: Git): Promise<{
+  exitCode: number;
+  repos: string[];
+  untracked: number;
+}> {
+  const listed = await git(
+    "ls-files --others --exclude-standard -z --full-name ':/'"
   );
-  const failed = [numstat, names, untracked].find((run) => run.exitCode !== 0);
-  if (failed) {
-    return unread(failed.exitCode);
+  const all = listed.exitCode === 0 ? fields(listed.stdout) : [];
+  const repos = all.filter((path) => path.endsWith("/"));
+  return {
+    exitCode: listed.exitCode,
+    repos,
+    untracked: all.length - repos.length,
+  };
+}
+
+/**
+ * The command line that prints the folder's whole change from `base` in one
+ * reading of the working tree: what `--raw` says of each file, its counts
+ * and its patch, in one order. The untracked files are in it as new ones:
+ * git compares them once its index intends to add them (git-add(1) `-N`), so
+ * a copy of the index, in the scratch dir, is told that and the folder's own
+ * index stands as it was. A file that goes as it is being added
+ * (`--ignore-errors`) is left out.
+ *
+ * Every option a person's own config could turn another way is said:
+ * prefixes, colour, an external diff, the context.
+ */
+const changeCommand = (
+  root: string,
+  base: string,
+  repos: readonly string[]
+): string => {
+  const paths = [".", ...repos.map((path) => `:(exclude,literal)${path}`)].map(
+    shellQuote
+  );
+  return [
+    `cd ${shellQuote(root)} || exit`,
+    `index=$(mktemp "\${TMPDIR:-/tmp}/cawco-index.XXXXXX") || exit`,
+    "trap 'rm -f \"$index\"' EXIT",
+    'cp -p "$(git rev-parse --path-format=absolute --git-path index)" "$index" 2>/dev/null || rm -f "$index"',
+    'export GIT_INDEX_FILE="$index"',
+    `git add --intent-to-add --ignore-errors -- ${paths.join(" ")} >/dev/null 2>&1`,
+    `git diff --raw --numstat --patch -z --find-renames --full-index --no-abbrev --unified=3 --inter-hunk-context=0 --no-color --no-ext-diff --no-textconv --no-relative --submodule=short --src-prefix=a/ --dst-prefix=b/ ${shellQuote(base)} --`,
+  ].join("\n");
+};
+
+/** One entry of `git diff --raw -z`: the file's mode and object now, what happened to it, and its paths. */
+const RAW = /^:\d{6} (\d{6}) [0-9a-f]+ ([0-9a-f]+) ([A-Z])\d*$/u;
+/** The object a file's patch says it holds now: its `index` line's second. */
+const INDEX_LINE = /^index [0-9a-f]+\.\.([0-9a-f]+)/mu;
+/** Where one file's patch starts: no line of a patch's own content starts with a letter. */
+const FILE_START = /^(?=diff --git )/mu;
+
+/** A raw entry's letter as the pane names it; any other is a change in place. */
+const STATUS: Record<string, FolderChangedFile["status"]> = {
+  A: "added",
+  D: "deleted",
+  R: "renamed",
+};
+
+const countOf = (field: string | undefined): number | null =>
+  field === undefined || field === "-" ? null : Number(field);
+
+/**
+ * The files {@link changeCommand} printed: its raw entries, then each one's
+ * counts in the same order, NUL-ended; an empty field; then each one's
+ * patch, in that order still. A file that turned into a link, or back, is
+ * one entry with two patches, its going and its coming: what it is now is
+ * the second.
+ */
+function filesOf(out: string): Omit<FolderChangedFile, "generated">[] {
+  const end = out.indexOf("\0\0");
+  if (end < 0) {
+    return [];
   }
-  const files = [
-    ...trackedOf(numstat.stdout, statusesOf(names.stdout)),
-    ...(await untrackedOf(top.stdout.trim(), untracked.stdout)),
-  ].sort((a, b) => a.path.localeCompare(b.path));
-  return { repo: true, base, against, branch, files };
+  const said = out.slice(0, end).split("\0");
+  const patches = out.slice(end + 2).split(FILE_START);
+  const entries: {
+    from: string | undefined;
+    letter: string;
+    mode: string;
+    object: string;
+    path: string;
+  }[] = [];
+  let at = 0;
+  for (
+    let raw = RAW.exec(said[at] ?? "");
+    raw;
+    raw = RAW.exec(said[at] ?? "")
+  ) {
+    const [, mode = "", object = "", letter = ""] = raw;
+    const renamed = letter === "R";
+    entries.push({
+      mode,
+      object,
+      letter,
+      from: renamed ? said[at + 1] : undefined,
+      path: said[at + (renamed ? 2 : 1)] ?? "",
+    });
+    at += renamed ? 3 : 2;
+  }
+  let patchAt = 0;
+  return entries.map(({ mode, object, letter, from, path }) => {
+    const [added, removed] = (said[at] ?? "").split("\t");
+    at += from === undefined ? 1 : 3;
+    patchAt += letter === "T" ? 2 : 1;
+    const patch = patches[patchAt - 1] ?? "";
+    return {
+      path,
+      ...(from === undefined ? {} : { from }),
+      status: STATUS[letter] ?? "modified",
+      added: countOf(added),
+      removed: countOf(removed),
+      digest: `${mode}:${INDEX_LINE.exec(patch)?.[1] ?? object}`,
+      patch,
+    };
+  });
+}
+
+/** The paths the repository's own .gitattributes say a tool writes, of every file tracked or not. */
+async function generatedOf(
+  shell: Awaited<ReturnType<typeof shellIn>>,
+  root: string,
+  base: string
+): Promise<Set<string>> {
+  const said = await shell(
+    `cd ${shellQuote(root)} || exit
+{ git diff --name-only -z --no-renames --no-relative ${shellQuote(base)} --; git ls-files --others --exclude-standard -z; } | git check-attr -z --stdin linguist-generated`
+  );
+  const generated = new Set<string>();
+  if (said.exitCode !== 0) {
+    return generated;
+  }
+  const all = fields(said.stdout);
+  for (let at = 0; at + 2 < all.length; at += 3) {
+    const value = all[at + 2];
+    if (value === "set" || value === "true") {
+      generated.add(all[at] ?? "");
+    }
+  }
+  return generated;
+}
+
+/** `CONTROL_FOLDER_PATCH`: all that folder `dir` changed against its base, each file with its patch. */
+export async function folderPatch(dir: string): Promise<FolderPatch> {
+  const git = await gitIn(dir);
+  const shell = await shellIn(dir);
+  const range = await rangeOf(git);
+  if (!range.ok) {
+    return range.exitCode === GIT_NOT_A_REPO
+      ? { repo: false }
+      : unread(range.exitCode);
+  }
+  const { against, base, root } = range;
+  const inner = await innerRepos(git);
+  if (inner.exitCode !== 0) {
+    return unread(inner.exitCode);
+  }
+  let out: string;
+  try {
+    const read = await shell(
+      changeCommand(root, base, inner.repos),
+      PATCH_LIMIT
+    );
+    if (read.exitCode !== 0) {
+      return unread(read.exitCode);
+    }
+    out = read.stdout;
+  } catch (error) {
+    if (error instanceof OutputOverflow) {
+      return { repo: "large", limit: error.limit };
+    }
+    throw error;
+  }
+  const generated = await generatedOf(shell, root, base);
+  return {
+    repo: true,
+    base,
+    against,
+    files: filesOf(out).map((file) =>
+      generated.has(file.path) ? { ...file, generated: true } : file
+    ),
+  };
+}
+
+/** `CONTROL_FOLDER_CHANGED`: whether folder `dir` holds anything its base does not; null where git could not say. */
+export async function folderChanged(dir: string): Promise<boolean | null> {
+  const git = await gitIn(dir);
+  const range = await rangeOf(git);
+  if (!range.ok) {
+    return range.exitCode === GIT_NOT_A_REPO ? false : null;
+  }
+  const tracked = await git(
+    `diff --quiet --no-ext-diff --no-relative ${shellQuote(range.base)} --`
+  );
+  if (tracked.exitCode === 1) {
+    return true;
+  }
+  const { exitCode, untracked } = await innerRepos(git);
+  return tracked.exitCode === 0 && exitCode === 0 ? untracked > 0 : null;
 }
 
 /** `CONTROL_FOLDER_FILE_SIDES`: file `path`'s text at `base` (as `from` where it was renamed) and in the working tree. */

@@ -971,6 +971,19 @@ interface BlocksChangedFrame {
   projectId: string;
 }
 
+interface ChangesViewedFrame {
+  /** The digest it is viewed at now; null once it is marked unviewed. */
+  digest: string | null;
+  instanceId?: undefined;
+  /**
+   * Hub-originated: the person marked a file of a session's changes viewed,
+   * or not, on one of their screens: every other shows it so.
+   */
+  kind: "changes.viewed";
+  path: string;
+  sessionId: string;
+}
+
 interface DelegateEventFrame {
   event: DelegateEvent;
   instanceId: string;
@@ -1014,6 +1027,7 @@ export type FramePayload =
   | QuestionsMovedFrame
   | DecisionsChangedFrame
   | BlocksChangedFrame
+  | ChangesViewedFrame
   | SuggestionsChangedFrame
   | ProjectsChangedFrame
   | ProjectsFrame

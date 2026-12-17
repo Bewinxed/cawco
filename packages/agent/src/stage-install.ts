@@ -351,7 +351,7 @@ const runInstall = async (
     STAGE_INSTALL_MS,
     at.boundary,
     // A heavy run: it waits for one of the machine's heavy-work slots.
-    `the stage's install of ${where}@${shortId(at.boundary.id)}`
+    { heavy: `the stage's install of ${where}@${shortId(at.boundary.id)}` }
   );
   if (result.stdout.includes(NO_MANAGER)) {
     throw new Error(

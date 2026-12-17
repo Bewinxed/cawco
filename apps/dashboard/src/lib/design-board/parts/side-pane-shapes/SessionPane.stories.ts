@@ -46,6 +46,62 @@ export const ManyChanges = {
   },
 };
 
+/** The agent added 53 skills, and I open Changes to see what they are. */
+export const NewSkills = {
+  async beforeEach() {
+    const { sideScenario } = await import("./side-scenario.svelte");
+    sideScenario.scene = "skills";
+  },
+};
+
+/** The 53 skills with the pane drawn in to 400 px, a few of them viewed. */
+export const NewSkillsNarrow = {
+  async beforeEach() {
+    const { sideScenario } = await import("./side-scenario.svelte");
+    sideScenario.scene = "narrow";
+  },
+};
+
+/** The 53 skills with the pane drawn out to 700 px. */
+export const NewSkillsWide = {
+  async beforeEach() {
+    const { sideScenario } = await import("./side-scenario.svelte");
+    sideScenario.scene = "roomy";
+  },
+};
+
+/** The agent changed 844 files, and I open Changes to see where. */
+export const WideChange = {
+  async beforeEach() {
+    const { sideScenario } = await import("./side-scenario.svelte");
+    sideScenario.scene = "wide";
+  },
+};
+
+/** I am part-way through the 844 files, 172 of them viewed. */
+export const PartWay = {
+  async beforeEach() {
+    const { sideScenario } = await import("./side-scenario.svelte");
+    sideScenario.scene = "partway";
+  },
+};
+
+/** Git could not read what changed. */
+export const Unread = {
+  async beforeEach() {
+    const { sideScenario } = await import("./side-scenario.svelte");
+    sideScenario.scene = "unread";
+  },
+};
+
+/** The change is larger than the page can hold. */
+export const TooLarge = {
+  async beforeEach() {
+    const { sideScenario } = await import("./side-scenario.svelte");
+    sideScenario.scene = "large";
+  },
+};
+
 /** Its pull request open, and no file differs from the base any more. */
 export const NoFilesChanged = {
   async beforeEach() {

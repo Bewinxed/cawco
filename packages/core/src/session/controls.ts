@@ -469,23 +469,29 @@ export type GitChanges =
     };
 
 /**
- * What a session's working folder holds that its base does not, read on its
- * machine now for the session's own pane (its Changes): the files `git diff`
- * names between the base and the working tree, untracked files included,
- * each with its lines added and removed. The base is where the folder's
- * branch left the branch it will land on: the merge base of HEAD and the
- * remote's default branch (`origin/HEAD`), else HEAD's upstream, else HEAD
- * itself (only what is not committed). Args `[dir]`; answers
- * {@link FolderChanges}. Machine-scoped.
+ * What a session's working folder holds that its base does not, whole, read
+ * on its machine now for the session's own pane (its Changes): the files
+ * `git diff` names between the base and the working tree, uncommitted
+ * changes and untracked files included, each with its own patch. The base is
+ * where the folder's branch left the branch it will land on: the merge base
+ * of HEAD and the remote's default branch (`origin/HEAD`), else HEAD's
+ * upstream, else HEAD itself (only what is not committed). Args `[dir]`;
+ * answers {@link FolderPatch}. Machine-scoped.
  */
-export const CONTROL_FOLDER_CHANGES = "folderChanges";
+export const CONTROL_FOLDER_PATCH = "folderPatch";
 
-/** One file {@link CONTROL_FOLDER_CHANGES} names. */
+/** One file {@link CONTROL_FOLDER_PATCH} names. */
 export interface FolderChangedFile {
   /** Lines added; null for a binary file. */
   added: number | null;
+  /** What the file holds now, as one word: another once its content or its mode changes, the same while it holds the same, whatever its base does. */
+  digest: string;
   /** The path it had at the base, where it was renamed. */
   from?: string;
+  /** The repository's own word that a tool writes the file (`linguist-generated` in its .gitattributes). */
+  generated?: true;
+  /** Its part of `git diff`'s patch, its header included. */
+  patch: string;
   /** Its path from the repository's root, as it stands now. */
   path: string;
   /** Lines removed; null for a binary file. */
@@ -493,8 +499,8 @@ export interface FolderChangedFile {
   status: "added" | "modified" | "deleted" | "renamed";
 }
 
-/** A working folder's changes as {@link CONTROL_FOLDER_CHANGES} answers them. */
-export type FolderChanges =
+/** A working folder's changes as {@link CONTROL_FOLDER_PATCH} answers them. */
+export type FolderPatch =
   | { repo: false }
   | {
       repo: true;
@@ -502,9 +508,13 @@ export type FolderChanges =
       base: string;
       /** The ref the base was taken against (`origin/main`), or null where it is HEAD itself. */
       against: string | null;
-      /** The folder's branch; null on a detached HEAD. */
-      branch: string | null;
+      /** The files by path. */
       files: FolderChangedFile[];
+    }
+  | {
+      /** The patch is larger than a page holds: the most it may be, in bytes. */
+      repo: "large";
+      limit: number;
     }
   | {
       /** A git call that ran out or failed any way but "not a git repository": its exit code. */
@@ -512,6 +522,28 @@ export type FolderChanges =
       exitCode: number;
       quiet?: true;
     };
+
+/**
+ * Whether a session's working folder holds anything its base does not
+ * ({@link CONTROL_FOLDER_PATCH}'s own base and files), without reading what:
+ * args `[dir]`; answers true or false, or null where git could not say.
+ * Machine-scoped.
+ */
+export const CONTROL_FOLDER_CHANGED = "folderChanged";
+
+/**
+ * What a session's Changes reads off the hub in one answer: its folder's
+ * whole change, and what the person has viewed of it.
+ */
+export interface SessionChanges {
+  change: FolderPatch;
+  /**
+   * Each file marked viewed, by its path, with the digest it was viewed at
+   * ({@link FolderChangedFile}): one whose digest is another now has changed
+   * since, and is not viewed.
+   */
+  viewed: Record<string, string>;
+}
 
 /**
  * One changed file's text at the base and in the working tree, for its diff

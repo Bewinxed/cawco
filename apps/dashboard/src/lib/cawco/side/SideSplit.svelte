@@ -431,6 +431,7 @@
         {data}
         onclose={phone === true ? toggle : undefined}
         onpicked={() => openOn("preview")}
+        open={visible && (phone === true ? sheetOpen : desktopOpen)}
         preview={previewTab}
         sheet={phone === true}
         {shown}

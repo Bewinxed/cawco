@@ -46,6 +46,7 @@ import { readDesk, showDeskAlert, takePersonFrame } from "./person.svelte";
 import { handlePlanMessage } from "./plan";
 import { presenceAgain } from "./presence";
 import { checkServedBuild } from "./served-build.svelte";
+import { takeChangesViewed } from "./session-side/changes.svelte";
 import {
   adoptAskMachine,
   adoptPending,
@@ -523,6 +524,7 @@ export function startClient(): () => void {
     onFrame("tasks.changed", takeTasksChanged),
     onFrame("decisions.changed", takeDecisionsChanged),
     onFrame("blocks.changed", takeBlocksChanged),
+    onFrame("changes.viewed", takeChangesViewed),
     onFrame("suggestions.changed", takeSuggestions),
     onFrame("project_offer", takeProjectOffer),
     onFrame("project_offers", takeProjectOffers),

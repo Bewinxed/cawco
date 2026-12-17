@@ -176,6 +176,10 @@
   --container-sm: 448px;
   --container-phone: 640px;
   --container-desk: 900px;
+  /* The width of a session's Changes from which its files stand beside its
+     diffs (ChangesView; the owner's pick, Files beside); narrower, the two
+     take turns. */
+  --container-beside: 600px;
   /* The room two pictures need side by side at `--spacing-tile-picture`
      (256) with `items` between them; an option card narrower than this
      draws its options compact (OptionCard). Written out, as a container

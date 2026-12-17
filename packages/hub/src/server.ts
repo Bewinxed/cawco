@@ -759,6 +759,7 @@ import { projectRoutes } from "./routes/projects";
 import { pulseRoutes } from "./routes/pulses";
 import { returnRecapRoutes } from "./routes/return-recap";
 import { ruleActivityRoutes, ruleRoutes } from "./routes/rules";
+import { sessionChangesRoutes } from "./routes/session-changes";
 import { sessionIdentityRoutes } from "./routes/session-identities";
 import { startCheckRoutes } from "./routes/start-check";
 import { toolRoutes } from "./routes/tools";
@@ -14022,6 +14023,18 @@ export const createServer = (
       standingOn: (instanceId) => returnRecaps().standingOn(instanceId),
     }),
   ]);
+  // A session's row and its folder's changes, a statement of their own for
+  // its depth allowance.
+  const sessionFamilies = new Elysia().use([
+    instanceEditRoutes(ctx),
+    sessionChangesRoutes(ctx),
+  ]);
+  // What is asked of a machine itself, a statement of its own for its depth
+  // allowance.
+  const machineFamilies = new Elysia().use([
+    machinePauseRoutes(ctx),
+    agentControlRoutes(ctx),
+  ]);
   const hubRoutesPart1 = new Elysia().use([
     mcpRoutes(ctx, delegationMcp),
     delegationRoutes(ctx, delegationMcp),
@@ -14036,8 +14049,7 @@ export const createServer = (
     instancePreviewRoutes(ctx),
     agentMediaRoutes(ctx),
     instanceDeleteRoutes(ctx),
-    machinePauseRoutes(ctx),
-    agentControlRoutes(ctx),
+    machineFamilies,
     new Elysia().get("/api/instances", () =>
       board.rows().map((row) => ({ ...row, ...instanceTimes(row) }))
     ),
@@ -14045,7 +14057,7 @@ export const createServer = (
     followupStateRoutes(ctx),
     instanceTitleRoutes(ctx),
     fileRoutes(),
-    instanceEditRoutes(ctx),
+    sessionFamilies,
     pendingRoutes(ctx),
     sessionLineRoutes,
     findRoutes(ctx),

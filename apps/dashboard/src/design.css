@@ -1272,6 +1272,15 @@
   transition: none;
 }
 
+/* A part drawn over for another thing (a diff list's head, ChangedHead):
+   nothing in it moves from the one's state to the other's. */
+@utility moves-still {
+  &,
+  & * {
+    transition: none !important;
+  }
+}
+
 /* The property list alone, as `transition-property` writes it. Tailwind's
    `transition-[…]` also writes the theme's default duration and curve
    (theme.css `--default-transition-*`), which a rule naming only its
@@ -4309,18 +4318,6 @@
     height: calc(var(--rows-left) * var(--spacing-control-lg));
   }
 }
-/* A file tree (a change's index, ChangesView): its rows the compact row,
-   the touch floor tall under a finger, its glyph a 16px icon, each level
-   stepped in by its item's inset. */
-@utility kit-tree-files {
-  --tree-y: calc(var(--spacing-row-compact) / 2);
-  --tree-glyph: var(--spacing-icon-16);
-  --tree-arm: calc(var(--tree-glyph) / 2 + var(--spacing-items));
-  --tree-air: var(--tree-inset, var(--spacing-items));
-  @variant coarse {
-    --tree-y: calc(var(--spacing-control-lg) / 2);
-  }
-}
 /* A row the rail's row height under a finger too (an "N older" row,
    OlderRows). */
 @utility kit-tree-compact {
@@ -4812,38 +4809,42 @@
   }
 }
 
-/* An unread diff's room in the pane's Changes (ChangedFile): its rows at
-   the diff's 20px line (`--held-rows`, its added and removed lines and the
-   context round them), up to the diff box's cap (DiffView, 400px), so the
-   review's scroll stands still as the diffs above arrive. */
-@utility diff-held {
-  block-size: clamp(
-    var(--spacing-bar-band),
-    calc(var(--spacing) * 5 * var(--held-rows, 1)),
-    calc(var(--spacing) * 100)
-  );
+/* A changed file's head (ChangedHead): as tall as the diff list reserves for
+   one, which its script says (`--head-height`). */
+@utility changed-head-box {
+  block-size: var(--head-height);
 }
 
-/* A changed file's section in a review of hundreds (ChangedFile): skipped
-   while off screen, standing at the size it last drew at, or before it has
-   drawn at its head over its held rows (`diff-held`, `--held-rows`) and the
-   room round them. */
-@utility changed-file {
-  --changed-file-held: calc(
-    var(--spacing-row-compact) + var(--spacing-inside) + var(--spacing-groups) +
-      clamp(
-        var(--spacing-bar-band),
-        calc(var(--spacing) * 5 * var(--held-rows, 1)),
-        calc(var(--spacing) * 100)
-      )
-  );
-  content-visibility: auto;
-  contain-intrinsic-block-size: auto var(--changed-file-held);
-  /* Not yet come near the view: an empty box that size, drawn whole once
-     it comes within a screen. */
-  &[data-unseen] {
-    block-size: var(--changed-file-held);
-  }
+/* A session's changed files, Pierre's tree (ChangesTree): its own variables
+   (`--trees-*-override`, @pierre/trees README, Styling) on the house's: the
+   ground it stands on, the label's face and ink, a row's fill under the
+   pointer and chosen, a row's inset as every list's (its fill 4px from the
+   column's edge, its words on the column's inset), the statuses' inks. */
+@utility changes-tree {
+  --trees-bg-override: var(--ground);
+  --trees-fg-override: var(--color-tx);
+  --trees-fg-muted-override: var(--color-tx-2);
+  --trees-bg-muted-override: var(--color-ui);
+  --trees-selected-bg-override: var(--color-ui-2);
+  --trees-selected-fg-override: var(--color-tx);
+  --trees-focus-ring-color-override: var(--color-accent);
+  --trees-selected-focused-border-color-override: var(--color-accent);
+  --trees-indent-guide-bg-override: var(--color-ui-2);
+  --trees-font-family-override: var(--font-sans);
+  --trees-font-size-override: var(--text-base);
+  --trees-font-weight-regular-override: var(--font-weight-normal);
+  --trees-font-weight-semibold-override: var(--font-weight-medium);
+  --trees-border-radius-override: var(--radius-sm);
+  --trees-padding-inline-override: var(--spacing-inside);
+  --trees-item-margin-x-override: 0px;
+  --trees-item-padding-x-override: var(--spacing-items);
+  --trees-item-row-gap-override: var(--spacing-inside);
+  --trees-level-gap-override: var(--spacing-inside);
+  --trees-icon-width-override: var(--spacing-icon-16);
+  --trees-git-added-color-override: var(--color-success);
+  --trees-git-deleted-color-override: var(--color-danger);
+  --trees-git-renamed-color-override: var(--color-tx-2);
+  --tree-foot: var(--spacing-items);
 }
 
 /* As many columns as the region holds at its least card width (`--card-min`, set

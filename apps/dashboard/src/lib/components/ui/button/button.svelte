@@ -155,6 +155,11 @@
         /* A document's tile in a message: the message's well, a step down,
            its glyph and name from the start. */
         doc: "control-sunk h-12 w-full max-w-64 justify-start gap-items overflow-clip ps-items pe-inset text-start",
+        /* A file's head over its diff (a session's Changes), the whole of it
+           the press that folds the diff: as tall and as wide as the head,
+           square where it meets the list's edges, its words from the start. */
+        "file-head":
+          "control-quiet h-full w-full flex-auto justify-start gap-items rounded-none ps-items pe-0 text-start",
         /* A value he changed, put back with a press (a design graph's
            edits): a capsule in the edit's highlight and ink. */
         edit: "control-highlight rounded-pill [--mark-r:var(--mark-pill)] max-w-full gap-inside text-accent type-meta",

@@ -48,6 +48,8 @@
       narrowAway: { true: "narrow:hidden" },
       /** Put away where its group takes the side surface as the sheet (`side-drawer:`): a split's handle while the server's paint stands (Split `drawerFirst`). */
       drawerAway: { true: "side-drawer:hidden" },
+      /** Put away where the two it parts take turns (ResizablePane `turns`). */
+      turns: { true: "@max-beside/changes:hidden" },
       /** Put away while the grid stands as the deck, one group at a time (PaneGrid `deck`). */
       deckAway: { true: "hidden" },
     },
@@ -76,6 +78,7 @@
     flush,
     narrowAway,
     drawerAway,
+    turns,
     deckAway,
     onDraggingChange,
     ...restProps
@@ -117,7 +120,14 @@
     "data-[direction=vertical]:after:translate-x-0",
     "data-[direction=vertical]:after:-translate-y-1/2",
     "[&[data-direction=vertical]>div]:rotate-90",
-    resizableHandleVariants({ look, flush, narrowAway, drawerAway, deckAway }),
+    resizableHandleVariants({
+      look,
+      flush,
+      narrowAway,
+      drawerAway,
+      turns,
+      deckAway,
+    }),
     className
   )}
   data-slot="resizable-handle"

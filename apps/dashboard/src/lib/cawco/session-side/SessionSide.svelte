@@ -26,6 +26,7 @@
     viewId,
     data,
     shown,
+    open,
     sheet,
     slot,
     preview,
@@ -38,6 +39,8 @@
     data: SideData;
     /** The tab on show. */
     shown: SideTab;
+    /** The pane is open, and its conversation on screen. */
+    open: boolean;
     /** It stands in the phone's sheet. */
     sheet: boolean;
     /** The switch's slot in a tab's head: it holds the switch while that tab is on show. */
@@ -93,6 +96,7 @@
     <ChangesView
       {data}
       instanceId={viewId}
+      live={open && shown === "changes"}
       {onclose}
       {sheet}
       switcher={changesSlot}

@@ -12,6 +12,13 @@ export type SideScene =
   | "diff"
   | "many"
   | "clean"
+  | "skills"
+  | "narrow"
+  | "roomy"
+  | "wide"
+  | "partway"
+  | "unread"
+  | "large"
   | "quiet"
   | "collapsed"
   | "caw";

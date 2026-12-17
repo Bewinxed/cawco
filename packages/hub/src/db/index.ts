@@ -90,6 +90,7 @@ import { type SessionLinesDb, sessionLinesDb } from "./session-lines";
 import { type SessionPlansDb, sessionPlansDb } from "./session-plans";
 import { type SessionPullsDb, sessionPullsDb } from "./session-pulls";
 import { type SessionTasksDb, sessionTasksDb } from "./session-tasks";
+import { type SessionViewedDb, sessionViewedDb } from "./session-viewed";
 import { type SshMachinesDb, sshMachinesDb } from "./ssh-machines";
 import { type StagePlacesDb, stagePlacesDb } from "./stage-places";
 import { explainStatements, type StatementPlans } from "./statement-plans";
@@ -208,6 +209,8 @@ interface HubStore {
   readonly sessionPulls: SessionPullsDb;
   /** The background tasks each Claude session's process runs now (session-tasks.ts). */
   readonly sessionTasks: SessionTasksDb;
+  /** The files of each session's changes the person marked viewed (session-viewed.ts). */
+  readonly sessionViewed: SessionViewedDb;
   /** The machines the hub added over SSH, and the connection it holds to each (ssh-tunnels.ts). */
   readonly sshMachines: SshMachinesDb;
   /** The folder each place a port preview is staged from stands for (stage-places.ts). */
@@ -443,6 +446,7 @@ const make = async (path: string): Promise<DbShape> => {
     folderMoves: folderMovesDb(db),
     sessionPulls: sessionPullsDb(db),
     sessionTasks: sessionTasksDb(db),
+    sessionViewed: sessionViewedDb(db),
     owedMoves: owedMovesDb(db),
     heldPicks: heldPicksDb(db),
     previewPasses: previewPassesDb(db),
