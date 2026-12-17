@@ -165,15 +165,21 @@ export const tuneWords = {
   /** A class whose Tailwind print gives a property values the page serves none of. */
   unserved: (token: string, property: string, served: string) =>
     `The page serves ${quoted(`${property}: ${served}`)} for ${quoted(token)}, and Tailwind prints it otherwise.`,
-  /** A place read off React's fibers in a file edited since the page loaded: the fiber may keep the old code's place. */
   /** This line where a parent's class sets the value and that class is written beyond the parent's tag. */
   bearerShared: (tag: string, place: string) =>
     `The <${tag}> at ${place} sets this with a class written elsewhere; change it at Every use.`,
   /** An element with no tag of its own in the project's files (a page's script made it), placed by the nearest one above it that has. */
   notWrittenThere: (tag: string, place: string, opened: string) =>
     `This <${tag}> isn't written in the project's files: ${place} opens the <${opened}> it stands in.`,
+  /** A place read off React's fibers in a file edited since the page loaded: the fiber may keep the old code's place. */
   placeOld: (file: string) =>
     `${file} changed since the page loaded, so where React says this element is written may be old. Reload the page to tune it.`,
+  /** The element above it whose class sets the value, React's fiber of it kept from code hot-updated since the page loaded: its place may be the old code's. */
+  bearerOld: (tag: string) =>
+    `The <${tag}> whose class sets this changed since the page loaded, so where it is written may be old. Reload the page to tune it.`,
+  /** The element above it whose class sets the value, with no place in the project's files the page names. */
+  bearerUnplaced: (tag: string) =>
+    `The <${tag}> whose class sets this has no place the page names.`,
   undoUnread: "Couldn't read what to put back.",
   /** A write put back because the page didn't show it, and its offer the agent's (plan 3.5). */
   undoneWhy: (what: string) =>
