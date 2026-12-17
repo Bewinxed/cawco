@@ -5585,15 +5585,29 @@ export function startTune(deps: TuneDeps) {
         })
       )
     );
+    // What the keep offers, every change of it: one change's side moved by another of the keep (a gap's row beside its column) is offered.
+    const flowOf = one.read.flows.get(one.el) ?? "lt";
+    const offered = new Set(
+      changes.flatMap((each) =>
+        setLonghands(each).flatMap((longhand) => [
+          longhand,
+          ...logicalNamesOf(longhand, flowOf),
+        ])
+      )
+    );
     const besides = moved.map(({ change, els }, at) => {
       const atRest = rest[at];
       const late = els.filter((el) => !atRest?.has(el));
-      return atRest && late.length === 0
-        ? atRest
-        : new Map([
-            ...(atRest ?? []),
-            ...(besidesRead(one, change, late) ?? []),
-          ]);
+      const both = new Map([
+        ...(atRest ?? []),
+        ...(late.length > 0 ? (besidesRead(one, change, late) ?? []) : []),
+      ]);
+      return new Map(
+        [...both].map(([el, pairs]) => [
+          el,
+          pairs.filter(([name]) => !offered.has(name)),
+        ])
+      );
     });
     return {
       at: Date.now(),
