@@ -65,19 +65,3 @@ export const keptWidthOf = (
   kept: KeptSplit | null,
   fallback: number
 ): number => (kept ? Math.min(SPLIT_SIDE_MAX, kept.share) : fallback);
-
-/**
- * The share split `key`'s open surface stands at before the split's width is
- * measured (the server's paint), in percent: the whole split while it is
- * kept expanded, else its kept width, else `fallback`. What Split stands at
- * then, and what the page's composer sits beside (SessionPane
- * `transcriptShare`), read from the same kept state, so the two agree on the
- * server, which draws the composer before the split has said its share.
- */
-export function shareAtStart(
-  key: string,
-  fallback = SPLIT_DEFAULT_WIDTH
-): number {
-  const kept = keptSplit(key);
-  return kept?.expanded ? 100 : keptWidthOf(kept, fallback);
-}

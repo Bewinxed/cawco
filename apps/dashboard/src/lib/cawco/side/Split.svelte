@@ -63,7 +63,9 @@
     defaultWidth = SPLIT_DEFAULT_WIDTH,
     landKey,
     onescape,
-    share = $bindable(0),
+    pageAnchor,
+    pageAway = $bindable(false),
+    pageHold = $bindable(0),
     root = $bindable(),
     expand = $bindable(),
     main,
@@ -103,8 +105,19 @@
     landKey?: string;
     /** The surface's own Esc, before the split's: it marks the key used when it took it. */
     onescape?: (event: KeyboardEvent) => void;
-    /** The surface's share of the width, in percent: 0 while closed. */
-    share?: number;
+    /** The name the page's pane goes by, for a box outside the split that is as wide as it is drawn (page-anchor.ts). */
+    pageAnchor?: string;
+    /** The surface has the whole split, or is sliding to it: the page is out of reach. */
+    pageAway?: boolean;
+    /**
+     * While it slides, the page's width as the slide will land it, in px: its
+     * content is laid out at that width once, as the slide starts, and only
+     * the panes' boxes move under it (app.css `[data-page-held]`). Laid out at
+     * the page pane's width on every frame instead, a long conversation's
+     * lines rewrapped through the whole slide (SplitSlide.stories.ts at 4x: a
+     * frame dropped each way, layout in every frame). 0: held at nothing.
+     */
+    pageHold?: number;
     root?: HTMLDivElement;
     /**
      * The surface's Expand, for a surface built outside the split and moved
@@ -345,22 +358,8 @@
       )
     );
   });
-  // The share the surface stands at as the split is made, before paneforge
-  // lays its panes out and says it (`onResize`): what the conversation's
-  // composer sits over the rest of (SessionPane `transcriptShare`) from the
-  // server's paint on.
-  share = untrack(() => sideSize);
   /** The split is sliding: the reader is watching it open or close. */
   let sliding = $state(false);
-  /**
-   * While it slides, the page's width as the slide will land it, in px: its
-   * content is laid out at that width once, as the slide starts, and only
-   * the panes' boxes move under it (app.css `[data-page-held]`). Laid out at
-   * the page pane's width on every frame instead, a long conversation's
-   * lines rewrapped through the whole slide (SplitSlide.stories.ts at 4x: a
-   * frame dropped each way, layout in every frame). 0: held at nothing.
-   */
-  let pageHold = $state(0);
   /**
    * A side the handle was dragged past its collapse point is gliding shut,
    * or open again (`glide`).
@@ -481,7 +480,8 @@
     }
   }
   /** The surface's share as its pane was last laid out, in percent. */
-  let laidShare = $state(untrack(() => share));
+  let laidShare = $state(untrack(() => sideSize));
+  pageAway = untrack(() => laidShare >= WHOLE);
   /**
    * The share the surface closes from, while it slides shut in front of the
    * reader; null otherwise. The pane is laid out at it until the slide takes
@@ -718,7 +718,7 @@
       data-opening={(sliding && open) || undefined}
       data-page-held={pageHold > 0 || undefined}
       data-sliding={sliding || undefined}
-      style={pageHold > 0 ? `--page-hold: ${pageHold}px` : undefined}
+      style={`--page: ${pageAnchor ?? "none"}; --page-hold: ${pageHold}px`}
       collapsedSize={0}
       collapsible
       defaultSize={100 - layoutSize}
@@ -774,8 +774,8 @@
       maxSize={100}
       minSize={Math.min(SIDE_MAX, sideMin ?? (layoutSize || MAIN_MIN))}
       onResize={(size) => {
-        share = size;
         laidShare = size;
+        pageAway = size >= WHOLE;
         // Collapsed by the reader's hand (End, or the handle to the near edge)
         // is a size like any other; collapsed by the split (it closes, or
         // opens from nothing) is none of theirs.

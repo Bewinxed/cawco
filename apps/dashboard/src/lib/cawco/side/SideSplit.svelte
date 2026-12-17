@@ -51,6 +51,7 @@
   import { closePreview, previewsStore } from "../stores/previews.svelte";
   import { besideAsked, putAway } from "../tasks/beside.svelte";
   import { type SideExpand, setSideExpand } from "./expand";
+  import { pageAnchorOf } from "./page-anchor";
   import SideSheet from "./SideSheet.svelte";
   import SideSwitch from "./SideSwitch.svelte";
   import Split from "./Split.svelte";
@@ -62,7 +63,8 @@
     phone,
     taskOpen = false,
     task,
-    share = $bindable(0),
+    pageAway = $bindable(false),
+    pageHold = $bindable(0),
     children,
   }: {
     /** The conversation: what its pane shows, and the key its widths and its state are kept under. */
@@ -86,8 +88,10 @@
     taskOpen?: boolean;
     /** The task's card, handed the switch's slot, and whether it stands in the sheet. */
     task?: Snippet<[Snippet, boolean]>;
-    /** The pane's share of the width, in percent: 0 while closed or a sheet. */
-    share?: number;
+    /** The pane has the whole split: the conversation is out of reach. */
+    pageAway?: boolean;
+    /** The width the conversation's words keep while the pane slides, in px; 0 at rest. */
+    pageHold?: number;
     /** The transcript's side. */
     children: Snippet;
   } = $props();
@@ -459,9 +463,11 @@
   {main}
   onescape={(event) => previewPane?.parentEscape(event)}
   open={desktopOpen}
+  pageAnchor={pageAnchorOf(viewId)}
   side={beside}
   {visible}
   bind:expand={splitExpand}
   bind:root
-  bind:share
+  bind:pageAway
+  bind:pageHold
 />

@@ -63,6 +63,7 @@
     composerBindings,
     composerOf,
   } from "#lib/cawco/workspace/composer-dock.svelte.js";
+  import DockBox from "#lib/cawco/workspace/DockBox.svelte";
   import PaneTabs from "#lib/cawco/workspace/PaneTabs.svelte";
   import type { LeafNode } from "#lib/cawco/workspace/workspace.svelte.js";
   import { LadderRoot } from "#lib/components/ui/ladder-root/index.js";
@@ -307,13 +308,7 @@
         <!-- The composer's box, as PaneLeaf docks it: over the transcript's
              share, and put away with the transcript when a side surface
              expands over the whole conversation. -->
-        <div
-          data-slot="dock"
-          data-pane-leaf-away={lent.transcriptShare === 0 || undefined}
-          class="pointer-events-none absolute inset-y-0 start-0 z-1 w-(--share) data-pane-leaf-away:invisible"
-          inert={lent.transcriptShare === 0}
-          style:--share="{lent.transcriptShare * 100}%"
-        >
+        <DockBox {lent}>
           <Composer
             fleet={composerFleet}
             {...composerOf(lent)}
@@ -327,7 +322,7 @@
               },
             ]}
           />
-        </div>
+        </DockBox>
       {/if}
     </div>
   </LadderRoot>

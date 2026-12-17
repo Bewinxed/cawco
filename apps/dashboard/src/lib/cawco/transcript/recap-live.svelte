@@ -47,6 +47,7 @@
     composerBindings,
     composerOf,
   } from "../workspace/composer-dock.svelte";
+  import DockBox from "../workspace/DockBox.svelte";
   import PaneTabs from "../workspace/PaneTabs.svelte";
   import type { LeafNode } from "../workspace/workspace.svelte";
   import Composer from "./Composer.svelte";
@@ -282,11 +283,7 @@
         </div>
       </div>
       {#if lent}
-        <div
-          data-slot="dock"
-          class="pointer-events-none absolute inset-y-0 start-0 z-1 w-(--share)"
-          style:--share="{lent.transcriptShare * 100}%"
-        >
+        <DockBox {lent}>
           <Composer
             fleet={composerFleet}
             {...composerOf(lent)}
@@ -302,7 +299,7 @@
               },
             ]}
           />
-        </div>
+        </DockBox>
       {/if}
     </div>
   </LadderRoot>

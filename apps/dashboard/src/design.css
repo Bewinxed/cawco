@@ -1110,13 +1110,22 @@
   border-radius: var(--radius-lg);
 }
 
-/* A group's composer over its transcript while an open side surface's
-   split is not measured yet (the server's paint, DockComposer): the
-   transcript's share of the group (`--transcript-share`), never more than
-   the group less the surface's floor (Split's `min-w-xs`) and the split's
-   1px divider, as the split lays it out then. */
-@utility w-transcript-unmeasured {
-  width: min(var(--transcript-share), calc(100% - var(--container-xs) - 1px));
+/* A page's pane goes by the name `--page` holds (Split `pageAnchor`), and a box
+   outside it is as wide as that page is drawn (DockBox, side/page-anchor.ts):
+   the size, never an edge, which a pane's glide in on a switch would move.
+   Where that page is nowhere on the group, the whole of it. */
+@utility anchors-page {
+  @supports (anchor-name: --page) {
+    anchor-name: var(--page);
+  }
+}
+@utility w-page-drawn {
+  width: anchor-size(var(--page) width, 100%);
+}
+/* What that box holds: at the width the page's words keep while they are
+   held (Split `pageHold`), else as wide as the box. */
+@utility w-page-held {
+  width: var(--page-hold, 100%);
 }
 
 /* A field edited in place that spans its column, its box on the column's
