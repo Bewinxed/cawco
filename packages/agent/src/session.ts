@@ -12,8 +12,8 @@ import { isGone } from "@cawco/core/absent";
 import { RESOLVE_PERMISSION, WITHDRAW_PERMISSION } from "@cawco/core/ask-tools";
 import type { AskAnswer } from "@cawco/core/asks";
 import {
-  AGENT_RESTARTING,
   mergeHolds,
+  RESTART_HOLD_MS,
   type RestartHold,
   waitingWords,
 } from "@cawco/core/binary-updates";
@@ -169,6 +169,7 @@ import {
   roomHeldSentence,
 } from "@cawco/core/words/harness-lines";
 import { lastLines } from "@cawco/core/words/helpers";
+import { restartHoldWords } from "@cawco/core/words/restart-hold";
 import { processLimitSentence } from "@cawco/core/words/sessiond";
 import { spawnWords } from "@cawco/core/words/spawn";
 import { turnWords } from "@cawco/core/words/turns";
@@ -263,7 +264,7 @@ import { forgetRevoked, rememberCredential } from "./redaction";
 import { fromPromise } from "./rejected";
 import { removeTree } from "./remove-tree";
 import { arrive, holdNamed, keepAnswer, nameHeld } from "./request-record";
-import { fenced } from "./restart";
+import { fenced, throughFence } from "./restart";
 import { endSessionGit, watchSessionGit } from "./session-commits";
 import {
   beginEnding,
@@ -1205,15 +1206,7 @@ export class SessionSupervisor {
     [GENERATE_IMAGE]: {
       lane: imageLane,
       call: (_instanceId, cwd, input, bound, project) =>
-        fenced()
-          ? Promise.reject(new Error(AGENT_RESTARTING))
-          : generateImage(
-              this.#ports,
-              cwd,
-              input,
-              bound ?? null,
-              project ?? null
-            ),
+        generateImage(this.#ports, cwd, input, bound ?? null, project ?? null),
     },
     [PREVIEW_START]: {
       call: (options) => startPreview(options, this.#ports),
@@ -1223,10 +1216,7 @@ export class SessionSupervisor {
     },
     // A canvas no person's screen shows, drawn by this machine's Chromium (canvas-screen.ts).
     [CANVAS_SCREEN_OPEN]: {
-      call: (options) =>
-        fenced()
-          ? Promise.reject(new Error(AGENT_RESTARTING))
-          : openCanvasScreen(options),
+      call: (options) => openCanvasScreen(options),
     },
     [CANVAS_SCREEN_CLOSE]: {
       call: (options) => closeCanvasScreen(options),
@@ -1292,6 +1282,37 @@ export class SessionSupervisor {
     lane?: ControlLane<K>
   ): void {
     this.#declare(name, { call, ...(lane ? { lane } : {}) });
+  }
+
+  /**
+   * The machine controls whose work runs in this process, so a restart would
+   * cut it: each one the hub sends while a restart's fence stands is held
+   * until the fence falls ({@link #heldThroughFence}). A generation and a
+   * canvas drawn here are two; the daemon declares the rest
+   * ({@link declareFencedControl}, {@link declareFencedRead}).
+   */
+  readonly #fencedControls = new Set<ControlName>([
+    GENERATE_IMAGE,
+    CANVAS_SCREEN_OPEN,
+  ]);
+
+  /** {@link declareControl} for a control a restart would cut: held behind a raised fence, never started there. */
+  declareFencedControl<K extends ControlName>(
+    name: K,
+    call: (...args: ControlArgs<K>) => ControlAnswer<K>,
+    lane?: ControlLane<K>
+  ): void {
+    this.#fencedControls.add(name);
+    this.declareControl(name, call, lane);
+  }
+
+  /** {@link declareRead} for a read a restart would cut: held behind a raised fence, never started there. */
+  declareFencedRead<K extends ControlName>(
+    name: K,
+    read: (signal: AbortSignal, ...args: ControlArgs<K>) => ControlAnswer<K>
+  ): void {
+    this.#fencedControls.add(name);
+    this.declareRead(name, read);
   }
 
   /** Control `name` declared as `control`, in its own place of {@link #controls}. */
@@ -1477,6 +1498,43 @@ export class SessionSupervisor {
     }
   }
 
+  /** The requests held behind a fence now, by id: one the hub sends again meanwhile is held once. */
+  readonly #heldRequests = new Set<string>();
+
+  /**
+   * A request for work a restart would cut ({@link #fencedControls}), sent
+   * while a restart's fence stands: held until the fence falls, then
+   * dispatched as it came. It is not recorded as running while held
+   * (request-record.ts `arrive`), so when this process ends for the restart
+   * the hub sends it again to the next agent, which runs it once; and it is
+   * named on every beat meanwhile ({@link holdNamed}), so the hub waits on
+   * it rather than finding it silent. Past {@link RESTART_HOLD_MS} it is
+   * answered that it never started.
+   */
+  #heldThroughFence(
+    envelope: MachineInbound,
+    requestId: string
+  ): Promise<void> {
+    if (this.#heldRequests.has(requestId)) {
+      return Promise.resolve();
+    }
+    this.#heldRequests.add(requestId);
+    const named = holdNamed(requestId);
+    return throughFence(Date.now() + RESTART_HOLD_MS).then((open) => {
+      named();
+      this.#heldRequests.delete(requestId);
+      if (open) {
+        return this.dispatch(envelope);
+      }
+      this.sink({
+        kind: "control_result",
+        requestId,
+        ok: false,
+        error: restartHoldWords.outlasted(Math.round(RESTART_HOLD_MS / 60_000)),
+      });
+    });
+  }
+
   /** Settles once the envelope has been handled, success or failure alike. */
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: address ACK bypasses the queue waiting on that same ACK
   dispatch(envelope: MachineInbound): Promise<void> {
@@ -1521,6 +1579,9 @@ export class SessionSupervisor {
         ? envelope.payload.requestId
         : undefined;
     if (requestId !== undefined) {
+      if (control && this.#fencedControls.has(control.method) && fenced()) {
+        return this.#heldThroughFence(envelope, requestId);
+      }
       const seen = arrive(requestId);
       if (seen !== "run") {
         if (seen !== "running") {

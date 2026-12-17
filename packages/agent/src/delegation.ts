@@ -1,3 +1,7 @@
+import {
+  RESTART_HOLD_MS,
+  TOOL_CALL_KEY_HEADER,
+} from "@cawco/core/binary-updates";
 import { readWithin } from "@cawco/core/bounded";
 import { CAWCO_ENV, readEnv } from "@cawco/core/cawco-env";
 import { CAWCO_SERVER } from "@cawco/core/delegate-types";
@@ -5,8 +9,10 @@ import { LONG_CALL_WALL_MS, runsLong } from "@cawco/core/long-calls";
 import { END_TURN_META } from "@cawco/core/no-reply";
 import { CAWCO_HUB_PORT, mcpGatewayPort } from "@cawco/core/ports";
 import { unhandled } from "@cawco/core/unhandled";
+import { restartHoldWords } from "@cawco/core/words/restart-hold";
 import { hubClient, refusalText, unwrap } from "@cawco/hub/client";
-import { hubAnswer } from "./hub-away";
+import { HUB_AWAY_BOUND_MS, hubAnswer, throughHubAway } from "./hub-away";
+import { fieldOf } from "./json-field";
 
 /** CawCo's own MCP server, by the one name every harness and the hub give it. */
 export const MCP_SERVER_NAME = CAWCO_SERVER;
@@ -97,6 +103,45 @@ type PiContent =
   | { type: "text"; text: string }
   | { type: "image"; data: string; mimeType: string };
 
+/**
+ * One call of pi's to the gateway's tool door, carried through this
+ * machine's agent restarting under it: sent again whenever no answer came
+ * (the agent ended with it in hand, or none was there yet), always under
+ * `key`, so the hub runs it once and answers it again from its first run
+ * (hub tool-call-keys.ts). The gateway holds a call while a restart's fence
+ * stands (mcp-oauth.ts), and its port is held across the restart
+ * (gateway-socket.ts), so the wait is the restart's. Any answer the gateway
+ * gives is the call's: only none is sent again.
+ */
+const throughAgentRestart = async (
+  url: string,
+  init: RequestInit,
+  key: string
+): Promise<Response> => {
+  const headers = new Headers(init.headers);
+  headers.set(TOOL_CALL_KEY_HEADER, key);
+  const answer = await throughHubAway(
+    () => fetch(url, { ...init, headers }),
+    init.signal ?? undefined,
+    () => false
+  );
+  if ("away" in answer) {
+    throw new Error(
+      restartHoldWords.agentAway(HUB_AWAY_BOUND_MS / 1000, answer.away)
+    );
+  }
+  return answer;
+};
+
+/** Whether this machine's agent is restarting: its fence stands, or nothing answers on its gateway. */
+const agentRestarting = async (): Promise<boolean> => {
+  const read = await readWithin(5000, async (signal) => {
+    const answer = await fetch(harnessMcpUrl("/restart"), { signal });
+    return fieldOf(await answer.json(), "fenced") === true;
+  }).catch(() => undefined);
+  return read?.kind !== "answered" || read.value;
+};
+
 export async function callDelegationTool(
   instanceId: string,
   name: string,
@@ -112,60 +157,81 @@ export async function callDelegationTool(
   // timeout off. Any other call is quick.
   const long = runsLong(name);
   const ms = long ? LONG_CALL_WALL_MS : 30_000;
-  const read = await readWithin(ms, async (signal) => {
-    const result = unwrap(
-      await hubClient(
-        harnessMcpUrl(""),
-        (url, init) =>
-          fetch(url, { ...init, signal, ...(long ? { timeout: false } : {}) }),
-        credential ? { headers: { Authorization: `Bearer ${credential}` } } : {}
-      )
-        .api.delegation.call({ instanceId })
-        .post({
-          name,
-          arguments: args,
-          ...(callId ? { callKey: `pi:${callId}` } : {}),
-        }),
-      // A refusal says why in its body (a restarting agent: not started, retry), and the model reads it.
-      (refusal) => {
-        const why = refusalText(refusal);
-        return new Error(
-          `CawCo tool ${name}: HTTP ${refusal.status}${why ? `: ${why}` : ""}`
+  // The call's one key, however often it goes ({@link throughAgentRestart}).
+  const key = crypto.randomUUID();
+  const since = Date.now();
+  const attempt = () =>
+    readWithin(ms, async (signal) => {
+      const result = unwrap(
+        await hubClient(
+          harnessMcpUrl(""),
+          (url, init) =>
+            throughAgentRestart(
+              String(url),
+              { ...init, signal, ...(long ? { timeout: false } : {}) },
+              key
+            ),
+          credential
+            ? { headers: { Authorization: `Bearer ${credential}` } }
+            : {}
+        )
+          .api.delegation.call({ instanceId })
+          .post({
+            name,
+            arguments: args,
+            ...(callId ? { callKey: `pi:${callId}` } : {}),
+          }),
+        // A refusal says why in its body (a restarting agent: not started, retry), and the model reads it.
+        (refusal) => {
+          const why = refusalText(refusal);
+          return new Error(
+            `CawCo tool ${name}: HTTP ${refusal.status}${why ? `: ${why}` : ""}`
+          );
+        }
+      );
+      // The hub's answer is its content: words, and a picture beside them,
+      // and the mark of a call that ends the turn (hub mcp-tool.ts).
+      if (result.isError) {
+        throw new Error(
+          result.content
+            .map((part) => (part.type === "text" ? part.text : ""))
+            .join("\n")
         );
       }
-    );
-    // The hub's answer is its content: words, and a picture beside them,
-    // and the mark of a call that ends the turn (hub mcp-tool.ts).
-    if (result.isError) {
-      throw new Error(
-        result.content
-          .map((part) => (part.type === "text" ? part.text : ""))
-          .join("\n")
-      );
-    }
-    // pi ends the turn after a tool batch whose every result says
-    // `terminate` (core no-reply.ts END_TURN_META).
-    return {
-      // pi takes words and pictures only.
-      content: result.content.flatMap((part): PiContent[] => {
-        if (part.type === "text") {
-          return [{ type: "text" as const, text: part.text }];
-        }
-        if (part.type === "image") {
-          return [
-            {
-              type: "image" as const,
-              data: part.data,
-              mimeType: part.mimeType,
-            },
-          ];
-        }
-        return [];
-      }),
-      details: {},
-      ...(result._meta?.[END_TURN_META] === true ? { terminate: true } : {}),
-    };
-  });
+      // pi ends the turn after a tool batch whose every result says
+      // `terminate` (core no-reply.ts END_TURN_META).
+      return {
+        // pi takes words and pictures only.
+        content: result.content.flatMap((part): PiContent[] => {
+          if (part.type === "text") {
+            return [{ type: "text" as const, text: part.text }];
+          }
+          if (part.type === "image") {
+            return [
+              {
+                type: "image" as const,
+                data: part.data,
+                mimeType: part.mimeType,
+              },
+            ];
+          }
+          return [];
+        }),
+        details: {},
+        ...(result._meta?.[END_TURN_META] === true ? { terminate: true } : {}),
+      };
+    });
+  let read = await attempt();
+  // A call the gateway held behind its agent's restart (mcp-oauth.ts) is not
+  // the hub's slowness: while the agent is still restarting, it goes again
+  // under its one key, which runs it once whether or not it had started.
+  while (
+    read.kind === "unanswered" &&
+    Date.now() - since < RESTART_HOLD_MS &&
+    (await agentRestarting())
+  ) {
+    read = await attempt();
+  }
   switch (read.kind) {
     case "answered":
       return read.value;

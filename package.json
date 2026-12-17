@@ -78,6 +78,7 @@
     "@earendil-works/pi-codemode": "1.5.2",
     "@earendil-works/pi-tui": "1.5.2",
     "@golar/svelte": "https://github.com/Bewinxed/golar/releases/download/v0.1.11-cawco.7/golar-svelte-0.1.11-cawco.7.tgz",
+    "@modelcontextprotocol/sdk": "1.32.0",
     "@types/bun": "^1.4.3",
     "@types/fontkit": "2.0.9",
     "@types/node": "^26.6.4",

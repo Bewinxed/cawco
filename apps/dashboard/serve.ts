@@ -48,9 +48,9 @@ import { extname, join, resolve, sep } from "node:path";
 import type { Duplex } from "node:stream";
 import tls from "node:tls";
 import { fileURLToPath } from "node:url";
+import { handedSockets, noSocketHanded } from "@cawco/core/socket-activation";
 import { applyRelayPeer, listenInherited } from "./inherited-relay.ts";
 import { publicOrigin } from "./public-origin.ts";
-import sockets from "./socket-activation.ts";
 
 /** The binary build's `define` (scripts/build-binary.ts): a boolean in that build alone. */
 declare const __CAWCO_RELEASE__: boolean | undefined;
@@ -528,9 +528,9 @@ server.on("upgrade", onUpgrade);
  */
 function collectWanted(name: string): number[] {
   try {
-    return sockets.collect(name);
+    return handedSockets(name);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+    if (!noSocketHanded(error)) {
       throw error;
     }
     console.warn(
@@ -544,7 +544,7 @@ function collectWanted(name: string): number[] {
 // `dashboardSockets`): where the network reaches it, required, and the
 // loopback addresses that one does not answer, wanted.
 const fds = [
-  ...sockets.collect("dashboard"),
+  ...handedSockets("dashboard"),
   ...collectWanted("dashboard-local"),
 ];
 const ready = () => {

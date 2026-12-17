@@ -22,6 +22,8 @@ import {
   type RestartReadiness,
 } from "@cawco/core/binary-updates";
 import { QUIET_MS } from "@cawco/core/bounded";
+import { Effect, Schedule } from "effect";
+import { runFork } from "./daemon-runtime";
 
 const holds = new Map<symbol, { id: string; reason: RestartHoldReason }>();
 
@@ -83,6 +85,76 @@ export function fenced(): boolean {
   }
   return fences.size > 0;
 }
+
+/**
+ * How often a call held behind a fence looks whether it still stands. Ours: a
+ * fence falls on a timer ({@link QUIET_MS} after its last raise) or by its
+ * owner's word, and a quarter second is too little to see beside a tool
+ * call's own seconds.
+ */
+const FENCE_LOOK_MS = 250;
+
+/** One call held behind the fence: settled `true` as it falls, `false` past its deadline. */
+interface Held {
+  deadline: number;
+  settle: (open: boolean) => void;
+}
+
+/** The calls held behind the fence, in the order they came. */
+const held: Held[] = [];
+
+/** One look: every held call whose deadline passed is let go `false`, and all of them `true`, in the order they came, once no fence stands. */
+const look = (): void => {
+  const open = !fenced();
+  const now = Date.now();
+  for (const one of [...held]) {
+    if (open || now >= one.deadline) {
+      held.splice(held.indexOf(one), 1);
+      one.settle(open);
+    }
+  }
+};
+
+/**
+ * Work a restart would cut, held while any fence stands rather than refused:
+ * true once none stands, so it starts here; false when `deadline` (epoch ms)
+ * passes first. Held calls are let go in the order they came, so work that
+ * keeps its order in a lane (a directory's commands) keeps it. Work still
+ * held when this process ends for the restart is the next agent's to start
+ * (mcp-resume.ts, the hub's send again of what it asked, session.ts
+ * `dispatch`). Rejects when `stopped` aborts: the caller went away.
+ */
+export const throughFence = (
+  deadline: number,
+  stopped?: AbortSignal
+): Promise<boolean> => {
+  if (!fenced()) {
+    return Promise.resolve(true);
+  }
+  return new Promise<boolean>((resolve, reject) => {
+    const one: Held = { deadline, settle: resolve };
+    held.push(one);
+    stopped?.addEventListener(
+      "abort",
+      () => {
+        const at = held.indexOf(one);
+        if (at >= 0) {
+          held.splice(at, 1);
+          reject(stopped.reason);
+        }
+      },
+      { once: true }
+    );
+    if (held.length === 1) {
+      runFork(
+        Effect.repeat(Effect.sync(look), {
+          schedule: Schedule.spaced(FENCE_LOOK_MS),
+          until: () => held.length === 0,
+        })
+      );
+    }
+  });
+};
 
 /**
  * What the supervisor alone can see: custody still being taken over, starts

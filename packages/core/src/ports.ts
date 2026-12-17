@@ -17,7 +17,10 @@ import { CAWCO_ENV, readEnv } from "./cawco-env";
  * A running session's config names the port it was launched on: one on
  * another port is relaunched at rest (core harness.ts `GATEWAY_RELAUNCH`).
  */
-const CAWCO_MCP_DEFAULT_PORT = 14_060;
+export const CAWCO_MCP_DEFAULT_PORT = 14_060;
+
+/** The gateway's listening socket as its service manager names it (`FileDescriptorName=`, the plist's `Sockets` key; agent gateway-socket.ts). */
+export const GATEWAY_SOCKET = "gateway";
 
 export const CAWCO_HUB_PORT = 3456;
 

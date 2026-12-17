@@ -24,7 +24,10 @@
  */
 
 import { createHash } from "node:crypto";
-import { TOOL_CALL_KEY_HEADER } from "@cawco/core/binary-updates";
+import {
+  RESTART_HOLD_MS,
+  TOOL_CALL_KEY_HEADER,
+} from "@cawco/core/binary-updates";
 import { joinedBytes } from "@cawco/core/bounded";
 import { isRecord } from "@cawco/core/is-record";
 import {
@@ -41,13 +44,16 @@ import type { HubLifetimeShape } from "./lifetime";
 import { HubLifetime } from "./lifetime";
 
 /**
- * How long an answered key is kept. Ours: a gateway sends a call again only
- * while the hub is away, for at most 90 s from the drop (agent hub-away.ts
- * `HUB_AWAY_BOUND_MS`); ten minutes is that with room, a hub restart's
+ * How long an answered key is kept. A gateway sends a call again while the
+ * hub is away, for at most 90 s from the drop (agent hub-away.ts
+ * `HUB_AWAY_BOUND_MS`), and the next agent sends again a call its last
+ * process held or relayed as it ended, at most {@link RESTART_HOLD_MS} after
+ * the call was made (agent mcp-resume.ts). Twice the longer of the two, so a
+ * key sent again is always one still kept: ten minutes, a hub restart's
  * outage (30.5 s measured on 2026-10-09) inside it.
  */
-// @limit measured: past the 90 s a tool call waits while the hub is away (HUB_AWAY_BOUND_MS) and a hub restart's 30.5 s outage, measured 2026-10-09
-const TOOL_CALL_KEY_KEPT_MS = 10 * 60_000;
+// @limit measured: past the 90 s a tool call waits while the hub is away (HUB_AWAY_BOUND_MS) and a hub restart's 30.5 s outage, measured 2026-10-09; twice the agent's restart hold (RESTART_HOLD_MS)
+const TOOL_CALL_KEY_KEPT_MS = 2 * RESTART_HOLD_MS;
 /** How often what is past {@link TOOL_CALL_KEY_KEPT_MS} goes. */
 const PRUNE_EVERY_MS = 60_000;
 

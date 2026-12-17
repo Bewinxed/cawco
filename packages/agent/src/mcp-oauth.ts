@@ -1,5 +1,5 @@
 import {
-  AGENT_RESTARTING,
+  RESTART_HOLD_MS,
   RESUMABLE_CAWCO_TOOLS,
   TOOL_CALL_KEY_HEADER,
 } from "@cawco/core/binary-updates";
@@ -9,15 +9,34 @@ import { mcpGatewayPort } from "@cawco/core/ports";
 import { HOP_BY_HOP_HEADERS } from "@cawco/core/preview/hop-headers";
 import { shortId } from "@cawco/core/short-id";
 import { mcpGateWords } from "@cawco/core/words/mcp-gate";
+import { restartHoldWords } from "@cawco/core/words/restart-hold";
 import { Effect, Layer } from "effect";
 import type { BrowserPorts } from "./browser/browsers";
 import { DaemonLinks } from "./daemon-links";
 import { harnessMcpUrl } from "./delegation";
+import {
+  type GatewayListener,
+  handedGateway,
+  serveHanded,
+} from "./gateway-socket";
 import { HUB_AWAY_BOUND_MS, throughHubAway } from "./hub-away";
 import { PROOF_HEADER, proofHeaders } from "./hub-proof";
 import { fieldOf } from "./json-field";
 import { GATE_PATH, GATE_TOKEN_HEADER } from "./mcp-gate";
 import { type GateTarget, HOSTED_PATH, mcpHost, serve } from "./mcp-host";
+import {
+  answeredNow,
+  callerOf,
+  callToken,
+  carriedAnswer,
+  type HeldCall,
+  idOfToken,
+  type JsonRpcId,
+  keepCall,
+  keptCall,
+  notCarried,
+  pruneHeldCalls,
+} from "./mcp-resume";
 import { freshen as freshenAccount } from "./provider-accounts";
 import { fromPromise } from "./rejected";
 import {
@@ -28,6 +47,7 @@ import {
   renewFence,
   restartReadiness,
   type SupervisorHolds,
+  throughFence,
 } from "./restart";
 
 /** The fence `cawco service restart agent` holds on this agent ({@link restartRoute}). */
@@ -133,7 +153,8 @@ function throughDrops(
 async function relayMcp(
   request: Request,
   body: ArrayBuffer | undefined,
-  hubUrl: () => string
+  hubUrl: () => string,
+  key?: string
 ): Promise<Response> {
   const incoming = new URL(request.url);
   if (incoming.hostname !== "127.0.0.1") {
@@ -155,10 +176,16 @@ async function relayMcp(
   // proof rides each call (hub hub-auth.ts `tool` routes), and a caller's
   // own copy of the header never passes.
   headers.delete(PROOF_HEADER);
+  // A tool call's key: the one it is held under (mcp-resume.ts), else the
+  // caller's own, which it sends again with the call (pi's door,
+  // delegation.ts `callDelegationTool`), else a new one. The hub keeps a key
+  // with the caller's credential and route (hub tool-call-keys.ts), so a
+  // caller's key meets only its own calls.
+  const callerKey = request.headers.get(TOOL_CALL_KEY_HEADER);
   headers.delete(TOOL_CALL_KEY_HEADER);
   const keyed = toolCall(incoming.pathname, request.method, body);
   if (keyed) {
-    headers.set(TOOL_CALL_KEY_HEADER, crypto.randomUUID());
+    headers.set(TOOL_CALL_KEY_HEADER, key ?? callerKey ?? crypto.randomUUID());
   }
   const tryOnce = async (): Promise<Response> => {
     const hub = new URL(hubUrl());
@@ -334,25 +361,144 @@ function holdingUntilEnd(response: Response, release: () => void): Response {
   );
 }
 
+/** The hold's bound in whole minutes, as its words say it. */
+const HOLD_MINUTES = Math.round(RESTART_HOLD_MS / 60_000);
+
 /**
- * The refusal a raised fence gives a call a restart would cut: 503, with the
- * reason in words, and for an MCP request a JSON-RPC error under its own id so
- * the harness can hand the words to its model.
+ * The answer to a call a restart would cut, held behind the restart's fence
+ * past {@link RESTART_HOLD_MS}: 503, never started, and for an MCP request a
+ * JSON-RPC error under its own id so the harness hands the words to its model.
  */
 function notStarted(body: ArrayBuffer | undefined): Response {
   const message = body ? parsed(body) : undefined;
   const id = fieldOf(message, "id");
+  const words = restartHoldWords.outlasted(HOLD_MINUTES);
   return Response.json(
     id === undefined
-      ? { error: AGENT_RESTARTING, started: false }
-      : {
-          jsonrpc: "2.0",
-          id,
-          error: { code: -32_000, message: AGENT_RESTARTING },
-        },
-    { status: 503, headers: { "Retry-After": "60" } }
+      ? { error: words, started: false }
+      : { jsonrpc: "2.0", id, error: { code: -32_000, message: words } },
+    { status: 503 }
   );
 }
+
+/**
+ * A call a restart would cut, held while a restart's fence stands (restart.ts
+ * `throughFence`) until {@link RESTART_HOLD_MS} after `since`, then run under a
+ * hold of the restart while its answer streams. A call still held when the
+ * bound passes is answered {@link notStarted}.
+ */
+async function heldThroughFence(
+  what: string,
+  since: number,
+  body: ArrayBuffer | undefined,
+  stopped: AbortSignal,
+  run: () => Promise<Response>
+): Promise<Response> {
+  if (!(await throughFence(since + RESTART_HOLD_MS, stopped))) {
+    return notStarted(body);
+  }
+  const release = holdRestart(
+    "tool-call",
+    `${what}#${shortId(crypto.randomUUID())}`
+  );
+  try {
+    return holdingUntilEnd(await run(), release);
+  } catch (error) {
+    release();
+    throw error;
+  }
+}
+
+/** CawCo's own MCP server on the gateway: the route whose tool calls are carried through a restart (mcp-resume.ts). */
+const CAWCO_MCP_PATH = "/mcp/cawco";
+
+/** The JSON-RPC id of a lone `tools/call` request; undefined for anything else (a notification, a batch, another method). */
+const loneToolCall = (body: ArrayBuffer | undefined): JsonRpcId | undefined => {
+  const message = body ? parsed(body) : undefined;
+  const id = fieldOf(message, "id");
+  return fieldOf(message, "method") === "tools/call" &&
+    (typeof id === "string" || typeof id === "number")
+    ? id
+    : undefined;
+};
+
+/**
+ * A kept call on its way to the hub, from the gateway that took it or the
+ * next one: held behind a restart's fence when a restart would cut it
+ * ({@link heldCall}), sent under its own key.
+ */
+const carryCall = (
+  request: Request,
+  body: ArrayBuffer,
+  call: HeldCall,
+  hubUrl: () => string
+): Promise<Response> => {
+  const relay = () => relayMcp(request, body, hubUrl, call.key);
+  const held = heldCall(new URL(request.url).pathname, body);
+  return held === undefined
+    ? relay()
+    : heldThroughFence(held, call.at, body, request.signal, relay);
+};
+
+/** A session's `tools/call` to CawCo's server, kept, then carried ({@link carryCall}) on a stream it can be asked for again by. */
+const keptToolCall = async (
+  request: Request,
+  body: ArrayBuffer,
+  id: JsonRpcId,
+  hubUrl: () => string
+): Promise<Response> => {
+  const url = new URL(request.url);
+  const token = callToken(id);
+  const call: HeldCall = {
+    key: crypto.randomUUID(),
+    route: `${url.pathname}${url.search}`,
+    body: new TextDecoder().decode(body),
+    caller: callerOf(request.headers),
+    at: Date.now(),
+  };
+  await keepCall(token, call);
+  return carriedAnswer(
+    token,
+    id,
+    () => carryCall(request, body, call, hubUrl),
+    request.signal
+  );
+};
+
+/**
+ * A harness asking again for a call whose stream it lost
+ * (`Last-Event-ID: <token>`): the call kept under the token carried on
+ * here, under its own key, so it runs once whichever agent sends it.
+ */
+const askedAgain = async (
+  request: Request,
+  token: string,
+  id: JsonRpcId,
+  hubUrl: () => string
+): Promise<Response> => {
+  const call = await keptCall(token);
+  const refused = notCarried(call, request.headers);
+  if (refused !== undefined || call === undefined) {
+    return answeredNow(id, refused ?? restartHoldWords.lost);
+  }
+  const headers = new Headers(request.headers);
+  headers.delete("last-event-id");
+  headers.set("content-type", "application/json");
+  headers.set("accept", "application/json, text/event-stream");
+  const body = new TextEncoder().encode(call.body).buffer as ArrayBuffer;
+  const again = new Request(new URL(call.route, request.url).href, {
+    method: "POST",
+    headers,
+    body,
+    signal: request.signal,
+  });
+  return carriedAnswer(
+    token,
+    id,
+    () => carryCall(again, body, call, hubUrl),
+    request.signal
+  );
+};
 
 /**
  * `cawco service restart agent` asks here, on this machine, what a restart
@@ -455,20 +601,32 @@ async function hostedRoute(
   if (call === undefined) {
     return answer(forward);
   }
-  if (fenced()) {
-    return notStarted(body);
-  }
-  const release = holdRestart(
-    "tool-call",
-    `${call}#${shortId(crypto.randomUUID())}`
+  return heldThroughFence(call, Date.now(), body, request.signal, () =>
+    answer(forward)
   );
-  try {
-    return holdingUntilEnd(await answer(forward), release);
-  } catch (error) {
-    release();
-    throw error;
-  }
 }
+
+/**
+ * A request to CawCo's own server that is carried through a restart
+ * (mcp-resume.ts): a lone `tools/call`, kept and answered on a stream it can
+ * be asked for again by, or a harness asking for one again by its token.
+ * Undefined for any other request, which is relayed as it is.
+ */
+const carriedCawcoCall = (
+  request: Request,
+  body: ArrayBuffer | undefined,
+  hubUrl: () => string
+): Promise<Response> | undefined => {
+  const token = request.headers.get("last-event-id");
+  const resumed = token ? idOfToken(token) : undefined;
+  if (request.method === "GET" && token && resumed !== undefined) {
+    return askedAgain(request, token, resumed, hubUrl);
+  }
+  const id = loneToolCall(body);
+  return request.method === "POST" && body && id !== undefined
+    ? keptToolCall(request, body, id, hubUrl)
+    : undefined;
+};
 
 /** The headers a gate's relayed request goes on with: the caller's own, less its gate token and the connection's, with the server's over them. */
 const relayedHeaders = (
@@ -716,6 +874,8 @@ const startMcpGateway = async (hubUrl: () => string, gateway: Gateway) => {
   // and the set it served is served from now, before the first sync.
   await mcpHost.sweep();
   mcpHost.restore();
+  // Calls an agent before this one kept and nobody asked for again in time.
+  await pruneHeldCalls();
   // The one setting every session's config names too: a different port on a
   // live machine leaves its running sessions dialling the old one.
   const port = mcpGatewayPort();
@@ -744,25 +904,36 @@ const startMcpGateway = async (hubUrl: () => string, gateway: Gateway) => {
       const body = ["GET", "HEAD"].includes(request.method)
         ? undefined
         : await request.arrayBuffer();
+      const carried =
+        url.pathname === CAWCO_MCP_PATH
+          ? carriedCawcoCall(request, body, hubUrl)
+          : undefined;
+      if (carried) {
+        return await carried;
+      }
       const call = heldCall(url.pathname, body);
       if (call === undefined) {
         return await relayMcp(request, body, hubUrl);
       }
-      if (fenced()) {
-        return notStarted(body);
-      }
-      const release = holdRestart(
-        "tool-call",
-        `${call}#${shortId(crypto.randomUUID())}`
+      return await heldThroughFence(
+        call,
+        Date.now(),
+        body,
+        request.signal,
+        () => relayMcp(request, body, hubUrl)
       );
-      try {
-        return holdingUntilEnd(await relayMcp(request, body, hubUrl), release);
-      } catch (error) {
-        release();
-        throw error;
-      }
     };
-    const server = Bun.serve({
+    // The port its service manager holds across this agent's restarts
+    // (gateway-socket.ts), else bound here.
+    const handed = handedGateway();
+    if (handed) {
+      const listener = await serveHanded(handed, route);
+      console.info(
+        `[gateway] MCP gateway serving on 127.0.0.1:${port}, on the socket its service manager holds (fd ${handed.join(", ")})`
+      );
+      return listener;
+    }
+    const server: GatewayListener = Bun.serve({
       hostname: "127.0.0.1",
       port,
       idleTimeout: 0,

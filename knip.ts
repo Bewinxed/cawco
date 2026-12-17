@@ -223,7 +223,7 @@ export default {
         // Loaded in place of agent harnesses/index.ts by the test builds: scripts/build-binary.ts.
         "scripts/binary/test-harnesses.ts",
         // Each bundled by `bun build` and run on the rig's machines: scripts/binary/e2e-test.sh machine_helpers.
-        "scripts/binary/e2e-{start-session,stop-session,during-install,db-rows}.ts",
+        "scripts/binary/e2e-{start-session,stop-session,during-install,call-during-install,db-rows}.ts",
         // scripts/binary/e2e-test.sh
         "scripts/binary/e2e-fixture.ts",
         // scripts/binary/smoke-test.sh
@@ -283,8 +283,6 @@ export default {
         "@earendil-works/pi-tui",
         // tsconfig.paths.json:48 and bunfig.toml:1-3 (vaul-svelte, huntabyte/vaul-svelte#130)
         "bits-ui",
-        // apps/apple/scripts/icons.ts imports it, outside the project above while apps/apple is on hold.
-        "zod",
         // No root file imports it: the root copy is there for its guide and source, node_modules/effect/AGENTS.md and node_modules/effect/src, which CLAUDE.md's "Learning more about Effect" sends agents to (.claude/skills/effect-ts/SKILL.md, step 1).
         "effect",
       ],
