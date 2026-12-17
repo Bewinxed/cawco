@@ -80,7 +80,7 @@
   import { connect } from "./connect/installs.svelte";
   import { continuing } from "./continue.svelte";
   import DeskRail from "./DeskRail.svelte";
-  import EdgePull from "./EdgePull.svelte";
+  import { edgePull } from "./edge-pull";
   import { findIn } from "./find/conversation-find.svelte";
   import HubBand from "./HubBand.svelte";
   import { peekBeside } from "./home/peek.svelte";
@@ -99,7 +99,6 @@
   import NewSessionPopover from "./spawn/NewSessionPopover.svelte";
   import { newSession, spawning } from "./spawn/new-session.svelte";
   import { projectsStore } from "./stores/projects.svelte";
-  import { tallestComposer } from "./transcript/composer-presence.svelte";
   import { composerBindings } from "./workspace/composer-dock.svelte";
   import { fullSize } from "./workspace/full-size.svelte";
   import PaneTabs from "./workspace/PaneTabs.svelte";
@@ -2044,29 +2043,12 @@
         data-under-drawer={underSides?.drawer || undefined}
         data-under-upright={underSides?.upright || undefined}
         bind:this={mainBox}
-      >
-        {#if railed === false}
-          <!-- The screen's left edge, where a finger pulls the sidebar out,
-             and its right edge, where one pulls the conversation's own pane
-             up (its Preview, Changes and Files), the same gesture mirrored. -->
-          <EdgePull
-            composer={tallestComposer()}
-            onpull={() => {
+        {@attach railed === false
+          ? edgePull(() => {
               railOpen = true;
-            }}
-            side="left"
-          />
-          {#if paneInFront && !paneInFront.open}
-            <EdgePull
-              composer={tallestComposer()}
-              onpull={() => {
-                paneInFront?.toggle();
-              }}
-              side="right"
-            />
-          {/if}
-        {/if}
-
+            })
+          : undefined}
+      >
         <!-- The hub connection's band (HubBand): a row under the bar (over it
            under the drawer's line) that moves the page down, never over it.
            A conversation in front says the hub's drops itself

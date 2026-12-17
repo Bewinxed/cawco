@@ -199,8 +199,7 @@
   --layer-leaving: calc(var(--layer-bar) - 40);
   /* the hub's band over the column (HubBand); */
   --layer-band: calc(var(--layer-bar) - 30);
-  /* the swipe edge and a canvas stage standing in the pane (EdgePull,
-     CanvasStages); */
+  /* a canvas stage standing in the pane (CanvasStages); */
   --layer-stage: calc(var(--layer-bar) - 20);
   /* a pane's dock over its scroll: the composer, the decision page's and a
      project's composer, the view bar (Composer, DecisionPage,
@@ -2847,10 +2846,6 @@
   --spacing-reserved: calc(var(--composer-top) + var(--spacing-items));
   /* cawco/Shell.svelte, cawco/project/ProjectPage.svelte, components/ui/dialog/dialog-content.svelte, components/ui/drawer/drawer-content.svelte */
   --spacing-safe-bottom: var(--safe-bottom);
-  /* cawco/EdgePull.svelte: the swipe strip's foot, over the composer standing at the screen's foot (`--composer-standing`, its reported height) */
-  --spacing-edge-pull-foot: calc(
-    var(--float-foot) + var(--composer-standing, 0px)
-  );
   /* cawco/ScreenEdges.svelte */
   --spacing-edge-bottom: max(
     var(--spacing-icon-16),

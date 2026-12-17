@@ -35,6 +35,7 @@
 
 import { flushSync } from "svelte";
 import { frameObserver } from "#lib/platform/frame-observer.js";
+import { spokenFor } from "#lib/platform/motion/side-drag.js";
 import {
   integrate,
   spring as play,
@@ -538,7 +539,8 @@ export function createSwipe(
         standDown();
         return;
       }
-      if (phase !== "idle" || event.touches.length !== 1) {
+      // One at the screen's edge is the sidebar's pull (edge-pull).
+      if (phase !== "idle" || event.touches.length !== 1 || spokenFor(event)) {
         return;
       }
       // A switch still waiting for its frame is made before the touch

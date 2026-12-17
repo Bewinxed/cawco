@@ -195,10 +195,9 @@
         /* A session row's end action (Peek, Archive): under a fine
            pointer it stands over the row's end, out of the flow, shown
            while the row is under the pointer or holds the focus, its hover
-           the hover fill by day and the plain fill at night; it slides
-           with the row under a swipe and back at the exit's pace. */
+           the hover fill by day and the plain fill at night. */
         "session-row":
-          "me-items can-hover:absolute can-hover:inset-y-0 can-hover:end-session-action-end can-hover:my-auto can-hover:me-0 can-hover:opacity-0 group-hover/session-row:opacity-100 can-hover:group-focus-within/session-row:opacity-100 transition-control-slide group-data-swiping/session-row:translate-x-(--swipe-x) group-data-swiping/session-row:transition-none light:[--control-hover:var(--color-ui-2)]",
+          "me-items can-hover:absolute can-hover:inset-y-0 can-hover:end-session-action-end can-hover:my-auto can-hover:me-0 can-hover:opacity-0 group-hover/session-row:opacity-100 can-hover:group-focus-within/session-row:opacity-100 transition-control light:[--control-hover:var(--color-ui-2)]",
         "row-reach":
           "can-hover:opacity-0 can-hover:transition-[opacity] can-hover:duration-(--duration-fast) can-hover:ease-out can-hover:group-focus-within/row:not-disabled:opacity-100 can-hover:group-hover/row:not-disabled:opacity-100",
       },
