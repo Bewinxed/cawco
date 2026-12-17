@@ -32,7 +32,7 @@ export function popOut(
   }
   const styles = getComputedStyle(node);
   const scale = Number.parseFloat(styles.getPropertyValue("--pop-scale"));
-  const rise = Number.parseFloat(styles.getPropertyValue("--spacing-space-2"));
+  const rise = Number.parseFloat(styles.getPropertyValue("--spacing-items"));
   const [x, y] = TOWARD[side];
   return {
     duration: dur("--duration-base"),

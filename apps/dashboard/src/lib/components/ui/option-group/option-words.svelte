@@ -69,7 +69,7 @@
 
 {#snippet said()}
   {#if line || cost || builds}
-    <span class="flex min-w-0 flex-col gap-space-1" id="{id}-said">
+    <span class="flex min-w-0 flex-col gap-inside" id="{id}-said">
       {#if line}
         <span class="type-body text-pretty wrap-anywhere text-tx-2">{line}</span
         >
@@ -88,9 +88,7 @@
 {/snippet}
 
 {#snippet name()}
-  <span
-    class="flex min-w-0 flex-wrap items-baseline gap-x-space-2 gap-y-space-1"
-  >
+  <span class="flex min-w-0 flex-wrap items-baseline gap-x-items gap-y-inside">
     <span class="min-w-0 type-label text-pretty wrap-anywhere" id="{id}-label"
       >{label}</span
     >
@@ -106,7 +104,7 @@
   {@render name()}
   {@render said()}
 {:else}
-  <span class="flex min-w-0 flex-col gap-space-1">
+  <span class="flex min-w-0 flex-col gap-inside">
     {@render name()}
     {@render said()}
   </span>

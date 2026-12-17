@@ -3,7 +3,7 @@
   import { tv } from "#lib/utils.js";
 
   const sidebarMenuButtonVariants = tv({
-    base: "peer/menu-button group/menu-button mark-line focus-fill press-tint flex select-none items-center overflow-hidden rounded-sm py-space-2 text-left type-body transition-[width,height,padding,color,background-color] duration-(--duration-base) ease-out hover:text-tx active:text-tx disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-active:text-tx shows-layer:hover:text-tx [&>span:last-child:not([data-box])]:min-w-0 [&>span:last-child:not([data-box])]:overflow-clip [&>span:last-child:not([data-box])]:text-ellipsis [&>span:last-child:not([data-box])]:whitespace-nowrap [&>svg]:size-icon-16 [&>svg]:shrink-0 [&>svg]:text-tx-2",
+    base: "peer/menu-button group/menu-button mark-line focus-fill press-tint flex select-none items-center overflow-hidden rounded-sm py-items text-left type-body transition-[width,height,padding,color,background-color] duration-(--duration-base) ease-out hover:text-tx active:text-tx disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-active:text-tx shows-layer:hover:text-tx [&>span:last-child:not([data-box])]:min-w-0 [&>span:last-child:not([data-box])]:overflow-clip [&>span:last-child:not([data-box])]:text-ellipsis [&>span:last-child:not([data-box])]:whitespace-nowrap [&>svg]:size-icon-16 [&>svg]:shrink-0 [&>svg]:text-tx-2",
     variants: {
       variant: {
         default: "hover:text-tx",
@@ -11,8 +11,8 @@
       },
       size: {
         default: "h-row type-body",
-        sm: "h-space-8 type-meta",
-        lg: "h-14 px-space-3 type-label",
+        sm: "h-8 type-meta",
+        lg: "h-14 px-items type-label",
       },
       /** The rail's own rows: a destination in the nav band (body type, the
           nav row's height, 44px under a finger), a project in the list (a
@@ -22,7 +22,7 @@
           on; the touch floor tall under a finger), and the avatar: a 30px square that pads nothing, its touch
           area reaching 44px past its box (The 44 Touch Rule). */
       row: {
-        nav: "row-inset min-h-control-sm gap-inside type-body coarse:min-h-control-lg [&>:is(svg,img)]:mark-room",
+        nav: "row-inset min-h-control-sm mark-inside type-body coarse:min-h-control-lg",
         list: "row-inset h-control-sm gap-inside py-0 coarse:h-control-lg [&>:is(svg,img,.tree-mark)]:mark-room",
         avatar:
           "hitbox pointer-coarse:hitbox:touch-area size-control-sm justify-center overflow-visible p-0",

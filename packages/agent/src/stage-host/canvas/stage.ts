@@ -224,7 +224,7 @@ const REST_MS = 600;
 /** The longest a sweep of the canvas's other states files waits for the page to go idle, ms: a page never idle still sweeps them. */
 const IDLE_MOST_MS = 2000;
 /** The page's gutter round the drawing (the panel's stage head's inset). */
-const GUTTER = "--spacing-space-4";
+const GUTTER = "--spacing-groups";
 /** The gutter the page keeps beside the drawing now (page-style.ts): {@link GUTTER}'s, or less where the window lacks the room. */
 const STAGE_GUTTER_VAR = "--stage-gutter";
 /** The drawing's ground, which the page paints round it (page-style.ts). */
@@ -246,7 +246,7 @@ const SCREEN_CLASS = "cawco-stage-screen";
 /** How long the drawing holds still before the guides read it again. Ours: past a frame's burst of records, short of a person's notice. */
 const GUIDES_QUIET_MS = 120;
 /** The gap between the kept drawing and the compared one where the two stand side by side. */
-const BESIDE_GAP = "--spacing-space-6";
+const BESIDE_GAP = "--spacing-groups";
 /**
  * How long after Compare turns on (or turns to another state) each read of
  * the differences brings the first ring into view: the first read stands
@@ -1981,7 +1981,7 @@ export function bootStage(
   const scrolling = (): ScrollBehavior => (moving() ? "smooth" : "instant");
 
   /** How far a change ring stands outside the box it rings, px: its offset and its 2px width. */
-  const ringOut = () => tokenPx("--spacing-space-1") + 2;
+  const ringOut = () => tokenPx("--spacing-inside") + 2;
 
   /** How far to scroll to stand `start`–`end` whole in a view `size` long by the least it takes; from its start where it can't stand whole. */
   const leastTo = (start: number, end: number, size: number): number => {

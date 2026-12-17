@@ -12,7 +12,7 @@
   }: CommandPrimitive.InputProps = $props();
 </script>
 
-<div class="p-space-1 pb-0" data-slot="command-input-wrapper">
+<div class="px-inside pb-inside pb-0" data-slot="command-input-wrapper">
   <InputGroup.Root>
     <CommandPrimitive.Input
       class={cn(

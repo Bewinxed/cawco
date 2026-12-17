@@ -44,15 +44,15 @@
     theme.match(new RegExp(`--layer-${token}:\\s*([^;]+);`, "u"))?.[1]?.trim();
 </script>
 
-<div class="flex flex-col gap-space-6">
-  <figure class="flex min-w-0 flex-col gap-space-2">
+<div class="flex flex-col gap-groups">
+  <figure class="flex min-w-0 flex-col gap-items">
     <figcaption class="text-tx-2 type-meta">Layers, back to front</figcaption>
     <!-- A plane is no wider than the box less how far the front plane is
          moved in (`--plane-reach`), so the front one ends inside the box
          on a phone too. -->
     <div
       class="relative isolate grid h-72"
-      style:--plane-reach={`calc(${LAYERS.length - 1} * var(--spacing-space-8))`}
+      style:--plane-reach={`calc(${LAYERS.length - 1} * var(--spacing) * 8)`}
     >
       {#each LAYERS as layer, index (layer.token)}
         <div
@@ -60,12 +60,12 @@
             elevatedVariants({
               look: "float",
               class:
-                "col-start-1 row-start-1 h-28 w-64 max-w-plane-room translate-x-(--plane-x) translate-y-(--plane-y) p-space-3",
+                "col-start-1 row-start-1 h-28 w-64 max-w-plane-room translate-x-(--plane-x) translate-y-(--plane-y) p-inset",
             }),
             layer.z,
           ]}
-          style:--plane-x={`calc(${LAYERS.length - 1 - index} * var(--spacing-space-8))`}
-          style:--plane-y={`calc(${LAYERS.length - 1 - index} * (var(--spacing-space-8) + var(--spacing-space-4)))`}
+          style:--plane-x={`calc(${LAYERS.length - 1 - index} * var(--spacing) * 8)`}
+          style:--plane-y={`calc(${LAYERS.length - 1 - index} * (var(--spacing) * 8 + var(--spacing) * 4))`}
         >
           <p class="type-label">{layer.name}</p>
           <p class="text-tx-2 tabular-nums type-meta">
@@ -76,12 +76,12 @@
     </div>
   </figure>
 
-  <figure class="flex min-w-0 flex-col gap-space-2">
+  <figure class="flex min-w-0 flex-col gap-items">
     <figcaption class="text-tx-2 type-meta">
       Containers: the same rows in a box under 320px and over it. Under, the
       line below a row moves under its mark
     </figcaption>
-    <div class="flex flex-wrap items-start gap-space-4">
+    <div class="flex flex-wrap items-start gap-groups">
       <div class="w-72"><RowFrame withBelow /></div>
       <div class="w-96"><RowFrame withBelow /></div>
     </div>

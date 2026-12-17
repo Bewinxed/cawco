@@ -3,7 +3,7 @@
   import { tv } from "#lib/utils.js";
 
   const tabsVariants = tv({
-    base: "group/tabs flex gap-space-2 data-horizontal:flex-col",
+    base: "group/tabs flex gap-items data-horizontal:flex-col",
     variants: {
       layout: {
         /** Tabs whose chosen pane scrolls on its own (TabsContent's

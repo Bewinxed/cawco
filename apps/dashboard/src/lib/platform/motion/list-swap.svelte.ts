@@ -11,7 +11,7 @@
  *   they are out.
  * - The new rows mount at once, keyed `${gen}:${id}` so even a row in both
  *   lists enters as new, and come in from the side the choice moved toward
- *   (`ns-in-*`, --spacing-space-2 and a fade) over --duration-slow: the
+ *   (`ns-in-*`, 8px and a fade) over --duration-slow: the
  *   first as the old rows begin to leave, each next --duration-step later,
  *   capped at STAGGER_CAP. The two overlap, so no frame stands with
  *   neither list in it: as a relay, each new row waiting for the old row in
@@ -198,7 +198,7 @@ export class ListSwap<T> {
     rows.forEach((row, i) => {
       row.animate(
         [
-          { opacity: 0, transform: "translateX(var(--spacing-space-2))" },
+          { opacity: 0, transform: "translateX(var(--spacing-rise))" },
           { opacity: 1, transform: "none" },
         ],
         {

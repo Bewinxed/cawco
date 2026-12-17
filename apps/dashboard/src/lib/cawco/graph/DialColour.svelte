@@ -73,7 +73,7 @@
   <span
     aria-hidden="true"
     class={[
-      "checker grid size-space-6 grid-flow-col overflow-clip rounded-xs",
+      "checker grid size-6 grid-flow-col overflow-clip rounded-xs",
       edgeVariants({ rise: "flow" }),
     ]}
   >
@@ -139,7 +139,7 @@
   </Popover.Trigger>
 {/snippet}
 
-<div class="flex min-w-0 flex-col gap-space-1">
+<div class="flex min-w-0 flex-col gap-inside">
   {#if inline}
     <!-- The picker unfolds under the row, across the face (Dials). -->
     {@render field(toggle)}
@@ -154,7 +154,7 @@
       <Popover.Content
         align="start"
         customAnchor={frame}
-        gap="snug"
+        gap="items"
         side="bottom"
         width="narrow"
       >

@@ -314,7 +314,7 @@
   <!-- The undo glyph's slot after its chip, held whether or not the value
        changed (as the Controls face holds its column), so no chip moves or
        wraps to another line as the glyph comes and goes. -->
-  <span class="flex w-space-6 flex-none items-center justify-center">
+  <span class="flex w-6 flex-none items-center justify-center">
     {#if resets[key]}
       {@const said = resets[key]}
       <Tip label={said}>
@@ -361,14 +361,14 @@
 
 <section
   aria-label={name}
-  class="flex min-w-0 flex-wrap items-center gap-x-space-3 gap-y-space-2 hit-gap-x-space-3 coarse:gap-y-space-4 coarse:hit-gap-y-space-4"
+  class="flex min-w-0 flex-wrap items-center gap-x-items gap-y-items hit-gap-x-items coarse:gap-y-groups coarse:hit-gap-y-groups"
   data-slot="clip-settings"
 >
   <!-- Delay -->
-  <span class="inline-flex max-w-full min-w-0 items-center gap-space-1">
+  <span class="inline-flex max-w-full min-w-0 items-center gap-inside">
     <Popover.Root bind:open={delayOpen.open}>
       {@render chip(words.delay, words.ms(figure(delay)), "start", null)}
-      <Popover.Content align="start" pad="inset">
+      <Popover.Content align="start">
         <InputGroup.Root class="w-42">
           <InputGroup.Addon>
             <InputGroup.Button
@@ -408,7 +408,7 @@
   </span>
 
   <!-- Length -->
-  <span class="inline-flex max-w-full min-w-0 items-center gap-space-1">
+  <span class="inline-flex max-w-full min-w-0 items-center gap-inside">
     <Popover.Root bind:open={lengthOpen.open}>
       {@render chip(words.length, lengthShown, "length", null)}
       <Popover.Content
@@ -417,6 +417,7 @@
         height="capped"
         onOpenAutoFocus={toChosen(() => lengthList)}
         overflow="scroll"
+        pad="rows"
         width="narrow"
       >
         <ChoiceList
@@ -438,7 +439,7 @@
         <!-- A length of his own: off the design system's durations, which
              the agent reads as his own number to name. -->
         <label
-          class="flex min-w-0 items-center gap-space-2 border-t border-ui px-space-3 pt-space-2 pb-space-1"
+          class="flex min-w-0 items-center gap-items border-t border-ui px-inset pt-items pb-inside"
         >
           <span class="min-w-0 flex-1 type-label text-tx-2"
             >{words.ownLength}</span
@@ -465,7 +466,7 @@
   </span>
 
   <!-- Curve -->
-  <span class="inline-flex max-w-full min-w-0 items-center gap-space-1">
+  <span class="inline-flex max-w-full min-w-0 items-center gap-inside">
     <Popover.Root bind:open={curveOpen.open}>
       {@render chip(
         words.curve,
@@ -479,6 +480,7 @@
         height="available"
         onOpenAutoFocus={toChosen(() => curveList)}
         overflow="scroll"
+        pad="rows"
         width="narrow"
       >
         <CurveChoices
@@ -530,12 +532,12 @@
 
   {#if values.length > 0}
     <!-- Values: what it runs between, each end typed. -->
-    <span class="inline-flex max-w-full min-w-0 items-center gap-space-1">
+    <span class="inline-flex max-w-full min-w-0 items-center gap-inside">
       <Popover.Root bind:open={valuesOpen.open}>
         {@render chip(words.values, valuesShown, "values", null)}
-        <Popover.Content align="start" pad="inset" width="wide">
+        <Popover.Content align="start" width="wide">
           <div
-            class="grid min-w-0 grid-cols-(--cols) items-center gap-x-space-2 gap-y-space-2"
+            class="grid min-w-0 grid-cols-(--cols) items-center gap-x-items gap-y-items"
             style:--cols="minmax(0, auto) minmax(0, 1fr) auto minmax(0, 1fr)"
           >
             {#each values as one (one.property)}
@@ -577,7 +579,7 @@
   {/if}
 
   <!-- Repeats: once, round again, or back and forth. -->
-  <span class="inline-flex max-w-full min-w-0 items-center gap-space-1">
+  <span class="inline-flex max-w-full min-w-0 items-center gap-inside">
     <Popover.Root bind:open={repeatOpen.open}>
       {@render chip(
         words.clipRepeat,
@@ -589,6 +591,7 @@
         align="start"
         gap="none"
         onOpenAutoFocus={toChosen(() => repeatList)}
+        pad="rows"
         width="narrow"
       >
         <ChoiceList

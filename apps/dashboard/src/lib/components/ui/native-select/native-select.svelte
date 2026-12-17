@@ -53,7 +53,7 @@
   data-slot="native-select-wrapper"
 >
   <select
-    class="h-control-md w-full focus-visible:outline-off min-w-0 overflow-hidden text-ellipsis whitespace-nowrap select-none appearance-none rounded-sm bg-transparent pe-field-glyph-end ps-space-3 type-body coarse:text-input-floor text-tx [--select-h:var(--spacing-control-md)] select-reach selection:bg-accent selection:text-on-accent placeholder:text-tx-2 disabled:pointer-events-none disabled:cursor-not-allowed coarse:mt-select-reach coarse:mb-select-reach coarse:h-select-drawn-h"
+    class="h-control-md w-full focus-visible:outline-off min-w-0 overflow-hidden text-ellipsis whitespace-nowrap select-none appearance-none rounded-sm bg-transparent pe-field-glyph-end ps-inset type-body coarse:text-input-floor text-tx [--select-h:var(--spacing-control-md)] select-reach selection:bg-accent selection:text-on-accent placeholder:text-tx-2 disabled:pointer-events-none disabled:cursor-not-allowed coarse:mt-select-reach coarse:mb-select-reach coarse:h-select-drawn-h"
     data-slot="native-select"
     bind:this={ref}
     bind:value
@@ -63,7 +63,7 @@
   </select>
   <IconUnfold
     aria-hidden="true"
-    class="pointer-events-none absolute top-1/2 end-space-3 size-icon-16 -translate-y-1/2 select-none text-tx-2"
+    class="pointer-events-none absolute top-1/2 end-inset size-icon-16 -translate-y-1/2 select-none text-tx-2"
     data-slot="native-select-icon"
   />
 </div>

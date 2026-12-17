@@ -17,7 +17,7 @@
      last baseline. -->
 <div
   class={cn(
-    "col-start-2 -col-end-1 row-start-3 mt-space-3 flex flex-wrap justify-end gap-space-2",
+    "col-start-2 -col-end-1 row-start-3 mt-items flex flex-wrap justify-end gap-items",
     className
   )}
   data-slot="alert-action"

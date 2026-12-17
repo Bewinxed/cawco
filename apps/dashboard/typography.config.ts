@@ -50,9 +50,9 @@ const FLUSH = { marginTop: "0", marginBottom: "0" };
  *   a title's size, the rest the body's, all in the medium weight, as
  *   emphasis is (no weight above 500, DESIGN.md); code and keys in the
  *   normal weight, a link in its words'.
- * - Rhythm: each block one gap (`space-3`) under the one before, a heading
- *   after a block a larger one (`space-4`); within a list each item one
- *   step (`space-1`) under the last, a list in an item likewise, and its
+ * - Rhythm: each block one gap (`items`) under the one before, a heading
+ *   after a block a larger one (`groups`); within a list each item one
+ *   step (`inside`) under the last, a list in an item likewise, and its
  *   paragraphs flush but for one gap between two. Every element's own
  *   margins are off, so these gaps are the only room between blocks. A
  *   setting that spaces its blocks closer says so on its root
@@ -86,7 +86,7 @@ const HOUSE = {
     fontSize: "var(--text-sm)",
     lineHeight: "var(--leading-sm)",
   },
-  "ol, ul": { ...FLUSH, paddingInlineStart: "var(--spacing-space-4)" },
+  "ol, ul": { ...FLUSH, paddingInlineStart: "var(--spacing-groups)" },
   li: FLUSH,
   "> ul > li p": FLUSH,
   "> ul > li > p:first-child": null,
@@ -94,16 +94,16 @@ const HOUSE = {
   "> ol > li > p:first-child": null,
   "> ol > li > p:last-child": null,
   "ul ul, ul ol, ol ul, ol ol": {
-    marginTop: "var(--spacing-space-1)",
+    marginTop: "var(--spacing-inside)",
     marginBottom: "0",
   },
-  "li + li": { marginTop: "var(--spacing-space-1)" },
-  "p + p": { marginTop: "var(--spacing-space-3)" },
+  "li + li": { marginTop: "var(--spacing-inside)" },
+  "p + p": { marginTop: "var(--spacing-items)" },
   "> :not(:first-child)": {
-    marginTop: "var(--prose-gap, var(--spacing-space-3))",
+    marginTop: "var(--prose-gap, var(--spacing-items))",
   },
   "> :is(h1, h2, h3, h4, h5, h6):not(:first-child)": {
-    marginTop: "var(--prose-heading-gap, var(--spacing-space-4))",
+    marginTop: "var(--prose-heading-gap, var(--spacing-groups))",
   },
 };
 

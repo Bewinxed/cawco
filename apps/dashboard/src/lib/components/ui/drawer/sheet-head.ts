@@ -16,7 +16,7 @@ import { tv } from "#lib/utils.js";
  */
 export const sheetHeadVariants = tv({
   slots: {
-    head: "flex flex-none items-center justify-between gap-space-2 pb-space-3",
+    head: "flex flex-none items-center justify-between gap-items pb-items",
     /* The title hangs from the head's top, and Close before it and the
        actions after it stand centred on the title's first line, as the
        dialog's Close does: a title that wraps runs on below them instead
@@ -24,7 +24,7 @@ export const sheetHeadVariants = tv({
     lead: "flex flex-none items-center self-start",
     title:
       "mt-head-title-drop min-w-0 self-start type-title text-balance text-tx",
-    trail: "flex flex-none items-center gap-space-2 self-start",
+    trail: "flex flex-none items-center gap-items self-start",
   },
 });
 

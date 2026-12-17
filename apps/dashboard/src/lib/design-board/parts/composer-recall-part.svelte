@@ -46,7 +46,7 @@
 </script>
 
 <PartFrame>
-  <figure class="flex min-w-0 flex-col gap-space-2">
+  <figure class="flex min-w-0 flex-col gap-items">
     <div
       class="level-pane relative h-110 min-w-0 overflow-clip ground-here contain-layout"
       {@attach recall}
@@ -64,7 +64,7 @@
         />
       </div>
     </div>
-    <figcaption class="text-tx-2 type-meta max-phone:ps-space-4">
+    <figcaption class="text-tx-2 type-meta max-phone:ps-inset">
       The recall wheel open
     </figcaption>
   </figure>

@@ -234,9 +234,7 @@
 </script>
 
 <!-- Hangs at the row's text column, like the fields well. -->
-<div
-  class="flex flex-col gap-space-2 mt-space-2 mb-space-3 ml-(--x-hang) min-w-0"
->
+<div class="flex flex-col gap-items mt-items mb-items ml-(--x-hang) min-w-0">
   {#if (writes && written !== undefined) || removes}
     <!-- Until the version it replaced is read, the diff's body stands as
          its skeleton. -->

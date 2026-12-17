@@ -89,7 +89,7 @@ import { tv } from "#lib/utils.js";
  *
  * `size` (setting chips): `regular`, or `compact` for the session card's
  * settings group (the session tabs' surface brief, Session card: "the four settings (model,
- * effort, permission, account) as one group of equal chips `--spacing-space-1`
+ * effort, permission, account) as one group of equal chips `4px`
  * apart"): a compact row's height at every width. Under a finger its 44px
  * is the `hitbox` area every setting chip carries, never a taller chip
  * (the row sets its gaps for it); on a phone its chevron is gone (an
@@ -105,14 +105,14 @@ export const chipVariants = tv({
   variants: {
     variant: {
       option:
-        "group/option control hitbox mark-box min-h-control-sm max-w-full items-start text-start hit-edge-hair mark-h-control-sm not-has-[[data-slot=lead]]:ps-space-2 pointer-coarse:hitbox:touch-area",
-      tray: "pointer-events-auto hitbox relative isolate mark-box h-row-compact touch-manipulation border-0 bg-transparent transition-[color] duration-(--duration-fast) ease-out select-none [--chip-lead:var(--spacing-icon-20)] [--tray-chip-wash:transparent] mark-h-row-compact touch-callout-none not-has-[[data-slot=lead]]:ps-space-2 before:absolute before:inset-0 before:-z-1 before:rounded-inherit before:lift before:[background-image:linear-gradient(var(--tray-chip-wash),var(--tray-chip-wash))] aria-pressed:[--tray-chip-wash:var(--color-ui-2)] motion-safe:transition-[color,transform] motion-safe:active:[transform:scale(var(--press-scale))] can-hover:hover:[--tray-chip-wash:var(--color-ui)] pointer-coarse:hitbox:touch-area",
+        "group/option control hitbox mark-box min-h-control-sm max-w-full items-start text-start hit-edge-hair mark-h-control-sm not-has-[[data-slot=lead]]:ps-items pointer-coarse:hitbox:touch-area",
+      tray: "pointer-events-auto hitbox relative isolate mark-box h-row-compact touch-manipulation border-0 bg-transparent transition-[color] duration-(--duration-fast) ease-out select-none [--chip-lead:var(--spacing-icon-20)] [--tray-chip-wash:transparent] mark-h-row-compact touch-callout-none not-has-[[data-slot=lead]]:ps-items before:absolute before:inset-0 before:-z-1 before:rounded-inherit before:lift before:[background-image:linear-gradient(var(--tray-chip-wash),var(--tray-chip-wash))] aria-pressed:[--tray-chip-wash:var(--color-ui-2)] motion-safe:transition-[color,transform] motion-safe:active:[transform:scale(var(--press-scale))] can-hover:hover:[--tray-chip-wash:var(--color-ui)] pointer-coarse:hitbox:touch-area",
       inline:
-        "-my-chip-pad max-w-full gap-space-1 rounded-chip-inline lift [background-image:linear-gradient(var(--chip-wash),var(--chip-wash))] px-space-1 py-chip-pad align-baseline whitespace-nowrap chip-inline-room [--chip-lead:var(--chip-mark)] [--chip-mark:var(--spacing-icon-16)] [--chip-wash:transparent] has-[>[data-slot=trail]]:pe-chip-pad has-[[data-slot=lead]]:ps-chip-pad motion-safe:transition-[background-color,transform] motion-safe:duration-(--duration-fast) motion-safe:ease-out motion-safe:enabled:active:[transform:scale(var(--press-scale))] can-hover:enabled:hover:[--chip-wash:var(--color-ui)] can-hover:has-[[data-slot=body]:hover]:[--chip-wash:var(--color-ui)]",
+        "-my-chip-pad max-w-full gap-inside rounded-chip-inline lift [background-image:linear-gradient(var(--chip-wash),var(--chip-wash))] px-inside py-chip-pad align-baseline whitespace-nowrap chip-inline-room [--chip-lead:var(--chip-mark)] [--chip-mark:var(--spacing-icon-16)] [--chip-wash:transparent] has-[>[data-slot=trail]]:pe-chip-pad has-[[data-slot=lead]]:ps-chip-pad motion-safe:transition-[background-color,transform] motion-safe:duration-(--duration-fast) motion-safe:ease-out motion-safe:enabled:active:[transform:scale(var(--press-scale))] can-hover:enabled:hover:[--chip-wash:var(--color-ui)] can-hover:has-[[data-slot=body]:hover]:[--chip-wash:var(--color-ui)]",
       state:
-        "mark-box h-space-6 ground-below type-meta whitespace-nowrap text-tx-2 [--mark-size:var(--spacing-icon-16)] mark-h-space-6 transition-chip-settle not-data-fail:hover:bg-ui data-fail:text-danger motion-safe:pressed:scale-(--press-scale)",
+        "mark-box h-6 ground-below type-meta whitespace-nowrap text-tx-2 [--mark-size:var(--spacing-icon-16)] mark-h-6 transition-chip-settle not-data-fail:hover:bg-ui data-fail:text-danger motion-safe:pressed:scale-(--press-scale)",
       setting:
-        "control hitbox mark-box h-control-sm max-w-full leading-none whitespace-nowrap hit-edge-hair mark-h-control-sm not-has-[[data-slot=lead]]:ps-space-2 aria-disabled:opacity-50 variant-static:control-static pointer-coarse:hitbox:touch-area [&_[data-slot=chip-label]]:min-w-0 [&_[data-slot=chip-label]]:overflow-hidden [&_[data-slot=chip-label]]:text-ellipsis [&>[data-slot=chevron]]:text-tx-2 [&>[data-slot=chevron]]:[--mark-size:var(--spacing-icon-16)]",
+        "control hitbox mark-box h-control-sm max-w-full leading-none whitespace-nowrap hit-edge-hair mark-h-control-sm not-has-[[data-slot=lead]]:ps-items aria-disabled:opacity-50 variant-static:control-static pointer-coarse:hitbox:touch-area [&_[data-slot=chip-label]]:min-w-0 [&_[data-slot=chip-label]]:overflow-hidden [&_[data-slot=chip-label]]:text-ellipsis [&>[data-slot=chevron]]:text-tx-2 [&>[data-slot=chevron]]:[--mark-size:var(--spacing-icon-16)]",
     },
     size: {
       regular: "",
@@ -146,7 +146,7 @@ export const chipVariants = tv({
  * instead of overlapping it.
  */
 export const chipsVariants = tv({
-  base: "flex flex-wrap gap-space-2 hit-gap-x-space-2 hit-gap-y-space-2 coarse:gap-y-space-4 coarse:hit-gap-y-space-4",
+  base: "flex flex-wrap gap-items hit-gap-x-items hit-gap-y-items coarse:gap-y-groups coarse:hit-gap-y-groups",
 });
 
 export type ChipSize = VariantProps<typeof chipVariants>["size"];

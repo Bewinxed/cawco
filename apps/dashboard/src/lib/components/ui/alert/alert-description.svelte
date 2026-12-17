@@ -12,7 +12,7 @@
 
 <div
   class={cn(
-    "lead-words text-pretty type-body [[data-slot=alert-title]~&]:mt-space-1 [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-tx [&_p:not(:last-child)]:mb-space-4",
+    "lead-words text-pretty type-body [[data-slot=alert-title]~&]:mt-inside [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-tx [&_p:not(:last-child)]:mb-groups",
     className
   )}
   data-slot="alert-description"

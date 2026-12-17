@@ -27,7 +27,7 @@
      surface's ground (its level on the ladder), on a page the page's. -->
 <CommandPrimitive.Root
   class={cn(
-    "flex size-full flex-col overflow-hidden sc-concentric-sm p-space-1 text-tx",
+    "flex size-full flex-col overflow-hidden sc-concentric-sm p-rows text-tx",
     className
   )}
   data-slot="command"

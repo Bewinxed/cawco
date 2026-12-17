@@ -42,7 +42,7 @@
   class={cn(
     "pointer-events-none absolute inset-y-0 end-inset my-auto flex h-icon-20 min-w-icon-20",
     "select-none items-center justify-center",
-    "rounded-xs px-space-1",
+    "rounded-xs px-inside",
     "num type-meta transition-control",
     sidebarMenuBadgeVariants({ tone }),
     className

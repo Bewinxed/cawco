@@ -82,7 +82,7 @@ beside = Option("Beside the live file", null, "~/.cawco/hub-copy.db: kept, but o
     </div>
   {:else}
     <div
-      class="level-pane tx-columns flex min-w-0 flex-col gap-space-4 ground-here py-space-4 ps-space-6 pe-space-6 max-desk:ps-space-4 max-desk:pe-space-4"
+      class="level-pane tx-columns flex min-w-0 flex-col gap-groups ground-here p-inset"
     >
       {#if kind === "reach"}
         <Delegate message={DELEGATE_CALL} />

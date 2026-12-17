@@ -109,7 +109,7 @@
 {#if failed}
   <div
     data-slot="failed"
-    class="flex flex-wrap items-center gap-space-3 py-space-3 px-space-6 type-label text-danger"
+    class="flex flex-wrap items-center gap-items py-items px-inset type-label text-danger"
     role="alert"
     in:crossIn
   >

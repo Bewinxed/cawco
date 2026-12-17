@@ -103,12 +103,12 @@
 </script>
 
 <PartFrame>
-  <div class="flex flex-col gap-space-4">
+  <div class="flex flex-col gap-groups">
     {#each STATES as one (one.state)}
-      <figure class="flex min-w-0 flex-col gap-space-2">
+      <figure class="flex min-w-0 flex-col gap-items">
         <div
           class={[
-            "level-pane relative min-w-0 overflow-clip ground-here px-space-4 contain-layout",
+            "level-pane relative min-w-0 overflow-clip ground-here px-inset contain-layout",
             one.state === "mention" ? "h-110" : "h-44",
           ]}
           {@attach one.state === "mention" ? typeMention : undefined}
@@ -128,7 +128,7 @@
             />
           </div>
         </div>
-        <figcaption class="text-tx-2 type-meta max-phone:ps-space-4">
+        <figcaption class="text-tx-2 type-meta max-phone:ps-inset">
           {one.label}
         </figcaption>
       </figure>

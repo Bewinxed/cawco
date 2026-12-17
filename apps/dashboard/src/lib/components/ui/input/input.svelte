@@ -27,7 +27,7 @@
         number: {
           box: "w-16",
           field:
-            "px-space-2 text-center tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none",
+            "px-items text-center tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none",
         },
         /** A figure before its unit, at the field's end (a dial's value). */
         figure: { field: "text-end tabular-nums" },
@@ -59,14 +59,14 @@
         bare: { box: "min-w-0", field: "bg-transparent" },
         inline: {
           box: "min-w-0",
-          field: "h-control-sm px-space-3 text-ellipsis text-tx control-inline",
+          field: "h-control-sm px-inset text-ellipsis text-tx control-inline",
         },
         /** A field in a list of keys and values (a task's own fields): a
             small button's height and its cell's tighter corner, flat, its
             example in the words' own ink at half strength. */
         cell: {
           box: "rounded-sm",
-          field: "h-control-sm px-space-2 control-flat placeholder:text-tx-2",
+          field: "h-control-sm px-items control-flat placeholder:text-tx-2",
         },
         /** A heading's words renamed where they stand (a project's name in
             its page head): the heading's own type, size and ink in a
@@ -75,7 +75,7 @@
         heading: {
           box: "flex rounded-xs",
           field:
-            "block h-auto cursor-text overflow-hidden px-space-1 text-start text-ellipsis text-inherit font-inherit control-flat read-only:text-tx-2",
+            "block h-auto cursor-text overflow-hidden px-inside text-start text-ellipsis text-inherit font-inherit control-flat read-only:text-tx-2",
         },
         /** A row's title renamed where it stands (a session in the side
             list): the title's own type and line, in a hairline box that
@@ -83,11 +83,11 @@
         "row-title": {
           box: "flex rounded-xs",
           field:
-            "block h-auto min-h-space-4 content-center overflow-clip px-space-1 text-ellipsis whitespace-nowrap type-label control-flat read-only:text-tx-2",
+            "block h-auto min-h-4 content-center overflow-clip px-inside text-ellipsis whitespace-nowrap type-label control-flat read-only:text-tx-2",
         },
         /** An address typed exactly (a machine reached over SSH): its words
             a house step in. */
-        address: { field: "px-space-3" },
+        address: { field: "px-inset" },
       },
       /** A value the person changed from what it was: the edit's ink, as
           the design graph marks a changed timing on itself; `quiet`, a
@@ -164,7 +164,7 @@
     look === "bare" ? "" : "control control-field",
     area ? "rounded-inherit" : "rounded-sm",
     "h-control-md w-full min-w-0",
-    "px-space-3 text-tx",
+    "px-inset text-tx",
     "type-body file:inline-flex file:h-7",
     // Under a coarse pointer its words are 16px or more, the size iOS
     // takes a field's focus at without zooming the page; a title's are.
@@ -183,7 +183,7 @@
    * author `opacity` there but not `display`), so a press on them still
    * opens the list; Gecko draws none. The field keeps the glyph's room
    * itself (`pe-field-glyph-end`), so typed text stops the field glyph's
-   * room (theme.css `field-glyph`) before it in every engine. The glyph ends its words' inset (`space-3`) inside the
+   * room (theme.css `field-glyph`) before it in every engine. The glyph ends its words' inset (`items`) inside the
    * field's edge, as a select's and a native select's do: the area has no
    * edge of its own, so the glyph stands in a box laid on the field's
    * inside.
@@ -239,7 +239,7 @@
       <!-- The field's inside, its edge's hairline in from the area. -->
       <span aria-hidden="true" class="pointer-events-none absolute inset-px">
         <IconUnfold
-          class="absolute top-1/2 end-space-3 size-icon-16 -translate-y-1/2 text-tx-2"
+          class="absolute top-1/2 end-inset size-icon-16 -translate-y-1/2 text-tx-2"
           data-slot="input-suggests"
         />
       </span>

@@ -17,7 +17,7 @@
 </script>
 
 <kbd
-  class={cn("inline-flex items-center gap-space-1", className)}
+  class={cn("inline-flex items-center gap-inside", className)}
   data-slot="kbd-group"
   bind:this={ref}
   {...restProps}

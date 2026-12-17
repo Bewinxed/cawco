@@ -31,7 +31,7 @@
 </script>
 
 {#if onPanel}
-  <div class="flex flex-wrap items-center gap-space-4">
+  <div class="flex flex-wrap items-center gap-groups">
     <Badge {icon} {size} {variant}><span>{words}</span></Badge>
     <Elevated look="panel">
       <Badge {icon} {size} {variant}><span>{words}</span></Badge>

@@ -168,7 +168,7 @@
 {/snippet}
 
 {#snippet group(name: string)}
-  <h3 class="m-0 type-label text-tx-2 max-phone:ps-space-4">{name}</h3>
+  <h3 class="m-0 type-label text-tx-2 max-phone:ps-inset">{name}</h3>
 {/snippet}
 
 <!-- The dials' stops, set on this page alone as the tokens the kit reads:
@@ -182,12 +182,12 @@
   style:--spacing-control-md={tokenOf(height, "control-md")}
 >
   <PartFrame>
-    <div class="flex flex-col gap-space-8 pbe-space-4">
+    <div class="flex flex-col gap-sections pbe-groups">
       <!-- a) The capsule Button on its own, every form a caller draws. -->
-      <section class="flex flex-col gap-space-3" data-group="capsules">
+      <section class="flex flex-col gap-items" data-group="capsules">
         {@render group("Capsule buttons")}
 
-        <div class="flex flex-wrap items-center gap-space-3">
+        <div class="flex flex-wrap items-center gap-items">
           <Button
             aria-label="Add"
             icon={IconPlus}
@@ -204,9 +204,9 @@
       <!-- b) A side panel's head as SideSurface draws it beside a
            conversation, its glass, the prominent capsule and Close on the
            bar band. -->
-      <section class="flex flex-col gap-space-3" data-group="panel-head">
+      <section class="flex flex-col gap-items" data-group="panel-head">
         {@render group("Panel header bar")}
-        <div class="grid grid-cols-fit-80 gap-space-4 ground-below p-space-4">
+        <div class="grid grid-cols-fit-80 gap-groups ground-below p-inset">
           <div class="flex h-56 min-w-0 flex-col">
             <SideSurface
               items={pageItems}
@@ -217,7 +217,7 @@
               title="Release health"
             >
               <div
-                class="flex size-full flex-col gap-space-2 ground-here p-space-6 pt-(--side-room)"
+                class="flex size-full flex-col gap-items ground-here p-inset pt-(--side-room)"
               >
                 <p class="m-0 type-title text-tx">This week</p>
                 <p class="m-0 type-body text-tx-2">
@@ -236,7 +236,7 @@
               title="Onboarding sign-in"
             >
               <div
-                class="flex size-full flex-col gap-space-2 ground-here p-space-6 pt-(--side-room)"
+                class="flex size-full flex-col gap-items ground-here p-inset pt-(--side-room)"
               >
                 <p class="m-0 type-title text-tx">Welcome back</p>
                 <p class="m-0 type-body text-tx-2">
@@ -251,22 +251,20 @@
       <!-- c) The glass beside a block in a reply (InlineBlock's acts, here
            at rest rather than under the pointer), and a replaced block's
            jump floating on its frame. -->
-      <section class="flex flex-col gap-space-3" data-group="inline-acts">
+      <section class="flex flex-col gap-items" data-group="inline-acts">
         {@render group("Inline preview actions")}
 
-        <div
-          class="flex flex-wrap items-start gap-space-6 max-phone:ps-space-4"
-        >
+        <div class="flex flex-wrap items-start gap-groups max-phone:ps-inset">
           <figure class="relative m-0 block-acts-room w-fit max-w-full min-w-0">
             <div class="w-96 max-w-full">
               <Elevated look="panel">
                 <p class="m-0 type-title text-tx">Spend by day</p>
-                <p class="mt-space-2 mb-0 type-body text-tx-2">
+                <p class="mt-items mb-0 type-body text-tx-2">
                   $41.20 today across 6 sessions, $3.10 above Tuesday.
                 </p>
               </Elevated>
             </div>
-            <div class="absolute end-0 top-0 flex flex-col gap-space-2">
+            <div class="absolute end-0 top-0 flex flex-col gap-items">
               <BarGlass form="group">
                 <BarItem icon={IconArtifactPage} label="Keep as artifact" />
               </BarGlass>
@@ -279,11 +277,11 @@
             <Elevated look="panel">
               <div class="max-h-40 min-w-0 overflow-hidden opacity-50" inert>
                 <p class="m-0 type-title text-tx">Spend by day</p>
-                <p class="mt-space-2 mb-space-8 type-body text-tx-2">
+                <p class="mt-items mb-sections type-body text-tx-2">
                   $38.90 today across 5 sessions.
                 </p>
               </div>
-              <div class="absolute start-space-3 bottom-space-3">
+              <div class="absolute start-inset bottom-inset">
                 <BarGlass form="group">
                   <BarItem form="words" label="Jump to latest" tip={false}>
                     Jump to latest
@@ -297,12 +295,10 @@
 
       <!-- d) Close on a layer: the real Dialog's (LayerClose on its title's
            line), and the delegate shelf's header. -->
-      <section class="flex flex-col gap-space-3" data-group="close">
+      <section class="flex flex-col gap-items" data-group="close">
         {@render group("Dialog and sheet close")}
 
-        <div
-          class="flex flex-wrap items-start gap-space-6 max-phone:ps-space-4"
-        >
+        <div class="flex flex-wrap items-start gap-groups max-phone:ps-inset">
           <div
             data-layer-frame
             class="relative h-60 w-128 max-w-full contain-layout"
@@ -332,9 +328,7 @@
           </div>
           <div class="w-80 max-w-full">
             <Elevated look="float">
-              <header
-                class="flex h-control-lg items-center gap-space-2 ps-space-2"
-              >
+              <header class="flex h-control-lg items-center gap-items ps-items">
                 <h2 class="m-0 min-w-0 flex-auto type-label text-tx">
                   4 more delegates
                 </h2>
@@ -342,7 +336,7 @@
                   <BarItem icon={IconClose} label={commonWords.close} />
                 </BarGlass>
               </header>
-              <p class="m-0 px-space-2 pbe-space-2 type-body text-tx-2">
+              <p class="m-0 px-items pbe-items type-body text-tx-2">
                 Fix tray chip overflow, Move the sidebar, and 2 more.
               </p>
             </Elevated>
@@ -353,19 +347,19 @@
       <!-- e) The heights side by side: the 32px
            compact control, the kit's 38px tab track, the 36px glass and
            capsule, the 52px band a head stands its glass in. -->
-      <section class="flex flex-col gap-space-3" data-group="scale">
+      <section class="flex flex-col gap-items" data-group="scale">
         {@render group("Scale")}
 
-        <div class="flex flex-wrap items-start gap-space-6">
+        <div class="flex flex-wrap items-start gap-groups">
           <div
-            class="flex flex-wrap items-center gap-space-4 max-phone:ps-space-4"
+            class="flex flex-wrap items-center gap-groups max-phone:ps-inset"
             data-slot="heights"
           >
-            <figure class="m-0 flex flex-col items-start gap-space-2">
+            <figure class="m-0 flex flex-col items-start gap-items">
               <Button label="Filter" size="sm" />
               <figcaption class="type-meta text-tx-2">32 compact</figcaption>
             </figure>
-            <figure class="m-0 flex flex-col items-start gap-space-2">
+            <figure class="m-0 flex flex-col items-start gap-items">
               <Tabs.Root bind:value={span}>
                 <Tabs.List aria-label="Spend by">
                   <Tabs.Trigger value="Day">Day</Tabs.Trigger>
@@ -374,8 +368,8 @@
               </Tabs.Root>
               <figcaption class="type-meta text-tx-2">38 tabs</figcaption>
             </figure>
-            <figure class="m-0 flex flex-col items-start gap-space-2">
-              <div class="flex items-center gap-space-2">
+            <figure class="m-0 flex flex-col items-start gap-items">
+              <div class="flex items-center gap-items">
                 <BarGlass form="group">
                   <BarItem icon={IconChat} label="Comments" />
                   <BarItem icon={IconRefresh} label="Reload" />
@@ -384,9 +378,9 @@
               </div>
               <figcaption class="type-meta text-tx-2">36 glass</figcaption>
             </figure>
-            <figure class="m-0 flex flex-col items-start gap-space-2">
+            <figure class="m-0 flex flex-col items-start gap-items">
               <div
-                class="flex h-bar-band items-center rounded-sm ground-below px-bar-inset"
+                class="flex h-bar-band items-center rounded-sm ground-below px-items"
               >
                 <BarMore label="More">
                   <DropdownMenu.Item>Undock</DropdownMenu.Item>

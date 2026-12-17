@@ -60,6 +60,6 @@
   >
     <PaneTabs {leaf} />
     <!-- The top of the transcript under the strip, on the pane's own ground. -->
-    <div aria-hidden="true" class="h-space-8 ground-here"></div>
+    <div aria-hidden="true" class="h-8 ground-here"></div>
   </div>
 </PartFrame>

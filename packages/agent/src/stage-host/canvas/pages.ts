@@ -64,7 +64,7 @@ import { groundOfPage } from "./ground";
 
 /** The one state each page is, by its export: shown by the page's own name (`display`). */
 const PAGE_STORY = "Page";
-/** The page's gutter beside the frame where the window has room for it, px: the live stage's (`--spacing-space-4`). */
+/** The page's gutter beside the frame where the window has room for it, px: the live stage's (`--spacing-groups`). */
 const GUTTER = 16;
 
 const { files, spec } = canvasOf(location.pathname + location.search);

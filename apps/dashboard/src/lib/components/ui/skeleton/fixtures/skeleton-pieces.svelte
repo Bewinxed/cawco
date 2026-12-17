@@ -147,7 +147,7 @@
 </script>
 
 {#if piece === "rows"}
-  <div class="w-full rounded-lg ground-here px-space-3 py-space-2 edge-flat">
+  <div class="w-full rounded-lg ground-here px-inset py-items edge-flat">
     {#if machines.length}
       <RowList aria-label="Machines">
         {#each machines as machine, k (k)}
@@ -183,16 +183,16 @@
   </div>
 {:else if piece === "card"}
   <div
-    class="flex w-full flex-col gap-space-2 rounded-lg ground-here p-space-4 edge-flat"
+    class="flex w-full flex-col gap-items rounded-lg ground-here p-inset edge-flat"
   >
-    <div class="flex items-baseline-last justify-between gap-space-2">
+    <div class="flex items-baseline-last justify-between gap-items">
       <span class="min-w-0 truncate type-label">{session.title}</span>
       <Badge status="working" variant="live"
         ><span>{session.status}</span></Badge
       >
     </div>
     <p class="text-tx-2 type-body">{session.summary}</p>
-    <div class="flex gap-space-2">
+    <div class="flex gap-items">
       <!-- Open is the card's one primary act, the card a surface of its
            own among the cards of its grid; Stop ends a running session,
            the neutral button in red ink (DESIGN.md: a destructive button is
@@ -206,9 +206,9 @@
 {:else if piece === "frame"}
   <!-- mark-line: the page's picture stands above its address, in a column -->
   <div
-    class="flex h-full w-full flex-col gap-space-3 rounded-lg ground-here p-space-3 edge-flat"
+    class="flex h-full w-full flex-col gap-items rounded-lg ground-here p-inset edge-flat"
   >
-    <div class="mark-line flex items-center justify-between gap-space-2">
+    <div class="mark-line flex items-center justify-between gap-items">
       <span
         class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap type-label"
         >{page.title}</span
@@ -232,14 +232,14 @@
   </div>
 {:else}
   <div
-    class="flex w-full flex-col gap-space-4 rounded-lg ground-here p-space-4 edge-flat"
+    class="flex w-full flex-col gap-groups rounded-lg ground-here p-inset edge-flat"
   >
     <img
       class="aspect-16/10 w-full rounded-sm object-cover"
       alt={file.name}
       src={file.picture}
     />
-    <div class="flex items-start justify-between gap-space-2">
+    <div class="flex items-start justify-between gap-items">
       <div class="flex min-w-0 flex-col">
         <span class="truncate type-label text-tx">{file.name}</span>
         <span class="truncate type-meta text-tx-2">{file.kind}</span>

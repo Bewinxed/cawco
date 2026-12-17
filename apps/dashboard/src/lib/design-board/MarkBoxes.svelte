@@ -65,8 +65,8 @@
   });
 </script>
 
-<div class="flex flex-wrap items-start gap-space-6 p-space-4">
-  <section class="flex flex-col items-start gap-space-2">
+<div class="flex flex-wrap items-start gap-groups p-inset">
+  <section class="flex flex-col items-start gap-items">
     <h3 class="type-meta text-tx-2">Button, toggle, badge, setting chip</h3>
     <Button
       icon={IconPlus}
@@ -95,7 +95,7 @@
     </button>
   </section>
 
-  <section class="flex w-56 max-w-full flex-col items-stretch gap-space-2">
+  <section class="flex w-56 max-w-full flex-col items-stretch gap-items">
     <h3 class="type-meta text-tx-2">Option</h3>
     <OptionGroup aria-label="While it updates" layout="list" value={["keep"]}>
       <OptionGroupItem digit={1} value="keep">{words.option}</OptionGroupItem>
@@ -126,7 +126,7 @@
     </DropdownMenu.Root>
   </section>
 
-  <section class="flex flex-col items-start gap-space-2">
+  <section class="flex flex-col items-start gap-items">
     <h3 class="type-meta text-tx-2">Segments</h3>
     <ToggleGroup.Root aria-label="View" type="single" value="machines">
       <ToggleGroup.Item value="files"
@@ -138,7 +138,7 @@
     </ToggleGroup.Root>
   </section>
 
-  <section class="flex w-72 max-w-full flex-col gap-space-2">
+  <section class="flex w-72 max-w-full flex-col gap-items">
     <h3 class="type-meta text-tx-2">Alert</h3>
     <Alert>
       <AlertTitle>{words.alert}</AlertTitle>
@@ -146,7 +146,7 @@
     </Alert>
   </section>
 
-  <section class="flex w-72 max-w-full flex-col gap-space-2">
+  <section class="flex w-72 max-w-full flex-col gap-items">
     <h3 class="type-meta text-tx-2">Row</h3>
     <RowList aria-label="Keys">
       <Row>
@@ -158,7 +158,7 @@
     </RowList>
   </section>
 
-  <section class="flex flex-col gap-space-2">
+  <section class="flex flex-col gap-items">
     <h3 class="type-meta text-tx-2">Toast</h3>
     <div class="relative h-32 w-sm max-w-full overflow-clip contain-layout">
       <Toaster expand {id} position="bottom-right" />

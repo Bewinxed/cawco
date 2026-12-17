@@ -44,11 +44,11 @@
         chip: chipVariants({ variant: "setting" }),
         state: chipVariants({ variant: "state" }),
         count:
-          "pressable type-code num h-icon-16 min-w-icon-16 overflow-visible px-space-1 text-tx leading-none",
+          "pressable type-code num h-icon-16 min-w-icon-16 overflow-visible px-inside text-tx leading-none",
         runway:
           "press-tint row-inset flex min-h-runway-row items-center rounded-sm text-start text-tx transition-[background-color] duration-(--duration-fast) ease-out hover:bg-ui hover:ring-ground-ui aria-expanded:bg-ui aria-expanded:ring-ground-ui",
         "strip-home":
-          "press-tint flex h-14 items-center rounded-sm px-space-4 text-start text-tx transition-[background-color] duration-(--duration-fast) ease-out hover:bg-ui hover:ring-ground-ui aria-expanded:bg-ui aria-expanded:ring-ground-ui",
+          "press-tint flex h-14 items-center rounded-sm px-inset text-start text-tx transition-[background-color] duration-(--duration-fast) ease-out hover:bg-ui hover:ring-ground-ui aria-expanded:bg-ui aria-expanded:ring-ground-ui",
         mark: "pressable inline-flex rounded-xs",
         swatch:
           "hitbox pointer-fine:hitbox:pointer-area grid place-items-center rounded-xs border border-transparent focus-halo",

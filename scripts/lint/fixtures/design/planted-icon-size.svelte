@@ -19,6 +19,5 @@
 <span class="[&>svg]:size-full"><IconFolder /></span>
 <span class="mark-box mark-size-4.5"><IconFolder /></span>
 <span class="mark-box mark-size-icon-20"><IconFolder /></span>
-<span class="mark-box [--mark-size:var(--spacing-space-3)]"><IconFolder /></span
->
+<span class="mark-box [--mark-size:var(--spacing-items)]"><IconFolder /></span>
 <span class="mark-box [--btn-icon:var(--spacing-icon-24)]"><IconFolder /></span>

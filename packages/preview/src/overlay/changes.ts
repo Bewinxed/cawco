@@ -3,7 +3,7 @@
  * "Pointing and what changed"; core comments.ts `ArtifactChanges`), as the
  * host names it (`cawco:changes`): each changed element ringed where it
  * stands, a `--color-label-green` line `--focus-ring-width` heavy standing
- * `--spacing-space-1` outside its box at its own radius grown by as
+ * `--spacing-inside` outside its box at its own radius grown by as
  * much, so it follows the element's shape and never covers what it says;
  * in the page's own document as the pins are, never taking a press.
  *
@@ -17,7 +17,7 @@
  * Rule): a ring is never coral.
  *
  * A ring pings once as its change lands, and again when the person steps
- * to it: a halo of its own colour spreading `--spacing-space-3` out
+ * to it: a halo of its own colour spreading `--spacing-items` out
  * from the line as it fades, one turn of `--duration-loop` on `--ease-out`, a
  * Web Animation (`id` {@link PING}) on the ring's own halo, never on the
  * element. Asking for less motion, the ring stands without its ping.
@@ -192,8 +192,8 @@ export function startChanges(deps: ChangesDeps): Changes {
   const look = () => ({
     ...deps.chrome.tokens({
       ring: ["--color-label-green"],
-      offset: ["--spacing-space-1", "width"],
-      spread: ["--spacing-space-3", "width"],
+      offset: ["--spacing-inside", "width"],
+      spread: ["--spacing-items", "width"],
     }),
     width: "2px",
   });

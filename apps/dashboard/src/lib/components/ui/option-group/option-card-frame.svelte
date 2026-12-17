@@ -57,12 +57,12 @@
         value={option.name}
       >
         {#snippet picture()}
-          <div class="grid min-w-0 rounded-sm recess p-space-3">
+          <div class="grid min-w-0 rounded-sm recess p-inset">
             <LiveDotFrame rows={[...ROWS]} sizes={[option.size]} view="rows" />
           </div>
         {/snippet}
         <span
-          class="flex w-full min-w-0 flex-wrap items-baseline justify-between gap-x-space-2 gap-y-tile-gap justify-self-stretch"
+          class="flex w-full min-w-0 flex-wrap items-baseline justify-between gap-x-items gap-y-inside justify-self-stretch"
         >
           <span class="min-w-0 text-pretty wrap-anywhere type-label"
             >{option.name}</span

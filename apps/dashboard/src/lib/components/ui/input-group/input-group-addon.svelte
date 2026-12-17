@@ -3,16 +3,16 @@
   import { tv } from "#lib/utils.js";
 
   const inputGroupAddonVariants = tv({
-    base: "flex h-auto cursor-text select-none items-center justify-center gap-space-2 py-space-2 text-tx-2 type-label group-data-[disabled=true]/input-group:opacity-50 [&>svg:not([class*='size-'])]:size-icon-16",
+    base: "flex h-auto cursor-text select-none items-center justify-center gap-items py-items text-tx-2 type-label group-data-[disabled=true]/input-group:opacity-50 [&>svg:not([class*='size-'])]:size-icon-16",
     variants: {
       align: {
-        "inline-start": "order-first ps-space-3 has-[>button]:-ms-space-1",
+        "inline-start": "order-first ps-inset has-[>button]:-ms-inside",
         /* In a bar's search capsule, under a finger, its button stands
            clear of the field before it and its touch area reaches across
            that gap (not the bar's gap round the capsule), so each takes 44
            wide to the midpoint between them (The 44 Touch Rule). */
         "inline-end":
-          "order-last pe-space-3 has-[>button]:-me-space-1 coarse:in-data-[look=bar]:has-[>button]:ps-space-6 coarse:in-data-[look=bar]:has-[>button]:hit-gap-x-space-6",
+          "order-last pe-inset has-[>button]:-me-inside coarse:in-data-[look=bar]:has-[>button]:ps-groups coarse:in-data-[look=bar]:has-[>button]:hit-gap-x-groups",
       },
       /**
        * `unit`: a figure's unit after it, the field glyph's room on, in the figure's own role, muted (a dial's "px");
@@ -20,7 +20,7 @@
        */
       look: {
         unit: "type-body",
-        swatch: "relative ps-space-2 pe-0",
+        swatch: "relative ps-items pe-0",
       },
     },
     defaultVariants: {

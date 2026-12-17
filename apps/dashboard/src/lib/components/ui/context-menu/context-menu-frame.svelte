@@ -33,7 +33,7 @@
   <ContextMenu.Root open>
     <ContextMenu.Trigger>
       <div
-        class="rounded-sm px-space-3 py-space-2 type-label edge-flat"
+        class="rounded-sm px-inset py-items type-label edge-flat"
         bind:this={row}
       >
         Fix tray chip overflow

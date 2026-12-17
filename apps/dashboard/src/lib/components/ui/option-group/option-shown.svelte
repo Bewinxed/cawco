@@ -59,7 +59,7 @@
 </script>
 
 <div
-  class="group/shown relative z-2 row-span-3 grid min-w-0 grid-rows-subgrid gap-y-tile-gap rounded-sm px-tile-px py-tile-py option-frame"
+  class="group/shown relative z-2 row-span-3 grid min-w-0 grid-rows-subgrid gap-y-inside steps-in rounded-sm p-inset option-frame"
   data-slot="option-shown"
 >
   <!-- The option first, so its open act comes after it in the tab order;
@@ -70,7 +70,7 @@
   <!-- The picture in the frame's first row, the picture gap over the name;
        the open act shares its cell. -->
   <div
-    class="pointer-events-none col-start-1 row-start-1 mb-tile-picture-foot grid min-w-0 *:col-start-1 *:row-start-1"
+    class="pointer-events-none col-start-1 row-start-1 mb-inside grid min-w-0 *:col-start-1 *:row-start-1"
     data-slot="option-picture-cell"
   >
     <div class="grid min-w-0">
@@ -78,7 +78,7 @@
     </div>
     {#if open}
       <div
-        class="pointer-events-auto relative z-1 m-space-3 self-start justify-self-end transition-fade-show can-hover:opacity-0 can-hover:group-hover/shown:opacity-100 can-hover:group-focus-within/shown:opacity-100"
+        class="pointer-events-auto relative z-1 m-inset self-start justify-self-end transition-fade-show can-hover:opacity-0 can-hover:group-hover/shown:opacity-100 can-hover:group-focus-within/shown:opacity-100"
         data-slot="option-open"
       >
         <BarGlass form="group">

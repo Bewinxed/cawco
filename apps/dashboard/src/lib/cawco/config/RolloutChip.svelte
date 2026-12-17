@@ -113,7 +113,7 @@
     <span
       data-slot="glyph"
       aria-hidden="true"
-      class="group inline-grid w-icon-16 flex-none glyph-none:w-0 glyph-none:-me-space-1 motion-safe:transition-[width,margin] motion-safe:duration-(--duration-fast) motion-safe:ease-out"
+      class="group inline-grid w-icon-16 flex-none glyph-none:w-0 glyph-none:-me-inside motion-safe:transition-[width,margin] motion-safe:duration-(--duration-fast) motion-safe:ease-out"
       data-box
       data-glyph={mark}
     >
@@ -132,11 +132,11 @@
   <Popover.Content
     align="end"
     class="max-w-layer-room"
-    gap="tight"
+    gap="items"
     width="widest"
   >
     {#if machines.length === 0}
-      <p class="type-meta py-space-3 px-space-2 text-tx-2">
+      <p class="type-meta py-items text-tx-2">
         <AddMachineLink>{commonWords.noMachines}</AddMachineLink>. This lands on
         the first one that registers.
       </p>
@@ -144,10 +144,8 @@
     {#each machines as machine, index (machine.machineId)}
       {@const item = stateOf(machine)}
       {@const online = machine.status === "online"}
-      <div data-slot="machine" class="flex flex-col gap-space-2">
-        <div
-          class="flex min-h-control-lg items-center gap-space-3 px-space-2 py-space-2"
-        >
+      <div data-slot="machine" class="flex flex-col gap-items">
+        <div class="flex min-h-control-lg items-center gap-items py-items">
           <MachineRow
             hue={machineHue(index, online)}
             icon={machineIcon(machine.os)}
@@ -189,7 +187,7 @@
             {#if runtime}
               <p
                 data-slot="note"
-                class="flex items-start gap-space-2 px-space-2 pt-0 pb-space-2 type-meta wrap-anywhere text-tx-2"
+                class="flex items-start gap-items pt-0 pb-items type-meta wrap-anywhere text-tx-2"
               >
                 <span
                   >{harness}: {SAID[runtime.state]}{runtime.detail
@@ -204,7 +202,7 @@
           <p
             data-rollout-chip-refused
             data-slot="note"
-            class="mark-line flex items-start gap-space-2 px-space-2 pt-0 pb-space-2 type-meta wrap-anywhere text-danger"
+            class="mark-line flex items-start gap-items pt-0 pb-items type-meta wrap-anywhere text-danger"
             role="alert"
             in:appear
           >
@@ -238,7 +236,7 @@
           <!-- A detail on a row that did not fail is a note, not an error. -->
           <p
             data-slot="note"
-            class="mark-line flex items-start gap-space-2 px-space-2 pt-0 pb-space-2 type-meta wrap-anywhere text-tx-2"
+            class="mark-line flex items-start gap-items pt-0 pb-items type-meta wrap-anywhere text-tx-2"
           >
             <span class="mark-cell"
               ><IconInfo class="size-icon-16 flex-none" /></span

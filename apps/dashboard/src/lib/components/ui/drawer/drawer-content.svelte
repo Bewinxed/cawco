@@ -57,11 +57,11 @@
       drawn in the faint ink (`tx-3`), as an Apple sheet's grabber is a
       light grey: in the muted ink it read as a dark bar (the owner's pin:
       "this handlebar has no need to be dark"). It
-      stands a space-2 clear above and below, as an Apple sheet's grabber
+      stands `items` clear above and below, as an Apple sheet's grabber
       sits close to its edge (the owner's pin: "the handlebar for the drawer
       takes too much vertical space"). */
   export const grabberVariants = tv({
-    base: "mx-auto my-space-2 h-1.5 w-25 shrink-0 rounded-pill bg-tx-3",
+    base: "mx-auto my-items h-1.5 w-25 shrink-0 rounded-pill bg-tx-3",
   });
 </script>
 
@@ -310,7 +310,7 @@
        (vite.config.ts, vendorComponentSheets). -->
   <DrawerPrimitive.Content
     class={cn(
-      "safe-sides data-[vaul-drawer-direction=left]:[--safe-right:0px] data-[vaul-drawer-direction=right]:[--safe-left:0px] steps-float motion-reduce:sheet-fade group/drawer-content fixed z-(--layer-float) flex flex-col bg-transparent p-space-4 px-safe-space-4 text-tx type-label before:absolute before:inset-2 before:-z-1 before:rounded-lg before:surface data-[vaul-drawer-direction=bottom]:inset-x-0 data-[vaul-drawer-direction=top]:inset-x-0 data-[vaul-drawer-direction=left]:inset-y-0 data-[vaul-drawer-direction=right]:inset-y-0 data-[vaul-drawer-direction=top]:top-0 data-[vaul-drawer-direction=right]:right-0 data-[vaul-drawer-direction=left]:left-0 data-[vaul-drawer-direction=top]:mb-drawer-top-room data-[vaul-drawer-direction=top]:max-h-[80vh] data-[vaul-drawer-direction=left]:w-3/4 data-[vaul-drawer-direction=right]:w-3/4 data-[vaul-drawer-direction=left]:phone:max-w-96 data-[vaul-drawer-direction=right]:phone:max-w-96 data-[vaul-drawer-direction=bottom]:pb-safe-space-4 data-[vaul-drawer-direction=left]:pb-safe-space-4 data-[vaul-drawer-direction=right]:pb-safe-space-4 data-[vaul-drawer-direction=bottom]:before:inset-x-0 data-[vaul-drawer-direction=bottom]:before:bottom-0 data-[vaul-drawer-direction=bottom]:before:rounded-b-none",
+      "safe-sides data-[vaul-drawer-direction=left]:[--safe-right:0px] data-[vaul-drawer-direction=right]:[--safe-left:0px] steps-float steps-in-page motion-reduce:sheet-fade group/drawer-content fixed z-(--layer-float) flex flex-col bg-transparent p-inset px-safe-inset text-tx type-label before:absolute before:inset-2 before:-z-1 before:rounded-lg before:surface data-[vaul-drawer-direction=bottom]:inset-x-0 data-[vaul-drawer-direction=top]:inset-x-0 data-[vaul-drawer-direction=left]:inset-y-0 data-[vaul-drawer-direction=right]:inset-y-0 data-[vaul-drawer-direction=top]:top-0 data-[vaul-drawer-direction=right]:right-0 data-[vaul-drawer-direction=left]:left-0 data-[vaul-drawer-direction=top]:mb-drawer-top-room data-[vaul-drawer-direction=top]:max-h-[80vh] data-[vaul-drawer-direction=left]:w-3/4 data-[vaul-drawer-direction=right]:w-3/4 data-[vaul-drawer-direction=left]:phone:max-w-96 data-[vaul-drawer-direction=right]:phone:max-w-96 data-[vaul-drawer-direction=bottom]:pb-safe-inset data-[vaul-drawer-direction=left]:pb-safe-inset data-[vaul-drawer-direction=right]:pb-safe-inset data-[vaul-drawer-direction=bottom]:before:inset-x-0 data-[vaul-drawer-direction=bottom]:before:bottom-0 data-[vaul-drawer-direction=bottom]:before:rounded-b-none",
       /* Its entrance or exit waits at its start until the next frame
          (DrawerFrame `data-motion-waits`). `!`: the reduced-motion fade's
          `animation` shorthand sets the play state back to running. */
@@ -325,7 +325,7 @@
       /* Floating its head, the content starts at the surface's top inset so
          what scrolls runs beneath the head on the 4px grid. */
       floats &&
-        "head-fade-scope pt-space-2 [--sheet-room:var(--sheet-room-rest)]",
+        "head-fade-scope pt-items [--sheet-room:var(--sheet-room-rest)]",
       floats &&
         !grabber &&
         "[--sheet-room-rest:var(--spacing-sheet-head-room-side)] data-[vaul-drawer-direction=bottom]:[--sheet-room-rest:var(--spacing-sheet-head-room)]",
@@ -360,15 +360,15 @@
          releasing) return;`), so the sheet lagged a stop behind every tap.
          The step is taken a task later, once the release has settled, as
          vaul's own Handle takes its cycle (use-drawer-handle.svelte.js,
-         `handleStartCycle`). Under a finger it stands `space-4` clear of
+         `handleStartCycle`). Under a finger it stands `groups` clear of
          the head row under it, so that row's 28px controls (the design
          graph's faces) reach their 44px at the midpoint between them: a
-         `space-1` there stopped them at 39.5px (graph-stage r524). -->
+         `inside` there stopped them at 39.5px (graph-stage r524). -->
     <button
       type="button"
       aria-label={grabber.label}
       data-slot="drawer-grabber"
-      class="hitbox pointer-coarse:hitbox:touch-area mx-auto mt-space-2 mb-space-1 coarse:mb-space-4 hidden h-space-4 w-25 shrink-0 place-items-center rounded-pill group-data-[vaul-drawer-direction=bottom]/drawer-content:grid"
+      class="hitbox pointer-coarse:hitbox:touch-area mx-auto mt-items mb-inside coarse:mb-groups hidden h-4 w-25 shrink-0 place-items-center rounded-pill group-data-[vaul-drawer-direction=bottom]/drawer-content:grid"
       onclick={() => {
         setTimeout(grabber.onpress);
       }}
@@ -400,7 +400,7 @@
          overhangs. -->
     <div
       aria-hidden="true"
-      class="pointer-events-none absolute inset-x-space-2 top-space-2 z-1 h-drawer-fade-band overflow-clip rounded-t-lg group-data-[vaul-drawer-direction=bottom]/drawer-content:inset-x-0"
+      class="pointer-events-none absolute inset-x-2 top-2 z-1 h-drawer-fade-band overflow-clip rounded-t-lg group-data-[vaul-drawer-direction=bottom]/drawer-content:inset-x-0"
       data-slot="drawer-head-fade"
     >
       <HeadFade
@@ -411,12 +411,12 @@
     </div>
     <!-- The grabber and the header, one stack over
          the content (`absolute z-2`), its height the sheet's room. It
-         stands on the surface's top edge (`top-space-2`, the surface's
-         inset); a side sheet's header row stands space-2 under it, and a
-         bottom sheet's grabber keeps that space-2 above itself as its own
+         stands on the surface's top edge (`top-2`, the surface's
+         inset); a side sheet's header row stands `items` under it, and a
+         bottom sheet's grabber keeps that `items` above itself as its own
          margin (grabberVariants), as the dialog's sheet's grabber does. -->
     <div
-      class="absolute inset-x-0 top-space-2 z-2 flex flex-col px-safe-space-4 pt-space-2 group-data-[vaul-drawer-direction=bottom]/drawer-content:pt-0"
+      class="absolute inset-x-0 top-2 z-2 flex flex-col px-safe-inset pt-items group-data-[vaul-drawer-direction=bottom]/drawer-content:pt-0"
       data-slot="drawer-head"
       {@attach frameSize(
         (node: HTMLElement) => ({

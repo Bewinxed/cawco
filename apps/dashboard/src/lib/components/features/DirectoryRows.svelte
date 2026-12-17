@@ -31,9 +31,7 @@
       >
     </Button>
   {:else}
-    <span
-      data-slot="block"
-      class="block px-space-2 py-space-1 type-meta text-tx-2"
+    <span data-slot="block" class="block px-items py-inside type-meta text-tx-2"
       >No subdirectories.</span
     >
   {/each}

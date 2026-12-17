@@ -60,9 +60,9 @@
     "relative flex w-sm max-w-full contain-layout",
     side === "top" && "justify-center pt-(--frame-room)",
     side === "bottom" && "justify-center pb-(--frame-room)",
-    side === "left" && "justify-end py-space-2",
-    side === "right" && "justify-start py-space-2",
-    align === "start" && "justify-start ps-space-6",
+    side === "left" && "justify-end py-items",
+    side === "right" && "justify-start py-items",
+    align === "start" && "justify-start ps-inset",
   ]}
   style:--frame-room={`${room}px`}
 >

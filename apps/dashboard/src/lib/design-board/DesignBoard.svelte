@@ -103,13 +103,13 @@
 {#snippet shell(title: string, pane: Snippet, note?: string, major = false)}
   <section
     class={[
-      "flex break-inside-avoid flex-col gap-space-3",
-      major ? "mb-space-8" : "mb-space-4",
+      "flex break-inside-avoid flex-col gap-items",
+      major ? "mb-sections" : "mb-groups",
     ]}
     aria-label={title}
     id={anchorOf(title)}
   >
-    <header class="flex flex-col gap-space-1">
+    <header class="flex flex-col gap-inside">
       {#if major}
         <h2 class="type-title">{title}</h2>
       {:else}
@@ -138,7 +138,7 @@
     >
       <div
         class={[
-          "flex min-w-0 flex-col gap-space-3 p-space-4 text-tx",
+          "flex min-w-0 flex-col gap-items p-inset text-tx",
           major && "@container",
         ]}
       >
@@ -160,7 +160,7 @@
 {/snippet}
 
 {#snippet frames(one: ReturnType<typeof cardOf>)}
-  <div class="flex flex-wrap items-start gap-space-4">
+  <div class="flex flex-wrap items-start gap-groups">
     {#each one.frames as frame (frame.name)}
       <!-- The caption stands on its frame's start edge: the frame takes its
            content's own width (or the pane's, for a piece that fills it),
@@ -169,7 +169,7 @@
            empty state: "why is it not aligned to anything?"). -->
       <figure
         class={[
-          "flex max-w-full min-w-0 flex-col items-start gap-space-2",
+          "flex max-w-full min-w-0 flex-col items-start gap-items",
           one.family.fill && "w-full",
         ]}
       >
@@ -184,9 +184,7 @@
     {#if one.family.forced && one.frames[0]}
       {@const first = one.frames[0]}
       {#each FORCED as force (force.state)}
-        <figure
-          class="flex max-w-full min-w-0 flex-col items-start gap-space-2"
-        >
+        <figure class="flex max-w-full min-w-0 flex-col items-start gap-items">
           <div class="max-w-full min-w-0" {@attach forced(force.state)}>
             {@render mount(first)}
           </div>
@@ -220,15 +218,15 @@
 {/snippet}
 
 {#snippet index()}
-  <ul class="flex flex-col gap-space-4">
+  <ul class="flex flex-col gap-groups">
     {#each INDEX as group (group.title)}
-      <li class="flex flex-col gap-space-1">
+      <li class="flex flex-col gap-inside">
         <p class="text-tx-2 type-meta">{group.title}</p>
         <ul class="flex flex-col">
           {#each group.links as title (title)}
             <li>
               <a
-                class="block rounded-xs px-space-2 py-space-1 text-tx-2 type-label hover:bg-ui hover:text-tx"
+                class="block rounded-xs px-items py-inside text-tx-2 type-label hover:bg-ui hover:text-tx"
                 href={`#${anchorOf(title)}`}>{title}</a
               >
             </li>
@@ -246,31 +244,31 @@
 >
   <nav
     aria-label="Sections"
-    class="h-dvh w-56 flex-none overflow-y-auto overscroll-contain border-e border-ui px-space-4 pb-space-4 pt-(--stage-room,0px) max-desk:hidden"
+    class="h-dvh w-56 flex-none overflow-y-auto overscroll-contain border-e border-ui px-inset pb-inset pt-(--stage-room,0px) max-desk:hidden"
   >
-    <div class="pt-space-4">{@render index()}</div>
+    <div class="pt-groups">{@render index()}</div>
   </nav>
   <div
     class="h-dvh min-w-0 flex-1 overflow-y-auto overscroll-contain pt-(--stage-room,0px)"
   >
-    <div class="flex flex-col gap-space-8 p-space-6 max-phone:p-space-3">
+    <div class="flex flex-col gap-sections p-inset">
       <details
-        class="sticky top-(--stage-room,0px) z-1 -mx-space-6 -mt-space-6 border-b border-ui ground-here px-space-6 py-space-2 desk:hidden max-phone:-mx-space-3 max-phone:-mt-space-3 max-phone:px-space-3"
+        class="sticky top-(--stage-room,0px) z-1 -mx-inset -mt-groups border-b border-ui ground-here px-inset py-items desk:hidden max-phone:-mt-items"
       >
         <summary class="type-label">Sections</summary>
-        <div class="max-h-96 overflow-y-auto overscroll-contain pt-space-2">
+        <div class="max-h-96 overflow-y-auto overscroll-contain pt-items">
           {@render index()}
         </div>
       </details>
-      <header class="flex flex-wrap items-end justify-between gap-space-4">
-        <div class="flex flex-col gap-space-1">
+      <header class="flex flex-wrap items-end justify-between gap-groups">
+        <div class="flex flex-col gap-inside">
           <h1 class="type-kpi">CawCo design system</h1>
           <p class="text-tx-2 type-body">
             Semantic roles, shared scales, and core kit components in their
             states.
           </p>
         </div>
-        <label class="flex items-center gap-space-2 type-label">
+        <label class="flex items-center gap-items type-label">
           <Switch bind:checked={guides} />
           Layout guides
         </label>
@@ -290,8 +288,8 @@
 
       {@render foundations(SCALES)}
 
-      <section class="flex flex-col gap-space-4" aria-label="Core components">
-        <header class="flex flex-col gap-space-1">
+      <section class="flex flex-col gap-groups" aria-label="Core components">
+        <header class="flex flex-col gap-inside">
           <h2 class="type-title">Core components</h2>
           <p class="text-tx-2 type-meta">
             The canonical UI kit primitives in their states, including subgrid
@@ -300,17 +298,17 @@
         </header>
 
         {#each sections as section (section.title)}
-          <div class="flex flex-col gap-space-3">
+          <div class="flex flex-col gap-items">
             <h3 class="text-tx-2 type-label">{section.title}</h3>
             {#if section.flowing.length > 0}
-              <div class="-mb-space-4 columns-phone gap-space-4">
+              <div class="-mb-groups columns-phone gap-groups">
                 {#each section.flowing as one (one.family.file)}
                   {@render card(one)}
                 {/each}
               </div>
             {/if}
             {#each section.wide as one (one.family.file)}
-              <div class="-mb-space-4">{@render card(one)}</div>
+              <div class="-mb-groups">{@render card(one)}</div>
             {/each}
           </div>
         {/each}

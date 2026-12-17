@@ -162,7 +162,7 @@
        wide rail is (Shell `ps-rail-notch`). -->
   <SheetPrimitive.Content
     class={cn(
-      "fixed safe-sides side-left:[--safe-right:0px] side-right:[--safe-left:0px] box-content px-safe side-bottom:pb-safe-bottom side-left:pb-safe-bottom side-right:pb-safe-bottom side-bottom:inset-x-0 side-top:inset-x-0 side-left:inset-y-0 side-right:inset-y-0 side-top:top-0 side-right:right-0 side-bottom:bottom-0 side-left:left-0 z-(--layer-float) flex side-bottom:h-auto side-left:h-auto side-right:h-auto side-top:h-auto side-left:w-3/4 side-right:w-3/4 side-left:phone:max-w-96 side-right:phone:max-w-96 flex-col surface bg-clip-padding text-tx type-label head-fade-scope",
+      "fixed safe-sides side-left:[--safe-right:0px] side-right:[--safe-left:0px] box-content px-safe side-bottom:pb-safe-bottom side-left:pb-safe-bottom side-right:pb-safe-bottom side-bottom:inset-x-0 side-top:inset-x-0 side-left:inset-y-0 side-right:inset-y-0 side-top:top-0 side-right:right-0 side-bottom:bottom-0 side-left:left-0 z-(--layer-float) flex side-bottom:h-auto side-left:h-auto side-right:h-auto side-top:h-auto side-left:w-3/4 side-right:w-3/4 side-left:phone:max-w-96 side-right:phone:max-w-96 flex-col surface steps-in-page bg-clip-padding text-tx type-label head-fade-scope",
       /* It travels its whole size from the edge it belongs to (`--sheet-away`),
          over --duration-slow on the drawer curve, and leaves the same way over
          --duration-base; the entrance holds no end (no fill), since a drag writes
@@ -212,14 +212,14 @@
                band below it, as the kit's drawer has them: nothing
                scrolled stands under the title's words. -->
           <HeadFade
-            band="calc(var(--sheet-room) + var(--spacing-space-6))"
+            band="calc(var(--sheet-room) + var(--spacing) * 6)"
             solid="var(--sheet-room)"
             tint="ground-here"
           />
           <div
             class={cn(
               head.head(),
-              "absolute inset-x-0 top-0 z-2 px-safe-space-4 pt-space-4"
+              "absolute inset-x-0 top-0 z-2 px-safe-inset pt-inset"
             )}
             data-slot="sheet-header"
             {@attach frameSize(

@@ -181,12 +181,12 @@
       onpointerleave={clearPoint}
     >
       <div
-        class="flex min-w-0 flex-1 items-center justify-between gap-space-2 px-space-2"
+        class="flex min-w-0 flex-1 items-center justify-between gap-items px-items"
       >
         <!-- biome-ignore lint/a11y/useSemanticElements: <fieldset> carries browser-default chrome and flex quirks inside a compact strip -->
         <div
           aria-label={label}
-          class="flex flex-none items-center gap-space-1"
+          class="flex flex-none items-center gap-inside"
           role="group"
         >
           {#if allowClear}
@@ -303,17 +303,13 @@
             </Popover.Trigger>
             <Popover.Content
               align="end"
-              gap="tight"
+              gap="items"
               ownWidth
-              pad="inset"
               side="bottom"
               style="--pop-w: var(--spacing-tune-ink-picker-pop-w)"
               width="room"
             >
-              <form
-                class="flex items-center gap-space-1"
-                onsubmit={commitDraft}
-              >
+              <form class="flex items-center gap-inside" onsubmit={commitDraft}>
                 <input
                   aria-label="Pick colour"
                   class="h-control-xs w-control-xs flex-none cursor-pointer rounded-sm border border-ui-2 bg-transparent p-0"
@@ -357,11 +353,11 @@
             {#snippet children(tip)}
               <span
                 {...tip}
-                class="flex min-w-0 items-center gap-space-1 type-code text-caution"
+                class="flex min-w-0 items-center gap-inside type-code text-caution"
               >
                 <span
                   aria-hidden="true"
-                  class="size-space-1 flex-none rounded-pill bg-caution"
+                  class="size-1 flex-none rounded-pill bg-caution"
                 ></span>
                 <span class="truncate">{shownName}</span>
               </span>
@@ -402,7 +398,7 @@
             size="compact"
             variant="field"
           >
-            <span class="flex min-w-0 items-center gap-space-2">
+            <span class="flex min-w-0 items-center gap-items">
               <span
                 aria-hidden="true"
                 class="block size-icon-16 flex-none rounded-pill border border-ui-2 bg-(--paint)"
@@ -424,18 +420,17 @@
 
       <Popover.Content
         align="end"
-        gap="tight"
+        gap="items"
         height="capped"
         onpointerleave={clearPoint}
         overflow="scroll"
         ownWidth
-        pad="inset"
         side="bottom"
         style="--pop-w: var(--spacing-tune-ink-picker-pop-w)"
         width="room"
       >
         <form
-          class="mb-space-1 flex items-center gap-space-1 border-b border-ui pb-space-2"
+          class="mb-inside flex items-center gap-inside border-b border-ui pb-items"
           onsubmit={commitDraft}
         >
           <input
@@ -473,11 +468,7 @@
           </Button>
         </form>
         <!-- biome-ignore lint/a11y/useSemanticElements: <fieldset> carries browser-default chrome inside a compact popover grid -->
-        <div
-          aria-label={label}
-          class="flex flex-wrap gap-space-2 p-space-1"
-          role="group"
-        >
+        <div aria-label={label} class="flex flex-wrap gap-items" role="group">
           {#each view.steps as one (one.token)}
             {@const selected = view.committed?.token === one.token}
             <Tip label={one.name}>

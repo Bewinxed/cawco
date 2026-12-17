@@ -20,15 +20,15 @@
 </script>
 
 <Elevated look="panel" class={narrow ? "w-56" : "w-sm"}>
-  <ul class="m-0 flex list-none flex-col gap-space-3 p-space-3">
-    <li class="flex min-w-0 flex-col gap-space-1">
+  <ul class="m-0 flex list-none flex-col gap-items p-inset">
+    <li class="flex min-w-0 flex-col gap-inside">
       <span class="type-label text-tx">studio-mac</span>
       <Facts
         {line}
         facts={["macOS", "3 sessions running", "last synced 2 min ago"]}
       />
     </li>
-    <li class="flex min-w-0 flex-col gap-space-1">
+    <li class="flex min-w-0 flex-col gap-inside">
       <span class="type-label text-tx">Nightly dependency check</span>
       <Facts {line}>
         <span>Ran at 03:00</span>
@@ -36,7 +36,7 @@
         <span class="text-caution">Needs you</span>
       </Facts>
     </li>
-    <li class="flex min-w-0 flex-col gap-space-1">
+    <li class="flex min-w-0 flex-col gap-inside">
       <span class="type-label text-tx">Pricing page copy</span>
       <Facts
         {line}

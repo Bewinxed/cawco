@@ -146,7 +146,7 @@
        cell); the icon's box is at least that square and a line tall. -->
   <div
     class={cn(
-      "flex min-w-0 gap-space-2 type-body size-compact:text-sm",
+      "flex min-w-0 gap-items type-body size-compact:text-sm",
       className
     )}
     data-size={size?.() ?? "default"}
@@ -172,7 +172,7 @@
               {@const Glyph = glyph}
               <Glyph class="size-icon-16" />
             {:else}
-              <span data-slot="dot" class="size-space-1 rounded-pill bg-current"
+              <span data-slot="dot" class="size-1 rounded-pill bg-current"
               ></span>
             {/if}</span
           >
@@ -186,7 +186,7 @@
          muted ink, strong at the middle of a band three times the words'
          width, sliding across them once a breath (`light`). -->
     <div
-      class="flex min-w-0 flex-1 flex-col gap-space-1 pb-space-2 motion-safe:data-enters:animate-fade-in motion-safe:data-enters:anim-dur-fast"
+      class="flex min-w-0 flex-1 flex-col gap-inside pb-items motion-safe:data-enters:animate-fade-in motion-safe:data-enters:anim-dur-fast"
       data-enters={entering || undefined}
     >
       {#if label}

@@ -24,13 +24,13 @@
  * every scroll, the window's or a scroller's, every layout and every
  * resize, and no script of the overlay's runs for it. A pin on words stands
  * on the element round them. The pins on one element are one anchored row,
- * in their numbers' order, `--spacing-space-1` apart, so none covers
+ * in their numbers' order, `--spacing-inside` apart, so none covers
  * another. Near the viewport's edges the row tries the other sides of its
  * point (`@position-try`), its tail corner turned to the point where the
  * browser says which side it took (an anchored container query). A pill
  * whose element its scrollers have scrolled out of view is not drawn
  * (`position-visibility`). A pin on the page as a whole stands at the
- * viewport's top-right corner, `--spacing-space-2` in.
+ * viewport's top-right corner, `--spacing-items` in.
  *
  * A pin on an element inside a same-origin frame (frames.ts) stands in that
  * frame's document, anchored there, its pills' styles given that document
@@ -791,9 +791,9 @@ export function startPins(deps: PinsDeps): Pins {
       fontFamily: ["--font-sans", "font-family"],
       fontSize: ["--text-base", "font-size"],
       height: ["--spacing-row-compact", "width"],
-      pad: ["--spacing-space-2", "width"],
-      gap: ["--spacing-space-1", "width"],
-      inset: ["--spacing-space-2", "width"],
+      pad: ["--spacing-items", "width"],
+      gap: ["--spacing-inside", "width"],
+      inset: ["--spacing-items", "width"],
       loop: ["--duration-loop", "transition-duration"],
       breathFloor: ["--breath-floor", "opacity"],
       breathEase: ["--ease-in-out", "transition-timing-function"],

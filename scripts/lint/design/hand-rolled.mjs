@@ -9,7 +9,7 @@
 //   `[--x:…]`) in the kit, where design/no-arbitrary-values is off; and,
 //   in the kit and the components alike, a length utility that reads a
 //   variable (`w-(--pop-w)`, `mx-(--x)`), where the theme's own utility
-//   names the length (`w-tile-picture`, `px-tile-px`).
+//   names the length (`w-tile-picture`, `ps-icon-text`).
 // - house/no-color-share: a colour at a share the component picks, by an
 //   opacity modifier (`bg-accent/20`, `text-tx/50`): a colour laid at a
 //   share is a role of its own (DESIGN.md, System: `highlight`, `veil`, a
@@ -133,7 +133,7 @@ export function arbitraryLengths(model, { kit = false, measured = [] } = {}) {
           end: entry.end,
           message: written
             ? `"${entry.name}" writes its value where it stands. Use a theme token's utility, or name it: a token in apps/dashboard/src/lib/tokens/theme.css or a utility named for what it is.`
-            : `"${entry.name}" reads a length from a variable. Use the theme token's own utility (\`w-tile-picture\`, \`px-tile-px\`), or a utility named for what it is.`,
+            : `"${entry.name}" reads a length from a variable. Use the theme token's own utility (\`w-tile-picture\`, \`ps-icon-text\`), or a utility named for what it is.`,
         });
       }
     }

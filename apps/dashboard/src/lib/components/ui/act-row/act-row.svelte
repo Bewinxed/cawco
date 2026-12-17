@@ -24,11 +24,11 @@
 </script>
 
 <div
-  class="grid min-w-0 grid-cols-fluid-auto items-center gap-x-space-2"
+  class="grid min-w-0 grid-cols-fluid-auto items-center gap-x-items"
   data-slot="acts"
 >
   {#if back}
     <div class="justify-self-start">{@render back()}</div>
   {/if}
-  <div class="col-start-2 flex items-center gap-space-2">{@render on()}</div>
+  <div class="col-start-2 flex items-center gap-items">{@render on()}</div>
 </div>

@@ -166,14 +166,14 @@
   {#if named}
     <div
       data-slot="path"
-      class="px-space-3 py-space-2 pe-diff-acts-room type-code break-all text-tx-2"
+      class="px-inset py-items pe-diff-acts-room type-code break-all text-tx-2"
     >
       {filePath}
     </div>
   {/if}
   <div
     data-slot="acts"
-    class="absolute end-space-2 top-space-2 z-1 can-hover:opacity-0 can-hover:transition-opacity can-hover:duration-(--duration-fast) can-hover:group-hover/diff:opacity-100 can-hover:focus-within:opacity-100"
+    class="absolute end-items top-items z-1 can-hover:opacity-0 can-hover:transition-opacity can-hover:duration-(--duration-fast) can-hover:group-hover/diff:opacity-100 can-hover:focus-within:opacity-100"
   >
     <BarGlass form="group">
       <DiffLayoutSwitch />
@@ -193,7 +193,7 @@
   <div data-slot="body" class="relative grid" {@attach morph()}>
     {#if failure}
       <div
-        class="mark-line row-start-1 col-start-1 min-w-0 flex items-center justify-center gap-space-2 p-space-8 type-label text-danger"
+        class="mark-line row-start-1 col-start-1 min-w-0 flex items-center justify-center gap-items p-inset type-label text-danger"
         role="alert"
         in:crossIn
         out:crossOut

@@ -60,7 +60,7 @@ export interface Alone {
   root: HTMLElement;
 }
 
-/** How far a card stands from its pill and from the viewport's edges, px: `space-2`. */
+/** How far a card stands from its pill and from the viewport's edges, px: `items`. */
 const GAP = 8;
 /** The tallest a field grows before it scrolls, px: eight lines of `leading-base`. */
 const FIELD_MOST = 160;
@@ -83,16 +83,16 @@ const SHEET = `
   .a-bar {
     position: fixed; z-index: 3;
     inset-inline-start: 50%;
-    inset-block-end: calc(var(--spacing-space-4) + var(--a-foot, 0px) + env(safe-area-inset-bottom, 0px));
+    inset-block-end: calc(var(--spacing-groups) + var(--a-foot, 0px) + env(safe-area-inset-bottom, 0px));
     translate: -50% 0;
-    display: flex; align-items: center; gap: var(--spacing-space-1);
-    padding: var(--spacing-space-1);
+    display: flex; align-items: center; gap: var(--spacing-inside);
+    padding: var(--spacing-inside);
     border-radius: var(--radius-pill);
   }
   .a-seg {
-    display: inline-flex; align-items: center; gap: var(--spacing-space-1);
+    display: inline-flex; align-items: center; gap: var(--spacing-inside);
     block-size: var(--spacing-row-compact); margin: 0;
-    padding-block: 0; padding-inline: var(--spacing-space-2) var(--spacing-space-3);
+    padding-block: 0; padding-inline: var(--spacing-items) calc(var(--spacing) * 3);
     border: 0; border-radius: var(--radius-pill); background: none;
     color: var(--color-tx-2); font: inherit; font-weight: var(--font-weight-medium);
     cursor: pointer; white-space: nowrap;
@@ -101,7 +101,7 @@ const SHEET = `
   .a-seg:hover { background: var(--color-ui); color: var(--color-tx); }
   .a-seg[aria-pressed="true"] { background: var(--color-ui-2); color: var(--color-tx); }
   .a-away {
-    margin: 0; padding-inline: var(--spacing-space-2) var(--spacing-space-3);
+    margin: 0; padding-inline: var(--spacing-items) calc(var(--spacing) * 3);
     color: var(--color-danger); font-size: var(--text-sm); line-height: var(--leading-sm);
     white-space: nowrap;
   }
@@ -113,16 +113,16 @@ const SHEET = `
     border-radius: var(--radius-lg);
     overflow: hidden;
   }
-  .a-card[data-thread] { inline-size: min(calc(var(--container-xs) + var(--spacing-space-8) + var(--spacing-space-6)), calc(100vw - ${2 * GAP}px)); }
+  .a-card[data-thread] { inline-size: min(calc(var(--container-xs) + var(--spacing-sections) + var(--spacing) * 6), calc(100vw - ${2 * GAP}px)); }
   .a-card[hidden], .a-bar [hidden], .alone [hidden] { display: none; }
   .a-head {
-    display: flex; align-items: center; gap: var(--spacing-space-1);
-    padding: var(--spacing-space-2) var(--spacing-space-2) 0 var(--spacing-space-3);
+    display: flex; align-items: center; gap: var(--spacing-inside);
+    padding: var(--spacing-items) var(--spacing-items) 0 var(--spacing-items);
   }
   .a-num {
     display: inline-grid; place-items: center;
     min-inline-size: var(--spacing-icon-lg); block-size: var(--spacing-icon-lg);
-    padding-inline: var(--spacing-space-1);
+    padding-inline: var(--spacing-inside);
     border-radius: var(--radius-pill) var(--radius-pill) var(--radius-pill) var(--radius-xs);
     background: var(--color-accent); color: var(--color-on-accent);
     font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: var(--font-weight-medium);
@@ -140,46 +140,46 @@ const SHEET = `
   .a-icon:hover { background: var(--color-ui); color: var(--color-tx); }
   .a-icon:active, .a-seg:active { background: var(--color-ui-2); }
   .a-title {
-    margin: var(--spacing-space-1) var(--spacing-space-3) 0;
+    margin: var(--spacing-inside) var(--spacing-items) 0;
     color: var(--color-tx); font-weight: var(--font-weight-medium);
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
     overflow-wrap: anywhere;
   }
   .a-thread {
     flex: 1 1 auto; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain;
-    margin: 0; padding: var(--spacing-space-2) var(--spacing-space-3) 0; list-style: none;
-    display: flex; flex-direction: column; gap: var(--spacing-space-3);
+    margin: 0; padding: var(--spacing-items) var(--spacing-items) 0; list-style: none;
+    display: flex; flex-direction: column; gap: var(--spacing-items);
   }
   .a-who {
-    display: flex; gap: var(--spacing-space-2); align-items: baseline;
+    display: flex; gap: var(--spacing-items); align-items: baseline;
     margin: 0; color: var(--color-tx-2); font-size: var(--text-sm); line-height: var(--leading-sm);
     font-weight: var(--font-weight-medium);
   }
   /* Meta text: \`tx-2\`, the ink every text role holds 4.5:1 in on both grounds. */
   .a-who time { color: var(--color-tx-2); font-weight: var(--font-weight-normal); font-variant-numeric: tabular-nums; }
-  .a-said { margin: var(--spacing-space-1) 0 0; overflow-wrap: anywhere; }
+  .a-said { margin: var(--spacing-inside) 0 0; overflow-wrap: anywhere; }
   .a-said > :first-child { margin-block-start: 0; }
   .a-said > :last-child { margin-block-end: 0; }
-  .a-said p, .a-said ul, .a-said ol, .a-said pre, .a-said blockquote { margin: 0 0 var(--spacing-space-2); }
-  .a-said ul, .a-said ol { padding-inline-start: var(--spacing-space-6); }
-  .a-said li + li { margin-block-start: var(--spacing-space-1); }
+  .a-said p, .a-said ul, .a-said ol, .a-said pre, .a-said blockquote { margin: 0 0 var(--spacing-items); }
+  .a-said ul, .a-said ol { padding-inline-start: var(--spacing-groups); }
+  .a-said li + li { margin-block-start: var(--spacing-inside); }
   .a-said code { font-family: var(--font-mono); font-size: var(--text-sm); }
-  .a-said :not(pre) > code { padding: 0 var(--spacing-space-1); border-radius: var(--radius-xs); background: var(--color-ui); }
-  .a-said pre { padding: var(--spacing-space-2); border-radius: var(--radius-sm); background: var(--color-ui); overflow-x: auto; white-space: pre; }
-  .a-said blockquote { padding-inline-start: var(--spacing-space-3); border-inline-start: 2px solid var(--color-ui-3); color: var(--color-tx-2); }
+  .a-said :not(pre) > code { padding: 0 var(--spacing-inside); border-radius: var(--radius-xs); background: var(--color-ui); }
+  .a-said pre { padding: var(--spacing-items); border-radius: var(--radius-sm); background: var(--color-ui); overflow-x: auto; white-space: pre; }
+  .a-said blockquote { padding-inline-start: calc(var(--spacing) * 3); border-inline-start: 2px solid var(--color-ui-3); color: var(--color-tx-2); }
   .a-said a { color: var(--color-accent); text-decoration: underline; text-underline-offset: 2px; }
-  .a-said hr { border: 0; border-block-start: 1px solid var(--color-ui-2); margin: var(--spacing-space-2) 0; }
+  .a-said hr { border: 0; border-block-start: 1px solid var(--color-ui-2); margin: var(--spacing-items) 0; }
   .a-said[data-person] {
-    padding: var(--spacing-space-2) var(--spacing-space-3);
+    padding: var(--spacing-items) var(--spacing-items);
     border-radius: var(--radius-sm); background: var(--color-ui);
   }
   .a-fail, .a-err {
-    margin: var(--spacing-space-2) var(--spacing-space-3) 0;
+    margin: var(--spacing-items) var(--spacing-items) 0;
     color: var(--color-danger); font-size: var(--text-sm); line-height: var(--leading-sm);
   }
   .a-field {
-    display: flex; align-items: flex-end; gap: var(--spacing-space-2);
-    margin: var(--spacing-space-2); padding: var(--spacing-space-1) var(--spacing-space-1) var(--spacing-space-1) var(--spacing-space-3);
+    display: flex; align-items: flex-end; gap: var(--spacing-items);
+    margin: var(--spacing-items); padding: var(--spacing-inside) var(--spacing-inside) var(--spacing-inside) var(--spacing-items);
     border-radius: var(--radius-sm);
     box-shadow: inset 0 0 0 1px var(--color-ui-2);
     background: var(--color-bg);
@@ -187,7 +187,7 @@ const SHEET = `
   .a-field:focus-within { box-shadow: inset 0 0 0 1px var(--color-ui-3); }
   .a-field textarea {
     flex: 1; min-inline-size: 0; block-size: var(--spacing-control-sm); max-block-size: ${FIELD_MOST}px;
-    margin: 0; padding: var(--spacing-space-1) 0; border: 0; outline: none; resize: none;
+    margin: 0; padding: var(--spacing-inside) 0; border: 0; outline: none; resize: none;
     background: none; color: var(--color-tx); font: inherit;
     caret-color: var(--color-accent);
   }

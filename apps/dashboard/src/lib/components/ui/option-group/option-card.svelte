@@ -73,7 +73,7 @@
 
 <div
   class={cn(
-    "@container/option-card relative flex min-w-0 flex-col gap-space-3 rounded-lg preview-frame lift",
+    "@container/option-card relative flex min-w-0 flex-col gap-items steps-in rounded-lg p-inset lift",
     className
   )}
   data-slot="option-card"

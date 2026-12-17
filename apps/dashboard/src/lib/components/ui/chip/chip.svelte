@@ -24,7 +24,7 @@
     name: "min-w-0 flex-1 overflow-clip text-ellipsis whitespace-nowrap",
     /** A name's end kept whole as it truncates (a file's extension). */
     keep: "flex-none whitespace-nowrap",
-    trail: "flex flex-none items-center gap-space-1",
+    trail: "flex flex-none items-center gap-inside",
     /**
      * An end control the chip carries (an attachment's remove, a setting's
      * clear): the control surface's quiet look (theme.css `control`,
@@ -126,7 +126,7 @@
   /** Each look's layout of its parts, the part's own. */
   const LAYOUT = {
     inline: "",
-    tray: "max-w-full gap-space-2 ps-space-1 pe-space-1 mark-line hit-gap-x-space-2 coarse:hit-gap-x-space-3",
+    tray: "max-w-full gap-items ps-inside pe-inside mark-line hit-gap-x-items",
   } as const;
 </script>
 
@@ -165,7 +165,7 @@
     variant,
     class: cn(
       LAYOUT[variant],
-      lead && leadShape === "pill" && "ps-space-1",
+      lead && leadShape === "pill" && "ps-inside",
       atom && "cursor-default select-all",
       unseen && "invisible",
       className

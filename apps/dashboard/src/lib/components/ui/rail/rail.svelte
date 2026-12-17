@@ -18,11 +18,11 @@
     variants: {
       look: {
         well: {
-          root: "recess flex min-w-0 flex-none gap-space-1 rounded-sm p-space-1",
-          item: "size-space-6",
+          root: "recess flex min-w-0 flex-none gap-inside rounded-sm p-inside",
+          item: "size-6",
         },
         harness: {
-          root: "grid content-box-start gap-rail-gap hit-gap-x-rail-gap hit-gap-y-rail-gap sc-l-concentric-sm border-e border-e-ui p-space-2",
+          root: "grid content-box-start gap-rail-gap hit-gap-x-rail-gap hit-gap-y-rail-gap sc-l-concentric-sm border-e border-e-ui p-items",
           item: "ns-in size-control-md",
         },
       },
@@ -319,7 +319,7 @@
     <span
       data-slot="tip"
       aria-hidden="true"
-      class="pointer-events-none absolute top-0 left-0 z-5 flex items-center overflow-hidden rounded-sm tip transition-[opacity] duration-(--duration-fast) ease-out motion-safe:transition-rail-tip group-axis-x/rail:top-full group-axis-x/rail:mt-space-2 group-axis-y/rail:left-full group-axis-y/rail:ml-space-2"
+      class="pointer-events-none absolute top-0 left-0 z-5 flex items-center overflow-hidden rounded-sm tip transition-[opacity] duration-(--duration-fast) ease-out motion-safe:transition-rail-tip group-axis-x/rail:top-full group-axis-x/rail:mt-items group-axis-y/rail:left-full group-axis-y/rail:ml-items"
       style:height={tipBox ? `${tipBox.h}px` : undefined}
       style:opacity={tip >= 0 ? 1 : 0}
       style:transform={translate(tipBox, axis)}
@@ -328,7 +328,7 @@
       {#key shownTip}
         <span
           data-slot="tip-text"
-          class="inline-flex items-center gap-space-2 px-space-3 type-meta leading-none whitespace-nowrap motion-safe:animate-rail-label-in"
+          class="inline-flex items-center gap-items px-inset type-meta leading-none whitespace-nowrap motion-safe:animate-rail-label-in"
           {@attach measureTip}
           >{items[shownTip]?.label}
           {#if tipExtra && items[shownTip]}

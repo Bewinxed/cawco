@@ -38,7 +38,7 @@
 
 <div
   data-layer-frame
-  class="relative flex min-h-(--frame-h) w-sm max-w-full items-start justify-end p-space-4 contain-layout"
+  class="relative flex min-h-(--frame-h) w-sm max-w-full items-start justify-end p-inset contain-layout"
   style:--frame-h={`${height}px`}
 >
   <ToggleGroup.Root aria-label="Owners" type="single" bind:value>

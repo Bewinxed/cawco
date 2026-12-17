@@ -78,7 +78,7 @@
   } = $props();
 </script>
 
-<div class="flex w-full max-w-measure flex-col gap-space-4" {lang}>
+<div class="flex w-full max-w-measure flex-col gap-groups" {lang}>
   <SkeletonPieces machines={lang === "de" ? FLEET_DE : FLEET} piece="rows" />
   <SkeletonPieces piece="card" session={SESSION[lang]} />
 </div>

@@ -30,13 +30,13 @@
 
 <PartFrame>
   <div
-    class="flex flex-wrap items-start gap-space-4 max-phone:ps-space-4 max-phone:pe-space-4"
+    class="flex flex-wrap items-start gap-groups max-phone:ps-inset max-phone:pe-inset"
   >
     {#each CARDS as card (card.id)}
-      <figure class="flex max-w-full min-w-0 flex-col items-start gap-space-2">
+      <figure class="flex max-w-full min-w-0 flex-col items-start gap-items">
         <Elevated class="w-max max-w-full" flush look="float">
           <!-- The panel's cell, its pad round the card (HoverPanel). -->
-          <div class="p-space-3"><SessionCard id={card.id} /></div>
+          <div class="p-inset"><SessionCard id={card.id} /></div>
         </Elevated>
         <figcaption class="text-tx-2 type-meta">{card.label}</figcaption>
       </figure>

@@ -17,7 +17,7 @@
 
 <div
   class={cn(
-    "flex phone:flex-row phone:flex-wrap flex-col-reverse phone:justify-end gap-space-2",
+    "flex phone:flex-row phone:flex-wrap flex-col-reverse phone:justify-end gap-items",
     className
   )}
   data-slot="dialog-footer"

@@ -261,7 +261,7 @@
     <AlertTitle>
       <div
         data-slot="top"
-        class="mark-line flex flex-wrap items-center gap-space-2"
+        class="mark-line flex flex-wrap items-center gap-items"
       >
         <span data-slot="title" class="type-label">{copy.title}</span>
         <!-- Where, never left implicit: the whole point of the investigation this
@@ -275,7 +275,7 @@
               class={elevatedVariants({
                 look: "panel",
                 class:
-                  "inline-flex items-center gap-space-1 rounded-pill px-space-2 py-px type-meta whitespace-nowrap text-tx-2",
+                  "inline-flex items-center gap-inside rounded-pill px-items py-px type-meta whitespace-nowrap text-tx-2",
               })}>at the hub</span
             >
           {:else if machine}
@@ -284,7 +284,7 @@
               class={elevatedVariants({
                 look: "panel",
                 class:
-                  "mark-line inline-flex items-center gap-space-1 rounded-pill px-space-2 py-px type-meta whitespace-nowrap text-tx-2",
+                  "mark-line inline-flex items-center mark-inside rounded-pill px-items py-px type-meta whitespace-nowrap text-tx-2",
               })}
             >
               <OsMark class="size-icon-16 shrink-0" os={machine.os} />
@@ -303,7 +303,7 @@
               class={elevatedVariants({
                 look: "panel",
                 class:
-                  "inline-flex items-center gap-space-1 rounded-pill px-space-2 py-px type-meta whitespace-nowrap text-tx-2",
+                  "inline-flex items-center gap-inside rounded-pill px-items py-px type-meta whitespace-nowrap text-tx-2",
               })}>{group.machineId}</span
             >
           {/if}
@@ -313,7 +313,7 @@
            minimum; measured at 14.6px. -->
           <button
             aria-expanded={expanded}
-            class="select-none group/disclose mark-line hitbox pointer-coarse:hitbox:touch-area inline-flex min-h-space-6 items-center gap-space-1 self-start rounded-sm px-space-2 type-meta opacity-80 ms-auto hover:opacity-100"
+            class="select-none group/disclose mark-line hitbox pointer-coarse:hitbox:touch-area inline-flex min-h-6 items-center mark-inside self-start rounded-sm px-items type-meta opacity-80 ms-auto hover:opacity-100"
             data-box
             onclick={() => {
               expanded = !expanded;
@@ -332,9 +332,9 @@
     <div data-slot="body" inert={!whole} {@attach disclose(() => whole)}>
       <!-- The body folds as one piece under the title line; its own gap to the
          line sits inside it, so a shut body leaves nothing behind. -->
-      <div data-slot="inner" class="flex flex-col gap-space-2 pt-space-2">
+      <div data-slot="inner" class="flex flex-col gap-items pt-items">
         <p
-          class="flex min-w-0 flex-wrap items-baseline gap-x-space-2 gap-y-space-1"
+          class="flex min-w-0 flex-wrap items-baseline gap-x-items gap-y-inside"
         >
           <span class="type-meta opacity-80"
             >{fleetFaultWords.noun[group.scope]}
@@ -359,14 +359,13 @@
          newer one is sitting on the same machine behind it. -->
           <div
             class={wellVariants({
-              pad: "tile",
-              class: "flex flex-col gap-space-1",
+              class: "flex flex-col gap-inside",
             })}
             data-slot="tool"
           >
             <span class="type-meta text-tx-2">claude on this machine</span>
             {#if toolchain.used}
-              <span class="flex flex-wrap items-baseline gap-space-2">
+              <span class="flex flex-wrap items-baseline gap-items">
                 <code class="type-code font-medium wrap-anywhere text-tx"
                   >{toolchain.used.path}</code
                 >
@@ -376,13 +375,13 @@
                 <span
                   class={elevatedVariants({
                     look: "panel",
-                    class: "rounded-pill px-space-2 py-0 type-meta text-tx-2",
+                    class: "rounded-pill px-items py-0 type-meta text-tx-2",
                   })}>ran this sync</span
                 >
               </span>
             {/if}
             {#each toolchain.others as other (other.path)}
-              <span class="flex flex-wrap items-baseline gap-space-2">
+              <span class="flex flex-wrap items-baseline gap-items">
                 <code class="type-code wrap-anywhere text-tx">{other.path}</code
                 >
                 <span class="num type-meta text-tx-2"
@@ -391,7 +390,7 @@
               </span>
             {/each}
             {#if toolchain.shadowed}
-              <p class="pt-space-1 type-meta text-tx">
+              <p class="pt-inside type-meta text-tx">
                 A newer claude is installed on this machine and is not the one
                 PATH resolves first. Until that changes, updating again will not
                 help.
@@ -411,7 +410,7 @@
           {:else}
             <button
               aria-expanded={disclosureOpen}
-              class="select-none group/disclose mark-line hitbox pointer-coarse:hitbox:touch-area -ms-space-2 inline-flex min-h-space-6 items-center gap-space-1 self-start rounded-sm px-space-2 type-meta opacity-80 hover:opacity-100"
+              class="select-none group/disclose mark-line hitbox pointer-coarse:hitbox:touch-area -ms-items inline-flex min-h-6 items-center mark-inside self-start rounded-sm px-items type-meta opacity-80 hover:opacity-100"
               onclick={() => {
                 disclosureOpen = !disclosureOpen;
               }}
@@ -423,7 +422,7 @@
               <span>What it said</span>
             </button>
             <div
-              class="flex flex-col gap-space-2"
+              class="flex flex-col gap-items"
               inert={!disclosureOpen}
               {@attach disclose(() => disclosureOpen, 7)}
             >
@@ -446,7 +445,7 @@
           {copy.fix}
         </p>
 
-        <div data-slot="acts" class="flex flex-wrap items-center gap-space-2">
+        <div data-slot="acts" class="flex flex-wrap items-center gap-items">
           {#if copy.action === "resync"}
             <Button
               disabled={!online}

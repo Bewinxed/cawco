@@ -25,7 +25,7 @@
 
 <div
   data-layer-frame
-  class="relative min-h-(--frame-h) w-sm max-w-full p-space-4 contain-layout"
+  class="relative min-h-(--frame-h) w-sm max-w-full p-inset contain-layout"
   style:--frame-h={`${height}px`}
 >
   <Popover.Root open>

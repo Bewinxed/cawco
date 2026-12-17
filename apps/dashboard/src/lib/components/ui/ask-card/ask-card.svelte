@@ -54,15 +54,15 @@
   const headlineId = `${uid}-headline`;
 </script>
 
-<Elevated aria-labelledby={headlineId} as="article" look="panel" pad="desk">
+<Elevated aria-labelledby={headlineId} as="article" look="panel">
   <div
-    class={["flex min-w-0 flex-col gap-space-4", held && "opacity-55"]}
+    class={["flex min-w-0 flex-col gap-groups", held && "opacity-55"]}
     data-held={held || undefined}
   >
-    <div class="flex min-w-0 flex-col gap-space-3">
-      <div class="flex min-w-0 flex-col items-start gap-space-2">
+    <div class="flex min-w-0 flex-col gap-items">
+      <div class="flex min-w-0 flex-col items-start gap-items">
         <div
-          class="grid w-full min-w-0 grid-cols-fluid-auto items-baseline gap-x-space-3"
+          class="grid w-full min-w-0 grid-cols-fluid-auto items-baseline gap-x-items"
           data-slot="head"
         >
           <h3 class="m-0 type-label text-tx text-pretty" id={headlineId}>
@@ -79,7 +79,7 @@
         {context}
       </p>
     </div>
-    <div class="flex min-w-0 flex-col gap-space-3" data-slot="body">
+    <div class="flex min-w-0 flex-col gap-items" data-slot="body">
       {@render children(headlineId)}
     </div>
   </div>

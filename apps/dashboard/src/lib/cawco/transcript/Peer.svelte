@@ -115,7 +115,7 @@
          all of it, the line and a headline hung under it. The line is its
          own flex row, so the headline is never laid out beside the label. -->
     <p data-slot="peer-label" class="relative m-0 type-label text-tx-2">
-      <span data-slot="line" class="min-h-space-6 rail-line">
+      <span data-slot="line" class="min-h-6 rail-line">
         <span
           data-rail-cell
           data-slot="glyph"
@@ -140,13 +140,13 @@
            grows its hit area to the 24px floor without moving the line. -->
         <span
           data-slot="text"
-          class="min-w-0 overflow-clip clip-margin-space-1 text-ellipsis whitespace-nowrap"
+          class="min-w-0 overflow-clip clip-margin-1 text-ellipsis whitespace-nowrap"
         >
           {row.lead}
           {#if senderId}
             <a
               data-slot="name"
-              class="text-tx relative z-1 py-space-1 underline decoration-line underline-offset-2 hover:text-accent can-hover:motion-safe:transition-[color] can-hover:motion-safe:duration-(--duration-fast) can-hover:motion-safe:ease-out"
+              class="text-tx relative z-1 py-inside underline decoration-line underline-offset-2 hover:text-accent can-hover:motion-safe:transition-[color] can-hover:motion-safe:duration-(--duration-fast) can-hover:motion-safe:ease-out"
               href={conversationHref(senderId, boardStore.instanceIndex)}
               >{row.name}</a
             >
@@ -192,7 +192,7 @@
       {#if !open && headline}
         <span
           data-slot="headline"
-          class="block min-w-0 pb-space-1 whitespace-normal wrap-anywhere font-normal text-tx-2 rail-hang"
+          class="block min-w-0 pb-inside whitespace-normal wrap-anywhere font-normal text-tx-2 rail-hang"
           >{headline}</span
         >
       {/if}
@@ -201,13 +201,13 @@
       <!-- Why it did not go, in MessageRow's own reason line. -->
       <p
         data-slot="reason"
-        class="mt-space-1 mb-0 type-meta text-danger rail-hang"
+        class="mt-inside mb-0 type-meta text-danger rail-hang"
       >
         {meta.sendFailed}
       </p>
     {/if}
     <Collapsible.Content>
-      <div data-slot="body" class="mt-space-2 rail-hang">
+      <div data-slot="body" class="mt-items rail-hang">
         <MessageBody source={message.content} />
       </div>
     </Collapsible.Content>

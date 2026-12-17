@@ -34,7 +34,7 @@
   let value = $derived<string>(chosen);
 </script>
 
-<div class="flex ground-here p-space-4">
+<div class="flex ground-here p-inset">
   <Tabs
     onValueChange={(next) => {
       value = next;

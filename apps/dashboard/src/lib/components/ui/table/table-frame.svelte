@@ -51,7 +51,7 @@
             <Table.Cell rule={at > 0 ? "top" : undefined} variant="ledger">
               {#if index > 0}
                 <!-- Its heading, in the card only: the band is hidden there. -->
-                <span class="me-space-2 hidden @max-sm/table:inline"
+                <span class="me-items hidden @max-sm/table:inline"
                   >{columns[index]?.head}</span
                 >
               {/if}

@@ -49,7 +49,7 @@ export function menuSurface(
 }
 
 export function submenuSurface(content: () => HTMLElement | null) {
-  const inset = browser ? numberOf("--spacing-space-4") : 0;
+  const inset = browser ? numberOf("--spacing-groups") : 0;
   ghost(content);
   return {
     /**

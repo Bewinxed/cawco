@@ -14,8 +14,8 @@
       end: { action: "pointer-coarse:h-11 pr-0" },
       seam: {
         section:
-          "mt-space-2 h-auto min-h-space-8 rounded-none border-t border-t-ui pt-space-2 text-tx",
-        room: "mt-space-4 text-tx",
+          "mt-items h-auto min-h-8 rounded-none border-t border-t-ui pt-items text-tx",
+        room: "mt-groups text-tx",
       },
     },
   });
@@ -44,7 +44,7 @@
 
   const mergedProps = $derived({
     class: cn(
-      "focus-fill flex h-space-8 shrink-0 items-center rounded-sm px-space-3 text-tx-2 type-label [&>svg]:size-icon-16 [&>svg]:shrink-0",
+      "focus-fill flex h-8 shrink-0 items-center rounded-sm px-inset text-tx-2 type-label [&>svg]:size-icon-16 [&>svg]:shrink-0",
       sidebarGroupLabelVariants({ pad, end, seam }),
       className
     ),

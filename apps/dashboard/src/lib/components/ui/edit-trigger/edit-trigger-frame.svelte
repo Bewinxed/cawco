@@ -35,7 +35,7 @@
   let done = $state(false);
 </script>
 
-<div class="flex max-w-measure flex-col gap-space-2 p-space-4">
+<div class="flex max-w-measure flex-col gap-items p-inset">
   {#if editing}
     <Input
       aria-label="Edit"

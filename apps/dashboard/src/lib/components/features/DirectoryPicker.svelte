@@ -188,10 +188,8 @@
   </Collapsible.Trigger>
 
   <Collapsible.Content>
-    <div
-      class="mt-space-2 flex flex-col gap-space-2 border-t border-ui-2 pt-space-2"
-    >
-      <div class="flex items-center gap-space-2">
+    <div class="mt-items flex flex-col gap-items border-t border-ui-2 pt-items">
+      <div class="flex items-center gap-items">
         <Button
           aria-label="Parent directory"
           disabled={!parent}
@@ -210,7 +208,7 @@
             {#if errorMessage && !loading}
               <span
                 data-slot="block"
-                class="block px-space-2 py-space-1 type-meta text-danger"
+                class="block px-items py-inside type-meta text-danger"
                 >{errorMessage}</span
               >
             {:else}

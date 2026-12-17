@@ -26,7 +26,7 @@
   } = $props();
 </script>
 
-<div class="grid place-items-center p-space-6">
+<div class="grid place-items-center p-inset">
   <ScreenFrame class="h-120 w-62" {float} {look}>
     <BarFloat tint="ground-here">
       {#snippet leading()}
@@ -46,7 +46,7 @@
          `bar-item-edge`) and its words take a mark box's room inside it, as
          the title's do, so both stand on one text edge (the owner's pin 43:
          "the alignment on this is all wrong"); it clears the bar at rest. -->
-    <div class="px-bar-item-edge pt-bar-float">
+    <div class="px-inset pt-bar-float">
       <p class="m-0 mark-box mark-h-row-compact type-body text-tx-2">
         3 sessions this hour on build-box
       </p>

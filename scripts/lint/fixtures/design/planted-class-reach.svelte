@@ -8,7 +8,7 @@
   let { kind }: { kind: "a" | "b" } = $props();
   const TONES = { a: "flex gap-2", b: "grid" };
   function toneOf(open: boolean) {
-    return open ? "gap-2" : "gap-space-2";
+    return open ? "gap-2" : "gap-items";
   }
   const derived = $derived.by(() => "gap-2");
   const box = document.createElement("div");
@@ -17,7 +17,7 @@
   box.setAttribute("class", "gap-2");
   const mounted = { class: "gap-2", label: "Open" };
   const html = `<span class="gap-2">${kind}</span>`;
-  const look = { root: "flex gap-2", list: "grid gap-space-2" };
+  const look = { root: "flex gap-2", list: "grid gap-items" };
   const inks = { done: "gap-2", failed: "text-danger" };
   const pin = { id: "p-3", kind: "comment" };
   const swapped = html.replace('class="gap-2"', "");

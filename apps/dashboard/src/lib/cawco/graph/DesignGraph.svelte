@@ -543,7 +543,7 @@
   });
   /** Where what rises stands: a step clear of the tools' top. */
   const riseFoot = $derived(
-    `calc(${toolsHeight}px + 2 * var(--spacing-space-3))`
+    `calc(${toolsHeight}px + 2 * var(--spacing-items))`
   );
   /** The kept state of each component, by its states file. */
   let keptOf = $state<Record<string, Pick>>({});
@@ -1830,7 +1830,7 @@
     <DropdownMenu.RadioGroup onValueChange={flip} value={frontKey ?? ""}>
       {#each directions as one (directionKey(one))}
         <DropdownMenu.RadioItem row="described" value={directionKey(one)}>
-          <span class="flex min-w-0 flex-1 flex-col gap-space-1" data-box>
+          <span class="flex min-w-0 flex-1 flex-col gap-inside" data-box>
             <span class="truncate type-label font-medium text-tx"
               >{one.name}</span
             >
@@ -2013,10 +2013,7 @@
                     {@const state = one.states[id]}
                     {#if state}
                       <DropdownMenu.RadioItem row="described" value={id}>
-                        <span
-                          class="flex min-w-0 flex-col gap-space-1"
-                          data-box
-                        >
+                        <span class="flex min-w-0 flex-col gap-inside" data-box>
                           <span class="truncate type-label font-medium text-tx"
                             >{state.name}</span
                           >
@@ -2127,7 +2124,6 @@
     data-slot="dials-card"
     height="available"
     overflow="scroll"
-    pad="form"
     side="top"
     width="panel"
   >
@@ -2249,7 +2245,7 @@
 {/snippet}
 
 {#snippet screenViewTools()}
-  <div class="flex items-center gap-space-2">
+  <div class="flex items-center gap-items">
     <BarSegments
       label={words.width}
       onValueChange={pickWidth}
@@ -2351,12 +2347,12 @@
                 // height, the stage keeping its whole width under it (the
                 // owner, 2026-12-11: "why does the tune tool take its own
                 // space in the preview? instead of floating like before").
-                "absolute end-space-3 top-(--top-room) z-2 flex max-h-(--face-max) w-72 min-h-0 max-w-1/2 flex-col overflow-hidden p-space-3"
-              : "absolute inset-x-space-3 bottom-(--rise-foot) z-2 mx-auto flex min-h-0 flex-col overflow-hidden",
+                "absolute end-inset top-(--top-room) z-2 flex max-h-(--face-max) w-72 min-h-0 max-w-1/2 flex-col overflow-hidden p-inset"
+              : "absolute inset-x-inset bottom-(--rise-foot) z-2 mx-auto flex min-h-0 flex-col overflow-hidden",
             !(tuneUp && rising === "dials") &&
               (rising === "map"
                 ? "h-1/2 max-w-150"
-                : "max-h-1/2 max-w-measure p-space-3"),
+                : "max-h-1/2 max-w-measure p-inset"),
           ]}
           style:--top-room="{stageRoom}px"
           style:--face-max="calc(100% - {stageRoom}px - {riseFoot})"
@@ -2389,8 +2385,8 @@
                (WholeList), so a card's edge draws inside its clip. -->
           <div
             class={[
-              "flex min-h-0 flex-1 flex-col pb-space-3",
-              rising !== "map" && "px-space-3",
+              "flex min-h-0 flex-1 flex-col",
+              rising === "map" && "-mx-inset",
             ]}
             data-slot="graph-rising-sheet"
           >
@@ -2421,7 +2417,7 @@
         </div>
         <!-- What changed since he looked, beside the view (the owner's
                  pick: "On the page only"). -->
-        <div class="flex items-end gap-space-2">
+        <div class="flex items-end gap-items">
           {@render changesTools?.()}
           {#if folded}
             {@render viewButton()}
