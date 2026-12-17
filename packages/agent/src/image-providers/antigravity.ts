@@ -20,9 +20,10 @@ import { imageGenerationWords } from "@cawco/core/words/image-generation";
 import { Clock, Effect, type Scope } from "effect";
 import { runPromise } from "../daemon-runtime";
 import { agyHookHeld, onCheapestModel } from "../harnesses/agy-canary";
+import { AgyDecisions, unattendedAnswer } from "../harnesses/agy-decisions";
 import { promptAnswer } from "../harnesses/agy-frames";
 import { serveAgyJudge } from "../harnesses/agy-hook";
-import { agyImageRunAnswerTo } from "../harnesses/agy-judge";
+import { agyImageRunJudge } from "../harnesses/agy-judge";
 import {
   AGY_SPEC,
   agyLaunch,
@@ -72,7 +73,7 @@ import {
  * judge, which lets the main agent hand the image to agy's
  * `image-generator` subagent, that subagent's `generate_image` run on the
  * run's references, and reads of the run's folder, and denies the rest
- * (agy-judge.ts `agyImageRunAnswerTo`). The image is found by its bytes
+ * (agy-judge.ts `agyImageRunJudge`). The image is found by its bytes
  * ({@link madeImage}), and the run's conversations, its own and its
  * subagent's, and the implicit trajectory its agy wrote as it started are
  * removed from the home as the run ends, so an image run never shows as a
@@ -322,16 +323,16 @@ const runAgy = Effect.fn("runAgy")(function* (
     stderr: string;
     text: string;
   } = { conversations: new Set(), implicit: new Set(), text: "", stderr: "" };
-  yield* serveAgyJudge(launch.judgeSocket, (line) =>
-    // An answer of the run's own, at once (the server takes a promise).
-    Promise.resolve(
-      agyImageRunAnswerTo(line, cwd, (conversationId) => {
-        // Only an id agy makes names a folder the run removes.
-        if (CONVERSATION_ID.test(conversationId)) {
-          heard.conversations.add(conversationId);
-        }
-      })
-    )
+  const decisions = new AgyDecisions();
+  yield* serveAgyJudge(
+    launch.judgeSocket,
+    decisions,
+    agyImageRunJudge(cwd, (conversationId) => {
+      // Only an id agy makes names a folder the run removes.
+      if (CONVERSATION_ID.test(conversationId)) {
+        heard.conversations.add(conversationId);
+      }
+    })
   ).pipe(Effect.mapError(imageRunFailed));
   // The conversations and implicit trajectories the run made, gone once agy
   // has ended (the finalizer below this one runs first): none is a
@@ -386,19 +387,23 @@ const runAgy = Effect.fn("runAgy")(function* (
             env: launch.env,
             cwd,
           },
-          client({ name: "cawco" }).onNotification(
-            methods.client.session.update,
-            ({ params }: { params: SessionNotification }) => {
-              const { update } = params;
-              if (
-                params.sessionId === heard.sessionId &&
-                update.sessionUpdate === "agent_message_chunk" &&
-                update.content.type === "text"
-              ) {
-                heard.text += update.content.text;
+          client({ name: "cawco" })
+            .onRequest(methods.client.session.requestPermission, ({ params }) =>
+              unattendedAnswer(decisions, params)
+            )
+            .onNotification(
+              methods.client.session.update,
+              ({ params }: { params: SessionNotification }) => {
+                const { update } = params;
+                if (
+                  params.sessionId === heard.sessionId &&
+                  update.sessionUpdate === "agent_message_chunk" &&
+                  update.content.type === "text"
+                ) {
+                  heard.text += update.content.text;
+                }
               }
-            }
-          ),
+            ),
           {
             said: (text) => {
               // A failure quotes agy's last line: its last words before it ended.

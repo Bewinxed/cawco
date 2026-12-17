@@ -779,10 +779,14 @@ export const TOOL_CATALOG: ToolSpec[] = [
     homepage: "https://antigravity.google",
     bin: "agy",
     versionCommand: "agy --disable-telemetry --version",
-    // The release CawCo's Antigravity harness was built and proven on
-    // (tsk-340): its ACP sign-in methods, its hook decisions and its
-    // `session/new` model list as agy-runtime.ts reads them.
-    minVersion: "1.5.18",
+    // The oldest release whose `force_ask` asks about every tool, agy's
+    // changelog under 1.5.27: "Fixed `PreToolUse` hooks in `hooks.json`
+    // returning `ask`, `force_ask`, … being silently allowed on tools
+    // without static permission resources". On 1.5.18 to 1.5.26 such a call
+    // ran at once, with the person never asked (agent
+    // harnesses/agy-judge.ts). The harness was built on 1.5.18 (tsk-340):
+    // its ACP sign-in methods and its `session/new` model list.
+    minVersion: "1.5.27",
     // Every run CawCo starts has telemetry, crash reports and self-update
     // off (tsk-340): `--disable-telemetry` is a flag of agy's every command
     // on 1.5.18 (`agy --help`), the version read's included; the crash

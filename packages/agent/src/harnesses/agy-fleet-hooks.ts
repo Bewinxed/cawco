@@ -34,14 +34,11 @@ import { hooksAt, readFleetHarnessSet } from "../fleet-harness-set";
 import { runFleetHooks } from "../fleet-hook-run";
 import { placeSetAt } from "../fleet-place-set";
 import {
-  type AgyAfterAnswer,
   type AgyAnswer,
-  type AgyHookEvent,
   type AgyHookInput,
   type AgySession,
   agyAnswer,
   inCommandEnv,
-  NO_DECISION,
 } from "./agy-judge";
 
 /** How agy names an MCP tool it calls by its own name (`mcp_<server>_<tool>`, core harness/agy.ts). */
@@ -172,31 +169,8 @@ export class AgyFleetHooks {
     );
   }
 
-  /**
-   * The answer to one call CawCo's hook was handed (agy-judge.ts
-   * `agyHookEventOf`, from `line`): before it, the judge's, then the
-   * fleet's `PreToolUse` hooks' on a call the judge lets run; after it,
-   * {@link NO_DECISION} once the fleet's `PostToolUse` hooks have run. The
-   * answer before a call is noted for the session by the call's id (its
-   * proof of each command, agy-runtime.ts).
-   */
-  async answer(
-    event: Extract<AgyHookEvent, { kind: "before" | "after" }>,
-    line: string,
-    session: AgySession
-  ): Promise<AgyAnswer | AgyAfterAnswer> {
-    const { call } = event;
-    if (event.kind === "after") {
-      await this.#after(call, line);
-      return NO_DECISION;
-    }
-    const answer = await this.#before(call, session);
-    session.noted(call.toolCall.id, call.toolCall.name, answer);
-    return answer;
-  }
-
   /** The judge's answer to a call, then the fleet's `PreToolUse` hooks' on one the judge lets run, a host's command line then opened in the session's command environment (agy-judge.ts `inCommandEnv`). */
-  async #before(call: AgyHookInput, session: AgySession): Promise<AgyAnswer> {
+  async before(call: AgyHookInput, session: AgySession): Promise<AgyAnswer> {
     const judged = agyAnswer(call, session);
     if (judged.decision === "deny") {
       return judged;
@@ -232,7 +206,7 @@ export class AgyFleetHooks {
   }
 
   /** The fleet's `PostToolUse` or `PostToolUseFailure` hooks, by how the call ended; what they say goes to the log. */
-  async #after(call: AgyHookInput, line: string): Promise<void> {
+  async after(call: AgyHookInput, line: string): Promise<void> {
     const ended = Option.getOrUndefined(decodePost(line));
     const error = ended?.error ?? "";
     const failed = error !== "";

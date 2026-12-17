@@ -76,8 +76,10 @@ export const agyWords = {
   /** A workspace command ran and agy did not say CawCo's hook rewrote it. */
   commandNotRewritten:
     "Session stopped. A command ran without the sandbox rewrite.",
-  /** A workspace command ran that CawCo's hook never judged. */
-  commandNotJudged: "Session stopped. A command ran without the safety hook.",
+  /** A call ran that CawCo's hook never judged. */
+  callNotJudged: "Session stopped. A tool ran without the safety hook.",
+  /** A call's result when it was refused because CawCo's hook gave no decision on it. */
+  callNotDecided: "Didn't run. The safety hook didn't answer.",
   /**
    * The model's words for a write to an instruction file a workspace holds
    * read-only for Antigravity (`tool` as agy called it, `path` as named).
