@@ -63,7 +63,7 @@
 </script>
 
 <ColorPicker.Root
-  class="flex flex-col gap-items"
+  class="flex flex-col gap-items coarse:gap-groups"
   inline
   onValueChange={pick}
   value={picked}
@@ -92,10 +92,14 @@
         <IconPipette />
       </ColorPicker.EyeDropperTrigger>
     {/if}
-    <div class="flex min-w-0 flex-1 flex-col gap-items px-items">
+    <!-- Under a finger each slider takes a touch 44px tall, and the two
+         stand apart by what that takes. -->
+    <div
+      class="flex min-w-0 flex-1 flex-col gap-items px-items coarse:gap-sections"
+    >
       <ColorPicker.ChannelSlider
         channel="hue"
-        class="relative flex h-3 w-full touch-none items-center"
+        class="hitbox pointer-coarse:hitbox:touch-area relative flex h-3 w-full touch-none items-center"
       >
         <ColorPicker.ChannelSliderTrack
           class={["h-3 w-full rounded-pill", edgeVariants({ rise: "sunk" })]}
@@ -108,7 +112,7 @@
       </ColorPicker.ChannelSlider>
       <ColorPicker.ChannelSlider
         channel="alpha"
-        class="relative flex h-3 w-full touch-none items-center"
+        class="hitbox pointer-coarse:hitbox:touch-area relative flex h-3 w-full touch-none items-center"
       >
         <ColorPicker.TransparencyGrid
           class="absolute inset-0 rounded-pill"

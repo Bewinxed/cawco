@@ -18,8 +18,8 @@
    * a changed value is marked by its row's undo glyph, the agent's value
    * written under it (Dials).
    */
-  import type { PointerEventHandler } from "svelte/elements";
   import * as InputGroup from "#lib/components/ui/input-group/index.js";
+  import { scrub, shareAcross } from "#lib/platform/motion/scrub.js";
   import {
     clampTo,
     type DialRange,
@@ -107,95 +107,66 @@
 
   // --- The drag ----------------------------------------------------------
 
-  /** Where a press on the field began, while it may become a drag. */
-  let pressAt: { x: number; id: number } | null = null;
-  /** A drag just ended: the click it ends in is the drag's, never a press on the field. */
-  let dragged = false;
-  /** A pointer that moves this far from its press is a drag, not a press to type. */
-  const DRAG_FROM = 3;
   /** The value where the pointer stands across the field. */
   const valueAt = (x: number, frame: HTMLElement): number => {
-    const box = frame.getBoundingClientRect();
-    const at = Math.min(
-      1,
-      Math.max(0, (x - box.left) / Math.max(1, box.width))
-    );
+    const at = Math.min(1, Math.max(0, shareAcross(x, frame)));
     return clampTo(
       snapTo(range.min + at * (range.max - range.min), range),
       range
     );
   };
-  const down = (event: PointerEvent) => {
-    if (focused || event.button !== 0) {
-      return;
-    }
-    // The press is the field's until it is known to be a drag or a press.
-    event.preventDefault();
-    pressAt = { x: event.clientX, id: event.pointerId };
-  };
-  const move: PointerEventHandler<HTMLElement> = (event) => {
-    const frame = event.currentTarget;
-    if (!pressAt || pressAt.id !== event.pointerId) {
-      return;
-    }
-    if (!dragging && Math.abs(event.clientX - pressAt.x) < DRAG_FROM) {
-      return;
-    }
-    if (!dragging) {
-      dragging = true;
-      frame.setPointerCapture(event.pointerId);
-    }
-    const next = valueAt(event.clientX, frame);
-    if (next !== value) {
-      onchange(next);
-    }
-  };
+  /** A drag across the field; a press on it that doesn't travel takes the caret, the figure selected to type over. */
+  const drag = scrub({
+    scrolls: true,
+    take: (_, frame) => {
+      if (focused) {
+        return null;
+      }
+      const was = value;
+      const set = (next: number) => {
+        if (next !== value) {
+          onchange(next);
+        }
+      };
+      return {
+        move: ({ x }) => {
+          dragging = true;
+          set(valueAt(x, frame));
+        },
+        lift: () => {
+          dragging = false;
+        },
+        cancel: () => {
+          dragging = false;
+          set(was);
+        },
+        press: () => {
+          field?.focus();
+          // Once the press's own click has landed: its caret would undo the selection.
+          requestAnimationFrame(() => field?.select());
+        },
+      };
+    },
+  });
   /** Until it holds the caret, a press on the figure is the field's (a drag or a press), never the caret's. */
   const hold = (event: MouseEvent) => {
     if (!focused) {
       event.preventDefault();
     }
   };
-  const up = (event: PointerEvent) => {
-    if (!pressAt || pressAt.id !== event.pointerId) {
-      return;
-    }
-    const pressed = !dragging;
-    dragged = !pressed;
-    pressAt = null;
-    dragging = false;
-    if (pressed) {
-      // A press without a drag: the caret, the figure selected to type over
-      // once the press's own click has landed (its caret would undo the
-      // selection).
-      field?.focus();
-      requestAnimationFrame(() => field?.select());
-    }
-  };
 </script>
 
 <!-- The field: its fill to the value, its figure and unit at its end. A
-     press anywhere on it is the field's own (`down`, `up`), so the figure
+     press anywhere on it is the field's own (`drag`), so the figure
      takes the caret only from a press without a drag. -->
 <!-- `data-vaul-no-drag`: in the phone's drawer a drag across the field is the
      field's, never the drawer's. -->
 <InputGroup.Root
+  {@attach drag}
   data-dial-field
   data-vaul-no-drag
-  onclickcapture={(event: MouseEvent) => {
-    // The frame's own click (InputGroup's, which focuses its field) is no
-    // press after a drag: the caret would stand where the drag let go.
-    if (dragged) {
-      dragged = false;
-      event.stopImmediatePropagation();
-    }
-  }}
   data-dragging={dragging || undefined}
   onmousedown={hold}
-  onpointercancel={up}
-  onpointerdown={down}
-  onpointermove={move}
-  onpointerup={up}
   {share}
 >
   <InputGroup.Input

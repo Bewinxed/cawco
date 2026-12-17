@@ -11,7 +11,6 @@
   import type { ClipKind } from "@cawco/core/stage-graph";
   import { graphWords as words } from "@cawco/core/words/graph";
   import { Slider } from "bits-ui";
-  import type { PointerEventHandler } from "svelte/elements";
   /**
    * The animation into the kept state (spec, The move), drawn from what the
    * person comes to do with it (the task model's T3, T9, T18; the run
@@ -106,6 +105,12 @@
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { numberOf } from "#lib/platform/motion/curves.svelte.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
+  import {
+    centreOf,
+    type Held,
+    scrub,
+    shareAcross,
+  } from "#lib/platform/motion/scrub.js";
   import { browser } from "$app/env";
   import ChoiceList, { toChosen } from "./ChoiceList.svelte";
   import ClipBar from "./ClipBar.svelte";
@@ -328,13 +333,9 @@
     }
     return mark >= viewTo ? "100%" : "50%";
   };
-  /** A pointer's moment on a lane, ms, from where it stands across `box`. */
-  const momentAt = (event: PointerEvent, box: DOMRect, under: Element) => {
-    const across = (event.clientX - box.left) / Math.max(1, box.width);
-    const share =
-      getComputedStyle(under).direction === "rtl" ? 1 - across : across;
-    return Math.min(length, Math.max(0, viewFrom + share * viewSpan));
-  };
+  /** The moment at `x` on a lane, ms. */
+  const momentAt = (x: number, row: Element) =>
+    Math.min(length, Math.max(0, viewFrom + shareAcross(x, row) * viewSpan));
   /** The lanes zoomed by `by` round `at` ms, held between whole and the most. */
   const zoomBy = (by: number, at: number) => {
     const next = Math.min(zoomMost, Math.max(1, zoom * by));
@@ -409,12 +410,9 @@
       onseekend(t);
     }
   };
-  /** A pointer is scrubbing the ruler: its let-go lands near an end on that end. */
-  let scrubbing = false;
   /** A scrub let go within half a mark of either end lands on that end's state (T3: letting go lands on the nearest whole state). */
   const letGo = (t: number) => {
-    const near = scrubbing ? step / 2 : 0;
-    scrubbing = false;
+    const near = step / 2;
     let landed = t;
     if (t <= near) {
       landed = 0;
@@ -425,6 +423,22 @@
       onseek(landed);
     }
     onseekend(landed);
+  };
+  /** The playhead under the hand on `row`, the ruler or a lane: held where it is let go, and back where it stood when the browser takes the touch. */
+  const playheadHeld = (row: Element): Held => {
+    const was = handle;
+    let at = was;
+    return {
+      move: ({ x }) => {
+        at = momentAt(x, row);
+        onseek(at);
+      },
+      lift: () => letGo(at),
+      cancel: () => {
+        onseek(was);
+        onseekend(was);
+      },
+    };
   };
 
   /**
@@ -540,71 +554,46 @@
   };
 
   /**
+   * The ruler under a pointer. Its slider (bits-ui) keeps the keys and what
+   * a reader is told; the pointer is ours, since the slider follows any
+   * finger on the page and keeps the value of a touch the browser took.
+   */
+  const rulerScrub = scrub({
+    take: (event, node) => {
+      // The repeat's mark stands on the ruler, a handle of its own.
+      if (
+        event.target instanceof Element &&
+        event.target.closest("[data-slot=repeat-from]")
+      ) {
+        return null;
+      }
+      node.querySelector<HTMLElement>("[data-slot=playhead-head]")?.focus();
+      return playheadHeld(node);
+    },
+  });
+  /**
    * A press on an empty part of a lane scrubs as the ruler does, and with
    * Shift a press on a bar does too: the playhead follows the pointer and
    * the move is held where it is let go, an end within half a mark landing
-   * on that end's state.
+   * on that end's state. A finger's swipe up or down scrolls the rows.
    */
-  const laneScrub: PointerEventHandler<HTMLElement> = (event) => {
-    const onBar =
-      event.target instanceof Element
-        ? event.target.closest(
-            "[data-slot=run-bar], [data-run-end], [data-slot=leg-end]"
-          )
-        : null;
-    if (event.button !== 0 || (onBar && !event.shiftKey)) {
-      return;
-    }
-    // Ahead of the bar's own drag (interact.js listens on the bar).
-    event.stopPropagation();
-    event.preventDefault();
-    const node = event.currentTarget;
-    const box = node.getBoundingClientRect();
-    node.setPointerCapture(event.pointerId);
-    scrubbing = true;
-    let at = momentAt(event, box, node);
-    onseek(at);
-    const follow = (next: PointerEvent) => {
-      at = momentAt(next, box, node);
-      onseek(at);
-    };
-    const up = () => {
-      node.removeEventListener("pointermove", follow);
-      node.removeEventListener("pointerup", up);
-      node.removeEventListener("pointercancel", up);
-      letGo(at);
-    };
-    node.addEventListener("pointermove", follow);
-    node.addEventListener("pointerup", up);
-    node.addEventListener("pointercancel", up);
-  };
-
-  /** A drag along `node` (the overview strip, the repeat's mark): `to` with each moment, from where the pointer stands across the lanes. */
-  const dragAlong =
-    (
-      to: (t: number) => void,
-      across: () => HTMLElement | null
-    ): PointerEventHandler<HTMLElement> =>
-    (event) => {
-      const box = across()?.getBoundingClientRect();
-      if (event.button !== 0 || !box) {
-        return;
+  const laneScrub = scrub({
+    scrolls: true,
+    take: (event, node) => {
+      const onBar =
+        event.target instanceof Element &&
+        event.target.closest(
+          "[data-slot=run-bar], [data-run-end], [data-slot=leg-end]"
+        );
+      if (onBar && !event.shiftKey) {
+        return null;
       }
-      event.preventDefault();
+      // Ahead of the bar's own drag (interact.js hears a press at the document).
       event.stopPropagation();
-      const node = event.currentTarget;
-      node.setPointerCapture(event.pointerId);
-      to(momentAt(event, box, node));
-      const follow = (next: PointerEvent) => to(momentAt(next, box, node));
-      const up = () => {
-        node.removeEventListener("pointermove", follow);
-        node.removeEventListener("pointerup", up);
-        node.removeEventListener("pointercancel", up);
-      };
-      node.addEventListener("pointermove", follow);
-      node.addEventListener("pointerup", up);
-      node.addEventListener("pointercancel", up);
-    };
+      return playheadHeld(node);
+    },
+  });
+
   /** The repeat's mark at `t`, on the ruler's 10 ms steps, never past the move's end. */
   const setLoopFrom = (t: number) =>
     onloopfrom(
@@ -613,6 +602,29 @@
         Math.max(0, Math.round(t / runStep()) * runStep())
       )
     );
+  /** The repeat's mark under the hand, kept on the part of the move the lanes show. */
+  const loopScrub = scrub({
+    take: (_, node) => {
+      const row = rulerLane;
+      if (!row) {
+        return null;
+      }
+      const was = loopFrom;
+      const half = runStep() / 2;
+      return {
+        from: centreOf(node),
+        move: ({ x }) =>
+          setLoopFrom(
+            Math.min(
+              viewTo - half,
+              Math.max(viewFrom > 0 ? viewFrom + half : 0, momentAt(x, row))
+            )
+          ),
+        lift: () => undefined,
+        cancel: () => onloopfrom(was),
+      };
+    },
+  });
   /** The repeat mark's keys: the arrows 10 ms, Shift a mark, Home and End. */
   const loopKey = (event: KeyboardEvent) => {
     const big = event.shiftKey ? step : runStep();
@@ -631,35 +643,27 @@
     }
   };
   /**
-   * The overview strip: a press or a drag on it centres the part shown on
-   * that moment of the whole move. It reads the strip's own width as the
-   * whole move, so the drag is its own.
+   * The overview strip, its width the whole lane: the part shown drags from
+   * wherever on it it is taken; a press beside it centres it there.
    */
-  const overviewTo = (t: number) => {
-    viewStart = (t / Math.max(1, length)) * scale - viewSpan / 2;
-  };
-  let overview = $state<HTMLElement | null>(null);
-  /** The overview's own moment: across the strip, the whole lane. */
-  const overviewDrag: PointerEventHandler<HTMLElement> = (event) => {
-    const box = overview?.getBoundingClientRect();
-    if (event.button !== 0 || !box) {
-      return;
-    }
-    event.preventDefault();
-    const node = event.currentTarget;
-    node.setPointerCapture(event.pointerId);
-    const at = (next: PointerEvent) =>
-      overviewTo(
-        Math.min(1, Math.max(0, (next.clientX - box.left) / box.width)) * length
-      );
-    at(event);
-    const up = () => {
-      node.removeEventListener("pointermove", at);
-      node.removeEventListener("pointerup", up);
-    };
-    node.addEventListener("pointermove", at);
-    node.addEventListener("pointerup", up);
-  };
+  const overviewScrub = scrub({
+    take: (event, strip) => {
+      const was = viewStart;
+      const at = shareAcross(event.clientX, strip) * scale;
+      const part = strip.firstElementChild;
+      return {
+        from:
+          part && at >= viewFrom && at <= viewTo ? centreOf(part) : undefined,
+        move: ({ x }) => {
+          viewStart = shareAcross(x, strip) * scale - viewSpan / 2;
+        },
+        lift: () => undefined,
+        cancel: () => {
+          viewStart = was;
+        },
+      };
+    },
+  });
   let rulerLane = $state<HTMLElement | null>(null);
   /** Escape closes the open row first (parity question 4); the room's own Escape comes after, once none is open. */
   const closeRow = (event: KeyboardEvent) => {
@@ -955,11 +959,10 @@
   <!-- While zoomed: the whole move, the part the lanes show drawn in it and
        the playhead's place; a press or a drag on it moves the part shown. -->
   <div
-    bind:this={overview}
+    {@attach overviewScrub}
     aria-label={words.overview}
-    class="relative h-2 w-full cursor-ew-resize touch-none rounded-pill bg-ui"
+    class="relative h-2 w-full cursor-ew-resize rounded-pill bg-ui"
     data-slot="overview"
-    onpointerdown={overviewDrag}
     role="presentation"
   >
     <span
@@ -1109,87 +1112,93 @@
               <!-- Tall enough that its figures (at its top) and the
                    playhead's flag (at its foot) never meet: at 25px the
                    flag ran 3px into a figure standing over it. -->
-              <Slider.Root
-                class="relative block h-8 w-full cursor-ew-resize touch-none select-none coarse:h-control-lg"
-                max={Math.max(viewTo, viewFrom + 1)}
-                min={viewFrom}
-                onValueChange={(next: number) => onseek(Math.min(next, length))}
-                onValueCommit={(next: number) => letGo(Math.min(next, length))}
-                onpointerdown={() => {
-                  scrubbing = true;
-                }}
-                step={1}
-                thumbPositioning="exact"
-                type="single"
-                value={Math.min(viewTo, Math.max(viewFrom, handle))}
+              <!-- The slider takes no pointer: what stands round it does (`rulerScrub`). -->
+              <div
+                {@attach rulerScrub}
+                class="relative h-8 w-full cursor-ew-resize select-none coarse:h-control-lg"
+                role="presentation"
               >
-                <div
-                  bind:this={ruler}
-                  class="absolute inset-0 overflow-x-clip type-code leading-none num"
-                  aria-hidden="true"
-                  data-slot="ruler-lane"
-                  {@attach frameSize(
-                    (node: HTMLElement) => [node.clientWidth, node] as const,
-                    ([width, node]) => {
-                      lane = width;
-                      rulerLane = node;
-                    }
-                  )}
+                <Slider.Root
+                  class="pointer-events-none relative block size-full"
+                  max={Math.max(viewTo, viewFrom + 1)}
+                  min={viewFrom}
+                  onValueChange={(next: number) =>
+                    onseek(Math.min(next, length))}
+                  onValueCommit={(next: number) =>
+                    onseekend(Math.min(next, length))}
+                  step={1}
+                  thumbPositioning="exact"
+                  type="single"
+                  value={Math.min(viewTo, Math.max(viewFrom, handle))}
                 >
-                  {#each marks as mark (mark)}
-                    <span
-                      class="absolute start-(--at) bottom-0 h-1 w-px -translate-x-1/2 bg-ui-2 rtl:translate-x-1/2"
-                      data-mark={mark}
-                      style:--at={pct(mark)}
-                    ></span>
-                    {#if figured.has(mark)}
-                      <!-- Centred on its mark; a figure at either end of the
-                           lane stands from that end, so the lane's clip never
-                           cuts it (its "0" stood half outside). -->
+                  <div
+                    bind:this={ruler}
+                    class="absolute inset-0 overflow-x-clip type-code leading-none num"
+                    aria-hidden="true"
+                    data-slot="ruler-lane"
+                    {@attach frameSize(
+                      (node: HTMLElement) => [node.clientWidth, node] as const,
+                      ([width, node]) => {
+                        lane = width;
+                        rulerLane = node;
+                      }
+                    )}
+                  >
+                    {#each marks as mark (mark)}
                       <span
-                        class="absolute start-(--at) top-0 -translate-x-(--shift) text-tx-2 rtl:translate-x-(--shift) coarse:top-items"
+                        class="absolute start-(--at) bottom-0 h-1 w-px -translate-x-1/2 bg-ui-2 rtl:translate-x-1/2"
+                        data-mark={mark}
                         style:--at={pct(mark)}
-                        style:--shift={shiftOf(mark)}>{figure(mark)}</span
-                      >
-                    {/if}
-                  {/each}
-                </div>
-                <!-- The playhead's flag: a pill standing on the ruler's
-                   foot, its line running down the rows; under a finger
-                   its area stays inside the ruler, never over a bar. -->
-                <!-- Hidden while it stands outside the part the lanes show (zoomed). -->
-                <Slider.Thumb
-                  aria-label={words.scrub}
-                  aria-valuetext={words.playhead(
-                    figure(handle),
-                    figure(Math.round(length))
-                  )}
-                  class={[
-                    edgeVariants({ rise: "flow" }),
-                    "hitbox pointer-fine:hitbox:pointer-area bottom-0 block h-4 w-2 cursor-ew-resize rounded-pill bg-tx coarse:w-3",
-                    (handle < viewFrom || handle > viewTo) && "invisible",
-                  ]}
-                  data-slot="playhead-head"
-                  index={0}
-                  onkeydown={rulerKey}
-                />
+                      ></span>
+                      {#if figured.has(mark)}
+                        <!-- Centred on its mark; a figure at either end of the
+                             lane stands from that end, so the lane's clip never
+                             cuts it (its "0" stood half outside). -->
+                        <span
+                          class="absolute start-(--at) top-0 -translate-x-(--shift) text-tx-2 rtl:translate-x-(--shift) coarse:top-items"
+                          style:--at={pct(mark)}
+                          style:--shift={shiftOf(mark)}>{figure(mark)}</span
+                        >
+                      {/if}
+                    {/each}
+                  </div>
+                  <!-- The playhead's flag: a pill standing on the ruler's
+                     foot, its line running down the rows; under a finger
+                     its area stays inside the ruler, never over a bar. -->
+                  <!-- Hidden while it stands outside the part the lanes show (zoomed). -->
+                  <Slider.Thumb
+                    aria-label={words.scrub}
+                    aria-valuetext={words.playhead(
+                      figure(handle),
+                      figure(Math.round(length))
+                    )}
+                    class={[
+                      edgeVariants({ rise: "flow" }),
+                      "hitbox pointer-fine:hitbox:pointer-area bottom-0 block h-4 w-2 cursor-ew-resize rounded-pill bg-tx coarse:w-3",
+                      (handle < viewFrom || handle > viewTo) && "invisible",
+                    ]}
+                    data-slot="playhead-head"
+                    index={0}
+                    onkeydown={rulerKey}
+                  />
+                </Slider.Root>
                 {#if repeat && loopFrom >= viewFrom && loopFrom <= viewTo}
                   <!-- Where a repeat goes round again from: at 0 until dragged. -->
                   <span
+                    {@attach loopScrub}
                     aria-label={words.repeatFrom(figure(loopFrom))}
                     aria-valuemax={Math.round(length)}
                     aria-valuemin={0}
                     aria-valuenow={Math.round(loopFrom)}
-                    class="hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area absolute top-0 start-(--at) z-1 block h-3 w-1 -translate-x-1/2 cursor-ew-resize touch-none rounded-pill bg-tx-2 rtl:translate-x-1/2"
+                    class="hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area absolute top-0 start-(--at) z-1 block h-3 w-1 -translate-x-1/2 cursor-ew-resize rounded-pill bg-tx-2 rtl:translate-x-1/2"
                     data-slot="repeat-from"
                     onkeydown={loopKey}
-                    onpointerdown={dragAlong(setLoopFrom, () => rulerLane)}
                     role="slider"
                     style:--at={pct(loopFrom)}
                     tabindex="0"
                   ></span>
                 {/if}
-              </Slider.Root>
+              </div>
               {#if zoomed}
                 {@render overviewStrip()}
               {/if}
@@ -1314,11 +1323,11 @@
                 >
                   <!-- A press on its empty part scrubs, as the ruler does; with Shift, a press on a bar too. -->
                   <div
+                    {@attach laneScrub}
                     class={[
                       "relative flex size-full min-w-0 cursor-ew-resize items-center",
                       zoomed && "overflow-x-clip",
                     ]}
-                    onpointerdowncapture={laneScrub}
                     role="presentation"
                     title={words.laneScrub}
                   >
