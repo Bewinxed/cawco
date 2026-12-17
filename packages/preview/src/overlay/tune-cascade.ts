@@ -149,7 +149,7 @@ export interface Built {
   partEntries: number[][];
   /** The probe sheet's text, in parts, each parsed into its own sheet. */
   parts: string[];
-  /** Entries a pick state reaches (`:hover`, `:active`), by every tracked name they declare: copied at rest, so the page's computed value may be the pointer's while the read is the element's at rest. */
+  /** Entries a pick state reaches (`:hover`, `:active`), by every name they declare, a custom property tracked or not: copied at rest, so the page's computed value may be the pointer's while the read is the element's at rest. */
   pointed: Map<string, Entry[]>;
   /** Every probe property the parts declare. */
   probes: ReadonlySet<string>;
@@ -923,6 +923,9 @@ class Writing {
           (this.reads.get(name) ?? new Set()).add(item.name)
         );
       }
+      if (atRest(entry.whole) !== entry.whole) {
+        listUnder(this.pointed, item.name, entry);
+      }
       if (item.name.startsWith("--")) {
         this.allCustoms.add(item.name);
         if (!this.customs.has(item.name)) {
@@ -931,9 +934,6 @@ class Writing {
       }
       if (entry.width) {
         listUnder(this.widths, item.name, entry);
-      }
-      if (atRest(entry.whole) !== entry.whole) {
-        listUnder(this.pointed, item.name, entry);
       }
       return [this.declaration({ ...item, entry, slot: null })];
     });
