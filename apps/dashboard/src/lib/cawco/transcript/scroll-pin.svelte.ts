@@ -16,6 +16,7 @@ import { carry } from "#lib/platform/motion/share.svelte.js";
 import { noteChange } from "../repeated-keys";
 import type { SessionState } from "../stores/sessions.svelte";
 import type { Ticket } from "./arrivals.svelte";
+import { TURN_HOLD_MS } from "./kept-place.svelte";
 import type { Row } from "./rows";
 import { rowsBox } from "./rows-box";
 
@@ -70,6 +71,8 @@ export interface ScrollPinHost {
     holdUntil: number;
     keptPlace: { block: string; into: number } | null;
     readonly placeAt: (top: number) => { block: string; into: number } | null;
+    readonly holdTurn: () => void;
+    readonly putInTurn: () => void;
     readerMoved: number;
   };
   readonly landed: boolean;
@@ -110,6 +113,7 @@ export interface ScrollPinHost {
   readonly visible: boolean;
   readonly whole: {
     readonly keepWhole: () => boolean;
+    readonly keepSeen: () => void;
     readonly see: (offset: number | null) => void;
   };
 }
@@ -178,6 +182,42 @@ export class ScrollPin {
 
   /** The scroll height the last scroll event saw — what tells a clamp from a reader. */
   lastHeight = 0;
+
+  /** The scroller's width as its last resize was heard (`onresize`). */
+  #width = 0;
+
+  /** The scroller changed its width since the last scroll was read: its next scroll is the turn's (`whoseScroll`). */
+  #turned = false;
+
+  /** Until when the rows are wrapping again after a change of width (`#turn`), performance.now(). */
+  #turnUntil = 0;
+
+  /**
+   * The scroller changed its width (a phone turned, its pane resized): what
+   * the reader saw stays seen, and their place is held over the frames the
+   * rows take to wrap again (KeptPlace `holdTurn`). Heard where virtua hears
+   * the rows resize, since a turn need not scroll at all.
+   */
+  #turn(): void {
+    this.#turned = true;
+    this.#turnUntil = performance.now() + TURN_HOLD_MS;
+    // A flick let go before the turn is over: what scrolls from here is the
+    // turn's and virtua's, never its momentum's (a turn ends it), and taken
+    // for the reader's (`FLING_MS`), virtua's corrections for the rows
+    // wrapped again moved the reader's place to wherever they passed (a
+    // turn 158ms after a flick, Chromium at 390). A finger still down keeps
+    // its scroll.
+    if (this.inputOff !== undefined) {
+      clearTimeout(this.inputOff);
+      this.inputOff = undefined;
+      this.inputOn = false;
+      this.touchScroll = false;
+    }
+    this.#host.whole.keepSeen();
+    if (this.#host.landed && !this.atBottom) {
+      this.#host.keeper.holdTurn();
+    }
+  }
 
   /**
    * THE READER'S SCROLL FOLLOWS THE READER'S INPUT. A scroll is theirs only
@@ -366,6 +406,8 @@ export class ScrollPin {
     const height = this.scroller.scrollHeight;
     const shrank = height < this.lastHeight;
     this.lastHeight = height;
+    const turned = this.#turned;
+    this.#turned = false;
     this.listStart =
       (rowsBox(this.listing)?.getBoundingClientRect().top ?? 0) -
       this.scroller.getBoundingClientRect().top +
@@ -387,7 +429,7 @@ export class ScrollPin {
       this.#host.jumper.jumpScrolled(this.scroller);
       return;
     }
-    const whose = this.whoseScroll(offset, shrank, height);
+    const whose = this.whoseScroll(offset, shrank, height, turned);
     // A room held under the reader is theirs to scroll out of. Any other
     // scroll (virtua's for rows measured above the view, the view held for
     // them, a clamp) is read against a list that has not caught up with it:
@@ -400,7 +442,7 @@ export class ScrollPin {
     // `holdView`): seen at the reader's scroll and at this component's own,
     // and at no other (a smooth scroll to a row, a clamp), which its hold
     // would write over.
-    this.#host.whole.see(whose === "other" ? null : offset);
+    this.#seeAt(whose, offset);
     if (whose !== "reader") {
       return;
     }
@@ -456,7 +498,21 @@ export class ScrollPin {
   }
 
   /**
-   * Whose scroll to `offset` was, in a scroller `height` tall that `shrank`.
+   * What the reader sees after a scroll to `offset` that was `whose`: seen
+   * there, nothing at a scroll of no one's, and at a turn's own scroll what
+   * they saw before it (`#turn`).
+   */
+  #seeAt(whose: "ours" | "reader" | "turn" | "other", offset: number): void {
+    if (whose === "turn") {
+      this.#host.whole.keepSeen();
+    } else {
+      this.#host.whole.see(whose === "other" ? null : offset);
+    }
+  }
+
+  /**
+   * Whose scroll to `offset` was, in a scroller `height` tall that `shrank`,
+   * and whose width changed since the last one (`turned`).
    *
    * Every write this component makes is tagged with the position it wrote.
    * An event that matches the tag is our OWN motion — the paced follow, or
@@ -471,13 +527,23 @@ export class ScrollPin {
    * put in front. Taken for the reader, one of those let go of the tail in
    * the middle of a returning pane's catch-up and left it 2,800px short for
    * good. A scroll their input makes is the READER: wheel, scrollbar drag,
-   * keyboard, a finger, its momentum and its bounce.
+   * keyboard, a finger, its momentum and its bounce. The first one after the
+   * scroller changed its width is the TURN's (a phone laid on its side, a
+   * pane opening beside the conversation), whoever wrote it: the engine
+   * fitting the offset to the new box, virtua to the rows wrapped again, the
+   * strip over the list going (OlderPages `putBack`). It is not the reader's,
+   * though a flick of theirs ended within `FLING_MS`, and where it leaves the
+   * rows is not yet where they are held.
    */
   whoseScroll(
     offset: number,
     shrank: boolean,
-    height: number
-  ): "ours" | "reader" | "other" {
+    height: number,
+    turned: boolean
+  ): "ours" | "reader" | "turn" | "other" {
+    if (turned) {
+      return "turn";
+    }
     if (this.lastWrite !== null && Math.abs(offset - this.lastWrite) <= 1) {
       return "ours";
     }
@@ -505,7 +571,16 @@ export class ScrollPin {
    */
   onscrollend = (): void => {
     this.touchScroll = false;
-    if (this.restsAtTail === null || this.#host.jumper.jumping) {
+    if (this.#host.jumper.jumping) {
+      return;
+    }
+    if (this.restsAtTail === null) {
+      // virtua writes what it held back while the view scrolled (OlderPages
+      // `held`) behind this call, its part of a pixel dropped by the engine,
+      // and no row resizes with it: the pin reads where that leaves the tail.
+      if (this.pinned()) {
+        this.pinNext();
+      }
       return;
     }
     const tail = this.restsAtTail;
@@ -623,22 +698,29 @@ export class ScrollPin {
    * observer); a view anywhere else holds still (`heldRoom`), so a card
    * moves nothing the reader reads away from the end (owner, a7443251: "it
    * shouldn't push the transcript up"). What the room holds past the card
-   * (`heldRoom`) is not the tail's. Read after the layout the scroll height
-   * has just forced, as laid out.
+   * (`heldRoom`) is not the tail's, nor is what the list's box holds under
+   * its last row while virtua draws its rows higher (`#drawnShort`). Read
+   * after the layout the scroll height has just forced, as laid out.
    */
   tailTop(node: HTMLElement): number {
     const room = this.parkedRoom?.getBoundingClientRect().height ?? 0;
     return (
       node.scrollHeight -
       node.clientHeight -
+      this.#drawnShort() -
       Math.max(0, room - this.#host.parkedHeight)
     );
+  }
+
+  /** How far short of its box's end the list's last row is drawn, px: what virtua holds in front until the scroll rests (OlderPages `held`), read off it as it stands. */
+  #drawnShort(): number {
+    return Math.max(0, -(this.list?.getItemOffset(0) ?? 0));
   }
 
   /** Where the list ends in the scroller, the whole parked room past it: what a held room is measured from. */
   #listEnd(node: HTMLElement): number {
     const room = this.parkedRoom?.getBoundingClientRect().height ?? 0;
-    return node.scrollHeight - node.clientHeight - room;
+    return node.scrollHeight - node.clientHeight - this.#drawnShort() - room;
   }
 
   /**
@@ -715,8 +797,11 @@ export class ScrollPin {
       this.#host.slides.slideFoot();
       return;
     }
-    // Short of the tail, it is put there.
-    if (bottom - was > view) {
+    // Short of the tail, it is put there. Short by more than a view because
+    // a turn wrapped the rows it holds taller, it is put there at once: those
+    // rows are drawn, and staged they left the newest row under the
+    // composer, a screen and more below it, for six frames.
+    if (bottom - was > view && performance.now() >= this.#turnUntil) {
       // Drawn already: its rows are built first (`stageFar`), and the
       // pin lands once they are.
       if (
@@ -889,6 +974,12 @@ export class ScrollPin {
    * `keepPlace`'s.
    */
   onresize = (): void => {
+    const width = this.scroller?.clientWidth ?? 0;
+    if (this.#width !== 0 && width !== this.#width) {
+      this.#turn();
+    }
+    this.#width = width;
+    this.#host.keeper.putInTurn();
     const view = this.list?.getViewportSize() ?? 0;
     const shrank = this.viewSeen > 0 ? this.viewSeen - view : 0;
     this.viewSeen = view;

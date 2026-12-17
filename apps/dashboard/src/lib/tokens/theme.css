@@ -3234,8 +3234,8 @@
   );
   /* cawco/transcript/QuestionCard.svelte, ParkedRecord.svelte: the card's content on the glyph column, inside its edge */
   --spacing-hitl-start: calc(var(--x-glyph) - var(--x-rail) - var(--border-w));
-  /* cawco/transcript/Transcript.svelte: the room iOS WebKit keeps above the transcript for older turns, twenty of the largest viewport */
-  --spacing-older-room: calc(20 * 100lvh);
+  /* cawco/transcript/Transcript.svelte: the room iOS WebKit keeps above the transcript for older turns, twenty screens of a phone held upright. One length on every screen: it stands above the rows being read, and measured off the viewport it gave up 9,440px as a phone was turned, and the reader's place with it */
+  --spacing-older-room: 20000px;
   /* cawco/transcript/Transcript.svelte: the pills' dock, on the latest row's inset, else over the foot's room and a parked prompt */
   --spacing-transcript-dock-bottom: var(
     --latest-inset,

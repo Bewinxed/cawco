@@ -896,6 +896,7 @@
     class="isolate not-data-shown:invisible [&>div]:pointer-events-auto!"
     bind:this={pin.listing}
     style:padding-top={whole.spare ? `${whole.spare}px` : undefined}
+    style:padding-bottom={older.past ? `${older.past}px` : undefined}
     {@attach whole.wholeHeight}
     {@attach highlight({
       rows: '[data-slot="well"]',
