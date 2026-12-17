@@ -161,7 +161,6 @@
         aria-label={cawOffWords.ask(projectName)}
         customAnchor={anchor}
         height="available"
-        overflow="scroll"
         width="panel"
       >
         <StopTray job={offJob} look="card" />
