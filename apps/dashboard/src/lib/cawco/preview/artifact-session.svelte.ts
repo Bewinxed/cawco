@@ -232,17 +232,22 @@ export class ArtifactSession implements PaneFleet {
       `${scheme}//${location.host}${ARTIFACT_SESSION_PATH}${path}`
     );
     this.#socket = socket;
+    // Watched from its first moment: a handshake nobody answers is held for
+    // minutes by a browser, and nothing else is tried meanwhile.
+    this.#lastHeard = Date.now();
+    clearInterval(this.#beat);
+    this.#beat = setInterval(() => {
+      if (Date.now() - this.#lastHeard > DEAD_MS) {
+        socket.close();
+        return;
+      }
+      if (socket.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ type: "heartbeat" }));
+      }
+    }, BEAT_MS);
     socket.addEventListener("open", () => {
       this.#tries = 0;
       this.#lastHeard = Date.now();
-      clearInterval(this.#beat);
-      this.#beat = setInterval(() => {
-        if (Date.now() - this.#lastHeard > DEAD_MS) {
-          socket.close();
-          return;
-        }
-        socket.send(JSON.stringify({ type: "heartbeat" }));
-      }, BEAT_MS);
     });
     socket.addEventListener("message", (event) => {
       this.#lastHeard = Date.now();

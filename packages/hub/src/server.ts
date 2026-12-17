@@ -6204,6 +6204,30 @@ export const createServer = (
     );
   };
   const refreshingCustody = new Set<string>();
+  /**
+   * A dashboard's (or an artifact tab's) socket opened by `open`, closed
+   * when that throws (1011, "an unexpected condition", RFC 6455 §7.4.1),
+   * which its client answers by connecting again, and said in the journal.
+   * Elysia sends an open's throw as a frame and leaves the socket open
+   * (elysia/dist/ws/route.mjs `sendErrorFrame`): it answered heartbeats and
+   * was never sent its board, so its page sat on it cut off from the hub.
+   */
+  const guardedOpen =
+    <
+      S extends HubSocket & {
+        close: (code: number, reason: string) => unknown;
+      },
+    >(
+      open: (handed: S) => void
+    ) =>
+    (handed: S): void => {
+      try {
+        open(handed);
+      } catch (error) {
+        console.error("[hub] a page's socket failed to open:", error);
+        handed.close(1011, "The hub failed to open this socket");
+      }
+    };
   const guardedDashboardMessage =
     <
       S extends HubSocket & {
@@ -15259,7 +15283,7 @@ export const createServer = (
         drain(ws) {
           drainLine(ws);
         },
-        open(handed) {
+        open: guardedOpen((handed) => {
           openLine(handed, "client");
           const ws = clientSocket(handed);
           const { artifact } = ws.params;
@@ -15306,7 +15330,7 @@ export const createServer = (
             browserSockets.add(ws.id);
           }
           artifactSessions.open(ws, instance, artifact);
-        },
+        }),
         message: guardedDashboardMessage((ws, message) => {
           // A socket refused at its open is closing: it is answered nothing.
           if (!artifactDevices.has(ws.id)) {
@@ -15364,7 +15388,7 @@ export const createServer = (
         drain(ws) {
           drainLine(ws);
         },
-        open(handed) {
+        open: guardedOpen((handed) => {
           // Before anything is sent to it: every frame goes through its line.
           openLine(handed, "client");
           const ws = clientSocket(handed);
@@ -15462,7 +15486,7 @@ export const createServer = (
             }),
             "fleet snapshot"
           );
-        },
+        }),
         message: guardedDashboardMessage(dashboardMessage),
         close(handed) {
           const ws = clientSocket(handed);

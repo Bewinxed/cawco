@@ -8,7 +8,7 @@
  */
 
 import { backoffWait } from "@cawco/core/backoff";
-import { type Bounded, readWithin } from "@cawco/core/bounded";
+import { type Bounded, QUIET_MS, readWithin } from "@cawco/core/bounded";
 import { detach } from "@cawco/core/detach";
 import type { ClientEnvelope } from "@cawco/core/envelopes";
 import type { HarnessFailed, HarnessUnanswered } from "@cawco/core/frames";
@@ -230,11 +230,27 @@ export function rereadHub(): Promise<boolean> {
   return wiring.reread();
 }
 
+/**
+ * Runs what hangs off the connection (a store's step, a message's take) so
+ * that a throw in it ends nothing but itself: it is said as the page's
+ * uncaught error, as it was, and the link goes on. A throw as the socket
+ * closed used to end the close before its retry was set, and a page in
+ * front, which nothing wakes, then never tried the hub again.
+ */
+function aside(run: () => void): void {
+  try {
+    run();
+  } catch (error) {
+    globalThis.reportError(error);
+  }
+}
+
 function teardown(): void {
   for (const step of wiring.onTeardown) {
-    step();
+    aside(step);
   }
   stopHeartbeat();
+  clearTimeout(attemptDeadline);
   if (hubHeld.reconnectTimeout) {
     clearTimeout(hubHeld.reconnectTimeout);
     hubHeld.reconnectTimeout = null;
@@ -244,11 +260,16 @@ function teardown(): void {
     return;
   }
   // Null the handlers first, or the close fires a reconnect we just cancelled.
+  socket.onopen = null;
   socket.onclose = null;
   socket.onmessage = null;
   socket.onerror = null;
   socket.close();
   hubHeld.socket = null;
+  // Nor is anything it said taken from here on: the board of a socket given
+  // up would read as the next one's, and the hub as reached.
+  clientLine(socket).listen(() => undefined);
+  heldMessages.length = 0;
   abandonInflight("The connection to the hub closed before that finished.");
 }
 
@@ -322,14 +343,12 @@ function scheduleReconnect(): void {
  * Reconnects now instead of waiting out the backoff. What the reconnect banner
  * calls, and what a tab that just came back to the foreground calls: the delay
  * was chosen while nobody was watching, and a user looking at the window is
- * evidence worth more than the schedule.
+ * evidence worth more than the schedule. Only a socket the hub was reached
+ * on is kept: an attempt still out is replaced ({@link wake} leaves one just
+ * begun to its answer).
  */
 export function reconnectNow(): void {
-  const { socket } = hubHeld;
-  if (
-    socket?.readyState === WebSocket.OPEN ||
-    socket?.readyState === WebSocket.CONNECTING
-  ) {
+  if (reached()) {
     return;
   }
   if (hubHeld.reconnectTimeout) {
@@ -418,9 +437,42 @@ export function hubRun(): string | null {
  */
 let reachedOn: WebSocket | null = null;
 
+/** Whether the hub is reached on the socket now open: its board was read on it. */
+const reached = (): boolean =>
+  hubHeld.socket?.readyState === WebSocket.OPEN && hubHeld.socket === reachedOn;
+
+/**
+ * An attempt's deadline: it is let go once {@link QUIET_MS} pass with
+ * nothing heard on it, its handshake's answer and each frame of the board a
+ * sign of life ({@link attemptAlive}). No browser bounds one usefully: a
+ * handshake nobody answers (a machine that slept as it went out, a route
+ * that dropped) is held four minutes by Chromium, and one the hub took but
+ * owes a board on is open for good. The attempt is what the page waits on,
+ * so nothing else retried meanwhile, and the page sat cut off from a hub
+ * that was there until it was reloaded (2026-12-17).
+ */
+let attemptDeadline: ReturnType<typeof setTimeout> | undefined;
+
+/** The attempt out on `socket` gave a sign of life, or just began: its deadline runs from now. */
+function attemptAlive(socket: WebSocket): void {
+  clearTimeout(attemptDeadline);
+  attemptDeadline = setTimeout(() => {
+    if (socket === hubHeld.socket && !reached()) {
+      dropDeadSocket(
+        socket,
+        `an attempt heard nothing for ${QUIET_MS} ms; trying again`
+      );
+    }
+  }, QUIET_MS);
+}
+
 /** The hub answered on the socket `connect` opened: everything a connection is owed. */
 function hubReached(): void {
   reachedOn = hubHeld.socket;
+  clearTimeout(attemptDeadline);
+  if (hubHeld.socket) {
+    startHeartbeat(hubHeld.socket);
+  }
   connectionState.status = "connected";
   connectionState.retryAt = null;
   connectionState.failed = false;
@@ -429,7 +481,7 @@ function hubReached(): void {
   hubHeld.reconnectAttempts = 0;
   connections += 1;
   for (const step of wiring.onConnect) {
-    step();
+    aside(step);
   }
 }
 
@@ -496,11 +548,21 @@ function bind(socket: WebSocket): void {
   // per turn, so a large board (sent as parts) never holds the page; the
   // handler is this module's, replacing whatever an earlier module bound.
   const line = clientLine(socket);
-  socket.onmessage = (event) => {
+  // Until the hub is reached the attempt's deadline watches the socket, and
+  // from then on the heartbeat does (`hubReached`): a hub that answers
+  // heartbeats on a socket it never sent its board would read as alive.
+  const heard = () => {
     lastHeard = Date.now();
+    if (socket !== reachedOn) {
+      attemptAlive(socket);
+    }
+  };
+  heard();
+  socket.onopen = heard;
+  socket.onmessage = (event) => {
+    heard();
     line.receive(String(event.data));
   };
-  startHeartbeat(socket);
   line.listen(holdMessage);
   socket.onclose = socketClosed;
 
@@ -603,9 +665,9 @@ function takeHeld(): void {
   tookAt = performance.now();
   const batch = heldMessages.splice(0);
   for (const message of batch) {
-    takeMessage(message);
+    aside(() => takeMessage(message));
   }
-  flushSync();
+  aside(flushSync);
 }
 
 /** One message off the hub's socket: the connection's reading of it, then the stores'. */
@@ -653,6 +715,7 @@ function socketClosed(): void {
   // What the socket said before it closed is taken before its close is.
   takeHeld();
   stopHeartbeat();
+  clearTimeout(attemptDeadline);
   connectionState.status = "disconnected";
   if (!lost) {
     connectionState.failed = true;
@@ -664,7 +727,7 @@ function socketClosed(): void {
       : Date.now() + OUTAGE_GRACE;
   abandonInflight("The connection to the hub dropped before that finished.");
   for (const step of wiring.onClose) {
-    step();
+    aside(step);
   }
   if (hubHeld.disposing) {
     return;
@@ -736,7 +799,6 @@ function stopHeartbeat(): void {
  */
 function startHeartbeat(socket: WebSocket): void {
   stopHeartbeat();
-  lastHeard = Date.now();
   beatsAsked = 0;
   beatsAnswered = 0;
   heartbeatTimer = setInterval(() => beat(socket), HEARTBEAT_INTERVAL_MS);
@@ -767,10 +829,10 @@ function beat(socket: WebSocket): number | null {
     if (lastHeard >= asked || socket !== hubHeld.socket) {
       return;
     }
-    console.warn(
-      `[cawco] hub socket: nothing heard ${Date.now() - asked} ms after a heartbeat; reconnecting`
+    dropDeadSocket(
+      socket,
+      `nothing heard ${Date.now() - asked} ms after a heartbeat; reconnecting`
     );
-    dropDeadSocket(socket);
   }, HEARTBEAT_DEADLINE_MS);
   return beatsAsked;
 }
@@ -785,16 +847,18 @@ function heardBeat(): void {
 }
 
 /**
- * Closes a socket the heartbeat found dead, and goes on at once as for any
- * close. Its own `close` event is not waited for: the closing handshake needs
- * an answer from the peer that went silent, and a browser waits for it far
- * longer than the reader should.
+ * Closes a socket its heartbeat or its attempt's deadline found dead, saying
+ * `why`, and goes on at once as for any close. Its own `close` event is not
+ * waited for: the closing handshake needs an answer from the peer that went
+ * silent, and a browser waits for it far longer than the reader should.
  */
-function dropDeadSocket(socket: WebSocket): void {
+function dropDeadSocket(socket: WebSocket, why: string): void {
+  console.warn(`[cawco] hub socket: ${why}`);
+  socket.onopen = null;
   socket.onclose = null;
   socket.onmessage = null;
   socket.onerror = null;
-  socket.close(4000, "heartbeat unanswered");
+  socket.close(4000, "nothing heard");
   socketClosed();
 }
 
@@ -884,10 +948,13 @@ function suspendedAway(): boolean {
  * last said may be stale. Only for a document that asked for the hub
  * (`openHub`).
  *
- * A socket that is closed or closing is replaced now, its backoff waived.
- * One that reads open is proved now ({@link proveOpen}), never left to the
- * next heartbeat: a page the phone suspended ran none of its timers while
- * it was away, and a Home Screen app on iOS came back to a socket the
+ * A socket that is closed or closing is replaced now, its backoff waived,
+ * and so is an attempt that has heard nothing for
+ * {@link HEARTBEAT_DEADLINE_MS}: one that went out before the machine slept
+ * is dead, while one just begun is left to its answer. One the hub was
+ * reached on that reads open is proved now ({@link proveOpen}), never left
+ * to the next heartbeat: a page the phone suspended ran none of its timers
+ * while it was away, and a Home Screen app on iOS came back to a socket the
  * system had let go that still read open, the person reading the page from
  * before it until a heartbeat counted its deadline from the resume (owner's
  * report, 2026-12-11).
@@ -898,7 +965,7 @@ function wake(): void {
   }
   const suspended = suspendedAway();
   const { socket } = hubHeld;
-  if (socket?.readyState === WebSocket.OPEN) {
+  if (socket && reached()) {
     proveOpen(socket);
     // Back from a suspension on a socket not proved yet: what moved
     // meanwhile is read now rather than after the proof, which on a socket
@@ -906,9 +973,15 @@ function wake(): void {
     // background tab kept its socket and reads nothing of its own.
     if (suspended && proving?.socket === socket) {
       for (const step of wiring.onReturn) {
-        step();
+        aside(step);
       }
     }
+    return;
+  }
+  const trying =
+    socket?.readyState === WebSocket.CONNECTING ||
+    socket?.readyState === WebSocket.OPEN;
+  if (trying && Date.now() - lastHeard < HEARTBEAT_DEADLINE_MS) {
     return;
   }
   reconnectNow();
@@ -1033,6 +1106,8 @@ export function startSocket(): () => void {
     }
     if (takeChannel === channel) {
       takeChannel = null;
+      // A take posted on it never runs: the next message asks for its own.
+      takeAsked = false;
     }
     channel.port1.close();
   };
@@ -1046,8 +1121,8 @@ export function startSocket(): () => void {
  */
 export async function waitForHub(timeoutMs = 5000): Promise<void> {
   openHub();
-  const reached = () => connectionState.status === "connected";
-  if (reached()) {
+  const connected = () => connectionState.status === "connected";
+  if (connected()) {
     return;
   }
   const opened = await readWithin(
@@ -1055,7 +1130,7 @@ export async function waitForHub(timeoutMs = 5000): Promise<void> {
     (signal) =>
       new Promise<void>((resolve) => {
         const poll = () => {
-          if (reached()) {
+          if (connected()) {
             resolve();
           } else if (!signal.aborted) {
             setTimeout(poll, 100);
