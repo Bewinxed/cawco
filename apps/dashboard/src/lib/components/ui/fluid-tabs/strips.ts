@@ -50,7 +50,7 @@ const FLAT_LIST =
  * scrolled there stood whole behind it, past the fade's short run.
  */
 export const SESSION_STRIP: TabsStrip = {
-  root: `flex min-w-0 flex-none items-end ${PANE_LEVEL} bg-transparent pe-space-4 pb-0 [--strip-fade:var(--spacing-strips-strip-fade)] [--strip-item-rest:var(--spacing-top-bar-item)] [--strip-item:var(--strip-item-rest)] coarse:[--strip-item:var(--spacing-control-lg)] [--strip-px:var(--spacing-space-3)] [--strip-ps:var(--spacing-space-6)] desk:@max-phone/leaf:[--strip-ps:var(--spacing-space-4)] [--strip-uncapped:100vw] max-desk:min-h-control-lg max-desk:[--strip-ps:var(--spacing-strip-ps-bar)] max-desk:pe-strip-pe-bar max-desk:fine:[--strip-item:var(--spacing-control-md)]`,
+  root: `flex min-w-0 flex-none items-end ${PANE_LEVEL} bg-transparent pe-space-4 pb-0 [--strip-fade:var(--spacing-strips-strip-fade)] [--strip-item-rest:var(--spacing-top-bar-item)] [--strip-item:var(--strip-item-rest)] coarse:[--strip-item:var(--spacing-control-lg)] [--strip-px:var(--spacing-space-3)] [--strip-ps:var(--spacing-space-6)] desk:@max-phone/leaf:[--strip-ps:var(--spacing-space-4)] [--strip-uncapped:100vw] max-desk:min-h-control-lg max-desk:[--strip-ps:var(--spacing-strip-ps-bar)] max-desk:pe-strip-pe-bar max-desk:@phone/leaf:pe-strip-pe-bar-split max-desk:fine:[--strip-item:var(--spacing-control-md)]`,
   list: FLAT_LIST,
   scrolled:
     "ps-strip-ps pt-space-1 scroll-ps-strip-scroll-ps max-desk:ms-strip-ps max-desk:ps-0 max-desk:strip-edge-mask max-desk:pt-strip-pt-bar max-desk:scroll-ps-strip-scroll-ps-bar max-desk:[--fade-len:var(--strip-fade)]",

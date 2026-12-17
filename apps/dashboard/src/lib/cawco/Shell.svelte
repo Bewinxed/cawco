@@ -1856,9 +1856,12 @@
              on the person counted on it; then the pane of the conversation in
              front, opened or put away, while it has anything to show: beside
              the page on a desk, as the sidebar's own toggle stands in the
-             leading corner (RailToggle), and the sheet over it on a phone. -->
+             leading corner (RailToggle). On a phone the bar holds Caw alone,
+             compact (BarItem `size`), so the tabs keep their room: the
+             pane's sheet has its toggle floating at the conversation's
+             corner (SideSplit). -->
         <div
-          class="flex h-top-bar items-center gap-space-1 pt-top-bar-drop max-desk:gap-space-2 max-desk:pt-space-2"
+          class="flex h-top-bar items-center gap-inside pt-top-bar-drop max-desk:pt-space-2"
           style:--bar-room="var(--spacing-bare-bar-room)"
           style:--turn-dur="var(--duration-slow)"
         >
@@ -1874,6 +1877,7 @@
           />
           <NeedsCaw
             controls="caw-column"
+            size="compact"
             open={railed === false ? barGlass.open === "caw" : cawPanel.open}
             toggle={() => {
               if (railed === false) {
@@ -1889,7 +1893,9 @@
               label={paneInFront.open
                 ? sessionSideWords.hide
                 : sessionSideWords.show}
+              layout={paneInFront.sheet ? "desk" : "all"}
               onclick={paneInFront.toggle}
+              size="compact"
             >
               <IconSidebarToggle
                 away={!paneInFront.open}

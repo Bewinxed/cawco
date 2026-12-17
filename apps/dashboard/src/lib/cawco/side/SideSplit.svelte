@@ -29,10 +29,15 @@
    */
   import { sessionSideWords as words } from "@cawco/core/words/session-side";
   import { type Snippet, untrack } from "svelte";
-  import { BarSegments } from "#lib/components/ui/bar-glass/index.js";
+  import {
+    BarGlass,
+    BarItem,
+    BarSegments,
+  } from "#lib/components/ui/bar-glass/index.js";
   import {
     IconFileCode,
     IconFiles,
+    IconLayersMinimal,
     IconListCheck,
     IconMonitor,
   } from "#lib/icons.js";
@@ -299,6 +304,7 @@
     const id = viewId;
     sideToggles.set(id, {
       open: phone === true ? sheetOpen : desktopOpen,
+      sheet: phone === true,
       toggle,
     });
     return () => {
@@ -370,7 +376,10 @@
 {#snippet main()}
   <!-- The pane's own row, as the split's pane lays it out, for the corner
        the put-away switch stands in. -->
-  <div class="relative flex min-h-0 min-w-0 flex-1">
+  <div
+    class="relative flex min-h-0 min-w-0 flex-1 data-floats:@max-desk/shell:clears-bar-float"
+    data-floats={(phone === true && tabs.length > 0) || undefined}
+  >
     {@render children()}
     {#if phone === false}
       <!-- Put away, the switch floats at the conversation's top trailing
@@ -379,6 +388,25 @@
         class="pointer-events-none absolute end-bar-inset top-bar-inset z-3 [&>*]:pointer-events-auto"
       >
         {@render slot("corner")}
+      </div>
+    {:else if phone === true && tabs.length > 0}
+      <!-- On a phone the pane's toggle floats in the same corner, one item
+           in the kit's glass, so the phone's top bar keeps its room for the
+           tabs (the owner, 2026-12-17); the transcript clears it at rest
+           (`--head-room`). A sheet in a desk's narrow pane keeps the bar's
+           toggle (Shell), so it stands only under the shell's desk line. -->
+      <div
+        class="pointer-events-none absolute end-bar-inset top-bar-inset z-3 @desk/shell:hidden [&>*]:pointer-events-auto"
+        data-slot="side-toggle"
+      >
+        <BarGlass>
+          <BarItem
+            expanded={sheetOpen}
+            icon={IconLayersMinimal}
+            label={sheetOpen ? words.hide : words.show}
+            onclick={toggle}
+          />
+        </BarGlass>
       </div>
     {/if}
   </div>
