@@ -24,7 +24,7 @@ import {
   typeOffRole,
   zByHand,
 } from "./house-classes.mjs";
-import { kbdByHand, nativePicks } from "./house-elements.mjs";
+import { barButtons, kbdByHand, nativePicks } from "./house-elements.mjs";
 import { iconCuts } from "./icon-cut.mjs";
 import { iconSizes } from "./icon-size.mjs";
 import { keyedPositions } from "./keyed-position.mjs";
@@ -210,10 +210,6 @@ const INLINE_STYLES = {
     "translate",
   ],
   "src/lib/cawco/transcript/DelegateTail.svelte": ["inline-size"],
-  "src/lib/cawco/transcript/DelegateTray.svelte": [
-    "animation-delay",
-    "min-inline-size",
-  ],
   "src/lib/cawco/transcript/Prompt.svelte": ["block-size", "translate"],
   "src/lib/cawco/transcript/RecallWheel.svelte": [
     "bottom",
@@ -347,6 +343,7 @@ function optionsFor(rule, file) {
     case "house/one-corner-system":
     case "house/kbd-from-kit":
     case "house/no-native-pick":
+    case "house/bar-item-from-kit":
     case "house/no-hand-ground":
     case "house/no-hand-control-layer":
     case "house/no-recipe-outside-kit":
@@ -434,6 +431,7 @@ const FIND = {
   "house/one-corner-system": cornersOffSystem,
   "house/kbd-from-kit": kbdByHand,
   "house/no-native-pick": nativePicks,
+  "house/bar-item-from-kit": barButtons,
   "house/one-chip": chipsByHand,
   "house/status-role": statusHues,
   "house/z-layer": zByHand,

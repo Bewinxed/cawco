@@ -12,7 +12,7 @@ import type { IdleBuild } from "#lib/platform/idle-build.svelte.js";
 
 /**
  * Each part's stage, in the order the sheet stands them: its header with
- * the first slice, then Search, Files and Fleet, Recent's rows, the
+ * the first slice, then Fleet, Recent's rows, the
  * projects', the machines' and the footer, each list a row a slice from its
  * stage on.
  */
@@ -53,8 +53,8 @@ const TOUCH_ROW_PX = 44;
 const COMPACT_ROW_PX = 28;
 
 /**
- * Rows' worth of the sheet above its lists' first row: its header, Search,
- * Files and Recent's head (196px on a phone, where four rows are 176).
+ * Rows' worth of the sheet above its lists' first row: its header, Fleet,
+ * Recent's head and its first day (176px on a phone, four rows).
  */
 const ROWS_ABOVE = 4;
 

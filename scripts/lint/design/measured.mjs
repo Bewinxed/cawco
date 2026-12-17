@@ -169,7 +169,6 @@ export const MEASURED = {
     "--ring-room",
   ],
   "src/lib/cawco/transcript/DelegateTail.svelte": ["--tail-h"],
-  "src/lib/cawco/transcript/DelegateTray.svelte": ["--shelf-room"],
   "src/lib/cawco/transcript/FootFade.svelte": ["--foot-fade-h"],
   "src/lib/cawco/transcript/Shot.svelte": ["--frame-w"],
   "src/lib/cawco/transcript/SuggestionChipRow.svelte": ["--tint"],

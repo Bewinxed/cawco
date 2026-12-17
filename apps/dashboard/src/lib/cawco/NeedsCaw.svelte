@@ -30,8 +30,8 @@
    * home's Needs you: every parked ask, a project past its cap; home-state `needs`, the rows Home's Needs you section shows).
    *
    * He is his compacted head (assets/mascot/README.md, `compacted`: a head
-   * that fills its box, built for 18 px), the last item of the bar's icon
-   * group, on the group's glass (Shell): borderless, as every item in it is.
+   * that fills its box, built for 18 px), one of the bar's own items (Shell),
+   * the kit's BarItem as each of them is.
    * His head's optical centre, not his drawing's box, stands at the item's
    * centre (CAW_HEAD_CENTRE), since his beak and note reach out to one side. The
    * count rides his corner in the bar's badge, morphing digit by digit,
@@ -54,31 +54,18 @@
    * his face shows, so the face stays up until the clip's first frame is
    * drawn, and in the frame it lands his face becomes the drawing it landed
    * on and the clip's Rive is gone. Every drawing keeps two device pixels
-   * inside his glass circle (assets/mascot/scripts/head_circle.py).
+   * inside his circle (assets/mascot/scripts/head_circle.py).
    *
-   * A tap on him opens his panel (CawPanel) in the glass's one card
-   * (GlassCard), hanging from the glass he stands on as one shape with it:
-   * its top edge is the glass's foot, its trailing side runs straight on
-   * down from the glass's trailing flank, and the glass flares out at its
-   * bottom-left into the panel's top edge (Shell `.join`). While it hangs,
-   * the glass takes the panel's surface and edge, and the arcs on the lower
-   * half of his rim, where the glass now runs on into the panel, fade out
-   * (the glass's `data-joined`, bar-glass), as they do under the machines
-   * and the Jump palette, which the same card shows; a tap on him while one
-   * of those hangs changes the card to his panel in place. Inside, Needs
-   * you, longest wait first, then the Notices; choosing a row closes it and
-   * opens what the row is.
+   * A tap on him opens his panel, which the Shell stands where the width
+   * keeps it (`toggle`): the floating panel on a desk, the bar's card on a
+   * phone. Inside, Needs you, longest wait first, then the Notices; choosing
+   * a row closes it and opens what the row is.
    */
   import { untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import { BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
-  import {
-    dur,
-    easeOut,
-    motionOk,
-  } from "#lib/platform/motion/curves.svelte.js";
-  import { barGlass } from "./bar-glass.svelte";
+  import { motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { type CawFile, type CawHead, stageCaw } from "./home/Caw.svelte";
   import CawFace from "./home/CawFace.svelte";
   import { cawNotices } from "./home/caw-notices.svelte";
@@ -88,18 +75,23 @@
     cawStill,
   } from "./home/caw-still.svelte";
 
+  let {
+    open,
+    toggle,
+    controls,
+  }: {
+    /** His panel stands. */
+    open: boolean;
+    /** Opens his panel, or shuts it. */
+    toggle: () => void;
+    /** The id of his panel, where it has one. */
+    controls?: string;
+  } = $props();
+
   /**
-   * His head's side, px: the compacted still fills it, drawn at that size.
-   * The face's box takes it from the glass's form, which follows the shell
-   * container (BarGlass `@max-desk/shell`), not the window: in the wide
-   * bar's group the icon its label pairs with (`icon-16`), on the phone's glass his own
-   * glass less the same 4px margin (`--spacing-space-6`). The script
-   * reads the box back (`faceSide`), since a container query is the
-   * stylesheet's alone. Before the box is read (the first paint, both
-   * sides), the phone glass's 24px, the larger, so his still is sharp
-   * at either side's box.
-   * Whether his panel opens as the bottom drawer stays on the window
-   * (GlassCard's `DRAWER_QUERY`): the drawer stands on the screen, not in the bar.
+   * His head's side, px: the compacted still fills it, drawn at the size his
+   * box lays out at (`--spacing-icon-24`), read back for a page zoomed or
+   * scaled; that size before it is read.
    */
   let measured = $state<number | null>(null);
   const head = $derived(measured ?? 24);
@@ -129,60 +121,6 @@
       .join(", ")
   );
 
-  /* ── The count ─────────────────────────────────────────────────────── */
-  /**
-   * His count is drawn on his circle's rim, never written on him (owner:
-   * "lines along the rim of the circle that increase with the count, to a
-   * limit"): an arc for each thing waiting, from 12 o'clock clockwise,
-   * ARC° long with GAP° between, in the attention ink. Past ARCS the count
-   * refills the same arcs on top in a second ink, the fail glyph (owner:
-   * "for more than 9 dashes we can refill again with another color"), so
-   * the tenth redraws the first; past two laps the ring closes whole in the
-   * second ink, which says "a lot". Nothing of it leaves his circle, so nothing of it
-   * leaves the screen. The number itself is in his label, his tooltip and
-   * the drawer's head. His circle is the bar's control height across,
-   * round his item's centre: the wide group's trailing end. On the phone
-   * his glass is his own, standing the bar's phone margin in from the
-   * screen's trailing edge, round on its leading side and square on its
-   * trailing one (BarGlass), and the arcs run along that outline instead
-   * (`outlinePath`).
-   * Apple's NeedsCawButton draws the same arcs.
-   */
-  const ARC = 30;
-  const ARC_GAP = 8;
-  // @limit measured: nine arcs of 30° with 8° between take 342° of the rim and a tenth does not fit; past nine the same arcs refill in a second ink, as the owner asked ("for more than 9 dashes we can refill again with another color")
-  const ARCS = 9;
-  /** The ring's box: his circle, in px (`--spacing-control-md`). */
-  const RING_BOX = 36;
-  /** The arcs' stroke, px (`--spacing-space-1`). */
-  const RIM_STROKE = 2;
-  /** The glass's own edge, px: its hairline border (Shell `.tools::before`). */
-  const GLASS_EDGE = 1;
-  /**
-   * The arcs lie on the glass's rim, a dial's ticks at its edge (owner:
-   * "lines along the rim of the circle … just like a dial thing"), one
-   * hairline of glass inside the glass's own hairline, so even one arc
-   * reads as a tick at the rim and not a mark inside it, and the rim never
-   * reads as cutting it. Laid across the hairline itself, its outer half
-   * met the bar and read as cut off; laid flush against it, at 1x the
-   * hairline ran straight along the stroke's outer edge and the 12 o'clock
-   * cap touched the glass's top row, and it still read as cut (round 4).
-   */
-  const RIM = RING_BOX / 2 - 2 * GLASS_EDGE - RIM_STROKE / 2;
-  /** The first lap's arcs, the second lap's on top of them, and past both the closed ring. */
-  const ringClosed = $derived(count > 2 * ARCS);
-  const arcCount = $derived(ringClosed ? 0 : Math.min(count, ARCS));
-  const lapCount = $derived(
-    ringClosed ? 0 : Math.min(Math.max(count - ARCS, 0), ARCS)
-  );
-  /**
-   * The arcs' slots, 0 up, keyed by their place on the rim. A list rather
-   * than `{#each { length }, k (k)}`: Biome's Svelte parser takes no key
-   * after an index without an `as`.
-   */
-  const slots = (n: number) => Array.from({ length: n }, (_, k) => k);
-  const arcSlots = $derived(slots(arcCount));
-  const lapSlots = $derived(slots(lapCount));
   const tipText = $derived(
     [
       count > 0 ? needCount(count, "you") : quiet,
@@ -191,126 +129,6 @@
       .filter(Boolean)
       .join(", ")
   );
-
-  /** A point on the rim, `deg` clockwise from 12 o'clock. */
-  const onRim = (deg: number) => {
-    const rad = (deg * Math.PI) / 180;
-    const c = RING_BOX / 2;
-    return `${(c + RIM * Math.sin(rad)).toFixed(3)} ${(c - RIM * Math.cos(rad)).toFixed(3)}`;
-  };
-  /**
-   * A round cap reaches half the stroke past its path's end: this many
-   * degrees of the rim, taken off each end so the arc as seen, caps and
-   * all, is ARC° long and the gaps are ARC_GAP°.
-   */
-  const CAP = ((RIM_STROKE / 2 / RIM) * 180) / Math.PI;
-  /** Arc `k`, seen from k × (ARC + GAP)° clockwise for ARC°. */
-  const arcPath = (k: number) => {
-    const from = k * (ARC + ARC_GAP) + CAP;
-    return `M ${onRim(from)} A ${RIM} ${RIM} 0 0 1 ${onRim(from + ARC - 2 * CAP)}`;
-  };
-
-  /*
-   * The phone's glass (`--spacing-control-sm`): a half circle at its
-   * leading side and square at its trailing corners, centred in the rim's
-   * box. The arcs' path is that outline drawn half the stroke in:
-   * clockwise from 12 o'clock along the top edge, down the trailing edge,
-   * back along the bottom edge, then round the half circle back to 12. Each
-   * arc is ARC/360 of the outline's length and ARC_GAP/360 from the next,
-   * as on the circle.
-   */
-  const MID = RING_BOX / 2;
-  /** The phone's glass, px (`--spacing-control-sm`). */
-  const STAND_BOX = 32;
-  /** Where the glass's square starts inside the circle's box: its viewBox's origin. */
-  const STAND_INSET = (RING_BOX - STAND_BOX) / 2;
-  /**
-   * The outline's half height on the path: half the stroke in from one
-   * hairline of glass inside the glass's own hairline, as on the circle.
-   */
-  const STAND = STAND_BOX / 2 - 2 * GLASS_EDGE - RIM_STROKE / 2;
-  const OUTLINE_LENGTH = (4 + Math.PI) * STAND;
-  /** The point `s` px along the outline from 12 o'clock. */
-  function onOutline(s: number): [number, number] {
-    if (s < STAND) {
-      return [MID + s, MID - STAND];
-    }
-    if (s < 3 * STAND) {
-      return [MID + STAND, MID - STAND + (s - STAND)];
-    }
-    if (s < 4 * STAND) {
-      return [MID + STAND - (s - 3 * STAND), MID + STAND];
-    }
-    const rad = Math.PI + (s - 4 * STAND) / STAND;
-    return [MID + STAND * Math.sin(rad), MID - STAND * Math.cos(rad)];
-  }
-  /** Arc `k` on the outline: caps and all, ARC/360 of it long. */
-  const outlinePath = (k: number) => {
-    const from = (k * (ARC + ARC_GAP) * OUTLINE_LENGTH) / 360 + RIM_STROKE / 2;
-    const to = from + (ARC * OUTLINE_LENGTH) / 360 - RIM_STROKE;
-    const points: string[] = [];
-    for (let s = from; s < to; s += 0.5) {
-      points.push(
-        onOutline(s)
-          .map((n) => n.toFixed(2))
-          .join(" ")
-      );
-    }
-    points.push(
-      onOutline(to)
-        .map((n) => n.toFixed(2))
-        .join(" ")
-    );
-    return `M ${points.join(" L ")}`;
-  };
-  /*
-   * While his panel hangs from his glass, the glass's lower half is no
-   * outline any more: its foot is the seam into the panel, its trailing
-   * corner runs straight on down into the panel's side, its leading one
-   * flares out into the panel's top edge (Shell `.join`). The arcs there
-   * would run into the seam, so the rim is drawn in two halves, each arc in
-   * the half its middle lies in, and the lower half fades out while the
-   * panel hangs, as a tab's rim gives way to its card's neck (PaneTabs).
-   * The closed ring is the same two halves.
-   */
-  /** The middle of arc `k`, degrees clockwise from 12 o'clock. */
-  const middle = (k: number) => k * (ARC + ARC_GAP) + ARC / 2;
-  /** Whether arc `k` lies on the lower half of his circle (the wide bar's). */
-  const roundLow = (k: number) => Math.cos((middle(k) * Math.PI) / 180) < 0;
-  /** Whether arc `k` lies on the lower half of the phone's standing outline. */
-  const standLow = (k: number) =>
-    onOutline((middle(k) * OUTLINE_LENGTH) / 360)[1] > MID;
-  /** The closed circle's halves, each from its leading end clockwise. */
-  const ROUND_HALF = {
-    high: `M ${onRim(270)} A ${RIM} ${RIM} 0 0 1 ${onRim(90)}`,
-    low: `M ${onRim(90)} A ${RIM} ${RIM} 0 0 1 ${onRim(270)}`,
-  };
-  /** The closed standing outline's halves, the same way. */
-  const STAND_HALF = {
-    high: [
-      `M ${MID - STAND} ${MID}`,
-      `A ${STAND} ${STAND} 0 0 1 ${MID} ${MID - STAND}`,
-      `L ${MID + STAND} ${MID - STAND}`,
-      `L ${MID + STAND} ${MID}`,
-    ].join(" "),
-    low: [
-      `M ${MID + STAND} ${MID}`,
-      `L ${MID + STAND} ${MID + STAND}`,
-      `L ${MID} ${MID + STAND}`,
-      `A ${STAND} ${STAND} 0 0 1 ${MID - STAND} ${MID}`,
-    ].join(" "),
-  };
-
-  /**
-   * An arc drawing itself in along its own length, and retracting the same
-   * way; with less motion, a fade. Each arc's path length is 1.
-   */
-  const drawn = (_node: Element) => ({
-    duration: dur("--duration-slow"),
-    easing: easeOut,
-    css: (t: number) =>
-      motionOk.current ? `stroke-dashoffset: ${1 - t}` : `opacity: ${t}`,
-  });
 
   /* ── His head: the beat and the smile ─────────────────────────────── */
   /**
@@ -576,8 +394,7 @@
   /** The open asked for by the press now drawing its own frame, if any. */
   let opening = 0;
   /**
-   * His panel, in the glass's card (GlassCard), opened or shut. A close is
-   * at once. An open waits for the press's frame (his squash, his smile's
+   * His panel, opened or shut. A close is at once. An open waits for the press's frame (his squash, his smile's
    * first frame) to be drawn and then comes in a task of its own: opening
    * the card (its focus scope, `inert` lifted, the contents it changes to)
    * was work enough to hold that frame back, and it is the frame the
@@ -586,123 +403,31 @@
   function choose() {
     cancelAnimationFrame(opening);
     opening = 0;
-    if (barGlass.open === "caw") {
-      barGlass.open = null;
+    if (open) {
+      toggle();
       return;
     }
     opening = requestAnimationFrame(() => {
       setTimeout(() => {
         if (opening !== 0) {
           opening = 0;
-          barGlass.open = "caw";
+          toggle();
         }
       });
     });
   }
 </script>
 
-<!-- What waits, on his rim: an arc each, a second lap on top in its own ink
-     past ARCS, closed whole past two laps; the wide bar's circle and the
-     phone's standing outline (the one the width draws is shown). One half of it: the upper, or the lower that fades while his
-     panel hangs. -->
-{#snippet rim(low: boolean)}
-  <!-- What waits, on his circle's rim: his circle's box round his item's
-       centre, the arcs a 2px round-capped attention stroke (the second lap,
-       and the closed ring past it, the fail glyph's ink), each with a path
-       length of 1 so it draws in and out along itself. (Not `.ring`: that is
-       Tailwind's ring utility, a box-shadow round the box.) The lower half
-       gives way to whichever card hangs from the glass: it fades out as the
-       card grows and back as it folds, on the card's own clock. The phone's
-       glass is the standing outline (Shell), the wide bar's the group's
-       round end. -->
-  <svg
-    data-slot="rim"
-    data-foot={low || undefined}
-    aria-hidden="true"
-    class="pointer-events-none absolute start-1/2 top-1/2 size-control-md -translate-1/2 overflow-visible @max-desk/shell:hidden data-foot:transition-[opacity] data-foot:duration-(--duration-base) data-foot:ease-out group-data-joined/tools:data-foot:opacity-0 group-data-joined/tools:data-foot:duration-(--duration-slow)"
-    data-count={count}
-    viewBox="0 0 {RING_BOX} {RING_BOX}"
-  >
-    <g data-slot="round">
-      {#each arcSlots.filter((k) => roundLow(k) === low) as k (k)}
-        <path
-          class="rim-arc fill-none stroke-needs"
-          d={arcPath(k)}
-          pathLength="1"
-          transition:drawn
-        />
-      {/each}
-      {#each lapSlots.filter((k) => roundLow(k) === low) as k (k)}
-        <path
-          class="rim-arc fill-none stroke-danger"
-          d={arcPath(k)}
-          pathLength="1"
-          transition:drawn
-        />
-      {/each}
-      {#if ringClosed}
-        <path
-          data-slot="whole"
-          class="rim-arc fill-none stroke-danger"
-          d={low ? ROUND_HALF.low : ROUND_HALF.high}
-          pathLength="1"
-          transition:drawn
-        />
-      {/if}
-    </g>
-  </svg>
-  <!-- The phone's: its box is the standing glass, and its viewBox that
-       glass's square inside the circle's box, so the outline draws one to
-       one where the circle's box drew it and no box of it reaches past the
-       glass (the circle's 36px box, flush with the screen's edge, stood 2px
-       past it, and the shell scrolled sideways by that). -->
-  <svg
-    data-slot="rim"
-    data-foot={low || undefined}
-    aria-hidden="true"
-    class="pointer-events-none absolute start-1/2 top-1/2 hidden size-control-sm -translate-1/2 overflow-visible @max-desk/shell:block data-foot:transition-[opacity] data-foot:duration-(--duration-base) data-foot:ease-out group-data-joined/tools:data-foot:opacity-0 group-data-joined/tools:data-foot:duration-(--duration-slow)"
-    data-count={count}
-    viewBox="{STAND_INSET} {STAND_INSET} {STAND_BOX} {STAND_BOX}"
-  >
-    <g data-slot="standing">
-      {#each arcSlots.filter((k) => standLow(k) === low) as k (k)}
-        <path
-          class="rim-arc fill-none stroke-needs"
-          d={outlinePath(k)}
-          pathLength="1"
-          transition:drawn
-        />
-      {/each}
-      {#each lapSlots.filter((k) => standLow(k) === low) as k (k)}
-        <path
-          class="rim-arc fill-none stroke-danger"
-          d={outlinePath(k)}
-          pathLength="1"
-          transition:drawn
-        />
-      {/each}
-      {#if ringClosed}
-        <path
-          data-slot="whole"
-          class="rim-arc fill-none stroke-danger"
-          d={low ? STAND_HALF.low : STAND_HALF.high}
-          pathLength="1"
-          transition:drawn
-        />
-      {/if}
-    </g>
-  </svg>
-{/snippet}
-
-<!-- An item of the bar's group in Caw's head's form (BarItem `head`: a
-     circle whatever the strips' boxes, the beat's reach past it; on the
-     phone's glass its ring over its own box and a finger's area out to the
-     screen's edge). -->
+<!-- A bar item in Caw's head's form (BarItem `head`: a square whatever the
+     beat's reach past it), what waits on the person its count. -->
 <BarItem
+  aria-controls={controls}
   aria-haspopup="dialog"
+  {count}
+  countLook="attn"
   data-glass-opens="caw"
   data-needs-caw
-  expanded={barGlass.open === "caw"}
+  expanded={open}
   form="head"
   {label}
   onclick={choose}
@@ -712,6 +437,7 @@
     onpointerleave: pointerOff,
   }}
   tip={tipText}
+  tipOff={open}
 >
   <!-- His head: his face and the clip playing over it in one cell,
            squashed once under a press (DESIGN.md, The Press Rule) with
@@ -739,7 +465,7 @@
       style:--face-x="calc(var(--dx) * var(--side))"
       style:--face-y="calc(var(--dy) * var(--side))"
     >
-      <!-- His box, its offsets and his canvas at the side the bar's form
+      <!-- His box, its offsets and his canvas at the side the bar
            gives (`--side`, design.css `caw-head-side`), from the first
            paint, whatever the side: sized from `head` until the box was
            read, the desk's 16px face stood at the phone's 24px for a frame
@@ -756,6 +482,4 @@
       ></canvas>
     </span>
   </span>
-  {@render rim(false)}
-  {@render rim(true)}
 </BarItem>
