@@ -3838,11 +3838,38 @@ function lineSpot(
 }
 
 /**
+ * A class the element carries that the text of its line's class doesn't
+ * give, so a script put it there; undefined for none. One a template fills
+ * in (`class="{{ tone }} rounded"`) is the line's too: the server writes
+ * what stands beside it as it stands.
+ */
+function codedClass({ ctx }: Part, line: LineFacts): string | undefined {
+  const code = ctx.reader.read(line.file);
+  const tag = elementAtOffset(code, line.tag.start);
+  const attribute = tag
+    ? attributesOf(tag).find(
+        (one) => one.type === "Attribute" && attributeName(one) === line.key
+      )
+    : undefined;
+  const value = Array.isArray(attribute?.value)
+    ? (attribute.value as Node[])
+    : [];
+  if (value.some((one) => one.type !== "Text")) {
+    return undefined;
+  }
+  const written = new Set(
+    value.flatMap((one) => textOf(code, one).split(SPACES))
+  );
+  return ctx.ask.classes.find((one) => !written.has(one));
+}
+
+/**
  * Refuses a class added on the element's line where code, not the line,
  * gives the element its classes, so it may set them again over what the
  * line says (a script that sets `className`, an action that adds one):
  * - a line the browser parses as written (an HTML file, a server's
- *   template) whose class text doesn't hold a class the element carries;
+ *   template) whose class doesn't give a class the element carries
+ *   ({@link codedClass});
  * - the class that sets the value, which the setter core read the line's
  *   class whole for and found in no literal of it.
  */
@@ -3851,17 +3878,7 @@ function lineHolds(part: Part): void {
   const at = stampPlace(ctx.ask.stamp);
   const { line } = ctx;
   if (line && HTML_FILE.test(line.file)) {
-    const { attribute } = line;
-    const written = new Set(
-      attribute.kind === "text"
-        ? ctx.reader
-            .read(line.file)
-            .text.slice(attribute.start, attribute.end)
-            .split(SPACES)
-            .filter(Boolean)
-        : []
-    );
-    const coded = ctx.ask.classes.find((one) => !written.has(one));
+    const coded = codedClass(part, line);
     if (coded !== undefined) {
       throw refused(
         part,
@@ -4006,6 +4023,7 @@ function losesTo(
     if (
       own &&
       setter.kind === "class" &&
+      setter.owner.stamp === part.ctx.ask.stamp &&
       !writtenAfter(tw, own, setter.token)
     ) {
       return setter.token;
@@ -4032,7 +4050,6 @@ function styleSource(part: Part, code: Code, element: Node): TuneSource {
   if (winner.widths) {
     throw refused(part, "widths", words.widths, "every");
   }
-      setter.owner.stamp === part.ctx.ask.stamp &&
   if (part.styled) {
     throw refused(part, "no-line-style", words.noLineStyle, null);
   }
