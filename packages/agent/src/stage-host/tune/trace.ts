@@ -104,6 +104,7 @@ import {
 } from "./source";
 import {
   baseOf,
+  classToken,
   cssOfMany,
   PLAIN,
   reaches,
@@ -429,7 +430,30 @@ function placed(ctx: Ctx, link: TuneLink, property: TuneProperty): Setter {
       written: written.written,
     };
   }
+  if (builtByTailwind(ctx, file)) {
+    // A file Tailwind prints from the project's sources (its CLI's output, rebuilt on every change): a write there is lost, and its tokens read the theme it built.
+    throw new Refused(
+      refusalOf(
+        "built",
+        words.builtByTailwind(fromRoot(ctx.host.root, file)),
+        ["pin"],
+        pin
+      )
+    );
+  }
   return ruleSetter(ctx, { link, owner, file, pin });
+}
+
+/** Tailwind's banner, which its build prints at the head of every stylesheet it makes (`/*! tailwindcss v4.3.5 | MIT License | … *\/`). */
+const TAILWIND_BANNER = /^\s*\/\*! tailwindcss v\d/u;
+
+/** Whether `file` is a stylesheet Tailwind built: its banner heads it. */
+function builtByTailwind(ctx: Ctx, file: string): boolean {
+  try {
+    return TAILWIND_BANNER.test(ctx.reader.read(file).text);
+  } catch {
+    return false;
+  }
 }
 
 /** The class among `classes` whose Tailwind CSS writes declaration `property` (or a shorthand reaching it): its token and that declaration; null where none does. */
@@ -913,7 +937,7 @@ function setterOf(
       // Written whole, this variable would move what the part isn't: the link that reads it takes the write.
       break;
     }
-    const token = tokenSet(setter, winner) ?? link.token;
+    const token = tokenSet(ctx, setter, winner) ?? link.token;
     last = { link: index, setter, token };
     if (token === null || isStep(ctx, scale, token)) {
       break;
@@ -933,13 +957,13 @@ function setterOf(
 }
 
 /** The token a setter's value reads for the part's sides, read off the source (a page's text may have the token written in place). */
-function tokenSet(setter: Setter, winner: TuneWinner): string | null {
+function tokenSet(ctx: Ctx, setter: Setter, winner: TuneWinner): string | null {
   if (setter.kind === "class") {
     const raw =
       setter.written.property === "font"
         ? (fontSizePart(setter.written.value)?.text ?? setter.written.value)
         : setter.written.value;
-    return tokenOf(raw);
+    return ctx.tw ? classToken(ctx.tw, setter.token, raw) : tokenOf(raw);
   }
   if (setter.kind === "rule") {
     const spot = valueSpot(setter.found, winner, "");

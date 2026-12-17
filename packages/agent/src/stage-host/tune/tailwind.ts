@@ -195,6 +195,36 @@ const conditionsOf = (stack: (string | null)[]): string[] =>
 export const tokenOf = (value: string): string | null =>
   value.trim().match(VAR_OF)?.[1] ?? null;
 
+/** A class that names step 1 of its namespace (`py-1`, `md:gap-x-1`). */
+const STEP_ONE = /-1!?$/u;
+
+/**
+ * The token class `candidate` stands on, its value `value` as Tailwind
+ * writes it: the one variable the value is (`var(--radius-sm)`); and, for
+ * a class naming step 1 of a one-multiplier namespace served as the
+ * multiplier alone (`py-1`'s `var(--spacing)`, Tailwind's own print of
+ * `calc(var(--spacing) * 1)`), that namespace's step 1 (`--spacing-1`),
+ * never the multiplier, which is no step and stands in the theme Tailwind
+ * built. Null where the value is no one variable.
+ */
+export function classToken(
+  tw: Tailwind,
+  candidate: string,
+  value: string
+): string | null {
+  const token = tokenOf(value);
+  if (token === null || !STEP_ONE.test(baseOf(candidate).base)) {
+    return token;
+  }
+  // A multiplier's namespace is the one Tailwind multiplies by the step a class names: the class's step 2 prints `calc(var(--spacing) * 2)`.
+  const two = candidate.replace(STEP_ONE, (one) => one.replace("1", "2"));
+  const multiplied = (writtenBy(tw, two) ?? []).some((one) =>
+    one.value.replace(SPACES_ALL, "").includes(`calc(var(${token})*2)`)
+  );
+  return multiplied ? `${token}-1` : token;
+}
+const SPACES_ALL = /\s+/gu;
+
 /** A length as px, when it is written in px or rem; null otherwise. */
 const pxOf = (value: string): number | null => {
   const px = value.trim().match(PX)?.[1];
