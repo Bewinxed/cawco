@@ -500,6 +500,12 @@ const fiberOf = (el: Element): Fiber | undefined => {
 /** Whether React rendered `el`. */
 export const reactDrew = (el: Element): boolean => fiberOf(el) !== undefined;
 
+/** Whether React keeps `el`'s fiber from code hot-updated since, so its place is the old code's ({@link stale}). */
+export const reactStale = (el: Element): boolean => {
+  const fiber = fiberOf(el);
+  return fiber !== undefined && stale(fiber);
+};
+
 /** What a holder's read stands at: its place, none, or still reading. */
 type Read = ReactPlace | null | "pending";
 
