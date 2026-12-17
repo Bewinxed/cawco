@@ -11,11 +11,11 @@
   let { hue, provider }: { hue: AccountHue; provider: string } = $props();
 </script>
 
+<!-- The colour's box is the tile's own child, so the tile centres it
+     (design.css `lead-mark`): as `contents`, the mark fell to a row of its
+     own under the tile's middle. -->
 <IconTile aria-hidden="true" data-slot="tile">
-  <span
-    class="contents text-(color:--c)"
-    style:--c={markColour(accountMark(hue))}
-  >
+  <span class="grid text-(color:--c)" style:--c={markColour(accountMark(hue))}>
     <ProviderMark mono {provider} />
   </span>
 </IconTile>
