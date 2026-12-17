@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "@rive-app/canvas-advanced": "2.44.0",
-    "playwright-core": "1.66.0",
+    "playwright-core": "^1.66.0",
     "rive-mcp-server": "0.6.1"
   }
 }
