@@ -1,0 +1,312 @@
+/**
+ * What an element computes at rest. The pointer that picks it stands on it,
+ * so a pick state (`:hover`, `:active`) may hold on it or on what it stands
+ * in, and what it computes then is the pointer's, while the read
+ * (tune-cascade-read.ts) names what sets each value at rest. The value
+ * shown is the one that setter gives.
+ *
+ * The pointer moves a value in two ways, and both are read here:
+ * - a rule of a pick state sets it (`hover:bg-ui-2`);
+ * - what its own declaration reads is moved: `currentcolor`, where
+ *   `hover:text-tx` sets the colour (an outline or a border nothing sets is
+ *   one); a length of the font (`0.5em`); a custom property, or one that
+ *   reads it (`hover:shadow-md` sets `--tw-shadow`).
+ *
+ * Either is computed from the setter at rest, where it is held, in a box
+ * like its holder (tune-outside.ts) that is handed everything the value
+ * reads as it is at rest.
+ */
+
+import { styleOf } from "@cawco/core/realm";
+import { type Built, type Root, readsIn } from "./tune-cascade";
+import {
+  CURRENTCOLOR_INITIAL,
+  inheritsLonghand,
+  logicalNamesOf,
+} from "./tune-cascade-names";
+import {
+  chainOf,
+  type Link,
+  pointedLonghands,
+  pointerSets,
+  type Read,
+  type ReadEnv,
+  readMany,
+  rootOf,
+} from "./tune-cascade-read";
+import { MEASURE_STYLE } from "./tune-given";
+import { boxLike } from "./tune-outside";
+
+const CURRENT_COLOR = /\bcurrentcolor\b/iu;
+/** A length of the element's font. */
+const OF_FONT = /\d(?:em|ex|cap|ch|ic|lh)\b/u;
+const LINE_WIDTH = /^(border-(?:top|right|bottom|left)|outline)-width$/u;
+
+/** A declaration to compute for one of its longhands (a shorthand's, a logical name's). */
+export interface Declared {
+  declared: string;
+  longhand: string;
+  text: string;
+}
+
+/** Whether a longhand is the element's colour wherever its declaration names none: a line's (`border: 0 solid` sets it back to `currentcolor`), a shadow layer's. */
+const takesColor = (longhand: string): boolean =>
+  CURRENTCOLOR_INITIAL.has(longhand) || longhand === "box-shadow";
+
+/** A value as what it reads is asked: its text, and the longhand it is of. */
+export type RestAsk = Pick<Declared, "longhand" | "text">;
+
+/** What a value reads of the element it stands on: its custom properties, its colour, its font's size. */
+const readsOf = ({ longhand, text }: RestAsk): string[] => [
+  ...readsIn(text),
+  ...(takesColor(longhand) || CURRENT_COLOR.test(text) ? ["color"] : []),
+  ...(OF_FONT.test(text) ? ["font-size"] : []),
+];
+
+/** Every custom property whose value `name` reaches: itself, and each that reads one it reaches. */
+function madeOf(built: Built, name: string): Set<string> {
+  const met = new Set([name]);
+  // A set's walk reaches what is added on the way.
+  for (const one of met) {
+    for (const by of built.reads.get(one) ?? []) {
+      if (by.startsWith("--")) {
+        met.add(by);
+      }
+    }
+  }
+  return met;
+}
+
+/** For each custom property, those a rule of a pick state sets that its value is made of: once for a build. */
+const fedKept = new WeakMap<Built, Map<string, string[]>>();
+function fedOf(built: Built): Map<string, string[]> {
+  let fed = fedKept.get(built);
+  if (!fed) {
+    fed = new Map();
+    for (const pointed of built.pointed.keys()) {
+      for (const one of pointed.startsWith("--")
+        ? madeOf(built, pointed)
+        : []) {
+        fed.set(one, [...(fed.get(one) ?? []), pointed]);
+      }
+    }
+    fedKept.set(built, fed);
+  }
+  return fed;
+}
+
+/** Declarations computed as `holder` resolves them, each on a node of its own in one box like it, under the line styles it has (a width its style hides is 0): each longhand's value; `handed` what the box has otherwise than the holder has now. */
+export function measuredAt(
+  holder: Element,
+  outside: ShadowRoot,
+  asks: readonly Declared[],
+  handed?: ReadonlyMap<string, string>
+): Map<string, string> {
+  const box = boxLike(
+    holder,
+    outside,
+    asks.map(({ text }) => text),
+    { handed }
+  );
+  const line = styleOf(holder);
+  const nodes = asks.map(({ declared, longhand, text }) => {
+    const node = holder.ownerDocument.createElement("cawco-tune-measure");
+    node.style.cssText = MEASURE_STYLE;
+    node.style.setProperty(declared, text);
+    const [, edge] = longhand.match(LINE_WIDTH) ?? [];
+    if (edge) {
+      const style = `${edge}-style`;
+      node.style.setProperty(style, line.getPropertyValue(style));
+    }
+    box.append(node);
+    return node;
+  });
+  try {
+    return new Map(
+      asks.map(({ longhand }, at) => [
+        longhand,
+        nodes[at] ? styleOf(nodes[at]).getPropertyValue(longhand) : "",
+      ])
+    );
+  } finally {
+    box.remove();
+  }
+}
+
+/** One read of values at rest: what it finds of a name on an element stands for the read. */
+class RestReader {
+  private readonly env: ReadEnv;
+  private readonly kept = new Map<Element, Map<string, string | null>>();
+  private readonly outside: ShadowRoot;
+  private readonly said: { el: Element; read: Read } | null;
+  /** Custom properties the pointer moves that no probe reads yet: the next build tracks them. */
+  readonly wanted: { name: string; root: Root }[] = [];
+
+  constructor(
+    env: ReadEnv,
+    outside: ShadowRoot,
+    said: { el: Element; read: Read } | null
+  ) {
+    this.env = env;
+    this.outside = outside;
+    this.said = said;
+  }
+
+  private builtAt(at: Element): Built | null {
+    return this.env.installedOf(rootOf(at))?.built ?? null;
+  }
+
+  /** Whether the pointer moves `name` on `at` now: a rule of a pick state sets it there, or what its value is made of. */
+  moves(at: Element, name: string): boolean {
+    const built = this.builtAt(at);
+    if (!built || built.pointed.size === 0) {
+      return false;
+    }
+    const custom = name.startsWith("--");
+    const inherits = custom
+      ? !built.nonInheriting.has(name)
+      : inheritsLonghand(name);
+    const els = inherits ? chainOf(at) : [at];
+    return custom
+      ? pointerSets(built.pointed, fedOf(built).get(name) ?? [], els)
+      : pointerSets(
+          built.pointed,
+          [
+            name,
+            ...logicalNamesOf(name, this.said?.read.flows.get(at) ?? "lt"),
+          ],
+          els
+        );
+  }
+
+  /** What sets `name` on `at` at rest; null where the read can't tell. */
+  private linkOf(at: Element, name: string): Link | null {
+    const custom = name.startsWith("--");
+    const root = rootOf(at);
+    if (custom && !this.builtAt(at)?.customs.has(name)) {
+      this.wanted.push({ name, root });
+      return null;
+    }
+    const answer =
+      (at === this.said?.el ? this.said.read.answers.get(name) : undefined) ??
+      readMany(this.env, [at], [name], { off: null, trial: false })
+        .get(at)
+        ?.answers.get(name);
+    return answer?.kind === "chain" ? (answer.links[0] ?? null) : null;
+  }
+
+  /** What `name` computes on `at` at rest; null where the read can't tell. */
+  value(at: Element, name: string): string | null {
+    let kept = this.kept.get(at);
+    if (!kept) {
+      kept = new Map();
+      this.kept.set(at, kept);
+    }
+    const had = kept.get(name);
+    if (had !== undefined) {
+      return had;
+    }
+    // Met again on its own way (a custom property that names itself): nothing it can be told by.
+    kept.set(name, null);
+    const link = this.linkOf(at, name);
+    const ask = link ? declaredAtRest(name, link) : null;
+    const holder = link?.holder ?? at;
+    const value = ask ? (this.measured(holder, [ask]).get(name) ?? null) : null;
+    kept.set(name, value);
+    return value;
+  }
+
+  /** Of what `asks` read on `at`, each thing the pointer moves, as it is at rest. */
+  handed(at: Element, asks: readonly RestAsk[]): Map<string, string> {
+    const out = new Map<string, string>();
+    for (const name of new Set(asks.flatMap(readsOf))) {
+      const value = this.moves(at, name) ? this.value(at, name) : null;
+      if (value !== null) {
+        out.set(name, value);
+      }
+    }
+    return out;
+  }
+
+  measured(at: Element, asks: readonly Declared[]): Map<string, string> {
+    return measuredAt(at, this.outside, asks, this.handed(at, asks));
+  }
+}
+
+/** What gives `name` its value at rest, as a declaration: its setter's; nothing setting it, the initial value (`currentcolor` for a line's colour); null for a custom property nothing sets, and for a declaration whose text the page doesn't say (tune-cascade.ts `declaredText`). */
+function declaredAtRest(name: string, { setter }: Link): Declared | null {
+  if (setter) {
+    const { declared, value } =
+      setter.kind === "rule" ? setter.declaration : setter;
+    return value === "" ? null : { declared, longhand: name, text: value };
+  }
+  if (name.startsWith("--")) {
+    return null;
+  }
+  return {
+    declared: name,
+    longhand: name,
+    text: CURRENTCOLOR_INITIAL.has(name) ? "currentcolor" : "initial",
+  };
+}
+
+/**
+ * The element's values at rest, into `said.values`, which the parts and
+ * their winners read: each one the pointer moves, computed from its setter
+ * at rest where that is held. The custom properties it met that no probe
+ * reads yet: tracked by the next build, it is read again.
+ */
+export function readAtRest(
+  env: ReadEnv,
+  el: Element,
+  said: Read,
+  outside: ShadowRoot
+): { name: string; root: Root }[] {
+  const reader = new RestReader(env, outside, { el, read: said });
+  const pointed = new Set(pointedLonghands(env, el, said));
+  const byHolder = new Map<Element, Declared[]>();
+  for (const [longhand, answer] of said.answers) {
+    const [link] = answer.kind === "chain" ? answer.links : [];
+    const ask = link ? declaredAtRest(longhand, link) : null;
+    const holder = link?.holder ?? el;
+    if (
+      ask &&
+      (pointed.has(longhand) ||
+        readsOf(ask).some((name) => reader.moves(holder, name)))
+    ) {
+      byHolder.set(holder, [...(byHolder.get(holder) ?? []), ask]);
+    }
+  }
+  for (const [holder, asks] of byHolder) {
+    for (const [longhand, value] of reader.measured(holder, asks)) {
+      if (value) {
+        said.values.set(longhand, value);
+      }
+    }
+  }
+  return reader.wanted;
+}
+
+/** What `asks` read of `el` that the pointer moves now, each as it is at rest: what a box like the element is handed, so a step, a typed value or a fallback computes as it will at rest. */
+export const handedAtRest = (
+  env: ReadEnv,
+  el: Element,
+  outside: ShadowRoot,
+  asks: readonly RestAsk[],
+  read: Read | null = null
+): Map<string, string> =>
+  new RestReader(env, outside, read && { el, read }).handed(el, asks);
+
+/** What `el` computes for `longhand` at rest: as it does now, where the pointer doesn't move it. */
+export function valueAtRest(
+  env: ReadEnv,
+  el: Element,
+  outside: ShadowRoot,
+  longhand: string
+): string {
+  const reader = new RestReader(env, outside, null);
+  return (
+    (reader.moves(el, longhand) ? reader.value(el, longhand) : null) ??
+    styleOf(el).getPropertyValue(longhand)
+  );
+}

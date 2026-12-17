@@ -804,7 +804,7 @@ export function pointedLonghands(
 }
 
 /** Whether a rule of a pick state declaring any of `names` stands on any of `els` now. */
-const pointerSets = (
+export const pointerSets = (
   pointed: ReadonlyMap<string, Entry[]>,
   names: readonly string[],
   els: readonly Element[]
