@@ -136,8 +136,45 @@ interface V4System {
   getClassOrder: (classes: string[]) => [string, bigint | null][];
   parseCandidate: (candidate: string) => readonly Candidate[];
   theme: {
+    /** The keys its utilities read in each namespace: those of one that begins alike left out. */
+    keysInNamespaces: (namespaces: string[]) => string[];
+    /** Every key that begins with the namespace's name ({@link namespaceOf}). */
     namespace: (namespace: string) => Map<string | null, string>;
   };
+}
+
+const namespaces = new WeakMap<
+  V4System,
+  Map<string, Map<string | null, string>>
+>();
+
+/**
+ * Theme namespace `namespace` as Tailwind's utilities read it. Its own
+ * `namespace` holds every key that begins with the name, those of another
+ * one among them (`--text-shadow-sm` as `--text`'s `shadow-sm`), which
+ * `keysInNamespaces` leaves out; a nested key (`--text-sm--line-height`)
+ * and the namespace's own default stay.
+ */
+function namespaceOf(
+  system: V4System,
+  namespace: string
+): Map<string | null, string> {
+  let read = namespaces.get(system);
+  if (!read) {
+    read = new Map();
+    namespaces.set(system, read);
+  }
+  let keys = read.get(namespace);
+  if (!keys) {
+    const own = new Set(system.theme.keysInNamespaces([namespace]));
+    keys = new Map(
+      [...system.theme.namespace(namespace)].filter(
+        ([key]) => key === null || key.includes("--") || own.has(key)
+      )
+    );
+    read.set(namespace, keys);
+  }
+  return keys;
 }
 
 /** A design system loaded from one stylesheet, with what Tune reads of it once. */
@@ -295,7 +332,7 @@ function stepOfMultiple(
   namespace: string,
   times: string
 ): string | null {
-  const keys = system.theme.namespace(namespace);
+  const keys = namespaceOf(system, namespace);
   return keys.size === 1 && keys.has(null) ? `${namespace}-${times}` : null;
 }
 
@@ -351,7 +388,7 @@ function inlinedToken(
   }
   const wanted = valueKey(value);
   const space = THEME_NAMESPACES.find((one) => {
-    const declared = system.theme.namespace(one).get(key);
+    const declared = namespaceOf(system, one).get(key);
     return declared !== undefined && valueKey(declared) === wanted;
   });
   return space ? `${space}-${key}` : null;
@@ -592,7 +629,7 @@ function themeShadowOf(system: V4System, candidate: string): string | null {
     parsed.value?.kind === "named"
       ? parsed.value.value
       : null;
-  return key !== null && system.theme.namespace("--shadow").has(key)
+  return key !== null && namespaceOf(system, "--shadow").has(key)
     ? `--shadow-${key}`
     : null;
 }
@@ -605,7 +642,7 @@ const fromV4 = (system: V4System): DesignSystem => ({
   parseCandidate: (candidate) => system.parseCandidate(candidate),
   theme: {
     declared: true,
-    namespace: (namespace) => system.theme.namespace(namespace),
+    namespace: (namespace) => namespaceOf(system, namespace),
   },
   tokensOf: (candidate, written) => {
     const within = [...written.value.matchAll(VAR_IN)].flatMap(([, token]) =>
