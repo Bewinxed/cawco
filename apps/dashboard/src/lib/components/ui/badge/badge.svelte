@@ -53,13 +53,13 @@
        * count): its numeral in the meta role and tabular figures, and a press
        * on it is a press on its tab. In a head that is short of room (the
        * head's inherited `--tight`, a length above 0 while its words are
-       * squeezed) the count's pads step down the ladder from `space-2` to
-       * `space-1`, giving that room back to the words.
+       * squeezed) the count's pads step down the ladder from `items` to
+       * `inside`, giving that room back to the words.
        */
       size: {
         cell: "min-h-6 mark-h-6",
         "cell-tall":
-          "h-auto min-h-6 mark-py-space-1 items-start whitespace-normal text-start",
+          "h-auto min-h-6 mark-py-inside items-start whitespace-normal text-start",
         count: "pointer-events-none px-badge-count-px tabular-nums",
         /** A count standing in its row (a filter's, a section's faults): at least square, its figures in tabular widths, centred, with the room round them every badge's words have (`mark-box`). */
         tally: "min-w-icon-20 tabular-nums",
@@ -86,7 +86,7 @@
          * as a held row's pill is.
          */
         corner:
-          "pointer-events-none absolute top-badge-corner-top start-badge-corner-start h-icon-16 min-w-icon-16 rounded-pill bg-tx px-space-1 type-label text-ground-here tabular-nums data-[look=attn]:bg-needs-fill data-[look=attn]:text-on-fill data-[look=held]:edge-flat data-[look=held]:edge-ink-tx-2 data-[look=held]:ground-here data-[look=held]:text-tx",
+          "pointer-events-none absolute top-badge-corner-top start-badge-corner-start h-icon-16 min-w-icon-16 rounded-pill bg-tx px-inside type-label text-ground-here tabular-nums data-[look=attn]:bg-needs-fill data-[look=attn]:text-on-fill data-[look=held]:edge-flat data-[look=held]:edge-ink-tx-2 data-[look=held]:ground-here data-[look=held]:text-tx",
       },
       /** Its figures in tabular widths (DESIGN.md, The Tabular Figure Rule). */
       figures: { tabular: "tabular-nums" },
@@ -99,7 +99,7 @@
         "muted-edge": "text-tx-2",
       },
       /** Its glyph and words a hairline apart. */
-      gap: { tight: "gap-space-1" },
+      gap: { tight: "gap-inside" },
       /** A row's meta tag: the recess with no edge, at body weight, muted ink held; its words in the meta role and the room round them every badge's are (`mark-box`). */
       kind: {
         meta: "ground-below font-normal text-tx-2",

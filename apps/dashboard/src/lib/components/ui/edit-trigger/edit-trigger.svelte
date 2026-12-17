@@ -23,13 +23,13 @@
     variants: {
       look: {
         heading:
-          "block max-w-full overflow-hidden rounded-xs border border-transparent px-space-1 text-ellipsis text-inherit font-inherit",
+          "block max-w-full overflow-hidden rounded-xs border border-transparent px-inside text-ellipsis text-inherit font-inherit",
         title:
-          "block w-bleed-space-1 -mx-space-1 rounded-sm p-space-1 type-title text-balance",
-        cell: "min-w-0 flex-auto rounded-sm px-space-2 py-space-1 type-body wrap-anywhere",
+          "block w-bleed-inside -mx-inside rounded-sm p-inside type-title text-balance",
+        cell: "min-w-0 flex-auto rounded-sm px-items py-inside type-body wrap-anywhere",
         /* A to-do's words beside its checkbox: a done one muted and struck
            through (`data-done`), with what it became after it. */
-        todo: "flex min-w-0 flex-auto items-baseline gap-space-2 rounded-xs p-space-1 type-body data-done:text-tx-2 data-done:line-through data-done:decoration-ui-2",
+        todo: "flex min-w-0 flex-auto items-baseline gap-items rounded-xs p-inside type-body data-done:text-tx-2 data-done:line-through data-done:decoration-ui-2",
       },
     },
     defaultVariants: { look: "cell" },

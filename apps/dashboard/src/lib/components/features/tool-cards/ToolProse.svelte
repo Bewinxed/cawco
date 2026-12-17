@@ -14,7 +14,7 @@
 
 <div
   data-slot="tprose"
-  class="type-body text-tx prose-close prose-root:font-normal prose-root:text-tx prose-p:my-0 prose-ul:my-0 prose-ol:my-0 prose-blockquote:my-0 prose-ul:ps-space-4 prose-ol:ps-space-4 prose-li:my-0 prose-item:mt-space-1 prose-heading:type-label prose-heading:text-tx prose-block-heading:mt-space-4"
+  class="type-body text-tx prose-close prose-root:font-normal prose-root:text-tx prose-p:my-0 prose-ul:my-0 prose-ol:my-0 prose-blockquote:my-0 prose-ul:ps-inset prose-ol:ps-inset prose-li:my-0 prose-item:mt-inside prose-heading:type-label prose-heading:text-tx prose-block-heading:mt-groups"
 >
   <Markdown {source} />
 </div>

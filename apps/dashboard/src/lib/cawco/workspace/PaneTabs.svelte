@@ -1104,7 +1104,7 @@
   <span
     aria-hidden="true"
     class={[
-      "pointer-events-none z-2 w-px scale-y-50 bg-ui-2 mask-top-dissolve-space-2 motion-safe:transition-[scale] motion-safe:duration-(--duration-base) motion-safe:ease-out",
+      "pointer-events-none z-2 w-px scale-y-50 bg-ui-2 mask-top-dissolve-2 motion-safe:transition-[scale] motion-safe:duration-(--duration-base) motion-safe:ease-out",
       place,
     ]}
     data-slot="divider"
@@ -1152,7 +1152,7 @@
         data-drop-after={(dropHint.tabIndexIn(leaf.id) === i + 1 &&
           i === tabs.length - 1) ||
           undefined}
-        class="group/tab pane-tab-pads pane-tab-needs relative flex max-w-60 max-desk:max-w-1/2 min-w-0 flex-none touch-pan-x data-drop-after:z-5 data-drop-before:z-5 motion-safe:reordering:not-data-following:transition-[translate] motion-safe:reordering:not-data-following:duration-(--duration-slow) motion-safe:reordering:not-data-following:ease-drawer data-drop-before:before:absolute data-drop-before:before:inset-y-space-1 data-drop-before:before:-start-space-1 data-drop-before:before:z-4 data-drop-before:before:w-space-1 data-drop-before:before:rounded-pill data-drop-before:before:bg-tx data-drop-after:after:absolute data-drop-after:after:inset-y-space-1 data-drop-after:after:-end-space-1 data-drop-after:after:z-4 data-drop-after:after:w-space-1 data-drop-after:after:rounded-pill data-drop-after:after:bg-tx"
+        class="group/tab pane-tab-pads pane-tab-needs relative flex max-w-60 max-desk:max-w-1/2 min-w-0 flex-none touch-pan-x data-drop-after:z-5 data-drop-before:z-5 motion-safe:reordering:not-data-following:transition-[translate] motion-safe:reordering:not-data-following:duration-(--duration-slow) motion-safe:reordering:not-data-following:ease-drawer data-drop-before:before:absolute data-drop-before:before:inset-y-1 data-drop-before:before:-start-1 data-drop-before:before:z-4 data-drop-before:before:w-1 data-drop-before:before:rounded-pill data-drop-before:before:bg-tx data-drop-after:after:absolute data-drop-after:after:inset-y-1 data-drop-after:after:-end-1 data-drop-after:after:z-4 data-drop-after:after:w-1 data-drop-after:after:rounded-pill data-drop-after:after:bg-tx"
         data-chosen={chosen ? "" : undefined}
         data-tone={tab.tone}
         onpointerdown={(event) => {

@@ -40,12 +40,12 @@
       { layout: "tiles", rows: "even", class: "auto-rows-fr" },
       { layout: "tiles", rows: "own", class: "auto-rows-auto" },
       // Options that show their answer (OptionShown): each row as tall as
-      // it holds, and a space-6 between one option's name and the next
+      // it holds, and `groups` between one option's name and the next
       // one's picture, twice the room from a picture to its own name, so
       // each name reads as its picture's (the owner's pin 26 on the
       // preview pick: "there's no visual separation to know which option
       // is which").
-      { layout: "tiles", rows: "shown", class: "auto-rows-auto gap-y-space-6" },
+      { layout: "tiles", rows: "shown", class: "auto-rows-auto gap-y-groups" },
     ],
     defaultVariants: { layout: "chips", rows: "even" },
   });

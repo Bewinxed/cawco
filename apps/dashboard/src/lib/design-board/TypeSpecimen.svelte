@@ -39,18 +39,15 @@
   ] as const;
 </script>
 
-<div class="flex flex-col gap-space-4">
+<div class="flex flex-col gap-groups">
   {#each LINES as line (line.role)}
     {@const face = coverage.faces[line.role]}
     {@const lacks = GLYPHS.filter((glyph) => !draws(face.ranges, glyph))}
     <!-- mark-line: the arrows are the specimen's own text, set as words, not marks beside them -->
-    <div class="flex min-w-0 flex-col gap-space-2">
+    <div class="flex min-w-0 flex-col gap-items">
       <p class="text-tx-2 type-meta">{line.label}: {nameOf(face.family)}</p>
       <p
-        class={[
-          "flex flex-wrap gap-x-space-3 gap-y-space-1 text-tx",
-          line.glyphs,
-        ]}
+        class={["flex flex-wrap gap-x-items gap-y-inside text-tx", line.glyphs]}
       >
         {#each GLYPHS as glyph (glyph)}
           <span

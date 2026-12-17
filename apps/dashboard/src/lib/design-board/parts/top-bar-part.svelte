@@ -31,4 +31,4 @@
 
 <!-- The screen's top band: the shell a screen tall, the frame showing its
      first rows. -->
-<ShellScreen band="calc(var(--spacing-top-bar) * 2 + var(--spacing-space-6))" />
+<ShellScreen band="calc(var(--spacing-top-bar) * 2 + var(--spacing) * 6)" />

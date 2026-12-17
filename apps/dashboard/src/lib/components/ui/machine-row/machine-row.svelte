@@ -55,7 +55,7 @@
 >
 <span
   data-slot="text"
-  class="min-w-0 flex-1 data-line:flex data-line:items-center data-line:gap-space-2"
+  class="min-w-0 flex-1 data-line:flex data-line:items-center data-line:gap-items"
   data-line={line || undefined}
 >
   <span data-slot="name" class="block min-w-0 truncate text-tx type-label"
@@ -63,7 +63,7 @@
   >
   <span
     data-slot="meta"
-    class="flex items-center gap-space-2 mark-line text-tx-2 type-meta"
+    class="flex items-center gap-items mark-line text-tx-2 type-meta"
     ><span
       data-slot="dot"
       data-machine-row-away={presence === "away" || undefined}

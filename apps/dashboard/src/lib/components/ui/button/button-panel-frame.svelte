@@ -12,13 +12,13 @@
 </script>
 
 {#snippet pair()}
-  <div class="flex items-center gap-space-2">
+  <div class="flex items-center gap-items">
     <Button label="Open in a new tab" variant="neutral" />
     <Button {primary} label="Start a session" />
   </div>
 {/snippet}
 
-<div class="flex flex-wrap items-center gap-space-4">
+<div class="flex flex-wrap items-center gap-groups">
   <!-- The page and the panel, each a surface holding its own primary. -->
   {@render pair()}
   <Elevated look="panel">

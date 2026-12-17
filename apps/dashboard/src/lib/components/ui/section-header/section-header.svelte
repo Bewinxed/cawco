@@ -26,10 +26,10 @@
 
 <div
   data-slot="head"
-  class="flex items-center justify-between gap-space-2 data-wrap:flex-wrap"
+  class="flex items-center justify-between gap-items data-wrap:flex-wrap"
   data-wrap={wrap || undefined}
 >
-  <div class="mark-line flex items-center gap-space-2">
+  <div class="mark-line flex items-center gap-items">
     {#if Icon}
       <Icon class="size-icon-16 flex-none" data-box style={`color:${hue}`} />
     {/if}

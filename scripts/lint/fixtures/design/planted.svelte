@@ -14,7 +14,7 @@
 
   let { width = 0 } = $props();
   let picked = $state("");
-  const steady = "mt-space-2";
+  const steady = "mt-items";
 
   const wait = (n: HTMLElement): number =>
     Number.parseFloat(getComputedStyle(n).getPropertyValue("--duration-hold"));
@@ -23,7 +23,7 @@
 <div class="rounded-huge nodrag nopan rounded-sm"></div>
 <div class="p-[13px] transition-[opacity]"></div>
 <div class:rounded-huge-too={picked !== ""}></div>
-<Button class="p-space-4 {steady}">Restyled</Button>
+<Button class="p-groups {steady}">Restyled</Button>
 <Button class={picked}>Unreadable</Button>
 <div style="color: var(--ink); --tint: var(--caution)"></div>
 <div style:--tint="#ff0000"></div>

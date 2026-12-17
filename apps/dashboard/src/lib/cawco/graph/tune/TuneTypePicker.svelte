@@ -168,7 +168,7 @@
           {disabled}
           onkeydown={triggerKey}
         >
-          <span class="flex min-w-0 items-center gap-space-1">
+          <span class="flex min-w-0 items-center gap-inside">
             <IconTypeSize
               class={[
                 "size-icon-16 flex-none transition duration-(--duration-slow) ease-out",
@@ -182,11 +182,11 @@
                 {#snippet children(tip)}
                   <span
                     {...tip}
-                    class="flex min-w-0 items-center gap-space-1 type-code text-caution"
+                    class="flex min-w-0 items-center gap-inside type-code text-caution"
                   >
                     <span
                       aria-hidden="true"
-                      class="size-space-1 flex-none rounded-pill bg-caution"
+                      class="size-1 flex-none rounded-pill bg-caution"
                     ></span>
                     <span class="truncate">{shownName}</span>
                   </span>
@@ -201,7 +201,7 @@
               >
             {/if}
           </span>
-          <span class="flex flex-none items-center gap-space-1">
+          <span class="flex flex-none items-center gap-inside">
             <span
               class={["type-meta num", hovered ? "text-accent" : "text-tx-3"]}
               >{shownPx}</span
@@ -241,13 +241,12 @@
       onpointerleave={clearPoint}
       overflow="scroll"
       ownWidth
-      pad="inset"
       side="bottom"
       style="--pop-w: var(--spacing-tune-type-picker-pop-w)"
       width="room"
     >
       <form
-        class="mb-space-1 flex items-center gap-space-1 border-b border-ui pb-space-2"
+        class="mb-inside flex items-center gap-inside border-b border-ui pb-items"
         onsubmit={commitDraft}
       >
         <Input
@@ -273,7 +272,7 @@
       </form>
       <div
         aria-label={label}
-        class="flex flex-col"
+        class="-mx-inset flex flex-col"
         role="listbox"
         {@attach highlight({
           rows: "button",
@@ -285,7 +284,7 @@
           <button
             aria-selected={selected}
             class={[
-              "press-tint focus-inset flex w-full min-w-0 cursor-pointer items-center justify-between gap-space-2 rounded-sm px-space-2 py-space-1 text-start transition duration-(--duration-slow) ease-out",
+              "press-tint row-inset focus-inset flex min-w-0 cursor-pointer items-center justify-between gap-items rounded-sm py-inside text-start transition duration-(--duration-slow) ease-out",
             ]}
             data-token={one.token}
             onclick={() => {
@@ -321,7 +320,7 @@
               ]}
               style:--sample="{samplePx(one.value)}px">{one.name}</span
             >
-            <span class="flex flex-none items-center gap-space-2">
+            <span class="flex flex-none items-center gap-items">
               <span class="type-meta text-tx-3 num">{figureOf(one.value)}</span>
               <span
                 class="flex size-icon-16 flex-none items-center justify-center"

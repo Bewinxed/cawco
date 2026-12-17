@@ -24,7 +24,7 @@
   const lines = (text: string): number => text.split("\n").length;
 </script>
 
-<div class="flex flex-col gap-space-1">
+<div class="flex flex-col gap-inside">
   {#each docs as doc (doc.path)}
     <Collapsible.Root data-bones-row>
       <Collapsible.Trigger data-doc class="group w-full" look="head">
@@ -50,7 +50,7 @@
       <!-- Folds like the row that holds it: grows open and folds shut
            from the header, which the transcript holds in place. -->
       <Collapsible.Content>
-        <div data-slot="doc-body" class="pt-space-1 pb-space-2">
+        <div data-slot="doc-body" class="pt-inside pb-items">
           <MemoryWell source={doc.content} />
         </div>
       </Collapsible.Content>

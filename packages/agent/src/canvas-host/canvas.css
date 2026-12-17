@@ -44,7 +44,7 @@ body {
      The tools' group as drawn, rows and all, is `--rail-tools-h` (rail.tsx
      measures it); until it is measured, one row. */
   --rail-box: 34px;
-  --rail-h: calc(var(--rail-box) + 2 * var(--spacing-space-2) + 2px);
+  --rail-h: calc(var(--rail-box) + 2 * var(--spacing-items) + 2px);
   --rail-tools-row: var(--rail-tools-h, var(--rail-h));
 
   @media (pointer: coarse) {
@@ -65,8 +65,8 @@ body {
   display: none !important;
 }
 
-/* ---- The rail: two floating groups, --spacing-space-3 in from the canvas's sides
-   and --spacing-space-2 under the host's chrome over its top: what the host says
+/* ---- The rail: two floating groups, --spacing-items in from the canvas's sides
+   and --spacing-items under the host's chrome over its top: what the host says
    its chrome takes, in its hello and as it places the canvas (host.tsx):
    over the composer its grab band (`--canvas-inset-top`) and its shape's
    shoulders, which stand in from the page's box (`--canvas-inset-side`);
@@ -79,17 +79,15 @@ body {
 .rail {
   position: absolute;
   z-index: 4;
-  top: calc(var(--canvas-inset-top) + var(--spacing-space-2));
+  top: calc(var(--canvas-inset-top) + var(--spacing-items));
   display: flex;
   /* Too narrow a page for a group's boxes in one row: they wrap, the group
-     never past the page's sides less --spacing-space-3 each. */
+     never past the page's sides less --spacing-items each. */
   flex-wrap: wrap;
   box-sizing: border-box;
-  max-width: calc(
-    100% - 2 * (var(--canvas-inset-side) + var(--spacing-space-3))
-  );
-  gap: var(--spacing-space-1);
-  padding: var(--spacing-space-2);
+  max-width: calc(100% - 2 * (var(--canvas-inset-side) + var(--spacing-items)));
+  gap: var(--spacing-inside);
+  padding: var(--spacing-items);
   border-radius: var(--radius-lg);
   background: oklch(from var(--color-bg) l c h / 0.72);
   backdrop-filter: blur(calc(var(--blur-glass) * 1.4)) saturate(1.6);
@@ -102,11 +100,11 @@ body {
 }
 
 .rail-tools {
-  left: calc(var(--canvas-inset-side) + var(--spacing-space-3));
+  left: calc(var(--canvas-inset-side) + var(--spacing-items));
 }
 
 .rail-view {
-  right: calc(var(--canvas-inset-side) + var(--spacing-space-3));
+  right: calc(var(--canvas-inset-side) + var(--spacing-items));
 }
 
 /* Unseen until the host has said its inset (`data-canvas-inset`, set by the
@@ -124,8 +122,8 @@ body {
 @media (max-width: 559px), (max-width: 639px) and (pointer: coarse) {
   .rail-view {
     top: calc(
-      var(--canvas-inset-top) + var(--spacing-space-2) + var(--rail-tools-row) +
-        var(--spacing-space-2)
+      var(--canvas-inset-top) + var(--spacing-items) + var(--rail-tools-row) +
+        var(--spacing-items)
     );
   }
 }
@@ -137,16 +135,16 @@ body {
   .canvas-host:not([data-docked]) {
     .rail {
       top: auto;
-      bottom: var(--spacing-space-3);
+      bottom: var(--spacing-items);
     }
     .rail-view {
       bottom: calc(
-        var(--spacing-space-3) + var(--rail-tools-row) + var(--spacing-space-2)
+        var(--spacing-items) + var(--rail-tools-row) + var(--spacing-items)
       );
     }
     .rail .rail-menu {
       top: auto;
-      bottom: calc(100% + var(--spacing-space-2) + 1px);
+      bottom: calc(100% + var(--spacing-items) + 1px);
       transform-origin: bottom left;
     }
     .rail-view .rail-menu {
@@ -167,7 +165,7 @@ body {
   padding: 0;
   place-items: center;
   border: 0;
-  border-radius: calc(var(--radius-lg) - var(--spacing-space-2) - 1px);
+  border-radius: calc(var(--radius-lg) - var(--spacing-items) - 1px);
   background: transparent;
   color: var(--color-tx-2);
   cursor: pointer;
@@ -284,8 +282,8 @@ body {
 
 .rail-menu {
   position: absolute;
-  top: calc(100% + var(--spacing-space-2) + 1px);
-  left: calc(-1 * (var(--spacing-space-2) + 1px));
+  top: calc(100% + var(--spacing-items) + 1px);
+  left: calc(-1 * (var(--spacing-items) + 1px));
   display: grid;
   min-width: 180px;
   padding: 6px;
@@ -301,7 +299,7 @@ body {
 }
 
 .rail-view .rail-menu {
-  right: calc(-1 * (var(--spacing-space-2) + 1px));
+  right: calc(-1 * (var(--spacing-items) + 1px));
   left: auto;
   transform-origin: top right;
 }
@@ -309,7 +307,7 @@ body {
 @keyframes rail-menu-in {
   from {
     opacity: 0;
-    translate: 0 calc(-1 * var(--spacing-space-2));
+    translate: 0 calc(-1 * var(--spacing-items));
     scale: var(--pop-scale);
   }
 }
@@ -321,7 +319,7 @@ body {
   display: flex;
   height: 32px;
   align-items: center;
-  gap: var(--spacing-space-2);
+  gap: var(--spacing-items);
   padding: 0 10px;
   border: 0;
   border-radius: var(--radius-xs);
@@ -388,17 +386,17 @@ body {
    as it is. No timer takes it away. It takes no press. */
 .canvas-refusal {
   --refusal-top: calc(
-    var(--canvas-inset-top) + var(--spacing-space-2) + var(--rail-tools-row) +
-      var(--spacing-space-2)
+    var(--canvas-inset-top) + var(--spacing-items) + var(--rail-tools-row) +
+      var(--spacing-items)
   );
   position: absolute;
   z-index: 5;
   top: var(--refusal-top);
   left: 50%;
   width: max-content;
-  max-width: min(60ch, calc(100% - 2 * var(--spacing-space-3)));
+  max-width: min(60ch, calc(100% - 2 * var(--spacing-items)));
   margin: 0;
-  padding: var(--spacing-space-2) var(--spacing-space-3);
+  padding: var(--spacing-items) var(--spacing-items);
   border-radius: var(--radius-sm);
   background: var(--color-bg);
   box-shadow: var(--edge-flat-shadow), var(--lift-shadow);
@@ -418,8 +416,8 @@ body {
 @media (max-width: 559px), (max-width: 639px) and (pointer: coarse) {
   .canvas-refusal {
     --refusal-top: calc(
-      var(--canvas-inset-top) + var(--spacing-space-2) + var(--rail-tools-row) +
-        var(--spacing-space-2) + var(--rail-h) + var(--spacing-space-2)
+      var(--canvas-inset-top) + var(--spacing-items) + var(--rail-tools-row) +
+        var(--spacing-items) + var(--rail-h) + var(--spacing-items)
     );
   }
 }
@@ -428,7 +426,7 @@ body {
    band stands at the top. */
 @media (max-width: 639px) and (pointer: coarse) {
   .canvas-host:not([data-docked]) .canvas-refusal {
-    --refusal-top: calc(var(--canvas-inset-top) + var(--spacing-space-3));
+    --refusal-top: calc(var(--canvas-inset-top) + var(--spacing-items));
   }
 }
 
@@ -454,7 +452,7 @@ body {
   z-index: 3;
   inset: 0;
   display: grid;
-  padding: var(--spacing-space-6);
+  padding: var(--spacing-groups);
   pointer-events: none;
   place-items: center;
 }
@@ -476,7 +474,7 @@ body {
   z-index: 3;
   inset: 0;
   display: grid;
-  padding-block: var(--spacing-space-6);
+  padding-block: var(--spacing-groups);
   pointer-events: none;
   place-items: center;
 }
@@ -485,7 +483,7 @@ body {
   display: grid;
   max-width: 60ch;
   justify-items: center;
-  gap: var(--spacing-space-2);
+  gap: var(--spacing-items);
   text-align: center;
 }
 
@@ -511,8 +509,8 @@ body {
 /* The kit's outline button at sm: 30px, 11px in, 10px radius. */
 .canvas-empty-action {
   height: var(--spacing-control-sm);
-  margin-top: var(--spacing-space-2);
-  padding: 0 var(--spacing-space-3);
+  margin-top: var(--spacing-items);
+  padding: 0 var(--spacing-items);
   border: 1px solid var(--color-tx-2);
   border-radius: var(--radius-sm);
   background: var(--color-bg);
@@ -611,8 +609,8 @@ body {
 
 .canvas-changes-tag {
   --changes-top: calc(
-    var(--canvas-inset-top) + var(--spacing-space-2) + var(--rail-tools-row) +
-      var(--spacing-space-2)
+    var(--canvas-inset-top) + var(--spacing-items) + var(--rail-tools-row) +
+      var(--spacing-items)
   );
   position: absolute;
   z-index: 5;
@@ -620,7 +618,7 @@ body {
   left: 50%;
   display: flex;
   min-width: 0;
-  max-width: calc(100% - 2 * var(--spacing-space-3));
+  max-width: calc(100% - 2 * var(--spacing-items));
   height: var(--spacing-control-sm);
   margin: 0;
   padding: 0;
@@ -643,8 +641,8 @@ body {
 @media (max-width: 559px), (max-width: 639px) and (pointer: coarse) {
   .canvas-changes-tag {
     --changes-top: calc(
-      var(--canvas-inset-top) + var(--spacing-space-2) + var(--rail-tools-row) +
-        var(--spacing-space-2) + var(--rail-h) + var(--spacing-space-2)
+      var(--canvas-inset-top) + var(--spacing-items) + var(--rail-tools-row) +
+        var(--spacing-items) + var(--rail-h) + var(--spacing-items)
     );
   }
 }
@@ -653,7 +651,7 @@ body {
    tag stands at the top. */
 @media (max-width: 639px) and (pointer: coarse) {
   .canvas-host:not([data-docked]) .canvas-changes-tag {
-    --changes-top: calc(var(--canvas-inset-top) + var(--spacing-space-3));
+    --changes-top: calc(var(--canvas-inset-top) + var(--spacing-items));
   }
 }
 
@@ -661,7 +659,7 @@ body {
 .canvas-changes-count {
   min-width: 0;
   margin: 0;
-  padding: 0 var(--spacing-space-2);
+  padding: 0 var(--spacing-items);
   border: 0;
   background: transparent;
   color: inherit;
@@ -693,7 +691,7 @@ body {
 }
 
 .canvas-changes-count {
-  padding: 0 var(--spacing-space-1);
+  padding: 0 var(--spacing-inside);
   overflow: clip;
   font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;

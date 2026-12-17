@@ -177,7 +177,7 @@
            is left and a taller one starts at the top and runs on under the
            caption. -->
       <span
-        class="absolute inset-0 -z-3 flex flex-col overflow-clip rounded-inherit pb-space-8"
+        class="absolute inset-0 -z-3 flex flex-col overflow-clip rounded-inherit pb-sections"
         data-slot="file-card-preview"
         data-turn="mark"
       >
@@ -186,7 +186,7 @@
       <!-- The caption over the preview's foot, on a fade into the card's own
            ground so its words read over a picture as over a page. -->
       <span
-        class="absolute inset-x-0 bottom-0 -z-2 grid gap-inside bg-linear-to-t from-ground-here from-55% to-transparent px-inset pt-space-6 pb-inset"
+        class="absolute inset-x-0 bottom-0 -z-2 grid gap-inside bg-linear-to-t from-ground-here from-55% to-transparent px-inset pt-groups pb-inset"
         data-slot="file-card-caption"
         data-turn="words"
       >
@@ -227,7 +227,7 @@
           >
           {#if facts.length > 0}
             <span
-              class="type-meta flex min-w-0 gap-space-3 whitespace-nowrap text-tx-2"
+              class="type-meta flex min-w-0 gap-items whitespace-nowrap text-tx-2"
               >{#each facts as fact (fact)}<span class="min-w-0 truncate"
                   >{fact}</span
                 >{/each}</span

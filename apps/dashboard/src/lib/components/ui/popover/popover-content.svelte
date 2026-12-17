@@ -4,13 +4,13 @@
 
   /**
    * The floating surface: a float on the surface ladder (theme.css
-   * `surface`, its edge the ring in its shadow), 12px radius, 8px padding;
+   * `surface`, its edge the ring in its shadow), 12px radius, a float's inset round it;
    * every kit popover, menu, submenu and select wears it.
    *
    * `pop` (DESIGN.md, Navigation, menus and floating surfaces): it opens from its trigger's
    * side (`--kit-rise`, by the `data-side` its layer read once it was
    * placed, anchored.svelte.ts) over --duration-slow on the
-   * drawer curve, rising --spacing-space-2 and growing from --pop-scale as it fades
+   * drawer curve, rising 8px and growing from --pop-scale as it fades
    * in from its @starting-style (which iOS 27.2 Safari applies to a surface
    * just added: probe-kit ios-safari-motion, 2026-10-23), and leaves the
    * same way over --duration-base.
@@ -28,10 +28,10 @@
    * anchor; it leaves by `popOut` with the same side.
    */
   export const popMotion =
-    "transition-opacity duration-(--duration-slow) ease-drawer [--kit-rise:0_calc(-1*var(--spacing-space-2))] side-left:[--kit-rise:var(--spacing-space-2)_0] side-right:[--kit-rise:calc(-1*var(--spacing-space-2))_0] side-top:[--kit-rise:0_var(--spacing-space-2)] data-closed:opacity-0 starting:data-open:opacity-0 data-closed:duration-(--duration-base) motion-safe:data-closed:scale-(--pop-scale) motion-safe:starting:data-open:scale-(--pop-scale) motion-safe:[transition-property:opacity,translate,scale] motion-safe:data-closed:[translate:var(--kit-rise)] motion-safe:starting:data-open:[translate:var(--kit-rise)] in-data-placing:opacity-0 motion-safe:in-data-placing:scale-(--pop-scale) motion-safe:in-data-placing:[translate:var(--kit-rise)]";
+    "transition-opacity duration-(--duration-slow) ease-drawer [--kit-rise:0_calc(-1*var(--spacing-rise))] side-left:[--kit-rise:var(--spacing-rise)_0] side-right:[--kit-rise:calc(-1*var(--spacing-rise))_0] side-top:[--kit-rise:0_var(--spacing-rise)] data-closed:opacity-0 starting:data-open:opacity-0 data-closed:duration-(--duration-base) motion-safe:data-closed:scale-(--pop-scale) motion-safe:starting:data-open:scale-(--pop-scale) motion-safe:[transition-property:opacity,translate,scale] motion-safe:data-closed:[translate:var(--kit-rise)] motion-safe:starting:data-open:[translate:var(--kit-rise)] in-data-placing:opacity-0 motion-safe:in-data-placing:scale-(--pop-scale) motion-safe:in-data-placing:[translate:var(--kit-rise)]";
 
   export const floatingSurface = tv({
-    base: "rounded-lg p-space-2 text-tx",
+    base: "rounded-lg p-inset text-tx",
     variants: {
       /** Where it stands on the ladder, from where it opens (it renders
           there, ui/top-layer): a float two steps up (theme.css `surface`);
@@ -48,10 +48,10 @@
            it (theme.css `surface-arrowed`). */
         arrowed: "relative surface-arrowed",
       },
-      /** A surface of rows (a menu, its submenus, a select): its rows stand
-          space-1 in from its edge, their end corners concentric with its
+      /** A surface of rows (a menu, its submenus, a select): its rows run
+          to its edges (`row-inset`), their end corners concentric with its
           own (menu-item), the same in a menu and in the submenu it opens. */
-      inset: { rows: "p-space-1" },
+      inset: { rows: "p-rows" },
       motion: {
         pop: popMotion,
       },
@@ -89,16 +89,18 @@
       /* With no pad its rows stand flush with its edge, so it clips them to
          its corners: a row's fill would otherwise cover the ring where the
          corner curves in. */
-      pad: { none: "overflow-clip p-0", inset: "p-space-2", form: "p-space-3" },
+      pad: {
+        none: "overflow-clip p-0",
+        rows: "overflow-y-auto overflow-x-hidden p-rows",
+      },
       overflow: {
         scroll: "overflow-y-auto overscroll-contain",
         clip: "overflow-hidden",
       },
       gap: {
         none: "gap-0",
-        tight: "gap-space-1",
-        snug: "gap-space-2",
-        form: "gap-space-3",
+        inside: "gap-inside",
+        items: "gap-items",
       },
       look: { "new-session": "ns-theme" },
     },
@@ -206,10 +208,7 @@
   // file's frame). The tokens are read in the browser, where it opens.
   const phone = new MediaQuery(PHONE_QUERY);
   const inset = $derived(
-    collisionPadding ??
-      (browser
-        ? numberOf(phone.current ? "--spacing-space-3" : "--spacing-space-4")
-        : 0)
+    collisionPadding ?? (browser ? numberOf("--spacing-groups") : 0)
   );
   /* A bare one is what it holds, and an `ownWidth` site sizes it to its own
      room. */
@@ -311,7 +310,7 @@
   {preventOverflowTextSelection}
   class={cn(
     floatingSurface({ stands: arrow ? "arrowed" : stands }),
-    "flex w-72 origin-(--kit-origin) flex-col gap-space-4 type-label outline-hidden",
+    "flex w-72 origin-(--kit-origin) flex-col gap-groups type-label outline-hidden",
     bare && "border-current border-none bg-none bg-transparent p-0 shadow-none",
     popoverContentVariants({
       width,

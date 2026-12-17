@@ -41,8 +41,8 @@ const FLAT_LIST =
  * the strip's pane ground (above), with the size ladder its track and the
  * "+" after it share: a tab's height and its inner pad. The track runs from the pane's edge, padded in to the transcript's
  * start edge (`--strip-ps`), so a tab scrolled past fades at the pane's
- * edge, and a chosen tab is brought clear of that padding and the fade. In
- * a narrow leaf it pads in less; on a phone it is the app's only bar: the
+ * edge, and a chosen tab is brought clear of that padding and the fade. On
+ * a phone it is the app's only bar: the
  * bar's height, its two ends left to the sidebar toggle and Caw.
  * There the track itself starts past the toggle (its margin, not its
  * padding), so a tab scrolled past fades out at the toggle's edge and is
@@ -50,10 +50,10 @@ const FLAT_LIST =
  * scrolled there stood whole behind it, past the fade's short run.
  */
 export const SESSION_STRIP: TabsStrip = {
-  root: `flex min-w-0 flex-none items-end ${PANE_LEVEL} bg-transparent pe-space-4 pb-0 [--strip-fade:var(--spacing-strips-strip-fade)] [--strip-item-rest:var(--spacing-top-bar-item)] [--strip-item:var(--strip-item-rest)] coarse:[--strip-item:var(--spacing-control-lg)] [--strip-px:var(--spacing-space-3)] [--strip-ps:var(--spacing-space-6)] desk:@max-phone/leaf:[--strip-ps:var(--spacing-space-4)] [--strip-uncapped:100vw] max-desk:min-h-control-lg max-desk:[--strip-ps:var(--spacing-strip-ps-bar)] max-desk:pe-strip-pe-bar max-desk:@phone/leaf:pe-strip-pe-bar-split max-desk:fine:[--strip-item:var(--spacing-control-md)]`,
+  root: `flex min-w-0 flex-none items-end ${PANE_LEVEL} bg-transparent pe-inset pb-0 [--strip-fade:var(--spacing-strips-strip-fade)] [--strip-item-rest:var(--spacing-top-bar-item)] [--strip-item:var(--strip-item-rest)] coarse:[--strip-item:var(--spacing-control-lg)] steps-in [--strip-px:var(--inset)] [--strip-ps:var(--spacing-groups)] [--strip-uncapped:100vw] max-desk:min-h-control-lg max-desk:[--strip-ps:var(--spacing-strip-ps-bar)] max-desk:pe-strip-pe-bar max-desk:@phone/leaf:pe-strip-pe-bar-split max-desk:fine:[--strip-item:var(--spacing-control-md)]`,
   list: FLAT_LIST,
   scrolled:
-    "ps-strip-ps pt-space-1 scroll-ps-strip-scroll-ps max-desk:ms-strip-ps max-desk:ps-0 max-desk:strip-edge-mask max-desk:pt-strip-pt-bar max-desk:scroll-ps-strip-scroll-ps-bar max-desk:[--fade-len:var(--strip-fade)]",
+    "ps-strip-ps pt-inside scroll-ps-strip-scroll-ps max-desk:ms-strip-ps max-desk:ps-0 max-desk:strip-edge-mask max-desk:pt-strip-pt-bar max-desk:scroll-ps-strip-scroll-ps-bar max-desk:[--fade-len:var(--strip-fade)]",
 };
 
 /**
@@ -62,6 +62,6 @@ export const SESSION_STRIP: TabsStrip = {
  * theirs, Shell `shelf-hairline`).
  */
 export const HOSTED_STRIP: TabsStrip = {
-  root: `flex min-w-0 flex-[1_1_0] items-end self-stretch ${PANE_LEVEL} bg-transparent p-0 [--strip-fade:var(--spacing-strips-strip-fade)] [--strip-item-rest:var(--spacing-top-bar-item)] [--strip-item:var(--strip-item-rest)] coarse:[--strip-item:var(--spacing-control-lg)] [--strip-px:var(--spacing-space-3)] [--strip-uncapped:100vw]`,
+  root: `flex min-w-0 flex-[1_1_0] items-end self-stretch ${PANE_LEVEL} bg-transparent p-0 [--strip-fade:var(--spacing-strips-strip-fade)] [--strip-item-rest:var(--spacing-top-bar-item)] [--strip-item:var(--strip-item-rest)] coarse:[--strip-item:var(--spacing-control-lg)] steps-in [--strip-px:var(--inset)] [--strip-uncapped:100vw]`,
   list: FLAT_LIST,
 };

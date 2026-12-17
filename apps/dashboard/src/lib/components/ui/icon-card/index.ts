@@ -10,12 +10,12 @@ import { tv } from "#lib/utils.js";
  * that edge and under its face.
  * Callers mark the card `data-slot="icon-card"` and the grid
  * `data-slot="icon-cards"`: the highlight's rows and the pill's hook.
- * It takes one inset step (`space-4`) round its ink on every side, as a
+ * It takes one inset step (`groups`) round its ink on every side, as a
  * lead-grid box does (design.css `lead-grid`): its face's tile tops it, and
  * its meta line is trimmed to its baseline (CardFace).
  */
 export const iconCardVariants = tv({
-  base: "control relative flex flex-col gap-space-1 rounded-sm p-space-4 text-start type-meta text-tx focus-inset control-outline",
+  base: "control relative flex flex-col gap-inside rounded-sm p-inset text-start type-meta text-tx focus-inset steps-in control-outline",
 });
 
 /**
@@ -25,5 +25,5 @@ export const iconCardVariants = tv({
  * where two would not fit), so no breakpoint stands outside DESIGN.md's.
  */
 export const iconCardsVariants = tv({
-  base: "relative grid grid-cols-[repeat(auto-fit,minmax(min(100%,calc(var(--spacing)_*_40)),1fr))] gap-space-3",
+  base: "relative grid grid-cols-[repeat(auto-fit,minmax(min(100%,calc(var(--spacing)_*_40)),1fr))] gap-items",
 });

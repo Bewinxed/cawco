@@ -96,7 +96,7 @@
   const surface = $derived(
     own && holder.hue !== null
       ? MARK_TINT[markOfNumber(holder.hue)]
-      : wellVariants({ pad: "tile" })
+      : wellVariants()
   );
   const scopeTip = $derived.by(() => {
     if (project === null) {
@@ -113,18 +113,18 @@
   });
 </script>
 
-<div class="flex min-w-0 flex-col items-stretch gap-space-1">
+<div class="flex min-w-0 flex-col items-stretch gap-inside">
   <div
     bind:this={tile}
     class={[
-      "relative flex lead-axis min-w-0 gap-x-space-2 rounded-sm p-space-2 transition-control",
+      "relative flex lead-axis min-w-0 gap-x-items steps-in rounded-sm p-inset transition-control",
       surface,
     ]}
     data-slot="kind-tile"
   >
     <IconTile icon={Glyph} />
     <div class="lead-words min-w-0 flex-auto">
-      <span class="flex min-w-0 flex-wrap items-center gap-x-space-1">
+      <span class="flex min-w-0 flex-wrap items-center gap-x-inside">
         <span class="min-w-0 font-medium wrap-anywhere text-tx type-label"
           >{kind.name}</span
         >
@@ -206,6 +206,7 @@
         customAnchor={tile}
         gap="none"
         height="room"
+        pad="rows"
         onCloseAutoFocus={(event) => {
           // A pick put the focus on the tile already (Roster), which then
           // flies to its new card: the focus stays where it was put.

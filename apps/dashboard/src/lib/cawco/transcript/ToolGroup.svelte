@@ -544,7 +544,7 @@
         <!-- What the call changed on the page, or the comment it answered: each a chip that opens it there. -->
         <p
           data-slot="call-chips"
-          class="flex flex-wrap items-baseline gap-x-space-1 gap-y-space-1 m-0 ms-x-hang mt-space-1 mb-space-2 type-body"
+          class="flex flex-wrap items-baseline gap-x-inside gap-y-inside m-0 ms-x-hang mt-inside mb-items type-body"
         >
           {#each pointedBy(m) as pointed (pointed.href)}
             {@const drawn = referenceOf(pointed.href)}
@@ -594,9 +594,8 @@
             <div
               class={elevatedVariants({
                 look: "panel",
-                pad: "tile",
                 class:
-                  "relative flex items-center gap-space-2 max-w-110 min-h-20 my-space-2 not-has-[[data-slot=page-thumb]]:w-fit has-hover:bg-ui focus-halo-within",
+                  "relative flex items-center gap-items max-w-110 min-h-20 my-items not-has-[[data-slot=page-thumb]]:w-fit has-hover:bg-ui focus-halo-within",
               })}
               data-slot="preview-tool"
               data-artifact={called?.id}
@@ -612,7 +611,7 @@
                 aria-disabled={busy || !called || undefined}
                 aria-label={preview?.title || name}
                 data-slot="artifact-open"
-                class="select-none flex items-center gap-space-2 flex-1 min-w-0 p-space-2 text-tx type-label text-start coarse:min-h-control-lg after:absolute after:inset-0 after:rounded-sm focus-halo"
+                class="select-none flex items-center gap-items flex-1 min-w-0 p-0 text-tx type-label text-start coarse:min-h-control-lg after:absolute after:inset-0 after:rounded-sm focus-halo"
                 onclick={whileIdle(
                   () => busy || !called,
                   () => {
@@ -633,7 +632,7 @@
                      place's face is the meta role in mono. -->
                 <span class="flex flex-col min-w-0"
                   ><span
-                    class="flex items-center gap-space-1 wrap-anywhere"
+                    class="flex items-center gap-inside wrap-anywhere"
                     style:--btn-icon="var(--spacing-icon-16)"
                     ><PendingContent
                       failed={openFailed.has(callId(m))}
@@ -657,10 +656,7 @@
             {#if openFailed.has(callId(m))}
               <!-- What happened and the way back, under the row that asked;
                    the row itself is still the way to open it. -->
-              <p
-                class="max-w-110 mb-space-2 text-danger type-meta"
-                role="alert"
-              >
+              <p class="max-w-110 mb-items text-danger type-meta" role="alert">
                 Couldn't open {name}: {openFailed.get(callId(m))}
               </p>
             {/if}
@@ -719,7 +715,7 @@
                         data-slot="pin-exchange"
                         class={wellVariants({
                           class:
-                            "flex flex-col gap-space-3 m-0 mt-space-1 mb-space-3 ms-tool-group-fields-start list-none",
+                            "flex flex-col gap-items m-0 mt-inside mb-items ms-well-hang list-none",
                         })}
                       >
                         {#each exchange as said (said.key)}
@@ -727,7 +723,7 @@
                             said.by === "agent" ? IconAgent : IconUser}
                           <li
                             data-slot="exchange-entry"
-                            class="flex items-start gap-space-2 min-w-0 type-body"
+                            class="flex items-start gap-items min-w-0 type-body"
                             data-by={said.by}
                           >
                             <span class="sr-only"
@@ -741,17 +737,17 @@
                               ><Speaker class="size-icon-16" /></span
                             >
                             <div
-                              class="flex flex-col gap-space-1 flex-1 min-w-0 wrap-anywhere text-pretty"
+                              class="flex flex-col gap-inside flex-1 min-w-0 wrap-anywhere text-pretty"
                             >
                               <ToolProse source={said.text} />
                               {#if said.files.length > 0}
-                                <p class="flex flex-wrap gap-space-1 m-0">
+                                <p class="flex flex-wrap gap-inside m-0">
                                   {#each said.files as file, i (i)}
                                     <code
                                       class={wellVariants({
                                         look: "code",
                                         class:
-                                          "min-w-0 wrap-anywhere px-space-1 py-0 rounded-xs type-code",
+                                          "min-w-0 wrap-anywhere px-inside py-0 rounded-xs type-code",
                                       })}>{file}</code
                                     >
                                   {/each}
@@ -767,9 +763,9 @@
                        it attempted, under the harness's reason. The file path
                        in each header reads at the text column, the diff's
                        frame reaching out past it by its 1px border and its
-                       header's inset (`--spacing-space-3`). -->
+                       header's inset (12px). -->
                       <div
-                        class="flex flex-col gap-space-2 mt-space-2 mb-space-3 ms-diffs-start"
+                        class="flex flex-col gap-items mt-items mb-items ms-diffs-start"
                         style:--diffs-inset={"var(--spacing-tool-group-diffs-inset)"}
                       >
                         {#if refusal}
@@ -800,12 +796,12 @@
                       <div
                         class={wellVariants({
                           class:
-                            "flex flex-col gap-space-2 mt-space-2 mb-space-3 ms-tool-group-fields-start",
+                            "flex flex-col gap-items mt-items mb-items ms-well-hang",
                         })}
                       >
                         <div
                           data-slot="tool-group-field"
-                          class="flex flex-col gap-space-1 min-w-0"
+                          class="flex flex-col gap-inside min-w-0"
                         >
                           <span class="type-label text-tx-2">result</span>
                           <pre
@@ -816,22 +812,20 @@
                       <!-- A skill's arguments are the agent's own words to
                            it: prose at the text column, with no well around
                            them. -->
-                      <div
-                        class="mt-space-1 mb-space-3 ms-x-hang max-w-measure"
-                      >
+                      <div class="mt-inside mb-items ms-x-hang max-w-measure">
                         <ToolProse source={proseOf(toolInput)} />
                       </div>
                     {:else}
                       <div
                         class={wellVariants({
                           class:
-                            "flex flex-col gap-space-2 mt-space-2 mb-space-3 ms-tool-group-fields-start",
+                            "flex flex-col gap-items mt-items mb-items ms-well-hang",
                         })}
                       >
                         {#each fields as f (f.key)}
                           <div
                             data-slot="tool-group-field"
-                            class="flex flex-col gap-space-1 min-w-0"
+                            class="flex flex-col gap-inside min-w-0"
                           >
                             <span class="type-label text-tx-2">{f.key}</span>
                             <pre
@@ -841,7 +835,7 @@
                         {#if result}
                           <div
                             data-slot="tool-group-field"
-                            class="flex flex-col gap-space-1 min-w-0"
+                            class="flex flex-col gap-inside min-w-0"
                           >
                             <span class="type-label text-tx-2">result</span>
                             <pre
@@ -874,7 +868,7 @@
               {@const shown = typeof caption === "string" ? caption : undefined}
               <div
                 data-slot="shots"
-                class="flex flex-wrap gap-space-2 ms-x-hang mt-space-2"
+                class="flex flex-wrap gap-items ms-x-hang mt-items"
               >
                 <Shot
                   alt={shown ?? pathLeaf(path)}
@@ -891,7 +885,7 @@
           {#if machine && !failed && sentAttachments(m).length}
             <div
               data-slot="shots"
-              class="flex flex-wrap gap-space-2 ms-x-hang mt-space-2"
+              class="flex flex-wrap gap-items ms-x-hang mt-items"
               data-gallery
             >
               {#each sentAttachments(m) as path (path)}
@@ -926,7 +920,7 @@
           {#if m.metadata?.resultImages?.length}
             <div
               data-slot="shots"
-              class="flex flex-wrap gap-space-2 ms-x-hang mt-space-2"
+              class="flex flex-wrap gap-items ms-x-hang mt-items"
               data-gallery
             >
               {#each m.metadata.resultImages as image, i (i)}

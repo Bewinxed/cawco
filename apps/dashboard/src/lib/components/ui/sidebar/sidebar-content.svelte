@@ -40,7 +40,7 @@
      sheet slid sideways under the owner's thumb, 2026-12-17). -->
 <div
   class={cn(
-    "no-scrollbar flex min-h-0 flex-1 flex-col gap-space-2 overflow-x-hidden overflow-y-auto overscroll-x-none in-data-coming-in:overflow-hidden in-data-rest:overflow-hidden",
+    "no-scrollbar flex min-h-0 flex-1 flex-col gap-items overflow-x-hidden overflow-y-auto overscroll-x-none in-data-coming-in:overflow-hidden in-data-rest:overflow-hidden",
     sidebarContentVariants({ pad }),
     className
   )}

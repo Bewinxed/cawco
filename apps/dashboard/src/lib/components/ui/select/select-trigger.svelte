@@ -23,7 +23,7 @@
         "in-bar":
           "group-data-bar:min-w-0 group-data-bar:overflow-clip group-data-bar:sc-concentric-xs",
         /** A plain field: the small corner, the control's edge, field pads. */
-        field: "rounded-sm px-space-3 py-space-2",
+        field: "rounded-sm px-inset py-items",
       },
       /** `end`: its value at its end, before its mark, as a number field
           writes its figure (the design graph's Controls: a select whose
@@ -74,15 +74,15 @@
     // `control`): it opens a list, so it steps under a press and never moves.
     "control hitbox pointer-coarse:hitbox:touch-area rounded-sm",
     "mark-line flex w-fit",
-    "items-center justify-between gap-field-glyph whitespace-nowrap",
+    "items-center justify-between gap-inside whitespace-nowrap",
     "hit-edge-hair",
-    "px-space-3 text-tx",
+    "px-inset text-tx",
     "type-body disabled:cursor-not-allowed",
     "data-placeholder:text-tx-2",
     "[&>[data-slot=select-value]]:line-clamp-1",
     "[&>[data-slot=select-value]]:flex",
     "[&>[data-slot=select-value]]:items-center",
-    "[&>[data-slot=select-value]]:gap-space-2",
+    "[&>[data-slot=select-value]]:gap-items",
     "[&_svg:not([class*='size-'])]:size-icon-16",
     "[&_svg]:pointer-events-none [&_svg]:shrink-0",
     selectTriggerVariants({ size, measure, tone, look, chosen, align }),

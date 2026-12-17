@@ -83,10 +83,10 @@
   >
     <header
       data-slot="head"
-      class="flex flex-wrap items-center justify-between gap-x-space-3 gap-y-space-2 py-space-3 ps-space-4 pe-dialog-close-room border-b border-b-ui"
+      class="flex flex-wrap items-center justify-between gap-x-items gap-y-items py-items ps-inset pe-dialog-close-room border-b border-b-ui"
     >
-      <div class="flex min-w-0 items-center gap-space-3">
-        <div class="flex min-w-0 items-center gap-space-2">
+      <div class="flex min-w-0 items-center gap-items">
+        <div class="flex min-w-0 items-center gap-items">
           <!-- Cut from the start, as every path is: the leaf tells two
                files apart (DESIGN.md, The Truncate Inside Rule). -->
           <Dialog.Title look="path"><bdi>{filePath}</bdi></Dialog.Title>
@@ -97,10 +97,7 @@
             variant="ghost"
           />
         </div>
-        <div
-          data-slot="num"
-          class="num flex items-center gap-space-2 type-meta"
-        >
+        <div data-slot="num" class="num flex items-center gap-items type-meta">
           <span class="text-label-green">+{stats.additions}</span>
           <span class="text-label-red">-{stats.deletions}</span>
         </div>

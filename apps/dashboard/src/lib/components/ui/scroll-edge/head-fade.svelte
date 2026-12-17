@@ -1,7 +1,7 @@
 <!--
   The transcript's head dissolving into the chosen tab: rows scrolled up past
   the transcript's top edge blur progressively toward it, up to
-  `--spacing-space-1` at the edge over `--spacing-space-6`, and dissolve into the
+  4px at the edge over 24px, and dissolve into the
   chosen tab's sheet (`--ground`, the pane's own ground, where the chosen tab
   stands: fluid-tabs strips), so
   at the edge they have become the tab's fill and the transcript and its tab
@@ -27,7 +27,7 @@
   changes the other in the same frame.
 
   Scrolled to the very top there is nothing under it and it is clear; it comes
-  in over the first `--spacing-space-6` of scroll, written from where the
+  in over the first 24px of scroll, written from where the
   scroller stands (head-scrub.ts). The pane marks the transcript's scroller in
   scope (`head-fade-scope` round it, Transcript's scroller
   `head-fade-scroller`). The fade-in is on each layer, never on the band:
@@ -56,7 +56,7 @@
   }: {
     /** Drawn at rest too: over a page in a frame, which scrolls in no scroller the head can follow, so its title and glass always read over it. */
     atRest?: boolean;
-    /** The band's height, a CSS length: `--spacing-space-6` under a tab strip, a bar's height under a floating bar. */
+    /** The band's height, a CSS length: `24px` under a tab strip, a bar's height under a floating bar. */
     band?: string;
     /** The ground the rows dissolve into: the ladder's where it stands by default. */
     tint?: HeadFadeTint;
@@ -74,7 +74,7 @@
   data-slot="head-fade"
   aria-hidden="true"
   class="absolute inset-x-0 top-0 z-1 h-band pointer-events-none"
-  style:--band={band ?? "var(--spacing-space-6)"}
+  style:--band={band ?? "var(--spacing-fade-run)"}
   style:--solid={solid ?? "0px"}
   {@attach headScrub}
 >

@@ -22,11 +22,11 @@
 <div class="[--pop-w:var(--spacing-measure)]"></div>
 <div class="w-(--pop-w)"></div>
 <div class="pt-(--side-room,0px)"></div>
-<div class="w-tile-picture px-tile-px transition-[opacity]"></div>
+<div class="w-tile-picture ps-icon-text transition-[opacity]"></div>
 <div class="bg-accent/20"></div>
 <div class="bg-highlight w-1/2"></div>
 <div style="--room: calc(var(--spacing) * 90)"></div>
-<div style:--top={"clamp(var(--spacing-space-2), 1px, 2px)"}></div>
+<div style:--top={"clamp(var(--spacing-items), 1px, 2px)"}></div>
 <div style="--x: {x}px; --room: var(--container-xs)"></div>
 <div data-level={level}></div>
 <div data-level="2"></div>

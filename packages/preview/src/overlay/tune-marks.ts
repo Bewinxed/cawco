@@ -364,7 +364,7 @@ const STYLE = `
 
   .tag {
     position:fixed; top:0; left:0; box-sizing:border-box; pointer-events:none;
-    display:flex; align-items:center; gap:var(--spacing-space-1);
+    display:flex; align-items:center; gap:var(--spacing-inside);
     max-width:min(22rem, calc(100vw - 24px)); padding:3px 9px;
     border-radius:var(--radius-pill); font:var(--tune-type-meta); white-space:nowrap;
     translate:0 -100%;

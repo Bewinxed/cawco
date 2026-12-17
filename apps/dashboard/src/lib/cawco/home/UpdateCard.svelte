@@ -189,10 +189,10 @@
 </script>
 
 {#snippet lines(n: Notice)}
-  <div data-slot="body" class="grid gap-space-1 type-meta">
+  <div data-slot="body" class="grid gap-inside type-meta">
     {#each n.lines as line, i (i)}
       {#if line.state === "busy" && i === spinnerAt}
-        <div class="mark-line flex items-center gap-space-2 text-tx">
+        <div class="mark-line flex items-center mark-inside text-tx">
           <Spinner class="shrink-0" tone="muted" />
           <span>{line.text}</span>
         </div>
@@ -214,10 +214,10 @@
   {#snippet lead()}
     <CawMark size={28} status={notice.caw.status} />
   {/snippet}
-  <div data-slot="update-card-card" class="flex min-w-0 flex-col gap-space-1">
+  <div data-slot="update-card-card" class="flex min-w-0 flex-col gap-inside">
     <h2
       data-slot="title"
-      class="mark-line m-0 flex items-center gap-space-2 pe-x-room type-label wrap-anywhere text-tx"
+      class="mark-line m-0 flex items-center mark-inside pe-x-room type-label wrap-anywhere text-tx"
     >
       {#if notice.failed}
         <IconError
@@ -240,7 +240,7 @@
            motion nothing travels: the notes only fade. -->
       <div
         data-slot="fold"
-        class="group/fold -mt-space-1 grid grid-rows-shut transition-[grid-template-rows,margin-top] duration-(--duration-base) ease-out data-open:mt-0 data-open:grid-rows-open motion-safe:data-open:duration-(--duration-slow) motion-reduce:transition-off"
+        class="group/fold -mt-inside grid grid-rows-shut transition-[grid-template-rows,margin-top] duration-(--duration-base) ease-out data-open:mt-0 data-open:grid-rows-open motion-safe:data-open:duration-(--duration-slow) motion-reduce:transition-off"
         data-open={open || undefined}
         id="update-notes"
         inert={!open}
@@ -253,7 +253,7 @@
           data-slot="fold-inner"
           class="fold-item opacity-0 blur-fold transition-fold-fade group-data-open/fold:opacity-100 group-data-open/fold:filter-none motion-safe:group-data-open/fold:duration-(--duration-slow) motion-reduce:filter-none motion-reduce:transition-[opacity] motion-reduce:duration-(--duration-base) motion-reduce:group-data-open/fold:duration-(--duration-slow)"
         >
-          <div class="flex flex-col gap-space-1 pt-space-1">
+          <div class="flex flex-col gap-inside pt-inside">
             <div class="type-body text-tx">
               <ReleaseNotes source={notes.full} />
             </div>
@@ -285,19 +285,16 @@
            trailing edge. -->
       <div
         data-slot="actions"
-        class="sticky bottom-0 z-1 mt-space-1 flex flex-wrap items-center justify-end gap-space-1 ground-here before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-fade-len before:bg-linear-to-b/srgb before:from-ground-clear before:to-ground-here before:opacity-0 before:transition-[opacity] before:duration-(--duration-fast) before:ease-out data-stuck:before:opacity-100"
+        class="sticky bottom-0 z-1 mt-inside flex flex-wrap items-center justify-end gap-items ground-here before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-fade-len before:bg-linear-to-b/srgb before:from-ground-clear before:to-ground-here before:opacity-0 before:transition-[opacity] before:duration-(--duration-fast) before:ease-out data-stuck:before:opacity-100"
         {@attach held}
       >
         {#if showConfigure}
           <Button
             data-settings
-            class={[
-              "shrink",
-              notes !== null && "-ms-update-settings-hang me-auto",
-              notes === null && "last:-me-update-settings-hang",
-            ]}
+            class={["shrink", notes !== null && "me-auto"]}
             href="/config/updates"
             label="Configure update behaviour"
+            pad="none"
             ring={notes === null ? "inset-last" : undefined}
             size="sm"
             variant="link"
@@ -305,26 +302,19 @@
           />
         {/if}
         {#if notes}
-          <!-- Show changes, when last, would hang by its 1px border, its
-               8px end padding and the 16px chevron's side bearing (its
-               stroke ends at 19.75 of 24), past the row's own `space-3`
-               and out of the list, which then scrolled sideways: so it
-               hangs by `space-3` exactly, and what its end padding gives
-               up for that its start padding takes, so its box is the sm
-               size's as ever (11px and 8px padding); so hung, its ring
-               stands inside its box (`ring="inset-last"`). The chevron flips
-               from ⌄ to ⌃ with the fold, turning in place at full size. -->
+          <!-- Show changes, when last, stands its chevron on the row's trailing
+               edge, its fill an item's room past it, its ring inside its box
+               (`ring="inset-last"`). The chevron flips from ⌄ to ⌃ with the
+               fold, turning in place at full size. -->
           <Button
             data-toggle
             aria-controls="update-notes"
             aria-expanded={open}
             onclick={toggle}
-            class="last:-me-space-3"
+            class="last:-me-items"
             ring="inset-last"
             expanded="unfilled"
             size="sm"
-            toggle="last"
-            style="--end: var(--spacing-update-toggle-end); --toggle-start: var(--spacing-update-toggle-start)"
             variant="ghost"
           >
             <span>{open ? "Hide changes" : "Show changes"}</span>

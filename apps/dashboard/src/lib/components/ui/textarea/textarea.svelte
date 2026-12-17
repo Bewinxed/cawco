@@ -27,10 +27,10 @@
             edge are its own box, laid where its container lays it: never
             pulled past it by a margin into a neighbour or the container's
             padding (owner's pin, onboarding-first-minutes #2). Its words
-            stand a boxed row's inset in (`c-field-inline-inset`, space-3
+            stand a boxed row's inset in (`c-field-inline-inset`, `items`
             less its edge), on the text column of the rows beside it. */
-        prose: "min-h-0 px-space-3 py-space-1 control-inline",
-        note: "max-h-50 min-h-control-md min-w-0 px-0 py-space-2 leading-lg control-quiet placeholder-shown:truncate",
+        prose: "min-h-0 px-inset py-inside control-inline",
+        note: "max-h-50 min-h-control-md min-w-0 px-0 py-items leading-lg control-quiet placeholder-shown:truncate",
       },
       /** Its line length held to the reading measure (DESIGN.md: running
           text 60 to 72ch). After `look`: a later `px-*` replaces its
@@ -124,7 +124,7 @@
       // field of the control height leaves round its line inside its edge,
       // as a mark box of that height reckons it (design.css `mark-h-*`).
       "flex min-h-16 w-full resize-none mark-h-control-md py-mark-py",
-      "px-space-3 text-tx",
+      "px-inset text-tx",
       "type-body placeholder:text-tx-2",
       // Under a coarse pointer, 16px: iOS zooms the page into a smaller field.
       "coarse:text-input-floor",

@@ -541,7 +541,7 @@
         >
           {#each layer.items.filter((it) => it.kind !== "frame" && it.kind !== "shape") as item, k (k)}
             <span
-              class="sketch-pane absolute top-(--sketch-y) left-(--sketch-x) -m-space-1 h-sketch-pane-h w-sketch-pane-w rounded-(--sketch-r) group-busy-false/sk:animate-sketch-out"
+              class="sketch-pane absolute top-(--sketch-y) left-(--sketch-x) -m-inside h-sketch-pane-h w-sketch-pane-w rounded-(--sketch-r) group-busy-false/sk:animate-sketch-out"
               style:--sketch-at={item.at + from}
               style:--sketch-h={item.h}
               style:--sketch-r={radius(item)}

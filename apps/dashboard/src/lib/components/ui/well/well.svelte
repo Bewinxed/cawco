@@ -16,8 +16,7 @@
    *
    * `flush`: what it holds runs to its edge and is clipped there (a picture,
    * a canvas, a list of rows, a diff). `pad`: `line`, one line with the act
-   * at its end (a command and its Copy), so the act stands a hair in;
-   * `tile`, a well inside a tile (the stat tile's), a half step in.
+   * at its end (a command and its Copy), so the act stands a notch in.
    *
    * Written on an element the caller must keep as its own (an `svg`, an
    * `img`, a bits-ui part, a node made in script), the recipe is
@@ -27,14 +26,13 @@
     base: "min-w-0 rounded-sm",
     variants: {
       look: {
-        well: "recess p-space-3",
-        code: "code-well m-0 p-space-3 type-code text-tx",
-        lane: "recess rounded-lg p-space-1",
-        bar: "recess rounded-lg px-space-3 py-space-2",
+        well: "recess p-inset",
+        code: "code-well m-0 p-inset type-code text-tx",
+        lane: "recess rounded-lg p-inset",
+        bar: "recess rounded-lg px-inset py-items",
       },
       pad: {
-        line: "py-space-1 ps-space-3 pe-space-1",
-        tile: "p-space-2",
+        line: "py-inside ps-inset pe-inside",
       },
       flush: { true: "overflow-clip p-0" },
     },

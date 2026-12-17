@@ -33,21 +33,21 @@
 </script>
 
 {#if view === "sizes"}
-  <div class="flex items-end gap-space-6">
+  <div class="flex items-end gap-groups">
     <LiveDot {status} />
     <LiveDot size="md" {status} />
     <LiveDot size="lg" {status} />
   </div>
 {:else if view === "rows"}
-  <div class="flex flex-wrap gap-x-space-8 gap-y-space-4">
+  <div class="flex flex-wrap gap-x-sections gap-y-groups">
     {#each sizes as size (size)}
-      <div class="flex w-60 max-w-full flex-col gap-space-2">
+      <div class="flex w-60 max-w-full flex-col gap-items">
         {#if sizes.length > 1}
           <p class="text-tx-2 type-meta">{ROW_SIZE_LABEL[size]}</p>
         {/if}
         {#each rows as row (row.status)}
           <div
-            class="mark-line flex min-w-0 items-center gap-space-2 type-label"
+            class="mark-line flex min-w-0 items-center mark-inside type-label"
           >
             <LiveDot {size} status={row.status} />
             <span class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
@@ -60,7 +60,7 @@
   </div>
 {:else}
   <div
-    class="mark-line flex w-72 max-w-full items-center gap-space-2 type-label"
+    class="mark-line flex w-72 max-w-full items-center mark-inside type-label"
   >
     <LiveDot {status} />
     <span class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"

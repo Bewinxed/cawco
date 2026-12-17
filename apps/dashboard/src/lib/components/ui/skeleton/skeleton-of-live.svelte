@@ -114,7 +114,7 @@
     frame: frameBones,
   };
   /** The cards' own grid: as many columns as hold a card at 240px. */
-  const CARDS = "grid grid-cols-(--card-cols) gap-space-3";
+  const CARDS = "grid grid-cols-(--card-cols) gap-items";
   /** Its columns: as many as hold a card at 240px. */
   const CARD_COLS = "repeat(auto-fill, minmax(calc(var(--spacing) * 60), 1fr))";
 

@@ -13,7 +13,7 @@
    * (The Concentric Rule; `sc-concentric-sm`, the small corner where no card sets one).
    * `count`: a glyph and the count it holds on one line (a pane head's
    * More: menu-dots, then the counted control's own glyph and its count),
-   * at `space-2` in so the three stand where Send keeps its room. `look`: the trigger by its role.
+   * at `items` in so the three stand where Send keeps its room. `look`: the trigger by its role.
    * `attach`: the composer's Attach (the composer's surface brief, Composer: "34px Attach
    * (raised, control edge) … at the concentric 4px radius. They scale to
    * 0.97 on press"); while the composer's controls are inert under an ask
@@ -22,8 +22,8 @@
   const dropdownMenuTriggerVariants = tv({
     variants: {
       face: {
-        title: "type-label min-w-0 px-space-2 text-tx sc-concentric-sm",
-        count: "px-space-2",
+        title: "type-label min-w-0 px-items text-tx sc-concentric-sm",
+        count: "px-items",
       },
       look: {
         attach:

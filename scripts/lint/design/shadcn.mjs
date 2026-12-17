@@ -194,8 +194,8 @@ function placesOnly(token, allowedClass) {
   ) {
     return false;
   }
-  // A margin is rhythm, on the theme's own steps (DESIGN.md: "rhythm
-  // `p/m/gap/space` stays on `space-*`"); a margin on Tailwind's numeric
+  // A margin is a relationship, named by the theme's own words (DESIGN.md,
+  // System, Space: `mt-items`); a margin on Tailwind's numeric
   // scale (`mt-2`), written as a multiple of `--spacing`, is none of them.
   // A size or a place a caller gives a part (`w-24`, `basis-56`) is the
   // number scale's, as DESIGN.md has a size only one component needs.

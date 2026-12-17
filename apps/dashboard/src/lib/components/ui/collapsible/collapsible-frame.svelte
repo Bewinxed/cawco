@@ -33,7 +33,7 @@
     </Collapsible.Trigger>
     <Collapsible.Content>
       <ol
-        class="m-0 flex list-none flex-col gap-space-2 pt-space-2 pl-space-4 type-label"
+        class="m-0 flex list-none flex-col gap-items pt-items pl-inset type-label"
       >
         {#each lines as line (line)}
           <li>{line}</li>

@@ -4,20 +4,18 @@
   <span>one</span>
   <span>two</span>
 </div>
-<div
-  class="grid [&>*:first-child]:pe-space-2 [&>:not(:first-child)]:mt-space-2"
->
+<div class="grid [&>*:first-child]:pe-items [&>:not(:first-child)]:mt-items">
   <p>words</p>
 </div>
 <div class="grid [&>:last-child:nth-child(odd)]:col-span-2">
   <p>card</p>
 </div>
 
-<div class="flex last:pe-space-2 *:data-gives-way:shrink [&>.mark-text]:flex-1">
+<div class="flex last:pe-items *:data-gives-way:shrink [&>.mark-text]:flex-1">
   <span class="mark-text">words</span>
 </div>
 <ul
-  class="[&>li:not(:first-child)]:mt-space-1 [&>:is(article,button):last-child]:col-span-2"
+  class="[&>li:not(:first-child)]:mt-inside [&>:is(article,button):last-child]:col-span-2"
 >
   <li>item</li>
 </ul>

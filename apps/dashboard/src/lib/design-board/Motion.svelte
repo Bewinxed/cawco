@@ -107,16 +107,16 @@
   };
 </script>
 
-<div class="flex flex-col gap-space-3" {@attach read}>
+<div class="flex flex-col gap-items" {@attach read}>
   <div class="flex justify-end">
     <Button label="Play all" onclick={playAll} size="sm" variant="neutral" />
   </div>
-  <ul class="grid gap-space-3 @phone:grid-cols-2">
+  <ul class="grid gap-items @phone:grid-cols-2">
     {#each SPECIMENS as specimen (specimen.id)}
       <li
         class={elevatedVariants({
           look: "panel",
-          class: "flex min-w-0 flex-col gap-space-3",
+          class: "flex min-w-0 flex-col gap-items",
         })}
       >
         <div class="flex flex-col">
@@ -124,17 +124,17 @@
             {specimen.duration}
             <span class="text-tx-2 tabular-nums"
               >{ms.get(specimen.duration) ?? 0}ms</span
-            >{#if specimen.curve}<span class="ms-space-3">{specimen.curve}</span
+            >{#if specimen.curve}<span class="ms-items">{specimen.curve}</span
               >{/if}
           </p>
           <p class="text-tx-2 type-code">
             --duration-{specimen.duration}{#if specimen.curve}<span
-                class="ms-space-3">--ease-{specimen.curve}</span
+                class="ms-items">--ease-{specimen.curve}</span
               >{/if}
           </p>
           <p class="text-tx-2 type-meta">{specimen.use}</p>
         </div>
-        <div class="flex min-h-control-lg flex-wrap items-center gap-space-3">
+        <div class="flex min-h-control-lg flex-wrap items-center gap-items">
           {#if specimen.id === "fold"}
             <!-- The fold on a line of its own, what stands after it below:
                  opening, it moves down with the fold frame by frame. -->
@@ -148,7 +148,7 @@
                 <span>3 checks</span>
               </Collapsible.Trigger>
               <Collapsible.Content>
-                <p class="pt-space-1 pl-space-4 text-tx-2 type-meta">
+                <p class="pt-inside pl-inset text-tx-2 type-meta">
                   Types, lint and contrast passed
                 </p>
               </Collapsible.Content>
@@ -158,7 +158,7 @@
             <Switch aria-label="Notify" bind:checked={on} />
             <Checkbox aria-label="Done" bind:checked={on} />
           {:else if specimen.id === "drawer"}
-            <div class="relative flex flex-col items-start gap-space-2">
+            <div class="relative flex flex-col items-start gap-items">
               <Button
                 aria-expanded={opened}
                 label={opened ? "Close" : "Open"}

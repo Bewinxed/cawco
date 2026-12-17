@@ -86,7 +86,7 @@ const STAMP_MS = 250;
 const PICTURE_MS = 2000;
 /** The picture's margin, the brief's number. */
 const PICTURE_PADDING = 16;
-/** The room left between the drawing and Mermaid added under it. Our call: `--spacing-space-8` × 2. */
+/** The room left between the drawing and Mermaid added under it. Our call: `--spacing-sections` × 2. */
 const BELOW_GAP = 64;
 /** Excalidraw's default ink, which ours replaces on what the agent draws. */
 const EXCALIDRAW_INK = "#1e1e1e";

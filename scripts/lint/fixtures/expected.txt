@@ -104,7 +104,7 @@ scripts/lint/fixtures/design/planted-icon-size.svelte:18:14 house/icon-size
 scripts/lint/fixtures/design/planted-icon-size.svelte:20:23 house/icon-size
 scripts/lint/fixtures/design/planted-icon-size.svelte:22:23 house/icon-size
 scripts/lint/fixtures/design/planted-icon-size.svelte:22:23 design/no-arbitrary-values
-scripts/lint/fixtures/design/planted-icon-size.svelte:24:23 design/no-arbitrary-values
+scripts/lint/fixtures/design/planted-icon-size.svelte:23:23 design/no-arbitrary-values
 scripts/lint/fixtures/design/planted-hand-rolled.svelte:14:12 house/no-level-by-hand
 scripts/lint/fixtures/design/planted-hand-rolled.svelte:14:22 house/no-level-by-hand
 scripts/lint/fixtures/design/planted-hand-rolled.svelte:17:17 house/no-level-by-hand
@@ -223,9 +223,9 @@ scripts/lint/fixtures/dev-hooks/planted-context.ts:14:17 house/no-tooling-contex
 scripts/lint/fixtures/dev-hooks/planted-context.ts:28:28 house/no-tooling-context
 scripts/lint/fixtures/dev-hooks/planted-context.ts:31:14 house/no-tooling-context
 scripts/lint/fixtures/design/planted-keyed-position.svelte:3:18 house/keyed-position
-scripts/lint/fixtures/design/planted-keyed-position.svelte:8:15 house/keyed-position
-scripts/lint/fixtures/design/planted-keyed-position.svelte:8:44 house/keyed-position
-scripts/lint/fixtures/design/planted-keyed-position.svelte:12:18 house/keyed-position
+scripts/lint/fixtures/design/planted-keyed-position.svelte:7:18 house/keyed-position
+scripts/lint/fixtures/design/planted-keyed-position.svelte:7:45 house/keyed-position
+scripts/lint/fixtures/design/planted-keyed-position.svelte:10:18 house/keyed-position
 scripts/lint/fixtures/design/planted-svg-image.svelte:7:3 house/no-svg-image
 scripts/lint/fixtures/design/planted-svg-image.svelte:11:21 house/no-svg-image
 scripts/lint/fixtures/design/planted-svg-image.svelte:12:19 house/no-svg-image

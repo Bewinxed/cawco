@@ -98,14 +98,8 @@
   bind:open={expanded}
 >
   <WriteTrigger {down} icon={IconPlus} label={words.newDocument} {primary} />
-  <Popover.Content
-    align="end"
-    class="max-w-layer-room"
-    gap="form"
-    pad="form"
-    width="widest"
-  >
-    <form class="flex flex-col gap-space-3" onsubmit={create}>
+  <Popover.Content align="end" class="max-w-layer-room" width="widest">
+    <form class="flex flex-col gap-groups" onsubmit={create}>
       <Field
         id="memory-path"
         label={words.pathUnder(fleetMemoryLabel("memories"))}

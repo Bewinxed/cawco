@@ -41,7 +41,7 @@ const ROW_BEFORE = `<script lang="ts">
 </script>
 
 <a
-  class="flex items-center gap-space-2 py-space-1 pl-space-3 pr-space-3"
+  class="flex items-center gap-items py-inside pl-inset pr-inset"
   {href}
 >
   <SessionMark {agent} {status} />
@@ -73,7 +73,7 @@ const COLUMNS_AFTER = `/** The rail's row: a lead column, the words, and the end
 export const RAIL_ROW = {
   /** The lead column: a mark's box and the gap after it. */
   lead: "var(--spacing-mark-tile)",
-  gap: "var(--spacing-space-2)",
+  gap: "var(--spacing-items)",
   /** The words take the rest and never push the end column. */
   words: "minmax(0, 1fr)",
   /** The end column: the age, as wide as the widest in the tree. */
@@ -101,7 +101,7 @@ export function tickEnd(depth: number): string {
 }
 `;
 
-const GROUP_BEFORE = `<Sidebar.MenuButton class="ps-space-3">
+const GROUP_BEFORE = `<Sidebar.MenuButton class="ps-inset">
   <IconFolder />
   <span class="truncate">{project.name}</span>
 </Sidebar.MenuButton>
@@ -113,10 +113,10 @@ const GROUP_AFTER = `<Sidebar.MenuButton>
 </Sidebar.MenuButton>
 `;
 
-const SIDEBAR_BEFORE = `<div class="flex flex-col gap-space-1 px-space-2">
+const SIDEBAR_BEFORE = `<div class="flex flex-col gap-inside px-items">
   <RecentRows />
 </div>
-<div class="flex flex-col gap-space-2 px-space-3">
+<div class="flex flex-col gap-items px-inset">
   <ProjectRows />
 </div>
 `;

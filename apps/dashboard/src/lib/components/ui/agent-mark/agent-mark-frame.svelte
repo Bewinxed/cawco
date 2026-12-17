@@ -25,15 +25,15 @@
   ];
 </script>
 
-<div class="flex flex-col gap-space-4">
-  <div class="flex flex-wrap gap-space-3">
+<div class="flex flex-col gap-groups">
+  <div class="flex flex-wrap gap-items">
     {#each AGENTS as one (one.key)}
       <AgentMark agent={one.key} size="list" {state} />
     {/each}
   </div>
-  <div class="flex flex-wrap gap-x-space-6 gap-y-space-3">
+  <div class="flex flex-wrap gap-x-groups gap-y-items">
     {#each AGENTS as one (one.key)}
-      <span class="mark-line flex items-center gap-space-2 type-label">
+      <span class="mark-line flex items-center mark-inside type-label">
         <AgentMark agent={one.key} {state} />
         <span>{one.name}</span>
       </span>

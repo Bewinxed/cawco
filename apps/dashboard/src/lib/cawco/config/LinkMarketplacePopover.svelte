@@ -216,14 +216,12 @@
   <Popover.Content
     align="start"
     customAnchor={parked.fromRow}
-    gap="form"
-    pad="form"
     width="panel"
     bind:ref={seat.surface}
   >
     <form
       data-link-marketplace
-      class="flex flex-col gap-space-3"
+      class="flex flex-col gap-groups"
       onsubmit={link}
     >
       <Field id="market-source" label={words.source} problem={unread}>
@@ -246,7 +244,7 @@
       >
         {#snippet hint()}
           {#if reading}
-            <span class="mark-line inline-flex items-center gap-space-2"
+            <span class="mark-line inline-flex items-center mark-inside"
               ><LiveDot /><span>{words.readingManifest}</span></span
             >
           {:else}

@@ -22,12 +22,12 @@ biome check (every file): 8.4s, ok`;
 
 {#snippet well()}
   {#if look === "well"}
-    <Well class="flex flex-col gap-space-1">
+    <Well class="flex flex-col gap-inside">
       <p class="m-0 type-label text-tx">build-box stopped answering</p>
       <p class="m-0 type-meta text-tx-2">Last heard from 4 min ago (timeout)</p>
     </Well>
   {:else if look === "line"}
-    <Well class="flex min-w-0 items-center gap-space-2" pad="line">
+    <Well class="flex min-w-0 items-center gap-items" pad="line">
       <code class="min-w-0 flex-1 truncate type-code text-tx"
         >cawco pair --hub studio-mac.tailnet:3455</code
       >
@@ -38,21 +38,18 @@ biome check (every file): 8.4s, ok`;
   {:else if look === "code"}
     <Well as="pre" class="whitespace-pre-wrap" look="code">{OUTPUT}</Well>
   {:else if look === "lane"}
-    <Well as="section" class="flex flex-col gap-space-1" look="lane">
-      <p class="m-0 px-space-2 py-space-1 type-label text-tx-2">
-        In review<span class="ms-space-2 num">2</span>
+    <Well as="section" class="flex flex-col gap-inside" look="lane">
+      <p class="m-0 px-items py-inside type-label text-tx-2">
+        In review<span class="ms-items num">2</span>
       </p>
       {#each ["Fix the tray chip overflow", "Move usage onto the ladder"] as task (task)}
-        <Elevated
-          class="px-space-3 pt-space-2 pb-space-3 type-label"
-          look="inset"
-        >
+        <Elevated class="px-inset pt-items pb-items type-label" look="inset">
           {task}
         </Elevated>
       {/each}
     </Well>
   {:else if look === "bar"}
-    <Well class="flex items-center gap-space-3" look="bar">
+    <Well class="flex items-center gap-items" look="bar">
       <span class="min-w-0 flex-1 type-label text-tx"
         >Draft with 3 stages and 9 tasks</span
       >
@@ -71,9 +68,7 @@ biome check (every file): 8.4s, ok`;
 <!-- One column no wider than the frame (`grid-cols-1`, a 0 floor): an
      auto column took the panel's least width, its line's whole command,
      and both wells ran past the frame at 390. -->
-<div
-  class="grid w-phone max-w-full grid-cols-1 gap-space-3 ground-here p-space-4"
->
+<div class="grid w-phone max-w-full grid-cols-1 gap-items ground-here p-inset">
   {@render well()}
   <Elevated look="panel">
     {@render well()}

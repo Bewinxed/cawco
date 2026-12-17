@@ -28,7 +28,7 @@
     ></Button
   >
 {:else}
-  <span class="inline-flex items-center gap-space-1">
+  <span class="inline-flex items-center gap-inside">
     {#each keys as key (key)}
       <Kbd name={key} />
     {/each}

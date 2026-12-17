@@ -38,15 +38,14 @@
 
 <ul
   aria-label={madeWords.tab}
-  class="m-0 grid list-none grid-cols-(--made-cols) items-start gap-space-3 p-0"
+  class="m-0 grid list-none grid-cols-(--made-cols) items-start gap-items p-0"
   style:--made-cols={"repeat(auto-fill, minmax(min(100%, calc(var(--spacing) * 72)), 1fr))"}
 >
   {#each made as task (task.id)}
     <li
       class={elevatedVariants({
         look: "panel",
-        pad: "tile",
-        class: "flex min-w-0 flex-col gap-space-2 data-open:edge-ink-tx-3",
+        class: "flex min-w-0 flex-col gap-items data-open:edge-ink-tx-3",
       })}
       data-slot="tile"
       data-open={task.id === open || undefined}
@@ -54,7 +53,7 @@
       <div {@attach highlight({ rows: '[data-slot="head"]' })}>
         <a
           data-slot="head"
-          class="press-tint focus-inset grid min-h-control-sm grid-cols-(--head-cols) items-center gap-space-2 rounded-sm px-space-2 text-inherit no-underline"
+          class="press-tint focus-inset grid min-h-control-sm grid-cols-(--head-cols) items-center gap-items rounded-sm px-items text-inherit no-underline"
           style:--head-cols="auto minmax(0, 1fr) auto"
           href={hrefOf(task.id)}
           onclick={(event) => {
@@ -78,7 +77,7 @@
             data-you={task.kind === "you" || undefined}
             data-is-you={task.kind === "you" || undefined}
             data-slot="stage"
-            class="mark-line type-meta inline-flex items-center gap-space-1 text-tx-2 data-is-you:text-needs"
+            class="mark-line type-meta inline-flex items-center mark-inside text-tx-2 data-is-you:text-needs"
           >
             {#if task.kind === "you"}
               <IconNeedsYou
@@ -90,7 +89,7 @@
           </span>
         </a>
       </div>
-      <div class="flex flex-col gap-space-2">
+      <div class="flex flex-col gap-items">
         {#each task.outputs as path (path)}
           <TaskOutput
             compact

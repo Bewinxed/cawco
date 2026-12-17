@@ -18,7 +18,7 @@
     <Carousel.Content>
       {#each slides as slide, index (slide)}
         <Carousel.Item aria-label={`Slide ${index + 1} of ${slides.length}`}>
-          <p class="min-w-0 p-space-4 type-body">{slide}</p>
+          <p class="min-w-0 p-inset type-body">{slide}</p>
         </Carousel.Item>
       {/each}
     </Carousel.Content>

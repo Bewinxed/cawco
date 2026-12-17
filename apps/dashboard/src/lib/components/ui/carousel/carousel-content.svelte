@@ -32,8 +32,8 @@
     class={cn(
       "flex",
       emblaCtx.orientation === "horizontal"
-        ? "-ms-space-4"
-        : "-mt-space-4 flex-col",
+        ? "-ms-items"
+        : "-mt-items flex-col",
       className
     )}
     data-embla-container=""

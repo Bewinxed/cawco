@@ -165,13 +165,13 @@
   class={cn(
     "group/ff-tab relative flex h-tab-item-item min-w-0 flex-initial items-center sc-concentric in-variant-flat:rounded-none text-tx-2",
     "[&>:where(:not([data-slot=hit],[data-slot=over]))]:relative [&>:where(:not([data-slot=hit]))]:z-3",
-    "data-trailed:pe-tab-end-pad",
+    "data-trailed:pe-inside",
     "data-tab-item-selected:text-tx hover-hover:data-ghosted:not-data-tab-item-selected:text-tx",
     // A flat tab's fill is a layer of its own (`before`), under the chosen
     // tab's pill: its top edge dissolves (the owner's pin 40, 2026-12-17: "a
     // slight progressive fade to the very top of the tab"), and a mask on the
     // box itself would make it a stacking context, its words under the pill.
-    "in-variant-flat:before:absolute in-variant-flat:before:inset-0 in-variant-flat:before:z-0 in-variant-flat:before:mask-top-dissolve-space-2",
+    "in-variant-flat:before:absolute in-variant-flat:before:inset-0 in-variant-flat:before:z-0 in-variant-flat:before:mask-top-dissolve-2",
     "in-variant-flat:hover-hover:data-ghosted:not-data-tab-item-selected:before:bg-ui",
     "motion-safe:transition-[color,background-color] motion-safe:duration-(--duration-fast) motion-safe:ease-out motion-safe:before:transition-[background-color] motion-safe:before:duration-(--duration-fast) motion-safe:before:ease-out",
     "not-in-variant-flat:hit-pressed:bg-ui-2 in-variant-flat:hit-pressed:before:bg-ui-2 light:hit-pressed:text-tx",
@@ -202,7 +202,7 @@
          tab has none: it reaches the same act from the tab's options. -->
     <span
       data-slot="over"
-      class="pointer-events-none absolute inset-y-0 end-0 flex items-center pe-space-1 opacity-0 group-hover/ff-tab:pointer-events-auto group-hover/ff-tab:opacity-100 group-focus-within/ff-tab:pointer-events-auto group-focus-within/ff-tab:opacity-100 max-desk:hidden coarse:hidden motion-safe:transition-[opacity] motion-safe:duration-(--duration-fast) motion-safe:ease-out"
+      class="pointer-events-none absolute inset-y-0 end-0 flex items-center pe-inside opacity-0 group-hover/ff-tab:pointer-events-auto group-hover/ff-tab:opacity-100 group-focus-within/ff-tab:pointer-events-auto group-focus-within/ff-tab:opacity-100 max-desk:hidden coarse:hidden motion-safe:transition-[opacity] motion-safe:duration-(--duration-fast) motion-safe:ease-out"
     >
       {@render over()}
     </span>

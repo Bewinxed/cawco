@@ -40,25 +40,25 @@
   ];
 </script>
 
-<div class="w-desk max-w-full ground-here p-space-4">
+<div class="w-desk max-w-full ground-here p-inset">
   <Bento>
     {#each CARDS as card, at (card.title)}
       {#if wide && at === 1}
         <Elevated
-          class="flex min-w-0 flex-col gap-space-3"
+          class="flex min-w-0 flex-col gap-items"
           data-wide
           look="panel"
         >
           <p class="m-0 type-label text-tx">
             Which ending should the launch film keep?
           </p>
-          <div class="grid grid-cols-2 gap-space-3">
+          <div class="grid grid-cols-2 gap-items">
             <Well class="aspect-16/10" flush />
             <Well class="aspect-16/10" flush />
           </div>
         </Elevated>
       {/if}
-      <Elevated class="flex min-w-0 flex-col gap-space-2" look="panel">
+      <Elevated class="flex min-w-0 flex-col gap-items" look="panel">
         <p class="m-0 type-label text-tx">{card.title}</p>
         <p class="m-0 type-body text-tx-2">{card.body}</p>
       </Elevated>

@@ -189,7 +189,7 @@
 
   /**
    * The pane stands as tall as its card, with the composer's own room over
-   * it (the space-8 step the grown ask keeps under the dock's top,
+   * it (`sections` step the grown ask keeps under the dock's top,
    * grown-ask.svelte.ts `#askRoom`). The composer lays out in a stage
    * taller than any card, docked at the pane's foot, so the room it gives
    * the card never shrinks with the pane; the pane shows the stage's foot
@@ -200,7 +200,7 @@
     if (!stage) {
       return;
     }
-    const room = numberOf("--spacing-space-8");
+    const room = numberOf("--spacing-sections");
     const highest = () =>
       HIGHEST.map((slot) => stage.querySelector<HTMLElement>(slot)).find(
         (node) => node !== null

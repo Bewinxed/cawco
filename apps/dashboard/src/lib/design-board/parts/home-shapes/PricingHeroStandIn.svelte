@@ -41,15 +41,15 @@
 </script>
 
 <DirectionWell drawing={{ state: "drawn" }} name={direction.name}>
-  <div class="flex flex-col gap-space-3 ground-above p-space-4">
+  <div class="flex flex-col gap-items ground-above p-inset">
     {#if layout === "seat"}
       <p class="m-0 type-title text-balance text-tx">
         One price a seat, every agent included
       </p>
-      <div class="grid grid-cols-3 gap-space-2">
+      <div class="grid grid-cols-3 gap-items">
         {#each TIERS as tier (tier.name)}
           <Elevated look="inset">
-            <span class="flex flex-col gap-space-1">
+            <span class="flex flex-col gap-inside">
               <span class="type-meta text-tx-2">{tier.name}</span>
               <span class="type-label text-tx num">{tier.price}</span>
             </span>
@@ -61,9 +61,9 @@
       <p class="m-0 type-title text-balance text-tx">
         Your machines, our board
       </p>
-      <ul class="m-0 flex list-none flex-col gap-space-1 p-0">
+      <ul class="m-0 flex list-none flex-col gap-inside p-0">
         {#each MACHINES as machine (machine.name)}
-          <li class="flex items-center gap-space-2 type-meta text-tx">
+          <li class="flex items-center gap-items type-meta text-tx">
             <machine.icon class="size-icon-16 text-tx-2" />{machine.name}
           </li>
         {/each}
@@ -71,7 +71,7 @@
       <p class="m-0 type-meta text-tx-2">$12 a seat, every agent included</p>
     {:else}
       <Elevated look="inset">
-        <div class="flex flex-col items-start gap-space-2">
+        <div class="flex flex-col items-start gap-items">
           <p class="m-0 type-title text-balance text-tx">
             Free for one machine
           </p>

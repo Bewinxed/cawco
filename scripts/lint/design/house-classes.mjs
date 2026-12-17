@@ -19,10 +19,10 @@
 //   (`focus-fill`, `focus-fill-within`), a text field's caret
 //   (scripts/codemods/focus-to-recipe.ts).
 // - house/rhythm-steps: a padding, margin, gap or space on Tailwind's
-//   number scale (`gap-2`, `py-2.5`). Rhythm stays on the house's steps
-//   (DESIGN.md, System: "rhythm p/m/gap/space stays on space-*"); a
-//   length that is no rhythm is a token named for what it is
-//   (scripts/codemods/rhythm-steps.ts).
+//   number scale (`gap-2`, `py-2.5`). A distance says how two things are
+//   related (DESIGN.md, System, Space): `inside`, `items`, `groups`,
+//   `sections`, or a surface's `inset`; a length that is none of them is a
+//   token named for what it is.
 // - house/icon-no-scale: an icon never scales, not even through a swap: a
 //   swap cross-fades or turns in place at full size (the owner, 2026-12-10,
 //   ask_f205b1e4: "icons never scale, not even during a swap"). On an icon
@@ -525,7 +525,7 @@ const NUMBER_STEP =
 export const rhythmOffSteps = classesWhere((base) => {
   const m = NUMBER_STEP.exec(base);
   return m && m[1] !== "0"
-    ? `"${base}" sets a rhythm on Tailwind's number scale. Rhythm stays on the house's steps (DESIGN.md, System: "rhythm p/m/gap/space stays on space-*"): \`space-1\` … \`space-8\`.`
+    ? `"${base}" sets a distance by its number. A distance says how two things are related (DESIGN.md, System, Space): \`inside\` one element, between \`items\`, between \`groups\`, between \`sections\`; a surface's padding is its \`inset\` (\`p-inset\`).`
     : null;
 });
 

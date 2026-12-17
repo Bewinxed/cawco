@@ -268,7 +268,7 @@ const ROW_GRID = [
   "export const RAIL_ROW = {",
   "  /** The lead column: a mark's box and the gap after it. */",
   '  lead: "var(--spacing-mark-tile)",',
-  '  gap: "var(--spacing-space-2)",',
+  '  gap: "var(--spacing-items)",',
   "  /** The words take the rest and never push the end column. */",
   '  words: "minmax(0, 1fr)",',
   "  /** The end column: the age, as wide as the widest in the tree. */",
@@ -363,8 +363,8 @@ function frontConversation(): Message[] {
       },
       54,
       [
-        "apps/dashboard/src/lib/cawco/SessionRow.svelte:520:9  design/no-restyle  min-h-space-8 restyles Sidebar.MenuButton's row height",
-        "apps/dashboard/src/lib/cawco/home/GroupParent.svelte:81:3  design/no-restyle  ps-space-3 restyles Sidebar.MenuButton's inset",
+        "apps/dashboard/src/lib/cawco/SessionRow.svelte:520:9  design/no-restyle  min-h-8 restyles Sidebar.MenuButton's row height",
+        "apps/dashboard/src/lib/cawco/home/GroupParent.svelte:81:3  design/no-restyle  ps-inset restyles Sidebar.MenuButton's inset",
         "",
         "2 problems (2 errors, 0 warnings)",
       ].join("\n"),
@@ -398,7 +398,7 @@ function frontConversation(): Message[] {
       {
         file_path: ROW,
         old_string: [
-          '<a class="flex items-center gap-space-2 py-space-1 pl-space-3 pr-space-3">',
+          '<a class="flex items-center gap-items py-inside pl-inset pr-inset">',
           "  <SessionMark {agent} {status} />",
           '  <span class="flex-auto truncate">{title}</span>',
           '  <span class="num type-meta">{age}</span>',
@@ -422,7 +422,7 @@ function frontConversation(): Message[] {
       "Edit",
       {
         file_path: `${CWD}/apps/dashboard/src/lib/cawco/home/GroupParent.svelte`,
-        old_string: '<Sidebar.MenuButton class="ps-space-3">',
+        old_string: '<Sidebar.MenuButton class="ps-inset">',
         new_string: "<Sidebar.MenuButton>",
       },
       46,

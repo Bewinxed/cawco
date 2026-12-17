@@ -35,23 +35,23 @@ html.cawco-canvas-page[data-theme="dark"] { color-scheme: dark; }
 @keyframes cawco-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
 /* What failed says so where it would stand: the error formula's line, then Show details. It reads raised on the page, so its
    details recess inside it in both schemes. */
-.cawco-section-failed, .cawco-stage-failed { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--spacing-space-2); inline-size: 0;
-  min-inline-size: max(100%, calc(var(--spacing) * 60)); box-sizing: border-box; padding: var(--spacing-space-3); background: var(--color-bg);
+.cawco-section-failed, .cawco-stage-failed { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--spacing-items); inline-size: 0;
+  min-inline-size: max(100%, calc(var(--spacing) * 60)); box-sizing: border-box; padding: var(--spacing-items); background: var(--color-bg);
   box-shadow: var(--edge-flat-shadow); border-radius: var(--radius-sm); font: var(--font-weight-normal) var(--text-base) / var(--leading-base) var(--font-sans); color: var(--color-tx); }
 .cawco-section-failed-line { margin: 0; font: var(--font-weight-normal) var(--text-base) / var(--leading-base) var(--font-sans); color: var(--color-danger); text-wrap: pretty; }
 /* Who is on it, under what failed: the muted ink, a calm line beside the red one. */
 .cawco-failed-fixing { margin: 0; font: var(--font-weight-normal) var(--text-base) / var(--leading-base) var(--font-sans); color: var(--color-tx-2); text-wrap: pretty; }
 /* Show details: the sm ghost, its words standing on the line's start (its own inset pulled back), no disclosure triangle. */
 :is(.cawco-section-failed, .cawco-stage-failed) summary { list-style: none; display: inline-flex; align-items: center; inline-size: fit-content;
-  block-size: var(--spacing-control-sm); padding-inline: var(--spacing-space-2); margin-inline-start: calc(var(--spacing-space-2) * -1); border-radius: var(--radius-sm);
+  block-size: var(--spacing-control-sm); padding-inline: var(--spacing-items); margin-inline-start: calc(var(--spacing-items) * -1); border-radius: var(--radius-sm);
   font: var(--font-weight-medium) var(--text-base) / var(--leading-base) var(--font-sans); color: var(--color-tx); cursor: pointer; }
 :is(.cawco-section-failed, .cawco-stage-failed) summary::-webkit-details-marker { display: none; }
 /* Its details stand in the card's one track: a wide code frame scrolls inside it, never widens it. */
-:is(.cawco-section-failed, .cawco-stage-failed) details { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--spacing-space-1); }
+:is(.cawco-section-failed, .cawco-stage-failed) details { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--spacing-inside); }
 @media (hover: hover) { :is(.cawco-section-failed, .cawco-stage-failed) summary:hover { background: var(--color-ui); } }
 :is(.cawco-section-failed, .cawco-stage-failed) :is(summary, button):focus-visible { outline: 2px solid var(--color-accent);
   outline-offset: 2px; }
-:is(.cawco-section-failed, .cawco-stage-failed) pre { margin: var(--spacing-space-1) 0 0; padding: var(--spacing-space-2); font: var(--font-weight-normal) var(--text-sm) / var(--leading-base) var(--font-mono);
+:is(.cawco-section-failed, .cawco-stage-failed) pre { margin: var(--spacing-inside) 0 0; padding: var(--spacing-items); font: var(--font-weight-normal) var(--text-sm) / var(--leading-base) var(--font-mono);
   font-variant-ligatures: none; color: var(--color-tx); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--color-bg-2);
   border-radius: var(--radius-sm); }
 /* Vite's code frame: its columns line up, so it scrolls rather than wraps. */
@@ -79,27 +79,27 @@ html.cawco-stage-page { overflow: auto; overscroll-behavior: contain; scrollbar-
   background: var(--stage-ground, var(--color-bg));
   scroll-padding-block-start: var(--stage-room, 0px);
   /* Where a drawing's top stands on the page: the column's padding over it, the head's room in it. */
-  --stage-top: calc(var(--spacing-space-4) + var(--stage-room, 0px));
+  --stage-top: calc(var(--spacing-groups) + var(--stage-room, 0px));
   /* What the column keeps below a drawing whose screen is the window's (runtime.ts \`sizeFrame\`, the design graph's Adapt): its
      gutter alone. The window's top is the screen's too, the head floating over it as a bar over a screen, so an h-dvh app
      stands from the window's top, as tall as the window less the gutter at its foot, and reads the head's room as its top
      inset (--stage-room, stage.ts), the way a page reads a safe area's. */
-  ${WINDOW_INSET}: var(--spacing-space-4); }
+  ${WINDOW_INSET}: var(--spacing-groups); }
 /* The stage's floating head (the panel's StagePane) over the page's top: the column pads its top by its room (--stage-room,
    said by the panel), so the drawing at rest stands clear of it and scrolls beneath it, and the scroll edge effect under it
    blurs and fades what scrolls there into the page's ground, clear at rest (DESIGN.md, The Title Bars Follow Liquid Glass Rule). */
 html.cawco-stage-page::before { content: ""; position: fixed; inset-inline: 0; inset-block-start: 0; z-index: 2147483000;
   block-size: var(--stage-room, 0px); pointer-events: none; opacity: 0;
   background: linear-gradient(to bottom, var(--stage-ground, var(--color-bg)) 40%, transparent);
-  backdrop-filter: blur(var(--spacing-space-2)); mask-image: linear-gradient(to bottom, black 50%, transparent);
+  backdrop-filter: blur(var(--spacing-items)); mask-image: linear-gradient(to bottom, black 50%, transparent);
   transition: opacity var(--duration-fast, 150ms) ease-out; }
 html.cawco-stage-page.cawco-stage-scrolled::before { opacity: 1; }
 /* The page's body is the query container a drawing at the page's own window sizes itself by (runtime.ts sizeBody, Adapt):
    \`100cqi\` is the window's width inside its scroller's gutters, answered by the browser in the layout that resizes the window. */
 html.cawco-stage-page body { margin: 0; min-block-size: 100%; container-type: inline-size; }
-html.cawco-stage-page .cawco-canvas { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spacing-space-3);
+html.cawco-stage-page .cawco-canvas { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spacing-items);
   box-sizing: border-box; inline-size: max-content; min-inline-size: 100%; min-block-size: 100dvh;
-  padding: var(--stage-top) var(--stage-gutter, var(--spacing-space-4)) var(--spacing-space-4); }
+  padding: var(--stage-top) var(--stage-gutter, var(--spacing-groups)) var(--spacing-groups); }
 /* A whole screen at the page's own window (stage.ts \`screenKey\`: a drawing as tall as its screen under Adapt) stands from the
    window's top, under the head, and scrolls inside itself beneath it; any other drawing stands under the column's padding,
    clear of the head, its inset none: the head's room is a drawing's to keep clear only where it stands under it. */
@@ -112,7 +112,7 @@ html.cawco-stage-page.cawco-stage-screen .cawco-canvas { padding-block-start: 0;
    running down past its foot. */
 .cawco-stage-frame { position: relative; inline-size: calc(var(--frame-w) + var(--layers-right, 0px));
   block-size: max(var(--held-h, 0px), var(--against-h, 0px), calc(var(--frame-h, 0px) + var(--layers-bottom, 0px)));
-  --stage-ink-reach: calc(2 * var(--spacing-space-8)); overflow: clip; overflow-clip-margin: var(--stage-ink-reach); }
+  --stage-ink-reach: calc(2 * var(--spacing-sections)); overflow: clip; overflow-clip-margin: var(--stage-ink-reach); }
 .cawco-stage-frame[hidden] { display: none; }
 /* A press on another states file (stage.ts \`reach\`): the drawing that stood is the wait's stand-in at once, dimmed and
    pulsing as the skeleton recipe does, until the next one mounts in its place. */
@@ -126,25 +126,25 @@ html.cawco-stage-page.cawco-stage-screen .cawco-canvas { padding-block-start: 0;
 /* Compare (stage.ts compare): the hub's picture of the state compared with, laid hidden under the drawing at its width; side
    by side it stands the gap past it, and flipped it stands in its place. Placed by the left edge, as the boxes its rings are read in are. */
 .cawco-stage-against { position: absolute; inset-block-start: 0; left: 0; max-inline-size: none; visibility: hidden; pointer-events: none; }
-.cawco-stage-frame.cawco-stage-beside { inline-size: calc(2 * var(--frame-w) + var(--spacing-space-6)); }
-.cawco-stage-beside > .cawco-stage-against { left: calc(var(--frame-w) + var(--spacing-space-6)); visibility: visible; }
+.cawco-stage-frame.cawco-stage-beside { inline-size: calc(2 * var(--frame-w) + var(--spacing) * 6); }
+.cawco-stage-beside > .cawco-stage-against { left: calc(var(--frame-w) + var(--spacing) * 6); visibility: visible; }
 .cawco-stage-flipped > .cawco-stage-against { visibility: visible; }
 .cawco-stage-flipped > .cawco-width-frame { visibility: hidden; }
 /* Side by side, each drawing named over its own column. */
-.cawco-stage-names { display: flex; gap: var(--spacing-space-6); font: var(--font-weight-normal) var(--text-sm) / var(--leading-sm) var(--font-sans); color: var(--color-tx-2); }
+.cawco-stage-names { display: flex; gap: var(--spacing-groups); font: var(--font-weight-normal) var(--text-sm) / var(--leading-sm) var(--font-sans); color: var(--color-tx-2); }
 .cawco-stage-names[hidden] { display: none; }
 .cawco-stage-names > span { inline-size: var(--frame-w); min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* A difference's ring: outside the element's box on its own shape, solid for what came in or changed, dashed for what
    went, in the stage's own layer over both drawings, taking no press. */
 .cawco-stage-rings { position: absolute; inset: 0; pointer-events: none; }
-.cawco-change-ring { --ring-out: calc(var(--spacing-space-1) + 2px); position: absolute; box-sizing: border-box;
+.cawco-change-ring { --ring-out: calc(var(--spacing-inside) + 2px); position: absolute; box-sizing: border-box;
   left: calc(var(--ring-x) - var(--ring-out)); top: calc(var(--ring-y) - var(--ring-out));
   inline-size: calc(var(--ring-w) + 2 * var(--ring-out)); block-size: calc(var(--ring-h) + 2 * var(--ring-out));
-  border: 2px solid var(--color-label-green); border-radius: calc(var(--ring-r) + var(--spacing-space-1)); }
+  border: 2px solid var(--color-label-green); border-radius: calc(var(--ring-r) + var(--spacing-inside)); }
 .cawco-change-ring[data-kind="went"] { border-style: dashed; }
 /* The ring on what a row of the design graph's Animation face rests on: the change ring's stroke round the thing as it
    stands at the playhead's moment, in the same layer, taking no press. */
-.cawco-lit-ring { --ring-out: calc(var(--spacing-space-1) + 2px); position: absolute; box-sizing: border-box;
+.cawco-lit-ring { --ring-out: calc(var(--spacing-inside) + 2px); position: absolute; box-sizing: border-box;
   pointer-events: none; left: calc(var(--ring-x) - var(--ring-out)); top: calc(var(--ring-y) - var(--ring-out));
   inline-size: calc(var(--ring-w) + 2 * var(--ring-out)); block-size: calc(var(--ring-h) + 2 * var(--ring-out));
   border: 2px solid var(--color-label-green); border-radius: var(--radius-sm); }
@@ -162,7 +162,7 @@ html.cawco-stage-page.cawco-stage-screen .cawco-canvas { padding-block-start: 0;
 .cawco-guides rect[data-kind="surface"] { fill: none; stroke: var(--color-label-orange); stroke-width: 1px; }
 .cawco-guides rect[data-kind="on-token"] { fill: color-mix(in oklab, var(--color-success) 14%, transparent); }
 .cawco-guides rect[data-kind="off-token"] { fill: color-mix(in oklab, var(--color-danger) 30%, transparent); }
-.cawco-guides line[data-kind="miss"] { stroke: var(--color-danger); stroke-width: var(--spacing-space-1); }
+.cawco-guides line[data-kind="miss"] { stroke: var(--color-danger); stroke-width: var(--spacing-inside); }
 /* An element whose ring, shadow or outline a clip cuts (guides.ts \`clippedEdges\`): its box outlined in the miss red, dashed. */
 .cawco-guides rect[data-kind="clipped"] { fill: none; stroke: var(--color-danger); stroke-width: 2px; stroke-dasharray: 2 2; }
 /* Two paddings stacked into one edge: the strip they make, washed in the miss red. */
@@ -182,9 +182,9 @@ html.cawco-stage-page.cawco-stage-screen .cawco-canvas { padding-block-start: 0;
 /* A decision page's Preview (by=embed) and a map's card (by=map), drawn by the stage (stage.ts bootColumn): each story it
    names a drawing, one under another, each in its width's document, 1 CSS px per px. */
 html.cawco-column-page, html.cawco-column-page body { margin: 0; }
-.cawco-column { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spacing-space-3); }
+.cawco-column { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spacing-items); }
 /* A run of a column's stories at one width: its width's document shown as tall and as wide as its drawings stand. */
-.cawco-column-run { overflow: clip; overflow-clip-margin: calc(2 * var(--spacing-space-8)); }
+.cawco-column-run { overflow: clip; overflow-clip-margin: calc(2 * var(--spacing-sections)); }
 /* A Preview stands in the page's own flow on the surface the decision page draws its Preview on; the page holding it makes
    its frame as tall as the column and as wide as its widest story (CANVAS_EMBED_SIZE) and scrolls it sideways where its
    room is narrower, and a wheel or a finger on it scrolls that page. */
@@ -194,15 +194,15 @@ html.cawco-map, html.cawco-map body { block-size: 100%; overflow: hidden; backgr
 html.cawco-map .cawco-canvas { position: fixed; inset: 0; overflow: hidden; }
 html.cawco-map .cawco-column { position: absolute; inset-block-start: 0; inset-inline-start: 0; inline-size: max-content;
   transform-origin: 0 0; }
-.cawco-stage-waiting { display: grid; gap: var(--spacing-space-2); }
+.cawco-stage-waiting { display: grid; gap: var(--spacing-items); }
 .cawco-stage-waiting > .cawco-stand-in-body { inline-size: min(var(--frame-w), 100%); }
 .cawco-stage-failed { justify-items: start; }
-.cawco-stage-failed-head { display: flex; align-items: center; gap: var(--spacing-space-2); margin: 0; font: var(--font-weight-medium) var(--text-base) / var(--leading-base) var(--font-sans); color: var(--color-danger); }
+.cawco-stage-failed-head { display: flex; align-items: center; gap: var(--spacing-items); margin: 0; font: var(--font-weight-medium) var(--text-base) / var(--leading-base) var(--font-sans); color: var(--color-danger); }
 .cawco-stage-failed-head svg { inline-size: var(--spacing-icon-16); block-size: var(--spacing-icon-16); flex: none; }
 .cawco-stage-failed-message { margin: 0; max-inline-size: var(--spacing-measure); font: var(--font-weight-normal) var(--text-base) / var(--leading-base) var(--font-sans); color: var(--color-tx); overflow-wrap: anywhere; }
 /* Try again: the kit's sm outline button. */
 .cawco-stage-failed button { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; block-size: var(--spacing-control-sm);
-  padding-inline: var(--spacing-space-3); border: 1px solid transparent; border-radius: var(--radius-sm); background: var(--color-bg);
+  padding-inline: calc(var(--spacing) * 3); border: 1px solid transparent; border-radius: var(--radius-sm); background: var(--color-bg);
   box-shadow: var(--edge-flat-shadow), var(--lift-shadow); font: var(--font-weight-medium) var(--text-base) / var(--leading-base) var(--font-sans); color: var(--color-tx); cursor: pointer; }
 @media (hover: hover) { .cawco-stage-failed button:hover { background: var(--color-ui); } }
 .cawco-sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

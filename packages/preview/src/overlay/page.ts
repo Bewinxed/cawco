@@ -315,8 +315,8 @@ sheet.textContent = `
   .rect { position:fixed; pointer-events:none; outline:1px solid var(--color-accent); outline-offset:0; border-radius:var(--radius-xs); background:oklch(from var(--color-accent) l c h / 0.08); }
   .rect[data-bare] { outline-offset:calc(var(--spacing) * 0.5); }
   .rect[data-rest] { outline-style:none; }
-  .rect[data-root] { outline-style:dashed; outline-offset:calc(-1 * (var(--spacing-space-1) + 1px)); background:none; }
-  .label { position:fixed; top:0; left:0; pointer-events:none; max-width:100%; box-sizing:border-box; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:var(--spacing-space-1) var(--spacing-space-2); border-radius:var(--radius-xs); background:var(--color-bg); color:var(--color-tx); font:var(--font-weight-normal) var(--text-sm) / var(--leading-sm) var(--font-sans); box-shadow:var(--edge-flat-shadow), var(--float-shadow); }
+  .rect[data-root] { outline-style:dashed; outline-offset:calc(-1 * (var(--spacing-inside) + 1px)); background:none; }
+  .label { position:fixed; top:0; left:0; pointer-events:none; max-width:100%; box-sizing:border-box; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:var(--spacing-inside) var(--spacing-items); border-radius:var(--radius-xs); background:var(--color-bg); color:var(--color-tx); font:var(--font-weight-normal) var(--text-sm) / var(--leading-sm) var(--font-sans); box-shadow:var(--edge-flat-shadow), var(--float-shadow); }
 `;
 const layer = document.createElement("div");
 layer.className = "layer";
@@ -359,7 +359,7 @@ const chrome = inkChrome(shadow);
  * and the label; chosen (a pin's element: its thread open, its disc
  * rested on, stepped to with J and K) it adds a 1px `brand-solid` line on its
  * border box (`c-target-stroke`), `c-target-gap` outside a bare element, and no label; the page's root takes a 1px dashed line
- * `space-1` inside its edge, and no tint. While a composer stands, the
+ * `inside` inside its edge, and no tint. While a composer stands, the
  * pointer's tint is off and the chosen element alone is drawn.
  */
 /** The element under the pointer in Comment mode. */

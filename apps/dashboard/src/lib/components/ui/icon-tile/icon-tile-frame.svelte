@@ -30,7 +30,7 @@
   <IconTile {chosen} {elevation} {empty} {icon} {size} {tone} />
 {/snippet}
 
-<div class="flex flex-wrap items-center gap-space-4">
+<div class="flex flex-wrap items-center gap-groups">
   {@render tile()}
   <Elevated look="panel">
     {@render tile()}

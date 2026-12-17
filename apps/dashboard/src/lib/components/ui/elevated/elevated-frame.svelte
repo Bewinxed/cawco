@@ -33,18 +33,18 @@
   ];
 </script>
 
-<div class="flex w-phone max-w-full flex-col gap-space-3 ground-here p-space-4">
+<div class="flex w-phone max-w-full flex-col gap-items ground-here p-inset">
   {#if look === "panel" || look === "inset"}
-    <Elevated class="flex flex-col gap-space-3" look="panel">
+    <Elevated class="flex flex-col gap-items" look="panel">
       <p class="m-0 type-label text-tx">Large files</p>
       <p class="m-0 type-body text-tx-2">
         Files over 50 MB in cockpit go to the project's own server.
       </p>
       {#if look === "inset"}
-        <Elevated class="flex flex-col gap-space-3" look="inset">
+        <Elevated class="flex flex-col gap-items" look="inset">
           <p class="m-0 type-label text-tx">Your large-file server</p>
           <Well look="code">https://lfs.build-box.tailnet/cockpit</Well>
-          <div class="flex justify-end gap-space-2">
+          <div class="flex justify-end gap-items">
             <Button size="sm" variant="neutral">Cancel</Button>
             <Button {primary} size="sm">Save</Button>
           </div>
@@ -57,12 +57,12 @@
         <!-- Its name reads whole: where its row runs out of room, the
              name's where and when go under it together. -->
         <li
-          class="flex min-w-0 flex-wrap items-baseline gap-x-space-2 gap-y-space-1 px-space-4 py-space-2 not-first:border-t not-first:border-t-ui"
+          class="flex min-w-0 flex-wrap items-baseline gap-x-items gap-y-inside px-inset py-items not-first:border-t not-first:border-t-ui"
         >
           <span class="min-w-0 flex-auto type-label wrap-break-word text-tx"
             >{run.name}</span
           >
-          <span class="flex gap-space-2 type-meta text-tx-2">
+          <span class="flex gap-items type-meta text-tx-2">
             <span>{run.where}</span>
             <span class="tabular-nums">{run.when}</span>
           </span>
@@ -72,7 +72,7 @@
   {:else if look === "press"}
     <Elevated
       as="button"
-      class="flex min-h-14 items-center gap-space-2 text-start type-label text-tx"
+      class="flex min-h-14 items-center gap-items text-start type-label text-tx"
       look="panel"
       press
       type="button"
@@ -80,23 +80,23 @@
       Write the release notes for 0.42
     </Elevated>
   {:else if look === "preview"}
-    <Elevated class="flex flex-col gap-space-1" look="preview">
+    <Elevated class="flex flex-col gap-inside" look="preview">
       <Well class="aspect-16/10" flush />
-      <p class="m-0 ps-space-2 pb-space-1 type-meta text-tx-2">
+      <p class="m-0 ps-items pb-inside type-meta text-tx-2">
         The board at a phone's width
       </p>
     </Elevated>
   {:else if look === "float"}
     <Elevated class="flex w-60 flex-col" look="float">
       {#each ["build-box", "studio-mac", "cloud-runner"] as machine (machine)}
-        <span class="rounded-xs px-space-2 py-space-1 type-label text-tx"
+        <span class="rounded-xs px-items py-inside type-label text-tx"
           >{machine}</span
         >
       {/each}
     </Elevated>
   {:else if look === "sheet"}
     <div class="flex h-48 flex-col justify-end">
-      <Elevated class="flex flex-col gap-space-2 p-space-4" look="sheet">
+      <Elevated class="flex flex-col gap-items p-inset" look="sheet">
         <p class="m-0 type-label text-tx">Pin 3 on the Usage page</p>
         <p class="m-0 type-body text-tx-2">
           The limits card's numbers sit too close to its title.
@@ -107,7 +107,7 @@
     <div>
       {#each ["Make the board's cards one step up", "And the wells one step down", "Keep the chips as they are"] as words, index (words)}
         <Elevated
-          class="px-space-3 py-space-2 type-body"
+          class="px-inset py-items type-body"
           data-grouped={index > 0 || undefined}
           data-runs-on={index < 2 || undefined}
           look="run">{words}</Elevated

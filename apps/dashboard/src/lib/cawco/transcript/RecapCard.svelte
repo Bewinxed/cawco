@@ -87,7 +87,7 @@
   <!-- Close stands one step in from the card's top and trailing edges alike,
        the title on its centre line, matching the other composer cards. -->
   <header
-    class="flex flex-none items-center gap-space-2 py-space-2 ps-space-4 pe-space-2"
+    class="flex flex-none items-center gap-items py-items ps-inset pe-items"
   >
     <h2 class="m-0 min-w-0 flex-auto truncate type-title text-tx" id={titleId}>
       {returnRecapWords.noteKind}
@@ -102,7 +102,7 @@
     </BarGlass>
   </header>
   {#if refused}
-    <div class="px-space-4 pb-space-2">
+    <div class="px-inset pb-items">
       <RowFault reason={refused} />
     </div>
   {/if}
@@ -110,10 +110,10 @@
        text edge so hover pills and focus rings stand inside it cleanly.
        `no-scrollbar` keeps it from stacking an OS scrollbar inside the
        transcript's own scroller; `kit-edge-fade-block` signals overflow,
-       a step long (`fade-len-space-2`), so the last whole row over the fold
+       a step long (`fade-len-2`), so the last whole row over the fold
        reads whole. -->
   <RecapRecords
-    class="kit-edge-fade-block fade-len-space-2 no-scrollbar min-h-0 flex-auto overflow-y-auto overscroll-contain touch-pan-y px-space-4 pb-space-4"
+    class="kit-edge-fade-block fade-len-2 no-scrollbar min-h-0 flex-auto overflow-y-auto overscroll-contain touch-pan-y px-inset pb-inset"
     instanceId={standing.instanceId}
     recap={standing.recap}
     waits={{ rows: waits, onopen, faultOf }}

@@ -60,7 +60,6 @@
     align = "start",
     takeFocus = true,
     tall = false,
-    pad = "roomy",
     anchor = null,
     label,
     triggerClass = "",
@@ -106,11 +105,6 @@
      * the list scrolls alone, never inside a scrolling surface.
      */
     tall?: boolean;
-    /**
-     * The surface's inset: the sheet's own (`roomy`), or the ladder's 4px
-     * round a menu whose rows carry their own (`snug`, the trigger menu).
-     */
-    pad?: "roomy" | "snug";
     anchor?: HTMLElement | AnchorSpot | null;
     label?: string;
     triggerClass?: string;
@@ -267,7 +261,7 @@
         aria-label={rest["aria-label"]}
         class={cn(
           "ns-theme",
-          glidePopoverVariants({ pad, height: tall ? "room" : "cap" })
+          glidePopoverVariants({ height: tall ? "room" : "cap" })
         )}
         id={`${id}-popover`}
         onCloseAutoFocus={(event) => {

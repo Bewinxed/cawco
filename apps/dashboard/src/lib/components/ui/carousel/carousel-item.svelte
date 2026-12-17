@@ -13,7 +13,7 @@
   aria-roledescription="slide"
   class={[
     "min-w-0 shrink-0 grow-0 basis-full",
-    emblaCtx.orientation === "horizontal" ? "ps-space-4" : "pt-space-4",
+    emblaCtx.orientation === "horizontal" ? "ps-items" : "pt-items",
   ]}
   data-embla-slide=""
   data-slot="carousel-item"

@@ -153,7 +153,7 @@
      (its Copy and Download are off, `controls: false`). The diagram stands
      alone, as on a decision page, a block's gap from the prose around it. */
   [data-slot="md"] [data-markdown="code-block"][data-language="mermaid"] {
-    margin-block: var(--spacing-space-3);
+    margin-block: var(--spacing-items);
 
     & > [data-markdown="code-header"] {
       display: none;
@@ -300,8 +300,7 @@
     opacity: 0;
   }
   [data-slot="menu"] [data-slot="command-group"] [data-command-group-heading] {
-    padding: var(--spacing-space-1) var(--spacing-space-2)
-      var(--spacing-space-2);
+    padding: var(--spacing-items) var(--inset) var(--spacing-inside);
     font-size: var(--text-base);
     font-weight: var(--font-weight-medium);
     letter-spacing: var(--tracking-caps);
@@ -445,8 +444,8 @@
   [data-slot="crepe-host"] .milkdown .ProseMirror h4,
   [data-slot="crepe-host"] .milkdown .ProseMirror h5,
   [data-slot="crepe-host"] .milkdown .ProseMirror h6 {
-    margin-top: var(--spacing-space-4);
-    padding: var(--spacing-space-1) 0;
+    margin-top: var(--spacing-groups);
+    padding: var(--spacing-inside) 0;
   }
   [data-slot="crepe-host"] .milkdown .ProseMirror h1,
   [data-slot="crepe-host"] .milkdown .ProseMirror h2 {
@@ -459,43 +458,39 @@
     font-size: var(--text-base);
   }
   [data-slot="crepe-host"] .milkdown .ProseMirror {
-    padding: var(--spacing-space-4)
-      calc(var(--spacing-space-6) - var(--spacing-space-1))
-      var(--spacing-space-6)
-      calc(var(--spacing-space-6) - var(--spacing-space-1));
+    padding: var(--inset);
     overflow-wrap: anywhere;
-    min-height: calc(var(--spacing-space-8) * 8);
+    min-height: calc(var(--spacing) * 64);
   }
   [data-slot="crepe-host"] .milkdown .ProseMirror > :first-child {
     margin-top: 0;
   }
   [data-slot="crepe-host"] .milkdown .ProseMirror p {
-    padding: var(--spacing-space-1) 0;
+    padding: var(--spacing-inside) 0;
   }
   [data-slot="crepe-host"] .milkdown .ProseMirror code {
     font-size: var(--text-base);
-    padding-inline: var(--spacing-space-1);
+    padding-inline: var(--spacing-inside);
     border-radius: var(--radius-xs);
   }
   [data-slot="crepe-host"] .milkdown .ProseMirror pre {
-    padding: var(--spacing-space-3);
+    padding: var(--inset);
     border-radius: var(--radius-sm);
     white-space: pre-wrap;
   }
   [data-slot="crepe-host"] .milkdown .ProseMirror blockquote {
-    padding-inline-start: var(--spacing-space-6);
-    margin-block: var(--spacing-space-1);
+    padding-inline-start: var(--spacing-groups);
+    margin-block: var(--spacing-inside);
   }
   [data-slot="crepe-host"] .milkdown .ProseMirror blockquote::before {
-    width: var(--spacing-space-1);
-    top: var(--spacing-space-1);
-    bottom: var(--spacing-space-1);
+    width: var(--spacing);
+    top: var(--spacing-inside);
+    bottom: var(--spacing-inside);
     border-radius: var(--radius-pill);
   }
   [data-slot="crepe-host"] .milkdown .milkdown-code-block {
-    padding: var(--spacing-space-2) var(--spacing-space-3)
-      var(--spacing-space-3);
-    margin-block: var(--spacing-space-2);
+    padding: var(--inset);
+    margin-block: var(--spacing-items);
     @apply recess;
     border-radius: var(--radius-sm);
   }
@@ -595,7 +590,7 @@
     position: absolute;
     /* Over the content the sheet holds from its top (SideSurface). */
     z-index: 3;
-    top: var(--spacing-space-1);
+    top: var(--spacing-inside);
     left: calc(50% - calc(var(--spacing) * 25) / 2);
     width: calc(var(--spacing) * 25);
     height: calc(var(--spacing) * 1.5);
@@ -630,9 +625,9 @@
   [data-sonner-toaster] [data-sonner-toast][data-styled="true"] {
     @apply surface lead-axis;
     flex-wrap: wrap;
-    gap: var(--spacing-space-3);
-    min-block-size: calc(var(--spacing-lead) + 2 * var(--spacing-space-3));
-    padding: var(--spacing-space-3);
+    gap: var(--spacing-items);
+    min-block-size: calc(var(--spacing-lead) + 2 * var(--inset));
+    padding: var(--inset);
     border: 0;
     border-radius: var(--radius-lg);
     font: var(--font-weight-normal) var(--text-base) / var(--leading-base)
@@ -679,7 +674,7 @@
     [data-sonner-toast][data-styled="true"]
     [data-description] {
     @apply text-tx-2;
-    margin-block-start: var(--spacing-space-1);
+    margin-block-start: var(--spacing-inside);
   }
   [data-sonner-toaster]
     [data-sonner-toast][data-styled="true"]
@@ -688,7 +683,7 @@
   }
   /* Motion on the kit's scale. Sonner has no timing options, so its
      transitions are restated here.
-     - Enter: from --spacing-space-2 short of its place on the side of the edge it
+     - Enter: from 8px short of its place on the side of the edge it
        comes from (below at the desktop's bottom-right, above at the phone's
        top-centre), fading and moving over --duration-slow on --ease-out. The
        toast is marked `data-entering` for that length (sonner.svelte).
@@ -706,11 +701,11 @@
      instead, through the Web Animations API. */
   [data-sonner-toaster]
     [data-sonner-toast][data-y-position="bottom"][data-mounted="false"] {
-    --y: translateY(var(--spacing-space-2));
+    --y: translateY(var(--spacing-rise));
   }
   [data-sonner-toaster]
     [data-sonner-toast][data-y-position="top"][data-mounted="false"] {
-    --y: translateY(calc(-1 * var(--spacing-space-2)));
+    --y: translateY(calc(-1 * var(--spacing-rise)));
   }
   [data-sonner-toaster] [data-sonner-toast]:not([data-swiping="true"]) {
     transition:
@@ -746,10 +741,10 @@
     [data-sonner-toaster][data-y-position="top"][data-x-position="center"] {
       top: calc(
         env(safe-area-inset-top) + var(--spacing-control-lg) +
-          var(--spacing-space-2)
+          var(--spacing-items)
       );
-      right: var(--spacing-space-3);
-      left: var(--spacing-space-3);
+      right: var(--spacing-items);
+      left: var(--spacing-items);
       width: auto;
       transform: none;
     }
@@ -1023,7 +1018,7 @@
       --ec-event-text-color: var(--color-tx);
       --ec-bg-event-color: var(--ground-down);
       --ec-bg-event-opacity: 1;
-      --ec-event-col-gap: var(--spacing-space-1);
+      --ec-event-col-gap: var(--spacing-inside);
       --ec-now-indicator-color: var(--color-accent);
       --ec-popup-bg-color: var(--ground-float);
       color: var(--color-tx);
@@ -1031,7 +1026,7 @@
         var(--font-sans);
     }
     & .ec-toolbar {
-      margin-block-end: var(--spacing-space-3);
+      margin-block-end: var(--spacing-items);
     }
     & .ec-title {
       font: var(--font-weight-medium) var(--text-lg) / var(--leading-lg)
@@ -1039,7 +1034,7 @@
     }
     & .ec-button {
       block-size: var(--spacing-control-sm);
-      padding-inline: var(--spacing-space-3);
+      padding-inline: var(--spacing-items);
       border-radius: var(--radius-sm);
       font: var(--font-weight-medium) var(--text-base) / var(--leading-base)
         var(--font-sans);
@@ -1069,7 +1064,7 @@
        event, one slot), the title in the label role on one line, cut short
        with an ellipsis where the slot is narrow. */
     & .ec-event.chip {
-      padding: 0 var(--spacing-space-2);
+      padding: 0 var(--spacing-items);
       align-items: center;
       overflow: hidden;
       border-radius: var(--radius-xs);
@@ -1087,7 +1082,7 @@
        figures (text that is no code stays in the sans). */
     & .ec-event-time {
       font-variant-numeric: tabular-nums;
-      margin-inline-end: var(--spacing-space-2);
+      margin-inline-end: var(--spacing-items);
     }
     /* In the week's grid the chip's place is its time: the title has the
        whole line. The list keeps the time, in its own column. */
@@ -1119,7 +1114,7 @@
       box-sizing: border-box;
       inline-size: auto;
       min-block-size: var(--spacing-control-lg);
-      margin-inline: var(--spacing-space-2);
+      margin-inline: var(--spacing-items);
     }
   }
 }
@@ -1137,7 +1132,7 @@
     & a {
       display: inline-flex;
       align-items: center;
-      min-height: var(--spacing-space-6);
+      min-height: calc(var(--spacing) * 6);
       color: var(--color-tx-2);
 
       &:focus-visible {
@@ -1155,7 +1150,7 @@
      sheet's own cap utility, so in this layer. */
   [data-connect-window][data-phone] {
     max-height: calc(
-      100dvh - max(env(safe-area-inset-top), var(--spacing-space-6))
+      100dvh - max(env(safe-area-inset-top), calc(var(--spacing) * 6))
     );
   }
   /* While a split slides open or shut (Split.svelte `pageHold`), the page's

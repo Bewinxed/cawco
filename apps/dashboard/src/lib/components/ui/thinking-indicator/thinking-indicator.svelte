@@ -59,7 +59,7 @@
 
 <span
   class={cn(
-    "flex items-center gap-space-2 px-space-3 py-space-2 font-family-inherit font-normal text-tx-2",
+    "flex items-center gap-items px-inset py-items font-family-inherit font-normal text-tx-2",
     thinkingIndicatorVariants({ fit }),
     className
   )}

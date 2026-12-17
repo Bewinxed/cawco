@@ -14,8 +14,8 @@
    */
   const LINE = [
     "bg-ui",
-    "before:pointer-events-none before:absolute before:rounded-pill before:top-0 before:bottom-0 before:left-1/2 before:w-space-1 before:-translate-x-1/2",
-    "data-[direction=vertical]:before:top-1/2 data-[direction=vertical]:before:bottom-auto data-[direction=vertical]:before:left-0 data-[direction=vertical]:before:h-space-1 data-[direction=vertical]:before:w-full data-[direction=vertical]:before:translate-x-0 data-[direction=vertical]:before:-translate-y-1/2",
+    "before:pointer-events-none before:absolute before:rounded-pill before:top-0 before:bottom-0 before:left-1/2 before:w-1 before:-translate-x-1/2",
+    "data-[direction=vertical]:before:top-1/2 data-[direction=vertical]:before:bottom-auto data-[direction=vertical]:before:left-0 data-[direction=vertical]:before:h-1 data-[direction=vertical]:before:w-full data-[direction=vertical]:before:translate-x-0 data-[direction=vertical]:before:-translate-y-1/2",
     "not-active-keyboard:not-active-pointer:hover:bg-ui-2 not-active-keyboard:not-active-pointer:hover:before:bg-ui-2 active-keyboard:bg-tx-2 active-pointer:bg-tx-2",
     "motion-safe:transition-[background-color] motion-safe:duration-(--duration-fast) motion-safe:ease-out motion-safe:before:transition-[background-color] motion-safe:before:duration-(--duration-fast) motion-safe:before:ease-out motion-reduce:transition-off",
   ].join(" ");
@@ -24,7 +24,7 @@
       marks the drag with paneforge's keyboard or pointer state. A split's
       side handle over a card draws no line, the card floating on its own
       edge: its hit area straddles the card's leading edge, the split's inset
-      (space-4, Split) past the pane's. Flush, the pane meeting the page's
+      (`groups`, Split) past the pane's. Flush, the pane meeting the page's
       column with no card of its own (Split `flush`), it is the house
       divider, its hit area centred on the line: the one line between page
       and pane. A split's handle is gone while its surface is shut
@@ -39,7 +39,7 @@
     variants: {
       look: {
         split:
-          "z-1 bg-transparent after:w-space-3 after:left-split-grip-at data-hidden:hidden data-expanded:after:left-px data-expanded:after:w-1.5 data-expanded:after:translate-x-0",
+          "z-1 bg-transparent after:w-3 after:left-split-grip-at data-hidden:hidden data-expanded:after:left-px data-expanded:after:w-1.5 data-expanded:after:translate-x-0",
         grid: `z-1 ${LINE}`,
       },
       /** A split's handle beside a flush pane (Split `flush`): the house divider. */
@@ -101,11 +101,11 @@
   class={cn(
     "relative flex w-px select-none items-center",
     "justify-center bg-ui-2 after:absolute after:inset-y-0",
-    "after:left-1/2 after:w-space-1 after:-translate-x-1/2",
+    "after:left-1/2 after:w-1 after:-translate-x-1/2",
     "data-[direction=vertical]:h-px",
     "data-[direction=vertical]:w-full",
     "data-[direction=vertical]:after:left-0",
-    "data-[direction=vertical]:after:h-space-1",
+    "data-[direction=vertical]:after:h-1",
     "data-[direction=vertical]:after:w-full",
     "data-[direction=vertical]:after:translate-x-0",
     "data-[direction=vertical]:after:-translate-y-1/2",
@@ -119,6 +119,6 @@
   {@attach orient}
 >
   {#if withHandle}
-    <div class="h-6 w-space-1 rounded-pill bg-ui-2 z-1 flex shrink-0"></div>
+    <div class="h-6 w-1 rounded-pill bg-ui-2 z-1 flex shrink-0"></div>
   {/if}
 </PaneResizer>

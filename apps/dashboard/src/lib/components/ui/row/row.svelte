@@ -41,7 +41,7 @@
   this={as}
   data-slot="row-item"
   class={cn(
-    "row-cells lead-axis min-h-row gap-y-space-1 lead-room-row",
+    "row-cells lead-axis min-h-row gap-y-inside lead-room-row",
     className
   )}
   {...rest}
@@ -56,7 +56,7 @@
   </span>
   {#if trail}
     <span data-slot="row-trail" class="col-start-3 lead-mark justify-self-end">
-      <span class="flex items-center gap-space-2">{@render trail()}</span>
+      <span class="flex items-center gap-items">{@render trail()}</span>
     </span>
   {/if}
   {#if below}

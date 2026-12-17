@@ -79,8 +79,7 @@
 )::before,
 :where(:where([data-variant="flat"]) .in-variant-flat\:before\:inset-0)::before,
 :where(
-  :where([data-variant="flat"])
-    .in-variant-flat\:before\:mask-top-dissolve-space-2
+  :where([data-variant="flat"]) .in-variant-flat\:before\:mask-top-dissolve-2
 )::before,
 :where(:where([data-variant="flat"]) .in-variant-flat\:before\:z-0)::before,
 :where(
@@ -167,7 +166,7 @@
 :where(.before\:top-1\/2)::before,
 :where(.before\:transition-\[opacity\])::before,
 :where(.before\:transition-opacity)::before,
-:where(.before\:w-space-1)::before,
+:where(.before\:w-1)::before,
 :where(.before\:will-change-opacity)::before,
 :where(.contrast-more\:before\:backdrop-filter-none)::before,
 :where(.contrast-more\:before\:edge-ink-tx-2)::before,
@@ -191,7 +190,7 @@
   .data-\[direction\=vertical\]\:before\:bottom-auto[data-direction="vertical"]
 )::before,
 :where(
-  .data-\[direction\=vertical\]\:before\:h-space-1[data-direction="vertical"]
+  .data-\[direction\=vertical\]\:before\:h-1[data-direction="vertical"]
 )::before,
 :where(
   .data-\[direction\=vertical\]\:before\:left-0[data-direction="vertical"]
@@ -215,12 +214,12 @@
   .data-\[vaul-drawer-direction\=bottom\]\:before\:rounded-b-none[data-vaul-drawer-direction="bottom"]
 )::before,
 :where(.data-band\:before\:opacity-100[data-band])::before,
-:where(.data-drop-before\:before\:-start-space-1[data-drop-before])::before,
+:where(.data-drop-before\:before\:-start-1[data-drop-before])::before,
 :where(.data-drop-before\:before\:absolute[data-drop-before])::before,
 :where(.data-drop-before\:before\:bg-tx[data-drop-before])::before,
-:where(.data-drop-before\:before\:inset-y-space-1[data-drop-before])::before,
+:where(.data-drop-before\:before\:inset-y-1[data-drop-before])::before,
 :where(.data-drop-before\:before\:rounded-pill[data-drop-before])::before,
-:where(.data-drop-before\:before\:w-space-1[data-drop-before])::before,
+:where(.data-drop-before\:before\:w-1[data-drop-before])::before,
 :where(.data-drop-before\:before\:z-4[data-drop-before])::before,
 :where(.data-expanded\:before\:hidden[data-expanded])::before,
 :where(
@@ -380,7 +379,7 @@
 :where(.after\:content-rest)::after,
 :where(.after\:h-px)::after,
 :where(.after\:inset-0)::after,
-:where(.after\:inset-x-elevated-pad)::after,
+:where(.after\:inset-x-inset)::after,
 :where(.after\:inset-y-0)::after,
 :where(.after\:left-1\/2)::after,
 :where(.after\:left-split-grip-at)::after,
@@ -388,13 +387,13 @@
 :where(.after\:rounded-inherit)::after,
 :where(.after\:rounded-sm)::after,
 :where(.after\:text-transparent)::after,
-:where(.after\:w-space-1)::after,
-:where(.after\:w-space-3)::after,
+:where(.after\:w-1)::after,
+:where(.after\:w-3)::after,
 :where(
   .data-\[direction\=vertical\]\:after\:-translate-y-1\/2[data-direction="vertical"]
 )::after,
 :where(
-  .data-\[direction\=vertical\]\:after\:h-space-1[data-direction="vertical"]
+  .data-\[direction\=vertical\]\:after\:h-1[data-direction="vertical"]
 )::after,
 :where(
   .data-\[direction\=vertical\]\:after\:left-0[data-direction="vertical"]
@@ -405,12 +404,12 @@
 :where(
   .data-\[direction\=vertical\]\:after\:w-full[data-direction="vertical"]
 )::after,
-:where(.data-drop-after\:after\:-end-space-1[data-drop-after])::after,
+:where(.data-drop-after\:after\:-end-1[data-drop-after])::after,
 :where(.data-drop-after\:after\:absolute[data-drop-after])::after,
 :where(.data-drop-after\:after\:bg-tx[data-drop-after])::after,
-:where(.data-drop-after\:after\:inset-y-space-1[data-drop-after])::after,
+:where(.data-drop-after\:after\:inset-y-1[data-drop-after])::after,
 :where(.data-drop-after\:after\:rounded-pill[data-drop-after])::after,
-:where(.data-drop-after\:after\:w-space-1[data-drop-after])::after,
+:where(.data-drop-after\:after\:w-1[data-drop-after])::after,
 :where(.data-drop-after\:after\:z-4[data-drop-after])::after,
 :where(.data-expanded\:after\:left-px[data-expanded])::after,
 :where(.data-expanded\:after\:translate-x-0[data-expanded])::after,

@@ -4,7 +4,7 @@ import { withSuperCorners } from "tailwind-super-corners/tw-merge";
 import { createTV } from "tailwind-variants/lite";
 import theme from "./tokens/theme.css?raw";
 
-/** The keys a namespace of the token theme holds (`--spacing-space-3` → `space-3`). */
+/** The keys a namespace of the token theme holds (`12px` → `items`). */
 const keys = (ns: string): string[] =>
   [...theme.matchAll(new RegExp(`^\\s*--${ns}-([a-z0-9-]+):`, "gmu"))].map(
     ([, key]) => key
@@ -41,8 +41,8 @@ const arbitrary = [validators.isArbitraryVariable, validators.isArbitraryValue];
 /**
  * tailwind-merge keeps the later of two classes that set the same thing, so
  * it has to know what each of the theme's names sets. Read from the theme
- * itself: a key it did not know would be kept beside its rival (`p-space-3`
- * and `p-space-1` both, the order in the stylesheet deciding), and a name it
+ * itself: a key it did not know would be kept beside its rival (`p-groups`
+ * and `p-inside` both, the order in the stylesheet deciding), and a name it
  * misread would drop a class (`type-label` read as a colour drops the colour
  * beside it; `text-sm` too). `text-<role>` is a font size, as the
  * role it sets is.
@@ -101,7 +101,12 @@ const twMergeConfig = {
       rounded: ["rounded-inherit"],
       "glass-row": ["glass-row"],
       "font-family": ["font-family-inherit"],
-      gap: ["gap-inherit"],
+      gap: ["gap-inherit", "mark-inside"],
+      p: ["p-rows"],
+      // The inset ladder (theme.css): a later step replaces an earlier one,
+      // and a row on its surface's inset sets its own width and sides.
+      "steps-in": [{ "steps-in": ["", "page", "float"] }],
+      "row-inset": ["row-inset"],
       pe: ["pe-to-measure"],
       "color-scheme": ["scheme-inherit"],
       "max-h": ["max-h-inherit"],
@@ -124,7 +129,6 @@ const twMergeConfig = {
       // Recipes: each sets its own custom properties.
       "pane-tab-pads": ["pane-tab-pads"],
       "divider-chevron": ["divider-chevron"],
-      "turn-pad": ["turn-pad"],
       // tailwind-merge's `break` group holds `break-words`, which Tailwind 4
       // writes as overflow-wrap: word-break's value is a group of its own.
       "word-break-word": ["break-word"],
@@ -168,6 +172,7 @@ const twMergeConfig = {
       // A glass row says its own corner and pad to tailwind-super-corners
       // (design.css `glass-row`), so it replaces a recipe's corner and pad.
       "glass-row": ["rounded", "p"] as const,
+      "row-inset": ["w", "mx", "ms", "me", "px", "ps", "pe"] as const,
       "type-role": [...fontResets],
       "font-shorthand": [...fontResets],
     },
@@ -182,6 +187,8 @@ const twMergeConfig = {
  */
 const twMerge = extendTailwindMerge<
   | "glass-row"
+  | "steps-in"
+  | "row-inset"
   | "animation-duration"
   | "animation-delay"
   | "type-role"
@@ -201,7 +208,6 @@ const twMerge = extendTailwindMerge<
   | "head-fade-scroller"
   | "pane-tab-pads"
   | "divider-chevron"
-  | "turn-pad"
   | "word-break-word"
   | "animation-play-state"
   | "inks-strong"

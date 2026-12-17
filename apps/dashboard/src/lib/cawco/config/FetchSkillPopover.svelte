@@ -200,14 +200,12 @@
   <Popover.Content
     align="end"
     customAnchor={parked.fromRow}
-    gap="form"
-    pad="form"
     width="panel"
     bind:ref={seat.surface}
   >
     <form
       data-fetch-skill
-      class="flex flex-col gap-space-3"
+      class="flex flex-col gap-groups"
       onsubmit={(event) => {
         event.preventDefault();
         if (ready && !busy) {
@@ -285,18 +283,17 @@
       {#if choices.length > 0}
         <div
           data-slot="choices"
-          class="flex flex-col max-h-52 overflow-y-auto"
+          class="-mx-inset flex flex-col max-h-52 overflow-y-auto"
           transition:unfold
         >
-          <span data-slot="note" class="type-meta text-tx-2"
+          <span data-slot="note" class="px-inset type-meta text-tx-2"
             >{words.severalSkills}</span
           >
           {#each choices as choice (choice)}
             <button
               data-slot="choice"
               class={menuItemVariants({
-                class:
-                  "select-none px-space-3 text-start type-code text-tx focus-inset",
+                class: "select-none text-start type-code text-tx focus-inset",
               })}
               data-menu-item
               disabled={busy}

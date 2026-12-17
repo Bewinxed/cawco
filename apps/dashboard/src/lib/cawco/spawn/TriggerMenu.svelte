@@ -42,7 +42,6 @@
   {onchange}
   {open}
   hovered="data-active"
-  pad="snug"
   rows="[data-fh]"
   takeFocus={false}
   width={300}
@@ -53,7 +52,7 @@
       data-slot="row"
       class={menuItemVariants({
         class:
-          "select-none press-tint relative flex h-control-md w-full items-center gap-space-3 px-space-2 text-start text-tx",
+          "select-none press-tint relative flex h-control-md items-center gap-items text-start text-tx",
       })}
       data-active={at === index || undefined}
       data-fh="1"
@@ -83,7 +82,7 @@
     </button>
   {/each}
   {#if items.length === 0}
-    <div class="type-meta px-space-2 py-space-3 text-tx-2">
+    <div class="type-meta px-inset py-items text-tx-2">
       {spawnWords.form.noMatches}
     </div>
   {/if}

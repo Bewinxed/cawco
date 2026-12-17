@@ -32,10 +32,10 @@
    *
    * `pad`, its callers' looks: standing in a pane, a pane's own side pads;
    * standing where a transcript's first row would, the transcript's start
-   * edge (--spacing-space-6, --spacing-space-4 under the desk line).
+   * edge (24px, 16px under the desk line).
    */
   const emptyStateVariants = tv({
-    base: "py-space-6 text-start",
+    base: "py-groups text-start",
     variants: {
       look: {
         // At its room's top-start whatever the room's own alignment; the
@@ -44,11 +44,11 @@
         scene: "me-auto w-full min-w-0 self-start justify-self-start",
         lead: "lead-grid lead-hang",
         inline:
-          "mark-line flex flex-row flex-wrap items-center gap-x-space-2 gap-y-space-1 py-0",
+          "mark-line flex flex-row flex-wrap items-center gap-x-items gap-y-inside py-0",
       },
       pad: {
-        pane: "px-space-6",
-        transcript: "px-space-6 max-desk:px-space-4",
+        pane: "px-inset",
+        transcript: "px-inset",
       },
     },
   });
@@ -59,11 +59,11 @@
    * starters, a composer).
    */
   const emptyActionVariants = tv({
-    base: "flex flex-wrap items-center gap-space-2",
+    base: "flex flex-wrap items-center gap-items",
     variants: {
       look: {
-        scene: "mt-space-2",
-        lead: "mt-space-4",
+        scene: "mt-items",
+        lead: "mt-groups",
         inline: "flex-none",
       },
       actionWidth: {
@@ -400,13 +400,13 @@
     <!-- One reading measure: the figure centred over it, the words and the
          ways on its start edge. -->
     <div
-      class="grid w-full max-w-ch-60 justify-items-start gap-space-2"
+      class="grid w-full max-w-ch-60 justify-items-start gap-items"
       data-slot="empty-measure"
     >
       <!-- The figure, Caw beside it on its ground line where he has a part;
            never wider than the measure. -->
       <div
-        class="mb-space-2 flex max-w-full items-end gap-space-3 justify-self-center"
+        class="mb-items flex max-w-full items-end gap-items justify-self-center"
         data-slot="empty-figure"
       >
         <div class="min-w-0"><EmptyFigure svg={figureOf(scene)} /></div>
@@ -485,7 +485,7 @@
       </p>
       {#if line}
         <p
-          class="mt-space-2 max-w-ch-60 type-body text-tx-2 text-pretty wrap-anywhere [&_code]:type-label"
+          class="mt-items max-w-ch-60 type-body text-tx-2 text-pretty wrap-anywhere [&_code]:type-label"
           data-slot="empty-line"
         >
           {@render why()}

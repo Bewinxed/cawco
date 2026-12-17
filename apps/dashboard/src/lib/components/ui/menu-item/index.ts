@@ -17,11 +17,10 @@ import { tv } from "#lib/utils.js";
  * floor of `c-menu-item-h`: 32px under a fine pointer, 44px under a finger
  * (the token's coarse mode; The 44 Touch Rule: "Menu items and nav rows are
  * 44px tall on touch). A mark box (design.css `mark-box`) at that height:
- * its words stand centred on their capitals with the same room at their
- * sides, and its mark stands on their first line when they wrap. A row
+ * its words stand centred on their capitals, and its mark stands on their
+ * first line when they wrap. A row
  * with no mark that lines up under those that have one (`data-inset`)
- * starts its words where theirs start: the side room, the mark's cap-wide
- * footprint and the room beside it.
+ * starts its words where theirs start (`row-inset-marked`).
  *
  * Every row also carries `data-menu-item`: the surface's one highlight
  * (components/ui/highlight) finds its rows by it, and a menu's quicker tick
@@ -40,6 +39,17 @@ export { markMenuEnds } from "./ends.js";
 
 export const menuItemVariants = tv({
   base: "data-menu-first:sc-t-concentric-xs data-menu-last:sc-b-concentric-xs mark-box min-h-control-sm [border-radius:var(--radius-xs)] mark-h-control-sm transition-control coarse:min-h-control-lg coarse:mark-h-control-lg [&>:where(svg,.icon-swap):first-child]:text-tx-2",
+  variants: {
+    /** `row`, a row of the surface's list: it runs to the surface's edges,
+        its words on the surface's inset and its fill a notch in
+        (`row-inset`), a row under marked ones starting where their words do.
+        `tile`, a square choice in a grid the caller insets. */
+    shape: {
+      row: "row-inset mark-inside data-inset:row-inset-marked",
+      tile: "size-control-sm justify-center p-0 coarse:size-control-lg",
+    },
+  },
+  defaultVariants: { shape: "row" },
 });
 
 /**
@@ -47,11 +57,11 @@ export const menuItemVariants = tv({
  * heading, the command list's group heading): never read as one of its
  * options, so the meta role in muted ink, set apart from the rows under it
  * (HIG, Menus: a section's title is set apart from its items), its words on
- * the items' own text edge (`--menu-text`, at a finger's height
- * `--menu-text-coarse`), so it stands over them and not among them. The
+ * the items' own text edge (the surface's inset), so it stands over them
+ * and not among them. The
  * room above it parts it from the section before; the room under it is the
  * smaller, so it belongs to the rows it names.
  */
 export const menuHeadingVariants = tv({
-  base: "px-menu-text pt-space-2 pb-space-1 type-meta text-tx-2 coarse:px-menu-text-coarse",
+  base: "px-inset pt-items pb-inside type-meta text-tx-2",
 });

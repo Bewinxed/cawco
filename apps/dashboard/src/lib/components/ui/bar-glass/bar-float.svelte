@@ -42,8 +42,8 @@
 
 <HeadFade band="var(--spacing-bar-float)" {tint} />
 <!-- Its glass stands as far from the surface's top as from its sides
-     (theme.css `bar-inset` each way, the glass's foot on the bar's, the
-     row `bar-float` tall), so a capsule in a
+     (`items` each way, the glass's foot on the bar's, the row
+     `bar-float` tall), so a capsule in a
      rounded corner sits even in it (the owner's pin 42 on the screen
      frame's More: "this button seems to be misaligned").
      With a centre, leading and trailing share the room either side of it
@@ -57,7 +57,7 @@
 <div
   data-slot="bar"
   class={[
-    "pointer-events-none absolute inset-x-0 top-0 z-2 grid h-bar-float items-start gap-items px-bar-inset pt-bar-inset [&_[data-slot=tools]]:pointer-events-auto",
+    "pointer-events-none absolute inset-x-0 top-0 z-2 grid h-bar-float items-start gap-items px-items pt-items [&_[data-slot=tools]]:pointer-events-auto",
     center
       ? "grid-cols-[minmax(0,1fr)_auto_minmax(max-content,1fr)]"
       : "grid-cols-[minmax(0,1fr)_auto]",

@@ -3,6 +3,6 @@
 
 <style>
   .planted {
-    --radius-planted-inner: calc(var(--radius-lg) - var(--spacing-space-2));
+    --radius-planted-inner: calc(var(--radius-lg) - var(--spacing-items));
   }
 </style>

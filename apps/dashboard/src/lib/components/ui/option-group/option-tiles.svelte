@@ -8,7 +8,7 @@
    *
    * `cols` across, `colsPhone` under the phone line (one a row by default:
    * stacked). With `wraps`, `cols` across where `cols` tiles hold the
-   * choice tile's least width (160px), else one a
+   * choice tile's least width (168px), else one a
    * row, so no tile stands alone under a row of others.
    *
    * The pick is the kit's selection pill (OptionGroup): it slides from the

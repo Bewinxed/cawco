@@ -156,23 +156,23 @@
   <Motion />
 {:else}
   <div
-    class={flowing ? "columns-2 gap-space-4" : "flex flex-col gap-space-4"}
+    class={flowing ? "columns-2 gap-groups" : "flex flex-col gap-groups"}
     {@attach readAll}
   >
     {#each foundation.shelves.filter((one) => one.names.length > 0) as shelf (shelf.title)}
       <div
         class={[
-          "flex flex-col gap-space-2",
-          flowing && "mb-space-4 break-inside-avoid",
+          "flex flex-col gap-items",
+          flowing && "mb-groups break-inside-avoid",
         ]}
       >
         {#if foundation.shelves.length > 1}
           <h4 class="text-tx-2 type-meta">{shelf.title}</h4>
         {/if}
         {#if shelf.kind === "colour"}
-          <ul class="flex flex-col gap-space-1">
+          <ul class="flex flex-col gap-inside">
             {#each shelf.names as name (name)}
-              <li class="flex min-w-0 items-center gap-space-2">
+              <li class="flex min-w-0 items-center gap-items">
                 <span
                   class={[
                     "size-5 flex-none rounded-xs",
@@ -185,9 +185,9 @@
             {/each}
           </ul>
         {:else if shelf.kind === "type"}
-          <ul class="flex flex-col gap-space-4">
+          <ul class="flex flex-col gap-groups">
             {#each shelf.names as name (name)}
-              <li class="flex items-baseline justify-between gap-space-6">
+              <li class="flex items-baseline justify-between gap-groups">
                 <span
                   class={[
                     "min-w-0 text-tx",
@@ -209,9 +209,9 @@
             {/each}
           </ul>
         {:else if shelf.kind === "face" || shelf.kind === "size" || shelf.kind === "leading" || shelf.kind === "tracking" || shelf.kind === "weight"}
-          <ul class="flex flex-col gap-space-3">
+          <ul class="flex flex-col gap-items">
             {#each shelf.names as name (name)}
-              <li class="flex min-w-0 flex-col gap-space-1">
+              <li class="flex min-w-0 flex-col gap-inside">
                 <span
                   class={[
                     "min-w-0 text-tx",
@@ -232,9 +232,9 @@
             {/each}
           </ul>
         {:else if shelf.kind === "space" || shelf.kind === "breakpoint"}
-          <ul class="flex flex-col gap-space-2">
+          <ul class="flex flex-col gap-items">
             {#each shelf.names as name (name)}
-              <li class="flex items-center gap-space-3">
+              <li class="flex items-center gap-items">
                 <span class="w-32 flex-none truncate type-meta">
                   {name === "--spacing" ? "unit" : short(name)}
                   <span class="text-tx-2 tabular-nums"
@@ -255,9 +255,9 @@
             {/each}
           </ul>
         {:else if shelf.kind === "measure"}
-          <ul class="flex flex-col gap-space-2">
+          <ul class="flex flex-col gap-items">
             {#each shelf.names as name (name)}
-              <li class="flex items-center gap-space-3">
+              <li class="flex items-center gap-items">
                 <span class="w-32 flex-none truncate type-meta">
                   {short(name)}
                   <span class="text-tx-2 tabular-nums"
@@ -274,10 +274,10 @@
             {/each}
           </ul>
         {:else if shelf.kind === "layer"}
-          <ul class="flex flex-col gap-space-2">
+          <ul class="flex flex-col gap-items">
             {#each shelf.names as name (name)}
               {@const z = Number.parseInt(readings.get(name) ?? "0", 10) || 0}
-              <li class="flex items-center gap-space-3">
+              <li class="flex items-center gap-items">
                 <span
                   class="w-32 flex-none truncate type-meta"
                   {@attach probe(shelf.kind, name)}
@@ -295,9 +295,9 @@
             {/each}
           </ul>
         {:else if shelf.kind === "radius" || shelf.kind === "shadow"}
-          <ul class="flex flex-wrap gap-space-4">
+          <ul class="flex flex-wrap gap-groups">
             {#each shelf.names as name (name)}
-              <li class="flex w-24 flex-col gap-space-2">
+              <li class="flex w-24 flex-col gap-items">
                 <span
                   class={[
                     "block size-16 ground-here",

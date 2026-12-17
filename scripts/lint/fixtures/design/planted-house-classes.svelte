@@ -8,7 +8,7 @@
 <a class="focus-visible:outline-2 focus-visible:outline-accent" href="/">x</a>
 <a class="focus-halo" href="/">x</a>
 <div class="flex gap-2 px-3"></div>
-<div class="flex gap-space-2 px-space-3"></div>
+<div class="flex gap-items px-items"></div>
 <IconChevronDown class="transition-[scale] group-aria-expanded:-scale-y-100" />
 <IconChevronDown class="transition-[rotate] group-aria-expanded:rotate-180" />
 <p class="text-sm leading-sm">x</p>
@@ -17,7 +17,7 @@
 <div class="concentric-in r-outer-sm">
   <span class="concentric-sm rounded-full"></span>
 </div>
-<div class="rounded-sm p-space-1">
+<div class="rounded-sm p-inside">
   <span class="sc-concentric-sm rounded-pill"></span>
 </div>
 <span class="text-red">Failed</span>
@@ -28,7 +28,7 @@
 <div class="border border-ui lift">x</div>
 <div class="inset-ring inset-ring-ui lift">x</div>
 <div class="border border-dashed border-tx-2 shadow-none">x</div>
-<div class="rounded-sm bg-bg-2 p-space-3">x</div>
+<div class="rounded-sm bg-bg-2 p-items">x</div>
 <div class="sticky top-0 ground-here">x</div>
 {#each [true] as open (open)}
   <div class={["flex", open && "bg-bg"]}>x</div>

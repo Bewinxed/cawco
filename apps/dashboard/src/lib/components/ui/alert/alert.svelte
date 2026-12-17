@@ -3,7 +3,7 @@
   import { tv } from "#lib/utils.js";
 
   /* A box on the lead grid (design.css `lead-grid`), one inset step
-     (`space-3`) round its ink on every side: its status glyph's tile in the
+     (`inset`) round its ink on every side: its status glyph's tile in the
      lead column, its title and its line from the text keyline, each its
      own run of words (`lead-words`), and its action under them at its
      bottom right (AlertAction). The tile spans the words' rows, so it
@@ -12,7 +12,7 @@
      cap top whether a line follows it or not, the notice's head
      (`lead-hang`, pin 27). */
   const alertVariants = tv({
-    base: "motion-safe:not-in-data-[slot=skeleton-of]:animate-fade-in motion-safe:anim-dur-fast group/alert lead-grid lead-hang lead-inset-space-3 relative w-full rounded-sm text-left type-body [&>:not([data-slot=alert-action],[data-slot=icon-tile])]:col-start-2 [&>[data-slot=icon-tile]]:row-span-2",
+    base: "motion-safe:not-in-data-[slot=skeleton-of]:animate-fade-in motion-safe:anim-dur-fast group/alert steps-in lead-grid lead-hang lead-inset-inset relative w-full rounded-sm text-left type-body [&>:not([data-slot=alert-action],[data-slot=icon-tile])]:col-start-2 [&>[data-slot=icon-tile]]:row-span-2",
     variants: {
       variant: {
         /* Every notice stands one step above the surface it is in (`lift`),

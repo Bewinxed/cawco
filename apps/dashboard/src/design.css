@@ -194,32 +194,27 @@
 
    The tokens theme.css declares (Tailwind's @theme writes each on :root and
    :host, so an initial value never shows): lengths, then numbers. */
-@property --spacing-space-1 {
+@property --spacing {
   syntax: "<length>";
   inherits: true;
   initial-value: 0px;
 }
-@property --spacing-space-2 {
+@property --spacing-inside {
   syntax: "<length>";
   inherits: true;
   initial-value: 0px;
 }
-@property --spacing-space-3 {
+@property --spacing-items {
   syntax: "<length>";
   inherits: true;
   initial-value: 0px;
 }
-@property --spacing-space-4 {
+@property --spacing-groups {
   syntax: "<length>";
   inherits: true;
   initial-value: 0px;
 }
-@property --spacing-space-6 {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 0px;
-}
-@property --spacing-space-8 {
+@property --spacing-sections {
   syntax: "<length>";
   inherits: true;
   initial-value: 0px;
@@ -230,11 +225,6 @@
   initial-value: 0px;
 }
 @property --spacing-measure {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 0px;
-}
-@property --spacing-tile-px {
   syntax: "<length>";
   inherits: true;
   initial-value: 0px;
@@ -409,13 +399,13 @@
     --nest-ink: var(--color-nest);
     --well-x: calc(var(--spacing) * 0.125);
     --composer-panel: calc(
-      var(--spacing) * 8.5 + var(--spacing-space-2) * 2 + 2px
+      var(--spacing) * 8.5 + var(--spacing-items) * 2 + 2px
     );
     --composer-w: min(
       calc(var(--spacing) * 180),
       calc(100% - var(--spacing) * 13)
     );
-    --tray-row: calc(var(--spacing-row-compact) + var(--spacing-space-2));
+    --tray-row: calc(var(--spacing-row-compact) + var(--spacing-items));
     /* The most of the composer's column a card over the conversation takes
        (theme.css `--spacing-recap-room`, `--spacing-ask-room`), and the most
        a pick's pictures take it to (`--spacing-pick-room`). */
@@ -423,7 +413,7 @@
     --pane-most: 0.6;
 
     /* Shared CSS/JS geometry for TreeMark's deck and motion/echo (paired with @property above). */
-    --deck-step: calc(var(--spacing-space-1) * 0.3125);
+    --deck-step: calc(var(--spacing) * 0.3125);
     --deck-shrink: 0.11;
     --echo-scale: 1.45;
 
@@ -433,7 +423,7 @@
 
   @media (pointer: coarse) {
     :root {
-      --tray-row: calc(var(--spacing) * 8.5 + var(--spacing-space-3));
+      --tray-row: calc(var(--spacing) * 8.5 + var(--spacing-items));
     }
   }
 
@@ -471,8 +461,8 @@
   @supports selector(::-webkit-scrollbar-button) and
     (not (font: -apple-system-body)) {
     :root:not([data-overlay-bars]) ::-webkit-scrollbar {
-      inline-size: var(--spacing-space-2);
-      block-size: var(--spacing-space-2);
+      inline-size: calc(var(--spacing) * 2);
+      block-size: calc(var(--spacing) * 2);
       background: transparent;
     }
     ::-webkit-scrollbar-corner {
@@ -481,7 +471,7 @@
     ::-webkit-scrollbar-thumb {
       min-inline-size: var(--spacing-control-md);
       min-block-size: var(--spacing-control-md);
-      border: calc(var(--spacing-space-1) / 2) solid transparent;
+      border: calc(var(--spacing) / 2) solid transparent;
       border-radius: var(--radius-pill);
       background: var(--color-ui-2) content-box;
     }
@@ -718,17 +708,17 @@
     background: transparent;
 
     &::-webkit-slider-runnable-track {
-      block-size: var(--spacing-space-1);
+      block-size: var(--spacing);
       border-radius: var(--radius-pill);
       background: var(--ground-down);
     }
     &::-moz-range-track {
-      block-size: var(--spacing-space-1);
+      block-size: var(--spacing);
       border-radius: var(--radius-pill);
       background: var(--ground-down);
     }
     &::-moz-range-progress {
-      block-size: var(--spacing-space-1);
+      block-size: var(--spacing);
       border-radius: var(--radius-pill);
       background: var(--color-accent);
     }
@@ -737,7 +727,7 @@
       inline-size: var(--spacing-icon-16);
       block-size: var(--spacing-icon-16);
       margin-block-start: calc(
-        (var(--spacing-space-1) - var(--spacing-icon-16)) / 2
+        (var(--spacing-inside) - var(--spacing-icon-16)) / 2
       );
       border: none;
       border-radius: var(--radius-pill);
@@ -1073,7 +1063,7 @@
    into the same rule after this one's, where it wins. */
 @utility pe-to-measure {
   padding-inline-end: max(
-    var(--spacing-space-3),
+    var(--spacing-items),
     calc(100% - var(--spacing-measure))
   );
 }
@@ -1102,8 +1092,8 @@
 }
 
 /* A row of items in one capsule of glass (BarGlass's, a player's row of
-   controls, MediaPlayer): its items `glass-pad` apart and inset, under a
-   finger space-4 apart. Its corners are tailwind-super-corners' (the
+   controls, MediaPlayer): its items `inside` apart and inset, under a
+   finger `groups` apart. Its corners are tailwind-super-corners' (the
    owner's pick 2026-11-24, "use this for all"; the design-system-audit
    page's "super-corners, ends marked"): the capsule tells the library its
    corner and its pad as a `rounded-*` and a `p-*` tell it, the corner as
@@ -1111,14 +1101,14 @@
    box with a small corner beside it scales to nothing; it draws a pill.
    Each item takes its corners by where it stands (`glass-at`). */
 @utility glass-row {
-  @apply rounded-(--glass-round) p-glass-pad hit-gap-x-glass-pad;
+  @apply rounded-(--glass-round) p-inside hit-gap-x-inside;
   display: flex;
   align-items: center;
-  gap: var(--spacing-glass-pad);
+  gap: var(--spacing-inside);
   border-radius: var(--radius-pill);
   @variant coarse {
-    gap: var(--spacing-space-4);
-    --hit-gap-x: var(--spacing-space-4);
+    gap: var(--spacing-groups);
+    --hit-gap-x: var(--spacing-groups);
   }
   /* A glass holding one item is that item: no inset, the item the glass's
      whole box, so its hover, press and focus fill the glass as a glass
@@ -1383,7 +1373,7 @@
   translate: --value([*]);
 }
 @utility clip-margin-* {
-  overflow-clip-margin: --value(--spacing-*, [*]);
+  overflow-clip-margin: calc(var(--spacing) * --value(number));
 }
 @utility anchor-none {
   overflow-anchor: none;
@@ -1392,7 +1382,7 @@
    inside its `head-fade-scope`: the head comes in over the first
    `--head-fade-run` of its scroll. */
 @utility head-fade-scroller {
-  --head-fade-run: var(--spacing-space-6);
+  --head-fade-run: calc(var(--spacing) * 6);
 }
 
 /* ---- What a converted component said that Tailwind has no utility for,
@@ -1415,7 +1405,7 @@
   mask-image: linear-gradient(
     to right,
     var(--color-tx)
-      calc(100% - var(--spacing-control-xs) - var(--spacing-space-4)),
+      calc(100% - var(--spacing-control-xs) - var(--spacing-groups)),
     transparent calc(100% - var(--spacing-control-xs))
   );
 }
@@ -1437,8 +1427,8 @@
 /* A tool's markdown (ToolProse): its blocks a step closer than a reply's,
    on the house prose's rhythm (typography.config.ts `--prose-gap`). */
 @utility prose-close {
-  --prose-gap: var(--spacing-space-2);
-  --prose-heading-gap: var(--spacing-space-2);
+  --prose-gap: var(--spacing-items);
+  --prose-heading-gap: var(--spacing-items);
 }
 
 /* Rendered markdown that keeps the type of the text it stands in: prose-sm
@@ -1453,8 +1443,8 @@
     font-size: inherit;
     line-height: inherit;
     color: inherit;
-    --prose-gap: var(--spacing-space-1);
-    --prose-heading-gap: var(--spacing-space-1);
+    --prose-gap: var(--spacing-inside);
+    --prose-heading-gap: var(--spacing-inside);
   }
   & p,
   & ul,
@@ -1463,7 +1453,7 @@
   }
   & ul,
   & ol {
-    padding-inline-start: var(--spacing-space-4);
+    padding-inline-start: var(--spacing-groups);
   }
   & strong {
     color: var(--color-tx);
@@ -1558,7 +1548,7 @@
   padding: var(--chip-room);
   &:not(:has(> svg, > [data-slot="live-dot"], > [data-slot="agent-mark"])) {
     padding-block: 0;
-    padding-inline: var(--spacing-space-1);
+    padding-inline: var(--spacing-inside);
   }
 }
 @utility chip-lead {
@@ -1585,7 +1575,7 @@
   }
 }
 @utility chip-trail {
-  @apply chip-section flex items-center justify-center gap-space-1 rounded-e-xs;
+  @apply chip-section flex items-center justify-center gap-inside rounded-e-xs;
 }
 
 /* Cards of mixed heights in lanes (ui/bento): CSS Grid Lanes, each card
@@ -1605,7 +1595,7 @@
   display: grid-lanes;
   grid-template-columns: var(--grid-template-columns);
   align-items: start;
-  gap: var(--spacing-space-3);
+  gap: var(--spacing-items);
   &[data-pairs] > [data-wide] {
     grid-column: span 2;
   }
@@ -1657,6 +1647,7 @@
 }
 @utility fade-len-* {
   --fade-len: --value(--spacing-*, [*]);
+  --fade-len: calc(var(--spacing) * --value(number));
 }
 /* A hit area reaching past a bordered box's edge by its border (theme.css
    `--border-w`), so a neighbour's area starts where the border ends. */
@@ -1743,19 +1734,14 @@
    and the foot's row both stand at `--column-w`, this one width, so their
    edges are one. */
 @utility decision-page-insets {
-  --page-in: var(--spacing-space-6);
-  --card-in: var(--spacing-space-4);
+  --page-in: calc(var(--spacing) * 4);
+  --card-in: calc(var(--spacing) * 3);
   --bleed: calc(var(--page-in) + var(--card-in));
   --page-w: calc(var(--spacing) * 337);
   --column-w: var(--page-w);
 
   &:has([data-fills]) {
     --column-w: none;
-  }
-
-  @media (pointer: coarse) {
-    --page-in: var(--spacing-space-4);
-    --card-in: var(--spacing-space-4);
   }
 }
 /* The page the window's height: its cards scrolling in the first row, its
@@ -1866,7 +1852,7 @@
   background-image: repeating-linear-gradient(
     -45deg,
     var(--color-ui-2) 0 1px,
-    var(--ring-ground, var(--ground)) 1px var(--spacing-space-1)
+    var(--ring-ground, var(--ground)) 1px var(--spacing)
   );
 }
 
@@ -1875,16 +1861,16 @@
 }
 /* ---- The transcript's columns. Every row kind lays out on these four
    edges, measured from the row's own inline start: the rail, the glyph cell
-   a space-3 past it, the cell (tx-w-glyph), and the text column a space-2
+   an item's room past it, the cell (tx-w-glyph), and the text column an item's room
    past the cell. The rail stands on the prose's own left edge, where
    avatars and prose stand (0), at every width. An inner transcript (a
    delegate's, a subagent's) starts at its parent's text column and repeats
    them, so every level of nesting steps in by exactly one text column. */
 @utility tx-columns {
   --x-rail: 0px;
-  --x-glyph: calc(var(--x-rail) + var(--spacing-space-3));
+  --x-glyph: calc(var(--x-rail) + var(--spacing-items));
   --w-glyph: var(--spacing-icon-16);
-  --x-text: calc(var(--x-glyph) + var(--w-glyph) + var(--spacing-space-2));
+  --x-text: calc(var(--x-glyph) + var(--w-glyph) + var(--spacing-items));
   /* How far a hung body sits from the rail row's content edge (the glyph
      column): the text column, relative. */
   --x-hang: calc(var(--x-text) - var(--x-glyph));
@@ -1896,7 +1882,7 @@
    cell, then the row's words at the text column; a disclosure chevron
    trails the words. Everything the head owns hangs at the text column. */
 @utility rail-row {
-  margin-block-start: var(--rail-gap, var(--spacing-space-4));
+  margin-block-start: var(--rail-gap, var(--spacing-groups));
   margin-inline-start: var(--x-rail);
   padding-inline-start: calc(var(--x-glyph) - var(--x-rail));
   background: var(
@@ -1929,14 +1915,14 @@
 @utility edge-mask-top {
   mask-image: linear-gradient(
     to bottom,
-    var(--color-tx) calc(var(--spacing-space-2) + env(safe-area-inset-top)),
+    var(--color-tx) calc(var(--spacing) * 2 + env(safe-area-inset-top)),
     transparent 0
   );
 }
 @utility edge-mask-bottom {
   mask-image: linear-gradient(
     to top,
-    var(--color-tx) calc(var(--spacing-space-2) + env(safe-area-inset-bottom)),
+    var(--color-tx) calc(var(--spacing) * 2 + env(safe-area-inset-bottom)),
     transparent 0
   );
 }
@@ -1987,7 +1973,7 @@
     overflow: hidden auto;
     scroll-snap-type: y mandatory;
     /* The row gap, so a snapped row's neighbour shows none of itself. */
-    scroll-padding: var(--spacing-space-1);
+    scroll-padding: var(--spacing-inside);
   }
   & [data-slot="pick-row"] {
     scroll-snap-align: start;
@@ -2063,15 +2049,6 @@
     filter var(--chev-dur) var(--chev-ease),
     rotate var(--duration-base) var(--ease-in-out);
 }
-/* A turn's pad (the transcript skeleton's reader well), a step down at the
-   narrow breakpoint. */
-@utility turn-pad {
-  --pad: var(--spacing-space-3);
-
-  @media (width < --theme(--breakpoint-desk)) {
-    --pad: var(--spacing-space-2);
-  }
-}
 /* A clip path, from a custom property on the element
    (`clip-path-(--fold-clip)`). */
 @utility clip-path-* {
@@ -2127,7 +2104,7 @@
 
 /* A box standing on the screen's bottom (`data-safe-bottom`, base layer)
    pads its foot by a spacing step and the screen's bottom inset, so what it
-   holds stands clear of the home indicator: `pb-safe-space-3`. */
+   holds stands clear of the home indicator: `pb-safe-inset`. */
 @utility pb-safe-* {
   padding-block-end: calc(--value(--spacing-*) + var(--safe-bottom));
 }
@@ -2136,7 +2113,7 @@
    room on a phone held sideways), on a surface that stands on the screen's
    sides: a sheet, a drawer or a dialog says `safe-sides`, sets to 0px the
    side it does not reach, and what it holds pads by them: `px-safe` the
-   insets alone, `px-safe-space-4` a spacing step and the insets. The
+   insets alone, `px-safe-inset` a spacing step and the insets. The
    surface itself runs to the screen's edge. Physical sides, as the insets
    are. Handed down, so a head laid over the surface pads by the same. */
 @utility safe-sides {
@@ -2256,12 +2233,12 @@
 }
 /* A fill that comes up out of its top edge over a run: the head tint's own
    curve taken out of the whole, so the app keeps one progressive fade
-   (`mask-top-dissolve-space-2`). */
+   (`mask-top-dissolve-2`). */
 @utility mask-top-dissolve-* {
   mask-image:
     var(--head-tint-mask), linear-gradient(var(--color-tx), var(--color-tx));
   mask-size:
-    100% --value(--spacing-*),
+    100% calc(var(--spacing) * --value(number)),
     100% 100%;
   mask-repeat: no-repeat;
   mask-composite: exclude;
@@ -2704,7 +2681,7 @@
 @keyframes ns-in {
   from {
     opacity: 0;
-    transform: translateY(var(--spacing-space-2));
+    transform: translateY(var(--spacing-rise));
   }
   to {
     opacity: 1;
@@ -2723,7 +2700,7 @@
 @keyframes ns-panel {
   from {
     opacity: 0;
-    transform: translateY(var(--spacing-space-2));
+    transform: translateY(var(--spacing-rise));
   }
   to {
     opacity: 1;
@@ -2740,7 +2717,7 @@
   from {
     opacity: 0;
     scale: var(--pop-scale);
-    translate: 0 calc(-1 * var(--spacing-space-2));
+    translate: 0 calc(-1 * var(--spacing-rise));
   }
 }
 @keyframes wave-draw {
@@ -2791,7 +2768,7 @@
 @keyframes ns-in-r {
   from {
     opacity: 0;
-    transform: translateX(var(--spacing-space-2));
+    transform: translateX(var(--spacing-rise));
   }
   to {
     opacity: 1;
@@ -2801,7 +2778,7 @@
 @keyframes ns-in-l {
   from {
     opacity: 0;
-    transform: translateX(calc(-1 * var(--spacing-space-2)));
+    transform: translateX(calc(-1 * var(--spacing-rise)));
   }
   to {
     opacity: 1;
@@ -2811,20 +2788,20 @@
 @keyframes ns-out-l {
   to {
     opacity: 0;
-    transform: translateX(calc(-1 * var(--spacing-space-2)));
+    transform: translateX(calc(-1 * var(--spacing-rise)));
   }
 }
 @keyframes ns-out-r {
   to {
     opacity: 0;
-    transform: translateX(var(--spacing-space-2));
+    transform: translateX(var(--spacing-rise));
   }
 }
 /* The rail's travelling label (motion/Rail) settling in as it re-labels. */
 @keyframes rail-label-in {
   from {
     opacity: 0;
-    transform: translateY(var(--spacing-space-2));
+    transform: translateY(var(--spacing-rise));
   }
 }
 
@@ -3010,7 +2987,7 @@
 }
 @utility pointer-area {
   @apply touch-area;
-  --hit-size: var(--spacing-space-6);
+  --hit-size: calc(var(--spacing) * 6);
 }
 
 /* The mark line (DESIGN.md, The Mark Line Rule): a mark and the words set
@@ -3161,19 +3138,12 @@
 @utility max-w-block-room {
   max-inline-size: var(--block-room, 100cqi);
 }
-/* A reply's Preview frame: its padding. */
 /* A conversation's scroller: what covers its foot (`--foot-cover`, set by
    the transcript: the composer's clearance, the dock's lines and the ask
    risen past the composer) is its scroll padding, so whatever is brought
    into view in it stops above the composer, never under it. */
 @utility scroll-foot-cover {
   scroll-padding-block-end: var(--foot-cover);
-}
-@utility preview-frame {
-  padding: var(--spacing-preview-frame);
-  /* Told to tailwind-super-corners as a `p-*` tells it, so a well in the
-     frame takes the frame's corner less this (`sc-concentric-*`). */
-  --sc-gap: var(--spacing-preview-frame);
 }
 /* A box whose sides take a spacing step of their own in place of the even
    room's (`--mark-px`): an option tile, padded alike on every side (the
@@ -3257,7 +3227,7 @@
    - Keylines. The box's content edge (`--lead-inset`, its padding), then
      the lead column (`--spacing-lead`, 24px), whose centre every leading
      mark stands on: a tile or an avatar fills it, a bare glyph centres in
-     it. Then the gutter (`space-3`) and the text keyline, where every line
+     it. Then the gutter (`items`) and the text keyline, where every line
      of words starts. Trailing badges and controls end on the content edge.
      Adjacent boxes on the same inset share all four.
    - One axis. The first line of the words is the row's axis: the leading
@@ -3293,7 +3263,7 @@
   display: grid;
   grid-template-columns: var(--spacing-lead) minmax(0, 1fr);
   grid-auto-columns: auto;
-  column-gap: var(--spacing-space-3);
+  column-gap: var(--spacing-items);
   padding: var(--lead-inset, 0px);
 }
 @utility lead-inset-* {
@@ -3707,7 +3677,7 @@
       var(--ground-down) 0 25%,
       var(--ground-up) 0 50%
     )
-    0 0 / var(--spacing-space-2) var(--spacing-space-2);
+    0 0 / calc(var(--spacing) * 2) calc(var(--spacing) * 2);
 }
 
 /* Instant press feedback (DESIGN.md: "a compact control scale to 0.97 on
@@ -3837,7 +3807,7 @@
    the page's style and layout every frame, at rest too. A list that fits
    has no run and no fade. */
 @utility scroll-edge-foot {
-  --foot-run-len: var(--spacing-space-6);
+  --foot-run-len: calc(var(--spacing) * 6);
   mask-image: linear-gradient(
     to top,
     transparent,
@@ -3899,24 +3869,24 @@
 @utility kit-tree {
   /* The gap between the rows of a level, and between a parent and its
      first child; the gap between two rows at the root, the list's own. */
-  --line-gap: var(--spacing-space-1);
+  --line-gap: var(--spacing-inside);
   --line-root-gap: var(--line-gap);
   /* The depth-0 rows' glyph centre from a row's start: the column every
      level steps in from. */
   --line-root: calc(
-    var(--tree-inset, var(--spacing-space-2)) +
+    var(--tree-inset, var(--spacing-items)) +
       var(--tree-glyph, var(--mark-size, var(--spacing-icon-20))) / 2
   );
   /* A rail to the edge of the glyph one level in: a tree mark's step less
      half the mark, so a narrower glyph stands closer in. */
   --line-arm: var(
     --tree-arm,
-    calc(var(--spacing-space-6) - var(--mark-size, var(--spacing-icon-20)) / 2)
+    calc(var(--spacing) * 6 - var(--mark-size, var(--spacing-icon-20)) / 2)
   );
   /* The air the line keeps from every glyph it leaves or reaches: under a
      parent's glyph before its rail starts, and before a child's glyph where
      its tick ends. */
-  --line-air: var(--tree-air, var(--spacing-space-1));
+  --line-air: var(--tree-air, var(--spacing-inside));
   /* Glyph centre to glyph centre, one level in. */
   --line-step: calc(
     var(--line-arm) +
@@ -3954,7 +3924,7 @@
    notch from the surface's edge, rows touching), its mark as square as its
    line (`mark-room`), and its slide while drawn away. */
 @utility session-row-row {
-  @apply session-row-hit row-inset flex flex-auto items-center gap-inside min-w-0 min-h-control-sm coarse:min-h-control-lg py-space-1 text-inherit no-underline rounded-inherit group-data-compact/session-row:py-0 group-data-swiping/session-row:translate-x-(--swipe-x) group-not-data-swiping/session-row:transition-control-slide;
+  @apply session-row-hit row-inset flex flex-auto items-center gap-inside min-w-0 min-h-control-sm coarse:min-h-control-lg py-inside text-inherit no-underline rounded-inherit group-data-compact/session-row:py-0 group-data-swiping/session-row:translate-x-(--swipe-x) group-not-data-swiping/session-row:transition-control-slide;
   & > .tree-mark {
     @apply mark-room;
   }
@@ -3967,14 +3937,14 @@
   --words-room: max(
     0px,
     calc(
-      var(--action-end) + var(--action-size) + var(--spacing-space-1) -
+      var(--action-end) + var(--action-size) + var(--spacing-inside) -
         var(--row-end) - var(--trail-w, 0px) - var(--end-gap)
     )
   );
   --words-room-2: max(
     0px,
     calc(
-      var(--action-end) + 2 * var(--action-size) + 2 * var(--spacing-space-1) -
+      var(--action-end) + 2 * var(--action-size) + 2 * var(--spacing-inside) -
         var(--row-end) - var(--trail-w, 0px) - var(--end-gap)
     )
   );
@@ -3982,23 +3952,23 @@
 /* The title's line, trimmed by the words; a context row's in muted ink,
    unless it stopped at its account's limit (its failure ink, on the row). */
 @utility session-row-title {
-  @apply block min-h-space-4 content-center min-w-0 overflow-clip text-ellipsis whitespace-nowrap;
+  @apply block min-h-4 content-center min-w-0 overflow-clip text-ellipsis whitespace-nowrap;
   &:not([data-stopped]) {
     @apply group-data-context/session-row:group-not-data-current/session-row:text-tx-2;
   }
 }
 /* The line under the title on a two-line row. */
 @utility session-row-line {
-  @apply mark-text block min-h-space-4 content-center min-w-0 overflow-clip text-ellipsis whitespace-nowrap type-meta text-tx-2;
+  @apply mark-text block min-h-4 content-center min-w-0 overflow-clip text-ellipsis whitespace-nowrap type-meta text-tx-2;
 }
 /* The trailing column, stepping out of sight while the row's acts stand
    in its place. */
 @utility session-row-end {
-  @apply flex flex-col min-w-0 flex-none items-end -ms-space-1 group-data-compact/session-row:ms-0 can-hover:group-hover/session-row:group-data-acts/session-row:invisible can-hover:group-focus-within/session-row:group-data-acts/session-row:invisible;
+  @apply flex flex-col min-w-0 flex-none items-end -ms-inside group-data-compact/session-row:ms-0 can-hover:group-hover/session-row:group-data-acts/session-row:invisible can-hover:group-focus-within/session-row:group-data-acts/session-row:invisible;
 }
 /* The age, on the title's line; in a tree, one right-aligned column. */
 @utility session-row-num {
-  @apply num mark-line flex items-center min-h-space-4 whitespace-nowrap type-meta text-tx-2 group-data-compact/session-row:justify-end group-data-compact/session-row:w-ch-3;
+  @apply num mark-line flex items-center min-h-4 whitespace-nowrap type-meta text-tx-2 group-data-compact/session-row:justify-end group-data-compact/session-row:w-ch-3;
 }
 
 /* A tree's mark: its box, its size and its level over the row. */
@@ -4074,16 +4044,16 @@
   --reach: var(--spacing-tree-mark-reach);
   --hit-max: var(
     --mark-hit-max,
-    calc(var(--spacing-space-1) + var(--spacing-space-1))
+    calc(var(--spacing-inside) + var(--spacing-inside))
   );
   --hit-foot: calc(
     -1 * min(var(--n) * var(--deck-step) + var(--reach), var(--hit-max))
   );
   --hit-stop-x: calc(
-    2 * (var(--mark-hit-gap, var(--spacing-space-2)) - var(--reach))
+    2 * (var(--mark-hit-gap, var(--spacing-items)) - var(--reach))
   );
   --hit-stop-y: calc(
-    2 * (var(--hit-max) - var(--spacing-space-1) / 2 - var(--reach))
+    2 * (var(--hit-max) - var(--spacing-inside) / 2 - var(--reach))
   );
 }
 
@@ -4094,7 +4064,7 @@
      column, whatever inset its own recipe keeps before it. */
   padding-inline-start: calc(
     var(--line-depth) * var(--line-step) + var(--line-root) -
-      var(--tree-inset, var(--spacing-space-2)) -
+      var(--tree-inset, var(--spacing-items)) -
       var(--tree-glyph, var(--mark-size, var(--spacing-icon-20))) / 2
   );
   &[data-line-depth="0"] {
@@ -4153,8 +4123,8 @@
 @utility kit-tree-files {
   --tree-y: calc(var(--spacing-row-compact) / 2);
   --tree-glyph: var(--spacing-icon-16);
-  --tree-arm: calc(var(--tree-glyph) / 2 + var(--spacing-space-2));
-  --tree-air: var(--tree-inset, var(--spacing-space-2));
+  --tree-arm: calc(var(--tree-glyph) / 2 + var(--spacing-items));
+  --tree-air: var(--tree-inset, var(--spacing-items));
   @variant coarse {
     --tree-y: calc(var(--spacing-control-lg) / 2);
   }
@@ -4321,9 +4291,7 @@
    - the composer's dock (Composer): an open layer (the plan, the tray's
      shelf, the list of what waits on the person) shows the layer's ground
      (`--layer-*`), and the list of what waits hides the minimized
-     question's bar (`--waiting-*`);
-   - a transcript's dock (Transcript): lines over the pills stand the pills
-     a step under them (`--pills-step`). */
+     question's bar (`--waiting-*`). */
 @layer components {
   [data-tree-mark] {
     --mark-press: 1;
@@ -4347,9 +4315,6 @@
     --waiting-fade:
       opacity var(--duration-base) var(--ease-out),
       visibility 0s linear var(--duration-base);
-  }
-  [data-slot="dock"]:has(> [data-slot="dock-lines"] > *) {
-    --pills-step: var(--spacing-space-2);
   }
   /* The parts that read them, where a utility cannot take a property's
      value from a variable. Unsaid, the bar's visibility is its parent's. */
@@ -4636,7 +4601,7 @@
 @keyframes rise-in {
   from {
     opacity: 0;
-    transform: translateY(var(--spacing-space-2));
+    transform: translateY(var(--spacing-rise));
   }
 }
 

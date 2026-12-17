@@ -33,8 +33,7 @@
     border-inline: 1px dashed var(--guide-key);
     background:
       linear-gradient(var(--guide-key), var(--guide-key))
-        calc(var(--spacing-lead) + var(--spacing-space-3)) 0 / 1px 100%
-        no-repeat,
+        calc(var(--spacing-lead) + var(--spacing-items)) 0 / 1px 100% no-repeat,
       linear-gradient(var(--guide-band), var(--guide-band)) 0 0 /
         var(--spacing-lead) 100% no-repeat,
       repeating-linear-gradient(

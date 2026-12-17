@@ -63,17 +63,17 @@
 {/snippet}
 
 <div
-  class="@container/shell relative min-h-(--frame-h) w-full contain-layout p-space-3"
+  class="@container/shell relative min-h-(--frame-h) w-full contain-layout p-inset"
   style:--frame-h={`${height}px`}
 >
   <div
     aria-hidden="true"
-    class="absolute inset-space-3 rounded-lg ground-here edge-flat"
+    class="absolute inset-inset rounded-lg ground-here edge-flat"
   ></div>
   <div
     class={[
       "absolute inset-x-0 flex justify-center",
-      atFoot ? "bottom-space-4" : "top-space-4",
+      atFoot ? "bottom-inset" : "top-inset",
     ]}
   >
     {@render tools()}

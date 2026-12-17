@@ -161,7 +161,7 @@
 </script>
 
 <div
-  class="flex min-w-0 items-center gap-space-1"
+  class="flex min-w-0 items-center gap-inside"
   data-tune-field={widthView.key}
 >
   <!-- One width of the house's: the kit's segmented pick across the row,
@@ -248,19 +248,18 @@
 
     <Popover.Content
       align="end"
-      gap="tight"
+      gap="items"
       height="capped"
       onpointerleave={clearPoints}
       overflow="scroll"
       ownWidth
-      pad="inset"
       side="bottom"
       style="--pop-w: var(--spacing-tune-stroke-picker-pop-w)"
       width="room"
     >
       {#if !widthDisabled}
         <form
-          class="mb-space-1 flex items-center gap-space-1 border-b border-ui pb-space-2"
+          class="mb-inside flex items-center gap-inside border-b border-ui pb-items"
           onsubmit={commitWidth}
         >
           <span class="flex-none type-meta text-tx-2">Width</span>
@@ -294,7 +293,7 @@
 
       {#if !colorDisabled}
         <form
-          class="mb-space-1 flex items-center gap-space-1 border-b border-ui pb-space-2"
+          class="mb-inside flex items-center gap-inside border-b border-ui pb-items"
           onsubmit={commitColor}
         >
           <input
@@ -346,7 +345,7 @@
         <!-- biome-ignore lint/a11y/useSemanticElements: compact swatch group -->
         <div
           aria-label="{label} colours"
-          class="flex flex-wrap gap-space-2 p-space-1"
+          class="flex flex-wrap gap-items"
           role="group"
         >
           {#each colorView.steps as one (one.token)}

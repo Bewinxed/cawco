@@ -25,7 +25,8 @@
  *   another, matched against the page's spacing tokens: the custom
  *   properties its own sheets declare that name a space step
  *   (`--space-*`, `--spacing-space-*`), else every `--spacing*`, each
- *   resolved to px on the page; a control's padding its mark recipe works
+ *   resolved to px on the page, and whole multiples of `--spacing`, the
+ *   unit Tailwind's scale counts in, where the page declares it; a control's padding its mark recipe works
  *   out is on the grid, as is padding that gives back what a text trim took
  *   (`mark-line`), which pads nothing in any list below; a gap handed out
  *   of free room is left out;
@@ -201,14 +202,26 @@ function spacingTokens(
   return { tokens, unread: declared.unread };
 }
 
-/** The token a length equals, within {@link SAME_EDGE}; null for none. */
+/** The token a length equals, within {@link SAME_EDGE}, or the whole multiple of the page's `--spacing` unit it is (`--spacing × 3`); null for neither. */
 const tokenFor = (
   tokens: Record<string, number>,
   value: number
-): string | null =>
-  Object.entries(tokens).find(
+): string | null => {
+  const named = Object.entries(tokens).find(
     ([, one]) => Math.abs(one - value) < SAME_EDGE
-  )?.[0] ?? null;
+  )?.[0];
+  if (named) {
+    return named;
+  }
+  if (!("--spacing" in tokens)) {
+    return null;
+  }
+  const unit = tokens["--spacing"];
+  const steps = Math.round(value / unit);
+  return steps > 0 && Math.abs(steps * unit - value) < SAME_EDGE
+    ? `--spacing × ${steps}`
+    : null;
+};
 
 /** Distinct values: sorted, each within {@link SAME_EDGE} of another kept once. */
 function distinct(values: number[]): number[] {

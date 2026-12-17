@@ -76,21 +76,21 @@
     // its frame's: `option-frame`).
     group.readonly ? "control-record" : tile !== "shown" && "control-hint",
     group.layout === "list" &&
-      "grid min-w-0 grid-cols-auto-fluid auto-cols-auto content-center items-box-start [&>[data-slot=option-end]]:col-start-3 [&>[data-slot=option-end]]:row-start-1",
+      "steps-in p-inset gap-inside [&>[data-slot=option-mark]]:mark-room grid min-w-0 grid-cols-auto-fluid auto-cols-auto content-center items-box-start [&>[data-slot=option-end]]:col-start-3 [&>[data-slot=option-end]]:row-start-1",
     group.layout === "tiles" &&
       (tile === "picture"
-        ? "size-16 min-h-0 place-items-center justify-center rounded-lg p-space-1"
+        ? "size-16 min-h-0 place-items-center justify-center rounded-lg p-inside"
         : [
             // Its name over its note, every tile's rows one height (the
             // group's rows, shared by subgrid), a step up off the card it
             // stands in as every option is (ui/chip `option`).
-            "row-span-2 grid h-full min-w-0 grid-rows-subgrid items-box-start justify-items-start gap-y-tile-gap text-start",
+            "row-span-2 grid h-full min-w-0 grid-rows-subgrid items-box-start justify-items-start gap-y-inside text-start",
             // Shown: the words in its frame's two rows under the picture,
             // the frame its card (OptionShown, `option-cover`); else its
             // own tile, padded alike on every side.
             tile === "shown"
               ? "option-cover"
-              : "control-dashed-off disabled:[--control-fill:transparent] disabled:text-tx-2 mark-py-tile-py mark-px-tile-px",
+              : "control-dashed-off disabled:[--control-fill:transparent] disabled:text-tx-2 steps-in p-inset",
           ]),
     className
   )}

@@ -14,11 +14,11 @@ export { default as SectionHeader } from "./section-header.svelte";
  *   as an xs button so a head with an action and one without stand alike.
  */
 export const sectionHeadVariants = tv({
-  base: "flex items-center gap-space-1 border-b border-ui mark-line pb-space-1 text-start type-label text-tx-2",
+  base: "flex items-center gap-inside border-b border-ui mark-line pb-inside text-start type-label text-tx-2",
   variants: {
     inset: {
-      list: "mb-space-1 px-space-3",
-      flush: "m-0 min-h-space-6 px-0",
+      list: "mb-inside px-inset",
+      flush: "m-0 min-h-6 px-0",
     },
   },
   defaultVariants: { inset: "list" },

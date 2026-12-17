@@ -39,7 +39,6 @@
     "group/dropdown-menu-item relative flex",
     "cursor-default select-none type-label",
     "outline-hidden data-disabled:pointer-events-none",
-    "data-inset:ps-menu-inset",
     "data-[variant=destructive]:text-danger",
     "data-disabled:opacity-50",
     "data-[variant=destructive]:focus:text-danger",

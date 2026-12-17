@@ -237,7 +237,7 @@
             }
           }}
         >
-          <span class="flex min-w-0 items-center gap-space-2">
+          <span class="flex min-w-0 items-center gap-items">
             <span
               aria-hidden="true"
               class="block size-icon-16 flex-none rounded-xs inset-ring inset-ring-ui shadow-(--shadow-swatch) transition duration-(--duration-slow) ease-out"
@@ -264,13 +264,12 @@
       onpointerleave={clearPoint}
       overflow="scroll"
       ownWidth
-      pad="inset"
       side="bottom"
       style="--pop-w: var(--spacing-tune-shadow-picker-pop-w)"
       width="room"
     >
       <form
-        class="mb-space-1 flex items-center gap-space-1 border-b border-ui pb-space-2"
+        class="mb-inside flex items-center gap-inside border-b border-ui pb-items"
         onsubmit={commitDraft}
       >
         <Input
@@ -300,7 +299,7 @@
 
       <div
         aria-label={label}
-        class="flex flex-col gap-space-1"
+        class="-mx-inset flex flex-col"
         role="listbox"
         {@attach highlight({
           rows: "button",
@@ -310,7 +309,7 @@
         <button
           aria-selected={noneSelected}
           class={[
-            "press-tint focus-inset flex w-full cursor-pointer items-center justify-between gap-space-2 rounded-sm px-space-2 py-space-1 text-start transition duration-(--duration-slow) ease-out",
+            "press-tint row-inset focus-inset flex cursor-pointer items-center justify-between gap-items rounded-sm py-inside text-start transition duration-(--duration-slow) ease-out",
           ]}
           onclick={() => {
             clearPoint();
@@ -330,7 +329,7 @@
           role="option"
           type="button"
         >
-          <span class="flex min-w-0 items-center gap-space-2">
+          <span class="flex min-w-0 items-center gap-items">
             <span
               aria-hidden="true"
               class="block h-icon-16 w-control-xs flex-none rounded-xs border border-dashed border-ui-2"
@@ -350,7 +349,7 @@
           <button
             aria-selected={selected}
             class={[
-              "press-tint focus-inset flex w-full cursor-pointer items-center justify-between gap-space-2 rounded-sm px-space-2 py-space-1 text-start transition duration-(--duration-slow) ease-out",
+              "press-tint row-inset focus-inset flex cursor-pointer items-center justify-between gap-items rounded-sm py-inside text-start transition duration-(--duration-slow) ease-out",
             ]}
             data-token={one.token}
             onclick={() => {
@@ -373,7 +372,7 @@
             role="option"
             type="button"
           >
-            <span class="flex min-w-0 items-center gap-space-2">
+            <span class="flex min-w-0 items-center gap-items">
               <span
                 aria-hidden="true"
                 class="block h-icon-16 w-control-xs flex-none rounded-xs inset-ring inset-ring-ui shadow-(--shadow-swatch)"

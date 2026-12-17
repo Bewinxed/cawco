@@ -147,7 +147,7 @@
     :where(.kit-edge-fade),
     :where(.kit-edge-fade-block),
     :where(.kit-edge-fade-pan) {
-      --fade-len: var(--spacing-space-4);
+      --fade-len: calc(var(--spacing) * 4);
     }
   }
   :where(.kit-edge-fade-block) {

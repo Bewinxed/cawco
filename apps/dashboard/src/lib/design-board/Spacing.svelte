@@ -8,12 +8,12 @@
   import RowFrame from "#lib/components/ui/row/row-frame.svelte";
 </script>
 
-<div class="grid gap-space-6">
-  <figure class="flex min-w-0 flex-col gap-space-2">
+<div class="grid gap-groups">
+  <figure class="flex min-w-0 flex-col gap-items">
     <figcaption class="text-tx-2 type-meta">A list of rows</figcaption>
     <RowFrame withBelow />
   </figure>
-  <figure class="flex min-w-0 flex-col gap-space-2">
+  <figure class="flex min-w-0 flex-col gap-items">
     <figcaption class="text-tx-2 type-meta">A notice</figcaption>
     <AlertFrame
       action="Restart now"

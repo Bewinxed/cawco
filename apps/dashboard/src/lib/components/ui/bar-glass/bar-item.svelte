@@ -63,7 +63,7 @@
       /** A title's lines: one, the bar item's height, or two (`two`, the title over its description), its box growing with them and its corners a card's, never a tall capsule. */
       lines: {
         one: "",
-        two: "h-auto min-h-glass-item py-space-1 not-glass-item:rounded-lg",
+        two: "h-auto min-h-glass-item py-inside not-glass-item:rounded-lg",
       },
       /** Its symbol's ink, said of what it stands for. */
       tone: {

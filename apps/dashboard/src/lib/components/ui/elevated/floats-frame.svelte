@@ -44,12 +44,12 @@
      screen's centre, which in a states file's frame is the frame's. -->
 <section
   class={[
-    "flex w-full flex-col ground-here p-space-6",
+    "flex w-full flex-col ground-here p-inset",
     float === "dialog" ? "relative min-h-120 contain-layout" : "min-h-90",
   ]}
   data-layer-frame={float === "dialog" ? "" : undefined}
 >
-  <Elevated class="flex max-w-sm flex-col gap-space-3" look="panel">
+  <Elevated class="flex max-w-sm flex-col gap-items" look="panel">
     <p class="m-0 type-label text-tx">Deploy to build-box</p>
     <p class="m-0 type-body text-tx-2">All 14 checks passed on the last run.</p>
     <div class="flex">

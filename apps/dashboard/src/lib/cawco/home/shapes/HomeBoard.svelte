@@ -67,11 +67,11 @@
      "these should have grouping as well"): the project's mark and name over
      its rows, the rows no longer saying it. -->
 {#snippet rows(works: ShapeWork[], key: string)}
-  <div class="flex min-w-0 flex-col gap-space-4">
+  <div class="flex min-w-0 flex-col gap-groups">
     {#each groupsOf(works) as group (group.project.id)}
       <section
         aria-labelledby="{key}-{group.project.id}"
-        class="flex min-w-0 flex-col gap-space-3"
+        class="flex min-w-0 flex-col gap-items"
       >
         <CategoryHead
           count={group.works.length}
@@ -89,7 +89,7 @@
         </CategoryHead>
         <!-- The project's rows on a raised panel, as its needs stand on cards
            (his pin 24: "the content should be on a card too"). -->
-        <Elevated look="panel" pad="rows">
+        <Elevated look="panel">
           <RowList>
             {#each group.works as one (one.id)}
               <HomeRow
@@ -113,7 +113,7 @@
 <!-- The page runs on with everything laid out, and the shell's page scrolls. -->
 <section
   aria-label="Home"
-  class="flex min-h-full min-w-0 flex-auto flex-col gap-space-3 ground-here p-space-6"
+  class="flex min-h-full min-w-0 flex-auto flex-col gap-items ground-here p-inset"
   data-shape="board"
 >
   <NeedGrid {drawing} needs={fleet.needs} {onanswer}>
@@ -130,11 +130,11 @@
       ></CategoryHead>
     {/snippet}
     {#snippet aside()}
-      <div class="flex min-w-0 flex-col gap-space-6">
+      <div class="flex min-w-0 flex-col gap-groups">
         <section aria-labelledby="board-moving">
           {@render rows(moving, "moving")}
         </section>
-        <section aria-labelledby="board-back" class="flex flex-col gap-space-3">
+        <section aria-labelledby="board-back" class="flex flex-col gap-items">
           <CategoryHead count={back.length} id="board-back" label="Came back"
           ></CategoryHead>
           {@render rows(back, "back")}

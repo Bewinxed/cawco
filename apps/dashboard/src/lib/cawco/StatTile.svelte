@@ -41,7 +41,6 @@
 <div
   class={elevatedVariants({
     look: "panel",
-    pad: "tile",
     class: "group flex h-full min-h-22 flex-col",
   })}
   data-tone={tone}
@@ -49,13 +48,12 @@
 >
   <div
     class={wellVariants({
-      pad: "tile",
-      class: "flex min-w-0 flex-auto flex-col justify-between gap-space-1",
+      class: "flex min-w-0 flex-auto flex-col justify-between gap-inside",
     })}
     data-slot="well"
   >
     <span class="min-w-0 type-label text-tx-2">{label}</span>
-    <span class="flex flex-wrap items-baseline gap-x-space-2">
+    <span class="flex flex-wrap items-baseline gap-x-items">
       <!-- A new figure morphs out of the old one, digit by digit, in place. -->
       <span
         data-slot="num"
@@ -72,7 +70,7 @@
       {/if}
     </span>
     {#if action}
-      <span class="flex flex-wrap items-center gap-space-2"
+      <span class="flex flex-wrap items-center gap-items"
         >{@render action()}</span
       >
     {/if}

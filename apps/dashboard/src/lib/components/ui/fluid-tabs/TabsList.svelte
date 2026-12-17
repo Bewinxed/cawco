@@ -9,7 +9,7 @@
    * the control lines up with the buttons, selects and inputs beside it; a
    * finger takes one step up the ladder, its shape unchanged. The overlays
    * and items share one corner: on the segmented track the one
-   * tailwind-super-corners leaves inside its `rounded-pill p-space-1`
+   * tailwind-super-corners leaves inside its `rounded-pill p-inside`
    * (`sc-concentric`); flat, with no track drawn round them, square.
    *
    * - `flat`: no well and no shelf. The items stand on the bar's own
@@ -25,12 +25,12 @@
    *   (`kit-edge-fade`), and a chosen tab is brought clear of each fade.
    */
   const tabsListVariants = tv({
-    base: "relative inline-flex flex-none select-none items-center gap-space-1 p-tabs-pad [--gap:var(--spacing-space-1)] [--px:var(--spacing-tabs-list-px)] [--text:var(--text-base)] coarse:[--item:var(--spacing-space-8)]",
+    base: "relative inline-flex flex-none select-none items-center gap-inside p-tabs-pad [--gap:var(--spacing-inside)] [--px:var(--spacing-items)] [--text:var(--text-base)] coarse:[--item:var(--spacing-sections)]",
     variants: {
       size: {
         default: "",
         compact:
-          "[--px:var(--spacing-space-3)] coarse:[--item:var(--spacing-row-compact)]",
+          "[--px:var(--spacing-items)] coarse:[--item:var(--spacing-row-compact)]",
       },
       variant: {
         /* The kit's one segmented recipe (ui/segmented): its recessed
@@ -52,7 +52,8 @@
       {
         variant: "segmented",
         size: "compact",
-        class: "[--item:var(--spacing-space-6)] [--pad:var(--spacing-space-1)]",
+        class:
+          "[--item:var(--spacing-control-xs)] [--pad:var(--spacing-inside)]",
       },
     ],
   });
@@ -608,7 +609,7 @@
     <div
       data-slot="segment"
       aria-hidden="true"
-      class="pointer-events-none absolute start-0 top-0 z-1 sc-concentric in-variant-flat:rounded-none in-variant-flat:mask-top-dissolve-space-2 lift in-variant-flat:bg-ui in-variant-flat:shadow-none hover-hover:beside-ghost:opacity-85 data-travelling:transition-off motion-safe:transition-segment motion-safe:data-travelling:transition-off"
+      class="pointer-events-none absolute start-0 top-0 z-1 sc-concentric in-variant-flat:rounded-none in-variant-flat:mask-top-dissolve-2 lift in-variant-flat:bg-ui in-variant-flat:shadow-none hover-hover:beside-ghost:opacity-85 data-travelling:transition-off motion-safe:transition-segment motion-safe:data-travelling:transition-off"
       style:transform="translate({at.left}px,{at.top}px)"
       style:width="{at.width}px"
       style:height="{at.height}px"

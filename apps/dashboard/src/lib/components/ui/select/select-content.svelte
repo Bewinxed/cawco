@@ -75,8 +75,8 @@
 <SelectPrimitive.ContentStatic
   {preventOverflowTextSelection}
   class={cn(
-    floatingSurface(),
-    "relative isolate p-space-1 min-w-36 origin-(--kit-origin) overflow-y-auto overflow-x-hidden",
+    floatingSurface({ inset: "rows" }),
+    "relative isolate min-w-36 origin-(--kit-origin) overflow-y-auto overflow-x-hidden",
     className
   )}
   data-slot="select-content"
@@ -92,7 +92,7 @@
           <SelectScrollUpButton />
           <SelectPrimitive.Viewport
             class={cn(
-              "h-(--kit-anchor-height) w-full min-w-(--kit-anchor-width) scroll-my-space-1"
+              "h-(--kit-anchor-height) w-full min-w-(--kit-anchor-width) scroll-my-inside"
             )}
           >
             {@render children?.()}

@@ -64,7 +64,7 @@
          runs. */
       tipBubbleVariants(),
       "group/tip relative [--kit-tip-from:0_2px] data-[side=bottom]:[--kit-tip-from:0_calc(-1*2px)] data-[side=left]:[--kit-tip-from:2px_0] data-[side=right]:[--kit-tip-from:calc(-1*2px)_0] data-[state=delayed-open]:animate-fade-in motion-safe:data-[state=delayed-open]:animate-tip-in",
-      "inline-flex w-fit max-w-80 origin-(--kit-origin) items-center gap-space-2 px-space-3 py-space-2",
+      "inline-flex w-fit max-w-80 origin-(--kit-origin) items-center gap-items px-inset py-items",
       className
     )}
     data-slot="tooltip-content"

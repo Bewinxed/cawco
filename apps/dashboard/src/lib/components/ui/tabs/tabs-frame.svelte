@@ -33,7 +33,7 @@
   let value = $derived(chosen);
 </script>
 
-<div class="w-90 max-w-full p-space-4">
+<div class="w-90 max-w-full p-inset">
   <Tabs.Root bind:value>
     <Tabs.List aria-label={label} {fill}>
       {#each segments as segment (segment)}

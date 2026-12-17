@@ -4,7 +4,7 @@
 
   /**
    * Facts about one thing, side by side: each fact its own element, set
-   * apart by the rhythm's `space-3` and never by a mark between them
+   * apart by the rhythm's `items` and never by a mark between them
    * (DESIGN.md, Words; house/no-separator-glyph refuses the mark). The gap
    * is three word spaces of the meta role and more, so two facts never read
    * as one phrase. A fact is a flex item, so a run of text between two
@@ -17,7 +17,7 @@
    * never takes the line's padding over its whole line.
    */
   export const factsVariants = tv({
-    base: "mark-line inline-flex min-w-0 items-baseline gap-x-space-3",
+    base: "mark-line inline-flex min-w-0 items-baseline gap-x-items",
     variants: {
       /**
        * `quiet`: the meta role in the quieter ink, for what is said about

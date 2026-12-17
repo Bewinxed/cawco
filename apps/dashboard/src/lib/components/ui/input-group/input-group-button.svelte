@@ -6,13 +6,13 @@
     /* In a bar's search field (InputGroup `look="bar"`, a capsule) it stands
        at the capsule's trailing end: concentric with it on that side, a
        small radius toward the field beside it, as a glass's last item. */
-    base: "flex items-center gap-space-2 not-in-data-[look=bar]:rounded-sm in-data-[look=bar]:rounded-s-xs in-data-[look=bar]:rounded-e-pill type-label shadow-none",
+    base: "flex items-center gap-items not-in-data-[look=bar]:rounded-sm in-data-[look=bar]:rounded-s-xs in-data-[look=bar]:rounded-e-pill type-label shadow-none",
     variants: {
       size: {
-        xs: "h-space-6 gap-space-1 px-space-2 [&>svg:not([class*='size-'])]:size-icon-16",
+        xs: "h-6 gap-inside px-items [&>svg:not([class*='size-'])]:size-icon-16",
         sm: "",
-        "icon-xs": "size-space-6 p-0 has-[>svg]:p-0",
-        "icon-sm": "size-space-8 p-0 has-[>svg]:p-0",
+        "icon-xs": "size-6 p-0 has-[>svg]:p-0",
+        "icon-sm": "size-8 p-0 has-[>svg]:p-0",
       },
     },
     defaultVariants: {

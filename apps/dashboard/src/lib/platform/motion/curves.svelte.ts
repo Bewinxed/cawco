@@ -98,9 +98,9 @@ const TOKENS = [
   "--ease-drawer",
   "--pop-scale",
   "--press-scale",
-  "--spacing-space-1",
-  "--spacing-space-2",
-  "--spacing-space-4",
+  "--spacing-inside",
+  "--spacing-items",
+  "--spacing-groups",
   "--text-sm",
   // Shared CSS/JS motion geometry declared on :root in design.css.
   "--echo-scale",
@@ -220,7 +220,7 @@ export function glideSpeed(
   distance: number,
   stops: number
 ): { least: number; speed: number } {
-  const end = space("--spacing-space-1");
+  const end = space("--spacing-inside");
   const least = (distance + end) / dur("--duration-slow");
   const own =
     stops > 0
@@ -232,7 +232,7 @@ export function glideSpeed(
 /**
  * A glide: a distance travelled at one steady speed (px a ms), linear from
  * its first frame, so it starts at its speed, and falling evenly to rest over
- * the last --spacing-space-1 (quadratic ease-out). A tree's line runs its length this
+ * the last 4px (quadratic ease-out). A tree's line runs its length this
  * way, so the rows it reaches are revealed at even times, and the room it
  * opens and the rows under it travel the same way at the same speed, so they
  * keep step with it. A distance too short for the fall is all fall.
@@ -240,7 +240,7 @@ export function glideSpeed(
  * @browser
  */
 export function glide(distance: number, speed: number) {
-  const outOf = Math.min(distance, space("--spacing-space-1"));
+  const outOf = Math.min(distance, space("--spacing-inside"));
   const steady = (distance - outOf) / speed;
   const fall = (2 * outOf) / speed;
   const duration = steady + fall;
@@ -340,7 +340,7 @@ export function appear(_node: Element) {
 export interface Arrival {
   easing?: `--ease-${string}`;
   over: `--duration-${string}`;
-  /** It comes in from beside where it stands, by --spacing-space-2 along x, as a sheet from its side. */
+  /** It comes in from beside where it stands, by 8px along x, as a sheet from its side. */
   rise?: "x";
 }
 
@@ -381,7 +381,7 @@ export function appearOnMount({
     const to: Keyframe = { opacity: 1 };
     if (arrival.rise === "x") {
       const by = Number.parseFloat(
-        getComputedStyle(node).getPropertyValue("--spacing-space-2")
+        getComputedStyle(node).getPropertyValue("--spacing-items")
       );
       from.translate = `${by}px 0`;
       to.translate = "0 0";
@@ -395,7 +395,7 @@ export function appearOnMount({
 
 /**
  * A floating tag coming and going over the transcript's foot ("Jump to
- * latest", the catch-up): it rises --spacing-space-2 and grows from .96 as it fades in,
+ * latest", the catch-up): it rises 8px and grows from .96 as it fades in,
  * and sinks back out. `token` is its duration: --duration-slow in, --duration-base
  * out. Without motion it only fades.
  */
@@ -409,7 +409,7 @@ export function rise(
     easing: easeOut,
     css: (t: number) =>
       travel
-        ? `opacity: ${t}; transform: translateY(calc(var(--spacing-space-2) * ${1 - t})) scale(${0.96 + 0.04 * t})`
+        ? `opacity: ${t}; transform: translateY(calc(var(--spacing-rise) * ${1 - t})) scale(${0.96 + 0.04 * t})`
         : `opacity: ${t}`,
   };
 }

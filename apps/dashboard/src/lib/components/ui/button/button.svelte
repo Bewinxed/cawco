@@ -118,7 +118,7 @@
           small corner), or 24px square. */
       fit: {
         prompt: "rounded-sm type-label",
-        "prompt-wide": "rounded-sm px-space-4 type-label",
+        "prompt-wide": "rounded-sm px-inset type-label",
         "square-24": "size-control-xs mark-size-icon-16",
       },
       /** A control inset in a composer shell takes its concentric corner:
@@ -146,24 +146,24 @@
           "group-data-bar:h-control-md group-data-bar:w-auto group-data-bar:min-w-control-md group-data-bar:flex-none group-data-bar:sc-concentric-xs",
         /* A lane's own add (a setup's Add stage): the lane's well, a step
            down, as tall as a stage's column, its words muted. */
-        lane: "control-sunk h-auto w-full rounded-lg min-h-22 max-phone:min-h-control-md gap-space-2 text-tx-2",
+        lane: "control-sunk h-auto w-full rounded-lg min-h-22 max-phone:min-h-control-md gap-items text-tx-2",
         /* A card that adds one to its set (a roster's Add member): the
            set's dashed outline at the card's corner and room, its words in
            a column. */
         "add-card":
-          "control-outline control-dashed h-auto min-h-control-lg flex-col gap-space-2 whitespace-normal rounded-lg p-space-4 text-center",
+          "control-outline control-dashed h-auto min-h-control-lg flex-col gap-items whitespace-normal rounded-lg p-inset text-center",
         /* A document's tile in a message: the message's well, a step down,
            its glyph and name from the start. */
-        doc: "control-sunk h-12 w-full max-w-64 justify-start gap-space-2 overflow-clip ps-space-2 pe-space-3 text-start",
+        doc: "control-sunk h-12 w-full max-w-64 justify-start gap-items overflow-clip ps-items pe-inset text-start",
         /* A value he changed, put back with a press (a design graph's
            edits): a capsule in the edit's highlight and ink. */
-        edit: "control-highlight rounded-pill [--mark-r:var(--mark-pill)] max-w-full gap-space-1 text-accent type-meta",
+        edit: "control-highlight rounded-pill [--mark-r:var(--mark-pill)] max-w-full gap-inside text-accent type-meta",
       },
       /** It may shrink below its words, or up to a field's cap. */
       width: { shrink: "min-w-0", capped: "min-w-0 max-w-112" },
       /** Pulled into what stands beside it, or set off from it. */
       margin: {
-        "start-gap": "ms-space-2",
+        "start-gap": "ms-items",
         "beside-num": "peer-data-num/place:ms-0",
         /* Hung past its row's trailing edge by its own side padding and
            edge (mark-box's `--mark-gap` is the two), so its words end on
@@ -171,7 +171,7 @@
         "hang-end": "-me-mark-gap",
       },
       /** Its words and mark spread apart. */
-      gap: { loose: "gap-space-2" },
+      gap: { loose: "gap-items" },
       /** Its focus ring inside its box (DESIGN.md, The One Ring Rule: "inset
           on rows, tabs and anything flush or clipped"): a button hung past
           a row's trailing edge onto the clip of the list it stands in
@@ -198,7 +198,7 @@
            the hover fill by day and the plain fill at night; it slides
            with the row under a swipe and back at the exit's pace. */
         "session-row":
-          "me-space-2 can-hover:absolute can-hover:inset-y-0 can-hover:end-session-action-end can-hover:my-auto can-hover:me-0 can-hover:opacity-0 group-hover/session-row:opacity-100 can-hover:group-focus-within/session-row:opacity-100 transition-control-slide group-data-swiping/session-row:translate-x-(--swipe-x) group-data-swiping/session-row:transition-none light:[--control-hover:var(--color-ui-2)]",
+          "me-items can-hover:absolute can-hover:inset-y-0 can-hover:end-session-action-end can-hover:my-auto can-hover:me-0 can-hover:opacity-0 group-hover/session-row:opacity-100 can-hover:group-focus-within/session-row:opacity-100 transition-control-slide group-data-swiping/session-row:translate-x-(--swipe-x) group-data-swiping/session-row:transition-none light:[--control-hover:var(--color-ui-2)]",
         "row-reach":
           "can-hover:opacity-0 can-hover:transition-[opacity] can-hover:duration-(--duration-fast) can-hover:ease-out can-hover:group-focus-within/row:not-disabled:opacity-100 can-hover:group-hover/row:not-disabled:opacity-100",
       },
@@ -229,11 +229,6 @@
       },
       /** A path, in the mono face at the label size. */
       face: { path: "type-code" },
-      /** The last of a row of actions: its end padding moved to its start
-          (`--toggle-start`, `--end`), over the size's icon-side pads. */
-      toggle: {
-        last: "last:not-has-data-[icon=inline-start]:ps-button-toggle-start last:not-has-data-[icon=inline-end]:pe-button-end last:has-data-[icon=inline-start]:ps-button-toggle-start last:has-data-[icon=inline-end]:pe-button-end",
-      },
       /** Its figures in tabular widths. */
       figures: { tabular: "tabular-nums" },
       /** Standing where a section head's count goes (ui/section-header
@@ -376,7 +371,6 @@
     layout,
     expanded,
     face,
-    toggle,
     figures,
     head,
     current,
@@ -431,7 +425,6 @@
         layout,
         expanded,
         face,
-        toggle,
         figures,
         head,
         current,
