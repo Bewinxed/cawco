@@ -1118,15 +1118,6 @@ function framePage(
     };
   };
 
-  /** Why story `name` of `section` is never drawn: its seed can't reach its component, or a built page can't keep it apart; null where it is. */
-  const barred = (section: Section, name: string): string | null => {
-    const unreached = section.own?.unreached.get(name);
-    return (
-      section.own?.refused?.get(name) ??
-      (unreached ? stageRenderWords.seedUnreached(unreached) : null)
-    );
-  };
-
   /** A story's failure as its frame and the report say it. */
   const threwIn = (section: Section, name: string, error: unknown) => {
     const failure = pageError(error, root, base);
@@ -1161,8 +1152,9 @@ function framePage(
       section,
       spec: specFor(section, name, args()),
     });
-    const why = barred(section, name);
-    if (why !== null) {
+    // A built page can't keep it apart from another it draws.
+    const why = section.own?.refused?.get(name);
+    if (why !== undefined) {
       return readied({
         message: why,
         file: section.file,
@@ -1428,15 +1420,13 @@ function framePage(
     return section.loading;
   }
 
-  /** Whether a section's module has a `beforeEach`, the meta's or a story's: only then may a story hold modules of its own. */
-  const seeds = (section: Section): boolean => {
+  /** The stories of a section a `beforeEach` sets up, their own or the meta's, read off the exports as they run: only these may hold modules of their own. */
+  const seededIn = (section: Section): string[] => {
     const mod = section.mod?.module ?? {};
-    return (
-      !!readCsf(mod.default)?.beforeEach?.length ||
-      (section.mod?.SHEET.stories ?? []).some(
-        (story) => !!csfOf(mod, story.name)?.beforeEach?.length
-      )
-    );
+    const meta = !!readCsf(mod.default)?.beforeEach?.length;
+    return (section.mod?.SHEET.stories ?? [])
+      .map((story) => story.name)
+      .filter((name) => meta || !!csfOf(mod, name)?.beforeEach?.length);
   };
   /**
    * A built page's own stories (core stage-build.ts): it has no module
@@ -1466,7 +1456,6 @@ function framePage(
       close: () => Promise.resolve(),
       fresh: () => Promise.resolve(() => Promise.resolve()),
       modules: new Map(),
-      unreached: new Map(),
       refused: new Map(
         seeding
           .slice(1)
@@ -1486,9 +1475,11 @@ function framePage(
     const was = section.own;
     const runner = frame?.entry.moduleRunner;
     if (runner) {
+      const stories = seededIn(section);
       section.own =
-        (seeds(section) ? await ownModulesOf(section.file, runner) : null) ??
-        undefined;
+        (stories.length > 0
+          ? await ownModulesOf(section.file, stories, runner)
+          : null) ?? undefined;
     } else {
       section.own = sharedSeeds(section);
     }
