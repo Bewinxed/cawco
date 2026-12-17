@@ -25,6 +25,7 @@ import { EFFORT_OPTIONS } from "../effort-levels";
 import { harnessBlockOf } from "../harness-block.svelte";
 import { harnessOffer, installedOn } from "../harness-offer.svelte";
 import { connectionStore } from "../hub/socket.svelte";
+
 import { ASK_SETTLE_MS, identity, KeyedRead } from "../keyed-read.svelte";
 import { markColour, markHue } from "../mark";
 import { fullSendCopy, permissionModesFor } from "../permission-modes";
@@ -49,6 +50,28 @@ import { pickedModel } from "./modelUse.svelte";
 import type { SpawnPrefill } from "./new-session.svelte";
 import type { MachineItem, ProjectItem } from "./ns-types";
 import { effortNotExposed } from "./ToolChips.svelte";
+
+/**
+ * Why this page can't start a session over its link to the hub, said as it
+ * is: a page older than the hub's build reads nothing until it reloads, a
+ * socket within its reconnect grace is reconnecting, and only past that is
+ * the hub unreachable. False while the link is up.
+ */
+const hubHold = (): string | false => {
+  if (connectionStore.olderWire) {
+    return spawnWords.form.pageOlder;
+  }
+  switch (connectionStore.hub) {
+    case "connected":
+      return false;
+    case "connecting":
+      return spawnWords.form.hubReconnecting;
+    case "unreachable":
+      return spawnWords.form.hubUnreachable;
+    default:
+      return connectionStore.hub satisfies never;
+  }
+};
 
 const TRAILING = /\/+$/u;
 /** Where the form says what the check refuses: beside Start, on the reading line, or in a notice. */
@@ -580,10 +603,7 @@ export class NewSessionDraft {
   readonly holds = $derived.by((): Hold[] => {
     const { move, prompt, refusal } = this;
     const all: [Hold["at"], unknown][] = [
-      [
-        "line",
-        connectionStore.hub !== "connected" && spawnWords.form.hubUnreachable,
-      ],
+      ["line", hubHold()],
       ["foot", prompt.uploading && spawnWords.held.uploading],
       ["foot", prompt.unready && spawnWords.form.notUploaded],
       ["foot", !this.machineIds.length && spawnWords.held.machine],
