@@ -77,9 +77,11 @@
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { newId } from "#lib/platform/id.js";
   import { banded, unbanded } from "#lib/platform/motion/carried.js";
-  import { appear, dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import { appear, motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import { PAIR_LIFT } from "#lib/platform/motion/pinch.js";
   import { centreOf, type Point, scrub } from "#lib/platform/motion/scrub.js";
   import {
+    coastTo,
     integrate,
     Release,
     type Sample,
@@ -208,10 +210,6 @@
   const TAP_SLOP = 8;
   /** How far two fingers move apart or together, px, before they pinch; or together, before they scroll. */
   const TWO_SLOP = 12;
-  /** How far the picture coasts once let go: its speed held for this long, ms (the recall wheel's). */
-  const COAST = 216;
-  /** A pinch's two fingers leave the picture this near each other, ms: what the second does meanwhile is the lift, and throws nothing. */
-  const PAIR_LIFT = 100;
   /** A finger held this long without moving is a long press, as a phone's (Android's 500 ms). */
   const HOLD_MS = 500;
   /** The desktop layout on a phone opens at this share of its size: the takeover pitch's measure, where a form's column fits the sheet and its text reads. */
@@ -512,8 +510,7 @@
   /**
    * One side of the picture let go, from `stands` at `speed` px/ms. On the
    * page, it runs as far on as that speed carries it, or to the edge, and
-   * there it stops: the spring's response is the one at which it leaves at
-   * the hand's speed and only slows from there, however near the edge is.
+   * there it stops (motion/spring `coastTo`).
    * Past an edge, it springs back to it at the speed it has, unless that
    * speed carries it back onto the page by itself.
    */
@@ -522,8 +519,7 @@
     speed: number,
     most: readonly [number, number]
   ) {
-    const reach = stands + speed * COAST;
-    const to = within(reach, most);
+    const { ms, reach, to } = coastTo(stands, speed, most);
     const past = within(stands, most) !== stands;
     if (past && to !== reach) {
       return sideOf(to, integrate(stands - to, speed * 1000));
@@ -531,15 +527,7 @@
     if (Math.abs(to - stands) < 1) {
       return () => ({ at: to, done: true });
     }
-    const response = Math.PI * Math.abs((to - stands) / speed);
-    const side = sideOf(
-      to,
-      integrate(
-        stands - to,
-        speed * 1000,
-        Math.max(dur("--duration-fast"), response)
-      )
-    );
+    const side = sideOf(to, integrate(stands - to, speed * 1000, ms));
     return (seconds: number) => {
       const { at: place, done } = side(seconds);
       return { at: past ? place : within(place, most), done };

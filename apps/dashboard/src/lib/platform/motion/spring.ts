@@ -201,3 +201,23 @@ export class Release {
     this.#samples = [];
   }
 }
+
+/** How far something let go coasts: its speed held for this long, ms (the recall wheel's). */
+const COAST = 216;
+
+/**
+ * Where something let go at `stands`, px, at `speed`, px/ms, comes to rest
+ * (`to`): as far on as that speed carries it (`reach`), or at the end it
+ * meets, `least` or `most`. `ms` is the spring's response at which it leaves at the hand's speed and
+ * only slows from there, however near the end is.
+ */
+export function coastTo(
+  stands: number,
+  speed: number,
+  [least, most]: readonly [number, number]
+): { ms: number; reach: number; to: number } {
+  const reach = stands + speed * COAST;
+  const to = Math.max(least, Math.min(most, reach));
+  const response = speed === 0 ? 0 : Math.PI * Math.abs((to - stands) / speed);
+  return { ms: Math.max(dur("--duration-fast"), response), reach, to };
+}

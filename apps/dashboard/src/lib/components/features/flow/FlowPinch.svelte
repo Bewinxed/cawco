@@ -1,15 +1,14 @@
 <script lang="ts">
   /**
    * A trackpad's pinch on a graph canvas, zooming as far as the fingers
-   * spread, round the pointer. A browser says a pinch as a Ctrl-wheel with no
-   * Ctrl down, its `deltaY` -100 × ln(scale) (Chromium's
-   * touchpad_pinch_event_queue.cc). Svelte Flow reads it as a mouse's wheel
-   * off macOS, so fingers spread to twice as far zoomed by a tenth
-   * (github.com/xyflow/xyflow/issues/4416, open in 2.1.0). A wheel with Ctrl
-   * or ⌘ held is left to Svelte Flow.
+   * spread, round the pointer (motion/pinch `wheelPinch`). Svelte Flow reads
+   * it as a mouse's wheel off macOS, so fingers spread to twice as far zoomed
+   * by a tenth (github.com/xyflow/xyflow/issues/4416, open in 2.1.0). A wheel
+   * with Ctrl or ⌘ held is left to Svelte Flow.
    */
   import { useSvelteFlowStore } from "@xyflow/svelte";
   import { on } from "svelte/events";
+  import { wheelPinch } from "#lib/platform/motion/pinch.js";
 
   let {
     onpinch,
@@ -18,21 +17,11 @@
     onpinch: () => void;
   } = $props();
   const store = useSvelteFlowStore();
-  /**
-   * A single event this large is a mouse wheel's notch (100 or 120), whose
-   * Ctrl went down where this page could not hear it (inside a frame): no
-   * fingers spread by two thirds between two events.
-   */
-  const NOTCH = 50;
 
   const pinch = (event: WheelEvent) => {
     const { domNode, panZoom, viewport } = store;
-    if (
-      !(event.ctrlKey && domNode && panZoom) ||
-      store.zoomActivationKeyPressed ||
-      event.deltaMode !== WheelEvent.DOM_DELTA_PIXEL ||
-      Math.abs(event.deltaY) >= NOTCH
-    ) {
+    const spread = wheelPinch(event);
+    if (spread === null || !(domNode && panZoom)) {
       return;
     }
     event.preventDefault();
@@ -40,7 +29,7 @@
     onpinch();
     const zoom = Math.min(
       store.maxZoom,
-      Math.max(store.minZoom, viewport.zoom * Math.exp(-event.deltaY / 100))
+      Math.max(store.minZoom, viewport.zoom * spread)
     );
     const by = zoom / viewport.zoom;
     const box = domNode.getBoundingClientRect();

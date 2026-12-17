@@ -66,10 +66,12 @@
    * What a timeline tool gives besides (parity.md, and the surface brief's
    * list of where each stands), on the same rows and ruler:
    * - **Replay** after Play, always from the move's start.
-   * - **Zoom and pan**: a pinch or Ctrl-wheel on the lanes zooms round the
-   *   pointer, a sideways wheel or Shift-wheel pans; while zoomed, a strip
-   *   under the ruler draws the part shown, dragged to move along the
-   *   move, and Fit in the transport puts the whole move back.
+   * - **Zoom and pan**: a pinch on the lanes, two fingers' or a trackpad's,
+   *   zooms as far as the fingers spread, round their middle, and two
+   *   fingers going sideways, or the one left, pan; a Ctrl-wheel zooms round the pointer, a
+   *   sideways wheel or Shift-wheel pans. While zoomed, a strip under the
+   *   ruler draws the part shown, dragged to move along the move, and Fit
+   *   in the transport puts the whole move back.
    * - **Scrub anywhere**: a press on an empty part of a lane scrubs as the
    *   ruler does; Shift and a press on a bar scrub over it.
    * - **Repeat from a time**: while Repeat is on, a mark on the ruler the
@@ -81,6 +83,7 @@
    *   and **repeats** in the settings (ClipSettings).
    * - Escape closes the open row first; the room's own Escape is next.
    */
+  import { untrack } from "svelte";
   import { on } from "svelte/events";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import {
@@ -103,14 +106,17 @@
     IconZoomOut,
   } from "#lib/icons.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
-  import { numberOf } from "#lib/platform/motion/curves.svelte.js";
+  import { motionOk, numberOf } from "#lib/platform/motion/curves.svelte.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
+  import { pinch, wheelPinch } from "#lib/platform/motion/pinch.js";
   import {
     centreOf,
     type Held,
     scrub,
     shareAcross,
   } from "#lib/platform/motion/scrub.js";
+  import { Settle } from "#lib/platform/motion/settle.js";
+  import { coastTo } from "#lib/platform/motion/spring.js";
   import { browser } from "$app/env";
   import ChoiceList, { toChosen } from "./ChoiceList.svelte";
   import ClipBar from "./ClipBar.svelte";
@@ -267,16 +273,54 @@
   };
   const wholeStep = $derived(stepFor(span));
   /** The lane's end: the ruler's next mark past its reach. */
-  const scale = $derived(
+  const laneEnd = $derived(
     Math.max(wholeStep, Math.ceil(span / wholeStep) * wholeStep)
   );
   $effect(() => {
-    if (kept.scale < scale) {
-      kept = { move: chosen, scale };
+    if (kept.scale < laneEnd) {
+      kept = { move: chosen, scale: laneEnd };
     }
   });
+  /**
+   * The lane's end as drawn, ms: `laneEnd`, and on the house spring to a new
+   * one once a change reaches past the old, so the bar just let go glides to
+   * its place on the longer lane with everything else on it. What glides is
+   * where the new end stands, px past the lane's own, so every bar moves on
+   * the spring's own curve.
+   */
+  let scale = $state(untrack(() => laneEnd));
+  let glideTo = untrack(() => laneEnd);
+  const rescale = new Settle((x) => {
+    scale = x === 0 ? glideTo : (glideTo * lane) / (lane + x);
+  });
+  /** What the lane was last drawn for: another move's end, or one another width moved, stands at once. */
+  let scaledFor = { chosen: untrack(() => chosen), lane: 0, ready: false };
+  $effect.pre(() => {
+    const now = { chosen, lane, ready: clips.length > 0 };
+    const end = laneEnd;
+    untrack(() => {
+      const before = scaledFor;
+      const same = before.ready && now.ready && before.chosen === now.chosen;
+      scaledFor = now;
+      if (end === glideTo && same) {
+        return;
+      }
+      const speed = (rescale.speed() * end) / glideTo;
+      glideTo = end;
+      if (same && lane > 0 && before.lane === lane) {
+        rescale.go((end / scale - 1) * lane, speed);
+      } else {
+        rescale.drop();
+        scale = end;
+      }
+    });
+  });
+  $effect(() => () => {
+    rescale.drop();
+    coast.drop();
+  });
   /** The most the lanes zoom in: a tenth of a second across, or eight times, whichever is more. */
-  const zoomMost = $derived(Math.max(8, scale / (10 * runStep())));
+  const zoomMost = $derived(Math.max(8, laneEnd / (10 * runStep())));
   /** The part of the move the lanes show, ms: the whole of it unzoomed. */
   const viewSpan = $derived(scale / Math.min(zoom, zoomMost));
   const viewFrom = $derived(
@@ -336,8 +380,20 @@
   /** The moment at `x` on a lane, ms. */
   const momentAt = (x: number, row: Element) =>
     Math.min(length, Math.max(0, viewFrom + shareAcross(x, row) * viewSpan));
+  /** The part shown let go by a finger, on at their speed to rest: `x` px from where it comes to. */
+  let coastEnd = 0;
+  const coast = new Settle((x) => {
+    viewStart = ((coastEnd + x) / Math.max(1, lane)) * viewSpan;
+  });
   /** The lanes zoomed by `by` round `at` ms, held between whole and the most. */
   const zoomBy = (by: number, at: number) => {
+    coast.drop();
+    if (scale !== laneEnd) {
+      // Taken mid-glide: the part drawn stays, as a part of the lane's new length.
+      rescale.drop();
+      zoom *= laneEnd / scale;
+      scale = laneEnd;
+    }
     const next = Math.min(zoomMost, Math.max(1, zoom * by));
     const share = (at - viewFrom) / viewSpan;
     zoom = next;
@@ -345,28 +401,98 @@
   };
   /** The part shown moved along the move by `ms`. */
   const panBy = (ms: number) => {
+    coast.drop();
     viewStart = viewFrom + ms;
   };
   /** The whole move on the lanes again. */
   const fit = () => {
+    coast.drop();
     zoom = 1;
     viewStart = 0;
   };
+  /** The moment under `x` (client px) on the lanes, past their ends too. */
+  const underAt = (x: number, row: Element) =>
+    viewFrom + shareAcross(x, row) * viewSpan;
   /**
-   * The wheel on the lanes: a pinch (which a browser says as a Ctrl-wheel)
-   * or a Ctrl- or ⌘-wheel zooms round the pointer; a sideways wheel or a
-   * Shift-wheel pans. A plain wheel scrolls the rows as it did.
+   * Two fingers on the lanes: what stood under each stays under it as they
+   * spread or go sideways. The finger left as one lifts pans on, and the
+   * part shown runs on at its speed once it lifts.
+   */
+  const lanesPinch = pinch({
+    move: (by, from, to) => {
+      if (!rulerLane) {
+        return;
+      }
+      const at = underAt(from, rulerLane);
+      zoomBy(by, at);
+      panBy(at - underAt(to, rulerLane));
+    },
+    lift: (speed) => {
+      if (!(rulerLane && zoomed)) {
+        return;
+      }
+      const px = lane / viewSpan;
+      const rtl = getComputedStyle(rulerLane).direction === "rtl";
+      const onward = rtl ? speed : -speed;
+      const { ms, to } = coastTo(viewFrom * px, onward, [
+        0,
+        (scale - viewSpan) * px,
+      ]);
+      if (motionOk.current && Math.abs(to - viewFrom * px) >= 1) {
+        coastEnd = to;
+        coast.go(viewFrom * px - to, onward, ms);
+      }
+    },
+  });
+  /**
+   * A press anywhere on the timeline stops what is still gliding where it is
+   * drawn, so nothing moves under the hand; the lanes' rescale goes on once
+   * the last finger lifts.
+   */
+  const stills = (node: HTMLElement) => {
+    const down = new Set<number>();
+    const lifted = (event: PointerEvent) => {
+      if (down.delete(event.pointerId) && down.size === 0) {
+        rescale.resume();
+      }
+    };
+    const offs = [
+      on(
+        node,
+        "pointerdown",
+        (event) => {
+          down.add(event.pointerId);
+          coast.drop();
+          rescale.hold();
+        },
+        { capture: true }
+      ),
+      on(window, "pointerup", lifted, { capture: true }),
+      on(window, "pointercancel", lifted, { capture: true }),
+    ];
+    return () => {
+      for (const off of offs) {
+        off();
+      }
+    };
+  };
+  /**
+   * The wheel on the lanes: a trackpad's pinch zooms as far as its fingers
+   * spread, a Ctrl- or ⌘-wheel by its notches, both round the pointer; a
+   * sideways wheel or a Shift-wheel pans. A plain wheel scrolls the rows as
+   * it did.
    */
   const wheel = (event: WheelEvent & { currentTarget: HTMLElement }) => {
     const box = event.currentTarget.querySelector("[data-slot=ruler-lane]");
     if (!box) {
       return;
     }
-    const rect = box.getBoundingClientRect();
-    const across = (event.clientX - rect.left) / Math.max(1, rect.width);
     if (event.ctrlKey || event.metaKey) {
       event.preventDefault();
-      zoomBy(Math.exp(-event.deltaY / 200), viewFrom + across * viewSpan);
+      zoomBy(
+        wheelPinch(event) ?? Math.exp(-event.deltaY / 200),
+        underAt(event.clientX, box)
+      );
       return;
     }
     const sideways = event.shiftKey ? event.deltaY : event.deltaX;
@@ -375,7 +501,7 @@
       Math.abs(sideways) > Math.abs(event.shiftKey ? 0 : event.deltaY)
     ) {
       event.preventDefault();
-      panBy((sideways / Math.max(1, rect.width)) * viewSpan);
+      panBy((sideways / Math.max(1, lane)) * viewSpan);
     }
   };
   /** The playhead as the ruler's handle holds it, on its 1 ms steps. */
@@ -467,6 +593,7 @@
     if (chosen !== selectedIn) {
       selectedIn = chosen;
       selected = null;
+      coast.drop();
       zoom = 1;
       viewStart = 0;
     }
@@ -648,6 +775,7 @@
    */
   const overviewScrub = scrub({
     take: (event, strip) => {
+      coast.drop();
       const was = viewStart;
       const at = shareAcross(event.clientX, strip) * scale;
       const part = strip.firstElementChild;
@@ -1094,6 +1222,8 @@
             // Not passive: a pinch or a Ctrl-wheel zooms the lanes, never the page.
             return on(node, "wheel", wheel, { passive: false });
           }}
+          {@attach stills}
+          {@attach lanesPinch}
           {@attach highlight({
             rows: "[data-move-row]",
             selected: "[data-chosen]",
@@ -1112,7 +1242,10 @@
               <!-- Tall enough that its figures (at its top) and the
                    playhead's flag (at its foot) never meet: at 25px the
                    flag ran 3px into a figure standing over it. -->
-              <!-- The slider takes no pointer: what stands round it does (`rulerScrub`). -->
+              <!-- The slider takes no pointer: what stands round it does (`rulerScrub`),
+                   and the keys are `rulerKey`'s. What it says of its value is
+                   only its own fit to the part shown, as a zoom moves that
+                   part off the playhead, so nothing hears it. -->
               <div
                 {@attach rulerScrub}
                 class="relative h-8 w-full cursor-ew-resize select-none coarse:h-control-lg"
@@ -1122,10 +1255,6 @@
                   class="pointer-events-none relative block size-full"
                   max={Math.max(viewTo, viewFrom + 1)}
                   min={viewFrom}
-                  onValueChange={(next: number) =>
-                    onseek(Math.min(next, length))}
-                  onValueCommit={(next: number) =>
-                    onseekend(Math.min(next, length))}
                   step={1}
                   thumbPositioning="exact"
                   type="single"
@@ -1326,7 +1455,7 @@
                     {@attach laneScrub}
                     class={[
                       "relative flex size-full min-w-0 cursor-ew-resize items-center",
-                      zoomed && "overflow-x-clip",
+                      (zoomed || scale !== laneEnd) && "overflow-x-clip",
                     ]}
                     role="presentation"
                     title={words.laneScrub}
@@ -1346,7 +1475,7 @@
                           press(line);
                         }
                       }}
-                      {scale}
+                      scale={laneEnd}
                       selected={chosen}
                       {track}
                     />
