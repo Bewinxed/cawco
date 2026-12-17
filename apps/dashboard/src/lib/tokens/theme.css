@@ -235,6 +235,24 @@
   --spacing-space-6: calc(var(--spacing) * 6);
   --spacing-space-8: calc(var(--spacing) * 8);
 
+  /* Space by relationship: how far two things stand apart says how related
+     they are (the gestalt law of proximity), each step twice the one before,
+     so a step is never mistaken for its neighbour:
+     - `inside`: the parts of one element (a mark and its words, a field's
+       name and its value).
+     - `items`: the siblings of one group (a list's options, a footer's
+       buttons, a tile and the words beside it), and a group's heading and
+       the group. Rows with no edge of their own touch: their height parts
+       them.
+     - `groups`: one group and the next on a surface.
+     - `sections`: one section of a page and the next.
+     A surface's padding is `inset`, read from where it stands (`steps-in`,
+     below). */
+  --spacing-inside: calc(var(--spacing) * 1);
+  --spacing-items: calc(var(--spacing) * 2);
+  --spacing-groups: calc(var(--spacing) * 4);
+  --spacing-sections: calc(var(--spacing) * 8);
+
   /* The icon scale: every icon draws at one of its three steps, and the
      build refuses any other size (scripts/lint/design/icon-size.mjs). The
      step an icon takes is its text's (Apple's HIG, SF Symbols: a symbol is
@@ -890,6 +908,65 @@
    level's drops (tokens.css `--float-shadow`). What stands inside a surface
    without rising (a dialog's body, a fade over its head) takes its ground
    from --surface-ground, the ground its recipe stands it on. */
+
+/* The inset ladder: a surface's padding, CSS alone, as the surface ladder is.
+   A surface names the step it takes by its recipe, the step finds the rung
+   its parent stands on by a style query, and what stands in it inherits its
+   inset (`--inset`, `p-inset`): 16 on a page, 12 for a surface on it, then 8,
+   then 4, one notch smaller for each surface inside another.
+   - `steps-in`: a surface standing in another (a card, a well, an option).
+   - `steps-in-page`: a surface that holds a page's worth of its own (a
+     pane, a dialog, a sheet, the rail), wherever it opens.
+   - `steps-in-float`: a float (a popover, a menu), which stands over what it
+     opens from and not in it, so it takes a surface's first inset anywhere.
+   - `row-inset`: a row with no edge of its own at rest, in a list that runs
+     to its surface's edges. Its words stand on the surface's inset, and the
+     fill it wears under the pointer stands a notch from the surface's edge,
+     so the row and its surface make one padding between them.
+   Only a surface has an inset: a box that draws nothing is spaced by its
+   parent's gap.
+   A mark beside words (`mark-room`) is as square as their line, 16 of it
+   drawn on a 24 line: it stands flush on the edge its words would, and keeps
+   the line's room after it, so `inside` from its square reads even with the
+   room over it, and closes up as the type does. */
+@layer theme {
+  :root,
+  :host {
+    --inset-rung: page;
+    --inset: calc(var(--spacing) * 4);
+  }
+}
+@utility steps-in-page {
+  --inset-rung: page;
+  --inset: calc(var(--spacing) * 4);
+}
+@utility steps-in-float {
+  --inset-rung: first;
+  --inset: calc(var(--spacing) * 3);
+}
+@utility steps-in {
+  @container style(--inset-rung: page) {
+    --inset-rung: first;
+    --inset: calc(var(--spacing) * 3);
+  }
+  @container style(--inset-rung: first) {
+    --inset-rung: second;
+    --inset: calc(var(--spacing) * 2);
+  }
+  @container style(--inset-rung: second) {
+    --inset-rung: last;
+    --inset: calc(var(--spacing) * 1);
+  }
+}
+@utility mark-room {
+  margin-inline: 0
+    max(0px, calc((1lh - var(--mark-size, var(--spacing-icon-16))) / 2));
+}
+@utility row-inset {
+  inline-size: calc(100% - 2 * var(--spacing));
+  margin-inline: var(--spacing);
+  padding-inline: calc(var(--inset) - var(--spacing));
+}
 
 /* The edge rule: every edge, ring and shadow in the kit, keyed by where a
    piece stands (its level, and whether it sits in the page's flow or floats
@@ -2507,6 +2584,8 @@
 
 /* Component lengths (scripts/codemods/lengths-to-tokens.ts): each a length a component reads that varies where it stands (a share of its box or the screen, a font's unit, a token declared again under a query, a safe area) or a slot a part sets for what stands in it, named once so a utility reads it. Inline, so each resolves where it is read, as the variable did. */
 @theme inline {
+  /* A surface's padding, from the rung it stands on (`steps-in`). */
+  --spacing-inset: var(--inset);
   /* components/ui/bar-glass/bar-glass.svelte */
   --radius-tools-round: calc(var(--spacing-control-sm) / 2);
   /* cawco/tasks/TaskFields.svelte */
