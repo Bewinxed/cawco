@@ -8,4 +8,13 @@ export const usageStripWords = {
   beyondWindow: "5h+",
   /** Before the account a session goes to next, its name after. */
   nextAccount: "then ",
+  /** How long an account takes new sessions, or that it takes none. */
+  takesFor: (time: string) => `takes new sessions for ${time}`,
+  takesNone: "takes no new sessions",
+  /** What an account's time runs to: the limit ("5-hour", "week") that stops new sessions on it. */
+  untilStopped: (limit: string) =>
+    `until its ${limit} limit stops new sessions`,
+  stopped: (limit: string) => `its ${limit} limit stops new sessions`,
+  /** After either, of an account nothing runs on. */
+  ifNow: " if it takes over now",
 };

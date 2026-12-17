@@ -32,10 +32,31 @@ const timeTo = (at: number, now: number): string =>
   fmt(Math.max(0, at - now)).replace(WHOLE_DAYS, "");
 
 /**
- * An account's lane. In use: the forecast's own spans. Waiting: from now, or
- * from when it is back, until its first turn, or to the end where it has
- * none; the forecast's walk spends only the account in use, so one that
- * waits keeps what it has. After a turn the forecast doesn't say whether
+ * When an account next takes new sessions, were it their turn: now, or once
+ * the limit or the reserve that keeps them off it starts again; null when
+ * nothing says when.
+ */
+function readyAt(
+  ring: RingAccount,
+  spans: CarrySpan[],
+  now: number
+): number | null {
+  if (ring.state === "limit") {
+    return ring.backAt;
+  }
+  const { takesUntil } = ring;
+  if (takesUntil === null || takesUntil.at > (spans[0]?.from ?? now)) {
+    return now;
+  }
+  const window = takesUntil.limit === "5-hour" ? ring.w5 : ring.week;
+  return window?.resetsAt ?? null;
+}
+
+/**
+ * An account's lane. In use: the forecast's own spans. Waiting: from when
+ * it can take a session ({@link readyAt}) until its first turn, or to the
+ * end where it has none; the forecast's walk spends only the account in
+ * use, so one that waits keeps what it has. After a turn the forecast doesn't say whether
  * anything was left, so the lane is dark until its next.
  */
 export function laneOf(
@@ -58,8 +79,7 @@ export function laneOf(
   };
   const turns = spans.filter((span) => span.accountId === ring.id);
   if (signedIn) {
-    const ready = ring.state === "limit" ? (ring.backAt ?? end) : now;
-    add(ready, turns[0]?.from ?? end, false);
+    add(readyAt(ring, spans, now) ?? end, turns[0]?.from ?? end, false);
   }
   for (const turn of turns) {
     add(turn.from, turn.to, true);
@@ -102,7 +122,8 @@ export function turnFact(
     return { out: true, text: usageMeterWords.signedOut };
   }
   const turn = spans.find((span) => span.accountId === ring.id);
-  if (ring.state === "limit" || !turn) {
+  // At its limit, it has a turn now only on extra usage.
+  if (!turn || (ring.state === "limit" && turn.from > now)) {
     return leftFact(ring, now);
   }
   if (turn.from > now) {

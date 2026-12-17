@@ -5,7 +5,7 @@
  * and one about to start again; the same five nearly out, and all spent; one
  * account; an account signed out; a fleet with only other plans; and one with nothing signed in. Each
  * fleet's spans are what the hub's own walk (packages/hub/src/forecast.ts
- * `carrySequence`) answers for its readings.
+ * `carrySequence`, `carryStops`) answers for its readings.
  */
 import {
   ACCOUNT_RESERVE,
@@ -40,6 +40,8 @@ interface Fleet {
   signedOut?: string;
   /** Who carries new sessions, each until that many ms from now. */
   spans: [name: string | null, until: number][];
+  /** When each account would stop taking new sessions, ms from now, and the window that stops it. */
+  stops: [name: string, at: number, window: "session" | "weekly_all"][];
 }
 
 const at = (hours: number, minutes = 0) =>
@@ -79,11 +81,17 @@ const FLEETS: Record<FleetKind, Fleet> = {
     ],
     go: [36, at(1, 25)],
     spans: [
-      ["Personal", at(1, 10)],
-      ["Research", at(2, 4)],
-      ["Work", at(4, 4)],
+      ["Personal", at(0, 46)],
+      ["Research", at(1, 16)],
+      ["Work", at(2, 52)],
       [null, at(4, 40)],
       ["Personal", at(5)],
+    ],
+    stops: [
+      ["Personal", at(0, 46), "session"],
+      ["Work", 0, "session"],
+      ["Research", at(0, 30), "session"],
+      ["Studio", 0, "weekly_all"],
     ],
   },
   low: {
@@ -91,7 +99,7 @@ const FLEETS: Record<FleetKind, Fleet> = {
       {
         name: "Personal",
         hue: "orange",
-        five: [78, at(1, 50), 38],
+        five: [58, at(1, 50), 38],
         week: [52, 3 * DAY_MS, 5],
       },
       {
@@ -103,7 +111,7 @@ const FLEETS: Record<FleetKind, Fleet> = {
       {
         name: "Research",
         hue: "green",
-        five: [79, at(3, 15)],
+        five: [58, at(3, 15)],
         week: [71, 2 * DAY_MS],
       },
       {
@@ -116,10 +124,16 @@ const FLEETS: Record<FleetKind, Fleet> = {
     go: [80, at(1, 25)],
     spans: [
       ["Personal", at(0, 26)],
-      ["Research", at(0, 52)],
+      ["Research", at(0, 53)],
       [null, at(1, 50)],
-      ["Personal", at(3, 50)],
+      ["Personal", at(3, 26)],
       ["Work", at(5)],
+    ],
+    stops: [
+      ["Personal", at(0, 26), "session"],
+      ["Work", 0, "session"],
+      ["Research", at(0, 26), "session"],
+      ["Studio", 0, "weekly_all"],
     ],
   },
   "signed-out": {
@@ -139,13 +153,17 @@ const FLEETS: Record<FleetKind, Fleet> = {
     ],
     signedOut: "Work",
     spans: [
-      ["Personal", at(1, 32)],
+      ["Personal", at(1)],
       [null, at(4, 40)],
       ["Personal", at(5)],
     ],
+    stops: [
+      ["Personal", at(1), "session"],
+      ["Work", at(2, 6), "session"],
+    ],
   },
-  none: { claude: [], spans: [] },
-  plans: { claude: [], go: [36, at(1, 25)], spans: [] },
+  none: { claude: [], spans: [], stops: [] },
+  plans: { claude: [], go: [36, at(1, 25)], spans: [], stops: [] },
   spent: {
     claude: [
       {
@@ -178,6 +196,12 @@ const FLEETS: Record<FleetKind, Fleet> = {
       [null, at(0, 40)],
       ["Personal", at(5)],
     ],
+    stops: [
+      ["Personal", 0, "session"],
+      ["Work", 0, "session"],
+      ["Research", 0, "session"],
+      ["Studio", 0, "weekly_all"],
+    ],
   },
   one: {
     claude: [
@@ -188,7 +212,12 @@ const FLEETS: Record<FleetKind, Fleet> = {
         week: [38, 3 * DAY_MS, 3],
       },
     ],
-    spans: [["Personal", at(5)]],
+    spans: [
+      ["Personal", at(1, 44)],
+      [null, at(2, 10)],
+      ["Personal", at(5)],
+    ],
+    stops: [["Personal", at(1, 44), "session"]],
   },
 };
 
@@ -276,6 +305,11 @@ export function runwayFleet(
       accounts: fleet.claude.map((seed) => forecastOf(seed, now)),
       delegates: yours,
       provider: CLAUDE_PROVIDER,
+      stops: fleet.stops.map(([name, until, window]) => ({
+        accountId: idOf(name),
+        at: now + until,
+        window: { kind: window, scopeLabel: null },
+      })),
       yours,
     },
     limits: {

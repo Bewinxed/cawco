@@ -950,11 +950,27 @@ export interface AccountForecast {
   windows: WindowForecast[];
 }
 
-/** Which account carries new sessions from `from` to `to`; null: none can. */
+/**
+ * Which account carries new sessions from `from` to `to`; null: none can. It
+ * ends where placement stops putting new sessions on the account: at the
+ * floor it keeps ({@link Account.reservePct}, {@link Account.sessionReservePct}),
+ * or its limit with none kept.
+ */
 export interface CarrySpan {
   accountId: string | null;
   from: number;
   to: number;
+}
+
+/**
+ * When an account would stop taking new sessions, were it to take them all
+ * from now at the fleet's pace, and the window that stops it (null: its
+ * bench). At the forecast's own moment for one that takes none now.
+ */
+export interface CarryStop {
+  accountId: string;
+  at: number;
+  window: WindowRef | null;
 }
 
 /**
@@ -979,12 +995,14 @@ export function pushCarry(
 /**
  * A provider's accounts as a forecast: each account's windows, and which
  * account carries a person's new sessions (`yours`) and a session's
- * (`delegates`) from now to the relay's horizon.
+ * (`delegates`) from now to the relay's horizon; `stops`, each account's
+ * own stop ({@link CarryStop}), none for one that lasts to the horizon.
  */
 export interface ProviderForecast {
   accounts: AccountForecast[];
   delegates: CarrySpan[];
   provider: AccountProvider;
+  stops: CarryStop[];
   yours: CarrySpan[];
 }
 

@@ -23,6 +23,7 @@ import {
   type ProviderRouting,
   scopeBears,
   type WindowForecast,
+  type WindowRef,
 } from "@cawco/core/accounts";
 import { ACCOUNT_HUES, type AccountHue } from "@cawco/core/accounts/kinds";
 import type { InstanceRow } from "@cawco/core/protocol";
@@ -112,6 +113,12 @@ export interface RingAccount {
    */
   stale: boolean;
   state: RingState;
+  /**
+   * When it would stop taking new sessions, were it to take them all from
+   * the forecast's moment, and on which limit (core `CarryStop`, the hub's
+   * own walk); null: it lasts the five hours, or nothing forecasts it.
+   */
+  takesUntil: Stop | null;
   w5: RingWindow | null;
   week: RingWindow | null;
 }
@@ -174,30 +181,15 @@ export const nameFields = (
 /** A provider's accounts in carrying order, and the carry answer. */
 export interface ClaudeRings {
   accounts: RingAccount[];
-  /**
-   * The forecast's moment: the hub walks its spans from it (forecast.ts
-   * `carrySequence` starts at its own now, so the first span's `from`), with
-   * the readings as they stand then. A stop worked out here walks from it
-   * too, so it counts down with the bands between readings.
-   */
-  at: number;
   /** The account that is back first after nothing can carry you. */
   back: RingAccount | null;
   backAt: number | null;
-  /**
-   * The fleet's burn, in percent of a 5-hour window an hour: the summed
-   * 5-hour pace of every account, which the relay moves onto whoever
-   * carries (hub forecast.ts `carrySequence`).
-   */
-  burn: number;
-  /** The fleet's weekly burn: the summed weekly pace, percent an hour. */
-  burnWeek: number;
   /** Who carries your new sessions now; null: nothing can. */
   carry: RingAccount | null;
   /** Where the next delegate goes, and why in a few words. */
   delegate: RingAccount | null;
   delegateWhy: string;
-  /** Who carries after {@link carry} runs out; null: nothing does. */
+  /** Who carries after {@link carry} stops taking new sessions; null: nothing does. */
   next: RingAccount | null;
   /** When it takes over from the carrier. */
   nextAt: number | null;
@@ -372,6 +364,7 @@ function accountRing(
     state,
     carryFrom: null,
     carryUntil: null,
+    takesUntil: null,
   };
 }
 
@@ -406,16 +399,13 @@ function delegateReason(
   }[choice.strategy];
 }
 
-/** The summed pace of one kind of window across a forecast's accounts. */
-const paceSum = (
-  forecast: ProviderForecast,
-  kind: "session" | "weekly_all"
-): number =>
-  forecast.accounts.reduce(
-    (sum, one) =>
-      sum + (one.windows.find((window) => window.kind === kind)?.pace ?? 0),
-    0
-  );
+/** The limit a window is, as the words name it; null with none named. */
+const limitName = (window: WindowRef | null): string | null => {
+  if (!window) {
+    return null;
+  }
+  return window.kind === "session" ? "5-hour" : "week";
+};
 
 /**
  * A provider's accounts in carrying order (who carries you now, then next,
@@ -465,6 +455,12 @@ export function claudeRings(input: {
       ring.carryUntil = span.to;
     }
   }
+  for (const { accountId, at, window } of forecast.stops) {
+    const ring = byId.get(accountId);
+    if (ring) {
+      ring.takesUntil = { at, limit: limitName(window) ?? ring.bindName };
+    }
+  }
   const carry = of(spans[0]);
   const next =
     carry && spans[1] && of(spans[1]) !== carry ? of(spans[1]) : null;
@@ -488,9 +484,6 @@ export function claudeRings(input: {
     accounts: order
       .map((id) => byId.get(id))
       .filter((r): r is RingAccount => Boolean(r)),
-    at: spans[0]?.from ?? now,
-    burn: paceSum(forecast, "session"),
-    burnWeek: paceSum(forecast, "weekly_all"),
     carry,
     next,
     nextAt: next ? (spans[1]?.from ?? null) : null,
@@ -650,6 +643,7 @@ function planRing(
     state,
     carryFrom: null,
     carryUntil: null,
+    takesUntil: null,
   };
 }
 
@@ -782,31 +776,34 @@ export interface Stop {
 }
 
 /**
- * An account's forecast stop: when it runs out, and on which limit. The
- * carrier, which takes your new sessions now, and an idle account, as if it
- * took over now, at the fleet's pace (`takeover`): the pace the relay walk
- * spends a carrier at, from the forecast's moment. The carrier's band ends
- * at its stop, or sooner when the walk hands over first (an account before
- * it in the order is back): the band says how long it carries you, the cell
- * when it runs out (`bandTip`, `dialTip`). Any other
- * account running sessions (and the Go plan, no `c`) at its own pace: the
- * hub's run-out for its binding window, none when every window lasts to its
- * reset (forecast.ts windowForecast). Null past the 5-hour horizon.
+ * An account's forecast stop, and on which limit. The carrier, which takes
+ * your new sessions now, and an idle account, as if it took over now: when
+ * placement stops putting new sessions on it ({@link RingAccount.takesUntil}).
+ * The carrier's band ends there, or sooner when the walk hands over first
+ * (an account before it in the order is back). Any other account running
+ * sessions (and the Go plan, no `c`): when those run it out, past any
+ * reserve it keeps ({@link runsOut}), the hub's run-out for its binding
+ * window, none when every window lasts to its reset (forecast.ts
+ * windowForecast). Null past the 5-hour horizon.
  */
 function stopFor(
   r: RingAccount,
   c: ClaudeRings | null,
   now: number
 ): Stop | null {
-  const own = !c || (r.sessions.length > 0 && r.id !== c.carry?.id);
-  let stop: Stop | null = null;
-  if (!own) {
-    stop = takeover(r, c, now);
-  } else if (r.bindOut !== null) {
-    stop = { at: r.bindOut, limit: r.bindName };
+  let stop = r.takesUntil;
+  if (runsOut(r, c)) {
+    stop = r.bindOut === null ? null : { at: r.bindOut, limit: r.bindName };
   }
   return stop !== null && stop.at - now < HORIZON_MS ? stop : null;
 }
+
+/**
+ * Whether an account's stop is its running sessions' (`stopFor`): when they
+ * spend its limit, rather than when it stops taking new ones.
+ */
+const runsOut = (r: RingAccount, c: ClaudeRings | null): boolean =>
+  c === null || (r.sessions.length > 0 && r.id !== c.carry?.id);
 
 /**
  * An account whose stop is read as if it took over now (`stopFor`'s idle):
@@ -859,12 +856,12 @@ export function cellTime(
 
 /**
  * A dial's tooltip under its account's name, a short line per limit: what
- * is left of it and, on the one it stops on, when it runs out (the cell's
- * time: "5-hour: 29% left · runs out in 32m"), an idle account if it takes
- * over now, "lasts past the next 5 hours" with no stop inside them; a spent
- * one says when it's back. How long it carries you is its relay band's to
- * say. An out-of-date reading adds one line, "Estimate: last reading 14m
- * ago".
+ * is left of it and, on the one it stops on, the cell's time: how long it
+ * takes new sessions ("5-hour: 58% left, takes new sessions for 32m"), an
+ * idle account if it takes over now, or when its own sessions run it out
+ * ("runs out in 32m"); "lasts past the next 5 hours" with no stop inside
+ * them; a spent one says when it's back. An out-of-date reading adds one
+ * line, "Estimate: last reading 14m ago".
  */
 export function dialTip(
   r: RingAccount,
@@ -876,8 +873,12 @@ export function dialTip(
   if (time.kind === "stop") {
     if (time.figure === usageStripWords.beyondWindow) {
       pace = ", lasts past the next 5 hours";
+    } else if (runsOut(r, c)) {
+      pace = `, runs out in ${time.figure}`;
+    } else if ((r.takesUntil?.at ?? now) <= now) {
+      pace = `, ${usageStripWords.takesNone}`;
     } else {
-      pace = `, runs out in ${time.figure}${isIdle(r, c) ? " if it takes over now" : ""}`;
+      pace = `, ${usageStripWords.takesFor(time.figure ?? "")}${isIdle(r, c) ? usageStripWords.ifNow : ""}`;
     }
   }
   /** The line the pace goes on: the limit it stops on, else the one that binds. */
@@ -971,46 +972,6 @@ export function shownNames(
       return [r.id, { local, domain }];
     })
   );
-}
-
-/**
- * When an account runs out carrying you, as the relay's walk spends a
- * carrier (hub forecast.ts `carrySequence`), from the forecast's moment
- * (`c.at`), so it counts down between readings as the bands do: its 5-hour
- * use climbs at the fleet's burn (`c.burn`, percent an hour), a window that
- * resets starts again from nothing, and one not open has no reset ahead;
- * its week spends at the fleet's weekly pace (`c.burnWeek`) until its
- * reset. The sooner of the two; null when nothing burns.
- */
-function takeover(r: RingAccount, c: ClaudeRings, now: number): Stop | null {
-  const from = c.at;
-  const horizon = now + HORIZON_MS;
-  let five: number | null = null;
-  if (c.burn > 0 && r.w5) {
-    let use = 100 - r.w5.left;
-    let reset =
-      r.w5.resetsAt !== null && r.w5.resetsAt > from ? r.w5.resetsAt : null;
-    let t = from;
-    while (t < horizon) {
-      const out = t + ((100 - use) / c.burn) * HOUR_MS;
-      if (reset === null || out <= reset) {
-        five = out;
-        break;
-      }
-      use = 0;
-      t = reset;
-      reset += HORIZON_MS;
-    }
-  }
-  let week: number | null = null;
-  if (c.burnWeek > 0 && r.week) {
-    const out = from + (r.week.left / c.burnWeek) * HOUR_MS;
-    week = r.week.resetsAt === null || out < r.week.resetsAt ? out : null;
-  }
-  if (five !== null && (week === null || five <= week)) {
-    return { at: five, limit: "5-hour" };
-  }
-  return week === null ? null : { at: week, limit: "week" };
 }
 
 /** One group of the accounts: an organization's accounts, or (null) the rest. */
@@ -1199,10 +1160,14 @@ export function tileFigure(
   const stop = stopFor(r, c, now);
   const figure =
     stop === null ? usageStripWords.beyondWindow : fmt(stop.at - now);
-  // An idle account's stop is as if it took over now, as its dial's tip says.
   let label = "lasts past the next 5 hours";
-  if (stop !== null) {
-    label = `until its ${stop.limit} limit runs out${isIdle(r, c) ? " if it takes over now" : ""}`;
+  if (stop !== null && runsOut(r, c)) {
+    label = `until its ${stop.limit} limit runs out`;
+  } else if (stop !== null && stop.at <= now) {
+    label = usageStripWords.stopped(stop.limit);
+  } else if (stop !== null) {
+    // An idle account's stop is as if it took over now, as its dial's tip says.
+    label = `${usageStripWords.untilStopped(stop.limit)}${isIdle(r, c) ? usageStripWords.ifNow : ""}`;
   }
   return {
     back: false,
