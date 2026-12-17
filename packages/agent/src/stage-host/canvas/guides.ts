@@ -79,6 +79,7 @@ import { inTop, rectOf } from "@cawco/preview/overlay/frames";
 import { seeThrough } from "./ground";
 import { inTopLayer } from "./layers";
 import { describe, sourceOf } from "./measure";
+import { stateClass } from "./pseudo";
 
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -1864,12 +1865,99 @@ const edgeOf = (box: LayoutBox, side: BoxSide): number =>
     left: box.x,
   })[side];
 
+/** The interaction states a control shows a fill in that it draws none of at rest (a ghost button's hover, a segment's press). */
+const FILL_STATES = ["hover", "active", "focus-visible"] as const;
+
+/** Whether `el` or one of its generated boxes draws a surface in `style`'s state. */
+const drawsIn = (el: Element, style: CSSStyleDeclaration): boolean =>
+  isSurface(style) || pseudosOf(el).some((one) => isSurface(one));
+
 /**
- * The children standing on `side` of a box whose content's edge there is
- * `content`, when each draws no edge of its own and is padded on that side
- * by the same px: that px, the first of them and how many; null otherwise.
+ * Whether `el` stands in a state that paints a surface, though its own
+ * resting style paints none: forced into each of {@link FILL_STATES} by
+ * the class the stage's rewrite of the page's sheets answers to
+ * (pseudo.ts `stateClass`), with its transitions held still so the state's
+ * own value is read, never a transition's first frame, and put back as it
+ * stood.
+ */
+function fillsInState(el: Element): boolean {
+  if (!isA(el, "HTMLElement")) {
+    return false;
+  }
+  const held = el.style.getPropertyValue("transition");
+  const heldWeight = el.style.getPropertyPriority("transition");
+  el.style.setProperty("transition", "none", "important");
+  try {
+    return FILL_STATES.some((state) => {
+      const named = stateClass(state);
+      if (el.classList.contains(named)) {
+        return false;
+      }
+      el.classList.add(named);
+      const fills = drawsIn(el, styleIn(el));
+      el.classList.remove(named);
+      return fills;
+    });
+  } finally {
+    // Its resting style read with its transitions still held, so putting
+    // them back starts none from the forced state.
+    styleIn(el).getPropertyValue("background-color");
+    if (held) {
+      el.style.setProperty("transition", held, heldWeight);
+    } else {
+      el.style.removeProperty("transition");
+    }
+  }
+}
+
+/**
+ * Whether a layer of its parent's (out of flow) paints a surface over
+ * `kid`'s own box: a segmented control's lens on its picked segment.
+ */
+function coveredBy(kid: Kid, parent: Element, reader: LayoutReader): boolean {
+  const own = rectOf(kid.el);
+  return [...parent.children].some((other) => {
+    if (other === kid.el) {
+      return false;
+    }
+    const style = reader.styleOf(other);
+    if (style.position !== "absolute" && style.position !== "fixed") {
+      return false;
+    }
+    const box = rectOf(other);
+    return (
+      Math.abs(box.left - own.left) < SAME_EDGE &&
+      Math.abs(box.top - own.top) < SAME_EDGE &&
+      Math.abs(box.right - own.right) < SAME_EDGE &&
+      Math.abs(box.bottom - own.bottom) < SAME_EDGE &&
+      drawsIn(other, style)
+    );
+  });
+}
+
+/**
+ * Whether `kid` paints a surface its padding stands inside: in its own
+ * styles, on a generated box (a glass's fill on its `::before`), in an
+ * interaction state (a ghost button's hover fill), or by a layer of
+ * `parent`'s standing on its box.
+ */
+const paintsSurface = (
+  kid: Kid,
+  parent: Element,
+  reader: LayoutReader
+): boolean =>
+  drawsIn(kid.el, reader.styleOf(kid.el)) ||
+  coveredBy(kid, parent, reader) ||
+  fillsInState(kid.el);
+
+/**
+ * The children standing on `side` of `parent`, whose content's edge there
+ * is `content`, when each paints no surface of its own ({@link
+ * paintsSurface}) and is padded on that side by the same px: that px, the
+ * first of them and how many; null otherwise.
  */
 function stackOn(
+  parent: Element,
   kids: readonly Kid[],
   side: BoxSide,
   content: number,
@@ -1879,7 +1967,7 @@ function stackOn(
     (kid) => Math.abs(edgeOf(kid.box, side) - content) < SAME_EDGE
   );
   const [first] = on;
-  if (!first || on.some((kid) => isSurface(reader.styleOf(kid.el)))) {
+  if (!first || on.some((kid) => paintsSurface(kid, parent, reader))) {
     return null;
   }
   const index = SIDES.indexOf(side);
@@ -1932,7 +2020,7 @@ function stackedOf(
     for (const side of SIDES) {
       const stack =
         outer[side] >= SAME_EDGE
-          ? stackOn(kids, side, content[side], reader)
+          ? stackOn(el, kids, side, content[side], reader)
           : null;
       if (!stack) {
         continue;
@@ -1979,7 +2067,7 @@ const PSEUDOS = ["::before", "::after"] as const;
 
 /** `el`'s generated boxes that stand: each with content. */
 const pseudosOf = (el: Element): CSSStyleDeclaration[] =>
-  PSEUDOS.map((pseudo) => getComputedStyle(el, pseudo)).filter(
+  PSEUDOS.map((pseudo) => styleIn(el, pseudo)).filter(
     (style) => style.content !== "none" && style.content !== "normal"
   );
 

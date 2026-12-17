@@ -89,6 +89,14 @@
 //   and the controls' recipes named by hand (`lift`, `recess`, `surface*`,
 //   `edge-*`, `steps-*`, `control*`, …) are refused: it mounts the kit part
 //   that draws them.
+// - house/scroll-foot: a block scroller's room under what it holds is at
+//   least the reach of the lift of what stands in it (edge-fade.css
+//   `kit-edge-fade-block`, tokens.css `--lift-reach`), or a lifted piece at
+//   its foot has its shadow cut at the fold. On a class site that names the
+//   house's block scroller, a padding that sets its foot (`pb-*`, `pbe-*`,
+//   `py-*`, `p-*`) would stand over that floor, so it is refused: the foot
+//   is `scroll-foot-<step>` (design.css), which keeps the floor, and the
+//   other sides are said on their own.
 import fs from "node:fs";
 import path from "node:path";
 import { sitesOf } from "./classes.mjs";
@@ -110,6 +118,33 @@ const classesWhere = (refuse) => (model) => {
   }
   return findings;
 };
+
+/** A padding that sets a box's block end, whatever else it sets. */
+const FOOT_PADDING = /^(?:p|py|pb|pbe)-/u;
+
+/** house/scroll-foot: a padding on the house's block scroller's foot, over the floor its lift keeps. */
+export function scrollFeet(model) {
+  const findings = [];
+  for (const site of sitesOf(model, { follow: false })) {
+    const scrolls = site.entries.some(
+      (entry) => splitVariants(entry.name).base === "kit-edge-fade-block"
+    );
+    if (!scrolls) {
+      continue;
+    }
+    for (const entry of site.entries) {
+      const { base } = splitVariants(entry.name);
+      if (FOOT_PADDING.test(base)) {
+        findings.push({
+          start: entry.start,
+          end: entry.end,
+          message: `"${entry.name}" pads a block scroller's foot over the room the lift of what stands in it needs (edge-fade.css \`kit-edge-fade-block\`), so a lifted piece at its foot has its shadow cut at the fold. Say the foot as \`scroll-foot-<step>\`, which keeps that room, and the other sides on their own (\`px-*\`, \`pt-*\`).`,
+        });
+      }
+    }
+  }
+  return findings;
+}
 
 const OLD_HIT = new Set(["touch-hit", "touch-hit-always", "pointer-hit"]);
 

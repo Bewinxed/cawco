@@ -76,7 +76,16 @@
      the scroller's foot (a phone's views bar), so it ends at the bar's top
      edge and what passes under the bar is the fade's, as a footer's
      (the update notice's footer: the house edge fade above it so the notes pass under it). */
+  /* A block scroller clips what stands in it at its padding box, so the
+     room under what it holds is at least the reach of the lift of what
+     stands in it (tokens.css `--lift-reach`, the ladder's deepest drop
+     where it stands): a lifted piece at its foot keeps its whole shadow at
+     the fold. A host that wants more room says it with `scroll-foot-*`
+     (design.css), which keeps the same floor. Its foot is the only side a
+     lift reaches past by more than it is drawn in, so the sides stay the
+     host's. */
   .kit-edge-fade-block {
+    padding-block-end: var(--lift-reach, 0px);
     mask-image: linear-gradient(
       to bottom,
       transparent,

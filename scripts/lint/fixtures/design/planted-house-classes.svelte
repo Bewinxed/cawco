@@ -48,3 +48,7 @@
   style:--fade={"linear-gradient(var(--color-bg), transparent)"}
 ></div>
 <div style:--fade={"linear-gradient(var(--ground), var(--ground-clear))"}></div>
+<div class="kit-edge-fade-block overflow-y-auto px-inset pb-groups"></div>
+<div
+  class="kit-edge-fade-block overflow-y-auto px-inset scroll-foot-groups"
+></div>

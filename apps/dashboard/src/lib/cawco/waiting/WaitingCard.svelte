@@ -101,7 +101,7 @@
     </BarGlass>
   </header>
   <div
-    class="kit-edge-fade-block min-h-0 flex-auto overflow-y-auto overscroll-contain touch-pan-y pbe-items"
+    class="kit-edge-fade-block min-h-0 flex-auto overflow-y-auto overscroll-contain touch-pan-y scroll-foot-items"
   >
     <WaitingList {faultOf} {onopen} {rows} />
     {#if failure}

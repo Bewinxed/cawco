@@ -74,7 +74,8 @@ declare global {
   interface Window {
     __bonesCapture?: (
       from: number,
-      to: number
+      to: number,
+      pieces: readonly string[]
     ) => Promise<Record<string, PieceCapture>>;
   }
 }
@@ -769,28 +770,17 @@ async function capturePiece(
 }
 
 /**
- * Whether the page's address asks for this piece: `?pieces=a,b` names the
- * pieces to read (`bun run bones a b`), each with its empty state; none
- * named reads them all.
- */
-function asked(name: string): boolean {
-  const pieces = new URLSearchParams(location.search).get("pieces");
-  if (!pieces) {
-    return true;
-  }
-  return pieces
-    .split(",")
-    .some((piece) => name === piece || name === `${piece}.empty`);
-}
-
-/**
- * Sweeps every piece asked for from its narrowest (`from` where it names
- * none) to `to` px of box width.
+ * Sweeps each piece named in `pieces` (its name on its box, an empty
+ * state's `<name>.empty` included) from its narrowest (`from` where it
+ * names none) to `to` px of box width. A page answers one call after
+ * another, each for the pieces the script hands it next.
  */
 async function capture(
   from: number,
-  to: number
+  to: number,
+  pieces: readonly string[]
 ): Promise<Record<string, PieceCapture>> {
+  const asked = new Set(pieces);
   const fixtures: Fixture[] = [
     ...document.querySelectorAll<HTMLElement>("[data-bones-piece]"),
   ].flatMap((box) => {
@@ -799,10 +789,8 @@ async function capture(
     const narrowest = Number(box.dataset.bonesNarrowest) || from;
     // A piece not asked for leaves the page's layout: each frame a
     // settling piece waits for lays out only the pieces being read.
-    if (!(name && asked(name))) {
-      box.hidden = true;
-    }
-    return target && name && asked(name)
+    box.hidden = !(name && asked.has(name));
+    return target && name && asked.has(name)
       ? [
           {
             box,

@@ -267,11 +267,13 @@
   </RowList>
 </Piece>
 
-<Piece name="views-editor-sections">
+<!-- Its reply's field fits its words a frame after its width changes
+     (autosize), so it is read once that frame has landed. -->
+<Piece name="views-editor-sections" settle>
   <div class="flex flex-col gap-groups">{@render sections()}</div>
 </Piece>
 
-<Piece name="views-editor">
+<Piece name="views-editor" settle>
   <div class="flex flex-col">
     <EditorFrame
       deleteLabel="Delete rule"

@@ -26,6 +26,10 @@
    * frameObserver counts from its width); every other piece is read the
    * moment its width is set.
    *
+   * With `pieces=a,b` in the page's address only those pieces are drawn
+   * (`bun run bones` opens a page a piece this way, so each is read on a
+   * page that holds it alone, in view from the first frame).
+   *
    * With `?compare` in the page's address (and `pieces=a,b` to narrow it),
    * each piece stands beside its own skeleton instead, both in boxes of the
    * column's width, the skeleton over an unseen copy of the piece so a
@@ -105,7 +109,7 @@
       </div>
     </section>
   {/if}
-{:else}
+{:else if shown}
   <div
     data-bones-narrowest={narrowest}
     data-bones-piece={name}

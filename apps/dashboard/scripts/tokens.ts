@@ -39,7 +39,9 @@
  *   up;
  * - the shadow of a piece lifted at a level and of a float opened there
  *   (`--lift-shadow`, `--float-shadow`), one per level (`shadowOf`), and
- *   the same as a filter (`--lift-drop`, `--float-drop`, `dropOf`);
+ *   the same as a filter (`--lift-drop`, `--float-drop`, `dropOf`), and
+ *   how far a lifted piece's shadow reaches past its foot (`--lift-reach`,
+ *   `reachOf`);
  * - a lifted ink (`lift-ink`) at k = its level less one, from 0: by night
  *   0.05 lighter and 12% less chroma for each k;
  * - a tinted ring (`lift-tint`): the ink at 0.28 by day and 0.34 by night;
@@ -189,6 +191,17 @@ const shadowOf = (level: number) => {
     .join(", ");
 };
 /**
+ * How far a piece's shadow at `level` reaches past its box's foot
+ * (`--lift-reach`): its deepest drop's offset, blur and spread, which fall
+ * straight down, so its foot is the only side it reaches past by more than
+ * it is drawn in. What clips a lifted piece (a scroller) keeps this much
+ * room under what it holds, or the shadow is cut at its fold.
+ */
+const reachOf = (level: number) => {
+  const deepest = dropsAt(level).at(-1) ?? 0;
+  return `${deepest + deepest - deepest / 2}px`;
+};
+/**
  * The same shadow as a `filter` (`--lift-drop`, `--float-drop`), for what
  * casts it from its own shape rather than its box (a glyph, an svg pill, a
  * float with an arrow): each drop a `drop-shadow()` at the same offset, blur
@@ -293,6 +306,7 @@ const rungDecls = (level: number, names: Names): Decl[] => {
     // A float opened here stands two up, a piece lifted here one.
     ["float-ring", floatRingOf(level + 2)],
     ["lift-shadow", shadowOf(level + 1)],
+    ["lift-reach", reachOf(level + 1)],
     ["float-shadow", shadowOf(level + 2)],
     ["lift-drop", dropOf(level + 1)],
     ["float-drop", dropOf(level + 2)],
