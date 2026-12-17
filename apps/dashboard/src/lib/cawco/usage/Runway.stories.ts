@@ -67,6 +67,18 @@ export const Opened = {
   },
 };
 
+/** Pressed with two accounts about level, new sessions going to each in turn. */
+export const TakingTurnsOpened = {
+  args: { opened: true },
+  async beforeEach() {
+    stand("level", {
+      accounts: await import("../stores/accounts.svelte"),
+      forecast: await import("./forecast.svelte"),
+      limits: await import("../stores/usage.svelte"),
+    });
+  },
+};
+
 /** Less than an hour left on every account. */
 export const NearlyOut = {
   async beforeEach() {

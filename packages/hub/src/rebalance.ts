@@ -16,6 +16,7 @@ import { usdWords } from "./admission";
 import { stoppedByCawOff } from "./caw-own";
 import type { DbShape } from "./db";
 import type { LimitHold } from "./db/at-limit";
+import type { UsagePeriod } from "./db/usage-periods";
 import {
   type DecidedMove,
   type DecideFacts,
@@ -75,6 +76,10 @@ export interface ProviderRead {
   /** What a new session of each kind is expected to burn: its kind's sessions with turns then, averaged; null when none had any. */
   kinds: { delegates: number | null; yours: number | null };
   paces: AccountPaces;
+  /** The usage summary's periods {@link paces} were read from. */
+  periods: UsagePeriod[];
+  /** The accounts with a session running. */
+  running: ReadonlySet<string>;
 }
 
 /**
@@ -184,6 +189,7 @@ export const readProvider = (
         ]
       : [];
   });
+  const periods = readPeriods(db, [...ids], now);
   return {
     accounts,
     arrivals: [
@@ -195,10 +201,12 @@ export const readProvider = (
     paces: accountPaces(
       accounts,
       db.accounts.readings(),
-      readPeriods(db, [...ids], now),
+      periods,
       running,
       now
     ),
+    periods,
+    running,
   };
 };
 

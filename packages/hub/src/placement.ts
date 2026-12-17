@@ -394,9 +394,15 @@ const SAID_ORDER: Record<string, number> = {
   monthly: 2,
 };
 
-/** What placement reads of each account's windows, for one model at one moment. */
+/**
+ * What placement reads of each account's windows, for one model at one
+ * moment: each account's are read once, however often it is compared.
+ */
 class Usage {
   readonly #input: PlacementInput;
+  readonly #windows = new Map<string, LimitWindow[]>();
+  readonly #runsOut = new Map<string, number | null>();
+  readonly #ranked = new Map<string, Ranked>();
   /** The session's model, as its windows and benches bear on it (core `scopeBears`). */
   readonly #model: string | null;
   /**
@@ -421,13 +427,19 @@ class Usage {
    * that kind's fresh window.
    */
   #bearing(id: string): LimitWindow[] {
+    const known = this.#windows.get(id);
+    if (known) {
+      return known;
+    }
     const reading = this.#input.readings.find((one) => one.accountId === id);
-    return bearing(
+    const windows = bearing(
       reading?.windows ?? [],
       this.#model,
       this.#input.now,
       reading?.windowKinds ?? null
     );
+    this.#windows.set(id, windows);
+    return windows;
   }
 
   /** The use of the window that binds it now, percent: the most used of its bearing windows; 0 with none read. */
@@ -500,15 +512,23 @@ class Usage {
   }
 
   /** What the strategies order it by ({@link strategyOrder}). */
-  ranked = (account: Account): Ranked => ({
-    ahead: this.ahead(account.id) !== undefined,
-    id: account.id,
-    order: account.order,
-    createdAt: account.createdAt,
-    binding: this.binding(account.id),
-    reset: this.resetting(account.id)?.at ?? null,
-    runsOut: this.runsOut(account.id),
-  });
+  ranked = (account: Account): Ranked => {
+    const known = this.#ranked.get(account.id);
+    if (known) {
+      return known;
+    }
+    const ranked: Ranked = {
+      ahead: this.ahead(account.id) !== undefined,
+      id: account.id,
+      order: account.order,
+      createdAt: account.createdAt,
+      binding: this.binding(account.id),
+      reset: this.resetting(account.id)?.at ?? null,
+      runsOut: this.runsOut(account.id),
+    };
+    this.#ranked.set(account.id, ranked);
+    return ranked;
+  };
 
   /**
    * The windows that limit this session on account `id` (its bearing
@@ -552,11 +572,17 @@ class Usage {
    * null when it lasts, or nothing measures it.
    */
   runsOut(id: string): number | null {
+    const known = this.#runsOut.get(id);
+    if (known !== undefined) {
+      return known;
+    }
     const { burn, arrivals, now, routing } = this.#input;
-    return runsOutBy(this.carryWindows(id), burn ?? 0, arrivals ?? [], id, {
+    const at = runsOutBy(this.carryWindows(id), burn ?? 0, arrivals ?? [], id, {
       now,
       waitMs: routing.atLimit.waitMinutes * MINUTE_MS,
     });
+    this.#runsOut.set(id, at);
+    return at;
   }
 
   benched(id: string): boolean {
@@ -1165,15 +1191,16 @@ const roomFor = (
     candidates: allowed.filter((account) => usage.room(account)),
   });
   const plan = among(new Usage(input));
-  const onPin = among(
-    new Usage(input, "it is pinned, and says to keep going at a plan limit")
-  );
-  const pinnedOnCredits =
+  if (
     input.routing[input.kind].strategy === "pinned" &&
-    !plan.candidates.some((one) => one.id === pinnedId) &&
-    onPin.candidates.some((one) => one.id === pinnedId);
-  if (pinnedOnCredits) {
-    return onPin;
+    !plan.candidates.some((one) => one.id === pinnedId)
+  ) {
+    const onPin = among(
+      new Usage(input, "it is pinned, and says to keep going at a plan limit")
+    );
+    if (onPin.candidates.some((one) => one.id === pinnedId)) {
+      return onPin;
+    }
   }
   return plan.candidates.length > 0
     ? plan

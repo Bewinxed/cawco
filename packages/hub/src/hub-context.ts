@@ -143,7 +143,7 @@ export interface HubContext
     >,
     Pick<
       ReturnType<typeof createSpawns>,
-      "placementOf" | "spawnFromHub" | "startModelAfter"
+      "placementOf" | "spawnFromHub" | "startModelAfter" | "startsRead"
     >,
     Pick<
       ReturnType<typeof createStartHolds>,

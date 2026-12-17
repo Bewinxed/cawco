@@ -10,23 +10,19 @@ import {
   PLACEMENT_STRATEGIES,
   type PlacementStrategy,
 } from "@cawco/core/accounts/kinds";
-import { DAY_MS } from "@cawco/core/time";
 import { onePlanWords } from "@cawco/core/words/one-plan";
 import { Elysia, problem, t } from "elysia";
 import {
+  ASK_EVERY_MS,
   accountForecasts,
-  accountPaces,
+  type CarryInput,
   carrySequence,
   carryStops,
-  readPeriods,
 } from "../forecast";
 import type { HubContext } from "../hub-context";
 
 import { accountProvider, wireRouting } from "../routes/accounts";
 import { harnessSchema } from "../routes/harness-schema";
-
-/** How far back the usage screen reads each window's pace: a week. */
-const USAGE_LOOKBACK_MS = 7 * DAY_MS;
 
 const strategyChoice = t.Object({
   strategy: t.UnionEnum(PLACEMENT_STRATEGIES),
@@ -62,7 +58,11 @@ export const accountPlacementRoutes = ({
   db,
   knownProviders,
   placementOf,
-}: Pick<HubContext, "db" | "knownProviders" | "placementOf">) => {
+  startsRead,
+}: Pick<
+  HubContext,
+  "db" | "knownProviders" | "placementOf" | "startsRead"
+>) => {
   /**
    * Why a routing save can't route `provider` by `choice`, or undefined when
    * it can. Spread and Soonest reset weigh the limits CawCo reads, so a
@@ -103,6 +103,15 @@ export const accountPlacementRoutes = ({
       });
     }
   };
+  /**
+   * Each provider's last forecast and what it was read from: every screen
+   * asks at each usage frame, and walks the same five hours, so those that
+   * ask within the walk's own minute, nothing having moved, share one walk.
+   */
+  const forecastsTold = new Map<
+    string,
+    { answer: ProviderForecast; at: number; facts: string }
+  >();
   return (
     new Elysia()
       .put(
@@ -162,55 +171,64 @@ export const accountPlacementRoutes = ({
       )
       // Each account's windows with their pace and run-out, and which account
       // carries a person's and a session's new sessions to the relay's
-      // horizon: read from the usage summary's periods of the last week
-      // (forecast.ts `readPeriods`), a handful of rows per account, at every
-      // usage frame.
+      // horizon: read as a start reads them (spawns.ts `startsRead`), at
+      // every usage frame.
       .get(
         "/api/accounts/forecast",
         { query: t.Object({ provider: accountProvider }) },
         ({ query }): ProviderForecast => {
           const now = Date.now();
-          const accounts = db.accounts
-            .list()
-            .filter((account) => account.provider === query.provider);
+          const { kinds, ...read } = startsRead(query.provider, now);
           const readings = db.accounts.readings();
-          const periods = readPeriods(
-            db,
-            accounts.map((account) => account.id),
-            now,
-            USAGE_LOOKBACK_MS
-          );
-          const running = new Set(db.runningAccountIds());
-          const forecasts = accountForecasts(
-            accounts,
-            readings,
-            periods,
-            running,
-            now
-          );
+          const bench = db.accounts.bench(now);
+          const routing = db.accounts.routing(query.provider);
           const signedIn = new Set(
             db.accounts
               .signins()
               .filter((one) => one.state === "signed-in")
               .map((one) => one.accountId)
           );
-          const carried = {
-            accounts,
-            bench: db.accounts.bench(now),
-            forecasts,
-            now,
-            paces: accountPaces(accounts, readings, periods, running, now),
+          const facts = JSON.stringify([
+            read.accounts,
+            read.periods,
+            [...read.running],
+            read.arrivals.map((one) => [one.instanceId, one.accountId]),
             readings,
-            routing: db.accounts.routing(query.provider),
+            bench,
+            routing,
+            [...signedIn],
+          ]);
+          const told = forecastsTold.get(query.provider);
+          if (told?.facts === facts && now - told.at < ASK_EVERY_MS) {
+            return told.answer;
+          }
+          const forecasts = accountForecasts(
+            read.accounts,
+            readings,
+            read.periods,
+            read.running,
+            now
+          );
+          const carried = (kind: "yours" | "delegates"): CarryInput => ({
+            ...read,
+            bench,
+            burn: kinds[kind],
+            forecasts,
+            kind,
+            now,
+            readings,
+            routing,
             signedIn,
-          };
-          return {
+          });
+          const answer: ProviderForecast = {
             provider: query.provider,
             accounts: forecasts,
-            yours: carrySequence({ ...carried, kind: "yours" }),
-            delegates: carrySequence({ ...carried, kind: "delegates" }),
-            stops: carryStops({ ...carried, kind: "yours" }),
+            yours: carrySequence(carried("yours")),
+            delegates: carrySequence(carried("delegates")),
+            stops: carryStops(carried("yours")),
           };
+          forecastsTold.set(query.provider, { answer, at: now, facts });
+          return answer;
         }
       )
       // Which account a session would start on, and why, as its start would

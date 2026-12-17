@@ -2,7 +2,8 @@
   /**
    * The relay: who carries your new sessions across the next five hours, as
    * one bar. Each carry span is a band in its account's colour, laid from
-   * now to the 5-hour horizon on a recessed groove, 2px between bands. A
+   * now to the 5-hour horizon on a recessed groove, 2px between bands;
+   * turns too short to tell apart stand in one band, striped. A
    * span nobody can carry is hatched, the first of them (the stop) behind a
    * 1px ink-strong tick; an
    * account out of date draws its band at --account-stale-opacity. Hour
@@ -13,6 +14,7 @@
    * The minute moving on re-lays them in place. Reduced motion: at once.
    */
   import type { CarrySpan } from "@cawco/core/accounts";
+  import { usageStripWords } from "@cawco/core/words/usage-strip";
   import { fade } from "svelte/transition";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import {
@@ -23,6 +25,7 @@
   import { barPlace } from "./bar-place";
   import { usage } from "./forecast.svelte";
   import { fmt, HORIZON_MS, type RingAccount } from "./rings";
+  import { TRADED_MS } from "./runway";
 
   let {
     spans,
@@ -43,9 +46,46 @@
     onlight: (id: string | null) => void;
   } = $props();
 
+  interface Band {
+    key: string;
+    kind: "band";
+    ms: number;
+    ring: RingAccount;
+  }
   type Segment =
-    | { kind: "band"; key: string; ring: RingAccount; ms: number }
+    | Band
+    /** Turns too short to tell apart (`TRADED_MS`), each at its share of one band. */
+    | { kind: "traded"; key: string; turns: Band[]; ms: number }
     | { kind: "blank"; key: string; ms: number };
+
+  /** `bands` with each run of short turns, three or more, as one segment. */
+  const tradesJoined = (bands: Segment[]): Segment[] => {
+    const out: Segment[] = [];
+    let run: Band[] = [];
+    const close = () => {
+      if (run.length < 3) {
+        out.push(...run);
+      } else {
+        out.push({
+          kind: "traded",
+          key: `traded@${out.length}`,
+          turns: run,
+          ms: run.reduce((sum, turn) => sum + turn.ms, 0),
+        });
+      }
+      run = [];
+    };
+    for (const seg of bands) {
+      if (seg.kind === "band" && seg.ms < TRADED_MS) {
+        run.push(seg);
+      } else {
+        close();
+        out.push(seg);
+      }
+    }
+    close();
+    return out;
+  };
 
   const segments = $derived.by((): Segment[] => {
     const byId = new Map(accounts.map((ring) => [ring.id, ring]));
@@ -80,7 +120,7 @@
     if (at < end) {
       out.push({ kind: "blank", key: `blank@${out.length}`, ms: end - at });
     }
-    return out;
+    return tradesJoined(out);
   });
 
   /** Where each segment starts, from now. */
@@ -110,6 +150,20 @@
     return `${nameOf(seg.ring)} carries you from ${ahead(from)} to ${ahead(from + seg.ms)}`;
   };
 
+  /** The accounts trading a band's turns, in the order they first take one. */
+  const tradersOf = (seg: Segment & { kind: "traded" }): string[] => [
+    ...new Set(seg.turns.map((turn) => nameOf(turn.ring))),
+  ];
+  /** A traded band's tooltip: who takes turns, from when to when. */
+  const tradedTip = (seg: Segment & { kind: "traded" }): string => {
+    const from = startOf.get(seg.key) ?? 0;
+    return usageStripWords.takeTurns(
+      tradersOf(seg),
+      ahead(from),
+      ahead(from + seg.ms)
+    );
+  };
+
   /** Where nobody can carry you first: the stop, inside the five hours. */
   const stopKey = $derived(
     stopAt !== null && stopAt - now < HORIZON_MS
@@ -120,11 +174,14 @@
   /** The bar read out: who carries, for how long, in order. */
   const label = $derived(
     segments
-      .map((seg) =>
-        seg.kind === "band"
+      .map((seg) => {
+        if (seg.kind === "traded") {
+          return usageStripWords.byTurns(tradersOf(seg), fmt(seg.ms));
+        }
+        return seg.kind === "band"
           ? `${seg.ring.name} for ${fmt(seg.ms)}`
-          : `nothing for ${fmt(seg.ms)}`
-      )
+          : `nothing for ${fmt(seg.ms)}`;
+      })
       .join(", then ")
   );
 
@@ -214,6 +271,30 @@
               in:fade={bandIn()}
               out:bandOut
             ></span>
+          {/snippet}
+        </Tip>
+      {:else if seg.kind === "traded"}
+        {@const tip = tradedTip(seg)}
+        <Tip label={tip} side="top" tap>
+          {#snippet children(props)}
+            <span
+              {...props}
+              aria-label={tip}
+              class="flex min-w-0 shrink basis-0 overflow-hidden rounded-xs transition-[flex-grow] duration-(--duration-slow) ease-out group-data-instant/relay:transition-off motion-reduce:transition-off"
+              data-relay-traded
+              role="img"
+              style:flex-grow={seg.ms}
+              in:fade={bandIn()}
+              out:bandOut
+            >
+              {#each seg.turns as turn (turn.key)}
+                <span
+                  class="min-w-0 shrink basis-0 bg-(--c)"
+                  style:--c={turn.ring.color}
+                  style:flex-grow={turn.ms}
+                ></span>
+              {/each}
+            </span>
           {/snippet}
         </Tip>
       {:else}

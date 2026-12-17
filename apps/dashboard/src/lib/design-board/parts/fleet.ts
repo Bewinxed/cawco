@@ -898,7 +898,17 @@ const SESSION = { kind: "session", scopeLabel: null };
 const FORECAST = (): ProviderForecast => {
   const now = Date.now();
   const personalStops = now + HOUR_MS + 35 * MINUTE_MS;
-  const personalResets = now + 2 * HOUR_MS + 10 * MINUTE_MS;
+  /** Who takes new sessions, each until that many minutes from now. */
+  const turns: [name: string, until: number][] = [
+    ["personal", 95],
+    ["work", 98],
+    ["studio", 100],
+    ["work", 130],
+    ["personal", 135],
+    ["studio", 146],
+    ["work", 171],
+    ["personal", 300],
+  ];
   const accounts: AccountForecast[] = ACCOUNTS.map(
     ({ account, five, week, resetsIn }) => ({
       accountId: account.id,
@@ -933,15 +943,11 @@ const FORECAST = (): ProviderForecast => {
       { accountId: "acct-work", at: now, window: SESSION },
       { accountId: "acct-studio", at: now, window: SESSION },
     ],
-    yours: [
-      { accountId: "acct-personal", from: now, to: personalStops },
-      { accountId: "acct-work", from: personalStops, to: personalResets },
-      {
-        accountId: "acct-personal",
-        from: personalResets,
-        to: now + 5 * HOUR_MS,
-      },
-    ],
+    yours: turns.map(([name, until], i) => ({
+      accountId: `acct-${name}`,
+      from: now + (turns[i - 1]?.[1] ?? 0) * MINUTE_MS,
+      to: now + until * MINUTE_MS,
+    })),
   };
 };
 
