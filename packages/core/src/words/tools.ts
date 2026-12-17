@@ -226,6 +226,42 @@ export const toolWords = {
     method: string | undefined
   ) =>
     `${name} at ${path} is missing ${pkg}, the package that holds its native binary, so it says no version and no ${name} session can start on it. Install ${name} again${method ? ` with ${method}` : ""} to put that package on.`,
+  /**
+   * {@link toolWords.nativeMissing} where the copy is a stray one: the link
+   * at `path`, in bun's global bin dir, points at the package in some other
+   * `node_modules` (`stray`), while bun's own copy has its native binary.
+   * bun leaves such a link as it is, so only CawCo's install, which takes it
+   * away first (agent tools.ts `putOn`), puts it right.
+   */
+  nativeMissingInStray: (
+    name: string,
+    path: string,
+    stray: string,
+    pkg: string,
+    own: { dir: string; version: string }
+  ) =>
+    `${path} links to a stray copy of ${name}, ${stray}, which is missing ${pkg}, the package that holds its native binary, so no ${name} session can start on it. The ${name} ${own.version} bun installed in ${own.dir} is complete. Installing ${name} from CawCo points the link at that one.`,
+  /**
+   * bun put the package on and left a command of it unlinked: at `path`, in
+   * bun's global bin dir, is a file, or a link to `to`, that isn't bun's
+   * (agent tools.ts `putOn`).
+   */
+  bunLinkTaken: (
+    name: string,
+    version: string,
+    path: string,
+    to: string | undefined
+  ) =>
+    `bun installed ${name} ${version} but couldn't link it: ${path} ${to ? `links to ${to}` : "is a file"}, which bun didn't put there and won't replace. Move ${path} away, then Retry.`,
+  /** {@link toolWords.bunLinkTaken} where the entry is a link to a stray copy (`stray`) that CawCo couldn't take away, and why. */
+  bunLinkKept: (
+    name: string,
+    version: string,
+    path: string,
+    stray: string,
+    why: string
+  ) =>
+    `bun installed ${name} ${version} but couldn't link it: ${path} links to a stray copy, ${stray}, and couldn't be removed (${why}). Remove ${path}, then Retry.`,
   /** The same launcher on a platform its package ships no native binary for (`target`: "freebsd (x64)"). */
   nativeUnsupported: (name: string, path: string, target: string) =>
     `${name} at ${path} has no native binary for ${target}, so no ${name} session can start on this machine.`,

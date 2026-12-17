@@ -68697,10 +68697,14 @@
                     "enum": [
                       "bun-global"
                     ]
+                  },
+                  "package": {
+                    "type": "string"
                   }
                 },
                 "required": [
-                  "kind"
+                  "kind",
+                  "package"
                 ]
               },
               {
