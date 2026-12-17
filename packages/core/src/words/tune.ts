@@ -114,12 +114,18 @@ export const tuneWords = {
     `${quoted(step)} isn't one of ${property}'s steps.`,
   /** A style on the element would hold one value at every width, where the element has others. */
   widths: "Value varies by width. A style here applies at all widths.",
-  /** A box shorthand set by one expression: its sides can't be told apart. */
-  shorthandValue: (written: string, at: string) =>
-    `${at} sets every side at once with ${quoted(written)}.`,
-  /** Only the page's reset sets it (`*, ::before, ::after`), which sets every element's. */
+  /** A shorthand in a style directive whose part for these sides can't be written alone, and a directive holds no declaration beside it. */
+  shorthandApart: (code: string, at: string) =>
+    `${quoted(code)} at ${at} sets this with its other parts.`,
+  /** A keep that would move a longhand the change wasn't offered for: refused, its file untouched. */
+  movesBeside: (code: string, longhands: string[]) =>
+    `Writing this into ${quoted(code)} would also change ${longhands.join(", ")}.`,
+  /** A keep whose write lands in a value Tune can't read part by part. */
+  unreadValue: (code: string) =>
+    `Can't tell which part of ${quoted(code)} this is.`,
+  /** Only the page's reset sets it (`*, ::before, ::after`, a normalize sheet's `h1`), which sets every element it matches. */
   reset: (property: string, selector: string) =>
-    `Only the page's reset (${quoted(selector)}) sets ${property}. Editing it changes every element.`,
+    `Only the page's reset (${quoted(selector)}) sets ${property}. Editing it changes every element it matches.`,
   /** Nothing sets it; the browser's initial value stands. */
   noSetter: (property: string) =>
     `Nothing sets its ${property}; it's the browser's default.`,
@@ -193,6 +199,9 @@ export const tuneWords = {
   /** A write put back because the page didn't show it, and its offer the agent's (plan 3.5). */
   undoneWhy: (what: string) =>
     `${what} didn't show on the page, so it was put back.`,
+  /** A kept write that moved longhands it wasn't offered for on the page, put back. */
+  undoneMoved: (what: string, moved: readonly string[]) =>
+    `${what} also changed ${moved.join(", ")}, so it was put back.`,
   /** The element's tag isn't where its source line says (the file moved under it). */
   noElement: (at: string) => `No element starts at ${at}.`,
 
