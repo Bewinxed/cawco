@@ -43,17 +43,21 @@ const FLAT_LIST =
  * start edge (`--strip-ps`), so a tab scrolled past fades at the pane's
  * edge, and a chosen tab is brought clear of that padding and the fade. On
  * a phone it is the app's only bar: the
- * bar's height, its two ends left to the sidebar toggle and Caw.
+ * bar's height, its end left to Caw and, wider than a phone, its start to
+ * the sidebar toggle (a phone's floats under the strip, RailFloat).
  * There the track itself starts past the toggle (its margin, not its
  * padding), so a tab scrolled past fades out at the toggle's edge and is
  * never drawn under it: padded, the track ran under the toggle, and a tab
- * scrolled there stood whole behind it, past the fade's short run.
+ * scrolled there stood whole behind it, past the fade's short run. The
+ * track fills what the two ends leave it, so a tab's cap (half the track,
+ * PaneTabs) is half the strip: as wide as its tabs, it cut a conversation
+ * open alone to half its own name.
  */
 export const SESSION_STRIP: TabsStrip = {
-  root: `flex min-w-0 flex-none items-end ${PANE_LEVEL} bg-transparent pe-inset pb-0 [--strip-fade:var(--spacing-strips-strip-fade)] [--strip-item-rest:var(--spacing-top-bar-item)] [--strip-item:var(--strip-item-rest)] coarse:[--strip-item:var(--spacing-control-lg)] steps-in [--strip-px:var(--inset)] [--strip-ps:var(--spacing-groups)] [--strip-uncapped:100vw] max-desk:min-h-control-lg max-desk:[--strip-ps:var(--spacing-strip-ps-bar)] max-desk:pe-strip-pe-bar max-desk:@phone/leaf:pe-strip-pe-bar-split max-desk:fine:[--strip-item:var(--spacing-control-md)]`,
+  root: `flex min-w-0 flex-none items-end ${PANE_LEVEL} bg-transparent pe-inset pb-0 [--strip-fade:var(--spacing-strips-strip-fade)] [--strip-item-rest:var(--spacing-top-bar-item)] [--strip-item:var(--strip-item-rest)] coarse:[--strip-item:var(--spacing-control-lg)] steps-in [--strip-px:var(--inset)] [--strip-ps:var(--spacing-groups)] [--strip-uncapped:100vw] max-desk:min-h-control-lg max-desk:[--strip-ps:var(--spacing-strip-ps-bar)] max-desk:@phone/leaf:[--strip-ps:var(--spacing-strip-ps-bar-split)] max-desk:pe-strip-pe-bar max-desk:@phone/leaf:pe-strip-pe-bar-split max-desk:fine:[--strip-item:var(--spacing-control-md)]`,
   list: FLAT_LIST,
   scrolled:
-    "ps-strip-ps pt-inside scroll-ps-strip-scroll-ps max-desk:ms-strip-ps max-desk:ps-0 max-desk:strip-edge-mask max-desk:pt-strip-pt-bar max-desk:scroll-ps-strip-scroll-ps-bar max-desk:[--fade-len:var(--strip-fade)]",
+    "ps-strip-ps pt-inside scroll-ps-strip-scroll-ps max-desk:grow max-desk:ms-strip-ps max-desk:ps-0 max-desk:strip-edge-mask max-desk:pt-strip-pt-bar max-desk:scroll-ps-strip-scroll-ps-bar max-desk:[--fade-len:var(--strip-fade)]",
 };
 
 /**

@@ -120,18 +120,22 @@
       );
     }
   });
-  /* An open side sheet holds part of each screen edge, the phone's sidebar
-     its own ground: said on the root for the edges (ScreenEdges, page-marks). */
+  /* A side sheet holds part of each screen edge, the phone's sidebar
+     its own ground: said on the root for the edges (ScreenEdges, page-marks)
+     until it has gone, its exit played. Said only while it was open, the
+     edges' strips faded back in over the sheet as it left, and each frame
+     of its slide painted the screen again under them: the first one seen
+     stood 216px along of 293, against 48 (Linux WebKit at 390, 2026-12-17). */
   $effect(() => {
     if (ref) {
       return mirror(
         ref,
         "root",
         "data-kit-sheet",
-        ["data-side", "data-state", "data-rail-sheet"],
+        ["data-side", "data-rest", "data-rail-sheet"],
         (sheet) => {
-          const { side: at, state } = sheet.dataset;
-          if (state !== "open") {
+          const { side: at, rest } = sheet.dataset;
+          if (rest !== undefined) {
             return [];
           }
           return [
@@ -167,13 +171,20 @@
          over --duration-slow on the drawer curve, and leaves the same way over
          --duration-base; the entrance holds no end (no fill), since a drag writes
          the sheet's transform inline once it has landed. Asked for less
-         motion, it fades in place. */
-      "motion-safe:state-closed:not-data-rest:animate-sheet-out motion-safe:state-open:animate-sheet-in motion-reduce:state-closed:not-data-rest:animate-fade-out motion-reduce:state-closed:not-data-rest:anim-dur-fast motion-reduce:state-open:animate-fade-in motion-reduce:state-open:anim-dur-fast",
-      /* Its entrance or exit waits at its start until the next frame
+         motion, it fades in place.
+         Once it stands it carries its exit, paused at its start (`data-stood`,
+         SheetFrame): closing keeps the same animation by name and lets it
+         run. WebKit paints all a sheet holds in the frame its transform
+         first animates: started by the close, that frame took 140 to 510ms
+         against 17ms carried (the phone's sidebar, Linux WebKit at 390,
+         2026-12-17), and the sheet stood still and was gone. A finger's drag
+         has the sheet's motion whole (`data-in-hand`, motion/drag). */
+      "motion-safe:state-closed:not-data-rest:not-data-in-hand:animate-sheet-out motion-safe:state-open:not-data-stood:animate-sheet-in motion-safe:state-open:data-stood:not-data-in-hand:animate-sheet-out motion-reduce:state-closed:not-data-rest:animate-fade-out motion-reduce:state-closed:not-data-rest:anim-dur-fast motion-reduce:state-open:animate-fade-in motion-reduce:state-open:anim-dur-fast",
+      /* Its entrance or exit waits until a frame has drawn its start
          (SheetFrame `data-motion-waits`). `!`: the motion's own `animation`
          shorthand, later in the sheet at the same weight, sets the play
          state back to running. */
-      "data-motion-waits:[animation-play-state:paused]!",
+      "data-motion-waits:[animation-play-state:paused]! motion-safe:data-stood:[animation-play-state:paused]!",
       /* Kept and at rest it stands away and unseen, its leave not run again,
          so it is never seen leaving at the page's first paint (SheetFrame
          `rest`): its own box clear and what it holds skipped, both said on

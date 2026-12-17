@@ -28,7 +28,7 @@
    */
   export const dialogTrayVariants = tv({
     slots: {
-      tray: "safe-sides surface fixed phone:top-1/2 phone:left-1/2 z-(--layer-float) flex phone:max-h-dvh-85 w-full phone:max-w-safe-112 phone:-translate-x-1/2 phone:-translate-y-1/2 flex-col phone:rounded-xl outline-none phone:transition-opacity phone:duration-(--duration-slow) phone:ease-out phone:data-closed:opacity-0 phone:starting:data-open:opacity-0 phone:data-closed:duration-(--duration-base) phone:motion-safe:[transition-property:opacity,transform] phone:motion-safe:data-closed:[transform:translateY(var(--spacing-rise))] phone:motion-safe:starting:data-open:[transform:translateY(var(--spacing-rise))] max-phone:inset-x-0 max-phone:bottom-0 max-phone:max-h-dvh-85 max-phone:w-full max-phone:rounded-t-lg max-phone:motion-reduce:data-closed:animate-fade-out max-phone:motion-reduce:data-closed:anim-dur-fast max-phone:motion-reduce:data-open:animate-fade-in max-phone:motion-reduce:data-open:anim-dur-fast max-phone:motion-safe:data-closed:animate-sheet-out max-phone:motion-safe:data-open:animate-sheet-in",
+      tray: "safe-sides surface fixed phone:top-1/2 phone:left-1/2 z-(--layer-float) flex phone:max-h-dvh-85 w-full phone:max-w-safe-112 phone:-translate-x-1/2 phone:-translate-y-1/2 flex-col phone:rounded-xl outline-none phone:transition-opacity phone:duration-(--duration-slow) phone:ease-out phone:data-closed:opacity-0 phone:starting:data-open:opacity-0 phone:data-closed:duration-(--duration-base) phone:motion-safe:[transition-property:opacity,transform] phone:motion-safe:data-closed:[transform:translateY(var(--spacing-rise))] phone:motion-safe:starting:data-open:[transform:translateY(var(--spacing-rise))] max-phone:inset-x-0 max-phone:bottom-0 max-phone:max-h-dvh-85 max-phone:w-full max-phone:rounded-t-lg max-phone:motion-reduce:data-closed:animate-fade-out max-phone:motion-reduce:data-closed:anim-dur-fast max-phone:motion-reduce:data-open:animate-fade-in max-phone:motion-reduce:data-open:anim-dur-fast max-phone:motion-safe:data-closed:animate-sheet-out max-phone:motion-safe:data-open:animate-sheet-in max-phone:data-motion-waits:[animation-play-state:paused]!",
       body: "phone:p-inset max-phone:px-safe-inset max-phone:pb-safe-inset",
       /** The sheet's grabber, the drawer's own (ui/drawer), under the phone line only. */
       grabber: "phone:hidden",
@@ -117,14 +117,13 @@
   import type { Snippet } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { grabberVariants } from "#lib/components/ui/drawer/drawer-content.svelte";
-  import { pressable } from "#lib/components/ui/floating-presence.js";
   import { LayerClose } from "#lib/components/ui/layer-close/index.js";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
-  import { ownPresses, topLayer } from "#lib/components/ui/top-layer.js";
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import { dragToDismiss } from "#lib/platform/motion/drag.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { cn, type WithoutChildrenOrChild } from "#lib/utils.js";
+  import DialogBox from "./dialog-box.svelte";
   import DialogOverlay from "./dialog-overlay.svelte";
   import DialogPresence from "./dialog-presence.svelte";
   import { HeadRoom, provideHeadRoom } from "./head-room.svelte.js";
@@ -215,8 +214,7 @@
     <DialogOverlay bind:ref={scrim} />
   {/if}
   <!-- Drawn through `child`: bits-ui then holds the body's lock only while it
-       is open, and clears it at once (floating-presence). The sheet's slide
-       travels its own height (`--sheet-away`, the kit sheet's). -->
+       is open, and clears it at once (floating-presence). -->
   <DialogPrimitive.Content
     {preventOverflowTextSelection}
     class={cn(tray.tray(), dialogContentVariants({ size, width }), className)}
@@ -231,16 +229,7 @@
     {...restProps}
   >
     {#snippet child({ props, open })}
-      <!-- bits-ui (2.20.3) writes `aria-modal="true"` on every dialog's
-           content: one that holds nothing says false, to a screen reader too. -->
-      <div
-        {...props}
-        {...{ role, "aria-modal": modal ? "true" : "false" }}
-        style:pointer-events={pressable(open)}
-        style:--sheet-away="translate3d(0, 100%, 0)"
-        {@attach topLayer}
-        {@attach ownPresses}
-      >
+      <DialogBox {modal} {open} {props} {role} {scrim}>
         <div
           data-headed={headed || undefined}
           data-slot="body"
@@ -289,7 +278,7 @@
             </div>
           {/if}
         </div>
-      </div>
+      </DialogBox>
     {/snippet}
   </DialogPrimitive.Content>
 </DialogPresence>

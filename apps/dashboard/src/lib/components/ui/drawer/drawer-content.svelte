@@ -216,6 +216,9 @@
 
   const head = sheetHeadVariants();
 
+  /** Its scrim, drawn under it, whose fade waits with its slide (DrawerFrame). */
+  let scrim = $state<HTMLElement | null>(null);
+
   /**
    * The kit's head floats over the content (DESIGN.md, The Title Bars
    * Follow Liquid Glass Rule; SideSurface's head is the pattern): the
@@ -293,7 +296,7 @@
      (ui/top-layer), unless a frame holds it; a hosted sheet renders in its
      host (its root's `container`), which stands where it opens. -->
 <DrawerPrimitive.Portal disabled={!hosted}>
-  <DrawerOverlay />
+  <DrawerOverlay bind:ref={scrim} />
   <!-- The surface is drawn on ::before, inset from the sheet's box: a float
        on the ladder (theme.css `surface`) at its level's ground, ringed and
        shadowed as a float (pin 114: on the page's own ground it read as no
@@ -311,7 +314,7 @@
   <DrawerPrimitive.Content
     class={cn(
       "safe-sides data-[vaul-drawer-direction=left]:[--safe-right:0px] data-[vaul-drawer-direction=right]:[--safe-left:0px] steps-float steps-in-page motion-reduce:sheet-fade group/drawer-content fixed z-(--layer-float) flex flex-col bg-transparent p-inset px-safe-inset text-tx type-label before:absolute before:inset-2 before:-z-1 before:rounded-lg before:surface data-[vaul-drawer-direction=bottom]:inset-x-0 data-[vaul-drawer-direction=top]:inset-x-0 data-[vaul-drawer-direction=left]:inset-y-0 data-[vaul-drawer-direction=right]:inset-y-0 data-[vaul-drawer-direction=top]:top-0 data-[vaul-drawer-direction=right]:right-0 data-[vaul-drawer-direction=left]:left-0 data-[vaul-drawer-direction=top]:mb-drawer-top-room data-[vaul-drawer-direction=top]:max-h-[80vh] data-[vaul-drawer-direction=left]:w-3/4 data-[vaul-drawer-direction=right]:w-3/4 data-[vaul-drawer-direction=left]:phone:max-w-96 data-[vaul-drawer-direction=right]:phone:max-w-96 data-[vaul-drawer-direction=bottom]:pb-safe-inset data-[vaul-drawer-direction=left]:pb-safe-inset data-[vaul-drawer-direction=right]:pb-safe-inset data-[vaul-drawer-direction=bottom]:before:inset-x-0 data-[vaul-drawer-direction=bottom]:before:bottom-0 data-[vaul-drawer-direction=bottom]:before:rounded-b-none",
-      /* Its entrance or exit waits at its start until the next frame
+      /* Its entrance or exit waits until a frame has drawn its start
          (DrawerFrame `data-motion-waits`). `!`: the reduced-motion fade's
          `animation` shorthand sets the play state back to running. */
       "data-motion-waits:[animation-play-state:paused]!",
@@ -342,7 +345,7 @@
     {...restProps}
   >
     {#snippet child({ props, open })}
-      <DrawerFrame {hosted} {open} props={fieldsFree(props)}>
+      <DrawerFrame {hosted} {open} props={fieldsFree(props)} {scrim}>
         {@render body()}
       </DrawerFrame>
     {/snippet}

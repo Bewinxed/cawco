@@ -64,7 +64,7 @@
    *     and the edges are the page's own layers, the sheet and the scrim
    *     beside it; the document and `theme-color` take the sheet's surface
    *     (surface-raised, or the sidebar's ground for the phone's sidebar).
-   *     As it closes they come back on the scrim's way out.
+   *     They come back once it has gone.
    * An edge under a scrim follows it in and out on the scrim's own clock.
    */
   import {

@@ -3278,15 +3278,17 @@
   /* lib/components/ui/fluid-tabs/strips.ts */
   /* The room a phone's strip leaves the bar's trailing items (Shell): Caw
      compact (BarItem `size`), the room between the strip and him, and the
-     bar's end inset; `-split`, an iPad's, where the pane is a split and its
+     bar's end inset, less the screen's side inset, which the page the strip
+     stands in is padded by already (Shell `content-end`); `-split`, an
+     iPad's and a phone's held sideways, where the pane is a split and its
      toggle stands beside him on the bar. */
   --spacing-strip-pe-bar: calc(
     var(--spacing-control-xs) + var(--spacing-items) +
-      var(--spacing-top-inset-end)
+      var(--spacing-top-inset-end) - env(safe-area-inset-right, 0px)
   );
   --spacing-strip-pe-bar-split: calc(
     var(--spacing-strip-pe-bar) + var(--spacing-control-xs) +
-      var(--spacing-inside)
+      var(--spacing-groups)
   );
   /* lib/components/ui/fluid-tabs/strips.ts */
   --spacing-strip-ps: var(--strip-ps);
@@ -3411,7 +3413,14 @@
   /* cawco/views/canvas/TaskEdgeLine.svelte: a landed or live edge's stroke on the canvas */
   --spacing-edge-stroke: calc(var(--spacing) * 0.375);
   /* lib/components/ui/fluid-tabs/strips.ts */
-  --spacing-strip-ps-bar: var(--spacing-sections);
+  /* Where a phone's strip starts: on the line its glass starts on under it
+     (RailFloat); `-split`, wider than a phone, past the bar's sidebar toggle,
+     `items` clear of it as the strip's end is of Caw. */
+  --spacing-strip-ps-bar: var(--spacing-items);
+  --spacing-strip-ps-bar-split: calc(
+    var(--spacing-strip-ps-bar) + var(--spacing-glass-item) +
+      var(--spacing-items)
+  );
   /* components/ui/fluid-tabs/strips.ts */
   --spacing-strips-strip-fade: calc(var(--spacing) * 4);
 }

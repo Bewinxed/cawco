@@ -275,7 +275,8 @@
         aria-label={words.index}
         bind:this={column}
         {@attach readWide}
-        class="relative hidden min-h-0 w-64 flex-none flex-col gap-items overflow-y-auto overscroll-contain border-e border-ui px-inset pt-side-room pb-inset head-fade-scroller @phone/changes:flex"
+        data-safe-bottom
+        class="relative hidden min-h-0 w-64 flex-none flex-col gap-items overflow-y-auto overscroll-contain border-e border-ui px-inset pt-side-room pb-inset not-in-data-preview-sheet:pb-safe-inset head-fade-scroller @phone/changes:flex"
       >
         <p
           class="m-0 flex min-w-0 flex-wrap items-baseline gap-x-items type-meta text-tx-2"
@@ -288,7 +289,8 @@
     {/if}
     <div
       bind:this={review}
-      class="relative flex min-h-0 min-w-0 flex-auto flex-col gap-groups overflow-y-auto overscroll-contain px-inset pt-side-room pb-inset head-fade-scroller"
+      data-safe-bottom
+      class="relative flex min-h-0 min-w-0 flex-auto flex-col gap-groups overflow-y-auto overscroll-contain px-inset pt-side-room pb-inset not-in-data-preview-sheet:pb-safe-inset head-fade-scroller"
       data-slot="review"
     >
       {#if data.pulls.length > 0}

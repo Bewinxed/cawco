@@ -143,12 +143,8 @@
     switcher?: Snippet;
     /** Where the switch stands in the bar (SideSurface `switcherAt`). */
     switcherAt?: "start" | "end";
-    /**
-     * Its card's Close: none given, it closes the preview; null, the card
-     * has no Close (a conversation's pane, put away by its toggle); a
-     * function, it does that (the pane's sheet, put down).
-     */
-    onclose?: (() => void) | null;
+    /** Its card's Close: none given, it closes the preview; a function, it does that (a conversation's pane, SideSplit `closeFromPreview`). */
+    onclose?: () => void;
   } = $props();
   /*
    * Off screen, the page is held (the overlay's hold.ts: no frames, timers
@@ -361,14 +357,13 @@
   });
   /**
    * The card's Close: none on an artifact's own tab, where nothing stands
-   * beside it to return to; the caller's (none where it gives null);
-   * else the preview closes.
+   * beside it to return to; the caller's; else the preview closes.
    */
   const cardClose = (): (() => void) | undefined => {
     if (tab) {
       return;
     }
-    return onclose === undefined ? paneClose.close : (onclose ?? undefined);
+    return onclose ?? paneClose.close;
   };
   /**
    * What the preview's tool pill stands over of the frame's foot, while it
@@ -1414,11 +1409,12 @@
         <div
           class={[
             floatingSurface({ motion: "pop" }),
-            "absolute z-2 flex min-h-0 flex-col overflow-hidden p-inset",
+            "absolute z-2 flex min-h-0 flex-col overflow-hidden p-inset not-in-data-preview-sheet:mb-safe-bottom",
             paneLayout.railSheet
               ? "inset-x-inset bottom-inset max-h-1/2"
               : "end-inset top-face-top bottom-inset w-72 preview-face-top",
           ]}
+          data-safe-bottom
           data-slot="tune-over"
         >
           {@render tuneFace()}
@@ -1837,7 +1833,8 @@
     <div
       data-slot="failure"
       data-pane-failure
-      class="absolute inset-x-0 bottom-0 p-inset"
+      data-safe-bottom
+      class="absolute inset-x-0 bottom-0 p-inset not-in-data-preview-sheet:pb-safe-inset"
       transition:appear
     >
       <Alert variant="destructive">

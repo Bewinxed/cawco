@@ -16,6 +16,7 @@
    * the bar stands; without it the frame is a screen tall.
    */
   import { BitsConfig } from "bits-ui";
+  import RailFloat from "../RailFloat.svelte";
   import Shell from "../Shell.svelte";
   import { startPageWorkspace } from "./page-workspace";
   import { pressShown } from "./press-shown";
@@ -53,7 +54,10 @@
     {#if layer}
       <BitsConfig defaultPortalTo={layer}>
         <Shell {railHidden}>
-          {#snippet children()}{/snippet}
+          {#snippet children()}
+            <!-- What a group of tabs stands over its panes on a phone. -->
+            <RailFloat />
+          {/snippet}
         </Shell>
       </BitsConfig>
     {/if}

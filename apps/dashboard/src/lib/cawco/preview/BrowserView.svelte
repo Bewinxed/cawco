@@ -1514,7 +1514,10 @@
       {#if driving && coarse.current && !addressAtFoot}
         <!-- On a desk's screen under a finger, Show keyboard floats at the
              screen's trailing foot. -->
-        <div class="absolute end-inset bottom-inset z-1 flex">
+        <div
+          data-safe-bottom
+          class="absolute end-inset bottom-inset z-1 flex pb-safe-bottom"
+        >
           <BarGlass form="group">
             {@render keyboardKey()}
           </BarGlass>
@@ -1599,7 +1602,8 @@
     {/if}
     {#if refusal}
       <div
-        class="absolute inset-x-0 bottom-0 p-inset"
+        class="absolute inset-x-0 bottom-0 p-inset not-in-data-preview-sheet:pb-safe-inset"
+        data-safe-bottom
         data-slot="browser-refusal"
       >
         <Alert variant="destructive">

@@ -8,10 +8,10 @@
    * holds it (`hosted`).
    *
    * Its entrance and its exit (vaul's slides, or the fades with less
-   * motion) wait at their start until the next frame (`data-motion-waits`,
+   * motion) wait until a frame has drawn their start (`data-motion-waits`,
    * motion/motion-wait), as the kit sheet's do: New Session's sheet, built
    * in the tap that opens it, spent vaul's half-second slide on WebKit
-   * before its first frame and showed up whole where it rests.
+   * before it was seen and showed up whole where it rests.
    */
   import type { Snippet } from "svelte";
   import { passThrough } from "#lib/components/ui/pass-through.svelte.js";
@@ -22,15 +22,21 @@
     props,
     open,
     hosted,
+    scrim,
     children,
   }: {
     props: Record<string, unknown>;
     open: boolean;
     hosted: boolean;
+    /** Its scrim, which waits with it: the dim never fades in ahead of the sheet it dims for. */
+    scrim: HTMLElement | null;
     children: Snippet;
   } = $props();
 
-  const moving = motionWait(() => open);
+  const moving = motionWait(
+    () => open,
+    () => scrim
+  );
   let frame = $state<HTMLElement | null>(null);
   /** Closing, presses pass through it to the page, unless a scrim stands over it. */
   const presses = passThrough(

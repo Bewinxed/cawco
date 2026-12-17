@@ -1149,11 +1149,20 @@
   --side: var(--spacing-icon-24);
 }
 
-/* A conversation a glass floats over at its top (a phone's pane toggle,
-   SideSplit): its transcript clears the glass's row at rest (Transcript
+/* A conversation glass floats over at its top (a phone's two toggles,
+   RailFloat and SideSplit): its transcript clears the glass's row at rest (Transcript
    `--head-room`), as a scroll view's content inset clears a bar. */
 @utility clears-bar-float {
   --head-room: var(--spacing-bar-float);
+}
+/* What stands in that conversation's place and scrolls under no glass (an
+   empty or a failed state, a project's page): whole under the glass's row, so
+   nothing it holds clears the row again. */
+@utility under-bar-float {
+  padding-top: var(--head-room, 0px);
+  & > * {
+    --head-room: 0px;
+  }
 }
 
 /* A row of items in one capsule of glass (BarGlass's, a player's row of
@@ -2321,16 +2330,18 @@
   mask-image: var(--head-tint-mask);
 }
 /* A fill that comes up out of its top edge over a run: the head tint's own
-   curve taken out of the whole, so the app keeps one progressive fade
-   (`mask-top-dissolve-2`). */
+   curve read upwards over the run, and the whole from there down, so the app
+   keeps one progressive fade (`mask-top-dissolve-2`). The two lie end to end
+   and add up: the ramp taken out of the whole (`mask-composite: exclude`)
+   left nothing of the fill anywhere the ramp was drawn at the box's size. */
 @utility mask-top-dissolve-* {
   mask-image:
-    var(--head-tint-mask), linear-gradient(var(--color-tx), var(--color-tx));
+    var(--head-tint-mask-up), linear-gradient(var(--color-tx), var(--color-tx));
   mask-size:
     100% calc(var(--spacing) * --value(number)),
-    100% 100%;
+    100% calc(100% - var(--spacing) * --value(number));
+  mask-position: top, bottom;
   mask-repeat: no-repeat;
-  mask-composite: exclude;
 }
 /* A drawn shape lifted a step (an svg pill's), its shadow cast from its
    shape: the ladder's lift as a filter (tokens.css `--lift-drop`). */
@@ -4788,7 +4799,8 @@
    context round them), up to the diff box's cap (DiffView, 400px), so the
    review's scroll stands still as the diffs above arrive. */
 @utility diff-held {
-  block-size: min(
+  block-size: clamp(
+    var(--spacing-bar-band),
     calc(var(--spacing) * 5 * var(--held-rows, 1)),
     calc(var(--spacing) * 100)
   );
@@ -4801,7 +4813,8 @@
 @utility changed-file {
   --changed-file-held: calc(
     var(--spacing-row-compact) + var(--spacing-inside) + var(--spacing-groups) +
-      min(
+      clamp(
+        var(--spacing-bar-band),
         calc(var(--spacing) * 5 * var(--held-rows, 1)),
         calc(var(--spacing) * 100)
       )

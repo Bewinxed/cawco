@@ -59,7 +59,7 @@
   });
   /**
    * How long the prompt waits for the sheet to rise, ms: vaul's half second
-   * entrance, held a frame (DrawerFrame), and as long again for a slow
+   * entrance, held until its start is drawn (DrawerFrame), and as long again for a slow
    * phone's frames. Our call.
    */
   const RISE_MS = 1000;
