@@ -518,7 +518,9 @@ const placeOfFrame = (
 const HOST_TAG = /^[a-z]/u;
 
 /** The tags a holder's element is written with: a host element's own (its case the DOM's), any component's for a component's use. */
-const writtenAs = (holder: Fiber | ServerComponent): ((tag: string) => boolean) => {
+const writtenAs = (
+  holder: Fiber | ServerComponent
+): ((tag: string) => boolean) => {
   const type = isFiber(holder) ? holder.type : undefined;
   return typeof type === "string"
     ? (tag) => tag.toLowerCase() === type.toLowerCase()
