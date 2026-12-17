@@ -4,7 +4,7 @@
    * on the page's ground with no card of its own:
    *
    *   • Header: the CawCo icon and wordmark, Start session
-   *   • Content: Files for the conversation on screen, Fleet, then three
+   *   • Content: Fleet, then three
    *     parts (SidebarPart), each headed by its name, which folds it:
    *     Recent (home/RecentList: every session the person started or wrote
    *     in, grouped by up to three levels), Projects (every project, one
@@ -26,7 +26,8 @@
   import { untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import cawcoIcon from "#lib/assets/brand/cawco-icon.png";
-  import { Button, buttonVariants } from "#lib/components/ui/button/index.js";
+  import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { IconToggle } from "#lib/components/ui/icon-toggle/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
@@ -39,7 +40,6 @@
   import {
     IconArchive,
     IconBox,
-    IconFiles,
     IconMoon,
     IconPlus,
     IconSearch,
@@ -68,7 +68,6 @@
   } from "./config/sections";
   import FolderMenu from "./FolderMenu.svelte";
   import FontMenu from "./FontMenu.svelte";
-  import { files, filesCount } from "./files/files.svelte";
   import { areaIdOf, areas } from "./home/areas.svelte";
   import GroupMenu from "./home/GroupMenu.svelte";
   import GroupParent from "./home/GroupParent.svelte";
@@ -139,7 +138,6 @@
     build,
     held = false,
     onsearch,
-    onfiles,
     narrow,
     sheet = false,
     scroller,
@@ -152,10 +150,8 @@
     build?: IdleBuild;
     /** The phone's sheet is closed: what the rail reads stands as it was (rail-build `railHeld`). */
     held?: boolean;
-    /** Opens Jump, from the phone's Search field (Shell owns the palette). */
+    /** Opens Jump, from the phone's Search (Shell owns the palette). */
     onsearch?: () => void;
-    /** Opens Files for the conversation on screen, from its row (Shell owns its drawer and its card). */
-    onfiles?: () => void;
     /** The Shell's live narrow answer: a phone opens Configure on its list. */
     narrow: boolean | null;
     /**
@@ -917,34 +913,33 @@
             </Sidebar.MenuButton>
           </Sidebar.MenuItem>
         </Sidebar.Menu>
-        <Tip keys="⇧⌘N" label="Start session">
-          {#snippet children(tip)}
-            <!-- The header's corner action: the kit's glyph button, as tall as
-               the nav row it ends (`icon-row`). The form hangs from it, and
-               from it too when its opener had no trigger of its own
-               (`data-start-session`, NewSessionPopover). -->
-            <Button
-              {...tip}
-              aria-label="Start session"
-              class="flex-none"
-              data-start-session
-              icon={IconPlus}
-              onclick={(event: MouseEvent) =>
-                newSession(
-                  undefined,
-                  event.currentTarget instanceof HTMLElement
-                    ? event.currentTarget
-                    : null
-                )}
-              size="icon-row"
-              tone="quiet"
-              variant="ghost"
+        <!-- The sheet's own controls, the kit's bar items in one glass, as
+             every head holds its controls, and its Close after them in the
+             glass of its own. Search closes the sheet and Jump opens from
+             the bar's glass; the form Start session opens hangs from it, and
+             from it too when its opener had no trigger of its own
+             (`data-start-session`, NewSessionPopover). -->
+        <BarGlass form="group">
+          {#if onsearch}
+            <BarItem
+              aria-haspopup="dialog"
+              data-glass-opens="jump"
+              icon={IconSearch}
+              keys="⌘K"
+              label={shellWords.search}
+              onclick={() => onsearch()}
             />
-          {/snippet}
-        </Tip>
+          {/if}
+          <BarItem
+            data-start-session
+            icon={IconPlus}
+            keys="⇧⌘N"
+            label="Start session"
+            onclick={(event) => newSession(undefined, event.currentTarget)}
+          />
+        </BarGlass>
         <!-- The phone's sheet names itself by this row, so its Close is the
-           row's last control (Sheet `titleHidden`), Start session's twin:
-           the same box and glyph size, the row's gap between them. -->
+           row's last control (Sheet `titleHidden`). -->
         <Sheet.Close />
       </div>
     </Sidebar.Header>
@@ -965,75 +960,14 @@
     {@attach scroller}
   >
     {#if stands(RAIL_STAGE.places)}
-      {#if onsearch}
-        <!-- The search: the Jump palette's field, standing where the rail
-             starts. On a phone's sheet a press closes the sheet and opens the
-             palette hanging from the bar's glass; on a desk, where the glass
-             stands hidden, the palette hangs from this field (GlassCard
-             `deskOpener`). The reference layout's landing took Jump off the
-             desk's glass and left this field to the sheet alone, so a desk
-             had no search (the owner, 2026-12-12: "u have also somehow
-             omitted search from the new layout"). -->
-        <div class="px-rail-pad-x py-rail-pad-y">
-          <button
-            data-slot="search"
-            aria-haspopup="dialog"
-            class={buttonVariants({
-              variant: "neutral",
-              size: "lg",
-              class:
-                "mark-line press-tint focus-inset w-full justify-start gap-space-2 px-space-3 type-body text-tx-2 cursor-text",
-            })}
-            data-glass-opens="jump"
-            data-share="jump"
-            onclick={() => onsearch()}
-            type="button"
-          >
-            <IconSearch class="flex-none size-icon-16" />
-            <span class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
-              >{shellWords.searchAll}</span
-            >
-          </button>
-        </div>
-      {/if}
       <!-- The app's places, first, on the phone's sheet: one part with no
-           heading. Files for the conversation on screen leads it while one
-           is, its count on the row's badge as Fleet's stands (its drawer is
-           Shell's); then Fleet. A desk has both in its bars: the board is
-           the brand's link, Files a word on the top bar (Shell; owner, on
-           the reference layout: "aren't these two buttons redundant here?
-           find another place for them"). -->
+           heading, Fleet. A desk has it in its bar: the board is the
+           brand's link. A conversation's files are its pane's Files tab. -->
       {#if sheet}
         <SidebarPart>
           <!-- The pill's host. -->
           <div {@attach highlight(PILL)}>
             <Sidebar.Menu aria-label="Places" gap="tight">
-              {#if onfiles && files.session}
-                {@const count = filesCount(files.session)}
-                <Sidebar.MenuItem>
-                  <Sidebar.MenuButton isActive={false} row="nav">
-                    {#snippet child({ props })}
-                      <button
-                        {...props}
-                        class="select-none {props.class} mark-line"
-                        aria-label={count
-                          ? shellWords.filesCounted(count)
-                          : shellWords.files}
-                        data-sidebar-files
-                        onclick={() => onfiles()}
-                        type="button"
-                      >
-                        <IconFiles class="size-icon-16" data-box /><span
-                          >{shellWords.files}</span
-                        >
-                      </button>
-                    {/snippet}
-                  </Sidebar.MenuButton>
-                  {#if count}
-                    <Sidebar.MenuBadge>{count}</Sidebar.MenuBadge>
-                  {/if}
-                </Sidebar.MenuItem>
-              {/if}
               <Sidebar.MenuItem>
                 <!-- The board is the place while it is on screen; with a
                    conversation or a project open, its row is the one
