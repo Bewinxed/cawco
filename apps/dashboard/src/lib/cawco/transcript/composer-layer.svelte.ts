@@ -1,16 +1,15 @@
 /**
- * A pane's composer's floating layer standing open: the delegate tray's
- * shelf or the plan its ring opens. Both rise from the tray row to the same
- * place over the transcript's foot, so they stand one at a time, as a
- * popover family does: the one opened takes the layer, and the one that
- * held it shuts (its owner watches `holds`).
+ * A pane's composer's floating layer standing open: what rises from the
+ * tray row to the same place over the transcript's foot (the plan its ring
+ * opens, the list of what waits on the person), one at a time, as a popover
+ * family does: the one opened takes the layer, and the one that held it
+ * shuts (its owner watches `holds`).
  *
- * Each pane has its own, by the conversation it shows: the plan names it
- * (PlanPane's `instanceId`) and so does the tray (DelegateTray's
- * `parentId`), which stand in different trees (a pane's SessionPane is
- * hosted apart from its group's lent composer: PaneHost, PaneLeaf). One
- * layer for the whole page shut one split pane's plan when the other
- * opened its shelf.
+ * Each pane has its own, by the conversation it shows (PlanPane's
+ * `instanceId`): what holds it stands in different trees (a pane's
+ * SessionPane is hosted apart from its group's lent composer: PaneHost,
+ * PaneLeaf), and one layer for the whole page shut one split pane's plan
+ * when the other opened its own.
  */
 import { untrack } from "svelte";
 import type { Attachment } from "svelte/attachments";
@@ -41,7 +40,7 @@ class ComposerLayer {
 const layers = new Map<string, ComposerLayer>();
 
 /** The layer of the pane showing conversation `paneId`. */
-export const composerLayerOf = (paneId: string): ComposerLayer => {
+const composerLayerOf = (paneId: string): ComposerLayer => {
   let layer = layers.get(paneId);
   if (!layer) {
     layer = new ComposerLayer();

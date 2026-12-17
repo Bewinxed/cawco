@@ -25,8 +25,7 @@
   import type { ReturnRecap } from "@cawco/core/return-recap";
   import { sidebarWords } from "@cawco/core/words/sidebar";
   import { onDestroy, untrack } from "svelte";
-  import { BarGlass } from "#lib/components/ui/bar-glass/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { hangLayer } from "#lib/components/ui/hang-card/hang-layer.js";
   import { LadderRoot } from "#lib/components/ui/ladder-root/index.js";
   import { IconSidebar } from "#lib/icons.js";
@@ -244,26 +243,21 @@
   <LadderRoot data-slot="leaf">
     <PaneTabs {leaf} />
     <!-- The phone's bar, floating over the two ends of the tab row as the
-         shell's does (Shell `data-floating`): the sidebar's toggle and Caw's
-         glass. A desk's bar hosts the tabs, so the row alone is it. -->
+         shell's does (Shell `data-floating`): the sidebar's toggle and Caw. A desk's bar hosts the tabs, so the row alone is it. -->
     <div
       class="pointer-events-none absolute inset-x-0 top-0 z-(--layer-bar) hidden h-top-bar items-center ps-top-inset-start pe-top-inset-end *:pointer-events-auto max-desk:flex"
     >
-      <Button
-        variant="ghost"
-        size="icon-lg"
-        look="burger"
-        aria-label={sidebarWords.openNavigation}
-        class="max-desk:self-start"
-      >
-        <IconSidebar class="size-icon-20" />
-      </Button>
+      <div class="flex h-top-bar items-center self-start ps-space-2 pt-space-2">
+        <BarItem
+          icon={IconSidebar}
+          label={sidebarWords.openNavigation}
+          tip={false}
+        />
+      </div>
       <div class="ms-auto flex items-center self-stretch">
-        <BarGlass>
-          {#snippet head()}
-            <NeedsCaw />
-          {/snippet}
-        </BarGlass>
+        <div class="flex h-top-bar items-center pt-space-2">
+          <NeedsCaw open={false} toggle={() => undefined} />
+        </div>
       </div>
     </div>
     <div
@@ -299,7 +293,6 @@
             showing={ID}
             trayRows={[
               {
-                delegatesOf: lent.delegatesOf,
                 id: ID,
                 prompts: lent.prompts,
                 recap: lent.recap,

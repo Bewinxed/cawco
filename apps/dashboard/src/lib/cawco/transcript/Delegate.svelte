@@ -65,7 +65,6 @@
     matchesSession,
   } from "./present";
   import ReportOutputs from "./ReportOutputs.svelte";
-  import { trayCard } from "./tray.svelte";
 
   /** The first waiting ask's act: each ask carries one, and the first is the card's. */
   const claim = claimPrimary();
@@ -482,15 +481,12 @@
       style:--hit-gap-x="var(--spacing-space-1)"
     >
       <Collapsible.Trigger data-bhead class="group/bhead flex-auto" look="head">
-        <!-- The mark the delegate tray's chip flies out of, the first time
-             this card leaves the view (tray.svelte.ts): the delegate's
-             harness's live mark, as its chip draws it, playing its tone. -->
+        <!-- The delegate's harness's live mark, playing its tone. -->
         <span
           data-rail-cell
           data-slot="mark"
           aria-hidden="true"
           class="rail-cell"
-          {@attach trayCard(() => (elsewhere ? null : id))}
           ><AgentMark
             agent={harness}
             size="dot"
