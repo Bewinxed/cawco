@@ -84,18 +84,15 @@ fi
 preview_pid=
 # One already gone (the preview ends when its build is replaced) is no error:
 # under `set -e` it ended this at the first, the hub and the machine running.
-# The machine's agent starts its sessiond apart from itself, so that one goes
-# by the socket it answers on, which no other stack's does.
+# The machine ends everything its agent started (its sessiond, a workspace's
+# view, a served preview) before it exits (scratch-machine.ts `sweep`), so the
+# wait below holds until they are gone.
 stop() {
   [ -z "$preview_pid" ] || kill -TERM -- "-$preview_pid" 2>/dev/null || true
   [ -z "$machine_pid" ] || kill -TERM "$machine_pid" 2>/dev/null || true
   kill $hub_pid 2>/dev/null || true
   [ -z "$preview_server_pid" ] || kill $preview_server_pid 2>/dev/null || true
   wait 2>/dev/null || true
-  local sessiond
-  for sessiond in $(lsof -t "$dir/machine/home/.cawco/sessiond.sock" 2>/dev/null); do
-    kill -TERM "$sessiond" 2>/dev/null || true
-  done
 }
 trap stop EXIT INT TERM
 if [ -n "${SCRATCH_MACHINE_TURNS:-}" ]; then
