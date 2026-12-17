@@ -86,7 +86,14 @@
       /* With no pad its rows stand flush with its edge, so it clips them to
          its corners: a row's fill would otherwise cover the ring where the
          corner curves in. */
-      pad: { none: "overflow-clip p-0", inset: "p-space-2", form: "p-space-3" },
+      pad: {
+        none: "overflow-clip p-0",
+        inset: "p-space-2",
+        form: "p-space-3",
+        /* A card whose rows pad their own sides (a comment's thread,
+           PinCard): its column alone is padded, top and bottom. */
+        column: "px-0 py-space-3",
+      },
       overflow: {
         scroll: "overflow-y-auto overscroll-contain",
         clip: "overflow-hidden",
