@@ -40,15 +40,14 @@ import { flushSync, type Snippet, tick, untrack } from "svelte";
 import { frameObserver } from "#lib/platform/frame-observer.js";
 import { softKeyboard } from "#lib/platform/keyboard.svelte.js";
 import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
-import { dragToDismiss, type Rider } from "#lib/platform/motion/drag.svelte.js";
 import type { GrowChange } from "#lib/platform/motion/grow-cut.js";
 import { track } from "#lib/platform/track.js";
 import { minimizedAsks } from "../minimized-asks.svelte";
 import type { PendingPermission } from "../stores/sessions.svelte";
-import { holdingBy } from "../workspace/swiping.svelte";
 import { askSize } from "./ask-size.svelte";
 import type { ComposerDraft } from "./composer-draft.svelte";
 import { GrownShape, layoutScale, measureShape } from "./grown";
+import { type Standing, swipeAway } from "./grown-swipe";
 
 /** What every ask parked on a composer carries. */
 interface AskCommon {
@@ -245,23 +244,18 @@ export class GrownAsk {
     turn: number;
   } | null = null;
   /**
-   * A swipe down on the card minimizes it (motion/drag `dragToDismiss`): on
+   * A swipe down on the card minimizes it (grown-swipe.ts): on
    * the card of an ask that folds to its bar (Prompt, ParkedPrompt). A
    * scroller in it not at its top keeps the finger.
    */
-  readonly swipe = (card: HTMLElement): (() => void) =>
-    dragToDismiss({
-      dismiss: () => {
-        this.#handFolded = true;
-        this.minimizeAsk();
-      },
-      edge: "bottom",
-      fade: () => card,
-      // A second finger beside it is no pair for the deck of groups.
-      hold: (on) => holdingBy(card, on),
-      rides: () => this.#rider(),
-      scrolls: true,
-    })(card);
+  readonly swipe = swipeAway({
+    dismiss: () => {
+      this.#handFolded = true;
+      this.minimizeAsk();
+    },
+    scrolls: true,
+    standing: () => this.#standing(),
+  });
   /** The card last minimized was folded down to its bar's place by a hand. */
   #handFolded: boolean;
   /** The field had the keys when the ask came up: it has them back after. */
@@ -391,8 +385,8 @@ export class GrownAsk {
     }
   }
 
-  /** The shape as it goes with the card under the hand; its own fold or the next ask takes it from there. */
-  #rider(): Rider | null {
+  /** The shape the card under the hand stands in; its own fold or the next ask takes it from there. */
+  #standing(): Standing | null {
     const shape = this.#askShape;
     const shell = this.#parts.shell();
     const panel = this.askPanel;
@@ -400,29 +394,15 @@ export class GrownAsk {
       return null;
     }
     const style = getComputedStyle(shell);
-    /** The row the bar adds to the pill, with the step under it. */
-    const bar =
-      Number.parseFloat(style.getPropertyValue("--spacing-row-compact")) +
-      Number.parseFloat(style.getPropertyValue("--spacing-items"));
-    const held = () => this.#askShape === shape && this.askRaised;
     return {
-      reach: panel.offsetHeight - bar,
-      stand: (at) => {
-        if (held()) {
-          shape.sink(at);
-        }
-      },
-      play: (path, target) => (held() ? shape.sinkAlong(path, target) : []),
-      rest: () => {
-        if (!(held() && shape.sunk)) {
-          return;
-        }
-        shape.unsink();
-        // The card took another height meanwhile, or the hand took it as it grew.
-        if (Math.abs(panel.offsetHeight - shape.ext) >= 0.5) {
-          this.#fitAsk(dur("--duration-base"), true);
-        }
-      },
+      height: () => panel.offsetHeight,
+      // The row the bar adds to the pill, with the step under it.
+      leaves:
+        Number.parseFloat(style.getPropertyValue("--spacing-row-compact")) +
+        Number.parseFloat(style.getPropertyValue("--spacing-items")),
+      refit: () => this.#fitAsk(dur("--duration-base"), true),
+      shape,
+      stands: () => this.#askShape === shape && this.askRaised,
     };
   }
 
