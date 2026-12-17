@@ -117,13 +117,20 @@
    * scroll's padding).
    */
   let listAt = $state(0);
-  let list = $state<HTMLElement>();
-  /** Reads `listAt` again whenever the list, or something above it in its scroll, changes size. */
+  /**
+   * The mark at the tree list's start, with no height. The list itself is as
+   * tall as its rows, which virtua measures in the delivery after the one
+   * they mount in: watched for its place, it grew there with its own depth
+   * already delivered, and was held back ("ResizeObserver loop completed
+   * with undelivered notifications"). No row resizes the mark.
+   */
+  let listStart = $state<HTMLElement>();
+  /** Reads `listAt` as the list mounts, and again whenever something above it in its scroll changes size. */
   const placesList = frameSize(
     () => {
-      const scroller = list?.offsetParent;
-      return list && scroller
-        ? list.offsetTop -
+      const scroller = listStart?.offsetParent;
+      return listStart && scroller
+        ? listStart.offsetTop -
             Number.parseFloat(getComputedStyle(scroller).paddingTop)
         : 0;
     },
@@ -173,11 +180,10 @@
        its glyph while its first child follows it (design.css
        `[data-line-row]:has(+ [data-line-first])`). -->
   <div
-    bind:this={list}
     class="kit-tree kit-tree-files m-0 -mx-items flex flex-col p-0"
     data-roots="touch"
-    {@attach placesList}
   >
+    <div bind:this={listStart} class="h-0" {@attach placesList}></div>
     {#if scroller}
       <Virtualizer
         as="ul"
