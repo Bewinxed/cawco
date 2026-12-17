@@ -18,7 +18,7 @@
  * can't trace and write.
  */
 
-import { isAbsolute, relative, resolve } from "node:path";
+import { basename, isAbsolute, relative, resolve } from "node:path";
 import {
   isColorProperty,
   longhandOf,
@@ -65,6 +65,7 @@ import {
   valueParts,
 } from "./css-source";
 import { type Step, stepsOf } from "./scale";
+import { componentOf, declarationsFor } from "./shorthand";
 import {
   attributeName,
   attributesOf,
@@ -184,6 +185,7 @@ const LEADING_SLASH = /^\//u;
 const MIN_WIDTH =
   /width\s*>=?\s*(\d+(?:\.\d+)?)px|min-width:\s*(\d+(?:\.\d+)?)px/u;
 const IMPORTANT_TAIL = /\s*!important\s*$/u;
+const IMPORTANT_HEAD = /^\s*!\s*important/iu;
 const SPACES = /\s+/u;
 /** A class a `class:` directive can name: no variant, no bracket. */
 const DIRECTIVE_CLASS = /^[\w-]+$/u;
@@ -522,18 +524,32 @@ function sheetRule(
   return found;
 }
 
-/** The value a rule or inline style gives the part's sides, and its span: the whole value, or the one part of a box shorthand that gives them. */
-interface ValueSpot {
-  /** The span the step's `var()` replaces. */
-  end: number;
-  /** The declaration's name. */
-  property: string;
-  start: number;
-  /** What stands there now. */
-  text: string;
-  /** The declaration's whole value, for the preview's declaration once the part is replaced. */
-  whole: { end: number; start: number; text: string };
-}
+/**
+ * Where a step goes in a rule's or an inline style's declaration: into its
+ * value (the whole value, or the one component of a shorthand that gives
+ * exactly the part's sides), or, where no component does, beside it:
+ * declarations of exactly those sides, right after it.
+ */
+type ValueSpot =
+  | {
+      kind: "in";
+      /** The span the step's `var()` replaces. */
+      end: number;
+      start: number;
+      /** What stands there now. */
+      text: string;
+    }
+  | {
+      kind: "beside";
+      /** Where the longhands go: past the value and its `!important`. */
+      at: number;
+      /** The declaration's `!important`, which each longhand carries to win after it. */
+      bang: string;
+      /** What sets the part's sides alone: one shorthand of exactly them (`border-color`), else each longhand, in order. */
+      longhands: string[];
+      /** The declaration's whole value, what stands now. */
+      text: string;
+    };
 
 const FONT_SIZE_TOKEN = /^var\(\s*--(?:text|type|font-size|fs)-[\w-]+/u;
 const FONT_SIZE_LENGTH =
@@ -582,97 +598,58 @@ function fontSizePart(value: string): { at: number; text: string } | null {
   );
 }
 
-/** Each side's part of a box shorthand's value, or refused where its sides can't be told apart. */
+/** The longhands a part's sides are (`padding-left` and `padding-right` for padding across). */
+const offeredOf = (winner: TuneWinner): string[] =>
+  winner.sides.map((side) => longhandOf(winner.property, side));
+
+/**
+ * Where a step goes in declaration `found` for the part's sides: the one
+ * component of its value that gives them and nothing else, read by the
+ * property's grammar (shorthand.ts); else beside it, their longhands
+ * written after it. `important` is the declaration's `!important` where
+ * the value's span leaves it out.
+ */
 function valueSpot(
   found: {
     property: string;
     value: { end: number; start: number; text: string };
   },
-  sides: TuneSide[],
-  at: string,
-  pin: string
+  winner: TuneWinner,
+  important: string
 ): ValueSpot {
   const whole = found.value;
   const value = whole.text.replace(IMPORTANT_TAIL, "");
-  if (found.property === "font") {
-    const sized = fontSizePart(value);
-    if (sized) {
-      return {
-        start: whole.start + sized.at,
-        end: whole.start + sized.at + sized.text.length,
-        text: sized.text,
-        whole,
-        property: found.property,
-      };
-    }
+  const offered = offeredOf(winner);
+  const component = componentOf(found.property, value, offered);
+  if (component) {
+    return {
+      kind: "in",
+      start: whole.start + component.start,
+      end: whole.start + component.end,
+      text: component.text,
+    };
   }
-  const parts = valueParts(value);
-  const done = (place: number | null): ValueSpot => {
-    const part = place === null ? null : parts[place];
-    return part
-      ? {
-          start: whole.start + part.at,
-          end: whole.start + part.at + part.text.length,
-          text: part.text,
-          whole,
-          property: found.property,
-        }
-      : {
-          start: whole.start,
-          end: whole.start + value.length,
-          text: value,
-          whole,
-          property: found.property,
-        };
+  return {
+    kind: "beside",
+    at: whole.end + important.length,
+    bang: important || IMPORTANT_TAIL.test(whole.text) ? " !important" : "",
+    longhands: declarationsFor(offered),
+    text: value.trim(),
   };
-  const box = [
-    "padding",
-    "margin",
-    "border-radius",
-    "gap",
-    "padding-inline",
-    "padding-block",
-    "margin-inline",
-    "margin-block",
-  ];
-  if (!box.includes(found.property) || parts.length <= 1) {
-    return done(null);
-  }
-  if (value.includes("/")) {
-    throw new Refused(
-      refusalOf(
-        "shorthand-value",
-        words.shorthandValue(value, at),
-        ["pin"],
-        pin
-      )
-    );
-  }
-  const indexes = new Set(
-    sides.map((side) => {
-      if (found.property.endsWith("-inline")) {
-        return side === "right" ? Math.min(1, parts.length - 1) : 0;
-      }
-      if (found.property.endsWith("-block")) {
-        return side === "bottom" ? Math.min(1, parts.length - 1) : 0;
-      }
-      const table = BOX_SIDES[side as keyof typeof BOX_SIDES];
-      return table ? table[Math.min(parts.length, 4) - 1] : 0;
-    })
-  );
-  if (indexes.size !== 1) {
-    throw new Refused(
-      refusalOf(
-        "shorthand-value",
-        words.shorthandValue(value, at),
-        ["pin"],
-        pin
-      )
-    );
-  }
-  // A part that also gives another side (`padding: 8px 12px`'s 12px is left's and right's): written alone only when the part's sides are all it gives.
-  const [index] = [...indexes];
-  return done(index ?? null);
+}
+
+/** The longhands written beside a declaration at `start` in `text`, one per line where it stands on its own line, else after it on its line. */
+function besideWrite(
+  text: string,
+  start: number,
+  spot: Extract<ValueSpot, { kind: "beside" }>
+): string {
+  const lineStart = text.lastIndexOf("\n", start - 1) + 1;
+  const indent = text.slice(lineStart, start);
+  const between = indent.trim() === "" ? `;\n${indent}` : "; ";
+  return spot.longhands
+    .map((one) => `${between}${one}: {step}${spot.bang}`)
+    .join("");
 }
 
 /* --- Classes: where Tailwind's utility for a side set is named --------- */
@@ -879,7 +856,7 @@ function setterOf(
       }
       throw error;
     }
-    const token = tokenSet(setter, winner.sides) ?? link.token;
+    const token = tokenSet(setter, winner) ?? link.token;
     last = { link: index, setter, token };
     if (token === null || isStep(ctx, scale, token)) {
       break;
@@ -899,7 +876,7 @@ function setterOf(
 }
 
 /** The token a setter's value reads for the part's sides, read off the source (a page's text may have the token written in place). */
-function tokenSet(setter: Setter, sides: TuneSide[]): string | null {
+function tokenSet(setter: Setter, winner: TuneWinner): string | null {
   if (setter.kind === "class") {
     const raw =
       setter.written.property === "font"
@@ -908,11 +885,8 @@ function tokenSet(setter: Setter, sides: TuneSide[]): string | null {
     return tokenOf(raw);
   }
   if (setter.kind === "rule") {
-    try {
-      return tokenOf(valueSpot(setter.found, sides, "", "").text);
-    } catch {
-      return null;
-    }
+    const spot = valueSpot(setter.found, winner, "");
+    return spot.kind === "in" ? tokenOf(spot.text) : null;
   }
   return null;
 }
@@ -983,7 +957,7 @@ async function tracePart(ctx: Ctx, winner: TuneWinner): Promise<PartTraced> {
   const covers = written ?? band.covers;
   const shown = shownSet(setter);
   const off =
-    onStep || setter.kind === "default" ? null : offOf(setter, winner.sides);
+    onStep || setter.kind === "default" ? null : offOf(setter, winner);
   const part: Part = {
     ctx,
     winner,
@@ -1024,16 +998,12 @@ const shownSet = (setter: Setter): string => {
 };
 
 /** A value off the steps as written: its class, or its declared value. */
-const offOf = (setter: Setter, sides: TuneSide[]): string | null => {
+const offOf = (setter: Setter, winner: TuneWinner): string | null => {
   if (setter.kind === "class") {
     return setter.token;
   }
   if (setter.kind === "rule") {
-    try {
-      return valueSpot(setter.found, sides, "", "").text;
-    } catch {
-      return setter.found.value.text;
-    }
+    return valueSpot(setter.found, winner, "").text;
   }
   return setter.link.set.kind === "inline" ? setter.link.set.text : null;
 };
@@ -1157,10 +1127,39 @@ const classAttributes = (element: Node): Node[] =>
 
 /* --- Every use -------------------------------------------------------- */
 
-/** A universal selector, alone or with pseudo-elements (`*, ::before, ::after`): a reset, which sets every element's value. */
-const RESET_PART = /^\s*\*?(?:::?[\w-]+(?:\([^)]*\))?)*\s*$/u;
-const isReset = (selector: string): boolean =>
-  selector.split(",").every((one) => RESET_PART.test(one) && one.trim() !== "");
+/** A pseudo-element: `::before`, or one of the four CSS 2 wrote with one colon. */
+const PSEUDO_ELEMENT = String.raw`(?:::[\w-]+(?:\([^)]*\))?|:(?:before|after|first-line|first-letter))`;
+/** A selector of every element: the universal selector, or a pseudo-element of every element (`*`, `*::before`, `::after`). */
+const EVERY_ELEMENT = new RegExp(
+  String.raw`^\s*(?:\*${PSEUDO_ELEMENT}?|${PSEUDO_ELEMENT})\s*$`,
+  "u"
+);
+/** A selector of elements by their tag alone (`html`, `h1`, `ul > li`, `button::after`): no class, id, attribute or state. */
+const BY_TAG = new RegExp(
+  String.raw`^\s*(?:(?:\*|[a-z][\w-]*)${PSEUDO_ELEMENT}?(?:\s*[>+~]\s*|\s+|$))+$`,
+  "iu"
+);
+/** A reset, normalize or preflight sheet, by its file's name (`reset.css`, `modern-normalize.css`, `preflight.css`). */
+const RESET_FILE =
+  /(?:^|[-_.])(?:reset|normali[sz]e|preflight|sanitize)(?:[-_.]|$)/iu;
+const BASE_LAYER = /^@layer\s+base$/u;
+
+/**
+ * The page's reset: its element-level base layer, by its source. A rule
+ * of a reset, normalize or preflight sheet; a rule of every element
+ * (`*, ::before, ::after`); or a rule of elements by tag in Tailwind's
+ * `@layer base`. A selector of pseudo-classes alone (`:root`,
+ * `:focus-visible`) is the project's own rule, written like any other.
+ */
+const isReset = (found: Found): boolean => {
+  const parts = found.rule.selector.split(",");
+  return (
+    RESET_FILE.test(basename(found.file)) ||
+    parts.every((one) => EVERY_ELEMENT.test(one)) ||
+    (found.conditions.some((one) => BASE_LAYER.test(one.trim())) &&
+      parts.every((one) => BY_TAG.test(one) || EVERY_ELEMENT.test(one)))
+  );
+};
 
 async function everyScope(part: Part): Promise<TuneSource[]> {
   const { setter } = part;
@@ -1177,7 +1176,7 @@ async function everyScope(part: Part): Promise<TuneSource[]> {
     );
   }
   if (setter.kind === "rule") {
-    if (isReset(setter.found.rule.selector)) {
+    if (isReset(setter.found)) {
       throw refused(
         part,
         "reset",
@@ -1807,25 +1806,38 @@ function ruleSource(
     found.text,
     found.declaration.start
   );
-  const spot = valueSpot(found, winner.sides, at, pinOf(part, ""));
+  const important =
+    found.text.slice(found.value.end).match(IMPORTANT_HEAD)?.[0] ?? "";
+  const spot = valueSpot(found, winner, important);
   const keys: Record<string, string> = {};
   for (const step of steps) {
     keys[step.token] = `var(${step.token})`;
   }
-  const declared = (token: string): [string, string][] => {
-    const value = `${found.text.slice(spot.whole.start, spot.start)}var(${token})${found.text.slice(spot.end, spot.whole.end)}`;
-    return [[found.property, value.replace(IMPORTANT_TAIL, "")]];
-  };
+  const declared = (token: string): [string, string][] =>
+    spot.kind === "in"
+      ? [
+          [
+            found.property,
+            `${found.text.slice(found.value.start, spot.start)}var(${token})${found.text.slice(spot.end, found.value.end)}`.replace(
+              IMPORTANT_TAIL,
+              ""
+            ),
+          ],
+        ]
+      : spot.longhands.map((one): [string, string] => [one, `var(${token})`]);
   const stepsDeclared = Object.fromEntries(
     Object.keys(keys).map((token) => [token, declared(token)])
   );
+  const inside = {
+    name: found.property,
+    start: found.value.start,
+    text: found.value.text,
+  };
   if (band.kind !== "none") {
     // A rule of its own under the band, after this one: the rule as written keeps every other width.
     const condition =
       band.kind === "up" ? `(width >= ${band.px}px)` : `(width < ${band.px}px)`;
-    const longhands = winner.sides.map((side) =>
-      longhandOf(winner.property, side)
-    );
+    const longhands = offeredOf(winner);
     const { indent, inner, apart } = found;
     // What it covers is its condition as written; a wider class of the element's stops it only from a layer Tailwind orders under its utilities.
     const covers: TuneCovers =
@@ -1855,6 +1867,7 @@ function ruleSource(
       property: winner.property,
       sides: winner.sides,
       scope,
+      declared: inside,
     };
     return {
       at,
@@ -1878,23 +1891,28 @@ function ruleSource(
       plan: planText(plan),
     };
   }
+  const anchorEnd = found.value.end + important.length;
   const plan: TunePlan = {
     tailwind: twEntry(ctx),
     file: fromRoot(ctx.host.root, found.file),
-    start: spot.start,
-    end: spot.end,
-    text: spot.text,
+    start: spot.kind === "in" ? spot.start : spot.at,
+    end: spot.kind === "in" ? spot.end : spot.at,
+    text: spot.kind === "in" ? spot.text : "",
     anchor: {
       start: found.declaration.start,
-      end: found.declaration.end,
-      text: found.text.slice(found.declaration.start, found.declaration.end),
+      end: anchorEnd,
+      text: found.text.slice(found.declaration.start, anchorEnd),
     },
-    write: "{step}",
+    write:
+      spot.kind === "in"
+        ? "{step}"
+        : besideWrite(found.text, found.declaration.start, spot),
     keys,
     from: spot.text,
     property: winner.property,
     sides: winner.sides,
     scope,
+    declared: inside,
   };
   return {
     at,
@@ -1931,7 +1949,16 @@ function inlineSource(
   if (!found) {
     throw refused(part, "computed", words.computed("style", at), null);
   }
-  const spot = valueSpot(found, winner.sides, at, pinOf(part, ""));
+  const spot = valueSpot(found, winner, "");
+  if (spot.kind === "beside" && found.directive) {
+    // A directive holds one declaration: none can stand beside it.
+    throw refused(
+      part,
+      "shorthand-value",
+      words.shorthandApart(`style:${found.property}`, at),
+      null
+    );
+  }
   const keys: Record<string, string> = {};
   for (const step of steps) {
     keys[step.token] = `var(${step.token})`;
@@ -1939,20 +1966,28 @@ function inlineSource(
   const plan: TunePlan = {
     tailwind: twEntry(ctx),
     file: fromRoot(ctx.host.root, code.file),
-    start: spot.start,
-    end: spot.end,
-    text: spot.text,
+    start: spot.kind === "in" ? spot.start : spot.at,
+    end: spot.kind === "in" ? spot.end : spot.at,
+    text: spot.kind === "in" ? spot.text : "",
     anchor: {
       start: found.value.start,
       end: found.value.end,
       text: code.text.slice(found.value.start, found.value.end),
     },
-    write: "{step}",
+    write:
+      spot.kind === "in"
+        ? "{step}"
+        : besideWrite(code.text, found.value.start, spot),
     keys,
     from: spot.text,
     property: winner.property,
     sides: winner.sides,
     scope,
+    declared: {
+      name: found.property,
+      start: found.value.start,
+      text: found.value.text,
+    },
   };
   return {
     at,
@@ -1967,12 +2002,17 @@ function inlineSource(
       steps: Object.fromEntries(
         Object.keys(keys).map((token) => [
           token,
-          [
-            [
-              found.property,
-              `${code.text.slice(spot.whole.start, spot.start)}var(${token})${code.text.slice(spot.end, spot.whole.end)}`,
-            ] as [string, string],
-          ],
+          spot.kind === "in"
+            ? [
+                [
+                  found.property,
+                  `${code.text.slice(found.value.start, spot.start)}var(${token})${code.text.slice(spot.end, found.value.end)}`,
+                ] as [string, string],
+              ]
+            : spot.longhands.map((one): [string, string] => [
+                one,
+                `var(${token})`,
+              ]),
         ])
       ),
       css: {},
@@ -2024,17 +2064,17 @@ function inlineDeclaration(
   code: Code,
   element: Node,
   property: string
-): { property: string; value: Span } | null {
+): { directive: boolean; property: string; value: Span } | null {
   for (const attribute of attributesOf(element)) {
     const name = attributeName(attribute);
     if (attribute.type === "StyleDirective" && name === property) {
       const value = directiveValue(code, attribute);
-      return value ? { property, value } : null;
+      return value ? { directive: true, property, value } : null;
     }
     if (attribute.type === "Attribute" && name === "style") {
       const value = styleTextValue(code, attribute, property);
       if (value) {
-        return { property, value };
+        return { directive: false, property, value };
       }
     }
   }
@@ -2811,7 +2851,6 @@ interface RemovePlace {
 }
 
 const WHITESPACE = /\s/u;
-const IMPORTANT_HEAD = /^\s*!\s*important/iu;
 const BLANK_REST = /^[ \t]*(?:\r?\n|$)/u;
 const ROW_SPACE = /^[ \t]*/u;
 
@@ -3391,7 +3430,7 @@ async function removalsOf(part: Part, setter: Setter): Promise<Removals> {
     }
     case "rule": {
       const { selector } = setter.found.rule;
-      if (isReset(selector)) {
+      if (isReset(setter.found)) {
         return refusedBoth(
           removeRefusal(
             part,

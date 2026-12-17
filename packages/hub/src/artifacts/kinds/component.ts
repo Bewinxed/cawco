@@ -589,6 +589,9 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     const { wrote } = told;
     const at = `${wrote.file}:${wrote.lines.from}${wrote.lines.to === wrote.lines.from ? "" : `-${wrote.lines.to}`}`;
     const what = tuneWords.wrote(wrote);
+    if (told.kind === "missed" && told.moved && told.moved.length > 0) {
+      return `## Tune check at ${at}\n- ${what} was written, and it also changed ${told.moved.join(", ")} on the page, which the change wasn't for. Put those back as they were.`;
+    }
     return told.kind === "missed"
       ? `## Tune check at ${at}\n- ${what} was written, and ${told.missed} of the elements it should move still don't show it. Find what overrides it.`
       : `## Tune check at ${at}\n- ${what} was written, and the page never took the update, so nothing confirms it drew.`;

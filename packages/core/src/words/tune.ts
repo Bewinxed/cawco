@@ -47,12 +47,18 @@ export const tuneWords = {
     `\`${step}\` isn't one of ${property}'s steps.`,
   /** A style on the element would hold one value at every width, where the element has others. */
   widths: "Value varies by width. A style here applies at all widths.",
-  /** A box shorthand set by one expression: its sides can't be told apart. */
-  shorthandValue: (code: string, at: string) =>
-    `${at} sets every side at once with \`${code}\`.`,
-  /** Only the page's reset sets it (`*, ::before, ::after`), which sets every element's. */
+  /** A shorthand in a style directive whose part for these sides can't be written alone, and a directive holds no declaration beside it. */
+  shorthandApart: (code: string, at: string) =>
+    `\`${code}\` at ${at} sets this with its other parts.`,
+  /** A keep that would move a longhand the change wasn't offered for: refused, its file untouched. */
+  movesBeside: (code: string, longhands: string[]) =>
+    `Writing this into \`${code}\` would also change ${longhands.join(", ")}.`,
+  /** A keep whose write lands in a value Tune can't read part by part. */
+  unreadValue: (code: string) =>
+    `Can't tell which part of \`${code}\` this is.`,
+  /** Only the page's reset sets it (`*, ::before, ::after`, a normalize sheet's `h1`), which sets every element it matches. */
   reset: (property: string, selector: string) =>
-    `Only the page's reset (\`${selector.replace(SPACES, " ")}\`) sets ${property}. Editing it changes every element.`,
+    `Only the page's reset (\`${selector.replace(SPACES, " ")}\`) sets ${property}. Editing it changes every element it matches.`,
   /** Nothing sets it; the browser's initial value stands. */
   noSetter: (property: string) =>
     `Nothing sets its ${property}; it's the browser's default.`,
@@ -251,6 +257,9 @@ export const tuneFaceWords = {
   /** A kept change that didn't show on every element it should move. */
   missed: (what: string, missed: number) =>
     `${what} didn't show on ${missed} ${missed === 1 ? "element" : "elements"}. Agent notified.`,
+  /** A kept change that moved longhands it wasn't for on the page. */
+  movedBeside: (what: string, moved: string[]) =>
+    `${what} also changed ${moved.join(", ")}. Agent notified.`,
   /** The written files never reached the page. */
   unseen: "Page didn't update. Agent notified.",
   /** The stage answered a keep in no shape Tune reads. */

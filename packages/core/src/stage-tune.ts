@@ -635,6 +635,8 @@ export interface TuneHeld {
   held: boolean;
   /** How many of the reach do not. */
   missed: number;
+  /** The longhands of the declarations it wrote that it wasn't offered for and that moved on an element of the reach (`border-top-style` for a border colour): what makes a keep hold none. */
+  moved?: string[];
 }
 
 /* --- The messages ---------------------------------------------------- */
@@ -1076,7 +1078,14 @@ export const tuneCheckedOf = readAs<TuneChecked>(
     ask: number(),
     id: string(),
     unseen: boolean(),
-    held: array(object({ change: CHANGE, held: boolean(), missed: number() })),
+    held: array(
+      object({
+        change: CHANGE,
+        held: boolean(),
+        missed: number(),
+        moved: optional(array(string())),
+      })
+    ),
   })
 );
 /** A read under way, as the panel reads it. */
@@ -1100,12 +1109,13 @@ export const tuneGrippedOf = readAs<TuneGripped>(
 /**
  * What the panel tells the session about Tune beyond a keep's own record
  * (the hub owes each one to it as a save): a kept change the page read and
- * found missing on `missed` of the elements it should move; a kept change
+ * found missing on `missed` of the elements it should move, or moving
+ * longhands it wasn't offered for (`moved`); a kept change
  * whose files never reached the page; or the person's Ask the agent on a
  * value Tune can't write, its pin's words whole.
  */
 export type TuneTold =
-  | { kind: "missed"; missed: number; wrote: TuneWrote }
+  | { kind: "missed"; missed: number; moved?: string[]; wrote: TuneWrote }
   | { kind: "unseen"; wrote: TuneWrote }
   | { kind: "ask"; pin: string };
 
@@ -1165,6 +1175,8 @@ export const tuneKeptOf = (value: unknown): TuneKeptMessage | null => {
  */
 export interface TunePlan {
   anchor: { start: number; end: number; text: string };
+  /** A write in, beside or after a rule's or a style's declaration: its name, and its value as the trace read it from `start` in the file, by which a keep is checked to move no longhand it doesn't offer. */
+  declared?: { name: string; start: number; text: string };
   end: number;
   file: string;
   from: string;
@@ -1197,6 +1209,9 @@ const PLAN = object({
   property: picklist(TUNE_PROPERTIES),
   sides: array(picklist(TUNE_SIDE_NAMES)),
   scope: picklist(TUNE_SCOPES),
+  declared: optional(
+    object({ name: string(), start: number(), text: string() })
+  ),
 });
 
 /** A plan read back on a keep; null for text that is none. */

@@ -377,6 +377,9 @@ export const tuneToldBody = t.Object({
       t.Object({
         kind: t.Literal("missed"),
         missed: t.Integer({ minimum: 1 }),
+        moved: t.Optional(
+          t.Array(t.String({ minLength: 1, maxLength: 80 }), { maxItems: 100 })
+        ),
         wrote: tuneWrote,
       }),
       t.Object({ kind: t.Literal("unseen"), wrote: tuneWrote }),

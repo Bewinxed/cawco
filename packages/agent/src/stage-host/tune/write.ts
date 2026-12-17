@@ -23,8 +23,10 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
 import {
+  isColorProperty,
   isManualStep,
   isRemoveStep,
+  longhandOf,
   manualValueOf,
   planKeyOf,
   plannedText,
@@ -48,6 +50,7 @@ import {
 } from "@cawco/core/stage-tune";
 import { tuneWords as words } from "@cawco/core/words/tune";
 import { stepsOf } from "./scale";
+import { declaredIn, longhandsOf, movedBeside } from "./shorthand";
 import {
   baseOf,
   isThemeShadowClass,
@@ -62,6 +65,7 @@ const WRITE_TRIES = 3;
 const MULTILINE = /\.(?:css|svelte)$/u;
 const NODE_MODULES = "/node_modules/";
 const SPACES = /\s+/u;
+const IMPORTANT_TAIL = /\s*!\s*important\s*$/iu;
 
 /** Why a kept change can't be written, with the pin the agent gets in its place. */
 const refused = (
@@ -189,6 +193,64 @@ function validStepWrite(
   );
 }
 
+/** A value of the property's own kind, read in place of a step's `var()` when the write's declaration is read by its grammar: the step's token is on the property's scale, so it stands for one such value. */
+const probeOf = (plan: TunePlan): string =>
+  isColorProperty(plan.property) ? "#010203" : "1px";
+
+/**
+ * Why a write in or beside a declaration (the plan's `declared`) can't be
+ * kept: every longhand of every declaration it touches is read before and
+ * after, and one it wasn't offered for moves; or the value it lands in
+ * can't be read part by part. Null where only what it was offered moves,
+ * and for a write that lands in no declaration (a class).
+ */
+function movesUnoffered(
+  plan: TunePlan,
+  made: string,
+  key: string
+): { code: string; said: string } | null {
+  const inside = plan.declared;
+  if (!inside) {
+    return null;
+  }
+  const offered = plan.sides.map((side) => longhandOf(plan.property, side));
+  const value = inside.text.replace(IMPORTANT_TAIL, "");
+  const code = `${inside.name}: ${value.trim()}`;
+  const from = plan.start - inside.start;
+  const to = plan.end - inside.start;
+  if (plan.end > plan.start) {
+    // Into the declaration's value: its longhands read before and after.
+    if (from < 0 || to > value.length) {
+      return { code: "unread-value", said: words.unreadValue(code) };
+    }
+    const step = key.startsWith("var(")
+      ? made.replaceAll(key, probeOf(plan))
+      : made;
+    const after = `${value.slice(0, from)}${step}${value.slice(to)}`;
+    const moved = movedBeside(inside.name, value, after, offered);
+    if (moved === null) {
+      return { code: "unread-value", said: words.unreadValue(code) };
+    }
+    return moved.length > 0
+      ? { code: "moves", said: words.movesBeside(code, moved) }
+      : null;
+  }
+  // Beside it, or a rule after it: each declaration written sets only what was offered.
+  const names = declaredIn(made);
+  if (!names || names.length === 0) {
+    return { code: "unread-value", said: words.unreadValue(made.trim()) };
+  }
+  const want = new Set(offered);
+  const moved = [
+    ...new Set(
+      names.flatMap((name) => longhandsOf(name).filter((one) => !want.has(one)))
+    ),
+  ];
+  return moved.length > 0
+    ? { code: "moves", said: words.movesBeside(made.trim(), moved) }
+    : null;
+}
+
 /** A file of the project a plan names, absolute; null for one outside it or missing. */
 function fileIn(root: string, file: string): string | null {
   const abs = isAbsolute(file) ? file : resolve(root, file);
@@ -234,7 +296,7 @@ async function checkedStep(
     (MULTILINE.test(abs) || !made.includes("\n")) &&
     validStepWrite(root, plan, change.step, key, tw);
   const pin = stepPin(plan, key ?? change.step);
-  if (!(valid && made !== null)) {
+  if (!(valid && made !== null && key !== null)) {
     return {
       change: index,
       refusal: refused(
@@ -243,6 +305,10 @@ async function checkedStep(
         pin
       ),
     };
+  }
+  const moves = movesUnoffered(plan, made, key);
+  if (moves) {
+    return { change: index, refusal: refused(moves.code, moves.said, pin) };
   }
   return {
     abs,
@@ -258,7 +324,7 @@ async function checkedStep(
             property: plan.property,
             sides: plan.sides,
             from: plan.from,
-            to: key ?? made,
+            to: key,
             scope: plan.scope,
           },
         },
