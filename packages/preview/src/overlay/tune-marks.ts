@@ -377,7 +377,7 @@ const STYLE = `
 
   .tag {
     position:fixed; top:0; left:0; box-sizing:border-box; pointer-events:none;
-    display:flex; align-items:center; gap:var(--spacing-space-1);
+    display:flex; align-items:center; gap:var(--spacing-inside);
     max-width:min(calc(var(--cawco-rem) * 22), calc(100vw - 24px)); padding:3px 9px;
     border-radius:var(--radius-pill); font:var(--tune-type-meta); white-space:nowrap;
     translate:0 -100%;
@@ -2038,6 +2038,16 @@ export function tuneMarks(
   let lastChosenSpots: ReturnType<typeof spreadSpots> | null = null;
   let lastChosenOne: Marking | null = null;
 
+  /** The open popover stood at its handle as a paint draws it: it follows the element as the marks do. */
+  const followPop = (spots: Spots) => {
+    const anchor = openPop ? spots[openPop.handle.id] : null;
+    if (openPop && anchor) {
+      openPop.x = anchor.x;
+      openPop.y = anchor.y;
+      placePop(pop, openPop.size, anchor.x, anchor.y);
+    }
+  };
+
   const placeHandles = (
     one: Marking,
     rect: DOMRect,
@@ -2083,13 +2093,7 @@ export function tuneMarks(
     lastChosenRect = rect;
     lastChosenSpots = spread;
     lastChosenOne = one;
-    // The open popover stands at its handle as each paint draws it: it follows the element as the marks do.
-    const anchor = openPop ? spots[openPop.handle.id] : null;
-    if (openPop && anchor) {
-      openPop.x = anchor.x;
-      openPop.y = anchor.y;
-      placePop(pop, openPop.size, anchor.x, anchor.y);
-    }
+    followPop(spots);
     const activeGrip =
       held?.grip ??
       openPop?.handle.grip ??

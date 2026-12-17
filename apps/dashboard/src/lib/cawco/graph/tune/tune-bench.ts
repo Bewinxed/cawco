@@ -686,7 +686,10 @@ export class TuneBench {
               const at = sideValue(side);
               groups.set(at, [...(groups.get(at) ?? []), side]);
             }
-            const each = [...groups].map(([at, sides]) => ({ sides, value: at }));
+            const each = [...groups].map(([at, sides]) => ({
+              sides,
+              value: at,
+            }));
             const value =
               each.length > 1
                 ? part.sides.map(sideValue).join(" ")
