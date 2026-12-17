@@ -35,6 +35,7 @@
   import RowFault from "../RowFault.svelte";
   import { putRecapAway } from "../return-recap-api";
   import RecapRecords from "./RecapRecords.svelte";
+  import { recapFold } from "./recap-fold";
 
   let {
     standing,
@@ -75,7 +76,14 @@
   })}
   aria-labelledby={titleId}
   data-return-recap={standing.instanceId}
+  {@attach recapFold}
 >
+  <!-- The room the card has, measured: it folds under the last whole row in it (recap-fold.ts). -->
+  <div
+    aria-hidden="true"
+    class="pointer-events-none invisible absolute start-0 top-0 h-recap-room w-0"
+    data-recap-room
+  ></div>
   <!-- Close stands one step in from the card's top and trailing edges alike,
        the title on its centre line, matching the other composer cards. -->
   <header
@@ -101,9 +109,11 @@
   <!-- The scroller runs edge-to-edge inside the panel, padded on the card's
        text edge so hover pills and focus rings stand inside it cleanly.
        `no-scrollbar` keeps it from stacking an OS scrollbar inside the
-       transcript's own scroller; `kit-edge-fade-block` signals overflow. -->
+       transcript's own scroller; `kit-edge-fade-block` signals overflow,
+       a step long (`fade-len-space-2`), so the last whole row over the fold
+       reads whole. -->
   <RecapRecords
-    class="kit-edge-fade-block no-scrollbar min-h-0 flex-auto overflow-y-auto overscroll-contain touch-pan-y px-space-4 pb-space-4"
+    class="kit-edge-fade-block fade-len-space-2 no-scrollbar min-h-0 flex-auto overflow-y-auto overscroll-contain touch-pan-y px-space-4 pb-space-4"
     instanceId={standing.instanceId}
     recap={standing.recap}
     waits={{ rows: waits, onopen, faultOf }}

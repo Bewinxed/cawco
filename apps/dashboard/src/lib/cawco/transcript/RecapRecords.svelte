@@ -503,7 +503,10 @@
 </script>
 
 {#snippet sectionHead(mark: Mark, name: string)}
-  <h3 class="m-0 flex items-center gap-space-2 type-label text-tx">
+  <h3
+    class="m-0 flex items-center gap-space-2 type-label text-tx"
+    data-recap-head
+  >
     <span aria-hidden="true" class="flex flex-none items-center">
       <mark.glyph class="block size-icon-16 {mark.ink}" />
     </span>
@@ -569,7 +572,8 @@
     {@attach !chip && anchor(one.key)}
   >
     <span
-      class="min-w-0 flex-1 text-start text-pretty wrap-break-word"
+      class="min-w-0 flex-1 text-start text-pretty wrap-break-word in-data-recap-cut:line-clamp-(--cut-lines)"
+      data-recap-words
       dir="auto"
       >{one.words}{#if chip && !one.tipReplacesChip}<span class="sr-only"
           >,
@@ -581,6 +585,7 @@
       <span
         aria-hidden={one.tipReplacesChip ? "true" : undefined}
         class="pointer-events-none flex flex-none items-center justify-start self-start @tiles-pair:h-lh @tiles-pair:justify-end"
+        data-recap-chip
         {@attach anchor(one.key)}
       >
         {@render statusChip(chip)}
@@ -598,13 +603,15 @@
 {#snippet alignedMoveFace(one: Line)}
   {@const chip = one.chip}
   <span
-    class="col-span-full min-w-0 text-start text-pretty wrap-break-word @tiles-pair:col-span-1"
+    class="col-span-full min-w-0 text-start text-pretty wrap-break-word in-data-recap-cut:line-clamp-(--cut-lines) @tiles-pair:col-span-1"
+    data-recap-words
     dir="auto"
     >{one.words}{#if chip}<span class="sr-only">, </span>{/if}</span
   >
   {#if chip}
     <span
       class="pointer-events-none flex items-center self-start @tiles-pair:col-start-2 @tiles-pair:h-lh"
+      data-recap-chip
       {@attach anchor(one.key)}
     >
       {@render statusChip(chip)}
@@ -695,9 +702,13 @@
     >
       {#each group.list as one (one.key)}
         <li
-          class={group.alignedMoves
-            ? "col-span-full grid grid-cols-subgrid"
-            : "flex flex-col"}
+          class={cn(
+            "data-recap-cut:pb-recap-cut",
+            group.alignedMoves
+              ? "col-span-full grid grid-cols-subgrid"
+              : "flex flex-col"
+          )}
+          data-recap-row
         >
           {#if one.tip}
             <Tip anchor={anchors[one.key]} label={one.tip} lazy side="top">
@@ -726,12 +737,14 @@
 {#if said || hasSections}
   <div
     class={cn("@container relative flex flex-col gap-space-3", className)}
+    data-recap-records
     {@attach highlight({ rows: "[data-recap-open]" })}
   >
     {#if said}
       <button
         class="focus-inset press-tint -mx-space-2 flex items-start rounded-sm border-none bg-transparent px-space-2 py-space-1 text-start text-tx-2 coarse:min-h-control-lg coarse:items-center coarse:py-space-2"
         data-recap-open
+        data-recap-row
         onclick={said.open}
         type="button"
       >
