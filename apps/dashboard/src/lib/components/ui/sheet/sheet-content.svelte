@@ -179,7 +179,7 @@
          against 17ms carried (the phone's sidebar, Linux WebKit at 390,
          2026-12-17), and the sheet stood still and was gone. A finger's drag
          has the sheet's motion whole (`data-in-hand`, motion/drag). */
-      "motion-safe:state-closed:not-data-rest:not-data-in-hand:animate-sheet-out motion-safe:state-open:not-data-stood:animate-sheet-in motion-safe:state-open:data-stood:not-data-in-hand:animate-sheet-out motion-reduce:state-closed:not-data-rest:animate-fade-out motion-reduce:state-closed:not-data-rest:anim-dur-fast motion-reduce:state-open:animate-fade-in motion-reduce:state-open:anim-dur-fast",
+      "motion-safe:state-closed:not-data-rest:not-data-in-hand:animate-sheet-out motion-safe:state-open:not-data-stood:not-data-in-hand:animate-sheet-in motion-safe:state-open:data-stood:not-data-in-hand:animate-sheet-out motion-reduce:state-closed:not-data-rest:animate-fade-out motion-reduce:state-closed:not-data-rest:anim-dur-fast motion-reduce:state-open:not-data-stood:not-data-in-hand:animate-fade-in motion-reduce:state-open:not-data-stood:not-data-in-hand:anim-dur-fast",
       /* Its entrance or exit waits until a frame has drawn its start
          (SheetFrame `data-motion-waits`). `!`: the motion's own `animation`
          shorthand, later in the sheet at the same weight, sets the play

@@ -43,10 +43,15 @@ export interface SideDrag {
   takes: (travel: number) => boolean;
 }
 
-/** The landings an edge has taken first (`first`), which every other sideways drag leaves alone. */
+/** The landings something has taken first (`first`, `speakFor`), which every other sideways drag leaves alone. */
 const spoken = new WeakSet<Event>();
 
-/** Whether a touch that landed is a screen edge's, so a sideways drag of it is not the page's. */
+/** Takes a touch that landed, on its way down to what is under it, before any sideways drag there reads it. */
+export const speakFor = (landing: TouchEvent): void => {
+  spoken.add(landing);
+};
+
+/** Whether a touch that landed is already a screen edge's or a moving sheet's, so a sideways drag of it is not the page's. */
 export const spokenFor = (landing: TouchEvent): boolean => spoken.has(landing);
 
 /** The touch `finger` names in `list`, if it is there. */
@@ -105,7 +110,7 @@ export function sideDrag(
       return;
     }
     if (first) {
-      spoken.add(event);
+      speakFor(event);
     }
     finger = touch.identifier;
     x0 = touch.clientX;

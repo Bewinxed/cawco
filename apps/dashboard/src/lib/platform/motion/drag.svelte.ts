@@ -1,7 +1,9 @@
 /**
  * Drag to dismiss: a surface that came in from an edge goes back out through
  * it under the finger. The one helper every side sheet uses (ui/sheet), and
- * the one the workspace's and the new-session dialog's sheets adopt.
+ * the one the workspace's and the new-session dialog's sheets adopt. Its
+ * opening counterpart, `drawIn`, draws one that is away in from that edge,
+ * under a finger that is not on it yet.
  *
  *   {@attach dragToDismiss({ edge: "left", dismiss: () => (open = false), fade: () => scrim })}
  *
@@ -11,7 +13,9 @@
  * against the screen's side and a give opened a gap between them that the
  * page showed through. Let go past 30% of its size, or flicked toward its
  * edge, it leaves (motion/spring `goesOn`: a flick back keeps it, however
- * far it had come): the spring every hand-driven surface settles on
+ * far it had come); one drawn in, or caught on its way and brought back, is
+ * read by the way it was going, and stays past 30% in or flicked in. The
+ * spring every hand-driven surface settles on
  * (motion/spring.ts) carries it the rest of the way at the speed
  * the finger left it, and `dismiss` is called once it is off the screen.
  * Otherwise the same spring puts it back. A finger that lands on it while it
@@ -54,7 +58,10 @@
  * that lands on something with a drag of its own along the same axis (a row
  * a finger swipes away, home/swipe-archive) is that thing's: it says so as
  * vaul's drawers read it, `data-vaul-no-drag`, and the surface never takes
- * the touch, so the two never both move under one finger.
+ * the touch, so the two never both move under one finger. While a side sheet
+ * is on its way anywhere it is the other way round: the sheet is caught by
+ * any part, and the landing is spoken for, which a sideways drag inside it
+ * heeds (motion/side-drag `spokenFor`).
  *
  * CSS owns rest, this owns motion: while the finger holds the surface the
  * handler writes a translate straight onto it, and the settle is handed to
@@ -68,7 +75,7 @@
  * gone it says `data-in-hand`, for a surface that carries its exit while it
  * stands (the kit sheet, `data-stood`): an animation outranks the transform
  * the finger writes, so it is put down while the finger has the surface and
- * carried anew once it rests.
+ * carried anew once it rests; its entrance, put down the same way, is over.
  *
  * The frame a surface closes in is a dear one. Dismissed once it has left,
  * it spends none of the motion; one that closes as it sets out waits where
@@ -76,10 +83,12 @@
  * since WebKit starts an animation's clock ahead of that work: started in
  * it, the spring was over before it was seen.
  */
+import { flushSync } from "svelte";
 import { banded, unbanded } from "./carried";
 import { motionOk } from "./curves.svelte";
 import { onceDrawn } from "./motion-wait.svelte";
 import { roomToward, scrollersUnder } from "./scrollers";
+import { speakFor } from "./side-drag";
 import { goesOn, integrate, Release, type Sample, spring } from "./spring";
 
 /** The edge a surface came in from, and leaves through. */
@@ -151,9 +160,13 @@ const hold = (animation: Animation, at: Animation["currentTime"]) => {
   animation.currentTime = at;
 };
 
+/** The scrims kept clear (`keepClear`), each with what waits for it to open. */
+const clears = new WeakMap<HTMLElement, MutationObserver>();
+
 /**
  * A scrim that faded with its surface stays clear while it plays out its own
- * exit, and is its stylesheet's again if it opens once more.
+ * exit, and is its stylesheet's again if it opens once more, but not under a
+ * finger, which says how clear it is.
  */
 const keepClear = (scrim: HTMLElement) => {
   const opened = new MutationObserver(() => {
@@ -163,9 +176,109 @@ const keepClear = (scrim: HTMLElement) => {
     }
   });
   opened.observe(scrim, { attributeFilter: ["data-state"] });
+  clears.set(scrim, opened);
 };
 
 type Phase = "idle" | "armed" | "dragging" | "gone";
+
+/** Whether a surface at `edge` moves sideways, and the screen direction of "toward the edge". */
+const axisOf = (edge: Edge) => ({
+  horizontal: edge === "left" || edge === "right",
+  sign: edge === "left" || edge === "top" ? -1 : 1,
+});
+
+/** Where `node` is drawn now (an entrance, a settle or its stylesheet's rest may hold it), px toward `edge`. */
+const drawnAt = (node: HTMLElement, edge: Edge): number => {
+  const { horizontal, sign } = axisOf(edge);
+  const matrix = new DOMMatrixReadOnly(getComputedStyle(node).transform);
+  return sign * (horizontal ? matrix.m41 : matrix.m42);
+};
+
+/** Calls `then` each time the hand is done with `node`: it rests again, or is its stylesheet's. */
+export function onLetGo(node: HTMLElement, then: () => void): () => void {
+  const watched = new MutationObserver(() => {
+    if (!inHand(node)) {
+      then();
+    }
+  });
+  watched.observe(node, { attributeFilter: [IN_HAND] });
+  return () => watched.disconnect();
+}
+
+/** Whether a finger holds `node`, or its settle is still under way. */
+export const inHand = (node: HTMLElement): boolean =>
+  node.hasAttribute(IN_HAND);
+
+/** A surface's drag, as a finger that is not on it works it (`drawIn`). Places are px toward its edge. */
+interface Grip {
+  draw: (at: number) => void;
+  /** Let go at `v` px/ms toward the edge; not `allowed`, its touch was taken away. */
+  release: (allowed: boolean, v: number) => void;
+  /** The finger has it from now on, drawn at `from`. */
+  take: (from: number) => void;
+}
+
+/** The drag each surface on the page has (`dragToDismiss`). */
+const grips = new WeakMap<HTMLElement, Grip>();
+
+/**
+ * Draws a surface in from the edge it dismisses through, under a finger that
+ * landed elsewhere (the screen's edge, cawco/edge-pull): `dragToDismiss`
+ * backward, and the same drag from its first pixel. The surface is opened as
+ * the finger takes it, its entrance put down before it is seen, and stands
+ * where it was drawn, off the screen or part-way out, until the finger
+ * moves it. Let go short of where it stays, it leaves and is dismissed as
+ * any drag's is.
+ */
+export function drawIn({
+  edge,
+  open,
+  surface,
+}: {
+  edge: Edge;
+  /** Opens the surface, which has its `dragToDismiss` once that is flushed. */
+  open: () => void;
+  surface: () => HTMLElement | null;
+}) {
+  let grip: Grip | undefined;
+  let from = 0;
+  return {
+    /** It is closed, or on its way: there is something to draw in. */
+    away(): boolean {
+      const node = surface();
+      return (
+        node !== null &&
+        (node.dataset.state === "closed" || drawnAt(node, edge) > 0)
+      );
+    },
+    /** The finger is `inward` px from where it landed. */
+    move: (inward: number) => grip?.draw(from - inward),
+    /** Let go at `speed` px/ms, inward above 0. */
+    release(lifted: boolean, speed: number) {
+      grip?.release(lifted, -speed);
+      grip = undefined;
+    },
+    take() {
+      const node = surface();
+      if (!node) {
+        return;
+      }
+      // Read before it opens, which puts down the exit it may be playing.
+      from = drawnAt(node, edge);
+      // Said before it opens, so its entrance is never begun.
+      node.setAttribute(IN_HAND, "");
+      open();
+      flushSync();
+      grip = grips.get(node);
+      if (!grip) {
+        // It would not open: nothing has it.
+        node.removeAttribute(IN_HAND);
+        return;
+      }
+      grip.take(from);
+    },
+  };
+}
 
 export function dragToDismiss({
   closes = "gone",
@@ -177,9 +290,7 @@ export function dragToDismiss({
   rides,
   scrolls = false,
 }: DragToDismiss) {
-  const horizontal = edge === "left" || edge === "right";
-  /** Screen direction of "toward the edge". */
-  const sign = edge === "left" || edge === "top" ? -1 : 1;
+  const { horizontal, sign } = axisOf(edge);
 
   return (node: HTMLElement) => {
     if (handle === undefined) {
@@ -208,6 +319,8 @@ export function dragToDismiss({
     let held: Animation[] = [];
     /** The finger's drag may be the surface's: not one on a part with a drag of its own. */
     let takes = false;
+    /** The finger is bringing the surface in, from its edge or from part-way out. */
+    let opening = false;
     /** The finger landed on a scroller with room the other way: only a pull toward the edge is the surface's. */
     let pullOnly = false;
     /** A drag just ended: the click it would end in is not a tap. */
@@ -239,11 +352,11 @@ export function dragToDismiss({
     };
 
     /** The drag moves the surface, or hands it back to its stylesheet. */
-    const inHand = (on: boolean) => node.toggleAttribute(IN_HAND, on);
+    const inHandIs = (on: boolean) => node.toggleAttribute(IN_HAND, on);
 
     const clear = () => {
       written = false;
-      inHand(false);
+      inHandIs(false);
       node.style.transform = "";
       node.style.visibility = "";
       rider?.rest();
@@ -263,11 +376,7 @@ export function dragToDismiss({
       settling = [];
     };
 
-    /** Where the surface is drawn now (an entrance or a settle may hold it), toward the edge. */
-    const current = () => {
-      const matrix = new DOMMatrixReadOnly(getComputedStyle(node).transform);
-      return sign * (horizontal ? matrix.m41 : matrix.m42);
-    };
+    const current = () => drawnAt(node, edge);
 
     /** What moves the surface, and its scrim and rider with it: an entrance, a settle. A fade or a resize of its own is neither. */
     const movers = () => [
@@ -387,10 +496,11 @@ export function dragToDismiss({
       settle(edgeward * AIM, v, edgeward);
     };
 
-    /** The finger let go at `now`; not `allowed`, its touch was taken away, and the surface goes back. */
-    function release(allowed: boolean, now: number) {
-      const v = hand.velocity(now);
-      const out = closed() || (allowed && goesOn(offset / way, v));
+    /** The finger let go at `v` px/ms toward the edge; not `allowed`, its touch was taken away, and the surface goes back. */
+    function release(allowed: boolean, v: number) {
+      const gone = offset / way;
+      const on = allowed && (opening ? goesOn(1 - gone, -v) : goesOn(gone, v));
+      const out = closed() || on !== opening;
       if (out && closes === "gone" && motionOk.current) {
         phase = "idle";
         goOut(Math.max(v, 0));
@@ -400,7 +510,7 @@ export function dragToDismiss({
         phase = "gone";
         if (!motionOk.current) {
           // It fades where the finger left it, by its stylesheet.
-          inHand(false);
+          inHandIs(false);
           dismiss();
           return;
         }
@@ -415,10 +525,10 @@ export function dragToDismiss({
       }
     }
 
-    /** Whether a drag may start on what the finger landed on. */
-    const startsOn = (target: EventTarget | null): boolean =>
+    /** Whether a drag may start on what the finger landed on; `moving`, the landing stopped the surface on its way. */
+    const startsOn = (target: EventTarget | null, moving: boolean): boolean =>
       target instanceof Element &&
-      !node.contains(target.closest(OWN_DRAG)) &&
+      ((moving && horizontal) || !node.contains(target.closest(OWN_DRAG))) &&
       (handle === undefined ||
         settling.length > 0 ||
         node.contains(target.closest(handle)));
@@ -444,7 +554,8 @@ export function dragToDismiss({
       // What was moving stands still under the finger, as it does under one
       // that lands on a scroll.
       scrim = fade?.() ?? null;
-      takes = startsOn(event.target);
+      held = movers().filter(({ playState }) => playState === "running");
+      takes = startsOn(event.target, held.length > 0);
       pullOnly = false;
       if (
         takes &&
@@ -457,7 +568,6 @@ export function dragToDismiss({
         takes = !under.some((el) => roomToward(el, axis, sign));
         pullOnly = under.length > 0;
       }
-      held = movers().filter(({ playState }) => playState === "running");
       if (!takes && held.length === 0) {
         return;
       }
@@ -489,29 +599,67 @@ export function dragToDismiss({
         disarm();
         return;
       }
-      take(event);
-    };
-
-    /** The surface is the finger's, from where it is drawn. */
-    const take = (event: PointerEvent) => {
-      phase = "dragging";
-      holds?.(true);
+      const from = current();
+      take(from, back && from > 0);
       node.setPointerCapture(pointer);
-      size = horizontal ? node.offsetWidth : node.offsetHeight;
-      rider = rides?.() ?? null;
-      way = rider?.reach ?? size;
-      base = horizontal ? current() : unbanded(current(), REACH);
-      inHand(true);
-      for (const animation of movers()) {
-        animation.cancel();
-      }
-      held = [];
-      settling = [];
       // It moves from here: what the finger spent on saying which way it
       // went moves nothing, and counts for its speed alone.
       hand.clear();
       hand.push(base - sign * (along(event) - startAlong), landedAt);
       startAlong = along(event);
+    };
+
+    /** The surface is the finger's, drawn at `from`; `inward`, to be brought in. */
+    const take = (from: number, inward: boolean) => {
+      phase = "dragging";
+      opening = inward;
+      holds?.(true);
+      size = horizontal ? node.offsetWidth : node.offsetHeight;
+      rider = rides?.() ?? null;
+      way = rider?.reach ?? size;
+      base = horizontal ? from : unbanded(from, REACH);
+      offset = base;
+      inHandIs(true);
+      for (const animation of movers()) {
+        animation.cancel();
+      }
+      held = [];
+      settling = [];
+    };
+
+    const grip: Grip = {
+      draw(at) {
+        // Closed and gone under the finger, it is its stylesheet's.
+        if (phase === "dragging") {
+          offset = at;
+          paint(at);
+        }
+      },
+      release(allowed, v) {
+        if (phase === "dragging") {
+          holds?.(false);
+          release(allowed, v);
+        }
+      },
+      take(from) {
+        // The finger may have landed on the surface too, on its way out.
+        pointer = -1;
+        scrim = fade?.() ?? null;
+        if (scrim) {
+          clears.get(scrim)?.disconnect();
+        }
+        node.style.visibility = "";
+        take(from, true);
+        paint(from);
+      },
+    };
+    grips.set(node, grip);
+
+    /** A landing that caught the surface on its way is no sideways drag's inside it. */
+    const onLand = (event: TouchEvent) => {
+      if (phase === "armed" && takes && held.length > 0) {
+        speakFor(event);
+      }
     };
 
     const onMove = (event: PointerEvent) => {
@@ -560,7 +708,7 @@ export function dragToDismiss({
       if (phase === "dragging") {
         const lifted = event.type === "pointerup";
         holds?.(false);
-        release(lifted, event.timeStamp);
+        release(lifted, hand.velocity(event.timeStamp));
         // After the release: a dismissal that closes by a click of the
         // surface's own (the kit dialog's Close) is not the tap a drag ends
         // in, which this swallows.
@@ -594,7 +742,7 @@ export function dragToDismiss({
         if (scrim) {
           scrim.style.opacity = cover(offset);
         }
-        inHand(false);
+        inHandIs(false);
       }
     };
     const stated = new MutationObserver(onState);
@@ -613,6 +761,10 @@ export function dragToDismiss({
     node.addEventListener("pointerup", onEnd);
     node.addEventListener("pointercancel", onEnd);
     node.addEventListener("click", onClick, { capture: true });
+    node.addEventListener("touchstart", onLand, {
+      capture: true,
+      passive: true,
+    });
     if (scrolls) {
       // WebKit honours a listener that holds a scroll only where it stood before the finger landed.
       node.addEventListener("touchmove", onTouch, { passive: false });
@@ -621,12 +773,15 @@ export function dragToDismiss({
       stated.disconnect();
       if (phase === "dragging") {
         holds?.(false);
+        phase = "idle";
       }
+      grips.delete(node);
       node.removeEventListener("pointerdown", onDown);
       node.removeEventListener("pointermove", onMove);
       node.removeEventListener("pointerup", onEnd);
       node.removeEventListener("pointercancel", onEnd);
       node.removeEventListener("click", onClick, { capture: true });
+      node.removeEventListener("touchstart", onLand, { capture: true });
       node.removeEventListener("touchmove", onTouch);
       // Let go, it leaves nothing on the surface: a sheet kept between
       // opens (sheet-content `keep`) would otherwise open again under the

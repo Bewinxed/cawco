@@ -49,6 +49,7 @@
     easeOut,
     motionOk,
   } from "#lib/platform/motion/curves.svelte.js";
+  import { inHand, onLetGo } from "#lib/platform/motion/drag.svelte.js";
   import { pageIn, pageOut, route } from "#lib/platform/motion/route.svelte.js";
   import { reflow, reflowOn } from "#lib/platform/motion/rows.svelte.js";
   import { sideDrag } from "#lib/platform/motion/side-drag.js";
@@ -1120,13 +1121,24 @@
    * covered half of what it had opened to show (the owner's recording, the
    * sheet open with the keyboard up at its first frame). A keyboard at a
    * desk still lands on the first control, whatever it is.
+   *
+   * A sheet a finger is drawing out takes it once it rests open: let go
+   * shut, it never had the focus, nor put away a keyboard under it.
    */
   const coarseQuery = new MediaQuery("(pointer: coarse)");
-  function focusRailFirst(event: Event): void {
-    event.preventDefault();
+  function focusRailFirst(): void {
     afterPaint(() => {
       const sheet = railSheet;
       if (!sheet || sheet.contains(document.activeElement)) {
+        return;
+      }
+      if (inHand(sheet)) {
+        const heard = onLetGo(sheet, () => {
+          heard();
+          if (phoneRail.open) {
+            focusRailFirst();
+          }
+        });
         return;
       }
       for (const control of sheet.querySelectorAll<HTMLElement>(
@@ -1145,6 +1157,13 @@
       sheet.focus({ preventScroll: true });
     });
   }
+  /** A finger from the screen's left edge draws the sheet out. */
+  const railPull = edgePull({
+    open: () => {
+      phoneRail.open = true;
+    },
+    sheet: () => railSheet,
+  });
   $effect(() => {
     if (railed !== false) {
       railBuild.reset();
@@ -2008,6 +2027,7 @@
       data-slot="shell-row"
       class="relative flex flex-auto min-h-0"
       {@attach railed ? railReach : undefined}
+      {@attach railed === false ? railPull : undefined}
     >
       <!-- The rail holds the screen's leading edge, so it keeps a landscape
          notch's inset clear inside its own width, in the sidebar's ground:
@@ -2101,7 +2121,10 @@
             keep
             narrow
             bind:ref={railSheet}
-            onOpenAutoFocus={focusRailFirst}
+            onOpenAutoFocus={(event) => {
+              event.preventDefault();
+              focusRailFirst();
+            }}
             onCloseAutoFocus={(event) => {
               if (
                 barGlass.open === "jump" ||
@@ -2145,11 +2168,6 @@
         data-under-drawer={underSides?.drawer || undefined}
         data-under-upright={underSides?.upright || undefined}
         bind:this={mainBox}
-        {@attach railed === false
-          ? edgePull(() => {
-              phoneRail.open = true;
-            })
-          : undefined}
       >
         <!-- The hub connection's band (HubBand): a row under the bar (over it
            under the drawer's line) that moves the page down, never over it.
