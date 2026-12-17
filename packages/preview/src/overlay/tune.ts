@@ -1181,11 +1181,18 @@ const reachedAt = (
   );
 };
 
+/** Whether a longhand beside a step is a line height beside a type size, read as its pixels and its ratio to the size ({@link besideValue}). */
+const heightBesideSize = (name: string, change: TuneChange): boolean =>
+  change.property === "font-size" && name === "line-height";
+
+/** Between a line height's pixels and its ratio, as a check saves them. */
+const PIXELS_AND_RATIO = " / ";
+
 /**
  * A longhand beside a kept step, as its check reads it on `style`: its
- * computed value, but a line height beside a type size as its ratio to the
- * size, which a unitless or `em` line height keeps while its pixels follow
- * the size.
+ * computed value; a line height beside a type size as its pixels and its
+ * ratio to the size, since a length line height keeps its pixels and a
+ * unitless or `em` one its ratio while the size moves.
  */
 const besideValue = (
   style: CSSStyleDeclaration,
@@ -1193,14 +1200,31 @@ const besideValue = (
   change: TuneChange
 ): string => {
   const value = style.getPropertyValue(name);
-  if (!(change.property === "font-size" && name === "line-height")) {
+  if (!heightBesideSize(name, change)) {
     return value;
   }
   const size = Number.parseFloat(style.getPropertyValue("font-size"));
   const height = Number.parseFloat(value);
-  return Number.isFinite(size) && Number.isFinite(height) && size > 0
-    ? `${(height / size).toFixed(3)}em`
-    : value;
+  const ratio =
+    Number.isFinite(size) && Number.isFinite(height) && size > 0
+      ? `${(height / size).toFixed(3)}em`
+      : value;
+  return `${value}${PIXELS_AND_RATIO}${ratio}`;
+};
+
+/** Whether a longhand beside a kept step moved from `was` to `now` ({@link besideValue}): a line height beside a type size only where both its pixels and its ratio did. */
+const besideMoved = (
+  name: string,
+  was: string,
+  now: string,
+  change: TuneChange
+): boolean => {
+  if (!heightBesideSize(name, change)) {
+    return was !== now;
+  }
+  const [wasPixels, wasRatio] = was.split(PIXELS_AND_RATIO);
+  const [nowPixels, nowRatio] = now.split(PIXELS_AND_RATIO);
+  return wasPixels !== nowPixels && wasRatio !== nowRatio;
 };
 
 const BORDER_SIDE = /^border-(top|right|bottom|left)-(width|style|color)$/u;
@@ -2815,7 +2839,9 @@ export function startTune(deps: TuneDeps) {
               }
               const now = styleOf(el);
               return one.values
-                .filter(([name, was]) => besideValue(now, name, change) !== was)
+                .filter(([name, was]) =>
+                  besideMoved(name, was, besideValue(now, name, change), change)
+                )
                 .map(([name]) => name);
             })
           ),
