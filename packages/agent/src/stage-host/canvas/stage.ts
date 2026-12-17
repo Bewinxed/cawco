@@ -178,6 +178,7 @@ import {
   type Column,
   canvasOf,
   detailsOf,
+  differInArgsAlone,
   fixingLine,
   frameTick,
   land,
@@ -279,6 +280,8 @@ interface Target {
 interface Live extends Target {
   into: { error?: PageError };
   mounted: Mounted | undefined;
+  /** The story it was mounted as, whose modules, decorators and parameters it keeps: a state set in place or played into changes its args and its `story`, never this. */
+  mountedAs: string;
 }
 
 /** The state Compare compares the drawing with, as the hub drew it (core `ComparedStill`): its picture on the page, its parts, and the state it is. */
@@ -531,7 +534,7 @@ function mountDrawing(
   if (!into.error) {
     layerHolds.set(drawing.body, holdLayers(drawing.frame, drawing.body));
   }
-  return { ...target, mounted, into };
+  return { ...target, mounted, into, mountedAs: target.story.name };
 }
 
 /** Each drawing body's crop held, by its body: let go as the body mounts anew. */
@@ -685,17 +688,18 @@ export function bootStage(
         )
       )
     : null;
+  /** A story's play runs on the live instance ({@link runPlay}). */
+  let inPlay = false;
   /**
-   * The person has pressed or typed in the drawing, or in a layer it
-   * opened, since it was last mounted: the component's own handlers may
-   * have taken it somewhere no state's args say (a press outside an open
-   * column closed it). The next reach mounts its state afresh rather than
-   * setting it in place (`standFor`). A play's own presses are not his:
-   * they are not trusted.
+   * The person, or a play, has pressed or typed in the drawing, or in a
+   * layer it opened, since it was last mounted: the component's own
+   * handlers may have taken it somewhere no state's args say (a press
+   * outside an open column closed it). The next reach mounts its state
+   * afresh rather than setting it in place (`standFor`).
    */
   let handled = false;
   const heardHandled = (event: Event) => {
-    if (event.isTrusted) {
+    if (event.isTrusted || inPlay) {
       handled = true;
     }
   };
@@ -1428,60 +1432,77 @@ export function bootStage(
     !!live && !fault && live.section === section && sameRef(live.ref, ref);
 
   /**
-   * Whether the live instance can be set to `target` in place: the same
-   * component, laid out at the same width. A state drawn by a component of
-   * its own (a story's `component`) or at another width is another
-   * drawing: its args set on the live instance first painted the old
-   * component with the new args at the old width ("Turn Caw off", unchecked,
-   * at 334), then the fresh drawing replaced it at 402.
+   * Whether an instance mounted as story `as` of `section` can be set to
+   * `target` in place: the two differ in their args alone (page.ts
+   * `differInArgsAlone`). Any other state is another drawing: args set on
+   * the live instance left it on the store the first story's `beforeEach`
+   * wrote, and painted a story of another component or width with the old
+   * ones before its own drawing replaced it.
    */
-  const settableTo = (target: Target): boolean =>
-    !!live &&
-    live.story.component === target.story.component &&
-    slotOf(live.story) === slotOf(target.story);
+  const settableTo = (section: Section, as: string, target: Target): boolean =>
+    section === target.section &&
+    differInArgsAlone(section, as, target.story.name);
+
+  /**
+   * The drawing stood at `from`, where a reach to `target` acts from there:
+   * a played move always, mounted afresh unless it stands there untouched;
+   * a move he chose by name from a state it doesn't stand at, where
+   * `target` can be set in place from it. Null where `from` is no start:
+   * the reach goes on from the drawing as it stands.
+   */
+  async function standAtStart(
+    from: StateRef,
+    target: Target,
+    play: PlayFn | null
+  ): Promise<"acts" | { refused: string } | null> {
+    const stands = standsAt(target.section, from);
+    if (play && stands && !handled) {
+      return "acts";
+    }
+    if (!play && (stands || fault || live?.section !== target.section)) {
+      return null;
+    }
+    const start = resolved(from);
+    if ("refused" in start) {
+      return start;
+    }
+    if (!(play || settableTo(start.section, start.story.name, target))) {
+      return null;
+    }
+    await open(start);
+    return "acts";
+  }
 
   /**
    * Where the drawing stands before a reach acts: its from state, mounted
    * afresh where it doesn't stand there (a played move, a move he chose by
-   * name); for a first
+   * name) and `to` is played or set in place from it; for a first
    * reach, one on another states file, one from nothing, one after a
-   * fault, or one the live instance can't be set to in place (another
-   * component, another width), `to` itself, mounted afresh, and nothing
-   * more is done (`opened`).
+   * fault, or one the instance can't be set to in place ({@link settableTo}),
+   * `to` itself, mounted afresh, and nothing more is done (`opened`).
    */
   async function standFor(
     asking: StageReach,
     target: Target,
     play: PlayFn | null
   ): Promise<"opened" | "acts" | { refused: string }> {
-    // A reach from a state the drawing doesn't stand at (a played move, a
-    // move he chose by name) stands there first, so the move read is that one.
-    if (
-      asking.from &&
-      (play || (live?.section === target.section && !fault)) &&
-      !standsAt(target.section, asking.from)
-    ) {
-      const start = resolved(asking.from);
-      if ("refused" in start) {
-        return start;
-      }
-      await open(start);
-      return "acts";
-    }
-    if (play && asking.from) {
-      return "acts";
+    const started = asking.from
+      ? await standAtStart(asking.from, target, play)
+      : null;
+    if (started) {
+      return started;
     }
     if (
       !live ||
       live.section !== target.section ||
       asking.from === null ||
       fault ||
-      !settableTo(target)
+      !settableTo(live.section, live.mountedAs, target)
     ) {
       await open(target);
       return "opened";
     }
-    if (handled && !play) {
+    if (handled) {
       await open(target, false);
       return "opened";
     }
@@ -1529,21 +1550,26 @@ export function bootStage(
   /** `to`'s story's `play` on the live instance: its args and `update` the instance's own. */
   async function runPlay(play: PlayFn, target: Target): Promise<void> {
     let current = { ...(live?.args ?? {}) };
-    await play({
-      args: current,
-      canvasElement: drawing,
-      canvas: queriesIn(drawing, layersOut, harnessWork),
-      userEvent: realUser ?? userEventIn(drawing),
-      step: async (_name: string, run: () => Promise<void>) => await run(),
-      update: async (next: Record<string, unknown>) => {
-        current = { ...current, ...next };
-        live?.mounted?.update(next);
-        if (live) {
-          live.args = current;
-        }
-        await frameTick();
-      },
-    });
+    inPlay = true;
+    try {
+      await play({
+        args: current,
+        canvasElement: drawing,
+        canvas: queriesIn(drawing, layersOut, harnessWork),
+        userEvent: realUser ?? userEventIn(drawing),
+        step: async (_name: string, run: () => Promise<void>) => await run(),
+        update: async (next: Record<string, unknown>) => {
+          current = { ...current, ...next };
+          live?.mounted?.update(next);
+          if (live) {
+            live.args = current;
+          }
+          await frameTick();
+        },
+      });
+    } finally {
+      inPlay = false;
+    }
     if (live) {
       live.args = { ...target.args, ...current };
     }
