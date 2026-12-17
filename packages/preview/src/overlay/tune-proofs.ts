@@ -455,10 +455,11 @@ function winnersShape(
 /**
  * What an element falls back to once the declaration that sets a longhand
  * on it is gone (3.2 d, extended), from its runner-up: another declaration
- * on it (its own name and value text), the parent's value where nothing on
- * it sets an inheriting longhand, or the browser's own where nothing sets
- * one that doesn't inherit. Each is set inline with `!important` to be read
- * or drawn: `inherit` and `revert` say the last two exactly.
+ * on it (its own name and value text); the parent's value where one on it
+ * says `inherit`; where nothing on it sets the longhand, the browser's own
+ * sheet's value for it, which for an inheriting longhand the sheet doesn't
+ * set is the parent's. Each is set inline with `!important` to be read or
+ * drawn: `inherit` and `revert` say the last two exactly.
  */
 export type Fallback =
   | { declaration: readonly [string, string]; from: string; kind: "rule" }
@@ -487,8 +488,12 @@ export function fallbackOf(
       declaration: [declared === "all" ? longhand : declared, value],
     };
   }
-  if (setter || inherits) {
+  // A declaration on the element that hands it up (`inherit`) stays; with nothing there, what it computes is the browser's own sheet's where that sets it (`small { font-size: smaller }`), else its parent's.
+  if (next.handed) {
     return { kind: "inherited", declaration: [longhand, "inherit"] };
+  }
+  if (setter || inherits) {
+    return { kind: "inherited", declaration: [longhand, "revert"] };
   }
   return { kind: "default", declaration: [longhand, "revert"] };
 }
